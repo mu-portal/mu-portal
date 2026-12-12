@@ -44,7 +44,7 @@ WHEN the user runs the entry `history-search`, the client SHALL open the history
 - **THEN** the history search is open, and the search row holds `> /foc`
 
 ### Requirement: The text of the editor starts the search
-WHEN the history search opens, the search text SHALL be the text of the editor with the input focus, if that text is one line. A tab SHALL NOT reach the search text. IF the editor holds several lines or no text, THEN the search text SHALL be empty. The text of the editor SHALL stay in the editor.
+WHEN the history search opens, the search text SHALL be the text of the editor with the input focus, if that text is one line. Each tab SHALL become one space in the search text. IF the editor holds several lines or no text, THEN the search text SHALL be empty. The text of the editor SHALL stay in the editor.
 
 #### Scenario: One line starts the search
 - **GIVEN** the history of the world in focus holds `page bob=hi` and `wave`
@@ -58,9 +58,9 @@ WHEN the history search opens, the search text SHALL be the text of the editor w
 - **THEN** the search row shows `type to filter`, and the list shows `wave`
 
 #### Scenario: A tab in the editor
-- **GIVEN** the history of the world in focus holds `layout`, and the terminal sent a bracketed paste of `lay`, a tab and `out` to the empty editor
+- **GIVEN** the history of the world in focus holds `say a`, a tab and `b` as one text, and the terminal sent a bracketed paste of the same text to the empty editor
 - **WHEN** the user presses Ctrl+R
-- **THEN** the search row holds `> layout`
+- **THEN** the search row holds `> say a b`, and the list shows the row `say a b`
 
 ### Requirement: The newest text is at the bottom
 With an empty search text, the list SHALL show the history with the newest text in its last row and older texts above it. A text that the history holds several times SHALL show once, at the place of its newest entry. WHEN the search opens and when the search text changes, the last row SHALL be selected, in the style of `modal-selected`. IF no text is in the list, THEN the list SHALL show the one row `no match`, with no selection.
@@ -107,7 +107,7 @@ The last row inside the frame SHALL be the search row. It SHALL show `> ` and th
 - **THEN** the search row ends with `end`, and the cursor of the terminal is right after it
 
 ### Requirement: The best match is at the bottom
-The client SHALL rank the texts as it ranks the names in the list of commands, with the best match in the last row. A text equal to the search text SHALL rank first, then each text that starts with it, then each text that holds each word of it, then each loose match. Between two texts of the same rank and score, the newer text SHALL be nearer to the bottom.
+The client SHALL rank the texts as it ranks the names in the list of commands, with the best match in the last row. A text equal to the search text SHALL rank first, then each text that starts with it, then each text that holds each word of it, then each loose match. Among the texts that hold each word, a word at the start of a word of the text SHALL rank before a word in its middle. Between two texts of the same rank and score, the newer text SHALL be nearer to the bottom.
 
 #### Scenario: The newer of two equal matches
 - **GIVEN** the user sent `wave ann`, `wave bob` and `look` to the world in focus
@@ -128,6 +128,11 @@ The client SHALL rank the texts as it ranks the names in the list of commands, w
 - **GIVEN** the user sent `think a\ b` and then `think a b` to the world in focus
 - **WHEN** the user presses Ctrl+R and types `think a\ b`
 - **THEN** the last row of the list is `think a\ b`
+
+#### Scenario: The start of a word before its middle
+- **GIVEN** the user sent `say bob`, `a-bob` and `kabob` to the world in focus
+- **WHEN** the user presses Ctrl+R and types `bob`
+- **THEN** the rows of the list are `kabob`, `a-bob` and `say bob` from top to bottom
 
 #### Scenario: A loose match
 - **GIVEN** the history of the world in focus holds `page bob`
@@ -232,6 +237,18 @@ While the history search is open, `modal-up` and `modal-down` SHALL move the sel
 #### Scenario: Another key moves the selection
 - **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+h" = "history-search"`, and the user sent `one` and `two` to the world in focus
 - **WHEN** the user presses Alt+H two times
+- **THEN** the row `one` is selected
+
+#### Scenario: A page and the ends of the list
+- **GIVEN** the client runs on a screen of 80 columns and 24 rows, the history of the world in focus holds `t1` to `t20`, sent in this order, and the user pressed Ctrl+R
+- **WHEN** the user presses PageUp, and then Up
+- **THEN** after PageUp the row `t11` is selected, and the bottom row of the frame holds `11-20/20`
+- **AND** after Up the row `t10` is selected, and the bottom row of the frame holds `10-19/20`
+- **AND** then Home selects `t1`, and End selects `t20`
+
+#### Scenario: The key of the search and a plain letter
+- **GIVEN** `clients/global.toml` holds `[keys.modal]` with `"r" = "modal-down"`, and the user sent `one` and `two` to the world in focus
+- **WHEN** the user presses Ctrl+R two times
 - **THEN** the row `one` is selected
 
 #### Scenario: A printable key types its character
@@ -350,7 +367,8 @@ IF the frame, the search row and one row of the list do not fit above the editor
 The frame, the search row and one row of the list need 4 rows. IF they fit neither above nor below the editor, THEN `history-search` SHALL do nothing. WHEN a resize or a growing editor leaves an open history search no room, the client SHALL close it. The text of the editor SHALL NOT change.
 
 #### Scenario: No room
-- **GIVEN** the layout `default` is in use on a screen of 80 columns and 8 rows, and the editor holds the lines `a` and `b`
+- **GIVEN** the layout has the lines `output`, `editor below main` and `statusline below editor`
+- **AND** the client runs on a screen of 80 columns and 8 rows, and the editor holds the lines `a` and `b`
 - **WHEN** the user presses Ctrl+R
 - **THEN** no modal shows, and the editor holds the lines `a` and `b`
 
@@ -360,12 +378,14 @@ The frame, the search row and one row of the list need 4 rows. IF they fit neith
 - **THEN** the list shows the one row `two`, and the bottom row of the frame holds `2-2/2`
 
 #### Scenario: A resize closes the search
-- **GIVEN** the layout `default` is in use on a screen of 80 columns and 24 rows, the editor holds the lines `a` and `b`, and the history search is open
+- **GIVEN** the layout has the lines `output`, `editor below main` and `statusline below editor`
+- **AND** the client runs on a screen of 80 columns and 24 rows, the editor holds the lines `a` and `b`, and the history search is open
 - **WHEN** the screen changes to 80 columns and 8 rows, and then back to 80 columns and 24 rows
 - **THEN** no modal shows, and the editor holds the lines `a` and `b`
 
 #### Scenario: A refused text closes the search
-- **GIVEN** the layout `default` is in use on a screen of 80 columns and 8 rows
+- **GIVEN** the layout has the lines `output`, `editor below main` and `statusline below editor`
+- **AND** the client runs on a screen of 80 columns and 8 rows
 - **AND** the user sent a text with the lines `a` and `b`, the server did not answer yet, and the history search is open over an empty editor
 - **WHEN** the server refuses the text, because the world is not connected
 - **THEN** no modal shows, and the editor holds the lines `a` and `b`
@@ -378,6 +398,12 @@ WHEN a text that the server refused goes back into the history of the world in f
 - **AND** the history search is open, and the row `old` is selected
 - **WHEN** the server refuses `one`, because the world is not connected
 - **THEN** the list shows `two`, and the row `old` is still selected
+
+#### Scenario: A refused text at the limit of the history
+- **GIVEN** the history of the world in focus holds 1000 different texts, and the server holds one more text of the user with a second one behind it
+- **AND** the history search is open, and a text in the middle of the list is selected
+- **WHEN** the server refuses the first of the two texts, and the user presses Enter and then Down
+- **THEN** after Enter the editor holds the text that was selected, and after Down the next newer text of the history
 
 #### Scenario: The world leaves the list
 - **GIVEN** the history search is open for `alpha/aria`, and the client also shows `beta/bryn`

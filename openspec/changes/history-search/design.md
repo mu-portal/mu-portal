@@ -72,7 +72,7 @@ Alternative: rows from the best to the worst, drawn from the bottom up. Rejected
 
 ### D4: The search opens from the model
 
-`open_history_search` in `crates/mu-tui/src/update.rs` follows `open_menu`. It does nothing in arrange mode, with an open modal, with no world in focus, or with no room. It hides the ghost text. The first search text is `Model::input` with no tab, if it holds no line break. Else it is empty.
+`open_history_search` in `crates/mu-tui/src/update.rs` follows `open_menu`. It does nothing in arrange mode, with an open modal, with no world in focus, or with no room. It hides the ghost text. The first search text is `Model::input` with one space for each tab, if it holds no line break. The space separates two words, so a text with a tab finds itself. Else it is empty.
 
 Enter in `modal_run` closes the search. Then it calls the new `History::walk_to(place, draft)`, and puts the text in the editor with `set_text`, which leaves the cursor at the end. `walk_to` opens a walk with the draft, or moves the open walk and keeps its draft. `modal_run` returns the effects of `edited`, because a key in a modal has no snapshot of the editor. With no selected row, it returns with no change.
 
@@ -194,6 +194,7 @@ The guide `client.md` gets a section on the search and the new rows of its key t
 - I4: The box of the search covers no cell of the editor with the input focus. Enforced: `crates/mu-tui/src/modal.rs`. Test: `the_search_never_covers_the_editor` in `crates/mu-tui/tests/history_search.rs`, a property test.
 - I5: The place of a walk is always the place of an entry. After Enter in the search, the editor holds that entry, and no newer entry has the same text. Enforced: `crates/mu-tui/src/history.rs`. Test: `history_keeps_its_invariants` in `crates/mu-tui/tests/app.rs`, with a new step that opens the search, moves and presses Enter.
 - I6: A text that holds each word of the search text matches, at each place and at each length, by the rule of case. The matched places are the places of those words. Enforced: `crates/mu-tui/src/entry_view.rs`. Test: `a_text_that_holds_each_word_matches` in `crates/mu-tui/tests/history_search.rs`, a property test that takes its words out of random texts.
+- I7: No row is wider than the list, for each text and each width profile. Enforced: `crates/mu-tui/src/history_search.rs`. Test: `a_row_is_never_wider_than_its_width` in `crates/mu-tui/tests/history_search.rs`, a property test.
 
 ## Not covered
 
@@ -201,6 +202,7 @@ The guide `client.md` gets a section on the search and the new rows of its key t
 - A matched character after the cut of a long row. The row shows no mark then. A row that moves its start to the match needs a second `…` and hides the start of the text, which tells the texts apart.
 - A loose match in a text of more than 256 bytes. D5 gives the reason.
 - A match between the two forms of one letter: `é` as one character, and `e` with a separate combining accent. They look the same and do not match as a word. The loose tier reads only the first character of each grapheme, so it can match `cafe` to the second form, and two emoji that start with the same character.
+- The two small forms of the Greek sigma. `ς` at the end of a word does not match `σ` or `Σ`.
 - A backslash before a space in the loose tier. There it joins two words, and the first tier comes before.
 - The speed of a key with a full history. No test measures time. The section on the risks gives the measured time.
 - Two terminals that draw `⏎` with different widths. The width profile measures the characters that the client knows, and `⏎` takes the width that the profile gives.

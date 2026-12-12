@@ -62,7 +62,7 @@ The list:
 - Accents count: `cafe` does not find `café`.
 - If the match is after the cut of a long row, the row shows no marked character.
 - With an empty history or no match, the list shows `no match`, and Enter does nothing.
-- If the box has no room for 4 rows above or below the editor, Ctrl+R does nothing. If a resize takes that room, the search closes. On a screen of 8 rows, an editor with 2 lines leaves no room.
+- If the box has no room for 4 rows above or below the editor, Ctrl+R does nothing. If a resize or a longer text in the editor takes that room, the search closes. With the layout `default`, each screen that the client draws on has the room. A layout with no row of tabs can lack it on a screen of 8 rows, if the editor holds 2 lines.
 - A password that you typed as a line shows in the list, as Up shows it today.
 
 Enter:
