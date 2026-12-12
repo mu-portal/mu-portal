@@ -43,6 +43,16 @@ When the screen gets smaller than 40 by 8, the client closes an open modal. Arra
 
 While the screen is too small, only Ctrl+C, Ctrl+D, or another single key of the entry `quit`, acts. A key sequence bound to `quit` does not run there. Every other key, paste and mouse event does nothing. A paste is lost, so paste again after the screen is big enough. As on a big screen, a key of `quit` quits only on its second press within 2 seconds. The first press shows a short hint on the first row, for example `press ctrl+c again to quit`. If lines wait to be sent, the hint also counts them, for example `1 unsent; ctrl+c again quits`. A key still cancels a quit that waits for its second press, also one that `/quit` started. If `/quit` started the quit while lines wait, the first row shows a short warning until they are sent, for example `1 unsent; quit again drops them`. The editor keeps its text, and the output of your worlds keeps arriving. When the screen is big enough again, the client draws its layout with no modal open.
 
+## The loading of the journal
+
+The server keeps the lines of your worlds in a journal. When the client starts, it reads the journal from its oldest line to its newest one. It also reads the whole journal again when the server starts a new journal. During that time, the client draws no line. Then it draws its layout one time, with each pane at its bottom. All lines of the journal are in the panes, so you can scroll back to them.
+
+If the journal takes longer than 100 milliseconds to load, the client shows a box with the title `loading the journal`. The box has a progress bar and a count, for example `50 of 200 events`. If the connection to the server is lost, the box shows `disconnected`. The loading continues when the server is back.
+
+While the journal loads, only the keys of the entry `quit` act, also a key sequence. They quit on their second press within 2 seconds, and the box shows the hint, for example `press ctrl+c again to quit`. Every other key, paste and mouse event does nothing. Typed text and a paste are lost, so type them again after the client draws its layout. A quit that waits for its second press and a key sequence that waits for its next key end when the loading starts and when it ends.
+
+If the journal loads again while you use the client, an open modal closes. Arrange mode and a drag of a border end with no save, and a notice says that the journal loaded again. The editor keeps its text.
+
 ## A fault in the client
 
 The client does its work in separate tasks, such as each call to the server and each wait of its own. If one of these tasks panics, the client stops at once. It begins no new frame and acts on no other key. A frame that it began before the panic can still show on the main screen. A panic is a fault in the client. The client exits with status 1. The last line on stderr names the call, for example `mu client: the send call panicked`. For a task that is no call, the line is `mu client: a task of the client panicked`. The server keeps each session. When you start `mu client` again, it shows the output of your worlds.

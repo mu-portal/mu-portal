@@ -92,7 +92,7 @@ Alternative: end only the drag. Rejected: it is a second rule for the same case.
 
 `view` draws the box after the check of a small screen and before the layout. It draws no other part and sets no cursor. The box is 44 columns wide, or the width of the screen if that is less, and 5 rows high. So it fits in 40 by 8. Its rows inside the frame are the bar, the count, and one row for the hint of a quit or `disconnected`. The hint comes first, in the short form of `HintForm::Row`.
 
-`list_frame` in `crates/mu-tui/src/view.rs` draws the frame and the title, in `modal-frame` and `modal-title`. `LineGauge` of `ratatui` draws the bar, with an empty label. The widget leaves one column free after its label, so the bar is one column narrower than the row. The bar has `█` in `modal-title` for the full part and `░` in `modal-frame` for the rest. The count takes `modal`, and the last row takes `notice-warning`.
+`list_frame` in `crates/mu-tui/src/view.rs` draws the frame and the title, in `modal-frame` and `modal-title`. `LineGauge` of `ratatui` draws the bar, with an empty label. The widget leaves one column free after its label. That column falls on the space between the frame and the text, so the bar is as wide as the text. The bar has `█` in `modal-title` for the full part and `░` in `modal-frame` for the rest. The count takes `modal`, and the last row takes `notice-warning`.
 
 The count of all events is the last number less the first number plus 1. The count read is the number of the last event read, counted the same way. With no event read since the Reset, it is 0. So it needs no counter, and it stays right after a resume that skips dropped events. `CatchUp` clamps the ratio between 0 and 1, because `LineGauge` panics outside of it.
 

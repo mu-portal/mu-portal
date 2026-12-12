@@ -8,7 +8,8 @@ use mu_client::{ClientEvent, PortalClient};
 use rustix::process::Signal;
 
 use support::process::{
-    BOUND, Relay, ServerBuilder, ServerProcess, greeting, private_tempdir, restart, wait_until,
+    BOUND, Relay, ServerBuilder, ServerProcess, greeting, private_tempdir, read_until, restart,
+    wait_until,
 };
 
 mod support;
@@ -76,6 +77,21 @@ impl Rig {
         self.server.client().send("alpha/aria", text).await.unwrap();
     }
 
+    /// Waits until the server recorded the line `text`, and returns its number. It reads the
+    /// events on a direct client, not through the relay.
+    async fn recorded(&self, text: &str) -> u64 {
+        let events = Box::pin(self.server.client().events()).filter_map(|item| async {
+            match item {
+                ClientEvent::Event(event) => Some(event),
+                _ => None,
+            }
+        });
+        let events = Box::pin(events);
+        read_until(events, text, |event| event.text == text, &mut Vec::new())
+            .await
+            .seq
+    }
+
     fn seqs(items: &[ClientEvent]) -> Vec<u64> {
         items
             .iter()
@@ -89,7 +105,7 @@ impl Rig {
 
 fn journal_of(item: &ClientEvent) -> String {
     match item {
-        ClientEvent::Reset { journal_id } => journal_id.clone(),
+        ClientEvent::Reset { journal_id, .. } => journal_id.clone(),
         other => panic!("not a reset: {other:?}"),
     }
 }
@@ -107,9 +123,14 @@ async fn resume_after_cut_connection() {
     rig.send("two").await;
     let during = rig.server.client().list_worlds().await.unwrap();
     assert_eq!(during.len(), 1);
+    let last_seq = rig.recorded("You say, \"two\"").await;
     rig.relay.release();
-    rig.until("the resume", |item| *item == ClientEvent::Resumed)
+    let resumed = rig
+        .until("the resume", |item| {
+            matches!(item, ClientEvent::Resumed { .. })
+        })
         .await;
+    assert_eq!(resumed, ClientEvent::Resumed { last_seq });
     rig.line("You say, \"one\"").await;
     rig.line("You say, \"two\"").await;
     let before = Rig::seqs(
@@ -202,8 +223,10 @@ async fn resume_after_restart_with_a_journal_file() {
     assert_eq!(Rig::seqs(&rig.seen), [1, 2, 3, 4, 5]);
 
     restart(rig.server.socket()).await;
-    rig.until("the resume", |item| *item == ClientEvent::Resumed)
-        .await;
+    rig.until("the resume", |item| {
+        matches!(item, ClientEvent::Resumed { .. })
+    })
+    .await;
     rig.send("after").await;
     rig.line("You say, \"after\"").await;
 

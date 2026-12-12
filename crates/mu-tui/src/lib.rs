@@ -6,6 +6,7 @@
 //! rectangle.
 
 pub mod arrange;
+mod catch_up;
 pub mod command;
 pub mod completion;
 pub mod config;
@@ -35,6 +36,7 @@ mod view;
 pub mod width;
 pub mod wrap;
 
+pub use catch_up::LOADING_FRAME;
 pub use config::Echo;
 pub use editor::{Editor, EditorState};
 pub use keymap::{Chord, Hint, Keymap, Next, Wheel};
@@ -45,8 +47,8 @@ pub use pane::{Caps, OutputPane, PaneState, Position};
 pub use registry::{Arg, ArgKind, ENTRIES, Entry, EntryId, Group, candidates};
 pub use run::{
     Answers, CALL_LIMIT, Call, Panic, Replies, control_error, control_of, draw_frame, ended,
-    next_reply, reason_of, reply_channel, reply_of, run, spawn_reply, start, step, system_ms, take,
-    timed, within,
+    needs_frame, next_reply, reason_of, reply_channel, reply_of, run, spawn_reply, start, step,
+    system_ms, take, timed, within,
 };
 pub use text::echo_rows;
 pub use update::{Action, ControlError, Effect, Msg, Reply, TICK, Timer, update, update_at};

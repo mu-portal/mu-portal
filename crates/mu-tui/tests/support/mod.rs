@@ -170,6 +170,23 @@ pub fn game_line(world: &str, text: &str, streams: &[&str]) -> Msg {
     Msg::Client(game_event(world, text, streams))
 }
 
+/// The line `line <seq>` from the game of `world`, as the event `seq` of the journal.
+pub fn numbered(world: &str, seq: u64) -> ClientEvent {
+    let ClientEvent::Event(event) = game_event(world, &format!("line {seq}"), &[]) else {
+        unreachable!("a game event is an event");
+    };
+    ClientEvent::Event(Event { seq, ..event })
+}
+
+/// A Reset to a journal with the events `first` to `last`.
+pub fn reset_to(first: u64, last: u64) -> ClientEvent {
+    ClientEvent::Reset {
+        journal_id: "i".to_owned(),
+        first_seq: first,
+        last_seq: last,
+    }
+}
+
 /// Types each char of `text`. A key can only ask for the pause before the ghost text.
 pub fn type_text(model: &mut Model, text: &str) {
     for c in text.chars() {

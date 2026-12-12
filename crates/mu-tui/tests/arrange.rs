@@ -9,7 +9,7 @@ use ratatui::style::Modifier;
 use termina::Event as TermEvent;
 use termina::event::{KeyCode, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseEventKind};
 
-use support::{block, game_line, run_command, sidebar_lines};
+use support::{block, game_line, numbered, reset_to, run_command, sidebar_lines};
 
 mod support;
 
@@ -846,4 +846,66 @@ fn a_border_that_cannot_move_says_why() {
     let plain = shown.replace(['│', '─', '┴', '┬', '├'], " ");
     let words: Vec<&str> = plain.split_whitespace().collect();
     assert!(words.join(" ").contains("has no room"), "{shown}");
+}
+
+// A Reset of the event stream ends an edit of the layout.
+
+/// Gives `app` the events 1 to 3 of `alpha/aria`, which end a catch-up to 3.
+fn catch_up(app: &mut Model) {
+    for seq in 1..=3 {
+        update(app, Msg::Client(numbered("alpha/aria", seq)));
+    }
+}
+
+/// Starts arrange mode and makes the block of the notices larger.
+fn arrange_larger_notices() -> Model {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    keys(&mut app, "c>");
+    assert_ne!(app.layout().lines(), sidebar_lines());
+    app
+}
+
+fn says(app: &Model, text: &str) -> bool {
+    app.notices().iter().any(|notice| notice.contains(text))
+}
+
+#[test]
+fn a_reset_in_arrange_mode() {
+    let mut app = arrange_larger_notices();
+    update(&mut app, Msg::Client(reset_to(1, 3)));
+    catch_up(&mut app);
+    assert!(!app.arranges());
+    assert_eq!(app.layout().lines(), sidebar_lines());
+    let text = "the journal loaded again, so arrange mode ended with no save";
+    assert!(says(&app, text), "{:?}", app.notices());
+}
+
+#[test]
+fn a_second_reset_keeps_the_ended_edit() {
+    let mut app = arrange_larger_notices();
+    update(&mut app, Msg::Client(reset_to(1, 3)));
+    update(&mut app, Msg::Client(reset_to(1, 3)));
+    catch_up(&mut app);
+    let text = "the journal loaded again, so arrange mode ended with no save";
+    assert!(says(&app, text), "{:?}", app.notices());
+}
+
+#[test]
+fn a_reset_during_a_drag() {
+    let mut app = laptop_with(sidebar_lines());
+    let border = area_of(&app, "notices").0 - 1;
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), border, 8);
+    mouse(&mut app, MouseEventKind::Drag(left), border - 9, 8);
+    assert_ne!(app.layout().lines(), sidebar_lines());
+    update(&mut app, Msg::Client(reset_to(1, 3)));
+    mouse(&mut app, MouseEventKind::Up(left), border - 9, 8);
+    catch_up(&mut app);
+    mouse(&mut app, MouseEventKind::Drag(left), border - 20, 8);
+    assert_eq!(app.layout().lines(), sidebar_lines());
+    let shown = rows(&mut app);
+    for words in ["the journal loaded", "again, so the drag ended"] {
+        assert!(shown.iter().any(|row| row.contains(words)), "{shown:#?}");
+    }
 }

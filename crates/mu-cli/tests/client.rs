@@ -5,7 +5,7 @@ use std::time::Duration;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use mu_client::PortalClient;
-use mu_proto::{EventKind, WorldState};
+use mu_proto::{EventKind, Source, WorldState};
 
 use mu_fake_server::{Listening, Script, ScriptedGame};
 use support::process::{
@@ -210,6 +210,106 @@ async fn lost_stream_resumes_through_relay() {
     );
 }
 
+/// A server with `alpha/aria` on a game that sent the lines `line-001` to `line-200`, which are
+/// all in the journal. The client reads an HTTP/2 frame only when it has all of it, and a frame
+/// has at most 16 KiB. The dots of each line put `line-050` after the first frame of the replay,
+/// so a stall there leaves the client in the catch-up.
+async fn recorded_lines() -> (Session, (Listening, ConfigDir)) {
+    let dots = ".".repeat(400);
+    let lines: Vec<String> = (1..=200)
+        .map(|n| format!("line-{n:03} {dots}\r\n"))
+        .collect();
+    let game = ScriptedGame::new(Script::new().send(lines.concat()).silent());
+    let (mut session, held) = server_on_game(&game, "").await;
+    session
+        .line("alpha/aria", &format!("line-200 {dots}"))
+        .await;
+    (session, held)
+}
+
+/// Waits until a row of the screen holds `text`.
+async fn wait_text(client: &PtyClient, text: &str) {
+    client
+        .wait_rows(text, |rows| rows.iter().any(|row| row.contains(text)))
+        .await;
+}
+
+#[tokio::test]
+async fn the_replay_is_drawn_once() {
+    let (session, _held) = recorded_lines().await;
+    let mut client = PtyClient::start(session.server.socket(), session.server.dir().path());
+    wait_text(&client, "line-200").await;
+    let output = client.output();
+    let count = |text: &[u8]| {
+        output
+            .windows(text.len())
+            .filter(|part| *part == text)
+            .count()
+    };
+    assert_eq!(count(b"line-001"), 0, "the client drew the replay");
+    // Each frame of the box hides the cursor. The box draws a frame for each wait, and not for
+    // each of the more than 200 events.
+    let frames = count(b"\x1b[?25l");
+    assert!(frames < 200, "{frames} frames");
+    // Alt+Home goes to the first line.
+    client.send(b"\x1b[1;3H");
+    wait_text(&client, "line-001").await;
+}
+
+/// A client on [`recorded_lines`] that shows the box of the catch-up. The relay stalls before
+/// `line-050`.
+async fn in_a_catch_up() -> (Session, Relay, PtyClient, (Listening, ConfigDir)) {
+    let (session, held) = recorded_lines().await;
+    let dir = session.server.dir().path().to_owned();
+    let relay = Relay::start(&dir.join("relay.sock"), session.server.socket());
+    relay.stall_at("line-050");
+    let client = PtyClient::start(relay.socket(), &dir);
+    wait_text(&client, "loading the journal").await;
+    (session, relay, client, held)
+}
+
+/// Sends Ctrl+C and waits for its hint, so the client read all input before it. Then ends the
+/// stall of `relay`, waits for the last line of the replay, and sends the line `marker`. The
+/// result is the first text of the player that the server recorded.
+async fn first_text_after(session: &mut Session, relay: &Relay, client: &mut PtyClient) -> String {
+    client.send(b"\x03");
+    wait_text(client, "press ctrl+c again to quit").await;
+    relay.end_stall();
+    wait_text(client, "line-200").await;
+    client.send(b"marker\r");
+    session
+        .until("the first text of the player", |event| {
+            event.source == Source::SOURCE_PLAYER
+        })
+        .await
+        .text
+}
+
+#[tokio::test]
+async fn quit_during_a_catch_up() {
+    let (_session, _relay, mut client, _held) = in_a_catch_up().await;
+    client.send(b"\x03\x03");
+    let status = client.exit_within(BOUND).await.expect("the client exits");
+    assert!(status.success(), "{status:?}");
+}
+
+#[tokio::test]
+async fn input_during_a_catch_up_is_lost() {
+    let (mut session, relay, mut client, _held) = in_a_catch_up().await;
+    client.send(b"typed\rhalf\x1b[200~pasted\x1b[201~");
+    client.send(&mouse("wheel-up", 10, 10));
+    let text = first_text_after(&mut session, &relay, &mut client).await;
+    assert_eq!(text, "marker");
+}
+
+#[tokio::test]
+async fn a_thousand_mouse_reports_during_a_catch_up() {
+    let (mut session, relay, mut client, _held) = in_a_catch_up().await;
+    client.send(&mouse("wheel-up", 10, 10).repeat(1000));
+    let text = first_text_after(&mut session, &relay, &mut client).await;
+    assert_eq!(text, "marker");
+}
+
 #[tokio::test]
 async fn ctrl_c_quits_client_only() {
     let server = ServerBuilder::new().fake_worlds(TWO_WORLDS).start().await;
@@ -239,16 +339,22 @@ async fn on_game_with(
     more: &str,
     answers: Answers,
 ) -> (Session, PtyClient, (Listening, ConfigDir)) {
-    let listening = game.listen().await.unwrap();
-    let character = format!("autoconnect = true\n{more}");
-    let conf = ConfigDir::tcp_world(listening.addr().port(), &character);
-    let session = Session::start(ServerBuilder::new().arg("--config").arg(conf.path())).await;
+    let (session, held) = server_on_game(game, more).await;
     let client = PtyClient::start_with(
         session.server.socket(),
         session.server.dir().path(),
         answers,
     );
-    (session, client, (listening, conf))
+    (session, client, held)
+}
+
+/// A server with the configured world `alpha/aria` on `game`, with `more` in the character file.
+async fn server_on_game(game: &ScriptedGame, more: &str) -> (Session, (Listening, ConfigDir)) {
+    let listening = game.listen().await.unwrap();
+    let character = format!("autoconnect = true\n{more}");
+    let conf = ConfigDir::tcp_world(listening.addr().port(), &character);
+    let session = Session::start(ServerBuilder::new().arg("--config").arg(conf.path())).await;
+    (session, (listening, conf))
 }
 
 /// The character setting of a game that sends UTF-8.
@@ -559,7 +665,7 @@ async fn alt_enter_sends_each_line() {
 
 #[tokio::test]
 async fn a_line_break_that_the_world_refuses() {
-    let game = ScriptedGame::new(Script::new().silent());
+    let game = ScriptedGame::new(Script::new().send("Welcome.\r\n").silent());
     let listening = game.listen().await.unwrap();
     let port = listening.addr().port();
     // A type with no `extends` sets no line break.
@@ -571,9 +677,8 @@ async fn a_line_break_that_the_world_refuses() {
         );
     let session = Session::start(ServerBuilder::new().arg("--config").arg(conf.path())).await;
     let mut client = PtyClient::start(session.server.socket(), session.server.dir().path());
-    client
-        .wait_top("the world", |top| top.contains("alpha/aria"))
-        .await;
+    // The top row can show the world before the replay, when a typed key is lost.
+    wait_text(&client, "Welcome.").await;
     client.send(b"one\ntwo\r");
     client
         .wait_rows("the refusal, and the two lines in the editor", |rows| {
