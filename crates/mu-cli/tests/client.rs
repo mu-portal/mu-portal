@@ -4287,6 +4287,62 @@ async fn enter_in_the_menu_accepts_and_does_not_run() {
     assert!(connected(&session, "alpha/aria").await);
 }
 
+const CTRL_R: &[u8] = b"\x12";
+
+/// Waits until the history search is open and its selected row holds only `text`.
+async fn search_selects(client: &PtyClient, text: &str) {
+    let wanted = format!("│ {text} ");
+    client
+        .wait_screen(&format!("the selected row {text}"), |screen| {
+            let rows: Vec<String> = screen.rows(0, 80).collect();
+            rows.iter().any(|row| row.starts_with("╭History"))
+                && rows
+                    .iter()
+                    .position(|row| row.starts_with(&wanted))
+                    .and_then(|row| u16::try_from(row).ok())
+                    .and_then(|row| screen.cell(row, 2))
+                    .is_some_and(vt100::Cell::inverse)
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn the_history_search_fills_the_editor() {
+    let (mut session, mut client) = attached().await;
+    let mut last = 0;
+    for text in ["one", "two"] {
+        client.send(format!("{text}\r").as_bytes());
+        let event = session
+            .kind("alpha/aria", EventKind::EVENT_KIND_INPUT, last)
+            .await;
+        assert_eq!(event.text, text);
+        last = event.seq;
+    }
+    client.send(CTRL_R);
+    search_selects(&client, "two").await;
+    client.send(UP);
+    search_selects(&client, "one").await;
+    client.send(b"\r!");
+    editor_holds(&client, "one!").await;
+    client.send(b"\r");
+    let event = session
+        .kind("alpha/aria", EventKind::EVENT_KIND_INPUT, last)
+        .await;
+    assert_eq!(event.text, "one!");
+}
+
+#[tokio::test]
+async fn a_layer_moves_the_history_search() {
+    let (mut session, mut client, _config) =
+        with_layer(TWO_WORLDS, "[keys]\n\"alt+h\" = \"history-search\"\n").await;
+    client.send(b"one\r");
+    session
+        .kind("alpha/aria", EventKind::EVENT_KIND_INPUT, 0)
+        .await;
+    client.send(b"\x1bh");
+    search_selects(&client, "one").await;
+}
+
 #[tokio::test]
 async fn complete_is_not_a_command() {
     let (_session, mut client) = attached().await;
