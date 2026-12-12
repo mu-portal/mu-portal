@@ -93,6 +93,8 @@ Alternative: keep the list as it was when the search opened. Rejected: a push at
 3. It drops a text that does not contain each word as a string. In the others it finds each word with `slice::windows` on the graphemes. From all places of a word, it takes the first one at the start of a word: after white space or at the start of the text, then after another character that is no letter and no digit, then any place.
 4. A text equal to the filter comes first, then the texts that start with the whole filter, then the others. In each part, the sum of the kinds of the places orders the texts, and then the order of the list.
 
+The matched places of a text are in ascending order, with no place two times, because `marked` finds a place with a binary search. So the order of the words in the filter does not change the marks.
+
 This tier has no limit for a text or for a word. Both tiers of `rank_entries` that use the substring pattern use this function, and `same_text` and `exact` go away.
 
 The fuzzy tier stays with the crate, and it keeps the limit of 256 bytes. Its pattern is `Pattern::new` with `AtomKind::Fuzzy`, so `!`, `^`, `$` and `'` have no special meaning. It gets `CaseMatching::Respect` or `CaseMatching::Ignore` from the same question about the filter, and `Normalization::Never`. So both tiers have one rule for case and for accents.
@@ -198,7 +200,7 @@ The guide `client.md` gets a section on the search and the new rows of its key t
 - I3: No text and no search text stops the client with a panic. Enforced: `crates/mu-tui/src/entry_view.rs`. Test: `long_texts_and_long_words_do_not_panic` in `crates/mu-tui/tests/history_search.rs`, a property test with texts of up to 8192 bytes.
 - I4: The box of the search covers no cell of the editor with the input focus. Enforced: `crates/mu-tui/src/modal.rs`. Test: `the_search_never_covers_the_editor` in `crates/mu-tui/tests/history_search.rs`, a property test.
 - I5: The place of a walk is always the place of an entry. After Enter in the search, the editor holds that entry, and no newer entry has the same text. Enforced: `crates/mu-tui/src/history.rs`. Test: `history_keeps_its_invariants` in `crates/mu-tui/tests/app.rs`, with a new step that opens the search, moves and presses Enter.
-- I6: A text that holds each word of the search text as whole graphemes matches, at each place and at each length, by the rule of case. The matched places are the places of those words. Enforced: `crates/mu-tui/src/entry_view.rs`. Test: `a_text_that_holds_each_word_matches` in `crates/mu-tui/tests/history_search.rs`, a property test that takes its words out of random texts.
+- I6: A text that holds each word of the search text as whole graphemes matches, at each place and at each length, by the rule of case. The matched places are the places of those words, in ascending order with no place two times. Enforced: `crates/mu-tui/src/entry_view.rs`. Test: `a_text_that_holds_each_word_matches` in `crates/mu-tui/tests/history_search.rs`, a property test that takes its words out of random texts.
 - I7: No row is wider than the list, for each text and each width profile. Enforced: `crates/mu-tui/src/history_search.rs`. Test: `a_row_is_never_wider_than_its_width` in `crates/mu-tui/tests/history_search.rs`, a property test.
 
 ## Not covered
