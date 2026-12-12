@@ -1,48 +1,27 @@
 ---
-verdict: approve-with-notes
-phase: plan
-reviewed_at: 2026-12-12T16:55:47+00:00
-head: 8fc73e01d56ca1bdde31c35b8f9aa0cb595c18c8
-round: 5
-next_id: 49
+verdict: changes-requested
+phase: implementation
+reviewed_at: 2026-12-12T17:43:37+00:00
+head: 12fd9badba37e356f3508f1c4eb46270ec2a1386
+round: 6
+next_id: 52
 lenses:
-  spec-lint: ok
-  plan-approach: ok
-  plan-fit: ok
-  plan-edges: ok
-  verify: not-applicable
+  spec-lint: not-applicable
+  plan-approach: not-applicable
+  plan-fit: not-applicable
+  plan-edges: not-applicable
+  verify: ok
   second-opinion: not-applicable
 ---
 # Review
-
-## Questions
-
-None.
-
-## Intent
-
-| item | source | requirements |
-|---|---|---|
-| Ctrl+R searches the input history | goal | Ctrl+R opens the history search; The editing keys follow readline; Typed text narrows the list; The match covers the whole text; Case and accents in the match; The search follows its world |
-| in the style of fzf | goal | The newest text is at the bottom; Typed text narrows the list; The best match is at the bottom; The keys move the selection; The search sits on the editor |
-| Ctrl+R opens the history search: a box above the editor that lists the input history of the world in focus. | what-changes | Ctrl+R opens the history search; The editing keys follow readline; The search sits on the editor; The search goes below the editor; The search needs room next to the editor; The search follows its world; A modal draws over the panes and moves none; The content of a modal gives its size |
-| The newest text is at the bottom of the list, next to the search row. The search row is the last row of the box, right above the editor. | what-changes | The newest text is at the bottom; Typed text narrows the list; The search sits on the editor; A modal scrolls its lines |
-| Each typed character narrows the list. The client ranks the texts as it ranks the list of commands and the completion. The best match is at the bottom. Between two equal matches, the newer text is nearer to the bottom. | what-changes | Typed text narrows the list; The best match is at the bottom; Case and accents in the match; A modal has its own key context |
-| Up, or Ctrl+R again, moves the selection to the row above. Down moves it back. | what-changes | The keys move the selection; A modal scrolls its lines; A modal has its own key context; A modal takes the mouse while it is open |
-| Enter puts the selected text in the editor and closes the search. It does not send the text. | what-changes | Enter puts the text in the editor; Enter starts a walk at the text |
-| Esc closes the search. The editor keeps its text and its cursor. | what-changes | Esc keeps the editor; Help replaces the search; A modal has its own key context |
-| If the editor holds one line of text, that text starts the search. A text of several lines starts an empty search. | what-changes | The text of the editor starts the search |
-| A text of several lines shows in one row, with a dim `⏎` in place of each line break. A long row ends with `…`. The match covers the whole text. | what-changes | Each text takes one row; The match covers the whole text |
-| The registry gets the entry `history-search` in the group `History`. `[keys]` can bind it to another key. | what-changes | Ctrl+R opens the history search; The keys move the selection |
 
 ## Findings
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-45 | plan-edges | should-fix | in-change | No decision or task says that the matched places of `ranked_by_words` are in ascending order, and no task tests a search text whose words are in another order than in the text. `marked` finds a place with `binary_search`, so it needs sorted places. Today `ranked_by` sorts them, and D5 replaces that code for the first tier. For `bob page` on `page bob`, a loop over the words gives 5, 6, 7, 0, 1, 2, 3, and the row then misses marks. I6 speaks only of which places match, so a test that compares them as a set passes. The fault also reaches the list of commands and the completion values. | design.md > D5: The substring tier of the ranking is code of mu — "In the others it finds each word with `slice::windows` on the graphemes." | Say in D5 and I6 that the matched places are in ascending order with no place twice. In task 2.1, add the test `the_words_in_another_order` to `crates/mu-tui/tests/history_search.rs`: `bob page` on `page bob` gives exactly 0, 1, 2, 3, 5, 6, 7. Make the property test of I6 shuffle its words and assert that the places ascend. |  | severity? blocker 0.70 | unmet-requirement |
-| R-46 | plan-edges | should-fix | in-change | The test on the binary checks that the server records no new player event as soon as the editor holds `one`, with nothing after it that orders the two. If Enter also sends the text, the event can arrive after the check, and the test passes. The scenario also types `!` and asks for `one!`, which this test leaves out. The test that the plan follows sends a later line and waits for its event before its last check. I1 does not cover this case, because it leaves out `modal-run`. | tasks.md > 4. The tests on the built binary — "Then it sends Enter, waits until the editor holds `one`, and makes sure that the server records no new player event." | In task 4.1, let `the_history_search_fills_the_editor` type `!` after the Enter, wait until the editor holds `one!`, and send it with a second Enter. Then assert that the next player event after `two` is `one!`. In task 3.3, let `enter_puts_the_text_in_the_editor` also assert that Enter gives no `Effect::Send`. |  |  | false-test |
-| R-47 | plan-edges | suggestion | in-change | The new step of `history_keeps_its_invariants` has no case for a search text that matches nothing. The steps type texts of `a` to `c` in the editor, and that text starts the search, so many runs open on `no match` with a history that is not empty. Enter then does nothing and the search stays open. The planned assertion of I5 after Enter fails there on right code, and each later step types into the open search. Task 3.4 names only the empty history. | tasks.md > 3. The modal, the keys in it and the screen — "With an empty history, the step presses Esc and not Enter. After Enter, assert both parts of I5." | In task 3.4, say that the step first erases the search text with Backspace, or that it presses Esc when the search has no selected row, and not only with an empty history. Assert I5 in each other case, with no condition on an open walk. |  |  |  |
-| R-48 | plan-edges | suggestion | in-change | The property test of I4 names no domain, while the tests of I3, I6 and I7 name theirs. A run with one layout on 80 by 24 passes it and never reaches the branch below the editor, the least screen of 8 rows, or an editor that grows while the search is open. A case where the search does not open also passes with no check. | tasks.md > 3. The modal, the keys in it and the screen — "Add the property test `the_search_never_covers_the_editor` of I4." | In task 3.5, give the `proptest` case its domain, in the form of task 2.3: screens from 40 by 8 to 120 by 40, the editor as the first, a middle and the last block, 1 to 12 lines in the editor, histories of 0 to 12 texts, and a second draw after a resize. Assert that the search is open exactly if 4 rows are free above or below the editor. An example to follow is `crates/mu-tui/tests/app.rs`. |  | severity? should-fix 0.70 |  |
+| R-49 | verify | blocker | in-change | ver-1.1: Task 6.2 is not done: the suite review of the branch has no ticked box. Its only step is another review, not this one, so the exception for this review does not cover it.; ver-2.1: Task 6.2 is not done. It runs the suite review on the branch, which is another review than this one.; ver-3.2: Task 6.2 is not done: the suite review of the branch has no tick. Its step is not this review, so the exception for the review task does not cover it.; ver-4.1: Task 6.2 is not done: the suite review of the branch has not run, or its box is not ticked. The operation guidance of the change places this task after this review passes. | tasks.md > 6. Reviews and the whole check — "- [ ] 6.2 Run `/sb:suite-review` on the branch, and fix or triage each blocker and major finding." | ver-1.1: Run the suite review on the branch, fix or triage its blocker and major findings, and tick the box of task 6.2.; ver-2.1: Run the suite review, fix or triage its blocker and major findings, and tick the box of task 6.2.; ver-3.2: Run task 6.2 and tick it. The operation guidance of apply.json puts this step after the implementation review, so the controller can have to order the two.; ver-4.1: Run the suite review, fix or triage its blocker and major findings, and tick 6.2. |  |  | unmet-requirement |
+| R-50 | verify | blocker | in-change | ver-1.2: Task 6.3 is not done: its box is open. The verification runs of this round record `mise run check` with exit code 0, so only a run after the last fix and the tick are missing.; ver-2.2: Task 6.3 is not done. The controller recorded exit code 0 for `mise run check` at this head, but the box of the task is open.; ver-3.3: Task 6.3 is not done: the whole check of the branch has no tick. The controller ran `mise run check` for this round with exit code 0, so only the record of the task is open, unless a later fix changes the code.; ver-4.2: Task 6.3 is not done: its box is open. The run of `mise run check` in verification-runs.txt gave exit code 0, so the check itself passes before any fix of 6.1 and 6.2. | tasks.md > 6. Reviews and the whole check — "- [ ] 6.3 Run `mise run check` on the branch. Make sure that it passes." | ver-1.2: Run `mise run check` on the last commit of the branch, and tick the box of task 6.3 when it exits 0.; ver-2.2: Run `mise run check` after the last commit of the change, and tick the box of task 6.3.; ver-3.3: Run `mise run check` after the last fix and tick task 6.3.; ver-4.2: Run `mise run check` after the last fix of 6.1 and 6.2, and tick 6.3 when it exits 0. |  | severity? should-fix 0.76 | unmet-requirement |
+| R-51 | verify | blocker | in-change | I5 names only history.rs as its enforcement, but history.rs enforces only its first sentence. `walk_to` takes any place that holds an entry, also an older copy of a repeated text. The part `no newer entry has the same text` is enforced by `entries_of` in history_search.rs, and the part `the editor holds that entry` by `search_run` in update.rs. The behaviour at head is right and tested. The record of the invariant is wrong, so a later edit of `entries_of` can break I5 with no sign at that place. | design.md > Invariants — "After Enter in the search, the editor holds that entry, and no newer entry has the same text. Enforced: `crates/mu-tui/s" | In I5 of design.md, name crates/mu-tui/src/history_search.rs and crates/mu-tui/src/update.rs in `Enforced:` next to history.rs. No code change is needed. |  | severity? should-fix 0.86 | wrong-behaviour |
 
 ## Repeats
 
@@ -61,23 +40,253 @@ None.
 | 3 | plan | pass | f2797dd28257c87206f9f7fcf13aa76e3872040d | e45aaa49b02eaba56d06641d8ba7e5fd8f42e9ad7a6d33ae8b02c7cf19d3991d | 223313d6f0bf | changes-requested | 10 | 0 | 0 | 10 | the owner asked to iterate until no blocker and no non-trivial should-fix remains |
 | 4 | plan | pass | 807b24b7526d9bb054a5bc07b69971c089630f2e | 476ec40891150e600b77228c8d2cf0df436fbc07f979c06517aa38e65512ce1d | ea2b976ccad7 | approve-with-notes | 9 | 0 | 0 | 10 | the owner asked to iterate until no blocker and no non-trivial should-fix remains |
 | 5 | plan | pass | 8fc73e01d56ca1bdde31c35b8f9aa0cb595c18c8 | 25404b661c0ad937ee6de8f59396f6bf781deb71968b27c76deffcba560077b7 | a1c71137f3c3 | approve-with-notes | 4 | 0 | 0 | 9 | the owner asked to iterate until no blocker and no non-trivial should-fix remains |
+| 6 | implementation | pass | 12fd9badba37e356f3508f1c4eb46270ec2a1386 | 8113e06f6e01501022401853399933c372f5321895f0c05ba749fe3224dc5d38 | a1c71137f3c3 | changes-requested | 3 | 0 | 0 | 4 |  |
 
 ## Judge
 
-judge: 8 questions, 0.000 USD
+judge: 6 questions, 0.000 USD
+
+## Requirements
+
+| requirement | grade | evidence | reason | round |
+|---|---|---|---|---|
+| A modal draws over the panes and moves none | MET | crates/mu-tui/src/view.rs:167 — "draw_modal(model, frame);"; crates/mu-tui/src/view.rs:298 — "draw_history(frame, search, (area, offset), profile, &styles, list_styles);"; crates/mu-tui/src/view.rs:301 — "crate::modal::lay_backdrop(frame.buffer_mut(), backdrop);"; crates/mu-tui/src/view.rs:380 — "frame.render_widget(Clear, area);"; crates/mu-tui/tests/app.rs:5011 — ".filter(\|&(x, y)\| outside(area, x, y) && before[(x, y)] != after[(x, y)])"; crates/mu-cli/tests/client.rs:3848 — "rows.iter().any(\|row\| row.contains("You say, \\"later\\""))"; crates/mu-tui/tests/app.rs:6337 — ".any(\|at\| !area.contains(at) && buffer[at].modifier.contains(Modifier::DIM));"; crates/mu-tui/tests/history_search.rs:1360 — ".any(\|at\| !area.contains(at) && buffer[at].modifier.contains(Modifier::DIM));" |  | 6 |
+| The content of a modal gives its size | MET | crates/mu-tui/src/modal.rs:280 — "let width = wanted_width.min(screen.width.saturating_sub(2 * MARGIN_X));"; crates/mu-tui/src/modal.rs:283 — "x: screen.x + (screen.width - width) / 2,"; crates/mu-tui/src/modal.rs:373 — "columns.saturating_add(CHROME_X),"; crates/mu-tui/src/modal.rs:389 — "let wanted = (screen.width, CHROME_Y + 1 + rows.clamp(1, SEARCH_ROWS));"; crates/mu-tui/tests/app.rs:5027 — "left.abs_diff(right) <= 1 && above.abs_diff(below) <= 1,"; crates/mu-tui/tests/app.rs:5038 — "(buffer[(2, 1)].symbol(), buffer[(37, 10)].symbol()),"; crates/mu-tui/tests/app.rs:5054 — "corner.is_some_and(\|(x, y)\| x < 50 - 2 && y < 14 - 1),"; crates/mu-tui/tests/app.rs:6403 — "(modal.area(buffer.area).width, title, menu_rows(&app))," |  | 6 |
+| A modal scrolls its lines | MET | crates/mu-tui/src/modal.rs:133 — "let offset = search.row_count().saturating_sub(1);"; crates/mu-tui/src/modal.rs:349 — "self.offset = selected + 1 - rows;"; crates/mu-tui/src/modal.rs:360 — "Content::History(search) => search.move_selection(step, rows),"; crates/mu-tui/src/view.rs:376 — "Line::styled(format!("{}-{last}/{count}", offset + 1), border).right_aligned(),"; crates/mu-tui/tests/update.rs:3001 — "&& (offset(&model)..offset(&model) + rows).contains(&at)"; crates/mu-tui/tests/update.rs:3034 — "&& row.starts_with("send-lines ")"; crates/mu-tui/tests/history_search.rs:1368 — "assert_eq!(list_rows(&app, &buffer), twenty()[10..]);"; crates/mu-tui/tests/history_search.rs:1370 — "assert!(bottom.ends_with("─11-20/20╯"), "{bottom}");" |  | 6 |
+| A modal has its own key context | MET | crates/mu-tui/src/update.rs:704 — "modal_entry(model, &key)"; crates/mu-tui/src/update.rs:738 — "if search_key && model.modal_keymap.get_exact(key).is_none() {"; crates/mu-tui/src/update.rs:632 — "open.type_text(clean.split('\\n').next().unwrap_or_default());"; crates/mu-tui/src/update.rs:719 — "if let Some(c) = printable(&key) {"; crates/mu-cli/tests/client.rs:3875 — "assert_eq!(event.text, "draft");"; crates/mu-tui/tests/update.rs:2791 — "(true, vec![], "> xyzpasted", "draft")"; crates/mu-tui/tests/update.rs:2803 — "(true, Some("alpha/aria"))"; crates/mu-tui/tests/history_search.rs:811 — "assert_eq!((before.0, row(&app)), ("Commands", before));"; crates/mu-tui/tests/history_search.rs:725 — "assert_eq!(filter(&app), "draft");" |  | 6 |
+| A modal takes the mouse while it is open | MET | crates/mu-tui/src/update.rs:997 — "let keymap = if open.menu().is_some() {"; crates/mu-tui/src/update.rs:1002 — "return match step.and_then(\|step\| keymap.wheel(step)) {"; crates/mu-tui/src/keymap.rs:516 — "keymap.bind_wheel(Wheel::Up, EntryId::of("modal-up"));"; crates/mu-tui/tests/update.rs:2961 — "assert_eq!((effects, open, model.input_id()), (vec![], true, first));"; crates/mu-tui/tests/app.rs:5169 — "before == after && !after.modifier.contains(Modifier::BOLD),"; crates/mu-tui/tests/update.rs:2969 — "selected(&model).starts_with("send-lines "),"; crates/mu-tui/tests/app.rs:6560 — "assert_eq!((after_down, menu_selected(&app)), (Some(1), Some(0)));"; crates/mu-tui/tests/app.rs:6576 — "assert_eq!(menu_selected(&app), Some(0));"; crates/mu-tui/tests/history_search.rs:838 — "assert_eq!(selected(&app), Some("one"));" |  | 6 |
+| Ctrl+R opens the history search | MET | crates/mu-tui/src/keymap.rs:695 — "keymap.bind(Chord::ctrl('r'), EntryId::of("history-search"));"; crates/mu-tui/src/update.rs:844 — "let Some(index) = model.focus else {"; crates/mu-tui/src/update.rs:852 — "let search = Modal::history(Search::new(&model.worlds[index].history, &filter, anchor));"; crates/mu-tui/tests/history_search.rs:585 — "assert_eq!(title(&app), Some("History"));"; crates/mu-tui/tests/history_search.rs:597 — "assert_eq!(listed(&app), ["one"]);"; crates/mu-cli/tests/client.rs:4343 — "search_selects(&client, "one").await;" |  | 6 |
+| The text of the editor starts the search | MET | crates/mu-tui/src/update.rs:849 — "filter.clear();"; crates/mu-tui/src/history_search.rs:220 — "text.replace('\\t', " ")"; crates/mu-tui/tests/history_search.rs:648 — "assert_eq!(listed(&app), ["page bob=hi"]);"; crates/mu-tui/tests/history_search.rs:657 — "assert_eq!((filter(&app), listed(&app)), ("", vec!["wave".to_owned()]));"; crates/mu-tui/tests/history_search.rs:666 — "assert_eq!(filter(&app), "say a b");" |  | 6 |
+| The newest text is at the bottom | MET | crates/mu-tui/src/history_search.rs:231 — ".filter(\|(_, text)\| seen.insert(*text))"; crates/mu-tui/src/history_search.rs:214 — "self.selected = self.rows.len().checked_sub(1);"; crates/mu-tui/src/view.rs:488 — "mark_selected(frame, list, search.selected(), offset, selected);"; crates/mu-tui/tests/history_search.rs:259 — "assert_eq!(search.texts().collect::<Vec<_>>(), ["one", "two", "three"]);"; crates/mu-tui/tests/history_search.rs:266 — "assert_eq!(search.texts().collect::<Vec<_>>(), ["two", "one"]);"; crates/mu-tui/tests/history_search.rs:1230 — "assert_eq!(reversed, [false, false, true, false]);"; crates/mu-tui/tests/history_search.rs:1423 — "assert_eq!(list_rows(&app, &buffer), ["no match"]);" |  | 6 |
+| Typed text narrows the list | MET | crates/mu-tui/src/update.rs:632 — "open.type_text(clean.split('\\n').next().unwrap_or_default());"; crates/mu-tui/src/history_search.rs:139 — "if erase_last(&mut self.filter) {"; crates/mu-tui/src/view.rs:492 — "let (text, used) = profile.cut(search.filter(), room, true);"; crates/mu-tui/tests/history_search.rs:677 — "assert_eq!(listed(&app), ["wink"]);"; crates/mu-tui/tests/history_search.rs:695 — "assert_eq!(selected(&app), Some("one"));"; crates/mu-tui/tests/history_search.rs:704 — "assert_eq!(filter(&app), "wave");"; crates/mu-tui/tests/history_search.rs:1392 — "assert_eq!((cursor.x, cursor.y), (column, row), "{count}");" |  | 6 |
+| The best match is at the bottom | MET | crates/mu-tui/src/entry_view.rs:738 — "} else if text.starts_with(&*filter) {"; crates/mu-tui/src/entry_view.rs:745 — "found.sort_by_key(\|(_, rank, _)\| *rank);"; crates/mu-tui/src/history_search.rs:211 — ".rev()"; crates/mu-tui/tests/history_search.rs:109 — "assert_eq!(ranked("page b", &texts), ["page bob", "page ann, bob"]);"; crates/mu-tui/tests/history_search.rs:130 — "assert_eq!(ranked("bob", &texts), ["say bob", "a-bob", "kabob"]);"; crates/mu-tui/tests/history_search.rs:274 — "assert_eq!(search_of(&texts, "wave").selected_text(), Some("wave bob"));"; crates/mu-tui/tests/history_search.rs:279 — "assert_eq!(found(&["look", "look bob"], "look"), ["look bob", "look"]);" |  | 6 |
+| Case and accents in the match | MET | crates/mu-tui/src/entry_view.rs:698 — "filter.chars().any(char::is_uppercase)"; crates/mu-tui/src/entry_view.rs:693 — "Pattern::new(filter, case, Normalization::Never, AtomKind::Fuzzy)"; crates/mu-tui/tests/history_search.rs:58 — "assert_eq!(ranked("10pm", &texts), texts[..2]);"; crates/mu-tui/tests/history_search.rs:68 — "assert_eq!(ranked("Bob waves", &texts), ["Bob waves"]);"; crates/mu-tui/tests/history_search.rs:75 — "assert_eq!(ranked("cafe", &texts), ["cafe"]);"; crates/mu-tui/tests/history_search.rs:91 — "assert_eq!(ranked("!bob", &texts), ["say hi!bob"]);" |  | 6 |
+| The match covers the whole text | MET | crates/mu-tui/src/entry_view.rs:729 — "if !filter.split_whitespace().all(\|word\| text.contains(word)) {"; crates/mu-tui/src/entry_view.rs:635 — "if text.len() > LONGEST_MATCH {"; crates/mu-tui/tests/history_search.rs:103 — "assert_eq!(ranked(" ", &texts), texts);"; crates/mu-tui/tests/history_search.rs:123 — "assert_eq!(ranked("pgb", &texts), [short.as_str()]);"; crates/mu-tui/tests/history_search.rs:310 — "assert_eq!(found(&texts, "lantern"), [plain.as_str(), &accent]);"; crates/mu-tui/tests/history_search.rs:1344 — "assert_eq!(list_rows(&app, &buffer), [format!("{}…", "w".repeat(75))]);" |  | 6 |
+| Each text takes one row | MET | crates/mu-tui/src/history_search.rs:189 — "spans.push(Span::styled(BREAK, styles.filter));"; crates/mu-tui/src/history_search.rs:197 — "spans.push(Span::raw(ELLIPSIS));"; crates/mu-tui/tests/history_search.rs:400 — "assert_eq!(row(&text, 76, &Profile::default()), expected);"; crates/mu-tui/tests/history_search.rs:406 — "assert_eq!(row(&fits, 76, &Profile::default()), fits);"; crates/mu-tui/tests/history_search.rs:1402 — "assert_eq!((cells[1].symbol(), cells[1].fg), ("⏎", filter));"; crates/mu-tui/tests/history_search.rs:1416 — "assert_eq!(matched[..6], [false, false, true, true, true, false]);" |  | 6 |
+| The keys move the selection | MET | crates/mu-tui/src/update.rs:738 — "if search_key && model.modal_keymap.get_exact(key).is_none() {"; crates/mu-tui/src/history_search.rs:158 — "self.selected = step.target(self.selected, self.rows.len(), rows);"; crates/mu-tui/src/modal.rs:66 — "let end = count.checked_sub(1)?;"; crates/mu-tui/tests/history_search.rs:734 — "assert_eq!(selected(&app), Some("two"));"; crates/mu-tui/tests/history_search.rs:768 — "assert_eq!((listed(&app).len(), place), (0, None));"; crates/mu-tui/tests/history_search.rs:787 — "assert_eq!(filter(&app), "~");"; crates/mu-tui/tests/history_search.rs:1250 — "assert_eq!(selected.as_deref(), Some(text));" |  | 6 |
+| Enter puts the text in the editor | MET | crates/mu-tui/src/update.rs:1533 — "model.pose().set_text(&text);"; crates/mu-tui/src/update.rs:1521 — "let (Some(place), Some(index)) = (place, model.focus) else {"; crates/mu-tui/tests/history_search.rs:880 — "assert_eq!(app.input(), "one!");"; crates/mu-tui/tests/history_search.rs:888 — "assert_eq!(app.input(), "a\\nb!");"; crates/mu-tui/tests/history_search.rs:899 — "assert_eq!(app.input(), "zzzz");"; crates/mu-cli/tests/client.rs:4331 — "assert_eq!(event.text, "one!");" |  | 6 |
+| Enter starts a walk at the text | MET | crates/mu-tui/src/update.rs:1527 — ".walk_to(place, \|\| draft)"; crates/mu-tui/src/history.rs:93 — "Some(walk) => walk.place = place,"; crates/mu-tui/src/history_search.rs:231 — ".filter(\|(_, text)\| seen.insert(*text))"; crates/mu-tui/tests/history_search.rs:918 — "assert_eq!(app.input(), "two");"; crates/mu-tui/tests/history_search.rs:926 — "assert_eq!(app.input(), "three");"; crates/mu-tui/tests/history_search.rs:937 — "assert_eq!(app.input(), "page");"; crates/mu-tui/tests/history_search.rs:949 — "assert_eq!(app.input(), "draft");" |  | 6 |
+| Esc keeps the editor | MET | crates/mu-tui/src/update.rs:1432 — "model.modal = None;"; crates/mu-tui/src/update.rs:1268 — "model.modal = None;"; crates/mu-tui/tests/history_search.rs:962 — "assert_eq!(app.input(), "dra-ft");"; crates/mu-tui/tests/history_search.rs:863 — "assert!(alert.contains("press ctrl+c again to quit"), "{alert}");"; crates/mu-tui/tests/history_search.rs:972 — "assert_eq!(app.input(), "one");" |  | 6 |
+| The search sits on the editor | MET | crates/mu-tui/src/modal.rs:389 — "let wanted = (screen.width, CHROME_Y + 1 + rows.clamp(1, SEARCH_ROWS));"; crates/mu-tui/src/modal.rs:409 — "return Some(Rect::new(x, above - height, width, height));"; crates/mu-tui/tests/history_search.rs:1210 — "assert_eq!((area.x, area.width, area.height), (0, 80, 5));"; crates/mu-tui/tests/history_search.rs:1226 — "assert_eq!(list_rows(&app, &buffer), ["", "", "two"]);"; crates/mu-tui/tests/history_search.rs:1266 — "assert_eq!(list_rows(&app, &buffer).pop().as_deref(), Some("t20"));" |  | 6 |
+| The search goes below the editor | MET | crates/mu-tui/src/modal.rs:414 — "Rect::new(x, below, width, height)"; crates/mu-tui/tests/history_search.rs:1278 — "assert_eq!(box_of(&app, &buffer).y, editor.bottom() + 1);"; crates/mu-tui/tests/history_search.rs:1280 — "assert_eq!(search_row(&app, &buffer), "> type to filter");" |  | 6 |
+| The search needs room next to the editor | MET | crates/mu-tui/src/modal.rs:390 — "beside_editor(anchor, wanted, CHROME_Y + 2, screen)"; crates/mu-tui/src/update.rs:853 — "if !search.has_room(model.screen_rect()) {"; crates/mu-tui/src/view.rs:163 — ".is_some_and(\|open\| !open.has_room(area))"; crates/mu-tui/tests/history_search.rs:1297 — "assert_eq!((title(&app), app.input()), (None, "a\\nb".to_owned()));"; crates/mu-tui/tests/history_search.rs:1308 — "assert!(bottom.ends_with("─2-2/2╯"), "{bottom}");"; crates/mu-tui/tests/history_search.rs:1318 — "assert_eq!((title(&app), app.input()), (None, "a\\nb".to_owned()));"; crates/mu-tui/tests/history_search.rs:1333 — "assert_eq!((title(&app), app.input()), (None, "a\\nb".to_owned()));" |  | 6 |
+| The search follows its world | MET | crates/mu-tui/src/update.rs:2196 — "search.set_history(&entry.history);"; crates/mu-tui/src/model.rs:1080 — ".is_some_and(\|modal\| modal.menu().is_some() \|\| modal.search().is_some())"; crates/mu-tui/tests/history_search.rs:1076 — "assert_eq!(listed(&app), ["old", "one\\ntwo", "two"]);"; crates/mu-tui/tests/history_search.rs:1106 — "assert_eq!(app.input(), "t501");"; crates/mu-tui/tests/history_search.rs:1122 — "assert_eq!((title(&app), app.focused()), (None, Some("beta/bryn")));" |  | 6 |
+| Help replaces the search | MET | crates/mu-tui/src/update.rs:1784 — "model.modal = Some(Modal::new(view));"; crates/mu-tui/tests/history_search.rs:847 — "assert_eq!(title(&app), Some("Help"));"; crates/mu-tui/tests/history_search.rs:849 — "assert_eq!(view.filter(), "");"; crates/mu-tui/tests/history_search.rs:851 — "assert_eq!((title(&app), app.input()), (None, "draft".to_owned()));" |  | 6 |
+| The editing keys follow readline | MET | crates/mu-tui/src/update.rs:1616 — "if textarea.cursor().1 > 0 {"; crates/mu-tui/src/update.rs:898 — "model.pose().textarea().undo();"; crates/mu-tui/src/update.rs:906 — "model.pose().textarea().redo();"; crates/mu-tui/src/keymap.rs:695 — "keymap.bind(Chord::ctrl('r'), EntryId::of("history-search"));"; crates/mu-tui/src/update.rs:1670 — "open_history_search(model);"; crates/mu-tui/tests/editor.rs:351 — "assert_eq!(app.input(), "two");"; crates/mu-tui/tests/editor.rs:360 — "assert_eq!(app.input(), "one\\ntwo");"; crates/mu-tui/tests/editor.rs:371 — "assert_eq!(app.input(), "one");"; crates/mu-tui/tests/editor.rs:383 — "Some(mu_tui::modal::ModalKind::History)"; crates/mu-tui/tests/editor.rs:386 — "assert_eq!((app.modal().is_none(), app.input()), (true, String::new()));" |  | 6 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
+| The panes keep their place | crates/mu-tui/tests/app.rs: the_panes_keep_their_place | covered | pass | 6 |
+| Events still show under the modal | crates/mu-cli/tests/client.rs: events_still_show_under_the_modal | covered | pass | 6 |
+| The completion menu has no backdrop | crates/mu-tui/tests/app.rs: the_completion_menu_has_no_backdrop | covered | pass | 6 |
+| The history search has no backdrop | crates/mu-tui/tests/history_search.rs: the_search_has_no_backdrop | covered | pass | 6 |
+| A modal in the center | crates/mu-tui/tests/app.rs: a_modal_in_the_center | covered | pass | 6 |
+| A screen too small for the help | crates/mu-tui/tests/app.rs: a_screen_too_small_for_the_help | covered | pass | 6 |
+| The size follows a resize | crates/mu-tui/tests/app.rs: the_size_follows_a_resize | covered | pass | 6 |
+| A menu narrower than its title | crates/mu-tui/tests/app.rs: the_menu_shows_its_whole_title | covered | pass | 6 |
+| Page down in the help | crates/mu-tui/tests/update.rs: page_down_in_the_help | covered | pass | 6 |
+| Down moves one line | crates/mu-tui/tests/update.rs: down_moves_one_line | covered | pass | 6 |
+| The history search opens at its last line | crates/mu-tui/tests/history_search.rs: the_search_opens_at_its_last_line | covered | pass | 6 |
+| Typed text does not reach the editor | crates/mu-cli/tests/client.rs: typed_text_does_not_reach_the_editor | covered | pass | 6 |
+| An entry of the panes does nothing | crates/mu-tui/tests/update.rs: an_entry_of_the_panes_does_nothing | covered | pass | 6 |
+| Ctrl+R in the list of commands | crates/mu-tui/tests/history_search.rs: ctrl_r_does_nothing_in_the_list_of_commands | covered | pass | 6 |
+| A key with no binding in the history search | crates/mu-tui/tests/history_search.rs: a_key_with_no_binding_does_nothing | covered | pass | 6 |
+| A click under the modal | crates/mu-tui/tests/update.rs: a_click_under_the_modal | covered | pass | 6 |
+| A move over a rule | crates/mu-tui/tests/app.rs: a_move_over_a_rule | covered | pass | 6 |
+| The wheel scrolls the modal | crates/mu-tui/tests/update.rs: the_wheel_scrolls_the_modal | covered | pass | 6 |
+| The wheel moves the completion menu | crates/mu-tui/tests/app.rs: the_wheel_moves_the_completion_menu | covered | pass | 6 |
+| The completion table binds the wheel of the menu | crates/mu-tui/tests/app.rs: the_completion_table_binds_the_wheel_of_the_menu | covered | pass | 6 |
+| The wheel moves the history search | crates/mu-tui/tests/history_search.rs: the_wheel_moves_the_search | covered | pass | 6 |
+| Open the search | crates/mu-tui/tests/history_search.rs: ctrl_r_opens_the_search | covered | pass | 6 |
+| Only the world in focus | crates/mu-tui/tests/history_search.rs: only_the_world_in_focus | covered | pass | 6 |
+| Another key opens the search | crates/mu-cli/tests/client.rs: a_layer_moves_the_history_search | covered | pass | 6 |
+| The list of commands opens the search | crates/mu-tui/tests/history_search.rs: the_list_of_commands_opens_the_search | covered | pass | 6 |
+| The search is no command | crates/mu-tui/tests/history_search.rs: the_search_is_no_command | covered | pass | 6 |
+| No world in focus | crates/mu-tui/tests/history_search.rs: no_search_with_no_world | covered | pass | 6 |
+| Ctrl+R in the completion menu | crates/mu-tui/tests/history_search.rs: ctrl_r_in_the_completion_menu | covered | pass | 6 |
+| One line starts the search | crates/mu-tui/tests/history_search.rs: one_line_starts_the_search | covered | pass | 6 |
+| Several lines start an empty search | crates/mu-tui/tests/history_search.rs: several_lines_start_an_empty_search | covered | pass | 6 |
+| A tab in the editor | crates/mu-tui/tests/history_search.rs: a_tab_in_the_editor | covered | pass | 6 |
+| The order of the list | crates/mu-tui/tests/history_search.rs: the_rows_are_newest_last | covered | pass | 6 |
+| A repeated text | crates/mu-tui/tests/history_search.rs: a_repeated_text_shows_at_its_newest_place | covered | pass | 6 |
+| An empty history | crates/mu-tui/tests/history_search.rs: an_empty_history | covered | pass | 6 |
+| Each character narrows the list | crates/mu-tui/tests/history_search.rs: each_character_narrows_the_list | covered | pass | 6 |
+| Backspace widens the list | crates/mu-tui/tests/history_search.rs: backspace_widens_the_list | covered | pass | 6 |
+| A paste goes to the search | crates/mu-tui/tests/history_search.rs: a_paste_goes_to_the_search | covered | pass | 6 |
+| A paste with a tab | crates/mu-tui/tests/history_search.rs: a_paste_with_a_tab | covered | pass | 6 |
+| Backspace with an empty search text | crates/mu-tui/tests/history_search.rs: backspace_on_an_empty_search_text | covered | pass | 6 |
+| A long search text | crates/mu-tui/tests/history_search.rs: a_long_search_text_shows_its_end | covered | pass | 6 |
+| The newer of two equal matches | crates/mu-tui/tests/history_search.rs: the_newer_of_two_equal_matches | covered | pass | 6 |
+| An equal text before a newer text | crates/mu-tui/tests/history_search.rs: an_equal_text_before_a_newer_text | covered | pass | 6 |
+| A text that starts with two words | crates/mu-tui/tests/history_search.rs: a_text_that_starts_with_two_words | covered | pass | 6 |
+| A backslash before a space | crates/mu-tui/tests/history_search.rs: a_backslash_before_a_space | covered | pass | 6 |
+| The start of a word before its middle | crates/mu-tui/tests/history_search.rs: a_word_start_before_the_middle_of_a_word | covered | pass | 6 |
+| A loose match | crates/mu-tui/tests/history_search.rs: a_loose_match | covered | pass | 6 |
+| Case in the search text | crates/mu-tui/tests/history_search.rs: case_in_the_search_text | covered | pass | 6 |
+| An uppercase letter in one word | crates/mu-tui/tests/history_search.rs: an_uppercase_letter_in_one_word | covered | pass | 6 |
+| A word that starts with digits | crates/mu-tui/tests/history_search.rs: a_word_that_starts_with_digits | covered | pass | 6 |
+| An accent in a text | crates/mu-tui/tests/history_search.rs: an_accent_in_a_text | covered | pass | 6 |
+| A capital letter with an accent | crates/mu-tui/tests/history_search.rs: a_capital_letter_with_an_accent | covered | pass | 6 |
+| An exclamation mark in the search text | crates/mu-tui/tests/history_search.rs: an_exclamation_mark_in_the_search_text | covered | pass | 6 |
+| A word on the second line | crates/mu-tui/tests/history_search.rs: a_word_on_the_second_line | covered | pass | 6 |
+| A word at the end of a long pose | crates/mu-tui/tests/history_search.rs: a_word_at_the_end_of_a_long_pose | covered | pass | 6 |
+| The limit of a loose match | crates/mu-tui/tests/history_search.rs: a_loose_match_stops_at_256_bytes | covered | pass | 6 |
+| Spaces in the search text | crates/mu-tui/tests/history_search.rs: spaces_in_the_search_text | covered | pass | 6 |
+| A very long word in the search text | crates/mu-tui/tests/history_search.rs: a_very_long_word_in_the_editor | covered | pass | 6 |
+| A text of several lines | crates/mu-tui/tests/history_search.rs: the_line_break_is_dim | covered | pass | 6 |
+| A long text | crates/mu-tui/tests/history_search.rs: a_long_text_ends_with_an_ellipsis | covered | pass | 6 |
+| A text as wide as the row | crates/mu-tui/tests/history_search.rs: a_text_as_wide_as_the_row | covered | pass | 6 |
+| The matched characters after a line break | crates/mu-tui/tests/history_search.rs: the_matched_characters_have_their_style | covered | pass | 6 |
+| Ctrl+R again | crates/mu-tui/tests/history_search.rs: ctrl_r_again_moves_up | covered | pass | 6 |
+| Another key moves the selection | crates/mu-tui/tests/history_search.rs: another_key_moves_the_selection | covered | pass | 6 |
+| A move with no match | crates/mu-tui/tests/history_search.rs: a_move_with_no_match | covered | pass | 6 |
+| A page and the ends of the list | crates/mu-tui/tests/history_search.rs: a_page_and_the_ends_of_the_list | covered | pass | 6 |
+| The key of the search and a plain letter | crates/mu-tui/tests/history_search.rs: the_key_of_the_search_wins_over_a_plain_letter | covered | pass | 6 |
+| A printable key types its character | crates/mu-tui/tests/history_search.rs: a_printable_key_types_its_character | covered | pass | 6 |
+| The table of the modal keys wins | crates/mu-tui/tests/history_search.rs: the_modal_table_wins_over_the_key_of_the_search | covered | pass | 6 |
+| Up and Down | crates/mu-tui/tests/history_search.rs: up_and_down | covered | pass | 6 |
+| A move stops at each end | crates/mu-tui/tests/history_search.rs: a_move_stops_at_each_end | covered | pass | 6 |
+| Enter does not send | crates/mu-cli/tests/client.rs: the_history_search_fills_the_editor | covered | pass | 6 |
+| Enter on a pose | crates/mu-tui/tests/history_search.rs: enter_on_a_pose | covered | pass | 6 |
+| Enter with no match | crates/mu-tui/tests/history_search.rs: enter_with_no_match | covered | pass | 6 |
+| Down goes on from the text | crates/mu-tui/tests/history_search.rs: down_goes_on_from_the_text | covered | pass | 6 |
+| A walk from a repeated text | crates/mu-tui/tests/history_search.rs: a_walk_from_a_repeated_text | covered | pass | 6 |
+| Back to the text of the editor | crates/mu-tui/tests/history_search.rs: back_to_the_text_of_the_editor | covered | pass | 6 |
+| A search during a walk | crates/mu-tui/tests/history_search.rs: a_search_during_a_walk | covered | pass | 6 |
+| Esc keeps the text and the cursor | crates/mu-tui/tests/history_search.rs: esc_keeps_the_text_and_the_cursor | covered | pass | 6 |
+| Ctrl+C closes the search | crates/mu-tui/tests/history_search.rs: ctrl_c_closes_the_search | covered | pass | 6 |
+| Esc during a walk | crates/mu-tui/tests/history_search.rs: esc_during_a_walk | covered | pass | 6 |
+| Above the editor | crates/mu-tui/tests/history_search.rs: the_search_sits_above_the_editor | covered | pass | 6 |
+| The box keeps its height | crates/mu-tui/tests/history_search.rs: the_box_keeps_its_height | covered | pass | 6 |
+| A short screen | crates/mu-tui/tests/history_search.rs: a_short_screen | covered | pass | 6 |
+| An editor at the top of the screen | crates/mu-tui/tests/history_search.rs: the_search_below_an_editor_at_the_top | covered | pass | 6 |
+| No room | crates/mu-tui/tests/history_search.rs: no_room_next_to_the_editor | covered | pass | 6 |
+| Room for one row | crates/mu-tui/tests/history_search.rs: room_for_one_row | covered | pass | 6 |
+| A resize closes the search | crates/mu-tui/tests/history_search.rs: a_resize_closes_the_search | covered | pass | 6 |
+| A refused text closes the search | crates/mu-tui/tests/history_search.rs: a_refused_text_closes_the_search | covered | pass | 6 |
+| A refused text while the search is open | crates/mu-tui/tests/history_search.rs: a_refused_text_while_the_search_is_open | covered | pass | 6 |
+| A refused text at the limit of the history | crates/mu-tui/tests/history_search.rs: a_refused_text_at_the_limit_of_the_history | covered | pass | 6 |
+| The world leaves the list | crates/mu-tui/tests/history_search.rs: the_search_closes_when_its_world_leaves_the_list | covered | pass | 6 |
+| F1 in the search | crates/mu-tui/tests/history_search.rs: f1_replaces_the_search | covered | pass | 6 |
+| Ctrl+U deletes to the start of the line | crates/mu-tui/tests/editor.rs: ctrl_u_deletes_to_the_start_of_the_line | covered | pass | 6 |
+| Ctrl+U at the start of a line | crates/mu-tui/tests/editor.rs: ctrl_u_at_the_start_of_a_line | covered | pass | 6 |
+| Undo and redo | crates/mu-tui/tests/editor.rs: undo_and_redo | covered | pass | 6 |
+| Ctrl+R changes nothing | crates/mu-tui/tests/editor.rs: ctrl_r_changes_nothing | covered | pass | 6 |
 
 ### Not run
 
-Plan phase: no verification runs.
+None.
 
 ## Verification runs
 
-None.
+- exit 0: `cargo nextest run -p mu-tui --test history --locked`
+- exit 0: `cargo nextest run -p mu-tui -p mu-config --locked`
+- exit 0: `cargo nextest run -p mu-tui --locked`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked`
+- exit 0: `cargo build -p mu-tui --locked`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --test editor --locked`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --test app --locked`
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(history_search)'`
+- exit 0: `mise run docs:check`
+- exit 0: `mise run check`
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_layer_moves_the_history_search)'`
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=events_still_show_under_the_modal)'`
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_history_search_fills_the_editor)'`
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=typed_text_does_not_reach_the_editor)'`
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_modal_in_the_center)'`
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_move_over_a_rule)'`
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_screen_too_small_for_the_help)'`
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_completion_menu_has_no_backdrop)'`
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_completion_table_binds_the_wheel_of_the_menu)'`
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_menu_shows_its_whole_title)'`
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_panes_keep_their_place)'`
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_size_follows_a_resize)'`
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_wheel_moves_the_completion_menu)'`
+- exit 0: `cargo nextest run -p mu-tui --test editor --locked -E 'test(=ctrl_r_changes_nothing)'`
+- exit 0: `cargo nextest run -p mu-tui --test editor --locked -E 'test(=ctrl_u_at_the_start_of_a_line)'`
+- exit 0: `cargo nextest run -p mu-tui --test editor --locked -E 'test(=ctrl_u_deletes_to_the_start_of_the_line)'`
+- exit 0: `cargo nextest run -p mu-tui --test editor --locked -E 'test(=undo_and_redo)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_backslash_before_a_space)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_capital_letter_with_an_accent)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_key_with_no_binding_does_nothing)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_long_search_text_shows_its_end)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_long_text_ends_with_an_ellipsis)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_loose_match)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_loose_match_stops_at_256_bytes)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_move_stops_at_each_end)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_move_with_no_match)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_page_and_the_ends_of_the_list)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_paste_goes_to_the_search)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_paste_with_a_tab)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_printable_key_types_its_character)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_refused_text_at_the_limit_of_the_history)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_refused_text_closes_the_search)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_refused_text_while_the_search_is_open)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_repeated_text_shows_at_its_newest_place)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_resize_closes_the_search)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_search_during_a_walk)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_short_screen)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_tab_in_the_editor)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_text_as_wide_as_the_row)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_text_that_starts_with_two_words)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_very_long_word_in_the_editor)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_walk_from_a_repeated_text)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_word_at_the_end_of_a_long_pose)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_word_on_the_second_line)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_word_start_before_the_middle_of_a_word)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_word_that_starts_with_digits)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=an_accent_in_a_text)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=an_empty_history)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=an_equal_text_before_a_newer_text)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=an_exclamation_mark_in_the_search_text)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=an_uppercase_letter_in_one_word)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=another_key_moves_the_selection)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=back_to_the_text_of_the_editor)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=backspace_on_an_empty_search_text)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=backspace_widens_the_list)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=case_in_the_search_text)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=ctrl_c_closes_the_search)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=ctrl_r_again_moves_up)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=ctrl_r_does_nothing_in_the_list_of_commands)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=ctrl_r_in_the_completion_menu)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=ctrl_r_opens_the_search)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=down_goes_on_from_the_text)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=each_character_narrows_the_list)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=enter_on_a_pose)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=enter_with_no_match)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=esc_during_a_walk)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=esc_keeps_the_text_and_the_cursor)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=f1_replaces_the_search)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=no_room_next_to_the_editor)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=no_search_with_no_world)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=one_line_starts_the_search)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=only_the_world_in_focus)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=room_for_one_row)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=several_lines_start_an_empty_search)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=spaces_in_the_search_text)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_box_keeps_its_height)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_key_of_the_search_wins_over_a_plain_letter)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_line_break_is_dim)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_list_of_commands_opens_the_search)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_matched_characters_have_their_style)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_modal_table_wins_over_the_key_of_the_search)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_newer_of_two_equal_matches)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_rows_are_newest_last)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_search_below_an_editor_at_the_top)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_search_closes_when_its_world_leaves_the_list)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_search_has_no_backdrop)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_search_is_no_command)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_search_opens_at_its_last_line)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_search_sits_above_the_editor)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_wheel_moves_the_search)'`
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=up_and_down)'`
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_click_under_the_modal)'`
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=an_entry_of_the_panes_does_nothing)'`
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=down_moves_one_line)'`
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=page_down_in_the_help)'`
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_wheel_scrolls_the_modal)'`
 
 ## Dropped
 
@@ -85,26 +294,19 @@ None.
 
 ## Lens notes
 
-- plan-approach: The Context of design.md describes the change rule-model (#459). No file of the repository at head holds that change, so its list of edited files was not checked. No decision depends on it.
-- plan-approach: The timings of the prototype, and its run of 970 tests at the commit 98a4685b, are statements of the author. This review did not repeat them.
-- plan-approach: The faults of the substring match of nucleo-matcher 0.3.1 that D5 names were read in src/exact.rs, and the meaning of a backslash before a space in src/pattern.rs. They are as the design says.
-- plan-approach: The fixes of the rows R-36 to R-44 of prior.json are in the artifacts at head. This review raises none of them again.
-- plan-edges: I1: While the search is open, no typed character, paste or key of the modal context other than `modal-run` changes an editor or sends a text \| enforced at `Modal::type_text`, `Modal::erase`, `on_paste` and `dispatch_key` (task 3.1) \| boundary test `the_search_changes_no_editor`, `a_paste_goes_to_the_search`; Enter itself is in ped-2
-- plan-edges: I2: With an empty search text, the list always holds each text one time in the order of its newest entry \| enforced at `Search::new` (task 2.2) \| boundary test `each_text_shows_once`, `a_repeated_text_shows_at_its_newest_place`, `an_empty_history`
-- plan-edges: I3: No text and no search text stops the client with a panic \| enforced at `ranked_by_words` and `LONGEST_MATCH` (task 2.1), and the guard of `ModalMove::target` (task 2.2) \| boundary test `long_texts_and_long_words_do_not_panic`, `a_very_long_word_in_the_editor`, `a_move_with_no_match`, `spaces_in_the_search_text`
-- plan-edges: I4: The box of the search never covers a cell of the editor with the input focus \| enforced at the split of `menu_area` (task 3.1) \| boundary test `the_search_never_covers_the_editor`, with no domain: ped-4
-- plan-edges: I5: The place of a walk is always the place of an entry, and after Enter the newest entry with that text \| enforced at `History::walk_to` (task 1.1) and `Search::set_history` (task 3.4) \| boundary test `history_keeps_its_invariants`, `walk_to_a_place_with_no_entry`, `a_refused_text_at_the_limit_of_the_history`; the step lacks the no-match case: ped-3
-- plan-edges: I6: A text that holds each word of the search text always matches, at each place and length \| enforced at `ranked_by_words` (task 2.1) \| boundary test `a_text_that_holds_each_word_matches`, `a_word_at_the_end_of_a_text`, `a_loose_match_stops_at_256_bytes`; the order of the places: ped-1
-- plan-edges: I7: No row is ever wider than the list \| enforced at `Search::line` (task 2.3) \| boundary test `a_row_is_never_wider_than_its_width`, `a_text_as_wide_as_the_row`, `a_wide_ellipsis`
-- plan-edges: I8: The matched places that `marked` gets are always in ascending order \| enforced at none for the new tier \| boundary test none: ped-1
-- plan-edges: I9: The box always holds at least 1 and at most 10 rows of the list, and needs 4 rows \| enforced at `menu_area` and the size of the search (task 3.1) \| boundary test `the_box_keeps_its_height`, `a_page_and_the_ends_of_the_list`, `room_for_one_row`, `no_room_next_to_the_editor`
-- plan-edges: I10: A key bound to `none` in `[keys.modal]` never runs `modal-up` \| enforced at `Keymap::with_bindings`, which binds it to `ignore`, so the exact lookup of D1 finds it \| boundary test `the_modal_table_wins_over_the_key_of_the_search`
-- plan-edges: I11: A screen under 40 by 8 never keeps an open search \| enforced at `Model::shrink`, which closes each kind of modal \| boundary test none new; the rule belongs to client-layout and does not depend on the kind
-- plan-edges: The modified requirements were compared with the main specs: no requirement drops a check. No change requirement is BREAKING.
-- plan-edges: Each rule of the plan is enforced by code that the change adds, so no existing enforcement script was there to run on edge inputs.
-- plan-edges: `review.md` was listed in a directory count and not read.
-- plan-fit: Menu::move_selection in crates/mu-tui/src/completion.rs (line 440) keeps its own clamped Pages, Top and Bottom arms. D2 keeps Menu out of ModalMove::target because of its line wrap. The change adds no copy there, so there is no finding.
-- plan-fit: Reuse rows checked against entry_view.rs, completion.rs, modal.rs and pane.rs (page_step, Profile::cut in width.rs). Each named pattern is the closest one. Rows R-36 to R-44 of prior.json are fixed and their defects are not present in the current design.
+- verify: The operation guidance of the project runs the suite review after this review passes, so the open boxes of tasks 6.2 and 6.3 follow from the order of the tasks and not from a fault in the code.
+- verify: The last check of the unchanged test page_down_in_the_help also passes with no range in the frame. The snapshot the_look_of_the_help_modal shows the range 1-16/119, and the offset after PageDown is asserted, so the scenario holds.
+- verify: The fixes of the rows R-45 to R-48 are in the code and the tests at head.
+- verify: The two open-task findings follow the letter of the rule, which excepts only a task whose one step is this review or the archive. The operation guidance in apply.json puts the suite review after this review passes, so the controller or the operator can decide that tasks 6.2 and 6.3 wait for this verdict. Another batch can raise the same two tasks.
+- verify: Task 6.1 is open too. Its one step is this review, so it has no finding.
+- verify: The fixed rows R-45, R-46, R-47 and R-48 do not recur. word_places sorts and dedupes the places, the test on the binary checks the next player event after `two`, the step of history_keeps_its_invariants erases the search text first, and the property test of I4 has the screens, layouts and counts that the task names.
+- verify: The waits of the two new tests on the binary hold. The server records a text only after the client handled its Enter, and the client reads its configuration before its first draw, so the binding of alt+h is there when the greeting shows. search_selects reads the title and the reversed cell from the screen of the client.
+- verify: unlisted-edge: a search text with a space at its end, such as `look ` with the history `look` and `look bob`, ranks `look bob` before `look`, because only `look bob` starts with the whole search text.
+- verify: unlisted-edge: a text with a tab never counts as equal to the search text or as starting with it past the tab, because the search text holds a space there. So `say a`, a tab and `b` ranks behind a text such as `say a b c` for its own text.
+- verify: The waits of the two tests on the binary hold. The client applies its configuration before its first frame, and search_selects reads the screen of the client itself.
+- verify: No test opens the list of commands from the history search. No scenario asks for it, and `open_view` takes the same branch as for the help.
+- verify: Tasks 6.2 and 6.3 come after this review in the order of the change. The rule of the open tasks excepts only this review and the archive, so ver-1 and ver-2 are written. Another batch can raise the same two tasks.
+- verify: The waits of the two new tests in crates/mu-cli/tests/client.rs hold: the client applies its configuration before its first draw, and each step waits for the selected row or the editor text on the screen of the client.
 
 ## Ledger
 
@@ -154,7 +356,72 @@ None.
 | R-42 | 4 | 5 | suggestion | in-change |  | ["artifact",["design.md","D4: The search opens from the model"],"The space separates two words, so a text with a tab finds itself."] | resolved | resolved in round 5 from fixed 983b90f406cf3f5621681f6567bade154690a5b3 | 4 |  | severity? should-fix 0.87 | A tab in a paste into the open search is dropped, and a tab in the editor becomes a space. So a sent text with a tab finds itself if the user pastes it in the editor and presses Ctrl+R, but not if the user pastes it in the open search. There `say a`, a tab and `b` gives the word `ab`. A text of more than 256 bytes then shows `no match`. No scenario covers the paste, and `## Not covered` does not list it. |
 | R-43 | 4 | 5 | suggestion | in-change |  | ["artifact",["design.md","D5: The substring tier of the ranking is code of mu"],"Then it reads both as graphemes, and it compares whole graphemes."] | resolved | resolved in round 5 from fixed 983b90f406cf3f5621681f6567bade154690a5b3 | 4 |  | severity? should-fix 0.78 | A combining character after a space breaks I6. A space and U+0301 are one grapheme of the text, but `split_whitespace` cuts the filter between them. The word then starts with U+0301 alone, which is no grapheme of the text. So a text with `a`, a space, U+0301 and `b` does not match itself. The property test of I6 takes words out of random texts, so it fails by chance if its texts hold such a pair. `## Not covered` names only a letter with a separate accent. |
 | R-44 | 4 | 5 | suggestion | in-change |  | ["path","crates/mu-tui/src/view.rs",317] | resolved | resolved in round 5 from fixed 983b90f406cf3f5621681f6567bade154690a5b3 | 4 |  |  | `list_frame` is cut out of `draw_menu` only. `draw_modal` holds the same block: the rounded frame, the title and the bottom range `a-b/count`. It stays a second copy next to the new helper. |
-| R-45 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["design.md","D5: The substring tier of the ranking is code of mu"],"In the others it finds each word with `slice::windows` on the graphemes."] | fixed | 14362b4d3a66d30b28712108dc6c47416b4bda1e | 5 |  | severity? blocker 0.70 | No decision or task says that the matched places of `ranked_by_words` are in ascending order, and no task tests a search text whose words are in another order than in the text. `marked` finds a place with `binary_search`, so it needs sorted places. Today `ranked_by` sorts them, and D5 replaces that code for the first tier. For `bob page` on `page bob`, a loop over the words gives 5, 6, 7, 0, 1, 2, 3, and the row then misses marks. I6 speaks only of which places match, so a test that compares them as a set passes. The fault also reaches the list of commands and the completion values. |
-| R-46 | 5 | 5 | should-fix | in-change | false-test | ["artifact",["tasks.md","4. The tests on the built binary"],"Then it sends Enter, waits until the editor holds `one`, and makes sure that the server records no new player event."] | fixed | 14362b4d3a66d30b28712108dc6c47416b4bda1e | 5 |  |  | The test on the binary checks that the server records no new player event as soon as the editor holds `one`, with nothing after it that orders the two. If Enter also sends the text, the event can arrive after the check, and the test passes. The scenario also types `!` and asks for `one!`, which this test leaves out. The test that the plan follows sends a later line and waits for its event before its last check. I1 does not cover this case, because it leaves out `modal-run`. |
-| R-47 | 5 | 5 | suggestion | in-change |  | ["artifact",["tasks.md","3. The modal, the keys in it and the screen"],"With an empty history, the step presses Esc and not Enter. After Enter, assert both parts of I5."] | fixed | 14362b4d3a66d30b28712108dc6c47416b4bda1e | 5 |  |  | The new step of `history_keeps_its_invariants` has no case for a search text that matches nothing. The steps type texts of `a` to `c` in the editor, and that text starts the search, so many runs open on `no match` with a history that is not empty. Enter then does nothing and the search stays open. The planned assertion of I5 after Enter fails there on right code, and each later step types into the open search. Task 3.4 names only the empty history. |
-| R-48 | 5 | 5 | suggestion | in-change |  | ["artifact",["tasks.md","3. The modal, the keys in it and the screen"],"Add the property test `the_search_never_covers_the_editor` of I4."] | fixed | 14362b4d3a66d30b28712108dc6c47416b4bda1e | 5 |  | severity? should-fix 0.70 | The property test of I4 names no domain, while the tests of I3, I6 and I7 name theirs. A run with one layout on 80 by 24 passes it and never reaches the branch below the editor, the least screen of 8 rows, or an editor that grows while the search is open. A case where the search does not open also passes with no check. |
+| R-45 | 5 | 6 | should-fix | in-change | unmet-requirement | ["artifact",["design.md","D5: The substring tier of the ranking is code of mu"],"In the others it finds each word with `slice::windows` on the graphemes."] | resolved | resolved in round 6 from fixed 14362b4d3a66d30b28712108dc6c47416b4bda1e | 5 |  | severity? blocker 0.70 | No decision or task says that the matched places of `ranked_by_words` are in ascending order, and no task tests a search text whose words are in another order than in the text. `marked` finds a place with `binary_search`, so it needs sorted places. Today `ranked_by` sorts them, and D5 replaces that code for the first tier. For `bob page` on `page bob`, a loop over the words gives 5, 6, 7, 0, 1, 2, 3, and the row then misses marks. I6 speaks only of which places match, so a test that compares them as a set passes. The fault also reaches the list of commands and the completion values. |
+| R-46 | 5 | 6 | should-fix | in-change | false-test | ["artifact",["tasks.md","4. The tests on the built binary"],"Then it sends Enter, waits until the editor holds `one`, and makes sure that the server records no new player event."] | resolved | resolved in round 6 from fixed 14362b4d3a66d30b28712108dc6c47416b4bda1e | 5 |  |  | The test on the binary checks that the server records no new player event as soon as the editor holds `one`, with nothing after it that orders the two. If Enter also sends the text, the event can arrive after the check, and the test passes. The scenario also types `!` and asks for `one!`, which this test leaves out. The test that the plan follows sends a later line and waits for its event before its last check. I1 does not cover this case, because it leaves out `modal-run`. |
+| R-47 | 5 | 6 | suggestion | in-change |  | ["artifact",["tasks.md","3. The modal, the keys in it and the screen"],"With an empty history, the step presses Esc and not Enter. After Enter, assert both parts of I5."] | resolved | resolved in round 6 from fixed 14362b4d3a66d30b28712108dc6c47416b4bda1e | 5 |  |  | The new step of `history_keeps_its_invariants` has no case for a search text that matches nothing. The steps type texts of `a` to `c` in the editor, and that text starts the search, so many runs open on `no match` with a history that is not empty. Enter then does nothing and the search stays open. The planned assertion of I5 after Enter fails there on right code, and each later step types into the open search. Task 3.4 names only the empty history. |
+| R-48 | 5 | 6 | suggestion | in-change |  | ["artifact",["tasks.md","3. The modal, the keys in it and the screen"],"Add the property test `the_search_never_covers_the_editor` of I4."] | resolved | resolved in round 6 from fixed 14362b4d3a66d30b28712108dc6c47416b4bda1e | 5 |  | severity? should-fix 0.70 | The property test of I4 names no domain, while the tests of I3, I6 and I7 name theirs. A run with one layout on 80 by 24 passes it and never reaches the branch below the editor, the least screen of 8 rows, or an editor that grows while the search is open. A case where the search does not open also passes with no check. |
+| R-49 | 6 | 6 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","6. Reviews and the whole check"],"- [ ] 6.2 Run `/sb:suite-review` on the branch, and fix or triage each blocker and major finding."] |  |  |  |  |  | ver-1.1: Task 6.2 is not done: the suite review of the branch has no ticked box. Its only step is another review, not this one, so the exception for this review does not cover it.; ver-2.1: Task 6.2 is not done. It runs the suite review on the branch, which is another review than this one.; ver-3.2: Task 6.2 is not done: the suite review of the branch has no tick. Its step is not this review, so the exception for the review task does not cover it.; ver-4.1: Task 6.2 is not done: the suite review of the branch has not run, or its box is not ticked. The operation guidance of the change places this task after this review passes. |
+| R-50 | 6 | 6 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","6. Reviews and the whole check"],"- [ ] 6.3 Run `mise run check` on the branch. Make sure that it passes."] |  |  |  |  | severity? should-fix 0.76 | ver-1.2: Task 6.3 is not done: its box is open. The verification runs of this round record `mise run check` with exit code 0, so only a run after the last fix and the tick are missing.; ver-2.2: Task 6.3 is not done. The controller recorded exit code 0 for `mise run check` at this head, but the box of the task is open.; ver-3.3: Task 6.3 is not done: the whole check of the branch has no tick. The controller ran `mise run check` for this round with exit code 0, so only the record of the task is open, unless a later fix changes the code.; ver-4.2: Task 6.3 is not done: its box is open. The run of `mise run check` in verification-runs.txt gave exit code 0, so the check itself passes before any fix of 6.1 and 6.2. |
+| R-51 | 6 | 6 | blocker | in-change | wrong-behaviour | ["artifact",["design.md","Invariants"],"After Enter in the search, the editor holds that entry, and no newer entry has the same text. Enforced: `crates/mu-tui/src/history.rs`."] |  |  |  |  | severity? should-fix 0.86 | I5 names only history.rs as its enforcement, but history.rs enforces only its first sentence. `walk_to` takes any place that holds an entry, also an older copy of a repeated text. The part `no newer entry has the same text` is enforced by `entries_of` in history_search.rs, and the part `the editor holds that entry` by `search_run` in update.rs. The behaviour at head is right and tested. The record of the invariant is wrong, so a later edit of `entries_of` can break I5 with no sign at that place. |
+
+## Reviewed files
+
+| path | content |
+|---|---|
+| crates/mu-cli/tests/client.rs | 2e528c2890f0f2c2105dd80cf5672555b28fd8c0 |
+| crates/mu-config/src/entries.rs | 4d2e1ab1e532f0d0c94d398c6591c40f6d8c81e1 |
+| crates/mu-tui/src/entry_view.rs | 60099f0c4ddab68246ad8ae218c055c2a99512c8 |
+| crates/mu-tui/src/history.rs | b94bc7d2425c43e7ffec49d78dbbc44c2bd6eeec |
+| crates/mu-tui/src/history_search.rs | d8a449d316ce4f7eed2ab543927c8ffb683dcd6e |
+| crates/mu-tui/src/keymap.rs | d421da938b76f9841d93348c272a4fedffa1553f |
+| crates/mu-tui/src/lib.rs | c330cbe80229d1bb42d3f90c7b94e2fae92684aa |
+| crates/mu-tui/src/modal.rs | ab297430e6f4d606b2b00c0244d63535318dbdad |
+| crates/mu-tui/src/model.rs | 5bf1d2588ae0bb2d4f2cbf72f2d4b2b42b777e44 |
+| crates/mu-tui/src/registry.rs | 5a1b306387a76433f0489cc519bb8e1896b21b77 |
+| crates/mu-tui/src/update.rs | 0379d86af4ab437a0f62042ea41bf997a5560db9 |
+| crates/mu-tui/src/view.rs | 0f575affa19a120d0770994700b1c7f1d343128b |
+| crates/mu-tui/tests/app.rs | 4ddbe03bac13a3bb3880da27652060aa939a6a47 |
+| crates/mu-tui/tests/editor.rs | f7ce54526d27da8bb8a48cb418b05715e76ca4e3 |
+| crates/mu-tui/tests/history.rs | df4f51cc2c3c386e6d49449248e5533cb9f645b5 |
+| crates/mu-tui/tests/history_search.rs | 4ba1c3e487f6969005efa3d92fb3a6ad963bd67f |
+| crates/mu-tui/tests/keymap.rs | 5b31fa8c6c84b973c9a887008553a16518fe4da8 |
+| crates/mu-tui/tests/snapshots/app__the_look_of_a_small_help_modal.snap | 0a5871e8409005a76cf992f1b7c6836f0245a43e |
+| crates/mu-tui/tests/snapshots/app__the_look_of_the_help_modal.snap | 04976521ed43c0b8f77042ae24b052068306006d |
+| crates/mu-tui/tests/snapshots/history_search__the_look_of_the_history_search.snap | aad8f53225e69bfbba920d346e3192cba304f59a |
+| crates/mu-tui/tests/support/mod.rs | c06799218bff8b04e7d9317f0573e3da985796b5 |
+| docs/src/content/docs/architecture/terminal-client.mdx | bc5a6921087e3cc1f9c13eac5b6fccf0b557a972 |
+| docs/src/content/docs/contributing/tui-style.md | 952e0b0ef5429c2206ceb33f798868361dbaad5b |
+| docs/src/content/docs/decisions/input-editor.md | 9956dfa664b6bb8b0bd39427cd42c4e22521925c |
+| docs/src/content/docs/guides/client.md | 15321d005fb4c25f45544c9cd9e65ae4337e610a |
+| docs/src/content/docs/guides/first-run.md | 59b410884f97d2250648a9e5927dc9bfd1b08f97 |
+| openspec/changes/history-search/.openspec.yaml | 26ff811218108df77bf619f4d354a6e0f816f296 |
+| openspec/changes/history-search/clarify.md | dea9ccc3494e7a2897224cce38168f5386fa05a3 |
+| openspec/changes/history-search/design.md | 7c45e80b7b0d0bceb336e647bcded4dd4bc5d42d |
+| openspec/changes/history-search/proposal.md | 2bb791746a126136f2f96167c329b30b8fecbe75 |
+| openspec/changes/history-search/specs/client-overlay/spec.md | b0311966327633867f5099e1ab0ead9a6c84fe40 |
+| openspec/changes/history-search/specs/history-search/spec.md | 05f56ed80a4e362a6623175754b997ef01d85eb1 |
+| openspec/changes/history-search/specs/input-editor/spec.md | 8a21a298ca6cf88636e6e01caed1734a43d582dc |
+| openspec/changes/history-search/tasks.md | sha256:91aac94d54d13f065db5f1ace91cf3bbf671cbe0b76994da760c7030d9a2dc2b |
+| openspec/review.json | absent |
+
+## Plan review (2026-12-12)
+
+Verdict approve-with-notes at head 8fc73e01d56ca1bdde31c35b8f9aa0cb595c18c8.
+
+### Findings
+
+| id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
+|---|---|---|---|---|---|---|---|---|---|
+| R-45 | plan-edges | should-fix | in-change | No decision or task says that the matched places of `ranked_by_words` are in ascending order, and no task tests a search text whose words are in another order than in the text. `marked` finds a place with `binary_search`, so it needs sorted places. Today `ranked_by` sorts them, and D5 replaces that code for the first tier. For `bob page` on `page bob`, a loop over the words gives 5, 6, 7, 0, 1, 2, 3, and the row then misses marks. I6 speaks only of which places match, so a test that compares them as a set passes. The fault also reaches the list of commands and the completion values. | design.md > D5: The substring tier of the ranking is code of mu — "In the others it finds each word with `slice::windows` on the graphemes." | Say in D5 and I6 that the matched places are in ascending order with no place twice. In task 2.1, add the test `the_words_in_another_order` to `crates/mu-tui/tests/history_search.rs`: `bob page` on `page bob` gives exactly 0, 1, 2, 3, 5, 6, 7. Make the property test of I6 shuffle its words and assert that the places ascend. |  | severity? blocker 0.70 | unmet-requirement |
+| R-46 | plan-edges | should-fix | in-change | The test on the binary checks that the server records no new player event as soon as the editor holds `one`, with nothing after it that orders the two. If Enter also sends the text, the event can arrive after the check, and the test passes. The scenario also types `!` and asks for `one!`, which this test leaves out. The test that the plan follows sends a later line and waits for its event before its last check. I1 does not cover this case, because it leaves out `modal-run`. | tasks.md > 4. The tests on the built binary — "Then it sends Enter, waits until the editor holds `one`, and makes sure that the server records no new player event." | In task 4.1, let `the_history_search_fills_the_editor` type `!` after the Enter, wait until the editor holds `one!`, and send it with a second Enter. Then assert that the next player event after `two` is `one!`. In task 3.3, let `enter_puts_the_text_in_the_editor` also assert that Enter gives no `Effect::Send`. |  |  | false-test |
+| R-47 | plan-edges | suggestion | in-change | The new step of `history_keeps_its_invariants` has no case for a search text that matches nothing. The steps type texts of `a` to `c` in the editor, and that text starts the search, so many runs open on `no match` with a history that is not empty. Enter then does nothing and the search stays open. The planned assertion of I5 after Enter fails there on right code, and each later step types into the open search. Task 3.4 names only the empty history. | tasks.md > 3. The modal, the keys in it and the screen — "With an empty history, the step presses Esc and not Enter. After Enter, assert both parts of I5." | In task 3.4, say that the step first erases the search text with Backspace, or that it presses Esc when the search has no selected row, and not only with an empty history. Assert I5 in each other case, with no condition on an open walk. |  |  |  |
+| R-48 | plan-edges | suggestion | in-change | The property test of I4 names no domain, while the tests of I3, I6 and I7 name theirs. A run with one layout on 80 by 24 passes it and never reaches the branch below the editor, the least screen of 8 rows, or an editor that grows while the search is open. A case where the search does not open also passes with no check. | tasks.md > 3. The modal, the keys in it and the screen — "Add the property test `the_search_never_covers_the_editor` of I4." | In task 3.5, give the `proptest` case its domain, in the form of task 2.3: screens from 40 by 8 to 120 by 40, the editor as the first, a middle and the last block, 1 to 12 lines in the editor, histories of 0 to 12 texts, and a second draw after a resize. Assert that the search is open exactly if 4 rows are free above or below the editor. An example to follow is `crates/mu-tui/tests/app.rs`. |  | severity? should-fix 0.70 |  |
+
+### Coverage matrix
+
+| scenario | covered by | status | verified | added |
+|---|---|---|---|---|
+
+### Not run
+
+Plan phase: no verification runs.
