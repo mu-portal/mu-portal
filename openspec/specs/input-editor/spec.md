@@ -109,7 +109,7 @@ Ctrl+J SHALL insert a line break at the cursor. If the terminal reports the Shif
 - **THEN** the editor holds `a`, a line break and `b`, on 2 rows
 
 ### Requirement: The editing keys follow readline
-Ctrl+U SHALL delete the text from the start of the line to the cursor. At the start of a line, Ctrl+U SHALL NOT change the editor. Ctrl+Z SHALL undo the last edit. If the terminal reports the Shift modifier, Ctrl+Shift+Z SHALL bring back the edit that the last undo removed. Ctrl+R SHALL NOT change the editor.
+Ctrl+U SHALL delete the text from the start of the line to the cursor. At the start of a line, Ctrl+U SHALL NOT change the editor. Ctrl+Z SHALL undo the last edit. If the terminal reports the Shift modifier, Ctrl+Shift+Z SHALL bring back the edit that the last undo removed. Ctrl+R SHALL open the history search, and SHALL NOT bring back an edit.
 
 #### Scenario: Ctrl+U deletes to the start of the line
 - **WHEN** the user types `one two`, presses Left 3 times and presses Ctrl+U
@@ -127,7 +127,7 @@ Ctrl+U SHALL delete the text from the start of the line to the cursor. At the st
 
 #### Scenario: Ctrl+R changes nothing
 - **GIVEN** the terminal sent a bracketed paste of `one` to an empty editor, and the user pressed Ctrl+Z
-- **WHEN** the user presses Ctrl+R
+- **WHEN** the user presses Ctrl+R and then Esc
 - **THEN** the editor is empty
 
 ### Requirement: A paste is one edit
