@@ -279,13 +279,13 @@ With no comma in the list, spaces split the names. So after a name with a space,
 
 ## The history search
 
-Press Ctrl+R to search the texts and commands that you sent in the world in focus. The search is a modal with the title `History`, as wide as the screen and next to the editor. It shows at most 10 texts at a time, with the newest at the bottom. A text that you sent several times shows once. The search is not a command, but you can also open it from the list of commands.
+Press Ctrl+R to search the texts and commands that you sent in the world in focus. The search is a modal with the title `History`, as wide as the screen and next to the editor. It shows at most 10 texts at a time, with the newest at the bottom. A text that you sent several times shows once. A password that you typed as a line shows too, so take care when others can see your screen. The search is not a command, but you can also open it from the list of commands.
 
 The last row of the search is the search row. If the editor holds one line, the search starts with that line as the search text. Otherwise the search text is empty. The text of the editor stays in the editor.
 
 ### What matches
 
-Type to narrow the list. The best match is at the bottom, and it is selected. The texts rank in this order, from the best to the last:
+Type to narrow the list. The best match is at the bottom, and the selection starts there. The texts rank in this order, from the best to the last:
 
 1. A text equal to the search text.
 2. A text that starts with the search text.
@@ -312,7 +312,7 @@ Each text takes one row. A line break shows as `⏎`, and a tab shows as a space
 | Home, End | Move the selection to the first or the last row |
 | Backspace | Remove the last character of the search text |
 
-After Enter, the cursor is at the end of the text. Up and Down then walk through the history from that text. Down after the newest text brings back the text that the editor held before the search.
+After Enter, the cursor is at the end of the text. Up and Down then walk through the history from that text. Down after the newest text brings back the text that the editor held before the search. If you opened the search during a walk with Up or Down, it brings back the text from before that walk. A text of the walk that you changed is then lost.
 
 A paste adds its first line to the search text. The section [The keys of a modal](#the-keys-of-a-modal) tells how to change these keys.
 

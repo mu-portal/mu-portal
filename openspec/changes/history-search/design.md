@@ -199,7 +199,7 @@ The guide `client.md` gets a section on the search and the new rows of its key t
 - I2: With an empty search text, the list holds each text of the history one time, in the order of the newest entry of each text. Enforced: `crates/mu-tui/src/history_search.rs`. Test: `each_text_shows_once` in `crates/mu-tui/tests/history_search.rs`, a property test.
 - I3: No text and no search text stops the client with a panic. Enforced: `crates/mu-tui/src/entry_view.rs`. Test: `long_texts_and_long_words_do_not_panic` in `crates/mu-tui/tests/history_search.rs`, a property test with texts of up to 8192 bytes.
 - I4: The box of the search covers no cell of the editor with the input focus. Enforced: `crates/mu-tui/src/modal.rs`. Test: `the_search_never_covers_the_editor` in `crates/mu-tui/tests/history_search.rs`, a property test.
-- I5: The place of a walk is always the place of an entry. After Enter in the search, the editor holds that entry, and no newer entry has the same text. Enforced: `crates/mu-tui/src/history.rs`. Test: `history_keeps_its_invariants` in `crates/mu-tui/tests/app.rs`, with a new step that opens the search, moves and presses Enter.
+- I5: The place of a walk is always the place of an entry. After Enter in the search, the editor holds that entry, and no newer entry has the same text. Enforced: `crates/mu-tui/src/history.rs` for the walk, `crates/mu-tui/src/history_search.rs` for the newest entry of a text, and `crates/mu-tui/src/update.rs` for the editor. Test: `history_keeps_its_invariants` in `crates/mu-tui/tests/app.rs`, with a new step that opens the search, moves and presses Enter.
 - I6: A text that holds each word of the search text as whole graphemes matches, at each place and at each length, by the rule of case. The matched places are the places of those words, in ascending order with no place two times. Enforced: `crates/mu-tui/src/entry_view.rs`. Test: `a_text_that_holds_each_word_matches` in `crates/mu-tui/tests/history_search.rs`, a property test that takes its words out of random texts.
 - I7: No row is wider than the list, for each text and each width profile. Enforced: `crates/mu-tui/src/history_search.rs`. Test: `a_row_is_never_wider_than_its_width` in `crates/mu-tui/tests/history_search.rs`, a property test.
 
@@ -212,5 +212,7 @@ The guide `client.md` gets a section on the search and the new rows of its key t
 - A combining character after white space. The two are one grapheme of the text, but the split of the search text cuts between them. So such a text does not match itself as words.
 - The two small forms of the Greek sigma. `ς` at the end of a word does not match `σ` or `Σ`.
 - A backslash before a space in the loose tier. There it joins two words, and the first tier comes before.
+- A change to a recalled text during a walk. Enter in the search replaces it, and the walk keeps its first draft. Up and Down lose such a change today too.
+- A search text of many thousand words against a text of the same length. The ranking then takes long for each key. Only the player can type or paste such a text.
 - The speed of a key with a full history. No test measures time. The section on the risks gives the measured time.
 - Two terminals that draw `⏎` with different widths. The width profile measures the characters that the client knows, and `⏎` takes the width that the profile gives.
