@@ -32,7 +32,7 @@
 ## 7. Documentation and the measurement
 
 - [x] 7.1 Change `docs/src/content/docs/guides/client.md` and `docs/src/content/docs/architecture/terminal-client.mdx` as D7 says. Make sure that no page names a GitHub issue. Review alone covers the pages. Verify with `mise run docs:check`. Covers: none
-- [ ] 7.2 Measure a start of the built client on a journal of at least 5,000 synthetic events, on an own server with its own socket and journal. Use a development build before and after the change. Write the two times into the pull request, with no name of a world of the owner. Make sure that the time after the change is less than a tenth of the time before it. Verify with `cargo build -p mu-cli --locked`. Covers: none
+- [x] 7.2 Measure a start of the built client on a journal of at least 5,000 synthetic events, on an own server with its own socket and journal. Use a development build before and after the change. Write the two times into the pull request, with no name of a world of the owner. Make sure that the time after the change is less than a tenth of the time before it. Verify with `cargo build -p mu-cli --locked`. Covers: none
 
 ## 8. Reviews and the whole check
 
