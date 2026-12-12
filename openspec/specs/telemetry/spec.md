@@ -470,7 +470,7 @@ The server SHALL count each failed try of an append in the sum `mu.journal.failu
 - **AND** the server records 10 in `mu.journal.failures` for `alpha/aria`, 9 tries of the line and one try of the disconnect
 
 ### Requirement: A script error names its kind
-The attribute `mu.script.error.kind` of `mu.script.errors` SHALL be `bad-name`, `slow-match`, `slow-rule`, `engine-error` or `panicked` for an error of a line rule. It SHALL be `depth`, `rate` or `line-break` for a command that the engine dropped. It SHALL be `lua-error`, `lua-limit`, `lua-slow`, `lua-load` or `lua-log` for an error of a Lua script.
+The attribute `mu.script.error.kind` of `mu.script.errors` SHALL be `bad-name`, `slow-match`, `slow-rule`, `engine-error`, `panicked` or `too-many-streams` for an error of a line rule. It SHALL be `depth`, `rate` or `line-break` for a command that the engine dropped. It SHALL be `lua-error`, `lua-limit`, `lua-slow`, `lua-load` or `lua-log` for an error of a Lua script.
 
 #### Scenario: A rule error names its kind
 - **GIVEN** a world with the rule `chan` with `pattern = '^\[([^\]]+)\] '` and `stream = "chan-$1"`
@@ -490,3 +490,8 @@ The attribute `mu.script.error.kind` of `mu.script.errors` SHALL be `bad-name`, 
 - **AND** a slow call gives the kind `lua-slow`
 - **AND** a script that does not load gives the kind `lua-load`
 - **AND** a call of `mu.log.warn` or `mu.log.error` gives the kind `lua-log`
+
+#### Scenario: A line with too many streams
+- **GIVEN** a world with the rule `a` with `pattern = 'hi'` and the streams `s1` to `s8`, and then the rule `b` with `pattern = 'hi'` and `stream = "s9"`
+- **WHEN** the game sends the line `hi`
+- **THEN** the server records 1 in `mu.script.errors` for that world, with `mu.script.error.kind` equal to `too-many-streams`

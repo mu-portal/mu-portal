@@ -2,7 +2,7 @@
 
 ## Why
 
-A line rule of `global.toml` beats a rule of a character, because the rules run from `global.toml` to the character and the first match wins. Only one rule can act on a line, so a rule that adds a stream takes the line away from each other rule. With default rules in the built-in types (#410), a built-in rule would hide the rules of a game and of a character. The GitHub issue #459 tracks this change, and the change closes it. #410 waits for it.
+The GitHub issue #459 tracks this change, and the change closes it. A line rule of `global.toml` beats a rule of a character, because the rules run from `global.toml` to the character and the first match wins. Only one rule can act on a line, so a rule that adds a stream takes the line away from each other rule. With default rules in the built-in types (#410), a built-in rule would hide the rules of a game and of a character. #410 waits for it.
 
 ## What Changes
 

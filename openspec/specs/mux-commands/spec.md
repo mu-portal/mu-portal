@@ -232,10 +232,10 @@ WHEN a line that is not a clear form reaches the scripts of a built-in type, the
 - **AND** stderr is empty
 
 ### Requirement: A layer turns a command script off or replaces it
-WHERE a layer puts the id of a command script in `disable`, the scripts SHALL pass the lines of that command as typed. WHERE a layer holds a script with the id of a command script, that script SHALL run in its place. The command script SHALL NOT run.
+WHERE a layer puts the id of a command script in `disable.scripts`, the scripts SHALL pass the lines of that command as typed. WHERE a layer holds a script with the id of a command script, that script SHALL run in its place. The command script SHALL NOT run.
 
 #### Scenario: A game turns the page script off
-- **GIVEN** `games/alpha.toml` sets `extends = "evennia"` and `disable = ["mux-page"]`
+- **GIVEN** `games/alpha.toml` sets `extends = "evennia"` and `disable.scripts = ["mux-page"]`
 - **WHEN** the user runs `mu world input alpha/aria --config <dir>` with the stdin lines `p Bob=hi` and `w Bob=hi`
 - **THEN** stdout is the lines `p Bob=hi` and `whisper Bob = hi`
 

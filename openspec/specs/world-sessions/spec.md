@@ -355,7 +355,7 @@ The session SHALL answer a control frame only after the login of its world went 
 - **THEN** the wait returns before the next attempt of the world
 
 ### Requirement: A fake world takes the rules of global.toml
-If `mu server` runs with `--config <dir>`, each fake world SHALL take the rules of `global.toml` in that directory, after the `disable` of that file. It SHALL also take the scripts of `scripts/global` in that directory. A fake world SHALL take no other field of a layer. A bad rule in `global.toml` SHALL stop the start, as for a configured world.
+If `mu server` runs with `--config <dir>`, each fake world SHALL take the rules of `global.toml` in that directory. It SHALL also take the scripts of `scripts/global` in that directory. A fake world SHALL take no other field of a layer. A bad rule in `global.toml` SHALL stop the start, as for a configured world.
 
 #### Scenario: A fake world with a rule
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\['` and `stream = "chat"`
@@ -647,7 +647,7 @@ A pass SHALL NOT load again the scripts of a world that did not load at the last
 - **THEN** stderr of the server holds one line that names `scripts/characters/alpha/aria/Greet.lua`
 
 ### Requirement: A pass changes only the scripts
-A pass SHALL NOT add, remove, connect or disconnect a world. It SHALL NOT change a value of a world other than its scripts. It SHALL NOT change the configuration of a client or report a change of `server.toml`. The scripts of a world SHALL come from the files at the pass. The type chain, the `disable` lists and the login name of those files SHALL apply to the scripts.
+A pass SHALL NOT add, remove, connect or disconnect a world. It SHALL NOT change a value of a world other than its scripts. It SHALL NOT change the configuration of a client or report a change of `server.toml`. The scripts of a world SHALL come from the files at the pass. The type chain, the lists of the table `disable` and the login name of those files SHALL apply to the scripts.
 
 #### Scenario: A changed field waits for the reload
 - **GIVEN** `alpha/aria` is connected to a fake game, and `scripts/global/a.lua` adds `!` to each line of input
@@ -665,7 +665,7 @@ A pass SHALL NOT add, remove, connect or disconnect a world. It SHALL NOT change
 
 #### Scenario: A disable of the TOML file applies with the saved script
 - **GIVEN** `alpha/aria` is connected to a fake game, `scripts/global/a.lua` adds `!` to each line of input, and `scripts/global/b.lua` adds `.`
-- **WHEN** the user sets `disable = ["a"]` in `characters/alpha/aria.toml`, and then writes a script that adds `?` to `scripts/global/b.lua`
+- **WHEN** the user sets `disable.scripts = ["a"]` in `characters/alpha/aria.toml`, and then writes a script that adds `?` to `scripts/global/b.lua`
 - **AND** the journal of `alpha/aria` holds the echo event `scripts changed, applied`, and a client sends `hi`
 - **THEN** the game gets the line `hi?`
 
