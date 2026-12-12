@@ -1,0 +1,3 @@
+schema: spec-driven-reviewed
+created: 2026-12-12
+goal: "Client: draw once after the journal replay at start, not each replayed line."
