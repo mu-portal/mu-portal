@@ -487,7 +487,6 @@ The keys of the panes, which `[keys]` changes:
 | `ctrl+j` | `newline` |
 | `alt+r` | `join-lines` |
 | `ctrl+u` | `delete-to-line-start` |
-| `ctrl+r` | `ignore` |
 | `ctrl+z` | `undo` |
 | `ctrl+shift+z` | `redo` |
 | `tab` | `complete` |
@@ -495,6 +494,7 @@ The keys of the panes, which `[keys]` changes:
 | `ctrl+space` | `complete-menu` |
 | `up` | `history-prev` |
 | `down` | `history-next` |
+| `ctrl+r` | `history-search` |
 | `pageup` | `scroll-page-up` |
 | `pagedown` | `scroll-page-down` |
 | `alt+home` | `scroll-top` |

@@ -241,6 +241,8 @@ pub enum Action {
     /// On the last line of the pose editor, put the next entry of the history, or the draft
     /// after the newest entry, in the editor. On another line, move the cursor down.
     HistoryNext,
+    /// Open the search of the history of the world in focus.
+    HistorySearch,
 }
 
 /// What the loop must do after an update.
@@ -1566,7 +1568,7 @@ fn act(model: &mut Model, action: &Action) -> Vec<Effect> {
         | Action::Complete
         | Action::CompleteNext
         | Action::CompleteMenu => act_completion(model, action),
-        Action::Ignore => Vec::new(),
+        Action::Ignore | Action::HistorySearch => Vec::new(),
         Action::ScrollPage(pages) => in_pane(model, |state| state.scroll_pages(pages)),
         Action::ScrollRows(rows) => in_pane(model, |state| state.scroll_rows(rows)),
         Action::FocusIndex(place) => {

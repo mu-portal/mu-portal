@@ -169,6 +169,7 @@ pub const ENTRY_NAMES: &[EntryName] = &[
     plain("ignore"),
     plain("history-prev"),
     plain("history-next"),
+    plain("history-search"),
     plain("scroll-page-up"),
     plain("scroll-page-down"),
     plain("scroll-up"),
