@@ -49,6 +49,11 @@ WHEN a catch-up runs for 100 milliseconds, the client SHALL draw a framed box in
 - **AND** a quarter of the progress bar is full
 - **AND** the screen shows no tab, no editor and no statusline, and the terminal cursor is hidden
 
+#### Scenario: The box before the first event
+- **GIVEN** a Reset came with the oldest sequence number 901 and the last sequence number 1000
+- **WHEN** 100 milliseconds pass with no event
+- **THEN** the box shows `0 of 100 events`, and the progress bar is empty
+
 #### Scenario: A short catch-up shows no box
 - **GIVEN** a Reset came with the last sequence number 3
 - **WHEN** the events 1 to 3 come before 100 milliseconds pass
@@ -80,7 +85,7 @@ WHEN a catch-up runs for 100 milliseconds, the client SHALL draw a framed box in
 - **THEN** row 1 shows `need 40x8, have 39x24`, and the screen shows no box
 
 ### Requirement: Only quit acts during a catch-up
-WHILE a catch-up runs, a key or a key sequence of the entry `quit` SHALL run it with its two presses. Each other key SHALL only cancel a quit that a key armed, and end a key sequence that waits. Each paste and each mouse event SHALL do nothing. This SHALL hold also before the first list of the worlds ends. In place of the alert bar, the box SHALL show the hint `press <key> again to quit`. If texts wait for the server, the hint SHALL be `<count> unsent; <key> again quits`.
+WHILE a catch-up runs, a key or a key sequence of the entry `quit` SHALL run it with its two presses. Each other key SHALL only cancel an armed quit, and end a key sequence that waits. Each paste and each mouse event SHALL do nothing. This SHALL hold also before the first list of the worlds ends. In place of the alert bar, the box SHALL show the hint `press <key> again to quit`. If texts wait for the server, the hint SHALL be `<count> unsent; <key> again quits`.
 
 #### Scenario: Quit during a catch-up
 - **GIVEN** `mu client` runs, and its stream stopped in the middle of the replay
@@ -116,7 +121,22 @@ WHILE a catch-up runs, a key or a key sequence of the entry `quit` SHALL run it 
 - **THEN** the editor holds `hi`
 
 ### Requirement: The client reads its input during a catch-up
-WHILE a catch-up runs, the client SHALL read each key, each paste and each mouse report from the terminal when it arrives. No input of the catch-up SHALL act after the live point.
+WHILE a catch-up runs, the client SHALL read each key, each paste and each mouse report from the terminal when it arrives. No input of the catch-up SHALL act after the live point. WHEN a catch-up starts or ends, the client SHALL end a key sequence that waits and cancel an armed quit.
+
+#### Scenario: A key sequence does not cross the live point
+- **GIVEN** a catch-up runs, and the user pressed Ctrl+G
+- **WHEN** the catch-up ends, and the user then types `hi`
+- **THEN** the editor holds `hi`
+
+#### Scenario: A quit does not cross the live point
+- **GIVEN** a catch-up runs, and the user pressed Ctrl+C
+- **WHEN** the catch-up ends, and the user presses Ctrl+C within 2 seconds of the first press
+- **THEN** the client does not quit, and the alert bar shows `press ctrl+c again to quit`
+
+#### Scenario: A quit armed before the Reset
+- **GIVEN** the user ran `/quit` while lines wait, so the quit waits for its second run
+- **WHEN** a Reset starts a catch-up, and the user presses Ctrl+C one time
+- **THEN** the client does not quit
 
 #### Scenario: More mouse reports than the terminal holds
 - **GIVEN** `mu client` runs, and its stream stopped in the middle of the replay
@@ -126,7 +146,7 @@ WHILE a catch-up runs, the client SHALL read each key, each paste and each mouse
 - **THEN** the editor is empty, and the pane is at its bottom
 
 ### Requirement: A catch-up ends an edit on the screen
-WHEN a catch-up starts, the client SHALL close an open modal and end a key sequence that waits. It SHALL end arrange mode and a drag of a border with no save. At the live point, a notice SHALL say that the journal loaded again, so arrange mode or the drag ended. The text of each editor and the input history SHALL stay.
+WHEN a catch-up starts, the client SHALL close an open modal. It SHALL end arrange mode and a drag of a border with no save. At the live point, a notice SHALL say that the journal loaded again, so arrange mode or the drag ended. The catch-up SHALL change no editor text and no input history. The texts that wait SHALL still go back to the editor, as after each Reset.
 
 #### Scenario: A Reset in arrange mode
 - **GIVEN** the client is in arrange mode, and the user changed the layout
@@ -139,6 +159,11 @@ WHEN a catch-up starts, the client SHALL close an open modal and end a key seque
 - **WHEN** a Reset starts a catch-up, the user releases the button, and the catch-up ends
 - **THEN** a later move of the mouse moves no border
 - **AND** a notice contains `the journal loaded again, so the drag ended with no save`
+
+#### Scenario: A Reset with texts that wait
+- **GIVEN** the user sent `one`, `two` and `three` to `alpha/aria`, and the server did not answer yet
+- **WHEN** a Reset with the last sequence number 3 and the events 1 to 3 come
+- **THEN** the editor holds `two`, and Up shows `three`
 
 #### Scenario: A Reset with the list of commands open
 - **GIVEN** the list of commands is open

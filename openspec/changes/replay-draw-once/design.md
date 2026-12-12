@@ -35,7 +35,7 @@ One frame after the replay of 100,000 events took 6 ms in the development build.
 
 Today a change of the journal yields the Reset at the `Hello` of the old position, and then the client subscribes from 1. The flag `quiet_hello` swallows the second `Hello`. If the server restarts between the two with a memory journal, the last number of the first `Hello` belongs to a journal that is gone. A catch-up to that number can then wait with no end.
 
-So the order changes. A stream from a later number can give the `Hello` of another journal. Then `Resume` forgets its journal, sets its last number to 0, drops the stream and yields nothing. The stream from 1 then always yields the Reset, because no journal is known. The flag `quiet_hello` goes away.
+So the order changes. A stream from a later number can give the `Hello` of another journal, or of the same journal id with a lower last number. In both cases `Resume` forgets its journal, sets its last number to 0, drops the stream and yields nothing. The stream from 1 then always yields the Reset, because no journal is known. The flag `quiet_hello` goes away.
 
 Alternative: keep the order and yield a second item for the second `Hello`. Rejected: the model then needs a rule for a Reset whose numbers change, and the flag stays.
 
@@ -73,7 +73,7 @@ Alternatives:
 
 The loop reads the terminal in the same `tokio::select!` as now. With no `biased`, it starts each poll at a random branch, so a stream that is always ready does not starve the terminal. Each input reaches `update`:
 
-- `dispatch_key` checks the catch-up after the check of a screen under the minimum. It takes a key sequence through `Keymap::next` of the keymap of the panes, and a single key through `Keymap::get`. Only the entry `quit` runs, through `run_key_entry`. Each other key clears the waiting steps and calls `Model::disarm_quit`.
+- `dispatch_key` checks the catch-up after the check of a screen under the minimum. It takes a key sequence through `Keymap::next` of the keymap of the panes, and a single key through `Keymap::get`. A key that gives `Next::Wait` adds its step and leaves an armed quit, as in the panes. Only the entries `quit` and `leader` run, through `run_key_entry`. The entry `leader` starts the wait of a sequence such as `leader q`, and it also leaves an armed quit. Each other key clears the waiting steps and cancels the quit.
 - `on_paste` and `mouse_event` return with no effect, next to their checks of a small screen.
 
 The check is in `dispatch_key` and not in `on_key`, because `on_key` first takes the late answers of the terminal. These answers arrive as keys, and they still must not reach the editor after the live point.
@@ -82,7 +82,7 @@ Alternative: stop reading the terminal until the live point. Rejected: the repor
 
 ### D5: The start of a catch-up leaves the edits as a small screen does
 
-The mouse events of a catch-up are lost, so a drag never gets its release. `Model::shrink` in `crates/mu-tui/src/config.rs` already closes the modal and ends arrange mode, a drag, a selection and a key sequence. Its body moves to a method that `shrink` and the start of a catch-up both call. The end of the catch-up calls `Model::say_ended` with `the journal loaded again`.
+The mouse events of a catch-up are lost, so a drag never gets its release. `Model::shrink` in `crates/mu-tui/src/config.rs` already closes the modal and ends arrange mode, a drag, a selection and a key sequence. Its body moves to a method that `shrink` and the start of a catch-up both call. The start and the end of a catch-up both clear the waiting steps and cancel an armed quit, also one that `/quit` armed. So no key of the catch-up acts together with a key after the live point. The end also calls `Model::say_ended` with `the journal loaded again`.
 
 A second Reset during a catch-up keeps the edit that the first one ended, so the notice still comes.
 
@@ -94,7 +94,7 @@ Alternative: end only the drag. Rejected: it is a second rule for the same case.
 
 `list_frame` in `crates/mu-tui/src/view.rs` draws the frame and the title, in `modal-frame` and `modal-title`. `LineGauge` of `ratatui` draws the bar, with an empty label. The widget leaves one column free after its label, so the bar is one column narrower than the row. The bar has `█` in `modal-title` for the full part and `░` in `modal-frame` for the rest. The count takes `modal`, and the last row takes `notice-warning`.
 
-The count of all events is the last number less the first number plus 1. The count read is the number of the last event read, counted the same way. So it needs no counter, and it stays right after a resume that skips dropped events. `CatchUp` clamps the ratio between 0 and 1, because `LineGauge` panics outside of it.
+The count of all events is the last number less the first number plus 1. The count read is the number of the last event read, counted the same way. With no event read since the Reset, it is 0. So it needs no counter, and it stays right after a resume that skips dropped events. `CatchUp` clamps the ratio between 0 and 1, because `LineGauge` panics outside of it.
 
 ### D7: The documentation
 
@@ -128,7 +128,7 @@ The count of all events is the last number less the first number plus 1. The cou
 | The client draws the replay of the journal once | D2, D3 |
 | A box shows the progress of a catch-up | D3, D6 |
 | Only quit acts during a catch-up | D4, D6 |
-| The client reads its input during a catch-up | D4 |
+| The client reads its input during a catch-up | D4, D5 |
 | A catch-up ends an edit on the screen | D5 |
 | A catch-up goes on after a lost stream | D1, D2, D6 |
 | A resume with no Reset starts no catch-up | D2 |
@@ -155,6 +155,7 @@ The main spec also holds "The top row shows the first list" and "The first press
 - I3: While a catch-up runs, no message but the end of the wait needs a frame. With no catch-up, each message needs one. Enforced: `crates/mu-tui/src/run.rs`. Test: `frames_during_a_catch_up` in `crates/mu-tui/tests/update.rs`, a property test.
 - I4: At most one wait of the box is open at a time. Enforced: `crates/mu-tui/src/update.rs`. Test: `one_wait_of_the_box_at_a_time` in `crates/mu-tui/tests/update.rs`.
 - I5: The numbers of a Reset come from the first message of the stream that gives the next event. Enforced: `crates/mu-client/src/lib.rs`. Test: `the_journal_changes_again_before_the_new_subscribe` in `crates/mu-client/src/lib.rs`.
+- I6: No waiting step and no armed quit crosses the start or the end of a catch-up. Enforced: `crates/mu-tui/src/update.rs`. Test: `no_key_crosses_the_live_point` in `crates/mu-tui/tests/update.rs`.
 
 ## Not covered
 

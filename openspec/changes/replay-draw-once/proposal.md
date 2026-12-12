@@ -51,7 +51,7 @@ Claude chose these:
 - A world can send events during the catch-up. They come after the live point on the same stream, so they do not move the end of the catch-up. The client then draws them one by one, as any live event.
 - A journal with no event gives no catch-up. The client draws its layout at once.
 - With the server lost in the middle of a catch-up, the box stays with `disconnected` until the server is back. The lines that the client already read do not show in that time. Two presses of Ctrl+C leave.
-- A catch-up in the middle of a session closes an open modal, and ends arrange mode and a drag of a border with no save. This is what a screen under the minimum does. A notice says that arrange mode or the drag ended. The text of each editor and the history stay.
+- A catch-up in the middle of a session closes an open modal, and ends arrange mode and a drag of a border with no save. This is what a screen under the minimum does. A notice says that arrange mode or the drag ended. A quit that waits for its second press is cancelled at the start and at the end of the catch-up. The text of each editor and the history stay.
 - A key sequence bound to `quit` acts during the catch-up. On a screen under the minimum it does not, as now, and the row of that screen shows in place of the box.
 - The box uses the theme parts `modal`, `modal-frame`, `modal-title` and `notice-warning`.
 - Untested: the time of a catch-up. A task measures it one time, and no test reads a clock.
@@ -64,7 +64,7 @@ Claude chose these:
 
 - `crates/mu-client/src/lib.rs`: the fields of `ClientEvent::Reset` and `ClientEvent::Resumed`, and the order of the Reset and the second subscribe.
 - `crates/mu-tui`: the state of the catch-up, the event loop, the key, paste and mouse handlers, and the box.
-- `crates/mu-cli/tests`: tests on the built binary, and a relay that stops after a count of bytes.
+- `crates/mu-cli/tests`: tests on the built binary, and a relay that stops at a given text.
 - `docs/src/content/docs/guides/client.md`: a new part about the catch-up.
 - `docs/src/content/docs/architecture/terminal-client.mdx`: a new part about the replay.
 - No new dependency. The bar is a widget of `ratatui`.
