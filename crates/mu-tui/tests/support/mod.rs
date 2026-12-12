@@ -9,6 +9,7 @@ use mu_proto::{Binding, Event, EventKind, GetClientConfigResponse, Source, World
 use mu_tui::{Effect, Model, Msg, Reply, Timer, update, view};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
+use ratatui::style::Color;
 use termina::Event as TermEvent;
 use termina::event::{KeyCode, KeyEvent, Modifiers};
 
@@ -104,6 +105,12 @@ pub fn rect_of(app: &Model, id: &str) -> (u16, u16, u16, u16) {
         area.y + 1,
         area.y + area.height,
     )
+}
+
+/// The color `red`, `green`, `blue` as the model of a test draws it: the nearest color of the
+/// 256-color table, because the test has no `COLORTERM`.
+pub fn xterm(red: u8, green: u8, blue: u8) -> Color {
+    Color::Indexed(anstyle_lossy::rgb_to_xterm(anstyle::RgbColor(red, green, blue)).index())
 }
 
 /// The rows of the pane of `id` on an 80 by 24 screen, with no trailing spaces and no empty

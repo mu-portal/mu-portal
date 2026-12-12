@@ -374,10 +374,16 @@ fn undo_and_redo() {
 #[test]
 fn ctrl_r_changes_nothing() {
     let mut app = app();
+    screen(&mut app, 80, 24);
     paste(&mut app, "one");
     ctrl(&mut app, 'z');
     ctrl(&mut app, 'r');
-    assert_eq!(app.input(), "");
+    assert_eq!(
+        app.modal().map(mu_tui::modal::Modal::kind),
+        Some(mu_tui::modal::ModalKind::History)
+    );
+    key(&mut app, KeyCode::Escape);
+    assert_eq!((app.modal().is_none(), app.input()), (true, String::new()));
 }
 
 // A paste is one edit.

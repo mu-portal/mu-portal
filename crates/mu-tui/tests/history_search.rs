@@ -1,14 +1,27 @@
 //! The history search: the ranking of the texts, the list, its keys and its box.
 
+use mu_config::KeyContext;
+use mu_proto::GetClientConfigResponse;
 use mu_tui::completion::Anchor;
 use mu_tui::entry_view::{Styles, rank_words};
-use mu_tui::history::History;
+use mu_tui::history::{HISTORY_LIMIT, History};
 use mu_tui::history_search::Search;
-use mu_tui::modal::ModalMove;
+use mu_tui::modal::{Modal, ModalMove};
 use mu_tui::width::Profile;
+use mu_tui::{Effect, Model, Msg, Reply, update, view};
 use proptest::prelude::*;
+use ratatui::Terminal;
+use ratatui::backend::{Backend, TestBackend};
+use ratatui::buffer::{Buffer, Cell};
+use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
+use termina::Event as TermEvent;
+use termina::event::{KeyCode, Modifiers, MouseEvent, MouseEventKind};
 use unicode_segmentation::UnicodeSegmentation;
+
+use support::{bind_keys, press, refused, type_lines, type_text, world_of, xterm};
+
+mod support;
 
 /// The texts that match `filter`, best first.
 fn ranked<'a>(filter: &str, texts: &[&'a str]) -> Vec<&'a str> {
@@ -454,5 +467,1029 @@ proptest! {
         prop_assert!(used <= width, "{used} cells in {width}");
         let cut = parts.last().is_some_and(|(part, _)| part == "…");
         prop_assert_eq!(cut, cells(&text) > width);
+    }
+}
+
+// The search in the client: how it opens, its keys and how it ends.
+
+/// The world that has the focus in each test of the client.
+const ARIA: &str = "alpha/aria";
+
+/// `app` on a screen of `width` by `height`, after a draw.
+fn draw_at(app: &mut Model, width: u16, height: u16) -> Buffer {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    terminal.draw(|frame| view(app, frame)).unwrap();
+    terminal.backend().buffer().clone()
+}
+
+fn draw(app: &mut Model) -> Buffer {
+    draw_at(app, 80, 24)
+}
+
+/// The model of `worlds` on a screen of 80 by 24.
+fn client_of(worlds: &[&str]) -> Model {
+    let mut app = support::clocked(Model::new(worlds.iter().map(ToString::to_string)));
+    draw(&mut app);
+    app
+}
+
+/// The model of one world that took `texts`, on a screen of 80 by 24.
+fn client(texts: &[impl AsRef<str>]) -> Model {
+    let mut app = client_of(&[ARIA]);
+    for text in texts {
+        send(&mut app, text.as_ref());
+    }
+    app
+}
+
+/// Pastes `text`.
+fn paste(app: &mut Model, text: &str) -> Vec<Effect> {
+    update(app, Msg::Terminal(TermEvent::Paste(text.to_owned())))
+}
+
+/// Presses `code` with no modifier. It can only ask for the pause before the ghost text.
+fn key(app: &mut Model, code: KeyCode) {
+    let effects = press(app, code, Modifiers::NONE);
+    assert!(effects.iter().all(support::is_ghost_wait), "{effects:?}");
+}
+
+fn ctrl(app: &mut Model, c: char) {
+    assert_eq!(press(app, KeyCode::Char(c), Modifiers::CONTROL), []);
+}
+
+/// Turns the wheel one step.
+fn wheel(app: &mut Model, kind: MouseEventKind) -> Vec<Effect> {
+    let mouse = MouseEvent {
+        kind,
+        column: 10,
+        row: 10,
+        modifiers: Modifiers::NONE,
+    };
+    update(app, Msg::Terminal(TermEvent::Mouse(mouse)))
+}
+
+/// The first send of `effects`, as world and text.
+fn send_of(effects: &[Effect]) -> Option<(String, String)> {
+    effects.iter().find_map(|effect| match effect {
+        Effect::Send { world, text } => Some((world.clone(), text.clone())),
+        _ => None,
+    })
+}
+
+/// Sends `text` from the empty editor, and the server takes it.
+fn send(app: &mut Model, text: &str) {
+    assert_eq!(app.input(), "");
+    paste(app, text);
+    let effects = press(app, KeyCode::Enter, Modifiers::NONE);
+    let (world, text) = send_of(&effects).expect("a send");
+    assert_eq!(update(app, Msg::Reply(Reply::Sent { world, text })), []);
+}
+
+/// The open history search.
+fn search(app: &Model) -> Option<&Search> {
+    app.modal().and_then(Modal::search)
+}
+
+/// The texts of the rows of the open search, from top to bottom.
+fn listed(app: &Model) -> Vec<String> {
+    let search = search(app).expect("an open search");
+    search.texts().map(str::to_owned).collect()
+}
+
+/// The selected text of the open search.
+fn selected(app: &Model) -> Option<&str> {
+    search(app).expect("an open search").selected_text()
+}
+
+/// The search text of the open search.
+fn filter(app: &Model) -> &str {
+    search(app).expect("an open search").filter()
+}
+
+/// The title of the open modal.
+fn title(app: &Model) -> Option<&str> {
+    app.modal().map(Modal::title)
+}
+
+/// The model of one world that took `texts`, with the search open.
+fn opened(texts: &[impl AsRef<str>]) -> Model {
+    let mut app = client(texts);
+    ctrl(&mut app, 'r');
+    assert!(search(&app).is_some());
+    app
+}
+
+#[test]
+fn ctrl_r_opens_the_search() {
+    let app = opened(&["one", "two"]);
+    assert_eq!(title(&app), Some("History"));
+    assert_eq!(listed(&app), ["one", "two"]);
+}
+
+#[test]
+fn only_the_world_in_focus() {
+    let mut app = client_of(&[ARIA, "beta/bryn"]);
+    send(&mut app, "one");
+    ctrl(&mut app, 'n');
+    send(&mut app, "two");
+    ctrl(&mut app, 'p');
+    ctrl(&mut app, 'r');
+    assert_eq!(listed(&app), ["one"]);
+}
+
+#[test]
+fn the_list_of_commands_opens_the_search() {
+    let mut app = client(&["one"]);
+    let modifiers = Modifiers::CONTROL.union(Modifiers::SHIFT);
+    press(&mut app, KeyCode::Char('p'), modifiers);
+    assert_eq!(title(&app), Some("Commands"));
+    type_text(&mut app, "history-search");
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(title(&app), Some("History"));
+    assert_eq!(listed(&app), ["one"]);
+}
+
+#[test]
+fn the_search_is_no_command() {
+    let mut app = client(&["one"]);
+    assert_eq!(support::run_command(&mut app, "/history-search"), []);
+    assert!(app.modal().is_none());
+    assert_eq!(app.input(), "/history-search");
+    let rows = support::block_rows(&mut app, "main");
+    assert!(rows.iter().any(|row| support::is_warning(row)), "{rows:?}");
+}
+
+#[test]
+fn no_search_with_no_world() {
+    let mut app = client_of(&[]);
+    ctrl(&mut app, 'r');
+    assert!(app.modal().is_none());
+}
+
+#[test]
+fn ctrl_r_in_the_completion_menu() {
+    let mut app = client_of(&[ARIA, "beta/bryn"]);
+    assert_eq!(support::run_command(&mut app, "/focus beta/bryn"), []);
+    ctrl(&mut app, 'p');
+    type_text(&mut app, "/foc");
+    ctrl(&mut app, ' ');
+    assert!(app.modal().and_then(Modal::menu).is_some());
+    ctrl(&mut app, 'r');
+    assert_eq!(filter(&app), "/foc");
+    assert_eq!(listed(&app), ["/focus beta/bryn"]);
+}
+
+#[test]
+fn one_line_starts_the_search() {
+    let mut app = client(&["page bob=hi", "wave"]);
+    type_text(&mut app, "page");
+    ctrl(&mut app, 'r');
+    assert_eq!(filter(&app), "page");
+    assert_eq!(listed(&app), ["page bob=hi"]);
+    assert_eq!(app.input(), "page");
+}
+
+#[test]
+fn several_lines_start_an_empty_search() {
+    let mut app = client(&["wave"]);
+    type_lines(&mut app, &["a", "b"]);
+    ctrl(&mut app, 'r');
+    assert_eq!((filter(&app), listed(&app)), ("", vec!["wave".to_owned()]));
+    assert_eq!(app.input(), "a\nb");
+}
+
+#[test]
+fn a_tab_in_the_editor() {
+    let mut app = client(&["say a\tb"]);
+    paste(&mut app, "say a\tb");
+    ctrl(&mut app, 'r');
+    assert_eq!(filter(&app), "say a b");
+    assert_eq!(listed(&app), ["say a\tb"]);
+    assert_eq!(app.input(), "say a\tb");
+}
+
+#[test]
+fn each_character_narrows_the_list() {
+    let mut app = opened(&["wave", "wink", "page bob"]);
+    type_text(&mut app, "w");
+    assert_eq!(listed(&app), ["wave", "wink"]);
+    type_text(&mut app, "i");
+    assert_eq!(listed(&app), ["wink"]);
+}
+
+#[test]
+fn backspace_widens_the_list() {
+    let mut app = opened(&["wave", "wink"]);
+    type_text(&mut app, "wi");
+    assert_eq!(listed(&app), ["wink"]);
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(filter(&app), "w");
+    assert_eq!(listed(&app), ["wave", "wink"]);
+}
+
+#[test]
+fn backspace_on_an_empty_search_text() {
+    let mut app = opened(&["one", "two"]);
+    key(&mut app, KeyCode::Up);
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(selected(&app), Some("one"));
+    assert_eq!(paste(&mut app, "\nx"), []);
+    assert_eq!((filter(&app), selected(&app)), ("", Some("one")));
+}
+
+#[test]
+fn a_paste_goes_to_the_search() {
+    let mut app = opened(&["wave"]);
+    assert_eq!(paste(&mut app, "wave\nx"), []);
+    assert_eq!(filter(&app), "wave");
+    key(&mut app, KeyCode::Escape);
+    assert_eq!((app.modal().is_none(), app.input()), (true, String::new()));
+}
+
+#[test]
+fn a_paste_with_a_tab() {
+    let mut app = opened(&["say a\tb"]);
+    paste(&mut app, "say a\tb");
+    assert_eq!(filter(&app), "say a b");
+    assert_eq!(listed(&app), ["say a\tb"]);
+}
+
+#[test]
+fn a_key_with_no_binding_does_nothing() {
+    let mut app = client(&["one"]);
+    type_text(&mut app, "draft");
+    ctrl(&mut app, 'r');
+    key(&mut app, KeyCode::Left);
+    key(&mut app, KeyCode::Delete);
+    ctrl(&mut app, 'u');
+    assert_eq!(filter(&app), "draft");
+    key(&mut app, KeyCode::Escape);
+    assert_eq!(app.input(), "draft");
+}
+
+#[test]
+fn ctrl_r_again_moves_up() {
+    let mut app = opened(&["one", "two", "three"]);
+    ctrl(&mut app, 'r');
+    assert_eq!(selected(&app), Some("two"));
+}
+
+#[test]
+fn another_key_moves_the_selection() {
+    let mut app = client(&["one", "two"]);
+    bind_keys(
+        &mut app,
+        &[(KeyContext::Panes, &[("alt+h", "history-search")])],
+    );
+    for _ in 0..2 {
+        assert_eq!(press(&mut app, KeyCode::Char('h'), Modifiers::ALT), []);
+    }
+    assert_eq!(selected(&app), Some("one"));
+}
+
+#[test]
+fn a_move_with_no_match() {
+    let mut no_match = opened(&["one"]);
+    type_text(&mut no_match, "zzzz");
+    for mut app in [opened(&[""; 0]), no_match] {
+        for code in [
+            KeyCode::Up,
+            KeyCode::Down,
+            KeyCode::PageUp,
+            KeyCode::PageDown,
+            KeyCode::Home,
+            KeyCode::End,
+        ] {
+            key(&mut app, code);
+        }
+        wheel(&mut app, MouseEventKind::ScrollUp);
+        wheel(&mut app, MouseEventKind::ScrollDown);
+        let place = search(&app).and_then(Search::selected);
+        assert_eq!((listed(&app).len(), place), (0, None));
+    }
+}
+
+#[test]
+fn the_key_of_the_search_wins_over_a_plain_letter() {
+    let mut app = client(&["one", "two"]);
+    bind_keys(&mut app, &[(KeyContext::Modal, &[("r", "modal-down")])]);
+    ctrl(&mut app, 'r');
+    ctrl(&mut app, 'r');
+    assert_eq!(selected(&app), Some("one"));
+}
+
+#[test]
+fn a_printable_key_types_its_character() {
+    let mut app = client(&["one"]);
+    bind_keys(&mut app, &[(KeyContext::Panes, &[("~", "history-search")])]);
+    key(&mut app, KeyCode::Char('~'));
+    key(&mut app, KeyCode::Char('~'));
+    assert_eq!(filter(&app), "~");
+}
+
+#[test]
+fn the_modal_table_wins_over_the_key_of_the_search() {
+    let mut app = client(&["one", "two"]);
+    bind_keys(&mut app, &[(KeyContext::Modal, &[("ctrl+r", "none")])]);
+    ctrl(&mut app, 'r');
+    ctrl(&mut app, 'r');
+    assert_eq!(selected(&app), Some("two"));
+}
+
+#[test]
+fn ctrl_r_does_nothing_in_the_list_of_commands() {
+    let mut app = client(&["one"]);
+    let modifiers = Modifiers::CONTROL.union(Modifiers::SHIFT);
+    press(&mut app, KeyCode::Char('p'), modifiers);
+    key(&mut app, KeyCode::Down);
+    let row = |app: &Model| {
+        let view = app.modal().and_then(Modal::view).expect("the list");
+        (view.title(), view.selected())
+    };
+    let before = row(&app);
+    ctrl(&mut app, 'r');
+    assert_eq!((before.0, row(&app)), ("Commands", before));
+}
+
+#[test]
+fn up_and_down() {
+    let mut app = opened(&["one", "two", "three"]);
+    key(&mut app, KeyCode::Up);
+    key(&mut app, KeyCode::Up);
+    key(&mut app, KeyCode::Down);
+    assert_eq!(selected(&app), Some("two"));
+}
+
+#[test]
+fn a_move_stops_at_each_end() {
+    let mut app = opened(&["one", "two"]);
+    key(&mut app, KeyCode::Down);
+    assert_eq!(selected(&app), Some("two"));
+    for _ in 0..3 {
+        key(&mut app, KeyCode::Up);
+    }
+    assert_eq!(selected(&app), Some("one"));
+}
+
+#[test]
+fn the_wheel_moves_the_search() {
+    let mut app = opened(&["one", "two"]);
+    assert_eq!(wheel(&mut app, MouseEventKind::ScrollUp), []);
+    assert_eq!(selected(&app), Some("one"));
+}
+
+#[test]
+fn f1_replaces_the_search() {
+    let mut app = client(&["one"]);
+    type_text(&mut app, "draft");
+    ctrl(&mut app, 'r');
+    key(&mut app, KeyCode::Function(1));
+    assert_eq!(title(&app), Some("Help"));
+    let view = app.modal().and_then(Modal::view).expect("the help");
+    assert_eq!(view.filter(), "");
+    key(&mut app, KeyCode::Escape);
+    assert_eq!((title(&app), app.input()), (None, "draft".to_owned()));
+}
+
+#[test]
+fn ctrl_c_closes_the_search() {
+    let mut app = client(&["one"]);
+    type_text(&mut app, "draft");
+    ctrl(&mut app, 'r');
+    let effects = press(&mut app, KeyCode::Char('c'), Modifiers::CONTROL);
+    assert!(!effects.contains(&Effect::Quit), "{effects:?}");
+    assert!(app.modal().is_none());
+    let alert = support::block_rows(&mut app, "main").remove(0);
+    assert!(alert.contains("press ctrl+c again to quit"), "{alert}");
+    assert_eq!(app.input(), "draft");
+}
+
+/// The rows of the editor hold `text` after the search closes with Enter. The key sends nothing.
+fn accept(app: &mut Model) {
+    let effects = press(app, KeyCode::Enter, Modifiers::NONE);
+    assert_eq!(send_of(&effects), None);
+    assert!(app.modal().is_none());
+}
+
+#[test]
+fn enter_puts_the_text_in_the_editor() {
+    let mut app = opened(&["one", "two"]);
+    key(&mut app, KeyCode::Up);
+    accept(&mut app);
+    type_text(&mut app, "!");
+    assert_eq!(app.input(), "one!");
+}
+
+#[test]
+fn enter_on_a_pose() {
+    let mut app = opened(&["a\nb"]);
+    accept(&mut app);
+    type_text(&mut app, "!");
+    assert_eq!(app.input(), "a\nb!");
+}
+
+#[test]
+fn enter_with_no_match() {
+    let mut app = client(&["one"]);
+    type_text(&mut app, "zzzz");
+    ctrl(&mut app, 'r');
+    key(&mut app, KeyCode::Enter);
+    assert!(search(&app).is_some());
+    key(&mut app, KeyCode::Escape);
+    assert_eq!(app.input(), "zzzz");
+}
+
+/// Selects the row `text` of the open search with Up, and presses Enter.
+fn pick(app: &mut Model, text: &str) {
+    while selected(app) != Some(text) {
+        let before = search(app).and_then(Search::selected);
+        key(app, KeyCode::Up);
+        assert_ne!(search(app).and_then(Search::selected), before, "no {text}");
+    }
+    accept(app);
+    assert_eq!(app.input(), text);
+}
+
+#[test]
+fn down_goes_on_from_the_text() {
+    let mut app = opened(&["one", "two", "three"]);
+    pick(&mut app, "one");
+    key(&mut app, KeyCode::Down);
+    assert_eq!(app.input(), "two");
+}
+
+#[test]
+fn a_walk_from_a_repeated_text() {
+    let mut app = opened(&["one", "two", "one", "three"]);
+    pick(&mut app, "one");
+    key(&mut app, KeyCode::Down);
+    assert_eq!(app.input(), "three");
+}
+
+#[test]
+fn back_to_the_text_of_the_editor() {
+    let mut app = client(&["page bob=hi"]);
+    type_text(&mut app, "page");
+    ctrl(&mut app, 'r');
+    accept(&mut app);
+    assert_eq!(app.input(), "page bob=hi");
+    key(&mut app, KeyCode::Down);
+    assert_eq!(app.input(), "page");
+}
+
+#[test]
+fn a_search_during_a_walk() {
+    let mut app = client(&["one", "two"]);
+    type_text(&mut app, "draft");
+    key(&mut app, KeyCode::Up);
+    assert_eq!(app.input(), "two");
+    ctrl(&mut app, 'r');
+    accept(&mut app);
+    key(&mut app, KeyCode::Down);
+    assert_eq!(app.input(), "draft");
+}
+
+#[test]
+fn esc_keeps_the_text_and_the_cursor() {
+    let mut app = client(&["one"]);
+    type_text(&mut app, "draft");
+    key(&mut app, KeyCode::Left);
+    key(&mut app, KeyCode::Left);
+    ctrl(&mut app, 'r');
+    type_text(&mut app, "x");
+    key(&mut app, KeyCode::Escape);
+    type_text(&mut app, "-");
+    assert_eq!(app.input(), "dra-ft");
+}
+
+#[test]
+fn esc_during_a_walk() {
+    let mut app = client(&["one", "two"]);
+    key(&mut app, KeyCode::Up);
+    ctrl(&mut app, 'r');
+    key(&mut app, KeyCode::Escape);
+    key(&mut app, KeyCode::Up);
+    assert_eq!(app.input(), "one");
+}
+
+/// Something that a user can do while the search is open, other than Enter.
+#[derive(Clone, Debug)]
+enum Act {
+    Key(KeyCode, Modifiers),
+    Paste(String),
+    Wheel(bool),
+}
+
+fn act() -> impl Strategy<Value = Act> {
+    let code = proptest::sample::select(
+        &[
+            KeyCode::Escape,
+            KeyCode::Up,
+            KeyCode::Down,
+            KeyCode::PageUp,
+            KeyCode::PageDown,
+            KeyCode::Home,
+            KeyCode::End,
+            KeyCode::Backspace,
+            KeyCode::Delete,
+            KeyCode::Left,
+            KeyCode::Tab,
+            KeyCode::Function(1),
+        ][..],
+    );
+    let modifiers = proptest::sample::select(
+        &[
+            Modifiers::NONE,
+            Modifiers::SHIFT,
+            Modifiers::CONTROL,
+            Modifiers::ALT,
+        ][..],
+    );
+    prop_oneof![
+        (code, modifiers.clone()).prop_map(|(code, held)| Act::Key(code, held)),
+        ("[a-z ]", modifiers).prop_map(|(c, held)| {
+            Act::Key(KeyCode::Char(c.chars().next().unwrap_or('a')), held)
+        }),
+        "[a-c\t\n]{0,6}".prop_map(Act::Paste),
+        any::<bool>().prop_map(Act::Wheel),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn the_search_changes_no_editor(
+        texts in proptest::collection::vec("[a-c]{1,3}", 0..5),
+        draft in "[a-c]{0,3}",
+        walk in any::<bool>(),
+        acts in proptest::collection::vec(act(), 0..30),
+    ) {
+        let mut app = client(&texts);
+        type_text(&mut app, &draft);
+        if walk {
+            key(&mut app, KeyCode::Up);
+        }
+        let before = (app.input(), app.walk(ARIA));
+        for act in acts {
+            if search(&app).is_none() {
+                if app.modal().is_some() {
+                    key(&mut app, KeyCode::Escape);
+                }
+                press(&mut app, KeyCode::Char('r'), Modifiers::CONTROL);
+                prop_assert!(search(&app).is_some());
+            }
+            let effects = match &act {
+                Act::Key(code, held) => press(&mut app, *code, *held),
+                Act::Paste(text) => paste(&mut app, text),
+                Act::Wheel(up) => wheel(
+                    &mut app,
+                    if *up { MouseEventKind::ScrollUp } else { MouseEventKind::ScrollDown },
+                ),
+            };
+            prop_assert_eq!(send_of(&effects), None);
+            prop_assert_eq!(&(app.input(), app.walk(ARIA)), &before, "{:?}", act);
+        }
+    }
+}
+
+/// Types `lines` and presses Alt+Enter, so the first line is with the server and the others wait
+/// behind it. Gives the send of the first line.
+fn send_lines(app: &mut Model, lines: &[&str]) -> (String, String) {
+    type_lines(app, lines);
+    let effects = press(app, KeyCode::Enter, Modifiers::ALT);
+    send_of(&effects).expect("a send")
+}
+
+/// The server refuses `send`, because the world is not connected.
+fn refuse(app: &mut Model, (world, text): (String, String)) {
+    let reason = format!("{world} is not connected");
+    update(app, Msg::Reply(refused(&world, &text, &reason)));
+}
+
+#[test]
+fn a_refused_text_while_the_search_is_open() {
+    let mut app = client(&["old"]);
+    let first = send_lines(&mut app, &["one", "two"]);
+    ctrl(&mut app, 'r');
+    key(&mut app, KeyCode::Up);
+    assert_eq!(selected(&app), Some("old"));
+    refuse(&mut app, first);
+    assert_eq!(listed(&app), ["old", "one\ntwo", "two"]);
+    assert_eq!(selected(&app), Some("old"));
+}
+
+/// The model of a world with a full history: `t1` up to the limit less 1, then a text of two
+/// lines. The first line is with the server, and the second waits. The search is open.
+fn opened_at_the_limit() -> (Model, (String, String)) {
+    let texts: Vec<String> = (1..HISTORY_LIMIT).map(|at| format!("t{at}")).collect();
+    let mut app = client(&texts);
+    let first = send_lines(&mut app, &["one", "two"]);
+    assert_eq!(
+        app.history(ARIA).map(|texts| texts.len()),
+        Some(HISTORY_LIMIT)
+    );
+    ctrl(&mut app, 'r');
+    (app, first)
+}
+
+#[test]
+fn a_refused_text_at_the_limit_of_the_history() {
+    let (mut app, first) = opened_at_the_limit();
+    for _ in 0..500 {
+        key(&mut app, KeyCode::Up);
+    }
+    assert_eq!(selected(&app), Some("t500"));
+    refuse(&mut app, first);
+    assert_eq!(selected(&app), Some("t500"));
+    accept(&mut app);
+    assert_eq!(app.input(), "t500");
+    key(&mut app, KeyCode::Down);
+    assert_eq!(app.input(), "t501");
+
+    // The push of the refused text drops the oldest text.
+    let (mut app, first) = opened_at_the_limit();
+    key(&mut app, KeyCode::Home);
+    assert_eq!(selected(&app), Some("t1"));
+    refuse(&mut app, first);
+    assert_eq!(selected(&app), Some("two"));
+}
+
+#[test]
+fn the_search_closes_when_its_world_leaves_the_list() {
+    let mut app = client_of(&[ARIA, "beta/bryn"]);
+    ctrl(&mut app, 'r');
+    assert!(search(&app).is_some());
+    update(&mut app, Msg::Listed(Ok(vec![world_of("beta/bryn")])));
+    assert_eq!((title(&app), app.focused()), (None, Some("beta/bryn")));
+
+    ctrl(&mut app, 'r');
+    assert!(search(&app).is_some());
+    update(&mut app, Msg::Listed(Ok(Vec::new())));
+    assert_eq!((title(&app), app.focused()), (None, None));
+}
+
+// The box of the search, and what it draws.
+
+/// Gives `app` the layout `lines`, and each part of `theme` in place of the same part of the
+/// built-in theme.
+fn configure(app: &mut Model, lines: &[&str], theme: &[(&str, &str)]) {
+    let mut reply = GetClientConfigResponse {
+        revision: format!("{lines:?}{theme:?}"),
+        echo: "dim".to_owned(),
+        layout_name: "test".to_owned(),
+        layout: lines.iter().map(ToString::to_string).collect(),
+        theme: support::builtin_theme(),
+        ..Default::default()
+    };
+    for (part, value) in theme {
+        reply.theme.insert((*part).to_owned(), (*value).to_owned());
+    }
+    app.apply_config(reply);
+}
+
+/// A layout whose first block is the editor: a rule under it, then the output.
+const EDITOR_FIRST: &[&str] = &["output", "editor above main"];
+
+/// A layout with the editor between the output and the statusline, and no tabs.
+const EDITOR_MIDDLE: &[&str] = &["output", "editor below main", "statusline below editor"];
+
+/// A layout whose last block is the editor.
+const EDITOR_LAST: &[&str] = &["output", "editor below main"];
+
+/// The area of the editor on a screen of `width` by `height`.
+fn editor_area(app: &Model, width: u16, height: u16) -> Rect {
+    let solved = mu_tui::solved(app, width, height);
+    let area = solved.pane_of(&app.input_id()).expect("the editor").area;
+    Rect::new(area.x, area.y, area.width, area.height)
+}
+
+/// The area of the open modal on `buffer`.
+fn box_of(app: &Model, buffer: &Buffer) -> Rect {
+    app.modal().expect("a modal").area(buffer.area)
+}
+
+/// The rows of the box of the open modal on `buffer`.
+fn box_rows(app: &Model, buffer: &Buffer) -> Vec<String> {
+    let area = box_of(app, buffer);
+    (area.y..area.bottom())
+        .map(|y| support::row_of(buffer, y, area.x..area.right()))
+        .collect()
+}
+
+/// The rows inside the box on `buffer`, less the search row, with no frame and no padding.
+fn list_rows(app: &Model, buffer: &Buffer) -> Vec<String> {
+    let area = box_of(app, buffer);
+    (area.y + 1..area.bottom() - 2)
+        .map(|y| support::row_of(buffer, y, area.x + 2..area.right() - 2))
+        .collect()
+}
+
+/// The search row on `buffer`, with no frame and no padding.
+fn search_row(app: &Model, buffer: &Buffer) -> String {
+    let area = box_of(app, buffer);
+    support::row_of(buffer, area.bottom() - 2, area.x + 2..area.right() - 2)
+}
+
+/// The cells of the last row of the list on `buffer`, with no frame and no padding.
+fn last_cells(app: &Model, buffer: &Buffer) -> Vec<Cell> {
+    let area = box_of(app, buffer);
+    (area.x + 2..area.right() - 2)
+        .map(|x| buffer[(x, area.bottom() - 3)].clone())
+        .collect()
+}
+
+/// `t1` to `t20`.
+fn twenty() -> Vec<String> {
+    (1..=20).map(|at| format!("t{at}")).collect()
+}
+
+#[test]
+fn the_search_sits_above_the_editor() {
+    let mut app = opened(&["one", "two"]);
+    let buffer = draw(&mut app);
+    let area = box_of(&app, &buffer);
+    assert_eq!((area.x, area.width, area.height), (0, 80, 5));
+    let editor = editor_area(&app, 80, 24);
+    assert_eq!(area.bottom() + 1, editor.y);
+    assert_eq!(buffer[(0, area.bottom())].symbol(), "─");
+    assert_eq!(list_rows(&app, &buffer), ["one", "two"]);
+    assert_eq!(search_row(&app, &buffer), "> type to filter");
+}
+
+#[test]
+fn the_box_keeps_its_height() {
+    let mut app = opened(&["one", "two", "three"]);
+    let buffer = draw(&mut app);
+    let before = box_of(&app, &buffer);
+    type_text(&mut app, "two");
+    let buffer = draw(&mut app);
+    assert_eq!(box_of(&app, &buffer), before);
+    assert_eq!(list_rows(&app, &buffer), ["", "", "two"]);
+    let reversed: Vec<bool> = (before.y + 1..before.bottom() - 1)
+        .map(|y| buffer[(2, y)].modifier.contains(Modifier::REVERSED))
+        .collect();
+    assert_eq!(reversed, [false, false, true, false]);
+}
+
+#[test]
+fn a_page_and_the_ends_of_the_list() {
+    let mut app = opened(&twenty());
+    draw(&mut app);
+    let mut after = |code| {
+        key(&mut app, code);
+        let buffer = draw(&mut app);
+        let bottom = box_rows(&app, &buffer).pop().expect("the bottom row");
+        (selected(&app).map(str::to_owned), bottom)
+    };
+    for (code, text, range) in [
+        (KeyCode::PageUp, "t11", "11-20/20"),
+        (KeyCode::Up, "t10", "10-19/20"),
+        (KeyCode::Home, "t1", "1-10/20"),
+        (KeyCode::End, "t20", "11-20/20"),
+    ] {
+        let (selected, bottom) = after(code);
+        assert_eq!(selected.as_deref(), Some(text));
+        assert!(bottom.ends_with(&format!("─{range}╯")), "{bottom}");
+    }
+}
+
+#[test]
+fn a_short_screen() {
+    let mut app = client(&twenty());
+    draw_at(&mut app, 80, 12);
+    ctrl(&mut app, 'r');
+    let buffer = draw_at(&mut app, 80, 12);
+    let area = box_of(&app, &buffer);
+    assert_eq!(
+        (area.y, area.bottom() + 1),
+        (0, editor_area(&app, 80, 12).y)
+    );
+    assert_eq!(list_rows(&app, &buffer).pop().as_deref(), Some("t20"));
+}
+
+#[test]
+fn the_search_below_an_editor_at_the_top() {
+    let mut app = client(&["one"]);
+    configure(&mut app, EDITOR_FIRST, &[]);
+    draw(&mut app);
+    ctrl(&mut app, 'r');
+    let buffer = draw(&mut app);
+    let editor = editor_area(&app, 80, 24);
+    assert_eq!(buffer[(0, editor.bottom())].symbol(), "─");
+    assert_eq!(box_of(&app, &buffer).y, editor.bottom() + 1);
+    assert_eq!(list_rows(&app, &buffer), ["one"]);
+    assert_eq!(search_row(&app, &buffer), "> type to filter");
+}
+
+/// The model with the layout [`EDITOR_MIDDLE`] and the lines `a` and `b` in the editor, on a
+/// screen of 80 by `height`.
+fn two_lines_on(height: u16) -> Model {
+    let mut app = client(&["one"]);
+    configure(&mut app, EDITOR_MIDDLE, &[]);
+    type_lines(&mut app, &["a", "b"]);
+    draw_at(&mut app, 80, height);
+    app
+}
+
+#[test]
+fn no_room_next_to_the_editor() {
+    let mut app = two_lines_on(8);
+    ctrl(&mut app, 'r');
+    assert_eq!((title(&app), app.input()), (None, "a\nb".to_owned()));
+}
+
+#[test]
+fn room_for_one_row() {
+    let mut app = client(&["one", "two"]);
+    draw_at(&mut app, 80, 8);
+    ctrl(&mut app, 'r');
+    let buffer = draw_at(&mut app, 80, 8);
+    assert_eq!(list_rows(&app, &buffer), ["two"]);
+    let bottom = box_rows(&app, &buffer).pop().expect("the bottom row");
+    assert!(bottom.ends_with("─2-2/2╯"), "{bottom}");
+}
+
+#[test]
+fn a_resize_closes_the_search() {
+    let mut app = two_lines_on(24);
+    ctrl(&mut app, 'r');
+    assert!(search(&app).is_some());
+    draw_at(&mut app, 80, 8);
+    draw_at(&mut app, 80, 24);
+    assert_eq!((title(&app), app.input()), (None, "a\nb".to_owned()));
+}
+
+#[test]
+fn a_refused_text_closes_the_search() {
+    let mut app = client(&["one"]);
+    configure(&mut app, EDITOR_MIDDLE, &[]);
+    type_lines(&mut app, &["a", "b"]);
+    let sent = send_of(&press(&mut app, KeyCode::Enter, Modifiers::NONE)).expect("a send");
+    draw_at(&mut app, 80, 8);
+    ctrl(&mut app, 'r');
+    draw_at(&mut app, 80, 8);
+    assert!(search(&app).is_some());
+    refuse(&mut app, sent);
+    draw_at(&mut app, 80, 8);
+    assert_eq!((title(&app), app.input()), (None, "a\nb".to_owned()));
+}
+
+#[test]
+fn a_very_long_word_in_the_editor() {
+    let word = "w".repeat(5000);
+    let mut app = client(&[&word]);
+    paste(&mut app, &word);
+    draw(&mut app);
+    ctrl(&mut app, 'r');
+    let buffer = draw(&mut app);
+    assert_eq!(list_rows(&app, &buffer), [format!("{}…", "w".repeat(75))]);
+    key(&mut app, KeyCode::Escape);
+    assert_eq!(app.input(), word);
+}
+
+#[test]
+fn the_search_has_no_backdrop() {
+    let mut app = client(&["one"]);
+    configure(&mut app, EDITOR_LAST, &[("modal-backdrop.dim", "true")]);
+    draw(&mut app);
+    ctrl(&mut app, 'r');
+    let buffer = draw(&mut app);
+    let area = box_of(&app, &buffer);
+    let dim = buffer
+        .area
+        .positions()
+        .any(|at| !area.contains(at) && buffer[at].modifier.contains(Modifier::DIM));
+    assert!(!dim);
+}
+
+#[test]
+fn the_search_opens_at_its_last_line() {
+    let mut app = opened(&twenty());
+    let buffer = draw(&mut app);
+    assert_eq!(list_rows(&app, &buffer), twenty()[10..]);
+    let bottom = box_rows(&app, &buffer).pop().expect("the bottom row");
+    assert!(bottom.ends_with("─11-20/20╯"), "{bottom}");
+}
+
+#[test]
+fn a_long_search_text_shows_its_end() {
+    for (count, shown, column) in [(72, 72, 76), (73, 73, 77), (74, 73, 77), (200, 73, 77)] {
+        let text: String = ('a'..='z')
+            .cycle()
+            .take(count - 3)
+            .chain("end".chars())
+            .collect();
+        let mut app = client(&["one"]);
+        paste(&mut app, &text);
+        draw(&mut app);
+        ctrl(&mut app, 'r');
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|frame| view(&mut app, frame)).unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        let expected = format!("> {}", &text[count - shown..]);
+        assert_eq!(search_row(&app, &buffer), expected, "{count}");
+        let cursor = terminal.backend_mut().get_cursor_position().unwrap();
+        let row = box_of(&app, &buffer).bottom() - 2;
+        assert_eq!((cursor.x, cursor.y), (column, row), "{count}");
+    }
+}
+
+#[test]
+fn the_line_break_is_dim() {
+    let mut app = opened(&["a\nb"]);
+    let buffer = draw(&mut app);
+    let cells = last_cells(&app, &buffer);
+    let filter = xterm(0x5c, 0x63, 0x70);
+    assert_eq!((cells[1].symbol(), cells[1].fg), ("⏎", filter));
+    assert_ne!(cells[0].fg, filter);
+}
+
+#[test]
+fn the_matched_characters_have_their_style() {
+    let mut app = opened(&["a\nbob"]);
+    type_text(&mut app, "bob");
+    let buffer = draw(&mut app);
+    let cells = last_cells(&app, &buffer);
+    let matched: Vec<bool> = cells
+        .iter()
+        .map(|cell| cell.fg == xterm(0x61, 0xaf, 0xef) && cell.modifier.contains(Modifier::BOLD))
+        .collect();
+    assert_eq!(matched[..6], [false, false, true, true, true, false]);
+}
+
+#[test]
+fn an_empty_history() {
+    let mut app = opened(&[""; 0]);
+    let buffer = draw(&mut app);
+    assert_eq!(list_rows(&app, &buffer), ["no match"]);
+    let cells = last_cells(&app, &buffer);
+    assert!(!cells[0].modifier.contains(Modifier::REVERSED));
+}
+
+#[test]
+fn the_look_of_the_history_search() {
+    let mut app = client(&[
+        "look",
+        "page bob=Are you there?",
+        "Aria waves to Bob.\nShe sits down.",
+        &format!("say {}bob", "well, ".repeat(20)),
+        "page bob=hi",
+    ]);
+    type_text(&mut app, "bob");
+    ctrl(&mut app, 'r');
+    let buffer = draw(&mut app);
+    let rows: Vec<String> = (0..24)
+        .map(|y| support::row_of(&buffer, y, 0..80))
+        .collect();
+    insta::assert_snapshot!(rows.join("\n"));
+}
+
+/// Whether the box of the open search of `app` is right on a screen of `width` by `height`: on the
+/// screen, next to the editor, and as high as it can be. With no search open, whether no 4 rows
+/// are free above or below the editor.
+fn check_box(app: &Model, texts: usize, width: u16, height: u16) -> Result<(), TestCaseError> {
+    let editor = editor_area(app, width, height);
+    // One rule is between the editor and each block next to it.
+    let above = editor.y.saturating_sub(1);
+    let below = (height - editor.bottom()).saturating_sub(1);
+    let room = if above >= 4 { above } else { below };
+    prop_assert_eq!(search(app).is_some(), room >= 4, "{:?}", editor);
+    if search(app).is_some() {
+        let screen = Rect::new(0, 0, width, height);
+        let area = app.modal().expect("the search").area(screen);
+        let wanted = 3 + u16::try_from(texts.clamp(1, 10)).unwrap();
+        prop_assert_eq!((area.width, area.height), (width, wanted.min(room)));
+        prop_assert_eq!(area.intersection(screen), area);
+        prop_assert!(
+            area.intersection(editor).is_empty(),
+            "{:?} {:?}",
+            area,
+            editor
+        );
+    }
+    Ok(())
+}
+
+proptest! {
+    #[test]
+    fn the_search_never_covers_the_editor(
+        first in (40u16..=120, 8u16..=40),
+        second in (40u16..=120, 8u16..=40),
+        layout in proptest::sample::select(&[EDITOR_FIRST, EDITOR_MIDDLE, EDITOR_LAST][..]),
+        lines in 1usize..=12,
+        texts in 0usize..=12,
+    ) {
+        let history: Vec<String> = (0..texts).map(|at| format!("t{at}")).collect();
+        let mut app = client(&history);
+        configure(&mut app, layout, &[]);
+        type_lines(&mut app, &vec!["x"; lines]);
+        draw_at(&mut app, first.0, first.1);
+        ctrl(&mut app, 'r');
+        check_box(&app, texts, first.0, first.1)?;
+        draw_at(&mut app, first.0, first.1);
+        check_box(&app, texts, first.0, first.1)?;
+        if search(&app).is_some() {
+            draw_at(&mut app, second.0, second.1);
+            check_box(&app, texts, second.0, second.1)?;
+        }
     }
 }

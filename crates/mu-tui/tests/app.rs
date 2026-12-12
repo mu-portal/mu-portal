@@ -19,7 +19,7 @@ use termina::event::{KeyCode, KeyEvent, Modifiers, MouseButton, MouseEvent, Mous
 
 use support::{
     block, block_rows, game_event, rect_of, refused, run_command, sidebar_lines, type_lines,
-    type_text, world_of,
+    type_text, world_of, xterm,
 };
 
 mod support;
@@ -2473,6 +2473,8 @@ enum HistoryStep {
     Previous,
     Accept(usize),
     Refuse(usize),
+    /// Opens the history search, moves up by this many rows and presses Enter.
+    Search(usize),
 }
 
 impl HistoryStep {
@@ -2480,7 +2482,7 @@ impl HistoryStep {
     const fn edits(&self) -> bool {
         matches!(
             self,
-            Self::Type(_) | Self::Newline | Self::Enter | Self::Up | Self::Down
+            Self::Type(_) | Self::Newline | Self::Enter | Self::Up | Self::Down | Self::Search(_)
         )
     }
 }
@@ -2496,7 +2498,36 @@ fn history_step() -> impl Strategy<Value = HistoryStep> {
         Just(HistoryStep::Previous),
         any::<usize>().prop_map(HistoryStep::Accept),
         any::<usize>().prop_map(HistoryStep::Refuse),
+        (0usize..5).prop_map(HistoryStep::Search),
     ]
+}
+
+/// Opens the history search of the world in focus, erases the search text, moves up by `moves`
+/// rows and presses Enter. With an empty history it presses Esc. Gives the place of the walk after
+/// Enter.
+fn search_history(app: &mut Model, moves: usize) -> Option<usize> {
+    let world = app.focused().expect("a world").to_owned();
+    assert_eq!(press(app, ctrl('r')), []);
+    let filter = app
+        .modal()
+        .and_then(mu_tui::modal::Modal::search)
+        .expect("the search opens")
+        .filter()
+        .chars()
+        .count();
+    for _ in 0..filter {
+        press(app, key(KeyCode::Backspace));
+    }
+    for _ in 0..moves {
+        press(app, key(KeyCode::Up));
+    }
+    if app.history(&world).is_some_and(|texts| texts.is_empty()) {
+        press(app, key(KeyCode::Escape));
+        return None;
+    }
+    assert_eq!(sends_of(press(app, key(KeyCode::Enter))), []);
+    let (place, _) = app.walk(&world).expect("a walk after Enter");
+    Some(place)
 }
 
 /// The sends of `effects`, as world and text.
@@ -2514,6 +2545,8 @@ proptest! {
     #[test]
     fn history_keeps_its_invariants(steps in proptest::collection::vec(history_step(), 0..60)) {
         let mut app = two_worlds();
+        // The search opens only on a screen with a size.
+        draw(&mut app);
         let ids = ["alpha/aria", "beta/bryn"];
         // The sends with the server, as world and text.
         let mut with_server: Vec<(String, String)> = Vec::new();
@@ -2539,6 +2572,14 @@ proptest! {
                     let (world, text) = with_server.remove(pick % with_server.len());
                     on_reply(&mut app, not_connected(&world, &text));
                     put_back = Some(world);
+                }
+                HistoryStep::Search(moves) => {
+                    if let Some(place) = search_history(&mut app, *moves) {
+                        let history = app.history(focused.as_deref().unwrap()).unwrap();
+                        let text = app.input();
+                        prop_assert_eq!(history[place], &text);
+                        prop_assert!(!history[place + 1..].contains(&text.as_str()));
+                    }
                 }
                 HistoryStep::Accept(_) | HistoryStep::Refuse(_) => {}
             }
@@ -5185,12 +5226,6 @@ fn a_filter_does_not_shrink_the_view() {
     let buffer = draw_at(&mut app, 120, 40);
     let after = modal_area(&app, &buffer);
     assert_eq!(before, after);
-}
-
-/// The color `red`, `green`, `blue` as the model of a test draws it: the nearest color of the
-/// 256-color table, because the test has no `COLORTERM`.
-fn xterm(red: u8, green: u8, blue: u8) -> Color {
-    Color::Indexed(anstyle_lossy::rgb_to_xterm(anstyle::RgbColor(red, green, blue)).index())
 }
 
 fn ctrl_shift_p() -> KeyEvent {

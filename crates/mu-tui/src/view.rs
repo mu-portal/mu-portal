@@ -199,8 +199,7 @@ fn model_input(solved: &Solved, id: &BlockId) -> Option<Area> {
         .map(|pane| pane.area)
 }
 
-/// The anchor of the completion menu next to the editor pane `editor` of `solved` on a screen of
-/// `screen`: the column of the editor, the row of the rule above it or else the first row of the
+/// The anchor of a modal next to the editor pane `editor` of `solved` on a screen of `screen`: the column of the editor, the row of the rule above it or else the first row of the
 /// editor, and the row under the editor, or under the rule under it if a rule is there. With no
 /// editor, the bottom left of the screen.
 fn anchor_in(editor: Option<Area>, solved: &Solved, screen: Rect) -> Anchor {
@@ -233,8 +232,8 @@ fn anchor_in(editor: Option<Area>, solved: &Solved, screen: Rect) -> Anchor {
     }
 }
 
-/// The anchor of the completion menu on the screen of the last draw, next to the editor with
-/// the input focus.
+/// The anchor of a modal next to the editor with the input focus, on the screen of the last
+/// draw.
 pub(crate) fn menu_anchor(model: &Model) -> Anchor {
     let screen = model.screen_rect();
     let solved = solved(model, screen.width, screen.height);
