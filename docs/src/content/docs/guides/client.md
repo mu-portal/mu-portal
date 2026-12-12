@@ -277,6 +277,47 @@ A match starts with the word in any case. With no word, such as after `page `, e
 
 With no comma in the list, spaces split the names. So after a name with a space, Tab adds a comma, as in `page Jo Ann,=hi`. The scripts of the built-in types read this form. In a list with no comma, the client does not offer a name with a space after another name, or before two or more names. Type a comma after the first name to get it.
 
+## The history search
+
+Press Ctrl+R to search the texts and commands that you sent in the world in focus. The search is a modal with the title `History`, as wide as the screen and next to the editor. It shows at most 10 texts at a time, with the newest at the bottom. A text that you sent several times shows once. The search is not a command, but you can also open it from the list of commands.
+
+The last row of the search is the search row. If the editor holds one line, the search starts with that line as the search text. Otherwise the search text is empty. The text of the editor stays in the editor.
+
+### What matches
+
+Type to narrow the list. The best match is at the bottom, and it is selected. The texts rank in this order, from the best to the last:
+
+1. A text equal to the search text.
+2. A text that starts with the search text.
+3. A text that holds each word of the search text, in any order. The start of a word counts more than its middle.
+4. A loose match: a text that holds the characters in order, such as `page bob` for `pgb`.
+
+The newer of two equal matches is nearer to the bottom. The search reads the whole text, with every line of a pose. A loose match is possible only for a text of at most 256 bytes.
+
+The search ignores case, unless the search text holds an uppercase letter. An accent counts, so `cafe` does not find `café`.
+
+### The rows
+
+Each text takes one row. A line break shows as `⏎`, and a tab shows as a space. A text that is too long for the row ends with `…`. If more texts match than fit, the bottom row of the frame shows the rows in view.
+
+### The keys of the search
+
+| Key | What it does |
+|---|---|
+| Enter | Put the selected text in the editor and close the search. It sends nothing |
+| Esc | Close the search. The editor keeps its text and its cursor |
+| Up, Down, the mouse wheel | Move the selection by one row |
+| Ctrl+R | Move the selection up by one row |
+| PageUp, PageDown | Move the selection by one page |
+| Home, End | Move the selection to the first or the last row |
+| Backspace | Remove the last character of the search text |
+
+After Enter, the cursor is at the end of the text. Up and Down then walk through the history from that text. Down after the newest text brings back the text that the editor held before the search.
+
+A paste adds its first line to the search text. The section [The keys of a modal](#the-keys-of-a-modal) tells how to change these keys.
+
+The search sits above the editor. If its frame, one text and the search row do not fit there, it sits below the editor. They need 4 rows. If they fit in neither place, Ctrl+R does nothing. If a resize leaves an open search no room, the search closes, and the editor keeps its text. The search also closes if its world leaves the list of worlds.
+
 ## The theme
 
 The chrome is the part of the screen that is not text of a game. It holds the tabs, the rules between panes, the title rows and the statusline. It also holds the hint with no world, the lines of the client and the modal. The table `[theme]` sets the style of each part of the chrome. The lines of a game keep their own colors. Only `modal-backdrop` adds to them.
@@ -309,9 +350,9 @@ underline = true
 | `modal-backdrop` | Each cell outside an open modal. Its fields add to the style of the cell |
 | `modal-heading` | The name of a group in the help |
 | `modal-key` | The keys of an entry in the help and in the detail area |
-| `modal-match` | Each character that matches the filter. Its fields add to the style of the cell |
-| `modal-selected` | The selected row. Its fields add to the style of each cell of the row |
-| `modal-filter` | The text `type to filter` in an empty filter row, and the labels `group` and `keys` on the page of an entry |
+| `modal-match` | Each character that matches the filter or the search text. Its fields add to the style of the cell |
+| `modal-selected` | The selected row, also in the completion menu and the history search. Its fields add to the style of each cell of the row |
+| `modal-filter` | The text `type to filter` in an empty filter row or search row, the labels `group` and `keys` on the page of an entry, and the sign `⏎` in the history search |
 | `modal-name` | The name of an entry, and a value of the argument step |
 | `modal-argument` | The text of the argument of an entry, such as `[world]` |
 | `modal-description` | The description of an entry |
@@ -400,7 +441,7 @@ An entry that needs a world, such as `focus`, cannot go on a key. Run it as a co
 
 ### The keys of a modal
 
-A modal is a box that the client draws over its panes, such as the help. While a modal is open, the keys of `[keys]` do not apply. The table `[keys.modal]` binds the keys of a modal instead. It uses the same key names and the value `none`, and it merges key by key, as `[keys]` does.
+A modal is a box that the client draws over its panes, such as the help. While a modal is open, the keys of `[keys]` do not apply. The table `[keys.modal]` binds the keys of the help, the list of commands and the history search instead. It uses the same key names and the value `none`, and it merges key by key, as `[keys]` does.
 
 ```toml
 # clients/global.toml
@@ -414,8 +455,8 @@ A modal is a box that the client draws over its panes, such as the help. While a
 | Entry | What it does |
 |---|---|
 | `modal-close` | Close the modal, or leave the page of an entry or the argument step |
-| `modal-run` | Open the page of the selected entry in the help, or run it in the list of commands |
-| `modal-erase` | Remove the last character of the filter |
+| `modal-run` | Open the page of the selected entry in the help, run it in the list of commands, or put the selected text of the history search in the editor |
+| `modal-erase` | Remove the last character of the filter or the search text |
 | `modal-up`, `modal-down` | Move the selection by one row |
 | `modal-page-up`, `modal-page-down` | Move the selection by one page |
 | `modal-top`, `modal-bottom` | Move the selection to the first or the last row |
@@ -423,7 +464,9 @@ A modal is a box that the client draws over its panes, such as the help. While a
 | `commands` | Open or close the list of commands |
 | `quit` | Leave the client, as in `[keys]` |
 
-The modal entries do not run as commands, and `[keys]` cannot bind them. If a layer removes every key of `modal-close`, no key closes a modal. If `[keys.modal]` binds a plain letter, such as `q` above, you cannot type that letter in the filter.
+The modal entries do not run as commands, and `[keys]` cannot bind them. If a layer removes every key of `modal-close`, no key closes a modal. If `[keys.modal]` binds a plain letter, such as `q` above, you cannot type that letter in the filter or the search text.
+
+One key of `[keys]` still applies in the history search. The key of `history-search` moves the selection up by one row. If `[keys.modal]` binds the same key, that binding wins. A key that types a character, such as `~`, goes to the search text instead.
 
 ### The keys of the completion menu
 

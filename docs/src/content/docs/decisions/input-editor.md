@@ -37,10 +37,11 @@ The keys of the editor are entries of the keymap:
 | Ctrl+U | Deletes to the start of the line, as readline does. |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, and redo. Redo needs a terminal that reports Shift. |
 | Up, Down | On the first line, Up puts the previous entry of the history in the editor. On the last line, Down puts the next entry, or the text from before the first Up. |
+| Ctrl+R | Opens the history search. Enter in the search puts the selected text in the editor and does not send it. |
 
 The keymap also has keys that act outside the editor. Alt+1 to Alt+9 give the focus to the world at that place of the top row. Alt+Home and Alt+End scroll the pane to its top and to its bottom. The guide [First run](/guides/first-run/) lists every key.
 
-Ctrl+R does nothing, so a later change can give it to a search of the history. Each other editing key is a key of the library, and those keys follow readline.
+Each other editing key is a key of the library, and those keys follow readline.
 
 Terminal.app sends Shift+Enter as Alt+Enter. So in Terminal.app, Shift+Enter sends each line, and Ctrl+J is the key of a line break.
 
