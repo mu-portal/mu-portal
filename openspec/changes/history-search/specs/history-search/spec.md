@@ -82,7 +82,7 @@ With an empty search text, the list SHALL show the history with the newest text 
 - **THEN** the list shows the one row `no match`
 
 ### Requirement: Typed text narrows the list
-The last row inside the frame SHALL be the search row. It SHALL show `> ` and the search text, or `type to filter` in the style of `modal-filter` with an empty search text. The cursor of the terminal SHALL show at the end of the search text. If the search text does not fit, the row SHALL show its end. Typed text, a paste and `modal-erase` SHALL edit the search text as they edit the filter of the entry view. The list SHALL show only the texts that match.
+The last row inside the frame SHALL be the search row. It SHALL show `> ` and the search text, or `type to filter` in the style of `modal-filter` with an empty search text. The cursor SHALL show at the end of the search text. If that text does not fit, the row SHALL show its end. Typed text, a paste and `modal-erase` SHALL edit it as they edit the filter of the entry view, but each tab of a paste SHALL become one space. The list SHALL show only the texts that match.
 
 #### Scenario: Each character narrows the list
 - **GIVEN** the history of the world in focus holds `wave`, `wink` and `page bob`, and the search is open
@@ -100,6 +100,16 @@ The last row inside the frame SHALL be the search row. It SHALL show `> ` and th
 - **WHEN** the user pastes `wave`, a line break and `x`
 - **THEN** the search row holds `> wave`
 - **AND** after Esc the editor is empty
+
+#### Scenario: A paste with a tab
+- **GIVEN** the history of the world in focus holds `say a`, a tab and `b` as one text, and the history search is open with an empty search text
+- **WHEN** the user pastes the same text
+- **THEN** the search row holds `> say a b`, and the list shows the row `say a b`
+
+#### Scenario: Backspace with an empty search text
+- **GIVEN** the user sent `one` and `two` to the world in focus, pressed Ctrl+R and then Up
+- **WHEN** the user presses Backspace
+- **THEN** the row `one` is still selected
 
 #### Scenario: A long search text
 - **GIVEN** the client runs on a screen of 80 columns and 24 rows, and the editor holds one line of 200 characters that ends with `end`
@@ -238,6 +248,11 @@ While the history search is open, `modal-up` and `modal-down` SHALL move the sel
 - **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+h" = "history-search"`, and the user sent `one` and `two` to the world in focus
 - **WHEN** the user presses Alt+H two times
 - **THEN** the row `one` is selected
+
+#### Scenario: A move with no match
+- **GIVEN** the history search is open, and the list shows the one row `no match`
+- **WHEN** the user presses Up, Down, PageUp, PageDown, Home or End, or turns the wheel
+- **THEN** the list still shows the one row `no match`, with no selection
 
 #### Scenario: A page and the ends of the list
 - **GIVEN** the client runs on a screen of 80 columns and 24 rows, the history of the world in focus holds `t1` to `t20`, sent in this order, and the user pressed Ctrl+R

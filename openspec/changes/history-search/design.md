@@ -54,9 +54,9 @@ Alternative: let `history-search` run in the modal context too, and move the sel
 
 `crates/mu-tui/src/history_search.rs` holds `Search`: the search text, the entries, the rows, the selected row and the anchor. An entry is a text and its place in the history. A row is the index of an entry and the matched places of its text.
 
-`Search::new(history, filter, anchor)` reads the history from the newest to the oldest, and keeps the first entry of each text. The rows are in the order of the screen: the best match last. So `modal-up`, PageUp, Home and the wheel act on the screen with no reversed case. With an empty search text, the ranking gives the order of the entries, the newest first, and the rows are its reverse. After each build, the last row is selected.
+`Search::new(history, filter, anchor)` reads the history from the newest to the oldest, and keeps the first entry of each text. The rows are in the order of the screen: the best match last. So `modal-up`, PageUp, Home and the wheel act on the screen with no reversed case. With an empty search text, the ranking gives the order of the entries, the newest first, and the rows are its reverse. After each change of the search text, the last row is selected. `erase` with an empty search text and `type_text` with no character change nothing, so the selection stays.
 
-`Search` moves its selection with `ModalMove::target(now, end, rows)`. This new method in `crates/mu-tui/src/modal.rs` takes the arithmetic that `EntryView::move_selection` holds inline today, and `EntryView` calls it too. `Menu` keeps its own move, because a line move there goes past an end to the other end.
+`Search` moves its selection with `ModalMove::target(now, end, rows)`. This new method in `crates/mu-tui/src/modal.rs` takes the arithmetic that `EntryView::move_selection` holds inline today, and `EntryView` calls it too. With no row it gives no place, as the guard of `EntryView::move_selection` does today. `Menu` keeps its own move, because a line move there goes past an end to the other end.
 
 `Search::set_history` reads the history again and ranks it with the same search text. If the text that was selected is still a row, it stays selected. Else the last row is selected.
 
@@ -64,7 +64,9 @@ Alternative: rows from the best to the worst, drawn from the bottom up. Rejected
 
 ### D3: `Modal` gets a third content
 
-`Content::History(Search)` and `ModalKind::History` join the two kinds. `Modal::type_text` and `Modal::erase` send typed text to the entry view or to the search, and `on_paste` and `dispatch_key` call them. Today both ask for the entry view, and a paste with no entry view goes to the editor. So this is the one place where a third content could leak text into the editor, and I1 guards it.
+`Content::History(Search)` and `ModalKind::History` join the two kinds. `Modal::type_text` and `Modal::erase` send typed text to the entry view or to the search, and `on_paste` and `dispatch_key` call them. `Modal::type_text` gets the first line of a paste with its tabs. The entry view drops them, as today, and the search writes one space for each. Today both ask for the entry view, and a paste with no entry view goes to the editor. So this is the one place where a third content can leak text into the editor, and I1 guards it.
+
+Two small functions come out of `EntryView` in `crates/mu-tui/src/entry_view.rs`, and both contents call them. `erase_last(text)` removes the last grapheme, and tells whether it removed one. `filter_line(text, styles)` gives the line `> ` with the text, or with `type to filter`.
 
 `Modal::rows_in_view` takes the frame and the search row from the height. `Modal::detail_rows` is 0 for the search. `Modal::fit` and `Modal::move_selection` work as they are. `Modal::history` opens the modal with the last row in view.
 
@@ -117,7 +119,9 @@ Alternative: replace the line breaks in the text and call `marked` one time. Rej
 
 `menu_area` splits into a function that takes the anchor, the wanted size and the least rows, and both the menu and the search call it. The search asks for the width of the screen at column 1. It asks for 3 rows and the count of its different texts, from 1 to 10. It needs at least 4 rows. The count does not depend on the search text, so the box stays in place while the user types.
 
-The frame of `draw_menu` in `crates/mu-tui/src/view.rs` moves into a new function `list_frame`. It takes the title, the offset, the count of the rows and the rows in view. It draws the frame with the range in its bottom row, and it gives back the area inside. `draw_menu` and the new `draw_history` both call it.
+The frame of `draw_menu` in `crates/mu-tui/src/view.rs` moves into a new function `list_frame`. It takes the title, the offset, the count of the rows and the rows in view. It draws the frame with the range in its bottom row, and it gives back the area inside. `draw_menu`, `draw_modal` and the new `draw_history` call it. `draw_modal` gives it a count of 0 for the page of an entry, which shows no range.
+
+`mark_selected` counts from the top of the area that it gets. So `draw_history` gives it only the rows that hold a text, and not the empty rows above them.
 
 `draw_history` draws the title `History`, the list at the bottom of its area, and the search row as the last row. The last cell of the search row is for the cursor alone. So on a screen of 80 columns, a search text of 73 cells shows whole. A longer one shows its last 73 cells, through `Profile::cut` with `from_end`. The cursor of the terminal always shows right after the text. It draws no backdrop.
 
@@ -182,6 +186,7 @@ The guide `client.md` gets a section on the search and the new rows of its key t
 - `open_history_search` follows `open_menu` in `crates/mu-tui/src/update.rs`.
 - The box follows `menu_area` in `crates/mu-tui/src/modal.rs`, and the drawing follows `draw_menu` in `crates/mu-tui/src/view.rs`.
 - The row uses `marked` of `crates/mu-tui/src/entry_view.rs`, and the frame comes out of `draw_menu` into `list_frame` in `crates/mu-tui/src/view.rs`.
+- The search text uses `erase_last` and `filter_line`, which come out of `EntryView` in `crates/mu-tui/src/entry_view.rs`.
 - The width of a row comes from the profile in `crates/mu-tui/src/width.rs`.
 - `crates/mu-tui/tests/history_search.rs` (new) uses the helpers in `crates/mu-tui/tests/support/mod.rs`. Its tests follow the tests of the completion menu in `crates/mu-tui/tests/app.rs`.
 - The tests on the binary follow `enter_in_the_menu_accepts_and_does_not_run` in `crates/mu-cli/tests/client.rs`.
@@ -193,7 +198,7 @@ The guide `client.md` gets a section on the search and the new rows of its key t
 - I3: No text and no search text stops the client with a panic. Enforced: `crates/mu-tui/src/entry_view.rs`. Test: `long_texts_and_long_words_do_not_panic` in `crates/mu-tui/tests/history_search.rs`, a property test with texts of up to 8192 bytes.
 - I4: The box of the search covers no cell of the editor with the input focus. Enforced: `crates/mu-tui/src/modal.rs`. Test: `the_search_never_covers_the_editor` in `crates/mu-tui/tests/history_search.rs`, a property test.
 - I5: The place of a walk is always the place of an entry. After Enter in the search, the editor holds that entry, and no newer entry has the same text. Enforced: `crates/mu-tui/src/history.rs`. Test: `history_keeps_its_invariants` in `crates/mu-tui/tests/app.rs`, with a new step that opens the search, moves and presses Enter.
-- I6: A text that holds each word of the search text matches, at each place and at each length, by the rule of case. The matched places are the places of those words. Enforced: `crates/mu-tui/src/entry_view.rs`. Test: `a_text_that_holds_each_word_matches` in `crates/mu-tui/tests/history_search.rs`, a property test that takes its words out of random texts.
+- I6: A text that holds each word of the search text as whole graphemes matches, at each place and at each length, by the rule of case. The matched places are the places of those words. Enforced: `crates/mu-tui/src/entry_view.rs`. Test: `a_text_that_holds_each_word_matches` in `crates/mu-tui/tests/history_search.rs`, a property test that takes its words out of random texts.
 - I7: No row is wider than the list, for each text and each width profile. Enforced: `crates/mu-tui/src/history_search.rs`. Test: `a_row_is_never_wider_than_its_width` in `crates/mu-tui/tests/history_search.rs`, a property test.
 
 ## Not covered
@@ -202,6 +207,7 @@ The guide `client.md` gets a section on the search and the new rows of its key t
 - A matched character after the cut of a long row. The row shows no mark then. A row that moves its start to the match needs a second `…` and hides the start of the text, which tells the texts apart.
 - A loose match in a text of more than 256 bytes. D5 gives the reason.
 - A match between the two forms of one letter: `é` as one character, and `e` with a separate combining accent. They look the same and do not match as a word. The loose tier reads only the first character of each grapheme, so it can match `cafe` to the second form, and two emoji that start with the same character.
+- A combining character after white space. The two are one grapheme of the text, but the split of the search text cuts between them. So such a text does not match itself as words.
 - The two small forms of the Greek sigma. `ς` at the end of a word does not match `σ` or `Σ`.
 - A backslash before a space in the loose tier. There it joins two words, and the first tier comes before.
 - The speed of a key with a full history. No test measures time. The section on the risks gives the measured time.
