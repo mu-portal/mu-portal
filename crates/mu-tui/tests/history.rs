@@ -39,3 +39,31 @@ fn a_walk_at_the_limit_keeps_its_entry() {
     assert_eq!(history.older(|| "draft".to_owned()), Some("new"));
     assert_eq!(history.newer().as_deref(), Some("draft"));
 }
+
+#[test]
+fn walk_to_opens_a_walk_with_the_draft() {
+    let mut history = pushed(3);
+    assert_eq!(history.walk_to(1, || "draft".to_owned()), Some("1"));
+    assert_eq!(history.walk_place(), Some(1));
+    assert_eq!(history.newer().as_deref(), Some("2"));
+    assert_eq!(history.newer().as_deref(), Some("draft"));
+}
+
+#[test]
+fn walk_to_keeps_the_draft_of_an_open_walk() {
+    let mut history = pushed(3);
+    assert_eq!(history.older(|| "first".to_owned()), Some("2"));
+    assert_eq!(history.walk_to(0, || "second".to_owned()), Some("0"));
+    assert_eq!(history.walk_place(), Some(0));
+    assert_eq!(history.end_walk().as_deref(), Some("first"));
+}
+
+#[test]
+fn walk_to_a_place_with_no_entry() {
+    let mut history = pushed(3);
+    assert_eq!(history.walk_to(3, || "draft".to_owned()), None);
+    assert_eq!(history.walk_place(), None);
+    assert_eq!(history.older(|| "draft".to_owned()), Some("2"));
+    assert_eq!(history.walk_to(3, String::new), None);
+    assert_eq!(history.walk_place(), Some(2));
+}

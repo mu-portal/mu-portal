@@ -14,6 +14,7 @@ mod diacritics;
 mod editor;
 pub mod entry_view;
 pub mod history;
+pub mod history_search;
 mod keymap;
 pub mod kitty;
 mod layouts;

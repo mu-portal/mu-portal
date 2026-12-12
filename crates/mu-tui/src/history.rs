@@ -84,6 +84,23 @@ impl History {
         }
     }
 
+    /// Moves the walk to the entry at `place`, and gives that entry. With no open walk, it opens
+    /// one with the text of `draft`. An open walk keeps its draft. With no entry at `place`,
+    /// nothing changes.
+    pub fn walk_to(&mut self, place: usize, draft: impl FnOnce() -> String) -> Option<&str> {
+        let entry = self.entries.get(place)?;
+        match &mut self.walk {
+            Some(walk) => walk.place = place,
+            None => {
+                self.walk = Some(Walk {
+                    place,
+                    draft: draft(),
+                });
+            }
+        }
+        Some(entry)
+    }
+
     /// Ends the open walk, and gives its draft.
     pub fn end_walk(&mut self) -> Option<String> {
         self.walk.take().map(|walk| walk.draft)
@@ -97,8 +114,8 @@ impl History {
 }
 
 /// A walk through a history: the place of the entry in the editor, and the text that the editor
-/// held before the first Up. Its place is always the place of an entry, because each change of
-/// the entries ends the walk.
+/// held before the first Up or before the history search. Its place is always the place of an
+/// entry, because each change of the entries ends the walk.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Walk {
     place: usize,

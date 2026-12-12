@@ -55,9 +55,10 @@ pub enum Part {
     ModalKey,
     /// A character that matches the filter, added to the style of the cell.
     ModalMatch,
-    /// The selected row of the entry view, added to the style of each cell.
+    /// The selected row of a modal, added to the style of each cell.
     ModalSelected,
-    /// The hint of an empty filter, and the labels of the page of an entry.
+    /// The hint of an empty filter, the labels of the page of an entry, and the sign of a line
+    /// break in the history search.
     ModalFilter,
     /// The name of an entry and a value of the argument step.
     ModalName,

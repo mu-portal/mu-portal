@@ -5,18 +5,22 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 
-use crate::completion::Menu;
+use crate::completion::{Anchor, Menu};
 use crate::entry_view::{DETAIL_ROWS, EntryView, Row};
+use crate::history_search::{self, Search};
+use crate::pane::page_step;
 use crate::text::PLACEHOLDER;
 
-/// The columns that a modal leaves free on the left and on the right of the screen.
+/// The columns that the entry view leaves free on the left and on the right of the screen.
 const MARGIN_X: u16 = 2;
-/// The rows that a modal leaves free above and below it.
+/// The rows that the entry view leaves free above and below it.
 const MARGIN_Y: u16 = 1;
 /// The columns of a modal around its content: the frame and one column of padding on each side.
 const CHROME_X: u16 = 4;
 /// The rows of a modal around its content: the frame above and below.
 const CHROME_Y: u16 = 2;
+/// The most rows of the list of the history search.
+const SEARCH_ROWS: u16 = 10;
 
 /// What a modal shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +29,8 @@ pub enum ModalKind {
     Entries,
     /// The completion menu above or below the editor.
     Completion,
+    /// The history search above or below the editor.
+    History,
 }
 
 /// The content of a modal.
@@ -34,6 +40,8 @@ enum Content {
     Entries(EntryView),
     /// The completion menu.
     Completion(Menu),
+    /// The history search.
+    History(Search),
 }
 
 /// A move of the selection of a modal.
@@ -47,6 +55,41 @@ pub enum ModalMove {
     Top,
     /// To the last row.
     Bottom,
+}
+
+impl ModalMove {
+    /// The place that the move selects in a list of `count` rows, from the selected place `now`,
+    /// with `rows` rows in view. The move stops at the first and the last row. With no selected
+    /// place, a move forward selects the first row and a move back the last, and `Top` and
+    /// `Bottom` select their own row. With no row, it gives no place.
+    pub(crate) fn target(self, now: Option<usize>, count: usize, rows: usize) -> Option<usize> {
+        let end = count.checked_sub(1)?;
+        let Some(now) = now else {
+            let forward = match self {
+                Self::Lines(count) | Self::Pages(count) => count > 0,
+                Self::Top => true,
+                Self::Bottom => false,
+            };
+            return Some(if forward { 0 } else { end });
+        };
+        let by = |count: i32, size: usize| {
+            let size = isize::try_from(size).unwrap_or(isize::MAX);
+            isize::try_from(count)
+                .unwrap_or(isize::MAX)
+                .saturating_mul(size)
+        };
+        let delta = match self {
+            Self::Lines(count) => by(count, 1),
+            Self::Pages(count) => by(count, page_step(rows)),
+            Self::Top => isize::MIN,
+            Self::Bottom => isize::MAX,
+        };
+        Some(if delta < 0 {
+            now.saturating_sub(delta.unsigned_abs())
+        } else {
+            now.saturating_add(delta.unsigned_abs()).min(end)
+        })
+    }
 }
 
 /// The open modal: its content, the row of the list on its first row, and the size of the
@@ -84,12 +127,25 @@ impl Modal {
         }
     }
 
+    /// The modal of the history search `search`, at its last row.
+    #[must_use]
+    pub const fn history(search: Search) -> Self {
+        let offset = search.row_count().saturating_sub(1);
+        Self {
+            content: Content::History(search),
+            offset,
+            width: 0,
+            height: 0,
+        }
+    }
+
     /// What the modal shows.
     #[must_use]
     pub const fn kind(&self) -> ModalKind {
         match self.content {
             Content::Entries(_) => ModalKind::Entries,
             Content::Completion(_) => ModalKind::Completion,
+            Content::History(_) => ModalKind::History,
         }
     }
 
@@ -99,6 +155,7 @@ impl Modal {
         match &self.content {
             Content::Entries(view) => view.title(),
             Content::Completion(menu) => menu.title(),
+            Content::History(_) => history_search::TITLE,
         }
     }
 
@@ -107,7 +164,7 @@ impl Modal {
     pub const fn view(&self) -> Option<&EntryView> {
         match &self.content {
             Content::Entries(view) => Some(view),
-            Content::Completion(_) => None,
+            Content::Completion(_) | Content::History(_) => None,
         }
     }
 
@@ -115,7 +172,7 @@ impl Modal {
     pub(crate) const fn view_mut(&mut self) -> Option<&mut EntryView> {
         match &mut self.content {
             Content::Entries(view) => Some(view),
-            Content::Completion(_) => None,
+            Content::Completion(_) | Content::History(_) => None,
         }
     }
 
@@ -124,15 +181,53 @@ impl Modal {
     pub const fn menu(&self) -> Option<&Menu> {
         match &self.content {
             Content::Completion(menu) => Some(menu),
-            Content::Entries(_) => None,
+            Content::Entries(_) | Content::History(_) => None,
         }
     }
 
-    /// The completion menu, to change.
-    pub(crate) const fn menu_mut(&mut self) -> Option<&mut Menu> {
+    /// The history search, if the modal shows one.
+    #[must_use]
+    pub const fn search(&self) -> Option<&Search> {
+        match &self.content {
+            Content::History(search) => Some(search),
+            Content::Entries(_) | Content::Completion(_) => None,
+        }
+    }
+
+    /// The history search, to change.
+    pub(crate) const fn search_mut(&mut self) -> Option<&mut Search> {
         match &mut self.content {
-            Content::Completion(menu) => Some(menu),
-            Content::Entries(_) => None,
+            Content::History(search) => Some(search),
+            Content::Entries(_) | Content::Completion(_) => None,
+        }
+    }
+
+    /// Puts a modal that sits next to the editor at `anchor`. The entry view keeps its place.
+    pub(crate) const fn set_anchor(&mut self, anchor: Anchor) {
+        match &mut self.content {
+            Content::Entries(_) => {}
+            Content::Completion(menu) => menu.set_anchor(anchor),
+            Content::History(search) => search.set_anchor(anchor),
+        }
+    }
+
+    /// Adds `text`, which holds no line break, to the filter of the entry view with no tab, or to
+    /// the search text of the history search. The completion menu has no filter.
+    pub(crate) fn type_text(&mut self, text: &str) {
+        match &mut self.content {
+            Content::Entries(view) => view.type_text(&text.replace('\t', "")),
+            Content::Completion(_) => {}
+            Content::History(search) => search.type_text(text),
+        }
+    }
+
+    /// Removes the last character of the filter or of the search text. The completion menu has no
+    /// filter.
+    pub(crate) fn erase(&mut self) {
+        match &mut self.content {
+            Content::Entries(view) => view.erase(),
+            Content::Completion(_) => {}
+            Content::History(search) => search.erase(),
         }
     }
 
@@ -146,6 +241,7 @@ impl Modal {
         match &self.content {
             Content::Entries(view) => view.rows().len(),
             Content::Completion(menu) => menu.rows().len(),
+            Content::History(search) => search.row_count(),
         }
     }
 
@@ -154,24 +250,25 @@ impl Modal {
         match &self.content {
             Content::Entries(view) => view.selected(),
             Content::Completion(menu) => menu.selected(),
+            Content::History(search) => search.selected(),
         }
     }
 
-    /// The place of the row of the list on the first row under the filter row, from 0.
+    /// The place of the first row of the list in view, from 0.
     #[must_use]
     pub const fn offset(&self) -> usize {
         self.offset
     }
 
     /// The box of the frame on a screen of `screen`. The entry view takes the size of its
-    /// content, inside the margin, in the center. The completion menu sits above or below its
-    /// editor. An open menu always has room, because `view` closes a menu with none. In a
-    /// release build, a menu with no room has an empty box.
+    /// content, inside the margin, in the center. The completion menu and the history search sit
+    /// above or below their editor. Each of them always has room, because `view` closes one with
+    /// none. In a release build, one with no room has an empty box.
     #[must_use]
     pub fn area(&self, screen: Rect) -> Rect {
-        if let Content::Completion(menu) = &self.content {
-            let area = menu_area(menu, screen);
-            debug_assert!(area.is_some(), "an open completion menu has room");
+        if self.kind() != ModalKind::Entries {
+            let area = self.area_at_editor(screen);
+            debug_assert!(area.is_some(), "an open modal next to the editor has room");
             return area.unwrap_or_default();
         }
         let wanted_width = u16::try_from(self.width)
@@ -190,22 +287,29 @@ impl Modal {
         }
     }
 
-    /// Whether the modal has room on a screen of `screen`. Only a completion menu can have none:
-    /// the screen has under 3 columns, or its frame and one row fit neither above nor below its
-    /// editor.
-    #[must_use]
-    pub fn has_room(&self, screen: Rect) -> bool {
+    /// The box of a modal that sits next to the editor. `None` for the entry view, and for a modal
+    /// with no room.
+    fn area_at_editor(&self, screen: Rect) -> Option<Rect> {
         match &self.content {
-            Content::Completion(menu) => menu_area(menu, screen).is_some(),
-            Content::Entries(_) => true,
+            Content::Entries(_) => None,
+            Content::Completion(menu) => menu_area(menu, screen),
+            Content::History(search) => search_area(search, screen),
         }
     }
 
+    /// Whether the modal has room on a screen of `screen`. The entry view always has room. A
+    /// modal next to the editor has none if the screen has under 3 columns, or if its least rows
+    /// fit neither above nor below the editor.
+    #[must_use]
+    pub fn has_room(&self, screen: Rect) -> bool {
+        self.kind() == ModalKind::Entries || self.area_at_editor(screen).is_some()
+    }
+
     /// The rows of the detail area on a screen of `screen`. A box with fewer than 2 rows of the
-    /// list beside it has none.
+    /// list beside it has none, and only the entry view has one.
     #[must_use]
     pub fn detail_rows(&self, screen: Rect) -> usize {
-        if self.kind() == ModalKind::Completion {
+        if self.kind() != ModalKind::Entries {
             return 0;
         }
         let inner = usize::from(self.area(screen).height.saturating_sub(CHROME_Y));
@@ -253,40 +357,60 @@ impl Modal {
         match &mut self.content {
             Content::Entries(view) => view.move_selection(step, rows),
             Content::Completion(menu) => menu.move_selection(step, rows),
+            Content::History(search) => search.move_selection(step, rows),
         }
         self.fit(rows);
     }
 }
 
 /// The box of the completion menu on a screen of `screen`, or none with no room. The menu needs
-/// 3 columns and the rows of its frame and one row. Above the editor, the bottom row of the frame
-/// is the row above `anchor.above`, and the box stops at the first row of the screen. With no
-/// room there, the top row of the frame is `anchor.below`, and the box stops at the last row of
-/// the screen. The box is at most the width of the screen and moves left to stay on it.
+/// the rows of its frame and one row.
 fn menu_area(menu: &Menu, screen: Rect) -> Option<Rect> {
+    let (columns, rows) = menu.size();
+    let columns = u16::try_from(columns).unwrap_or(u16::MAX);
+    let rows = u16::try_from(rows).unwrap_or(u16::MAX);
+    let wanted = (
+        columns.saturating_add(CHROME_X),
+        rows.saturating_add(CHROME_Y),
+    );
+    beside_editor(menu.anchor(), wanted, CHROME_Y + 1, screen)
+}
+
+/// The box of the history search on a screen of `screen`, or none with no room. It is as wide as
+/// the screen, and it needs the rows of its frame, the search row and one row of the list. Its
+/// height comes from the count of the different texts of the history, so the search text does not
+/// change it.
+fn search_area(search: &Search, screen: Rect) -> Option<Rect> {
+    let rows = u16::try_from(search.text_count()).unwrap_or(u16::MAX);
+    let anchor = Anchor {
+        x: screen.x,
+        ..search.anchor()
+    };
+    let wanted = (screen.width, CHROME_Y + 1 + rows.clamp(1, SEARCH_ROWS));
+    beside_editor(anchor, wanted, CHROME_Y + 2, screen)
+}
+
+/// The box of the size `wanted`, in columns and rows, next to the editor of `anchor` on a screen
+/// of `screen`, or none with under 3 columns or under `least` rows. Above the editor, the bottom
+/// row of the frame is the row above `anchor.above`, and the box stops at the first row of the
+/// screen. With no room there, the top row of the frame is `anchor.below`, and the box stops at
+/// the last row of the screen. The box is at most the width of the screen and moves left to stay
+/// on it.
+fn beside_editor(anchor: Anchor, wanted: (u16, u16), least: u16, screen: Rect) -> Option<Rect> {
     const LEAST_WIDTH: u16 = 3;
-    const LEAST_HEIGHT: u16 = CHROME_Y + 1;
     if screen.width < LEAST_WIDTH {
         return None;
     }
-    let (columns, rows) = menu.size();
-    let anchor = menu.anchor();
-    let width = u16::try_from(columns)
-        .unwrap_or(u16::MAX)
-        .saturating_add(CHROME_X)
-        .min(screen.width);
-    let wanted = u16::try_from(rows)
-        .unwrap_or(u16::MAX)
-        .saturating_add(CHROME_Y);
+    let width = wanted.0.min(screen.width);
     let x = anchor.x.min(screen.right() - width).max(screen.x);
     let above = anchor.above.clamp(screen.y, screen.bottom());
-    if above - screen.y >= LEAST_HEIGHT {
-        let height = wanted.min(above - screen.y);
+    if above - screen.y >= least {
+        let height = wanted.1.min(above - screen.y);
         return Some(Rect::new(x, above - height, width, height));
     }
     let below = anchor.below.clamp(screen.y, screen.bottom());
-    (screen.bottom() - below >= LEAST_HEIGHT).then(|| {
-        let height = wanted.min(screen.bottom() - below);
+    (screen.bottom() - below >= least).then(|| {
+        let height = wanted.1.min(screen.bottom() - below);
         Rect::new(x, below, width, height)
     })
 }

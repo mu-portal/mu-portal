@@ -146,7 +146,8 @@ fn edits_flag_matches_the_editing_rows() {
             "complete-menu",
             "ignore",
             "history-prev",
-            "history-next"
+            "history-next",
+            "history-search"
         ]
     );
 }

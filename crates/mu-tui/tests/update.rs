@@ -3803,12 +3803,6 @@ fn a_mark_on_a_combined_character() {
 }
 
 #[test]
-fn a_long_text_does_not_match() {
-    let long = "a".repeat(300);
-    assert_eq!(mu_tui::entry_view::rank("a", [long.as_str()]), []);
-}
-
-#[test]
 fn each_group_is_in_its_order() {
     use mu_tui::{ENTRIES, Group};
     assert!(

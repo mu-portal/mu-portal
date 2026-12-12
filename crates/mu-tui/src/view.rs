@@ -14,9 +14,12 @@ use ratatui::widgets::{Block as Boxed, BorderType, Clear, Paragraph};
 
 use crate::completion::Anchor;
 use crate::editor::Editor;
+use crate::entry_view::filter_line;
+use crate::history_search::{self, Search};
 use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model, QuitArm};
-use crate::pane::OutputPane;
+use crate::pane::{OutputPane, draw_text};
 use crate::text::clean;
+use crate::width::Profile;
 
 /// The function that draws the pane of one kind of block.
 type Draw = fn(&mut Model, &Placed, &mut Frame);
@@ -149,10 +152,11 @@ pub fn view(model: &mut Model, frame: &mut Frame) {
         draw_arrange(model, &solved, frame);
     }
     let anchor = anchor_in(model_input(&solved, &model.input_id()), &solved, area);
-    if let Some(menu) = model.modal.as_mut().and_then(crate::modal::Modal::menu_mut) {
-        menu.set_anchor(anchor);
+    if let Some(open) = model.modal.as_mut() {
+        open.set_anchor(anchor);
     }
-    // A resize can leave the menu no room. It closes, so no key goes to a menu that is not drawn.
+    // A resize or a growing editor can leave a modal next to the editor no room. It closes, so no
+    // key goes to a modal that is not drawn.
     if model
         .modal
         .as_ref()
@@ -195,10 +199,10 @@ fn model_input(solved: &Solved, id: &BlockId) -> Option<Area> {
         .map(|pane| pane.area)
 }
 
-/// The anchor of the completion menu next to the editor pane `editor` of `solved` on a screen of
-/// `screen`: the column of the editor, the row of the rule above it or else the first row of the
-/// editor, and the row under the editor, or under the rule under it if a rule is there. With no
-/// editor, the bottom left of the screen.
+/// The anchor of a modal next to the editor pane `editor` of `solved` on a screen of `screen`: the
+/// column of the editor, the row of the rule above it or else the first row of the editor, and the
+/// row under the editor, or under the rule under it if a rule is there. With no editor, the bottom
+/// left of the screen.
 fn anchor_in(editor: Option<Area>, solved: &Solved, screen: Rect) -> Anchor {
     let Some(editor) = editor else {
         return Anchor {
@@ -229,8 +233,8 @@ fn anchor_in(editor: Option<Area>, solved: &Solved, screen: Rect) -> Anchor {
     }
 }
 
-/// The anchor of the completion menu on the screen of the last draw, next to the editor with
-/// the input focus.
+/// The anchor of a modal next to the editor with the input focus, on the screen of the last
+/// draw.
 pub(crate) fn menu_anchor(model: &Model) -> Anchor {
     let screen = model.screen_rect();
     let solved = solved(model, screen.width, screen.height);
@@ -252,8 +256,9 @@ fn entry_styles(model: &Model) -> crate::entry_view::Styles {
     }
 }
 
-/// The open modal over the panes. Each cell outside the modal first takes the style of
-/// `modal-backdrop`. Then the box of the modal is cleared and drawn: a rounded frame in
+/// The open modal over the panes. [`draw_menu`] draws the completion menu and [`draw_history`] the
+/// history search, with no backdrop. The rest is the entry view. Each cell outside it first takes
+/// the style of `modal-backdrop`. Then the box of the modal is cleared and drawn: a rounded frame in
 /// `modal-frame` and the title in `modal-title`. Inside one column of padding on each side, the
 /// first row is the filter row, with the cursor of the terminal at the end of the filter. The rows
 /// of the list in view fill the rows below it, in `modal`, with the parts of each column on
@@ -281,54 +286,39 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
     let Some(open) = model.modal.as_mut() else {
         return;
     };
-    if open.menu().is_some() {
-        let area = open.area(screen);
-        let rows = open.rows_in_view(screen);
-        open.fit(rows);
-        if let Some(menu) = open.menu() {
-            draw_menu(
-                frame,
-                menu,
-                area,
-                open.offset(),
-                (lines, border, title, selected),
-            );
-        }
+    let area = open.area(screen);
+    let rows = open.rows_in_view(screen);
+    open.fit(rows);
+    let offset = open.offset();
+    if let Some(menu) = open.menu() {
+        draw_menu(frame, menu, area, offset, (lines, border, title, selected));
+        return;
+    }
+    if let Some(search) = open.search() {
+        let profile = &model.caps.profile;
+        let list_styles = (lines, border, title, selected);
+        draw_history(frame, search, (area, offset), profile, &styles, list_styles);
         return;
     }
     crate::modal::lay_backdrop(frame.buffer_mut(), backdrop);
-    let area = open.area(screen);
-    let rows = open.rows_in_view(screen);
     let detail_rows = u16::try_from(open.detail_rows(screen)).unwrap_or(0);
-    open.fit(rows);
-    let offset = open.offset();
     let Some(view) = open.view() else {
         return;
     };
     if area.width < 5 || area.height < 4 {
         return;
     }
-    let count = view.rows().len();
-    let mut block = Boxed::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(border)
-        .title(Line::styled(view.title().to_owned(), title));
     let page = view.page_entry().is_some();
-    if count > rows && !page {
-        let last = (offset + rows).min(count);
-        block = block.title_bottom(
-            Line::styled(format!("{}-{last}/{count}", offset + 1), border).right_aligned(),
-        );
-    }
-    let inner = block.inner(area);
-    let padded = Rect {
-        x: inner.x + 1,
-        width: inner.width.saturating_sub(2),
-        ..inner
-    };
+    let count = if page { 0 } else { view.rows().len() };
+    let inner = list_frame(
+        frame,
+        area,
+        view.title(),
+        (offset, rows, count),
+        (border, title),
+    );
+    let padded = padded(inner);
     if page {
-        frame.render_widget(Clear, area);
-        frame.render_widget(block, area);
         let (text, hint) = view.page(&styles);
         draw_page(frame, (text, hint), lines, padded);
         return;
@@ -354,10 +344,8 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
         .take(rows)
         .map(|row| view.line(row, &styles, usize::from(list.width)))
         .collect();
-    frame.render_widget(Clear, area);
-    frame.render_widget(block, area);
     frame.render_widget(
-        Paragraph::new(view.filter_line(&styles)).style(lines),
+        Paragraph::new(filter_line(view.filter(), &styles)).style(lines),
         filter_row,
     );
     frame.render_widget(Paragraph::new(shown).style(lines), list);
@@ -367,6 +355,41 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
     let column = filter_row.x.saturating_add(2).saturating_add(typed);
     if column < filter_row.right() {
         frame.set_cursor_position((column, filter_row.y));
+    }
+}
+
+/// Clears `area` and draws the frame of a modal in it: rounded, in the style `border`, with the
+/// title in the style `title_style`. If the list of `count` rows does not fit in `rows` rows, the
+/// bottom row shows the rows in view from the row `offset`. Gives the area inside the frame.
+fn list_frame(
+    frame: &mut Frame,
+    area: Rect,
+    title: &str,
+    (offset, rows, count): (usize, usize, usize),
+    (border, title_style): (Style, Style),
+) -> Rect {
+    let mut block = Boxed::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(border)
+        .title(Line::styled(title.to_owned(), title_style));
+    if count > rows {
+        let last = (offset + rows).min(count);
+        block = block.title_bottom(
+            Line::styled(format!("{}-{last}/{count}", offset + 1), border).right_aligned(),
+        );
+    }
+    let inner = block.inner(area);
+    frame.render_widget(Clear, area);
+    frame.render_widget(block, area);
+    inner
+}
+
+/// `inner` with no padding column on the left and on the right.
+const fn padded(inner: Rect) -> Rect {
+    Rect {
+        x: inner.x + 1,
+        width: inner.width.saturating_sub(2),
+        ..inner
     }
 }
 
@@ -399,24 +422,15 @@ fn draw_menu(
     if area.width < 3 || area.height < 3 {
         return;
     }
-    let mut block = Boxed::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(border)
-        .title(Line::styled(menu.title().to_owned(), title));
-    let count = menu.rows().len();
     let rows = usize::from(area.height.saturating_sub(2));
-    if count > rows {
-        let last = (offset + rows).min(count);
-        block = block.title_bottom(
-            Line::styled(format!("{}-{last}/{count}", offset + 1), border).right_aligned(),
-        );
-    }
-    let inner = block.inner(area);
-    let list = Rect {
-        x: inner.x + 1,
-        width: inner.width.saturating_sub(2),
-        ..inner
-    };
+    let inner = list_frame(
+        frame,
+        area,
+        menu.title(),
+        (offset, rows, menu.rows().len()),
+        (border, title),
+    );
+    let list = padded(inner);
     let shown: Vec<Line<'static>> = if menu.rows().is_empty() {
         vec![Line::raw(crate::completion::NO_MATCH)]
     } else {
@@ -427,10 +441,76 @@ fn draw_menu(
             .map(|row| Line::raw(row.clone()))
             .collect()
     };
-    frame.render_widget(Clear, area);
-    frame.render_widget(block, area);
     frame.render_widget(Paragraph::new(shown).style(lines), list);
     mark_selected(frame, inner, menu.selected(), offset, selected);
+}
+
+/// The history search in `area`: a rounded frame with the title, the rows of the list from the row
+/// `offset`, and the search row under them. The list sits on the search row, so each empty row is
+/// above it. With no row it shows `no match`. The selected row takes the style `modal-selected`.
+/// The search row shows the end of a search text that does not fit, and its last cell is for the
+/// cursor of the terminal, which sits after the text. Each row takes the widths of `profile`. No
+/// backdrop.
+fn draw_history(
+    frame: &mut Frame,
+    search: &Search,
+    (area, offset): (Rect, usize),
+    profile: &Profile,
+    styles: &crate::entry_view::Styles,
+    (lines, border, title, selected): (Style, Style, Style, Style),
+) {
+    if area.width < 5 || area.height < 4 {
+        return;
+    }
+    let rows = usize::from(area.height.saturating_sub(3));
+    let count = search.row_count();
+    let range = (offset, rows, count);
+    let inner = list_frame(frame, area, history_search::TITLE, range, (border, title));
+    let held = u16::try_from(count.saturating_sub(offset).min(rows)).unwrap_or(u16::MAX);
+    let row = Rect {
+        y: inner.bottom().saturating_sub(1),
+        height: 1,
+        ..inner
+    };
+    let list = Rect {
+        y: row.y.saturating_sub(held.max(1)),
+        height: held.max(1),
+        ..inner
+    };
+    let width = usize::from(padded(list).width);
+    let shown: Vec<Line<'static>> = if count == 0 {
+        vec![Line::raw(crate::completion::NO_MATCH)]
+    } else {
+        (offset..count)
+            .take(rows)
+            .map(|at| search.line(at, styles, width, profile))
+            .collect()
+    };
+    frame.buffer_mut().set_style(padded(inner), lines);
+    for (line, area) in shown.iter().zip(padded(list).rows()) {
+        draw_line(frame, line, area, profile);
+    }
+    mark_selected(frame, list, search.selected(), offset, selected);
+    let row = padded(row);
+    // The columns of `> ` and of the cursor.
+    let room = usize::from(row.width.saturating_sub(3));
+    let (text, used) = profile.cut(search.filter(), room, true);
+    draw_line(frame, &filter_line(text, styles), row, profile);
+    let used = u16::try_from(used).unwrap_or(u16::MAX);
+    frame.set_cursor_position((row.x.saturating_add(2).saturating_add(used), row.y));
+}
+
+/// Draws the spans of `line` on the row `area`, with the widths of `profile`.
+fn draw_line(frame: &mut Frame, line: &Line, area: Rect, profile: &Profile) {
+    let mut x = area.x;
+    for span in &line.spans {
+        let room = area.right().saturating_sub(x);
+        let style = |_| span.style;
+        let at = (x, area.y);
+        draw_text(&span.content, style, at, room, profile, frame.buffer_mut());
+        let used = u16::try_from(profile.width_of(&span.content)).unwrap_or(u16::MAX);
+        x = x.saturating_add(used);
+    }
 }
 
 /// The page of an entry in `area`: the rows of `page.0` in the style `lines`, wrapped, and the

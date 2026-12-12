@@ -347,6 +347,13 @@ pub static ENTRIES: &[Entry] = &[
         |_| Action::HistoryNext,
     ),
     plain(
+        Group::History,
+        "history-search",
+        "search the history of the world, and put the selected text in the editor",
+        true,
+        |_| Action::HistorySearch,
+    ),
+    plain(
         Group::Scroll,
         "scroll-page-up",
         "scroll the pane back one page",

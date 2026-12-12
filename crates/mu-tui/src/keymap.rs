@@ -634,14 +634,14 @@ impl Default for Keymap {
     /// send each line as its own command. Shift+Enter and Ctrl+J insert a line break. Alt+R joins
     /// the lines with the line break of the world.
     ///
-    /// Up on the first line and Down on the last line walk the input history.
+    /// Up on the first line and Down on the last line walk the input history, and Ctrl+R opens
+    /// the search of it.
     ///
     /// In a command or a list of names, Tab completes the word under the cursor, Shift+Tab shows the
     /// next match, and Ctrl+Space opens the completion menu.
     ///
-    /// The editing keys follow readline: Ctrl+U deletes to the start of the line. Ctrl+R does
-    /// nothing, so the redo of the text area does not take it. Ctrl+Z is undo, and Ctrl+Shift+Z is
-    /// redo.
+    /// The editing keys follow readline: Ctrl+U deletes to the start of the line. Ctrl+Z
+    /// is undo, and Ctrl+Shift+Z is redo.
     fn default() -> Self {
         let mut keymap = Self::empty();
         keymap.bind(Chord::ctrl('c'), EntryId::of("quit"));
@@ -679,7 +679,6 @@ impl Default for Keymap {
             EntryId::of("join-lines"),
         );
         keymap.bind(Chord::ctrl('u'), EntryId::of("delete-to-line-start"));
-        keymap.bind(Chord::ctrl('r'), EntryId::of("ignore"));
         keymap.bind(Chord::ctrl('z'), EntryId::of("undo"));
         keymap.bind(
             Chord::with(
@@ -693,6 +692,7 @@ impl Default for Keymap {
         keymap.bind(Self::ctrl_space(), EntryId::of("complete-menu"));
         keymap.bind(Chord::plain(KeyCode::Up), EntryId::of("history-prev"));
         keymap.bind(Chord::plain(KeyCode::Down), EntryId::of("history-next"));
+        keymap.bind(Chord::ctrl('r'), EntryId::of("history-search"));
         keymap.bind(Chord::plain(KeyCode::PageUp), EntryId::of("scroll-page-up"));
         keymap.bind(
             Chord::plain(KeyCode::PageDown),
