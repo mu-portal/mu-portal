@@ -792,7 +792,7 @@ impl Model {
             }
             None if focus.is_some() => {
                 let ended = self.take_edits(true);
-                self.end_completion();
+                self.end_world_modal();
                 self.focus = None;
                 self.say_ended("the world left the list", ended);
             }
@@ -1070,14 +1070,14 @@ impl Model {
             .map(|place| (place, world.history.len()))
     }
 
-    /// Forgets the matches and closes the completion menu. Both belong to the world in focus and to
-    /// its editor.
-    fn end_completion(&mut self) {
+    /// Forgets the matches, and closes the completion menu or the history search. Each of them
+    /// belongs to the world in focus and to its editor.
+    fn end_world_modal(&mut self) {
         self.completion.reset();
         if self
             .modal
             .as_ref()
-            .is_some_and(|modal| modal.menu().is_some())
+            .is_some_and(|modal| modal.menu().is_some() || modal.search().is_some())
         {
             self.modal = None;
         }
@@ -1100,7 +1100,7 @@ impl Model {
         };
         let had_focus = self.focus.is_some();
         if self.focus != Some(index) {
-            self.end_completion();
+            self.end_world_modal();
         }
         self.focus = Some(index);
         let world = &mut self.worlds[index];

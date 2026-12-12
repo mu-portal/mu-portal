@@ -22,6 +22,7 @@ use crate::config::Echo;
 use crate::convert::convert;
 use crate::entry_view::{EntryView, Layout, Run};
 use crate::history::HISTORY_LIMIT;
+use crate::history_search::Search;
 use crate::keymap::{Chord, Next, Wheel};
 use crate::modal::Modal;
 use crate::model::{
@@ -611,9 +612,9 @@ fn on_cut_reply_key(model: &mut Model, mut bytes: Vec<u8>, key: KeyEvent) -> Vec
 }
 
 /// A paste replaces a selection of the pose editor, and one undo removes its text. With the
-/// entry view open, the first line of the paste goes to the filter, with no tab. The completion
-/// menu closes, and the paste goes to the editor. On a screen under the minimum, a paste does
-/// nothing.
+/// entry view or the history search open, the first line of the paste goes to its filter. The
+/// completion menu closes, and the paste goes to the editor. On a screen under the minimum, a
+/// paste does nothing.
 fn on_paste(model: &mut Model, text: &str) -> Vec<Effect> {
     if model.too_small() {
         return Vec::new();
@@ -627,24 +628,13 @@ fn on_paste(model: &mut Model, text: &str) -> Vec<Effect> {
     {
         model.modal = None;
     }
-    match model.modal.as_mut().and_then(Modal::view_mut) {
-        None => {
-            model.pose().textarea().insert_str(clean);
-            edited(model)
-        }
-        Some(view) => {
-            let line: String = clean
-                .split('\n')
-                .next()
-                .unwrap_or_default()
-                .chars()
-                .filter(|c| *c != '\t')
-                .collect();
-            view.type_text(&line);
-            fit_modal(model);
-            Vec::new()
-        }
+    if let Some(open) = model.modal.as_mut() {
+        open.type_text(clean.split('\n').next().unwrap_or_default());
+        fit_modal(model);
+        return Vec::new();
     }
+    model.pose().textarea().insert_str(clean);
+    edited(model)
 }
 
 /// The entries of the panes that keep the ghost text and the undo steps of completion
@@ -711,7 +701,7 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
         }
     }
     let entry = if model.modal.is_some() {
-        model.modal_keymap.get(&key)
+        modal_entry(model, &key)
     } else {
         model.keymap.get(&key)
     };
@@ -726,15 +716,29 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
             return edited_since(model, &before);
         }
         Some(open) => {
-            if let Some(c) = printable(&key)
-                && let Some(view) = open.view_mut()
-            {
-                view.type_text(c.encode_utf8(&mut [0; 4]));
+            if let Some(c) = printable(&key) {
+                open.type_text(c.encode_utf8(&mut [0; 4]));
                 fit_modal(model);
             }
         }
     }
     Vec::new()
+}
+
+/// The entry that `key` runs in the modal context. A key that the panes bind to `history-search`
+/// moves the selection of an open history search up, unless it is a printable character or the
+/// modal context binds exactly that key.
+fn modal_entry(model: &Model, key: &KeyEvent) -> Option<EntryId> {
+    let search_key = model
+        .modal
+        .as_ref()
+        .is_some_and(|open| open.search().is_some())
+        && printable(key).is_none()
+        && model.keymap.get_exact(key) == Some(EntryId::of("history-search"));
+    if search_key && model.modal_keymap.get_exact(key).is_none() {
+        return Some(EntryId::of("modal-up"));
+    }
+    model.modal_keymap.get(key)
 }
 
 /// Runs `entry`, which the single key `key` runs, or the last key of a sequence with `None`. In
@@ -826,6 +830,31 @@ fn open_menu(model: &mut Model) {
     }
     forget_ghost(model);
     model.modal = Some(menu);
+    fit_modal(model);
+}
+
+/// Opens the history search of the world in focus, above or below the editor with the input
+/// focus. The search text is the text of the editor if that text is one line. With no world in
+/// focus, or no room for the frame, the search row and one row next to the editor, it does
+/// nothing.
+fn open_history_search(model: &mut Model) {
+    if model.arrange.is_some() || model.modal.is_some() {
+        return;
+    }
+    let Some(index) = model.focus else {
+        return;
+    };
+    let mut filter = model.input();
+    if filter.contains('\n') {
+        filter.clear();
+    }
+    let anchor = crate::view::menu_anchor(model);
+    let search = Modal::history(Search::new(&model.worlds[index].history, &filter, anchor));
+    if !search.has_room(model.screen_rect()) {
+        return;
+    }
+    forget_ghost(model);
+    model.modal = Some(search);
     fit_modal(model);
 }
 
@@ -1420,8 +1449,8 @@ fn act_modal(model: &mut Model, action: &Action) -> Vec<Effect> {
                 model.pose().textarea().delete_char();
                 return menu_edited(model);
             }
-            if let Some(view) = model.modal.as_mut().and_then(Modal::view_mut) {
-                view.erase();
+            if let Some(open) = model.modal.as_mut() {
+                open.erase();
             }
             fit_modal(model);
         }
@@ -1431,9 +1460,10 @@ fn act_modal(model: &mut Model, action: &Action) -> Vec<Effect> {
     Vec::new()
 }
 
-/// Enter in the view: in the help, opens the page of the selected entry. In the palette, opens
-/// the argument step of the selected entry, or closes the view and runs the entry as a key runs
-/// it.
+/// Enter in a modal. In the completion menu, it puts the selected match in the editor. In the
+/// history search, it runs [`search_run`]. In the help, it opens the page of the selected entry.
+/// In the palette, it opens the argument step of the selected entry, or closes the view and runs
+/// the entry as a key runs it.
 fn modal_run(model: &mut Model) -> Vec<Effect> {
     let Some(open) = model.modal.as_ref() else {
         return Vec::new();
@@ -1448,6 +1478,10 @@ fn modal_run(model: &mut Model) -> Vec<Effect> {
             crate::completion::replace(model, &found, index, &text, cursor);
         }
         return Vec::new();
+    }
+    if let Some(search) = open.search() {
+        let place = search.selected_place();
+        return search_run(model, place);
     }
     let Some(view) = open.view() else {
         return Vec::new();
@@ -1477,6 +1511,27 @@ fn modal_run(model: &mut Model) -> Vec<Effect> {
             run_entry(model, entry, arg)
         }
     }
+}
+
+/// Enter in the history search: closes it, and puts the entry at `place` of the history of the
+/// world in focus in the editor, with the cursor at its end. A walk of the history starts at that
+/// entry, with the text of the editor as its draft. An open walk keeps its draft. With no
+/// `place`, nothing changes.
+fn search_run(model: &mut Model, place: Option<usize>) -> Vec<Effect> {
+    let (Some(place), Some(index)) = (place, model.focus) else {
+        return Vec::new();
+    };
+    let draft = model.input();
+    let Some(text) = model.worlds[index]
+        .history
+        .walk_to(place, || draft)
+        .map(str::to_owned)
+    else {
+        return Vec::new();
+    };
+    model.modal = None;
+    model.pose().set_text(&text);
+    edited(model)
 }
 
 /// The actions of the entry view and of an open modal, then the actions of the layout.
@@ -1568,7 +1623,7 @@ fn act(model: &mut Model, action: &Action) -> Vec<Effect> {
         | Action::Complete
         | Action::CompleteNext
         | Action::CompleteMenu => act_completion(model, action),
-        Action::Ignore | Action::HistorySearch => Vec::new(),
+        Action::Ignore => Vec::new(),
         Action::ScrollPage(pages) => in_pane(model, |state| state.scroll_pages(pages)),
         Action::ScrollRows(rows) => in_pane(model, |state| state.scroll_rows(rows)),
         Action::FocusIndex(place) => {
@@ -1609,6 +1664,10 @@ fn act(model: &mut Model, action: &Action) -> Vec<Effect> {
         }
         Action::HistoryNext => {
             history_next(model);
+            Vec::new()
+        }
+        Action::HistorySearch => {
+            open_history_search(model);
             Vec::new()
         }
         // Each other action acts on the view, or changes or shows the layout.
@@ -2110,7 +2169,8 @@ fn on_reply(model: &mut Model, reply: Reply) -> Vec<Effect> {
 /// of that world, so each Up gives the next one. During a walk, the held text is the draft of
 /// the walk. A world out of focus gets its unseen mark. The history keeps the held text and at
 /// most [`HISTORY_LIMIT`] less one of the others, the first ones, so no push of this call drops
-/// the held text. Returns the count of entries that the history kept.
+/// the held text. An open history search of that world lists the new history. Returns the count of
+/// entries that the history kept.
 fn put_back(model: &mut Model, world: &str, texts: Vec<String>) -> usize {
     let Some(index) = model.find(world) else {
         return 0;
@@ -2132,6 +2192,8 @@ fn put_back(model: &mut Model, world: &str, texts: Vec<String>) -> usize {
     }
     if model.focus != Some(index) {
         entry.unseen = true;
+    } else if let Some(search) = model.modal.as_mut().and_then(Modal::search_mut) {
+        search.set_history(&entry.history);
     }
     kept
 }

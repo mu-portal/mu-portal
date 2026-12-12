@@ -17,7 +17,6 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::keymap::{Chord, Keymap};
 use crate::modal::ModalMove;
-use crate::pane::page_step;
 use crate::registry::{EntryId, Group};
 
 /// The spaces after the name column and after the keys column.
@@ -334,10 +333,9 @@ impl EntryView {
             Some(step) => &mut step.input,
             None => &mut self.filter,
         };
-        let Some((at, _)) = text.grapheme_indices(true).next_back() else {
+        if !erase_last(text) {
             return;
-        };
-        text.truncate(at);
+        }
         match self.step.as_mut() {
             Some(step) => step.build(),
             None => self.build(),
@@ -360,38 +358,10 @@ impl EntryView {
             .filter(|(_, row)| row.selectable())
             .map(|(place, _)| place)
             .collect();
-        let Some(end) = places.len().checked_sub(1) else {
-            return;
-        };
-        let Some(now) = selected.and_then(|at| places.iter().position(|&place| place == at)) else {
-            // Only the argument step has no selection: a move forward selects the first value,
-            // and a move back the last.
-            let forward = match step {
-                ModalMove::Lines(count) | ModalMove::Pages(count) => count > 0,
-                ModalMove::Top => true,
-                ModalMove::Bottom => false,
-            };
-            *selected = Some(places[if forward { 0 } else { end }]);
-            return;
-        };
-        let by = |count: i32, size: usize| {
-            let size = isize::try_from(size).unwrap_or(isize::MAX);
-            isize::try_from(count)
-                .unwrap_or(isize::MAX)
-                .saturating_mul(size)
-        };
-        let delta = match step {
-            ModalMove::Lines(count) => by(count, 1),
-            ModalMove::Pages(count) => by(count, page_step(rows)),
-            ModalMove::Top => isize::MIN,
-            ModalMove::Bottom => isize::MAX,
-        };
-        let next = if delta < 0 {
-            now.saturating_sub(delta.unsigned_abs())
-        } else {
-            now.saturating_add(delta.unsigned_abs()).min(end)
-        };
-        *selected = Some(places[next]);
+        let now = selected.and_then(|at| places.iter().position(|&place| place == at));
+        if let Some(next) = step.target(now, places.len(), rows) {
+            *selected = Some(places[next]);
+        }
     }
 
     /// What Enter asks for. On the page it asks for nothing. In the help, the selected entry asks
@@ -423,21 +393,6 @@ impl EntryView {
             Some(Row::Entry { id, .. }) if id.entry().arg.is_some() => Run::Step(*id),
             Some(Row::Entry { id, .. }) => Run::Entry(*id, None),
             _ => Run::Nothing,
-        }
-    }
-
-    /// The line of the filter row: `> ` and the filter, or `> ` and the hint of an empty
-    /// filter in `styles.filter`.
-    #[must_use]
-    pub fn filter_line(&self, styles: &Styles) -> Line<'static> {
-        let text = self.filter();
-        if text.is_empty() {
-            Line::from(vec![
-                Span::raw("> "),
-                Span::styled("type to filter", styles.filter),
-            ])
-        } else {
-            Line::from(format!("> {text}"))
         }
     }
 
@@ -610,6 +565,29 @@ impl ArgStep {
         };
         self.selected = self.rows.iter().position(Row::selectable);
     }
+}
+
+/// The line of a filter row: `> ` and `text`, or with no text `> ` and a hint in
+/// `styles.filter`.
+#[must_use]
+pub fn filter_line(text: &str, styles: &Styles) -> Line<'static> {
+    if text.is_empty() {
+        Line::from(vec![
+            Span::raw("> "),
+            Span::styled("type to filter", styles.filter),
+        ])
+    } else {
+        Line::from(format!("> {text}"))
+    }
+}
+
+/// Removes the last grapheme of `text`. Gives `false` for an empty text.
+pub(crate) fn erase_last(text: &mut String) -> bool {
+    let Some((at, _)) = text.grapheme_indices(true).next_back() else {
+        return false;
+    };
+    text.truncate(at);
+    true
 }
 
 /// The places of `texts` that match `filter`, best first, each with the places of its matched
@@ -885,7 +863,7 @@ pub fn rule(width: usize, label: Option<&str>, styles: &Styles) -> Line<'static>
 /// The spans of `text`, whose first grapheme is at the place `start` of the matched text. Each
 /// grapheme takes `base`, and the graphemes at the places of `matched` take `style` on top. A
 /// place counts one grapheme, as in [`haystack`].
-fn marked(
+pub(crate) fn marked(
     text: &str,
     start: u32,
     matched: &[u32],
