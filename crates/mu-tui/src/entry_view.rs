@@ -117,7 +117,8 @@ pub struct Styles {
     pub key: Style,
     /// A matched character, added to the style of its cell.
     pub matched: Style,
-    /// The hint of an empty filter, and the labels of the page of an entry.
+    /// The hint of an empty filter, the labels of the page of an entry, and the sign of a line
+    /// break in the history search.
     pub filter: Style,
 }
 
@@ -570,7 +571,7 @@ impl ArgStep {
 /// The line of a filter row: `> ` and `text`, or with no text `> ` and a hint in
 /// `styles.filter`.
 #[must_use]
-pub fn filter_line(text: &str, styles: &Styles) -> Line<'static> {
+pub(crate) fn filter_line(text: &str, styles: &Styles) -> Line<'static> {
     if text.is_empty() {
         Line::from(vec![
             Span::raw("> "),
@@ -588,18 +589,6 @@ pub(crate) fn erase_last(text: &mut String) -> bool {
     };
     text.truncate(at);
     true
-}
-
-/// The places of `texts` that match `filter`, best first, each with the places of its matched
-/// characters. Places with the same score keep their order. The match ignores case, unless the
-/// filter holds an uppercase letter. The filter is parsed as nucleo-matcher parses it: each word
-/// must match, and `^`, `$`, `!` and `'` at the edge of a word change how it matches.
-#[must_use]
-pub fn rank<'a>(filter: &str, texts: impl IntoIterator<Item = &'a str>) -> Vec<(usize, Vec<u32>)> {
-    ranked_by(
-        &Pattern::parse(filter, CaseMatching::Smart, Normalization::Smart),
-        texts,
-    )
 }
 
 /// The longest text, in bytes, that nucleo-matcher matches. The matrix of nucleo-matcher 0.3.1
@@ -683,7 +672,8 @@ fn add_tier(ranked: &mut Vec<(usize, Vec<u32>)>, tier: Vec<(usize, Vec<u32>)>) {
     ranked.extend(tier.into_iter().filter(|(place, _)| !taken.contains(place)));
 }
 
-/// The pattern of the fuzzy tier: each word of `filter`, with no special character.
+/// The pattern of the fuzzy tier: each word of `filter`. No character is special, but a backslash
+/// before a space joins two words.
 fn fuzzy(filter: &str) -> Pattern {
     let case = if reads_case(filter) {
         CaseMatching::Respect

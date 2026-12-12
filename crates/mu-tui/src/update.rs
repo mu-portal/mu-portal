@@ -177,8 +177,9 @@ pub enum Action {
     ModalClose,
     /// Move the selection of the modal.
     ModalScroll(crate::modal::ModalMove),
-    /// Run the selected entry of the palette, open its argument step, or in the step run the
-    /// entry with the selected value or the typed text.
+    /// Take the selected row of the modal: run an entry or open its argument step, open the page
+    /// of an entry in the help, take a name of the completion menu, or put a text of the history
+    /// search in the editor.
     ModalRun,
     /// Remove the last character of the filter of the modal.
     ModalErase,
@@ -652,8 +653,8 @@ fn on_input_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
 
 /// On a screen under the minimum, only a single key bound to `quit` acts, and any other key
 /// cancels a quit that waits, whether a key or `/quit` armed it. Else arrange mode takes a key
-/// first. Else the keymap of an open modal applies, or the keymap of the panes with no modal. A
-/// key that the keymap does not bind cancels a quit that waits for a second press. With no modal,
+/// first. Else the keymap of an open modal applies, as [`modal_entry`] says, or the keymap of the
+/// panes with no modal. A key that the keymap does not bind cancels a quit that waits for a second press. With no modal,
 /// the pose editor then takes that key. With a modal, a printable character with no modifier or
 /// with only Shift goes to the filter, and any other key does nothing.
 fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {

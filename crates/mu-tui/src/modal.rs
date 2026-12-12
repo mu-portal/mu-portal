@@ -11,9 +11,9 @@ use crate::history_search::{self, Search};
 use crate::pane::page_step;
 use crate::text::PLACEHOLDER;
 
-/// The columns that a modal leaves free on the left and on the right of the screen.
+/// The columns that the entry view leaves free on the left and on the right of the screen.
 const MARGIN_X: u16 = 2;
-/// The rows that a modal leaves free above and below it.
+/// The rows that the entry view leaves free above and below it.
 const MARGIN_Y: u16 = 1;
 /// The columns of a modal around its content: the frame and one column of padding on each side.
 const CHROME_X: u16 = 4;
@@ -254,7 +254,7 @@ impl Modal {
         }
     }
 
-    /// The place of the row of the list on the first row under the filter row, from 0.
+    /// The place of the first row of the list in view, from 0.
     #[must_use]
     pub const fn offset(&self) -> usize {
         self.offset

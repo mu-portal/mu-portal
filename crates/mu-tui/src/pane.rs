@@ -661,7 +661,7 @@ fn draw_placeholders(image: Image, row: usize, at: (u16, u16), width: u16, buf: 
 /// wider than `width` shows as U+FFFD. A grapheme of a risky class, or one whose learned width
 /// differs from its `unicode-width` value, gets its width as a forced width. The cells after the
 /// first cell of a wide grapheme are reset. A grapheme of no cell is not drawn.
-fn draw_text(
+pub(crate) fn draw_text(
     text: &str,
     style_at: impl Fn(usize) -> Style,
     at: (u16, u16),

@@ -17,7 +17,7 @@ use crate::editor::Editor;
 use crate::entry_view::filter_line;
 use crate::history_search::{self, Search};
 use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model, QuitArm};
-use crate::pane::OutputPane;
+use crate::pane::{OutputPane, draw_text};
 use crate::text::clean;
 use crate::width::Profile;
 
@@ -199,9 +199,10 @@ fn model_input(solved: &Solved, id: &BlockId) -> Option<Area> {
         .map(|pane| pane.area)
 }
 
-/// The anchor of a modal next to the editor pane `editor` of `solved` on a screen of `screen`: the column of the editor, the row of the rule above it or else the first row of the
-/// editor, and the row under the editor, or under the rule under it if a rule is there. With no
-/// editor, the bottom left of the screen.
+/// The anchor of a modal next to the editor pane `editor` of `solved` on a screen of `screen`: the
+/// column of the editor, the row of the rule above it or else the first row of the editor, and the
+/// row under the editor, or under the rule under it if a rule is there. With no editor, the bottom
+/// left of the screen.
 fn anchor_in(editor: Option<Area>, solved: &Solved, screen: Rect) -> Anchor {
     let Some(editor) = editor else {
         return Anchor {
@@ -255,8 +256,9 @@ fn entry_styles(model: &Model) -> crate::entry_view::Styles {
     }
 }
 
-/// The open modal over the panes. Each cell outside the modal first takes the style of
-/// `modal-backdrop`. Then the box of the modal is cleared and drawn: a rounded frame in
+/// The open modal over the panes. [`draw_menu`] draws the completion menu and [`draw_history`] the
+/// history search, with no backdrop. The rest is the entry view. Each cell outside it first takes
+/// the style of `modal-backdrop`. Then the box of the modal is cleared and drawn: a rounded frame in
 /// `modal-frame` and the title in `modal-title`. Inside one column of padding on each side, the
 /// first row is the filter row, with the cursor of the terminal at the end of the filter. The rows
 /// of the list in view fill the rows below it, in `modal`, with the parts of each column on
@@ -447,7 +449,8 @@ fn draw_menu(
 /// `offset`, and the search row under them. The list sits on the search row, so each empty row is
 /// above it. With no row it shows `no match`. The selected row takes the style `modal-selected`.
 /// The search row shows the end of a search text that does not fit, and its last cell is for the
-/// cursor of the terminal, which sits after the text. No backdrop.
+/// cursor of the terminal, which sits after the text. Each row takes the widths of `profile`. No
+/// backdrop.
 fn draw_history(
     frame: &mut Frame,
     search: &Search,
@@ -484,15 +487,30 @@ fn draw_history(
             .collect()
     };
     frame.buffer_mut().set_style(padded(inner), lines);
-    frame.render_widget(Paragraph::new(shown).style(lines), padded(list));
+    for (line, area) in shown.iter().zip(padded(list).rows()) {
+        draw_line(frame, line, area, profile);
+    }
     mark_selected(frame, list, search.selected(), offset, selected);
     let row = padded(row);
     // The columns of `> ` and of the cursor.
     let room = usize::from(row.width.saturating_sub(3));
     let (text, used) = profile.cut(search.filter(), room, true);
-    frame.render_widget(Paragraph::new(filter_line(text, styles)).style(lines), row);
+    draw_line(frame, &filter_line(text, styles), row, profile);
     let used = u16::try_from(used).unwrap_or(u16::MAX);
     frame.set_cursor_position((row.x.saturating_add(2).saturating_add(used), row.y));
+}
+
+/// Draws the spans of `line` on the row `area`, with the widths of `profile`.
+fn draw_line(frame: &mut Frame, line: &Line, area: Rect, profile: &Profile) {
+    let mut x = area.x;
+    for span in &line.spans {
+        let room = area.right().saturating_sub(x);
+        let style = |_| span.style;
+        let at = (x, area.y);
+        draw_text(&span.content, style, at, room, profile, frame.buffer_mut());
+        let used = u16::try_from(profile.width_of(&span.content)).unwrap_or(u16::MAX);
+        x = x.saturating_add(used);
+    }
 }
 
 /// The page of an entry in `area`: the rows of `page.0` in the style `lines`, wrapped, and the

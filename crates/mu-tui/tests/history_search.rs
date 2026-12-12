@@ -7,6 +7,7 @@ use mu_tui::entry_view::{Styles, rank_words};
 use mu_tui::history::{HISTORY_LIMIT, History};
 use mu_tui::history_search::Search;
 use mu_tui::modal::{Modal, ModalMove};
+use mu_tui::probe::Outcome;
 use mu_tui::width::Profile;
 use mu_tui::{Effect, Model, Msg, Reply, update, view};
 use proptest::prelude::*;
@@ -864,7 +865,7 @@ fn ctrl_c_closes_the_search() {
     assert_eq!(app.input(), "draft");
 }
 
-/// The rows of the editor hold `text` after the search closes with Enter. The key sends nothing.
+/// Presses Enter in the open search. The search closes, and the key sends nothing.
 fn accept(app: &mut Model) {
     let effects = press(app, KeyCode::Enter, Modifiers::NONE);
     assert_eq!(send_of(&effects), None);
@@ -1391,6 +1392,42 @@ fn a_long_search_text_shows_its_end() {
         let row = box_of(&app, &buffer).bottom() - 2;
         assert_eq!((cursor.x, cursor.y), (column, row), "{count}");
     }
+}
+
+#[test]
+fn a_terminal_with_its_own_widths() {
+    let heart = "❤\u{fe0f}";
+    let mut app = client(&[heart.repeat(40)]);
+    let outcome = Outcome {
+        profile: Profile::learn(&[(heart, 1)]),
+        ..Outcome::default()
+    };
+    update(&mut app, Msg::Probe(outcome));
+    paste(&mut app, &format!("{heart}bob"));
+    ctrl(&mut app, 'r');
+    key(&mut app, KeyCode::Backspace);
+    key(&mut app, KeyCode::Backspace);
+    let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    terminal.draw(|frame| view(&mut app, frame)).unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    let bottom = box_of(&app, &buffer).bottom();
+    let symbols = |y: u16, columns: std::ops::Range<u16>| -> Vec<String> {
+        columns
+            .map(|x| buffer[(x, y)].symbol().to_owned())
+            .collect()
+    };
+    assert_eq!(symbols(bottom - 2, 2..7), [">", " ", heart, "b", " "]);
+    let cursor = terminal.backend_mut().get_cursor_position().unwrap();
+    assert_eq!((cursor.x, cursor.y), (6, bottom - 2));
+
+    key(&mut app, KeyCode::Backspace);
+    let buffer = draw(&mut app);
+    let hearts: Vec<String> = last_cells(&app, &buffer)
+        .iter()
+        .map(|cell| cell.symbol().to_owned())
+        .collect();
+    assert_eq!(hearts[..40], vec![heart; 40]);
+    assert_eq!(hearts[40], " ");
 }
 
 #[test]

@@ -114,8 +114,8 @@ impl History {
 }
 
 /// A walk through a history: the place of the entry in the editor, and the text that the editor
-/// held before the first Up or before the history search. Its place is always the place of an entry, because each change of
-/// the entries ends the walk.
+/// held before the first Up or before the history search. Its place is always the place of an
+/// entry, because each change of the entries ends the walk.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Walk {
     place: usize,

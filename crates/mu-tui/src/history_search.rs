@@ -14,7 +14,7 @@ use crate::modal::ModalMove;
 use crate::width::Profile;
 
 /// The title of the history search, on the top row of its frame.
-pub const TITLE: &str = "History";
+pub(crate) const TITLE: &str = "History";
 /// The sign of a line break in a row.
 const BREAK: &str = "\u{23ce}";
 /// The end of a row that does not show its whole text.
@@ -50,8 +50,8 @@ pub struct Search {
 }
 
 impl Search {
-    /// The search of `history` with the search text `filter`, next to the editor at `anchor`.
-    /// The last row is selected.
+    /// The search of `history` with the search text `filter`, which holds no line break, next to
+    /// the editor at `anchor`. The last row is selected.
     #[must_use]
     pub fn new(history: &History, filter: &str, anchor: Anchor) -> Self {
         let mut search = Self {
@@ -73,13 +73,13 @@ impl Search {
 
     /// The count of the different texts of the history.
     #[must_use]
-    pub const fn text_count(&self) -> usize {
+    pub(crate) const fn text_count(&self) -> usize {
         self.entries.len()
     }
 
     /// The count of the rows.
     #[must_use]
-    pub const fn row_count(&self) -> usize {
+    pub(crate) const fn row_count(&self) -> usize {
         self.rows.len()
     }
 
@@ -124,8 +124,9 @@ impl Search {
         self.anchor = anchor;
     }
 
-    /// Adds `text` to the end of the search text, with one space for each tab.
-    pub fn type_text(&mut self, text: &str) {
+    /// Adds `text`, which holds no line break, to the end of the search text, with one space for
+    /// each tab.
+    pub(crate) fn type_text(&mut self, text: &str) {
         if text.is_empty() {
             return;
         }
@@ -135,7 +136,7 @@ impl Search {
 
     /// Removes the last character of the search text. With an empty search text, nothing
     /// changes.
-    pub fn erase(&mut self) {
+    pub(crate) fn erase(&mut self) {
         if erase_last(&mut self.filter) {
             self.build();
         }

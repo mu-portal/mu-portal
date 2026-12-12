@@ -4289,7 +4289,7 @@ async fn enter_in_the_menu_accepts_and_does_not_run() {
 
 const CTRL_R: &[u8] = b"\x12";
 
-/// Waits until the history search is open and its selected row holds only `text`.
+/// Waits until the history search is open and its selected row starts with `text` and a space.
 async fn search_selects(client: &PtyClient, text: &str) {
     let wanted = format!("│ {text} ");
     client
