@@ -135,7 +135,7 @@ The client SHALL rank the texts as it ranks the names in the list of commands, w
 - **THEN** the list shows `page bob`
 
 ### Requirement: Case and accents in the match
-The match SHALL ignore case, unless the search text holds an uppercase letter. It SHALL ignore accents, unless the search text holds a letter with an accent. Each rule SHALL read the whole search text, and not each word alone.
+The match SHALL ignore case, unless the search text holds an uppercase letter. This rule SHALL read the whole search text, and not each word alone. A letter with an accent SHALL NOT match the same letter with no accent. The characters `!`, `^`, `$` and `'` SHALL have no special meaning in the search text.
 
 #### Scenario: Case in the search text
 - **GIVEN** the history of the world in focus holds `wave Bob` and `wave bob`
@@ -155,11 +155,20 @@ The match SHALL ignore case, unless the search text holds an uppercase letter. I
 #### Scenario: An accent in a text
 - **GIVEN** the history of the world in focus holds `café` and `cafe`
 - **WHEN** the user presses Ctrl+R and types `cafe`
-- **THEN** the list shows both texts
-- **AND** with the search text `café`, the list shows only `café`
+- **THEN** the list shows only `cafe`
+
+#### Scenario: A capital letter with an accent
+- **GIVEN** the history of the world in focus holds `page Šarka`
+- **WHEN** the user presses Ctrl+R and types `šarka`
+- **THEN** the list shows `page Šarka`
+
+#### Scenario: An exclamation mark in the search text
+- **GIVEN** the history of the world in focus holds `page bob` and `look`
+- **WHEN** the user presses Ctrl+R and types `!bob`
+- **THEN** the list shows the one row `no match`
 
 ### Requirement: The match covers the whole text
-The match SHALL read the whole text of an entry, whatever its length and its count of lines. A text that holds each word of the search text SHALL match. A text of more than 256 bytes SHALL NOT match in another way.
+The match SHALL read the whole text of an entry, whatever its length and its count of lines. A text that holds each word of the search text SHALL match. A text of more than 256 bytes SHALL NOT match in another way. White space SHALL only separate words, and a search text of only white space SHALL match each text.
 
 #### Scenario: A word on the second line
 - **GIVEN** the history of the world in focus holds a text with the lines `Aria waves.` and `She sits down.`
@@ -176,6 +185,12 @@ The match SHALL read the whole text of an entry, whatever its length and its cou
 - **GIVEN** the history of the world in focus holds a text of 256 bytes and a text of 257 bytes, and each starts with `page bob`
 - **WHEN** the user presses Ctrl+R and types `pgb`
 - **THEN** the list shows only the text of 256 bytes
+
+#### Scenario: Spaces in the search text
+- **GIVEN** the history of the world in focus holds `page bob` and `look`
+- **WHEN** the user presses Ctrl+R and types `page` and one space
+- **THEN** the list shows only `page bob`
+- **AND** with one space alone, the list shows both texts
 
 #### Scenario: A very long word in the search text
 - **GIVEN** the history of the world in focus holds one word of 5000 characters, and the editor holds the same word
@@ -267,6 +282,11 @@ WHEN Enter puts a text in the editor, the client SHALL start a walk of the histo
 - **GIVEN** the user sent `one`, `two` and `three` to the world in focus, pressed Ctrl+R, and selected `one`
 - **WHEN** the user presses Enter and then Down
 - **THEN** the editor holds `two`
+
+#### Scenario: A walk from a repeated text
+- **GIVEN** the user sent `one`, `two`, `one` and `three` to the world in focus, pressed Ctrl+R, and selected `one`
+- **WHEN** the user presses Enter and then Down
+- **THEN** the editor holds `three`
 
 #### Scenario: Back to the text of the editor
 - **GIVEN** the user sent `page bob=hi` to the world in focus, typed `page`, and pressed Ctrl+R and Enter

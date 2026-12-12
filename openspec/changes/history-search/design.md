@@ -13,6 +13,7 @@ See proposal.md for the reason. `History` in `crates/mu-tui/src/history.rs` hold
 - In a text with a character that is not ASCII, the substring match misses a word at the end. `wave` does not match `é wave`.
 - The substring match misses a word at the end of an ASCII text, if two or more characters come before the first letter of the word. `10pm` does not match `meet at 10pm`. The same match ignores no case, so `10pm` never matches `10PM`.
 - A pattern reads `a\ b` as the one word `a b`. So `think a\ b` does not match itself.
+- `!bob` in the fuzzy tier matches each short text that does not hold `bob`.
 
 `rank_words` has a fault of its own. A text is in the prefix part if its first matched character is the first character of the text. So for `page b`, the text `page ann, bob` counts as a text that starts with it.
 
@@ -85,16 +86,18 @@ Alternative: keep the list as it was when the search opened. Rejected: a push at
 
 `rank_words` gets its first tier from a new function `ranked_by_words` in `crates/mu-tui/src/entry_view.rs`, in place of the substring pattern of the crate:
 
-1. It reads the filter and each text as one character for each grapheme, as `haystack` does. It folds case with `to_lower_case` of the module `chars` of the crate, and accents with `normalize`. It folds no case if the filter holds an uppercase letter, and no accent if the filter holds one.
-2. It splits the filter at white space. No character has another meaning.
-3. It finds each word with `slice::windows`. From all places of a word, it takes the first one at the start of a word: after white space or at the start of the text, then after another character that is no letter and no digit, then any place.
+1. It folds the case of the filter and of each text with `char::to_lowercase`, unless the filter holds an uppercase letter. Then it reads both as graphemes, and it compares whole graphemes. It folds no accent.
+2. It splits the filter with `split_whitespace`, which gives no empty word. So a filter of only white space has no word, and it matches each text. No character has another meaning.
+3. It drops a text that does not contain each word as a string. In the others it finds each word with `slice::windows` on the graphemes. From all places of a word, it takes the first one at the start of a word: after white space or at the start of the text, then after another character that is no letter and no digit, then any place.
 4. A text equal to the filter comes first, then the texts that start with the whole filter, then the others. In each part, the sum of the kinds of the places orders the texts, and then the order of the list.
 
 This tier has no limit for a text or for a word. Both tiers of `rank_entries` that use the substring pattern use this function, and `same_text` and `exact` go away.
 
-The fuzzy tier stays with the crate, and it keeps the limit of 256 bytes. Its pattern gets `CaseMatching::Respect` or `CaseMatching::Ignore`, and `Normalization::Never` or `Normalization::Smart`, from the same two questions about the filter. So both tiers have one rule for case and for accents.
+The fuzzy tier stays with the crate, and it keeps the limit of 256 bytes. Its pattern is `Pattern::new` with `AtomKind::Fuzzy`, so `!`, `^`, `$` and `'` have no special meaning. It gets `CaseMatching::Respect` or `CaseMatching::Ignore` from the same question about the filter, and `Normalization::Never`. So both tiers have one rule for case and for accents.
 
 The palette and the completion use the same function, so they lose the same faults. A prototype of this code passed all 970 tests of `mu-tui` at the commit 98a4685b with no change of a test. So no order of the palette or the completion that a test names changes.
+
+Alternative: fold accents, so that `cafe` finds `café`. Rejected: `normalize` of nucleo-matcher 0.3.1 gives a wrong letter for many letters from U+1E00, such as `g` for `ṣ`, and no fold for `ế` and for capitals such as `Š`. A right fold needs one more dependency, and the issue does not ask for it.
 
 Alternative: pad each text at its end, and keep the substring match of the crate. Rejected: it does not find `10PM` for `10pm`, it needs the limit of a word, and the crate then gives a wrong score to a text that is not ASCII.
 
@@ -102,17 +105,21 @@ Alternative: cut each text to 256 bytes before the match. Rejected: the owner de
 
 Alternative: the greedy fuzzy match of the crate for long texts. Rejected: it gives a loose match of a few characters somewhere in a pose of 4096 characters, so nearly each pose matches each short search text.
 
-### D6: The row is built for each grapheme
+### D6: The row uses `marked` for each part of a line
 
-`Search::line` builds one row from the graphemes of the text, so a matched place stays right after a line break. It writes `⏎` in the style of `modal-filter` for a line break and one space for a tab. It stops at the width of the row and then writes `…`. It takes the width of each grapheme from the width profile of the terminal. It reads only the graphemes that fit, so a long pose costs no more than a short one.
+`Search::line` cuts the text to the graphemes that fit, then splits that part at each line break and each tab. It calls `marked` of `crates/mu-tui/src/entry_view.rs` for each piece, with the place of its first grapheme as `start`. Between two pieces it writes `⏎` in the style of `modal-filter` for a line break, or one space for a tab. So a matched place stays right, and a combining character at the start of a line does not join the `⏎`.
 
-Alternative: replace the line breaks in the text and call `marked`. Rejected: a combining character at the start of a line joins the `⏎`, and then each later matched place is wrong by one.
+`line` takes the width of each grapheme from the width profile of the terminal. If the text does not fit, it keeps the cells that the profile gives `…`, and writes `…` at the end. That can be 2 cells. It reads only the graphemes that fit, so a long pose costs no more than a short one.
+
+Alternative: replace the line breaks in the text and call `marked` one time. Rejected: a combining character at the start of a line joins the `⏎`, and then each later matched place is wrong by one.
 
 ### D7: The box sits on the editor and keeps its size
 
 `menu_area` splits into a function that takes the anchor, the wanted size and the least rows, and both the menu and the search call it. The search asks for the width of the screen at column 1. It asks for 3 rows and the count of its different texts, from 1 to 10. It needs at least 4 rows. The count does not depend on the search text, so the box stays in place while the user types.
 
-`draw_history` in `crates/mu-tui/src/view.rs` follows `draw_menu`. It draws the frame with the title `History`, the list at the bottom of its area, and the search row as the last row. The search row shows the end of a long search text through `Profile::cut` with `from_end`, and the cursor of the terminal sits after it. It draws no backdrop. If the rows do not fit, the bottom row of the frame shows the range, as in the menu.
+The frame of `draw_menu` in `crates/mu-tui/src/view.rs` moves into a new function `list_frame`. It takes the title, the offset, the count of the rows and the rows in view. It draws the frame with the range in its bottom row, and it gives back the area inside. `draw_menu` and the new `draw_history` both call it.
+
+`draw_history` draws the title `History`, the list at the bottom of its area, and the search row as the last row. The last cell of the search row is for the cursor alone. So on a screen of 80 columns, a search text of 73 cells shows whole. A longer one shows its last 73 cells, through `Profile::cut` with `from_end`. The cursor of the terminal always shows right after the text. It draws no backdrop.
 
 `view` sets the anchor of the search and closes it with no room, as it does for the menu.
 
@@ -134,9 +141,8 @@ The guide `client.md` gets a section on the search and the new rows of its key t
 
 ## Risks / Trade-offs
 
-- [Each key ranks up to 1000 texts of any length] → The prototype of D5 ranked 1000 texts of 4096 characters in 16 to 27 milliseconds for one key, in a release build on the Mac of the owner. Half of the texts were not ASCII.
-- [A part of a search text in the fuzzy tier has a meaning: `^`, `$`, `!`, `'` and `\ `] → This is the rule of the list of commands today. The substring tier reads each character as it is, and its matches come first.
-- [The substring tier is own code, where the project prefers a library] → It is one function on slices of the standard library, and it keeps the folding of the crate. The property test of I6 compares it with its rule.
+- [Each key ranks up to 1000 texts of any length] → The prototype of D5 ranked 1000 texts of 4096 characters in 8 to 50 milliseconds for one key, in a release build on the Mac of the owner. Half of the texts were not ASCII. Most texts of a real history are much shorter.
+- [The substring tier is own code, where the project prefers a library] → It is one function on slices of the standard library, and `unicode-segmentation`, which the project already uses. The property test of I6 compares it with its rule.
 - [The search text of a half-written pose matches nothing] → The owner chose it. Backspace erases it, and Esc keeps the pose.
 
 ## Requirement map
@@ -170,11 +176,12 @@ The guide `client.md` gets a section on the search and the new rows of its key t
 ## Reuse
 
 - `crates/mu-tui/src/history_search.rs` (new) follows `Menu` in `crates/mu-tui/src/completion.rs` for its anchor and its selection, and `EntryView` in `crates/mu-tui/src/entry_view.rs` for its filter.
-- The ranking is `rank_words` in `crates/mu-tui/src/entry_view.rs`. The fuzzy tier and the folding of case and accents come from the crate `nucleo-matcher` that the project already uses.
+- The ranking is `rank_words` in `crates/mu-tui/src/entry_view.rs`. The fuzzy tier comes from the crate `nucleo-matcher` that the project already uses.
 - The move of the selection is the arithmetic of `EntryView::move_selection` in `crates/mu-tui/src/entry_view.rs`, moved to `ModalMove` in `crates/mu-tui/src/modal.rs`.
 - `History::walk_to` follows `History::older` in `crates/mu-tui/src/history.rs`.
 - `open_history_search` follows `open_menu` in `crates/mu-tui/src/update.rs`.
 - The box follows `menu_area` in `crates/mu-tui/src/modal.rs`, and the drawing follows `draw_menu` in `crates/mu-tui/src/view.rs`.
+- The row uses `marked` of `crates/mu-tui/src/entry_view.rs`, and the frame comes out of `draw_menu` into `list_frame` in `crates/mu-tui/src/view.rs`.
 - The width of a row comes from the profile in `crates/mu-tui/src/width.rs`.
 - `crates/mu-tui/tests/history_search.rs` (new) uses the helpers in `crates/mu-tui/tests/support/mod.rs`. Its tests follow the tests of the completion menu in `crates/mu-tui/tests/app.rs`.
 - The tests on the binary follow `enter_in_the_menu_accepts_and_does_not_run` in `crates/mu-cli/tests/client.rs`.
@@ -185,13 +192,15 @@ The guide `client.md` gets a section on the search and the new rows of its key t
 - I2: With an empty search text, the list holds each text of the history one time, in the order of the newest entry of each text. Enforced: `crates/mu-tui/src/history_search.rs`. Test: `each_text_shows_once` in `crates/mu-tui/tests/history_search.rs`, a property test.
 - I3: No text and no search text stops the client with a panic. Enforced: `crates/mu-tui/src/entry_view.rs`. Test: `long_texts_and_long_words_do_not_panic` in `crates/mu-tui/tests/history_search.rs`, a property test with texts of up to 8192 bytes.
 - I4: The box of the search covers no cell of the editor with the input focus. Enforced: `crates/mu-tui/src/modal.rs`. Test: `the_search_never_covers_the_editor` in `crates/mu-tui/tests/history_search.rs`, a property test.
-- I5: The place of a walk is always the place of an entry. Enforced: `crates/mu-tui/src/history.rs`. Test: `history_keeps_its_invariants` in `crates/mu-tui/tests/app.rs`, with a new step that opens the search, moves and presses Enter.
-- I6: A text that holds each word of the search text matches, at each place and at each length, by the rules of case and accents. Enforced: `crates/mu-tui/src/entry_view.rs`. Test: `a_text_that_holds_each_word_matches` in `crates/mu-tui/tests/history_search.rs`, a property test that takes its words out of random texts.
+- I5: The place of a walk is always the place of an entry. After Enter in the search, the editor holds that entry, and no newer entry has the same text. Enforced: `crates/mu-tui/src/history.rs`. Test: `history_keeps_its_invariants` in `crates/mu-tui/tests/app.rs`, with a new step that opens the search, moves and presses Enter.
+- I6: A text that holds each word of the search text matches, at each place and at each length, by the rule of case. The matched places are the places of those words. Enforced: `crates/mu-tui/src/entry_view.rs`. Test: `a_text_that_holds_each_word_matches` in `crates/mu-tui/tests/history_search.rs`, a property test that takes its words out of random texts.
 
 ## Not covered
 
 - A second press of a key sequence that a layer binds to `history-search`, such as `leader h s`. A modal reads no key sequence, so only a single key moves the selection. Up works there.
 - A matched character after the cut of a long row. The row shows no mark then. A row that moves its start to the match needs a second `…` and hides the start of the text, which tells the texts apart.
 - A loose match in a text of more than 256 bytes. D5 gives the reason.
+- A match between the two forms of one letter: `é` as one character, and `e` with a separate combining accent. They look the same and do not match as a word. The loose tier reads only the first character of each grapheme, so it can match `cafe` to the second form, and two emoji that start with the same character.
+- A backslash before a space in the loose tier. There it joins two words, and the first tier comes before.
 - The speed of a key with a full history. No test measures time. The section on the risks gives the measured time.
 - Two terminals that draw `⏎` with different widths. The width profile measures the characters that the client knows, and `⏎` takes the width that the profile gives.

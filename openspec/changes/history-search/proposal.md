@@ -57,8 +57,9 @@ The list:
 - A text that you sent several times shows once, at the place of its newest send.
 - A text equal to the search text ranks best. Then come the texts that start with it, then the texts that hold each of its words, then the loose matches. So an older text that starts with the search text ranks before a newer text that holds it in the middle.
 - A loose match, such as `pgb` for `page bob`, works only for a sent text of at most 256 bytes. A longer sent text, such as a pose, matches if it holds each word of the search text. The reason is a fault of `nucleo-matcher` with long texts.
-- The search, the list of commands and the completion share one ranking, and this change repairs four faults in it. Today it misses a word at the end of some texts, it does not find `10PM` for `10pm`, it reads `a\ b` as `a b`, and it takes `page ann, bob` as a text that starts with `page b`.
-- The match ignores case, until the search text holds an uppercase letter. Then the whole search text is exact in case: `Bob waves` does not find `Bob Waves`. Accents follow the same rule: `cafe` finds `café`, and `café` does not find `cafe`.
+- The search, the list of commands and the completion share one ranking, and this change repairs five faults in it. Today it misses a word at the end of some texts, it does not find `10PM` for `10pm`, it reads `a\ b` as `a b`, `!bob` lists the short texts without `bob`, and it takes `page ann, bob` as a text that starts with `page b`.
+- The match ignores case, until the search text holds an uppercase letter. Then the whole search text is exact in case: `Bob waves` does not find `Bob Waves`.
+- Accents count: `cafe` does not find `café`.
 - If the match is after the cut of a long row, the row shows no marked character.
 - With an empty history or no match, the list shows `no match`, and Enter does nothing.
 - If the box has no room for 4 rows above or below the editor, Ctrl+R does nothing. If a resize takes that room, the search closes. On a screen of 8 rows, an editor with 2 lines leaves no room.
@@ -71,7 +72,7 @@ Enter:
 - If you then send, that earlier text of the editor goes into the history before the sent text, as after a walk with Up today. So a search text such as `page bob` that you typed in the editor before Ctrl+R becomes an entry.
 - Ctrl+Z does not take back the Enter, as it does not take back an Up.
 
-Untested: no automatic test measures the speed. A prototype took at most 27 milliseconds for one key, with 1000 texts of 4096 characters.
+Untested: no automatic test measures the speed. A prototype took 8 to 50 milliseconds for one key, with 1000 texts of 4096 characters. A real history has much shorter texts.
 
 ## Where this differs from the convention of the field
 
