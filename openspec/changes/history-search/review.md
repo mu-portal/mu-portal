@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-12T17:43:37+00:00
-head: 12fd9badba37e356f3508f1c4eb46270ec2a1386
-round: 6
+reviewed_at: 2026-12-12T17:50:29+00:00
+head: e25bbaf301362062660e6b155c67c8847144e536
+round: 7
 next_id: 52
 lenses:
   spec-lint: not-applicable
@@ -19,9 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-49 | verify | blocker | in-change | ver-1.1: Task 6.2 is not done: the suite review of the branch has no ticked box. Its only step is another review, not this one, so the exception for this review does not cover it.; ver-2.1: Task 6.2 is not done. It runs the suite review on the branch, which is another review than this one.; ver-3.2: Task 6.2 is not done: the suite review of the branch has no tick. Its step is not this review, so the exception for the review task does not cover it.; ver-4.1: Task 6.2 is not done: the suite review of the branch has not run, or its box is not ticked. The operation guidance of the change places this task after this review passes. | tasks.md > 6. Reviews and the whole check — "- [ ] 6.2 Run `/sb:suite-review` on the branch, and fix or triage each blocker and major finding." | ver-1.1: Run the suite review on the branch, fix or triage its blocker and major findings, and tick the box of task 6.2.; ver-2.1: Run the suite review, fix or triage its blocker and major findings, and tick the box of task 6.2.; ver-3.2: Run task 6.2 and tick it. The operation guidance of apply.json puts this step after the implementation review, so the controller can have to order the two.; ver-4.1: Run the suite review, fix or triage its blocker and major findings, and tick 6.2. |  |  | unmet-requirement |
-| R-50 | verify | blocker | in-change | ver-1.2: Task 6.3 is not done: its box is open. The verification runs of this round record `mise run check` with exit code 0, so only a run after the last fix and the tick are missing.; ver-2.2: Task 6.3 is not done. The controller recorded exit code 0 for `mise run check` at this head, but the box of the task is open.; ver-3.3: Task 6.3 is not done: the whole check of the branch has no tick. The controller ran `mise run check` for this round with exit code 0, so only the record of the task is open, unless a later fix changes the code.; ver-4.2: Task 6.3 is not done: its box is open. The run of `mise run check` in verification-runs.txt gave exit code 0, so the check itself passes before any fix of 6.1 and 6.2. | tasks.md > 6. Reviews and the whole check — "- [ ] 6.3 Run `mise run check` on the branch. Make sure that it passes." | ver-1.2: Run `mise run check` on the last commit of the branch, and tick the box of task 6.3 when it exits 0.; ver-2.2: Run `mise run check` after the last commit of the change, and tick the box of task 6.3.; ver-3.3: Run `mise run check` after the last fix and tick task 6.3.; ver-4.2: Run `mise run check` after the last fix of 6.1 and 6.2, and tick 6.3 when it exits 0. |  | severity? should-fix 0.76 | unmet-requirement |
-| R-51 | verify | blocker | in-change | I5 names only history.rs as its enforcement, but history.rs enforces only its first sentence. `walk_to` takes any place that holds an entry, also an older copy of a repeated text. The part `no newer entry has the same text` is enforced by `entries_of` in history_search.rs, and the part `the editor holds that entry` by `search_run` in update.rs. The behaviour at head is right and tested. The record of the invariant is wrong, so a later edit of `entries_of` can break I5 with no sign at that place. | design.md > Invariants — "After Enter in the search, the editor holds that entry, and no newer entry has the same text. Enforced: `crates/mu-tui/s" | In I5 of design.md, name crates/mu-tui/src/history_search.rs and crates/mu-tui/src/update.rs in `Enforced:` next to history.rs. No code change is needed. |  | severity? should-fix 0.86 | wrong-behaviour |
 
 ## Repeats
 
@@ -41,10 +38,11 @@ None.
 | 4 | plan | pass | 807b24b7526d9bb054a5bc07b69971c089630f2e | 476ec40891150e600b77228c8d2cf0df436fbc07f979c06517aa38e65512ce1d | ea2b976ccad7 | approve-with-notes | 9 | 0 | 0 | 10 | the owner asked to iterate until no blocker and no non-trivial should-fix remains |
 | 5 | plan | pass | 8fc73e01d56ca1bdde31c35b8f9aa0cb595c18c8 | 25404b661c0ad937ee6de8f59396f6bf781deb71968b27c76deffcba560077b7 | a1c71137f3c3 | approve-with-notes | 4 | 0 | 0 | 9 | the owner asked to iterate until no blocker and no non-trivial should-fix remains |
 | 6 | implementation | pass | 12fd9badba37e356f3508f1c4eb46270ec2a1386 | 8113e06f6e01501022401853399933c372f5321895f0c05ba749fe3224dc5d38 | a1c71137f3c3 | changes-requested | 3 | 0 | 0 | 4 |  |
+| 7 | implementation | retry | e25bbaf301362062660e6b155c67c8847144e536 | c7f33446fbaf4cc7d76642a6498abd5ebbf5f8c46b81b6a11a50f522bf6c07a9 | a1c71137f3c3 | approve | 0 | 0 | 0 | 3 |  |
 
 ## Judge
 
-judge: 6 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -294,19 +292,12 @@ None.
 
 ## Lens notes
 
-- verify: The operation guidance of the project runs the suite review after this review passes, so the open boxes of tasks 6.2 and 6.3 follow from the order of the tasks and not from a fault in the code.
-- verify: The last check of the unchanged test page_down_in_the_help also passes with no range in the frame. The snapshot the_look_of_the_help_modal shows the range 1-16/119, and the offset after PageDown is asserted, so the scenario holds.
-- verify: The fixes of the rows R-45 to R-48 are in the code and the tests at head.
-- verify: The two open-task findings follow the letter of the rule, which excepts only a task whose one step is this review or the archive. The operation guidance in apply.json puts the suite review after this review passes, so the controller or the operator can decide that tasks 6.2 and 6.3 wait for this verdict. Another batch can raise the same two tasks.
-- verify: Task 6.1 is open too. Its one step is this review, so it has no finding.
-- verify: The fixed rows R-45, R-46, R-47 and R-48 do not recur. word_places sorts and dedupes the places, the test on the binary checks the next player event after `two`, the step of history_keeps_its_invariants erases the search text first, and the property test of I4 has the screens, layouts and counts that the task names.
-- verify: The waits of the two new tests on the binary hold. The server records a text only after the client handled its Enter, and the client reads its configuration before its first draw, so the binding of alt+h is there when the greeting shows. search_selects reads the title and the reversed cell from the screen of the client.
-- verify: unlisted-edge: a search text with a space at its end, such as `look ` with the history `look` and `look bob`, ranks `look bob` before `look`, because only `look bob` starts with the whole search text.
-- verify: unlisted-edge: a text with a tab never counts as equal to the search text or as starting with it past the tab, because the search text holds a space there. So `say a`, a tab and `b` ranks behind a text such as `say a b c` for its own text.
-- verify: The waits of the two tests on the binary hold. The client applies its configuration before its first frame, and search_selects reads the screen of the client itself.
-- verify: No test opens the list of commands from the history search. No scenario asks for it, and `open_view` takes the same branch as for the help.
-- verify: Tasks 6.2 and 6.3 come after this review in the order of the change. The rule of the open tasks excepts only this review and the archive, so ver-1 and ver-2 are written. Another batch can raise the same two tasks.
-- verify: The waits of the two new tests in crates/mu-cli/tests/client.rs hold: the client applies its configuration before its first draw, and each step waits for the selected row or the editor text on the screen of the client.
+- verify: The prompt names no requirement for this retry, so this envelope grades none. The earlier grades and matrix rows stay.
+- verify: R-49: task 6.2 is ticked in tasks.md and done in apply.json, and its command `mise run check` has exit code 0. No artifact that this agent reads holds the report of the suite review, so the tick is the only record that the report has no open blocker.
+- verify: R-50: task 6.3 is ticked, and verification-runs.txt records `mise run check` with exit code 0.
+- verify: R-51: I5 of design.md now names history.rs for the walk, history_search.rs for the newest entry of a text and update.rs for the editor. `walk_to`, `entries_of` and `search_run` enforce these parts, and `history_keeps_its_invariants` asserts both parts after each Enter.
+- verify: Task 6.1 is open. Its only step is this review, so it is no finding.
+- verify: The search drawing in view.rs with the widths of the terminal, and its test `a_terminal_with_its_own_widths`, were read too, because the commit fd5cf536 is later than the feature commits. They show no defect.
 
 ## Ledger
 
@@ -360,43 +351,47 @@ None.
 | R-46 | 5 | 6 | should-fix | in-change | false-test | ["artifact",["tasks.md","4. The tests on the built binary"],"Then it sends Enter, waits until the editor holds `one`, and makes sure that the server records no new player event."] | resolved | resolved in round 6 from fixed 14362b4d3a66d30b28712108dc6c47416b4bda1e | 5 |  |  | The test on the binary checks that the server records no new player event as soon as the editor holds `one`, with nothing after it that orders the two. If Enter also sends the text, the event can arrive after the check, and the test passes. The scenario also types `!` and asks for `one!`, which this test leaves out. The test that the plan follows sends a later line and waits for its event before its last check. I1 does not cover this case, because it leaves out `modal-run`. |
 | R-47 | 5 | 6 | suggestion | in-change |  | ["artifact",["tasks.md","3. The modal, the keys in it and the screen"],"With an empty history, the step presses Esc and not Enter. After Enter, assert both parts of I5."] | resolved | resolved in round 6 from fixed 14362b4d3a66d30b28712108dc6c47416b4bda1e | 5 |  |  | The new step of `history_keeps_its_invariants` has no case for a search text that matches nothing. The steps type texts of `a` to `c` in the editor, and that text starts the search, so many runs open on `no match` with a history that is not empty. Enter then does nothing and the search stays open. The planned assertion of I5 after Enter fails there on right code, and each later step types into the open search. Task 3.4 names only the empty history. |
 | R-48 | 5 | 6 | suggestion | in-change |  | ["artifact",["tasks.md","3. The modal, the keys in it and the screen"],"Add the property test `the_search_never_covers_the_editor` of I4."] | resolved | resolved in round 6 from fixed 14362b4d3a66d30b28712108dc6c47416b4bda1e | 5 |  | severity? should-fix 0.70 | The property test of I4 names no domain, while the tests of I3, I6 and I7 name theirs. A run with one layout on 80 by 24 passes it and never reaches the branch below the editor, the least screen of 8 rows, or an editor that grows while the search is open. A case where the search does not open also passes with no check. |
-| R-49 | 6 | 6 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","6. Reviews and the whole check"],"- [ ] 6.2 Run `/sb:suite-review` on the branch, and fix or triage each blocker and major finding."] | fixed | 64a0ced09930803704f9790daccb6fd589f80aa2 | 6 |  |  | ver-1.1: Task 6.2 is not done: the suite review of the branch has no ticked box. Its only step is another review, not this one, so the exception for this review does not cover it.; ver-2.1: Task 6.2 is not done. It runs the suite review on the branch, which is another review than this one.; ver-3.2: Task 6.2 is not done: the suite review of the branch has no tick. Its step is not this review, so the exception for the review task does not cover it.; ver-4.1: Task 6.2 is not done: the suite review of the branch has not run, or its box is not ticked. The operation guidance of the change places this task after this review passes. |
-| R-50 | 6 | 6 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","6. Reviews and the whole check"],"- [ ] 6.3 Run `mise run check` on the branch. Make sure that it passes."] | fixed | 64a0ced09930803704f9790daccb6fd589f80aa2 | 6 |  | severity? should-fix 0.76 | ver-1.2: Task 6.3 is not done: its box is open. The verification runs of this round record `mise run check` with exit code 0, so only a run after the last fix and the tick are missing.; ver-2.2: Task 6.3 is not done. The controller recorded exit code 0 for `mise run check` at this head, but the box of the task is open.; ver-3.3: Task 6.3 is not done: the whole check of the branch has no tick. The controller ran `mise run check` for this round with exit code 0, so only the record of the task is open, unless a later fix changes the code.; ver-4.2: Task 6.3 is not done: its box is open. The run of `mise run check` in verification-runs.txt gave exit code 0, so the check itself passes before any fix of 6.1 and 6.2. |
-| R-51 | 6 | 6 | blocker | in-change | wrong-behaviour | ["artifact",["design.md","Invariants"],"After Enter in the search, the editor holds that entry, and no newer entry has the same text. Enforced: `crates/mu-tui/src/history.rs`."] | fixed | 0b0aa1b22eed693aff839a00a67c3699b9648843 | 6 |  | severity? should-fix 0.86 | I5 names only history.rs as its enforcement, but history.rs enforces only its first sentence. `walk_to` takes any place that holds an entry, also an older copy of a repeated text. The part `no newer entry has the same text` is enforced by `entries_of` in history_search.rs, and the part `the editor holds that entry` by `search_run` in update.rs. The behaviour at head is right and tested. The record of the invariant is wrong, so a later edit of `entries_of` can break I5 with no sign at that place. |
+| R-49 | 6 | 7 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","6. Reviews and the whole check"],"- [ ] 6.2 Run `/sb:suite-review` on the branch, and fix or triage each blocker and major finding."] | resolved | resolved in round 7 from fixed 64a0ced09930803704f9790daccb6fd589f80aa2 | 6 |  |  | ver-1.1: Task 6.2 is not done: the suite review of the branch has no ticked box. Its only step is another review, not this one, so the exception for this review does not cover it.; ver-2.1: Task 6.2 is not done. It runs the suite review on the branch, which is another review than this one.; ver-3.2: Task 6.2 is not done: the suite review of the branch has no tick. Its step is not this review, so the exception for the review task does not cover it.; ver-4.1: Task 6.2 is not done: the suite review of the branch has not run, or its box is not ticked. The operation guidance of the change places this task after this review passes. |
+| R-50 | 6 | 7 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","6. Reviews and the whole check"],"- [ ] 6.3 Run `mise run check` on the branch. Make sure that it passes."] | resolved | resolved in round 7 from fixed 64a0ced09930803704f9790daccb6fd589f80aa2 | 6 |  | severity? should-fix 0.76 | ver-1.2: Task 6.3 is not done: its box is open. The verification runs of this round record `mise run check` with exit code 0, so only a run after the last fix and the tick are missing.; ver-2.2: Task 6.3 is not done. The controller recorded exit code 0 for `mise run check` at this head, but the box of the task is open.; ver-3.3: Task 6.3 is not done: the whole check of the branch has no tick. The controller ran `mise run check` for this round with exit code 0, so only the record of the task is open, unless a later fix changes the code.; ver-4.2: Task 6.3 is not done: its box is open. The run of `mise run check` in verification-runs.txt gave exit code 0, so the check itself passes before any fix of 6.1 and 6.2. |
+| R-51 | 6 | 7 | blocker | in-change | wrong-behaviour | ["artifact",["design.md","Invariants"],"After Enter in the search, the editor holds that entry, and no newer entry has the same text. Enforced: `crates/mu-tui/src/history.rs`."] | resolved | resolved in round 7 from fixed 0b0aa1b22eed693aff839a00a67c3699b9648843 | 6 |  | severity? should-fix 0.86 | I5 names only history.rs as its enforcement, but history.rs enforces only its first sentence. `walk_to` takes any place that holds an entry, also an older copy of a repeated text. The part `no newer entry has the same text` is enforced by `entries_of` in history_search.rs, and the part `the editor holds that entry` by `search_run` in update.rs. The behaviour at head is right and tested. The record of the invariant is wrong, so a later edit of `entries_of` can break I5 with no sign at that place. |
 
 ## Reviewed files
 
 | path | content |
 |---|---|
-| crates/mu-cli/tests/client.rs | 2e528c2890f0f2c2105dd80cf5672555b28fd8c0 |
+| crates/mu-cli/tests/client.rs | 2952865f1834eb0725d1ea2e0bd5905951535a52 |
 | crates/mu-config/src/entries.rs | 4d2e1ab1e532f0d0c94d398c6591c40f6d8c81e1 |
-| crates/mu-tui/src/entry_view.rs | 60099f0c4ddab68246ad8ae218c055c2a99512c8 |
-| crates/mu-tui/src/history.rs | b94bc7d2425c43e7ffec49d78dbbc44c2bd6eeec |
-| crates/mu-tui/src/history_search.rs | d8a449d316ce4f7eed2ab543927c8ffb683dcd6e |
+| crates/mu-config/src/theme.rs | 5ea2492234bc82c5337817b853f8aeddd189b033 |
+| crates/mu-tui/src/completion.rs | 72161fbda1cd7f44d6011d7fb68b6286e0ac1630 |
+| crates/mu-tui/src/entry_view.rs | 6f57a839dc45ea9377e69b7363fa1907853509a0 |
+| crates/mu-tui/src/history.rs | a1ce78de01e4ee4937ebe727295fdccc4d740b1a |
+| crates/mu-tui/src/history_search.rs | 16166e0622873557512b84f38034c2fa054a8356 |
 | crates/mu-tui/src/keymap.rs | d421da938b76f9841d93348c272a4fedffa1553f |
 | crates/mu-tui/src/lib.rs | c330cbe80229d1bb42d3f90c7b94e2fae92684aa |
-| crates/mu-tui/src/modal.rs | ab297430e6f4d606b2b00c0244d63535318dbdad |
+| crates/mu-tui/src/modal.rs | 47891a402903a99b70474c0252fcdaa6ac7f0f52 |
 | crates/mu-tui/src/model.rs | 5bf1d2588ae0bb2d4f2cbf72f2d4b2b42b777e44 |
+| crates/mu-tui/src/pane.rs | c8e6f29f1084e46da7218f94df01df6eb10c5733 |
 | crates/mu-tui/src/registry.rs | 5a1b306387a76433f0489cc519bb8e1896b21b77 |
-| crates/mu-tui/src/update.rs | 0379d86af4ab437a0f62042ea41bf997a5560db9 |
-| crates/mu-tui/src/view.rs | 0f575affa19a120d0770994700b1c7f1d343128b |
+| crates/mu-tui/src/update.rs | 6db2a1f47a76e437cb9eac2fe68941598e2f8e88 |
+| crates/mu-tui/src/view.rs | 92466cbcc1ada0e0581a79743a21ae93bb35981c |
 | crates/mu-tui/tests/app.rs | 4ddbe03bac13a3bb3880da27652060aa939a6a47 |
 | crates/mu-tui/tests/editor.rs | f7ce54526d27da8bb8a48cb418b05715e76ca4e3 |
 | crates/mu-tui/tests/history.rs | df4f51cc2c3c386e6d49449248e5533cb9f645b5 |
-| crates/mu-tui/tests/history_search.rs | 4ba1c3e487f6969005efa3d92fb3a6ad963bd67f |
+| crates/mu-tui/tests/history_search.rs | a72c1b5fc0f7242f80f6a820824adda8ac27ee6f |
 | crates/mu-tui/tests/keymap.rs | 5b31fa8c6c84b973c9a887008553a16518fe4da8 |
 | crates/mu-tui/tests/snapshots/app__the_look_of_a_small_help_modal.snap | 0a5871e8409005a76cf992f1b7c6836f0245a43e |
 | crates/mu-tui/tests/snapshots/app__the_look_of_the_help_modal.snap | 04976521ed43c0b8f77042ae24b052068306006d |
 | crates/mu-tui/tests/snapshots/history_search__the_look_of_the_history_search.snap | aad8f53225e69bfbba920d346e3192cba304f59a |
 | crates/mu-tui/tests/support/mod.rs | c06799218bff8b04e7d9317f0573e3da985796b5 |
+| crates/mu-tui/tests/update.rs | 10754ac140b49f96c29dc2a95d8b010de64350c3 |
 | docs/src/content/docs/architecture/terminal-client.mdx | bc5a6921087e3cc1f9c13eac5b6fccf0b557a972 |
-| docs/src/content/docs/contributing/tui-style.md | 952e0b0ef5429c2206ceb33f798868361dbaad5b |
+| docs/src/content/docs/contributing/tui-style.md | 4cb2209416a4fad5548ef93eed6a6d4f615928b8 |
 | docs/src/content/docs/decisions/input-editor.md | 9956dfa664b6bb8b0bd39427cd42c4e22521925c |
-| docs/src/content/docs/guides/client.md | 15321d005fb4c25f45544c9cd9e65ae4337e610a |
+| docs/src/content/docs/guides/client.md | 17a79c748975d01a6f1d4cc237a25c72f734b487 |
 | docs/src/content/docs/guides/first-run.md | 59b410884f97d2250648a9e5927dc9bfd1b08f97 |
 | openspec/changes/history-search/.openspec.yaml | 26ff811218108df77bf619f4d354a6e0f816f296 |
 | openspec/changes/history-search/clarify.md | dea9ccc3494e7a2897224cce38168f5386fa05a3 |
-| openspec/changes/history-search/design.md | 7c45e80b7b0d0bceb336e647bcded4dd4bc5d42d |
+| openspec/changes/history-search/design.md | 120630064850a7a7cfeab3aa0a6c0038235f0365 |
 | openspec/changes/history-search/proposal.md | 2bb791746a126136f2f96167c329b30b8fecbe75 |
 | openspec/changes/history-search/specs/client-overlay/spec.md | b0311966327633867f5099e1ab0ead9a6c84fe40 |
 | openspec/changes/history-search/specs/history-search/spec.md | 05f56ed80a4e362a6623175754b997ef01d85eb1 |
