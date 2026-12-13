@@ -59,6 +59,7 @@ Claude chose these:
 ## Where this differs from the convention of the field
 
 - A shell keeps the keys that the user types while a program is busy, and acts on them later. Here the keys typed during the catch-up are lost, because the user cannot see where they go.
+- The box follows the list of commands of this client, as the owner chose in clarify.md. It follows no program that the page `contributing/tui-style.md` names. It differs from the list of commands in two points: no layout shows around it, and it holds a bar.
 
 ## Impact
 
@@ -67,4 +68,5 @@ Claude chose these:
 - `crates/mu-cli/tests`: tests on the built binary, and a relay that stops at a given text.
 - `docs/src/content/docs/guides/client.md`: a new part about the catch-up.
 - `docs/src/content/docs/architecture/terminal-client.mdx`: a new part about the replay.
+- `docs/src/content/docs/contributing/tui-style.md`: the box, with the theme parts that it takes.
 - No new dependency. The bar is a widget of `ratatui`.

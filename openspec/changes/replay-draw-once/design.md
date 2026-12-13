@@ -43,7 +43,7 @@ Alternative: keep the order and yield a second item for the second `Hello`. Reje
 
 A new file `crates/mu-tui/src/catch_up.rs` holds the struct `CatchUp`. Its fields are the first number, the last number, the number of the last event read, and the edit that the start ended. `Model::catch_up` is an `Option<CatchUp>`.
 
-- A Reset with `last_seq` of 1 or more sets it. A Reset with `last_seq` 0 removes it.
+- A Reset to a journal with an event sets it. A Reset to a journal with no event removes it. Such a journal has `first_seq` 0. Its `last_seq` can be greater than 0 if an archive took its events, so the client reads `first_seq`.
 - An event ends it if its number is equal to the last number or greater. The client compares with "or greater" so that no fault of a stream can leave the box on the screen while live events arrive.
 - A `Resumed` sets the last number to its `last_seq`, and ends the catch-up if the client already read that number. With no catch-up, it starts none.
 - A `Lost` changes nothing in it.
@@ -150,7 +150,7 @@ The main spec also holds "The top row shows the first list" and "The first press
 
 ## Invariants
 
-- I1: Only a Reset starts a catch-up. It runs until the client read the last number that the newest first message gave, or until a Reset with the last number 0. Enforced: `crates/mu-tui/src/catch_up.rs`. Test: `a_catch_up_ends_at_the_last_number` in `crates/mu-tui/tests/update.rs`, a property test over Resets, resumes, losses and events.
+- I1: Only a Reset starts a catch-up. It runs until the client read the last number that the newest first message gave, or until a Reset to a journal with no event. Enforced: `crates/mu-tui/src/catch_up.rs`. Test: `a_catch_up_ends_at_the_last_number` in `crates/mu-tui/tests/update.rs`, a property test over Resets, resumes, losses and events.
 - I2: No input of a catch-up other than a quit changes the editor, the focus or the scroll position, and none gives an effect. Enforced: `crates/mu-tui/src/update.rs`. Test: `no_input_acts_during_a_catch_up` in `crates/mu-tui/tests/update.rs`, a property test.
 - I3: While a catch-up runs, no message but the end of the wait needs a frame. With no catch-up, each message needs one. Enforced: `crates/mu-tui/src/run.rs`. Test: `frames_during_a_catch_up` in `crates/mu-tui/tests/update.rs`, a property test.
 - I4: At most one wait of the box is open at a time. Enforced: `crates/mu-tui/src/update.rs`. Test: `one_wait_of_the_box_at_a_time` in `crates/mu-tui/tests/update.rs`.
