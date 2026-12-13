@@ -81,7 +81,7 @@ function colorValues(text) {
 	for (const m of text.matchAll(/\bstyle="([^"]*)"/g)) values.push(m[1]);
 	const css = [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n');
 	const sheet = text.includes('<svg') ? css : text;
-	for (const m of sheet.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/[a-z-]+\s*:\s*([^;{}]+)/gi)) values.push(m[1]);
+	for (const m of sheet.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/[\w-]+\s*:\s*([^;{}]+)/gi)) values.push(m[1]);
 	return values;
 }
 

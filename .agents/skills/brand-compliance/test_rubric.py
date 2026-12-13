@@ -188,6 +188,15 @@ class Name(unittest.TestCase):
         self.assertEqual(self.name_row("guides/a.md", "See [the site](https://example.com/Mu-Portal/).\n")[0], "pass")
         self.assertEqual(self.name_row("guides/a.md", "See <https://example.com/Mu-Portal/>.\n")[0], "pass")
 
+    def test_a_link_target_in_the_front_matter_does_not_count(self) -> None:
+        text = "---\ntitle: A\nhero:\n  actions:\n    - text: Start\n      link: /guides/Mu-Portal/\n---\n\nThe mu-portal server.\n"
+        self.assertEqual(self.name_row("index.md", text)[0], "pass")
+
+    def test_a_title_in_the_front_matter_counts(self) -> None:
+        result, out = self.name_row("guides/a.md", "---\ndescription: A page.\ntitle: Mu-Portal\n---\n\nIntro.\n")
+        self.assertEqual(result, "fail")
+        self.assertIn("docs/src/content/docs/guides/a.md:3: 'Mu-Portal'", out)
+
     def test_an_import_line_of_an_mdx_page_does_not_count(self) -> None:
         text = "---\ntitle: A\n---\nimport MuPortal from './x.astro'\n\n<MuPortal />\n\nThe mu-portal server.\n"
         self.assertEqual(self.name_row("architecture/a.mdx", text)[0], "pass")
