@@ -48,6 +48,12 @@ pub fn test_env() -> Vec<(OsString, Option<OsString>)> {
             "MU_CONFIG".into(),
             Some(empty_config_dir().into_os_string()),
         ),
+        // Each server that a test starts, also through a client or `mu server start`, stops
+        // when the test process ends, also when the test runner kills it.
+        (
+            "MU_STOP_WITH_PID".into(),
+            Some(std::process::id().to_string().into()),
+        ),
     ];
     changes.extend(
         std::env::vars_os()

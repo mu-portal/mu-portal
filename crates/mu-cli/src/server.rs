@@ -20,6 +20,7 @@ use mu_server::{Control, Ending, Host, HostBuilder, Identity, Preflight, ServerC
 use tokio::runtime::Runtime;
 use tokio::sync::watch;
 use tracing_subscriber::util::SubscriberInitExt as _;
+use waitpid_any::WaitHandle;
 
 use crate::build_info::{binary_mark, version_line};
 use crate::config::{ConfigArgs, shown_dir};
@@ -101,6 +102,10 @@ fn fail(error: &dyn std::fmt::Display) -> ExitCode {
 /// The flag of the check of a restart.
 const CHECK_FLAG: &str = "--check";
 
+/// The variable that names the process whose end stops the server, for tests. It passes
+/// through a client and `mu server start` to the server that they start.
+const STOP_WITH_PID_ENV: &str = "MU_STOP_WITH_PID";
+
 /// How long a restart waits for the tasks of the server to end, so that the journal closes
 /// before the `exec`.
 const CLOSE_BOUND: Duration = Duration::from_secs(5);
@@ -143,13 +148,23 @@ pub fn run(args: &ServerArgs) -> ExitCode {
             Err(error) => fail(&error),
         };
     }
+    let owner = match stop_with(std::env::var_os(STOP_WITH_PID_ENV)) {
+        Ok(owner) => owner,
+        Err(reason) => return usage_error(&reason),
+    };
+    // The handle holds the process from here, so an end during the load still stops the
+    // server once it serves.
+    let owner = match owner.map(WaitHandle::open).transpose() {
+        Ok(owner) => owner,
+        Err(error) => return fail(&format_args!("{STOP_WITH_PID_ENV}: {error}")),
+    };
     let mut providers = None;
     let loaded = load(args, &journal, |export| {
         let started = start_telemetry(export)?;
         providers = Some(started);
         Ok(())
     });
-    let served = loaded.and_then(|loaded| serve_worlds(loaded, identity));
+    let served = loaded.and_then(|loaded| serve_worlds(loaded, identity, owner));
     // The reason of a failed start reaches the log before the telemetry stops.
     let failed = served.as_ref().err().map(|error| fail(error));
     let ending = served.map(|served| {
@@ -170,6 +185,40 @@ pub fn run(args: &ServerArgs) -> ExitCode {
         },
         Err(_) => failed.unwrap_or(ExitCode::FAILURE),
     }
+}
+
+/// The process id of `MU_STOP_WITH_PID`, or none for an unset or empty variable. A value that is
+/// not a positive whole number is the reason of a usage error.
+fn stop_with(value: Option<OsString>) -> Result<Option<i32>, String> {
+    let Some(value) = value.filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    value
+        .to_str()
+        .and_then(|text| text.parse::<i32>().ok())
+        .filter(|pid| *pid > 0)
+        .map(Some)
+        .ok_or_else(|| format!("{STOP_WITH_PID_ENV}: the value is not a process id"))
+}
+
+/// Sends SIGTERM to this process when the process of `owner` ends, so the server stops as on
+/// the signal, and the flag of the signal refuses a restart.
+fn stop_with_owner(mut owner: WaitHandle) {
+    std::thread::spawn(move || {
+        loop {
+            match owner.wait() {
+                Ok(()) => break,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(error) => {
+                    tracing::warn!(%error, "{STOP_WITH_PID_ENV}: the wait for the process failed, so its end does not stop the server");
+                    return;
+                }
+            }
+        }
+        // The signal goes to this process, which runs; a failure has no other remedy.
+        let _ =
+            rustix::process::kill_process(rustix::process::getpid(), rustix::process::Signal::TERM);
+    });
 }
 
 /// Ends the tasks of `runtime`. The tasks hold the journal, so their end closes it before the
@@ -389,7 +438,11 @@ struct Served {
 }
 
 /// Opens the socket and serves until a signal or the API stops the server.
-fn serve_worlds(loaded: Loaded, identity: Identity) -> Result<Served, String> {
+fn serve_worlds(
+    loaded: Loaded,
+    identity: Identity,
+    owner: Option<WaitHandle>,
+) -> Result<Served, String> {
     let runtime = Runtime::new().map_err(|error| error.to_string())?;
     let (signal_sender, mut stop) = watch::channel(false);
     // Tokio keeps its handler for the life of the process, and it acts on a signal only while
@@ -401,6 +454,11 @@ fn serve_worlds(loaded: Loaded, identity: Identity) -> Result<Served, String> {
     }
     let ending = runtime.block_on(async {
         let signal = mu_server::signals().map_err(|error| error.to_string())?;
+        // The handlers of the signals are in place, so the SIGTERM of the watch stops the
+        // server.
+        if let Some(owner) = owner {
+            stop_with_owner(owner);
+        }
         tokio::spawn(async move {
             signal.await;
             signal_sender.send_replace(true);

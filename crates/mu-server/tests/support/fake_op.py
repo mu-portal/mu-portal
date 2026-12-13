@@ -13,13 +13,18 @@ environment, it reads only `OP_SERVICE_ACCOUNT_TOKEN`.
 - `values`: the value of each reference that `op read` knows.
 - `items`: each item that the fake knows, by id: from the test, or made by `op item create`.
 - `next_id`: the id of the next item that `op item create` makes, instead of `item<n>`.
+
+The fake ends when the process that started it ends, so a test that is killed leaves no fake
+behind, also in the modes `hang` and `wait`.
 """
 
 import fcntl
 import json
 import os
+import select
 import signal
 import sys
+import threading
 from pathlib import Path
 
 # The folder of the link, not of this file.
@@ -39,6 +44,36 @@ def tty_opens():
         return False
     os.close(fd)
     return True
+
+
+def wait_for_end(pid):
+    """Returns when the process `pid` ends, or at once if it is gone."""
+    try:
+        if hasattr(os, "pidfd_open"):
+            fd = os.pidfd_open(pid)
+            select.select([fd], [], [])
+        else:
+            queue = select.kqueue()
+            event = select.kevent(
+                pid, select.KQ_FILTER_PROC, select.KQ_EV_ADD, select.KQ_NOTE_EXIT
+            )
+            queue.control([event], 1)
+    except ProcessLookupError:
+        pass
+
+
+def end_with_parent():
+    """Ends this process when its parent ends."""
+    parent = os.getppid()
+    # A parent that ended before this read leaves the process to init.
+    if parent == 1:
+        os._exit(1)
+
+    def watch():
+        wait_for_end(parent)
+        os._exit(1)
+
+    threading.Thread(target=watch, daemon=True).start()
 
 
 def hang():
@@ -125,6 +160,7 @@ def answer(state, args, stdin):
 
 
 def main():
+    end_with_parent()
     args = sys.argv[1:]
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     if state.get("mode") == "fail-early":

@@ -891,3 +891,147 @@ async fn bad_restart_record_warns() {
         server.stderr()
     );
 }
+
+const STOP_WITH_PID: &str = "MU_STOP_WITH_PID";
+
+/// A process that the test ends, as the owner of `MU_STOP_WITH_PID`. It also ends when the test
+/// drops it, because its stdin closes.
+struct Owner(std::process::Child);
+
+impl Owner {
+    fn start() -> Self {
+        let child = std::process::Command::new("cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        Self(child)
+    }
+
+    fn id(&self) -> String {
+        self.0.id().to_string()
+    }
+
+    /// Ends the process and reaps it.
+    fn end(mut self) {
+        self.0.kill().unwrap();
+        self.0.wait().unwrap();
+    }
+}
+
+/// Waits for the end of the process `pid`, which is no child of the test.
+async fn ends(pid: u32) {
+    let mut handle = waitpid_any::WaitHandle::open(pid.try_into().unwrap()).unwrap();
+    let ended = tokio::task::spawn_blocking(move || handle.wait_timeout(BOUND))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(ended.is_some(), "process {pid} runs after {BOUND:?}");
+}
+
+#[tokio::test]
+async fn a_server_stops_when_its_owner_ends() {
+    let owner = Owner::start();
+    let mut server = ServerBuilder::new()
+        .env(STOP_WITH_PID, Some(owner.id()))
+        .start()
+        .await;
+    owner.end();
+    assert!(server.wait_exit().await.success());
+    assert!(!server.socket().exists());
+}
+
+#[tokio::test]
+async fn a_background_server_stops_with_the_owner_of_its_verb() {
+    let dir = private_tempdir();
+    let socket = dir.path().join("run/s.sock");
+    let _reaper = Reaper(dir.path().join("run/server.log"));
+    let owner = Owner::start();
+    let mut command = std::process::Command::new(MU);
+    command
+        .args(["server", "start", "--server", &url(&socket)])
+        .stdin(Stdio::null());
+    apply_test_env(&mut command);
+    command.env(STOP_WITH_PID, owner.id());
+    let output = wait_until(
+        BOUND,
+        "exit of mu server start",
+        tokio::process::Command::from(command).output(),
+    )
+    .await
+    .unwrap();
+    exits(&output, 0);
+    let (_, process) = instance(&socket).await;
+    owner.end();
+    ends(process).await;
+    assert!(!socket.exists());
+}
+
+#[tokio::test]
+async fn a_restarted_server_still_stops_with_its_owner() {
+    let owner = Owner::start();
+    let mut server = ServerBuilder::new()
+        .env(STOP_WITH_PID, Some(owner.id()))
+        .start()
+        .await;
+    let (before, _) = instance(server.socket()).await;
+    exits(&verb(server.socket(), "restart", &[]).await, 0);
+    // The verb returns once the new run answers, so the new run watches the owner.
+    let (after, _) = instance(server.socket()).await;
+    assert_ne!(before, after);
+    owner.end();
+    assert!(server.wait_exit().await.success());
+}
+
+#[tokio::test]
+async fn a_bad_owner_id_is_a_usage_error() {
+    for value in ["abc", "0", "-3"] {
+        let output = ServerBuilder::new()
+            .env(STOP_WITH_PID, Some(value))
+            .output()
+            .await;
+        exits(&output, 2);
+        assert!(
+            stderr(&output).contains(STOP_WITH_PID),
+            "{value}: {}",
+            stderr(&output)
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_owner_that_is_gone_stops_the_start() {
+    let owner = Owner::start();
+    let id = owner.id();
+    owner.end();
+    let builder = ServerBuilder::new().env(STOP_WITH_PID, Some(&id));
+    let socket = builder.dir().join("s.sock");
+    let output = builder.output().await;
+    exits(&output, 1);
+    assert!(
+        stderr(&output).contains(STOP_WITH_PID),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!socket.exists());
+}
+
+#[tokio::test]
+async fn an_empty_owner_id_is_unset() {
+    let server = ServerBuilder::new()
+        .env(STOP_WITH_PID, Some(""))
+        .start()
+        .await;
+    assert!(server.socket().exists());
+}
+
+#[tokio::test]
+async fn the_help_does_not_name_the_owner_variable() {
+    let output = run(Path::new(MU), &["server", "--help"], &[]).await;
+    exits(&output, 0);
+    assert!(
+        !stdout(&output).contains(STOP_WITH_PID),
+        "{}",
+        stdout(&output)
+    );
+}
