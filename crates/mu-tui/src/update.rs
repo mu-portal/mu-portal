@@ -2055,12 +2055,15 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
                 world.names.clear();
             }
             // The replay of the journal fills the panes of the worlds again. The panes of no
-            // world keep their lines, so their notices are still there.
-            model.panes.clear_where(|key| key.owner != Owner::Client);
-            for kept in &mut model.notices {
-                kept.panes.retain(|key| key.owner == Owner::Client);
+            // world keep their lines, so their notices are still there. Before the first Reset
+            // no pane holds a line of a journal, and a key can come before that Reset.
+            if std::mem::replace(&mut model.holds_journal, true) {
+                model.panes.clear_where(|key| key.owner != Owner::Client);
+                for kept in &mut model.notices {
+                    kept.panes.retain(|key| key.owner == Owner::Client);
+                }
+                model.replay_notices();
             }
-            model.replay_notices();
             // With no event to replay, this writes the notice of an ended edit, so it comes after
             // the panes are empty.
             start_catch_up(model, first_seq, last_seq);
@@ -2101,6 +2104,7 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
             Vec::new()
         }
         ClientEvent::Event(event) => {
+            model.holds_journal = true;
             let effects = on_event(model, &event);
             move_catch_up(model, |run| run.read(event.seq));
             effects

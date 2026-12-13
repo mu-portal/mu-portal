@@ -434,6 +434,8 @@ pub struct Model {
     /// The time of the last tick of the clock, in milliseconds since the Unix epoch.
     pub(crate) now_ms: i64,
     pub(crate) tick: TickWait,
+    /// Whether the client got a Reset or an event, so its panes can hold lines of a journal.
+    pub(crate) holds_journal: bool,
     /// The catch-up that runs, if any.
     pub(crate) catch_up: Option<crate::catch_up::CatchUp>,
     /// The wait of the next frame of the box of a catch-up.
@@ -584,6 +586,7 @@ impl Model {
             config_retry: ConfigRetry::Idle,
             now_ms: 0,
             tick: TickWait::Idle,
+            holds_journal: false,
             catch_up: None,
             loading: TickWait::Idle,
             status_notice: None,
