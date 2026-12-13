@@ -334,6 +334,7 @@ fn built_in_types_hold_only_quirks_and_scripts() {
         let mut rest = layer.fields.clone();
         rest.charset = None;
         rest.line_break = None;
+        rest.rules.clear();
         rest.scripts.clear();
         if let Some(login) = &mut rest.login {
             login.template = None;
@@ -354,6 +355,26 @@ fn built_in_types_hold_only_quirks_and_scripts() {
             "{}",
             layer.origin
         );
+    }
+}
+
+#[test]
+fn the_built_in_rules_keep_main() {
+    for layer in built_in_layers().unwrap() {
+        for (id, rule) in &layer.fields.rules {
+            let streams: Vec<&str> = match rule.get("stream") {
+                Some(toml::Value::String(name)) => vec![name],
+                Some(toml::Value::Array(names)) => {
+                    names.iter().filter_map(toml::Value::as_str).collect()
+                }
+                _ => Vec::new(),
+            };
+            assert!(
+                streams.contains(&"main") && rule.get("stop").is_none(),
+                "{}: {id}",
+                layer.origin
+            );
+        }
     }
 }
 

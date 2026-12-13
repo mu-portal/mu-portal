@@ -59,12 +59,12 @@ pub const BUILT_IN_TYPES: &[BuiltInType] = &[
 ];
 
 /// Reads `text` as the built-in type `name`, through the schema of the quirk fields and the
-/// checks of the values of each layer.
+/// line rules, and the checks of the values of each layer.
 ///
 /// # Errors
 ///
 /// An error that names the type, for a TOML syntax error, or with the field, for a field that is
-/// not a quirk or a value that fails a check.
+/// no quirk and no rule, or a value that fails a check.
 pub fn parse_quirks(name: &str, text: &str) -> Result<Layer, ConfigError> {
     let origin = LayerOrigin::BuiltIn(name.to_owned());
     let quirks: Quirks = parse(&origin, text, LAYER_HIDDEN)?;
