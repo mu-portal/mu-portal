@@ -12,3 +12,13 @@ patterns = [
     '''^Account ([^,:="()\[\]“”]+?) pages: ''',
     '''^([^,:="()\[\]“”]+?) whispers: "''',
 ]
+
+# A game can use the MUSH forms `From afar, ` and `Long distance to ` in place of the default.
+[rules.mux-page]
+pattern = '''^(?:Account [^,:="()\[\]“”]+? pages: |From afar(?: \([^)]*\))?, |You paged [^:]+? with: '|Long distance to [^:]+: )'''
+stream = ["pages", "main"]
+
+# The class and the count take only a name that gives a valid stream name after `chan-`.
+[rules.mux-channel]
+pattern = '''^\[([A-Za-z0-9_-](?:[A-Za-z0-9_ -]{0,57}[A-Za-z0-9_-])?)\] '''
+stream = ["chan-$1", "main"]

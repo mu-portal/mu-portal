@@ -7,3 +7,7 @@ patterns = [
     '''^(?:\(To: .*?\) )?You sense that ([^,:="()\[\]“”]+?)(?:\([^)]*\))? is looking for you in ''',
     '''^([^,:="()\[\]“”]+?) whispers "''',
 ]
+
+[rules.mux-page]
+pattern = '''^(?:(?:\(To: .*?\) )?(?:[^,:="()\[\]“”]+?(?:\([^)]*\))? pages: |From afar, |You sense that [^,:="]+? is looking for you in )|You paged [^:]+? with '|Long distance to [^:]+: |You notified [^:]+? of your location\.$)'''
+stream = ["pages", "main"]
