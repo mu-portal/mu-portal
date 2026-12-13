@@ -1965,6 +1965,23 @@ fn a_pane_of_all_worlds_stays_at_a_focus_change() {
 }
 
 #[test]
+fn a_place_command_with_the_scope() {
+    let mut model = model();
+    run_command(&mut model, "/place output as notices right of main");
+    run_command(&mut model, "/output notices worlds all");
+    run_command(&mut model, "/focus nowhere/nobody");
+    let rows = rows_of(&mut model, "notices");
+    let text: String = rows.concat().split_whitespace().collect();
+    assert!(
+        rows.iter().any(|row| row
+            .strip_prefix("alpha/aria: ")
+            .is_some_and(support::is_warning))
+            && text.contains("nowhere/nobody"),
+        "{rows:?}"
+    );
+}
+
+#[test]
 fn a_notice_in_a_pane_of_all_worlds_has_its_world() {
     let mut model = model();
     with_layouts(&mut model, NOTICES_OF_ALL, &[]);

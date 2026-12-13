@@ -3332,29 +3332,6 @@ async fn a_page_from_another_world() {
 }
 
 #[tokio::test]
-async fn a_place_command_with_the_scope() {
-    let (_session, mut client, _config) = with_layer(&["alpha/aria"], "").await;
-    command(&mut client, "/place output as notices right of main");
-    client
-        .wait_rows("the pane of the notices", |rows| {
-            rows.iter().any(|row| row.contains("[notices]"))
-        })
-        .await;
-    command(&mut client, "/output notices worlds all");
-    command(&mut client, "/focus nowhere/nobody");
-    client
-        .wait_rows("the notice of alpha/aria", |rows| {
-            let notices = sides(rows).1;
-            notices.iter().any(|row| {
-                row.trim_start()
-                    .strip_prefix("alpha/aria: ")
-                    .is_some_and(support::is_warning)
-            }) && packed(&notices).contains("nowhere/nobody")
-        })
-        .await;
-}
-
-#[tokio::test]
 async fn two_worlds_in_one_pane() {
     let (_session, mut client, _config) = with_rules(TWO_WORLDS, CHAT_OF_ALL, &chat_rule()).await;
     say(&mut client, &["[Public] one"]).await;
