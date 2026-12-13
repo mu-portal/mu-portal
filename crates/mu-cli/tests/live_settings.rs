@@ -7,7 +7,7 @@ use mu_core::telnet::{IAC, NOP};
 use mu_fake_server::{Listening, Script, ScriptedGame};
 use mu_proto::{Event, EventKind, Source, WorldState};
 use support::process::{BOUND, ServerBuilder, ServerProcess, Session, wait_until};
-use support::{ConfigDir, connected, game, game_gets, reload};
+use support::{ConfigDir, connected, game, game_file, game_gets, reload};
 
 mod support;
 
@@ -52,10 +52,6 @@ async fn change(dir: ConfigDir, session: &Session, character: &str) -> ConfigDir
     let output = reload(session.server.socket()).await;
     assert!(output.status.success(), "{}", support::stderr(&output));
     dir
-}
-
-fn game_file(port: u16) -> String {
-    format!("extends = \"tinymux\"\nhost = \"127.0.0.1\"\nport = {port}\n")
 }
 
 fn is_applied(event: &Event) -> bool {
@@ -111,7 +107,10 @@ async fn game_reads(game: &ScriptedGame, needle: &[u8]) {
 async fn a_connected_world_with_a_new_port() {
     let (game_a, _a, dir, mut session) = aria(ON).await;
     let (game_b, b) = game().await;
-    let dir = dir.file("games/alpha.toml", &game_file(b.addr().port()));
+    let dir = dir.file(
+        "games/alpha.toml",
+        &game_file("127.0.0.1", b.addr().port(), ""),
+    );
     reload(session.server.socket()).await;
     let open = game_gets(&session.client, &game_a, ARIA, "one").await;
     // A change of only the port records no line.
@@ -128,7 +127,10 @@ async fn an_automatic_reconnect_takes_the_new_port() {
     let script = Script::new().wait_for(b"bye").close();
     let (_game_a, _a, dir, session) = aria_on(script, ON).await;
     let (game_b, b) = game().await;
-    let dir = dir.file("games/alpha.toml", &game_file(b.addr().port()));
+    let dir = dir.file(
+        "games/alpha.toml",
+        &game_file("127.0.0.1", b.addr().port(), ""),
+    );
     reload(session.server.socket()).await;
     session.client.send(ARIA, "bye").await.unwrap();
     connected(&game_b, 1).await;

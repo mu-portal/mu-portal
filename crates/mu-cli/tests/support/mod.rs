@@ -191,6 +191,15 @@ pub async fn game_gets(
     lines_of(&game.reads()).pop().unwrap()
 }
 
+/// The game file of a `tinymux` game on `host:port`, with the top-level lines and tables of
+/// `more`.
+pub fn game_file(host: &str, port: u16, more: &str) -> String {
+    // With no `WHO` of its own after the login, the game reads only what a test sends.
+    format!(
+        "extends = \"tinymux\"\nhost = \"{host}\"\nport = {port}\n{more}[names.who]\nauto = false\n"
+    )
+}
+
 /// The game file of the base directory of the world-config spec.
 pub const BASE_GAME: &str = "extends = \"tinymux\"\nhost = \"mux.example.org\"\nport = 4201\n";
 
@@ -225,10 +234,7 @@ impl ConfigDir {
     /// A directory with the world `alpha/aria` of the type `tinymux` on `127.0.0.1:port`, and
     /// `character` as `characters/alpha/aria.toml`.
     pub fn tcp_world(port: u16, character: &str) -> Self {
-        // With no `WHO` of its own after the login, the game reads only what a test sends.
-        let game = format!(
-            "extends = \"tinymux\"\nhost = \"127.0.0.1\"\nport = {port}\n[names.who]\nauto = false\n"
-        );
+        let game = game_file("127.0.0.1", port, "");
         Self::empty()
             .file("games/alpha.toml", &game)
             .file("characters/alpha/aria.toml", character)

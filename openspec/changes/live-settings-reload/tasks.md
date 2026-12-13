@@ -22,4 +22,4 @@ Read the `rust-best-practices` skill before a task that changes Rust code.
 
 ## 5. Checks
 
-- [ ] 5.1 Rebase onto the branch of issue #447, and run every check. Make sure that it passes. Verify with `mise run check`. Covers: none
+- [x] 5.1 Rebase onto the branch of issue #447, and run every check. Make sure that it passes. Verify with `mise run check`. Covers: none

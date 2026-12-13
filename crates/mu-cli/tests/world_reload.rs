@@ -6,15 +6,11 @@ use mu_fake_server::{Listening, Script, ScriptedGame};
 use mu_proto::{EventKind, WorldState};
 use support::process::{BOUND, PW, ServerBuilder, ServerProcess, Session, server_url, wait_until};
 use support::{
-    ConfigDir, connected, game, game_gets, mu_async, reload, reload_lines, stderr, stdout,
+    ConfigDir, connected, game, game_file, game_gets, mu_async, reload, reload_lines, stderr,
+    stdout,
 };
 
 mod support;
-
-/// The game file of a game on `127.0.0.1:port`.
-fn game_file(port: u16) -> String {
-    format!("extends = \"tinymux\"\nhost = \"127.0.0.1\"\nport = {port}\n")
-}
 
 fn serving(dir: &ConfigDir) -> ServerBuilder {
     ServerBuilder::new().arg("--config").arg(dir.path())
@@ -49,7 +45,10 @@ async fn a_new_world_connects_or_waits() {
     let dir = ConfigDir::base();
     let server = serving(&dir).start().await;
     let dir = dir
-        .file("games/beta.toml", &game_file(listening.addr().port()))
+        .file(
+            "games/beta.toml",
+            &game_file("127.0.0.1", listening.addr().port(), ""),
+        )
         .file("characters/beta/ben.toml", "")
         .file("characters/beta/bryn.toml", "autoconnect = true\n");
     reload(server.socket()).await;
@@ -68,7 +67,10 @@ async fn a_new_world_that_cannot_connect_is_told() {
     let dir = ConfigDir::base();
     let server = serving(&dir).start().await;
     let dir = dir
-        .file("games/beta.toml", &game_file(listening.addr().port()))
+        .file(
+            "games/beta.toml",
+            &game_file("127.0.0.1", listening.addr().port(), ""),
+        )
         .file(
             "characters/beta/bryn.toml",
             "autoconnect = true\n[login]\nname = \"Bryn\"\nsecret = \"env:MU_TEST_NO_SECRET\"\n",
@@ -217,7 +219,7 @@ async fn the_watch_tells_each_change_of_the_list() {
     let start = changes().await;
 
     let dir = dir
-        .file("games/beta.toml", &game_file(port))
+        .file("games/beta.toml", &game_file("127.0.0.1", port, ""))
         .file("characters/beta/bryn.toml", "");
     reload(&socket).await;
     let added = changes().await;
@@ -291,8 +293,7 @@ async fn lines_after(
 /// The game file of a game on `host` and the port after `port`.
 fn moved(dir: ConfigDir, host: &str, port: u16, more: &str) -> ConfigDir {
     let port = port.wrapping_add(1);
-    let text = format!("extends = \"tinymux\"\nhost = \"{host}\"\nport = {port}\n{more}");
-    dir.file("games/alpha.toml", &text)
+    dir.file("games/alpha.toml", &game_file(host, port, more))
 }
 
 const CONNECTED: WorldState = WorldState::WORLD_STATE_CONNECTED;
@@ -375,7 +376,7 @@ async fn a_connected_removal_prints_that_it_stays() {
         listener.local_addr().unwrap().port()
     };
     let dir = ConfigDir::tcp_world(listening.addr().port(), "autoconnect = true\n")
-        .file("games/beta.toml", &game_file(closed))
+        .file("games/beta.toml", &game_file("127.0.0.1", closed, ""))
         .file("characters/beta/bryn.toml", "autoconnect = true\n");
     let mut session = Session::start(serving(&dir)).await;
     session
@@ -711,7 +712,10 @@ async fn a_new_port_beside_a_changed_script() {
     let (game_a, _listening, dir, server) = connected_with(&adds("!")).await;
     let (game_b, listening_b) = game().await;
     let dir = dir
-        .file("games/alpha.toml", &game_file(listening_b.addr().port()))
+        .file(
+            "games/alpha.toml",
+            &game_file("127.0.0.1", listening_b.addr().port(), ""),
+        )
         .file(A, &adds("?"));
     reload(server.socket()).await;
     assert_eq!(
@@ -919,7 +923,10 @@ async fn a_reload_that_adds_a_world_records_no_system_line() {
     let (_game, _listening, dir, server) = connected_with(&adds("!")).await;
     let (_game_b, listening_b) = game().await;
     let dir = dir
-        .file("games/beta.toml", &game_file(listening_b.addr().port()))
+        .file(
+            "games/beta.toml",
+            &game_file("127.0.0.1", listening_b.addr().port(), ""),
+        )
         .file("characters/beta/ben.toml", ON);
     reload(server.socket()).await;
     server.up("beta/ben").await;
