@@ -787,7 +787,7 @@ The id of a block, each key of `outputs` and each pattern SHALL be lower case. B
 The client SHALL draw a rule of one column of `│` between two parts of a split of columns, and a rule of one row of `─` between two parts of a split of rows. Where two rules meet, it SHALL draw the box character that joins them. It SHALL draw no rule on the outer edge of the screen. Each rule SHALL take its row or its column from the parts beside it.
 
 #### Scenario: The joins of a rule
-- **GIVEN** the layout in use holds the lines `output as main showing main`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`, and a server has the fake world `alpha/aria`
+- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`, and a server has the fake world `alpha/aria`
 - **WHEN** the user starts `mu client` in a terminal of 80 columns and 24 rows
 - **THEN** row 2 holds `─` in each column and `┬` in column 56
 - **AND** the rule above the editor holds `┴` in column 56, and column 56 holds `│` in each row between
