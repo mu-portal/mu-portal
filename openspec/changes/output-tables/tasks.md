@@ -23,4 +23,4 @@
 
 ## 5. Verification
 
-- [ ] 5.1 Start a server with a layout file of D5, attach a client, and send a page and a channel line. Make sure that each shows in the pane that its table names and in no other. Verify with `mise run check`. Covers: none
+- [x] 5.1 Start a server with a layout file of D5, attach a client, and send a page and a channel line. Make sure that each shows in the pane that its table names and in no other. Verify with `mise run check`. Covers: none
