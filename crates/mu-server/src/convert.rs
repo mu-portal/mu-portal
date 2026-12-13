@@ -4,7 +4,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use connectrpc::ConnectError;
 use mu_config::PlayerName;
-use mu_core::{Event, EventKind, LineBreak, PortalError, Source, WorldId, WorldState, WorldStatus};
+use mu_core::{
+    Event, EventKind, Found, LineBreak, PortalError, Source, WorldId, WorldState, WorldStatus,
+};
 use mu_proto as proto;
 
 /// The code of each engine error. One function holds the whole map.
@@ -87,7 +89,7 @@ pub fn world(
 
 /// The schema message of an event with the names of players `names`.
 #[must_use]
-pub fn event(event: &Event, names: &[PlayerName]) -> proto::Event {
+pub fn event(event: &Event, found: &Found) -> proto::Event {
     let time_ms = time_ms(event.time);
     proto::Event {
         seq: event.seq.0,
@@ -98,9 +100,14 @@ pub fn event(event: &Event, names: &[PlayerName]) -> proto::Event {
         time_ms,
         id: event.id.to_string(),
         streams: event.streams.to_wire(),
-        player_names: names.iter().map(|name| name.as_str().to_owned()).collect(),
+        player_names: texts(&found.names),
+        listed_names: texts(&found.listed),
         ..Default::default()
     }
+}
+
+fn texts(names: &[PlayerName]) -> Vec<String> {
+    names.iter().map(|name| name.as_str().to_owned()).collect()
 }
 
 #[cfg(test)]

@@ -462,7 +462,11 @@ fn run_match_names(world: &ResolvedWorld) -> ExitCode {
         for error in &found.errors {
             crate::warn("world", error);
         }
-        let name = found.names.first().map_or("", PlayerName::as_str);
+        let name = found
+            .names
+            .first()
+            .or_else(|| found.listed.first())
+            .map_or("", PlayerName::as_str);
         let _ = writeln!(text, "{name}\t{line}");
     }
     crate::print_filtered("world", &text)

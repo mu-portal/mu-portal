@@ -20,7 +20,7 @@ use tracing::{Instrument as _, Span};
 use crate::control::{Answer, Busy, Control, up_worlds};
 use crate::convert;
 use crate::host::WorldRecipe;
-use mu_config::{DeviceName, Kind, NameError, Os, PlayerName};
+use mu_config::{DeviceName, Kind, NameError, Os};
 
 use crate::secrets::{
     self, ItemInfo, NewPassword, PasswordStore as _, SecretRouter, check_secret_name, store_name_of,
@@ -140,9 +140,9 @@ fn hello(instance_id: &str, journal_id: Ulid, first: Seq, last: Seq) -> proto::S
     }
 }
 
-fn event_message(event: &mu_core::Event, names: &[PlayerName]) -> proto::SubscribeResponse {
+fn event_message(event: &mu_core::Event, found: &Found) -> proto::SubscribeResponse {
     proto::SubscribeResponse {
-        message: Some(Message::Event(Box::new(convert::event(event, names)))),
+        message: Some(Message::Event(Box::new(convert::event(event, found)))),
         ..Default::default()
     }
 }
@@ -183,7 +183,7 @@ pub fn event_stream(
             for error in &found.errors {
                 tracing::warn!("{}: {error}", event.world);
             }
-            Ok(event_message(&event, &found.names))
+            Ok(event_message(&event, &found))
         }
         Err(StreamError::Lagged(n)) => {
             tracing::event!(

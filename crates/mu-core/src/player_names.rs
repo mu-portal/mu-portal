@@ -2,12 +2,16 @@
 //! patterns of the world find, and the names that the player types in a list.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::SystemTime;
 
+use fancy_regex::{Captures, Regex};
 use mu_config::{NameList, PlayerName};
 
 use crate::event::{Event, EventKind, Source};
 use crate::id::WorldId;
 use crate::rules::{ErrorKind, Guard, MatchGuard, RuleError, Watch, cut, plain};
+use crate::who::ListReader;
 use crate::world::{MatchKib, Names};
 
 /// What a session says about the names of its world.
@@ -27,6 +31,8 @@ pub struct NameSettings {
 pub struct Found {
     /// The names, in the order of the text.
     pub names: Vec<PlayerName>,
+    /// The name of a row of a list of the players of the game.
+    pub listed: Vec<PlayerName>,
     /// The errors, in order. The text of an error does not hold the line.
     pub errors: Vec<RuleError>,
 }
@@ -38,6 +44,8 @@ struct Patterns {
     /// The name of each pattern in an error, such as `names.patterns[0]`.
     subjects: Vec<String>,
     guard: MatchGuard,
+    /// The reader of the replies of the list of the game.
+    list: Option<ListReader<SystemTime>>,
 }
 
 impl Patterns {
@@ -48,6 +56,7 @@ impl Patterns {
                 .map(|index| format!("names.patterns[{index}]"))
                 .collect(),
             guard: MatchGuard::new("pattern"),
+            list: names.who().map(|list| ListReader::new(Arc::clone(list))),
         }
     }
 
@@ -61,37 +70,53 @@ impl Patterns {
     ) -> Option<PlayerName> {
         for (index, pattern) in self.names.patterns().iter().enumerate() {
             let subject = self.subjects[index].as_str();
-            if self.guard.is_off(subject) {
-                continue;
-            }
-            let timed = matches.run(subject, || pattern.captures(text));
-            let mut failed = Vec::new();
-            let captures = self.guard.judge(&mut failed, subject, timed).flatten();
-            if let Some(mut error) = failed.into_iter().next() {
-                match error.kind {
-                    // The text of a panic can quote the line.
-                    ErrorKind::Panicked => {
-                        error.text = format!(
-                            "pattern {subject}: the match panicked, so the pattern is off until the world connects again"
-                        );
-                    }
-                    ErrorKind::SlowMatch | ErrorKind::EngineError => {
-                        self.guard.turn_off(subject);
-                        error
-                            .text
-                            .push_str(", and the pattern is off until the world connects again");
-                    }
-                    ErrorKind::SlowRule | ErrorKind::BadName | ErrorKind::TooManyStreams => {}
-                }
-                errors.push(error);
-                continue;
-            }
+            let captures =
+                guarded_captures(&mut self.guard, matches, errors, subject, pattern, text);
             if let Some(captures) = captures {
                 return PlayerName::new(captures.get(1)?.as_str());
             }
         }
         None
     }
+}
+
+/// The captures of `pattern` in `text`, by the policy of each pattern of `names`: a pattern whose
+/// match ends in an error, takes too long or panics is off until the world connects again, and
+/// gives one error.
+pub(crate) fn guarded_captures<'t>(
+    guard: &mut MatchGuard,
+    matches: &mut impl Guard,
+    errors: &mut Vec<RuleError>,
+    subject: &str,
+    pattern: &Regex,
+    text: &'t str,
+) -> Option<Captures<'t, str>> {
+    if guard.is_off(subject) {
+        return None;
+    }
+    let timed = matches.run(subject, || pattern.captures(text));
+    let mut failed = Vec::new();
+    let captures = guard.judge(&mut failed, subject, timed).flatten();
+    let Some(mut error) = failed.into_iter().next() else {
+        return captures;
+    };
+    match error.kind {
+        // The text of a panic can quote the line.
+        ErrorKind::Panicked => {
+            error.text = format!(
+                "pattern {subject}: the match panicked, so the pattern is off until the world connects again"
+            );
+        }
+        ErrorKind::SlowMatch | ErrorKind::EngineError => {
+            guard.turn_off(subject);
+            error
+                .text
+                .push_str(", and the pattern is off until the world connects again");
+        }
+        ErrorKind::SlowRule | ErrorKind::BadName | ErrorKind::TooManyStreams => {}
+    }
+    errors.push(error);
+    None
 }
 
 /// Finds the names of players in a stream of events. It holds the guard of the patterns of each
@@ -111,34 +136,39 @@ impl NameFinder {
                 self.worlds.remove(&event.world);
                 Found::default()
             }
-            (EventKind::Line, _) => self.line(
+            (EventKind::Line, _) => self.line_with(
+                &mut Watch,
                 &event.world,
                 &settings.names,
                 settings.match_kib,
                 &event.text,
+                event.time,
             ),
             (EventKind::Input, Source::Player) => Found {
                 names: NameList::parse(&event.text, settings.names.commands())
                     .filter(NameList::is_closed)
                     .map_or_else(Vec::new, |list| list.names()),
-                errors: Vec::new(),
+                ..Found::default()
             },
             _ => Found::default(),
         };
-        if !found.names.is_empty() {
+        if !found.names.is_empty() || !found.listed.is_empty() {
             let login = settings.login.as_ref().map(PlayerName::key);
             let character = event.world.character().to_lowercase();
-            found.names.retain(|name| {
+            let other = |name: &PlayerName| {
                 let key = name.key();
                 Some(&key) != login.as_ref() && key != character
-            });
+            };
+            found.names.retain(other);
+            found.listed.retain(other);
         }
         found
     }
 
     /// The sender of the line `text` from the game of `world`, by the patterns of `names`: one name
-    /// or none. The
-    /// patterns see the first `match_kib` KiB of the text of the line without its colors.
+    /// or none. The name of a row of a list of the players is apart from it. The patterns see the
+    /// first `match_kib` KiB of the text of the line without its colors. Lines given here have no
+    /// time, so only the count of lines ends a list.
     pub fn line(
         &mut self,
         world: &WorldId,
@@ -146,7 +176,14 @@ impl NameFinder {
         match_kib: MatchKib,
         text: &str,
     ) -> Found {
-        self.line_with(&mut Watch, world, names, match_kib, text)
+        self.line_with(
+            &mut Watch,
+            world,
+            names,
+            match_kib,
+            text,
+            SystemTime::UNIX_EPOCH,
+        )
     }
 
     fn line_with(
@@ -156,8 +193,9 @@ impl NameFinder {
         names: &Names,
         match_kib: MatchKib,
         text: &str,
+        at: SystemTime,
     ) -> Found {
-        if names.patterns().is_empty() {
+        if names.patterns().is_empty() && names.who().is_none() {
             return Found::default();
         }
         let patterns = self
@@ -169,9 +207,15 @@ impl NameFinder {
         }
         let plain = plain(text);
         let mut errors = Vec::new();
-        let sender = patterns.sender(matches, &mut errors, cut(&plain, match_kib));
+        let text = cut(&plain, match_kib);
+        let sender = patterns.sender(matches, &mut errors, text);
+        let listed = patterns
+            .list
+            .as_mut()
+            .and_then(|list| list.read(matches, &mut errors, text, at).name);
         Found {
             names: sender.into_iter().collect(),
+            listed: listed.into_iter().collect(),
             errors,
         }
     }
@@ -190,6 +234,8 @@ mod tests {
     use crate::event::Seq;
     use crate::rules::{Ran, SLOW_CALL, Timed};
     use crate::world::WhoFields;
+
+    const NOW: SystemTime = SystemTime::UNIX_EPOCH;
 
     /// How one match of the test guard ends.
     #[derive(Clone, Copy)]
@@ -288,7 +334,7 @@ mod tests {
         let mut finder = NameFinder::default();
         let mut guard = Fake { end, calls: 0 };
         let mut line = |finder: &mut NameFinder| {
-            let found = finder.line_with(&mut guard, &aria(), &names, MatchKib::DEFAULT, "ab");
+            let found = finder.line_with(&mut guard, &aria(), &names, MatchKib::DEFAULT, "ab", NOW);
             let kinds = found.errors.iter().map(|error| error.kind).collect();
             (name(&found).map(str::to_owned), kinds)
         };
@@ -373,6 +419,7 @@ mod tests {
                 &patterns(&["^(a)"]),
                 MatchKib::DEFAULT,
                 "a",
+                NOW,
             );
             let [error] = found.errors.as_slice() else {
                 panic!("one error: {:?}", found.errors);
@@ -396,7 +443,7 @@ mod tests {
         let mut calls = Vec::new();
         let (old, new) = (patterns(&["^(a)"]), patterns(&["^(a)", "^(b)"]));
         for names in [&old, &old, &new, &new] {
-            finder.line_with(&mut guard, &aria(), names, MatchKib::DEFAULT, "a");
+            finder.line_with(&mut guard, &aria(), names, MatchKib::DEFAULT, "a", NOW);
             calls.push(guard.calls);
         }
         assert_eq!(calls, [1, 1, 2, 2]);

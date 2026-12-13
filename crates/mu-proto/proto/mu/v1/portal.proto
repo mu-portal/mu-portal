@@ -123,6 +123,8 @@ message Event {
   // The names of players in the event: the sender of a page or a whisper, or the names in the
   // list of a line that the player typed. The own character is no such name.
   repeated string player_names = 9;
+  // The name of a row of a list of the players of the game. The own character is no such name.
+  repeated string listed_names = 10;
 }
 
 enum EventKind {

@@ -7,8 +7,8 @@
 
 ## 2. Reading a reply
 
-- [ ] 2.1 Add the block reader `mu-core/src/who.rs` with unit tests of the first line, the rows, the last line, both sides of 500 lines and of 10 seconds, and the guarded match shared with the name patterns. Make sure that they pass. Verify with `cargo nextest run -p mu-core --lib --locked`. Covers: A reply has limits
-- [ ] 2.2 Use the reader in the name finder for typed and hidden replies, carry the row names in the new event field `listed_names`, and print them in `mu world match --names`, with the tests of a typed list and a row outside a list. Make sure that they pass. Verify with `cargo nextest run -p mu-cli --test worlds --locked`. Covers: The rows of a list give names
+- [x] 2.1 Add the block reader `mu-core/src/who.rs` with unit tests of the first line, the rows, the last line, both sides of 500 lines and of 10 seconds, and the guarded match shared with the name patterns. Make sure that they pass. Verify with `cargo nextest run -p mu-core --lib --locked`. Covers: A reply has limits
+- [x] 2.2 Use the reader in the name finder for typed and hidden replies, carry the row names in the new event field `listed_names`, and print them in `mu world match --names`, with the tests of a typed list and a row outside a list. Make sure that they pass. Verify with `cargo nextest run -p mu-cli --test worlds --locked`. Covers: The rows of a list give names
 
 ## 3. The session and the call
 
@@ -22,6 +22,6 @@
 
 ## 5. Built-in types and documentation
 
-- [ ] 5.1 Read the `WHO` format strings in the source of each server, then set `names.who` in the four type files other than `evennia.toml`, with one stock reply of each in a test. Make sure that they pass. Verify with `cargo nextest run -p mu-cli --test worlds --locked`. Covers: The built-in types describe their lists
+- [x] 5.1 Read the `WHO` format strings in the source of each server, then set `names.who` in the four type files other than `evennia.toml`, with one stock reply of each in a test. Make sure that they pass. Verify with `cargo nextest run -p mu-cli --test worlds --locked`. Covers: The built-in types describe their lists
 - [ ] 5.2 After the Evennia page forms change merges, rebase, set `names.who` in `evennia.toml` with its stock reply in the same test, and describe `names.who`, the command and the internal stream in the configuration guide. Make sure that the test passes; review alone covers the guide. Verify with `cargo nextest run -p mu-cli --test worlds --locked`. Covers: The built-in types describe their lists
 - [ ] 5.3 Run every check. Make sure that it passes. Verify with `mise run check`. Covers: none
