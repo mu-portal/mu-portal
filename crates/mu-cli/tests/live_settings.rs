@@ -1,0 +1,305 @@
+//! A reload that changes the settings of an open connection, on the binary.
+
+use std::fs;
+
+use mu_core::SETTINGS_APPLIED;
+use mu_core::telnet::{IAC, NOP};
+use mu_fake_server::{Listening, Script, ScriptedGame};
+use mu_proto::{Event, EventKind, Source, WorldState};
+use support::process::{BOUND, ServerBuilder, ServerProcess, Session, wait_until};
+use support::{ConfigDir, connected, game, game_gets, reload};
+
+mod support;
+
+const ARIA: &str = "alpha/aria";
+const CHARACTER: &str = "characters/alpha/aria.toml";
+const ON: &str = "autoconnect = true\n";
+
+/// The rule `who`, which starts a capture at `WHO`, and the rule `news`.
+const CAPTURE: &str = "autoconnect = true
+[rules.who]
+pattern = '^WHO'
+until = '^End'
+stream = 'who'
+[rules.news]
+pattern = '^NEWS'
+stream = 'news'
+";
+
+/// A connected `alpha/aria` on a fake game of `script`, with the character file `character`.
+async fn aria_on(script: Script, character: &str) -> (ScriptedGame, Listening, ConfigDir, Session) {
+    let game = ScriptedGame::new(script);
+    let listening = game.listen().await.unwrap();
+    let dir = ConfigDir::tcp_world(listening.addr().port(), character);
+    let server = ServerBuilder::new()
+        .arg("--config")
+        .arg(dir.path())
+        .start()
+        .await;
+    server.up(ARIA).await;
+    connected(&game, 1).await;
+    (game, listening, dir, Session::on(server))
+}
+
+/// A connected `alpha/aria` on a fake game that says nothing.
+async fn aria(character: &str) -> (ScriptedGame, Listening, ConfigDir, Session) {
+    aria_on(Script::new(), character).await
+}
+
+/// Writes `character` to the file of `alpha/aria`, and reloads.
+async fn change(dir: ConfigDir, session: &Session, character: &str) -> ConfigDir {
+    let dir = dir.file(CHARACTER, character);
+    let output = reload(session.server.socket()).await;
+    assert!(output.status.success(), "{}", support::stderr(&output));
+    dir
+}
+
+fn game_file(port: u16) -> String {
+    format!("extends = \"tinymux\"\nhost = \"127.0.0.1\"\nport = {port}\n")
+}
+
+fn is_applied(event: &Event) -> bool {
+    event.world == ARIA
+        && event.kind == EventKind::EVENT_KIND_ECHO
+        && event.source == Source::SOURCE_SYSTEM
+        && event.text == SETTINGS_APPLIED
+}
+
+/// The count of the system lines of the settings before the input line `barrier`, which this
+/// sends.
+async fn applied_before(session: &mut Session, barrier: &str) -> usize {
+    session.client.send(ARIA, barrier).await.unwrap();
+    session.until(barrier, |event| event.text == barrier).await;
+    session
+        .seen()
+        .iter()
+        .filter(|event| is_applied(event))
+        .count()
+}
+
+/// The streams of the game line `text`.
+async fn streams(session: &mut Session, text: &str) -> Vec<String> {
+    session.line(ARIA, text).await.streams
+}
+
+async fn state(server: &ServerProcess) -> Option<WorldState> {
+    server.client().list_worlds().await.unwrap()[0]
+        .state
+        .as_known()
+}
+
+/// The bytes that the game read on its first connection.
+fn first_connection(game: &ScriptedGame) -> Vec<u8> {
+    game.written().into_iter().next().unwrap_or_default()
+}
+
+/// Waits until the first connection of `game` read `needle`.
+async fn game_reads(game: &ScriptedGame, needle: &[u8]) {
+    let read = game.wait_reads(|reads| {
+        let bytes: Vec<u8> = reads
+            .first()
+            .into_iter()
+            .flatten()
+            .flat_map(|(_, bytes)| bytes.clone())
+            .collect();
+        bytes.windows(needle.len()).any(|window| window == needle)
+    });
+    wait_until(BOUND, "bytes at the game", read).await;
+}
+
+#[tokio::test]
+async fn a_connected_world_with_a_new_port() {
+    let (game_a, _a, dir, mut session) = aria(ON).await;
+    let (game_b, b) = game().await;
+    let dir = dir.file("games/alpha.toml", &game_file(b.addr().port()));
+    reload(session.server.socket()).await;
+    let open = game_gets(&session.client, &game_a, ARIA, "one").await;
+    // A change of only the port records no line.
+    let lines = applied_before(&mut session, "two").await;
+    assert_eq!((open.as_str(), game_b.connects(), lines), ("one", 0, 0));
+    session.client.disconnect(ARIA).await.unwrap();
+    session.client.connect(ARIA).await.unwrap();
+    connected(&game_b, 1).await;
+    drop(dir);
+}
+
+#[tokio::test]
+async fn an_automatic_reconnect_takes_the_new_port() {
+    let script = Script::new().wait_for(b"bye").close();
+    let (_game_a, _a, dir, session) = aria_on(script, ON).await;
+    let (game_b, b) = game().await;
+    let dir = dir.file("games/alpha.toml", &game_file(b.addr().port()));
+    reload(session.server.socket()).await;
+    session.client.send(ARIA, "bye").await.unwrap();
+    connected(&game_b, 1).await;
+    drop(dir);
+}
+
+#[tokio::test]
+async fn the_line_break_of_an_open_session() {
+    let (game, _listening, dir, session) = aria("autoconnect = true\nline_break = \"%r\"\n").await;
+    let mut watch = session.client.watch_config().await.unwrap();
+    let mut changes = async || {
+        wait_until(BOUND, "message of the watch", watch.next())
+            .await
+            .unwrap()
+            .expect("an open watch")
+            .list_changes
+    };
+    let start = changes().await;
+    let dir = change(dir, &session, "autoconnect = true\nline_break = \"%n\"\n").await;
+    let mut last = start;
+    while last == start {
+        last = changes().await;
+    }
+    let line = game_gets(&session.client, &game, ARIA, "a\nb").await;
+    let listed = session.client.list_worlds().await.unwrap()[0]
+        .line_break
+        .clone();
+    assert_eq!((line.as_str(), listed.as_deref()), ("a%nb", Some("%n")));
+    drop(dir);
+}
+
+#[tokio::test]
+async fn a_new_line_rule() {
+    let script = Script::new().wait_for(b"go").send(b"WHO list\r\n");
+    let (_game, _listening, dir, mut session) = aria_on(script, ON).await;
+    let rule = "autoconnect = true\n[rules.who]\npattern = '^WHO'\nstream = 'who'\n";
+    let dir = change(dir, &session, rule).await;
+    let before = applied_before(&mut session, "go").await;
+    assert_eq!(
+        (streams(&mut session, "WHO list").await, before),
+        (vec!["who".to_owned()], 1)
+    );
+    drop(dir);
+}
+
+/// A connected world whose rule `who` captures, which then takes `character`. The streams of
+/// the next line of the list.
+async fn captured_line_after(character: &str) -> Vec<String> {
+    let script = Script::new()
+        .wait_for(b"go")
+        .send(b"WHO\r\n")
+        .wait_for(b"more")
+        .send(b"Alice\r\n");
+    let (_game, _listening, dir, mut session) = aria_on(script, CAPTURE).await;
+    session.client.send(ARIA, "go").await.unwrap();
+    assert_eq!(streams(&mut session, "WHO").await, ["who"]);
+    let dir = change(dir, &session, character).await;
+    session.client.send(ARIA, "more").await.unwrap();
+    let streams = streams(&mut session, "Alice").await;
+    drop(dir);
+    streams
+}
+
+#[tokio::test]
+async fn a_rule_change_during_a_capture() {
+    let changed = CAPTURE.replace("stream = 'news'", "stream = 'old-news'");
+    assert_eq!(captured_line_after(&changed).await, ["main"]);
+}
+
+#[tokio::test]
+async fn another_setting_during_a_capture() {
+    let changed = format!("line_break = \"%n\"\n{CAPTURE}");
+    assert_eq!(captured_line_after(&changed).await, ["who"]);
+}
+
+#[tokio::test]
+async fn a_new_keepalive() {
+    let off = "autoconnect = true\n[keepalive]\nmode = \"off\"\n";
+    let (game, _listening, dir, session) = aria(off).await;
+    let on = "autoconnect = true\n[keepalive]\nmode = \"idle\"\nseconds = 1\n";
+    let dir = change(dir, &session, on).await;
+    game_reads(&game, &[IAC, NOP]).await;
+    assert_eq!(game.connects(), 1);
+    drop(dir);
+}
+
+#[tokio::test]
+async fn a_new_character_set() {
+    let (game, _listening, dir, session) = aria(ON).await;
+    let latin1 = "autoconnect = true\ncharset = \"iso-8859-1\"\n";
+    let dir = change(dir, &session, latin1).await;
+    session.client.send(ARIA, "é").await.unwrap();
+    game_reads(&game, b"\xe9\r\n").await;
+    assert_eq!(game.connects(), 1, "{:?}", first_connection(&game));
+    drop(dir);
+}
+
+#[tokio::test]
+async fn a_new_login_records_no_line() {
+    let login = |name: &str| {
+        format!("autoconnect = true\n[login]\nname = \"{name}\"\nsecret = \"env:MU_TEST_PW\"\n")
+    };
+    let game = ScriptedGame::new(Script::new());
+    let listening = game.listen().await.unwrap();
+    let dir = ConfigDir::tcp_world(listening.addr().port(), &login("Aria"));
+    let server = ServerBuilder::new()
+        .arg("--config")
+        .arg(dir.path())
+        .env("MU_TEST_PW", Some(support::process::PW))
+        .start()
+        .await;
+    server.up(ARIA).await;
+    let mut session = Session::on(server);
+    let listed = session.client.list_worlds().await.unwrap();
+    let dir = change(dir, &session, &login("Ann")).await;
+    let lines = applied_before(&mut session, "one").await;
+    assert_eq!(
+        (lines, session.client.list_worlds().await.unwrap()),
+        (0, listed)
+    );
+    drop(dir);
+}
+
+#[tokio::test]
+async fn a_changed_setting_of_a_disconnected_world() {
+    let (_game, listening) = game().await;
+    let dir = ConfigDir::tcp_world(listening.addr().port(), "");
+    let server = ServerBuilder::new()
+        .arg("--config")
+        .arg(dir.path())
+        .start()
+        .await;
+    let mut session = Session::on(server);
+    let login = "[login]\nname = \"Ann\"\nsecret = \"env:MU_TEST_PW\"\n";
+    let dir = change(dir, &session, login).await;
+    let dir = change(dir, &session, &format!("columns = 72\n{login}")).await;
+    fs::write(dir.path().join(CHARACTER), "columns = 72\n").unwrap();
+    reload(session.server.socket()).await;
+    session.client.connect(ARIA).await.unwrap();
+    session.kind(ARIA, EventKind::EVENT_KIND_CONNECTED, 0).await;
+    let lines = session.seen().iter().filter(|event| is_applied(event));
+    // The login alone and its removal record none, and the columns record one.
+    assert_eq!(lines.count(), 1);
+    drop(dir);
+}
+
+#[tokio::test]
+async fn a_waiting_world_with_reconnect_turned_off() {
+    let (_game, listening) = game().await;
+    let port = listening.addr().port();
+    drop(listening);
+    let dir = ConfigDir::tcp_world(port, ON);
+    let server = ServerBuilder::new()
+        .arg("--config")
+        .arg(dir.path())
+        .start()
+        .await;
+    let waits = async {
+        while state(&server).await != Some(WorldState::WORLD_STATE_RECONNECTING) {
+            tokio::task::yield_now().await;
+        }
+    };
+    wait_until(BOUND, "the wait to reconnect", waits).await;
+    let session = Session::on(server);
+    let off = "autoconnect = true\n[reconnect]\nmode = \"off\"\n";
+    let dir = change(dir, &session, off).await;
+    let down = async {
+        while state(&session.server).await != Some(WorldState::WORLD_STATE_DISCONNECTED) {
+            tokio::task::yield_now().await;
+        }
+    };
+    wait_until(BOUND, "the end of the wait", down).await;
+    drop(dir);
+}

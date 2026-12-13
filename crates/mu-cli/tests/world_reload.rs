@@ -835,7 +835,7 @@ async fn name_commands(server: &ServerProcess) -> Vec<String> {
 
 #[tokio::test]
 async fn the_name_commands_of_an_open_session() {
-    let (game, listening) = game().await;
+    let (_game, listening) = game().await;
     let dir = ConfigDir::tcp_world(
         listening.addr().port(),
         "autoconnect = true\n[names]\ncommands = [\"page\"]\n",
@@ -856,16 +856,11 @@ async fn the_name_commands_of_an_open_session() {
         "autoconnect = true\n[names]\ncommands = [\"tell\"]\n",
     );
     reload(server.socket()).await;
-    let open = name_commands(&server).await;
-    reconnect(&server, &game, 2).await;
     let mut last = start;
     while last == start {
         last = changes().await;
     }
-    assert_eq!(
-        (open, name_commands(&server).await),
-        (vec!["page".to_owned()], vec!["tell".to_owned()])
-    );
+    assert_eq!(name_commands(&server).await, ["tell"]);
     drop(dir);
 }
 

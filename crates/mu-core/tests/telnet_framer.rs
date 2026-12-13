@@ -590,13 +590,13 @@ fn a_new_window_size() {
 fn the_same_tune_sends_nothing() {
     let mut framer = charset_on();
     framer.feed(&[IAC, DO, opt::NAWS]);
-    assert!(framer.retune(Tune::default()).is_empty());
+    assert_eq!(framer.retune(Tune::default()), Vec::<u8>::new());
 }
 
 #[test]
 fn a_new_window_size_with_naws_off() {
     let mut framer = framer();
-    assert!(framer.retune(window(100, 40)).is_empty());
+    assert_eq!(framer.retune(window(100, 40)), Vec::<u8>::new());
     let reply = reply_to(&mut framer, &[IAC, DO, opt::NAWS]);
     let size = subnegotiation(opt::NAWS, &[0, 100, 0, 40]);
     assert!(reply.ends_with(&size), "{reply:?}");
@@ -614,7 +614,7 @@ fn a_new_character_set_asks_the_game() {
 fn no_request_with_charset_off_on_the_client_side() {
     let mut framer = framer();
     framer.feed(&[IAC, WILL, opt::CHARSET]);
-    assert!(framer.retune(tune(Charset::Latin1)).is_empty());
+    assert_eq!(framer.retune(tune(Charset::Latin1)), Vec::<u8>::new());
     assert_eq!(framer.encode("é"), b"\xe9\r\n");
 }
 
@@ -631,7 +631,7 @@ fn a_rejection_keeps_the_set_and_gives_a_message() {
 fn a_change_while_a_request_is_open() {
     let mut framer = charset_on();
     framer.retune(tune(Charset::Latin1));
-    assert!(framer.retune(tune(Charset::Utf8)).is_empty());
+    assert_eq!(framer.retune(tune(Charset::Utf8)), Vec::<u8>::new());
     let accepted = [&[charset::ACCEPTED], b"ISO-8859-1".as_slice()].concat();
     let out = framer.feed(&charset_sb(&accepted));
     assert_eq!(replies(out), request("UTF-8"));

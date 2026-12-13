@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use mu_core::world::Backoff;
 use mu_core::{
-    EventKind, Journal, LineBreak, LineBreakError, MemoryJournal, NewEvent, Portal, PortalError,
-    Reconnect, ResolvedWorld, Retired, Secret, Seq, Source, WorldId, WorldSetup, WorldState,
-    WorldStatus,
+    Command, Envelope, EventKind, Journal, LineBreak, LineBreakError, MemoryJournal, NewEvent,
+    Origin, Portal, PortalError, Reconnect, ResolvedWorld, Retired, SETTINGS_APPLIED, Secret, Seq,
+    Source, WorldId, WorldSetup, WorldState, WorldStatus,
 };
 use mu_fake_server::{ConnectGate, FakeGame, FakeTransport};
 
@@ -596,7 +596,40 @@ async fn the_line_break_follows_the_session() {
     wait_state(&portal, &id("alpha/aria"), WorldState::Connected).await;
     assert_eq!(
         (open, line_break(&portal)),
-        (Some("%r".to_owned()), Some("%n".to_owned()))
+        (Some("%n".to_owned()), Some("%n".to_owned()))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_login_waits_for_the_next_connect() {
+    let (aria, game) = reconnecting(fresh(), None);
+    let portal = started(vec![aria]).await;
+    let secret = || "env:PW".parse().unwrap();
+    // The login name of the changed world is `ann`.
+    let world = ResolvedWorld {
+        autoconnect: true,
+        reconnect: Reconnect::Backoff(Backoff::new(1, 60, 0).unwrap()),
+        login: ResolvedWorld::with_default_login(id("alpha/ann"), secret()).login,
+        ..ResolvedWorld::with_default_login(id("alpha/aria"), secret())
+    };
+    let password = Some(Secret::new(PW.to_owned()));
+    let changed = WorldSetup::new(world, password, Arc::new(fresh()));
+    portal.replace(changed).unwrap();
+    let envelope = Envelope {
+        command: Command::Login {
+            world: id("alpha/aria"),
+        },
+        origin: Origin::Player,
+        depth: 0,
+    };
+    portal.submit(envelope).await.unwrap();
+    idle(&portal).await;
+    assert_eq!(
+        (
+            game.lines().last().cloned(),
+            has_text(&portal, SETTINGS_APPLIED)
+        ),
+        (Some(format!("connect aria {PW}")), false)
     );
 }
 
