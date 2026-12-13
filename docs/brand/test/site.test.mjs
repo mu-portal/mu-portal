@@ -1,0 +1,95 @@
+// Tests of the built docs site. Run `pnpm build` first: they read docs/dist/.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { before, describe, test } from 'node:test';
+import { buildAll } from '../build.mjs';
+import { DOCS, SRC } from './helpers.mjs';
+
+const DIST = path.join(DOCS, 'dist');
+const PAGES = ['index.html', 'contributing/openspec/index.html'];
+
+const read = async (rel) => {
+	try {
+		return await readFile(path.join(DIST, rel));
+	} catch {
+		throw new Error(`docs/dist/${rel} is missing: run pnpm build first`);
+	}
+};
+const page = async (rel) => (await read(rel)).toString();
+const head = (html) => html.slice(0, html.indexOf('</head>'));
+
+describe('the built site', () => {
+	let palette;
+	before(async () => {
+		palette = JSON.parse(await readFile(path.join(SRC, 'palette.json'), 'utf8'));
+	});
+
+	test('the site colors come from the brand CSS', async () => {
+		const html = await page('index.html');
+		const hrefs = [...html.matchAll(/<link rel="stylesheet" href="\/([^"]+\.css)"/g)].map((m) => m[1]);
+		const inline = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]);
+		const sheets = [...inline, ...(await Promise.all(hrefs.map(page)))].join('\n').toLowerCase();
+		for (const mode of ['dark', 'light'])
+			assert.match(sheets, new RegExp(`--sl-color-accent:\\s*${palette[mode].tokens.accent}`), `${mode} accent`);
+	});
+
+	test('the head of a page links the icons', async () => {
+		for (const rel of PAGES) {
+			const h = head(await page(rel));
+			assert.match(h, /<link rel="(shortcut )?icon" href="\/favicon\.svg" type="image\/svg\+xml"\/?>/, rel);
+			assert.match(h, /<link rel="icon" href="\/favicon\.ico"[^>]*>/, rel);
+			assert.match(h, /<link rel="apple-touch-icon" href="\/apple-touch-icon\.png"\/?>/, rel);
+			assert.match(h, /<link rel="manifest" href="\/site\.webmanifest"\/?>/, rel);
+		}
+	});
+
+	test('the manifest names the app icons', async () => {
+		const manifest = JSON.parse((await read('site.webmanifest')).toString());
+		assert.deepEqual(
+			manifest.icons.map((i) => [i.src, i.sizes]),
+			[
+				['/icon-192.png', '192x192'],
+				['/icon-512.png', '512x512'],
+			],
+		);
+	});
+
+	test('a page names the social image', async () => {
+		for (const rel of PAGES) assert.match(head(await page(rel)), /<meta property="og:image" content="[^"]*social\.png"\/?>/, rel);
+	});
+
+	test('the header shows the logo', async () => {
+		const html = await page('index.html');
+		const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+		for (const mode of ['light', 'dark']) {
+			const src = header.match(new RegExp(`<img[^>]*src="([^"]*logo-${mode}[^"]*\\.svg)"`))?.[1];
+			assert.ok(src, `no ${mode} logo in the header`);
+			const svg = (await read(src.replace(/^\//, ''))).toString();
+			const { frame, light, step } = palette[mode].mark;
+			for (const color of [frame, light, step]) assert.match(svg, new RegExp(`<rect [^>]*fill="${color}"`), `${mode} logo: ${color}`);
+			assert.equal((svg.match(/<path fill="#[0-9a-f]{6}" d="M/g) ?? []).length, 2, `${mode} logo: the wordmark paths`);
+		}
+	});
+
+	test('the home page shows the hero', async () => {
+		const html = await page('index.html');
+		const start = html.indexOf('class="hero"');
+		assert.ok(start >= 0, 'no hero on the home page');
+		const hero = html.slice(start, html.indexOf('class="sl-markdown-content"', start));
+		assert.match(hero, /<img [^>]*src="\/_astro\/hero\.[^"]+"[^>]*alt="[^"]+"/);
+		assert.match(hero, /A client and server for MU\* text games/);
+		assert.match(hero, /href="\/guides\/first-run\/"/);
+	});
+
+	test('the decision page is built', async () => {
+		const html = await page('decisions/brand/index.html');
+		const headings = [...html.matchAll(/<h2[^>]*id="([^"]+)"/g)].map((m) => m[1]);
+		assert.deepEqual(headings.filter((h) => ['decision', 'reason', 'consequences'].includes(h)), ['decision', 'reason', 'consequences']);
+	});
+
+	test('the stock icon is gone', async () => {
+		const brand = (await buildAll(SRC)).get('public/favicon.svg');
+		assert.ok((await read('favicon.svg')).equals(brand));
+	});
+});

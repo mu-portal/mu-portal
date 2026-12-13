@@ -6,7 +6,10 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "model:check": "likec4 validate ../architecture"
+    "model:check": "likec4 validate ../architecture",
+    "brand:build": "node brand/build.mjs",
+    "brand:check": "node brand/check.mjs",
+    "brand:test": "node --test brand/test/"
   },
   "dependencies": {
     "@astrojs/react": "^7.1.9",
@@ -17,5 +20,10 @@
     "react-dom": "^19.3.1",
     "sharp": "^0.35.3"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "color-name": "^2.1.1",
+    "opentype.js": "2.0.0",
+    "sharp-ico": "^0.1.5"
+  }
 }

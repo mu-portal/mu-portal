@@ -1,0 +1,75 @@
+{
+  "dark": {
+    "tokens": {
+      "white": "#fbf5ea",
+      "gray-1": "#efe6d6",
+      "gray-2": "#ddd2c0",
+      "gray-3": "#a89d8d",
+      "gray-4": "#6c6277",
+      "gray-5": "#342c42",
+      "gray-6": "#211c2b",
+      "black": "#17141f",
+      "accent-low": "#3b2b15",
+      "accent": "#e8a54a",
+      "accent-high": "#f7d7a5",
+      "orange-low": "#3b2b15",
+      "orange": "#e8a54a",
+      "orange-high": "#f7d7a5",
+      "green-low": "#1f3324",
+      "green": "#7cc48a",
+      "green-high": "#cdebd2",
+      "blue-low": "#1e2a3a",
+      "blue": "#6aa0d8",
+      "blue-high": "#c9ddf2",
+      "purple-low": "#2e2040",
+      "purple": "#b48ce0",
+      "purple-high": "#e6d6f7",
+      "red-low": "#3d1a24",
+      "red": "#e86a7e",
+      "red-high": "#f8cdd6"
+    },
+    "mark": {
+      "frame": "#3b2f52",
+      "light": "#e8a54a",
+      "step": "#ff6fb5"
+    },
+    "second": "#ff6fb5"
+  },
+  "light": {
+    "tokens": {
+      "white": "#1a1420",
+      "gray-1": "#261f2e",
+      "gray-2": "#3a3142",
+      "gray-3": "#685d53",
+      "gray-4": "#958a7c",
+      "gray-5": "#c9bda6",
+      "gray-6": "#e6dcc8",
+      "gray-7": "#f1e9da",
+      "black": "#faf6ee",
+      "accent-low": "#f6e2c0",
+      "accent": "#9e5c0b",
+      "accent-high": "#5a3303",
+      "orange-low": "#f6e2c0",
+      "orange": "#c27b1c",
+      "orange-high": "#5a3303",
+      "green-low": "#dcefdf",
+      "green": "#3f8f4f",
+      "green-high": "#1f4d29",
+      "blue-low": "#dde8f4",
+      "blue": "#3f78b5",
+      "blue-high": "#1d3f66",
+      "purple-low": "#ece2f7",
+      "purple": "#8a5cc0",
+      "purple-high": "#4a2a72",
+      "red-low": "#f8dde2",
+      "red": "#c43d55",
+      "red-high": "#7a1a2c"
+    },
+    "mark": {
+      "frame": "#261f2e",
+      "light": "#e8a54a",
+      "step": "#a81f68"
+    },
+    "second": "#a81f68"
+  }
+}

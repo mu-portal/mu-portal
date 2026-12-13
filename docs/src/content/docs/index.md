@@ -1,6 +1,16 @@
 ---
 title: mu-portal
 description: A client and server for MU* text games.
+template: splash
+hero:
+  tagline: A client and server for MU* text games.
+  image:
+    alt: A lit doorway in a stone arch, drawn as pixel art
+    file: ../../assets/brand/hero.png
+  actions:
+    - text: First run
+      link: /guides/first-run/
+      icon: right-arrow
 ---
 
 mu-portal is a client for MU* text games: MUSH, MUX, AresMUSH and Evennia games. It takes its keyboard-first style from TinyFugue, and it takes features from MUSHclient and BeipMU.

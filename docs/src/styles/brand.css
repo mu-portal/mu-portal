@@ -1,0 +1,59 @@
+/* Written by docs/brand/build.mjs from docs/brand/src/palette.json. Do not edit. */
+:root {
+	--sl-color-white: #fbf5ea;
+	--sl-color-gray-1: #efe6d6;
+	--sl-color-gray-2: #ddd2c0;
+	--sl-color-gray-3: #a89d8d;
+	--sl-color-gray-4: #6c6277;
+	--sl-color-gray-5: #342c42;
+	--sl-color-gray-6: #211c2b;
+	--sl-color-black: #17141f;
+	--sl-color-accent-low: #3b2b15;
+	--sl-color-accent: #e8a54a;
+	--sl-color-accent-high: #f7d7a5;
+	--sl-color-orange-low: #3b2b15;
+	--sl-color-orange: #e8a54a;
+	--sl-color-orange-high: #f7d7a5;
+	--sl-color-green-low: #1f3324;
+	--sl-color-green: #7cc48a;
+	--sl-color-green-high: #cdebd2;
+	--sl-color-blue-low: #1e2a3a;
+	--sl-color-blue: #6aa0d8;
+	--sl-color-blue-high: #c9ddf2;
+	--sl-color-purple-low: #2e2040;
+	--sl-color-purple: #b48ce0;
+	--sl-color-purple-high: #e6d6f7;
+	--sl-color-red-low: #3d1a24;
+	--sl-color-red: #e86a7e;
+	--sl-color-red-high: #f8cdd6;
+}
+
+:root[data-theme='light'] {
+	--sl-color-white: #1a1420;
+	--sl-color-gray-1: #261f2e;
+	--sl-color-gray-2: #3a3142;
+	--sl-color-gray-3: #685d53;
+	--sl-color-gray-4: #958a7c;
+	--sl-color-gray-5: #c9bda6;
+	--sl-color-gray-6: #e6dcc8;
+	--sl-color-gray-7: #f1e9da;
+	--sl-color-black: #faf6ee;
+	--sl-color-accent-low: #f6e2c0;
+	--sl-color-accent: #9e5c0b;
+	--sl-color-accent-high: #5a3303;
+	--sl-color-orange-low: #f6e2c0;
+	--sl-color-orange: #c27b1c;
+	--sl-color-orange-high: #5a3303;
+	--sl-color-green-low: #dcefdf;
+	--sl-color-green: #3f8f4f;
+	--sl-color-green-high: #1f4d29;
+	--sl-color-blue-low: #dde8f4;
+	--sl-color-blue: #3f78b5;
+	--sl-color-blue-high: #1d3f66;
+	--sl-color-purple-low: #ece2f7;
+	--sl-color-purple: #8a5cc0;
+	--sl-color-purple-high: #4a2a72;
+	--sl-color-red-low: #f8dde2;
+	--sl-color-red: #c43d55;
+	--sl-color-red-high: #7a1a2c;
+}
