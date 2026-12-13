@@ -34,7 +34,7 @@ if half in os.environ.get('FAIL', '').split(','):
 
 
 class Tree:
-    """A small repository tree: the rubric page, one docs page, a README, and a stub check."""
+    """A small git repository: the rubric page, a README and a stub check, in one commit."""
 
     def __init__(self, fail: str = "") -> None:
         self.dir = Path(tempfile.mkdtemp(prefix="rubric-test-"))
@@ -45,19 +45,29 @@ class Tree:
         stub.write_text(STUB)
         self.check = f"{sys.executable} {stub}"
         self.fail = fail
+        self.git("init", "-q")
+        self.commit()
+
+    def git(self, *args: str) -> None:
+        identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
+        subprocess.run(["git", *identity, *args], cwd=self.dir, check=True, capture_output=True)
+
+    def commit(self) -> None:
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", "c")
 
     def page(self, rel: str, text: str) -> None:
         path = self.dir / "docs/src/content/docs" / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
 
-    def run(self) -> tuple[int, str, str]:
+    def run(self, base: str = "HEAD") -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         check, rubric.CHECK = rubric.CHECK, self.check
         os.environ["FAIL"] = self.fail
         try:
             with redirect_stdout(out), redirect_stderr(err):
-                code = rubric.main(["--root", str(self.dir), "--base", "HEAD"])
+                code = rubric.main(["--root", str(self.dir), "--base", base])
         finally:
             rubric.CHECK = check
             del os.environ["FAIL"]
@@ -108,6 +118,26 @@ class Rows(unittest.TestCase):
         self.assertEqual(tree.snapshot(), before)
 
 
+class Judgment(unittest.TestCase):
+    def test_each_judgment_row_lists_its_changed_files(self) -> None:
+        tree = Tree()
+        tree.git("branch", "start")
+        tree.page("guides/a b.md", "Text.\n")
+        (tree.dir / "crates/x/src").mkdir(parents=True)
+        (tree.dir / "crates/x/src/lib.rs").write_text("\n")
+        tree.commit()
+        code, out, _ = tree.run("start")
+        self.assertEqual(code, 0)
+        self.assertIn("voice-docs needs-review\n  docs/src/content/docs/guides/a b.md\nvoice-client", out)
+        self.assertIn("voice-client needs-review\n  crates/x/src/lib.rs\n", out)
+
+    def test_a_base_that_git_cannot_read_stops_the_script(self) -> None:
+        code, out, err = Tree().run("no-such-branch")
+        self.assertEqual(code, 2)
+        self.assertNotIn("needs-review", out)
+        self.assertIn("no-such-branch", err)
+
+
 class Name(unittest.TestCase):
     def name_row(self, rel: str, text: str) -> tuple[str, str]:
         tree = Tree()
@@ -144,6 +174,15 @@ class Name(unittest.TestCase):
         result, out = self.name_row("guides/a.md", "The client named Mu\nPortal is here.\n")
         self.assertEqual(result, "fail")
         self.assertIn("a.md:1: 'Mu Portal'", out)
+
+    def test_the_readme_and_contributing_are_read(self) -> None:
+        for name in ("README.md", "CONTRIBUTING.md"):
+            with self.subTest(name):
+                tree = Tree()
+                (tree.dir / name).write_text("Mu Portal is a client.\n")
+                code, out, _ = tree.run()
+                self.assertEqual(code, 1)
+                self.assertIn(f"{name}:1: 'Mu Portal'", out)
 
     def test_a_link_target_does_not_count(self) -> None:
         self.assertEqual(self.name_row("guides/a.md", "See [the site](https://example.com/Mu-Portal/).\n")[0], "pass")

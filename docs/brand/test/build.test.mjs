@@ -58,7 +58,7 @@ describe('the export script', () => {
 		await editPalette(src, (p) => {
 			p.dark.mark.step = '#ff70b5';
 		});
-		// The copy draws the wordmark with the Regular weight, so a script that read the committed fonts gives another wordmark.
+		// The copy draws the wordmark with the Regular weight, so a script that read the committed fonts would give the committed wordmark, and fail below.
 		await copyFile(path.join(src, 'fonts/JetBrainsMono-Regular.ttf'), path.join(src, 'fonts/JetBrainsMono-ExtraBold.ttf'));
 		const before = await snapshot(src);
 		const committed = await committedSnapshot();

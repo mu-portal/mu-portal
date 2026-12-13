@@ -73,6 +73,15 @@ describe('the drift check', () => {
 		assert.doesNotMatch(result.stderr, /favicon\.ico/);
 	});
 
+	test('an image of another size fails', async () => {
+		const dir = await exportsCopy();
+		const file = path.join(dir, 'public/icon-192.png');
+		await writeFile(file, await sharp(await readFile(file)).resize(96, 96, { kernel: 'nearest' }).png().toBuffer());
+		const result = await check(dir, '--only', 'drift');
+		assert.equal(result.status, 1);
+		assert.match(result.stderr, /public\/icon-192\.png: size 96x96, want 192x192/);
+	});
+
 	test('a missing export fails the check', async () => {
 		const dir = await exportsCopy();
 		await rm(path.join(dir, 'public/icon-192.png'));

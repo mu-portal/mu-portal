@@ -120,7 +120,7 @@ IF the palette of a mode lacks a color token that Starlight reads in that mode, 
 - **THEN** it names `gray-7` and `light`, exits with a non-zero status and writes no file
 
 ### Requirement: Exports stay equal to the sources
-The repository SHALL provide a check that runs the script into a temporary folder and compares each export with the committed file. An SVG, CSS or JSON export SHALL be equal in bytes. A PNG or ICO image drawn from a grid SHALL be equal in pixels. `social.png` SHALL differ in at most 1% of its pixels, each by at most 8 of 255 per channel.
+The repository SHALL provide a check that builds each export with the script, writes no file and compares it with the committed file. An SVG, CSS or JSON export SHALL be equal in bytes. A PNG or ICO image drawn from a grid SHALL be equal in pixels. `social.png` SHALL differ in at most 1% of its pixels, each by at most 8 of 255 per channel.
 
 #### Scenario: The check takes its folders
 - **WHEN** the check runs with a source folder and an export folder that are copies

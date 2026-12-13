@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Compares the committed brand exports with a fresh build, and checks that they use only palette colors.
+// Compares the committed brand exports with a fresh build, and checks that the SVG and CSS exports use only palette colors.
 // Usage: node check.mjs [--src <folder>] [--exports <folder>] [--only drift|colors]
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -10,7 +10,7 @@ import ico from 'sharp-ico';
 import { BrandError, DEFAULT_OUT, DEFAULT_SRC, EXPORTS, buildAll } from './build.mjs';
 
 // social.png holds outlined letters that the rasterizer smooths, and the smoothing can differ
-// between machines. Every other image is drawn from the grid and must match exactly.
+// between machines. Every other export must match exactly.
 export const TOLERANT = new Set(['brand/masters/social.png', 'public/social.png']);
 export const MAX_SHARE = 0.01;
 export const MAX_STEP = 8;

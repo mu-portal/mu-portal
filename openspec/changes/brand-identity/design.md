@@ -37,6 +37,7 @@ The layout of the folder:
 | `docs/brand/src/mu.txt` | the 6 by 8 grid of the mu: `X` a cell, `.` empty |
 | `docs/brand/src/palette.json` | the colors of the mark for each mode, and each Starlight token for each mode |
 | `docs/brand/src/fonts/` | the two font files of the wordmark and `OFL.txt` |
+| `docs/brand/src/hero.png` | the picture of the hero on the home page |
 | `docs/brand/build.mjs` | the script that writes every export |
 | `docs/brand/check.mjs` | the drift check and the color check |
 | `docs/brand/masters/` | `app-icon-1024.png`, `social.png` for the repository settings, `mark.svg`, `wordmark.svg`, `social.svg` |
@@ -96,7 +97,7 @@ The three files with the wordmark:
 
 - `wordmark.svg`: the letters alone, in the dark colors.
 - `logo-light.svg` and `logo-dark.svg`: the mark at 32 units, then the letters, in the colors of their mode. The site header shows them, so the header holds the mark and the name.
-- `hero.png`: a copy of the source `docs/brand/src/hero.png`, for the hero of the home page. The picture is a lit doorway in a stone arch, drawn as pixel art. It came from the fal.ai image model during the exploration of the brand, and it shows the B2 idea, a door to the worlds. It is a painted picture with many colors, so it is outside the color rule of D6, which covers the SVG and CSS exports. The script copies its bytes and draws nothing.
+- `hero.png`: a copy of the source `docs/brand/src/hero.png`, for the hero of the home page. The picture is a lit doorway in a stone arch, drawn as pixel art. It came from a Google image model, through fal.ai, during the exploration of the brand, and its metadata records that origin. It shows the B2 idea, a door to the worlds. It is a painted picture with many colors, so it is outside the color rule of D6, which covers the SVG and CSS exports. The script copies its bytes and draws nothing.
 - `social.svg`: a view box of 1280 by 640 on the dark background. The mark stands at the left with a cell of 16 units. The wordmark and the line "A client and server for MU* text games" stand at its right, as paths.
 
 The script turns `social.svg` into `social.png` with `sharp`, at the density that gives 1280 by 640 pixels.

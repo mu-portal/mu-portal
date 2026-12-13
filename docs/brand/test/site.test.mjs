@@ -25,6 +25,15 @@ describe('the built site', () => {
 		palette = JSON.parse(await readFile(path.join(SRC, 'palette.json'), 'utf8'));
 	});
 
+	test('the site colors come from the brand CSS', async () => {
+		const html = await page('index.html');
+		const hrefs = [...html.matchAll(/<link rel="stylesheet" href="\/([^"]+\.css)"/g)].map((m) => m[1]);
+		const inline = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]);
+		const sheets = [...inline, ...(await Promise.all(hrefs.map(page)))].join('\n').toLowerCase();
+		for (const mode of ['dark', 'light'])
+			assert.match(sheets, new RegExp(`--sl-color-accent:\\s*${palette[mode].tokens.accent}`), `${mode} accent`);
+	});
+
 	test('the head of a page links the icons', async () => {
 		for (const rel of PAGES) {
 			const h = head(await page(rel));

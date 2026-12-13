@@ -28,7 +28,7 @@ What you notice:
 - The wordmark reads `mu▄portal`: `mu` in amber, a magenta block in place of the hyphen, then `portal`. Its letters are outlined from an open-licensed bold monospace font, so the wordmark does not depend on a font on the machine. In prose, code, the binary and the repository the name stays `mu-portal`.
 - The favicon at 16 px shows the door and its light, with no mu. From 32 px up, the pixel mu stands in the light.
 - The site colors change in both modes: warm ink and plum in dark mode, warm paper in light mode, amber links and accents, magenta as the second color.
-- The site keeps the Starlight layout and fonts. Only the colors, the logo and the icons change.
+- The site keeps the Starlight layout and fonts. Only the colors, the logo, the icons and the home page change. The home page gets a hero with a picture of a doorway.
 - A pull request that changes a source in `docs/brand/` and does not run the script fails `docs:check`.
 - The skill reports each row of the rubric as pass, fail or needs-review. It changes no file and posts nothing.
 
@@ -73,6 +73,7 @@ New files:
 Changed files:
 
 - `docs/astro.config.mjs`: the logo, the favicon, the head tags and the custom CSS.
+- `docs/src/content/docs/index.md`: the hero of the home page, with `hero.png`.
 - `docs/package.json`: the scripts for the brand build, the check and the tests.
 - `mise.toml`: `docs:check` runs the brand check.
 - `AGENTS.md`: the new project skill.

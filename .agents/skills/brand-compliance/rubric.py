@@ -3,14 +3,15 @@
 # requires-python = ">=3.12"
 # dependencies = ["markdown-it-py>=3"]
 # ///
-"""Run the brand rubric of mu-portal on the working tree.
+"""Run the brand rubric of mu-portal on a branch.
 
 The rubric is the table under "The rubric" on the page
 docs/src/content/docs/contributing/brand.md. The script runs each mechanical
-row and prints `<row> pass` or `<row> fail`. For a judgment row it prints
-`<row> needs-review` and the changed files that the row covers. It changes no
-file. Exit status 1 means that a row failed. Exit status 2 means that the
-rubric table lacks a known row.
+row on the working tree and prints `<row> pass` or `<row> fail`. For a judgment
+row it prints `<row> needs-review` and the covered files that commits of the
+branch changed. It changes no file. Exit status 1 means that a row failed. Exit
+status 2 means that the rubric table lacks a known row, or that git cannot
+compare the branch with its base.
 """
 
 from __future__ import annotations
@@ -102,9 +103,13 @@ def misspellings(root: Path) -> list[str]:
     return found
 
 
-def changed_files(root: Path, base: str) -> list[str]:
-    proc = subprocess.run(["git", "diff", "--name-only", f"{base}...HEAD"], cwd=root, capture_output=True, text=True)
-    return proc.stdout.split() if proc.returncode == 0 else []
+def changed_files(root: Path, base: str) -> list[str] | None:
+    """The files that the branch changed against base, or None when git cannot compare them."""
+    proc = subprocess.run(["git", "diff", "--name-only", "-z", f"{base}...HEAD"], cwd=root, capture_output=True, text=True)
+    if proc.returncode != 0:
+        print(f"rubric: git cannot compare with {base}: {proc.stderr.strip()}", file=sys.stderr)
+        return None
+    return [p for p in proc.stdout.split("\0") if p]
 
 
 def covers(row: str, path: str) -> bool:
@@ -127,8 +132,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"rubric: {PAGE} lacks the row {', '.join(missing)}", file=sys.stderr)
         return 2
 
-    failed = False
     changed = changed_files(root, args.base)
+    if changed is None:
+        return 2
+    failed = False
     for row, kind in rows:
         if row not in KNOWN:
             print(f"{row} needs-review (unknown row)")

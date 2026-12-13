@@ -48,7 +48,7 @@ const asidePairs = Object.entries(ASIDES).flatMap(([aside, h]) => [
 	[`${aside} aside title`, `${h}-high`, `${h}-low`],
 ]);
 
-// The pairs of tokens that Starlight uses to draw text, as [name, text, background].
+// The main pairs of tokens that Starlight uses to draw text, as [name, text, background].
 export const PAIRS = {
 	dark: [
 		['heading on bg', 'white', 'black'],
