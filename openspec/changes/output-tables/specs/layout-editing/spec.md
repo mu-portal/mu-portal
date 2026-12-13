@@ -22,6 +22,12 @@
 - **THEN** the screen shows a warning line that contains `comm`
 - **AND** the layout does not change
 
+#### Scenario: A mistyped id from the command line
+- **GIVEN** `clients/layouts/mine.toml` holds the lines `output` and `editor below main`, and a server serves that directory
+- **WHEN** the user runs `mu layout output mine comm --show 'chan-*'`
+- **THEN** the exit status is 1, and stderr contains `comm`
+- **AND** the file holds no table
+
 #### Scenario: A refused change
 - **GIVEN** the layout `default` is in use
 - **WHEN** the user runs `/output main omit notices`

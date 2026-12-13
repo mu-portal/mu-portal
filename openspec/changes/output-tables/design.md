@@ -14,7 +14,7 @@ A plan line is read by `crates/mu-config/src/layout/parse.rs`, and a `Step` hold
 
 ### D1: A `Layout` is the plan, the quiet list and the tables
 
-`Layout` holds `steps`, `quiet: Vec<Pattern>` and `outputs: BTreeMap<BlockId, OutputTable>`, where `OutputTable` is `show: Option<Vec<Pattern>>`, `omit: Vec<Pattern>` and `all_worlds: bool`. A `Step` holds no `Selection`, and the enum `Line` goes away: each line is a `Step`. A layout asks its own tables for what an output shows.
+`Layout` holds `steps`, `quiet: Patterns` and `outputs: BTreeMap<BlockId, OutputTable>`, where `OutputTable` is `show: Option<Patterns>`, `omit: Patterns` and `all_worlds: bool`. `Patterns` can be empty, and it owns the any-match rule and the limits of a list. Only `show` needs at least 1 pattern. A `Step` holds no `Selection`, and the enum `Line` goes away: each line is a `Step`. A layout asks its own tables for what an output shows.
 
 A table with each field at its default is not kept, so two layouts with the same effect are equal and mu writes no empty table. The one exception is a table whose output is not on the screen: it stays only while it differs from the default, which is when it has an effect to give back.
 
@@ -30,7 +30,7 @@ If no output shows a line, the client names the streams of the line that no `sho
 
 ### D4: Patterns lose `!`
 
-`show`, `omit` and `quiet` are one type, a list of globs that matches if one glob matches. A pattern that starts with `!` is refused with a reason that names `omit`. `re:` and `/` stay reserved. Rejected by the owner: `!` in `quiet` only (clarify Q2).
+`show`, `omit` and `quiet` are one type, a list of globs that matches if one glob matches. A pattern that starts with `!` is refused with a reason that names `omit`. `re:` and `/` stay reserved. The words `all`, `worlds` and `showing` leave `WORDS` in `crates/mu-config/src/layout/step.rs`, because no sentence uses them. Rejected by the owner: `!` in `quiet` only (clarify Q2).
 
 ### D5: The layout file
 
@@ -44,15 +44,15 @@ omit = ["chan-ooc"]
 all_worlds = true
 ```
 
-`LayoutFile` gets `quiet` and `outputs`, both optional, with `deny_unknown_fields` on each table. A key of `outputs` follows the rule of an id and is lower-cased; two keys that give one id are an error. An error names the field, such as `outputs.comms.show`. mu writes `place`, then `quiet` if it is not empty, then the tables in the order of the ids.
+`LayoutFile` gets `quiet` and `outputs`, both optional, with `deny_unknown_fields` on each table. A key of `outputs` follows the rule of an id and is lower-cased; two keys that give one id are an error. An error names the field, such as `outputs.comms.show`. mu writes `place`, then `quiet` if it is not empty, then the tables in the order of the ids. One function in `mu-config`, beside `numbered`, gives the text of `quiet` and of the tables. The layout file of the server, `mu layout show`, `/layout plan`, `/output <id>` and `/quiet` all use it.
 
 ### D6: The API carries one `Plan` message
 
-`Plan` holds `repeated string lines`, `repeated string quiet` and `map<string, OutputTable> outputs`. `NamedLayout`, `ClientConfig` (its `layout` field), `SaveLayoutRequest` and `EditLayoutResponse` carry a `Plan` in place of their lines. `EditLayoutRequest` gets two changes: `output` (the id, and an optional new value of each of `show`, `omit` and `all_worlds`) and `quiet` (a list). No field keeps its old form, because no release is published. Alternative: the tables as TOML text in the lines. That makes a second parser of the file format in each caller.
+`Plan` holds `repeated string lines`, `repeated string quiet` and `map<string, OutputTable> outputs`. `NamedLayout`, `GetClientConfigResponse` (its `layout` field), `SaveLayoutRequest` and `EditLayoutResponse` carry a `Plan` in place of their lines. `EditLayoutRequest` gets two changes: `output` (the id, and an optional new value of each of `show`, `omit` and `all_worlds`) and `quiet` (a list). A list of a change is the message `PatternList` with `repeated string patterns`, because a `repeated` field of proto3 has no presence. So an absent list changes nothing, and an empty one resets the field. No field keeps its old form, because no release is published. Alternative: the tables as TOML text in the lines. That makes a second parser of the file format in each caller.
 
 ### D7: The two commands and their verbs
 
-`/output <id>` prints the table. `/output <id> show <patterns>` and `omit <patterns>` take patterns with spaces or commas between them, and `worlds all` or `worlds focus` sets `all_worlds`. `show` with nothing goes back to the default, and `omit` with nothing empties it. `/quiet` prints the list, `/quiet <patterns>` sets it, and `/quiet -` empties it. No stream starts with `-`, so `-` hides no name. Each change is a `Change` of the model, so it saves as `/place` does, and a change of `default` makes a layout of the device.
+`/output <id>` prints the table. `/output <id> show <patterns>` and `omit <patterns>` take patterns with spaces or commas between them, which one function of `mu-config` reads for the commands and for the verbs, and `worlds all` or `worlds focus` sets `all_worlds`. `show` with nothing goes back to the default, and `omit` with nothing empties it. `/quiet` prints the list, `/quiet <patterns>` sets it, and `/quiet -` empties it. No stream starts with `-`, so `-` hides no name. Each change is a `Change` of the model, so it saves as `/place` does, and a change of `default` makes a layout of the device. The change that sets a table refuses an id that no line places as an output and that has no table, with a reason that names the id. The check is in `mu-config`, so the command and `EditLayout` share it.
 
 `mu layout output <layout> <id>` takes `--show`, `--omit` and `--worlds`, and needs at least one. An empty value does what the command with nothing does. `mu layout quiet <layout> <patterns>…` needs at least one argument, and `-` empties the list. `mu layout show` prints the current values.
 
@@ -126,16 +126,17 @@ all_worlds = true
 
 ## Reuse
 
-- The tables follow the table of a layer file, read with `serde` in `crates/mu-config/src/layout/builtin.rs`.
+- The tables follow the tables of a layer file, read with `serde` in `crates/mu-config/src/layer.rs`, and `LayoutFile` in `crates/mu-config/src/layout/builtin.rs`.
+- The text of `quiet` and of the tables is one function in `crates/mu-config/src/layout/mod.rs`.
 - The patterns reuse `Pattern` and `Patterns` of `crates/mu-config/src/stream.rs`, on the library `wildmatch`.
-- The write of a layout file follows `crates/mu-server/src/store.rs` and `write::layout_text` in `crates/mu-server/src/write.rs`.
+- The write of a layout file follows `crates/mu-server/src/store.rs` and `write::layout_text` in `crates/mu-server/src/write.rs`, which calls the function of `mu-config`.
 - The commands follow the entries `place` and `pane-size` in `crates/mu-tui/src/registry.rs` and `crates/mu-config/src/entries.rs`.
 - The verbs follow `Size` in `crates/mu-cli/src/layout_verb.rs`.
 - The changes follow `Change` in `crates/mu-config/src/layout/change.rs`.
 
 ## Invariants
 
-- I1: A layout that mu writes reads back to the same layout: the same tree, ids, quiet list and tables. Enforced: `crates/mu-config/src/layout/write.rs`. Test: the property test of the writer in `crates/mu-config/tests/layout.rs`.
+- I1: A layout that mu writes reads back to the same layout: the same tree, ids, quiet list and tables. Enforced: `crates/mu-config/src/layout/mod.rs`. Test: a property test in `crates/mu-config/tests/layout.rs` that writes any layout as the text of a layout file, and reads it through `LayoutFile` to an equal layout.
 - I2: An output shows a line at most one time. Enforced: `crates/mu-tui/src/model.rs`. Test: `crates/mu-tui/tests/update.rs`, a line in two streams of one output.
 - I3: No change of the plan drops or alters a table or the quiet list. Enforced: `crates/mu-config/src/layout/change.rs`. Test: the property test of the changes in `crates/mu-config/tests/layout.rs`.
 - I4: Each layout that loads has `main` of the world in focus and an output that shows a notice. Enforced: `crates/mu-config/src/layout/mod.rs`. Test: `crates/mu-config/tests/layout.rs`.
@@ -145,3 +146,4 @@ all_worlds = true
 - A comment in a layout file does not survive a change that mu writes. This is so today.
 - Two clients that edit the tables of one layout at the same moment: the last save wins, as for two edits of a line today.
 - A line that already lies in a pane stays there when `show` or `omit` changes.
+- A hidden output keeps its table, so a later line that places another block with that id, such as `editor as comms`, is refused. The reason names the table.

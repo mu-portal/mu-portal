@@ -83,6 +83,21 @@ A layout SHALL be bad if a key of `outputs` is no id, if a table holds a field o
 - **WHEN** the user runs `mu layout show mine`
 - **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `shows`
 
+#### Scenario: A table of no line has no part in a check
+- **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output` and `editor below main`, `[outputs.main]` with `show = ["main"]`, and `[outputs.gone]` with `show = ["notices"]`
+- **WHEN** the user runs `mu layout show mine`
+- **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `notices`
+
+#### Scenario: A table of no line takes no line
+- **GIVEN** the layout in use holds the lines `output` and `editor below main`, with `[outputs.gone]` `show = ["pages"]`, and the world in focus is the fake world `alpha/aria`
+- **WHEN** a line of `alpha/aria` with the one stream `pages` comes
+- **THEN** the pane of `main` shows one warning line that contains `pages`
+
+#### Scenario: Thirty-two tables
+- **GIVEN** a layout file with 32 tables of `outputs`
+- **WHEN** mu reads it
+- **THEN** mu takes the layout
+
 #### Scenario: Too many tables
 - **GIVEN** a layout file with 33 tables of `outputs`
 - **WHEN** mu reads it
@@ -354,6 +369,11 @@ A list `show`, `omit` or `quiet` SHALL hold at most 32 patterns of at most 64 ch
 - **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main`, `output as side right of main` and `[outputs.side]` with `show = ["30"]`
 - **WHEN** the user runs `mu layout show mine`
 - **THEN** stderr holds one line that contains `outputs.side.show` and `30`
+
+#### Scenario: A list at both limits
+- **GIVEN** a layout file whose `quiet` holds 32 patterns, one of them of 64 letters
+- **WHEN** mu reads it
+- **THEN** mu takes the layout
 
 #### Scenario: A list of 33 patterns
 - **GIVEN** a layout file whose `quiet` holds 33 patterns

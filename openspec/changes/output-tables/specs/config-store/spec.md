@@ -142,6 +142,16 @@ The call `EditLayout` SHALL take the name of a layout, one change, and an option
 - **WHEN** the user runs `mu layout output mine comms --show 'chan-*,pages' --omit chan-ooc --worlds all`
 - **THEN** `mu layout show mine` holds `show = ["chan-*", "pages"]`, `omit = ["chan-ooc"]` and `all_worlds = true`
 
+#### Scenario: A field that the verb does not name stays
+- **GIVEN** a layout file `mine` whose output `comms` has `show = ["chan-*"]`, and a server serves it
+- **WHEN** the user runs `mu layout output mine comms --omit chan-ooc`
+- **THEN** `mu layout show mine` holds `show = ["chan-*"]` and `omit = ["chan-ooc"]`
+
+#### Scenario: An empty value resets a field
+- **GIVEN** a layout file `mine` whose output `comms` has `show = ["chan-*"]` and `omit = ["chan-ooc"]`, and a server serves it
+- **WHEN** the user runs `mu layout output mine comms --show ''`
+- **THEN** `mu layout show mine` holds `omit = ["chan-ooc"]` and no `show`
+
 #### Scenario: An output verb with no field
 - **GIVEN** a server serves `<dir>` with the layout file `mine`
 - **WHEN** the user runs `mu layout output mine main`
