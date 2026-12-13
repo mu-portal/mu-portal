@@ -23,7 +23,7 @@ The tests of the export script, the check and the site are in `docs/brand/test/`
 
 ## 4. The site
 
-- [ ] 4.1 Set `logo`, `favicon`, `head` and `customCss` in `docs/astro.config.mjs` as D10 says, and replace the stock icon. Add `docs/brand/test/site.test.mjs`, which reads `docs/dist/` and fails if it is missing. Its tests are `the head of a page links the icons`, `the manifest names the app icons`, `a page names the social image`, `the header shows the logo` and `the stock icon is gone`. Make sure that the site builds with no warning about the logo or the favicon. Verify with `mise run docs:check`. Covers: The site uses the brand
+- [x] 4.1 Set `logo`, `favicon`, `head` and `customCss` in `docs/astro.config.mjs` as D10 says, and replace the stock icon. Add `docs/brand/test/site.test.mjs`, which reads `docs/dist/` and fails if it is missing. Its tests are `the head of a page links the icons`, `the manifest names the app icons`, `a page names the social image`, `the header shows the logo` and `the stock icon is gone`. Make sure that the site builds with no warning about the logo or the favicon. Verify with `mise run docs:check`. Covers: The site uses the brand
 
 ## 5. The documentation
 
