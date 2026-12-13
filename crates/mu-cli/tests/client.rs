@@ -3912,10 +3912,13 @@ async fn help_closed(client: &PtyClient) {
 #[tokio::test]
 async fn the_panes_keep_their_place() {
     let (_session, mut client) = attached().await;
-    // The greeting of `beta/bryn` comes after the one of `alpha/aria` and marks its tab. With
-    // the mark in place, the top row does not change while the modal is open.
+    // The greeting of `beta/bryn` comes after the one of `alpha/aria` and marks its tab, and
+    // the statusline shows the state of `alpha/aria` once the client has it. With both in
+    // place, neither row changes while the modal is open.
     client
-        .wait_top("the mark of beta/bryn", |top| top.contains("beta/bryn*"))
+        .wait_rows("the mark of beta/bryn and the statusline", |rows| {
+            rows[0].contains("beta/bryn*") && rows[23].starts_with("alpha/aria | connected")
+        })
         .await;
     let before = client.rows();
     open_help(&mut client).await;

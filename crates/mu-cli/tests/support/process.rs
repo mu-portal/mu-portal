@@ -778,6 +778,26 @@ impl Answers {
 /// The queries of the probe that the pseudo-terminal answers.
 const QUERIES: [&[u8]; 4] = [b"\x1b[6n", b"\x1b[c", b"\x1b[?2027$p", b"\x1b[?u"];
 
+/// The begin and the end of a synchronized update, mode 2026. As a terminal with the mode does,
+/// the pseudo-terminal shows no byte of an update before its end, so a test never reads half a
+/// frame.
+const SYNC_BEGIN: &[u8] = b"\x1b[?2026h";
+const SYNC_END: &[u8] = b"\x1b[?2026l";
+
+/// The length of the part of `bytes` that the screen shows now: all of it, or the part before a
+/// synchronized update that has no end in `bytes` yet.
+fn shown(bytes: &[u8]) -> usize {
+    let last = |needle: &[u8]| {
+        bytes
+            .windows(needle.len())
+            .rposition(|window| window == needle)
+    };
+    match (last(SYNC_BEGIN), last(SYNC_END)) {
+        (Some(begin), end) if end.is_none_or(|end| end < begin) => begin,
+        _ => bytes.len(),
+    }
+}
+
 /// Answers the queries in the bytes of the client, from the `vt100` screen at each query.
 struct Answerer {
     answers: Answers,
@@ -824,16 +844,21 @@ impl Answerer {
             self.pending.drain(..end);
             out.extend(answer);
         }
-        // An escape near the end can start a query that the next read completes.
+        // An escape near the end can start a query, or the begin or the end of an update, that
+        // the next read completes.
         let keep = self
             .pending
             .iter()
             .rposition(|&byte| byte == 0x1b)
             .filter(|&at| {
                 let tail = &self.pending[at..];
-                QUERIES.iter().any(|query| query.starts_with(tail))
+                QUERIES
+                    .iter()
+                    .chain([&SYNC_BEGIN, &SYNC_END])
+                    .any(|sequence| sequence.starts_with(tail))
             })
             .unwrap_or(self.pending.len());
+        let keep = shown(&self.pending[..keep]);
         parser.process(&self.pending[..keep]);
         self.pending.drain(..keep);
         if self.answers.late() {
