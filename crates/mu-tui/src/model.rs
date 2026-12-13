@@ -434,8 +434,7 @@ pub struct Model {
     /// The time of the last tick of the clock, in milliseconds since the Unix epoch.
     pub(crate) now_ms: i64,
     pub(crate) tick: TickWait,
-    /// Whether the client got a Reset or an event, so its panes can hold lines of a journal.
-    pub(crate) holds_journal: bool,
+    pub(crate) journal: JournalLines,
     /// The catch-up that runs, if any.
     pub(crate) catch_up: Option<crate::catch_up::CatchUp>,
     /// The wait of the next frame of the box of a catch-up.
@@ -516,6 +515,15 @@ pub(crate) enum Listing {
     AskedBeforeChange,
 }
 
+/// Whether the panes can hold lines of a journal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum JournalLines {
+    /// The client got no Reset and no event yet.
+    None,
+    /// The client got a Reset or an event.
+    Possible,
+}
+
 /// The wait for the probe answers that came after the probe stopped reading. Termina gives the
 /// kitty graphics answer as keys: Alt+`_`, the keys of its text, then Alt+`\`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -586,7 +594,7 @@ impl Model {
             config_retry: ConfigRetry::Idle,
             now_ms: 0,
             tick: TickWait::Idle,
-            holds_journal: false,
+            journal: JournalLines::None,
             catch_up: None,
             loading: TickWait::Idle,
             status_notice: None,
