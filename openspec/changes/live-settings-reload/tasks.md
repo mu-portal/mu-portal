@@ -14,7 +14,7 @@ Read the `rust-best-practices` skill before a task that changes Rust code.
 
 ## 3. Change lines
 
-- [ ] 3.1 Carry the result of `changes_from` through `WorldChange`, `AddChange`, the API and `mu`, and update the tests of the old line in `world_reload.rs`, `world_edit.rs` and `script_watch.rs` of `crates/mu-cli/tests`. Make sure that each scenario of the two requirements has a test that passes. Verify with `cargo nextest run -p mu-cli --test world_reload --test world_edit --test script_watch --locked`. Covers: A reload prints each change of a world; An add or a remove of a world that the engine still has
+- [x] 3.1 Carry the result of `changes_from` through `WorldChange`, `AddChange`, the API and `mu`, and update the tests of the old line in `world_reload.rs`, `world_edit.rs` and `script_watch.rs` of `crates/mu-cli/tests`. Make sure that each scenario of the two requirements has a test that passes. Verify with `cargo nextest run -p mu-cli --test world_reload --test world_edit --test script_watch --locked`. Covers: A reload prints each change of a world; An add or a remove of a world that the engine still has
 
 ## 4. Documentation
 

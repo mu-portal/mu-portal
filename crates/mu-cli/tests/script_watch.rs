@@ -348,7 +348,7 @@ async fn a_changed_field_waits_for_the_reload() {
     save(&dir, A, &adds("?"));
     applied(&mut session, ARIA).await;
     let lines = reload_lines(session.server.socket()).await;
-    assert_eq!(lines, ["alpha/aria: changed, applies at the next connect"]);
+    assert_eq!(lines, ["alpha/aria: changed, applied"]);
 }
 
 #[tokio::test]

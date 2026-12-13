@@ -17,8 +17,8 @@ use mu_config::{
 };
 use mu_core::rules::Rules;
 use mu_core::world::{
-    CLIENTS_DIR, ConfigError, DirSnapshot, Hidden, SCRIPTS_DIR, Script, SnapEntry, WorldLoad,
-    merge_layers, parse_toml, resolve_with_global,
+    CLIENTS_DIR, Changes, ConfigError, DirSnapshot, Hidden, SCRIPTS_DIR, Script, SnapEntry,
+    WorldLoad, merge_layers, parse_toml, resolve_with_global,
 };
 use mu_core::{
     Hook, LuaHost, Note, Portal, PortalError, ResolvedWorld, Retired, WorldSetup, WorldState,
@@ -796,14 +796,34 @@ impl Reloaded {
 pub enum WorldChange {
     /// The world is new.
     Added,
-    /// The new settings apply at the next connect of the world.
-    Changed,
+    /// The values of the world changed. A setting waits for the next connect only when the
+    /// world has one that is open.
+    Changed(Changes),
     /// The world left the list.
     Removed,
     /// The world is connected, so it leaves the list when it disconnects.
     RemovedAfterDisconnect,
     /// The changed scripts of the world run from its next line on.
     ScriptsApplied,
+}
+
+/// `changes` with no waiting setting when the world `id` has no connection and no connect, so
+/// that its next connect takes each of them.
+fn waiting(changes: Changes, portal: &Portal, id: &WorldId) -> Changes {
+    let idle = portal.state(id).is_ok_and(|status| {
+        matches!(
+            status.borrow().state,
+            WorldState::Disconnected | WorldState::Reconnecting
+        )
+    });
+    if idle {
+        Changes {
+            waits: Changes::default().waits,
+            ..changes
+        }
+    } else {
+        changes
+    }
 }
 
 /// The scripts that the store serves for one world.
@@ -938,8 +958,8 @@ struct EditDone {
 /// One change of a world in the engine, from a reload or a write of a world.
 enum WorldEdit {
     Add(ResolvedWorld),
-    /// New settings, and whether the change of `autoconnect` asks for a connect.
-    Change(ResolvedWorld, bool),
+    /// New settings, and what differs from the applied ones.
+    Change(ResolvedWorld, Changes),
     Remove(WorldId),
 }
 
@@ -949,11 +969,10 @@ impl WorldEdit {
     fn of(old: Option<&ResolvedWorld>, new: &ResolvedWorld) -> Option<Self> {
         match old {
             None => Some(Self::Add(new.clone())),
-            Some(old) if !old.same_values(new) => Some(Self::Change(
-                new.clone(),
-                !old.autoconnect && new.autoconnect,
-            )),
-            Some(_) => None,
+            Some(old) => {
+                let changes = new.changes_from(old);
+                (changes != Changes::default()).then(|| Self::Change(new.clone(), changes))
+            }
         }
     }
 
@@ -980,7 +999,9 @@ impl WorldEdit {
                 let _ = portal.set_hooks(&id, Some(hooks), Vec::new(), false);
                 (Some(WorldChange::Added), connected.err())
             }
-            Self::Change(world, connect) => {
+            Self::Change(world, changes) => {
+                let connect = changes.autoconnect && world.autoconnect;
+                let changes = waiting(changes, portal, &id);
                 // `add` gives a listed world its new settings.
                 let _ = portal.add(store.setup_served(recipe, world)).await;
                 let down = portal
@@ -991,7 +1012,7 @@ impl WorldEdit {
                 } else {
                     Ok(())
                 };
-                (Some(WorldChange::Changed), connected.err())
+                (Some(WorldChange::Changed(changes)), connected.err())
             }
             Self::Remove(_) => match portal.retire(&id).await {
                 Ok(Retired::Stays) => {

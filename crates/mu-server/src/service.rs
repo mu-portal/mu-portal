@@ -30,7 +30,7 @@ use crate::store::{
 };
 use mu_config::layout::{BlockId, Change, Layout, Line, LineRef, describe};
 use mu_core::secret::SecretRef;
-use mu_core::world::{Login, NewLogin, character_path};
+use mu_core::world::{Changes, Login, NewLogin, character_path};
 use mu_core::{BadSecretRef, ResolvedWorld, Secret, Ulid, check_new_password, load_password};
 use proto::__buffa::oneof::edit_layout_request::Change as EditChange;
 use proto::__buffa::oneof::new_login::Password as LoginPassword;
@@ -316,16 +316,27 @@ pub fn reloaded(reloaded: &Reloaded) -> proto::ReloadConfigResponse {
 fn world_change(world: &WorldId, change: WorldChange) -> proto::WorldChange {
     let kind = match change {
         WorldChange::Added => proto::WorldChangeKind::WORLD_CHANGE_KIND_ADDED,
-        WorldChange::Changed => proto::WorldChangeKind::WORLD_CHANGE_KIND_CHANGED,
+        WorldChange::Changed(_) => proto::WorldChangeKind::WORLD_CHANGE_KIND_CHANGED,
         WorldChange::Removed => proto::WorldChangeKind::WORLD_CHANGE_KIND_REMOVED,
         WorldChange::RemovedAfterDisconnect => {
             proto::WorldChangeKind::WORLD_CHANGE_KIND_REMOVED_AFTER_DISCONNECT
         }
         WorldChange::ScriptsApplied => proto::WorldChangeKind::WORLD_CHANGE_KIND_SCRIPTS_APPLIED,
     };
+    let changes = match change {
+        WorldChange::Changed(changes) => changes,
+        _ => Changes::default(),
+    };
     proto::WorldChange {
         world: world.to_string(),
         kind: kind.into(),
+        waits: changes
+            .waits
+            .into_iter()
+            .flatten()
+            .map(str::to_owned)
+            .collect(),
+        applied: changes.live,
         ..Default::default()
     }
 }

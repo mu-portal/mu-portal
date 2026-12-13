@@ -1,6 +1,7 @@
 //! The verb `mu config`: the configuration of one client, and the reload of the directory, from
 //! a running server. It never starts a server.
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::process::ExitCode;
 
@@ -102,25 +103,43 @@ fn reload(bootstrap: &BootstrapArgs) -> Result<ExitCode, String> {
 /// written as U+FFFD.
 pub(crate) fn world_lines(worlds: &[proto::WorldChange]) -> String {
     worlds.iter().fold(String::new(), |mut text, change| {
-        let what = match change.kind.as_known() {
-            Some(proto::WorldChangeKind::WORLD_CHANGE_KIND_ADDED) => "added",
-            Some(proto::WorldChangeKind::WORLD_CHANGE_KIND_CHANGED) => {
-                "changed, applies at the next connect"
-            }
-            Some(proto::WorldChangeKind::WORLD_CHANGE_KIND_REMOVED) => "removed",
+        let what: Cow<'_, str> = match change.kind.as_known() {
+            Some(proto::WorldChangeKind::WORLD_CHANGE_KIND_ADDED) => "added".into(),
+            Some(proto::WorldChangeKind::WORLD_CHANGE_KIND_CHANGED) => changed_line(change).into(),
+            Some(proto::WorldChangeKind::WORLD_CHANGE_KIND_REMOVED) => "removed".into(),
             Some(proto::WorldChangeKind::WORLD_CHANGE_KIND_REMOVED_AFTER_DISCONNECT) => {
-                "removed, stays until it disconnects"
+                "removed, stays until it disconnects".into()
             }
             Some(proto::WorldChangeKind::WORLD_CHANGE_KIND_SCRIPTS_APPLIED) => {
-                mu_core::SCRIPTS_APPLIED
+                mu_core::SCRIPTS_APPLIED.into()
             }
             Some(proto::WorldChangeKind::WORLD_CHANGE_KIND_UNSPECIFIED) | None => {
-                "changed in a way that this mu does not know"
+                "changed in a way that this mu does not know".into()
             }
         };
         let _ = writeln!(text, "{}: {what}", filter(&change.world, &STORE));
         text
     })
+}
+
+/// What `mu` says about a `changed` world: that the change applied, and each setting that
+/// waits.
+fn changed_line(change: &proto::WorldChange) -> String {
+    let waits: Vec<_> = change
+        .waits
+        .iter()
+        .map(|field| filter(field, &STORE))
+        .collect();
+    let Some((last, first)) = waits.split_last() else {
+        return "changed, applied".to_owned();
+    };
+    let applied = if change.applied { "applied, " } else { "" };
+    let (fields, verb) = if first.is_empty() {
+        (last.clone(), "applies")
+    } else {
+        (format!("{} and {last}", first.join(", ")), "apply")
+    };
+    format!("changed, {applied}{fields} {verb} at the next connect")
 }
 
 /// One line for each path of `restart`, with each control character written as U+FFFD.

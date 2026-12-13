@@ -256,10 +256,113 @@ async fn each_kind_of_change_prints_once() {
             vec![
                 "alpha/amy: added".to_owned(),
                 "alpha/ann: removed".to_owned(),
-                "alpha/aria: changed, applies at the next connect".to_owned(),
+                "alpha/aria: changed, applied".to_owned(),
             ],
             Vec::<String>::new()
         )
+    );
+}
+
+/// The lines of a reload of the game file `text` on `alpha/aria`, which is on a fake game of
+/// `character`, after it reached `state`.
+async fn lines_after(
+    state: WorldState,
+    character: &str,
+    change: impl FnOnce(ConfigDir, u16) -> ConfigDir,
+) -> Vec<String> {
+    let (_game, listening) = game().await;
+    let port = listening.addr().port();
+    let dir = ConfigDir::tcp_world(port, character);
+    // Nothing listens on the port of a dropped listener, so the world waits to reconnect.
+    let listening = (state != WorldState::WORLD_STATE_RECONNECTING).then_some(listening);
+    let server = serving(&dir).start().await;
+    let reached = async {
+        while states(&server).await[0].1 != state {
+            tokio::task::yield_now().await;
+        }
+    };
+    wait_until(BOUND, "the state of the world", reached).await;
+    let dir = change(dir, port);
+    let lines = reload_lines(server.socket()).await;
+    drop((listening, dir));
+    lines
+}
+
+/// The game file of a game on `host` and the port after `port`.
+fn moved(dir: ConfigDir, host: &str, port: u16, more: &str) -> ConfigDir {
+    let port = port.wrapping_add(1);
+    let text = format!("extends = \"tinymux\"\nhost = \"{host}\"\nport = {port}\n{more}");
+    dir.file("games/alpha.toml", &text)
+}
+
+const CONNECTED: WorldState = WorldState::WORLD_STATE_CONNECTED;
+
+#[tokio::test]
+async fn a_connected_world_with_a_new_host_and_port() {
+    let lines = lines_after(CONNECTED, ON, |dir, port| moved(dir, "localhost", port, "")).await;
+    assert_eq!(
+        lines,
+        ["alpha/aria: changed, host and port apply at the next connect"]
+    );
+}
+
+#[tokio::test]
+async fn a_connected_world_with_a_new_port_and_a_new_line_break() {
+    let lines = lines_after(CONNECTED, ON, |dir, port| {
+        moved(dir, "127.0.0.1", port, "line_break = \"%n\"\n")
+    })
+    .await;
+    assert_eq!(
+        lines,
+        ["alpha/aria: changed, applied, port applies at the next connect"]
+    );
+}
+
+#[tokio::test]
+async fn each_field_that_can_wait() {
+    let lines = lines_after(CONNECTED, ON, |dir, port| {
+        moved(dir, "localhost", port, "[tls]\nenabled = true\n").file(
+            "characters/alpha/aria.toml",
+            "autoconnect = true\n[login]\nname = \"Ann\"\nsecret = \"env:MU_TEST_PW\"\n",
+        )
+    })
+    .await;
+    // The type has a script that sees the login name.
+    assert_eq!(
+        lines,
+        [
+            SCRIPTS_APPLIED,
+            "alpha/aria: changed, host, port, tls and login apply at the next connect"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_disconnected_world_with_a_new_port() {
+    let state = WorldState::WORLD_STATE_DISCONNECTED;
+    let lines = lines_after(state, "", |dir, port| moved(dir, "127.0.0.1", port, "")).await;
+    assert_eq!(lines, ["alpha/aria: changed, applied"]);
+}
+
+#[tokio::test]
+async fn a_world_that_waits_to_reconnect_with_a_new_port() {
+    let state = WorldState::WORLD_STATE_RECONNECTING;
+    let lines = lines_after(state, ON, |dir, port| moved(dir, "127.0.0.1", port, "")).await;
+    assert_eq!(lines, ["alpha/aria: changed, applied"]);
+}
+
+#[tokio::test]
+async fn a_connecting_world_with_a_new_port() {
+    // The fake game speaks no TLS and says nothing, so the handshake of the connect stays open.
+    let state = WorldState::WORLD_STATE_CONNECTING;
+    let character = "autoconnect = true\n[tls]\nenabled = true\n";
+    let lines = lines_after(state, character, |dir, port| {
+        moved(dir, "127.0.0.1", port, "")
+    })
+    .await;
+    assert_eq!(
+        lines,
+        ["alpha/aria: changed, port applies at the next connect"]
     );
 }
 
@@ -637,7 +740,7 @@ async fn a_script_and_a_field() {
     let dir = dir
         .file(A, &adds("?"))
         .file("characters/alpha/aria.toml", "columns = 72\n");
-    let changed = "alpha/aria: changed, applies at the next connect";
+    let changed = "alpha/aria: changed, applied";
     assert_eq!(
         reload_lines(server.socket()).await,
         [SCRIPTS_APPLIED, changed]

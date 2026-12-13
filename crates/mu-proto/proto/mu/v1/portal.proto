@@ -438,7 +438,7 @@ message ReloadConfigResponse {
 enum WorldChangeKind {
   WORLD_CHANGE_KIND_UNSPECIFIED = 0;
   WORLD_CHANGE_KIND_ADDED = 1;
-  // The new settings apply at the next connect of the world.
+  // The values of the world changed.
   WORLD_CHANGE_KIND_CHANGED = 2;
   WORLD_CHANGE_KIND_REMOVED = 3;
   // The world is connected, so it leaves the list when it disconnects.
@@ -450,6 +450,11 @@ enum WorldChangeKind {
 message WorldChange {
   string world = 1;
   WorldChangeKind kind = 2;
+  // For `changed`, the settings that wait for the next connect of the world, of `host`,
+  // `port`, `tls` and `login`.
+  repeated string waits = 3;
+  // For `changed`, whether a setting that an open connection takes at once changed.
+  bool applied = 4;
 }
 
 message GetServerStatusRequest {}
@@ -523,7 +528,7 @@ message AddWorldResponse {
   repeated string written = 1;
   // The change of the world that the call made in the files: `added`, also when the engine
   // had the world with the same values, or `changed` for a connected world that the engine has
-  // with other or unknown values, whose new values apply at the next connect. It is not set when the
+  // with other or unknown values. It is not set when the
   // server did not apply the world, and then `failures` says why.
   optional WorldChange world = 2;
   // One notice for a connect that the world refused after the engine took it, for a directory

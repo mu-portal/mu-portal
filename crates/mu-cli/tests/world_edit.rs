@@ -833,7 +833,7 @@ async fn an_add_over_a_connected_world_after_a_hand_delete() {
     ok(&output);
     assert_eq!(
         stdout(&output),
-        "characters/alpha/aria.toml\nalpha/aria: changed, applies at the next connect\n"
+        "characters/alpha/aria.toml\nalpha/aria: changed, applied\n"
     );
 }
 
@@ -883,7 +883,7 @@ async fn an_add_after_a_remove_of_a_connected_world() {
     ok(&output);
     assert_eq!(
         stdout(&output),
-        "characters/alpha/aria.toml\nalpha/aria: changed, applies at the next connect\n"
+        "characters/alpha/aria.toml\nalpha/aria: changed, applied\n"
     );
 }
 
