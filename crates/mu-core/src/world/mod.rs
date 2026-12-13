@@ -8,7 +8,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
-use crate::framer::{Charset, TelnetSettings};
+use crate::framer::{Charset, TelnetSettings, Tune};
 use crate::id::WorldId;
 use crate::secret::SecretRef;
 use crate::tls::Fingerprint;
@@ -83,9 +83,9 @@ impl Default for WorldDefaults {
     fn default() -> Self {
         let telnet = TelnetSettings::default();
         Self {
-            charset: telnet.charset,
-            columns: telnet.columns,
-            rows: telnet.rows,
+            charset: telnet.tune.charset,
+            columns: telnet.tune.columns,
+            rows: telnet.tune.rows,
             match_kib: MatchKib::DEFAULT,
             tls: false,
             login_template: DEFAULT_LOGIN_TEMPLATE,
@@ -620,6 +620,16 @@ impl ResolvedWorld {
             scripts: Vec::new(),
             types: Vec::new(),
             sources: BTreeMap::new(),
+        }
+    }
+
+    /// The character set and the window size, which the framer of a connection takes.
+    #[must_use]
+    pub fn tune(&self) -> Tune {
+        Tune {
+            charset: self.charset,
+            columns: self.columns,
+            rows: self.rows,
         }
     }
 

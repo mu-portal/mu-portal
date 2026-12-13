@@ -4,11 +4,11 @@ Read the `rust-best-practices` skill before a task that changes Rust code.
 
 ## 1. Framer
 
-- [ ] 1.1 Add `Tune`, make `TelnetSettings` hold it, add `Framer::retune`, and the retune of `TelnetFramer`: character set, window size, CHARSET request, one open request, rejection message. Add the tests of each scenario of the two telnet requirements and the property tests of I3 and I4. Make sure that they pass. Verify with `cargo nextest run -p mu-core --test telnet_framer --locked`. Covers: The telnet framer takes new settings on an open connection; The telnet framer asks the game for a new character set
+- [x] 1.1 Add `Tune`, make `TelnetSettings` hold it, add `Framer::retune`, and the retune of `TelnetFramer`: character set, window size, CHARSET request, one open request, rejection message. Add the tests of each scenario of the two telnet requirements and the property tests of I3 and I4. Make sure that they pass. Verify with `cargo nextest run -p mu-core --test telnet_framer --locked`. Covers: The telnet framer takes new settings on an open connection; The telnet framer asks the game for a new character set
 
 ## 2. Session
 
-- [ ] 2.1 Move the fake-game and reload helpers of `world_reload.rs` and `script_watch.rs` to `crates/mu-cli/tests/support/mod.rs`. Make sure that both test files pass. Verify with `cargo nextest run -p mu-cli --test world_reload --test script_watch --locked`. Covers: none
+- [x] 2.1 Move the fake-game and reload helpers of `world_reload.rs` and `script_watch.rs` to `crates/mu-cli/tests/support/mod.rs`. Make sure that both test files pass. Verify with `cargo nextest run -p mu-cli --test world_reload --test script_watch --locked`. Covers: none
 - [ ] 2.2 Add `ResolvedWorld::changes_from` and `Rules::same_tables`, and give `Settings` the world. Make sure that the crate tests pass. Verify with `cargo nextest run -p mu-core --locked`. Covers: none
 - [ ] 2.3 Apply the live fields in `Session::on_replace`: settings, retune, rule reset, timers, reconnect wait, publish, and the journal line. Add the scenarios of `world-sessions` and `line-rules` to `crates/mu-cli/tests/live_settings.rs`, and the three timer scenarios as paused-clock tests in `crates/mu-core/tests/portal.rs`. Update the tests of the old behavior. Make sure that they pass. Verify with `cargo nextest run -p mu-cli --test live_settings --locked && cargo nextest run -p mu-core --locked`. Covers: A reload applies the settings of a changed world; A changed idle timer counts from the reload; A reload that turns reconnect off ends the wait; A reload records the applied settings; A change of the rules ends each capture
 

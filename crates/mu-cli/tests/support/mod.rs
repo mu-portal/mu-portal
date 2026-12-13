@@ -8,6 +8,8 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use mu_client::PortalClient;
+use mu_fake_server::{Listening, Script, ScriptedGame};
 use tempfile::TempDir;
 
 pub mod process;
@@ -132,6 +134,61 @@ pub async fn mu_async(args: &[&str], env: &[(&str, Option<&str>)]) -> Output {
 pub async fn reload(socket: &Path) -> Output {
     let url = process::server_url(socket);
     mu_async(&["config", "reload", "--server", &url], &[]).await
+}
+
+/// The stdout lines of `mu config reload` on the server of `socket`.
+pub async fn reload_lines(socket: &Path) -> Vec<String> {
+    stdout(&reload(socket).await)
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// A fake game on TCP that reads and says nothing.
+pub async fn game() -> (ScriptedGame, Listening) {
+    let game = ScriptedGame::new(Script::new());
+    let listening = game.listen().await.unwrap();
+    (game, listening)
+}
+
+/// Waits until `game` accepted `count` connections in all.
+pub async fn connected(game: &ScriptedGame, count: usize) {
+    let connects = game.wait_for_connects(count);
+    process::wait_until(process::BOUND, "connect of the game", connects).await;
+}
+
+/// Each whole line that the game got, on each connection in turn.
+pub fn lines_of(reads: &[Vec<(tokio::time::Instant, Vec<u8>)>]) -> Vec<String> {
+    let mut lines = Vec::new();
+    for connection in reads {
+        let bytes: Vec<u8> = connection
+            .iter()
+            .flat_map(|(_, read)| read.clone())
+            .collect();
+        let text = String::from_utf8_lossy(&bytes);
+        // The text after the last line break is no whole line.
+        let mut parts: Vec<&str> = text.split('\n').collect();
+        parts.pop();
+        let whole = parts
+            .iter()
+            .map(|line| line.trim_end_matches('\r').to_owned());
+        lines.extend(whole);
+    }
+    lines
+}
+
+/// Sends `text` to `world`, and gives the line that `game` gets for it.
+pub async fn game_gets(
+    client: &PortalClient,
+    game: &ScriptedGame,
+    world: &str,
+    text: &str,
+) -> String {
+    let before = lines_of(&game.reads()).len();
+    client.send(world, text).await.unwrap();
+    let more = game.wait_reads(|reads| lines_of(reads).len() > before);
+    process::wait_until(process::BOUND, "a line at the game", more).await;
+    lines_of(&game.reads()).pop().unwrap()
 }
 
 /// The game file of the base directory of the world-config spec.

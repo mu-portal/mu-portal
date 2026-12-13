@@ -93,9 +93,7 @@ impl WorldRecipe {
             Arc::new(TcpTransport::new(world.host.clone(), world.port))
         };
         let settings = TelnetSettings {
-            charset: world.charset,
-            columns: world.columns,
-            rows: world.rows,
+            tune: world.tune(),
             ..TelnetSettings::default()
         };
         let secret = world
