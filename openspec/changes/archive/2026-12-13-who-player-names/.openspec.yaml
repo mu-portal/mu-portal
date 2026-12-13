@@ -1,0 +1,4 @@
+schema: spec-driven-reviewed
+created: 2026-12-13
+goal: |
+  Plan and then implement GitHub issue #447 (complete names from the WHO list of the game).

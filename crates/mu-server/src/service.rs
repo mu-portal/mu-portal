@@ -20,7 +20,7 @@ use tracing::{Instrument as _, Span};
 use crate::control::{Answer, Busy, Control, up_worlds};
 use crate::convert;
 use crate::host::WorldRecipe;
-use mu_config::{DeviceName, Kind, NameError, Os, PlayerName};
+use mu_config::{DeviceName, Kind, NameError, Os};
 
 use crate::secrets::{
     self, ItemInfo, NewPassword, PasswordStore as _, SecretRouter, check_secret_name, store_name_of,
@@ -33,7 +33,7 @@ use mu_config::layout::{
 };
 use mu_config::stream::Patterns;
 use mu_core::secret::SecretRef;
-use mu_core::world::{Login, NewLogin, character_path};
+use mu_core::world::{Changes, Login, NewLogin, character_path};
 use mu_core::{BadSecretRef, ResolvedWorld, Secret, Ulid, check_new_password, load_password};
 use proto::__buffa::oneof::edit_layout_request::Change as EditChange;
 use proto::__buffa::oneof::new_login::Password as LoginPassword;
@@ -143,9 +143,9 @@ fn hello(instance_id: &str, journal_id: Ulid, first: Seq, last: Seq) -> proto::S
     }
 }
 
-fn event_message(event: &mu_core::Event, names: &[PlayerName]) -> proto::SubscribeResponse {
+fn event_message(event: &mu_core::Event, found: &Found) -> proto::SubscribeResponse {
     proto::SubscribeResponse {
-        message: Some(Message::Event(Box::new(convert::event(event, names)))),
+        message: Some(Message::Event(Box::new(convert::event(event, found)))),
         ..Default::default()
     }
 }
@@ -186,7 +186,7 @@ pub fn event_stream(
             for error in &found.errors {
                 tracing::warn!("{}: {error}", event.world);
             }
-            Ok(event_message(&event, &found.names))
+            Ok(event_message(&event, &found))
         }
         Err(StreamError::Lagged(n)) => {
             tracing::event!(
@@ -368,16 +368,27 @@ pub fn reloaded(reloaded: &Reloaded) -> proto::ReloadConfigResponse {
 fn world_change(world: &WorldId, change: WorldChange) -> proto::WorldChange {
     let kind = match change {
         WorldChange::Added => proto::WorldChangeKind::WORLD_CHANGE_KIND_ADDED,
-        WorldChange::Changed => proto::WorldChangeKind::WORLD_CHANGE_KIND_CHANGED,
+        WorldChange::Changed(_) => proto::WorldChangeKind::WORLD_CHANGE_KIND_CHANGED,
         WorldChange::Removed => proto::WorldChangeKind::WORLD_CHANGE_KIND_REMOVED,
         WorldChange::RemovedAfterDisconnect => {
             proto::WorldChangeKind::WORLD_CHANGE_KIND_REMOVED_AFTER_DISCONNECT
         }
         WorldChange::ScriptsApplied => proto::WorldChangeKind::WORLD_CHANGE_KIND_SCRIPTS_APPLIED,
     };
+    let changes = match change {
+        WorldChange::Changed(changes) => changes,
+        _ => Changes::default(),
+    };
     proto::WorldChange {
         world: world.to_string(),
         kind: kind.into(),
+        waits: changes
+            .waits
+            .into_iter()
+            .flatten()
+            .map(str::to_owned)
+            .collect(),
+        applied: changes.live,
         ..Default::default()
     }
 }
@@ -1034,6 +1045,22 @@ impl proto::PortalService for PortalApi {
                 .await
                 .map_err(|error| convert::status(&error))?;
             Response::ok(proto::DisconnectResponse::default())
+        })
+        .await
+    }
+
+    async fn refresh_player_names(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, proto::RefreshPlayerNamesRequest>,
+    ) -> ServiceResult<proto::RefreshPlayerNamesResponse> {
+        traced("RefreshPlayerNames", async {
+            let world = named_world(request.world)?;
+            self.portal
+                .refresh_player_names(&world)
+                .await
+                .map_err(|error| convert::status(&error))?;
+            Response::ok(proto::RefreshPlayerNamesResponse::default())
         })
         .await
     }

@@ -50,7 +50,8 @@ enum WorldCommand {
     Match {
         /// The id of the world, `<game>/<character>`
         id: String,
-        /// Run no line rule: print the name of the player that `names.patterns` finds in each line
+        /// Run no line rule: print the name of the player that `names.patterns` or a row of `names.who`
+        /// finds in each line
         #[arg(long)]
         names: bool,
         #[command(flatten)]
@@ -462,7 +463,11 @@ fn run_match_names(world: &ResolvedWorld) -> ExitCode {
         for error in &found.errors {
             crate::warn("world", error);
         }
-        let name = found.names.first().map_or("", PlayerName::as_str);
+        let name = found
+            .names
+            .first()
+            .or_else(|| found.listed.first())
+            .map_or("", PlayerName::as_str);
         let _ = writeln!(text, "{name}\t{line}");
     }
     crate::print_filtered("world", &text)
@@ -551,6 +556,11 @@ fn value_of(world: &ResolvedWorld, path: &str) -> Option<toml::Value> {
             .map(|pattern| pattern.as_str().to_owned())
             .collect::<Vec<_>>()
             .into(),
+        "names.who.command" => world.names.who()?.command().into(),
+        "names.who.first" => world.names.who()?.first().as_str().into(),
+        "names.who.row" => world.names.who()?.row().as_str().into(),
+        "names.who.last" => world.names.who()?.last().as_str().into(),
+        "names.who.auto" => world.names.who()?.auto().into(),
         _ => return None,
     })
 }
@@ -581,7 +591,9 @@ fn render_entry(
 
 #[cfg(test)]
 mod tests {
-    use mu_core::{AntiIdle, AntiIdleMode, Keepalive, LineBreak, Login, TlsSettings};
+    use mu_core::{
+        AntiIdle, AntiIdleMode, Keepalive, LineBreak, Login, Names, TlsSettings, WhoFields,
+    };
 
     use super::*;
 
@@ -599,6 +611,18 @@ mod tests {
             keepalive: Some(Keepalive::new(60).unwrap()),
             anti_idle: AntiIdle::new(AntiIdleMode::Idle, Some("@@".to_owned()), 600).unwrap(),
             line_break: Some(LineBreak::new("%r").unwrap()),
+            names: Names::new(
+                Vec::new(),
+                &[],
+                &WhoFields {
+                    command: Some("WHO".to_owned()),
+                    first: Some("^a".to_owned()),
+                    row: Some("^(a)".to_owned()),
+                    last: Some("^a".to_owned()),
+                    auto: None,
+                },
+            )
+            .unwrap(),
             tls: TlsSettings {
                 enabled: true,
                 pin: Some(vec!["AB"; 32].join(":").parse().unwrap()),

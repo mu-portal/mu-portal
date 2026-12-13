@@ -29,6 +29,9 @@ service PortalService {
   // Disconnects one world.
   rpc Disconnect(DisconnectRequest) returns (DisconnectResponse);
 
+  // Asks the game of one world for the list of its players, and hides the reply.
+  rpc RefreshPlayerNames(RefreshPlayerNamesRequest) returns (RefreshPlayerNamesResponse);
+
   // Returns the configuration of one client: its layers merged from the defaults to the device.
   rpc GetClientConfig(GetClientConfigRequest) returns (GetClientConfigResponse);
 
@@ -123,6 +126,8 @@ message Event {
   // The names of players in the event: the sender of a page or a whisper, or the names in the
   // list of a line that the player typed. The own character is no such name.
   repeated string player_names = 9;
+  // The name of a row of a list of the players of the game. The own character is no such name.
+  repeated string listed_names = 10;
 }
 
 enum EventKind {
@@ -199,6 +204,12 @@ message DisconnectRequest {
 }
 
 message DisconnectResponse {}
+
+message RefreshPlayerNamesRequest {
+  string world = 1;
+}
+
+message RefreshPlayerNamesResponse {}
 
 // One client: its kind, such as `tui`, its OS, `macos` or `linux`, and its device name.
 message GetClientConfigRequest {
@@ -466,7 +477,7 @@ message ReloadConfigResponse {
 enum WorldChangeKind {
   WORLD_CHANGE_KIND_UNSPECIFIED = 0;
   WORLD_CHANGE_KIND_ADDED = 1;
-  // The new settings apply at the next connect of the world.
+  // The values of the world changed.
   WORLD_CHANGE_KIND_CHANGED = 2;
   WORLD_CHANGE_KIND_REMOVED = 3;
   // The world is connected, so it leaves the list when it disconnects.
@@ -478,6 +489,11 @@ enum WorldChangeKind {
 message WorldChange {
   string world = 1;
   WorldChangeKind kind = 2;
+  // For `changed`, the settings that wait for the next connect of the world, of `host`,
+  // `port`, `tls` and `login`.
+  repeated string waits = 3;
+  // For `changed`, whether a setting that an open connection takes at once changed.
+  bool applied = 4;
 }
 
 message GetServerStatusRequest {}
@@ -551,7 +567,7 @@ message AddWorldResponse {
   repeated string written = 1;
   // The change of the world that the call made in the files: `added`, also when the engine
   // had the world with the same values, or `changed` for a connected world that the engine has
-  // with other or unknown values, whose new values apply at the next connect. It is not set when the
+  // with other or unknown values. It is not set when the
   // server did not apply the world, and then `failures` says why.
   optional WorldChange world = 2;
   // One notice for a connect that the world refused after the engine took it, for a directory

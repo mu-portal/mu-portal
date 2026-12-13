@@ -112,12 +112,35 @@ fn streams_from_the_wire_with_a_name_twice() {
     assert_eq!(Streams::from_wire(&names).names().len(), 8);
 }
 
+#[test]
+fn streams_from_the_wire_with_the_internal_stream() {
+    assert_eq!(
+        Streams::from_wire(&["__player_names"]),
+        Streams::player_names()
+    );
+}
+
+#[test]
+fn streams_from_the_wire_with_another_internal_name() {
+    assert_eq!(Streams::from_wire(&["__other"]), Streams::main());
+}
+
 fn pattern(text: &str) -> Pattern {
     Pattern::new(text).unwrap_or_else(|error| panic!("{text}: {error}"))
 }
 
 fn patterns(texts: &[&str]) -> Patterns {
     Patterns::new(texts).unwrap_or_else(|error| panic!("{texts:?}: {error:?}"))
+}
+
+#[test]
+fn only_its_exact_name_matches_an_internal_stream() {
+    let hidden = StreamName::player_names();
+    let matched: Vec<bool> = ["*", "__*", "?_player_names", "__player_*", "__player_names"]
+        .iter()
+        .map(|text| pattern(text).matches(&hidden))
+        .collect();
+    assert_eq!(matched, [false, false, false, false, true]);
 }
 
 #[test]

@@ -11,7 +11,7 @@ use support::process::{
     BOUND, PW, PtyClient, PtyVerb, Reaper, ServerBuilder, ServerProcess, Session, private_tempdir,
     server_url, wait_until,
 };
-use support::{ConfigDir, mu_async, mu_command, mu_with, reload, stderr, stdout};
+use support::{ConfigDir, game_file, mu_async, mu_command, mu_with, reload, stderr, stdout};
 
 mod support;
 
@@ -833,8 +833,35 @@ async fn an_add_over_a_connected_world_after_a_hand_delete() {
     ok(&output);
     assert_eq!(
         stdout(&output),
-        "characters/alpha/aria.toml\nalpha/aria: changed, applies at the next connect\n"
+        "characters/alpha/aria.toml\nalpha/aria: changed, applied\n"
     );
+}
+
+#[tokio::test]
+async fn an_add_over_a_waiting_world_with_a_new_port() {
+    // Nothing listens on the port, and the next attempt is far away, so the world waits.
+    let more = "autoconnect = true\n[reconnect]\ninitial = 600\nmax = 600\n";
+    let dir = ConfigDir::empty()
+        .file("games/alpha.toml", &game_file("127.0.0.1", 1, more))
+        .file("characters/alpha/aria.toml", "");
+    let server = serving(dir.path()).start().await;
+    let waiting = async {
+        while server.client().list_worlds().await.unwrap()[0].state
+            != WorldState::WORLD_STATE_RECONNECTING
+        {
+            tokio::task::yield_now().await;
+        }
+    };
+    wait_until(BOUND, "the wait to reconnect", waiting).await;
+    fs::remove_file(dir.path().join("characters/alpha/aria.toml")).unwrap();
+    let dir = dir.file("games/alpha.toml", &game_file("127.0.0.1", 2, more));
+    let output = add(&server, "alpha/aria", &[]).await;
+    ok(&output);
+    assert_eq!(
+        stdout(&output),
+        "characters/alpha/aria.toml\nalpha/aria: changed, applied\n"
+    );
+    drop(dir);
 }
 
 #[tokio::test]
@@ -883,7 +910,7 @@ async fn an_add_after_a_remove_of_a_connected_world() {
     ok(&output);
     assert_eq!(
         stdout(&output),
-        "characters/alpha/aria.toml\nalpha/aria: changed, applies at the next connect\n"
+        "characters/alpha/aria.toml\nalpha/aria: changed, applied\n"
     );
 }
 

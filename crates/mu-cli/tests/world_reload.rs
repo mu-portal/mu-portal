@@ -5,28 +5,15 @@ use std::fs;
 use mu_fake_server::{Listening, Script, ScriptedGame};
 use mu_proto::{EventKind, WorldState};
 use support::process::{BOUND, PW, ServerBuilder, ServerProcess, Session, server_url, wait_until};
-use support::{ConfigDir, mu_async, reload, stderr, stdout};
+use support::{
+    ConfigDir, connected, game, game_file, game_gets, mu_async, reload, reload_lines, stderr,
+    stdout,
+};
 
 mod support;
 
-/// A fake game on TCP that reads and says nothing.
-async fn game() -> (ScriptedGame, Listening) {
-    let game = ScriptedGame::new(Script::new());
-    let listening = game.listen().await.unwrap();
-    (game, listening)
-}
-
-/// The game file of a game on `127.0.0.1:port`.
-fn game_file(port: u16) -> String {
-    format!("extends = \"tinymux\"\nhost = \"127.0.0.1\"\nport = {port}\n")
-}
-
 fn serving(dir: &ConfigDir) -> ServerBuilder {
     ServerBuilder::new().arg("--config").arg(dir.path())
-}
-
-async fn connected(game: &ScriptedGame, count: usize) {
-    wait_until(BOUND, "connect of the game", game.wait_for_connects(count)).await;
 }
 
 /// Each world of the server with its state, in the order of the ids.
@@ -58,7 +45,10 @@ async fn a_new_world_connects_or_waits() {
     let dir = ConfigDir::base();
     let server = serving(&dir).start().await;
     let dir = dir
-        .file("games/beta.toml", &game_file(listening.addr().port()))
+        .file(
+            "games/beta.toml",
+            &game_file("127.0.0.1", listening.addr().port(), ""),
+        )
         .file("characters/beta/ben.toml", "")
         .file("characters/beta/bryn.toml", "autoconnect = true\n");
     reload(server.socket()).await;
@@ -77,7 +67,10 @@ async fn a_new_world_that_cannot_connect_is_told() {
     let dir = ConfigDir::base();
     let server = serving(&dir).start().await;
     let dir = dir
-        .file("games/beta.toml", &game_file(listening.addr().port()))
+        .file(
+            "games/beta.toml",
+            &game_file("127.0.0.1", listening.addr().port(), ""),
+        )
         .file(
             "characters/beta/bryn.toml",
             "autoconnect = true\n[login]\nname = \"Bryn\"\nsecret = \"env:MU_TEST_NO_SECRET\"\n",
@@ -226,7 +219,7 @@ async fn the_watch_tells_each_change_of_the_list() {
     let start = changes().await;
 
     let dir = dir
-        .file("games/beta.toml", &game_file(port))
+        .file("games/beta.toml", &game_file("127.0.0.1", port, ""))
         .file("characters/beta/bryn.toml", "");
     reload(&socket).await;
     let added = changes().await;
@@ -248,14 +241,6 @@ async fn the_watch_tells_each_change_of_the_list() {
     drop(dir);
 }
 
-/// The lines of stdout of a reload on `server`, in the order of the lines.
-async fn reload_lines(server: &ServerProcess) -> Vec<String> {
-    stdout(&reload(server.socket()).await)
-        .lines()
-        .map(str::to_owned)
-        .collect()
-}
-
 #[tokio::test]
 async fn each_kind_of_change_prints_once() {
     let dir = ConfigDir::base().file("characters/alpha/ann.toml", "");
@@ -264,18 +249,127 @@ async fn each_kind_of_change_prints_once() {
         .file("characters/alpha/aria.toml", "columns = 72\n")
         .file("characters/alpha/amy.toml", "");
     remove(&dir, "characters/alpha/ann.toml");
-    let first = reload_lines(&server).await;
-    let second = reload_lines(&server).await;
+    let first = reload_lines(server.socket()).await;
+    let second = reload_lines(server.socket()).await;
     assert_eq!(
         (first, second),
         (
             vec![
                 "alpha/amy: added".to_owned(),
                 "alpha/ann: removed".to_owned(),
-                "alpha/aria: changed, applies at the next connect".to_owned(),
+                "alpha/aria: changed, applied".to_owned(),
             ],
             Vec::<String>::new()
         )
+    );
+}
+
+/// The lines of a reload after `change`, for `alpha/aria` with the character file `character`,
+/// once it reached `state`.
+async fn lines_after(
+    state: WorldState,
+    character: &str,
+    change: impl FnOnce(ConfigDir, u16) -> ConfigDir,
+) -> Vec<String> {
+    let (_game, listening) = game().await;
+    let port = listening.addr().port();
+    // Nothing listens on the port of a dropped listener, so the world waits to reconnect. The next
+    // attempt is far away, so the world still waits when the reload reads its state.
+    let waits = state == WorldState::WORLD_STATE_RECONNECTING;
+    let slow = if waits {
+        "[reconnect]\ninitial = 600\nmax = 600\n"
+    } else {
+        ""
+    };
+    let dir = ConfigDir::tcp_world(port, &format!("{character}{slow}"));
+    let listening = (!waits).then_some(listening);
+    let server = serving(&dir).start().await;
+    let reached = async {
+        while states(&server).await[0].1 != state {
+            tokio::task::yield_now().await;
+        }
+    };
+    wait_until(BOUND, "the state of the world", reached).await;
+    let dir = change(dir, port);
+    let lines = reload_lines(server.socket()).await;
+    drop((listening, dir));
+    lines
+}
+
+/// The game file of a game on `host` and the port after `port`.
+fn moved(dir: ConfigDir, host: &str, port: u16, more: &str) -> ConfigDir {
+    let port = port.wrapping_add(1);
+    dir.file("games/alpha.toml", &game_file(host, port, more))
+}
+
+const CONNECTED: WorldState = WorldState::WORLD_STATE_CONNECTED;
+
+#[tokio::test]
+async fn a_connected_world_with_a_new_host_and_port() {
+    let lines = lines_after(CONNECTED, ON, |dir, port| moved(dir, "localhost", port, "")).await;
+    assert_eq!(
+        lines,
+        ["alpha/aria: changed, host and port apply at the next connect"]
+    );
+}
+
+#[tokio::test]
+async fn a_connected_world_with_a_new_port_and_a_new_line_break() {
+    let lines = lines_after(CONNECTED, ON, |dir, port| {
+        moved(dir, "127.0.0.1", port, "line_break = \"%n\"\n")
+    })
+    .await;
+    assert_eq!(
+        lines,
+        ["alpha/aria: changed, applied, port applies at the next connect"]
+    );
+}
+
+#[tokio::test]
+async fn each_field_that_can_wait() {
+    let lines = lines_after(CONNECTED, ON, |dir, port| {
+        moved(dir, "localhost", port, "[tls]\nenabled = true\n").file(
+            "characters/alpha/aria.toml",
+            "autoconnect = true\n[login]\nname = \"Ann\"\nsecret = \"env:MU_TEST_PW\"\n",
+        )
+    })
+    .await;
+    // The type has a script that sees the login name.
+    assert_eq!(
+        lines,
+        [
+            SCRIPTS_APPLIED,
+            "alpha/aria: changed, host, port, tls and login apply at the next connect"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_disconnected_world_with_a_new_port() {
+    let state = WorldState::WORLD_STATE_DISCONNECTED;
+    let lines = lines_after(state, "", |dir, port| moved(dir, "127.0.0.1", port, "")).await;
+    assert_eq!(lines, ["alpha/aria: changed, applied"]);
+}
+
+#[tokio::test]
+async fn a_world_that_waits_to_reconnect_with_a_new_port() {
+    let state = WorldState::WORLD_STATE_RECONNECTING;
+    let lines = lines_after(state, ON, |dir, port| moved(dir, "127.0.0.1", port, "")).await;
+    assert_eq!(lines, ["alpha/aria: changed, applied"]);
+}
+
+#[tokio::test]
+async fn a_connecting_world_with_a_new_port() {
+    // The fake game speaks no TLS and says nothing, so the handshake of the connect stays open.
+    let state = WorldState::WORLD_STATE_CONNECTING;
+    let character = "autoconnect = true\n[tls]\nenabled = true\n";
+    let lines = lines_after(state, character, |dir, port| {
+        moved(dir, "127.0.0.1", port, "")
+    })
+    .await;
+    assert_eq!(
+        lines,
+        ["alpha/aria: changed, port applies at the next connect"]
     );
 }
 
@@ -288,7 +382,7 @@ async fn a_connected_removal_prints_that_it_stays() {
         listener.local_addr().unwrap().port()
     };
     let dir = ConfigDir::tcp_world(listening.addr().port(), "autoconnect = true\n")
-        .file("games/beta.toml", &game_file(closed))
+        .file("games/beta.toml", &game_file("127.0.0.1", closed, ""))
         .file("characters/beta/bryn.toml", "autoconnect = true\n");
     let mut session = Session::start(serving(&dir)).await;
     session
@@ -300,7 +394,7 @@ async fn a_connected_removal_prints_that_it_stays() {
     remove(&dir, "characters/alpha/aria.toml");
     remove(&dir, "characters/beta/bryn.toml");
     assert_eq!(
-        reload_lines(&session.server).await,
+        reload_lines(session.server.socket()).await,
         [
             "alpha/aria: removed, stays until it disconnects",
             "beta/bryn: removed",
@@ -313,7 +407,7 @@ async fn a_comment_is_no_change() {
     let dir = ConfigDir::base();
     let server = serving(&dir).start().await;
     let dir = dir.file("characters/alpha/aria.toml", "# a note\n");
-    assert_eq!(reload_lines(&server).await, Vec::<String>::new());
+    assert_eq!(reload_lines(server.socket()).await, Vec::<String>::new());
     drop(dir);
 }
 
@@ -327,7 +421,7 @@ async fn a_moved_value_is_no_change() {
             &format!("{}columns = 72\n", support::BASE_GAME),
         )
         .file("characters/alpha/aria.toml", "");
-    assert_eq!(reload_lines(&server).await, Vec::<String>::new());
+    assert_eq!(reload_lines(server.socket()).await, Vec::<String>::new());
     drop(dir);
 }
 
@@ -445,35 +539,6 @@ async fn a_world_write_leaves_the_other_worlds() {
 
 const WORLD: &str = "alpha/aria";
 
-/// Each whole line that the game got, on each connection in turn.
-fn lines_of(reads: &[Vec<(tokio::time::Instant, Vec<u8>)>]) -> Vec<String> {
-    let mut lines = Vec::new();
-    for connection in reads {
-        let bytes: Vec<u8> = connection
-            .iter()
-            .flat_map(|(_, read)| read.clone())
-            .collect();
-        let text = String::from_utf8_lossy(&bytes);
-        // The text after the last line break is no whole line.
-        let mut parts: Vec<&str> = text.split('\n').collect();
-        parts.pop();
-        let whole = parts
-            .iter()
-            .map(|line| line.trim_end_matches('\r').to_owned());
-        lines.extend(whole);
-    }
-    lines
-}
-
-/// Sends `text` to `alpha/aria`, and gives the line that the game gets for it.
-async fn game_gets(server: &ServerProcess, game: &ScriptedGame, text: &str) -> String {
-    let before = lines_of(&game.reads()).len();
-    server.client().send(WORLD, text).await.unwrap();
-    let more = game.wait_reads(|reads| lines_of(reads).len() > before);
-    wait_until(BOUND, "a line at the game", more).await;
-    lines_of(&game.reads()).pop().unwrap()
-}
-
 /// A script that adds `text` to the end of each line of input.
 fn adds(text: &str) -> String {
     format!("mu.on_input(function(line) return line .. '{text}' end)")
@@ -531,7 +596,7 @@ async fn a_changed_script_with_no_reconnect() {
     let (game, _listening, dir, server) = connected_with(&adds("!")).await;
     let dir = dir.file(A, &adds("?"));
     reload(server.socket()).await;
-    assert_eq!(game_gets(&server, &game, "hi").await, "hi?");
+    assert_eq!(game_gets(&server.client(), &game, WORLD, "hi").await, "hi?");
     assert_eq!(game.connects(), 1);
     drop(dir);
 }
@@ -542,27 +607,27 @@ async fn a_new_script_and_a_removed_script() {
     remove(&dir, A);
     let dir = dir.file("scripts/global/b.lua", &adds("?"));
     reload(server.socket()).await;
-    assert_eq!(game_gets(&server, &game, "hi").await, "hi?");
+    assert_eq!(game_gets(&server.client(), &game, WORLD, "hi").await, "hi?");
     drop(dir);
 }
 
 #[tokio::test]
 async fn a_reload_with_no_change_of_a_script_keeps_the_state() {
     let (game, _listening, dir, server) = connected_with(COUNTS).await;
-    assert_eq!(game_gets(&server, &game, "x").await, "x1");
+    assert_eq!(game_gets(&server.client(), &game, WORLD, "x").await, "x1");
     let dir = dir.file("characters/alpha/aria.toml", &format!("{ON}# a comment\n"));
     reload(server.socket()).await;
-    assert_eq!(game_gets(&server, &game, "x").await, "x2");
+    assert_eq!(game_gets(&server.client(), &game, WORLD, "x").await, "x2");
     drop(dir);
 }
 
 #[tokio::test]
 async fn a_changed_script_starts_with_a_new_state() {
     let (game, _listening, dir, server) = connected_with(COUNTS).await;
-    assert_eq!(game_gets(&server, &game, "x").await, "x1");
+    assert_eq!(game_gets(&server.client(), &game, WORLD, "x").await, "x1");
     let dir = dir.file(A, &format!("-- a comment\n{COUNTS}"));
     reload(server.socket()).await;
-    assert_eq!(game_gets(&server, &game, "x").await, "x1");
+    assert_eq!(game_gets(&server.client(), &game, WORLD, "x").await, "x1");
     drop(dir);
 }
 
@@ -575,7 +640,7 @@ async fn a_world_that_is_not_connected() {
     reload(server.socket()).await;
     server.client().connect(WORLD).await.unwrap();
     server.up(WORLD).await;
-    assert_eq!(game_gets(&server, &game, "hi").await, "hi?");
+    assert_eq!(game_gets(&server.client(), &game, WORLD, "hi").await, "hi?");
     drop(dir);
 }
 
@@ -592,7 +657,7 @@ async fn a_changed_script_beside_a_changed_field_after_a_reconnect() {
         .file("characters/alpha/aria.toml", &changed_field());
     reload(server.socket()).await;
     reconnect(&server, &game, 2).await;
-    assert_eq!(game_gets(&server, &game, "hi").await, "hi?");
+    assert_eq!(game_gets(&server.client(), &game, WORLD, "hi").await, "hi?");
     drop(dir);
 }
 
@@ -601,7 +666,7 @@ async fn a_syntax_error_in_a_changed_script() {
     let (game, _listening, dir, server) = connected_with(&adds("!")).await;
     let dir = dir.file(A, BAD);
     reload(server.socket()).await;
-    assert_eq!(game_gets(&server, &game, "hi").await, "hi!");
+    assert_eq!(game_gets(&server.client(), &game, WORLD, "hi").await, "hi!");
     let errors = script_errors_until(server, "hi!").await;
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert!(
@@ -618,7 +683,10 @@ async fn a_good_change_beside_a_bad_one() {
     reload(server.socket()).await;
     let dir = dir.file(A, &adds("?")).file("scripts/global/b.lua", BAD);
     reload(server.socket()).await;
-    assert_eq!(game_gets(&server, &game, "hi").await, "hi!.");
+    assert_eq!(
+        game_gets(&server.client(), &game, WORLD, "hi").await,
+        "hi!."
+    );
     drop(dir);
 }
 
@@ -629,7 +697,7 @@ async fn the_script_loads_again_after_a_fix() {
     reload(server.socket()).await;
     let dir = dir.file(A, &adds("?"));
     reload(server.socket()).await;
-    assert_eq!(game_gets(&server, &game, "hi").await, "hi?");
+    assert_eq!(game_gets(&server.client(), &game, WORLD, "hi").await, "hi?");
     drop(dir);
 }
 
@@ -641,7 +709,7 @@ async fn a_bad_script_beside_a_changed_field_after_a_reconnect() {
         .file("characters/alpha/aria.toml", &changed_field());
     reload(server.socket()).await;
     reconnect(&server, &game, 2).await;
-    assert_eq!(game_gets(&server, &game, "hi").await, "hi!");
+    assert_eq!(game_gets(&server.client(), &game, WORLD, "hi").await, "hi!");
     drop(dir);
 }
 
@@ -650,10 +718,16 @@ async fn a_new_port_beside_a_changed_script() {
     let (game_a, _listening, dir, server) = connected_with(&adds("!")).await;
     let (game_b, listening_b) = game().await;
     let dir = dir
-        .file("games/alpha.toml", &game_file(listening_b.addr().port()))
+        .file(
+            "games/alpha.toml",
+            &game_file("127.0.0.1", listening_b.addr().port(), ""),
+        )
         .file(A, &adds("?"));
     reload(server.socket()).await;
-    assert_eq!(game_gets(&server, &game_a, "hi").await, "hi?");
+    assert_eq!(
+        game_gets(&server.client(), &game_a, WORLD, "hi").await,
+        "hi?"
+    );
     assert_eq!(game_b.connects(), 0);
     drop(dir);
 }
@@ -665,7 +739,7 @@ async fn a_changed_script() {
     let dir = ConfigDir::base().file(A, &adds("!"));
     let server = serving(&dir).start().await;
     let dir = dir.file(A, &adds("?"));
-    assert_eq!(reload_lines(&server).await, [SCRIPTS_APPLIED]);
+    assert_eq!(reload_lines(server.socket()).await, [SCRIPTS_APPLIED]);
     drop(dir);
 }
 
@@ -676,8 +750,11 @@ async fn a_script_and_a_field() {
     let dir = dir
         .file(A, &adds("?"))
         .file("characters/alpha/aria.toml", "columns = 72\n");
-    let changed = "alpha/aria: changed, applies at the next connect";
-    assert_eq!(reload_lines(&server).await, [SCRIPTS_APPLIED, changed]);
+    let changed = "alpha/aria: changed, applied";
+    assert_eq!(
+        reload_lines(server.socket()).await,
+        [SCRIPTS_APPLIED, changed]
+    );
     drop(dir);
 }
 
@@ -686,8 +763,8 @@ async fn a_changed_script_that_logs_at_its_load() {
     let (game, _listening, dir, server) = connected_with(&adds("!")).await;
     let logs = format!("print('loaded')\nmu.log.warn('new')\n{}", adds("?"));
     let dir = dir.file(A, &logs);
-    assert_eq!(reload_lines(&server).await, [SCRIPTS_APPLIED]);
-    assert_eq!(game_gets(&server, &game, "hi").await, "hi?");
+    assert_eq!(reload_lines(server.socket()).await, [SCRIPTS_APPLIED]);
+    assert_eq!(game_gets(&server.client(), &game, WORLD, "hi").await, "hi?");
     assert_eq!(script_errors_until(server, "script a: new").await.len(), 1);
     drop(dir);
 }
@@ -711,7 +788,7 @@ async fn an_add_with_a_changed_script_after_a_hand_delete() {
     let url = server_url(server.socket());
     let output = mu_async(&["world", "add", WORLD, "--server", url.as_str()], &[]).await;
     assert!(output.status.success(), "{}", stderr(&output));
-    assert_eq!(game_gets(&server, &game, "hi").await, "hi?");
+    assert_eq!(game_gets(&server.client(), &game, WORLD, "hi").await, "hi?");
     drop(dir);
 }
 
@@ -830,7 +907,7 @@ async fn a_reload_that_swaps_the_scripts_records_a_system_line() {
     let (game, _listening, dir, server) = connected_with(&adds("!")).await;
     let dir = dir.file(A, &adds("?"));
     reload(server.socket()).await;
-    assert_eq!(game_gets(&server, &game, "hi").await, "hi?");
+    assert_eq!(game_gets(&server.client(), &game, WORLD, "hi").await, "hi?");
     let events = events_until(server, WORLD, "hi?").await;
     assert_eq!(system_lines(&events, WORLD).len(), 1, "{events:?}");
     drop(dir);
@@ -841,7 +918,7 @@ async fn a_reload_with_no_change_of_a_script_records_no_system_line() {
     let (game, _listening, dir, server) = connected_with(&adds("!")).await;
     let dir = dir.file("characters/alpha/aria.toml", &format!("{ON}# a comment\n"));
     reload(server.socket()).await;
-    assert_eq!(game_gets(&server, &game, "hi").await, "hi!");
+    assert_eq!(game_gets(&server.client(), &game, WORLD, "hi").await, "hi!");
     let events = events_until(server, WORLD, "hi!").await;
     assert_eq!(system_lines(&events, WORLD).len(), 0, "{events:?}");
     drop(dir);
@@ -852,7 +929,10 @@ async fn a_reload_that_adds_a_world_records_no_system_line() {
     let (_game, _listening, dir, server) = connected_with(&adds("!")).await;
     let (_game_b, listening_b) = game().await;
     let dir = dir
-        .file("games/beta.toml", &game_file(listening_b.addr().port()))
+        .file(
+            "games/beta.toml",
+            &game_file("127.0.0.1", listening_b.addr().port(), ""),
+        )
         .file("characters/beta/ben.toml", ON);
     reload(server.socket()).await;
     server.up("beta/ben").await;
@@ -871,7 +951,7 @@ async fn name_commands(server: &ServerProcess) -> Vec<String> {
 
 #[tokio::test]
 async fn the_name_commands_of_an_open_session() {
-    let (game, listening) = game().await;
+    let (_game, listening) = game().await;
     let dir = ConfigDir::tcp_world(
         listening.addr().port(),
         "autoconnect = true\n[names]\ncommands = [\"page\"]\n",
@@ -892,16 +972,11 @@ async fn the_name_commands_of_an_open_session() {
         "autoconnect = true\n[names]\ncommands = [\"tell\"]\n",
     );
     reload(server.socket()).await;
-    let open = name_commands(&server).await;
-    reconnect(&server, &game, 2).await;
     let mut last = start;
     while last == start {
         last = changes().await;
     }
-    assert_eq!(
-        (open, name_commands(&server).await),
-        (vec!["page".to_owned()], vec!["tell".to_owned()])
-    );
+    assert_eq!(name_commands(&server).await, ["tell"]);
     drop(dir);
 }
 

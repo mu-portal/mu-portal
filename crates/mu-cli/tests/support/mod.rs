@@ -8,6 +8,8 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use mu_client::PortalClient;
+use mu_fake_server::{Listening, Script, ScriptedGame};
 use tempfile::TempDir;
 
 pub mod process;
@@ -134,6 +136,70 @@ pub async fn reload(socket: &Path) -> Output {
     mu_async(&["config", "reload", "--server", &url], &[]).await
 }
 
+/// The stdout lines of `mu config reload` on the server of `socket`.
+pub async fn reload_lines(socket: &Path) -> Vec<String> {
+    stdout(&reload(socket).await)
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// A fake game on TCP that reads and says nothing.
+pub async fn game() -> (ScriptedGame, Listening) {
+    let game = ScriptedGame::new(Script::new());
+    let listening = game.listen().await.unwrap();
+    (game, listening)
+}
+
+/// Waits until `game` accepted `count` connections in all.
+pub async fn connected(game: &ScriptedGame, count: usize) {
+    let connects = game.wait_for_connects(count);
+    process::wait_until(process::BOUND, "connect of the game", connects).await;
+}
+
+/// Each whole line that the game got, on each connection in turn.
+pub fn lines_of(reads: &[Vec<(tokio::time::Instant, Vec<u8>)>]) -> Vec<String> {
+    let mut lines = Vec::new();
+    for connection in reads {
+        let bytes: Vec<u8> = connection
+            .iter()
+            .flat_map(|(_, read)| read.clone())
+            .collect();
+        let text = String::from_utf8_lossy(&bytes);
+        // The text after the last line break is no whole line.
+        let mut parts: Vec<&str> = text.split('\n').collect();
+        parts.pop();
+        let whole = parts
+            .iter()
+            .map(|line| line.trim_end_matches('\r').to_owned());
+        lines.extend(whole);
+    }
+    lines
+}
+
+/// Sends `text` to `world`, and gives the line that `game` gets for it.
+pub async fn game_gets(
+    client: &PortalClient,
+    game: &ScriptedGame,
+    world: &str,
+    text: &str,
+) -> String {
+    let before = lines_of(&game.reads()).len();
+    client.send(world, text).await.unwrap();
+    let more = game.wait_reads(|reads| lines_of(reads).len() > before);
+    process::wait_until(process::BOUND, "a line at the game", more).await;
+    lines_of(&game.reads()).pop().unwrap()
+}
+
+/// The game file of a `tinymux` game on `host:port`, with the top-level lines and tables of
+/// `more`.
+pub fn game_file(host: &str, port: u16, more: &str) -> String {
+    // So that mu sends no `WHO` after the login, and the game reads only what a test sends.
+    format!(
+        "extends = \"tinymux\"\nhost = \"{host}\"\nport = {port}\n{more}[names.who]\nauto = false\n"
+    )
+}
+
 /// The game file of the base directory of the world-config spec.
 pub const BASE_GAME: &str = "extends = \"tinymux\"\nhost = \"mux.example.org\"\nport = 4201\n";
 
@@ -168,7 +234,7 @@ impl ConfigDir {
     /// A directory with the world `alpha/aria` of the type `tinymux` on `127.0.0.1:port`, and
     /// `character` as `characters/alpha/aria.toml`.
     pub fn tcp_world(port: u16, character: &str) -> Self {
-        let game = format!("extends = \"tinymux\"\nhost = \"127.0.0.1\"\nport = {port}\n");
+        let game = game_file("127.0.0.1", port, "");
         Self::empty()
             .file("games/alpha.toml", &game)
             .file("characters/alpha/aria.toml", character)

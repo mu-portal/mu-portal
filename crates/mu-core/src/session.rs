@@ -26,7 +26,9 @@ use crate::id::WorldId;
 use crate::journal::{Journal, RETRY, RETRY_TOTAL};
 use crate::player_names::NameSettings;
 use crate::registry::Router;
-use crate::rules::{RuleState, Rules};
+use crate::rules::{
+    ErrorKind, MatchGuard, RuleError, RuleState, Rules, Watch, cut as cut_text, plain,
+};
 use crate::script::{
     DEPTH_LIMIT, Handler, Hook, IDLE_LINE_BREAK_ERROR, IdleSend, LINE_BREAK_ERROR, LOG_KIND,
     LogLevel, Note, PlayerLine, PlayerSend, RATE_PER_SECOND, run_game_hooks, run_idle_hooks,
@@ -36,7 +38,10 @@ use crate::secret::{MASK, Secret, SecretSource};
 use crate::telnet;
 use crate::transport::Refused;
 use crate::transport::{ByteStream, Transport};
-use crate::world::{AntiIdle, Keepalive, LineBreak, Login, MatchKib, Reconnect, idle_deadline};
+use crate::who::{ListReader, PendingList};
+use crate::world::{
+    AntiIdle, Keepalive, LineBreak, Login, MatchKib, Reconnect, ResolvedWorld, idle_deadline,
+};
 
 /// The state of a world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -117,8 +122,8 @@ pub(crate) enum Request {
     /// A control frame. The session answers it after each request before it and, if the
     /// world is up, after the game answers a mark. It is not a command and no event records it.
     Frame(oneshot::Sender<Reply>),
-    /// New settings, which the session holds until it has no connection and no wait, or starts
-    /// a connect. A drop decides its reconnect with them.
+    /// New settings. An open connection or a connect takes at once each one that it can, and the
+    /// session holds the rest for the next connect. With no connection, it takes them all.
     Replace(Box<Settings>),
     /// New hooks, which the session uses from its next line on, with an open connection too.
     Hooks(NewHooks),
@@ -244,6 +249,9 @@ fn end_span(span: &Span, cause: Cause) {
 
 /// The settings of a session that a replace can change.
 pub(crate) struct Settings {
+    /// The world of the last settings. Its fields that wait for a connect do not describe the
+    /// open connection.
+    pub(crate) world: Arc<ResolvedWorld>,
     pub(crate) login: Option<Login>,
     /// The source of the password, or none when the setup gave none. A world with a login and
     /// no source fails its connect with `NoSecret`.
@@ -269,7 +277,8 @@ pub(crate) struct Settings {
     pub(crate) rules: Rules,
     /// The count of KiB of a line that the rules see.
     pub(crate) match_kib: MatchKib,
-    /// What a `NameFinder` needs for the events of the world. The session only publishes it.
+    /// What a `NameFinder` needs for the events of the world. The session publishes it, and reads
+    /// the list of the game from it.
     pub(crate) names: Arc<NameSettings>,
     pub(crate) handlers: Vec<Arc<dyn Handler>>,
 }
@@ -288,6 +297,46 @@ impl Settings {
             line_break: self.line_break.clone(),
             names: Arc::clone(&self.names),
         }
+    }
+
+    /// Takes each setting of `new` that an open connection can take. The login, the secret, the
+    /// transport and the login moment stay those of the connect. The hooks come with their own
+    /// request.
+    fn apply_live(&mut self, new: &Self) {
+        // Each field is named, so a new one must be sorted here.
+        let Self {
+            world,
+            login: _,
+            secret: _,
+            transport: _,
+            framer,
+            login_moment: _,
+            keepalive,
+            anti_idle,
+            line_break,
+            reconnect,
+            hooks: _,
+            notes: _,
+            rules,
+            match_kib,
+            names,
+            handlers,
+        } = new;
+        // The open connection is still logged in with its old login, so keep that login name.
+        let names = NameSettings {
+            login: self.names.login.clone(),
+            ..NameSettings::clone(names)
+        };
+        self.names = Arc::new(names);
+        self.world = Arc::clone(world);
+        self.framer = Arc::clone(framer);
+        self.keepalive.clone_from(keepalive);
+        self.anti_idle.clone_from(anti_idle);
+        self.line_break.clone_from(line_break);
+        self.reconnect = *reconnect;
+        self.rules = rules.clone();
+        self.match_kib = *match_kib;
+        self.handlers.clone_from(handlers);
     }
 
     /// The password of a fixed source, which the session keeps.
@@ -326,6 +375,10 @@ pub(crate) struct NewHooks {
 /// The text of the system line that a session records when it takes the hooks of a swap.
 /// `mu config reload` writes the same text for each world whose scripts it swapped.
 pub const SCRIPTS_APPLIED: &str = "scripts changed, applied";
+
+/// The text of the system line that a session records when a reload changes a setting that it
+/// takes at once.
+pub const SETTINGS_APPLIED: &str = "settings changed, applied";
 
 /// The time that a connect of the transport can take.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -391,6 +444,12 @@ struct Live {
     last_keepalive: Option<Instant>,
     /// The last deadline of the anti-idle line, whether a line went out or not.
     last_anti_idle: Option<Instant>,
+    /// The command of the list of players whose reply the session waits for.
+    list: Option<Box<PendingList>>,
+    /// The patterns of the list that are off on this connection.
+    list_guard: MatchGuard,
+    /// Whether this connection recorded that a reply of the list had no last line.
+    list_cut_told: bool,
 }
 
 /// A timer of the session.
@@ -663,6 +722,11 @@ impl Session {
         };
         self.settings = *settings;
         self.password = self.settings.fixed_password();
+        self.publish();
+    }
+
+    /// Publishes the settings that the portal gives out, if they changed.
+    fn publish(&self) {
         let settings = self.settings.published();
         let new = self.parts.published.send_if_modified(|published| {
             let changed = *published != settings;
@@ -885,12 +949,63 @@ impl Session {
         let _ = self.notes(notes, 0).await;
     }
 
-    /// Holds the settings of a replace for the next connect, and records the notes of their
-    /// load.
+    /// Takes the settings of a replace. An open connection takes at once each setting that it
+    /// can, and the rest waits for the next connect. With no connection, the session takes
+    /// them all. It then records the notes of their load.
     async fn on_replace(&mut self, mut settings: Box<Settings>) {
         let notes = std::mem::take(&mut settings.notes);
-        self.pending = Some(settings);
+        let applied = settings.world.changes_from(&self.settings.world).live;
+        if matches!(self.conn, Conn::Connecting { .. } | Conn::Up { .. }) {
+            self.apply_open(settings).await;
+        } else {
+            self.pending = Some(settings);
+            self.take_pending();
+            let waiting = matches!(self.conn, Conn::Waiting { .. });
+            if waiting && matches!(self.settings.reconnect, Reconnect::Off) {
+                let cause = Cause::Requested(Origin::System);
+                self.down(cause, "reconnect is off", 0);
+            }
+        }
         self.load_notes(notes).await;
+        if applied && self.halted.is_none() {
+            // A journal that failed for too long set the halt, which the loop of `run` reads.
+            let _ = self
+                .record(EventKind::Echo, Origin::System, SETTINGS_APPLIED, 0)
+                .await;
+        }
+    }
+
+    /// Gives an open connection, or a connect, the settings that it can take, and keeps all of
+    /// `new` for the next connect.
+    async fn apply_open(&mut self, new: Box<Settings>) {
+        if !self.settings.rules.same_tables(&new.rules) {
+            self.route.reset();
+        }
+        // A changed timer counts from now, so a long idle time does not make it due at once.
+        let keepalive = self.settings.keepalive != new.keepalive;
+        let anti_idle = self.settings.anti_idle != new.anti_idle;
+        let tune = new.world.tune();
+        let mut bytes = Vec::new();
+        if let Conn::Up { framer, phase, .. } = &mut self.conn {
+            bytes = framer.retune(tune);
+            if let Phase::Live(live) = phase {
+                let now = Instant::now();
+                if keepalive {
+                    live.last_keepalive = Some(now);
+                }
+                if anti_idle {
+                    live.last_anti_idle = Some(now);
+                }
+            }
+        }
+        self.settings.apply_live(&new);
+        // A failed write ends the connection, which takes the settings that wait.
+        self.pending = Some(new);
+        self.publish();
+        if !bytes.is_empty() {
+            // A failed write already ended the connection through `down`.
+            let _ = self.write_bytes(&bytes, 0).await;
+        }
     }
 
     /// Takes new hooks for the next line, in the settings that wait too, and records the notes
@@ -1421,6 +1536,9 @@ impl Session {
             last_write: None,
             last_keepalive: None,
             last_anti_idle: None,
+            list: None,
+            list_guard: MatchGuard::new("pattern"),
+            list_cut_told: false,
         });
         self.set_state(WorldState::Connected);
         self.record(EventKind::Connected, Origin::System, "connected", depth)
@@ -1431,10 +1549,147 @@ impl Session {
         }
         for _ in 0..waiting {
             if self.write_mark(depth).await.is_err() {
-                break;
+                return Ok(());
+            }
+        }
+        let auto = self
+            .settings
+            .names
+            .names
+            .who()
+            .is_some_and(|list| list.auto());
+        if auto && self.settings.login.is_some() {
+            // A failed write already recorded the disconnect.
+            match self.send_list(depth).await {
+                // A failed write already recorded the disconnect.
+                Ok(_) | Err(PortalError::NotConnected(_)) => {}
+                Err(PortalError::SentNotRecorded(cause)) => {
+                    return Err(PortalError::Journal(cause));
+                }
+                Err(error) => return Err(error),
             }
         }
         Ok(())
+    }
+
+    /// Sends the command of the list of players, records it as an input of the system, and waits
+    /// for its reply. While a reply is pending, or for a world with no list, it sends nothing.
+    async fn send_list(&mut self, depth: u8) -> Reply {
+        let Some(list) = self.settings.names.names.who().map(Arc::clone) else {
+            return Err(PortalError::NoPlayerList(self.world().clone()));
+        };
+        let now = Instant::now();
+        let Conn::Up {
+            phase: Phase::Live(live),
+            ..
+        } = &self.conn
+        else {
+            return Err(PortalError::NotConnected(self.world().clone()));
+        };
+        if live
+            .list
+            .as_ref()
+            .is_some_and(|pending| !pending.expired(now))
+        {
+            return Ok(None);
+        }
+        // A reply that started and ran out of time had no last line.
+        let cut = live
+            .list
+            .as_ref()
+            .is_some_and(|pending| pending.reader.first_at().is_some());
+        if cut && let Some(error) = self.list_cut() {
+            self.script_error(error.kind.name(), &error.text, depth)
+                .await?;
+        }
+        let command = list.command().to_owned();
+        self.write_line(&command, depth).await?;
+        if let Conn::Up {
+            phase: Phase::Live(live),
+            ..
+        } = &mut self.conn
+        {
+            live.list = Some(Box::new(PendingList {
+                reader: ListReader::new(list),
+                sent: now,
+            }));
+        }
+        let event = self
+            .record(EventKind::Input, Origin::System, &command, depth)
+            .await
+            .map_err(sent_not_recorded)?;
+        Ok(Some(event.seq))
+    }
+
+    /// The error of a hidden reply that ended with no last line, or none when this connection
+    /// gave it before.
+    fn list_cut(&mut self) -> Option<RuleError> {
+        let Conn::Up {
+            phase: Phase::Live(live),
+            ..
+        } = &mut self.conn
+        else {
+            return None;
+        };
+        if std::mem::replace(&mut live.list_cut_told, true) {
+            return None;
+        }
+        Some(RuleError {
+            rule: "names.who.last".to_owned(),
+            kind: ErrorKind::ListCut,
+            text: "the list of players had no last line, so its lines went to the stream \
+                   __player_names: check names.who.last"
+                .to_owned(),
+        })
+    }
+
+    /// Whether the line `text` from the game is a part of the reply that the session waits for,
+    /// and the errors of the list on it.
+    fn list_line(&mut self, text: &str) -> (bool, Vec<RuleError>) {
+        let mut errors = Vec::new();
+        let waits = matches!(
+            &self.conn,
+            Conn::Up { phase: Phase::Live(live), .. } if live.list.is_some()
+        );
+        if !waits {
+            return (false, errors);
+        }
+        let text = plain(&self.masked(text)).into_owned();
+        let match_kib = self.settings.match_kib;
+        let Conn::Up {
+            phase: Phase::Live(live),
+            ..
+        } = &mut self.conn
+        else {
+            return (false, errors);
+        };
+        let now = Instant::now();
+        let mut inside = false;
+        let cut;
+        match live.list.as_mut() {
+            Some(pending) if !pending.expired(now) => {
+                let read = pending.reader.read(
+                    &mut live.list_guard,
+                    &mut Watch,
+                    &mut errors,
+                    cut_text(&text, match_kib),
+                    now,
+                );
+                inside = read.inside;
+                cut = read.cut;
+                if read.ended {
+                    live.list = None;
+                }
+            }
+            expired => {
+                cut = expired.is_some_and(|pending| pending.reader.first_at().is_some());
+                live.list = None;
+            }
+        }
+        if cut {
+            errors.extend(self.list_cut());
+        }
+        (inside, errors)
     }
 
     /// Records each line of a read. If the journal fails for too long, the rest of the read is
@@ -1453,6 +1708,22 @@ impl Session {
         for inbound in framer.feed(bytes) {
             match inbound {
                 Inbound::Line(line) => {
+                    let (listed, errors) = self.list_line(&line);
+                    for error in &errors {
+                        self.script_error(error.kind.name(), &error.text, 0).await?;
+                    }
+                    // A line of a hidden reply runs no hook and no rule.
+                    if listed {
+                        self.record_in(
+                            EventKind::Line,
+                            Origin::System,
+                            &line,
+                            0,
+                            Streams::player_names(),
+                        )
+                        .await?;
+                        continue;
+                    }
                     let hooked = run_game_hooks(&self.settings.hooks, &line);
                     // The rules see the masked line, so no stream name and no error holds the
                     // password.
@@ -1582,6 +1853,7 @@ impl Session {
                 Err(PortalError::NotConnected(self.world().clone()))
             }
             Command::Login { .. } => self.login(depth).await,
+            Command::RefreshPlayerNames { .. } => self.send_list(depth).await,
             Command::Echo { text, .. } => {
                 let event = self.record(EventKind::Echo, origin, &text, depth).await?;
                 Ok(Some(event.seq))

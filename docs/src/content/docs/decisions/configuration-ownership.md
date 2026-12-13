@@ -38,7 +38,7 @@ A bad world or a bad `server.toml` stops the start of the server. A bad client l
 
 ### A reload
 
-`mu config reload` makes the server read its directory again. The server applies the client layers and the worlds, and each attached client gets the new configuration with no restart. A reload never closes the session of a world. A world with a bad file keeps its last good values. A change to `server.toml` applies only at the restart of the server. The page [Server and clients](/architecture/server-and-clients/) shows the start of a client and a reload.
+`mu config reload` makes the server read its directory again. The server applies the client layers and the worlds, and each attached client gets the new configuration with no restart. A reload never closes the session of a world. An open session takes each new setting at once, except the address, the TLS and the login, which wait for the next connect. A world with a bad file keeps its last good values. A change to `server.toml` applies only at the restart of the server. The page [Server and clients](/architecture/server-and-clients/) shows the start of a client and a reload.
 
 ### A write of a world
 

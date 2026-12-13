@@ -376,7 +376,7 @@ The field `login.secret` SHALL be a secret reference of a form that the requirem
 - **AND** the exit status is 0
 
 ### Requirement: A shared plugin layer cannot set the connection
-A layer from a shared plugin source SHALL NOT set `host`, `port`, `tls.enabled`, `tls.pin`, `autoconnect`, `login.name`, `login.secret`, `login.template`, `anti_idle.mode`, `anti_idle.command` or `anti_idle.seconds`. Such a layer SHALL be an error that names the source and the field.
+A layer from a shared plugin source SHALL NOT set `host`, `port`, `tls.enabled`, `tls.pin`, `autoconnect`, `login.name`, `login.secret`, `login.template`, `anti_idle.mode`, `anti_idle.command`, `anti_idle.seconds`, `names.who.command`, `names.who.first`, `names.who.row`, `names.who.last` or `names.who.auto`. Such a layer SHALL be an error that names the source and the field.
 
 #### Scenario: A plugin sets a field of the connection
 - **GIVEN** a layer from a shared plugin source named `colors` that sets one field of this list: `host = "evil.example.org"`, `port = 4201`, `tls.enabled = true`, `tls.pin = "<fingerprint>"`, `autoconnect = true`, `login.name = "Eve"`, `login.secret = "env:EVE_PW"` or `login.template = "page eve={password}"`
@@ -392,6 +392,11 @@ A layer from a shared plugin source SHALL NOT set `host`, `port`, `tls.enabled`,
 - **GIVEN** a layer from a shared plugin source named `colors` that sets one field of this list: `anti_idle.mode = "idle"`, `anti_idle.mode = "off"`, `anti_idle.command = "page eve=hi"` or `anti_idle.seconds = 1`
 - **WHEN** the configuration resolves the world `alpha/aria` with that layer
 - **THEN** the resolution fails with an error that names `colors` and the field
+
+#### Scenario: A plugin sets a field of the list of players
+- **GIVEN** a layer from a shared plugin source named `colors` that sets one field of this list: `names.who.command = "x"`, `names.who.first = "x"`, `names.who.row = "x"`, `names.who.last = "x"` or `names.who.auto = true`
+- **WHEN** the server resolves the worlds
+- **THEN** it gives an error that names `colors` and the field
 
 ### Requirement: A world has a place to connect
 After the merge, each world SHALL have `host` and `port`, and `host` SHALL NOT be empty. A world with `login.name` or `login.secret` SHALL have both. A world with neither SHALL log in by hand. Without `login.name` and `login.secret`, a `login.template` SHALL NOT count. A missing field SHALL be an error that names the world and the field.
@@ -797,7 +802,7 @@ The type `rhostmush` SHALL set `names.patterns`, so that the server finds the se
 - **THEN** the last line has no name, and the name of each other line is `Bob`
 
 ### Requirement: The patterns of Evennia and AresMUSH find a sender
-The types `evennia` and `aresmush` SHALL set `names.patterns`. On `evennia`, the server SHALL find the sender of a page and of a whisper in the default format. It SHALL also find the sender of a page in the form `From afar, `, also with a list of receivers. On `aresmush`, it SHALL find the sender of a page in the default format, which is the first word after the list of receivers.
+The types `evennia` and `aresmush` SHALL set `names.patterns`. On `evennia`, the server SHALL find the sender of a page and of a whisper in the default format. It SHALL also find the sender of a page in the form `From afar, `, also with a list of receivers, with or without a comma after `afar`. On `aresmush`, it SHALL find the sender of a page in the default format, which is the first word after the list of receivers.
 
 #### Scenario: Lines of Evennia
 - **GIVEN** the game `alpha` extends `evennia`
@@ -814,12 +819,14 @@ The types `evennia` and `aresmush` SHALL set `names.patterns`. On `evennia`, the
   - `From afar, Bob pages you.`
   - `From afar (to Aria and Carol), Bob waves`
   - `From afar, to Aria and Carol: Bob waves`
-- **THEN** the names are, in order: `Jo Ann`, `Bob`, `Bob`, `Bob`, `Bob`, `Bob`, `Bob`
+  - `From afar, (To Aria and Carol), Jo Ann pages: hi`
+  - `From afar, (To Aria and Carol), Bob waves`
+- **THEN** the names are, in order: `Jo Ann`, `Bob`, `Bob`, `Bob`, `Bob`, `Bob`, `Bob`, `Jo Ann`, `Bob`
 
 #### Scenario: Sent pages of Evennia in a MUSH form
 - **GIVEN** the game `alpha` extends `evennia`
-- **WHEN** the user runs `mu world match alpha/aria --names --config <dir>` with the stdin lines `Long distance to Bob: Aria waves` and `You paged Bob with: 'hi'`
-- **THEN** neither line has a name
+- **WHEN** the user runs `mu world match alpha/aria --names --config <dir>` with the stdin lines `Long distance to Bob: Aria waves`, `You paged Bob with: 'hi'` and `To (Bob, Carol) you paged: 'hi'`
+- **THEN** no line has a name
 
 #### Scenario: Lines of AresMUSH
 - **GIVEN** the game `alpha` extends `aresmush`
@@ -993,7 +1000,9 @@ The rule `mux-page` of each built-in type SHALL give the streams `pages` and `ma
   - `From afar, Bob pages: hi`
   - `From afar, Bob waves`
   - `Long distance to Bob: Aria waves`
-- **THEN** the first fields of the lines on stdout are, in order: `pages,main`, `pages,main`, `pages,main`, `pages,main`, `pages,main`, `pages,main`
+  - `From afar, (To Aria and Carol), Bob pages: hi`
+  - `To (Bob, Carol) you paged: 'hi'`
+- **THEN** the first fields of the lines on stdout are, in order: `pages,main`, `pages,main`, `pages,main`, `pages,main`, `pages,main`, `pages,main`, `pages,main`, `pages,main`
 
 #### Scenario: Pages of AresMUSH
 - **GIVEN** the game `alpha` extends `aresmush`
@@ -1036,7 +1045,8 @@ The rule `mux-page` of each built-in type SHALL give the streams `pages` and `ma
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with these stdin lines
   - `Bob whispers: "hi"`
   - `You are not allowed to page Bob.`
-- **THEN** the first fields of the lines on stdout are, in order: `main`, `main`
+  - `To (Bob) you bow.`
+- **THEN** the first fields of the lines on stdout are, in order: `main`, `main`, `main`
 
 #### Scenario: Lines that are not pages on AresMUSH
 - **GIVEN** the game `alpha` extends `aresmush`

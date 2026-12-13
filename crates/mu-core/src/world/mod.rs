@@ -8,7 +8,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
-use crate::framer::{Charset, TelnetSettings};
+use crate::framer::{Charset, TelnetSettings, Tune};
 use crate::id::WorldId;
 use crate::secret::SecretRef;
 use crate::tls::Fingerprint;
@@ -30,10 +30,10 @@ pub use dir::{SERVER_FILE, TomlDirSource, WorldLoad};
 pub use error::{ConfigError, FieldError};
 pub use layer::{
     AntiIdleFields, KeepaliveFields, Layer, LayerFields, LayerKey, LayerOrigin, LayerSource,
-    LoginFields, NamesFields, ReconnectFields, ScriptFile, TlsFields, Trust,
+    LoginFields, NamesFields, ReconnectFields, ScriptFile, TlsFields, Trust, WhoFields,
 };
 pub use merge::merge_layers;
-pub use names::Names;
+pub use names::{Names, WhoList};
 pub use new_files::{
     NewGame, NewLogin, character_path, character_scripts_path, character_text, game_path,
 };
@@ -83,9 +83,9 @@ impl Default for WorldDefaults {
     fn default() -> Self {
         let telnet = TelnetSettings::default();
         Self {
-            charset: telnet.charset,
-            columns: telnet.columns,
-            rows: telnet.rows,
+            charset: telnet.tune.charset,
+            columns: telnet.tune.columns,
+            rows: telnet.tune.rows,
             match_kib: MatchKib::DEFAULT,
             tls: false,
             login_template: DEFAULT_LOGIN_TEMPLATE,
@@ -540,6 +540,17 @@ pub struct TlsSettings {
     pub pin: Option<Fingerprint>,
 }
 
+/// What differs between two readings of one world.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Changes {
+    /// A setting that an open connection takes at once differs.
+    pub live: bool,
+    /// `autoconnect` differs, which is no setting of a connection.
+    pub autoconnect: bool,
+    /// The name of each setting that waits for the next connect and differs.
+    pub waits: [Option<&'static str>; 4],
+}
+
 /// One world after the merge of its configuration layers.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedWorld {
@@ -623,19 +634,24 @@ impl ResolvedWorld {
         }
     }
 
-    /// Whether `other` has the same values and the same rules. The scripts and the type chain
-    /// do not count: [`ResolvedWorld::same_scripts`] compares them. The files that give a value do not
-    /// count: neither the source of a field, nor the layer of a rule.
+    /// The character set and the window size, which the framer of a connection takes.
     #[must_use]
-    pub fn same_values(&self, other: &Self) -> bool {
-        fn tables(entries: &[Entry]) -> impl Iterator<Item = (&str, &toml::Table)> {
-            entries
-                .iter()
-                .map(|entry| (entry.id.as_str(), &entry.table))
+    pub fn tune(&self) -> Tune {
+        Tune {
+            charset: self.charset,
+            columns: self.columns,
+            rows: self.rows,
         }
+    }
+
+    /// What differs from `old` to this world, sorted by what a reload does with it. It counts
+    /// no difference of the id, the scripts, the type chain or the source of a value, and none of
+    /// the layer of a rule.
+    #[must_use]
+    pub fn changes_from(&self, old: &Self) -> Changes {
         // Each field is named, so a new one cannot be left out.
         let Self {
-            id,
+            id: _,
             host,
             port,
             tls,
@@ -655,22 +671,26 @@ impl ResolvedWorld {
             types: _,
             sources: _,
         } = self;
-        *id == other.id
-            && *host == other.host
-            && *port == other.port
-            && *tls == other.tls
-            && *autoconnect == other.autoconnect
-            && *charset == other.charset
-            && *columns == other.columns
-            && *rows == other.rows
-            && *match_kib == other.match_kib
-            && *line_break == other.line_break
-            && *login == other.login
-            && *keepalive == other.keepalive
-            && *anti_idle == other.anti_idle
-            && *reconnect == other.reconnect
-            && *names == other.names
-            && tables(rules.entries()).eq(tables(other.rules.entries()))
+        let live = *charset != old.charset
+            || *columns != old.columns
+            || *rows != old.rows
+            || *match_kib != old.match_kib
+            || *line_break != old.line_break
+            || *keepalive != old.keepalive
+            || *anti_idle != old.anti_idle
+            || *reconnect != old.reconnect
+            || *names != old.names
+            || !rules.same_tables(&old.rules);
+        Changes {
+            live,
+            autoconnect: *autoconnect != old.autoconnect,
+            waits: [
+                (*host != old.host).then_some("host"),
+                (*port != old.port).then_some("port"),
+                (*tls != old.tls).then_some("tls"),
+                (*login != old.login).then_some("login"),
+            ],
+        }
     }
 
     /// Whether the scripts of `other` are the same and see the same world: the ids and the

@@ -38,6 +38,11 @@ pub enum Command {
         /// The world.
         world: WorldId,
     },
+    /// Asks the game for the list of its players, and hides the reply.
+    RefreshPlayerNames {
+        /// The world.
+        world: WorldId,
+    },
     /// Records a line for the player, and sends nothing to the game.
     Echo {
         /// The world.
@@ -63,6 +68,7 @@ impl Command {
             | Self::Connect { world }
             | Self::Disconnect { world }
             | Self::Login { world }
+            | Self::RefreshPlayerNames { world }
             | Self::Echo { world, .. }
             | Self::Emit { world, .. } => world,
         }
@@ -76,6 +82,7 @@ impl Command {
             Self::Connect { .. } => "connect",
             Self::Disconnect { .. } => "disconnect",
             Self::Login { .. } => "login",
+            Self::RefreshPlayerNames { .. } => "refresh-player-names",
             Self::Echo { .. } => "echo",
             Self::Emit { .. } => "emit",
         }
@@ -152,6 +159,9 @@ mod tests {
             Command::Login {
                 world: world.clone(),
             },
+            Command::RefreshPlayerNames {
+                world: world.clone(),
+            },
             Command::Echo {
                 world: world.clone(),
                 text: text.clone(),
@@ -162,7 +172,15 @@ mod tests {
         let names: Vec<_> = commands.iter().map(Command::name).collect();
         assert_eq!(
             names,
-            ["send", "connect", "disconnect", "login", "echo", "emit"]
+            [
+                "send",
+                "connect",
+                "disconnect",
+                "login",
+                "refresh-player-names",
+                "echo",
+                "emit"
+            ]
         );
     }
 

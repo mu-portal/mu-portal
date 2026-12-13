@@ -8,6 +8,13 @@ patterns = [
     '''^([^,:="()\[\]“”]+?) whispers "''',
 ]
 
+# The reply of `WHO`, from the source of the server.
+[names.who]
+command = "WHO"
+first = '''^Player Name {10}(?:  )?On For Idle(?:  .*)?$'''
+row = '''^(\S(?:.{0,14}?[^ *+])??) *(?:(?<=^.{14})|(?<=^.{16}))[*+$WaBgdDhHUFPR^]* +(?:\d+[dy] )?\d\d:\d\d +\d+[smhdy](?:  .*)?$'''
+last = '''^\d+ Players? logged in\.(?: \([^)]*\))?$'''
+
 [rules.mux-page]
 pattern = '''^(?:(?:\(To: .*?\) )?(?:[^,:="()\[\]“”]+?(?:\([^)]*\))? pages: |From afar, |You sense that [^,:="]+? is looking for you in )|You paged [^:]+? with '|Long distance to [^:]+: |You notified [^:]+? of your location\.$)'''
 stream = ["pages", "main"]

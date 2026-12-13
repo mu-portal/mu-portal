@@ -31,7 +31,7 @@ pub enum LayerKey {
 pub enum Trust {
     /// A layer of the owner, which sets any field.
     Owner,
-    /// A layer of a shared plugin, which cannot set the connection, the login or the
+    /// A layer of a shared plugin, which cannot set the connection, the login, the list of players or the
     /// anti-idle line.
     SharedPlugin,
 }
@@ -252,6 +252,30 @@ pub struct NamesFields {
     /// The patterns whose group 1 is the sender of a line from the game.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub patterns: Option<Vec<String>>,
+    /// The table `names.who`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub who: Option<WhoFields>,
+}
+
+/// The fields of the table `names.who`: the list of the players of a game.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WhoFields {
+    /// The line that asks the game for the list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// The pattern of the first line of the reply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first: Option<String>,
+    /// The pattern of a row of the reply, whose group 1 is a name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row: Option<String>,
+    /// The pattern of the last line of the reply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<String>,
+    /// Whether mu sends the command after a login.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto: Option<bool>,
 }
 
 /// One file of the configuration directory, as the parse reads it.

@@ -297,7 +297,7 @@ fn build(
 ) -> Result<Event, String> {
     let names = streams
         .split(' ')
-        .map(StreamName::new)
+        .map(StreamName::stored)
         .collect::<Result<Vec<_>, _>>()
         .map_err(str::to_owned)?;
     Ok(Event {
@@ -1041,6 +1041,18 @@ mod tests {
         assert_eq!(journal.journal_id(), id);
         let next = journal.append(&new_event("alpha/aria", "6")).unwrap();
         assert_eq!(next.seq, Seq(6));
+    }
+
+    #[test]
+    fn an_internal_stream_outlives_a_reopen() {
+        let (_dir, path) = file_of(0);
+        let journal = FileJournal::open(&path).unwrap();
+        let mut event = new_event("alpha/aria", "Bob");
+        event.streams = Streams::player_names();
+        let written = journal.append(&event).unwrap();
+        drop(journal);
+        let journal = FileJournal::open(&path).unwrap();
+        assert_eq!(journal.read(Seq(1), 10).unwrap().events, [written]);
     }
 
     #[test]

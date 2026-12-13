@@ -8,12 +8,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 
 use mu_core::world::{
-    BUILT_IN_TYPES, DirSnapshot, NewGame, NewLogin, WorldLoad, character_path,
+    BUILT_IN_TYPES, Changes, DirSnapshot, NewGame, NewLogin, WorldLoad, character_path,
     character_scripts_path, character_text, game_path,
 };
 use mu_core::{Portal, ResolvedWorld, Secret, WorldId, WorldState};
 
-use super::{Notice, Retry, Store, WorldChange, WorldEdit, WorldNotices, WriteError};
+use super::{Notice, Retry, Store, WorldChange, WorldEdit, WorldNotices, WriteError, waiting};
 use crate::host::WorldRecipe;
 use crate::secrets::{self, ItemInfo, NewPassword, PasswordStore};
 use crate::write;
@@ -83,9 +83,8 @@ impl AddWorld {
 pub enum AddChange {
     /// The world is new to the files. The engine has it with these values.
     Added,
-    /// The engine has a connected world of the id from before the add, whose new values apply
-    /// at its next connect.
-    Changed,
+    /// The engine has a connected world of the id from before the add, with other values.
+    Changed(Changes),
 }
 
 /// The change of a remove, as the files hold it.
@@ -101,7 +100,7 @@ impl From<AddChange> for WorldChange {
     fn from(change: AddChange) -> Self {
         match change {
             AddChange::Added => Self::Added,
-            AddChange::Changed => Self::Changed,
+            AddChange::Changed(changes) => Self::Changed(changes),
         }
     }
 }
@@ -303,7 +302,9 @@ impl Store {
                     change.map(|change| match change {
                         WorldChange::Removed => RemoveChange::Removed,
                         WorldChange::RemovedAfterDisconnect => RemoveChange::RemovedAfterDisconnect,
-                        WorldChange::Added | WorldChange::Changed | WorldChange::ScriptsApplied => {
+                        WorldChange::Added
+                        | WorldChange::Changed(_)
+                        | WorldChange::ScriptsApplied => {
                             unreachable!("a remove of {id} gave {change:?}")
                         }
                     })
@@ -388,8 +389,8 @@ impl Store {
         };
         // The engine can still have a connected world of the id, after a hand delete of its
         // character file with no reload, or after a remove that waits for its disconnect. That
-        // world keeps its old values until its next connect, so the add reports `Changed` if
-        // the new values differ from them.
+        // world has its old values, so the add reports `Changed` if the new values differ from
+        // them.
         let connected = portal
             .state(id)
             .is_ok_and(|status| status.borrow().state != WorldState::Disconnected);
@@ -408,14 +409,23 @@ impl Store {
         let Some(edit) = WorldEdit::of(old.as_ref(), world) else {
             return (Some(AddChange::Added), scripts);
         };
-        let differs = old
+        // Values that no one knows can differ in each way.
+        let unknown = Changes {
+            live: true,
+            autoconnect: false,
+            waits: ["host", "port", "tls", "login"].map(Some),
+        };
+        let changes = old
             .as_ref()
             .or(leaving.as_ref())
-            .is_none_or(|old| !old.same_values(world));
+            .map_or(unknown, |old| world.changes_from(old));
+        // A world with a change reports it, also when nothing of it waits.
+        let differs = changes != Changes::default();
+        let changes = waiting(changes, portal, id);
         let done = edit.apply(portal, recipe, self).await;
         let change = done.change.map(|_| {
             if connected && differs {
-                AddChange::Changed
+                AddChange::Changed(changes)
             } else {
                 AddChange::Added
             }

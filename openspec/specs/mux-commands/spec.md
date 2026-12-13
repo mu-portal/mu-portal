@@ -215,7 +215,7 @@ The scripts of `evennia` SHALL pass an emit in each form as typed.
 - **THEN** stdout is the lines `\hi`, `emit hi` and `@emit hi`
 
 ### Requirement: A line that is not a clear form passes each type
-WHEN a line that is not a clear form reaches the scripts of a built-in type, the game SHALL get the line as typed. No script error SHALL come from the scripts of the type. This SHALL hold for a line of any length that `mu world input` takes.
+WHEN a line that is not a clear form reaches the scripts of a built-in type, the game SHALL get the line as typed, except a line that the requirement "Evennia gets a pose to the last accounts paged" rewrites. No script error SHALL come from the scripts of the type. This SHALL hold for a line of any length that `mu world input` takes.
 
 #### Scenario: Other lines on each type
 - **GIVEN** five configurations, where `games/alpha.toml` sets `extends` to `tinymux`, `pennmush`, `rhostmush`, `aresmush` or `evennia`
@@ -262,3 +262,12 @@ This requirement holds for a page on `tinymux` and `pennmush`, and for a whisper
 - **GIVEN** `games/alpha.toml` sets `extends` to `tinymux`, `pennmush` or `rhostmush`
 - **WHEN** the user runs `mu world input alpha/aria --config <dir>` with the stdin lines `w Jo Ann, Bob=hi` and `w Bob=hi`
 - **THEN** stdout is the lines `w "Jo Ann" Bob=hi` and `w Bob=hi`
+
+### Requirement: Evennia gets a pose to the last accounts paged
+WHEN a line is `p` or `page` in any case, spaces and a text that starts with `;` and holds no `=`, the scripts of `evennia` SHALL send `page :` and the text after the `;`. Each other line that `mux.page` does not read SHALL pass as typed.
+
+#### Scenario: A pose with no space and no name on Evennia
+- **GIVEN** `games/alpha.toml` sets `extends = "evennia"`
+- **WHEN** the user runs `mu world input alpha/aria --config <dir>` with the stdin lines `p ;'s hat`, `PAGE  ;s hat`, `p ;`, `p :waves`, `p ;'s a=b`, `w ;'s hat` and ` p ;x`
+- **THEN** stdout is the lines `page :'s hat`, `page :s hat`, `page :`, `p :waves`, `page ;'s,a = b`, `w ;'s hat` and ` p ;x`
+- **AND** stderr is empty

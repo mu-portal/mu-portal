@@ -14,10 +14,17 @@ pub const NOTICES: &str = "notices";
 /// The stream of the echo of each line that the player sends.
 pub const SENT: &str = "sent";
 
+/// The stream of the reply of a list of players that mu asked for.
+pub const PLAYER_NAMES: &str = "__player_names";
+
+/// The start of the name of each internal stream. Only mu writes such a stream.
+const INTERNAL_PREFIX: &str = "__";
+
 /// The most names of one list of streams.
 pub const STREAMS_MAX: usize = 8;
 
-/// The name of a stream. It follows the rule of a block id, so it is always lower case.
+/// The name of a stream. It follows the rule of a block id, so it is always lower case. An
+/// internal stream is the one exception: its name starts with `__`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct StreamName(BlockId);
 
@@ -47,6 +54,31 @@ impl StreamName {
     #[must_use]
     pub fn sent() -> Self {
         Self(BlockId::sent())
+    }
+
+    /// The stream [`PLAYER_NAMES`].
+    #[must_use]
+    pub fn player_names() -> Self {
+        Self(BlockId::player_names())
+    }
+
+    /// A name as the wire or the journal holds it: a name of [`StreamName::new`], or the name of
+    /// an internal stream of mu.
+    ///
+    /// # Errors
+    ///
+    /// The reason that `name` is no stream name.
+    pub fn stored(name: &str) -> Result<Self, &'static str> {
+        if name == PLAYER_NAMES {
+            return Ok(Self::player_names());
+        }
+        Self::new(name)
+    }
+
+    /// Whether only mu writes the stream.
+    #[must_use]
+    pub fn is_internal(&self) -> bool {
+        self.as_str().starts_with(INTERNAL_PREFIX)
     }
 
     /// The name.
@@ -114,13 +146,19 @@ impl Streams {
         Self(vec![StreamName::sent()])
     }
 
+    /// The list of the one stream [`PLAYER_NAMES`].
+    #[must_use]
+    pub fn player_names() -> Self {
+        Self(vec![StreamName::player_names()])
+    }
+
     /// The streams of an event as the wire gives them. A list that is empty, too long, or holds a
     /// bad name gives [`Streams::main`].
     #[must_use]
     pub fn from_wire<S: AsRef<str>>(names: &[S]) -> Self {
         names
             .iter()
-            .map(|name| StreamName::new(name.as_ref()))
+            .map(|name| StreamName::stored(name.as_ref()))
             .collect::<Result<Vec<_>, _>>()
             .ok()
             .and_then(|names| Self::new(names).ok())
@@ -217,9 +255,12 @@ impl Pattern {
         &self.text
     }
 
-    /// Whether the glob matches `name`.
+    /// Whether the glob matches `name`. Only its exact name matches an internal stream.
     #[must_use]
     pub fn matches(&self, name: &StreamName) -> bool {
+        if name.is_internal() {
+            return self.text == name.as_str();
+        }
         self.glob.matches(name.as_str())
     }
 }
