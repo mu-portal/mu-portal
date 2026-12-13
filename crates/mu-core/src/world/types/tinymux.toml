@@ -19,6 +19,13 @@ patterns = [
 pattern = '''^(?:(?:To [^:]+, )?[^,:="()\[\]“”]+? pages: |From afar, |You paged [^:]+? with [‘']|Long distance to [^:]+: |You page [^:"]+\.$)'''
 stream = ["pages", "main"]
 
+# The reply of `WHO`, from the source of the server.
+[names.who]
+command = "WHO"
+first = '''^Player Name +On For Idle(?: |$)'''
+row = '''^(\S(?:.*?\S)??) +(?:\d{1,2}:\d{2}|\d+d \d{2}:\d{2}|\d+d \d{2}h|\d+w \d|\?\?\?) +\d+[smhdwMy](?:  .*)?$'''
+last = '''^\d+ Players? logged in, \d+ record, (?:no|\d+) maximum\.$'''
+
 # The class and the count take a name that gives a valid stream name after `chan-`, but each
 # space counts twice there, so a long name with spaces is still refused.
 [rules.mux-channel]

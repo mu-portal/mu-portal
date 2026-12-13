@@ -336,6 +336,8 @@ pub enum ErrorKind {
     EngineError,
     /// The engine panicked, so the rule or the pattern is off until the world connects again.
     Panicked,
+    /// A hidden list of players ended by a limit, with no last line.
+    ListCut,
 }
 
 impl ErrorKind {
@@ -349,6 +351,7 @@ impl ErrorKind {
             Self::SlowRule => "slow-rule",
             Self::EngineError => "engine-error",
             Self::Panicked => "panicked",
+            Self::ListCut => "list-cut",
         }
     }
 }
@@ -675,14 +678,15 @@ impl RuleState {
     }
 
     /// The streams that a hook set for a line from the game. Streams that hold
-    /// [`NOTICES`] or [`SENT`] give [`Streams::main`] and an error. One such error is reported
+    /// [`NOTICES`], [`SENT`] or an internal stream give [`Streams::main`] and an error. One such
+    /// error is reported
     /// until [`Self::reset`], whatever the name.
     pub fn hooked(&mut self, streams: Streams) -> Route {
         let mut errors = Vec::new();
         let Some(name) = streams
             .names()
             .iter()
-            .find(|name| CLIENT_STREAMS.contains(&name.as_str()))
+            .find(|name| name.is_internal() || CLIENT_STREAMS.contains(&name.as_str()))
         else {
             return Route { streams, errors };
         };
@@ -692,8 +696,13 @@ impl RuleState {
                 rule: HOOK.to_owned(),
                 kind: ErrorKind::BadName,
                 text: format!(
-                    "a hook named the stream {}, which only the client writes, so the line goes to main",
-                    name.as_str()
+                    "a hook named the stream {}, which only {} writes, so the line goes to main",
+                    name.as_str(),
+                    if name.is_internal() {
+                        "mu"
+                    } else {
+                        "the client"
+                    }
                 ),
             });
         }

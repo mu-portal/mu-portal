@@ -14,7 +14,7 @@ use crate::tls::Fingerprint;
 
 use super::MatchKib;
 use super::error::{ConfigError, FieldError};
-use super::layer::{Layer, LayerFields, Trust};
+use super::layer::{Layer, LayerFields, Trust, WhoFields};
 
 /// The text of a `login.secret` that names a secret of the server itself.
 pub(crate) const SERVER_SECRET: &str =
@@ -50,17 +50,24 @@ pub(crate) fn check_layer(layer: &Layer) -> Result<(), ConfigError> {
         return Err(ConfigError::field(
             &layer.origin,
             field,
-            "a shared plugin cannot set the connection, the login or the anti-idle line",
+            "a shared plugin cannot set the connection, the login, the anti-idle line or \
+             the list of players",
         ));
     }
     Ok(())
 }
 
-/// The first field of the connection, the login or the anti-idle line that `fields` sets.
+/// The first field of the connection, the login, the anti-idle line or the list of players that
+/// `fields` sets.
 fn owner_field(fields: &LayerFields) -> Option<&'static str> {
     let login = fields.login.clone().unwrap_or_default();
     let tls = fields.tls.clone().unwrap_or_default();
     let anti_idle = fields.anti_idle.clone().unwrap_or_default();
+    let who = fields
+        .names
+        .as_ref()
+        .and_then(|names| names.who.clone())
+        .unwrap_or_default();
     [
         ("host", fields.host.is_some()),
         ("port", fields.port.is_some()),
@@ -73,6 +80,11 @@ fn owner_field(fields: &LayerFields) -> Option<&'static str> {
         ("anti_idle.mode", anti_idle.mode.is_some()),
         ("anti_idle.command", anti_idle.command.is_some()),
         ("anti_idle.seconds", anti_idle.seconds.is_some()),
+        ("names.who.command", who.command.is_some()),
+        ("names.who.first", who.first.is_some()),
+        ("names.who.row", who.row.is_some()),
+        ("names.who.last", who.last.is_some()),
+        ("names.who.auto", who.auto.is_some()),
     ]
     .into_iter()
     .find_map(|(field, set)| set.then_some(field))
@@ -196,23 +208,54 @@ pub(crate) fn check_name_commands(commands: &[String]) -> Result<(), FieldError>
     Ok(())
 }
 
+/// The regex of the field `field`, which must have a group 1 when `named` says so.
+pub(crate) fn name_pattern(field: &str, text: &str, named: bool) -> Result<Regex, FieldError> {
+    let fail = |message: String| FieldError::new(field, message);
+    let regex =
+        crate::rules::compile(text).map_err(|error| fail(format!("does not compile: {error}")))?;
+    // The whole match is a capture too.
+    if named && regex.captures_len() < 2 {
+        return Err(fail("must have a group 1, which is the name".to_owned()));
+    }
+    Ok(regex)
+}
+
+/// Checks the line `names.who.command`.
+pub(crate) fn check_who_command(command: &str) -> Result<(), FieldError> {
+    let fail = |message: &str| Err(FieldError::new("names.who.command", message));
+    if command.is_empty() {
+        return fail("must not be empty");
+    }
+    if command.chars().any(char::is_control) {
+        return fail("must be one line with no control character");
+    }
+    Ok(())
+}
+
+/// Checks each field that a layer sets in `names.who`.
+fn check_who(who: &WhoFields) -> Result<(), FieldError> {
+    if let Some(command) = &who.command {
+        check_who_command(command)?;
+    }
+    for (field, text, named) in [
+        ("names.who.first", &who.first, false),
+        ("names.who.row", &who.row, true),
+        ("names.who.last", &who.last, false),
+    ] {
+        if let Some(text) = text {
+            name_pattern(field, text, named)?;
+        }
+    }
+    Ok(())
+}
+
 /// The regexes of the list `names.patterns`. Each one must have a group 1.
 pub(crate) fn name_patterns(patterns: &[String]) -> Result<Vec<Regex>, FieldError> {
     check_name_items("names.patterns", patterns)?;
     patterns
         .iter()
         .enumerate()
-        .map(|(index, text)| {
-            let fail =
-                |message: String| FieldError::new(format!("names.patterns[{index}]"), message);
-            let regex = crate::rules::compile(text)
-                .map_err(|error| fail(format!("does not compile: {error}")))?;
-            // The whole match is a capture too.
-            if regex.captures_len() < 2 {
-                return Err(fail("must have a group 1, which is the name".to_owned()));
-            }
-            Ok(regex)
-        })
+        .map(|(index, text)| name_pattern(&format!("names.patterns[{index}]"), text, true))
         .collect()
 }
 
@@ -312,6 +355,9 @@ fn check_fields(fields: &LayerFields) -> Result<(), FieldError> {
     if let Some(names) = &fields.names {
         check_name_commands(names.commands.as_deref().unwrap_or_default())?;
         name_patterns(names.patterns.as_deref().unwrap_or_default())?;
+        if let Some(who) = &names.who {
+            check_who(who)?;
+        }
     }
     check_ids(fields)?;
     check_rules(fields)

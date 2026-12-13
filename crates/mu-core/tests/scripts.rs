@@ -602,7 +602,7 @@ fn streams(names: &[&str]) -> mu_config::stream::Streams {
     mu_config::stream::Streams::new(
         names
             .iter()
-            .map(|name| mu_config::stream::StreamName::new(name).unwrap()),
+            .map(|name| mu_config::stream::StreamName::stored(name).unwrap()),
     )
     .unwrap()
 }
@@ -686,6 +686,30 @@ async fn a_hook_cannot_name_the_notices() {
 #[tokio::test(start_paused = true)]
 async fn a_hook_cannot_name_sent() {
     refuses_the_stream_of_a_hook(&["pages", "sent"], "sent").await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_hook_cannot_name_an_internal_stream() {
+    refuses_the_stream_of_a_hook(&["pages", "__player_names"], "__player_names").await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_capture_cannot_name_an_internal_stream() {
+    let rule = "[rules.hid]\npattern = '^You say, \"in (\\S+)\"'\nstream = \"$1\"\n";
+    let (aria, _game) = world_with_rules("alpha/aria", PW, rule);
+    let portal = started(vec![aria]).await;
+    portal
+        .send(&id("alpha/aria"), "in __player_names")
+        .await
+        .unwrap();
+    let event = game_line(&portal, "You say, \"in __player_names\"").await;
+    assert_eq!(
+        (
+            event.streams,
+            of_kind(&portal, EventKind::ScriptError).len()
+        ),
+        (streams(&["main"]), 1)
+    );
 }
 
 #[tokio::test(start_paused = true)]

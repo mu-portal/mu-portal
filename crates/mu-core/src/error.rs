@@ -22,6 +22,9 @@ pub enum PortalError {
     /// No world has this id.
     #[error("unknown world {0}")]
     UnknownWorld(WorldId),
+    /// The world sets no `names.who`.
+    #[error("{0} has no list of players: set names.who for its game")]
+    NoPlayerList(WorldId),
     /// The world is connecting, reconnecting or disconnected.
     #[error("{0} is not connected")]
     NotConnected(WorldId),

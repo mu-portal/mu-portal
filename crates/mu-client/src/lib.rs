@@ -211,6 +211,20 @@ impl PortalClient {
         Ok(())
     }
 
+    /// Asks the game of `world` for the list of its players, and hides the reply.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn refresh_player_names(&self, world: &str) -> Result<(), ClientError> {
+        let request = proto::RefreshPlayerNamesRequest {
+            world: world.to_owned(),
+            ..Default::default()
+        };
+        self.inner.refresh_player_names(request).await?;
+        Ok(())
+    }
+
     /// Disconnects `world`.
     ///
     /// # Errors

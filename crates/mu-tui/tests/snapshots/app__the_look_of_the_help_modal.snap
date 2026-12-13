@@ -6,23 +6,23 @@ expression: "help_look(80, 24)"
 ──╭Help──────────────────────────────────────────────────────────────────────╮──
 We│ > type to filter                                                         │
   │ ── Editor ────────────────────────────────────────────────────────────── │
-  │ send                       enter, ctrl+m           send the text of the  │
-  │ send-lines                 alt+enter, ctrl+enter   send each line of the │
-  │ newline                    shift+enter, ctrl+j     insert a line break   │
-  │ join-lines                 alt+r                   join the lines with t │
-  │ delete-to-line-start       ctrl+u                  delete from the start │
-  │ undo                       ctrl+z                  undo the last edit    │
-  │ redo                       ctrl+shift+z            bring back the edit t │
-  │ complete                   tab                     in a command or a lis │
-  │ complete-next              shift+tab               in a command or a lis │
-  │ complete-menu              ctrl+space              in a command or a lis │
-  │ ignore                                             do nothing            │
+  │ send                          enter, ctrl+m           send the text of t │
+  │ send-lines                    alt+enter, ctrl+enter   send each line of  │
+  │ newline                       shift+enter, ctrl+j     insert a line brea │
+  │ join-lines                    alt+r                   join the lines wit │
+  │ delete-to-line-start          ctrl+u                  delete from the st │
+  │ undo                          ctrl+z                  undo the last edit │
+  │ redo                          ctrl+shift+z            bring back the edi │
+  │ complete                      tab                     in a command or a  │
+  │ complete-next                 shift+tab               in a command or a  │
+  │ complete-menu                 ctrl+space              in a command or a  │
+  │ ignore                                                do nothing         │
   │                                                                          │
   │ ── History ───────────────────────────────────────────────────────────── │
-  │ history-prev               up                      on the first line, pu │
-  │ history-next               down                    on the last line, put │
+  │ history-prev                  up                      on the first line, │
+  │ history-next                  down                    on the last line,  │
   │ ──────────────────────────────────────────────────────────────────────── │
 ──│ enter, ctrl+m · send the text of the editor as one line                  │──
   │                                                                          │
-──╰──────────────────────────────────────────────────────────────────1-16/119╯──
+──╰──────────────────────────────────────────────────────────────────1-16/120╯──
 alpha/aria

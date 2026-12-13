@@ -72,6 +72,7 @@ secret = "env:ARIA_PW"
 | `reconnect.mode`, `reconnect.initial`, `reconnect.max`, `reconnect.attempts` | Whether the world connects again after a drop, and how long it waits |
 | `names.commands` | The commands of the game that take a list of players, such as `page` |
 | `names.patterns` | The patterns that find the sender of a page or a whisper |
+| `names.who` | How mu asks the game for its players, and how it reads the reply |
 | `rules` | The line rules: one table `[rules.<id>]` for each rule |
 | `disable.rules`, `disable.scripts` | The ids of the inherited rules and of the inherited scripts to remove |
 
@@ -436,13 +437,41 @@ A name has 1 to 64 characters. It holds no comma, no `=` and no double quote. It
 
 A change applies when the world connects again. If a pattern passes the limits of [Long lines and slow rules](#long-lines-and-slow-rules), it goes off until the world connects again. The server then writes one warning to its log.
 
-`mu world match --names` shows what the patterns find. For each line of stdin, it prints the name or nothing, a tab, and the line. It runs no line rule:
+`mu world match --names` shows what the patterns and the rows of the list find. For each line of stdin, it prints the name or nothing, a tab, and the line. It runs no line rule:
 
 ```text
 $ printf 'Bob pages: hi\nhello\n' | mu world match alpha/aria --names
 Bob	Bob pages: hi
 	hello
 ```
+
+### The list of the players
+
+The client also completes the names of the players that are online. The table `[names.who]` tells mu how to ask the game for them. A built-in type sets it for the stock reply of its server.
+
+```toml
+# games/alpha.toml
+[names.who]
+command = "WHO"
+first = '^Player Name +On For +Idle'
+row = '^(\S+) +\d\d:\d\d'
+last = 'players? logged in'
+auto = false
+```
+
+| Field | Meaning |
+| --- | --- |
+| `command` | The line that mu sends to the game |
+| `first` | A regex that finds the first line of the reply |
+| `row` | A regex whose group 1 is the name in a row |
+| `last` | A regex that finds the last line of the reply |
+| `auto` | Whether mu sends `command` after each login. The default is `true` |
+
+The layers of a world together set all of `command`, `first`, `row` and `last`, or none of them. A part of them is an error. A layer can change one field. A shared plugin cannot set this table.
+
+mu sends `command` after the login, and when you ask with [`/refresh-player-names`](/guides/client/#the-names-of-players). A world with no login gets the command only when you ask. You see the command in the stream `sent`. The reply goes to the stream `__player_names` and to no other stream. Line rules and scripts do not run on it. To read the reply, show that stream in an output by its exact name. A stream whose name starts with `__` belongs to mu, so a rule or a script cannot name it.
+
+A reply ends at its last line, after 500 lines, or 10 seconds after its first line. If a hidden reply ends with no last line, the server records one script error that names `names.who.last`. If no first line comes within 10 seconds, mu stops waiting. A `command` that you type yourself shows its reply as usual.
 
 ## Lua scripts
 

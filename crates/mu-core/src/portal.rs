@@ -489,6 +489,22 @@ impl Portal {
         .map(|_| ())
     }
 
+    /// Asks the game of `world` for the list of its players. The reply is hidden. While a reply
+    /// is pending, it sends nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`PortalError::UnknownWorld`], [`PortalError::NotConnected`] for a world that is not
+    /// connected, [`PortalError::NoPlayerList`] for a world with no `names.who`, and the errors
+    /// of the journal.
+    pub async fn refresh_player_names(&self, world: &WorldId) -> Result<(), PortalError> {
+        self.submit(Envelope::player(Command::RefreshPlayerNames {
+            world: world.clone(),
+        }))
+        .await
+        .map(drop)
+    }
+
     /// Stops the engine, as the server: disconnects every world, and from now on each
     /// connect fails with [`PortalError::Stopped`], from the API and from a handler alike.
     /// When it returns, no world is up.

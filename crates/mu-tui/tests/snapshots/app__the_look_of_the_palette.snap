@@ -1,24 +1,23 @@
 ---
 source: crates/mu-tui/tests/app.rs
-assertion_line: 5063
 expression: "text_rows(&buffer).join(\"\\n\")"
 ---
 [alpha/aria] beta/bryn*
 ──╭Commands──────────────────────────────────────────────────────────────────╮──
 We│ > lay                                                                    │
-  │ layout-use <layout name>   set the layout of this device                 │
-  │ layout-save <text>         save the layout on the screen under a name    │
-  │ layout-list                show the name of each layout                  │
-  │ layout-next                use the next layout in the order of the names │
-  │ layout-plan                show the numbered lines of the layout on the  │
-  │ layout-insert <text>       put a line into the plan: its number, then a  │
-  │ layout-delete <text>       remove a line of the plan, by its number or t │
-  │ layout-edit <text>         replace a line of the plan: its number or id, │
-  │ layout-here [layout name]  set the layout of the world in focus, or remo │
-  │ history-next               on the last line, put the next entry of the h │
-  │ leader                     wait for the next keys of a leader sequence   │
-  │ quit                       leave the client; a second quit drops the lin │
-  │                                                                          │
+  │ layout-use <layout name>      set the layout of this device              │
+  │ layout-save <text>            save the layout on the screen under a name │
+  │ layout-list                   show the name of each layout               │
+  │ layout-next                   use the next layout in the order of the na │
+  │ layout-plan                   show the numbered lines of the layout on t │
+  │ layout-insert <text>          put a line into the plan: its number, then │
+  │ layout-delete <text>          remove a line of the plan, by its number o │
+  │ layout-edit <text>            replace a line of the plan: its number or  │
+  │ layout-here [layout name]     set the layout of the world in focus, or r │
+  │ refresh-player-names [world]  ask a game for its players, the world in f │
+  │ history-next                  on the last line, put the next entry of th │
+  │ leader                        wait for the next keys of a leader sequenc │
+  │ quit                          leave the client; a second quit drops the  │
   │                                                                          │
   │                                                                          │
   │                                                                          │

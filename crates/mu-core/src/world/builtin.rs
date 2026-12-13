@@ -122,6 +122,7 @@ pub fn built_in_names(name: &str) -> Result<Names, ConfigError> {
     Names::new(
         names.commands.unwrap_or_default(),
         &names.patterns.unwrap_or_default(),
+        &names.who.unwrap_or_default(),
     )
     .map_err(|error| ConfigError::of_field(&origin, &error))
 }

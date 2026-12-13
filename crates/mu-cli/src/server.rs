@@ -328,7 +328,10 @@ fn load_worlds(
     // The record of a restart says which worlds connect at this start.
     host.autoconnect(restart_record(std::env::var_os(RESTART_ENV)));
     let line_break = LineBreak::new("%r").map_err(|error| error.to_string())?;
-    let names = built_in_names("tinymux").map_err(|error| error.to_string())?;
+    // A fake game has no list of its players, so no connect asks a fake world for one.
+    let names = built_in_names("tinymux")
+        .map_err(|error| error.to_string())?
+        .without_auto();
     // The worlds load before the runtime of `serve_worlds` starts, and a read of a store needs
     // the timer and the process driver of a runtime.
     let reads = tokio::runtime::Builder::new_current_thread()

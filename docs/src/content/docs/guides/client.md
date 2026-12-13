@@ -282,12 +282,15 @@ The client also completes the names of players in a line for the game, such as `
 
 A list of names is the text after a name command and a space, up to the first `=`. The name commands come from the world in focus. On a TinyMUX world, they are `p`, `page`, `w` and `whisper`. The [table of names](/guides/configuration/#the-names-of-players) changes them. A list with a double quote has no completion.
 
-The client learns a name in two ways:
+The client learns a name in three ways:
 
 - A line from the game shows a page or a whisper. The client learns the sender.
 - You send a page or a whisper. The client learns each name in its list.
+- The game lists its players. The client learns each name in the list.
 
-Each world has its own list of at most 1,000 names, with the newest first. The own character is not in it. A new client reads the journal of the server, so it knows the same names.
+mu asks the game for that list after a login. To ask again, use `/refresh-player-names`, or `/refresh-player-names <world>` for another world. [The list of the players](/guides/configuration/#the-list-of-the-players) tells how to set it up.
+
+Each world has its own list of at most 1,000 names. The names that you paged or whispered with come first, then the names that only the list of the game gave, each group with the newest first. The own character is not in it. A new client reads the journal of the server, so it knows the same names.
 
 A match starts with the word in any case. With no word, such as after `page `, each name matches. The menu and Tab leave out the names that the line already holds.
 

@@ -30,10 +30,10 @@ pub use dir::{SERVER_FILE, TomlDirSource, WorldLoad};
 pub use error::{ConfigError, FieldError};
 pub use layer::{
     AntiIdleFields, KeepaliveFields, Layer, LayerFields, LayerKey, LayerOrigin, LayerSource,
-    LoginFields, NamesFields, ReconnectFields, ScriptFile, TlsFields, Trust,
+    LoginFields, NamesFields, ReconnectFields, ScriptFile, TlsFields, Trust, WhoFields,
 };
 pub use merge::merge_layers;
-pub use names::Names;
+pub use names::{Names, WhoList};
 pub use new_files::{
     NewGame, NewLogin, character_path, character_scripts_path, character_text, game_path,
 };

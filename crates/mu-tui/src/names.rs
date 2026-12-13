@@ -15,9 +15,13 @@ struct Known {
     key: String,
     /// Whether a line of the game gave the spelling of the name.
     of_game: bool,
+    /// Whether the user met the player: a page, a whisper or a typed line. A list of the game
+    /// alone does not count.
+    met: bool,
 }
 
-/// The names of the players of one world, the newest first. No two differ only in case.
+/// The names of the players of one world: the met names first, then the names that only a list
+/// gave, each rank with the newest first. No two differ only in case.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct KnownNames(VecDeque<Known>);
 
@@ -42,14 +46,45 @@ impl KnownNames {
         }
     }
 
-    /// Puts `name` at the front. A name that a line of the game gave keeps its spelling until
-    /// another line of the game gives it.
+    /// Takes the names of the rows of a list of the game. A met name keeps its place.
+    pub(crate) fn take_listed(&mut self, names: &[String]) {
+        for name in names.iter().filter_map(|name| PlayerName::new(name)) {
+            let key = name.key();
+            let known = Known {
+                name,
+                key,
+                of_game: true,
+                met: false,
+            };
+            match self.place(&known.key) {
+                Some(place) if self.0[place].met => {
+                    self.0[place] = Known { met: true, ..known };
+                }
+                held => {
+                    if let Some(place) = held {
+                        self.0.remove(place);
+                    }
+                    let first = self.0.iter().position(|known| !known.met);
+                    self.0.insert(first.unwrap_or(self.0.len()), known);
+                }
+            }
+        }
+        self.0.truncate(MOST_NAMES);
+    }
+
+    /// Puts the met `name` at the front. A name that a line of the game gave keeps its spelling
+    /// until another line of the game gives it.
     fn add(&mut self, name: PlayerName, of_game: bool) {
         let key = name.key();
         let held = self.place(&key).and_then(|place| self.0.remove(place));
         let known = match held {
-            Some(held) if held.of_game && !of_game => held,
-            _ => Known { name, key, of_game },
+            Some(held) if held.of_game && !of_game => Known { met: true, ..held },
+            _ => Known {
+                name,
+                key,
+                of_game,
+                met: true,
+            },
         };
         self.0.push_front(known);
         self.0.truncate(MOST_NAMES);
@@ -64,7 +99,7 @@ impl KnownNames {
         self.0.clear();
     }
 
-    /// The names that start with `word` in any case, the newest first, each with its key.
+    /// The names that start with `word` in any case, in the order of the list, each with its key.
     pub(crate) fn starting_with(&self, word: &str) -> impl Iterator<Item = (&str, &str)> {
         let word = word.to_lowercase();
         self.0
@@ -174,6 +209,57 @@ mod tests {
         }
         let unknown: Given<'_> = (&["jo", "ann"], Some("page jo ann=hi"));
         assert_eq!(after(&[unknown]), ["ann", "jo"]);
+    }
+
+    /// Takes the `names` as rows of a list of the game.
+    fn listed(known: &mut KnownNames, names: &[&str]) {
+        let names: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
+        known.take_listed(&names);
+    }
+
+    fn met(known: &mut KnownNames, name: &str) {
+        known.take(&[name.to_owned()], None);
+    }
+
+    #[test]
+    fn a_met_name_ranks_before_a_later_list() {
+        let mut known = KnownNames::default();
+        met(&mut known, "Cid");
+        listed(&mut known, &["Ann", "Bob"]);
+        assert_eq!(list(&known), ["Cid", "Bob", "Ann"]);
+    }
+
+    #[test]
+    fn a_listed_name_that_is_met_ranks_first() {
+        let mut known = KnownNames::default();
+        met(&mut known, "Cid");
+        listed(&mut known, &["Ann", "Bob"]);
+        met(&mut known, "Ann");
+        assert_eq!(list(&known), ["Ann", "Cid", "Bob"]);
+    }
+
+    #[test]
+    fn a_met_name_in_a_list_stays_met() {
+        let mut known = KnownNames::default();
+        met(&mut known, "Cid");
+        met(&mut known, "Ann");
+        listed(&mut known, &["Cid", "Bob"]);
+        assert_eq!(list(&known), ["Ann", "Cid", "Bob"]);
+    }
+
+    #[test]
+    fn the_oldest_listed_name_goes_at_1001() {
+        let mut known = KnownNames::default();
+        for n in 1..MOST_NAMES {
+            met(&mut known, &format!("n{n}"));
+        }
+        listed(&mut known, &["Old"]);
+        listed(&mut known, &["New"]);
+        let names = list(&known);
+        assert_eq!(
+            (names.len(), names.last().map(String::as_str)),
+            (MOST_NAMES, Some("New"))
+        );
     }
 
     proptest! {

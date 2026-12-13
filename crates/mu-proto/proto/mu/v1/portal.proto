@@ -29,6 +29,9 @@ service PortalService {
   // Disconnects one world.
   rpc Disconnect(DisconnectRequest) returns (DisconnectResponse);
 
+  // Asks the game of one world for the list of its players, and hides the reply.
+  rpc RefreshPlayerNames(RefreshPlayerNamesRequest) returns (RefreshPlayerNamesResponse);
+
   // Returns the configuration of one client: its layers merged from the defaults to the device.
   rpc GetClientConfig(GetClientConfigRequest) returns (GetClientConfigResponse);
 
@@ -123,6 +126,8 @@ message Event {
   // The names of players in the event: the sender of a page or a whisper, or the names in the
   // list of a line that the player typed. The own character is no such name.
   repeated string player_names = 9;
+  // The name of a row of a list of the players of the game. The own character is no such name.
+  repeated string listed_names = 10;
 }
 
 enum EventKind {
@@ -199,6 +204,12 @@ message DisconnectRequest {
 }
 
 message DisconnectResponse {}
+
+message RefreshPlayerNamesRequest {
+  string world = 1;
+}
+
+message RefreshPlayerNamesResponse {}
 
 // One client: its kind, such as `tui`, its OS, `macos` or `linux`, and its device name.
 message GetClientConfigRequest {

@@ -168,7 +168,10 @@ impl ConfigDir {
     /// A directory with the world `alpha/aria` of the type `tinymux` on `127.0.0.1:port`, and
     /// `character` as `characters/alpha/aria.toml`.
     pub fn tcp_world(port: u16, character: &str) -> Self {
-        let game = format!("extends = \"tinymux\"\nhost = \"127.0.0.1\"\nport = {port}\n");
+        // With no `WHO` of its own after the login, the game reads only what a test sends.
+        let game = format!(
+            "extends = \"tinymux\"\nhost = \"127.0.0.1\"\nport = {port}\n[names.who]\nauto = false\n"
+        );
         Self::empty()
             .file("games/alpha.toml", &game)
             .file("characters/alpha/aria.toml", character)

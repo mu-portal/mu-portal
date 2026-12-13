@@ -3,7 +3,7 @@
 use std::fmt;
 
 use super::block::BlockKind;
-use crate::stream::{NOTICES, Pattern, Patterns, SENT, Scope, Selection, StreamName};
+use crate::stream::{NOTICES, PLAYER_NAMES, Pattern, Patterns, SENT, Scope, Selection, StreamName};
 
 /// Whether `byte` can be in an id after its first letter: a to z, 0 to 9, `-` or `_`.
 pub(crate) fn is_id_byte(byte: u8) -> bool {
@@ -35,7 +35,8 @@ pub const WORDS: &[&str] = &[
 ];
 
 /// The id of a block: 1 to [`ID_MAX`] characters from `a` to `z`, `0` to `9`, `-` and `_`. It
-/// starts with a letter, and is no word of [`WORDS`]. It is always lower case.
+/// starts with a letter, and is no word of [`WORDS`]. It is always lower case. The name of the
+/// internal stream of mu is the one exception.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct BlockId(String);
 
@@ -77,6 +78,11 @@ impl BlockId {
     /// The id [`SENT`].
     pub(crate) fn sent() -> Self {
         Self(SENT.to_owned())
+    }
+
+    /// The id [`PLAYER_NAMES`], which only a stream name holds.
+    pub(crate) fn player_names() -> Self {
+        Self(PLAYER_NAMES.to_owned())
     }
 
     /// The id.

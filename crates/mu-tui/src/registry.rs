@@ -453,6 +453,13 @@ pub static ENTRIES: &[Entry] = &[
         false,
         Action::Disconnect,
     ),
+    on_world(
+        Group::Worlds,
+        "refresh-player-names",
+        "ask a game for its players, the world in focus by default",
+        false,
+        Action::RefreshPlayerNames,
+    ),
     with_arg(
         Group::Panes,
         "place",
