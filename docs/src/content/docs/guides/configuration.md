@@ -371,7 +371,7 @@ Each built-in type has two rules, `mux-page` and `mux-channel`. They give pages 
 | `tinymux` | `Bob pages: …`, `From afar, …` | `You paged …`, `Long distance to …`, `You page Bob.` |
 | `pennmush` | `Bob pages: …`, `From afar, …` | `You paged …`, `Long distance to …` |
 | `rhostmush` | `Bob(B) pages: …`, `From afar, …`, `You sense that Bob is looking for you in …` | `You paged …`, `Long distance to …`, `You notified Bob of your location.` |
-| `evennia` | `Account Bob pages: …`, `From afar, …` | `You paged …`, `Long distance to …` |
+| `evennia` | `Account Bob pages: …`, `From afar, …` | `You paged …`, `Long distance to …`, `To (Bob, Carol) you paged: …` |
 | `aresmush` | `<PM> (to …` | `<PM> (to …` |
 
 A whisper, a message about an idle or absent player and a refused page are no pages.
@@ -583,7 +583,7 @@ You type page, whisper, pose and emit in their TinyMUX form on each game. The bu
 | `rhostmush` | `mux-page` | For a page with a comma in its list, joins the names with commas, and puts a name with a space in double quotes. It replaces `mux-page` of `tinymux` |
 | `aresmush` | `mux-page` | Joins the names of a page with spaces. It refuses a page to a name with a space |
 | `evennia` | `mux-pose` | Changes `;` to `:` before `'`, `,` or `:` |
-| `evennia` | `mux-page` | Writes `page`, the names with commas, ` = ` and the text. It changes the mark `;` to `:` |
+| `evennia` | `mux-page` | Writes `page`, the names with commas, ` = ` and the text. It changes the mark `;` to `:`. It writes `p ;text`, with no name, as `page :text`, which Evennia sends to the last people that you paged |
 | `evennia` | `mux-whisper` | Writes `whisper`, the names with commas, ` = ` and the text. It refuses a whisper with a pose |
 
 `pennmush` and `rhostmush` extend `tinymux`, so they also get the scripts of `tinymux`. A script rewrites only a clear form, and each other line goes on as you typed it:

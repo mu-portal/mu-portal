@@ -211,6 +211,11 @@ const EVENNIA: Game = Game {
             line: "p admin=;'s mux-page-5",
             shows: "admin 's mux-page-5",
         },
+        // With no name, the page goes to the last account paged.
+        Command {
+            line: "p ;'s mux-page-10",
+            shows: "admin 's mux-page-10",
+        },
     ],
     // Evennia shows a whisper to its sender, so a refused whisper that reached the game shows.
     pages: &[

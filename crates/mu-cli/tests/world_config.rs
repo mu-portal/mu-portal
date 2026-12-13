@@ -3009,6 +3009,11 @@ fn pages_of_evennia() {
             ("From afar, Bob pages: hi", "pages,main"),
             ("From afar, Bob waves", "pages,main"),
             ("Long distance to Bob: Aria waves", "pages,main"),
+            (
+                "From afar, (To Aria and Carol), Bob pages: hi",
+                "pages,main",
+            ),
+            ("To (Bob, Carol) you paged: 'hi'", "pages,main"),
         ],
     );
 }
@@ -3396,6 +3401,8 @@ fn mush_pages_of_evennia() {
             ("From afar, Bob pages you.", "Bob"),
             ("From afar (to Aria and Carol), Bob waves", "Bob"),
             ("From afar, to Aria and Carol: Bob waves", "Bob"),
+            ("From afar, (To Aria and Carol), Jo Ann pages: hi", "Jo Ann"),
+            ("From afar, (To Aria and Carol), Bob waves", "Bob"),
         ],
     );
 }
@@ -3407,6 +3414,7 @@ fn sent_mush_pages_of_evennia() {
         &[
             ("Long distance to Bob: Aria waves", ""),
             ("You paged Bob with: 'hi'", ""),
+            ("To (Bob, Carol) you paged: 'hi'", ""),
         ],
     );
 }

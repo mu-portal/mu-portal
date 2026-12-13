@@ -10,14 +10,15 @@ command = "idle"
 commands = ["p", "page", "w", "whisper"]
 patterns = [
     '''^Account ([^,:="()\[\]“”]+?) pages: ''',
-    '''^From afar(?: \([^)]*\))?, ([^,:="()\[\]“”]+?) pages: ''',
-    '''^From afar(?: \([^)]*\))?, (?:to [^:]+: )?([^\s,:="()\[\]“”]+?)(?:'s)?(?=[\s,.!?;:]|$)''',
+    '''^From afar(?:,? \([^)]*\))?, ([^,:="()\[\]“”]+?) pages: ''',
+    '''^From afar(?:,? \([^)]*\))?, (?:to [^:]+: )?([^\s,:="()\[\]“”]+?)(?:'s)?(?=[\s,.!?;:]|$)''',
     '''^([^,:="()\[\]“”]+?) whispers: "''',
 ]
 
-# A game can use the MUSH forms `From afar, ` and `Long distance to ` in place of the default.
+# A game can use the MUSH forms `From afar, `, `Long distance to ` and `To (…) you paged` in place
+# of the default.
 [rules.mux-page]
-pattern = '''^(?:Account [^,:="()\[\]“”]+? pages: |From afar(?: \([^)]*\))?, |You paged [^:]+? with: '|Long distance to [^:]+: )'''
+pattern = '''^(?:Account [^,:="()\[\]“”]+? pages: |From afar(?: \([^)]*\))?, |You paged [^:]+? with: '|To \([^)]*\) you paged: '|Long distance to [^:]+: )'''
 stream = ["pages", "main"]
 
 # The class and the count take a name that gives a valid stream name after `chan-`, but each
