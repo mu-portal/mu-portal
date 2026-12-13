@@ -474,7 +474,7 @@ The attribute `mu.script.error.kind` of `mu.script.errors` SHALL be `bad-name`, 
 
 #### Scenario: A rule error names its kind
 - **GIVEN** a world with the rule `chan` with `pattern = '^\[([^\]]+)\] '` and `stream = "chan-$1"`
-- **WHEN** the game sends the line `[Role Play] hi`
+- **WHEN** the game sends the line `[Role.Play] hi`
 - **THEN** the server records 1 in `mu.script.errors` for that world, with `mu.script.error.kind` equal to `bad-name`
 
 #### Scenario: A hook that adds a line break

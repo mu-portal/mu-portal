@@ -236,7 +236,7 @@ A line SHALL take two or more anchors joined with `and`, such as `output as noti
 - **THEN** stderr holds one line that contains `line 4`, `tabs` and `editor`
 
 ### Requirement: Each block has a stable id
-Each block of a layout SHALL have an id that is unique in the layout. The default id SHALL be the name of the block, but the default id of `output` SHALL be `main`. A line SHALL set another id with `as`, such as `output as side right of main`. An id SHALL be 1 to 32 characters from `a` to `z`, `0` to `9` and `-`. It SHALL start with a letter, and SHALL NOT be a word of the sentences. An anchor, a command and a call SHALL name a block by its id. No change to another line SHALL change an id.
+Each block of a layout SHALL have an id that is unique in the layout. The default id SHALL be the name of the block, but the default id of `output` SHALL be `main`. A line SHALL set another id with `as`, such as `output as side right of main`. An id SHALL be 1 to 64 characters from `a` to `z`, `0` to `9`, `-` and `_`. It SHALL start with a letter, and SHALL NOT be a word of the sentences. An anchor, a command and a call SHALL name a block by its id. No change to another line SHALL change an id.
 
 #### Scenario: An id in a later line
 - **GIVEN** the layout in use holds the lines `output`, `editor below main`, `output as side right of main` and `tabs above side`
@@ -253,6 +253,12 @@ Each block of a layout SHALL have an id that is unique in the layout. The defaul
 - **GIVEN** `clients/layouts/mine.toml` holds the lines `editor` and `output as above above editor`
 - **WHEN** the user runs `mu layout show mine`
 - **THEN** stderr holds one line that contains `line 2` and `above`
+
+#### Scenario: The length of an id
+- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as <id> right of main`
+- **WHEN** the user runs `mu layout show mine` with an `<id>` of 64 letters `a`, and then with one of 65 letters `a`
+- **THEN** the first run has the exit status 0
+- **AND** the stderr of the second run holds one line that contains `line 3` and `64`
 
 ### Requirement: A sentence can place a block at an edge of the screen
 The forms `<block> at top`, `<block> at bottom`, `<block> at left` and `<block> at right` SHALL place the new block along that whole edge of the screen. The blocks of the earlier lines SHALL take the rest.
@@ -605,7 +611,7 @@ A line SHALL show in each output that shows one of its streams. One output SHALL
 - **THEN** the pane of `main` shows `You say, "page hi"` one time
 
 ### Requirement: A stream with no output gets one notice
-A line can have a stream that no output of the layout of its world shows. Then the client SHALL show one warning that names the stream and the world, as a line of the stream `notices` of the world of the line. It SHALL show no other such notice for that pair until the client starts again, or until 256 newer pairs got the notice. A Reset SHALL make the client forget each pair, so the replay of the journal shows the notice again. The line SHALL stay in the journal.
+IF no output of the layout of its world shows a line, THEN the client SHALL show one warning for each of its streams that is not quiet. The warning names the stream and the world, as a line of the stream `notices` of that world. A line that an output shows SHALL give no warning. The client SHALL show no other such warning for that pair until it starts again, or until 256 newer pairs got one. A Reset SHALL make it forget each pair. The line SHALL stay in the journal.
 
 #### Scenario: A channel with no output
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\[(\w+)\] '` and `stream = "chan-$1"`
@@ -635,6 +641,17 @@ A line can have a stream that no output of the layout of its world shows. Then t
 - **GIVEN** the layout in use holds the lines `output` and `editor below main`, and the world in focus is the fake world `alpha/aria`
 - **WHEN** the user sends `one` and `two`
 - **THEN** the pane of `main` shows one warning line that contains `sent` and `alpha/aria`
+
+#### Scenario: A line that one output shows
+- **GIVEN** the layout `default` is in use, and the world in focus is the fake world `alpha/aria`
+- **WHEN** a line of `alpha/aria` with the streams `pages` and `main` comes
+- **THEN** the pane of `main` shows the line one time
+- **AND** the screen shows no warning that contains `pages`
+
+#### Scenario: A stream alone after a line that showed
+- **GIVEN** the layout `default` is in use, and a line of `alpha/aria` with the streams `pages` and `main` came
+- **WHEN** a line of `alpha/aria` with the one stream `pages` comes
+- **THEN** the pane of `main` shows one warning line that contains `pages` and `alpha/aria`
 
 ### Requirement: The client remembers a limited number of streams with no output
 The client SHALL remember at most 256 pairs of a stream and a world that got the notice of a stream with no output. If a new pair comes past that limit, the client SHALL forget the oldest pair. A forgotten pair SHALL get the notice again.
