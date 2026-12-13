@@ -37,7 +37,7 @@ The tests of the export script, the check and the site are in `docs/brand/test/`
 
 ## 7. Integration
 
-- [ ] 7.1 Run the whole check, and run the rubric script on the branch. Make sure that every mechanical row passes and that the judgment rows name the changed docs files. Verify with `mise run docs:check` and `uv run --script .agents/skills/brand-compliance/rubric.py`. Covers: none
+- [x] 7.1 Run the whole check, and run the rubric script on the branch. Make sure that every mechanical row passes and that the judgment rows name the changed docs files. Verify with `mise run docs:check` and `uv run --script .agents/skills/brand-compliance/rubric.py`. Covers: none
 - [ ] 7.2 Show the owner the built site in light and dark mode. Also show the favicon in a browser tab and the touch icon on a phone home screen. Make sure that the owner accepts the look. Verify with `pnpm --dir docs preview` and the owner's word. Covers: none
 
 ## Workflow follow-up
