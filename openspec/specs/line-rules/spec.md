@@ -23,6 +23,7 @@ A rule SHALL be a table `rules.<id>` of a layer, and the name of the table SHALL
 
 #### Scenario: A rule with no action
 - **GIVEN** `global.toml` has the rule `hl-page` with `pattern = "pages"` and `colour = "red"`
+- **AND** `global.toml` sets `disable.rules = ["mux-page"]`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `Bob pages: hi`
 - **THEN** stdout is the line `main` TAB `Bob pages: hi`
 - **AND** the exit status is 0
@@ -56,6 +57,7 @@ In a rule with an action, `pattern` and `until` SHALL be strings that compile as
 
 #### Scenario: A fixed stream in upper case
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\['` and `stream = "Chat"`
+- **AND** `global.toml` sets `disable.rules = ["mux-channel"]`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Public] hi`
 - **THEN** stdout is the line `chat` TAB `[Public] hi`
 
@@ -107,7 +109,7 @@ In a rule with an action, `pattern` and `until` SHALL be strings that compile as
 - **THEN** stdout is the line `sent-mail` TAB `MAIL: one`
 
 ### Requirement: A stream name is an id
-A stream name SHALL be lower case. Before mu checks a name, it SHALL turn each upper-case letter to lower case. A stream name SHALL be 1 to 32 characters from `a` to `z`, `0` to `9` and `-`. It SHALL start with a letter, and SHALL NOT be a word of the layout sentences. These are the rules of a block id, so a stream name can also be the id of an `output`.
+A stream name SHALL be lower case. Before mu checks a name, it SHALL turn each upper-case letter to lower case. A stream name SHALL be 1 to 64 characters from `a` to `z`, `0` to `9`, `-` and `_`. It SHALL start with a letter, and SHALL NOT be a word of the layout sentences. These are the rules of a block id, so a stream name can also be the id of an `output`.
 
 #### Scenario: A name that is a word of the sentences
 - **GIVEN** the game `alpha` has the rule `chan` with `pattern = "x"` and `stream = "showing"`
@@ -115,11 +117,17 @@ A stream name SHALL be lower case. Before mu checks a name, it SHALL turn each u
 - **THEN** stderr names `games/alpha.toml`, `chan` and `showing`
 - **AND** the exit status is 1
 
+#### Scenario: The length of a name
+- **GIVEN** `global.toml` has the rule `long` with `pattern = '^(\w+)$'` and `stream = "$1"`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with a line of 64 letters `a` and a line of 65 letters `b`
+- **THEN** the first fields of the two lines on stdout are the 64 letters `a` and `main`
+
 ### Requirement: A pattern has the full syntax of fancy-regex
 A pattern SHALL accept named groups, lookahead, lookbehind, back-references and inline flags such as `(?i)`. Case SHALL count unless a flag says otherwise. A pattern SHALL match the text of the line without its color codes, cut as the requirement "A rule sees the start of a long line" says.
 
 #### Scenario: A lookbehind and a named group
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '(?<=^\[)(?<chan>\w+)(?=\] )'` and `stream = "chan-$chan"`
+- **AND** `global.toml` sets `disable.rules = ["mux-channel"]`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Ooc] hi`
 - **THEN** stdout is the line `chan-ooc` TAB `[Ooc] hi`
 
@@ -130,27 +138,37 @@ A pattern SHALL accept named groups, lookahead, lookbehind, back-references and 
 
 #### Scenario: Case counts
 - **GIVEN** `global.toml` has the rule `pub` with `pattern = '^\[public\]'` and `stream = "public"`
+- **AND** `global.toml` sets `disable.rules = ["mux-channel"]`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Public] hi`
 - **THEN** stdout is the line `main` TAB `[Public] hi`
 
 #### Scenario: A colored line
 - **GIVEN** `global.toml` has the rule `pub` with `pattern = '^\[Public\] hi$'` and `stream = "public"`
+- **AND** `global.toml` sets `disable.rules = ["mux-channel"]`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line ESC `[1m[Public]` ESC `[0m hi`
 - **THEN** the first field of the line on stdout is `public`
 - **AND** the second field holds the two color codes of the input
 
 ### Requirement: A stream name comes from a template
-The server SHALL expand `$1`, `$name`, `${name}` and `$$` in each entry of `stream` with the captures of the match. A group that did not take part in the match SHALL give an empty text. The server SHALL turn each result to lower case, and SHALL drop a name that is twice in the list. A bad name SHALL add no stream. The other names of the rule and the streams of the other rules SHALL stay.
+The server SHALL expand `$1`, `$name`, `${name}` and `$$` in each entry of `stream` with the captures of the match. A group that did not take part in the match SHALL give an empty text. The server SHALL turn each result to lower case and each space in it to `__`, and SHALL drop a name that is twice in the list. A bad name SHALL add no stream. The other names of the rule and the streams of the other rules SHALL stay.
+
+#### Scenario: A space and an underscore in a captured name
+- **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\[([^\]]+)\] '` and `stream = "chan-$1"`
+- **AND** `global.toml` sets `disable.rules = ["mux-channel"]`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin lines `[RP Requests] hi` and `[RP_request] yo`
+- **THEN** stdout is the lines `chan-rp__requests` TAB `[RP Requests] hi` and `chan-rp_request` TAB `[RP_request] yo`
+- **AND** stderr is empty
 
 #### Scenario: One stream for each channel
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\[([\w-]+)\] '` and `stream = "chan-$1"`
+- **AND** `global.toml` sets `disable.rules = ["mux-channel"]`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin lines `[Public] hi` and `[RP-Help] yo`
 - **THEN** stdout is the lines `chan-public` TAB `[Public] hi` and `chan-rp-help` TAB `[RP-Help] yo`
 
 #### Scenario: A name from a capture that is not valid
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\[([^\]]+)\] '` and `stream = "chan-$1"`
-- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role Play] hi`
-- **THEN** stdout is the line `main` TAB `[Role Play] hi`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role.Play] hi`
+- **THEN** stdout is the line `main` TAB `[Role.Play] hi`
 
 #### Scenario: A line in two streams
 - **GIVEN** `global.toml` has the rule `page` with `pattern = 'pages: '` and `stream = ["pages", "main"]`
@@ -159,15 +177,15 @@ The server SHALL expand `$1`, `$name`, `${name}` and `$$` in each entry of `stre
 
 #### Scenario: A bad name beside a good name of the rule
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\[([^\]]+)\] '` and `stream = ["chan-$1", "chat"]`
-- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role Play] hi`
-- **THEN** stdout is the line `chat` TAB `[Role Play] hi`
-- **AND** stderr names `chan` and `chan-role play`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role.Play] hi`
+- **THEN** stdout is the line `chat` TAB `[Role.Play] hi`
+- **AND** stderr names `chan` and `chan-role.play`
 
 #### Scenario: A bad name beside the stream of another rule
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\[([^\]]+)\] '` and `stream = "chan-$1"`, and then the rule `bob` with `pattern = 'Bob'` and `stream = "bob"`
-- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role Play] Bob waves`
-- **THEN** stdout is the line `bob` TAB `[Role Play] Bob waves`
-- **AND** stderr names `chan` and `chan-role play`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role.Play] Bob waves`
+- **THEN** stdout is the line `bob` TAB `[Role.Play] Bob waves`
+- **AND** stderr names `chan` and `chan-role.play`
 
 ### Requirement: A bad name is reported once
 A name from a capture is bad if it is not valid, or if it is `notices` or `sent`, because only the client writes those streams. If a name from a capture is bad, the server SHALL record a script error event that names the rule and the name. It SHALL record no other bad-name event for that rule until the world connects again.
@@ -175,18 +193,20 @@ A name from a capture is bad if it is not valid, or if it is `notices` or `sent`
 #### Scenario: Two bad names
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\[([^\]]+)\] '` and `stream = "chan-$1"`
 - **AND** a server runs with `--config <dir>` and the fake world `alpha/aria`
-- **WHEN** a client sends `[Role Play] one` and then `[Role Play] two` to `alpha/aria`, and reads the stream
-- **THEN** the stream holds exactly one script error event for `alpha/aria`, and its text contains `chan` and `chan-role play`
-- **AND** the game events `You say, "[Role Play] one"` and `You say, "[Role Play] two"` each have the one stream `main`
+- **WHEN** a client sends `[Role.Play] one` and then `[Role.Play] two` to `alpha/aria`, and reads the stream
+- **THEN** the stream holds exactly one script error event for `alpha/aria`, and its text contains `chan` and `chan-role.play`
+- **AND** the game events `You say, "[Role.Play] one"` and `You say, "[Role.Play] two"` each have the one stream `main`
 
 #### Scenario: A capture names the notices
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\[(\w+)\] '` and `stream = "$1"`
+- **AND** `global.toml` sets `disable.rules = ["mux-channel"]`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[notices] hi`
 - **THEN** stdout is the line `main` TAB `[notices] hi`
 - **AND** stderr names `chan` and `notices`
 
 #### Scenario: A capture names sent
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\[(\w+)\] '` and `stream = "$1"`
+- **AND** `global.toml` sets `disable.rules = ["mux-channel"]`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin lines `[sent] hi` and `[Sent] yo`
 - **THEN** stdout is the lines `main` TAB `[sent] hi` and `main` TAB `[Sent] yo`
 - **AND** exactly one line of stderr names `chan` and `sent`
@@ -216,17 +236,18 @@ If a rule has `until`, the line that matches `pattern` SHALL start a capture of 
 
 #### Scenario: Another rule during a capture
 - **GIVEN** `global.toml` has the rule `who` with `pattern = '^Player Name'`, `until = '^End'` and `stream = "who"`, and then the rule `chan` with `pattern = '^\['` and `stream = "chat"`
+- **AND** `global.toml` sets `disable.rules = ["mux-channel"]`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin lines `Player Name`, `[Public] hi`, `End` and `[Public] yo`
 - **THEN** the first fields of the four lines on stdout are `who`, `who,chat`, `who` and `chat`
 
 #### Scenario: A bad name starts no capture
 - **GIVEN** `global.toml` has the rule `who` with `pattern = '^WHO (.+)$'`, `until = '^End'` and `stream = "who-$1"`
-- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin lines `WHO a b` and `Aria`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin lines `WHO a.b` and `Aria`
 - **THEN** the first fields of the two lines on stdout are `main` and `main`
 
 #### Scenario: A bad name beside a good name starts a capture
 - **GIVEN** `global.toml` has the rule `who` with `pattern = '^WHO (.+)$'`, `until = '^End'` and `stream = ["who-$1", "who"]`
-- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin lines `WHO a b`, `Aria`, `End` and `x`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin lines `WHO a.b`, `Aria`, `End` and `x`
 - **THEN** the first fields of the four lines on stdout are `who`, `who`, `who` and `main`
 
 ### Requirement: A capture ends at its line limit
@@ -289,14 +310,15 @@ If a match passes the backtrack limit of the engine, the match SHALL stop and co
 
 #### Scenario: No rules
 - **GIVEN** the configuration has no rule with an action
+- **AND** `global.toml` sets `disable.rules = ["mux-page", "mux-channel"]`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `hi`
 - **THEN** stdout is the line `main` TAB `hi`
 - **AND** the exit status is 0
 
 #### Scenario: A bad name on stderr
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\[([^\]]+)\] '` and `stream = "chan-$1"`
-- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role Play] hi`
-- **THEN** stderr holds one line that contains `chan` and `chan-role play`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role.Play] hi`
+- **THEN** stderr holds one line that contains `chan` and `chan-role.play`
 - **AND** the exit status is 0
 
 ### Requirement: `mu world match` splits stdin into lines
@@ -389,10 +411,10 @@ IF one match of a rule takes more than 250 ms, THEN the server SHALL turn that r
 
 #### Scenario: A slow pattern with a bad name
 - **GIVEN** the rule `chan` with `pattern = '^\[([^\]]+)\] '` and `stream = "chan-$1"`
-- **AND** the match of `chan` on the line `[Role Play] hi` takes more than 250 ms
-- **WHEN** the rules of one world match the line `[Role Play] hi`
+- **AND** the match of `chan` on the line `[Role.Play] hi` takes more than 250 ms
+- **WHEN** the rules of one world match the line `[Role.Play] hi`
 - **THEN** the stream of the line is `main`
-- **AND** the line gives two errors: one whose text contains `250 ms`, and one whose text contains `chan-role play`
+- **AND** the line gives two errors: one whose text contains `250 ms`, and one whose text contains `chan-role.play`
 
 #### Scenario: A match of exactly 250 ms
 - **GIVEN** the rule `slow` with `pattern = '^a'` and `stream = "slow"`
@@ -487,11 +509,13 @@ The server SHALL run the rules of a world that have an action on each line from 
 
 #### Scenario: Two rules match
 - **GIVEN** `global.toml` has the rule `pub` with `pattern = '^\[Public\]'` and `stream = "public"`, and then the rule `chan` with `pattern = '^\['` and `stream = "chat"`
+- **AND** `global.toml` sets `disable.rules = ["mux-channel"]`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin lines `[Public] hi` and `[Help] yo`
 - **THEN** stdout is the lines `public,chat` TAB `[Public] hi` and `chat` TAB `[Help] yo`
 
 #### Scenario: A character rule and a global rule
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\['` and `stream = "chat"`, and the character `alpha/aria` has the rule `pub` with `pattern = '^\[Public\]'` and `stream = "public"`
+- **AND** `global.toml` sets `disable.rules = ["mux-channel"]`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Public] hi`
 - **THEN** stdout is the line `public,chat` TAB `[Public] hi`
 
@@ -502,6 +526,7 @@ The server SHALL run the rules of a world that have an action on each line from 
 
 #### Scenario: A rule that names main
 - **GIVEN** `global.toml` has the rule `mine` with `pattern = '^\[Public\] Aria'` and `stream = "main"`, and then the rule `chan` with `pattern = '^\['` and `stream = "chat"`
+- **AND** `global.toml` sets `disable.rules = ["mux-channel"]`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Public] Aria says hi`
 - **THEN** stdout is the line `main,chat` TAB `[Public] Aria says hi`
 
@@ -541,6 +566,7 @@ WHEN a rule with `stop = true` applies to a line, the server SHALL run no later 
 
 #### Scenario: A stop of a character rule
 - **GIVEN** the character `alpha/aria` has the rule `bob` with `pattern = '^Bob pages: '`, `stream = "bob"` and `stop = true`, and `global.toml` has the rule `page` with `pattern = ' pages: '` and `stream = "pages"`
+- **AND** `global.toml` sets `disable.rules = ["mux-page"]`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin lines `Bob pages: hi` and `Ann pages: hi`
 - **THEN** the first fields of the two lines on stdout are `bob` and `pages`
 
@@ -551,6 +577,7 @@ WHEN a rule with `stop = true` applies to a line, the server SHALL run no later 
 
 #### Scenario: A stop with no stream
 - **GIVEN** the character `alpha/aria` has the rule `keep` with `pattern = '^\[Public\]'` and `stop = true`, and `global.toml` has the rule `chan` with `pattern = '^\['` and `stream = "chat"`
+- **AND** `global.toml` sets `disable.rules = ["mux-channel"]`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin lines `[Public] hi` and `[Help] yo`
 - **THEN** the first fields of the two lines on stdout are `main` and `chat`
 
@@ -561,8 +588,8 @@ WHEN a rule with `stop = true` applies to a line, the server SHALL run no later 
 
 #### Scenario: A stop after a bad name
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\[([^\]]+)\] '`, `stream = "chan-$1"` and `stop = true`, and then the rule `all` with `pattern = 'hi'` and `stream = "rest"`
-- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role Play] hi`
-- **THEN** stdout is the line `main` TAB `[Role Play] hi`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role.Play] hi`
+- **THEN** stdout is the line `main` TAB `[Role.Play] hi`
 
 #### Scenario: A stop that is not a boolean
 - **GIVEN** the game `alpha` has the rule `bob` with `pattern = "x"`, `stream = "bob"` and `stop = "yes"`
@@ -583,11 +610,13 @@ WHILE a capture of a rule with `stop = true` runs, the server SHALL run no later
 
 #### Scenario: A capture with stop
 - **GIVEN** `global.toml` has the rule `who` with `pattern = '^WHO'`, `until = '^End'`, `stream = "who"` and `stop = true`, and then the rule `chan` with `pattern = '^\['` and `stream = "chat"`
+- **AND** `global.toml` sets `disable.rules = ["mux-channel"]`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin lines `WHO`, `[Public] hi`, `End` and `[Public] yo`
 - **THEN** the first fields of the four lines on stdout are `who`, `who`, `who` and `chat`
 
 #### Scenario: A capture with stop and no stream
 - **GIVEN** `global.toml` has the rule `hush` with `pattern = '^WHO'`, `until = '^End'` and `stop = true`, and then the rule `chan` with `pattern = '^\['` and `stream = "chat"`
+- **AND** `global.toml` sets `disable.rules = ["mux-channel"]`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin lines `WHO`, `[Public] hi`, `End` and `[Public] yo`
 - **THEN** the first fields of the four lines on stdout are `main`, `main`, `main` and `chat`
 
