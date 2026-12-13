@@ -18,7 +18,7 @@ The live test game, Evennia as the image pins it, takes `page :text` with no nam
 
 What you notice:
 
-- `p ;'s here` reaches the last people paged as a pose. The game puts a space after your name: `Ledger 's eyes`.
+- `p ;'s here` reaches the last people paged as a pose. The game puts a space after your name: `Aria 's eyes`.
 - Each line `p ;…` or `page ;…` with no `=` is rewritten, also `p ;` alone, which sends an empty pose.
 - A line with a `=` in it, such as `p ;'s a=b`, is read as before: the words before `=` are names. Evennia reads it the same way, so a pose to the last people paged cannot hold a `=`.
 - `p :text` with no name still passes as typed. A game with no command `p` refuses it, as before.
