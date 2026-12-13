@@ -558,6 +558,13 @@ const MOUSE_OFF: [&[u8]; 4] = [
 /// Starts a client with `answers`, presses Ctrl+C, and returns every byte that the client wrote
 /// after the greeting. The exit from the alternate screen comes after the modes.
 async fn output_at_exit(answers: Answers) -> Vec<u8> {
+    let (mut output, started) = run_to_exit(answers).await;
+    output.split_off(started)
+}
+
+/// Starts a client with `answers`, presses Ctrl+C, and returns every byte that the client wrote,
+/// with the length of the output at the greeting.
+async fn run_to_exit(answers: Answers) -> (Vec<u8>, usize) {
     let session = Session::with_worlds(TWO_WORLDS).await;
     let mut client = PtyClient::start_with(
         session.server.socket(),
@@ -577,7 +584,7 @@ async fn output_at_exit(answers: Answers) -> Vec<u8> {
     client
         .wait_output("the exit from the alternate screen", b"\x1b[?1049l")
         .await;
-    client.output().split_off(started)
+    (client.output(), started)
 }
 
 fn holds(output: &[u8], needle: &[u8]) -> bool {
@@ -688,10 +695,21 @@ async fn a_scroll_is_one_synchronized_update() {
 
 #[tokio::test]
 async fn mode_2026_at_exit() {
-    let output = output_at_exit(Answers::Default).await;
+    let (output, _) = run_to_exit(Answers::Default).await;
+    let count = |needle: &[u8]| {
+        output
+            .windows(needle.len())
+            .filter(|window| *window == needle)
+            .count()
+    };
+    // Each frame ends its own update, so the exit writes the one end more than the begins.
     let reset = last_at(&output, b"\x1b[?2026l\x1b[?1006l");
-    assert!(
-        reset.is_some() && last_at(&output, BEGIN_UPDATE) < reset,
+    assert_eq!(
+        (
+            count(END_UPDATE) - count(BEGIN_UPDATE),
+            reset.is_some() && last_at(&output, BEGIN_UPDATE) < reset
+        ),
+        (1, true),
         "{}",
         output.escape_ascii()
     );
