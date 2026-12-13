@@ -7,11 +7,12 @@ use mu_config::layout::{
 };
 use mu_config::theme::Part;
 use ratatui::Frame;
-use ratatui::layout::Rect;
+use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block as Boxed, BorderType, Clear, Paragraph};
+use ratatui::widgets::{Block as Boxed, BorderType, Clear, LineGauge, Paragraph};
 
+use crate::catch_up::CatchUp;
 use crate::completion::Anchor;
 use crate::editor::Editor;
 use crate::entry_view::filter_line;
@@ -120,9 +121,10 @@ pub fn solved(model: &Model, width: u16, height: u16) -> Solved {
 
 /// Draws `model` on `frame`. A pane render can store what it drew in its state. The terminal
 /// cursor goes to the insertion point of the editor with the input focus. On a screen under the
-/// minimum, the frame holds only one row and no cursor. The first frame under the minimum ends
-/// what that row cannot show, through `Model::shrink`, and the first frame that is big enough
-/// again says what ended, through `Model::grow`.
+/// minimum, the frame holds only one row and no cursor. While a catch-up runs, a bigger screen
+/// holds only its box. The first frame under the minimum ends what that row cannot show, through
+/// `Model::shrink`, and the first frame that is big enough again says what ended, through
+/// `Model::grow`.
 pub fn view(model: &mut Model, frame: &mut Frame) {
     let area = frame.area();
     let was_small = model.too_small();
@@ -136,6 +138,10 @@ pub fn view(model: &mut Model, frame: &mut Frame) {
     }
     if was_small {
         model.grow();
+    }
+    if let Some(run) = model.catch_up {
+        draw_catch_up(model, &run, frame);
+        return;
     }
     let solved = solved_now(model);
     draw_rules(model, &solved, frame);
@@ -188,6 +194,46 @@ fn draw_too_small(model: &Model, frame: &mut Frame) {
         ..area
     };
     frame.render_widget(Paragraph::new(text), row);
+}
+
+/// The columns and the rows of the box of a catch-up, with its frame.
+const CATCH_UP_BOX: (u16, u16) = (44, 5);
+
+/// The box of the catch-up `run` in the middle of an empty screen: the bar, the count, and the
+/// short hint of an armed quit or else `disconnected`. The frame sets no cursor, so the cursor
+/// hides.
+fn draw_catch_up(model: &Model, run: &CatchUp, frame: &mut Frame) {
+    let (columns, rows) = CATCH_UP_BOX;
+    let area = frame
+        .area()
+        .centered(Constraint::Length(columns), Constraint::Length(rows));
+    let styles = (model.part(Part::ModalFrame), model.part(Part::ModalTitle));
+    let inner = list_frame(frame, area, "loading the journal", (0, 0, 0), styles);
+    let [bar, count, state] = padded(inner).layout(&Layout::vertical([Constraint::Length(1); 3]));
+    // The gauge keeps one column for its label, which has no text. That column is the padding.
+    let bar = Rect {
+        x: bar.x.saturating_sub(1),
+        width: bar.width + 1,
+        ..bar
+    };
+    let gauge = LineGauge::default()
+        .label("")
+        .ratio(run.ratio())
+        .filled_symbol("█")
+        .unfilled_symbol("░")
+        .filled_style(styles.1)
+        .unfilled_style(styles.0);
+    frame.render_widget(gauge, bar);
+    let (read, all) = run.counts();
+    let text = Paragraph::new(format!("{read} of {all} events")).style(model.part(Part::Modal));
+    frame.render_widget(text, count);
+    let hint = model
+        .quit_hint(HintForm::Row)
+        .or_else(|| model.lost.then(|| "disconnected".to_owned()));
+    if let Some(hint) = hint {
+        let text = Paragraph::new(hint).style(model.part(Part::NoticeWarning));
+        frame.render_widget(text, state);
+    }
 }
 
 /// The area of the pane whose first block is `id` in `solved`.

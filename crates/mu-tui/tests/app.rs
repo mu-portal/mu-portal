@@ -18,8 +18,8 @@ use termina::Event as TermEvent;
 use termina::event::{KeyCode, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseEventKind};
 
 use support::{
-    block, block_rows, game_event, rect_of, refused, run_command, sidebar_lines, type_lines,
-    type_text, world_of, xterm,
+    block, block_rows, game_event, rect_of, refused, reset_to, run_command, sidebar_lines,
+    type_lines, type_text, world_of, xterm,
 };
 
 mod support;
@@ -297,6 +297,8 @@ fn notice_shows_once_after_a_reset_that_follows_the_first_world_event() {
         &mut app,
         ClientEvent::Reset {
             journal_id: "i".to_owned(),
+            first_seq: 0,
+            last_seq: 0,
         },
     );
     assert_eq!(rows(&mut app), [LIST_FAILED]);
@@ -487,7 +489,7 @@ fn lost_stream_resumes() {
     let mut app = two_worlds();
     on_event(&mut app, ClientEvent::Lost);
     assert!(top(&mut app).contains("disconnected"));
-    on_event(&mut app, ClientEvent::Resumed);
+    on_event(&mut app, ClientEvent::Resumed { last_seq: 0 });
     on_event(&mut app, game("alpha/aria", "You say, \"after the cut\""));
     let rows = rows(&mut app);
     assert_eq!(
@@ -504,7 +506,7 @@ fn resumed_clears_disconnected() {
     let mut app = two_worlds();
     on_event(&mut app, ClientEvent::Lost);
     assert!(top(&mut app).contains("disconnected"));
-    on_event(&mut app, ClientEvent::Resumed);
+    on_event(&mut app, ClientEvent::Resumed { last_seq: 0 });
     assert!(!top(&mut app).contains("disconnected"));
 }
 
@@ -751,6 +753,8 @@ fn reset_clears_each_pane() {
         &mut app,
         ClientEvent::Reset {
             journal_id: "i".to_owned(),
+            first_seq: 0,
+            last_seq: 0,
         },
     );
     on_event(&mut app, game("alpha/aria", "after"));
@@ -971,7 +975,7 @@ proptest! {
                 Step::Previous => { press(&mut app, ctrl('p')); }
                 Step::Enter => { press(&mut app, key(KeyCode::Enter)); }
                 Step::Line(n) => on_event(&mut app, game(IDS[n], "line")),
-                Step::Reset => on_event(&mut app, ClientEvent::Reset { journal_id: "i".to_owned() }),
+                Step::Reset => on_event(&mut app, ClientEvent::Reset { journal_id: "i".to_owned(), first_seq: 0, last_seq: 0 }),
                 Step::Lost => on_event(&mut app, ClientEvent::Lost),
             }
             let ids = app.world_ids();
@@ -1251,6 +1255,8 @@ fn hint_does_not_come_back_after_a_reset() {
         &mut app,
         ClientEvent::Reset {
             journal_id: "i".to_owned(),
+            first_seq: 0,
+            last_seq: 0,
         },
     );
     assert!(!shows(&mut app, "sets no line break"));
@@ -1361,6 +1367,8 @@ fn the_server_resets_while_lines_wait() {
         &mut app,
         ClientEvent::Reset {
             journal_id: "i".to_owned(),
+            first_seq: 0,
+            last_seq: 0,
         },
     );
     assert_eq!(app.input(), "two");
@@ -1754,6 +1762,8 @@ fn reset_asks_for_the_list() {
     let mut app = listed();
     let reset = ClientEvent::Reset {
         journal_id: "i".to_owned(),
+        first_seq: 0,
+        last_seq: 0,
     };
     assert_eq!(update(&mut app, Msg::Client(reset)), [Effect::ListWorlds]);
 }
@@ -1827,6 +1837,8 @@ fn notice_of_the_returned_lines_does_not_come_back_after_a_reset() {
     assert!(has_line(&mut app, support::ERROR, "lines that waited"));
     let reset = ClientEvent::Reset {
         journal_id: "i".to_owned(),
+        first_seq: 0,
+        last_seq: 0,
     };
     on_event(&mut app, reset);
     // The reset clears the pane and does not bring hints back, and nothing waits any more, so no
@@ -1840,6 +1852,8 @@ fn reset_during_a_list_asks_again_after_its_reply() {
     let mut app = unlisted_world();
     let reset = ClientEvent::Reset {
         journal_id: "i".to_owned(),
+        first_seq: 0,
+        last_seq: 0,
     };
     on_event(&mut app, reset);
     let after = update(&mut app, Msg::Listed(Err("old server".to_owned())));
@@ -2985,6 +2999,8 @@ fn a_reset_during_the_first_list() {
     let mut app = starting();
     let reset = ClientEvent::Reset {
         journal_id: "i".to_owned(),
+        first_seq: 0,
+        last_seq: 0,
     };
     assert_eq!(update(&mut app, Msg::Client(reset)), []);
     let alpha = || Ok(vec![world_of("alpha/aria")]);
@@ -7028,6 +7044,8 @@ fn a_reset_forgets_the_names() {
         &mut app,
         ClientEvent::Reset {
             journal_id: "other".to_owned(),
+            first_seq: 0,
+            last_seq: 0,
         },
     );
     type_text(&mut app, "page ");
@@ -7926,4 +7944,241 @@ fn a_small_screen_ends_a_drag() {
     let effects = mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 40, 5);
     assert_eq!(effects, []);
     assert_eq!(app.layout().lines(), sidebar_lines());
+}
+
+// The catch-up: the replay of the journal after a reset.
+
+/// Gives `app` the items of the event stream.
+fn stream(app: &mut Model, items: impl IntoIterator<Item = ClientEvent>) {
+    for item in items {
+        update(app, Msg::Client(item));
+    }
+}
+
+/// The events `seqs` of `alpha/aria`.
+fn events(seqs: std::ops::RangeInclusive<u64>) -> impl Iterator<Item = ClientEvent> {
+    seqs.map(|seq| support::numbered("alpha/aria", seq))
+}
+
+/// Two worlds after a Reset to the events 1 to 200, with the events 1 to 50 read.
+fn in_a_catch_up() -> Model {
+    let mut app = two_worlds();
+    stream(&mut app, [reset_to(1, 200)]);
+    stream(&mut app, events(1..=50));
+    app
+}
+
+/// Whether a row of `rows` holds `text`.
+fn holds(rows: &[String], text: &str) -> bool {
+    rows.iter().any(|row| row.contains(text))
+}
+
+#[test]
+fn a_reset_closes_the_list_of_commands() {
+    let mut app = two_worlds();
+    run_command(&mut app, "/commands");
+    assert!(app.modal().is_some());
+    stream(&mut app, [reset_to(1, 3)]);
+    stream(&mut app, events(1..=3));
+    assert!(app.modal().is_none());
+    assert!(top(&mut app).starts_with("[alpha/aria]"));
+}
+
+#[test]
+fn a_catch_up_gives_the_waiting_texts_back() {
+    let mut app = three_lines_sent();
+    stream(&mut app, [reset_to(1, 3)]);
+    stream(&mut app, events(1..=3));
+    assert_eq!(app.input(), "two");
+    up(&mut app);
+    assert_eq!(app.input(), "three");
+}
+
+#[test]
+fn the_box_of_a_catch_up() {
+    let mut app = in_a_catch_up();
+    let terminal = sized(&mut app, 80, 24);
+    let rows = text_rows(terminal.backend().buffer());
+    let bar = "█".repeat(10) + &"░".repeat(30);
+    let frame = [
+        format!("{:18}╭loading the journal{}╮", "", "─".repeat(23)),
+        format!("{:18}│ {bar} │", ""),
+        format!("{:18}│ {:<40} │", "", "50 of 200 events"),
+        format!("{:18}│ {:40} │", "", ""),
+        format!("{:18}╰{}╯", "", "─".repeat(42)),
+    ];
+    assert_eq!(rows[10..15], frame, "{rows:#?}");
+    assert!(
+        rows[..10].iter().chain(&rows[15..]).all(String::is_empty),
+        "{rows:#?}"
+    );
+    assert!(!terminal.backend().cursor_visible());
+}
+
+#[test]
+fn the_look_of_the_box_of_a_catch_up() {
+    let mut app = in_a_catch_up();
+    press(&mut app, ctrl('c'));
+    insta::assert_snapshot!(look(&mut app));
+}
+
+#[test]
+fn each_part_of_the_box_has_its_style() {
+    let mut app = two_worlds();
+    let mut reply = config_with(TWO_EDITORS, &[], "{world}", &[], &[]);
+    for (part, color) in [
+        ("modal", "green"),
+        ("modal-frame", "blue"),
+        ("modal-title", "magenta"),
+        ("notice-warning", "yellow"),
+    ] {
+        reply
+            .theme
+            .insert(format!("{part}.fg"), format!("\"{color}\""));
+    }
+    app.apply_config(reply);
+    stream(&mut app, [reset_to(1, 200)]);
+    stream(&mut app, events(1..=50));
+    press(&mut app, ctrl('c'));
+    let frame = vec![(Color::Blue, Modifier::empty()); 30];
+    let title = vec![(Color::Magenta, Modifier::BOLD); 19];
+    assert_eq!(looks(&cells_in_box(&mut app, "╭")), frame[..1]);
+    assert_eq!(looks(&cells_in_box(&mut app, "loading the journal")), title);
+    assert_eq!(looks(&cells_in_box(&mut app, &"█".repeat(10))), title[..10]);
+    assert_eq!(looks(&cells_in_box(&mut app, &"░".repeat(30))), frame);
+    assert_eq!(
+        looks(&cells_in_box(&mut app, "50 of 200 events")),
+        vec![(Color::Green, Modifier::empty()); 16]
+    );
+    assert_eq!(
+        looks(&cells_in_box(&mut app, "press ctrl+c")),
+        vec![(Color::Yellow, Modifier::empty()); 12]
+    );
+}
+
+/// The cells of `text` in the box of a catch-up, on a screen of 80 by 24.
+fn cells_in_box(app: &mut Model, text: &str) -> Vec<Cell> {
+    let terminal = sized(app, 80, 24);
+    let buffer = terminal.backend().buffer();
+    let count = text.chars().count();
+    let (width, count) = (80, u16::try_from(count).unwrap());
+    (0..24)
+        .flat_map(|y| (0..=width - count).map(move |x| (x, y)))
+        .map(|(x, y)| (x..x + count).map(|x| buffer[(x, y)].clone()).collect())
+        .find(|cells: &Vec<Cell>| cells.iter().map(Cell::symbol).collect::<String>() == text)
+        .unwrap_or_else(|| panic!("no cells hold {text:?}"))
+}
+
+#[test]
+fn the_box_counts_the_numbers_of_dropped_events() {
+    let mut app = two_worlds();
+    stream(&mut app, [reset_to(1, 6)]);
+    stream(&mut app, events(1..=2));
+    stream(
+        &mut app,
+        [ClientEvent::Lost, ClientEvent::Resumed { last_seq: 9 }],
+    );
+    stream(&mut app, events(5..=5));
+    let rows = screen(&mut app);
+    assert!(holds(&rows, "5 of 9 events"), "{rows:#?}");
+}
+
+#[test]
+fn the_box_at_the_greatest_number() {
+    let mut app = two_worlds();
+    stream(&mut app, [reset_to(u64::MAX - 1, u64::MAX)]);
+    let rows = screen(&mut app);
+    assert!(holds(&rows, "0 of "), "{rows:#?}");
+}
+
+#[test]
+fn the_box_before_the_first_event() {
+    let mut app = two_worlds();
+    stream(&mut app, [reset_to(901, 1000)]);
+    let rows = screen(&mut app);
+    assert!(
+        holds(&rows, "0 of 100 events") && holds(&rows, "░") && !holds(&rows, "█"),
+        "{rows:#?}"
+    );
+}
+
+#[test]
+fn the_box_counts_from_the_oldest_event() {
+    let mut app = two_worlds();
+    stream(&mut app, [reset_to(901, 1000)]);
+    stream(&mut app, events(901..=925));
+    let rows = screen(&mut app);
+    assert!(holds(&rows, "25 of 100 events"), "{rows:#?}");
+}
+
+#[test]
+fn the_box_on_the_smallest_screen() {
+    let mut app = in_a_catch_up();
+    let rows = rows_sized(&mut app, MIN_COLUMNS, MIN_ROWS);
+    assert!(
+        rows[2].starts_with("╭loading the journal") && rows[2].ends_with('╮'),
+        "{rows:#?}"
+    );
+    assert!(holds(&rows, "█") && holds(&rows, "50 of 200 events"));
+    assert!(
+        rows[6].starts_with('╰') && rows[6].ends_with('╯'),
+        "{rows:#?}"
+    );
+}
+
+#[test]
+fn a_catch_up_on_a_screen_under_the_minimum() {
+    let mut app = in_a_catch_up();
+    let rows = rows_sized(&mut app, 39, 24);
+    assert_eq!(rows[0], "need 40x8, have 39x24");
+    assert!(rows[1..].iter().all(String::is_empty), "{rows:#?}");
+}
+
+#[test]
+fn the_box_shows_the_hint_of_a_quit() {
+    let mut app = in_a_catch_up();
+    press(&mut app, ctrl('c'));
+    let rows = screen(&mut app);
+    assert!(holds(&rows, "│ press ctrl+c again to quit"), "{rows:#?}");
+}
+
+#[test]
+fn the_box_counts_the_texts_that_wait() {
+    let mut app = two_worlds();
+    assert_eq!(run_command(&mut app, "one"), [send("alpha/aria", "one")]);
+    stream(&mut app, [reset_to(1, 200)]);
+    press(&mut app, ctrl('c'));
+    let rows = screen(&mut app);
+    assert!(holds(&rows, "│ 1 unsent; ctrl+c again quits"), "{rows:#?}");
+}
+
+#[test]
+fn the_box_shows_disconnected() {
+    let mut app = two_worlds();
+    stream(&mut app, [reset_to(1, 6)]);
+    stream(&mut app, events(1..=2));
+    stream(&mut app, [ClientEvent::Lost]);
+    let rows = screen(&mut app);
+    assert!(
+        holds(&rows, "2 of 6 events") && holds(&rows, "│ disconnected"),
+        "{rows:#?}"
+    );
+    stream(&mut app, [ClientEvent::Resumed { last_seq: 8 }]);
+    let rows = screen(&mut app);
+    assert!(
+        holds(&rows, "2 of 8 events") && !holds(&rows, "disconnected"),
+        "{rows:#?}"
+    );
+}
+
+#[test]
+fn the_hint_shows_in_place_of_disconnected() {
+    let mut app = in_a_catch_up();
+    stream(&mut app, [ClientEvent::Lost]);
+    press(&mut app, ctrl('c'));
+    let rows = screen(&mut app);
+    assert!(
+        holds(&rows, "press ctrl+c again to quit") && !holds(&rows, "disconnected"),
+        "{rows:#?}"
+    );
 }

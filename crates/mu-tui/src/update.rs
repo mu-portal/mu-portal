@@ -16,9 +16,10 @@ use termina::event::{
     KeyCode, KeyEvent, KeyEventKind, Modifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 
+use crate::catch_up::{CatchUp, LOADING_FRAME};
 use crate::command::{self, Parse};
 use crate::completion::Anchor;
-use crate::config::Echo;
+use crate::config::{Echo, Ended};
 use crate::convert::convert;
 use crate::entry_view::{EntryView, Layout, Run};
 use crate::history::HISTORY_LIMIT;
@@ -82,6 +83,9 @@ pub enum Msg {
     /// The wait of an [`Effect::Wait`] for [`Timer::Ghost`] ended. If the editor did not change
     /// since the wait of this generation started, the ghost text shows the best match.
     Ghost(u64),
+    /// The wait of an [`Effect::Wait`] for [`Timer::Loading`] ended, so the loop draws a
+    /// frame: the box of a catch-up that still runs, or else the layout.
+    Loading,
     /// The first read of the clock, in milliseconds, before the first frame. No wait ended, so
     /// a wait of a tick that is pending stays pending.
     Clock(i64),
@@ -332,6 +336,8 @@ pub enum Timer {
     /// The pause before the ghost text of completion. The wait gives back a [`Msg::Ghost`] with
     /// the same generation.
     Ghost(u64),
+    /// The next frame of the box of a catch-up. The wait gives back a [`Msg::Loading`].
+    Loading,
 }
 
 /// The wait between two ticks of the clock.
@@ -365,8 +371,8 @@ pub fn update_at(model: &mut Model, now_ms: i64, msg: Msg) -> Vec<Effect> {
 }
 
 /// Changes `model` for `msg` and returns the effects for the loop to perform, in order. If
-/// the screen changes with the clock and no tick of the clock waits, the last effect is the
-/// wait of the next tick.
+/// the screen changes with the clock and no tick of the clock waits, an effect is the wait of the
+/// next tick. If a catch-up runs and no frame of its box waits, the last effect is that wait.
 pub fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
     let mut effects = step(model, msg);
     if model.tick == TickWait::Idle && model.needs_tick() {
@@ -374,6 +380,13 @@ pub fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
         effects.push(Effect::Wait {
             after: TICK,
             then: Timer::Tick,
+        });
+    }
+    if model.loading == TickWait::Idle && model.catch_up.is_some() {
+        model.loading = TickWait::Waiting;
+        effects.push(Effect::Wait {
+            after: LOADING_FRAME,
+            then: Timer::Loading,
         });
     }
     effects
@@ -390,13 +403,11 @@ fn step(model: &mut Model, msg: Msg) -> Vec<Effect> {
             model.tick = TickWait::Idle;
             Vec::new()
         }
-        Msg::LayoutSaved(Err(reason)) => {
-            // The screen goes back to what the server holds, and the next fetch confirms it.
-            let text = format!("the server did not take the change of the layout: {reason}");
-            model.notice(Level::Warning, &text);
-            model.restore_layouts();
-            vec![Effect::FetchConfig]
+        Msg::Loading => {
+            model.loading = TickWait::Idle;
+            Vec::new()
         }
+        Msg::LayoutSaved(Err(reason)) => on_layout_refused(model, &reason),
         Msg::Layouts { next, names } => on_layouts(model, next, names),
         Msg::Terminal(TermEvent::Key(key)) => on_key(model, key),
         Msg::Terminal(TermEvent::Mouse(mouse)) => on_mouse(model, mouse),
@@ -614,10 +625,10 @@ fn on_cut_reply_key(model: &mut Model, mut bytes: Vec<u8>, key: KeyEvent) -> Vec
 
 /// A paste replaces a selection of the pose editor, and one undo removes its text. With the
 /// entry view or the history search open, the first line of the paste goes to its filter. The
-/// completion menu closes, and the paste goes to the editor. On a screen under the minimum, a
-/// paste does nothing.
+/// completion menu closes, and the paste goes to the editor. On a screen under the minimum, or
+/// while a catch-up runs, a paste does nothing.
 fn on_paste(model: &mut Model, text: &str) -> Vec<Effect> {
-    if model.too_small() {
+    if model.too_small() || model.catch_up.is_some() {
         return Vec::new();
     }
     model.waiting.clear();
@@ -638,6 +649,15 @@ fn on_paste(model: &mut Model, text: &str) -> Vec<Effect> {
     edited(model)
 }
 
+/// A change of the layout that the server did not take, for `reason`. The screen goes back to what
+/// the server holds, and the next fetch confirms it.
+fn on_layout_refused(model: &mut Model, reason: &str) -> Vec<Effect> {
+    let text = format!("the server did not take the change of the layout: {reason}");
+    model.notice(Level::Warning, &text);
+    model.restore_layouts();
+    vec![Effect::FetchConfig]
+}
+
 /// The entries of the panes that keep the ghost text and the undo steps of completion
 /// themselves, so a key or a wheel step runs them with no snapshot of the editor.
 const UNTRACKED: [&str; 3] = ["complete-next", "undo", "redo"];
@@ -652,8 +672,9 @@ fn on_input_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
 }
 
 /// On a screen under the minimum, only a single key bound to `quit` acts, and any other key
-/// cancels a quit that waits, whether a key or `/quit` armed it. Else arrange mode takes a key
-/// first. Else the keymap of an open modal applies, as [`modal_entry`] says, or the keymap of the
+/// cancels a quit that waits, whether a key or `/quit` armed it. While a catch-up runs,
+/// [`on_catch_up_key`] takes the key. Else arrange mode takes a key first. Else the keymap of an
+/// open modal applies, as [`modal_entry`] says, or the keymap of the
 /// panes with no modal. A key that the keymap does not bind cancels a quit that waits for a second press. With no modal,
 /// the pose editor then takes that key. With a modal, a printable character with no modifier or
 /// with only Shift goes to the filter, and any other key does nothing.
@@ -666,6 +687,9 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
                 Vec::new()
             }
         };
+    }
+    if model.catch_up.is_some() {
+        return on_catch_up_key(model, key);
     }
     if model.arrange.is_some() {
         return model.arrange_key(key);
@@ -724,6 +748,76 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
         }
     }
     Vec::new()
+}
+
+/// A key while a catch-up runs. Only a key or a key sequence of `quit` acts, through the keymap of
+/// the panes. A step of a sequence, such as the leader key, leaves an armed quit. Each other key
+/// ends a sequence that waits and cancels the quit. While a sequence waits, that is also true of
+/// a single key of `quit`.
+fn on_catch_up_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
+    let (entry, single) = match model.keymap.next(&model.waiting, &key) {
+        Next::Wait(step) => {
+            model.waiting.push(step);
+            return Vec::new();
+        }
+        Next::Run(entry) => {
+            model.press = model
+                .keymap
+                .run_by(&model.waiting, &key)
+                .map(ToString::to_string);
+            (Some(entry), None)
+        }
+        Next::Stop if !model.waiting.is_empty() => (None, None),
+        Next::Stop => (model.keymap.get(&key), Some(key)),
+    };
+    model.waiting.clear();
+    match entry {
+        Some(entry) if [EntryId::of("quit"), EntryId::of("leader")].contains(&entry) => {
+            run_key_entry(model, entry, single)
+        }
+        _ => {
+            model.quit_arm = None;
+            Vec::new()
+        }
+    }
+}
+
+/// Starts the catch-up of a journal with the events `first` to `last`. Each edit on the screen
+/// ends, because no release of a drag reaches the model during a catch-up. A catch-up that
+/// replaces another one keeps the edit that the other one ended, unless it ends one itself. A
+/// journal with no event starts none, and ends a catch-up that runs.
+fn start_catch_up(model: &mut Model, first: u64, last: u64) {
+    let Some(mut run) = CatchUp::new(first, last) else {
+        end_catch_up(model);
+        return;
+    };
+    let before = model.catch_up.map_or(Ended::Nothing, |run| run.ended);
+    run.ended = match model.leave_edits() {
+        Ended::Nothing => before,
+        ended => ended,
+    };
+    model.quit_arm = None;
+    model.catch_up = Some(run);
+}
+
+/// Ends the catch-up that runs, and says which edit a reset ended. No step of a sequence and no
+/// armed quit stays, so no key of the catch-up acts together with a later key.
+fn end_catch_up(model: &mut Model) {
+    if let Some(run) = model.catch_up.take() {
+        model.waiting.clear();
+        model.quit_arm = None;
+        model.say_ended("the journal loaded again", run.ended);
+    }
+}
+
+/// Changes the catch-up that runs with `change`, and ends it at the live point.
+fn move_catch_up(model: &mut Model, change: impl FnOnce(&mut CatchUp)) {
+    if let Some(run) = model.catch_up.as_mut() {
+        change(run);
+        if run.is_done() {
+            end_catch_up(model);
+        }
+    }
 }
 
 /// The entry that `key` runs in the modal context. A key that the panes bind to `history-search`
@@ -968,7 +1062,7 @@ fn fit_modal(model: &mut Model) {
 /// completion menu or of the modal, and any other report does nothing, so no rule lights and no
 /// pane takes a press. In arrange mode, a step of the wheel runs its entry in the arrange keymap
 /// and records no cell, and each other report goes to the mode. On a screen under the minimum,
-/// each report does nothing. A wheel step runs with its name in `Model::press`.
+/// or while a catch-up runs, each report does nothing. A wheel step runs with its name in `Model::press`.
 fn on_mouse(model: &mut Model, mouse: MouseEvent) -> Vec<Effect> {
     model.press = match mouse.kind {
         MouseEventKind::ScrollUp => Some(Wheel::Up.name().to_owned()),
@@ -982,7 +1076,7 @@ fn on_mouse(model: &mut Model, mouse: MouseEvent) -> Vec<Effect> {
 
 /// The report `mouse`, as [`on_mouse`] describes it.
 fn mouse_event(model: &mut Model, mouse: MouseEvent) -> Vec<Effect> {
-    if model.too_small() {
+    if model.too_small() || model.catch_up.is_some() {
         return Vec::new();
     }
     let step = match mouse.kind {
@@ -1946,7 +2040,11 @@ fn move_focus(model: &mut Model, forward: bool) {
 /// its name commands.
 fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
     match item {
-        ClientEvent::Reset { .. } => {
+        ClientEvent::Reset {
+            first_seq,
+            last_seq,
+            ..
+        } => {
             model.lost = false;
             for world in &mut model.worlds {
                 world.unseen = false;
@@ -1963,6 +2061,9 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
                 kept.panes.retain(|key| key.owner == Owner::Client);
             }
             model.replay_notices();
+            // With no event to replay, this writes the notice of an ended edit, so it comes after
+            // the panes are empty.
+            start_catch_up(model, first_seq, last_seq);
             // The replay of the journal sends the lines of each stream with no output again,
             // and their hints with them.
             model.no_output.clear();
@@ -1980,8 +2081,9 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
             model.list_changes = mark;
             list_again(model).into_iter().collect()
         }
-        ClientEvent::Resumed => {
+        ClientEvent::Resumed { last_seq } => {
             model.lost = false;
+            move_catch_up(model, |run| run.resume(last_seq));
             Vec::new()
         }
         ClientEvent::StoreHash(hash) => {
@@ -1998,7 +2100,11 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
             return_waiting(model, "the client lost the server");
             Vec::new()
         }
-        ClientEvent::Event(event) => on_event(model, &event),
+        ClientEvent::Event(event) => {
+            let effects = on_event(model, &event);
+            move_catch_up(model, |run| run.read(event.seq));
+            effects
+        }
     }
 }
 

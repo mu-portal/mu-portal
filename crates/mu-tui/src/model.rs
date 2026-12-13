@@ -306,13 +306,15 @@ impl WorldStatus {
     }
 }
 
-/// Whether the wait of a tick of the clock runs, so a second one does not start.
+/// Whether the wait of a tick of the clock, or of a frame of the box of a catch-up, runs, so a
+/// second one does not start.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum TickWait {
-    /// No tick waits.
+    /// No wait runs.
     #[default]
     Idle,
-    /// A tick waits, and its [`Msg::Tick`](crate::update::Msg::Tick) did not come yet.
+    /// A wait runs, and its [`Msg::Tick`](crate::update::Msg::Tick) or
+    /// [`Msg::Loading`](crate::update::Msg::Loading) did not come yet.
     Waiting,
 }
 
@@ -331,7 +333,8 @@ pub const MIN_COLUMNS: u16 = 40;
 /// The fewest rows on which the client draws its layout.
 pub const MIN_ROWS: u16 = 8;
 
-/// What set the arm of a quit, which decides what cancels it.
+/// What set the arm of a quit, which decides what cancels it. The start and the end of a catch-up
+/// cancel each kind.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum QuitArm {
     /// A press of a key of `quit` at the time `since_ms`, by the name `key` of the key, the key
@@ -340,7 +343,7 @@ pub(crate) enum QuitArm {
     Key { since_ms: i64, key: String },
     /// A run of `quit` with no key, by `/quit` or the list of commands, while lines wait to be
     /// sent. A second quit of any kind leaves. Any other submitted text or command cancels it,
-    /// and another key does not, except on a screen under the minimum.
+    /// and another key does not, except on a screen under the minimum or during a catch-up.
     Command,
 }
 
@@ -431,6 +434,10 @@ pub struct Model {
     /// The time of the last tick of the clock, in milliseconds since the Unix epoch.
     pub(crate) now_ms: i64,
     pub(crate) tick: TickWait,
+    /// The catch-up that runs, if any.
+    pub(crate) catch_up: Option<crate::catch_up::CatchUp>,
+    /// The wait of the next frame of the box of a catch-up.
+    pub(crate) loading: TickWait,
     /// The info notice of the segment `notice` of the statusline.
     pub(crate) status_notice: Option<Shown>,
     /// The warnings and errors of the alert bar over the top row of `main`: the newest one of
@@ -577,6 +584,8 @@ impl Model {
             config_retry: ConfigRetry::Idle,
             now_ms: 0,
             tick: TickWait::Idle,
+            catch_up: None,
+            loading: TickWait::Idle,
             status_notice: None,
             alerts: HashMap::new(),
             screen: None,

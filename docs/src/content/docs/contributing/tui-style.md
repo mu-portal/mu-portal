@@ -21,7 +21,7 @@ The client adds lines of its own to the outputs: notices and system lines. A lea
 
 ## Only the cursor blinks
 
-By default, the cursor is the only thing on the screen that blinks. No other element blinks, flashes or moves on a timer. A notice shows steadily and goes away one time. A theme part has no blink attribute.
+By default, the cursor is the only thing on the screen that blinks. No other element blinks or flashes. Only the box of the loading changes on a timer. A notice shows steadily and goes away one time. A theme part has no blink attribute.
 
 ## Glyphs
 
@@ -53,6 +53,12 @@ Arrange mode is not a modal, but it has its own key context too. While the mode 
 The entry view has two layouts: the help, which is for reading, and the list of commands, which runs an entry. From the top, the view holds a filter row, the list, and a detail area under a rule. The list keeps one selected row, and the view scrolls to keep it in view. The detail area shows the keys and the full description of the selected entry, wrapped to two rows. A screen with too few rows for 2 rows of the list has no detail area. The help has three columns: the name and the argument, the keys, and the description. The list of commands has no keys column, so the descriptions get the room. In the help, the heading of a group is a rule across the list, such as `── Editor ───`. An empty row comes before each heading but the first. A filter shows no heading and no empty row. The size of the view comes from the full help layout, so a filter does not change it.
 
 The style parts of a modal are `modal`, `modal-frame`, `modal-title` and `modal-backdrop`. The entry view adds `modal-heading` for a group and `modal-key` for the keys. It also adds `modal-match` for the matched characters, `modal-selected` for the selected row and `modal-filter` for the hint of an empty filter. The history search uses these three parts too, and its sign `⏎` for a line break takes `modal-filter`. The selected row of the completion menu takes `modal-selected`. The columns of a row have their own parts: `modal-name` for the name, `modal-argument` for the text of the argument and `modal-description` for the description. The name stands out in bold, and the argument and the description are dim. `modal-match` and `modal-selected` add to the style of the cell under them. The `─` cells of a heading rule take `modal-frame`, and its name takes `modal-heading`. With the built-in theme, a modal sets no background color, and the panes under it do not dim.
+
+## The box of the loading
+
+While the client reads the journal at its start, a box shows the progress alone on the screen. It is not a modal, because no layout is under it and it has no key context. It has no theme part of its own. It takes `modal-frame` for its frame and the empty part of its bar, and `modal-title` for its title and the filled part. The count takes `modal`, and the last row takes `notice-warning`.
+
+The client draws the box again on a timer, so the bar and the count change. Nothing else in the box moves.
 
 ## The proof of a change to the look
 

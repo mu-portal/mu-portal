@@ -440,13 +440,16 @@ impl ServerProcess {
 }
 
 /// A relay of a Unix socket. It can cut each open connection, hold, which refuses each new
-/// connection until the test releases it, and stall, which forwards no byte from then on.
+/// connection until the test releases it, and stall, which forwards no byte until the test ends
+/// the stall.
 #[derive(Clone)]
 pub struct Relay {
     front: PathBuf,
     live: Arc<Mutex<JoinSet<()>>>,
     held: Arc<watch::Sender<bool>>,
     stalled: Arc<watch::Sender<bool>>,
+    /// The text of the server that starts a stall.
+    stall_text: Arc<Mutex<Option<Vec<u8>>>>,
 }
 
 impl Relay {
@@ -458,6 +461,7 @@ impl Relay {
             live: Arc::default(),
             held: Arc::new(watch::channel(false).0),
             stalled: Arc::new(watch::channel(false).0),
+            stall_text: Arc::default(),
         };
         let back = back.to_owned();
         let task = relay.clone();
@@ -467,7 +471,7 @@ impl Relay {
                     continue;
                 }
                 let back = back.clone();
-                let stalled = task.stalled.subscribe();
+                let relay = task.clone();
                 task.live.lock().unwrap().spawn(async move {
                     let Ok(server) = UnixStream::connect(&back).await else {
                         return;
@@ -475,8 +479,8 @@ impl Relay {
                     let (client_read, client_write) = client.into_split();
                     let (server_read, server_write) = server.into_split();
                     tokio::join!(
-                        forward(client_read, server_write, stalled.clone()),
-                        forward(server_read, client_write, stalled),
+                        relay.forward(client_read, server_write, false),
+                        relay.forward(server_read, client_write, true),
                     );
                 });
             }
@@ -507,34 +511,81 @@ impl Relay {
         self.held.send_replace(false);
     }
 
-    /// Forwards no byte on any connection from now on. A call through the relay then gets no
-    /// answer.
+    /// Forwards no byte on any connection until [`Relay::end_stall`]. A call through the relay
+    /// then gets no answer.
     pub fn stall(&self) {
         self.stalled.send_replace(true);
     }
-}
 
-/// Copies `from` to `to` until either one closes. A read waits while `stalled` is true before
-/// it goes on.
-async fn forward(
-    mut from: impl tokio::io::AsyncRead + Unpin,
-    mut to: impl tokio::io::AsyncWrite + Unpin,
-    mut stalled: watch::Receiver<bool>,
-) {
-    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-    let mut buffer = vec![0; 8192];
-    loop {
-        let read = match from.read(&mut buffer).await {
-            Ok(0) | Err(_) => break,
-            Ok(read) => read,
-        };
-        if stalled.wait_for(|stalled| !*stalled).await.is_err()
-            || to.write_all(&buffer[..read]).await.is_err()
-        {
-            return;
-        }
+    /// Stalls as [`Relay::stall`] does, at the first `text` that the server sends. The client
+    /// gets each byte before `text`, and no byte of it.
+    pub fn stall_at(&self, text: &str) {
+        *self.stall_text.lock().unwrap() = Some(text.as_bytes().to_vec());
     }
-    let _ = to.shutdown().await;
+
+    /// Forwards the bytes again.
+    pub fn end_stall(&self) {
+        self.stalled.send_replace(false);
+    }
+
+    /// Copies `from` to `to` until either one closes. Each write waits for the end of a stall,
+    /// except the last one: when `from` closes, the bytes that the relay holds go out at once.
+    /// With `from_server`, the text of [`Relay::stall_at`] starts one.
+    async fn forward(
+        &self,
+        mut from: impl tokio::io::AsyncRead + Unpin,
+        mut to: impl tokio::io::AsyncWrite + Unpin,
+        from_server: bool,
+    ) {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let mut stalled = self.stalled.subscribe();
+        let mut buffer = vec![0; 8192];
+        // The bytes that the relay did not write yet. After a read, they can end with the start
+        // of the text of a stall, and the next read can hold the rest.
+        let mut waiting = Vec::new();
+        loop {
+            let read = match from.read(&mut buffer).await {
+                Ok(0) | Err(_) => break,
+                Ok(read) => read,
+            };
+            waiting.extend_from_slice(&buffer[..read]);
+            loop {
+                if stalled.wait_for(|stalled| !*stalled).await.is_err() {
+                    return;
+                }
+                let (ready, stalls) = if from_server {
+                    self.before_stall(&waiting)
+                } else {
+                    (waiting.len(), false)
+                };
+                if to.write_all(&waiting[..ready]).await.is_err() {
+                    return;
+                }
+                waiting.drain(..ready);
+                if !stalls {
+                    break;
+                }
+            }
+        }
+        let _ = to.write_all(&waiting).await;
+        let _ = to.shutdown().await;
+    }
+
+    /// The count of the bytes of `bytes` before the text of a stall or before a start of it at
+    /// the end, and whether `bytes` holds the whole text. The whole text starts the stall.
+    fn before_stall(&self, bytes: &[u8]) -> (usize, bool) {
+        let mut stall_text = self.stall_text.lock().unwrap();
+        let Some(text) = stall_text.as_deref() else {
+            return (bytes.len(), false);
+        };
+        if let Some(at) = bytes.windows(text.len()).position(|part| part == text) {
+            *stall_text = None;
+            self.stall();
+            return (at, true);
+        }
+        let start = (0..bytes.len()).find(|&at| text.starts_with(&bytes[at..]));
+        (start.unwrap_or(bytes.len()), false)
+    }
 }
 
 /// The one stream of [`mu_on_pty`] that gets the pseudo-terminal.

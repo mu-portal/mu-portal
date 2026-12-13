@@ -8,7 +8,10 @@ use std::time::Duration;
 use mu_tui::probe::{Outcome, PENDING_MAX};
 use mu_tui::store::CAPACITY;
 use mu_tui::width::Profile;
-use mu_tui::{ControlError, Effect, Model, Msg, Position, Timer, start, update, update_at, view};
+use mu_tui::{
+    ControlError, Effect, LOADING_FRAME, Model, Msg, Position, Timer, needs_frame, start, update,
+    update_at, view,
+};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::CellDiffOption;
@@ -31,7 +34,10 @@ fn timeless() -> Model {
     model
 }
 
-use support::{block, block_rows, game_line, press, refused, run_command, type_text, world_of};
+use support::{
+    block, block_rows, game_line, numbered, press, refused, reset_to, run_command, type_text,
+    world_of,
+};
 
 mod support;
 
@@ -335,6 +341,8 @@ fn probe(model: &mut Model, outcome: &Outcome) {
 fn reset() -> Msg {
     Msg::Client(ClientEvent::Reset {
         journal_id: "i".to_owned(),
+        first_seq: 0,
+        last_seq: 0,
     })
 }
 
@@ -1090,6 +1098,8 @@ fn a_reset_clears_the_times() {
         &mut model,
         Msg::Client(ClientEvent::Reset {
             journal_id: "i".to_owned(),
+            first_seq: 0,
+            last_seq: 0,
         }),
     );
     update(&mut model, Msg::Tick(13_000));
@@ -4129,5 +4139,435 @@ proptest::proptest! {
         draw_at(&mut model, size.0, size.1);
         press(&mut model, KeyCode::Char('a'), Modifiers::NONE);
         proptest::prop_assert_eq!(model.input(), "a");
+    }
+}
+
+// The catch-up: the replay of the journal after a reset.
+
+/// Gives `item` of the event stream to `model`, and says whether the loop then draws a frame.
+fn stream(model: &mut Model, item: ClientEvent) -> bool {
+    update(model, Msg::Client(item));
+    needs_frame(model, false)
+}
+
+/// Gives `model` the events `seqs` of `alpha/aria`, and says for each whether the loop then draws.
+fn replay(model: &mut Model, seqs: impl IntoIterator<Item = u64>) -> Vec<bool> {
+    seqs.into_iter()
+        .map(|seq| stream(model, numbered("alpha/aria", seq)))
+        .collect()
+}
+
+/// The two worlds after a Reset to the events 1 to `last`.
+fn catching_up(last: u64) -> Model {
+    let mut model = model();
+    assert!(!stream(&mut model, reset_to(1, last)));
+    model
+}
+
+/// Whether `effects` hold the wait of the next frame of the box.
+fn waits_for_the_box(effects: &[Effect]) -> bool {
+    effects.contains(&Effect::Wait {
+        after: LOADING_FRAME,
+        then: Timer::Loading,
+    })
+}
+
+#[test]
+fn an_empty_journal_starts_no_catch_up() {
+    let mut model = model();
+    let effects = update(&mut model, Msg::Client(reset_to(0, 0)));
+    assert!(!waits_for_the_box(&effects), "{effects:?}");
+    assert!(needs_frame(&model, false));
+    type_text(&mut model, "x");
+    assert_eq!(model.input(), "x");
+}
+
+/// A journal whose events all went to an archive has a last number and no first one.
+#[test]
+fn a_journal_with_only_archived_events_starts_no_catch_up() {
+    let mut model = model();
+    assert!(stream(&mut model, reset_to(0, 7)));
+    type_text(&mut model, "x");
+    assert_eq!(model.input(), "x");
+}
+
+#[test]
+fn a_reset_to_an_empty_journal_ends_the_catch_up() {
+    let mut model = catching_up(3);
+    assert_eq!(replay(&mut model, [1]), [false]);
+    assert!(stream(&mut model, reset_to(0, 0)));
+    let rows = block_rows(&mut model, "main");
+    assert!(rows.iter().all(|row| !row.contains("line 1")), "{rows:?}");
+}
+
+#[test]
+fn a_resume_moves_the_end_of_the_catch_up() {
+    let mut model = catching_up(6);
+    replay(&mut model, [1, 2]);
+    assert!(!stream(&mut model, ClientEvent::Lost));
+    assert!(!stream(&mut model, ClientEvent::Resumed { last_seq: 8 }));
+    assert_eq!(
+        replay(&mut model, 3..=8),
+        [false, false, false, false, false, true]
+    );
+}
+
+#[test]
+fn a_resume_with_nothing_to_read_ends_the_catch_up() {
+    let mut model = catching_up(6);
+    replay(&mut model, 1..=4);
+    stream(&mut model, ClientEvent::Lost);
+    assert!(stream(&mut model, ClientEvent::Resumed { last_seq: 4 }));
+}
+
+#[test]
+fn a_resume_after_dropped_events() {
+    let mut model = catching_up(6);
+    replay(&mut model, [1, 2]);
+    stream(&mut model, ClientEvent::Lost);
+    stream(&mut model, ClientEvent::Resumed { last_seq: 9 });
+    assert_eq!(
+        replay(&mut model, 5..=9),
+        [false, false, false, false, true]
+    );
+}
+
+#[test]
+fn an_event_past_the_last_number_ends_the_catch_up() {
+    let mut model = catching_up(3);
+    assert_eq!(replay(&mut model, [1, 4]), [false, true]);
+}
+
+#[test]
+fn a_reset_in_the_middle_of_a_session() {
+    let mut model = model();
+    type_text(&mut model, "draft");
+    assert!(!stream(&mut model, reset_to(1, 3)));
+    assert_eq!(replay(&mut model, 1..=3), [false, false, true]);
+    let rows = block_rows(&mut model, "main");
+    let lines: Vec<&String> = rows.iter().filter(|row| row.starts_with("line")).collect();
+    assert_eq!(lines, ["line 1", "line 2", "line 3"]);
+    assert_eq!(model.input(), "draft");
+}
+
+#[test]
+fn a_live_event_after_the_live_point_draws() {
+    let mut model = catching_up(3);
+    assert_eq!(replay(&mut model, 1..=5), [false, false, true, true, true]);
+}
+
+#[test]
+fn a_short_catch_up_shows_no_box() {
+    let mut model = model();
+    let effects = update(&mut model, Msg::Client(reset_to(1, 3)));
+    assert!(waits_for_the_box(&effects), "{effects:?}");
+    assert_eq!(replay(&mut model, 1..=3), [false, false, true]);
+    let rows = screen_rows(&mut model);
+    assert!(
+        rows[0].starts_with("[alpha/aria]")
+            && rows.iter().all(|row| !row.contains("loading the journal")),
+        "{rows:#?}"
+    );
+}
+
+/// The rows of an 80 by 24 screen.
+fn screen_rows(model: &mut Model) -> Vec<String> {
+    let buffer = draw_at(model, 80, 24);
+    (0..24)
+        .map(|y| support::row_of(&buffer, y, 0..80))
+        .collect()
+}
+
+#[test]
+fn a_reply_during_a_catch_up_draws_nothing() {
+    let mut model = catching_up(3);
+    update(&mut model, Msg::Listed(Ok(vec![world_of("alpha/aria")])));
+    assert!(!needs_frame(&model, false));
+}
+
+#[test]
+fn a_gap_after_a_lost_stream_draws_each_event() {
+    let mut model = catching_up(6);
+    replay(&mut model, 1..=6);
+    stream(&mut model, ClientEvent::Lost);
+    assert!(stream(&mut model, ClientEvent::Resumed { last_seq: 9 }));
+    assert_eq!(replay(&mut model, [7]), [true]);
+    type_text(&mut model, "x");
+    assert_eq!(model.input(), "x");
+}
+
+#[test]
+fn the_first_list_ends_during_a_catch_up() {
+    let mut model = support::clocked(Model::starting());
+    assert!(!stream(&mut model, reset_to(1, 3)));
+    // The first reply can be older than the Reset, so the client asks again.
+    let listed = || Msg::Listed(Ok(vec![world_of("alpha/aria")]));
+    assert_eq!(update(&mut model, listed()), [Effect::ListWorlds]);
+    update(&mut model, listed());
+    assert_eq!(replay(&mut model, 1..=3), [false, false, true]);
+    let rows = screen_rows(&mut model);
+    assert!(rows[0].starts_with("[alpha/aria]"), "{rows:#?}");
+}
+
+#[test]
+fn one_wait_of_the_box_at_a_time() {
+    let mut model = model();
+    let start = update(&mut model, Msg::Client(reset_to(1, 3)));
+    let event = update(&mut model, Msg::Client(numbered("alpha/aria", 1)));
+    let again = update(&mut model, Msg::Client(reset_to(1, 3)));
+    let frame = update(&mut model, Msg::Loading);
+    replay(&mut model, 1..=3);
+    let after = update(&mut model, Msg::Loading);
+    assert_eq!(
+        [start, event, again, frame, after].map(|effects| waits_for_the_box(&effects)),
+        [true, false, false, true, false]
+    );
+}
+
+#[test]
+fn a_key_sequence_quits_during_a_catch_up() {
+    let mut model = model();
+    let keys: &[(&str, &str)] = &[("leader q", "quit")];
+    support::bind_keys(&mut model, &[(mu_config::KeyContext::Panes, keys)]);
+    stream(&mut model, reset_to(1, 3));
+    let mut effects = Vec::new();
+    for (c, modifiers) in [
+        ('g', Modifiers::CONTROL),
+        ('q', Modifiers::NONE),
+        ('g', Modifiers::CONTROL),
+    ] {
+        effects.extend(press(&mut model, KeyCode::Char(c), modifiers));
+    }
+    assert!(!effects.contains(&Effect::Quit), "{effects:?}");
+    let last = press(&mut model, KeyCode::Char('q'), Modifiers::NONE);
+    assert_eq!(last, [Effect::Quit]);
+}
+
+#[test]
+fn no_key_crosses_the_live_point() {
+    let mut model = catching_up(1);
+    press(&mut model, KeyCode::Char('g'), Modifiers::CONTROL);
+    replay(&mut model, [1]);
+    type_text(&mut model, "hi");
+    assert_eq!(model.input(), "hi");
+
+    let mut model = catching_up(1);
+    update(&mut model, ctrl_c());
+    replay(&mut model, [1]);
+    let effects = update(&mut model, ctrl_c());
+    assert!(!effects.contains(&Effect::Quit), "{effects:?}");
+    let rows = screen_rows(&mut model);
+    assert!(
+        rows.iter()
+            .any(|row| row.contains("press ctrl+c again to quit")),
+        "{rows:#?}"
+    );
+}
+
+#[test]
+fn a_quit_armed_before_the_reset() {
+    let mut model = model();
+    run_command(&mut model, "one");
+    let armed = run_command(&mut model, "/quit");
+    assert!(!armed.contains(&Effect::Quit), "{armed:?}");
+    stream(&mut model, reset_to(1, 3));
+    let effects = update(&mut model, ctrl_c());
+    assert!(!effects.contains(&Effect::Quit), "{effects:?}");
+}
+
+#[test]
+fn another_key_cancels_the_quit_of_a_catch_up() {
+    let mut model = catching_up(3);
+    update(&mut model, ctrl_c());
+    press(&mut model, KeyCode::Char('x'), Modifiers::NONE);
+    let effects = update(&mut model, ctrl_c());
+    assert!(!effects.contains(&Effect::Quit), "{effects:?}");
+    assert_eq!(update(&mut model, ctrl_c()), [Effect::Quit]);
+}
+
+#[test]
+fn keys_act_after_the_live_point() {
+    let mut model = catching_up(3);
+    type_text(&mut model, "lost");
+    replay(&mut model, 1..=3);
+    type_text(&mut model, "hi");
+    assert_eq!(model.input(), "hi");
+}
+
+#[test]
+fn a_late_answer_during_a_catch_up() {
+    let mut model = model();
+    probe(&mut model, &incomplete());
+    stream(&mut model, reset_to(1, 1));
+    feed(&mut model, b"\x1b_Gi=31;");
+    replay(&mut model, [1]);
+    feed(&mut model, b"OK\x1b\\\x1b[?62;22c");
+    assert_eq!(model.input(), "");
+}
+
+/// A change of the event stream.
+#[derive(Clone, Copy, Debug)]
+enum Change {
+    /// A Reset to a journal that ends at this number.
+    Reset(u64),
+    /// The end of the stream.
+    Lost,
+    /// A resume whose last number is this far past the last event that the client read.
+    Resumed(u64),
+    /// An event this far past the last one.
+    Event(u64),
+}
+
+fn change() -> impl proptest::strategy::Strategy<Value = Change> {
+    use proptest::prelude::*;
+    prop_oneof![
+        1 => (0u64..6).prop_map(Change::Reset),
+        1 => Just(Change::Lost),
+        1 => (0u64..4).prop_map(Change::Resumed),
+        6 => (1u64..3).prop_map(Change::Event),
+    ]
+}
+
+/// The two worlds with a border between the outputs, and the column and the row of a cell of the
+/// border. A frame of 80 by 24 is drawn.
+fn bordered() -> (Model, (u16, u16)) {
+    let mut model = model();
+    with_layouts(&mut model, support::sidebar_lines(), &[]);
+    draw_at(&mut model, 80, 24);
+    let notices = mu_tui::solved_now(&model)
+        .pane_of(&block("notices"))
+        .expect("the pane of the notices")
+        .area;
+    (model, (notices.x - 1, notices.y + 3))
+}
+
+/// A report of the mouse in a cell.
+fn mouse_at(kind: MouseEventKind, (column, row): (u16, u16)) -> Msg {
+    Msg::Terminal(TermEvent::Mouse(MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers: Modifiers::NONE,
+    }))
+}
+
+#[test]
+fn a_press_on_the_border_moves_it_with_no_catch_up() {
+    let (mut model, border) = bordered();
+    let before = model.layout().lines();
+    update(
+        &mut model,
+        mouse_at(MouseEventKind::Down(MouseButton::Left), border),
+    );
+    let to = (border.0 - 9, border.1);
+    update(
+        &mut model,
+        mouse_at(MouseEventKind::Drag(MouseButton::Left), to),
+    );
+    assert_ne!(model.layout().lines(), before);
+}
+
+/// An input of a catch-up that is not a quit, with more of the inputs that act on a screen with
+/// the border at `border`.
+fn input_of_a_catch_up(border: (u16, u16)) -> impl proptest::strategy::Strategy<Value = Msg> {
+    use proptest::prelude::*;
+    let to = (border.0 - 9, border.1);
+    let acts = proptest::sample::select(vec![
+        mouse_at(MouseEventKind::Down(MouseButton::Left), border),
+        mouse_at(MouseEventKind::Drag(MouseButton::Left), to),
+        mouse_at(MouseEventKind::Up(MouseButton::Left), to),
+        mouse_at(MouseEventKind::ScrollUp, (5, 6)),
+        // The title row of the notices, and the tab of the second world.
+        mouse_at(
+            MouseEventKind::Down(MouseButton::Left),
+            (border.0 + 2, border.1 - 3),
+        ),
+        mouse_at(MouseEventKind::Down(MouseButton::Left), (15, 0)),
+        Msg::Terminal(TermEvent::Key(termina::event::KeyEvent::new(
+            KeyCode::Home,
+            Modifiers::ALT,
+        ))),
+    ]);
+    prop_oneof![acts, input_that_is_not_quit()]
+}
+
+proptest::proptest! {
+    #[test]
+    fn a_catch_up_ends_at_the_last_number(changes in proptest::collection::vec(change(), 1..40)) {
+        let mut model = model();
+        let mut read = 0;
+        let mut target: Option<u64> = None;
+        for change in changes {
+            let item = match change {
+                Change::Reset(last) => {
+                    read = 0;
+                    target = Some(last);
+                    reset_to(1, last)
+                }
+                Change::Lost => ClientEvent::Lost,
+                Change::Resumed(more) => {
+                    target = target.map(|_| read + more);
+                    ClientEvent::Resumed { last_seq: read + more }
+                }
+                Change::Event(step) => {
+                    read += step;
+                    numbered("alpha/aria", read)
+                }
+            };
+            target = target.filter(|last| read < *last);
+            proptest::prop_assert_eq!(stream(&mut model, item), target.is_none());
+        }
+    }
+
+    #[test]
+    fn frames_during_a_catch_up(
+        inputs in proptest::collection::vec(input_that_is_not_quit(), 0..8),
+        last in 1u64..8,
+    ) {
+        let mut model = catching_up(last);
+        for seq in 1..last {
+            stream(&mut model, numbered("alpha/aria", seq));
+            proptest::prop_assert!(!needs_frame(&model, false));
+            for input in inputs.clone() {
+                update(&mut model, input);
+                proptest::prop_assert!(!needs_frame(&model, false));
+            }
+            update(&mut model, Msg::Loading);
+            proptest::prop_assert!(needs_frame(&model, true));
+        }
+        stream(&mut model, numbered("alpha/aria", last));
+        for input in inputs {
+            proptest::prop_assert!(needs_frame(&model, false));
+            update(&mut model, input);
+        }
+    }
+
+    #[test]
+    fn no_input_acts_during_a_catch_up(
+        inputs in proptest::collection::vec(input_of_a_catch_up(bordered().1), 1..16),
+        frames in proptest::bool::ANY,
+    ) {
+        let (mut quiet, _) = bordered();
+        let (mut model, _) = bordered();
+        stream(&mut quiet, reset_to(1, 60));
+        stream(&mut model, reset_to(1, 60));
+        // More lines than the pane has rows, so that the wheel and Alt+Home have an effect.
+        replay(&mut quiet, 1..=40);
+        replay(&mut model, 1..=40);
+        for (seq, input) in (41..).zip(inputs) {
+            replay(&mut quiet, [seq]);
+            replay(&mut model, [seq]);
+            if frames {
+                draw_at(&mut model, 80, 24);
+            }
+            proptest::prop_assert_eq!(update(&mut model, input), []);
+        }
+        replay(&mut quiet, 57..=60);
+        replay(&mut model, 57..=60);
+        proptest::prop_assert_eq!(model.layout().lines(), quiet.layout().lines());
+        proptest::prop_assert_eq!(model.input(), quiet.input());
+        proptest::prop_assert_eq!(model.input_id(), quiet.input_id());
+        // The frame shows the world in focus and the scroll position.
+        proptest::prop_assert_eq!(draw_at(&mut model, 80, 24), draw_at(&mut quiet, 80, 24));
     }
 }

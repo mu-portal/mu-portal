@@ -130,12 +130,16 @@ async fn event_loop(
     early.push_back(Msg::Clock(clock()));
     // The first list of the worlds, which `Model::starting` marks as asked.
     spawn_reply(&replies, Call::List, listed_of(client.clone()));
+    // Whether the last message needs a frame.
+    let mut frame = true;
     loop {
         // No frame is drawn while an early message waits.
         let msg = if let Some(msg) = early.pop_front() {
             msg
         } else {
-            draw_frame(terminal, model, restore)?;
+            if frame {
+                draw_frame(terminal, model, restore)?;
+            }
             let next = async {
                 tokio::select! {
                     event = terminal_events.next() => {
@@ -156,7 +160,10 @@ async fn event_loop(
                 },
             }
         };
-        for effect in take(model, &clock, msg, restore)? {
+        let loading = matches!(msg, Msg::Loading);
+        let effects = take(model, &clock, msg, restore)?;
+        frame = needs_frame(model, loading);
+        for effect in effects {
             match effect {
                 Effect::Quit => return Ok(()),
                 Effect::TransmitImage { image, png } => {
@@ -295,6 +302,13 @@ fn key_of(choice: &Choice) -> Option<&str> {
     }
 }
 
+/// Whether the loop draws a frame after a message, which `model` already took. While a catch-up
+/// runs, only a [`Msg::Loading`] needs one, which `loading` says.
+#[must_use]
+pub const fn needs_frame(model: &Model, loading: bool) -> bool {
+    loading || model.catch_up.is_none()
+}
+
 /// The time of the system clock, in milliseconds since the Unix epoch.
 #[must_use]
 pub fn system_ms() -> i64 {
@@ -313,6 +327,7 @@ pub fn ended(timer: Timer, clock: impl Fn() -> i64) -> Msg {
         Timer::RetryConfig => Msg::RetryConfig,
         Timer::Tick => Msg::Tick(clock()),
         Timer::Ghost(generation) => Msg::Ghost(generation),
+        Timer::Loading => Msg::Loading,
     }
 }
 

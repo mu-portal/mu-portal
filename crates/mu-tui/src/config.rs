@@ -175,12 +175,18 @@ impl Model {
         }
     }
 
-    /// Leaves what a screen under the minimum cannot show: the modal, arrange mode, a drag, a
-    /// selection under way and the steps of a key sequence. Arrange mode and a drag that moved put
-    /// back the layout from before the edit. [`Model::grow`] says that they ended.
+    /// Leaves what a screen under the minimum cannot show, as [`Self::leave_edits`] says.
+    /// [`Model::grow`] says what ended.
     pub(crate) fn shrink(&mut self) {
+        self.ended_small = self.leave_edits();
+    }
+
+    /// Leaves each edit on the screen: the modal, arrange mode, a drag, a selection under way and
+    /// the steps of a key sequence. Arrange mode and a drag that moved put back the layout from
+    /// before the edit. The result is what ended, for [`Self::say_ended`].
+    pub(crate) fn leave_edits(&mut self) -> Ended {
         self.modal = None;
-        self.ended_small = self.take_edits(true);
+        let ended = self.take_edits(true);
         if let Some(state) = self
             .pressed_pane
             .take()
@@ -189,10 +195,10 @@ impl Model {
             state.clear_selection();
         }
         self.waiting.clear();
+        ended
     }
 
-    /// At the first frame that is big enough again, says which edit the small screen ended, so
-    /// the line shows with the layout that came back.
+    /// At the first frame that is big enough again, says which edit the small screen ended.
     pub(crate) fn grow(&mut self) {
         let ended = std::mem::replace(&mut self.ended_small, Ended::Nothing);
         self.say_ended("the screen was too small", ended);
