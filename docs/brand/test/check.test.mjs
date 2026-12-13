@@ -143,6 +143,12 @@ describe('the color check', () => {
 		assert.match(result.stderr, /src\/styles\/brand\.css: #ff0000 is not a palette color/);
 	});
 
+	test('a stray color in a gray token fails the check', async () => {
+		const result = await withEdit('src/styles/brand.css', (css) => css.replace(/--sl-color-gray-2: #[0-9a-f]{6};/, '--sl-color-gray-2: #ff0000;'));
+		assert.equal(result.status, 1);
+		assert.match(result.stderr, /src\/styles\/brand\.css: #ff0000 is not a palette color/);
+	});
+
 	test('another color form fails the check', async () => {
 		for (const value of ['#F00', 'rgb(255, 0, 0)', 'hsl(0, 100%, 50%)', 'red']) {
 			const result = await withEdit('brand/masters/mark.svg', (svg) => firstFill(svg, value));

@@ -60,6 +60,8 @@ describe('the export script', () => {
 		});
 		// The copy draws the wordmark with the Regular weight, so a script that read the committed fonts would give the committed wordmark, and fail below.
 		await copyFile(path.join(src, 'fonts/JetBrainsMono-Regular.ttf'), path.join(src, 'fonts/JetBrainsMono-ExtraBold.ttf'));
+		// The copy has another hero, so a script that read the committed hero would fail below.
+		await copyFile(path.join(DOCS, 'public/icon-192.png'), path.join(src, 'hero.png'));
 		const before = await snapshot(src);
 		const committed = await committedSnapshot();
 		const out = await tempDir();
@@ -69,6 +71,9 @@ describe('the export script', () => {
 		assert.match(await readFile(path.join(out, 'brand/masters/mark.svg'), 'utf8'), /#ff70b5/);
 		const wordmark = (dir) => readFile(path.join(dir, 'brand/masters/wordmark.svg'), 'utf8');
 		assert.notEqual(await wordmark(out), await wordmark(DOCS));
+		const hero = (dir) => readFile(path.join(dir, 'src/assets/brand/hero.png'));
+		assert.deepEqual(await hero(out), await readFile(path.join(src, 'hero.png')));
+		assert.notDeepEqual(await hero(out), await hero(DOCS));
 		assert.deepEqual(await snapshot(src), before);
 		assert.deepEqual(await committedSnapshot(), committed);
 	});
@@ -221,7 +226,8 @@ describe('the exported images', () => {
 		const vars = (m) => `--frame:${m.frame};--light:${m.light};--step:${m.step}`;
 		const media = svg.indexOf('@media (prefers-color-scheme: dark)');
 		assert.ok(media > 0);
-		assert.ok(svg.indexOf(vars(palette.light.mark)) < media);
+		const light = svg.indexOf(vars(palette.light.mark));
+		assert.ok(light >= 0 && light < media);
 		assert.ok(svg.indexOf(vars(palette.dark.mark), media) > media);
 	});
 

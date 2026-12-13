@@ -38,6 +38,8 @@ KNOWN = {
 CHECK = os.environ.get("MU_BRAND_CHECK", "node docs/brand/check.mjs")
 NAME = re.compile(r"\bmu[-_ \n]?portal\b", re.IGNORECASE)
 MDX_SKIP = re.compile(r"^\s*(?:import|export)\s|^\s*</?[A-Za-z][\w.]*(?:\s[^>]*)?/?>\s*$")
+# The front matter keys whose values are prose. Every other key, such as a link, does not count.
+FRONT_PROSE = re.compile(r"^\s*(?:-\s+)?(?:title|description|tagline|text|alt|label)\s*:\s*(.*)$")
 
 
 def rubric_rows(root: Path) -> list[tuple[str, str]]:
@@ -64,9 +66,20 @@ def name_files(root: Path) -> list[Path]:
     return files + [root / f for f in ("README.md", "CONTRIBUTING.md") if (root / f).exists()]
 
 
+def front_matter_prose(lines: list[str]) -> list[str]:
+    """The lines with the front matter replaced: a prose value stays on its line, every other line is blank."""
+    if not lines or lines[0].strip() != "---":
+        return lines
+    end = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
+    if end is None:
+        return lines
+    values = [(m.group(1).strip().strip("'\"") if (m := FRONT_PROSE.match(ln)) else "") for ln in lines[1:end]]
+    return ["", *values, "", *lines[end + 1 :]]
+
+
 def prose_lines(text: str, mdx: bool) -> list[tuple[int, str]]:
     """The (line number, text) of each piece of prose: no code, no link target, no HTML."""
-    lines = text.split("\n")
+    lines = front_matter_prose(text.split("\n"))
     if mdx:
         lines = ["" if MDX_SKIP.search(ln) else ln for ln in lines]
     md = MarkdownIt("commonmark").enable("table")
