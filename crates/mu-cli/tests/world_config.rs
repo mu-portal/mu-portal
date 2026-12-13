@@ -2935,6 +2935,155 @@ fn a_rule_of_the_user_with_stop() {
     );
 }
 
+#[test]
+fn pages_of_tinymux() {
+    streams_are(
+        "tinymux",
+        &[
+            ("Bob pages: hi", "pages,main"),
+            ("To (Aria, Carol), Bob pages: hi", "pages,main"),
+            ("From afar, Bob waves", "pages,main"),
+            ("From afar, to (Aria, Carol): Bob waves", "pages,main"),
+            ("From afar, Bob's eyes widen", "pages,main"),
+            ("From afar, Bob pages you.", "pages,main"),
+            ("From afar, Bob pages (Aria, Carol).", "pages,main"),
+            ("You paged Bob with ‘hi’", "pages,main"),
+            ("You paged (Bob, Carol) with 'hi'", "pages,main"),
+            ("Long distance to (Bob, Carol): Aria waves", "pages,main"),
+            ("Long distance to Bob: Aria's eyes widen", "pages,main"),
+            ("You page Bob.", "pages,main"),
+        ],
+    );
+}
+
+#[test]
+fn pages_of_pennmush() {
+    streams_are(
+        "pennmush",
+        &[
+            ("Bob pages: hi", "pages,main"),
+            ("Bob (B) pages: hi", "pages,main"),
+            ("Bob pages Aria and Carol: hi", "pages,main"),
+            ("From afar, Bob waves", "pages,main"),
+            ("From afar (to Aria and Carol), Bob waves", "pages,main"),
+            ("You paged Bob and Carol with 'hi'", "pages,main"),
+            ("Long distance to Bob: Aria waves", "pages,main"),
+        ],
+    );
+}
+
+#[test]
+fn pages_of_rhostmush() {
+    streams_are(
+        "rhostmush",
+        &[
+            ("Bob(B) pages: hi", "pages,main"),
+            ("(To: Aria(A) and Carol(C)) Bob(B) pages: hi", "pages,main"),
+            ("(To: Aria and Carol) From afar, Bob waves", "pages,main"),
+            (
+                "You sense that Bob is looking for you in Town Square",
+                "pages,main",
+            ),
+            (
+                "(To: Aria and Carol) You sense that Bob is looking for you in Town Square",
+                "pages,main",
+            ),
+            ("You paged Bob and Carol with 'hi'.", "pages,main"),
+            ("Long distance to Bob: Aria waves", "pages,main"),
+            ("You notified Bob of your location.", "pages,main"),
+        ],
+    );
+}
+
+#[test]
+fn pages_of_evennia() {
+    streams_are(
+        "evennia",
+        &[
+            ("Account Bob pages: hi", "pages,main"),
+            ("Account Bob pages: Bob waves", "pages,main"),
+            ("You paged Bob, Carol with: 'hi'.", "pages,main"),
+            ("From afar, Bob pages: hi", "pages,main"),
+            ("From afar, Bob waves", "pages,main"),
+            ("Long distance to Bob: Aria waves", "pages,main"),
+        ],
+    );
+}
+
+#[test]
+fn pages_of_aresmush() {
+    streams_are(
+        "aresmush",
+        &[
+            ("<PM> (to Aria) Bob says, \"hi\"", "pages,main"),
+            ("<PM> (to Aria, Carol) Bob waves.", "pages,main"),
+            ("<PM> (to Bob) Aria says, \"hi\"", "pages,main"),
+            ("<PM> (to Aria<5h>) Bob (Bobby) waves.", "pages,main"),
+        ],
+    );
+}
+
+#[test]
+fn lines_that_are_not_pages() {
+    streams_are(
+        "tinymux",
+        &[
+            ("Bob whispers “hi”", "main"),
+            ("Sorry, Bob is not connected.", "main"),
+            ("Idle message from Bob: brb", "main"),
+            ("You last paged (Bob, Carol).", "main"),
+            ("Bob says, “Carol pages: hi”", "main"),
+            ("A bell rings.", "main"),
+        ],
+    );
+}
+
+#[test]
+fn lines_that_are_not_pages_on_the_other_servers() {
+    streams_are(
+        "pennmush",
+        &[
+            ("Bob whispers: hi", "main"),
+            ("You paged Bob, but they are unable to page you.", "main"),
+            ("Away message from Bob: brb", "main"),
+        ],
+    );
+}
+
+#[test]
+fn lines_that_are_not_pages_on_rhostmush() {
+    streams_are(
+        "rhostmush",
+        &[
+            ("Bob whispers \"hi\"", "main"),
+            ("(To: Aria and Carol) Bob whispers \"hi\"", "main"),
+            ("Away message from Bob: brb", "main"),
+        ],
+    );
+}
+
+#[test]
+fn lines_that_are_not_pages_on_evennia() {
+    streams_are(
+        "evennia",
+        &[
+            ("Bob whispers: \"hi\"", "main"),
+            ("You are not allowed to page Bob.", "main"),
+        ],
+    );
+}
+
+#[test]
+fn lines_that_are_not_pages_on_aresmush() {
+    streams_are(
+        "aresmush",
+        &[
+            ("Bob says, \"hi\"", "main"),
+            ("% Bob is not receiving PMs right now.", "main"),
+        ],
+    );
+}
+
 // The flag `--names` of `mu world match`.
 
 /// `mu world match alpha/aria --names --config <dir>` with `lines` on stdin.
