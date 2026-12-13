@@ -2488,10 +2488,13 @@ fn a_bad_name_beside_another_rule() {
 
 #[test]
 fn a_line_in_two_streams() {
-    let config = with_rules(&rule(
-        "page",
-        "pattern = 'pages: '\nstream = [\"pages\", \"main\"]",
-    ));
+    let config = with_rules_and(
+        NO_PAGE,
+        &rule(
+            "page",
+            "pattern = 'pages: '\nstream = [\"pages\", \"main\"]",
+        ),
+    );
     assert_eq!(
         match_lines(&config, &["Bob pages: hi"]),
         "pages,main\tBob pages: hi\n"
