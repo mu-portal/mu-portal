@@ -128,7 +128,7 @@ all_worlds = true
 
 - The tables follow the table of a layer file, read with `serde` in `crates/mu-config/src/layout/builtin.rs`.
 - The patterns reuse `Pattern` and `Patterns` of `crates/mu-config/src/stream.rs`, on the library `wildmatch`.
-- The write of a layout file follows `crates/mu-server/src/store.rs` and `write::layout_text` in `crates/mu-server/src/store/write.rs`.
+- The write of a layout file follows `crates/mu-server/src/store.rs` and `write::layout_text` in `crates/mu-server/src/write.rs`.
 - The commands follow the entries `place` and `pane-size` in `crates/mu-tui/src/registry.rs` and `crates/mu-config/src/entries.rs`.
 - The verbs follow `Size` in `crates/mu-cli/src/layout_verb.rs`.
 - The changes follow `Change` in `crates/mu-config/src/layout/change.rs`.
