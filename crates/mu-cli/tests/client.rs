@@ -661,7 +661,8 @@ fn outside_updates(mut output: &[u8]) -> Vec<u8> {
     outside
 }
 
-/// Whether `output` moves the cursor to a row and a column, or shows the cursor.
+/// Whether `output` moves the cursor to a row and a column, or shows the cursor. A move is
+/// CSI `<row>;<column>H`, the one form in which termina writes the moves of ratatui.
 fn moves_or_shows_the_cursor(output: &[u8]) -> bool {
     let text = String::from_utf8_lossy(output);
     let moves = text.split("\x1b[").skip(1).any(|part| {
@@ -680,7 +681,8 @@ async fn a_scroll_is_one_synchronized_update() {
         client.send(format!("scroll {line:02}\r").as_bytes());
     }
     wait_text(&client, "scroll 29\"").await;
-    // The output after the end of the last whole update, so no frame starts in the middle.
+    // The output after the end of the last whole update, so the slice does not start in the
+    // middle of a frame.
     let output = client.output();
     let started = last_at(&output, END_UPDATE).map_or(output.len(), |at| at + END_UPDATE.len());
     client.send(b"scroll 30\r");
@@ -702,14 +704,16 @@ async fn mode_2026_at_exit() {
             .filter(|window| *window == needle)
             .count()
     };
-    // Each frame ends its own update, so the exit writes the one end more than the begins.
+    // Each frame writes one begin and one end. The exit writes one more end, after the last
+    // begin and before the sequences that turn off mouse capture.
+    let begin = last_at(&output, BEGIN_UPDATE);
     let reset = last_at(&output, b"\x1b[?2026l\x1b[?1006l");
     assert_eq!(
         (
-            count(END_UPDATE) - count(BEGIN_UPDATE),
-            reset.is_some() && last_at(&output, BEGIN_UPDATE) < reset
+            count(END_UPDATE),
+            matches!((begin, reset), (Some(begin), Some(reset)) if begin < reset)
         ),
-        (1, true),
+        (count(BEGIN_UPDATE) + 1, true),
         "{}",
         output.escape_ascii()
     );

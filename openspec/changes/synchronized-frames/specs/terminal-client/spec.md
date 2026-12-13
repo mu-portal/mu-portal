@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Each frame is one synchronized update
-WHEN the client draws a frame, it SHALL first write ESC `[?2026h` and send it to the terminal. It SHALL then write the frame and place the cursor. After the last move of the cursor, it SHALL write ESC `[?2026l`, also when the frame failed. After the panic hook ran, the client SHALL write no ESC `[?2026h`.
+WHEN the client draws a frame, it SHALL first write ESC `[?2026h` and send it to the terminal. It SHALL then write the frame and place or hide the cursor. After that, it SHALL write ESC `[?2026l`, also when the begin or the frame failed. After the panic hook ran, the client SHALL write no ESC `[?2026h`.
 
 #### Scenario: A line that scrolls the pane
 - **GIVEN** the client shows the greeting of the fake world `alpha/aria`, and the pane is full
@@ -19,6 +19,12 @@ WHEN the client draws a frame, it SHALL first write ESC `[?2026h` and send it to
 - **GIVEN** a terminal that refuses the cells of the frame
 - **WHEN** the client draws a frame
 - **THEN** the frame ends with the error of the terminal
+- **AND** the client writes ESC `[?2026l` after ESC `[?2026h`
+
+#### Scenario: A begin that fails
+- **GIVEN** a terminal that refuses each flush
+- **WHEN** the client draws a frame
+- **THEN** the frame ends with the error of the terminal, and draws no cell
 - **AND** the client writes ESC `[?2026l` after ESC `[?2026h`
 
 #### Scenario: No frame after the panic hook

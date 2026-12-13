@@ -216,12 +216,12 @@ fn leave_turns_off_mode_2026_first() {
 }
 
 /// The result and the log of one frame of a client with the world `alpha/aria`, whose editor
-/// holds the cursor, on a terminal of 80 by 24 whose cells fail if `refuses_cells`.
-fn one_frame(refuses_cells: bool) -> (Result<(), String>, Vec<String>) {
+/// holds the cursor, on a terminal of 80 by 24 that `refuse` sets up.
+fn one_frame(refuse: impl FnOnce(&mut Recorder)) -> (Result<(), String>, Vec<String>) {
     let mut model = start("laptop", mu_proto::GetClientConfigResponse::default(), 0);
     update(&mut model, Msg::Listed(Ok(vec![world_of("alpha/aria")])));
     let mut recorder = Recorder::new(80, 24);
-    recorder.refuses_cells = refuses_cells;
+    refuse(&mut recorder);
     let mut terminal = Terminal::new(recorder).unwrap();
     let drawn = draw_frame(&mut terminal, &mut model, &Restore::default());
     (
@@ -235,7 +235,7 @@ const END: &str = "write \\x1b[?2026l";
 
 #[test]
 fn a_frame_is_one_synchronized_update() {
-    let (drawn, log) = one_frame(false);
+    let (drawn, log) = one_frame(|_| ());
     let cursor = log
         .iter()
         .rposition(|event| event.starts_with("move cursor"));
@@ -259,7 +259,7 @@ fn a_frame_is_one_synchronized_update() {
 
 #[test]
 fn a_failed_frame_still_ends() {
-    let (drawn, log) = one_frame(true);
+    let (drawn, log) = one_frame(|recorder| recorder.refuses_cells = true);
     assert_eq!(
         (drawn, log),
         (
@@ -267,6 +267,22 @@ fn a_failed_frame_still_ends() {
             [BEGIN, "flush", "cells", END, "flush"]
                 .map(str::to_owned)
                 .to_vec()
+        )
+    );
+}
+
+#[test]
+fn a_failed_begin_still_ends() {
+    let (drawn, log) = one_frame(|recorder| recorder.refuses_flush = true);
+    assert_eq!(
+        (drawn, log),
+        (
+            Err(
+                "the terminal refused the flush (the restore also failed: the terminal refused \
+                 the flush)"
+                    .to_owned()
+            ),
+            [BEGIN, "flush", END, "flush"].map(str::to_owned).to_vec()
         )
     );
 }

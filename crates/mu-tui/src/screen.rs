@@ -154,10 +154,11 @@ pub fn synchronize(out: &mut impl Write, on: bool) -> io::Result<()> {
     out.flush()
 }
 
-/// Ends a synchronized update, then turns off mouse capture and bracketed paste, and each mode
-/// of `restore`, then leaves the alternate screen and shows the cursor. After one leave wrote each sequence, a later leave
-/// with `restore` writes nothing: after the panic hook left the screen, the leave of the loop
-/// writes nothing to the main screen. A leave that failed counts as no leave.
+/// Ends any synchronized update, then turns off mouse capture and bracketed paste, and each mode
+/// of `restore`, then leaves the alternate screen and shows the cursor. After one leave wrote
+/// each sequence, a later leave with `restore` writes nothing: after the panic hook left the
+/// screen, the leave of the loop writes nothing to the main screen. A leave that failed counts as
+/// no leave.
 ///
 /// # Errors
 ///

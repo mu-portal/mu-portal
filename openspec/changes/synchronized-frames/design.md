@@ -13,7 +13,7 @@
 ## Decisions
 
 ### D1: draw_frame frames the draw with mode 2026
-After the check of the panic hook, `draw_frame` writes ESC `[?2026h` to the backend and flushes it. It then calls `Terminal::draw`, and after it writes ESC `[?2026l` and flushes, also when the draw failed. `finish` joins the two results. The backend of `draw_frame` must also be `io::Write`, which `TerminaBackend` is. The sequence comes from `DecPrivateModeCode::SynchronizedOutput` of termina, through `private_mode` of `screen.rs`. Alternative: a frame in the event loop around `draw_frame`. Rejected, because the check of the panic hook must come before the first byte.
+After the check of the panic hook, `draw_frame` writes ESC `[?2026h` to the backend and flushes it. It then calls `Terminal::draw`, and after it writes ESC `[?2026l` and flushes, also when the begin or the draw failed. `finish` joins the two results. The backend of `draw_frame` must also be `io::Write`, which `TerminaBackend` is. The sequence comes from `DecPrivateModeCode::SynchronizedOutput` of termina, through `private_mode` of `screen.rs`. Alternative: a frame in the event loop around `draw_frame`. Rejected, because the check of the panic hook must come before the first byte.
 
 ### D2: The begin is flushed at once
 If `view` panics, the hook writes the restore through its own handle. Bytes still in the `BufWriter` reach the terminal after it, when the writer drops. A begin that waited in the buffer could then set the mode again on the main screen. A flush of the begin puts it before any restore. Alternative: no flush, one write less. Rejected for that reason.
@@ -44,7 +44,7 @@ If `view` panics, the hook writes the restore through its own handle. Bytes stil
 ## Invariants
 
 - I1: No cursor move and no show of the cursor reach the terminal outside a synchronized update. Enforced: `crates/mu-tui/src/run.rs`. Test: `crates/mu-cli/tests/client.rs` `a_scroll_is_one_synchronized_update`.
-- I2: Each ESC `[?2026h` that the client writes has an ESC `[?2026l` after it, on success, on a failed frame and on exit. Enforced: `crates/mu-tui/src/run.rs` and `crates/mu-tui/src/screen.rs`. Test: `crates/mu-tui/tests/screen.rs` `a_failed_frame_still_ends` and `leave_turns_off_mode_2026_first`.
+- I2: Each ESC `[?2026h` that the client writes has an ESC `[?2026l` after it, on success, on a failed frame and on exit. Enforced: `crates/mu-tui/src/run.rs` and `crates/mu-tui/src/screen.rs`. Test: `crates/mu-tui/tests/screen.rs` `a_failed_frame_still_ends`, `a_failed_begin_still_ends` and `leave_turns_off_mode_2026_first`.
 
 ## Not covered
 

@@ -339,13 +339,17 @@ pub fn dismiss(model: &mut Model) {
     }
 }
 
-/// A terminal for `draw_frame`: a `TestBackend` that also takes bytes. It records the bytes
-/// between two other events as one write, and each flush and each call of the frame, in order.
+/// A terminal for `draw_frame`: a `TestBackend` that also takes bytes. It records in order the
+/// bytes between two other events as one `write` entry, each `io::Write` flush as `flush`, each
+/// draw of cells as `cells`, each show, hide and move of the cursor, each clear, and each
+/// `Backend` flush as `flush backend`. Reads of the size and of the cursor leave no entry.
 pub struct Recorder {
     pub screen: TestBackend,
     pub log: Vec<String>,
     /// Whether the cells of a frame fail with an error of the terminal.
     pub refuses_cells: bool,
+    /// Whether each `io::Write` flush fails with an error of the terminal.
+    pub refuses_flush: bool,
 }
 
 impl Recorder {
@@ -354,6 +358,7 @@ impl Recorder {
             screen: TestBackend::new(width, height),
             log: Vec::new(),
             refuses_cells: false,
+            refuses_flush: false,
         }
     }
 }
@@ -370,6 +375,9 @@ impl std::io::Write for Recorder {
 
     fn flush(&mut self) -> std::io::Result<()> {
         self.log.push("flush".to_owned());
+        if self.refuses_flush {
+            return Err(std::io::Error::other("the terminal refused the flush"));
+        }
         Ok(())
     }
 }
@@ -418,11 +426,13 @@ impl ratatui::backend::Backend for Recorder {
     }
 
     fn clear(&mut self) -> std::io::Result<()> {
+        self.log.push("clear".to_owned());
         let Ok(()) = self.screen.clear();
         Ok(())
     }
 
     fn clear_region(&mut self, clear_type: ratatui::backend::ClearType) -> std::io::Result<()> {
+        self.log.push(format!("clear {clear_type}"));
         let Ok(()) = self.screen.clear_region(clear_type);
         Ok(())
     }

@@ -41,7 +41,7 @@ Each send and each command goes into the history of the world in focus. Up and D
 
 ## One frame
 
-Each frame is one synchronized update (mode 2026). The client turns the mode on before it writes the frame, and turns it off after it moves the cursor to the editor. Until then the terminal keeps the last screen that it painted, so a scroll does not show the cursor at each changed row. A terminal that does not know the mode ignores it. The exit and the panic hook turn the mode off before they turn off the other modes.
+Each frame is one synchronized update (mode 2026). The client turns the mode on before it writes the frame, and turns it off after it places or hides the cursor, also when the frame fails. Until then the terminal keeps the last screen that it painted, so a scroll does not show the cursor at each changed row. A terminal that does not know the mode ignores it. The exit and the panic hook turn the mode off before they turn off the other modes.
 
 ## The replay of the journal
 
