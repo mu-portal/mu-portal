@@ -11,3 +11,15 @@ commands = ["p", "page", "pm", "tell"]
 patterns = [
     '''^<PM> \(to [^)]*\) ([^\s,:="()\[\]“”]+?)(?:'s)?(?=[\s,.!?;:]|$)''',
 ]
+
+# A page that you send has the same form as a page that you receive.
+[rules.mux-page]
+pattern = '''^<PM> \(to '''
+stream = ["pages", "main"]
+
+# `<PM> ` is a page and no channel. The class and the count take a name that gives a valid
+# stream name after `chan-`, but each space counts twice there, so a long name with spaces is
+# still refused.
+[rules.mux-channel]
+pattern = '''^<(?!PM>)([A-Za-z0-9_-](?:[A-Za-z0-9_ -]{0,57}[A-Za-z0-9_-])?)> '''
+stream = ["chan-$1", "main"]

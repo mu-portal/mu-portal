@@ -1326,7 +1326,7 @@ fn unknown_world() {
 #[test]
 fn entries_from_each_layer() {
     let config = Config::base()
-        .file("global.toml", "[rules.hl-page]\n")
+        .file("global.toml", &format!("{NO_DEFAULTS}[rules.hl-page]\n"))
         .file("games/alpha.toml", &game(&[], "[rules.hl-ooc]\n"))
         .file("characters/alpha/aria.toml", "[rules.hl-aria]\n");
     let text = succeeds(&config.show("alpha/aria"));
@@ -1336,7 +1336,10 @@ fn entries_from_each_layer() {
 #[test]
 fn show_lists_the_rules_in_the_order_of_the_check() {
     let config = Config::base()
-        .file("global.toml", "[rules.zed]\n[rules.bob]\n")
+        .file(
+            "global.toml",
+            &format!("{NO_DEFAULTS}[rules.zed]\n[rules.bob]\n"),
+        )
         .file("games/alpha.toml", &game(&[], "[rules.ooc]\n"))
         .file("characters/alpha/aria.toml", "[rules.aria]\n");
     let text = succeeds(&config.show("alpha/aria"));
@@ -1358,7 +1361,10 @@ fn show_lists_the_rules_in_the_order_of_the_check() {
 #[test]
 fn layer_disables_an_inherited_rule() {
     let config = Config::base()
-        .file("global.toml", "[rules.hl-page]\n[rules.hl-ooc]\n")
+        .file(
+            "global.toml",
+            &format!("{NO_DEFAULTS}[rules.hl-page]\n[rules.hl-ooc]\n"),
+        )
         .file(
             "characters/alpha/aria.toml",
             "disable.rules = [\"hl-ooc\"]\n",
@@ -1372,7 +1378,7 @@ fn layer_replaces_an_inherited_rule() {
     let config = Config::base()
         .file(
             "global.toml",
-            "[rules.hl-page]\npattern = \"pages\"\n[rules.hl-ooc]\n",
+            &format!("{NO_DEFAULTS}[rules.hl-page]\npattern = \"pages\"\n[rules.hl-ooc]\n"),
         )
         .file(
             "games/alpha.toml",
@@ -1422,7 +1428,7 @@ fn disable_with_no_target() {
 #[test]
 fn a_disable_of_the_rule_keeps_the_script() {
     let config = Config::base()
-        .file("global.toml", "[rules.greet]\n")
+        .file("global.toml", &format!("{NO_DEFAULTS}[rules.greet]\n"))
         .file("scripts/global/greet.lua", "")
         .file(
             "characters/alpha/aria.toml",
@@ -1485,10 +1491,10 @@ fn a_global_disable_that_no_built_in_type_holds() {
 
 #[test]
 fn a_global_disable_of_the_other_kind() {
-    let config = global_on("disable.rules = [\"mux-page\"]\n", "evennia", "");
+    let config = global_on("disable.rules = [\"mux-whisper\"]\n", "evennia", "");
     fails_naming(
         &config.list(),
-        &["global.toml", "disable.rules", "mux-page"],
+        &["global.toml", "disable.rules", "mux-whisper"],
     );
 }
 
@@ -1827,8 +1833,8 @@ fn game_rule(fields: &str) -> Config {
 
 #[test]
 fn a_rule_with_a_stream_loads() {
-    let config = Config::base().file(
-        "global.toml",
+    let config = with_rules_and(
+        NO_DEFAULTS,
         &rule("chan", "pattern = '^\\[(\\w+)\\] '\nstream = \"chan-$1\""),
     );
     let text = succeeds(&config.show("alpha/aria"));
@@ -1877,6 +1883,12 @@ fn a_pattern_that_does_not_compile() {
 fn a_fixed_stream_that_is_not_a_name() {
     let config = game_rule("pattern = \"x\"\nstream = [\"chat\", \"1chat\"]");
     fails_naming(&config.list(), &["games/alpha.toml", "chan", "1chat"]);
+}
+
+#[test]
+fn a_fixed_stream_with_a_space() {
+    let config = game_rule("pattern = \"x\"\nstream = \"my chan\"");
+    fails_naming(&config.list(), &["games/alpha.toml", "chan", "my chan"]);
 }
 
 #[test]
@@ -1944,6 +1956,14 @@ fn a_stream_name_that_is_a_word() {
 }
 
 #[test]
+fn the_length_of_a_name() {
+    let config = with_rules(&rule("long", "pattern = '^(\\w+)$'\nstream = \"$1\""));
+    let fits = "a".repeat(64);
+    let out = match_lines(&config, &[&fits, &"b".repeat(65)]);
+    assert_eq!(first_fields(&out), [fits.as_str(), "main"]);
+}
+
+#[test]
 fn an_overridden_rule_is_still_checked() {
     let config = Config::base()
         .file(
@@ -1981,6 +2001,21 @@ fn matched_raw(config: &Config, id: &str, input: &[u8]) -> Output {
 /// The configuration with `global.toml` of `rules`, a list of TOML rule tables.
 fn with_rules(rules: &str) -> Config {
     Config::base().file("global.toml", rules)
+}
+
+/// The line of `global.toml` that turns off the default rule of channels, so that it adds no
+/// stream to a result.
+const NO_CHANNEL: &str = "disable.rules = [\"mux-channel\"]\n";
+
+/// The line of `global.toml` that turns off the default rule of pages.
+const NO_PAGE: &str = "disable.rules = [\"mux-page\"]\n";
+
+/// The line of `global.toml` that turns off both default rules.
+const NO_DEFAULTS: &str = "disable.rules = [\"mux-page\", \"mux-channel\"]\n";
+
+/// [`with_rules`] with the lines `top` first, which are outside each table.
+fn with_rules_and(top: &str, rules: &str) -> Config {
+    with_rules(&format!("{top}{rules}"))
 }
 
 /// The stdout of a match of `lines` for `alpha/aria`.
@@ -2036,7 +2071,10 @@ fn match_of_an_empty_stdin() {
 
 #[test]
 fn a_rule_with_no_action() {
-    let config = with_rules(&rule("hl-page", "pattern = \"pages\"\ncolour = \"red\""));
+    let config = with_rules_and(
+        NO_PAGE,
+        &rule("hl-page", "pattern = \"pages\"\ncolour = \"red\""),
+    );
     assert_eq!(
         match_lines(&config, &["Bob pages: hi"]),
         "main\tBob pages: hi\n"
@@ -2045,11 +2083,14 @@ fn a_rule_with_no_action() {
 
 #[test]
 fn two_rules_match() {
-    let config = with_rules(&format!(
-        "{}{}",
-        rule("pub", "pattern = '^\\[Public\\]'\nstream = \"public\""),
-        rule("chan", "pattern = '^\\['\nstream = \"chat\"")
-    ));
+    let config = with_rules_and(
+        NO_CHANNEL,
+        &format!(
+            "{}{}",
+            rule("pub", "pattern = '^\\[Public\\]'\nstream = \"public\""),
+            rule("chan", "pattern = '^\\['\nstream = \"chat\"")
+        ),
+    );
     assert_eq!(
         match_lines(&config, &["[Public] hi", "[Help] yo"]),
         "public,chat\t[Public] hi\nchat\t[Help] yo\n"
@@ -2058,7 +2099,11 @@ fn two_rules_match() {
 
 #[test]
 fn a_character_rule_and_a_global_rule() {
-    let config = with_rules(&rule("chan", "pattern = '^\\['\nstream = \"chat\"")).file(
+    let config = with_rules_and(
+        NO_CHANNEL,
+        &rule("chan", "pattern = '^\\['\nstream = \"chat\""),
+    )
+    .file(
         "characters/alpha/aria.toml",
         &rule("pub", "pattern = '^\\[Public\\]'\nstream = \"public\""),
     );
@@ -2079,11 +2124,14 @@ fn no_match() {
 
 #[test]
 fn a_rule_that_names_main() {
-    let config = with_rules(&format!(
-        "{}{}",
-        rule("mine", "pattern = '^\\[Public\\] Aria'\nstream = \"main\""),
-        rule("chan", "pattern = '^\\['\nstream = \"chat\"")
-    ));
+    let config = with_rules_and(
+        NO_CHANNEL,
+        &format!(
+            "{}{}",
+            rule("mine", "pattern = '^\\[Public\\] Aria'\nstream = \"main\""),
+            rule("chan", "pattern = '^\\['\nstream = \"chat\"")
+        ),
+    );
     assert_eq!(
         match_lines(&config, &["[Public] Aria says hi"]),
         "main,chat\t[Public] Aria says hi\n"
@@ -2214,7 +2262,11 @@ fn eight_streams_and_a_name_twice() {
 
 #[test]
 fn a_stop_of_a_character_rule() {
-    let config = with_rules(&rule("page", "pattern = ' pages: '\nstream = \"pages\"")).file(
+    let config = with_rules_and(
+        NO_PAGE,
+        &rule("page", "pattern = ' pages: '\nstream = \"pages\""),
+    )
+    .file(
         "characters/alpha/aria.toml",
         &rule(
             "bob",
@@ -2240,7 +2292,11 @@ fn the_rules_before_a_stop() {
 
 #[test]
 fn a_stop_with_no_stream() {
-    let config = with_rules(&rule("chan", "pattern = '^\\['\nstream = \"chat\"")).file(
+    let config = with_rules_and(
+        NO_CHANNEL,
+        &rule("chan", "pattern = '^\\['\nstream = \"chat\""),
+    )
+    .file(
         "characters/alpha/aria.toml",
         &rule("keep", "pattern = '^\\[Public\\]'\nstop = true"),
     );
@@ -2271,8 +2327,8 @@ fn a_stop_after_a_bad_name() {
         rule("all", "pattern = 'hi'\nstream = \"rest\"")
     ));
     assert_eq!(
-        match_lines(&config, &["[Role Play] hi"]),
-        "main\t[Role Play] hi\n"
+        match_lines(&config, &["[Role.Play] hi"]),
+        "main\t[Role.Play] hi\n"
     );
 }
 
@@ -2290,10 +2346,13 @@ fn a_stop_that_is_not_a_boolean() {
 
 #[test]
 fn a_lookbehind_and_a_named_group() {
-    let config = with_rules(&rule(
-        "chan",
-        "pattern = '(?<=^\\[)(?<chan>\\w+)(?=\\] )'\nstream = \"chan-$chan\"",
-    ));
+    let config = with_rules_and(
+        NO_CHANNEL,
+        &rule(
+            "chan",
+            "pattern = '(?<=^\\[)(?<chan>\\w+)(?=\\] )'\nstream = \"chan-$chan\"",
+        ),
+    );
     assert_eq!(match_lines(&config, &["[Ooc] hi"]), "chan-ooc\t[Ooc] hi\n");
 }
 
@@ -2311,10 +2370,10 @@ fn a_back_reference() {
 
 #[test]
 fn case_counts() {
-    let config = with_rules(&rule(
-        "pub",
-        "pattern = '^\\[public\\]'\nstream = \"public\"",
-    ));
+    let config = with_rules_and(
+        NO_CHANNEL,
+        &rule("pub", "pattern = '^\\[public\\]'\nstream = \"public\""),
+    );
     assert_eq!(
         match_lines(&config, &["[Public] hi"]),
         "main\t[Public] hi\n"
@@ -2323,17 +2382,20 @@ fn case_counts() {
 
 #[test]
 fn a_colored_line() {
-    let config = with_rules(&rule(
-        "pub",
-        "pattern = '^\\[Public\\] hi$'\nstream = \"public\"",
-    ));
+    let config = with_rules_and(
+        NO_CHANNEL,
+        &rule("pub", "pattern = '^\\[Public\\] hi$'\nstream = \"public\""),
+    );
     let line = "\u{1b}[1m[Public]\u{1b}[0m hi";
     assert_eq!(match_lines(&config, &[line]), format!("public\t{line}\n"));
 }
 
 #[test]
 fn a_fixed_stream_in_upper_case() {
-    let config = with_rules(&rule("chan", "pattern = '^\\['\nstream = \"Chat\""));
+    let config = with_rules_and(
+        NO_CHANNEL,
+        &rule("chan", "pattern = '^\\['\nstream = \"Chat\""),
+    );
     assert_eq!(
         match_lines(&config, &["[Public] hi"]),
         "chat\t[Public] hi\n"
@@ -2341,11 +2403,37 @@ fn a_fixed_stream_in_upper_case() {
 }
 
 #[test]
+fn a_space_and_an_underscore_in_a_captured_name() {
+    let config = with_rules_and(
+        NO_CHANNEL,
+        &rule(
+            "chan",
+            "pattern = '^\\[([^\\]]+)\\] '\nstream = \"chan-$1\"",
+        ),
+    );
+    let output = matched(
+        &config,
+        "alpha/aria",
+        &["[RP Requests] hi", "[RP_request] yo"],
+    );
+    assert_eq!(
+        (succeeds(&output).as_str(), stderr(&output).as_str()),
+        (
+            "chan-rp__requests\t[RP Requests] hi\nchan-rp_request\t[RP_request] yo\n",
+            ""
+        )
+    );
+}
+
+#[test]
 fn one_stream_for_each_channel() {
-    let config = with_rules(&rule(
-        "chan",
-        "pattern = '^\\[([\\w-]+)\\] '\nstream = \"chan-$1\"",
-    ));
+    let config = with_rules_and(
+        NO_CHANNEL,
+        &rule(
+            "chan",
+            "pattern = '^\\[([\\w-]+)\\] '\nstream = \"chan-$1\"",
+        ),
+    );
     assert_eq!(
         match_lines(&config, &["[Public] hi", "[RP-Help] yo"]),
         "chan-public\t[Public] hi\nchan-rp-help\t[RP-Help] yo\n"
@@ -2359,8 +2447,8 @@ fn a_name_from_a_capture_that_is_not_valid() {
         "pattern = '^\\[([^\\]]+)\\] '\nstream = \"chan-$1\"",
     ));
     assert_eq!(
-        match_lines(&config, &["[Role Play] hi"]),
-        "main\t[Role Play] hi\n"
+        match_lines(&config, &["[Role.Play] hi"]),
+        "main\t[Role.Play] hi\n"
     );
 }
 
@@ -2370,10 +2458,10 @@ fn a_bad_name_beside_a_good_name() {
         "chan",
         "pattern = '^\\[([^\\]]+)\\] '\nstream = [\"chan-$1\", \"chat\"]",
     ));
-    let output = matched(&config, "alpha/aria", &["[Role Play] hi"]);
-    assert_eq!(stdout(&output), "chat\t[Role Play] hi\n");
+    let output = matched(&config, "alpha/aria", &["[Role.Play] hi"]);
+    assert_eq!(stdout(&output), "chat\t[Role.Play] hi\n");
     assert!(
-        stderr(&output).contains("rule chan") && stderr(&output).contains("chan-role play"),
+        stderr(&output).contains("rule chan") && stderr(&output).contains("chan-role.play"),
         "{}",
         stderr(&output)
     );
@@ -2389,10 +2477,10 @@ fn a_bad_name_beside_another_rule() {
         ),
         rule("bob", "pattern = 'Bob'\nstream = \"bob\"")
     ));
-    let output = matched(&config, "alpha/aria", &["[Role Play] Bob waves"]);
-    assert_eq!(stdout(&output), "bob\t[Role Play] Bob waves\n");
+    let output = matched(&config, "alpha/aria", &["[Role.Play] Bob waves"]);
+    assert_eq!(stdout(&output), "bob\t[Role.Play] Bob waves\n");
     assert!(
-        stderr(&output).contains("rule chan") && stderr(&output).contains("chan-role play"),
+        stderr(&output).contains("rule chan") && stderr(&output).contains("chan-role.play"),
         "{}",
         stderr(&output)
     );
@@ -2400,10 +2488,13 @@ fn a_bad_name_beside_another_rule() {
 
 #[test]
 fn a_line_in_two_streams() {
-    let config = with_rules(&rule(
-        "page",
-        "pattern = 'pages: '\nstream = [\"pages\", \"main\"]",
-    ));
+    let config = with_rules_and(
+        NO_PAGE,
+        &rule(
+            "page",
+            "pattern = 'pages: '\nstream = [\"pages\", \"main\"]",
+        ),
+    );
     assert_eq!(
         match_lines(&config, &["Bob pages: hi"]),
         "pages,main\tBob pages: hi\n"
@@ -2440,14 +2531,17 @@ fn a_line_that_starts_and_could_end() {
 
 #[test]
 fn another_rule_during_a_capture() {
-    let config = with_rules(&format!(
-        "{}{}",
-        rule(
-            "who",
-            "pattern = '^Player Name'\nuntil = '^End'\nstream = \"who\""
+    let config = with_rules_and(
+        NO_CHANNEL,
+        &format!(
+            "{}{}",
+            rule(
+                "who",
+                "pattern = '^Player Name'\nuntil = '^End'\nstream = \"who\""
+            ),
+            rule("chan", "pattern = '^\\['\nstream = \"chat\"")
         ),
-        rule("chan", "pattern = '^\\['\nstream = \"chat\"")
-    ));
+    );
     let text = match_lines(
         &config,
         &["Player Name", "[Public] hi", "End", "[Public] yo"],
@@ -2457,7 +2551,12 @@ fn another_rule_during_a_capture() {
 
 /// The first field of each line of stdout of a match of `lines`, with `rules` in the global file.
 fn fields(rules: &[String], lines: &[&str]) -> Vec<String> {
-    let text = match_lines(&with_rules(&rules.concat()), lines);
+    fields_with("", rules, lines)
+}
+
+/// [`fields`] with the lines `top` of `global.toml` before the rules.
+fn fields_with(top: &str, rules: &[String], lines: &[&str]) -> Vec<String> {
+    let text = match_lines(&with_rules_and(top, &rules.concat()), lines);
     first_fields(&text).into_iter().map(str::to_owned).collect()
 }
 
@@ -2480,7 +2579,7 @@ fn a_bad_name_starts_no_capture() {
         "who",
         "pattern = '^WHO (.+)$'\nuntil = '^End'\nstream = \"who-$1\"",
     );
-    assert_eq!(fields(&[who], &["WHO a b", "Aria"]), ["main", "main"]);
+    assert_eq!(fields(&[who], &["WHO a.b", "Aria"]), ["main", "main"]);
 }
 
 #[test]
@@ -2490,7 +2589,7 @@ fn a_bad_name_beside_a_good_name_starts_a_capture() {
         "pattern = '^WHO (.+)$'\nuntil = '^End'\nstream = [\"who-$1\", \"who\"]",
     );
     assert_eq!(
-        fields(&[who], &["WHO a b", "Aria", "End", "x"]),
+        fields(&[who], &["WHO a.b", "Aria", "End", "x"]),
         ["who", "who", "who", "main"]
     );
 }
@@ -2525,7 +2624,8 @@ fn two_captures_that_overlap() {
 #[test]
 fn a_capture_with_stop() {
     assert_eq!(
-        fields(
+        fields_with(
+            NO_CHANNEL,
             &[who_rule("stream = \"who\"\nstop = true"), chat_rule("")],
             &["WHO", "[Public] hi", "End", "[Public] yo"]
         ),
@@ -2536,7 +2636,8 @@ fn a_capture_with_stop() {
 #[test]
 fn a_capture_with_stop_and_no_stream() {
     assert_eq!(
-        fields(
+        fields_with(
+            NO_CHANNEL,
             &[who_rule("stop = true"), chat_rule("")],
             &["WHO", "[Public] hi", "End", "[Public] yo"]
         ),
@@ -2687,7 +2788,7 @@ fn the_cut_applies_to_until() {
 
 #[test]
 fn match_with_no_rules() {
-    assert_eq!(match_lines(&Config::base(), &["hi"]), "main\thi\n");
+    assert_eq!(match_lines(&with_rules(NO_DEFAULTS), &["hi"]), "main\thi\n");
 }
 
 #[test]
@@ -2696,18 +2797,21 @@ fn a_bad_name_on_stderr() {
         "chan",
         "pattern = '^\\[([^\\]]+)\\] '\nstream = \"chan-$1\"",
     ));
-    let output = matched(&config, "alpha/aria", &["[Role Play] hi"]);
+    let output = matched(&config, "alpha/aria", &["[Role.Play] hi"]);
     let text = stderr(&output);
     let matching = text
         .lines()
-        .filter(|line| line.contains("chan") && line.contains("chan-role play"))
+        .filter(|line| line.contains("chan") && line.contains("chan-role.play"))
         .count();
     assert_eq!((matching, output.status.code()), (1, Some(0)), "{text}");
 }
 
 #[test]
 fn a_capture_names_the_notices() {
-    let config = with_rules(&rule("chan", "pattern = '^\\[(\\w+)\\] '\nstream = \"$1\""));
+    let config = with_rules_and(
+        NO_CHANNEL,
+        &rule("chan", "pattern = '^\\[(\\w+)\\] '\nstream = \"$1\""),
+    );
     let output = matched(&config, "alpha/aria", &["[notices] hi"]);
     let text = stderr(&output);
     let named = text
@@ -2722,7 +2826,10 @@ fn a_capture_names_the_notices() {
 
 #[test]
 fn a_capture_names_sent() {
-    let config = with_rules(&rule("chan", "pattern = '^\\[(\\w+)\\] '\nstream = \"$1\""));
+    let config = with_rules_and(
+        NO_CHANNEL,
+        &rule("chan", "pattern = '^\\[(\\w+)\\] '\nstream = \"$1\""),
+    );
     let output = matched(&config, "alpha/aria", &["[sent] hi", "[Sent] yo"]);
     let text = stderr(&output);
     let named = text
@@ -2738,6 +2845,360 @@ fn a_capture_names_sent() {
         ("main\t[sent] hi\nmain\t[Sent] yo\n".to_owned(), 1),
         "{text}"
     );
+}
+
+// The line rules of the built-in types.
+
+/// Asserts the first field of each line of `lines` in a match for a game of `type_`.
+#[track_caller]
+fn streams_are(type_: &str, lines: &[(&str, &str)]) {
+    let config = with_game(Config::empty(), "alpha", type_, "aria");
+    let texts: Vec<&str> = lines.iter().map(|(line, _)| *line).collect();
+    let expected: Vec<&str> = lines.iter().map(|(_, streams)| *streams).collect();
+    assert_eq!(first_fields(&match_lines(&config, &texts)), expected);
+}
+
+#[test]
+fn the_rules_of_each_type() {
+    let games = [
+        ("alpha", "tinymux"),
+        ("beta", "pennmush"),
+        ("gamma", "rhostmush"),
+        ("delta", "evennia"),
+        ("epsilon", "aresmush"),
+    ];
+    let config = games.iter().fold(Config::empty(), |config, (name, type_)| {
+        with_game(config, name, type_, "aria")
+    });
+    for (name, type_) in games {
+        let text = succeeds(&config.show(&format!("{name}/aria")));
+        let mut listed = ids(&text, "rules");
+        listed.sort();
+        assert_eq!(listed, ["mux-channel", "mux-page"], "{text}");
+        // RhostMUSH has no channel rule of its own.
+        let channel_of = if type_ == "rhostmush" {
+            "tinymux"
+        } else {
+            type_
+        };
+        let lines: Vec<&str> = text.lines().collect();
+        for (rule, source) in [("mux-page", type_), ("mux-channel", channel_of)] {
+            let header = format!("[rules.{rule}]");
+            let source = format!("# built-in {source}");
+            assert!(
+                lines
+                    .windows(2)
+                    .any(|pair| pair == [source.as_str(), header.as_str()]),
+                "{text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_rule_off_for_each_world() {
+    let config = with_game(with_rules(NO_PAGE), "alpha", "pennmush", "aria");
+    let out = match_lines(&config, &["Bob pages: hi", "<Public> hi"]);
+    assert_eq!(first_fields(&out), ["main", "chan-public,main"]);
+}
+
+#[test]
+fn a_rule_of_the_user_with_the_id_of_a_default() {
+    let config = Config::base().file(
+        "games/alpha.toml",
+        &game(
+            &[],
+            &rule(
+                "mux-channel",
+                "pattern = '^\\[(\\w+)\\] '\nstream = \"chan-$1\"",
+            ),
+        ),
+    );
+    assert_eq!(
+        match_lines(&config, &["[Public] hi"]),
+        "chan-public\t[Public] hi\n"
+    );
+}
+
+#[test]
+fn a_rule_of_the_user_with_stop() {
+    let config = Config::base().file(
+        "games/alpha.toml",
+        &game(
+            &[],
+            &rule(
+                "quiet",
+                "pattern = '^\\[Public\\] '\nstream = \"public\"\nstop = true",
+            ),
+        ),
+    );
+    assert_eq!(
+        match_lines(&config, &["[Public] hi"]),
+        "public\t[Public] hi\n"
+    );
+}
+
+#[test]
+fn pages_of_tinymux() {
+    streams_are(
+        "tinymux",
+        &[
+            ("Bob pages: hi", "pages,main"),
+            ("To (Aria, Carol), Bob pages: hi", "pages,main"),
+            ("From afar, Bob waves", "pages,main"),
+            ("From afar, to (Aria, Carol): Bob waves", "pages,main"),
+            ("From afar, Bob's eyes widen", "pages,main"),
+            ("From afar, Bob pages you.", "pages,main"),
+            ("From afar, Bob pages (Aria, Carol).", "pages,main"),
+            ("You paged Bob with ‘hi’", "pages,main"),
+            ("You paged (Bob, Carol) with 'hi'", "pages,main"),
+            ("Long distance to (Bob, Carol): Aria waves", "pages,main"),
+            ("Long distance to Bob: Aria's eyes widen", "pages,main"),
+            ("You page Bob.", "pages,main"),
+        ],
+    );
+}
+
+#[test]
+fn pages_of_pennmush() {
+    streams_are(
+        "pennmush",
+        &[
+            ("Bob pages: hi", "pages,main"),
+            ("Bob (B) pages: hi", "pages,main"),
+            ("Bob pages Aria and Carol: hi", "pages,main"),
+            ("From afar, Bob waves", "pages,main"),
+            ("From afar (to Aria and Carol), Bob waves", "pages,main"),
+            ("You paged Bob and Carol with 'hi'", "pages,main"),
+            ("Long distance to Bob: Aria waves", "pages,main"),
+        ],
+    );
+}
+
+#[test]
+fn pages_of_rhostmush() {
+    streams_are(
+        "rhostmush",
+        &[
+            ("Bob(B) pages: hi", "pages,main"),
+            ("(To: Aria(A) and Carol(C)) Bob(B) pages: hi", "pages,main"),
+            ("(To: Aria and Carol) From afar, Bob waves", "pages,main"),
+            (
+                "You sense that Bob is looking for you in Town Square",
+                "pages,main",
+            ),
+            (
+                "(To: Aria and Carol) You sense that Bob is looking for you in Town Square",
+                "pages,main",
+            ),
+            ("You paged Bob and Carol with 'hi'.", "pages,main"),
+            ("Long distance to Bob: Aria waves", "pages,main"),
+            ("You notified Bob of your location.", "pages,main"),
+        ],
+    );
+}
+
+#[test]
+fn pages_of_evennia() {
+    streams_are(
+        "evennia",
+        &[
+            ("Account Bob pages: hi", "pages,main"),
+            ("Account Bob pages: Bob waves", "pages,main"),
+            ("You paged Bob, Carol with: 'hi'.", "pages,main"),
+            ("From afar, Bob pages: hi", "pages,main"),
+            ("From afar, Bob waves", "pages,main"),
+            ("Long distance to Bob: Aria waves", "pages,main"),
+        ],
+    );
+}
+
+#[test]
+fn pages_of_aresmush() {
+    streams_are(
+        "aresmush",
+        &[
+            ("<PM> (to Aria) Bob says, \"hi\"", "pages,main"),
+            ("<PM> (to Aria, Carol) Bob waves.", "pages,main"),
+            ("<PM> (to Bob) Aria says, \"hi\"", "pages,main"),
+            ("<PM> (to Aria<5h>) Bob (Bobby) waves.", "pages,main"),
+        ],
+    );
+}
+
+#[test]
+fn lines_that_are_not_pages() {
+    streams_are(
+        "tinymux",
+        &[
+            ("Bob whispers “hi”", "main"),
+            ("Sorry, Bob is not connected.", "main"),
+            ("Idle message from Bob: brb", "main"),
+            ("You last paged (Bob, Carol).", "main"),
+            ("Bob says, “Carol pages: hi”", "main"),
+            ("A bell rings.", "main"),
+        ],
+    );
+}
+
+#[test]
+fn lines_that_are_not_pages_on_the_other_servers() {
+    streams_are(
+        "pennmush",
+        &[
+            ("Bob whispers: hi", "main"),
+            ("You paged Bob, but they are unable to page you.", "main"),
+            ("Away message from Bob: brb", "main"),
+        ],
+    );
+}
+
+#[test]
+fn lines_that_are_not_pages_on_rhostmush() {
+    streams_are(
+        "rhostmush",
+        &[
+            ("Bob whispers \"hi\"", "main"),
+            ("(To: Aria and Carol) Bob whispers \"hi\"", "main"),
+            ("Away message from Bob: brb", "main"),
+        ],
+    );
+}
+
+#[test]
+fn lines_that_are_not_pages_on_evennia() {
+    streams_are(
+        "evennia",
+        &[
+            ("Bob whispers: \"hi\"", "main"),
+            ("You are not allowed to page Bob.", "main"),
+        ],
+    );
+}
+
+#[test]
+fn lines_that_are_not_pages_on_aresmush() {
+    streams_are(
+        "aresmush",
+        &[
+            ("Bob says, \"hi\"", "main"),
+            ("% Bob is not receiving PMs right now.", "main"),
+        ],
+    );
+}
+
+#[test]
+fn channels_of_tinymux() {
+    streams_are(
+        "tinymux",
+        &[
+            ("[Public] Bob says, “hi”", "chan-public,main"),
+            ("[Public] Bob has connected.", "chan-public,main"),
+            ("[Weather] Rain", "chan-weather,main"),
+        ],
+    );
+}
+
+#[test]
+fn channels_of_rhostmush() {
+    streams_are(
+        "rhostmush",
+        &[("[Public] Bob says, \"hi\"", "chan-public,main")],
+    );
+}
+
+#[test]
+fn channels_of_evennia() {
+    streams_are("evennia", &[("[Public] Bob: hi", "chan-public,main")]);
+}
+
+#[test]
+fn channels_of_pennmush() {
+    streams_are(
+        "pennmush",
+        &[
+            ("<Public> Bob says, \"hi\"", "chan-public,main"),
+            ("<Chat | Public> Bob has connected.", "main"),
+            ("[Weather] Rain", "main"),
+        ],
+    );
+}
+
+#[test]
+fn channels_of_aresmush() {
+    streams_are(
+        "aresmush",
+        &[
+            ("<Chat> Bob says, \"hi\"", "chan-chat,main"),
+            ("<Chat, Public> Bob has connected.", "main"),
+            ("<PM-Help> hi", "chan-pm-help,main"),
+        ],
+    );
+}
+
+#[test]
+fn a_page_of_aresmush_is_no_channel() {
+    let config = with_game(with_rules(NO_PAGE), "alpha", "aresmush", "aria");
+    let out = match_lines(&config, &["<PM> (to Aria) Bob says, \"hi\""]);
+    assert_eq!(first_fields(&out), ["main"]);
+}
+
+#[test]
+fn a_name_that_spaces_make_too_long() {
+    let name = vec!["a"; 30].join(" ");
+    let output = matched(&Config::base(), "alpha/aria", &[&format!("[{name}] hi")]);
+    let errors = stderr(&output);
+    assert_eq!(first_fields(&succeeds(&output)), ["main"]);
+    assert!(
+        errors.lines().count() == 1 && errors.contains("mux-channel"),
+        "{errors}"
+    );
+}
+
+#[test]
+fn the_edges_of_a_channel_name() {
+    let longest = "a".repeat(59);
+    let longer = "a".repeat(60);
+    let names = [
+        "",
+        "a",
+        "RP-Help",
+        "RP_request",
+        "RP Requests",
+        &longest,
+        &longer,
+        "Ch@t",
+        "Café",
+        " Pub",
+        "Pub ",
+    ];
+    let fits = format!("chan-{longest},main");
+    let expected = [
+        "main",
+        "chan-a,main",
+        "chan-rp-help,main",
+        "chan-rp_request,main",
+        "chan-rp__requests,main",
+        &fits,
+        "main",
+        "main",
+        "main",
+        "main",
+        "main",
+    ];
+    for (type_, open, close) in [
+        ("tinymux", '[', ']'),
+        ("evennia", '[', ']'),
+        ("pennmush", '<', '>'),
+        ("aresmush", '<', '>'),
+    ] {
+        let config = with_game(Config::empty(), "alpha", type_, "aria");
+        let lines = names.map(|name| format!("{open}{name}{close} hi"));
+        let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+        let output = matched(&config, "alpha/aria", &lines);
+        assert_eq!(first_fields(&succeeds(&output)), expected, "{type_}");
+        assert_eq!(stderr(&output), "", "{type_}");
+    }
 }
 
 // The flag `--names` of `mu world match`.

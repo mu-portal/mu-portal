@@ -1756,7 +1756,7 @@ fn a_stream_with_no_output_gives_one_notice() {
 }
 
 #[test]
-fn a_line_in_two_streams_gives_a_notice_for_the_stream_with_no_output() {
+fn a_line_that_one_output_shows_gives_no_notice() {
     let mut model = model();
     send_line(
         &mut model,
@@ -1772,7 +1772,28 @@ fn a_line_in_two_streams_gives_a_notice_for_the_stream_with_no_output() {
             count(&rows, |row| support::is_warning(row)
                 && row.contains("pages"))
         ),
-        (1, 1),
+        (1, 0),
+        "{rows:?}"
+    );
+}
+
+#[test]
+fn a_stream_alone_after_a_line_that_showed() {
+    let mut model = model();
+    send_line(
+        &mut model,
+        "alpha/aria",
+        "Bob pages: hi",
+        &["pages", "main"],
+    );
+    send_line(&mut model, "alpha/aria", "Ann pages: yo", &["pages"]);
+    support::dismiss(&mut model);
+    let rows = rows_of(&mut model, "main");
+    assert_eq!(
+        count(&rows, |row| support::is_warning(row)
+            && row.contains("pages")
+            && row.contains("alpha/aria")),
+        1,
         "{rows:?}"
     );
 }

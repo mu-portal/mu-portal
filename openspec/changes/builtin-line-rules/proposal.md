@@ -20,6 +20,7 @@ What you notice:
 - `output as pages right of main, 30%` or an output that shows `chan-*` now gets lines with no rule of yours.
 - `mu world show` lists the two rules with the source `built-in <type>`.
 - To turn a rule off, set `disable.rules = ["mux-page"]` or `["mux-channel"]` in any layer. In `global.toml`, it is off for each world.
+- `disable.rules = ["mux-page"]` in `global.toml` was an error, because `mux-page` was the id of a script alone. It now turns the rule off.
 - A rule of yours with the id `mux-page` or `mux-channel` replaces the built-in one.
 - A rule of yours that sends a channel line elsewhere no longer takes it out of `main`, because the built-in rule adds `main`. With `stop = true`, your rule ends the check and the line leaves `main`.
 - `output as <id>` takes an id of up to 64 characters.

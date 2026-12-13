@@ -2229,10 +2229,11 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
             model.push_to(key, &owner, text, spans);
         }
     }
-    // A quiet stream of the layout of the world of the line gives no hint. It takes no place in
-    // the memory of the pairs, so it pushes no other pair out.
+    // A line that any output shows gives no hint, whatever its other streams. A quiet stream of
+    // the layout of the world of the line gives none too. Neither takes a place in the memory of
+    // the pairs, so neither pushes another pair out.
     let layout = model.layout_of(Some(&id));
-    missing.retain(|stream| !layout.is_quiet(stream));
+    missing.retain(|stream| keys.is_empty() && !layout.is_quiet(stream));
     for stream in missing {
         // Not a kept notice, so a game that makes many stream names cannot grow the kept
         // notices.

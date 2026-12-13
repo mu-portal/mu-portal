@@ -4,16 +4,20 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
+use std::sync::LazyLock;
 
+use mu_config::stream::StreamName;
 use mu_core::id::WorldId;
+use mu_core::rules::{ErrorKind, RuleState, Rules};
 use mu_core::secret::SecretRef;
 use mu_core::world::{
     AntiIdleFields, BUILT_IN_TYPES, ConfigError, DirSnapshot, FIELD_PATHS, FieldError, Layer,
-    LayerFields, LayerKey, LayerOrigin, LayerSource, LineBreak, LoginFields, NewGame, NewLogin,
-    ResolvedWorld, TlsFields, Trust, WorldLoad, built_in_layers, character_path, character_text,
-    game_path, parse_quirks, resolve,
+    LayerFields, LayerKey, LayerOrigin, LayerSource, LineBreak, LoginFields, MatchKib, NewGame,
+    NewLogin, ResolvedWorld, TlsFields, Trust, WorldLoad, built_in_layers, character_path,
+    character_text, game_path, parse_quirks, resolve,
 };
 use mu_core::{AntiIdleMode, TlsSettings};
+use proptest::prelude::*;
 
 /// A source that gives fixed layers.
 struct Layers(Vec<Layer>);
@@ -313,7 +317,7 @@ fn plugin_can_set_a_preference() {
 }
 
 #[test]
-fn built_in_types_hold_only_quirks_and_scripts() {
+fn built_in_types_hold_only_quirks_rules_and_scripts() {
     let names: Vec<String> = built_in_layers()
         .unwrap()
         .into_iter()
@@ -334,6 +338,7 @@ fn built_in_types_hold_only_quirks_and_scripts() {
         let mut rest = layer.fields.clone();
         rest.charset = None;
         rest.line_break = None;
+        rest.rules.clear();
         rest.scripts.clear();
         if let Some(login) = &mut rest.login {
             login.template = None;
@@ -354,6 +359,26 @@ fn built_in_types_hold_only_quirks_and_scripts() {
             "{}",
             layer.origin
         );
+    }
+}
+
+#[test]
+fn the_built_in_rules_keep_main() {
+    for layer in built_in_layers().unwrap() {
+        for (id, rule) in &layer.fields.rules {
+            let streams: Vec<&str> = match rule.get("stream") {
+                Some(toml::Value::String(name)) => vec![name],
+                Some(toml::Value::Array(names)) => {
+                    names.iter().filter_map(toml::Value::as_str).collect()
+                }
+                _ => Vec::new(),
+            };
+            assert!(
+                streams.contains(&"main") && rule.get("stop").is_none(),
+                "{}: {id}",
+                layer.origin
+            );
+        }
     }
 }
 
@@ -709,4 +734,100 @@ fn a_quote_in_a_value_stays_one_string() {
     assert_eq!(errors, Vec::<String>::new());
     assert_eq!(worlds[0].host, "mux\"x\\y.example.org");
     assert_eq!(worlds[0].login.as_ref().unwrap().name(), "A\"ria = 'x'");
+}
+
+/// The rules of a world of each built-in type, with no rule of a user.
+static RULES_OF_EACH_TYPE: LazyLock<Vec<(&str, Rules)>> = LazyLock::new(|| {
+    BUILT_IN_TYPES
+        .iter()
+        .map(|built_in| {
+            let mut layers = base(LayerFields::default());
+            layers[0].extends = Some(built_in.name.to_owned());
+            let worlds = resolve(&[&Layers(layers)]).expect("the built-in type resolves");
+            (built_in.name, worlds[0].rules.clone())
+        })
+        .collect()
+});
+
+/// A line with the form of a channel line: its bracket, the name between the brackets, and the
+/// line.
+fn channel_line() -> impl Strategy<Value = (char, String, String)> {
+    (
+        prop::sample::select(vec![('[', ']'), ('<', '>')]),
+        "[A-Za-z0-9_ -]{0,61}",
+        any::<String>(),
+    )
+        .prop_map(|((open, close), name, text)| {
+            let line = format!("{open}{name}{close} {text}");
+            (open, name, line)
+        })
+}
+
+/// Whether the channel rule of `type_` takes `name` between `open` and its bracket, and the name
+/// of the stream is then too long.
+fn too_long(type_: &str, open: char, name: &str) -> bool {
+    let wanted = if matches!(type_, "pennmush" | "aresmush") {
+        '<'
+    } else {
+        '['
+    };
+    let spaces = name.matches(' ').count();
+    open == wanted
+        && !name.starts_with(' ')
+        && !name.ends_with(' ')
+        && name.len() <= 59
+        && name.len() + spaces > 59
+}
+
+/// Matches `line` on the rules of each type. Each line stays in `main`, each stream of a channel
+/// is a name of at most 64 characters, and the one error is a bad name of `mux-channel` where
+/// `bad` says so. The errors of a type with a rule that was too slow are left out, because the
+/// load of the machine decides that, and such a rule adds nothing.
+fn holds(line: &str, bad: impl Fn(&str) -> bool) -> Result<(), TestCaseError> {
+    for (type_, rules) in RULES_OF_EACH_TYPE.iter() {
+        let route = RuleState::default().route(rules, line, MatchKib::DEFAULT);
+        let names: Vec<&str> = route
+            .streams
+            .names()
+            .iter()
+            .map(StreamName::as_str)
+            .collect();
+        prop_assert!(names.contains(&"main"), "{type_}: {names:?}");
+        for name in names.iter().filter(|name| name.starts_with("chan-")) {
+            prop_assert!(
+                name.len() <= 64 && StreamName::new(name).is_ok(),
+                "{type_}: {name}"
+            );
+        }
+        if route
+            .errors
+            .iter()
+            .any(|error| error.kind == ErrorKind::SlowRule)
+        {
+            continue;
+        }
+        let errors: Vec<(&str, ErrorKind)> = route
+            .errors
+            .iter()
+            .map(|error| (error.rule.as_str(), error.kind))
+            .collect();
+        let expected: &[(&str, ErrorKind)] = if bad(type_) {
+            &[("mux-channel", ErrorKind::BadName)]
+        } else {
+            &[]
+        };
+        prop_assert_eq!(errors, expected, "{}", type_);
+    }
+    Ok(())
+}
+
+proptest! {
+    #[test]
+    fn the_built_in_rules_hold_for_any_line(
+        text in any::<String>(),
+        (open, name, line) in channel_line(),
+    ) {
+        holds(&text, |_| false)?;
+        holds(&line, |type_| too_long(type_, open, &name))?;
+    }
 }

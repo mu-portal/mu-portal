@@ -30,6 +30,8 @@ Alternative: `pages` and `channels`. Rejected: a user is likely to pick such an 
 
 Each type has the same two ids, so one `disable.rules` entry in `global.toml` turns a default off for each family.
 
+`mux-page` is now the id of a rule and of a script. So the scenario "An id of the other kind in global.toml" uses `mux-whisper`, which is the id of a script alone.
+
 ### D2: A built-in type sets rules
 
 `Quirks` gets the field `rules: toml::Table` with `#[serde(default)]`, as `LayerFile` has it. The type of the field already refuses a value that is not a table. The checks of a layer then apply to a built-in type as to a file.
@@ -125,6 +127,7 @@ Alternative: a stream name with a space. Rejected: the layout sentences then nee
 | A stop holds for the lines of a capture | D5 |
 | Rules and scripts accumulate | D2 |
 | Disable names rules and scripts apart | D2 |
+| The global layer disables what a built-in type holds | D1 |
 | A script error names its kind | D8 |
 | A slow rule is off until the world connects again | D8 |
 | `mu world match` shows the streams of each line | D5, D8 |

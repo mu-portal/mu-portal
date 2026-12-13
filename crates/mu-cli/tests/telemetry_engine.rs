@@ -592,7 +592,7 @@ fn counts_the_rule_error(rules: &str, line: &str, kind: &str) {
 fn rule_error_names_its_kind() {
     counts_the_rule_error(
         "[rules.chan]\npattern = '^\\[([^\\]]+)\\] '\nstream = \"chan-$1\"\n",
-        "[Role Play] hi",
+        "[Role.Play] hi",
         "bad-name",
     );
 }

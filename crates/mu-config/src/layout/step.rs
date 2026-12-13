@@ -5,13 +5,28 @@ use std::fmt;
 use super::block::BlockKind;
 use crate::stream::{NOTICES, Pattern, Patterns, SENT, Scope, Selection, StreamName};
 
-/// Whether `byte` can be in an id after its first letter: a to z, 0 to 9 or `-`.
+/// Whether `byte` can be in an id after its first letter: a to z, 0 to 9, `-` or `_`.
 pub(crate) fn is_id_byte(byte: u8) -> bool {
-    matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-')
+    matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_')
+}
+
+/// The bytes that [`is_id_byte`] takes, as the text of an error.
+macro_rules! id_chars {
+    () => {
+        "a to z, 0 to 9, - and _"
+    };
+}
+pub(crate) use id_chars;
+
+/// The number of [`ID_MAX`], which an error text also holds.
+macro_rules! id_max {
+    () => {
+        64
+    };
 }
 
 /// The longest id of a block, in characters.
-pub const ID_MAX: usize = 32;
+pub const ID_MAX: usize = id_max!();
 
 /// The words of a sentence. No id is one of them.
 pub const WORDS: &[&str] = &[
@@ -19,7 +34,7 @@ pub const WORDS: &[&str] = &[
     "all", "worlds", "showing",
 ];
 
-/// The id of a block: 1 to [`ID_MAX`] characters from `a` to `z`, `0` to `9` and `-`. It
+/// The id of a block: 1 to [`ID_MAX`] characters from `a` to `z`, `0` to `9`, `-` and `_`. It
 /// starts with a letter, and is no word of [`WORDS`]. It is always lower case.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct BlockId(String);
@@ -37,10 +52,10 @@ impl BlockId {
             return Err("an id starts with a letter from a to z");
         }
         if !bytes.all(is_id_byte) {
-            return Err("an id holds only a to z, 0 to 9 and -");
+            return Err(concat!("an id holds only ", id_chars!()));
         }
         if id.len() > ID_MAX {
-            return Err("an id has at most 32 characters");
+            return Err(concat!("an id has at most ", id_max!(), " characters"));
         }
         if WORDS.contains(&id.as_str()) {
             return Err("an id is not a word of the sentences");

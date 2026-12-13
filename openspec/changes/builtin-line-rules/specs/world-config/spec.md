@@ -291,3 +291,52 @@ The table `disable` of a layer SHALL hold the lists `rules` and `scripts`, both 
 - **WHEN** the user runs `mu world list --config <dir>`
 - **THEN** stderr names `characters/alpha/aria.toml`, `disable.scripts` and `page`
 - **AND** the exit status is 1
+
+### Requirement: The global layer disables what a built-in type holds
+WHERE the table `disable` of `global.toml` names a rule or a script of a built-in type, each world SHALL get that entry from none of its built-in types. A world whose type chain does not hold the entry SHALL load without it. An entry with that id in `global.toml` or in another layer SHALL still run. An id that no built-in type holds SHALL be an error that names `global.toml`, the list and the id.
+
+#### Scenario: A built-in script off for each world
+- **GIVEN** `global.toml` sets `disable.scripts = ["mux-page"]`, and the game `alpha` extends `evennia`
+- **WHEN** the user runs `mu world input alpha/aria --config <dir>` with the stdin line `p Bob=hi`
+- **THEN** stdout is the line `p Bob=hi`
+
+#### Scenario: A world without the disabled script
+- **GIVEN** `global.toml` sets `disable.scripts = ["mux-page"]`, and the game `alpha` extends a user type that extends no type
+- **WHEN** the user runs `mu world list --config <dir>`
+- **THEN** stdout lists `alpha/aria`
+- **AND** the exit status is 0
+
+#### Scenario: A script of the game with the disabled id
+- **GIVEN** `global.toml` sets `disable.scripts = ["mux-page"]`, the game `alpha` extends `evennia`, and `scripts/games/alpha/mux-page.lua` adds `!` to each line of input
+- **WHEN** the user runs `mu world input alpha/aria --config <dir>` with the stdin line `p Bob=hi`
+- **THEN** stdout is the line `p Bob=hi!`
+
+#### Scenario: A built-in rule off for each world
+- **GIVEN** a test gives the resolver the built-in type `tinymux` with the rule `page`
+- **AND** `global.toml` sets `disable.rules = ["page"]`, and the game `alpha` extends `tinymux`
+- **WHEN** the test resolves the world `alpha/aria`
+- **THEN** the world holds no rule
+
+#### Scenario: A rule of global.toml with the id that it disables
+- **GIVEN** a test gives the resolver the built-in type `tinymux` with the rule `page`
+- **AND** `global.toml` has the rule `page` and sets `disable.rules = ["page"]`, and the game `alpha` extends `tinymux`
+- **WHEN** the test resolves the world `alpha/aria`
+- **THEN** the world holds one rule `page`, and its source is `global.toml`
+
+#### Scenario: A game disables the script again
+- **GIVEN** `global.toml` sets `disable.scripts = ["mux-page"]`, and the game `alpha` extends `evennia` and sets `disable.scripts = ["mux-page"]`
+- **WHEN** the user runs `mu world list --config <dir>`
+- **THEN** stderr names `games/alpha.toml`, `disable.scripts` and `mux-page`
+- **AND** the exit status is 1
+
+#### Scenario: An id of the other kind in global.toml
+- **GIVEN** `global.toml` sets `disable.rules = ["mux-whisper"]`
+- **WHEN** the user runs `mu world list --config <dir>`
+- **THEN** stderr names `global.toml`, `disable.rules` and `mux-whisper`
+- **AND** the exit status is 1
+
+#### Scenario: An id that no built-in type holds
+- **GIVEN** `global.toml` sets `disable.scripts = ["mux-pgae"]`
+- **WHEN** the user runs `mu world list --config <dir>`
+- **THEN** stderr names `global.toml`, `disable.scripts` and `mux-pgae`
+- **AND** the exit status is 1

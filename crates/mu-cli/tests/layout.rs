@@ -282,6 +282,22 @@ async fn an_id_that_is_a_word_of_the_sentences() {
 }
 
 #[tokio::test]
+async fn the_length_of_an_id() {
+    let lines = |length: usize| {
+        [
+            "output".to_owned(),
+            "editor below main".to_owned(),
+            format!("output as {} right of main", "a".repeat(length)),
+        ]
+    };
+    let dir = mine(&lines(64));
+    let server = start(dir.path()).await;
+    let output = layout(&server, &["show", "mine"]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    bad_layout(&lines(65), &["line 3", "64"]).await;
+}
+
+#[tokio::test]
 async fn the_editor_does_not_stack() {
     bad_layout(&["output", "editor with main"], &[FILE, "line 2", "editor"]).await;
 }

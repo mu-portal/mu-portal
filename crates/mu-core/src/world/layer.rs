@@ -311,7 +311,7 @@ impl LayerFile {
     }
 }
 
-/// A built-in type, which sets only quirks and can extend another built-in type.
+/// A built-in type, which sets only quirks and line rules, and can extend another built-in type.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Quirks {
@@ -324,6 +324,8 @@ pub(crate) struct Quirks {
     anti_idle: Option<QuirkAntiIdle>,
     #[serde(default, deserialize_with = "table")]
     names: Option<NamesFields>,
+    #[serde(default)]
+    rules: toml::Table,
 }
 
 /// The table `login` of a built-in type.
@@ -355,6 +357,7 @@ impl Quirks {
                 ..AntiIdleFields::default()
             }),
             names: self.names,
+            rules: self.rules,
             ..LayerFields::default()
         };
         (self.extends, fields)

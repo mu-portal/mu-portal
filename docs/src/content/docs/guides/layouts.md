@@ -151,7 +151,7 @@ A stream is a named set of lines. The lines of a world are in the stream `main`,
 - The words `all`, `worlds` and `showing` are words of the sentences, so they are not ids.
 - A line shows in each output that shows one of its streams, and one time in each such output. A line stays in the outputs where it arrived. An output that you add later starts with the new lines only.
 - A prompt of a world shows as the unfinished last line of each output of that world that shows its stream, which is `main`. An output of all worlds shows no prompt, because the worlds share it.
-- If no output of the layout of a world shows a stream of a line, the client shows one notice that names the stream and the world. The notice goes to the notices of that world. The client shows no other such notice for that stream and that world. It remembers at most 256 pairs of a stream and a world, and forgets the oldest pair past that limit. A forgotten pair gets the notice again. A Reset forgets every pair, so the replay of the journal shows the notice again. The line stays in the journal of the server.
+- If no output of the layout of a world shows a line, the client shows one notice for each stream of the line. The notice names the stream and the world. A line that an output shows gives no notice. This also applies if no output shows another of its streams. The notice goes to the notices of that world. The client shows no other such notice for that stream and that world. It remembers at most 256 pairs of a stream and a world, and forgets the oldest pair past that limit. A forgotten pair gets the notice again. A Reset forgets every pair, so the replay of the journal shows the notice again. The line stays in the journal of the server.
 
 If a layout has its own output for `notices`, write `output as main showing main` as its first line. Without `showing`, the output `main` shows the notices too. For example, this layout file puts the notices beside the output, and its notices show only in the pane of `notices`. Its last line keeps the echo quiet, as in `default`:
 
@@ -169,20 +169,9 @@ place = [
 
 ### An output for each channel
 
-An output that shows the streams of a rule is a spawn. This example sends each channel and each page of a game to a pane of its own. First, the rules in `global.toml` name the streams:
+An output that shows the streams of a rule is a spawn. This example shows each channel and each page of a game in a pane of its own. The [line rules of the built-in types](/guides/configuration/#the-line-rules-of-the-built-in-types) name the streams, so you write no rule. Each such line also stays in `main`.
 
-```toml
-# global.toml
-[rules.chan]
-pattern = '^\[([\w-]+)\] '
-stream = "chan-$1"
-
-[rules.page]
-pattern = '^\w+ pages: '
-stream = "pages"
-```
-
-Then the layout places one output for the channels and one for the pages:
+The layout places one output for the channels and one for the pages:
 
 ```toml
 # clients/layouts/spawns.toml
@@ -196,7 +185,7 @@ place = [
 ]
 ```
 
-The pane of `comms` shows each channel except `chan-ooc`. No output shows `chan-ooc`, so its first line gives one notice. The pane of `pages` shows the pages of every world. The pane of `notices` shares one pane with `comms` as a stack.
+The pane of `comms` shows each channel except `chan-ooc`. The lines of `chan-ooc` show in `main` alone, so they give no notice. The pane of `pages` shows the pages of every world. The pane of `notices` shares one pane with `comms` as a stack.
 
 ### The owner of a line
 

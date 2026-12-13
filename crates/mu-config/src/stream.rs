@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::layout::{BlockId, WORDS, is_id_byte};
+use crate::layout::{BlockId, WORDS, id_chars, is_id_byte};
 
 /// The stream of each line that no rule sends elsewhere. It is also the id of an `output` whose
 /// line has no `as`.
@@ -200,7 +200,11 @@ impl Pattern {
             .bytes()
             .all(|byte| is_id_byte(byte) || byte == b'*' || byte == b'?')
         {
-            return Err("a pattern holds only a to z, 0 to 9, -, * and ?, after one first !");
+            return Err(concat!(
+                "a pattern holds only *, ? and the characters of an id (",
+                id_chars!(),
+                "), after one first !"
+            ));
         }
         if glob.starts_with(|c: char| c.is_ascii_digit()) || WORDS.contains(&glob) {
             return Err(
