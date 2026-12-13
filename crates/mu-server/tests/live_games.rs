@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mu_config::ansi::{SCREEN, Sink, walk};
+use mu_config::stream::StreamName;
 use mu_core::journal::DEFAULT_CAPACITY;
 use mu_core::secret::EnvSecretStore;
 use mu_core::world::{
@@ -329,6 +330,7 @@ async fn play(game: &Game) {
         .await;
 
     watch.read_rest();
+    page_streams(game, &watch.seen);
     let telnet: Vec<&Event> = watch
         .seen
         .iter()
@@ -406,6 +408,29 @@ async fn pages(portal: &Portal, watch: &mut Watch, game: &Game, id: &WorldId) {
                     && from_the_account(event)
             })
             .await;
+    }
+}
+
+/// Asserts the streams of each line from the game with the mark of a page or of a whisper, by the
+/// default rules of the type.
+fn page_streams(game: &Game, seen: &[Event]) {
+    let lines = seen.iter().filter(|event| event.kind == EventKind::Line);
+    for event in lines {
+        let text = visible(&event.text);
+        let wanted: &[&str] = if text.contains("mux-page") {
+            &["pages", "main"]
+        } else if text.contains("mux-whisper") {
+            &["main"]
+        } else {
+            continue;
+        };
+        let streams: Vec<&str> = event
+            .streams
+            .names()
+            .iter()
+            .map(StreamName::as_str)
+            .collect();
+        assert_eq!(streams, wanted, "{}: {text:?}", game.family);
     }
 }
 
