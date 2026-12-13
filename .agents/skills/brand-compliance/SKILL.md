@@ -25,4 +25,4 @@ Report each finding with its file and line, the rule of the page that it breaks,
 
 ## 3. Report
 
-Give one table with each row of the rubric and its result. Put the details of each failed row and each finding under the table. For a failed `exports` or `colors` row, change a source and run `pnpm --dir docs brand:build`. Never edit an export.
+Give one table with each row of the rubric and its result. Put the details of each failed row and each finding under the table. For a failed `exports` or `colors` row, tell the author to change a source and to run `pnpm --dir docs brand:build`. The skill runs neither, and it edits no file.
