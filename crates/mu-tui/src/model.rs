@@ -437,6 +437,9 @@ pub struct Model {
     pub(crate) journal: JournalLines,
     /// The catch-up that runs, if any.
     pub(crate) catch_up: Option<crate::catch_up::CatchUp>,
+    /// The editors whose next send does not go, because a catch-up dropped text. None is for
+    /// a catch-up that ended with no world in focus, and holds the next send of any editor.
+    pub(crate) send_holds: HashSet<Option<PaneKey>>,
     /// The wait of the next frame of the box of a catch-up.
     pub(crate) loading: TickWait,
     /// The info notice of the segment `notice` of the statusline.
@@ -596,6 +599,7 @@ impl Model {
             tick: TickWait::Idle,
             journal: JournalLines::None,
             catch_up: None,
+            send_holds: HashSet::new(),
             loading: TickWait::Idle,
             status_notice: None,
             alerts: HashMap::new(),

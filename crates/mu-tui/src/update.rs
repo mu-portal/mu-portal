@@ -27,8 +27,8 @@ use crate::history_search::Search;
 use crate::keymap::{Chord, Next, Wheel};
 use crate::modal::Modal;
 use crate::model::{
-    ConfigRetry, Drag, HintForm, JournalLines, Late, Level, Listing, Model, Owner, QuitArm,
-    TickWait, World, WorldStatus, line_count,
+    ConfigRetry, Drag, HintForm, JournalLines, Late, Level, Listing, Model, Owner, PaneKey,
+    QuitArm, TickWait, World, WorldStatus, line_count,
 };
 use crate::pane::{Caps, PaneState};
 use crate::probe::{self, Outcome};
@@ -626,8 +626,11 @@ fn on_cut_reply_key(model: &mut Model, mut bytes: Vec<u8>, key: KeyEvent) -> Vec
 /// A paste replaces a selection of the pose editor, and one undo removes its text. With the
 /// entry view or the history search open, the first line of the paste goes to its filter. The
 /// completion menu closes, and the paste goes to the editor. On a screen under the minimum, or
-/// while a catch-up runs, a paste does nothing.
+/// while a catch-up runs, a paste does nothing but [`drop_text`].
 fn on_paste(model: &mut Model, text: &str) -> Vec<Effect> {
+    if !text.is_empty() {
+        drop_text(model);
+    }
     if model.too_small() || model.catch_up.is_some() {
         return Vec::new();
     }
@@ -672,7 +675,8 @@ fn on_input_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
 }
 
 /// On a screen under the minimum, only a single key bound to `quit` acts, and any other key
-/// cancels a quit that waits, whether a key or `/quit` armed it. While a catch-up runs,
+/// cancels a quit that waits, whether a key or `/quit` armed it. An unbound printable key there
+/// counts as dropped text of a catch-up that runs. While a catch-up runs,
 /// [`on_catch_up_key`] takes the key. Else arrange mode takes a key first. Else the keymap of an
 /// open modal applies, as [`modal_entry`] says, or the keymap of the
 /// panes with no modal. A key that the keymap does not bind cancels a quit that waits for a second press. With no modal,
@@ -682,7 +686,10 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     if model.too_small() {
         return match model.keymap.get(&key) {
             Some(entry) if entry == EntryId::of("quit") => run_key_entry(model, entry, Some(key)),
-            _ => {
+            entry => {
+                if entry.is_none() && printable(&key).is_some() {
+                    drop_text(model);
+                }
                 model.quit_arm = None;
                 Vec::new()
             }
@@ -753,7 +760,8 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
 /// A key while a catch-up runs. Only a key or a key sequence of `quit` acts, through the keymap of
 /// the panes. A step of a sequence, such as the leader key, leaves an armed quit. Each other key
 /// ends a sequence that waits and cancels the quit. While a sequence waits, that is also true of
-/// a single key of `quit`.
+/// a single key of `quit`. A printable key that runs no entry and is no step of a sequence counts
+/// as dropped text, see [`drop_text`]. A key that ends a waiting sequence does not count.
 fn on_catch_up_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     let (entry, single) = match model.keymap.next(&model.waiting, &key) {
         Next::Wait(step) => {
@@ -768,7 +776,13 @@ fn on_catch_up_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
             (Some(entry), None)
         }
         Next::Stop if !model.waiting.is_empty() => (None, None),
-        Next::Stop => (model.keymap.get(&key), Some(key)),
+        Next::Stop => {
+            let entry = model.keymap.get(&key);
+            if entry.is_none() && printable(&key).is_some() {
+                drop_text(model);
+            }
+            (entry, Some(key))
+        }
     };
     model.waiting.clear();
     match entry {
@@ -782,16 +796,25 @@ fn on_catch_up_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     }
 }
 
+/// Remembers that the catch-up that runs dropped a paste or typed text. With no catch-up, it does
+/// nothing.
+fn drop_text(model: &mut Model) {
+    if let Some(run) = model.catch_up.as_mut() {
+        run.dropped = true;
+    }
+}
+
 /// Starts the catch-up of a journal with the events `first` to `last`. Each edit on the screen
 /// ends, because no release of a drag reaches the model during a catch-up. A catch-up that
-/// replaces another one keeps the edit that the other one ended, unless it ends one itself. A
-/// journal with no event starts none, and ends a catch-up that runs.
+/// replaces another one keeps its note of dropped text. It also keeps the edit that the other one
+/// ended, unless it ends one itself. A journal with no event starts none, and ends a catch-up that runs.
 fn start_catch_up(model: &mut Model, first: u64, last: u64) {
     let Some(mut run) = CatchUp::new(first, last) else {
         end_catch_up(model);
         return;
     };
     let before = model.catch_up.map_or(Ended::Nothing, |run| run.ended);
+    run.dropped = model.catch_up.is_some_and(|run| run.dropped);
     run.ended = match model.leave_edits() {
         Ended::Nothing => before,
         ended => ended,
@@ -801,12 +824,24 @@ fn start_catch_up(model: &mut Model, first: u64, last: u64) {
 }
 
 /// Ends the catch-up that runs, and says which edit a reset ended. No step of a sequence and no
-/// armed quit stays, so no key of the catch-up acts together with a later key.
+/// armed quit stays, so no key of the catch-up acts together with a later key. After dropped text,
+/// it warns and holds the next send of the editor in focus, so the rest of a cut line does not go
+/// to a world at the first send.
 fn end_catch_up(model: &mut Model) {
     if let Some(run) = model.catch_up.take() {
         model.waiting.clear();
         model.quit_arm = None;
         model.say_ended("the journal loaded again", run.ended);
+        if run.dropped {
+            let editor = model
+                .focused()
+                .map(|world| PaneKey::new(Owner::of(Some(world)), model.input_id()));
+            model.send_holds.insert(editor);
+            model.notice(
+                Level::Warning,
+                "typed text was dropped during the load, check the line before you send it",
+            );
+        }
     }
 }
 
@@ -1345,7 +1380,7 @@ pub(crate) fn run_entry(model: &mut Model, entry: EntryId, arg: Option<String>) 
         }
         _ => model.disarm_quit(),
     }
-    act(model, &action)
+    act(model, &action, press.as_deref())
 }
 
 /// A press of a key of `quit`, by the name `key` of the key, the key sequence or the wheel step.
@@ -1673,7 +1708,7 @@ fn act_layout(model: &mut Model, action: &Action) -> Vec<Effect> {
     }
 }
 
-fn act(model: &mut Model, action: &Action) -> Vec<Effect> {
+fn act(model: &mut Model, action: &Action, press: Option<&str>) -> Vec<Effect> {
     match *action {
         Action::Quit => quit_command(model),
         Action::AlertDismiss => dismissed(model),
@@ -1694,7 +1729,7 @@ fn act(model: &mut Model, action: &Action) -> Vec<Effect> {
             Vec::new()
         }
         Action::Submit | Action::SubmitLines => {
-            let effects = submit(model, *action == Action::SubmitLines);
+            let effects = submit(model, *action == Action::SubmitLines, press);
             if let Some(state) = model.panes.get_mut(model.focused_pane()) {
                 state.to_bottom();
             }
@@ -1909,8 +1944,10 @@ fn enqueue(
 /// Runs the text of the pose editor as a command, or sends it to the world in focus: as one
 /// line, or for `lines` as one line for each line of the text. A text of one line that starts
 /// with `//` goes without its first `/`. Each line goes to the world that has the focus now,
-/// also if the focus moves before the last line goes.
-fn submit(model: &mut Model, lines: bool) -> Vec<Effect> {
+/// also if the focus moves before the last line goes. After a catch-up that dropped text, the
+/// first send of the editor that had the focus does not go, and a warning names `press`, the key
+/// that sent it, if there is one.
+fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> Vec<Effect> {
     let text = model.input();
     if let Some(parse) = command::parse(&text, text.len()) {
         return run_command(model, &text, &parse);
@@ -1919,6 +1956,17 @@ fn submit(model: &mut Model, lines: bool) -> Vec<Effect> {
     let Some(world) = world_to_send_to(model) else {
         return Vec::new();
     };
+    let editor = PaneKey::new(Owner::of(Some(&world)), model.input_id());
+    // Both go, so one send answers both holds.
+    let held = model.send_holds.remove(&Some(editor)) | model.send_holds.remove(&None);
+    if held {
+        let again = press.map_or_else(|| "send it".to_owned(), |key| format!("press {key}"));
+        model.hint(
+            Level::Warning,
+            &format!("not sent: typed text was dropped, {again} again to send"),
+        );
+        return Vec::new();
+    }
     record(model, &text);
     model.set_input("");
     let text = match text.strip_prefix('/') {
