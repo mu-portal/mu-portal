@@ -900,17 +900,16 @@ proptest! {
             .iter()
             .map(|(word, space, rest)| format!("{word}{space}{rest}"))
             .collect();
-        let expected: Vec<String> = parts
+        // The oracle reads the line, because a word and a rest with no space join into one word.
+        let expected: Vec<String> = lines
             .iter()
-            .zip(&lines)
-            .map(|((word, space, rest), line)| {
-                let argument = format!("{space}{rest}");
-                let page = ["p", "page", "P"].contains(&word.as_str())
-                    && argument.starts_with([' ', '\t']);
-                match argument.trim_start().strip_prefix(';') {
-                    Some(text) if page => format!("page :{text}"),
-                    _ => line.clone(),
-                }
+            .map(|line| {
+                line.split_once([' ', '\t'])
+                    .filter(|(word, _)| {
+                        word.eq_ignore_ascii_case("p") || word.eq_ignore_ascii_case("page")
+                    })
+                    .and_then(|(_, argument)| argument.trim_start().strip_prefix(';'))
+                    .map_or_else(|| line.clone(), |text| format!("page :{text}"))
             })
             .collect();
         let given: Vec<&str> = lines.iter().map(String::as_str).collect();
