@@ -36,7 +36,7 @@
 
 ## 8. Reviews and the whole check
 
-- [ ] 8.1 Run `/sb-agent-skills:openspec-review replay-draw-once implementation`, and fix each row that asks for changes. Make sure that the verdict is not changes-requested. Verify with `rg -n '^verdict:' openspec/changes/replay-draw-once/review.md`. Covers: none
+- [x] 8.1 Run `/sb-agent-skills:openspec-review replay-draw-once implementation`, and fix each row that asks for changes. Make sure that the verdict is not changes-requested. Verify with `rg -n '^verdict:' openspec/changes/replay-draw-once/review.md`. Covers: none
 - [x] 8.2 Run `/sb-agent-skills:suite-review` on the branch, and fix or triage each blocker and major finding. Make sure that the report holds no open blocker. Verify with `mise run check`. Covers: none
 
 ## Workflow follow-up
