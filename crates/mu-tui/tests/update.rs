@@ -1970,11 +1970,6 @@ fn a_notice_in_a_pane_of_all_worlds_has_its_world() {
     with_layouts(&mut model, NOTICES_OF_ALL, &[]);
     run_command(&mut model, "/focus nowhere/nobody");
     let rows = rows_of(&mut model, "notices");
-    println!(
-        "{rows:?} {:?} {:?}",
-        model.layout().tables_text(),
-        rows_of(&mut model, "main")
-    );
     assert_eq!(
         count(&rows, |row| row
             .strip_prefix("alpha/aria: ")
@@ -4830,7 +4825,7 @@ fn a_line_that_each_output_omits_names_the_omitted_stream() {
     assert_eq!(
         (
             hints_of(&mut model, "alpha/aria", "pages"),
-            hints_of(&mut model, "alpha/aria", "stream main"),
+            hints_of(&mut model, "alpha/aria", "main"),
             main_ends(&mut model, "Bob pages: hi")
         ),
         (1, 0, 0)
@@ -4892,7 +4887,12 @@ fn a_bad_table_from_the_server_keeps_the_layout() {
         &[],
     );
     assert_eq!(model.layout().lines(), DEFAULT[..4]);
-    assert!(main_ends(&mut model, "") > 0 && whole_screen(&mut model).contains("layout"));
+    let rows = rows_of(&mut model, "main");
+    assert!(
+        rows.iter()
+            .any(|row| support::is_error(row) && row.contains("layout")),
+        "{rows:?}"
+    );
 }
 
 #[test]
@@ -4980,14 +4980,17 @@ fn the_plan_shows_the_quiet_streams_and_the_tables() {
     run_command(&mut model, "/quiet sent");
     run_command(&mut model, "/layout plan");
     let screen = whole_screen(&mut model);
-    for line in [
+    let places = [
         "3. output as comms right of main",
         r#"quiet = ["sent"]"#,
         "[outputs.comms]",
         r#"omit = ["chan-ooc"]"#,
-    ] {
-        assert!(screen.contains(line), "{line}: {screen}");
-    }
+    ]
+    .map(|line| screen.find(line));
+    assert!(
+        places.iter().all(Option::is_some) && places.is_sorted(),
+        "{places:?}: {screen}"
+    );
 }
 
 #[test]

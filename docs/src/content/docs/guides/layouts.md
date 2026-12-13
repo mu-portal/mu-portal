@@ -290,7 +290,12 @@ place = [
   "output as sent right of main",
 ]
 quiet = ["chan-*"]
+
+[outputs.sent]
+show = ["sent"]
 ```
+
+The table says that the output `sent` shows the stream `sent`. An output with no table shows the stream of its id, so here the table only makes the stream visible to a reader of the file.
 
 The command `/place output as sent right of main` adds the same pane to the layout on the screen. The command `/quiet chan-*` sets the quiet streams.
 

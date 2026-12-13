@@ -1704,6 +1704,12 @@ const COMMS: &[&str] = &["output", "editor below main", "output as comms below m
 const COMMS_TABLE: &str = "[outputs.comms]\nshow = [\"chan-*\"]\nall_worlds = true\n";
 
 #[test]
+fn a_quiet_pattern_of_65_characters() {
+    let text = bad(&COMMS[..2], &format!("quiet = [\"{}\"]\n", "a".repeat(65)));
+    assert!(text.contains("quiet") && text.contains("64"), "{text}");
+}
+
+#[test]
 fn a_table_of_the_editor() {
     let text = bad(&COMMS[..2], "[outputs.editor]\nshow = [\"pages\"]\n");
     assert!(text.contains("outputs.editor"), "{text}");

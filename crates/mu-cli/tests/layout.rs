@@ -1073,7 +1073,7 @@ async fn a_dash_empties_the_quiet_streams() {
 
 /// Asserts that the `mu layout` command `args` fails on the layout file `mine` of two lines,
 /// with `word` in stderr, and leaves the file as it was.
-async fn refused_command(args: &[&str], word: &str) {
+async fn refused_command(args: &[&str], word: &str) -> Option<i32> {
     let dir = mine(TWO_LINES);
     let server = start(dir.path()).await;
     let output = layout(&server, args).await;
@@ -1086,6 +1086,7 @@ async fn refused_command(args: &[&str], word: &str) {
         fs::read_to_string(dir.path().join(FILE)).unwrap(),
         layout_file(TWO_LINES)
     );
+    output.status.code()
 }
 
 #[tokio::test]
@@ -1095,7 +1096,8 @@ async fn an_output_verb_with_no_field() {
 
 #[tokio::test]
 async fn a_mistyped_id_from_the_command_line() {
-    refused_command(&["output", "mine", "comm", "--show", "chan-*"], "comm").await;
+    let code = refused_command(&["output", "mine", "comm", "--show", "chan-*"], "comm").await;
+    assert_eq!(code, Some(1));
 }
 
 #[tokio::test]

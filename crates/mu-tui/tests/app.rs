@@ -3883,15 +3883,18 @@ fn list_the_plan() {
     let mut app = laptop();
     assert_eq!(run_command(&mut app, "/layout plan"), []);
     let rows = screen(&mut app);
-    for line in [
+    let places = [
         "💬 1. output",
         "💬 2. tabs above main",
         "💬 3. editor below main",
         "💬 4. statusline below editor",
         r#"💬 quiet = ["sent"]"#,
-    ] {
-        assert!(rows.iter().any(|row| row == line), "{rows:?}");
-    }
+    ]
+    .map(|line| rows.iter().position(|row| row == line));
+    assert!(
+        places.iter().all(Option::is_some) && places.is_sorted(),
+        "{rows:?}"
+    );
 }
 
 #[test]
