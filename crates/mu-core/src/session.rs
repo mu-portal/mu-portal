@@ -122,8 +122,8 @@ pub(crate) enum Request {
     /// A control frame. The session answers it after each request before it and, if the
     /// world is up, after the game answers a mark. It is not a command and no event records it.
     Frame(oneshot::Sender<Reply>),
-    /// New settings, which the session holds until it has no connection and no wait, or starts
-    /// a connect. A drop decides its reconnect with them.
+    /// New settings. An open connection or a connect takes at once each one that it can, and the
+    /// session holds the rest for the next connect. With no connection, it takes them all.
     Replace(Box<Settings>),
     /// New hooks, which the session uses from its next line on, with an open connection too.
     Hooks(NewHooks),
@@ -249,7 +249,8 @@ fn end_span(span: &Span, cause: Cause) {
 
 /// The settings of a session that a replace can change.
 pub(crate) struct Settings {
-    /// The world that the settings come from.
+    /// The world of the last settings. Its fields that wait for a connect do not describe the
+    /// open connection.
     pub(crate) world: Arc<ResolvedWorld>,
     pub(crate) login: Option<Login>,
     /// The source of the password, or none when the setup gave none. A world with a login and
@@ -302,21 +303,40 @@ impl Settings {
     /// transport and the login moment stay those of the connect. The hooks come with their own
     /// request.
     fn apply_live(&mut self, new: &Self) {
-        // The character of the open connection did not change, so it keeps its name.
+        // Each field is named, so a new one must be sorted here.
+        let Self {
+            world,
+            login: _,
+            secret: _,
+            transport: _,
+            framer,
+            login_moment: _,
+            keepalive,
+            anti_idle,
+            line_break,
+            reconnect,
+            hooks: _,
+            notes: _,
+            rules,
+            match_kib,
+            names,
+            handlers,
+        } = new;
+        // The open connection is still logged in with its old login, so keep that login name.
         let names = NameSettings {
             login: self.names.login.clone(),
-            ..NameSettings::clone(&new.names)
+            ..NameSettings::clone(names)
         };
         self.names = Arc::new(names);
-        self.world = Arc::clone(&new.world);
-        self.framer = Arc::clone(&new.framer);
-        self.keepalive.clone_from(&new.keepalive);
-        self.anti_idle.clone_from(&new.anti_idle);
-        self.line_break.clone_from(&new.line_break);
-        self.reconnect = new.reconnect;
-        self.rules = new.rules.clone();
-        self.match_kib = new.match_kib;
-        self.handlers.clone_from(&new.handlers);
+        self.world = Arc::clone(world);
+        self.framer = Arc::clone(framer);
+        self.keepalive.clone_from(keepalive);
+        self.anti_idle.clone_from(anti_idle);
+        self.line_break.clone_from(line_break);
+        self.reconnect = *reconnect;
+        self.rules = rules.clone();
+        self.match_kib = *match_kib;
+        self.handlers.clone_from(handlers);
     }
 
     /// The password of a fixed source, which the session keeps.

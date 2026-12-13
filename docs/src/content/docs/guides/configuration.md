@@ -328,7 +328,7 @@ The server records one script error that names the rule in each of these cases:
 | One match takes more than 250 ms | Keeps the result of the match, and starts no capture | Keeps the result of the match, and the capture ends | Off until the world connects again |
 | The regex engine panics | Counts as no match | The capture ends | Off until the world connects again |
 
-In each case, the later rules still run on the line, unless the rule applies to the line and has `stop = true`. A match that passes the backtrack limit or fails, and also takes more than 250 ms, records both errors, and its rule goes off. The server records each kind of error once for each rule, until the world connects again. A rule that is off does not run, and a reload of the configuration does not turn it on. A capture whose rule goes off ends at that line, and that line keeps the streams of the capture. `mu world match` applies the same rules, and prints each error on stderr.
+In each case, the later rules still run on the line, unless the rule applies to the line and has `stop = true`. A match that passes the backtrack limit or fails, and also takes more than 250 ms, records both errors, and its rule goes off. The server records each kind of error once for each rule, until the world connects again. A rule that is off does not run. A reload that changes the rules turns each rule on again. A capture whose rule goes off ends at that line, and that line keeps the streams of the capture. `mu world match` applies the same rules, and prints each error on stderr.
 
 mu does not stop a match in the middle. It measures the time of each match after the match ends. So the first slow match of a rule still holds up the world until it ends, and only then does the rule go off.
 
@@ -435,7 +435,7 @@ Each list holds at most 32 texts. A list in a later layer replaces the whole lis
 
 A name has 1 to 64 characters. It holds no comma, no `=` and no double quote. It also holds none of `[`, `]`, `(`, `)`, `{`, `}`, `%`, `\` and `;`, because a game can run a text with them as code. If group 1 gives another text, the line gives no name.
 
-A change applies when the world connects again. If a pattern passes the limits of [Long lines and slow rules](#long-lines-and-slow-rules), it goes off until the world connects again. The server then writes one warning to its log.
+A reload applies a change to an open session. If a pattern passes the limits of [Long lines and slow rules](#long-lines-and-slow-rules), it goes off until the world connects again. The server then writes one warning to its log.
 
 `mu world match --names` shows what the patterns and the rows of the list find. For each line of stdin, it prints the name or nothing, a tab, and the line. It runs no line rule:
 

@@ -419,10 +419,12 @@ impl Store {
             .as_ref()
             .or(leaving.as_ref())
             .map_or(unknown, |old| world.changes_from(old));
+        // A world with a change reports it, also when nothing of it waits.
+        let differs = changes != Changes::default();
         let changes = waiting(changes, portal, id);
         let done = edit.apply(portal, recipe, self).await;
         let change = done.change.map(|_| {
-            if connected && changes != Changes::default() {
+            if connected && differs {
                 AddChange::Changed(changes)
             } else {
                 AddChange::Added

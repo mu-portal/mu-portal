@@ -313,7 +313,7 @@ impl Rules {
     }
 
     /// Whether `other` has the same ids and tables in the same order. `==` also compares the
-    /// layer of each entry, which changes what no rule does.
+    /// layer of each entry, which has no effect on what a rule does.
     #[must_use]
     pub fn same_tables(&self, other: &Self) -> bool {
         fn tables(entries: &[Entry]) -> impl Iterator<Item = (&str, &toml::Table)> {

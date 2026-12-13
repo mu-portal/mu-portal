@@ -644,16 +644,9 @@ impl ResolvedWorld {
         }
     }
 
-    /// Whether `other` has the same values and the same rules. The scripts and the type chain
-    /// do not count: [`ResolvedWorld::same_scripts`] compares them. The files that give a value do not
-    /// count: neither the source of a field, nor the layer of a rule.
-    #[must_use]
-    pub fn same_values(&self, other: &Self) -> bool {
-        self.id == other.id && self.changes_from(other) == Changes::default()
-    }
-
     /// What differs from `old` to this world, sorted by what a reload does with it. It counts
-    /// no difference of the id, the scripts, the type chain or the source of a value.
+    /// no difference of the id, the scripts, the type chain or the source of a value, and none of
+    /// the layer of a rule.
     #[must_use]
     pub fn changes_from(&self, old: &Self) -> Changes {
         // Each field is named, so a new one cannot be left out.

@@ -20,7 +20,7 @@ pub(crate) struct Entry {
 }
 
 impl Entry {
-    /// Gives the session `settings` for its next connect, and ends a retire.
+    /// Gives the session `settings`, and ends a retire.
     pub(crate) fn take(&mut self, settings: Settings) {
         self.retired = false;
         // The channel closes only when the session ends, and a listed session ends only when the

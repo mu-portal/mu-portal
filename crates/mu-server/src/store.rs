@@ -797,7 +797,7 @@ pub enum WorldChange {
     /// The world is new.
     Added,
     /// The values of the world changed. A setting waits for the next connect only when the
-    /// world has one that is open.
+    /// world has a connection or a connect now.
     Changed(Changes),
     /// The world left the list.
     Removed,

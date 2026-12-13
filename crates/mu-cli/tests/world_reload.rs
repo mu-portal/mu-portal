@@ -241,7 +241,6 @@ async fn the_watch_tells_each_change_of_the_list() {
     drop(dir);
 }
 
-/// The lines of stdout of a reload on `server`, in the order of the lines.
 #[tokio::test]
 async fn each_kind_of_change_prints_once() {
     let dir = ConfigDir::base().file("characters/alpha/ann.toml", "");
@@ -265,8 +264,8 @@ async fn each_kind_of_change_prints_once() {
     );
 }
 
-/// The lines of a reload of the game file `text` on `alpha/aria`, which is on a fake game of
-/// `character`, after it reached `state`.
+/// The lines of a reload after `change`, for `alpha/aria` with the character file `character`,
+/// once it reached `state`.
 async fn lines_after(
     state: WorldState,
     character: &str,
@@ -274,9 +273,16 @@ async fn lines_after(
 ) -> Vec<String> {
     let (_game, listening) = game().await;
     let port = listening.addr().port();
-    let dir = ConfigDir::tcp_world(port, character);
-    // Nothing listens on the port of a dropped listener, so the world waits to reconnect.
-    let listening = (state != WorldState::WORLD_STATE_RECONNECTING).then_some(listening);
+    // Nothing listens on the port of a dropped listener, so the world waits to reconnect. The next
+    // attempt is far away, so the world still waits when the reload reads its state.
+    let waits = state == WorldState::WORLD_STATE_RECONNECTING;
+    let slow = if waits {
+        "[reconnect]\ninitial = 600\nmax = 600\n"
+    } else {
+        ""
+    };
+    let dir = ConfigDir::tcp_world(port, &format!("{character}{slow}"));
+    let listening = (!waits).then_some(listening);
     let server = serving(&dir).start().await;
     let reached = async {
         while states(&server).await[0].1 != state {

@@ -194,7 +194,7 @@ pub async fn game_gets(
 /// The game file of a `tinymux` game on `host:port`, with the top-level lines and tables of
 /// `more`.
 pub fn game_file(host: &str, port: u16, more: &str) -> String {
-    // With no `WHO` of its own after the login, the game reads only what a test sends.
+    // So that mu sends no `WHO` after the login, and the game reads only what a test sends.
     format!(
         "extends = \"tinymux\"\nhost = \"{host}\"\nport = {port}\n{more}[names.who]\nauto = false\n"
     )

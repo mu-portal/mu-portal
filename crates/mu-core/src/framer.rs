@@ -415,7 +415,7 @@ impl TelnetFramer {
         self.asked = Some(charset);
     }
 
-    /// Closes the open CHARSET request with `answer`, and asks again if the set changed since.
+    /// Closes the open CHARSET request with `answer`. A request for another set then goes out.
     fn on_charset_answer(&mut self, answer: u8, out: &mut Vec<Inbound>) {
         // Answers come in the order of the requests, so the one of a crossed request is first.
         if std::mem::take(&mut self.crossed) && answer == charset::REJECTED {
