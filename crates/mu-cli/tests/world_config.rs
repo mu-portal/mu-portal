@@ -3385,6 +3385,31 @@ fn names_of_evennia() {
 }
 
 #[test]
+fn mush_pages_of_evennia() {
+    names_are(
+        "evennia",
+        &[
+            ("From afar, Jo Ann pages: hi", "Jo Ann"),
+            ("From afar (to Aria and Carol), Bob pages: hi", "Bob"),
+            ("From afar, Bob waves", "Bob"),
+            ("From afar, Bob's eyes widen", "Bob"),
+            ("From afar, Bob pages you.", "Bob"),
+        ],
+    );
+}
+
+#[test]
+fn sent_mush_pages_of_evennia() {
+    names_are(
+        "evennia",
+        &[
+            ("Long distance to Bob: Aria waves", ""),
+            ("You paged Bob with: 'hi'", ""),
+        ],
+    );
+}
+
+#[test]
 fn names_of_aresmush() {
     names_are(
         "aresmush",
