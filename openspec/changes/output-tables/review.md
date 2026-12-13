@@ -68,4 +68,4 @@ None.
 
 | id | first | last | severity | scope | consequence | location | disposition | basis | fixed_after | override | judge | claim |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| R-1 | 1 | 1 | blocker | in-change | unmet-requirement | ["artifact",["review","spec-check"],"citation design.md `crates/mu-server/src/store/write.rs` ## Reuse cites a path that does not exist; mark it (new) or (removed)"] |  |  |  |  |  | spec_check.py: citation design.md `crates/mu-server/src/store/write.rs` ## Reuse cites a path that does not exist; mark it (new) or (removed) |
+| R-1 | 1 | 1 | blocker | in-change | unmet-requirement | ["artifact",["review","spec-check"],"citation design.md `crates/mu-server/src/store/write.rs` ## Reuse cites a path that does not exist; mark it (new) or (removed)"] | fixed | 270d053baf37373f0d44c708664b8717a871a641 | 1 |  |  | spec_check.py: citation design.md `crates/mu-server/src/store/write.rs` ## Reuse cites a path that does not exist; mark it (new) or (removed) |
