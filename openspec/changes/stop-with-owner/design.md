@@ -19,7 +19,7 @@
 
 ### D1: The server reads MU_STOP_WITH_PID before the load
 
-`run` reads the variable with `std::env::var_os`, after the branch of a verb and the branch of `--check`. An empty value is unset. A value that does not parse as a positive `i32` is a usage error through `usage_error`. The server then opens a wait handle on the process. If the open fails, the server exits through `fail` with a line that names the variable and the error. The open comes before the load, so an owner that ends during the load is still seen: the wait of D2 then returns at once.
+`run` reads the variable with `std::env::var_os`, after the branch of a verb and the branch of `--check`. An empty value is unset. A value that does not parse as a positive `i32` is a usage error through `usage_error`. The server then opens a wait handle on the process. If the open fails, the server exits through `fail` with a line that names the variable, the process id and the error. The open comes before the load, so an owner that ends during the load is still seen: the wait of D2 then returns at once.
 
 The variable is not a clap argument. A clap `env` argument also makes a flag, and the proposal names no flag. The variable takes the pattern of `MU_KEYCHAIN` in `crates/mu-cli/src/server_config.rs`.
 
@@ -27,7 +27,7 @@ Alternative: a hidden flag `--stop-with-pid`. A client and `mu server start` do 
 
 ### D2: A thread waits for the owner and sends SIGTERM to the server
 
-After `serve_worlds` installs the handlers of the signals, it starts one thread. The thread blocks in `WaitHandle::wait` of the crate `waitpid-any`, and retries on `EINTR`. When the wait returns, the thread sends SIGTERM to its own process. The handlers then do all the work of a signal: the flag `signalled` makes the restart rule refuse a restart, and the stop runs as for SIGTERM. A wait that fails with another error writes a warning and does not stop the server.
+After `serve_worlds` installs the handlers of the signals, it starts one thread. The thread blocks in `WaitHandle::wait` of the crate `waitpid-any`, and retries on `EINTR`. When the wait returns, the thread sends SIGTERM to its own process. The handlers then do all the work of a signal: the flag `signalled` makes the restart rule refuse a restart, and the stop runs as for SIGTERM. The thread writes a log line that names the process before it sends the signal. A wait that fails with another error writes an error and also stops the server, so the server never runs on after its owner. If the signal itself fails, the thread writes an error and ends the process with status 1.
 
 `waitpid-any` uses `pidfd_open` and `poll` on Linux and `kqueue` with `NOTE_EXIT` on macOS. A handle holds the process, so a reuse of the id after the open does not confuse the wait. The crate depends only on `rustix`, which the workspace already has.
 
@@ -76,4 +76,5 @@ Alternative: the server sends SIGTERM to its `op` children on SIGKILL. No proces
 
 - A test process that ends while a server it started is still in the load, before the open of the handle: the open then fails, and that server exits with status 1. It still does not run on.
 - A server with no `MU_STOP_WITH_PID`, such as one that a developer starts by hand from a test binary. The tests set the variable in each helper, and review covers new helpers.
+- An owner that ends after a restart reads the flag `signalled` and before the new run opens its handle: the open in the new run then fails, and the server exits with status 1. It still does not run on.
 - Platforms other than Linux and macOS. The project supports only these two.

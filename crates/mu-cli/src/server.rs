@@ -154,9 +154,9 @@ pub fn run(args: &ServerArgs) -> ExitCode {
     };
     // The handle holds the process from here, so an end during the load still stops the
     // server once it serves.
-    let owner = match owner.map(WaitHandle::open).transpose() {
+    let owner = match owner.map(watch_owner).transpose() {
         Ok(owner) => owner,
-        Err(error) => return fail(&format_args!("{STOP_WITH_PID_ENV}: {error}")),
+        Err(error) => return fail(&error),
     };
     let mut providers = None;
     let loaded = load(args, &journal, |export| {
@@ -198,27 +198,60 @@ fn stop_with(value: Option<OsString>) -> Result<Option<i32>, String> {
         .and_then(|text| text.parse::<i32>().ok())
         .filter(|pid| *pid > 0)
         .map(Some)
-        .ok_or_else(|| format!("{STOP_WITH_PID_ENV}: the value is not a process id"))
+        .ok_or_else(|| {
+            // The escapes of `Debug` keep a control character of the value out of the terminal.
+            let shown = value.to_string_lossy();
+            format!("{STOP_WITH_PID_ENV}: {shown:?} is not a process id")
+        })
+}
+
+/// The process `pid` of `MU_STOP_WITH_PID` and a handle on it.
+struct Owner {
+    pid: i32,
+    handle: WaitHandle,
+}
+
+/// Opens a handle on the process `pid`. The reason of a failure names the variable and `pid`.
+fn watch_owner(pid: i32) -> Result<Owner, String> {
+    WaitHandle::open(pid)
+        .map(|handle| Owner { pid, handle })
+        .map_err(|error| format!("{STOP_WITH_PID_ENV}: the process {pid}: {error}"))
 }
 
 /// Sends SIGTERM to this process when the process of `owner` ends, so the server stops as on
-/// the signal, and the flag of the signal refuses a restart.
-fn stop_with_owner(mut owner: WaitHandle) {
-    std::thread::spawn(move || {
+/// the signal, and the flag of the signal refuses a restart. A wait that fails also stops the
+/// server, so that it never runs on after its owner.
+fn stop_with_owner(owner: Owner) -> Result<(), String> {
+    let Owner { pid, mut handle } = owner;
+    let watch = move || {
         loop {
-            match owner.wait() {
-                Ok(()) => break,
+            match handle.wait() {
+                Ok(()) => {
+                    tracing::info!(
+                        pid,
+                        "{STOP_WITH_PID_ENV}: the process ended, so the server stops"
+                    );
+                    break;
+                }
                 Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(error) => {
-                    tracing::warn!(%error, "{STOP_WITH_PID_ENV}: the wait for the process failed, so its end does not stop the server");
-                    return;
+                    tracing::error!(pid, %error, "{STOP_WITH_PID_ENV}: the wait for the process failed, so the server stops");
+                    break;
                 }
             }
         }
-        // The signal goes to this process, which runs; a failure has no other remedy.
-        let _ =
-            rustix::process::kill_process(rustix::process::getpid(), rustix::process::Signal::TERM);
-    });
+        if let Err(error) =
+            rustix::process::kill_process(rustix::process::getpid(), rustix::process::Signal::TERM)
+        {
+            tracing::error!(%error, "{STOP_WITH_PID_ENV}: the stop signal failed, so the server exits now");
+            std::process::exit(1);
+        }
+    };
+    std::thread::Builder::new()
+        .name("stop-with-owner".into())
+        .spawn(watch)
+        .map(drop)
+        .map_err(|error| format!("{STOP_WITH_PID_ENV}: the thread of the wait: {error}"))
 }
 
 /// Ends the tasks of `runtime`. The tasks hold the journal, so their end closes it before the
@@ -441,7 +474,7 @@ struct Served {
 fn serve_worlds(
     loaded: Loaded,
     identity: Identity,
-    owner: Option<WaitHandle>,
+    owner: Option<Owner>,
 ) -> Result<Served, String> {
     let runtime = Runtime::new().map_err(|error| error.to_string())?;
     let (signal_sender, mut stop) = watch::channel(false);
@@ -457,7 +490,7 @@ fn serve_worlds(
         // The handlers of the signals are in place, so the SIGTERM of the watch stops the
         // server.
         if let Some(owner) = owner {
-            stop_with_owner(owner);
+            stop_with_owner(owner)?;
         }
         tokio::spawn(async move {
             signal.await;

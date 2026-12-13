@@ -22,13 +22,17 @@ pub fn repo_root() -> &'static Path {
 /// The device of each `mu` that a test starts, unless the test sets another.
 pub const TEST_DEVICE: &str = "test-device";
 
+/// The variable that ties a server to the process whose end stops it.
+pub const STOP_WITH_PID: &str = "MU_STOP_WITH_PID";
+
 /// The changes to the environment of each `mu` that a test starts, in the shape
 /// `(name, Some(value))` to set a variable and `(name, None)` to remove one. They remove
 /// `MU_SOCKET` and `MU_SERVER`, set `MU_DEVICE` to [`TEST_DEVICE`] and point `MU_CONFIG` at an
 /// empty directory, so that the socket, the server, the device and the configuration of the
 /// developer never reach a test, and the host name of the machine is never the device. They also
 /// remove each variable whose name starts with `OTEL_`, so that the telemetry of the developer
-/// never reaches a test, and `COLORTERM`, so that each test of 24-bit colors sets it.
+/// never reaches a test, and `COLORTERM`, so that each test of 24-bit colors sets it. They set
+/// [`STOP_WITH_PID`] to the id of the test process, so that each server stops when the test ends.
 pub fn test_env() -> Vec<(OsString, Option<OsString>)> {
     let mut changes: Vec<(OsString, Option<OsString>)> = vec![
         ("MU_SOCKET".into(), None),
@@ -51,7 +55,7 @@ pub fn test_env() -> Vec<(OsString, Option<OsString>)> {
         // Each server that a test starts, also through a client or `mu server start`, stops
         // when the test process ends, also when the test runner kills it.
         (
-            "MU_STOP_WITH_PID".into(),
+            STOP_WITH_PID.into(),
             Some(std::process::id().to_string().into()),
         ),
     ];

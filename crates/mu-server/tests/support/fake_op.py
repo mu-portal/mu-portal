@@ -18,6 +18,7 @@ The fake ends when the process that started it ends, so a test that is killed le
 behind, also in the modes `hang` and `wait`.
 """
 
+import errno
 import fcntl
 import json
 import os
@@ -57,7 +58,10 @@ def wait_for_end(pid):
             event = select.kevent(
                 pid, select.KQ_FILTER_PROC, select.KQ_EV_ADD, select.KQ_NOTE_EXIT
             )
-            queue.control([event], 1)
+            # kevent gives an error of the registration as an event, not as an exception.
+            for got in queue.control([event], 1):
+                if got.flags & select.KQ_EV_ERROR and got.data != errno.ESRCH:
+                    raise OSError(got.data, os.strerror(got.data))
     except ProcessLookupError:
         pass
 
@@ -65,12 +69,18 @@ def wait_for_end(pid):
 def end_with_parent():
     """Ends this process when its parent ends."""
     parent = os.getppid()
-    # A parent that ended before this read leaves the process to init.
+    # A parent that ended before this read leaves the process to init. On Linux, a subreaper
+    # takes the process instead, and then the fake ends only with the subreaper.
     if parent == 1:
         os._exit(1)
 
     def watch():
-        wait_for_end(parent)
+        try:
+            wait_for_end(parent)
+        except Exception as error:
+            sys.stderr.write(f"fake op: cannot watch the parent {parent}: {error}\n")
+            sys.stderr.flush()
+            os._exit(3)
         os._exit(1)
 
     threading.Thread(target=watch, daemon=True).start()
