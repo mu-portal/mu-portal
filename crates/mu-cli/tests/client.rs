@@ -622,6 +622,81 @@ async fn mode_2027_already_on() {
     );
 }
 
+const BEGIN_UPDATE: &[u8] = b"\x1b[?2026h";
+const END_UPDATE: &[u8] = b"\x1b[?2026l";
+
+/// The position of the last `needle` in `output`.
+fn last_at(output: &[u8], needle: &[u8]) -> Option<usize> {
+    output
+        .windows(needle.len())
+        .rposition(|window| window == needle)
+}
+
+/// `output` without each synchronized update, from an ESC `[?2026h` to the next ESC `[?2026l`
+/// or to the end of `output`.
+fn outside_updates(mut output: &[u8]) -> Vec<u8> {
+    let mut outside = Vec::new();
+    while let Some(begin) = output
+        .windows(BEGIN_UPDATE.len())
+        .position(|window| window == BEGIN_UPDATE)
+    {
+        outside.extend_from_slice(&output[..begin]);
+        output = &output[begin..];
+        output = match output
+            .windows(END_UPDATE.len())
+            .position(|window| window == END_UPDATE)
+        {
+            Some(end) => &output[end + END_UPDATE.len()..],
+            None => &[],
+        };
+    }
+    outside.extend_from_slice(output);
+    outside
+}
+
+/// Whether `output` moves the cursor to a row and a column, or shows the cursor.
+fn moves_or_shows_the_cursor(output: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(output);
+    let moves = text.split("\x1b[").skip(1).any(|part| {
+        let end = part
+            .find(|c: char| !(c.is_ascii_digit() || c == ';'))
+            .unwrap_or(part.len());
+        part[..end].contains(';') && part[end..].starts_with('H')
+    });
+    moves || holds(output, b"\x1b[?25h")
+}
+
+#[tokio::test]
+async fn a_scroll_is_one_synchronized_update() {
+    let (_session, mut client) = attached().await;
+    for line in 0..30 {
+        client.send(format!("scroll {line:02}\r").as_bytes());
+    }
+    wait_text(&client, "scroll 29\"").await;
+    // The output after the end of the last whole update, so no frame starts in the middle.
+    let output = client.output();
+    let started = last_at(&output, END_UPDATE).map_or(output.len(), |at| at + END_UPDATE.len());
+    client.send(b"scroll 30\r");
+    wait_text(&client, "scroll 30\"").await;
+    let output = client.output().split_off(started);
+    assert!(
+        holds(&output, BEGIN_UPDATE) && !moves_or_shows_the_cursor(&outside_updates(&output)),
+        "{}",
+        output.escape_ascii()
+    );
+}
+
+#[tokio::test]
+async fn mode_2026_at_exit() {
+    let output = output_at_exit(Answers::Default).await;
+    let reset = last_at(&output, b"\x1b[?2026l\x1b[?1006l");
+    assert!(
+        reset.is_some() && last_at(&output, BEGIN_UPDATE) < reset,
+        "{}",
+        output.escape_ascii()
+    );
+}
+
 #[tokio::test]
 async fn failed_start_leaves_the_terminal_as_it_was() {
     let session = Session::with_worlds(TWO_WORLDS).await;

@@ -560,27 +560,35 @@ pub async fn next_reply(answers: &mut Answers) -> io::Result<Msg> {
     }
 }
 
-/// Draws `model` on `terminal`, unless the panic hook ran. The hook already restored the
-/// terminal, so no new frame begins after it. A frame that began before the hook can still
-/// finish on the main screen.
+/// Draws `model` on `terminal` as one synchronized update, unless the panic hook ran. The hook
+/// already restored the terminal, so no new frame begins after it. A frame that began before the
+/// hook can still finish on the main screen.
+///
+/// The begin of the update is flushed before the frame. If `view` panics, the hook writes the
+/// restore through its own handle, and the bytes that wait in the buffer of `terminal` come
+/// after it. The update ends after the last move of the cursor, also when the draw fails.
 ///
 /// # Errors
 ///
-/// The error of the [`Panic`] after the hook ran, and draws nothing. Else an I/O error of the
-/// terminal.
-pub fn draw_frame<B: ratatui::backend::Backend>(
+/// The error of the [`Panic`] after the hook ran, and writes nothing. Else an I/O error of the
+/// terminal, the error of the draw first.
+pub fn draw_frame<B>(
     terminal: &mut Terminal<B>,
     model: &mut Model,
     restore: &Restore,
 ) -> io::Result<()>
 where
+    B: ratatui::backend::Backend + Write,
     B::Error: std::error::Error + Send + Sync + 'static,
 {
     restore.check()?;
-    terminal
+    screen::synchronize(terminal.backend_mut(), true)?;
+    let drawn = terminal
         .draw(|frame| view(model, frame))
         .map(drop)
-        .map_err(io::Error::other)
+        .map_err(io::Error::other);
+    let ended = screen::synchronize(terminal.backend_mut(), false);
+    screen::finish(drawn, ended)
 }
 
 /// The result of `call`, or a reason if it gives no answer within `limit`.
