@@ -5,9 +5,8 @@ template: splash
 hero:
   tagline: A client and server for MU* text games.
   image:
-    alt: The mu-portal door
-    light: ../../assets/brand/mark-light.svg
-    dark: ../../assets/brand/mark-dark.svg
+    alt: A lit doorway in a stone arch, drawn as pixel art
+    file: ../../assets/brand/hero.png
   actions:
     - text: First run
       link: /guides/first-run/

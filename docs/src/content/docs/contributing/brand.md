@@ -17,6 +17,7 @@ The sources of the brand are in `docs/brand/`:
 | `src/mu.txt` | the grid of the mu: `X` a cell, `.` empty |
 | `src/palette.json` | the colors of the mark and every Starlight color token, for each mode |
 | `src/fonts/` | the font files of the wordmark and their license |
+| `src/hero.png` | the picture of the hero on the home page, a painted picture outside the palette rule |
 | `build.mjs` | the script that writes every export |
 | `check.mjs` | the check of the exports |
 

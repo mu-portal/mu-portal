@@ -7,11 +7,11 @@ The brand of mu-portal: its sources and the files that a script exports from the
 ## ADDED Requirements
 
 ### Requirement: Brand sources
-The repository SHALL hold the sources of the brand in `docs/brand/`. The sources SHALL be the pixel grids of the door and of the mu, and the palette in light and dark mode. The font file of the wordmark and its OFL license text SHALL also be sources.
+The repository SHALL hold the sources of the brand in `docs/brand/`. The sources SHALL be the pixel grids of the door and of the mu, and the palette in light and dark mode. The font file of the wordmark and its OFL license text SHALL also be sources, and so SHALL the picture of the hero.
 
 #### Scenario: The sources are in one folder
 - **WHEN** a person lists `docs/brand/`
-- **THEN** it holds the grid of the door, the grid of the mu, the palette, the font file and the license of the font
+- **THEN** it holds the grid of the door, the grid of the mu, the palette, the font file, the license of the font and the picture of the hero
 
 ### Requirement: One script exports every file
 The repository SHALL hold one script that writes every exported file of the brand from the sources. The exports SHALL be the mark, the favicons, the touch icon and the web app icons. The wordmark, the social image, the app-icon master and the CSS of the site colors SHALL also be exports.
@@ -22,7 +22,7 @@ The repository SHALL hold one script that writes every exported file of the bran
   - `mark.svg`, `favicon.svg` and `favicon.ico`
   - `apple-touch-icon.png`, `icon-192.png` and `icon-512.png`
   - `wordmark.svg`, `logo-light.svg` and `logo-dark.svg`
-  - `mark-light.svg` and `mark-dark.svg`
+  - `hero.png`
   - `social.svg` and `social.png`
   - `app-icon-1024.png`, `site.webmanifest` and the CSS file of the site colors
 
@@ -177,7 +177,7 @@ Each color in an exported SVG and in the CSS of the site colors SHALL be a palet
 - **THEN** the check names the file and fails
 
 ### Requirement: The site uses the brand
-The built docs site SHALL link the SVG favicon, `favicon.ico` and the touch icon in the head of each page. Each page SHALL name the social image in its `og:image` meta. The header SHALL show the logo file of the mode, which holds the mark and the wordmark. The home page SHALL show a hero with the mark file of the mode, the tagline and a link to the first-run guide. The site colors SHALL come from the CSS of the site colors, in light and dark mode.
+The built docs site SHALL link the SVG favicon, `favicon.ico` and the touch icon in the head of each page. Each page SHALL name the social image in its `og:image` meta. The header SHALL show the logo file of the mode, which holds the mark and the wordmark. The home page SHALL show a hero with the picture of the hero, the tagline and a link to the first-run guide. The site colors SHALL come from the CSS of the site colors, in light and dark mode.
 
 #### Scenario: The head of a page links the icons
 - **WHEN** a test reads a page of the built site
@@ -198,7 +198,7 @@ The built docs site SHALL link the SVG favicon, `favicon.ico` and the touch icon
 
 #### Scenario: The home page shows the hero
 - **WHEN** a test reads the home page of the built site
-- **THEN** its hero holds an image of the light mark and one of the dark mark, and each mark file holds the cells of the door in the colors of its mode
+- **THEN** its hero holds an image made from `hero.png`, with alt text
 - **AND** the hero holds the tagline and a link to `guides/first-run/`
 
 #### Scenario: The stock icon is gone

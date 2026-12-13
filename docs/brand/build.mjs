@@ -28,8 +28,7 @@ export const EXPORTS = [
 	'public/site.webmanifest',
 	'src/assets/brand/logo-light.svg',
 	'src/assets/brand/logo-dark.svg',
-	'src/assets/brand/mark-light.svg',
-	'src/assets/brand/mark-dark.svg',
+	'src/assets/brand/hero.png',
 	'src/styles/brand.css',
 ];
 
@@ -314,7 +313,6 @@ export async function buildAll(src = DEFAULT_SRC) {
 	for (const [mode, p, words] of [['light', light, lightWord], ['dark', dark, darkWord]]) {
 		const w = wordmark(bold, words, 26, 42, 24);
 		out.set(`src/assets/brand/logo-${mode}.svg`, svgDoc(fixed(42 + w.width), 32, markRects(withMu, fillFrom(p.mark), 2, 0, 0) + w.svg, ' shape-rendering="crispEdges"'));
-		out.set(`src/assets/brand/mark-${mode}.svg`, svgDoc(320, 320, markRects(withMu, fillFrom(p.mark), 20, 0, 0), ' shape-rendering="crispEdges"'));
 	}
 
 	const sw = wordmark(bold, darkWord, 96, 448, 330);
@@ -348,6 +346,7 @@ export async function buildAll(src = DEFAULT_SRC) {
 		)}\n`,
 	);
 	out.set('src/styles/brand.css', css(palette));
+	out.set('src/assets/brand/hero.png', await readFile(path.join(src, 'hero.png')));
 
 	for (const rel of EXPORTS) if (!out.has(rel)) throw new Error(`build: no output for ${rel}`);
 	return new Map([...out].map(([k, v]) => [k, Buffer.isBuffer(v) ? v : Buffer.from(v)]));

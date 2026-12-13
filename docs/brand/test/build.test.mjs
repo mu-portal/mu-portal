@@ -21,10 +21,9 @@ const SPEC_EXPORTS = [
 	'public/icon-512.png',
 	'public/site.webmanifest',
 	'public/social.png',
+	'src/assets/brand/hero.png',
 	'src/assets/brand/logo-dark.svg',
 	'src/assets/brand/logo-light.svg',
-	'src/assets/brand/mark-dark.svg',
-	'src/assets/brand/mark-light.svg',
 	'src/styles/brand.css',
 ];
 const COMMITTED = ['brand/masters', 'public', 'src/assets/brand', 'src/styles'];
@@ -49,7 +48,7 @@ async function assertStops(change, ...names) {
 describe('the export script', () => {
 	test('the sources are in one folder', async () => {
 		const files = await listFiles(SRC);
-		for (const f of ['door.txt', 'mu.txt', 'palette.json', 'fonts/JetBrainsMono-ExtraBold.ttf', 'fonts/JetBrainsMono-Regular.ttf', 'fonts/OFL.txt'])
+		for (const f of ['door.txt', 'hero.png', 'mu.txt', 'palette.json', 'fonts/JetBrainsMono-ExtraBold.ttf', 'fonts/JetBrainsMono-Regular.ttf', 'fonts/OFL.txt'])
 			assert.ok(files.includes(f), f);
 		assert.match(await readFile(path.join(SRC, 'fonts/OFL.txt'), 'utf8'), /SIL OPEN FONT LICENSE/);
 	});
