@@ -583,10 +583,10 @@ You type page, whisper, pose and emit in their TinyMUX form on each game. The bu
 | `rhostmush` | `mux-page` | For a page with a comma in its list, joins the names with commas, and puts a name with a space in double quotes. It replaces `mux-page` of `tinymux` |
 | `aresmush` | `mux-page` | Joins the names of a page with spaces. It refuses a page to a name with a space |
 | `evennia` | `mux-pose` | Changes `;` to `:` before `'`, `,` or `:` |
-| `evennia` | `mux-page` | Writes `page`, the names with commas, ` = ` and the text. It changes the mark `;` to `:`. It writes `p ;text`, with no name, as `page :text`, which Evennia sends to the last people that you paged |
+| `evennia` | `mux-page` | Writes `page`, the names with commas, ` = ` and the text. It changes the mark `;` to `:`. It writes `p ;text`, with no name, as `page :text`, which Evennia sends to the last people that you paged. So `page ;)` with no name is sent as a pose |
 | `evennia` | `mux-whisper` | Writes `whisper`, the names with commas, ` = ` and the text. It refuses a whisper with a pose |
 
-`pennmush` and `rhostmush` extend `tinymux`, so they also get the scripts of `tinymux`. A script rewrites only a clear form, and each other line goes on as you typed it:
+`pennmush` and `rhostmush` extend `tinymux`, so they also get the scripts of `tinymux`. A script rewrites only a clear form, and each other line goes on as you typed it. The one exception is `p ;text` on `evennia`, which its row above names:
 
 - A page is `p` or `page` in any case, one or more spaces, a list of names, `=` and the text. A whisper is the same with `w` or `whisper`. A command word with a switch, such as `page/noeval`, is not a clear form.
 - If the list of names holds a comma, the names are split at each comma. If not, they are split at each run of spaces.

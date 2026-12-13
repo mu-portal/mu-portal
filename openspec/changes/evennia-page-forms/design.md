@@ -18,7 +18,7 @@ See proposal.md. `mux.page` returns `nil` for a line with no `=`, and the requir
 
 ### D1: The script reads the form itself
 
-For a line with no `=`, `mux-page.lua` puts a placeholder name and `=` after the command word, and reads the result with `mux.page`. If the mark is `;`, the result is `page :` and the text. So the test of the command word stays in `@mu/mux`.
+For a line that `mux.page` does not read, `mux-page.lua` puts a placeholder name and `=` after the command word, and reads the result with `mux.page`. If the mark is `;`, the result is `page :` and the text. So the test of the command word stays in `@mu/mux`.
 
 Alternative: a pattern of the command word in the script. Rejected: it is a second copy of the split of `mux.page`. Alternative: let `mux.page` read a page with no name. Rejected: it changes the module for each type and each user script, and only Evennia needs it.
 

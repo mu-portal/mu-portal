@@ -868,6 +868,7 @@ fn pages_with_a_pose_and_no_name_on_evennia() {
         "p :waves",
         "p ;'s a=b",
         "w ;'s hat",
+        " p ;x",
     ];
     assert_eq!(
         lines_of(&of_type("evennia"), &lines),
@@ -877,7 +878,8 @@ fn pages_with_a_pose_and_no_name_on_evennia() {
             "page :",
             "p :waves",
             "page ;'s,a = b",
-            "w ;'s hat"
+            "w ;'s hat",
+            " p ;x"
         ]
     );
 }

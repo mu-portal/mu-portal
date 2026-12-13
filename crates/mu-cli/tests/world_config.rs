@@ -3077,6 +3077,7 @@ fn lines_that_are_not_pages_on_evennia() {
         &[
             ("Bob whispers: \"hi\"", "main"),
             ("You are not allowed to page Bob.", "main"),
+            ("To (Bob) you bow.", "main"),
         ],
     );
 }

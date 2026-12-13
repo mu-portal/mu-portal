@@ -133,7 +133,8 @@ The rule `mux-page` of each built-in type SHALL give the streams `pages` and `ma
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with these stdin lines
   - `Bob whispers: "hi"`
   - `You are not allowed to page Bob.`
-- **THEN** the first fields of the lines on stdout are, in order: `main`, `main`
+  - `To (Bob) you bow.`
+- **THEN** the first fields of the lines on stdout are, in order: `main`, `main`, `main`
 
 #### Scenario: Lines that are not pages on AresMUSH
 - **GIVEN** the game `alpha` extends `aresmush`

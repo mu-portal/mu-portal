@@ -4,9 +4,6 @@ local mux = require("@mu/mux")
 
 -- A page with `;` and no name. `mux.page` needs a `=`, so it reads the line with a stand-in name.
 local function pose_to_the_last(line)
-	if string.find(line, "=", 1, true) then
-		return nil
-	end
 	local page = mux.page((string.gsub(line, "%s+", " x=", 1)))
 	if page and page.mark == ";" then
 		return "page :" .. page.text
