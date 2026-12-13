@@ -82,7 +82,10 @@ The rule `mux-page` of each built-in type SHALL give the streams `pages` and `ma
   - `Account Bob pages: hi`
   - `Account Bob pages: Bob waves`
   - `You paged Bob, Carol with: 'hi'.`
-- **THEN** the first fields of the lines on stdout are, in order: `pages,main`, `pages,main`, `pages,main`
+  - `From afar, Bob pages: hi`
+  - `From afar, Bob waves`
+  - `Long distance to Bob: Aria waves`
+- **THEN** the first fields of the lines on stdout are, in order: `pages,main`, `pages,main`, `pages,main`, `pages,main`, `pages,main`, `pages,main`
 
 #### Scenario: Pages of AresMUSH
 - **GIVEN** the game `alpha` extends `aresmush`

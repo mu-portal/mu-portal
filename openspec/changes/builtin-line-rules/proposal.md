@@ -25,6 +25,8 @@ What you notice:
 - A rule of yours with `stream = "chan-$1"` gets the same name as the built-in rule, so the line has it one time.
 - A channel gets no `chan-` stream if its name holds another character than a letter, a digit or `-`, or has more than 59 characters. TinyMUX permits 50 and PennMUSH 30. Such a line has no script error. A PennMUSH connect line that names several channels also gets none.
 - A line that only looks like a channel line, such as `[Weather] Rain`, gets a `chan-` stream. A pose such as `Bob pages: three` can get `pages`. Both still show in `main`.
+- On `evennia`, `mux-page` also takes the MUSH forms `From afar, …` and `Long distance to …`, because a live Evennia game uses them in place of the default.
+- The names of players that the client completes do not change, so on such a game `page ` completes no name from those lines.
 - A whisper, an idle or away message and a refused page stay in `main` only.
 - A game that changes its page or channel format gets no stream from these rules.
 - A line that one output shows gives no notice, also if another of its streams has no output, for example a name that you typed wrong in a layout.

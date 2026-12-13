@@ -8,6 +8,8 @@ See proposal.md. The rule model of #459 is in place: each rule that matches adds
 
 The line formats come from the source of each server, read on 2026-12-13 from the default branch: TinyMUX `speech.cpp` and `comsys.cpp`, PennMUSH `speech.c` and `extchat.c`, RhostMUSH `speech.c` and `Mushcode/comsys`, Evennia `comms.py`, and the page and channels plugins of AresMUSH. No line of the other servers was taken from a running server. The AresMUSH page and channel forms also agree with lines that the owner showed from a live game on 2026-12-13: the received and the sent page, a recipient with an idle time such as `Bob<5h>`, a name with an alias, a channel line, and a connect line that names several channels.
 
+A live Evennia game of the owner does not use the default page of Evennia. It writes `From afar, Bob pages: hi`, `From afar, Bob waves`, `Long distance to Bob: Aria waves` and `You paged Bob with: 'hi'`. These are forms of the MUSH servers, so the rule of `evennia` takes them beside the default.
+
 ## Goals / Non-Goals
 
 **Goals:**
@@ -51,7 +53,7 @@ Each pattern starts with `^` and is one regex with one branch for each form. NAM
 | `tinymux` | `(?:To [^:]+, )?NAME pages: ` and `From afar, ` | `You paged [^:]+? with [‘']`, `Long distance to [^:]+: ` and `You page [^:"]+\.$` |
 | `pennmush` | `NAME(?: \([^)]*\))? pages(?: [^:]+)?: ` and `From afar(?: \(to [^)]*\))?, ` | `You paged [^:]+? with '` and `Long distance to [^:]+: ` |
 | `rhostmush` | after an optional `\(To: .*?\) `: `NAME(?:\([^)]*\))? pages: `, `From afar, ` and `You sense that [^,:="]+? is looking for you in ` | `You paged [^:]+? with '`, `Long distance to [^:]+: ` and `You notified [^:]+? of your location\.$` |
-| `evennia` | `Account NAME pages: ` | `You paged [^:]+? with: '` |
+| `evennia` | `Account NAME pages: ` and `From afar(?: \([^)]*\))?, ` | `You paged [^:]+? with: '` and `Long distance to [^:]+: ` |
 | `aresmush` | `<PM> \(to ` | the same line |
 
 `From afar, ` with no more text takes a pose and `From afar, Bob pages you.`. TinyMUX can turn its curly quotes into ASCII quotes for a client that cannot read them, so its pattern takes both.
