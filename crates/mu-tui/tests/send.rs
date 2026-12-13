@@ -10,8 +10,8 @@ use mu_tui::{
     reason_of, reply_channel, reply_of, spawn_reply, start, take, within,
 };
 use ratatui::Terminal;
-use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
+use support::Recorder;
 use termina::Event as TermEvent;
 use termina::event::{KeyCode, KeyEvent, Modifiers};
 
@@ -238,13 +238,19 @@ async fn no_frame_after_the_panic_hook() {
     let restore = Restore::default();
     Call::Send.scope(async { restore.note_panic() }).await;
     let mut model = start("laptop", mu_proto::GetClientConfigResponse::default(), 0);
-    let mut terminal = Terminal::new(TestBackend::new(20, 4)).unwrap();
+    let mut terminal = Terminal::new(Recorder::new(20, 4)).unwrap();
     let error = draw_frame(&mut terminal, &mut model, &restore).expect_err("no frame");
+    let backend = terminal.backend();
     assert_eq!(
-        (error.to_string(), terminal.backend().buffer().clone()),
+        (
+            error.to_string(),
+            backend.screen.buffer().clone(),
+            &backend.log
+        ),
         (
             "the send call panicked".to_owned(),
-            Buffer::empty(ratatui::layout::Rect::new(0, 0, 20, 4))
+            Buffer::empty(ratatui::layout::Rect::new(0, 0, 20, 4)),
+            &Vec::<String>::new()
         )
     );
 }
@@ -254,13 +260,19 @@ async fn no_frame_after_a_panic_outside_a_call() {
     let restore = Restore::default();
     restore.note_panic();
     let mut model = start("laptop", mu_proto::GetClientConfigResponse::default(), 0);
-    let mut terminal = Terminal::new(TestBackend::new(20, 4)).unwrap();
+    let mut terminal = Terminal::new(Recorder::new(20, 4)).unwrap();
     let error = draw_frame(&mut terminal, &mut model, &restore).expect_err("no frame");
+    let backend = terminal.backend();
     assert_eq!(
-        (error.to_string(), terminal.backend().buffer().clone()),
+        (
+            error.to_string(),
+            backend.screen.buffer().clone(),
+            &backend.log
+        ),
         (
             "a task of the client panicked".to_owned(),
-            Buffer::empty(ratatui::layout::Rect::new(0, 0, 20, 4))
+            Buffer::empty(ratatui::layout::Rect::new(0, 0, 20, 4)),
+            &Vec::<String>::new()
         )
     );
 }

@@ -39,6 +39,10 @@ Each world has its own input history, and one editor state for each editor block
 
 Each send and each command goes into the history of the world in focus. Up and Down walk through that history. Ctrl+R opens the history search, a modal that lists the history and narrows the list with typed text. The client ranks the texts itself, because the history lives in the client. Enter puts the selected text in the editor and starts the walk at that text, so Up and Down go on from there. A text that the server refused comes back into the editor of its world, and the texts after it go into the history.
 
+## One frame
+
+Each frame is one synchronized update (mode 2026). The client turns the mode on before it writes the frame, and turns it off after it places or hides the cursor, also when the frame fails. Until then the terminal keeps the last screen that it painted, so a scroll does not show the cursor at each changed row. A terminal that does not know the mode ignores it. The exit and the panic hook turn the mode off before they turn off the other modes.
+
 ## The replay of the journal
 
 The event stream starts with a Reset, which gives the number of the oldest and of the last event of the journal. The events of the journal follow it, and then the live events. The catch-up is the time from the Reset to the event with the last number, which is the live point.

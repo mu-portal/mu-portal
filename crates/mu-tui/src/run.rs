@@ -560,27 +560,39 @@ pub async fn next_reply(answers: &mut Answers) -> io::Result<Msg> {
     }
 }
 
-/// Draws `model` on `terminal`, unless the panic hook ran. The hook already restored the
-/// terminal, so no new frame begins after it. A frame that began before the hook can still
-/// finish on the main screen.
+/// Draws `model` on `terminal` as one synchronized update, unless the panic hook ran. The hook
+/// already restored the terminal, so no new frame begins after it. A frame that began before the
+/// hook can still finish on the main screen.
+///
+/// The begin is flushed before the frame. The panic hook writes its restore through its own
+/// handle, and the buffer of `terminal` reaches the terminal later. So if the begin waited in that
+/// buffer and `view` panicked, the begin would come after the restore and keep the update. The
+/// update ends after the draw, which places or hides the cursor last. It also ends when the begin
+/// or the draw fails.
 ///
 /// # Errors
 ///
-/// The error of the [`Panic`] after the hook ran, and draws nothing. Else an I/O error of the
-/// terminal.
-pub fn draw_frame<B: ratatui::backend::Backend>(
+/// The error of the [`Panic`] after the hook ran, and writes nothing. Else an I/O error of the
+/// terminal. If the frame and the end of the update both fail, the error of the frame, with the
+/// error of the end in its message.
+pub fn draw_frame<B>(
     terminal: &mut Terminal<B>,
     model: &mut Model,
     restore: &Restore,
 ) -> io::Result<()>
 where
+    B: ratatui::backend::Backend + Write,
     B::Error: std::error::Error + Send + Sync + 'static,
 {
     restore.check()?;
-    terminal
-        .draw(|frame| view(model, frame))
-        .map(drop)
-        .map_err(io::Error::other)
+    let drawn = screen::synchronize(terminal.backend_mut(), true).and_then(|()| {
+        terminal
+            .draw(|frame| view(model, frame))
+            .map(drop)
+            .map_err(io::Error::other)
+    });
+    let ended = screen::synchronize(terminal.backend_mut(), false);
+    screen::finish(drawn, ended)
 }
 
 /// The result of `call`, or a reason if it gives no answer within `limit`.

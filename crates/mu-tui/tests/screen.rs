@@ -1,13 +1,18 @@
-//! The cell size in pixels from the window size, and the result of a step with its restore.
+//! The cell size in pixels from the window size, the result of a step with its restore, the
+//! sequences of the restore and the synchronized update of each frame.
 
 use std::io::{self, ErrorKind, Write};
 use std::sync::{Arc, Mutex};
 
 use futures::FutureExt as _;
-use mu_tui::Panic;
 use mu_tui::screen::{Restore, cell_pixels, chain_panic_hook, finish};
+use mu_tui::{Msg, Panic, draw_frame, start, update};
+use ratatui::Terminal;
 use ratatui::backend::WindowSize;
 use ratatui::layout::Size;
+use support::{Recorder, world_of};
+
+mod support;
 
 fn window(cells: (u16, u16), pixels: (u16, u16)) -> WindowSize {
     WindowSize {
@@ -202,5 +207,82 @@ fn the_hook_marks_first_and_ends_last() {
     assert_eq!(
         (*seen.lock().unwrap(), ended),
         (Some((Some(Panic::Task), false)), true)
+    );
+}
+
+#[test]
+fn leave_turns_off_mode_2026_first() {
+    assert!(left(&Restore::default()).starts_with("\x1b[?2026l"));
+}
+
+/// The result and the log of one frame of a client with the world `alpha/aria`, whose editor
+/// holds the cursor, on a terminal of 80 by 24 that `refuse` sets up.
+fn one_frame(refuse: impl FnOnce(&mut Recorder)) -> (Result<(), String>, Vec<String>) {
+    let mut model = start("laptop", mu_proto::GetClientConfigResponse::default(), 0);
+    update(&mut model, Msg::Listed(Ok(vec![world_of("alpha/aria")])));
+    let mut recorder = Recorder::new(80, 24);
+    refuse(&mut recorder);
+    let mut terminal = Terminal::new(recorder).unwrap();
+    let drawn = draw_frame(&mut terminal, &mut model, &Restore::default());
+    (
+        drawn.map_err(|error| error.to_string()),
+        terminal.backend().log.clone(),
+    )
+}
+
+const BEGIN: &str = "write \\x1b[?2026h";
+const END: &str = "write \\x1b[?2026l";
+
+#[test]
+fn a_frame_is_one_synchronized_update() {
+    let (drawn, log) = one_frame(|_| ());
+    let cursor = log
+        .iter()
+        .rposition(|event| event.starts_with("move cursor"));
+    let end = log.iter().position(|event| event == END);
+    assert_eq!(
+        (
+            drawn,
+            &log[..3],
+            cursor.is_some() && cursor < end,
+            &log[log.len() - 2..]
+        ),
+        (
+            Ok(()),
+            &[BEGIN, "flush", "cells"].map(str::to_owned)[..],
+            true,
+            &[END, "flush"].map(str::to_owned)[..]
+        ),
+        "{log:#?}"
+    );
+}
+
+#[test]
+fn a_failed_frame_still_ends() {
+    let (drawn, log) = one_frame(|recorder| recorder.refuses_cells = true);
+    assert_eq!(
+        (drawn, log),
+        (
+            Err("the terminal refused the cells".to_owned()),
+            [BEGIN, "flush", "cells", END, "flush"]
+                .map(str::to_owned)
+                .to_vec()
+        )
+    );
+}
+
+#[test]
+fn a_failed_begin_still_ends() {
+    let (drawn, log) = one_frame(|recorder| recorder.refuses_flush = true);
+    assert_eq!(
+        (drawn, log),
+        (
+            Err(
+                "the terminal refused the flush (the restore also failed: the terminal refused \
+                 the flush)"
+                    .to_owned()
+            ),
+            [BEGIN, "flush", END, "flush"].map(str::to_owned).to_vec()
+        )
     );
 }

@@ -558,6 +558,13 @@ const MOUSE_OFF: [&[u8]; 4] = [
 /// Starts a client with `answers`, presses Ctrl+C, and returns every byte that the client wrote
 /// after the greeting. The exit from the alternate screen comes after the modes.
 async fn output_at_exit(answers: Answers) -> Vec<u8> {
+    let (mut output, started) = run_to_exit(answers).await;
+    output.split_off(started)
+}
+
+/// Starts a client with `answers`, presses Ctrl+C, and returns every byte that the client wrote,
+/// with the length of the output at the greeting.
+async fn run_to_exit(answers: Answers) -> (Vec<u8>, usize) {
     let session = Session::with_worlds(TWO_WORLDS).await;
     let mut client = PtyClient::start_with(
         session.server.socket(),
@@ -577,7 +584,7 @@ async fn output_at_exit(answers: Answers) -> Vec<u8> {
     client
         .wait_output("the exit from the alternate screen", b"\x1b[?1049l")
         .await;
-    client.output().split_off(started)
+    (client.output(), started)
 }
 
 fn holds(output: &[u8], needle: &[u8]) -> bool {
@@ -617,6 +624,96 @@ async fn mode_2027_already_on() {
     assert_eq!(
         (mouse_off, holds(&output, b"\x1b[?2027l")),
         (vec![true; 4], false),
+        "{}",
+        output.escape_ascii()
+    );
+}
+
+const BEGIN_UPDATE: &[u8] = b"\x1b[?2026h";
+const END_UPDATE: &[u8] = b"\x1b[?2026l";
+
+/// The position of the last `needle` in `output`.
+fn last_at(output: &[u8], needle: &[u8]) -> Option<usize> {
+    output
+        .windows(needle.len())
+        .rposition(|window| window == needle)
+}
+
+/// `output` without each synchronized update, from an ESC `[?2026h` to the next ESC `[?2026l`
+/// or to the end of `output`.
+fn outside_updates(mut output: &[u8]) -> Vec<u8> {
+    let mut outside = Vec::new();
+    while let Some(begin) = output
+        .windows(BEGIN_UPDATE.len())
+        .position(|window| window == BEGIN_UPDATE)
+    {
+        outside.extend_from_slice(&output[..begin]);
+        output = &output[begin..];
+        output = match output
+            .windows(END_UPDATE.len())
+            .position(|window| window == END_UPDATE)
+        {
+            Some(end) => &output[end + END_UPDATE.len()..],
+            None => &[],
+        };
+    }
+    outside.extend_from_slice(output);
+    outside
+}
+
+/// Whether `output` moves the cursor to a row and a column, or shows the cursor. A move is
+/// CSI `<row>;<column>H`, the one form in which termina writes the moves of ratatui.
+fn moves_or_shows_the_cursor(output: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(output);
+    let moves = text.split("\x1b[").skip(1).any(|part| {
+        let end = part
+            .find(|c: char| !(c.is_ascii_digit() || c == ';'))
+            .unwrap_or(part.len());
+        part[..end].contains(';') && part[end..].starts_with('H')
+    });
+    moves || holds(output, b"\x1b[?25h")
+}
+
+#[tokio::test]
+async fn a_scroll_is_one_synchronized_update() {
+    let (_session, mut client) = attached().await;
+    for line in 0..30 {
+        client.send(format!("scroll {line:02}\r").as_bytes());
+    }
+    wait_text(&client, "scroll 29\"").await;
+    // The output after the end of the last whole update, so the slice does not start in the
+    // middle of a frame.
+    let output = client.output();
+    let started = last_at(&output, END_UPDATE).map_or(output.len(), |at| at + END_UPDATE.len());
+    client.send(b"scroll 30\r");
+    wait_text(&client, "scroll 30\"").await;
+    let output = client.output().split_off(started);
+    assert!(
+        holds(&output, BEGIN_UPDATE) && !moves_or_shows_the_cursor(&outside_updates(&output)),
+        "{}",
+        output.escape_ascii()
+    );
+}
+
+#[tokio::test]
+async fn mode_2026_at_exit() {
+    let (output, _) = run_to_exit(Answers::Default).await;
+    let count = |needle: &[u8]| {
+        output
+            .windows(needle.len())
+            .filter(|window| *window == needle)
+            .count()
+    };
+    // Each frame writes one begin and one end. The exit writes one more end, after the last
+    // begin and before the sequences that turn off mouse capture.
+    let begin = last_at(&output, BEGIN_UPDATE);
+    let reset = last_at(&output, b"\x1b[?2026l\x1b[?1006l");
+    assert_eq!(
+        (
+            count(END_UPDATE),
+            matches!((begin, reset), (Some(begin), Some(reset)) if begin < reset)
+        ),
+        (count(BEGIN_UPDATE) + 1, true),
         "{}",
         output.escape_ascii()
     );
