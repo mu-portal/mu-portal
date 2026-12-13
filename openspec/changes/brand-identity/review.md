@@ -1,10 +1,10 @@
 ---
-verdict: approve-with-notes
+verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-13T17:00:31+00:00
-head: 662bbb4caaa6bc036801ac42172a865fc199186d
-round: 5
-next_id: 46
+reviewed_at: 2026-12-13T17:38:19+00:00
+head: 77c4fa42c6edbf7ebf2a10c859e06d9206c46f64
+round: 6
+next_id: 51
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,12 +19,18 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
+| R-46 | verify | blocker | in-change | strayColors removes each var(...) whole, with its fallback, before it scans for colors. So `--x: var(--y, #ff0000);` in brand.css, or fill="var(--frame, red)" in an exported SVG, passes the colors check, though the file holds a color outside the palette. | docs/brand/check.mjs:91 — "const value = raw.replace(/var\\([^)]*\\)/g, ' ');" | Remove only the reference part of var(), for example with /var\\(\\s*--[\\w-]+\\s*,?/g, so the scan still reads a fallback value. Add a test in check.test.mjs with a stray color as a var() fallback in brand.css. |  | severity? should-fix 0.63 | unmet-requirement |
+| R-47 | verify | blocker | in-change | ver-2.2: The name pattern runs on each text child of an inline token alone. markdown-it splits a paragraph at a line break into text, softbreak, text. So prose that wraps the 'mu portal' form at its space, 'Mu' at the end of a line and 'Portal is a client.' on the next line, gives two texts that the pattern does not match, and the name row passes.; ver-2.3: markdown-it writes an autolink such as <https://example.com/Mu-Portal/> as link_open, a text token whose content is the URL, and link_close. prose_lines keeps that text token, so the URL matches the pattern and the name row fails, though the page only links to a URL that holds Mu-Portal. | .agents/skills/brand-compliance/rubric.py:77 — "for child in tok.children or []:" | ver-2.2: Join the text children of each inline token into one string, with a space for each softbreak and hardbreak, and match the pattern on that string. Keep code spans and link targets out. Add a test with the name wrapped across two lines.; ver-2.3: Skip the text children between a link_open whose markup is 'autolink' and its link_close. Add the autolink form to the test of the link target. |  | severity? should-fix 0.70 | unmet-requirement |
+| R-49 | verify | blocker | in-change | the requirement 'Only palette colors in the brand files' is PARTIAL: 'IF a file holds another color in any CSS form, THEN the check SHALL name the file and the color and SHALL fail.' The input brand.css with `--x: var(--y, #ff0000);` passes, because the check drops the whole var() with its fallback (ver-1). The six-digit hex rule, the other color forms, the case rule and the fill rule hold, and the four scenarios are tested. | review > requirement — "Only palette colors in the brand files" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-50 | verify | blocker | in-change | the requirement 'Brand-compliance skill' is PARTIAL: The code holds: the skill is in .agents/skills/brand-compliance/, .claude/skills/brand-compliance resolves to it, AGENTS.md lists it, and a test shows that the script changes no file. The scenario 'The skill is listed' has no test that fails if AGENTS.md drops the line. Task 6.2 assigns it to review alone, as task 3.3 does for 'CI runs the check' (R-44, accepted). The operator decides whether review is enough. | review > requirement — "Brand-compliance skill" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-48 | verify | should-fix | in-change | The tolerance tests shift exactly 8192 pixels of the committed social.png and compare it with a fresh render. If the committed file already differs from the fresh render in any pixel, as D8 expects between macOS and the Linux of CI, the test 'font rendering at the tolerance passes' counts 8192 plus those pixels and fails with correct code. The test 'one pixel past the tolerance fails' matches the exact count 8193 and fails too. docs:check runs these tests on ubuntu-latest, and the committed file came from a run on macOS. | docs/brand/test/check.test.mjs:78 — "await shiftSocial(dir, LIMIT, 8);" | In the tolerance tests, first write the fresh social.png of buildAll(src) into the export copy, then shift its pixels, so the count of differing pixels is exactly the shifted count on any platform. |  |  | false-test |
 
 ## Repeats
 
 | id | lens | severity | claim | evidence |
 |---|---|---|---|---|
-| R-44 | verify | blocker | the requirement 'A stale export fails the check' is PARTIAL: The code holds for the whole sentence, and the stale and missing scenarios are tested. The scenario 'CI runs the check' has no test: if docs:check in mise.toml line 101 stops running pnpm brand:check, no verification run fails. Task 3.3 assigns it to review alone, and R-44 accepted that. The operator decides whether review is enough or a test should read the docs:check task. | review > requirement — "A stale export fails the check" |
+| R-44 | verify | blocker | the requirement 'A stale export fails the check' is PARTIAL: The code meets the whole sentence: the check names each stale or missing file and exits 1, and docs:check runs pnpm brand:check (mise.toml line 101). The scenario 'CI runs the check' has no test that fails if docs:check stops running the check; task 3.3 assigns it to review, and the operator accepted this as R-44. | review > requirement — "A stale export fails the check" |
+| R-45 | verify | blocker | the requirement 'Spelling of the name' is PARTIAL: 'It SHALL report each place where prose spells the name in another way than `mu-portal`.' Prose with 'Mu' at the end of a line and 'Portal is a client.' on the next passes, because the pattern runs on each text piece between soft breaks (ver-2). 'Text in a ... link target SHALL not count': an autolink <https://example.com/Mu-Portal/> fails the row, because markdown-it gives its URL as a text token (ver-3). The six scenarios are tested on their stated inputs. | review > requirement — "Spelling of the name" |
 
 ## Accepted
 
@@ -33,6 +39,7 @@ lenses:
 | R-26 | blocker | accepted | The apply rules run task group 7 after this review; tasks 7.1 and 7.2 close before the pull request. |  |
 | R-27 | blocker | accepted | The apply rules run task group 7 after this review; tasks 7.1 and 7.2 close before the pull request. |  |
 | R-44 | blocker | accepted | The project configuration gives the scenario CI runs the check to review alone, and task 3.3 says so; mise.toml line 101 runs brand:check. |  |
+| R-50 | blocker | accepted | The scenario The skill is listed is checked by review: AGENTS.md lists the skill and the link resolves, and the project keeps such a listing to review. |  |
 
 ## Rounds
 
@@ -43,122 +50,97 @@ lenses:
 | 3 | implementation | pass | 02a90ebbe6a77bc9c2dc30c3ab4d02f078820857 | c2487f789c434a5094ad8854dfcb345b35ce7f9da7210fd9096b77f8db52feb6 | adad019fc158 | changes-requested | 24 | 0 | 0 | 21 |  |
 | 4 | implementation | retry | f5f64b6a7916db8dad248b3201dbf6aeaae2114f | 16547fe511bb593681291d4b38aa5a2f352b1387a1e8e90c4edeb7e9853d9c1c | adad019fc158 | changes-requested | 0 | 1 | 1 | 11 |  |
 | 5 | implementation | retry | 662bbb4caaa6bc036801ac42172a865fc199186d | 16547fe511bb593681291d4b38aa5a2f352b1387a1e8e90c4edeb7e9853d9c1c | adad019fc158 | approve-with-notes | 0 | 1 | 0 | 1 |  |
+| 6 | implementation | pass | 77c4fa42c6edbf7ebf2a10c859e06d9206c46f64 | 0832ec657fb346ea916da4eb146f2c4540b8828bba01ffe5917e84ac38d93f95 | 3e44c5c8fd1f | changes-requested | 5 | 2 | 0 | 0 |  |
 
 ## Judge
 
-judge: 0 questions, 0.000 USD
+judge: 6 questions, 0.000 USD
 
 ## Requirements
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| Brand sources | MET | docs/brand/build.mjs:271 — "const b = await readFile(path.join(src, 'fonts', f));"; docs/brand/test/build.test.mjs:52 — "assert.match(await readFile(path.join(SRC, 'fonts/OFL.txt'), 'utf8'), /SIL OPEN FONT LICENSE/);" |  | 4 |
-| One script exports every file | MET | docs/brand/build.mjs:271 — "const b = await readFile(path.join(src, 'fonts', f));"; docs/brand/build.mjs:347 — "for (const rel of EXPORTS) if (!out.has(rel)) throw new Error(`build: no output for ${rel}`);"; docs/brand/build.mjs:372 — "await writeAll(files, opts.out ?? DEFAULT_OUT);"; docs/brand/test/build.test.mjs:61 — "await copyFile(path.join(src, 'fonts/JetBrainsMono-Regular.ttf'), path.join(src, 'fonts/JetBrainsMono-ExtraBold.ttf'));"; docs/brand/test/build.test.mjs:70 — "assert.notEqual(await wordmark(out), await wordmark(DOCS));"; docs/brand/test/build.test.mjs:72 — "assert.deepEqual(await committedSnapshot(), committed);"; docs/brand/test/build.test.mjs:247 — "assert.deepEqual(await listFiles(out), SPEC_EXPORTS);"; docs/brand/test/build.test.mjs:255 — "assert.deepEqual(await snapshot(out), first);" |  | 5 |
-| Sizes of the exported images | MET | docs/brand/build.mjs:153 — "const size = 16 * cell + 2 * margin;"; docs/brand/build.mjs:282 — "out.set('public/favicon.ico', ico.encode([ico16, ico32]));"; docs/brand/test/build.test.mjs:124 — "assert.deepEqual([m.width, m.height], [w, h], rel);"; docs/brand/test/build.test.mjs:130 — "assert.deepEqual(entries.map((e) => [e.width, e.height, e.type]), [" |  | 3 |
-| The mu shows only from 32 px | MET | docs/brand/build.mjs:281 — "drawMark(noMu, light.mark, 1, 0, null), drawMark(withMu, light.mark, 2, 0, null)"; docs/brand/build.mjs:285 — "out.set('public/apple-touch-icon.png', await drawMark(withMu, dark.mark, 10, 10, bg));"; docs/brand/test/build.test.mjs:140 — "if (ch === 'l') assert.equal(hexAt(img, c, r).hex, palette.light.mark.light, `cell ${r},${c}`);"; docs/brand/test/build.test.mjs:154 — "assert.equal(hexAt(img, c * 2 + dx, r * 2 + dy).hex, want, `cell ${r},${c}`);" |  | 3 |
-| One grid cell is one pixel at 16 px | MET | docs/brand/build.mjs:164 — "for (let x = 0; x < cell; x++) px.set(color, ((margin + r * cell + y) * size + margin + c * cell + x) * 4);"; docs/brand/test/build.test.mjs:171 — "else assert.deepEqual(px, { hex: want[ch], alpha: 255 }, `pixel ${x},${y}`);" |  | 3 |
-| The SVG favicon follows the color scheme | MET | docs/brand/build.mjs:276 — "`<style>:root{${vars(light.mark)}}@media (prefers-color-scheme: dark){:root{${vars(dark.mark)}}}</style>"; docs/brand/test/build.test.mjs:181 — "assert.ok(svg.indexOf(vars(palette.dark.mark), media) > media);" |  | 3 |
-| The wordmark needs no installed font | MET | docs/brand/build.mjs:236 — "svg: `<path fill="${colors.mu}" d="${pathOf('mu', x)}"/>${block}<path fill="${colors.word}""; docs/brand/test/build.test.mjs:192 — "assert.doesNotMatch(svg, /<text/, rel);"; docs/brand/test/build.test.mjs:193 — "assert.doesNotMatch(svg, /font-family/, rel);" |  | 3 |
-| The app-icon master is full bleed | MET | docs/brand/build.mjs:157 — "for (let i = 0; i < size * size; i++) px.set(bg, i * 4);"; docs/brand/test/build.test.mjs:186 — "for (let i = 3; i < data.length; i += 4) assert.equal(data[i], 255);" |  | 3 |
-| The palette passes WCAG 2 AA | MET | docs/brand/build.mjs:59 — "['text on inline code', 'gray-2', 'gray-5'],"; docs/brand/build.mjs:130 — "if (!passesAA(r)) low.push(`${name} (${fg} on ${bg}) in ${mode}: ${r.toFixed(3)}:1, below ${AA}:1`);"; docs/brand/test/build.test.mjs:97 — "'muted on bg', 'dark', '2.998:1');"; docs/brand/test/build.test.mjs:116 — "'text on inline code', 'dark');"; docs/brand/test/build.test.mjs:120 — "'note aside text', 'light');" |  | 4 |
-| The palette holds every Starlight color token | MET | docs/brand/build.mjs:38 — "...HUES.flatMap((h) => [`${h}-low`, h, `${h}-high`]),"; docs/brand/build.mjs:115 — "if (!m.tokens?.[t]) throw new BrandError(`palette.json: token ${t} is missing in ${mode}`);"; docs/brand/test/build.test.mjs:92 — "await assertStops((src) => editPalette(src, (p) => delete p.light.tokens['gray-7']), 'gray-7', 'light');" |  | 4 |
-| Exports stay equal to the sources | MET | docs/brand/check.mjs:36 — "if (differ > Math.floor(total * share)) return `${differ} of ${total} pixels differ, more than ${share * 100}%`;"; docs/brand/check.mjs:55 — "return fresh.equals(committed) ? null : 'bytes differ';"; docs/brand/test/check.test.mjs:88 — "assert.match(result.stderr, /public\\/social\\.png: 8193 of 819200 pixels differ/);"; docs/brand/test/check.test.mjs:110 — "assert.match(result.stderr, /public\\/favicon\\.ico: image 1/);" |  | 3 |
-| A stale export fails the check | PARTIAL | docs/brand/check.mjs:63 — "problems.push(`${rel}: missing`);"; docs/brand/check.mjs:67 — "if (why) problems.push(`${rel}: ${why}, run pnpm brand:build`);"; mise.toml:101 — "run = ["pnpm install --frozen-lockfile", "pnpm model:check", "pnpm brand:check", "pnpm build", "pnpm brand:test"]"; docs/brand/test/check.test.mjs:64 — "for (const rel of ['brand/masters/mark.svg', 'public/icon-192.png', 'public/favicon.svg']) assert.match(result.stderr, n"; docs/brand/test/check.test.mjs:73 — "assert.match(result.stderr, /public\\/icon-192\\.png: missing/);" | The code holds for the whole sentence, and the stale and missing scenarios are tested. The scenario 'CI runs the check' has no test: if docs:check in mise.toml line 101 stops running pnpm brand:check, no verification run fails. Task 3.3 assigns it to review alone, and R-44 accepted that. The operator decides whether review is enough or a test should read the docs:check task. | 5 |
-| Only palette colors in the brand files | MET | docs/brand/check.mjs:94 — "if (hex.length !== 7 \|\| !palette.has(hex)) stray.add(m[0]);"; docs/brand/check.mjs:97 — "if (NAMES.has(word.toLowerCase())) stray.add(word);"; docs/brand/check.mjs:113 — "if (SHAPES.has(tag) && !filled && !stack.some(Boolean)) out.push(`<${tag}${attrs.slice(0, 40)}`);"; docs/brand/test/check.test.mjs:133 — "assert.ok(result.stderr.includes(`brand/masters/mark.svg: ${value} is not a palette color`), result.stderr);"; docs/brand/test/check.test.mjs:145 — "assert.match(result.stderr, /brand\\/masters\\/mark\\.svg: a shape has no fill: <path/);" |  | 3 |
-| The site uses the brand | MET | docs/astro.config.mjs:12 — "light: './src/assets/brand/logo-light.svg',"; docs/astro.config.mjs:21 — "{ tag: 'meta', attrs: { property: 'og:image', content: '/social.png' } },"; docs/astro.config.mjs:23 — "customCss: ['./src/styles/brand.css'],"; docs/brand/test/site.test.mjs:61 — "for (const color of [frame, light, step]) assert.match(svg, new RegExp(`<rect [^>]*fill="${color}"`), `${mode} logo: ${c"; docs/brand/test/site.test.mjs:74 — "assert.ok((await read('favicon.svg')).equals(brand));" |  | 3 |
-| A decision page records the brand | MET | docs/src/content/docs/decisions/brand.md:29 — "## Consequences"; docs/brand/test/site.test.mjs:69 — "assert.deepEqual(headings.filter((h) => ['decision', 'reason', 'consequences'].includes(h)), ['decision', 'reason', 'con" |  | 3 |
-| A Contributing page holds the rubric | MET | docs/src/content/docs/contributing/brand.md:61 — "\| `exports` \| mechanical \| `pnpm --dir docs brand:check --only drift` passes \|"; .agents/skills/brand-compliance/test_rubric.py:101 — "self.assertEqual(rows, rubric.KNOWN)" |  | 3 |
-| Brand-compliance skill | MET | AGENTS.md:20 — "- `brand-compliance`: check a branch against the brand rubric, for the brand files, the colors, the name and the voice."; .agents/skills/brand-compliance/SKILL.md:8 — "This skill applies the rubric and reports. It changes no file and posts nothing."; .agents/skills/brand-compliance/test_rubric.py:108 — "self.assertEqual(tree.snapshot(), before)" |  | 3 |
-| The rubric script reports each mechanical row | MET | .agents/skills/brand-compliance/rubric.py:133 — "ok, details = run_check(root, "drift" if row == "exports" else "colors")"; .agents/skills/brand-compliance/rubric.py:118 — "return 2"; .agents/skills/brand-compliance/test_rubric.py:83 — "self.assertEqual((row(out, "exports"), row(out, "colors")), ("fail", "pass"))"; .agents/skills/brand-compliance/test_rubric.py:97 — "self.assertIn("lacks the row name", err)" |  | 3 |
-| Spelling of the name | MET | .agents/skills/brand-compliance/rubric.py:78 — "if child.type != "text" or not child.content:"; .agents/skills/brand-compliance/rubric.py:70 — "lines = ["" if MDX_SKIP.search(ln) else ln for ln in lines]"; .agents/skills/brand-compliance/test_rubric.py:116 — "self.assertEqual(code, 1 if row(out, "name") == "fail" else 0)"; .agents/skills/brand-compliance/test_rubric.py:131 — "self.assertEqual(self.name_row("guides/a.md", "Run `Mu-Portal start` first.\\n")[0], "pass")" |  | 4 |
+| Brand sources | MET | docs/brand/build.mjs:140 — "const door = readGrid(await readFile(path.join(src, 'door.txt'), 'utf8'), 'door.txt', 16, 16, 'ols.');"; docs/brand/test/build.test.mjs:51 — "for (const f of ['door.txt', 'hero.png', 'mu.txt', 'palette.json', 'fonts/JetBrainsMono-ExtraBold.ttf', 'fonts/JetBrains"; docs/brand/test/build.test.mjs:53 — "assert.match(await readFile(path.join(SRC, 'fonts/OFL.txt'), 'utf8'), /SIL OPEN FONT LICENSE/);" |  | 6 |
+| One script exports every file | MET | docs/brand/build.mjs:274 — "const b = await readFile(path.join(src, 'fonts', f));"; docs/brand/build.mjs:376 — "await writeAll(files, opts.out ?? DEFAULT_OUT);"; docs/brand/test/build.test.mjs:248 — "assert.deepEqual(await listFiles(out), SPEC_EXPORTS);"; docs/brand/test/build.test.mjs:73 — "assert.deepEqual(await committedSnapshot(), committed);"; docs/brand/test/build.test.mjs:256 — "assert.deepEqual(await snapshot(out), first);" |  | 6 |
+| Sizes of the exported images | MET | docs/brand/build.mjs:302 — "out.set('public/apple-touch-icon.png', await drawMark(withMu, dark.mark, 10, 10, bg));"; docs/brand/build.mjs:299 — "out.set('public/favicon.ico', ico.encode([ico16, ico32]));"; docs/brand/test/build.test.mjs:168 — "assert.deepEqual([m.width, m.height], [w, h], rel);"; docs/brand/test/build.test.mjs:174 — "assert.deepEqual(entries.map((e) => [e.width, e.height, e.type]), [" |  | 6 |
+| The mu shows only from 32 px | MET | docs/brand/build.mjs:298 — "drawMark(noMu, light.mark, 1, 0, null), drawMark(withMu, light.mark, 2, 0, null)"; docs/brand/test/build.test.mjs:184 — "if (ch === 'l') assert.equal(hexAt(img, c, r).hex, palette.light.mark.light, `cell ${r},${c}`);"; docs/brand/test/build.test.mjs:203 — "assert.equal(muPixels, mu.join('').match(/X/g).length * 4);" |  | 6 |
+| One grid cell is one pixel at 16 px | MET | docs/brand/build.mjs:181 — "for (let x = 0; x < cell; x++) px.set(color, ((margin + r * cell + y) * size + margin + c * cell + x) * 4);"; docs/brand/test/build.test.mjs:215 — "else assert.deepEqual(px, { hex: want[ch], alpha: 255 }, `pixel ${x},${y}`);" |  | 6 |
+| The SVG favicon follows the color scheme | MET | docs/brand/build.mjs:293 — "`<style>:root{${vars(light.mark)}}@media (prefers-color-scheme: dark){:root{${vars(dark.mark)}}}</style>"; docs/brand/test/build.test.mjs:224 — "assert.ok(svg.indexOf(vars(palette.light.mark)) < media);"; docs/brand/test/build.test.mjs:225 — "assert.ok(svg.indexOf(vars(palette.dark.mark), media) > media);" |  | 6 |
+| The wordmark needs no installed font | MET | docs/brand/build.mjs:238 — "const d = pathData(glyph.getPath(at, baseline, size));"; docs/brand/test/build.test.mjs:236 — "assert.doesNotMatch(svg, /<text/, rel);"; docs/brand/test/build.test.mjs:237 — "assert.doesNotMatch(svg, /font-family/, rel);" |  | 6 |
+| The app-icon master is full bleed | MET | docs/brand/build.mjs:174 — "for (let i = 0; i < size * size; i++) px.set(bg, i * 4);"; docs/brand/test/build.test.mjs:230 — "for (let i = 3; i < data.length; i += 4) assert.equal(data[i], 255);" |  | 6 |
+| The palette passes WCAG 2 AA | MET | docs/brand/build.mjs:78 — "export const passesAA = (ratio) => ratio >= AA;"; docs/brand/build.mjs:133 — "if (!passesAA(r)) low.push(`${name} (${fg} on ${bg}) in ${mode}: ${r.toFixed(3)}:1, below ${AA}:1`);"; docs/brand/test/build.test.mjs:102 — "await assertStops((src) => editPalette(src, (p) => (p.dark.tokens['gray-3'] = '#6c6151')), 'muted on bg', 'dark', '2.998"; docs/brand/test/build.test.mjs:106 — "assert.equal(passesAA(4.5), true);"; docs/brand/test/build.test.mjs:117 — "await assertStops((src) => editPalette(src, (p) => (p.dark.tokens['accent-high'] = '#6c6151')), 'link on bg', 'dark');" |  | 6 |
+| The palette holds every Starlight color token | MET | docs/brand/build.mjs:118 — "if (!m.tokens?.[t]) throw new BrandError(`palette.json: token ${t} is missing in ${mode}`);"; docs/brand/build.mjs:39 — "...HUES.flatMap((h) => [`${h}-low`, h, `${h}-high`]),"; docs/brand/test/build.test.mjs:97 — "await assertStops((src) => editPalette(src, (p) => delete p.light.tokens['gray-7']), 'gray-7', 'light');" |  | 6 |
+| Exports stay equal to the sources | MET | docs/brand/check.mjs:35 — "if (worst > step) return `a channel differs by ${worst} of 255, more than ${step}`;"; docs/brand/check.mjs:36 — "if (differ > Math.floor(total * share)) return `${differ} of ${total} pixels differ, more than ${share * 100}%`;"; docs/brand/check.mjs:55 — "return fresh.equals(committed) ? null : 'bytes differ';"; docs/brand/test/check.test.mjs:53 — "assert.deepEqual([await snapshot(src), await snapshot(dir)], before);"; docs/brand/test/check.test.mjs:96 — "assert.match(result.stderr, /public\\/social\\.png: a channel differs by 9 of 255/);"; docs/brand/test/check.test.mjs:110 — "assert.match(result.stderr, /public\\/favicon\\.ico: image 1/);" |  | 6 |
+| A stale export fails the check | PARTIAL | docs/brand/check.mjs:63 — "problems.push(`${rel}: missing`);"; docs/brand/check.mjs:67 — "if (why) problems.push(`${rel}: ${why}, run pnpm brand:build`);"; mise.toml:101 — "run = ["pnpm install --frozen-lockfile", "pnpm model:check", "pnpm brand:check", "pnpm build", "pnpm brand:test"]"; docs/brand/test/check.test.mjs:64 — "for (const rel of ['brand/masters/mark.svg', 'public/icon-192.png', 'public/favicon.svg']) assert.match(result.stderr, n"; docs/brand/test/check.test.mjs:73 — "assert.match(result.stderr, /public\\/icon-192\\.png: missing/);" | The code meets the whole sentence: the check names each stale or missing file and exits 1, and docs:check runs pnpm brand:check (mise.toml line 101). The scenario 'CI runs the check' has no test that fails if docs:check stops running the check; task 3.3 assigns it to review, and the operator accepted this as R-44. | 6 |
+| Only palette colors in the brand files | PARTIAL | docs/brand/check.mjs:94 — "if (hex.length !== 7 \|\| !palette.has(hex)) stray.add(m[0]);"; docs/brand/check.mjs:91 — "const value = raw.replace(/var\\([^)]*\\)/g, ' ');"; docs/brand/test/check.test.mjs:133 — "assert.ok(result.stderr.includes(`brand/masters/mark.svg: ${value} is not a palette color`), result.stderr);" | 'IF a file holds another color in any CSS form, THEN the check SHALL name the file and the color and SHALL fail.' The input brand.css with `--x: var(--y, #ff0000);` passes, because the check drops the whole var() with its fallback (ver-1). The six-digit hex rule, the other color forms, the case rule and the fill rule hold, and the four scenarios are tested. | 6 |
+| The site uses the brand | MET | docs/astro.config.mjs:21 — "{ tag: 'meta', attrs: { property: 'og:image', content: '/social.png' } },"; docs/astro.config.mjs:23 — "customCss: ['./src/styles/brand.css'],"; docs/src/content/docs/index.md:6 — "tagline: A client and server for MU* text games."; docs/brand/test/site.test.mjs:61 — "for (const color of [frame, light, step]) assert.match(svg, new RegExp(`<rect [^>]*fill="${color}"`), `${mode} logo: ${c"; docs/brand/test/site.test.mjs:71 — "assert.match(hero, /<img [^>]*src="\\/_astro\\/hero\\.[^"]+"[^>]*alt="[^"]+"/);" |  | 6 |
+| A decision page records the brand | MET | docs/src/content/docs/decisions/brand.md:29 — "## Consequences"; docs/brand/test/site.test.mjs:79 — "assert.deepEqual(headings.filter((h) => ['decision', 'reason', 'consequences'].includes(h)), ['decision', 'reason', 'con" |  | 6 |
+| A Contributing page holds the rubric | MET | docs/src/content/docs/contributing/brand.md:64 — "\| `name` \| mechanical \| prose of the docs, `README.md` and `CONTRIBUTING.md` spells the name `mu-portal` \|"; .agents/skills/brand-compliance/test_rubric.py:101 — "self.assertEqual(rows, rubric.KNOWN)" |  | 6 |
+| Brand-compliance skill | PARTIAL | AGENTS.md:20 — "- `brand-compliance`: check a branch against the brand rubric, for the brand files, the colors, the name and the voice."; .agents/skills/brand-compliance/test_rubric.py:108 — "self.assertEqual(tree.snapshot(), before)" | The code holds: the skill is in .agents/skills/brand-compliance/, .claude/skills/brand-compliance resolves to it, AGENTS.md lists it, and a test shows that the script changes no file. The scenario 'The skill is listed' has no test that fails if AGENTS.md drops the line. Task 6.2 assigns it to review alone, as task 3.3 does for 'CI runs the check' (R-44, accepted). The operator decides whether review is enough. | 6 |
+| The rubric script reports each mechanical row | MET | .agents/skills/brand-compliance/rubric.py:133 — "ok, details = run_check(root, "drift" if row == "exports" else "colors")"; .agents/skills/brand-compliance/rubric.py:141 — "return 1 if failed else 0"; .agents/skills/brand-compliance/test_rubric.py:83 — "self.assertEqual((row(out, "exports"), row(out, "colors")), ("fail", "pass"))"; .agents/skills/brand-compliance/test_rubric.py:96 — "self.assertEqual(code, 2)" |  | 6 |
+| Spelling of the name | PARTIAL | .agents/skills/brand-compliance/rubric.py:89 — "for m in NAME.finditer(text):"; .agents/skills/brand-compliance/rubric.py:78 — "if child.type != "text" or not child.content:"; .agents/skills/brand-compliance/test_rubric.py:122 — "self.assertIn("docs/src/content/docs/guides/a.md:7: 'Mu-Portal'", out)" | 'It SHALL report each place where prose spells the name in another way than `mu-portal`.' Prose with 'Mu' at the end of a line and 'Portal is a client.' on the next passes, because the pattern runs on each text piece between soft breaks (ver-2). 'Text in a ... link target SHALL not count': an autolink <https://example.com/Mu-Portal/> fails the row, because markdown-it gives its URL as a text token (ver-3). The six scenarios are tested on their stated inputs. | 6 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| The sources are in one folder | docs/brand/test/build.test.mjs: the sources are in one folder | covered | pass | 4 |
-| A fresh run writes each export | docs/brand/test/build.test.mjs: a fresh run writes each export | covered | pass | 5 |
-| The script takes its folders | docs/brand/test/build.test.mjs: the script takes its folders | covered | pass | 5 |
-| A second run changes nothing | docs/brand/test/build.test.mjs: a second run changes nothing | covered | pass | 5 |
-| Each PNG has its size | docs/brand/test/build.test.mjs: each PNG has its size | covered | pass | 3 |
-| The ICO holds two sizes | docs/brand/test/build.test.mjs: the ICO holds two sizes | covered | pass | 3 |
-| No mu at 16 px | docs/brand/test/build.test.mjs: no mu at 16 px | covered | pass | 3 |
-| The mu at 32 px | docs/brand/test/build.test.mjs: the mu at 32 px | covered | pass | 3 |
-| Each pixel has a palette color | docs/brand/test/build.test.mjs: each pixel has a palette color | covered | pass | 3 |
-| The favicon has both color sets | docs/brand/test/build.test.mjs: the favicon has both color sets | covered | pass | 3 |
-| No text element in the wordmark | docs/brand/test/build.test.mjs: no text element in the wordmark | covered | pass | 3 |
-| No transparent pixel in the master | docs/brand/test/build.test.mjs: no transparent pixel in the master | covered | pass | 3 |
-| A pair below AA stops the script | docs/brand/test/build.test.mjs: a pair below AA stops the script | covered | pass | 4 |
-| A pair at exactly 4.5:1 passes | docs/brand/test/build.test.mjs: a pair at exactly 4.5:1 passes | covered | pass | 4 |
-| A pair just below 4.5:1 stops the script | docs/brand/test/build.test.mjs: a pair just below 4.5:1 stops the script | covered | pass | 4 |
-| A link color is a text pair | docs/brand/test/build.test.mjs: a link color is a text pair | covered | pass | 4 |
-| The committed palette passes | docs/brand/test/build.test.mjs: the committed palette passes | covered | pass | 4 |
-| A missing token stops the script | docs/brand/test/build.test.mjs: a missing token stops the script | covered | pass | 4 |
-| The check takes its folders | docs/brand/test/check.test.mjs: the check takes its folders | covered | pass | 3 |
-| Font rendering at the tolerance passes | docs/brand/test/check.test.mjs: font rendering at the tolerance passes | covered | pass | 3 |
-| One pixel past the tolerance fails | docs/brand/test/check.test.mjs: one pixel past the tolerance fails | covered | pass | 3 |
-| One channel past the tolerance fails | docs/brand/test/check.test.mjs: one channel past the tolerance fails | covered | pass | 3 |
-| A grid image one step off fails | docs/brand/test/check.test.mjs: a grid image one step off fails | covered | pass | 3 |
-| A stale export fails the check | docs/brand/test/check.test.mjs: a stale export fails the check | covered | pass | 5 |
-| A missing export fails the check | docs/brand/test/check.test.mjs: a missing export fails the check | covered | pass | 5 |
-| CI runs the check | none | missing | not-run | 5 |
-| A stray color fails the check | docs/brand/test/check.test.mjs: a stray color fails the check | covered | pass | 3 |
-| Another color form fails the check | docs/brand/test/check.test.mjs: another color form fails the check | covered | pass | 3 |
-| A palette color in upper case passes | docs/brand/test/check.test.mjs: a palette color in upper case passes | covered | pass | 3 |
-| A shape with no fill fails the check | docs/brand/test/check.test.mjs: a shape with no fill fails the check | covered | pass | 3 |
-| The head of a page links the icons | docs/brand/test/site.test.mjs: the head of a page links the icons | covered | pass | 3 |
-| The manifest names the app icons | docs/brand/test/site.test.mjs: the manifest names the app icons | covered | pass | 3 |
-| A page names the social image | docs/brand/test/site.test.mjs: a page names the social image | covered | pass | 3 |
-| The header shows the logo | docs/brand/test/site.test.mjs: the header shows the logo | covered | pass | 3 |
-| The stock icon is gone | docs/brand/test/site.test.mjs: the stock icon is gone | covered | pass | 3 |
-| The decision page is built | docs/brand/test/site.test.mjs: the decision page is built | covered | pass | 3 |
-| The rubric table has each row | .agents/skills/brand-compliance/test_rubric.py: Rows.test_the_rubric_table_has_each_row | covered | pass | 3 |
-| The skill is listed | review: AGENTS.md line 20 | missing | not-run | 3 |
-| All mechanical rows pass | .agents/skills/brand-compliance/test_rubric.py: Rows.test_all_mechanical_rows_pass, RealTree.test_the_real_check_passes_and_changes_nothing | covered | pass | 3 |
-| A failed row sets the exit status | .agents/skills/brand-compliance/test_rubric.py: Rows.test_a_failed_row_sets_the_exit_status | covered | pass | 3 |
-| A stray color fails only its row | .agents/skills/brand-compliance/test_rubric.py: Rows.test_a_stray_color_fails_only_its_row | covered | pass | 3 |
-| A rubric table with no known row stops the script | .agents/skills/brand-compliance/test_rubric.py: Rows.test_a_rubric_table_with_no_known_row_stops_the_script | covered | pass | 3 |
-| A wrong spelling fails the row | .agents/skills/brand-compliance/test_rubric.py: Name.test_a_wrong_spelling_fails_the_row | covered | pass | 4 |
-| A code span does not count | .agents/skills/brand-compliance/test_rubric.py: Name.test_a_code_span_does_not_count | covered | pass | 4 |
-| A code block does not count | .agents/skills/brand-compliance/test_rubric.py: Name.test_a_code_block_does_not_count | covered | pass | 4 |
-| Each separator form fails | .agents/skills/brand-compliance/test_rubric.py: Name.test_each_separator_form_fails | covered | pass | 4 |
-| A link target does not count | .agents/skills/brand-compliance/test_rubric.py: Name.test_a_link_target_does_not_count | covered | pass | 4 |
-| An import line of an MDX page does not count | .agents/skills/brand-compliance/test_rubric.py: Name.test_an_import_line_of_an_mdx_page_does_not_count | covered | pass | 4 |
+| The sources are in one folder | docs/brand/test/build.test.mjs: the sources are in one folder | covered | pass | 6 |
+| A fresh run writes each export | docs/brand/test/build.test.mjs: a fresh run writes each export | covered | pass | 6 |
+| The script takes its folders | docs/brand/test/build.test.mjs: the script takes its folders | covered | pass | 6 |
+| A second run changes nothing | docs/brand/test/build.test.mjs: a second run changes nothing | covered | pass | 6 |
+| Each PNG has its size | docs/brand/test/build.test.mjs: each PNG has its size | covered | pass | 6 |
+| The ICO holds two sizes | docs/brand/test/build.test.mjs: the ICO holds two sizes | covered | pass | 6 |
+| No mu at 16 px | docs/brand/test/build.test.mjs: no mu at 16 px | covered | pass | 6 |
+| The mu at 32 px | docs/brand/test/build.test.mjs: the mu at 32 px | covered | pass | 6 |
+| Each pixel has a palette color | docs/brand/test/build.test.mjs: each pixel has a palette color | covered | pass | 6 |
+| The favicon has both color sets | docs/brand/test/build.test.mjs: the favicon has both color sets | covered | pass | 6 |
+| No text element in the wordmark | docs/brand/test/build.test.mjs: no text element in the wordmark | covered | pass | 6 |
+| No transparent pixel in the master | docs/brand/test/build.test.mjs: no transparent pixel in the master | covered | pass | 6 |
+| A pair below AA stops the script | docs/brand/test/build.test.mjs: a pair below AA stops the script | covered | pass | 6 |
+| A pair at exactly 4.5:1 passes | docs/brand/test/build.test.mjs: a pair at exactly 4.5:1 passes | covered | pass | 6 |
+| A pair just below 4.5:1 stops the script | docs/brand/test/build.test.mjs: a pair just below 4.5:1 stops the script | covered | pass | 6 |
+| A link color is a text pair | docs/brand/test/build.test.mjs: a link color is a text pair | covered | pass | 6 |
+| The committed palette passes | docs/brand/test/build.test.mjs: the committed palette passes | covered | pass | 6 |
+| A missing token stops the script | docs/brand/test/build.test.mjs: a missing token stops the script | covered | pass | 6 |
+| The check takes its folders | docs/brand/test/check.test.mjs: the check takes its folders | covered | pass | 6 |
+| Font rendering at the tolerance passes | docs/brand/test/check.test.mjs: font rendering at the tolerance passes | covered | pass | 6 |
+| One pixel past the tolerance fails | docs/brand/test/check.test.mjs: one pixel past the tolerance fails | covered | pass | 6 |
+| One channel past the tolerance fails | docs/brand/test/check.test.mjs: one channel past the tolerance fails | covered | pass | 6 |
+| A grid image one step off fails | docs/brand/test/check.test.mjs: a grid image one step off fails | covered | pass | 6 |
+| A stale export fails the check | docs/brand/test/check.test.mjs: a stale export fails the check | covered | pass | 6 |
+| A missing export fails the check | docs/brand/test/check.test.mjs: a missing export fails the check | covered | pass | 6 |
+| CI runs the check | review: mise.toml docs:check | missing | not-run | 6 |
+| A stray color fails the check | docs/brand/test/check.test.mjs: a stray color fails the check | covered | pass | 6 |
+| Another color form fails the check | docs/brand/test/check.test.mjs: another color form fails the check | covered | pass | 6 |
+| A palette color in upper case passes | docs/brand/test/check.test.mjs: a palette color in upper case passes | covered | pass | 6 |
+| A shape with no fill fails the check | docs/brand/test/check.test.mjs: a shape with no fill fails the check | covered | pass | 6 |
+| The head of a page links the icons | docs/brand/test/site.test.mjs: the head of a page links the icons | covered | pass | 6 |
+| The manifest names the app icons | docs/brand/test/site.test.mjs: the manifest names the app icons | covered | pass | 6 |
+| A page names the social image | docs/brand/test/site.test.mjs: a page names the social image | covered | pass | 6 |
+| The header shows the logo | docs/brand/test/site.test.mjs: the header shows the logo | covered | pass | 6 |
+| The home page shows the hero | docs/brand/test/site.test.mjs: the home page shows the hero | covered | pass | 6 |
+| The stock icon is gone | docs/brand/test/site.test.mjs: the stock icon is gone | covered | pass | 6 |
+| The decision page is built | docs/brand/test/site.test.mjs: the decision page is built | covered | pass | 6 |
+| The rubric table has each row | .agents/skills/brand-compliance/test_rubric.py: Rows.test_the_rubric_table_has_each_row | covered | pass | 6 |
+| The skill is listed |  | missing | not-run | 6 |
+| All mechanical rows pass | .agents/skills/brand-compliance/test_rubric.py: Rows.test_all_mechanical_rows_pass | covered | pass | 6 |
+| A failed row sets the exit status | .agents/skills/brand-compliance/test_rubric.py: Rows.test_a_failed_row_sets_the_exit_status | covered | pass | 6 |
+| A stray color fails only its row | .agents/skills/brand-compliance/test_rubric.py: Rows.test_a_stray_color_fails_only_its_row | covered | pass | 6 |
+| A rubric table with no known row stops the script | .agents/skills/brand-compliance/test_rubric.py: Rows.test_a_rubric_table_with_no_known_row_stops_the_script | covered | pass | 6 |
+| A wrong spelling fails the row | .agents/skills/brand-compliance/test_rubric.py: Name.test_a_wrong_spelling_fails_the_row | covered | pass | 6 |
+| A code span does not count | .agents/skills/brand-compliance/test_rubric.py: Name.test_a_code_span_does_not_count | covered | pass | 6 |
+| A code block does not count | .agents/skills/brand-compliance/test_rubric.py: Name.test_a_code_block_does_not_count | covered | pass | 6 |
+| Each separator form fails | .agents/skills/brand-compliance/test_rubric.py: Name.test_each_separator_form_fails | covered | pass | 6 |
+| A link target does not count | .agents/skills/brand-compliance/test_rubric.py: Name.test_a_link_target_does_not_count | covered | pass | 6 |
+| An import line of an MDX page does not count | .agents/skills/brand-compliance/test_rubric.py: Name.test_an_import_line_of_an_mdx_page_does_not_count | covered | pass | 6 |
 
 ### Not run
 
-- CI runs the check: mise.toml line 101 runs pnpm brand:check in docs:check, but no test reads the task. Task 3.3 assigns the scenario to review alone, and R-44 accepted that.
-- The skill is listed: no verification run names this row
+- CI runs the check: No test reads mise.toml; task 3.3 assigns the scenario to review. mise.toml line 101 runs pnpm brand:check.
+- The skill is listed: Task 6.2 assigns this scenario to review alone. No test reads AGENTS.md; AGENTS.md line 20 lists the skill under Project skills.
 
 ## Verification runs
 
-- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python -m unittest test_rubric.Name.test_a_code_block_does_not_count`
-- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python -m unittest test_rubric.Name.test_a_code_span_does_not_count`
-- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python -m unittest test_rubric.Name.test_a_link_target_does_not_count`
-- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python -m unittest test_rubric.Name.test_a_wrong_spelling_fails_the_row`
-- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python -m unittest test_rubric.Name.test_an_import_line_of_an_mdx_page_does_not_count`
-- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python -m unittest test_rubric.Name.test_each_separator_form_fails`
-- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python -m unittest test_rubric.RealTree.test_the_real_check_passes_and_changes_nothing`
-- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python -m unittest test_rubric.Rows.test_a_failed_row_sets_the_exit_status`
-- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python -m unittest test_rubric.Rows.test_a_rubric_table_with_no_known_row_stops_the_script`
-- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python -m unittest test_rubric.Rows.test_a_stray_color_fails_only_its_row`
-- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python -m unittest test_rubric.Rows.test_all_mechanical_rows_pass`
-- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python -m unittest test_rubric.Rows.test_the_rubric_table_has_each_row`
-- exit 0: `cd docs && node --test --test-name-pattern='^the export script$' brand/test/build.test.mjs`
-- exit 0: `uv run --with markdown-it-py python test_rubric.py Rows.test_all_mechanical_rows_pass`
-- exit 0: `uv run --with markdown-it-py python test_rubric.py Rows.test_a_failed_row_sets_the_exit_status`
-- exit 0: `uv run --with markdown-it-py python test_rubric.py Rows.test_a_stray_color_fails_only_its_row`
-- exit 0: `uv run --with markdown-it-py python test_rubric.py Rows.test_a_rubric_table_with_no_known_row_stops_the_script`
-- exit 0: `uv run --with markdown-it-py python test_rubric.py Rows.test_the_rubric_table_has_each_row`
-- exit 0: `uv run --with markdown-it-py python test_rubric.py Rows.test_the_script_changes_no_file`
-- exit 0: `uv run --with markdown-it-py python test_rubric.py Name.test_a_wrong_spelling_fails_the_row`
-- exit 0: `uv run --with markdown-it-py python test_rubric.py Name.test_a_code_span_does_not_count`
-- exit 0: `uv run --with markdown-it-py python test_rubric.py Name.test_a_code_block_does_not_count`
-- exit 0: `uv run --with markdown-it-py python test_rubric.py Name.test_each_separator_form_fails`
-- exit 0: `uv run --with markdown-it-py python test_rubric.py Name.test_a_link_target_does_not_count`
-- exit 0: `uv run --with markdown-it-py python test_rubric.py Name.test_an_import_line_of_an_mdx_page_does_not_count`
-- exit 0: `uv run --with markdown-it-py python test_rubric.py Name.test_prose_in_an_mdx_page_counts`
-- exit 0: `uv run --with markdown-it-py python test_rubric.py RealTree.test_the_real_check_passes_and_changes_nothing`
 - exit 0: `openspec validate brand-identity --strict`
 - exit 0: `pnpm --dir docs install --frozen-lockfile`
 - exit 0: `mise run docs:check`
@@ -202,6 +184,7 @@ judge: 0 questions, 0.000 USD
 - exit 0: `cd docs && node --test --test-name-pattern='^the manifest names the app icons$' brand/test/site.test.mjs`
 - exit 0: `cd docs && node --test --test-name-pattern='^a page names the social image$' brand/test/site.test.mjs`
 - exit 0: `cd docs && node --test --test-name-pattern='^the header shows the logo$' brand/test/site.test.mjs`
+- exit 0: `cd docs && node --test --test-name-pattern='^the home page shows the hero$' brand/test/site.test.mjs`
 - exit 0: `cd docs && node --test --test-name-pattern='^the decision page is built$' brand/test/site.test.mjs`
 - exit 0: `cd docs && node --test --test-name-pattern='^the stock icon is gone$' brand/test/site.test.mjs`
 - exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python test_rubric.py Rows.test_all_mechanical_rows_pass`
@@ -225,10 +208,16 @@ None.
 
 ## Lens notes
 
-- verify: R-41 is fixed at head. buildAll reads both fonts from path.join(src, 'fonts', f) (docs/brand/build.mjs line 271), and docs/brand/fonts/ no longer exists. The folders test copies Regular over ExtraBold in the copy and asserts the wordmark differs from the committed one, so a read of the committed fonts fails it. The fresh-run and folders tests compare with the literal SPEC_EXPORTS list of the test, not EXPORTS of the code. The folders test snapshots the four committed export folders before and after the run.
-- verify: The reads of door.txt and mu.txt from --src are proven by 'a bad grid stops the script', which breaks each grid only in the copy. The palette read is proven by the mark.svg color assertion of the folders test.
-- verify: The comment at docs/brand/build.mjs line 2 still says the script reads 'the fonts in fonts/'. The fonts now live in src/fonts/. The comment is stale but changes no behavior.
-- verify: 'A stale export fails the check' grades PARTIAL only for the scenario 'CI runs the check'. The code holds for every part of the requirement: checkDrift names each stale or missing export and exits 1, and docs:check runs brand:check. R-44 was accepted for this same gap, and no new evidence changes it. The operator chose review as the guard for this scenario.
+- verify: Task 7.2 (owner acceptance of the look) is open in apply.json. Its row R-27 is accepted, and this round has no new evidence, so no open-task finding is raised again.
+- verify: The grade PARTIAL of 'A stale export fails the check' repeats the accepted row R-44 with no new evidence: the CI scenario is covered by review as task 3.3 states.
+- verify: docs/node_modules holds no Starlight package at head, so the token list and the text pairs were graded against D6, D7 and the Context of design.md, not against props.css.
+- verify: The test 'the favicon has both color sets' checks the two var sets but not that each rect fills from var(--frame), var(--light) or var(--step). The committed favicon.svg does, so no defect; a rect with a literal fill would still pass the test.
+- verify: The header comment of docs/brand/build.mjs line 2 says the fonts are in fonts/, but the script reads them from src/fonts/.
+- verify: Task 7.2 (the owner's look at the site) is still open. R-27 already holds it as accepted, and this batch has no new evidence, so no open-task finding is written here.
+- verify: test_the_rubric_table_has_each_row compares the page rows with rubric.KNOWN. A change to only the page or only KNOWN fails it. Only a change to both at once passes, which is a change to the rubric itself.
+- verify: unlisted-edge: in an .mdx page, MDX_SKIP drops any line that starts with lowercase 'import ' or 'export ', so a prose line such as 'export the file as Mu-Portal' is not read.
+- verify: unlisted-edge: colorValues reads only double-quoted SVG attributes. A single-quoted stop-color='red' on a non-shape element is not scanned. The build writes double quotes only.
+- verify: SKILL.md says a new row of the table reaches the script with no change to the script. A new row id prints 'needs-review (unknown row)' and fails test_the_rubric_table_has_each_row, so a new mechanical row needs a change to rubric.py.
 
 ## Ledger
 
@@ -277,8 +266,13 @@ None.
 | R-41 | 3 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"One script exports every file"] | resolved | resolved in round 5 from fixed f17f6f4318254ca5110caa327e1608c79c439ad1 | 4 |  |  | the requirement 'One script exports every file' is PARTIAL: The scenario says 'it reads only the source folder', but with --src set to a copy the script reads docs/brand/fonts/ of the checkout (ver-1). The fresh-run test takes its expected list from EXPORTS of the code (ver-2), and the folders test does not check that the committed folders get no write (ver-3). A second run changes nothing holds and is tested. |
 | R-42 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The palette passes WCAG 2 AA"] | resolved | resolved in round 4 from fixed b7f430d7d8244e38fdf98f570fb6ff011e03629e | 3 |  |  | the requirement 'The palette passes WCAG 2 AA' is PARTIAL: 'The text pairs SHALL be each pair of Starlight tokens that draws text on a background in that mode.' PAIRS leaves out body text on the inline code background and the aside pairs. A dark palette with gray-5 #8a8a8a gives gray-2 on it near 2.3:1, and the script exits 0 (ver-5). The six pairs it checks, the limit and the five scenarios hold and are tested. |
 | R-43 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The palette holds every Starlight color token"] | resolved | resolved in round 4 from fixed b7f430d7d8244e38fdf98f570fb6ff011e03629e | 3 |  |  | the requirement 'The palette holds every Starlight color token' is PARTIAL: 'IF the palette of a mode lacks a color token that Starlight reads in that mode, THEN the script SHALL write no file'. The committed palette lacks orange, blue, green, purple and red with their -low and -high forms, which Starlight reads in both modes, and the script exits 0 (ver-4). The gray-7 scenario holds and is tested. |
-| R-44 | 3 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A stale export fails the check"] | accepted | ticket: none; reason: The project configuration gives the scenario CI runs the check to review alone, and task 3.3 says so; mise.toml line 101 runs brand:check. |  | operator override |  | the requirement 'A stale export fails the check' is PARTIAL: The code meets the whole sentence: the check names stale and missing files, and docs:check runs brand:check (mise.toml line 101). The scenario 'CI runs the check' has no test that fails if docs:check stops running brand:check; task 3.3 assigns it to review. The operator decides whether review is enough or a test reads mise.toml. |
-| R-45 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Spelling of the name"] | resolved | resolved in round 4 from fixed b7f430d7d8244e38fdf98f570fb6ff011e03629e | 3 |  |  | the requirement 'Spelling of the name' is PARTIAL: The code holds, but two scenarios lack a test that fails without their behavior: the only code-span test is masked by the word boundary of the name pattern (ver-1), and the wrong-spelling test does not assert exit status 1 (ver-2). |
+| R-44 | 3 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A stale export fails the check"] | accepted | ticket: none; reason: The project configuration gives the scenario CI runs the check to review alone, and task 3.3 says so; mise.toml line 101 runs brand:check. |  | operator override |  | the requirement 'A stale export fails the check' is PARTIAL: The code meets the whole sentence: the check names stale and missing files, and docs:check runs brand:check (mise.toml line 101). The scenario 'CI runs the check' has no test that fails if docs:check stops running brand:check; task 3.3 assigns it to review. The operator decides whether review is enough or a test reads mise.toml. |
+| R-45 | 3 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Spelling of the name"] | resolved | resolved in round 4 from fixed b7f430d7d8244e38fdf98f570fb6ff011e03629e | 3 |  |  | the requirement 'Spelling of the name' is PARTIAL: The code holds, but two scenarios lack a test that fails without their behavior: the only code-span test is masked by the word boundary of the name pattern (ver-1), and the wrong-spelling test does not assert exit status 1 (ver-2). |
+| R-46 | 6 | 6 | blocker | in-change | unmet-requirement | ["path","docs/brand/check.mjs",91] | fixed | 269c486270dc0fcde707e680f26d5f243505e3e9 | 6 |  | severity? should-fix 0.63 | strayColors removes each var(...) whole, with its fallback, before it scans for colors. So `--x: var(--y, #ff0000);` in brand.css, or fill="var(--frame, red)" in an exported SVG, passes the colors check, though the file holds a color outside the palette. |
+| R-47 | 6 | 6 | blocker | in-change | unmet-requirement | ["path",".agents/skills/brand-compliance/rubric.py",77] | fixed | 269c486270dc0fcde707e680f26d5f243505e3e9 | 6 |  | severity? should-fix 0.70 | ver-2.2: The name pattern runs on each text child of an inline token alone. markdown-it splits a paragraph at a line break into text, softbreak, text. So prose that wraps the 'mu portal' form at its space, 'Mu' at the end of a line and 'Portal is a client.' on the next line, gives two texts that the pattern does not match, and the name row passes.; ver-2.3: markdown-it writes an autolink such as <https://example.com/Mu-Portal/> as link_open, a text token whose content is the URL, and link_close. prose_lines keeps that text token, so the URL matches the pattern and the name row fails, though the page only links to a URL that holds Mu-Portal. |
+| R-48 | 6 | 6 | should-fix | in-change | false-test | ["path","docs/brand/test/check.test.mjs",78] | fixed | 269c486270dc0fcde707e680f26d5f243505e3e9 | 6 |  |  | The tolerance tests shift exactly 8192 pixels of the committed social.png and compare it with a fresh render. If the committed file already differs from the fresh render in any pixel, as D8 expects between macOS and the Linux of CI, the test 'font rendering at the tolerance passes' counts 8192 plus those pixels and fails with correct code. The test 'one pixel past the tolerance fails' matches the exact count 8193 and fails too. docs:check runs these tests on ubuntu-latest, and the committed file came from a run on macOS. |
+| R-49 | 6 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Only palette colors in the brand files"] | fixed | 269c486270dc0fcde707e680f26d5f243505e3e9 | 6 |  |  | the requirement 'Only palette colors in the brand files' is PARTIAL: 'IF a file holds another color in any CSS form, THEN the check SHALL name the file and the color and SHALL fail.' The input brand.css with `--x: var(--y, #ff0000);` passes, because the check drops the whole var() with its fallback (ver-1). The six-digit hex rule, the other color forms, the case rule and the fill rule hold, and the four scenarios are tested. |
+| R-50 | 6 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Brand-compliance skill"] | accepted | ticket: none; reason: The scenario The skill is listed is checked by review: AGENTS.md lists the skill and the link resolves, and the project keeps such a listing to review. |  | operator override |  | the requirement 'Brand-compliance skill' is PARTIAL: The code holds: the skill is in .agents/skills/brand-compliance/, .claude/skills/brand-compliance resolves to it, AGENTS.md lists it, and a test shows that the script changes no file. The scenario 'The skill is listed' has no test that fails if AGENTS.md drops the line. Task 6.2 assigns it to review alone, as task 3.3 does for 'CI runs the check' (R-44, accepted). The operator decides whether review is enough. |
 
 ## Reviewed files
 
@@ -290,7 +284,7 @@ None.
 | .claude/skills/brand-compliance | db97cfe0f18b147559702ffab6c4665af642de58 |
 | AGENTS.md | 4d533e8e2f8c5c6e448d0b40453b7170dcbb8a3b |
 | docs/astro.config.mjs | 22e30890338394d5be1c7a9d0919c32b49564fca |
-| docs/brand/build.mjs | 9bdf2f243e70996cb27e618bf5b5593891b3e075 |
+| docs/brand/build.mjs | 4c3e9965deee6c3c83b4ccd13bdaa5773f2f60bd |
 | docs/brand/check.mjs | bece3a4797cad23256eaf513bf8d54a94967446c |
 | docs/brand/masters/app-icon-1024.png | 21fe0e189044ef2e80ba8e2b3f57023f114b5062 |
 | docs/brand/masters/mark.svg | 5e0e74169c940dc89e0fe2586829de6e69458afb |
@@ -301,12 +295,13 @@ None.
 | docs/brand/src/fonts/JetBrainsMono-ExtraBold.ttf | 435d7a726594da71e23b360e4c040d918b5943b6 |
 | docs/brand/src/fonts/JetBrainsMono-Regular.ttf | dff66cc50702c75abd025dcf49f62a4dcc2d72de |
 | docs/brand/src/fonts/OFL.txt | 8bee4148c1d54dbf5dae6d6c117fc80414266abb |
+| docs/brand/src/hero.png | 344eff2882e56630871437e33974316cdcacf199 |
 | docs/brand/src/mu.txt | b7ba5f6b478203c1cb23164a7ae7d6122aa98666 |
 | docs/brand/src/palette.json | c42bb57e6d01de5c59716a49075395a1310cc7f8 |
-| docs/brand/test/build.test.mjs | 760db7f9af62ee4b1df13304c8bdf71c15f17d30 |
+| docs/brand/test/build.test.mjs | a4ff07fc1601221db217ab3826def48a783cfa55 |
 | docs/brand/test/check.test.mjs | f1fb03113591f7556e74568fe9c43d4b89a225fc |
 | docs/brand/test/helpers.mjs | cd29315d3761ed12471cd828475075665026d3f0 |
-| docs/brand/test/site.test.mjs | 1660dc1a321dcde22c799aeee743115784681213 |
+| docs/brand/test/site.test.mjs | 9737ce548eb66a7d1bef97ebd9df5128a0284daa |
 | docs/package.json | 6207e30c0a1795d8c8e8829938f2a27fb19d463c |
 | docs/pnpm-lock.yaml | 2d5f6f931f8912f2a34c58210b004857ec7455b8 |
 | docs/public/apple-touch-icon.png | 78b825111cee06358e220fbff794e40c7b9b855c |
@@ -316,18 +311,20 @@ None.
 | docs/public/icon-512.png | b4ea49072aaed8f807335af3e2d3703f10f3d30a |
 | docs/public/site.webmanifest | 880a81109cd9b85c5fafcbcb88f38934de3e84f3 |
 | docs/public/social.png | 2e44d4dc8a0c6776f5cea2f9ea32ba01426463fd |
+| docs/src/assets/brand/hero.png | 344eff2882e56630871437e33974316cdcacf199 |
 | docs/src/assets/brand/logo-dark.svg | d0f6799599f3c57c20bb8cda9a9f559eec7ac83e |
 | docs/src/assets/brand/logo-light.svg | 0e590114a263dab8f88543c9349388aeac640daf |
-| docs/src/content/docs/contributing/brand.md | f7d41d0eaa4294b498339779442ea92f14dd61d5 |
+| docs/src/content/docs/contributing/brand.md | 56b05e2cb6b24808089082c6d52f6f3b293e4391 |
 | docs/src/content/docs/decisions/brand.md | dcedda0af8d8a94ff4717f3ee917ca1fdd033dcc |
+| docs/src/content/docs/index.md | 56b3722e8d6010373a02c316bb8465ae4c29009f |
 | docs/src/styles/brand.css | c38dc22dc0fca796dd4f8bdd2214c080781daa07 |
 | mise.toml | 05f6ba178128c1dc51a37c5b26c03bdf41102e91 |
 | openspec/changes/brand-identity/.openspec.yaml | a401571e1cb5f1b777a7ff0880fef2fea87af89b |
 | openspec/changes/brand-identity/clarify.md | f1f4a90a999c276f726a1d86291664037242ba29 |
-| openspec/changes/brand-identity/design.md | 08fe020c3dbaf9b182a4d2b8d129a62d69ec4388 |
+| openspec/changes/brand-identity/design.md | a4367622f700437d41df4db2ee62c48275747630 |
 | openspec/changes/brand-identity/proposal.md | 152acde3402057dd7da2e35e7ce8c32f353c5da9 |
-| openspec/changes/brand-identity/specs/brand/spec.md | 5d793d6fe14786670bb14c0e1abb23d0b133bd0d |
-| openspec/changes/brand-identity/tasks.md | sha256:bf7b46b3ba6f2dcce1eb2c74eb170fe1caa66f217db21e1fad0e48a39d3a14f2 |
+| openspec/changes/brand-identity/specs/brand/spec.md | 1ac0b4beeb09a354adceff6be1df04295f344266 |
+| openspec/changes/brand-identity/tasks.md | sha256:6a403aa6d728010dd28fec67a829932f32d1dede3336593529f282419f130094 |
 | openspec/review.json | absent |
 
 ## Plan review (2026-12-13)
