@@ -338,6 +338,7 @@ A stream name SHALL be lower case. Before mu checks a name, it SHALL turn each u
 
 #### Scenario: No rules
 - **GIVEN** the configuration has no rule with an action
+- **AND** `global.toml` sets `disable.rules = ["mux-page", "mux-channel"]`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `hi`
 - **THEN** stdout is the line `main` TAB `hi`
 - **AND** the exit status is 0

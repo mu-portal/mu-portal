@@ -12,7 +12,7 @@ A page or a channel line from the game is in the stream `main`, like every other
 - A stream name and the id of a block have at most 64 characters, in place of 32, and can hold `_`.
 - A space in a name that a rule captures becomes `__`, for each rule, also a rule of yours.
 - The client gives the notice of a stream with no output only if no output shows the line.
-- The scenarios of `line-rules` that test rules of the user turn a default off with `disable.rules`: "A rule is a match part and actions", "The fields of a rule are checked at the load", "A pattern has the full syntax of fancy-regex", "A stream name comes from a template", "A bad name is reported once", "A capture can span several lines", "Each rule that matches applies", "A rule with stop ends the check" and "A stop holds for the lines of a capture". Those scenarios change no behavior of a rule.
+- The scenarios of `line-rules` that test rules of the user turn a default off with `disable.rules`: "A rule is a match part and actions", "The fields of a rule are checked at the load", "A pattern has the full syntax of fancy-regex", "A stream name comes from a template", "A bad name is reported once", "A capture can span several lines", "Each rule that matches applies", "A rule with stop ends the check", "A stop holds for the lines of a capture" and "`mu world match` shows the streams of each line". Those scenarios change no behavior of a rule.
 
 What you notice:
 

@@ -78,7 +78,7 @@ Alternative: change each expected result. Rejected: a test of one behavior then 
 
 ### D6: The documentation
 
-The guide `configuration.md` gets a part about the two rules: the forms of each type, the limit of a channel name, and how to turn a rule off. It says today that the built-in types set only quirks. The guide `layouts.md` states the new condition of the notice and shows an output for `pages`. Its spawn example drops its rules `chan` and `page`, which copy the defaults, and its sentence about the notice of `chan-ooc` changes, because that line now shows in `main`. The decision page `world-type-profiles.md` says that a built-in type holds line rules, and why they are on by default. Review alone covers these pages.
+The guide `configuration.md` gets a part about the two rules: the forms of each type, the limit of a channel name, and how to turn a rule off. It says today that the built-in types set only quirks. The guide `layouts.md` states the new condition of the notice and shows an output for `pages`. Its spawn example drops its rules `chan` and `page`, which copy the defaults, and its sentence about the notice of `chan-ooc` changes, because that line now shows in `main`. The decision page `world-type-profiles.md` says that a built-in type holds line rules, and why they are on by default. Review alone covers these pages. The examples `rules.chan` and `rules.page` of `configuration.md` also copy the defaults, so they become rules that no default covers. Its name rule names `_`, and its bad name `chan-role play` becomes `chan-role.play`.
 
 ### D7: A name has at most 64 characters
 
@@ -127,7 +127,7 @@ Alternative: a stream name with a space. Rejected: the layout sentences then nee
 | Disable names rules and scripts apart | D2 |
 | A script error names its kind | D8 |
 | A slow rule is off until the world connects again | D8 |
-| `mu world match` shows the streams of each line | D8 |
+| `mu world match` shows the streams of each line | D5, D8 |
 
 ## Reuse
 
@@ -145,8 +145,8 @@ This change adds no trait and no new implementation of one, so it adds no contra
 
 ## Invariants
 
-- I1: A channel line of a built-in rule gives a valid stream name or no stream. Enforced: `crates/mu-core/src/world/types/tinymux.toml`, `crates/mu-core/src/world/types/pennmush.toml`, `crates/mu-core/src/world/types/aresmush.toml`, `crates/mu-core/src/world/types/evennia.toml`. Test: `the_edges_of_a_channel_name` and the property test `the_built_in_rules_hold_for_any_line`.
-- I2: A built-in rule never takes a line out of `main`. Enforced: the same files. Test: `the_built_in_rules_keep_main`, which reads each built-in type and asserts that each `stream` holds `main` and that no rule has `stop`, and `the_built_in_rules_hold_for_any_line`, which gives each type any line and finds `main` in its streams and no error of a rule.
+- I1: A channel line of a built-in rule gives a valid stream name or no stream. Enforced: `crates/mu-core/src/world/types/tinymux.toml`, `crates/mu-core/src/world/types/pennmush.toml`, `crates/mu-core/src/world/types/aresmush.toml`, `crates/mu-core/src/world/types/evennia.toml`. Test: `the_edges_of_a_channel_name` and the property test `the_built_in_rules_hold_for_any_line`. It draws any text, and also a channel line: `[` or `<`, up to 61 characters from letters, digits, `-`, `_` and space, `] ` or `> `, and any text. Each `chan-` stream is a valid name of at most 64 characters. `mux-channel` gives a script error exactly when the name has at most 59 characters and its length plus its spaces is more than 59.
+- I2: A built-in rule never takes a line out of `main`. Enforced: the same files. Test: `the_built_in_rules_keep_main`, which reads each built-in type and asserts that each `stream` holds `main` and that no rule has `stop`, and `the_built_in_rules_hold_for_any_line`, which gives each type the lines of I1 and finds `main` in its streams. It finds no error of a rule but the one of I1.
 - I3: The client gives the notice of a stream only for a line that no pane takes. Enforced: `crates/mu-tui/src/update.rs`. Test: `a_line_that_one_output_shows_gives_no_notice`.
 
 ## Not covered
