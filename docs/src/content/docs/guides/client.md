@@ -49,6 +49,8 @@ The server keeps the lines of your worlds in a journal. When the client starts, 
 
 If the journal takes longer than 100 milliseconds to load, the client shows a box with the title `loading the journal`. The box has a progress bar and a count, for example `50 of 200 events`. If the connection to the server is lost, the box shows `disconnected`. The loading continues when the server is back.
 
+While the box shows, the client drops what you type and paste. If it dropped text, a warning says so when the loading ends. The first send after that does not go to the world, so you can read the line. Press the key again to send it.
+
 While the journal loads, only the keys of the entry `quit` act, also a key sequence. They quit on their second press within 2 seconds, and the box shows the hint, for example `press ctrl+c again to quit`. Every other key, paste and mouse event does nothing. Typed text and a paste are lost, so type them again after the client draws its layout. When the loading starts and when it ends, the client cancels a quit that waits for its second press. It also ends a key sequence that waits for its next key.
 
 If the client layers bind no key to `quit`, no key acts while the journal loads. If the server also does not answer, only a signal from another terminal ends the client.

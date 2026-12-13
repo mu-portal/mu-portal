@@ -268,14 +268,24 @@ async fn in_a_catch_up() -> (Session, Relay, PtyClient, (Listening, ConfigDir)) 
 }
 
 /// Sends Ctrl+C and waits for its hint, so the client read all input before it. Then ends the
-/// stall of `relay`, waits for the last line of the replay, and sends the line `marker`. The
-/// result is the first text of the player that the server recorded.
-async fn first_text_after(session: &mut Session, relay: &Relay, client: &mut PtyClient) -> String {
+/// stall of `relay`, waits for the last line of the replay, and sends the line `marker`. After
+/// `dropped` text, the client holds that line, so it takes a second Enter. The result is the first
+/// text of the player that the server recorded.
+async fn first_text_after(
+    session: &mut Session,
+    relay: &Relay,
+    client: &mut PtyClient,
+    dropped: bool,
+) -> String {
     client.send(b"\x03");
     wait_text(client, "press ctrl+c again to quit").await;
     relay.end_stall();
     wait_text(client, "line-200").await;
     client.send(b"marker\r");
+    if dropped {
+        wait_text(client, "not sent: typed text was dropped").await;
+        client.send(b"\r");
+    }
     session
         .until("the first text of the player", |event| {
             event.source == Source::SOURCE_PLAYER
@@ -297,7 +307,7 @@ async fn input_during_a_catch_up_is_lost() {
     let (mut session, relay, mut client, _held) = in_a_catch_up().await;
     client.send(b"typed\rhalf\x1b[200~pasted\x1b[201~");
     client.send(&mouse("wheel-up", 10, 10));
-    let text = first_text_after(&mut session, &relay, &mut client).await;
+    let text = first_text_after(&mut session, &relay, &mut client, true).await;
     assert_eq!(text, "marker");
 }
 
@@ -305,7 +315,7 @@ async fn input_during_a_catch_up_is_lost() {
 async fn a_thousand_mouse_reports_during_a_catch_up() {
     let (mut session, relay, mut client, _held) = in_a_catch_up().await;
     client.send(&mouse("wheel-up", 10, 10).repeat(1000));
-    let text = first_text_after(&mut session, &relay, &mut client).await;
+    let text = first_text_after(&mut session, &relay, &mut client, false).await;
     assert_eq!(text, "marker");
 }
 

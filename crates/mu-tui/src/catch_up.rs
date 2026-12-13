@@ -19,11 +19,13 @@ pub(crate) struct CatchUp {
     read: u64,
     /// The edit on the screen that a reset ended, to say at the live point.
     pub(crate) ended: Ended,
+    /// Whether the catch-up dropped a paste or typed text, to say at the live point.
+    pub(crate) dropped: bool,
 }
 
 impl CatchUp {
-    /// The catch-up of a journal with the events `first` to `last`, with no event read and no
-    /// ended edit. A journal with no event has the first number 0, and gives none.
+    /// The catch-up of a journal with the events `first` to `last`, with no event read, no
+    /// ended edit and no dropped text. A journal with no event has the first number 0, and gives none.
     pub(crate) const fn new(first: u64, last: u64) -> Option<Self> {
         if first == 0 || last < first {
             return None;
@@ -33,6 +35,7 @@ impl CatchUp {
             last,
             read: 0,
             ended: Ended::Nothing,
+            dropped: false,
         })
     }
 

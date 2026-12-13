@@ -347,6 +347,16 @@ pub(crate) enum QuitArm {
     Command,
 }
 
+/// What the next send of the editor does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum NextSend {
+    /// It goes to the world in focus.
+    #[default]
+    Goes,
+    /// It does not go, and it gives a warning, because a catch-up dropped text.
+    Held,
+}
+
 /// The state of the terminal client.
 #[derive(Debug)]
 pub struct Model {
@@ -437,6 +447,7 @@ pub struct Model {
     pub(crate) journal: JournalLines,
     /// The catch-up that runs, if any.
     pub(crate) catch_up: Option<crate::catch_up::CatchUp>,
+    pub(crate) next_send: NextSend,
     /// The wait of the next frame of the box of a catch-up.
     pub(crate) loading: TickWait,
     /// The info notice of the segment `notice` of the statusline.
@@ -596,6 +607,7 @@ impl Model {
             tick: TickWait::Idle,
             journal: JournalLines::None,
             catch_up: None,
+            next_send: NextSend::Goes,
             loading: TickWait::Idle,
             status_notice: None,
             alerts: HashMap::new(),

@@ -4415,6 +4415,122 @@ fn keys_act_after_the_live_point() {
     assert_eq!(model.input(), "hi");
 }
 
+/// Whether the screen shows the warning of a catch-up that dropped text.
+fn says_dropped(model: &mut Model) -> bool {
+    let rows = screen_rows(model);
+    rows.iter()
+        .any(|row| row.contains("typed text was dropped"))
+}
+
+/// The two worlds after a catch-up that dropped `page bob=`, with `secret` in the editor.
+fn cut_line() -> Model {
+    let mut model = catching_up(3);
+    type_text(&mut model, "page bob=");
+    replay(&mut model, 1..=3);
+    type_text(&mut model, "secret");
+    model
+}
+
+fn enter(model: &mut Model) -> Vec<Effect> {
+    press(model, KeyCode::Enter, Modifiers::NONE)
+}
+
+fn send_of(text: &str) -> [Effect; 1] {
+    [Effect::Send {
+        world: "alpha/aria".to_owned(),
+        text: text.to_owned(),
+    }]
+}
+
+#[test]
+fn a_line_typed_across_the_live_point() {
+    let mut model = cut_line();
+    assert_eq!(model.input(), "secret");
+    assert!(says_dropped(&mut model));
+}
+
+#[test]
+fn a_dropped_paste_says_so() {
+    let mut model = catching_up(1);
+    paste(&mut model, "hello");
+    replay(&mut model, [1]);
+    assert!(says_dropped(&mut model));
+}
+
+#[test]
+fn a_second_reset_keeps_the_dropped_text() {
+    for (last, events) in [(2, 2), (0, 0)] {
+        let mut model = catching_up(3);
+        type_text(&mut model, "x");
+        stream(&mut model, reset_to(u64::from(last > 0), last));
+        replay(&mut model, 1..=events);
+        assert!(says_dropped(&mut model), "a Reset to {last}");
+    }
+}
+
+#[test]
+fn keys_that_type_no_text_drop_none() {
+    let mut model = catching_up(1);
+    update(&mut model, ctrl_c());
+    for (code, modifiers) in [
+        (KeyCode::Enter, Modifiers::NONE),
+        (KeyCode::Up, Modifiers::NONE),
+        (KeyCode::Char('g'), Modifiers::CONTROL),
+    ] {
+        press(&mut model, code, modifiers);
+    }
+    mouse(&mut model, MouseEventKind::ScrollUp, 1, 1);
+    paste(&mut model, "");
+    replay(&mut model, [1]);
+    assert!(!says_dropped(&mut model));
+    type_text(&mut model, "look");
+    assert_eq!(enter(&mut model), send_of("look"));
+}
+
+#[test]
+fn the_first_send_after_dropped_text_is_held() {
+    let mut model = cut_line();
+    assert_eq!(enter(&mut model), []);
+    assert_eq!(model.input(), "secret");
+    let rows = screen_rows(&mut model);
+    assert!(
+        rows.iter()
+            .any(|row| row.contains("not sent") && row.contains("press enter again")),
+        "{rows:#?}"
+    );
+    assert_eq!(enter(&mut model), send_of("secret"));
+}
+
+#[test]
+fn a_held_send_of_lines_keeps_the_lines() {
+    let mut model = catching_up(1);
+    type_text(&mut model, "x");
+    replay(&mut model, [1]);
+    paste(&mut model, "one\ntwo");
+    let entry = mu_tui::EntryId::named("send-lines").unwrap();
+    let effects = update(&mut model, Msg::Run { entry, arg: None });
+    assert!(
+        !effects.iter().any(|e| matches!(e, Effect::Send { .. })),
+        "{effects:?}"
+    );
+    assert_eq!(model.input(), "one\ntwo");
+}
+
+#[test]
+fn a_command_leaves_the_held_send() {
+    let mut model = catching_up(1);
+    type_text(&mut model, "x");
+    replay(&mut model, [1]);
+    assert_ne!(run_command(&mut model, "/connect"), []);
+    assert_eq!(model.input(), "");
+    let effects = run_command(&mut model, "look");
+    assert_eq!(model.input(), "look");
+    assert!(
+        !effects.iter().any(|e| matches!(e, Effect::Send { .. })),
+        "{effects:?}"
+    );
+}
+
 #[test]
 fn a_late_answer_during_a_catch_up() {
     let mut model = model();
@@ -4572,6 +4688,9 @@ proptest::proptest! {
         let (mut model, _) = bordered();
         stream(&mut quiet, reset_to(1, 60));
         stream(&mut model, reset_to(1, 60));
+        // Both drop text, so both warn and hold a send, whatever the inputs drop.
+        type_text(&mut quiet, "x");
+        type_text(&mut model, "x");
         // More lines than the pane has rows, so that the wheel and Alt+Home have an effect.
         replay(&mut quiet, 1..=40);
         replay(&mut model, 1..=40);
