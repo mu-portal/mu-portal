@@ -46,6 +46,21 @@ pub(crate) struct ListLine {
     pub ended: bool,
 }
 
+/// A command of the list that the session sent, and whose reply it waits for.
+#[derive(Debug)]
+pub(crate) struct PendingList {
+    pub reader: ListReader<Instant>,
+    /// The moment of the command.
+    pub sent: Instant,
+}
+
+impl PendingList {
+    /// Whether the wait is over at `now`: the reply did not end in time, or never started.
+    pub(crate) fn expired(&self, now: Instant) -> bool {
+        now.since(self.reader.first_at().unwrap_or(self.sent)) > MAX_TIME
+    }
+}
+
 /// Reads the replies of one list, line by line.
 #[derive(Debug)]
 pub(crate) struct ListReader<T> {

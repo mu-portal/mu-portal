@@ -19,7 +19,7 @@ pub struct Names {
 }
 
 /// The table `names.who`: how mu asks the game for its players, and how it reads the reply.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct WhoList {
     command: String,
     first: Regex,
@@ -142,6 +142,15 @@ impl Names {
     #[must_use]
     pub fn who(&self) -> Option<&Arc<WhoList>> {
         self.who.as_ref()
+    }
+
+    /// These names, with a list that no connect asks for. A request still asks for it.
+    #[must_use]
+    pub fn without_auto(mut self) -> Self {
+        if let Some(who) = &mut self.who {
+            Arc::make_mut(who).auto = false;
+        }
+        self
     }
 
     /// Whether `other` has the texts of these patterns in the same order, and the same list.

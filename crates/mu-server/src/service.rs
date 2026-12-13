@@ -967,6 +967,22 @@ impl proto::PortalService for PortalApi {
         })
         .await
     }
+
+    async fn refresh_player_names(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, proto::RefreshPlayerNamesRequest>,
+    ) -> ServiceResult<proto::RefreshPlayerNamesResponse> {
+        traced("RefreshPlayerNames", async {
+            let world = named_world(request.world)?;
+            self.portal
+                .refresh_player_names(&world)
+                .await
+                .map_err(|error| convert::status(&error))?;
+            Response::ok(proto::RefreshPlayerNamesResponse::default())
+        })
+        .await
+    }
     async fn get_secret_store(
         &self,
         _ctx: RequestContext,

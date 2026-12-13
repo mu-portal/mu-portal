@@ -26,7 +26,7 @@ use crate::id::WorldId;
 use crate::journal::{Journal, RETRY, RETRY_TOTAL};
 use crate::player_names::NameSettings;
 use crate::registry::Router;
-use crate::rules::{RuleState, Rules};
+use crate::rules::{RuleError, RuleState, Rules, Watch, cut, plain};
 use crate::script::{
     DEPTH_LIMIT, Handler, Hook, IDLE_LINE_BREAK_ERROR, IdleSend, LINE_BREAK_ERROR, LOG_KIND,
     LogLevel, Note, PlayerLine, PlayerSend, RATE_PER_SECOND, run_game_hooks, run_idle_hooks,
@@ -36,6 +36,7 @@ use crate::secret::{MASK, Secret, SecretSource};
 use crate::telnet;
 use crate::transport::Refused;
 use crate::transport::{ByteStream, Transport};
+use crate::who::{ListReader, PendingList};
 use crate::world::{AntiIdle, Keepalive, LineBreak, Login, MatchKib, Reconnect, idle_deadline};
 
 /// The state of a world.
@@ -391,6 +392,8 @@ struct Live {
     last_keepalive: Option<Instant>,
     /// The last deadline of the anti-idle line, whether a line went out or not.
     last_anti_idle: Option<Instant>,
+    /// The command of the list of players whose reply the session waits for.
+    list: Option<Box<PendingList>>,
 }
 
 /// A timer of the session.
@@ -1421,6 +1424,7 @@ impl Session {
             last_write: None,
             last_keepalive: None,
             last_anti_idle: None,
+            list: None,
         });
         self.set_state(WorldState::Connected);
         self.record(EventKind::Connected, Origin::System, "connected", depth)
@@ -1431,10 +1435,89 @@ impl Session {
         }
         for _ in 0..waiting {
             if self.write_mark(depth).await.is_err() {
-                break;
+                return Ok(());
+            }
+        }
+        let auto = self
+            .settings
+            .names
+            .names
+            .who()
+            .is_some_and(|list| list.auto());
+        if auto && self.settings.login.is_some() {
+            // A failed write already recorded the disconnect.
+            if let Err(PortalError::Journal(cause)) = self.send_list(depth).await {
+                return Err(PortalError::Journal(cause));
             }
         }
         Ok(())
+    }
+
+    /// Sends the command of the list of players, records it as an input of the system, and waits
+    /// for its reply. While a reply is pending, or for a world with no list, it sends nothing.
+    async fn send_list(&mut self, depth: u8) -> Reply {
+        let Some(list) = self.settings.names.names.who().map(Arc::clone) else {
+            return Err(PortalError::NoPlayerList(self.world().clone()));
+        };
+        let now = Instant::now();
+        let Conn::Up {
+            phase: Phase::Live(live),
+            ..
+        } = &self.conn
+        else {
+            return Err(PortalError::NotConnected(self.world().clone()));
+        };
+        if live
+            .list
+            .as_ref()
+            .is_some_and(|pending| !pending.expired(now))
+        {
+            return Ok(None);
+        }
+        let command = list.command().to_owned();
+        self.write_line(&command, depth).await?;
+        if let Conn::Up {
+            phase: Phase::Live(live),
+            ..
+        } = &mut self.conn
+        {
+            live.list = Some(Box::new(PendingList {
+                reader: ListReader::new(list),
+                sent: now,
+            }));
+        }
+        let event = self
+            .record(EventKind::Input, Origin::System, &command, depth)
+            .await
+            .map_err(sent_not_recorded)?;
+        Ok(Some(event.seq))
+    }
+
+    /// Whether the line `text` from the game is a part of the reply that the session waits for,
+    /// and the errors of the patterns on it.
+    fn list_line(&mut self, text: &str) -> (bool, Vec<RuleError>) {
+        let text = plain(&self.masked(text)).into_owned();
+        let match_kib = self.settings.match_kib;
+        let mut errors = Vec::new();
+        let Conn::Up {
+            phase: Phase::Live(live),
+            ..
+        } = &mut self.conn
+        else {
+            return (false, errors);
+        };
+        let now = Instant::now();
+        let Some(pending) = live.list.as_mut().filter(|pending| !pending.expired(now)) else {
+            live.list = None;
+            return (false, errors);
+        };
+        let read = pending
+            .reader
+            .read(&mut Watch, &mut errors, cut(&text, match_kib), now);
+        if read.ended {
+            live.list = None;
+        }
+        (read.inside, errors)
     }
 
     /// Records each line of a read. If the journal fails for too long, the rest of the read is
@@ -1453,6 +1536,22 @@ impl Session {
         for inbound in framer.feed(bytes) {
             match inbound {
                 Inbound::Line(line) => {
+                    let (listed, errors) = self.list_line(&line);
+                    for error in &errors {
+                        self.script_error(error.kind.name(), &error.text, 0).await?;
+                    }
+                    // A line of a hidden reply runs no hook and no rule.
+                    if listed {
+                        self.record_in(
+                            EventKind::Line,
+                            Origin::System,
+                            &line,
+                            0,
+                            Streams::player_names(),
+                        )
+                        .await?;
+                        continue;
+                    }
                     let hooked = run_game_hooks(&self.settings.hooks, &line);
                     // The rules see the masked line, so no stream name and no error holds the
                     // password.
@@ -1582,6 +1681,7 @@ impl Session {
                 Err(PortalError::NotConnected(self.world().clone()))
             }
             Command::Login { .. } => self.login(depth).await,
+            Command::RefreshPlayerNames { .. } => self.send_list(depth).await,
             Command::Echo { text, .. } => {
                 let event = self.record(EventKind::Echo, origin, &text, depth).await?;
                 Ok(Some(event.seq))

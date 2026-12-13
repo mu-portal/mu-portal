@@ -12,8 +12,8 @@
 
 ## 3. The session and the call
 
-- [ ] 3.1 Send `command` after the login, tag the reply lines, skip hooks and rules, with session tests for each scenario of the connect, the hidden reply, a late reply and a drop in a reply. Make sure that they pass. Verify with `cargo nextest run -p mu-core --test connection --locked`. Covers: mu asks for the list after a connect; The reply of a hidden command goes to an internal stream; A reply has limits
-- [ ] 3.2 Add `Command::RefreshPlayerNames`, the call `RefreshPlayerNames` and its errors, with tests of a request, a world with no list, a second request and a request after a silent game, on both sides of 10 seconds. Make sure that they pass. Verify with `cargo nextest run -p mu-core --test connection --locked`. Covers: The client can ask for the list again
+- [x] 3.1 Send `command` after the login, tag the reply lines, skip hooks and rules, with session tests for each scenario of the connect, the hidden reply, a late reply and a drop in a reply. Make sure that they pass. Verify with `cargo nextest run -p mu-core --test player_list --locked`. Covers: mu asks for the list after a connect; The reply of a hidden command goes to an internal stream; A reply has limits
+- [x] 3.2 Add `Command::RefreshPlayerNames`, the call `RefreshPlayerNames` and its errors, with tests of a request, a world with no list, a second request and a request after a silent game, on both sides of 10 seconds. Make sure that they pass. Verify with `cargo nextest run -p mu-core --test player_list --locked`. Covers: The client can ask for the list again
 
 ## 4. The client
 
