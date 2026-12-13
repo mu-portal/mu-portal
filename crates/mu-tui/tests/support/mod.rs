@@ -338,3 +338,118 @@ pub fn dismiss(model: &mut Model) {
         assert_eq!(press(model, KeyCode::Escape, Modifiers::NONE), []);
     }
 }
+
+/// A terminal for `draw_frame`: a `TestBackend` that also takes bytes. It records in order the
+/// bytes between two other events as one `write` entry, each `io::Write` flush as `flush`, each
+/// draw of cells as `cells`, each show, hide and move of the cursor, each clear, and each
+/// `Backend` flush as `flush backend`. Reads of the size and of the cursor leave no entry.
+pub struct Recorder {
+    pub screen: TestBackend,
+    pub log: Vec<String>,
+    /// Whether the cells of a frame fail with an error of the terminal.
+    pub refuses_cells: bool,
+    /// Whether each `io::Write` flush fails with an error of the terminal.
+    pub refuses_flush: bool,
+}
+
+impl Recorder {
+    pub fn new(width: u16, height: u16) -> Self {
+        Self {
+            screen: TestBackend::new(width, height),
+            log: Vec::new(),
+            refuses_cells: false,
+            refuses_flush: false,
+        }
+    }
+}
+
+impl std::io::Write for Recorder {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let bytes = buf.escape_ascii().to_string();
+        match self.log.last_mut() {
+            Some(last) if last.starts_with("write ") => last.push_str(&bytes),
+            _ => self.log.push(format!("write {bytes}")),
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.log.push("flush".to_owned());
+        if self.refuses_flush {
+            return Err(std::io::Error::other("the terminal refused the flush"));
+        }
+        Ok(())
+    }
+}
+
+impl ratatui::backend::Backend for Recorder {
+    type Error = std::io::Error;
+
+    fn draw<'a, I>(&mut self, content: I) -> std::io::Result<()>
+    where
+        I: Iterator<Item = (u16, u16, &'a ratatui::buffer::Cell)>,
+    {
+        self.log.push("cells".to_owned());
+        if self.refuses_cells {
+            return Err(std::io::Error::other("the terminal refused the cells"));
+        }
+        let Ok(()) = self.screen.draw(content);
+        Ok(())
+    }
+
+    fn hide_cursor(&mut self) -> std::io::Result<()> {
+        self.log.push("hide cursor".to_owned());
+        let Ok(()) = self.screen.hide_cursor();
+        Ok(())
+    }
+
+    fn show_cursor(&mut self) -> std::io::Result<()> {
+        self.log.push("show cursor".to_owned());
+        let Ok(()) = self.screen.show_cursor();
+        Ok(())
+    }
+
+    fn get_cursor_position(&mut self) -> std::io::Result<ratatui::layout::Position> {
+        let Ok(position) = self.screen.get_cursor_position();
+        Ok(position)
+    }
+
+    fn set_cursor_position<P: Into<ratatui::layout::Position>>(
+        &mut self,
+        position: P,
+    ) -> std::io::Result<()> {
+        let position = position.into();
+        self.log
+            .push(format!("move cursor {},{}", position.x, position.y));
+        let Ok(()) = self.screen.set_cursor_position(position);
+        Ok(())
+    }
+
+    fn clear(&mut self) -> std::io::Result<()> {
+        self.log.push("clear".to_owned());
+        let Ok(()) = self.screen.clear();
+        Ok(())
+    }
+
+    fn clear_region(&mut self, clear_type: ratatui::backend::ClearType) -> std::io::Result<()> {
+        self.log.push(format!("clear {clear_type}"));
+        let Ok(()) = self.screen.clear_region(clear_type);
+        Ok(())
+    }
+
+    fn size(&self) -> std::io::Result<ratatui::layout::Size> {
+        let Ok(size) = self.screen.size();
+        Ok(size)
+    }
+
+    fn window_size(&mut self) -> std::io::Result<ratatui::backend::WindowSize> {
+        let Ok(size) = self.screen.window_size();
+        Ok(size)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.log.push("flush backend".to_owned());
+        let Ok(()) = ratatui::backend::Backend::flush(&mut self.screen);
+        Ok(())
+    }
+}

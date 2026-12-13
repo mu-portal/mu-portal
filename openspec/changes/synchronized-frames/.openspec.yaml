@@ -1,0 +1,6 @@
+schema: spec-driven-reviewed
+created: 2026-12-13
+goal: >-
+  Fix issue #495: the cursor jumps around the screen while a frame draws. Read the issue first. Its
+  cause is not confirmed, so reproduce or confirm it before you fix it; the likely fix is
+  synchronized output (mode 2026) around each frame, restored also on the panic path.
