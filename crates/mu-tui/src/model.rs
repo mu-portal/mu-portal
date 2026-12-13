@@ -333,7 +333,8 @@ pub const MIN_COLUMNS: u16 = 40;
 /// The fewest rows on which the client draws its layout.
 pub const MIN_ROWS: u16 = 8;
 
-/// What set the arm of a quit, which decides what cancels it.
+/// What set the arm of a quit, which decides what cancels it. The start and the end of a catch-up
+/// cancel each kind.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum QuitArm {
     /// A press of a key of `quit` at the time `since_ms`, by the name `key` of the key, the key
@@ -342,8 +343,7 @@ pub(crate) enum QuitArm {
     Key { since_ms: i64, key: String },
     /// A run of `quit` with no key, by `/quit` or the list of commands, while lines wait to be
     /// sent. A second quit of any kind leaves. Any other submitted text or command cancels it,
-    /// and another key does not, except on a screen under the minimum. The start of a catch-up
-    /// cancels it too.
+    /// and another key does not, except on a screen under the minimum or during a catch-up.
     Command,
 }
 
@@ -434,7 +434,7 @@ pub struct Model {
     /// The time of the last tick of the clock, in milliseconds since the Unix epoch.
     pub(crate) now_ms: i64,
     pub(crate) tick: TickWait,
-    /// The replay of the journal that the client reads, or none after the live point.
+    /// The catch-up that runs, if any.
     pub(crate) catch_up: Option<crate::catch_up::CatchUp>,
     /// The wait of the next frame of the box of a catch-up.
     pub(crate) loading: TickWait,

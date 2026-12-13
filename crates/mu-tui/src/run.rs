@@ -303,8 +303,7 @@ fn key_of(choice: &Choice) -> Option<&str> {
 }
 
 /// Whether the loop draws a frame after a message, which `model` already took. While a catch-up
-/// runs, only a [`Msg::Loading`] needs one, which `loading` says. So the replay of the journal does
-/// not scroll past.
+/// runs, only a [`Msg::Loading`] needs one, which `loading` says.
 #[must_use]
 pub const fn needs_frame(model: &Model, loading: bool) -> bool {
     loading || model.catch_up.is_none()

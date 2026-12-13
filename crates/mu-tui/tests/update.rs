@@ -4175,9 +4175,18 @@ fn waits_for_the_box(effects: &[Effect]) -> bool {
 #[test]
 fn an_empty_journal_starts_no_catch_up() {
     let mut model = model();
-    let effects = update(&mut model, Msg::Client(reset_to(1, 0)));
+    let effects = update(&mut model, Msg::Client(reset_to(0, 0)));
     assert!(!waits_for_the_box(&effects), "{effects:?}");
     assert!(needs_frame(&model, false));
+    type_text(&mut model, "x");
+    assert_eq!(model.input(), "x");
+}
+
+/// A journal whose events all went to an archive has a last number and no first one.
+#[test]
+fn a_journal_with_only_archived_events_starts_no_catch_up() {
+    let mut model = model();
+    assert!(stream(&mut model, reset_to(0, 7)));
     type_text(&mut model, "x");
     assert_eq!(model.input(), "x");
 }
@@ -4186,7 +4195,7 @@ fn an_empty_journal_starts_no_catch_up() {
 fn a_reset_to_an_empty_journal_ends_the_catch_up() {
     let mut model = catching_up(3);
     assert_eq!(replay(&mut model, [1]), [false]);
-    assert!(stream(&mut model, reset_to(1, 0)));
+    assert!(stream(&mut model, reset_to(0, 0)));
     let rows = block_rows(&mut model, "main");
     assert!(rows.iter().all(|row| !row.contains("line 1")), "{rows:?}");
 }

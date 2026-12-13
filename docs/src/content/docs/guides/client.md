@@ -49,7 +49,11 @@ The server keeps the lines of your worlds in a journal. When the client starts, 
 
 If the journal takes longer than 100 milliseconds to load, the client shows a box with the title `loading the journal`. The box has a progress bar and a count, for example `50 of 200 events`. If the connection to the server is lost, the box shows `disconnected`. The loading continues when the server is back.
 
-While the journal loads, only the keys of the entry `quit` act, also a key sequence. They quit on their second press within 2 seconds, and the box shows the hint, for example `press ctrl+c again to quit`. Every other key, paste and mouse event does nothing. Typed text and a paste are lost, so type them again after the client draws its layout. A quit that waits for its second press and a key sequence that waits for its next key end when the loading starts and when it ends.
+While the journal loads, only the keys of the entry `quit` act, also a key sequence. They quit on their second press within 2 seconds, and the box shows the hint, for example `press ctrl+c again to quit`. Every other key, paste and mouse event does nothing. Typed text and a paste are lost, so type them again after the client draws its layout. When the loading starts and when it ends, the client cancels a quit that waits for its second press. It also ends a key sequence that waits for its next key.
+
+If the client layers bind no key to `quit`, no key acts while the journal loads. If the server also does not answer, only a signal from another terminal ends the client.
+
+The box takes the parts `modal`, `modal-frame`, `modal-title` and `notice-warning` of the theme. The loaded part of the bar takes `modal-title`, and the rest of the bar takes `modal-frame`.
 
 If the journal loads again while you use the client, an open modal closes. Arrange mode and a drag of a border end with no save, and a notice says that the journal loaded again. The editor keeps its text.
 
@@ -351,12 +355,12 @@ underline = true
 | `statusline` | The statusline |
 | `hint` | The hint when the server has no world |
 | `notice-info` | A notice of the level info |
-| `notice-warning` | A notice of the level warning |
+| `notice-warning` | A notice of the level warning, and the last row of the box that shows while the journal loads |
 | `notice-error` | A notice of the level error |
 | `system` | An event of the system, and a credential that you sent |
-| `modal` | A line of a modal, such as the help |
-| `modal-frame` | The frame of a modal |
-| `modal-title` | The title of a modal, on the top row of its frame |
+| `modal` | A line of a modal, such as the help, and the count in the box that shows while the journal loads |
+| `modal-frame` | The frame of a modal and of the box that shows while the journal loads, and the empty part of its bar |
+| `modal-title` | The title of a modal and of the box that shows while the journal loads, on the top row of its frame, and the filled part of its bar |
 | `modal-backdrop` | Each cell outside an open modal. Its fields add to the style of the cell |
 | `modal-heading` | The name of a group in the help |
 | `modal-key` | The keys of an entry in the help and in the detail area |

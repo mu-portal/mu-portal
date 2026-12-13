@@ -122,9 +122,9 @@ pub fn solved(model: &Model, width: u16, height: u16) -> Solved {
 /// Draws `model` on `frame`. A pane render can store what it drew in its state. The terminal
 /// cursor goes to the insertion point of the editor with the input focus. On a screen under the
 /// minimum, the frame holds only one row and no cursor. While a catch-up runs, a bigger screen
-/// holds only its box. The first frame under the minimum ends
-/// what that row cannot show, through `Model::shrink`, and the first frame that is big enough
-/// again says what ended, through `Model::grow`.
+/// holds only its box. The first frame under the minimum ends what that row cannot show, through
+/// `Model::shrink`, and the first frame that is big enough again says what ended, through
+/// `Model::grow`.
 pub fn view(model: &mut Model, frame: &mut Frame) {
     let area = frame.area();
     let was_small = model.too_small();

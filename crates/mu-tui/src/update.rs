@@ -83,8 +83,8 @@ pub enum Msg {
     /// The wait of an [`Effect::Wait`] for [`Timer::Ghost`] ended. If the editor did not change
     /// since the wait of this generation started, the ghost text shows the best match.
     Ghost(u64),
-    /// The wait of an [`Effect::Wait`] for [`Timer::Loading`] ended, so the box of a catch-up
-    /// draws a frame.
+    /// The wait of an [`Effect::Wait`] for [`Timer::Loading`] ended, so the loop draws a
+    /// frame: the box of a catch-up that still runs, or else the layout.
     Loading,
     /// The first read of the clock, in milliseconds, before the first frame. No wait ended, so
     /// a wait of a tick that is pending stays pending.
@@ -673,7 +673,8 @@ fn on_input_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
 
 /// On a screen under the minimum, only a single key bound to `quit` acts, and any other key
 /// cancels a quit that waits, whether a key or `/quit` armed it. While a catch-up runs,
-/// [`on_catch_up_key`] takes the key. Else arrange mode takes a key first. Else the keymap of an open modal applies, as [`modal_entry`] says, or the keymap of the
+/// [`on_catch_up_key`] takes the key. Else arrange mode takes a key first. Else the keymap of an
+/// open modal applies, as [`modal_entry`] says, or the keymap of the
 /// panes with no modal. A key that the keymap does not bind cancels a quit that waits for a second press. With no modal,
 /// the pose editor then takes that key. With a modal, a printable character with no modifier or
 /// with only Shift goes to the filter, and any other key does nothing.
@@ -751,7 +752,8 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
 
 /// A key while a catch-up runs. Only a key or a key sequence of `quit` acts, through the keymap of
 /// the panes. A step of a sequence, such as the leader key, leaves an armed quit. Each other key
-/// ends a sequence that waits and cancels the quit.
+/// ends a sequence that waits and cancels the quit. While a sequence waits, that is also true of
+/// a single key of `quit`.
 fn on_catch_up_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     let (entry, single) = match model.keymap.next(&model.waiting, &key) {
         Next::Wait(step) => {
@@ -781,23 +783,24 @@ fn on_catch_up_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
 }
 
 /// Starts the catch-up of a journal with the events `first` to `last`. Each edit on the screen
-/// ends, because the client drops the keys and the mouse reports of a catch-up, so a drag never
-/// gets its release. A journal with no event starts none, and ends a catch-up that runs.
+/// ends, because no release of a drag reaches the model during a catch-up. A catch-up that
+/// replaces another one keeps the edit that the other one ended, unless it ends one itself. A
+/// journal with no event starts none, and ends a catch-up that runs.
 fn start_catch_up(model: &mut Model, first: u64, last: u64) {
-    if last == 0 {
+    let Some(mut run) = CatchUp::new(first, last) else {
         end_catch_up(model);
         return;
-    }
+    };
     let before = model.catch_up.map_or(Ended::Nothing, |run| run.ended);
-    let ended = match model.leave_edits() {
+    run.ended = match model.leave_edits() {
         Ended::Nothing => before,
         ended => ended,
     };
     model.quit_arm = None;
-    model.catch_up = CatchUp::new(first, last, ended);
+    model.catch_up = Some(run);
 }
 
-/// Ends the catch-up that runs, and says which edit its start ended. No step of a sequence and no
+/// Ends the catch-up that runs, and says which edit a reset ended. No step of a sequence and no
 /// armed quit stays, so no key of the catch-up acts together with a later key.
 fn end_catch_up(model: &mut Model) {
     if let Some(run) = model.catch_up.take() {
@@ -1059,7 +1062,7 @@ fn fit_modal(model: &mut Model) {
 /// completion menu or of the modal, and any other report does nothing, so no rule lights and no
 /// pane takes a press. In arrange mode, a step of the wheel runs its entry in the arrange keymap
 /// and records no cell, and each other report goes to the mode. On a screen under the minimum,
-/// each report does nothing. A wheel step runs with its name in `Model::press`.
+/// or while a catch-up runs, each report does nothing. A wheel step runs with its name in `Model::press`.
 fn on_mouse(model: &mut Model, mouse: MouseEvent) -> Vec<Effect> {
     model.press = match mouse.kind {
         MouseEventKind::ScrollUp => Some(Wheel::Up.name().to_owned()),
@@ -2043,7 +2046,6 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
             ..
         } => {
             model.lost = false;
-            start_catch_up(model, first_seq, last_seq);
             for world in &mut model.worlds {
                 world.unseen = false;
                 world.style = Style::default();
@@ -2059,6 +2061,9 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
                 kept.panes.retain(|key| key.owner == Owner::Client);
             }
             model.replay_notices();
+            // With no event to replay, this writes the notice of an ended edit, so it comes after
+            // the panes are empty.
+            start_catch_up(model, first_seq, last_seq);
             // The replay of the journal sends the lines of each stream with no output again,
             // and their hints with them.
             model.no_output.clear();

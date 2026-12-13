@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use crate::config::Ended;
 
-/// The wait before the box of a catch-up shows, and between two of its frames.
+/// The longest wait before the box of a catch-up shows, and the wait between two of its frames.
 pub const LOADING_FRAME: Duration = Duration::from_millis(100);
 
 /// The state of the catch-up that runs.
@@ -17,22 +17,22 @@ pub(crate) struct CatchUp {
     /// The number of the last event that the client read since the reset, or 0 for none. The
     /// numbers of the events start at 1.
     read: u64,
-    /// The edit on the screen that the start of the catch-up ended, to say at its end.
+    /// The edit on the screen that a reset ended, to say at the live point.
     pub(crate) ended: Ended,
 }
 
 impl CatchUp {
-    /// The catch-up of a journal with the events `first` to `last`, with no event read. The
-    /// start ended the edit `ended`. A journal with no event gives none.
-    pub(crate) const fn new(first: u64, last: u64, ended: Ended) -> Option<Self> {
-        if last == 0 {
+    /// The catch-up of a journal with the events `first` to `last`, with no event read and no
+    /// ended edit. A journal with no event has the first number 0, and gives none.
+    pub(crate) const fn new(first: u64, last: u64) -> Option<Self> {
+        if first == 0 || last < first {
             return None;
         }
         Some(Self {
             first,
             last,
             read: 0,
-            ended,
+            ended: Ended::Nothing,
         })
     }
 
@@ -54,7 +54,7 @@ impl CatchUp {
     /// The count of the events that the client read, and of all events of the replay. Both count
     /// the numbers from the first one.
     pub(crate) fn counts(&self) -> (u64, u64) {
-        let count = |seq: u64| (seq + 1).saturating_sub(self.first);
+        let count = |seq: u64| seq.saturating_add(1).saturating_sub(self.first);
         let all = count(self.last);
         (count(self.read).min(all), all)
     }

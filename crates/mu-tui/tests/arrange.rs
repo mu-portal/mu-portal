@@ -892,6 +892,19 @@ fn a_second_reset_keeps_the_ended_edit() {
 }
 
 #[test]
+fn a_reset_to_an_empty_journal_after_a_drag() {
+    let mut app = laptop_with(sidebar_lines());
+    let border = area_of(&app, "notices").0 - 1;
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), border, 8);
+    mouse(&mut app, MouseEventKind::Drag(left), border - 9, 8);
+    update(&mut app, Msg::Client(reset_to(1, 3)));
+    update(&mut app, Msg::Client(reset_to(0, 0)));
+    let shown = support::block_rows(&mut app, "notices").join(" ");
+    assert!(shown.contains("again, so the drag ended"), "{shown}");
+}
+
+#[test]
 fn a_reset_during_a_drag() {
     let mut app = laptop_with(sidebar_lines());
     let border = area_of(&app, "notices").0 - 1;

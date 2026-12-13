@@ -198,8 +198,7 @@ impl Model {
         ended
     }
 
-    /// At the first frame that is big enough again, says which edit the small screen ended, so
-    /// the line shows with the layout that came back.
+    /// At the first frame that is big enough again, says which edit the small screen ended.
     pub(crate) fn grow(&mut self) {
         let ended = std::mem::replace(&mut self.ended_small, Ended::Nothing);
         self.say_ended("the screen was too small", ended);

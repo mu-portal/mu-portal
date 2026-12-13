@@ -35,19 +35,22 @@ impl From<ConnectError> for ClientError {
 #[derive(Clone, Debug, PartialEq)]
 pub enum ClientEvent {
     /// The stream reached a journal that this stream did not read before, or a journal that
-    /// holds fewer events than this stream read. The events start again from 1.
+    /// holds fewer events than this stream read. The events start again from `first_seq`.
     Reset {
         /// The id of the journal.
         journal_id: String,
-        /// The number of the oldest event that the journal held when the stream started.
+        /// The number of the oldest event that the journal held when the stream started, or 0 for
+        /// a journal with no event.
         first_seq: u64,
         /// The number of the last event that the journal held when the stream started, or 0 for
         /// a journal with no event. The events up to it are the replay.
         last_seq: u64,
     },
-    /// The stream is back on the same journal, with no gap.
+    /// The stream is back on the same journal, after the last event that this stream read. Events
+    /// that the journal dropped since then are missing.
     Resumed {
-        /// The number of the last event that the journal held when the stream started.
+        /// The number of the last event that the journal held when the stream started, or 0 for
+        /// a journal with no event.
         last_seq: u64,
     },
     /// One event, in the order of its number.
@@ -653,7 +656,8 @@ impl HashStream {
 struct Resume {
     client: proto::PortalServiceClient<Transport>,
     last: u64,
-    /// The journal of the events that this client read, or none before a `Hello` with an id.
+    /// The journal of the events that this client read. It is none before a `Hello` with an id,
+    /// and from a `Hello` of another journal to the `Hello` of the subscribe from 1.
     journal: Option<Ulid>,
     stream: Option<Events>,
     opened_from: u64,
@@ -713,8 +717,8 @@ impl Resume {
     /// other journal resets the client. An id that is not a ULID, such as the empty id of an
     /// older server, matches no journal, so it always resets.
     ///
-    /// A stream that starts past the first event of the other journal gives no answer. The client
-    /// then subscribes from 1, and the `Hello` of that stream resets it. So a reset always names
+    /// A stream that the client opened from a number past 1 gives no answer for another journal. The
+    /// client then subscribes from 1, and the `Hello` of that stream resets it. So a reset always names
     /// the journal of the events that follow it.
     fn hello(&mut self, journal_id: String, first_seq: u64, last_seq: u64) -> Option<ClientEvent> {
         self.reopen.reached();

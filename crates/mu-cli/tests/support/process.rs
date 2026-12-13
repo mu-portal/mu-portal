@@ -528,7 +528,8 @@ impl Relay {
         self.stalled.send_replace(false);
     }
 
-    /// Copies `from` to `to` until either one closes. Each write waits for the end of a stall.
+    /// Copies `from` to `to` until either one closes. Each write waits for the end of a stall,
+    /// except the last one: when `from` closes, the bytes that the relay holds go out at once.
     /// With `from_server`, the text of [`Relay::stall_at`] starts one.
     async fn forward(
         &self,
@@ -540,7 +541,7 @@ impl Relay {
         let mut stalled = self.stalled.subscribe();
         let mut buffer = vec![0; 8192];
         // The bytes that the relay did not write yet. After a read, they can end with the start
-        // of the text of a stall, and the next read holds the rest.
+        // of the text of a stall, and the next read can hold the rest.
         let mut waiting = Vec::new();
         loop {
             let read = match from.read(&mut buffer).await {

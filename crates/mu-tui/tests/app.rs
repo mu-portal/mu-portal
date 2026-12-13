@@ -8016,6 +8016,82 @@ fn the_box_of_a_catch_up() {
 }
 
 #[test]
+fn the_look_of_the_box_of_a_catch_up() {
+    let mut app = in_a_catch_up();
+    press(&mut app, ctrl('c'));
+    insta::assert_snapshot!(look(&mut app));
+}
+
+#[test]
+fn each_part_of_the_box_has_its_style() {
+    let mut app = two_worlds();
+    let mut reply = config_with(TWO_EDITORS, &[], "{world}", &[], &[]);
+    for (part, color) in [
+        ("modal", "green"),
+        ("modal-frame", "blue"),
+        ("modal-title", "magenta"),
+        ("notice-warning", "yellow"),
+    ] {
+        reply
+            .theme
+            .insert(format!("{part}.fg"), format!("\"{color}\""));
+    }
+    app.apply_config(reply);
+    stream(&mut app, [reset_to(1, 200)]);
+    stream(&mut app, events(1..=50));
+    press(&mut app, ctrl('c'));
+    let frame = vec![(Color::Blue, Modifier::empty()); 30];
+    let title = vec![(Color::Magenta, Modifier::BOLD); 19];
+    assert_eq!(looks(&cells_in_box(&mut app, "╭")), frame[..1]);
+    assert_eq!(looks(&cells_in_box(&mut app, "loading the journal")), title);
+    assert_eq!(looks(&cells_in_box(&mut app, &"█".repeat(10))), title[..10]);
+    assert_eq!(looks(&cells_in_box(&mut app, &"░".repeat(30))), frame);
+    assert_eq!(
+        looks(&cells_in_box(&mut app, "50 of 200 events")),
+        vec![(Color::Green, Modifier::empty()); 16]
+    );
+    assert_eq!(
+        looks(&cells_in_box(&mut app, "press ctrl+c")),
+        vec![(Color::Yellow, Modifier::empty()); 12]
+    );
+}
+
+/// The cells of `text` in the box of a catch-up, on a screen of 80 by 24.
+fn cells_in_box(app: &mut Model, text: &str) -> Vec<Cell> {
+    let terminal = sized(app, 80, 24);
+    let buffer = terminal.backend().buffer();
+    let count = text.chars().count();
+    let (width, count) = (80, u16::try_from(count).unwrap());
+    (0..24)
+        .flat_map(|y| (0..=width - count).map(move |x| (x, y)))
+        .map(|(x, y)| (x..x + count).map(|x| buffer[(x, y)].clone()).collect())
+        .find(|cells: &Vec<Cell>| cells.iter().map(Cell::symbol).collect::<String>() == text)
+        .unwrap_or_else(|| panic!("no cells hold {text:?}"))
+}
+
+#[test]
+fn the_box_counts_the_numbers_of_dropped_events() {
+    let mut app = two_worlds();
+    stream(&mut app, [reset_to(1, 6)]);
+    stream(&mut app, events(1..=2));
+    stream(
+        &mut app,
+        [ClientEvent::Lost, ClientEvent::Resumed { last_seq: 9 }],
+    );
+    stream(&mut app, events(5..=5));
+    let rows = screen(&mut app);
+    assert!(holds(&rows, "5 of 9 events"), "{rows:#?}");
+}
+
+#[test]
+fn the_box_at_the_greatest_number() {
+    let mut app = two_worlds();
+    stream(&mut app, [reset_to(u64::MAX - 1, u64::MAX)]);
+    let rows = screen(&mut app);
+    assert!(holds(&rows, "0 of "), "{rows:#?}");
+}
+
+#[test]
 fn the_box_before_the_first_event() {
     let mut app = two_worlds();
     stream(&mut app, [reset_to(901, 1000)]);

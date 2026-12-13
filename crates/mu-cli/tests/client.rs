@@ -677,7 +677,8 @@ async fn a_line_break_that_the_world_refuses() {
         );
     let session = Session::start(ServerBuilder::new().arg("--config").arg(conf.path())).await;
     let mut client = PtyClient::start(session.server.socket(), session.server.dir().path());
-    // The top row can show the world before the replay, when a typed key is lost.
+    // The top row can show the world before the replay ends, and the client drops each key that
+    // comes during the replay.
     wait_text(&client, "Welcome.").await;
     client.send(b"one\ntwo\r");
     client
@@ -1620,7 +1621,9 @@ async fn a_reload_across_a_server_restart() {
         .start()
         .await;
     client
-        .wait_top("connected", |top| !top.contains("disconnected"))
+        .wait_top("connected, with the tabs", |top| {
+            top.contains("[alpha/aria]") && !top.contains("disconnected")
+        })
         .await;
     alt_n_moves_the_focus(&mut client).await;
 }
@@ -2384,6 +2387,8 @@ async fn a_second_client_gets_the_change() {
             top.starts_with("[alpha/aria]")
         })
         .await;
+    // The greeting shows only after the replay, so no box hides the tabs after it.
+    second.wait_greeting().await;
     first.send(b"/pane hide tabs\r");
     second
         .wait_top("no tabs in the second client", |top| {
