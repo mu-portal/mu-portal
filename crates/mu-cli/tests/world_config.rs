@@ -3084,6 +3084,120 @@ fn lines_that_are_not_pages_on_aresmush() {
     );
 }
 
+#[test]
+fn channels_of_tinymux() {
+    streams_are(
+        "tinymux",
+        &[
+            ("[Public] Bob says, “hi”", "chan-public,main"),
+            ("[Public] Bob has connected.", "chan-public,main"),
+            ("[Weather] Rain", "chan-weather,main"),
+        ],
+    );
+}
+
+#[test]
+fn channels_of_rhostmush() {
+    streams_are(
+        "rhostmush",
+        &[("[Public] Bob says, \"hi\"", "chan-public,main")],
+    );
+}
+
+#[test]
+fn channels_of_evennia() {
+    streams_are("evennia", &[("[Public] Bob: hi", "chan-public,main")]);
+}
+
+#[test]
+fn channels_of_pennmush() {
+    streams_are(
+        "pennmush",
+        &[
+            ("<Public> Bob says, \"hi\"", "chan-public,main"),
+            ("<Chat | Public> Bob has connected.", "main"),
+            ("[Weather] Rain", "main"),
+        ],
+    );
+}
+
+#[test]
+fn channels_of_aresmush() {
+    streams_are(
+        "aresmush",
+        &[
+            ("<Chat> Bob says, \"hi\"", "chan-chat,main"),
+            ("<Chat, Public> Bob has connected.", "main"),
+            ("<PM-Help> hi", "chan-pm-help,main"),
+        ],
+    );
+}
+
+#[test]
+fn a_page_of_aresmush_is_no_channel() {
+    let config = with_game(with_rules(NO_PAGE), "alpha", "aresmush", "aria");
+    let out = match_lines(&config, &["<PM> (to Aria) Bob says, \"hi\""]);
+    assert_eq!(first_fields(&out), ["main"]);
+}
+
+#[test]
+fn a_name_that_spaces_make_too_long() {
+    let name = vec!["a"; 30].join(" ");
+    let output = matched(&Config::base(), "alpha/aria", &[&format!("[{name}] hi")]);
+    let errors = stderr(&output);
+    assert_eq!(first_fields(&succeeds(&output)), ["main"]);
+    assert!(
+        errors.lines().count() == 1 && errors.contains("mux-channel"),
+        "{errors}"
+    );
+}
+
+#[test]
+fn the_edges_of_a_channel_name() {
+    let longest = "a".repeat(59);
+    let longer = "a".repeat(60);
+    let names = [
+        "",
+        "a",
+        "RP-Help",
+        "RP_request",
+        "RP Requests",
+        &longest,
+        &longer,
+        "Ch@t",
+        "Café",
+        " Pub",
+        "Pub ",
+    ];
+    let fits = format!("chan-{longest},main");
+    let expected = [
+        "main",
+        "chan-a,main",
+        "chan-rp-help,main",
+        "chan-rp_request,main",
+        "chan-rp__requests,main",
+        &fits,
+        "main",
+        "main",
+        "main",
+        "main",
+        "main",
+    ];
+    for (type_, open, close) in [
+        ("tinymux", '[', ']'),
+        ("evennia", '[', ']'),
+        ("pennmush", '<', '>'),
+        ("aresmush", '<', '>'),
+    ] {
+        let config = with_game(Config::empty(), "alpha", type_, "aria");
+        let lines = names.map(|name| format!("{open}{name}{close} hi"));
+        let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+        let output = matched(&config, "alpha/aria", &lines);
+        assert_eq!(first_fields(&succeeds(&output)), expected, "{type_}");
+        assert_eq!(stderr(&output), "", "{type_}");
+    }
+}
+
 // The flag `--names` of `mu world match`.
 
 /// `mu world match alpha/aria --names --config <dir>` with `lines` on stdin.
