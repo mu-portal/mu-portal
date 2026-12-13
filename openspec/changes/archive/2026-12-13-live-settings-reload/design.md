@@ -45,7 +45,7 @@ The session asks `changes_from` (D6) of the new world against the world that it 
 
 ### D6: One comparison says what applied and what waits
 
-`ResolvedWorld::changes_from(old)` is the one place that sorts the fields. It gives `live` (a field of the session differs), `autoconnect` (it differs) and `waits` (which of `host`, `port`, `tls` and `login` differ). It holds the field-by-field destructure, and `same_values` becomes the test of the id and of no change. `autoconnect` is not a field of a session, so it is neither live nor waiting. The scripts and the type chain do not count, as before.
+`ResolvedWorld::changes_from(old)` is the one place that sorts the fields. It gives `live` (a field of the session differs), `autoconnect` (it differs) and `waits` (which of `host`, `port`, `tls` and `login` differ). It holds the field-by-field destructure. A world with the same id has no change when `changes_from` gives the default `Changes`. `autoconnect` is not a field of a session, so it is neither live nor waiting. The scripts and the type chain do not count, as before.
 
 `WorldChange::Changed` and `AddChange::Changed` carry it. The server clears the waiting fields when the world is `disconnected` or `reconnecting`. `WorldChange` of the API gains `waits` (field 3, repeated string) and `applied` (field 4, bool). `applied` is `live`. `mu` writes `<id>: changed, applied` with no waiting field, and else names the waiting fields, after `applied` when `applied` is set.
 
