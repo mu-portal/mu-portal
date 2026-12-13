@@ -22,8 +22,8 @@
   },
   "private": true,
   "devDependencies": {
-    "color-name": "^2.1.1",
+    "color-name": "2.1.1",
     "opentype.js": "2.0.0",
-    "sharp-ico": "^0.1.5"
+    "sharp-ico": "0.1.5"
   }
 }
