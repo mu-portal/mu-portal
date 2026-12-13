@@ -11,7 +11,6 @@ import ico from 'sharp-ico';
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_SRC = path.join(here, 'src');
 export const DEFAULT_OUT = path.resolve(here, '..');
-const FONTS = path.join(here, 'fonts');
 
 // Each export, by its path under the output folder.
 export const EXPORTS = [
@@ -33,9 +32,20 @@ export const EXPORTS = [
 ];
 
 // The color tokens that Starlight reads in each mode.
-const BASE_TOKENS = ['white', 'gray-1', 'gray-2', 'gray-3', 'gray-4', 'gray-5', 'gray-6', 'black', 'accent-low', 'accent', 'accent-high'];
+const HUES = ['orange', 'green', 'blue', 'purple', 'red'];
+const BASE_TOKENS = [
+	...['white', 'gray-1', 'gray-2', 'gray-3', 'gray-4', 'gray-5', 'gray-6', 'black', 'accent-low', 'accent', 'accent-high'],
+	...HUES.flatMap((h) => [`${h}-low`, h, `${h}-high`]),
+];
 export const TOKENS = { dark: BASE_TOKENS, light: [...BASE_TOKENS, 'gray-7'] };
 const MARK_COLORS = ['frame', 'light', 'step'];
+
+// The asides of Starlight and their hues. An aside draws its text in white and its title in the high hue, on the low hue.
+const ASIDES = { note: 'blue', tip: 'purple', caution: 'orange', danger: 'red' };
+const asidePairs = Object.entries(ASIDES).flatMap(([aside, h]) => [
+	[`${aside} aside text`, 'white', `${h}-low`],
+	[`${aside} aside title`, `${h}-high`, `${h}-low`],
+]);
 
 // The pairs of tokens that Starlight uses to draw text, as [name, text, background].
 export const PAIRS = {
@@ -46,6 +56,8 @@ export const PAIRS = {
 		['text on nav', 'gray-2', 'gray-6'],
 		['link on bg', 'accent-high', 'black'],
 		['current page', 'accent-low', 'accent-high'],
+		['text on inline code', 'gray-2', 'gray-5'],
+		...asidePairs,
 	],
 	light: [
 		['heading on bg', 'white', 'black'],
@@ -54,6 +66,8 @@ export const PAIRS = {
 		['text on nav', 'gray-2', 'gray-7'],
 		['link on bg', 'accent', 'black'],
 		['current page', 'black', 'accent'],
+		['text on inline code', 'gray-2', 'gray-6'],
+		...asidePairs,
 	],
 };
 
@@ -254,7 +268,7 @@ export async function buildAll(src = DEFAULT_SRC) {
 	const { door, mu, palette } = await readSources(src);
 	const [bold, regular] = await Promise.all(
 		['JetBrainsMono-ExtraBold.ttf', 'JetBrainsMono-Regular.ttf'].map(async (f) => {
-			const b = await readFile(path.join(FONTS, f));
+			const b = await readFile(path.join(src, 'fonts', f));
 			return opentype.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
 		}),
 	);

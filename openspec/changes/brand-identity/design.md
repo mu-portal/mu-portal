@@ -36,7 +36,7 @@ The layout of the folder:
 | `docs/brand/src/door.txt` | the 16 by 16 grid of the door: `o` frame, `l` light, `s` step, `.` empty |
 | `docs/brand/src/mu.txt` | the 6 by 8 grid of the mu: `X` a cell, `.` empty |
 | `docs/brand/src/palette.json` | the colors of the mark for each mode, and each Starlight token for each mode |
-| `docs/brand/fonts/` | the two font files of the wordmark and `OFL.txt` |
+| `docs/brand/src/fonts/` | the two font files of the wordmark and `OFL.txt` |
 | `docs/brand/build.mjs` | the script that writes every export |
 | `docs/brand/check.mjs` | the drift check and the color check |
 | `docs/brand/masters/` | `app-icon-1024.png`, `social.png` for the repository settings, `mark.svg`, `wordmark.svg`, `social.svg` |
@@ -88,7 +88,7 @@ Alternative: write the ICO header by hand. Rejected by the project rule to reuse
 
 ### D5: The wordmark is outlined from JetBrains Mono
 
-The wordmark uses JetBrains Mono ExtraBold. The line under it in the social image uses JetBrains Mono Regular. Both are under the SIL Open Font License 1.1, which allows their use in a logo. The two font files and `OFL.txt` are in `docs/brand/fonts/`.
+The wordmark uses JetBrains Mono ExtraBold. The line under it in the social image uses JetBrains Mono Regular. Both are under the SIL Open Font License 1.1, which allows their use in a logo. The two font files and `OFL.txt` are in `docs/brand/src/fonts/`, so `--src` holds every source.
 
 At each run, the script reads the glyphs with `opentype.js` and writes them as SVG paths. It gives each path an explicit `fill`, because `opentype.js` leaves out a black fill. The block between `mu` and `portal` is a `rect` in the magenta of the palette, with the width of one letter. So no exported SVG holds a `text` element or names a font.
 
@@ -104,13 +104,13 @@ Alternatives: IBM Plex Mono, which is also OFL, and has a softer shape that fits
 
 ### D6: The palette holds every Starlight token
 
-`palette.json` holds, for each mode, a value for each token of the Context: `white`, `gray-1` to `gray-6`, `black`, `accent-low`, `accent` and `accent-high`, and `gray-7` in light mode. It also holds the mark colors of each mode: `frame`, `light`, `step` and `mu`, and the `second` color.
+`palette.json` holds, for each mode, a value for each token of the Context: `white`, `gray-1` to `gray-6`, `black`, `accent-low`, `accent` and `accent-high`, and `gray-7` in light mode. It also holds the hues `orange`, `green`, `blue`, `purple` and `red`, each with its `-low` and `-high` form, because the asides and the badges of Starlight read them. It also holds the mark colors of each mode, `frame`, `light` and `step`, and the `second` color. The mu takes the frame color.
 
 If a mode lacks a token, the script names the token and the mode, and writes no file.
 
 The script writes `brand.css` with the dark tokens on `:root` and the light tokens on `:root[data-theme='light']`. `astro.config.mjs` adds the file to `customCss`.
 
-The values come from the B2 sketch. The gray steps between the background and the text are new.
+The values come from the B2 sketch. The gray steps between the background and the text are new. The hues are warm forms of the stock hues of Starlight. Caution uses the amber of the accent.
 
 ### D7: The contrast check runs before any write
 
@@ -124,6 +124,11 @@ The script reads the palette and checks each pair of tokens that Starlight uses 
 | text on the sidebar | `gray-2` on `gray-6` | `gray-2` on `gray-7` |
 | link on background | `accent-high` on `black` | `accent` on `black` |
 | current page in the sidebar, and button text | `accent-low` on `accent-high` | `black` on `accent` |
+| text on inline code | `gray-2` on `gray-5` | `gray-2` on `gray-6` |
+| text of an aside | `white` on the low hue | `white` on the low hue |
+| title and links of an aside | the high hue on the low hue | the high hue on the low hue |
+
+The asides are note in blue, tip in purple, caution in orange and danger in red. Green is used only by badges.
 
 Each pair needs at least 4.5:1, by the WCAG 2 formula. The script compares the ratio with no rounding, so 4.5 passes and 4.49 fails. No pair of hex colors gives exactly 4.5:1 in floating point, so the test of 4.5 calls the compare function of the script. A pair below the limit stops the script before it writes a file.
 
@@ -241,6 +246,8 @@ For the judgment rows, the script prints `needs-review` and the files of the bra
 - I8: The check changes no file in its source or export folder. Enforced: `docs/brand/check.mjs`. Test: `docs/brand/test/check.test.mjs`, "the check takes its folders".
 
 ## Not covered
+
+- The text of a badge. Starlight draws it in a fixed `#fff`, which no token sets. The docs use no badge.
 
 - The look of the assets. No test can judge it, so the owner reads them once in a browser tab and on a phone home screen.
 - An absolute `og:image` URL. The site has no host yet. A social card on another site needs the absolute URL, so it waits for the host.

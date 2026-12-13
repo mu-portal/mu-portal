@@ -112,16 +112,23 @@ class Name(unittest.TestCase):
     def name_row(self, rel: str, text: str) -> tuple[str, str]:
         tree = Tree()
         tree.page(rel, text)
-        _, out, _ = tree.run()
+        code, out, _ = tree.run()
+        self.assertEqual(code, 1 if row(out, "name") == "fail" else 0)
         return row(out, "name"), out
 
     def test_a_wrong_spelling_fails_the_row(self) -> None:
         result, out = self.name_row("guides/a.md", "---\ntitle: A\n---\n\nIntro.\n\nMu-Portal is a client.\n")
         self.assertEqual(result, "fail")
         self.assertIn("docs/src/content/docs/guides/a.md:7: 'Mu-Portal'", out)
+        code, _, _ = Tree().run()
+        self.assertEqual(code, 0)
+        tree = Tree()
+        tree.page("guides/a.md", "Mu-Portal is a client.\n")
+        self.assertEqual(tree.run()[0], 1)
 
     def test_a_code_span_does_not_count(self) -> None:
         self.assertEqual(self.name_row("guides/a.md", "Set `MU_PORTAL_HOME` first.\n")[0], "pass")
+        self.assertEqual(self.name_row("guides/a.md", "Run `Mu-Portal start` first.\n")[0], "pass")
 
     def test_a_code_block_does_not_count(self) -> None:
         self.assertEqual(self.name_row("guides/a.md", "Run this:\n\n```sh\nMu_Portal start\n```\n")[0], "pass")

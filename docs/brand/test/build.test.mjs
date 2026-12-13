@@ -4,8 +4,29 @@ import path from 'node:path';
 import { before, describe, test } from 'node:test';
 import sharp from 'sharp';
 import ico from 'sharp-ico';
-import { EXPORTS, MU_AT, buildAll, contrast, passesAA } from '../build.mjs';
-import { SRC, editPalette, listFiles, run, snapshot, srcCopy, tempDir } from './helpers.mjs';
+import { MU_AT, buildAll, contrast, passesAA } from '../build.mjs';
+import { DOCS, SRC, editPalette, listFiles, run, snapshot, srcCopy, tempDir } from './helpers.mjs';
+
+// The exports that the spec names, by their path under the output folder.
+const SPEC_EXPORTS = [
+	'brand/masters/app-icon-1024.png',
+	'brand/masters/mark.svg',
+	'brand/masters/social.png',
+	'brand/masters/social.svg',
+	'brand/masters/wordmark.svg',
+	'public/apple-touch-icon.png',
+	'public/favicon.ico',
+	'public/favicon.svg',
+	'public/icon-192.png',
+	'public/icon-512.png',
+	'public/site.webmanifest',
+	'public/social.png',
+	'src/assets/brand/logo-dark.svg',
+	'src/assets/brand/logo-light.svg',
+	'src/styles/brand.css',
+];
+const COMMITTED = ['brand/masters', 'public', 'src/assets/brand', 'src/styles'];
+const committedSnapshot = async () => Object.fromEntries(await Promise.all(COMMITTED.map(async (d) => [d, await snapshot(path.join(DOCS, d))])));
 
 // Runs the script on a changed copy of the sources and returns the result and the output folder.
 async function runWith(change) {
@@ -24,18 +45,27 @@ async function assertStops(change, ...names) {
 }
 
 describe('the export script', () => {
+	test('the sources are in one folder', async () => {
+		const files = await listFiles(SRC);
+		for (const f of ['door.txt', 'mu.txt', 'palette.json', 'fonts/JetBrainsMono-ExtraBold.ttf', 'fonts/JetBrainsMono-Regular.ttf', 'fonts/OFL.txt'])
+			assert.ok(files.includes(f), f);
+		assert.match(await readFile(path.join(SRC, 'fonts/OFL.txt'), 'utf8'), /SIL OPEN FONT LICENSE/);
+	});
+
 	test('the script takes its folders', async () => {
 		const src = await srcCopy();
 		await editPalette(src, (p) => {
 			p.dark.mark.step = '#ff70b5';
 		});
 		const before = await snapshot(src);
+		const committed = await committedSnapshot();
 		const out = await tempDir();
 		const result = run('build.mjs', ['--src', src, '--out', out]);
 		assert.equal(result.status, 0, result.stderr);
-		assert.deepEqual(await listFiles(out), [...EXPORTS].sort());
+		assert.deepEqual(await listFiles(out), SPEC_EXPORTS);
 		assert.match(await readFile(path.join(out, 'brand/masters/mark.svg'), 'utf8'), /#ff70b5/);
 		assert.deepEqual(await snapshot(src), before);
+		assert.deepEqual(await committedSnapshot(), committed);
 	});
 
 	test('a bad grid stops the script', async () => {
@@ -80,6 +110,15 @@ describe('the export script', () => {
 
 	test('a link color is a text pair', async () => {
 		await assertStops((src) => editPalette(src, (p) => (p.dark.tokens['accent-high'] = '#6c6151')), 'link on bg', 'dark');
+	});
+
+	test('text on inline code is a text pair', async () => {
+		await assertStops((src) => editPalette(src, (p) => (p.dark.tokens['gray-5'] = '#8a8a8a')), 'text on inline code', 'dark');
+	});
+
+	test('the text of an aside is a text pair', async () => {
+		await assertStops((src) => editPalette(src, (p) => (p.light.tokens['blue-low'] = '#6c6151')), 'note aside text', 'light');
+		await assertStops((src) => editPalette(src, (p) => (p.dark.tokens['red-high'] = '#5a3a40')), 'danger aside title', 'dark');
 	});
 
 	test('the committed palette passes', async () => {
@@ -201,7 +240,7 @@ describe('a full run', () => {
 		const out = await tempDir();
 		const result = run('build.mjs', ['--out', out]);
 		assert.equal(result.status, 0, result.stderr);
-		assert.deepEqual(await listFiles(out), [...EXPORTS].sort());
+		assert.deepEqual(await listFiles(out), SPEC_EXPORTS);
 	});
 
 	test('a second run changes nothing', async () => {

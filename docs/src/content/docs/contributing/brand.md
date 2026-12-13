@@ -15,8 +15,8 @@ The sources of the brand are in `docs/brand/`:
 |---|---|
 | `src/door.txt` | the grid of the door: `o` frame, `l` light, `s` step, `.` empty |
 | `src/mu.txt` | the grid of the mu: `X` a cell, `.` empty |
-| `src/palette.json` | the colors of the mark and the Starlight tokens, for each mode |
-| `fonts/` | the font files of the wordmark and their license |
+| `src/palette.json` | the colors of the mark and every Starlight color token, for each mode |
+| `src/fonts/` | the font files of the wordmark and their license |
 | `build.mjs` | the script that writes every export |
 | `check.mjs` | the check of the exports |
 
