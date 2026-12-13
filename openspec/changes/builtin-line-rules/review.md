@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-13T15:58:10+00:00
-head: abfc6edfd5ad7b615d645d6cc39900e11c928b70
-round: 3
+reviewed_at: 2026-12-13T16:04:25+00:00
+head: d1ea32f99ad3bd985df8c54ff0ef1dd7df67bded
+round: 4
 next_id: 25
 lenses:
   spec-lint: not-applicable
@@ -19,8 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-23 | verify | blocker | in-change | The only test of the scenario 'A line in two streams' now passes with the user rule `page` removed or broken. The world alpha extends tinymux, and the new default mux-page matches `Bob pages: hi` and gives the same streams `pages,main`. Unlike the other scenarios of user rules, D5 did not turn mux-page off here. | crates/mu-cli/tests/world_config.rs:2490 — "fn a_line_in_two_streams() {" | Add `AND global.toml sets disable.rules = ["mux-page"]` to the scenario, and build the config of `a_line_in_two_streams` with `with_rules_and(NO_PAGE, ...)`. |  | severity? should-fix 0.72 | false-test |
-| R-24 | verify | blocker | in-change | the requirement 'A stream name comes from a template' is PARTIAL: The code does the whole sentence. The scenario 'A line in two streams' has no test that fails without its behavior: on `Bob pages: hi` the default mux-page of tinymux gives `pages,main`, so `a_line_in_two_streams` passes with the user rule `page` removed (ver-1). | review > requirement — "A stream name comes from a template" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -37,10 +35,11 @@ None.
 | 1 | plan | pass | 7dee363bbfd9567c55d5a72bae31ea6ae28f7c60 | e20a1db12c6c9ef250ab55bb2e69de49d7eb53d0464e9846fd8137fdc02a1283 | e099a8af9604 | approve-with-notes | 16 | 0 | 0 | 0 |  |
 | 2 | plan | pass | b4f7ac4fa3e05ef11d1ce3443ed537627b7fce77 | b5dd406d0a2a21bc1a587c81c66e871daf70261ca06f3068e802ee33cceab66f | 2a4e7f320492 | approve-with-notes | 6 | 0 | 1 | 15 | the limit of 64, underscores, spaces and the Evennia page forms were added after round 1 |
 | 3 | implementation | pass | abfc6edfd5ad7b615d645d6cc39900e11c928b70 | 162e49161a7b65e344da0b7533329b6a40d0234c642b9d0957d61de94ac64ce2 | 21da97b0ce50 | changes-requested | 2 | 0 | 0 | 7 |  |
+| 4 | implementation | retry | d1ea32f99ad3bd985df8c54ff0ef1dd7df67bded | 162e49161a7b65e344da0b7533329b6a40d0234c642b9d0957d61de94ac64ce2 | 21da97b0ce50 | approve | 0 | 0 | 0 | 2 |  |
 
 ## Judge
 
-judge: 2 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -51,7 +50,7 @@ judge: 2 questions, 0.000 USD
 | A rule is a match part and actions | MET | crates/mu-core/src/rules.rs:185 — "if !has_action(table) {"; crates/mu-core/src/rules.rs:195 — "if let Some(key) = table.keys().find(\|key\| !FIELDS.contains(&key.as_str())) {"; crates/mu-core/src/rules.rs:200 — ".ok_or_else(\|\| field_error(id, "pattern", "a rule with an action must have it"))?;"; crates/mu-cli/tests/world_config.rs:2076 — "&rule("hl-page", "pattern = \\"pages\\"\\ncolour = \\"red\\""),"; crates/mu-cli/tests/world_config.rs:1847 — "fails_naming(&config.list(), &["games/alpha.toml", "chan", "colour"]);"; crates/mu-cli/tests/world_config.rs:1410 — "fails_naming(&config.list(), &["games/alpha.toml", "rules.chan.id"]);" |  | 3 |
 | The fields of a rule are checked at the load | MET | crates/mu-core/src/rules.rs:97 — ".filter(\|count\| (1..=LINES_MAX).contains(count))"; crates/mu-core/src/rules.rs:167 — "if texts.is_empty() \|\| texts.len() > STREAMS_MAX {"; crates/mu-core/src/rules.rs:213 — "if table.contains_key("lines") && matcher.until.is_none() {"; crates/mu-core/src/rules.rs:140 — "game_stream(text).map(Template::Fixed).map_err(\|reason\| {"; crates/mu-cli/tests/world_config.rs:1934 — "fails_naming(&config.list(), &["games/alpha.toml", "chan", "NOTICES"]);"; crates/mu-cli/tests/world_config.rs:2400 — "match_lines(&config, &["[Public] hi"]),"; crates/mu-cli/tests/world_config.rs:1948 — ""sent-mail\\tMAIL: one\\n"" |  | 3 |
 | A pattern has the full syntax of fancy-regex | MET | crates/mu-core/src/rules.rs:84 — "RegexBuilder::new(text)"; crates/mu-core/src/rules.rs:582 — "let plain = plain(text);"; crates/mu-cli/tests/world_config.rs:2356 — "assert_eq!(match_lines(&config, &["[Ooc] hi"]), "chan-ooc\\t[Ooc] hi\\n");"; crates/mu-cli/tests/world_config.rs:2367 — ""echo\\they hey\\nmain\\they you\\n""; crates/mu-cli/tests/world_config.rs:2390 — "assert_eq!(match_lines(&config, &[line]), format!("public\\t{line}\\n"));" |  | 3 |
-| A stream name comes from a template | PARTIAL | crates/mu-core/src/rules.rs:251 — "captures.expand(text, &mut expanded);"; crates/mu-core/src/rules.rs:253 — "let name = expanded.to_ascii_lowercase().replace(' ', "__");"; crates/mu-core/src/rules.rs:660 — "if streams.contains(&name) {"; crates/mu-cli/tests/world_config.rs:2422 — ""chan-rp__requests\\t[RP Requests] hi\\nchan-rp_request\\t[RP_request] yo\\n","; crates/mu-cli/tests/world_config.rs:2462 — "assert_eq!(stdout(&output), "chat\\t[Role.Play] hi\\n");"; crates/mu-cli/tests/world_config.rs:2490 — "fn a_line_in_two_streams() {" | The code does the whole sentence. The scenario 'A line in two streams' has no test that fails without its behavior: on `Bob pages: hi` the default mux-page of tinymux gives `pages,main`, so `a_line_in_two_streams` passes with the user rule `page` removed (ver-1). | 3 |
+| A stream name comes from a template | MET | crates/mu-core/src/rules.rs:251 — "captures.expand(text, &mut expanded);"; crates/mu-core/src/rules.rs:253 — "let name = expanded.to_ascii_lowercase().replace(' ', "__");"; crates/mu-core/src/rules.rs:257 — "bad.get_or_insert((name, reason));"; crates/mu-core/src/rules.rs:660 — "if streams.contains(&name) {"; crates/mu-cli/tests/world_config.rs:2492 — "NO_PAGE,"; crates/mu-cli/tests/world_config.rs:2500 — ""pages,main\\tBob pages: hi\\n""; crates/mu-cli/tests/world_config.rs:2422 — ""chan-rp__requests\\t[RP Requests] hi\\nchan-rp_request\\t[RP_request] yo\\n","; crates/mu-cli/tests/world_config.rs:2462 — "assert_eq!(stdout(&output), "chat\\t[Role.Play] hi\\n");" |  | 4 |
 | A capture can span several lines | MET | crates/mu-core/src/rules.rs:619 — "if let (Some(capture), Some(until)) = (self.captures.get_mut(&rule.id), until) {"; crates/mu-core/src/rules.rs:640 — "if until.is_some() && *lines > 1 && !all_bad && !self.matches.is_off(&rule.id) {"; crates/mu-cli/tests/world_config.rs:2526 — "assert_eq!(first_fields(&text), ["who", "who", "who"]);"; crates/mu-cli/tests/world_config.rs:2546 — "assert_eq!(first_fields(&text), ["who", "who,chat", "who", "chat"]);"; crates/mu-cli/tests/world_config.rs:2579 — "assert_eq!(fields(&[who], &["WHO a.b", "Aria"]), ["main", "main"]);" |  | 3 |
 | A bad name is reported once | MET | crates/mu-core/src/rules.rs:126 — "fn game_stream(text: &str) -> Result<StreamName, &'static str> {"; crates/mu-core/src/rules.rs:529 — "if self.reported.insert((subject.to_owned(), kind)) {"; crates/mu-core/src/rules.rs:635 — "let text = format!("rule {}: the stream `{name}` is refused: {reason}", rule.id);"; crates/mu-cli/tests/journal.rs:396 — "assert_eq!(errors.len(), 1, "{errors:?}");"; crates/mu-cli/tests/world_config.rs:2842 — "("main\\t[sent] hi\\nmain\\t[Sent] yo\\n".to_owned(), 1)," |  | 3 |
 | Each rule that matches applies | MET | crates/mu-core/src/rules.rs:586 — "for rule in rules.compiled() {"; crates/mu-core/src/rules.rs:600 — "streams: Streams::new(streams).unwrap_or_else(\|_\| Streams::main()),"; crates/mu-cli/tests/world_config.rs:2096 — ""public,chat\\t[Public] hi\\nchat\\t[Help] yo\\n""; crates/mu-cli/tests/world_config.rs:2158 — "assert_eq!(match_lines(&config, &["hi"]), "chat,main,bob\\thi\\n");"; crates/mu-cli/tests/world_config.rs:2137 — ""main,chat\\t[Public] Aria says hi\\n"" |  | 3 |
@@ -104,12 +103,12 @@ judge: 2 questions, 0.000 USD
 | A back-reference | crates/mu-cli/tests/world_config.rs: a_back_reference | covered | pass | 3 |
 | Case counts | crates/mu-cli/tests/world_config.rs: case_counts | covered | pass | 3 |
 | A colored line | crates/mu-cli/tests/world_config.rs: a_colored_line | covered | pass | 3 |
-| A space and an underscore in a captured name | crates/mu-cli/tests/world_config.rs: a_space_and_an_underscore_in_a_captured_name | covered | pass | 3 |
-| One stream for each channel | crates/mu-cli/tests/world_config.rs: one_stream_for_each_channel | covered | pass | 3 |
-| A name from a capture that is not valid | crates/mu-cli/tests/world_config.rs: a_name_from_a_capture_that_is_not_valid | covered | pass | 3 |
-| A line in two streams | crates/mu-cli/tests/world_config.rs: a_line_in_two_streams | partial | pass | 3 |
-| A bad name beside a good name of the rule | crates/mu-cli/tests/world_config.rs: a_bad_name_beside_a_good_name | covered | pass | 3 |
-| A bad name beside the stream of another rule | crates/mu-cli/tests/world_config.rs: a_bad_name_beside_another_rule | covered | pass | 3 |
+| A space and an underscore in a captured name | crates/mu-cli/tests/world_config.rs: a_space_and_an_underscore_in_a_captured_name | covered | pass | 4 |
+| One stream for each channel | crates/mu-cli/tests/world_config.rs: one_stream_for_each_channel | covered | pass | 4 |
+| A name from a capture that is not valid | crates/mu-cli/tests/world_config.rs: a_name_from_a_capture_that_is_not_valid | covered | pass | 4 |
+| A line in two streams | crates/mu-cli/tests/world_config.rs: a_line_in_two_streams | covered | pass | 4 |
+| A bad name beside a good name of the rule | crates/mu-cli/tests/world_config.rs: a_bad_name_beside_a_good_name | covered | pass | 4 |
+| A bad name beside the stream of another rule | crates/mu-cli/tests/world_config.rs: a_bad_name_beside_another_rule | covered | pass | 4 |
 | A WHO list | crates/mu-cli/tests/world_config.rs: a_who_list | covered | pass | 3 |
 | A line that starts and could end | crates/mu-cli/tests/world_config.rs: a_line_that_starts_and_could_end | covered | pass | 3 |
 | Another rule during a capture | crates/mu-cli/tests/world_config.rs: another_rule_during_a_capture | covered | pass | 3 |
@@ -342,31 +341,10 @@ None.
 
 ## Lens notes
 
-- verify: The sentence part 'The line SHALL stay in the journal' is unchanged by this change; the client code at update.rs writes nothing to the journal, and no test of this change names it.
-- verify: The CLI test the_length_of_an_id asserts only that the error line holds `64`; the exact text 'at most 64 characters' is asserted by an_id_of_65_characters in crates/mu-config/tests/layout.rs and a_stream_name_of_65_characters in crates/mu-config/tests/stream.rs.
-- verify: The `_` of an id is exercised by the generator `[a-z][a-z0-9_-]{0,63}` of a_line_reads_back, whose expect panics if BlockId::new refuses `_`, and by a_stream_name_with_an_underscore.
-- verify: D4 holds: the retain at update.rs:2236 drops the missing streams before first_no_output when any pane takes the line, so such a stream never enters the memory of the pairs; a_stream_alone_after_a_line_that_showed fails if the order is reversed.
-- verify: I3 is enforced at crates/mu-tui/src/update.rs:2236 and its test a_line_that_one_output_shows_gives_no_notice exists at crates/mu-tui/tests/update.rs:1759.
-- verify: a_rule_with_a_stream_loads disables both defaults although its scenario GIVEN does not. The THEN still holds under the GIVEN as written, so no finding.
-- verify: The tests of 'Lines out of range', 'Lines of zero' and 'Lines without until' name the rule chan where the scenarios name who. The code path is the same.
-- verify: two_bad_names in crates/mu-cli/tests/journal.rs: the error is asserted with seq below the line `one`, and the session reads events in order, so once it holds the line `two` it holds every error of both lines. No unproven wait.
-- verify: All six verification runs passed.
-- verify: a_slow_pattern_with_a_bad_name asserts the error kinds [SlowRule, BadName] and the stream main, not the texts; the text with 250 ms is asserted by the_text_of_a_slow_rule and the text with chan-role.play by a_bad_name_on_stderr, both from the same format calls (rules.rs:512 and rules.rs:635), so the scenario counts as covered.
-- verify: R-19 (fixed): match_with_no_rules now runs with NO_DEFAULTS (both built-in rules off), which is the GIVEN of the scenario No rules; the defect is gone.
-- verify: The stop and capture tests of the user rules hold with the built-in rules on as well: global rules run before the rules of the type, and the inputs such as [Role.Play] contain a dot that the mux-channel class refuses, so no default masks or adds a stream.
-- verify: The engine code of stop, capture and the slow guard (rules.rs route_with, apply, MatchGuard::judge) is unchanged by this change; the delta of these requirements is the 64-character limit and _ of an id (step.rs:10, step.rs:24), the space-to-__ map (rules.rs:253) and the disable lines of the tests.
-- verify: The only change to this requirement is the line of the scenario 'A rule error names its kind', from `[Role Play] hi` to `[Role.Play] hi`, because D8 maps a captured space to `__`. At head the expansion lowercases and maps spaces (crates/mu-core/src/rules.rs:253), so the name is `chan-role.play`, and `.` is not an id byte (crates/mu-config/src/layout/step.rs:10), so the rule reports BadName.
-- verify: world_with_rules (crates/mu-core/tests/support/mod.rs:87) builds the rules directly with no built-in type, so mux-channel and mux-page do not run in the telemetry tests, and `[Role.Play]` would not match the default channel class anyway.
-- verify: The wait of rule_error_names_its_kind holds: script_error emits the metric before it records the ScriptError event (crates/mu-core/src/session.rs:846-853), so wait_event on ScriptError proves the counter is recorded.
-- verify: No open task: apply.json lists all 10 tasks done.
-- verify: The tests of the scenarios 'Entries from each layer' and 'A layer replaces an inherited rule' add NO_DEFAULTS to global.toml, a GIVEN that the scenario text does not state, unlike 'A layer disables an inherited rule'. The scenario THEN still holds at head with the defaults, which come after in the order of the check (a_rule_of_a_built_in_type_is_last), so no grade changes.
-- verify: Prior R-10 (fixed): the property test the_built_in_rules_hold_for_any_line exists at crates/mu-core/tests/world_config.rs:826 and checks I1 and I2 over any text and over channel lines, so the row is not raised again.
-- verify: D1, D2 and D3 match the TOML files: rhostmush holds only mux-page and gets mux-channel from tinymux, and each pattern is the one of the D3 table. I1 and I2 are enforced at their Enforced paths and their Test entries exist.
-- verify: The live check page_streams in crates/mu-server/tests/live_games.rs:416 asserts exact streams for each line with a mux-page mark; pages() waits for those lines first, so the check is not empty on TinyMUX and Evennia.
-- verify: resolve.rs has no change in this diff; the requirement is MODIFIED only in its scenario An id of the other kind in global.toml, which now uses mux-whisper, a script id alone of tinymux and evennia (builtin.rs:34, builtin.rs:56) and no rule id of any type file.
-- verify: a_global_disable_of_the_other_kind is no masked check: mux-whisper is a built-in script, so a check that ignored the kind would accept it, and without check_global_disable the load succeeds, since accumulate_rules skips the remove for the global layer.
-- verify: D1 holds at head: each of the five type files holds or inherits mux-page and mux-channel (rhostmush inherits mux-channel from tinymux), so one disable.rules entry in global.toml reaches every built-in family.
-- verify: All six verification runs exited 0; run 1 covers the mu-core unit tests of resolve.rs and the mu-cli tests world_config.rs and world_input.rs.
+- verify: R-23: a_line_in_two_streams now starts its global.toml with NO_PAGE (disable.rules = ["mux-page"]), so the default mux-page adds no stream and the test fails if the user rule page is removed or broken. The defect is gone.
+- verify: R-24: with R-23 fixed, every scenario of 'A stream name comes from a template' has a test that fails without its behavior, so the requirement is graded MET.
+- verify: The scenario 'A line in two streams' in specs/line-rules/spec.md has no AND line for disable.rules = ["mux-page"], while its test adds one, as D5 does for the other scenarios of user rules. The scenario still holds as written, because the default gives the same streams pages,main; adding the AND line would make the spec match its test.
+- verify: The defaults mask none of the other scenarios: [Role.Play] does not match the class of mux-channel in tinymux.toml line 25, and no line of these tests contains 'pages: ' except a_line_in_two_streams.
 
 ## Ledger
 
@@ -394,8 +372,8 @@ None.
 | R-20 | 2 | 3 | should-fix | in-change | drift | ["artifact",["tasks.md","1. The rules of the built-in types"],"take the number of its error from the constant, and let `is_id_byte` take `_`."] | resolved | resolved in round 3 from fixed 274b06167c2a26b55e212345d71ac398dcbc9e49 | 2 |  |  | D8 adds `_` to is_id_byte alone, but two error texts and the guide restate the id characters or bad names, and no task updates them. |
 | R-21 | 2 | 3 | should-fix | in-change | drift | ["artifact",["design.md","D6: The documentation"],"Its spawn example drops its rules `chan` and `page`, which copy the defaults"] | resolved | resolved in round 3 from fixed 274b06167c2a26b55e212345d71ac398dcbc9e49 | 2 |  |  | D6 removes the `chan` and `page` copies of the defaults from layouts.md only; configuration.md keeps the same two rules as examples. |
 | R-22 | 2 | 3 | suggestion | in-change |  | ["path","crates/mu-config/tests/layout.rs",35] | resolved | resolved in round 3 from fixed 274b06167c2a26b55e212345d71ac398dcbc9e49 | 2 |  |  | Two round-trip properties of ids still generate the old domain, a 1 to 32 character id with no `_`: the plan line in `a_line_reads_back` and the wire codec in `the_wire_gives_the_same_streams`. The ids of 33 to 64 characters, and the ids with `_`, that D7 and D8 add never reach the layout writer, the parser or the wire codec. |
-| R-23 | 3 | 3 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/world_config.rs",2490] | fixed | ed9cabce9fb7e9216f1f5d39fc713c3b79ad858d | 3 |  | severity? should-fix 0.72 | The only test of the scenario 'A line in two streams' now passes with the user rule `page` removed or broken. The world alpha extends tinymux, and the new default mux-page matches `Bob pages: hi` and gives the same streams `pages,main`. Unlike the other scenarios of user rules, D5 did not turn mux-page off here. |
-| R-24 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A stream name comes from a template"] | fixed | ed9cabce9fb7e9216f1f5d39fc713c3b79ad858d | 3 |  |  | the requirement 'A stream name comes from a template' is PARTIAL: The code does the whole sentence. The scenario 'A line in two streams' has no test that fails without its behavior: on `Bob pages: hi` the default mux-page of tinymux gives `pages,main`, so `a_line_in_two_streams` passes with the user rule `page` removed (ver-1). |
+| R-23 | 3 | 4 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/world_config.rs",2490] | resolved | resolved in round 4 from fixed ed9cabce9fb7e9216f1f5d39fc713c3b79ad858d | 3 |  | severity? should-fix 0.72 | The only test of the scenario 'A line in two streams' now passes with the user rule `page` removed or broken. The world alpha extends tinymux, and the new default mux-page matches `Bob pages: hi` and gives the same streams `pages,main`. Unlike the other scenarios of user rules, D5 did not turn mux-page off here. |
+| R-24 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A stream name comes from a template"] | resolved | resolved in round 4 from fixed ed9cabce9fb7e9216f1f5d39fc713c3b79ad858d | 3 |  |  | the requirement 'A stream name comes from a template' is PARTIAL: The code does the whole sentence. The scenario 'A line in two streams' has no test that fails without its behavior: on `Bob pages: hi` the default mux-page of tinymux gives `pages,main`, so `a_line_in_two_streams` passes with the user rule `page` removed (ver-1). |
 
 ## Reviewed files
 
@@ -404,7 +382,7 @@ None.
 | crates/mu-cli/tests/journal.rs | bdb567b99626a03beebc822d9158086f1e08a047 |
 | crates/mu-cli/tests/layout.rs | 66376aba4d69107e1b9bb7c579771dc27572732a |
 | crates/mu-cli/tests/telemetry_engine.rs | 832dc89e384605c1e2ad67a2492f644e3928cd33 |
-| crates/mu-cli/tests/world_config.rs | 7cd54a90b6701f615e53b547f26e3fc9253be695 |
+| crates/mu-cli/tests/world_config.rs | c202405833a6ff9413033e26fcfe88c3a5ba4c89 |
 | crates/mu-config/src/layout/mod.rs | 61fb2d1b2cf81861666da235a4a571ceab8897f3 |
 | crates/mu-config/src/layout/step.rs | b1c7a4f42356baea36b3ec022caaef55a631be46 |
 | crates/mu-config/src/stream.rs | a21f79948b338b0c7df540653c3bcf7ef70d8a25 |
