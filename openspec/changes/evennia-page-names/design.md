@@ -18,7 +18,7 @@ See proposal.md. `names.patterns` is a list, and the first pattern that matches 
 
 ### D1: Two patterns for the `From afar` form
 
-After the pattern of `Account NAME pages: `, the list gets two patterns. The first is `^From afar(?: \([^)]*\))?, ([^,:="()\[\]“”]+?) pages: `, which keeps a name with a space. Evennia permits such a name. The second is the pose pattern of `crates/mu-core/src/world/types/pennmush.toml`, which takes the first word.
+After the pattern of `Account NAME pages: `, the list gets two patterns. The first is `^From afar(?: \([^)]*\))?, ([^,:="()\[\]“”]+?) pages: `, which keeps a name with a space. Evennia permits such a name. The second is the pose pattern of `crates/mu-core/src/world/types/pennmush.toml`, which takes the first word. It takes any text in the parentheses, as the page rule of `evennia` does, and it also skips `to …: `, as `crates/mu-core/src/world/types/tinymux.toml` does. Without that part, the name of `From afar, to Aria: Bob waves` is `to`.
 
 Alternative: the pose pattern alone, as the other types have. Rejected: it gives `Jo` for `From afar, Jo Ann pages: hi`, and then `page ` completes a name that does not exist.
 
@@ -51,5 +51,6 @@ None.
 
 - A name with a space in a pose or in `From afar, … pages you.`: no mark ends the name.
 - A pose whose text holds `pages: ` before any `,`, `:`, `=`, quote or bracket: it gives a wrong name.
-- A MUSH form of a whisper, and `From afar, to …:` of TinyMUX: nobody showed one from an Evennia game.
+- A MUSH form of a whisper: nobody showed one from an Evennia game.
+- A typographic apostrophe, as in `Bob’s`: it stays in the name, as on the other types.
 - A live test of these forms: the Evennia of the test writes its default form only.
