@@ -18,4 +18,4 @@ Read the `rust-best-practices` skill before a task that changes Rust code.
 
 ## 4. Checks
 
-- [ ] 4.1 Run every check. Make sure that it passes, and that no `mu server` or fake `op` of this worktree runs after it. Verify with `mise run check`. Covers: none
+- [x] 4.1 Run every check. Make sure that it passes, and that no `mu server` or fake `op` of this worktree runs after it. Verify with `mise run check`. Covers: none
