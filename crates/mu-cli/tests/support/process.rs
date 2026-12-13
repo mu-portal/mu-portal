@@ -906,7 +906,7 @@ pub struct PtyClient {
     killer: Box<dyn portable_pty::ChildKiller + Send + Sync>,
     exit: Option<tokio::sync::oneshot::Receiver<portable_pty::ExitStatus>>,
     // The pseudo-terminal must stay open while the client runs.
-    _master: Box<dyn portable_pty::MasterPty + Send>,
+    master: Box<dyn portable_pty::MasterPty + Send>,
 }
 
 impl PtyClient {
@@ -1041,7 +1041,7 @@ impl PtyClient {
             writer,
             killer,
             exit: Some(exit_after(child, reading)),
-            _master: pair.master,
+            master: pair.master,
         }
     }
 
@@ -1209,6 +1209,18 @@ impl PtyClient {
         let mut writer = self.writer.lock().unwrap();
         writer.write_all(bytes).unwrap();
         writer.flush().unwrap();
+    }
+
+    /// Sets the size of the terminal of the client to `cols` by 24.
+    pub fn resize(&self, cols: u16) {
+        self.master
+            .resize(portable_pty::PtySize {
+                rows: 24,
+                cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .unwrap();
     }
 
     /// Waits up to `bound` for the exit of the client. None means that it still runs. After the

@@ -4766,6 +4766,12 @@ async fn attached_small(columns: u16) -> (Session, PtyClient) {
         Answers::Default,
         (24, columns),
     );
+    wait_small(&client, columns).await;
+    (session, client)
+}
+
+/// Waits for the notice of a terminal of `columns` and 24 rows, which is too small.
+async fn wait_small(client: &PtyClient, columns: u16) {
     let notice = format!("need 40x8, have {columns}x24");
     client
         .wait_screen(&format!("the notice {notice}"), |screen| {
@@ -4775,7 +4781,6 @@ async fn attached_small(columns: u16) -> (Session, PtyClient) {
                 .is_some_and(|row| row.trim_end() == notice)
         })
         .await;
-    (session, client)
 }
 
 #[tokio::test]
@@ -4788,7 +4793,11 @@ async fn a_screen_one_column_too_narrow_hides_the_cursor() {
 
 #[tokio::test]
 async fn quit_works_on_a_small_screen() {
-    let (_session, mut client) = attached_small(30).await;
+    // The first Reset cancels an armed quit, and a small screen does not show that it came. So
+    // the client attaches first.
+    let (_session, mut client) = attached().await;
+    client.resize(30);
+    wait_small(&client, 30).await;
     client.send(b"\x03\x03");
     assert!(
         client
