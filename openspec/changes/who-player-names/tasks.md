@@ -3,7 +3,7 @@
 ## 1. Streams and configuration
 
 - [x] 1.1 Add the internal stream `__player_names` to `mu-config`: the constant, the constructor for stored names in the reader of the wire and of the file journal, the refusal in `RuleState::hooked`, and globs that skip internal names, with: unit tests of the stream names and of a journal file that reads the stream back, the rule scenario in `mu-cli/tests/worlds.rs`, and the hook and capture scenarios in `mu-core/tests/scripts.rs`. Make sure that they pass. Verify with `cargo nextest run -p mu-config -p mu-core -p mu-cli --locked`. Covers: An internal stream belongs to mu
-- [ ] 1.2 Add `names.who` to `Names`: the layer fields, the merge, the checks, `mu world show`, with the tests of a part of the table, a row with no group and a changed field in `mu-cli/tests/worlds.rs`. Make sure that they pass. Verify with `cargo nextest run -p mu-cli --test worlds --locked`. Covers: A world describes the list of its game
+- [x] 1.2 Add `names.who` to `Names`: the layer fields, the merge, the checks, `mu world show`, with the tests of a part of the table, a row with no group and a changed field in `mu-cli/tests/worlds.rs`. Make sure that they pass. Verify with `cargo nextest run -p mu-cli --test worlds --locked`. Covers: A world describes the list of its game
 
 ## 2. Reading a reply
 

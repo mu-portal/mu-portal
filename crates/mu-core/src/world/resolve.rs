@@ -15,7 +15,7 @@ use super::check::{SERVER_SECRET, check_first_wait, check_layer};
 use super::error::ConfigError;
 use super::layer::{
     AntiIdleFields, DisableFields, KeepaliveFields, Layer, LayerFields, LayerKey, LayerOrigin,
-    LayerSource, LoginFields, NamesFields, ReconnectFields, TlsFields,
+    LayerSource, LoginFields, NamesFields, ReconnectFields, TlsFields, WhoFields,
 };
 use super::merge::merge_layers;
 use super::{
@@ -50,6 +50,11 @@ pub const FIELD_PATHS: &[&str] = &[
     "reconnect.attempts",
     "names.commands",
     "names.patterns",
+    "names.who.command",
+    "names.who.first",
+    "names.who.row",
+    "names.who.last",
+    "names.who.auto",
 ];
 
 /// The field of the ids of the rules that a layer disables.
@@ -291,6 +296,10 @@ fn defaults() -> LayerFields {
         names: Some(NamesFields {
             commands: Some(Vec::new()),
             patterns: Some(Vec::new()),
+            who: Some(WhoFields {
+                auto: Some(true),
+                ..WhoFields::default()
+            }),
         }),
         ..LayerFields::default()
     }
@@ -570,12 +579,16 @@ fn finish(
     let names = Names::new(
         names.commands.unwrap_or_default(),
         &names.patterns.unwrap_or_default(),
+        &names.who.unwrap_or_default(),
     )
     .map_err(|error| ConfigError::of_field(&id, &error))?;
     let mut sources = sources;
     let tls = tls(&id, merged.tls.unwrap_or_default(), &mut sources)?;
     if login.is_none() {
         sources.retain(|path, _| !path.starts_with("login."));
+    }
+    if names.who().is_none() {
+        sources.retain(|path, _| !path.starts_with("names.who."));
     }
     let rules = Rules::new(rules)?;
     Ok(ResolvedWorld {

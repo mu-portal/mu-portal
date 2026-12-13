@@ -6,7 +6,7 @@
 The table `names.who` of a layer SHALL set `command`, the line that asks the game for its list; `first`, `row` and `last`, the patterns of the first line, of a row (group 1 is the name) and of the last line; and `auto`, whether mu sends the command after a connect, with the default `true`. A world that sets some of `command`, `first`, `row` and `last`, but not all four, SHALL be a configuration error that names the missing field. A pattern SHALL compile, and `row` SHALL have a group 1.
 
 #### Scenario: A part of the table
-- **GIVEN** a game that extends no type and sets only `names.who.command = "WHO"`
+- **GIVEN** a game of a type of the user with no base, which sets only `names.who.command = "WHO"`
 - **WHEN** the user runs `mu world list --config <dir>`
 - **THEN** stderr names `names.who.first` and the exit status is 1
 
@@ -18,7 +18,7 @@ The table `names.who` of a layer SHALL set `command`, the line that asks the gam
 #### Scenario: A layer changes one field
 - **GIVEN** a game of the type `tinymux` that sets `names.who.auto = false`
 - **WHEN** the user runs `mu world show alpha/aria --config <dir>`
-- **THEN** stdout shows `names.who.auto = false` and the `names.who.command` of `tinymux`
+- **THEN** the table `names` on stdout shows `who.auto = false` and the `who.command` of `tinymux`
 
 ### Requirement: mu asks for the list after a connect
 WHEN a world with a stored login and a `names.who` with `auto` connects, the server SHALL send `command` once, after the login line. The line SHALL be recorded as an input of the system, so the client shows it in the stream `sent` and marks no world for it. A world with no stored login, or with `auto = false`, SHALL get no command on connect.

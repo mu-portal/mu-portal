@@ -189,6 +189,7 @@ mod tests {
     use super::*;
     use crate::event::Seq;
     use crate::rules::{Ran, SLOW_CALL, Timed};
+    use crate::world::WhoFields;
 
     /// How one match of the test guard ends.
     #[derive(Clone, Copy)]
@@ -248,7 +249,7 @@ mod tests {
 
     fn patterns(patterns: &[&str]) -> Names {
         let patterns: Vec<String> = patterns.iter().map(|text| (*text).to_owned()).collect();
-        Names::new(Vec::new(), &patterns).unwrap()
+        Names::new(Vec::new(), &patterns, &WhoFields::default()).unwrap()
     }
 
     /// The name of a line that `found` has.

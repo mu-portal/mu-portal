@@ -665,3 +665,44 @@ fn a_rule_cannot_name_an_internal_stream() {
     let output = mu(&["world", "list", "--config", conf.path().to_str().unwrap()]);
     fails_naming(&output, &["games/alpha.toml", "chan", "__player_names"]);
 }
+
+#[test]
+fn a_part_of_the_list_is_refused() {
+    let conf = ConfigDir::base()
+        .file("types/bare.toml", "[names.who]\ncommand = \"WHO\"\n")
+        .file(
+            "games/alpha.toml",
+            "extends = \"bare\"\nhost = \"mux.example.org\"\nport = 4201\n",
+        );
+    let output = mu(&["world", "list", "--config", conf.path().to_str().unwrap()]);
+    fails_naming(&output, &["names.who.first"]);
+}
+
+#[test]
+fn a_row_with_no_group_is_refused() {
+    let conf = ConfigDir::base().file(
+        "games/alpha.toml",
+        &format!("{BASE_GAME}[names.who]\nrow = \"x\"\n"),
+    );
+    let output = mu(&["world", "list", "--config", conf.path().to_str().unwrap()]);
+    fails_naming(&output, &["names.who.row"]);
+}
+
+#[test]
+fn a_layer_changes_one_field_of_the_list() {
+    let conf = ConfigDir::base().file(
+        "games/alpha.toml",
+        &format!("{BASE_GAME}[names.who]\nauto = false\n"),
+    );
+    let output = mu(&[
+        "world",
+        "show",
+        "alpha/aria",
+        "--config",
+        conf.path().to_str().unwrap(),
+    ]);
+    let shown = stdout(&output);
+    let lines = ["who.auto = false", "who.command = \"WHO\""]
+        .map(|line| shown.lines().any(|shown| shown.starts_with(line)));
+    assert_eq!(lines, [true, true], "{shown}");
+}

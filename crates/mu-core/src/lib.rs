@@ -53,5 +53,5 @@ pub use transport::{ByteStream, TcpTransport, Transport};
 pub use ulid::Ulid;
 pub use world::{
     AntiIdle, AntiIdleMode, Backoff, Keepalive, KeepaliveMode, LineBreak, Login, MatchKib, Names,
-    Reconnect, ReconnectMode, ResolvedWorld, TlsSettings,
+    Reconnect, ReconnectMode, ResolvedWorld, TlsSettings, WhoFields, WhoList,
 };
