@@ -15,10 +15,10 @@ We│ > lay                                                                    �
   │ layout-edit <text>            replace a line of the plan: its number or  │
   │ layout-here [layout name]     set the layout of the world in focus, or r │
   │ refresh-player-names [world]  ask a game for its players, the world in f │
+  │ quiet [text]                  show or set the quiet streams of the layou │
   │ history-next                  on the last line, put the next entry of th │
   │ leader                        wait for the next keys of a leader sequenc │
   │ quit                          leave the client; a second quit drops the  │
-  │                                                                          │
   │                                                                          │
   │                                                                          │
   │ ──────────────────────────────────────────────────────────────────────── │

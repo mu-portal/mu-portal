@@ -40,6 +40,7 @@ pub use catch_up::LOADING_FRAME;
 pub use config::Echo;
 pub use editor::{Editor, EditorState};
 pub use keymap::{Chord, Hint, Keymap, Next, Wheel};
+pub use layouts::{layout_file, plan_message};
 pub use model::{
     FALLBACK_LAYOUT, Level, MIN_COLUMNS, MIN_ROWS, Model, NO_OUTPUT_MAX, Owner, PaneId, PaneKey,
 };

@@ -2352,12 +2352,7 @@ async fn a_save_from_a_built_in_layout() {
     assert!(shown.contains("#   1. output"), "{shown}");
     assert_eq!(
         place_of(config.path(), "laptop"),
-        [
-            "output",
-            "editor below main",
-            "statusline below editor",
-            "quiet sent"
-        ]
+        ["output", "editor below main", "statusline below editor"]
     );
 }
 
@@ -2456,12 +2451,7 @@ async fn a_save_from_the_built_in_layout_of_one_world() {
     );
     assert_eq!(
         place_of(config.path(), "laptop.alpha.aria"),
-        [
-            "output",
-            "editor below main",
-            "statusline below editor",
-            "quiet sent"
-        ]
+        ["output", "editor below main", "statusline below editor"]
     );
 }
 
@@ -2584,8 +2574,7 @@ async fn save_under_a_name() {
             "output",
             "tabs above main",
             "editor below main",
-            "statusline below editor",
-            "quiet sent"
+            "statusline below editor"
         ]
     );
 }
@@ -2760,7 +2749,6 @@ async fn arrange_mode_saves_through_the_server() {
             "editor below main",
             "statusline below editor",
             "tabs below main",
-            "quiet sent"
         ]
     );
 }
@@ -2788,7 +2776,9 @@ fn sidebar_lines() -> &'static [&'static str] {
 const CHAT_OF_ALL: &[&str] = &[
     "output",
     "editor below main",
-    "output as chat of all worlds right of main",
+    "output as chat right of main",
+    "[outputs.chat]",
+    "all_worlds = true",
 ];
 
 /// A server with `worlds`, the layout `lines` and `global.toml` of `global`, and a client on
@@ -2888,12 +2878,14 @@ async fn unknown_focus(client: &mut PtyClient) {
 
 /// The lines of the layout file `sidebar` of the scenarios.
 const SIDEBAR: &[&str] = &[
-    "output as main showing main",
+    "output",
     "tabs above main",
     "editor below main",
     "statusline below editor",
     "output as notices right of main, 30%",
-    "quiet sent",
+    r#"quiet = ["sent"]"#,
+    "[outputs.main]",
+    r#"show = ["main"]"#,
 ];
 
 /// A server with the fake world `alpha/aria` and the layout `sidebar` from
@@ -2925,9 +2917,11 @@ async fn an_output_for_the_notices() {
     let (_session, mut client, _config) = with_layout(
         &["alpha/aria"],
         &[
-            "output as main showing main",
+            "output",
             "editor below main",
             "output as notices right of main",
+            "[outputs.main]",
+            r#"show = ["main"]"#,
         ],
     )
     .await;
@@ -2972,8 +2966,10 @@ async fn the_main_output_is_not_the_first_output_line() {
         &[
             "editor",
             "output as notices above editor",
-            "output as main showing main left of notices",
-            "quiet sent",
+            "output left of notices",
+            r#"quiet = ["sent"]"#,
+            "[outputs.main]",
+            r#"show = ["main"]"#,
         ],
     )
     .await;
@@ -3125,7 +3121,9 @@ async fn one_output_for_all_channels() {
         &[
             "output",
             "editor below main",
-            "output as comms showing chan-*, pages right of main",
+            "output as comms right of main",
+            "[outputs.comms]",
+            r#"show = ["chan-*", "pages"]"#,
         ],
         &chan_rule(),
     )
@@ -3153,8 +3151,11 @@ async fn an_exclusion() {
     let (_session, mut client, _config) = with_rules(
         &["alpha/aria"],
         &[
-            "output as main showing main, notices, chan-*, !chan-ooc",
+            "output",
             "editor below main",
+            "[outputs.main]",
+            r#"show = ["main", "notices", "chan-*"]"#,
+            r#"omit = ["chan-ooc"]"#,
         ],
         &chan_rule(),
     )
@@ -3180,7 +3181,9 @@ async fn two_outputs_show_main() {
         &[
             "output",
             "editor below main",
-            "output as log showing main right of main",
+            "output as log right of main",
+            "[outputs.log]",
+            r#"show = ["main"]"#,
         ],
     )
     .await;
@@ -3203,9 +3206,11 @@ async fn a_line_in_two_streams_of_one_output() {
     let (_session, mut client, _config) = with_rules(
         &["alpha/aria"],
         &[
-            "output as main showing main, notices, pages",
+            "output",
             "tabs above main",
             "editor below main",
+            "[outputs.main]",
+            r#"show = ["main", "notices", "pages"]"#,
         ],
         &page,
     )
@@ -3327,31 +3332,6 @@ async fn a_page_from_another_world() {
 }
 
 #[tokio::test]
-async fn a_place_command_with_the_scope() {
-    let (_session, mut client, _config) = with_layer(&["alpha/aria"], "").await;
-    command(
-        &mut client,
-        "/place output as notices of all worlds right of main",
-    );
-    client
-        .wait_rows("the pane of the notices", |rows| {
-            rows.iter().any(|row| row.contains("[notices]"))
-        })
-        .await;
-    command(&mut client, "/focus nowhere/nobody");
-    client
-        .wait_rows("the notice of alpha/aria", |rows| {
-            let notices = sides(rows).1;
-            notices.iter().any(|row| {
-                row.trim_start()
-                    .strip_prefix("alpha/aria: ")
-                    .is_some_and(support::is_warning)
-            }) && packed(&notices).contains("nowhere/nobody")
-        })
-        .await;
-}
-
-#[tokio::test]
 async fn two_worlds_in_one_pane() {
     let (_session, mut client, _config) = with_rules(TWO_WORLDS, CHAT_OF_ALL, &chat_rule()).await;
     say(&mut client, &["[Public] one"]).await;
@@ -3379,10 +3359,14 @@ async fn a_notice_in_an_output_of_all_worlds() {
     // The default layout also shows `no worlds`, so the line waits for the pane of the notices.
     let config = layout_dir(
         &[
-            "output as main showing main",
+            "output",
             "tabs above main",
             "editor below main",
-            "output as notices of all worlds right of main",
+            "output as notices right of main",
+            "[outputs.main]",
+            r#"show = ["main"]"#,
+            "[outputs.notices]",
+            "all_worlds = true",
         ],
         "",
     );
@@ -4160,12 +4144,7 @@ async fn a_rebound_save_key() {
     .await;
     assert_eq!(
         place_of(config.path(), "laptop"),
-        [
-            "output",
-            "editor below main",
-            "statusline below editor",
-            "quiet sent"
-        ]
+        ["output", "editor below main", "statusline below editor"]
     );
     wait_row(&client, 24, "the end of arrange mode", |row| {
         !row.contains("save")

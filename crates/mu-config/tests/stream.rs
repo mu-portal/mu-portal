@@ -1,7 +1,7 @@
-//! The names of streams, the lists of them, and the selections of the outputs.
+//! The names of streams and the lists of patterns over them.
 
-use mu_config::layout::{BlockId, Quiet};
-use mu_config::stream::{MAIN, NOTICES, Pattern, Scope, Selection, StreamName, Streams};
+use mu_config::layout::{BlockId, OutputTable};
+use mu_config::stream::{MAIN, NOTICES, Pattern, Patterns, StreamName, Streams};
 use proptest::prelude::*;
 use support::{glob, id_of};
 
@@ -129,12 +129,8 @@ fn pattern(text: &str) -> Pattern {
     Pattern::new(text).unwrap_or_else(|error| panic!("{text}: {error}"))
 }
 
-fn selection(texts: &[&str]) -> Selection {
-    Selection::new(
-        Scope::World,
-        texts.iter().map(|text| pattern(text)).collect(),
-    )
-    .unwrap_or_else(|error| panic!("{texts:?}: {error}"))
+fn patterns(texts: &[&str]) -> Patterns {
+    Patterns::new(texts).unwrap_or_else(|error| panic!("{texts:?}: {error:?}"))
 }
 
 #[test]
@@ -149,102 +145,68 @@ fn only_its_exact_name_matches_an_internal_stream() {
 
 #[test]
 fn a_glob_matches() {
-    let chosen = selection(&["chan-*", "page?"]);
+    let list = patterns(&["chan-*", "page?"]);
     assert_eq!(
-        (
-            chosen.shows(&name("chan-public")),
-            chosen.shows(&name("pages")),
-            chosen.shows(&name("main"))
-        ),
-        (true, true, false)
+        ["chan-public", "pages", "main"].map(|text| list.matches(&name(text))),
+        [true, true, false]
     );
 }
 
 #[test]
-fn an_exclusion_wins() {
-    let chosen = selection(&["chan-*", "!chan-ooc"]);
-    assert_eq!(
-        (
-            chosen.shows(&name("chan-public")),
-            chosen.shows(&name("chan-ooc"))
-        ),
-        (true, false)
-    );
-}
-
-#[test]
-fn the_order_does_not_matter() {
-    let first = selection(&["!chan-ooc", "chan-*"]);
-    assert!(!first.shows(&name("chan-ooc")) && first.shows(&name("chan-public")));
+fn an_empty_list_matches_nothing() {
+    assert!(!Patterns::default().matches(&name("main")));
 }
 
 #[test]
 fn the_default_is_the_id() {
-    let chosen = Selection::default_for(&id_of("comms"), Scope::World);
+    let table = OutputTable::default();
     assert_eq!(
-        (chosen.shows(&name("comms")), chosen.shows(&name("main"))),
-        (true, false)
+        ["comms", "main"].map(|text| table.takes(&id_of("comms"), &name(text))),
+        [true, false]
     );
 }
 
 #[test]
 fn the_default_of_main() {
-    let chosen = Selection::default_for(&id_of("main"), Scope::World);
+    let table = OutputTable::default();
     assert_eq!(
-        (
-            chosen.shows(&name("main")),
-            chosen.shows(&name("notices")),
-            chosen.shows(&name("pages"))
-        ),
-        (true, true, false)
+        ["main", NOTICES, "pages"].map(|text| table.takes(&id_of(MAIN), &name(text))),
+        [true, true, false]
     );
 }
 
 #[test]
 fn a_pattern_in_upper_case() {
-    assert_eq!(pattern("!Chan-*").to_string(), "!chan-*");
+    assert_eq!(pattern("Chan-*").to_string(), "chan-*");
 }
 
 #[test]
-fn only_exclusions_are_bad() {
-    assert!(Selection::new(Scope::World, vec![pattern("!chan-*")]).is_err());
+fn an_exclusion_is_bad_and_names_omit() {
+    let error = Pattern::new("!chan-ooc").expect_err("no `!`");
+    assert!(error.contains("omit"), "{error}");
 }
 
 #[test]
-fn an_empty_list_is_bad() {
-    assert!(Selection::new(Scope::World, Vec::new()).is_err());
-}
-
-#[test]
-fn a_lone_exclusion_is_bad() {
-    assert!(Pattern::new("!").is_err());
+fn an_empty_pattern_is_bad() {
+    assert!(Pattern::new("").is_err());
 }
 
 #[test]
 fn a_pattern_that_is_a_word_is_bad() {
     assert_eq!(
-        (Pattern::new("at").is_err(), Pattern::new("!Right").is_err()),
+        (Pattern::new("at").is_err(), Pattern::new("Right").is_err()),
         (true, true)
     );
 }
 
 #[test]
 fn a_digit_after_the_first_character_is_good() {
-    assert_eq!(
-        (
-            Pattern::new("chan-1").map(|pattern| pattern.to_string()),
-            Pattern::new("!c9*").map(|pattern| pattern.to_string())
-        ),
-        (Ok("chan-1".to_owned()), Ok("!c9*".to_owned()))
-    );
+    assert_eq!(pattern("chan-1").as_str(), "chan-1");
 }
 
 #[test]
 fn a_pattern_that_starts_with_a_digit_is_bad() {
-    assert_eq!(
-        (Pattern::new("30").is_err(), Pattern::new("!3*").is_err()),
-        (true, true)
-    );
+    assert!(Pattern::new("30").is_err());
 }
 
 #[test]
@@ -258,53 +220,70 @@ fn a_reserved_pattern_is_bad() {
     );
 }
 
-proptest! {
-    #[test]
-    fn any_order_of_the_patterns_shows_the_same(
-        globs in prop::collection::vec(glob(), 1..5),
-        seed in any::<u64>(),
-        names in prop::collection::vec("[a-c][a-c0-9-]{0,4}", 1..8),
-    ) {
-        let patterns: Vec<Pattern> = globs.iter().filter_map(|text| Pattern::new(text).ok()).collect();
-        let Ok(chosen) = Selection::new(Scope::World, patterns.clone()) else {
-            return Ok(());
-        };
-        let mut turned = patterns;
-        let len = turned.len();
-        turned.rotate_left(usize::try_from(seed % len as u64).unwrap_or(0));
-        turned.reverse();
-        let other = Selection::new(Scope::World, turned).expect("the same patterns");
-        for text in &names {
-            let stream = name(text);
-            prop_assert_eq!(chosen.shows(&stream), other.shows(&stream));
-        }
+#[test]
+fn a_pattern_of_64_characters() {
+    assert_eq!(
+        (
+            Pattern::new(&"a".repeat(64)).is_ok(),
+            Pattern::new(&"a".repeat(65)).is_err()
+        ),
+        (true, true)
+    );
+}
+
+#[test]
+fn thirty_two_patterns_are_not_too_many() {
+    let most = vec!["a"; 32];
+    let more = vec!["a"; 33];
+    assert_eq!(
+        (Patterns::new(&most).is_ok(), Patterns::new(&more).is_err()),
+        (true, true)
+    );
+}
+
+#[test]
+fn the_words_of_the_old_sentences_are_names() {
+    for word in ["all", "worlds", "showing"] {
+        assert!(StreamName::new(word).is_ok(), "{word}");
+        assert!(Pattern::new(word).is_ok(), "{word}");
     }
 }
 
 #[test]
-fn a_quiet_glob_and_an_exclusion() {
-    let patterns = ["sent", "chan-*", "!chan-ooc"].map(pattern).to_vec();
-    let quiet = Quiet::new(patterns).expect("good");
+fn a_list_is_read_from_text_with_spaces_or_commas() {
+    let read = Patterns::read("chan-*, pages  main,sent").expect("good");
+    assert_eq!(read.to_texts(), ["chan-*", "pages", "main", "sent"]);
+}
+
+#[test]
+fn nothing_and_a_hyphen_are_the_empty_list() {
     assert_eq!(
-        ["sent", "chan-public", "chan-ooc", "main"].map(|text| quiet.matches(&name(text))),
-        [true, true, false, false]
+        (Patterns::read(""), Patterns::read(" - ")),
+        (Ok(Patterns::default()), Ok(Patterns::default()))
     );
+}
+
+#[test]
+fn a_bad_list_names_its_pattern() {
+    let (word, _) = Patterns::read("pages !ooc").expect_err("bad");
+    assert_eq!(word, "!ooc");
 }
 
 proptest! {
     #[test]
-    fn quiet_and_showing_agree(
-        globs in prop::collection::vec(glob(), 1..5),
+    fn any_order_of_the_patterns_matches_the_same(
+        mut texts in prop::collection::vec(glob(), 1..5),
+        seed in any::<u64>(),
         names in prop::collection::vec("[a-c][a-c0-9-]{0,4}", 1..8),
     ) {
-        let patterns: Vec<Pattern> = globs.iter().filter_map(|text| Pattern::new(text).ok()).collect();
-        let shown = Selection::new(Scope::World, patterns.clone());
-        let quiet = Quiet::new(patterns);
-        prop_assert_eq!(shown.is_ok(), quiet.is_ok());
-        let (Ok(shown), Ok(quiet)) = (shown, quiet) else { return Ok(()); };
+        let Ok(list) = Patterns::new(&texts) else { return Ok(()); };
+        let len = texts.len();
+        texts.rotate_left(usize::try_from(seed % len as u64).unwrap_or(0));
+        texts.reverse();
+        let other = Patterns::new(&texts).expect("the same patterns");
         for text in &names {
             let stream = name(text);
-            prop_assert_eq!(quiet.matches(&stream), shown.shows(&stream));
+            prop_assert_eq!(list.matches(&stream), other.matches(&stream));
         }
     }
 }

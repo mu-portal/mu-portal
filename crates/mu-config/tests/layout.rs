@@ -3,10 +3,10 @@
 use std::collections::BTreeSet;
 
 use mu_config::layout::{
-    BLOCKS, BUILT_IN, BlockId, BlockKind, Dir, Edge, LINE_MAX, Layout, Line, LineRef, Node,
-    PartSize, Place, Quiet, Side, Size, SizeRule, Step, WORDS,
+    BLOCKS, BUILT_IN, BlockId, BlockKind, Dir, Edge, LINE_MAX, Layout, LayoutFile, LineRef, Node,
+    OutputTable, PartSize, Place, Side, Size, SizeRule, Step, TableChange, TableFile, WORDS,
 };
-use mu_config::stream::{Pattern, Scope, Selection, StreamName};
+use mu_config::stream::{Patterns, StreamName};
 use proptest::prelude::*;
 use support::{glob, id_of};
 
@@ -61,56 +61,60 @@ fn size() -> impl Strategy<Value = Option<Size>> {
     ]
 }
 
-fn scope() -> impl Strategy<Value = Scope> {
-    prop_oneof![Just(Scope::World), Just(Scope::AllWorlds)]
-}
-
-fn patterns() -> impl Strategy<Value = Option<Vec<Pattern>>> {
-    prop::option::of(prop::collection::vec(glob(), 1..4).prop_map(|texts| {
-        texts
-            .iter()
-            .map(|text| Pattern::new(text).expect("the pattern gives a pattern"))
-            .collect()
-    }))
-}
-
-/// The step of a block, with a selection of `scope` and `patterns` for an output. Patterns that
-/// give no selection give the default selection of the block.
-fn step_of_parts(
-    kind: BlockKind,
-    id: BlockId,
-    place: Place,
-    size: Option<Size>,
-    scope: Scope,
-    patterns: Option<Vec<Pattern>>,
-) -> Step {
-    let selection = (kind == BlockKind::Output).then(|| {
-        patterns
-            .and_then(|patterns| Selection::new(scope, patterns).ok())
-            .unwrap_or_else(|| Selection::default_for(&id, scope))
-    });
-    Step {
-        kind,
-        id,
-        place,
-        size,
-        selection,
-    }
-}
-
 fn step() -> impl Strategy<Value = Step> {
-    (
-        kind(),
-        prop::option::of(id()),
-        place(),
-        size(),
-        scope(),
-        patterns(),
+    (kind(), prop::option::of(id()), place(), size()).prop_map(|(kind, id, place, size)| {
+        Step::new(kind, id.unwrap_or_else(|| BlockId::of(kind)), place, size)
+    })
+}
+
+fn globs(sizes: std::ops::Range<usize>) -> impl Strategy<Value = Vec<String>> {
+    prop::collection::vec(glob(), sizes)
+}
+
+/// A table of an output that is not `main`, which the layout rules always take.
+fn table() -> impl Strategy<Value = TableFile> {
+    (prop::option::of(globs(1..3)), globs(0..3), any::<bool>()).prop_map(
+        |(show, omit, all_worlds)| TableFile {
+            show,
+            omit,
+            all_worlds,
+        },
     )
-        .prop_map(|(kind, id, place, size, scope, patterns)| {
-            let id = id.unwrap_or_else(|| BlockId::of(kind));
-            step_of_parts(kind, id, place, size, scope, patterns)
-        })
+}
+
+/// `layout` with quiet streams, a table for some of its outputs, an `omit` of `main` and a
+/// table of an output that no line places.
+fn tables() -> impl Strategy<Value = (Vec<String>, Vec<Option<TableFile>>, Vec<String>, TableFile)>
+{
+    (
+        globs(0..3),
+        prop::collection::vec(prop::option::of(table()), 8),
+        prop::collection::vec("[a-c][a-c0-9*?-]{0,3}", 0..3),
+        table(),
+    )
+}
+
+fn with_tables(
+    layout: &Layout,
+    (quiet, tables, main_omit, gone): (Vec<String>, Vec<Option<TableFile>>, Vec<String>, TableFile),
+) -> Layout {
+    let mut file = layout.file();
+    file.quiet = quiet;
+    let others = layout
+        .ids_of(BlockKind::Output)
+        .filter(|id| id.as_str() != "main");
+    for (id, table) in others.zip(tables) {
+        if let Some(table) = table {
+            file.outputs.insert(id.to_string(), table);
+        }
+    }
+    let main = TableFile {
+        omit: main_omit,
+        ..TableFile::default()
+    };
+    file.outputs.insert("main".to_owned(), main);
+    file.outputs.insert("gone".to_owned(), gone);
+    Layout::from_file(&file).expect("good tables of a good plan")
 }
 
 /// One try to add a line to a plan. Each number picks by its rest after a division.
@@ -122,8 +126,6 @@ struct Move {
     edge: Edge,
     anchors: Vec<usize>,
     size: Option<Size>,
-    scope: Scope,
-    patterns: Option<Vec<Pattern>>,
 }
 
 fn a_move() -> impl Strategy<Value = Move> {
@@ -134,21 +136,15 @@ fn a_move() -> impl Strategy<Value = Move> {
         prop::sample::select(Edge::ALL.to_vec()),
         prop::collection::vec(0_usize..64, 1..4),
         size(),
-        scope(),
-        patterns(),
     )
-        .prop_map(
-            |(kind, form, side, edge, anchors, size, scope, patterns)| Move {
-                kind,
-                form,
-                side,
-                edge,
-                anchors,
-                size,
-                scope,
-                patterns,
-            },
-        )
+        .prop_map(|(kind, form, side, edge, anchors, size)| Move {
+            kind,
+            form,
+            side,
+            edge,
+            anchors,
+            size,
+        })
 }
 
 /// A good layout from `moves`: each move that gives a bad plan is left out.
@@ -182,14 +178,7 @@ fn grown(moves: &[Move]) -> Layout {
         };
         let mut next = steps.clone();
         let id = BlockId::new(&format!("b{number}")).expect("an id");
-        next.push(step_of_parts(
-            each.kind,
-            id,
-            place,
-            each.size,
-            each.scope,
-            each.patterns.clone(),
-        ));
+        next.push(Step::new(each.kind, id, place, each.size));
         if Layout::from_steps(next.clone()).is_ok() {
             steps = next;
         }
@@ -199,29 +188,52 @@ fn grown(moves: &[Move]) -> Layout {
 
 proptest! {
     #[test]
-    fn a_line_reads_back(line in line()) {
-        let text = line.to_string();
+    fn a_step_reads_back(step in step()) {
+        let text = step.to_string();
         prop_assume!(text.chars().count() <= LINE_MAX);
-        prop_assert_eq!(Line::parse(&text), Ok(line), "{}", text);
+        prop_assert_eq!(Step::parse(&text), Ok(step), "{}", text);
     }
 
     #[test]
     fn any_layout_reads_back(
         moves in prop::collection::vec(a_move(), 0..24),
-        quiet in prop::option::of(quiet()),
+        tables in tables(),
     ) {
-        let grown = grown(&moves);
-        let layout = match quiet {
-            Some(quiet) => with_quiet(&grown, quiet),
-            None => grown,
-        };
+        let layout = with_tables(&grown(&moves), tables);
         let written = layout.written();
         prop_assert!(written.is_ok(), "{:?}: {:?}", layout.lines(), written);
         let written = written.expect("checked");
         prop_assert_eq!(written.tree(), layout.tree(), "{:?} -> {:?}", layout.lines(), written.lines());
         prop_assert_eq!(written.quiet(), layout.quiet());
-        let again = Layout::parse(&written.lines());
-        prop_assert_eq!(again.as_ref().map(Layout::quiet), Ok(layout.quiet()));
+        prop_assert_eq!(written.outputs(), layout.outputs());
+        let text = written.file_text();
+        let file: LayoutFile = toml::from_str(&text).expect("the text of a layout file is TOML");
+        prop_assert_eq!(Layout::from_file(&file), Ok(written), "{}", text);
+    }
+
+    #[test]
+    fn a_stream_of_omit_always_keeps_a_line_out(
+        show in prop::option::of(globs(1..4)),
+        omit in globs(1..4),
+        mut streams in prop::collection::vec("[a-c][a-c0-9-]{0,4}", 1..6),
+    ) {
+        let list = |texts: &[String]| Patterns::new(texts).expect("good");
+        let table = OutputTable {
+            show: show.map(|texts| list(&texts)),
+            omit: list(&omit),
+            all_worlds: false,
+        };
+        let id = id_of("a");
+        let names = |texts: &[String]| -> Vec<StreamName> {
+            texts.iter().map(|text| StreamName::new(text).expect("a name")).collect()
+        };
+        let line = names(&streams);
+        let shown = table.shows(&id, &line);
+        if line.iter().any(|name| table.omit.matches(name)) {
+            prop_assert!(!shown);
+        }
+        streams.reverse();
+        prop_assert_eq!(table.shows(&id, &names(&streams)), shown);
     }
 }
 
@@ -262,36 +274,6 @@ fn step_of(text: &str) -> Step {
     Step::parse(text).unwrap_or_else(|error| panic!("{text}: {error}"))
 }
 
-fn line_of(text: &str) -> Line {
-    Line::parse(text).unwrap_or_else(|error| panic!("{text}: {error}"))
-}
-
-/// The layout of the blocks of `layout`, with `quiet` as its last line.
-fn with_quiet(layout: &Layout, quiet: Quiet) -> Layout {
-    let lines = layout
-        .steps()
-        .iter()
-        .cloned()
-        .map(Line::Block)
-        .chain([Line::Quiet(quiet)])
-        .collect();
-    Layout::from_lines(lines).expect("a quiet line after good blocks")
-}
-
-fn quiet() -> impl Strategy<Value = Quiet> {
-    prop::collection::vec(glob(), 1..4).prop_filter_map("only exclusions", |texts| {
-        let patterns = texts
-            .iter()
-            .map(|text| Pattern::new(text).expect("the pattern gives a pattern"))
-            .collect();
-        Quiet::new(patterns).ok()
-    })
-}
-
-fn line() -> impl Strategy<Value = Line> {
-    prop_oneof![step().prop_map(Line::Block), quiet().prop_map(Line::Quiet)]
-}
-
 fn ids(layout: &Layout) -> BTreeSet<String> {
     layout
         .tree()
@@ -303,7 +285,7 @@ fn ids(layout: &Layout) -> BTreeSet<String> {
 /// The lines of the layout file `sidebar` of the scenarios.
 fn sidebar_lines() -> &'static [&'static str] {
     &[
-        "output as main showing main",
+        "output",
         "tabs above main",
         "editor below main",
         "statusline below editor",
@@ -669,7 +651,7 @@ fn a_written_plan_keeps_each_id() {
 fn an_insert_in_the_middle() {
     let plan = layout(&["output", "editor below main"]);
     let next = plan
-        .insert(2, line_of("output as notices right of main"))
+        .insert(2, step_of("output as notices right of main"))
         .expect("good");
     assert_eq!(
         next.lines(),
@@ -685,7 +667,7 @@ fn an_insert_in_the_middle() {
 fn an_insert_at_zero() {
     let plan = layout(&["output", "editor below main"]);
     let text = plan
-        .insert(0, line_of("tabs above main"))
+        .insert(0, step_of("tabs above main"))
         .expect_err("0")
         .to_string();
     assert!(text.contains('0') && text.contains("1 to 3"), "{text}");
@@ -694,7 +676,7 @@ fn an_insert_at_zero() {
 #[test]
 fn an_insert_at_the_end() {
     let plan = layout(&["output", "editor below main"]);
-    let next = plan.insert(3, line_of("tabs above main")).expect("good");
+    let next = plan.insert(3, step_of("tabs above main")).expect("good");
     assert_eq!(next.lines().len(), 3);
 }
 
@@ -702,7 +684,7 @@ fn an_insert_at_the_end() {
 fn an_insert_past_the_end() {
     let plan = layout(&["output", "editor below main"]);
     let text = plan
-        .insert(4, line_of("tabs above main"))
+        .insert(4, step_of("tabs above main"))
         .expect_err("4")
         .to_string();
     assert!(text.contains('4'), "{text}");
@@ -714,13 +696,13 @@ fn a_line_by_its_number_or_its_id() {
     let by_number = plan
         .replace(
             &LineRef::Number(5),
-            line_of("output as notices right of main, 40%"),
+            step_of("output as notices right of main, 40%"),
         )
         .expect("good");
     let by_id = plan
         .replace(
             &LineRef::Id(id_of("notices")),
-            line_of("output as notices right of main, 40%"),
+            step_of("output as notices right of main, 40%"),
         )
         .expect("good");
     assert_eq!(by_number, by_id);
@@ -731,7 +713,7 @@ fn a_line_by_its_number_or_its_id() {
 #[test]
 fn a_replace_of_line_zero() {
     let text = layout(sidebar_lines())
-        .replace(&LineRef::Number(0), line_of("output"))
+        .replace(&LineRef::Number(0), step_of("output"))
         .expect_err("0")
         .to_string();
     assert!(text.contains('0') && text.contains("1 to 5"), "{text}");
@@ -740,7 +722,7 @@ fn a_replace_of_line_zero() {
 #[test]
 fn a_replace_of_a_line_past_the_end() {
     let text = layout(sidebar_lines())
-        .replace(&LineRef::Number(6), line_of("output"))
+        .replace(&LineRef::Number(6), step_of("output"))
         .expect_err("6")
         .to_string();
     assert!(text.contains('6'), "{text}");
@@ -868,7 +850,7 @@ fn a_move_to_a_later_anchor_goes_to_the_end() {
     assert_eq!(
         changed.layout.lines(),
         [
-            "output as main showing main",
+            "output",
             "editor below main",
             "statusline below editor",
             "output as notices right of main, 30%",
@@ -1617,7 +1599,6 @@ fn a_step_with_no_anchor_is_an_error() {
             anchors: Vec::new(),
         },
         size: None,
-        selection: None,
     };
     let text = Layout::from_steps(vec![step_of("output"), bad])
         .expect_err("no anchor")
@@ -1700,435 +1681,366 @@ proptest! {
     }
 }
 
-// The streams of an output.
+// The tables and the quiet streams.
 
-fn shown_by(step: &Step) -> (Scope, Vec<String>) {
-    let selection = step.selection.as_ref().expect("an output has a selection");
-    (
-        selection.scope,
-        selection
-            .patterns()
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
-    )
+/// The layout of a file with `lines` and then the TOML text `rest`.
+fn file_of(lines: &[&str], rest: &str) -> Result<Layout, String> {
+    let quoted: Vec<String> = lines.iter().map(|line| format!("\"{line}\"")).collect();
+    let text = format!("place = [{}]\n{rest}", quoted.join(", "));
+    let file: LayoutFile = toml::from_str(&text).map_err(|error| error.to_string())?;
+    Layout::from_file(&file).map_err(|error| error.to_string())
+}
+
+fn good(lines: &[&str], rest: &str) -> Layout {
+    file_of(lines, rest).unwrap_or_else(|error| panic!("{rest}: {error}"))
+}
+
+fn bad(lines: &[&str], rest: &str) -> String {
+    file_of(lines, rest).expect_err("the layout is bad")
+}
+
+const COMMS: &[&str] = &["output", "editor below main", "output as comms below main"];
+
+const COMMS_TABLE: &str = "[outputs.comms]\nshow = [\"chan-*\"]\nall_worlds = true\n";
+
+#[test]
+fn a_quiet_pattern_of_65_characters() {
+    let text = bad(&COMMS[..2], &format!("quiet = [\"{}\"]\n", "a".repeat(65)));
+    assert!(text.contains("quiet") && text.contains("64"), "{text}");
 }
 
 #[test]
-fn an_output_of_all_worlds() {
-    let step = step_of("output as chat of all worlds right of main");
-    assert_eq!(shown_by(&step), (Scope::AllWorlds, vec!["chat".to_owned()]));
+fn a_table_of_the_editor() {
+    let text = bad(&COMMS[..2], "[outputs.editor]\nshow = [\"pages\"]\n");
+    assert!(text.contains("outputs.editor"), "{text}");
 }
 
 #[test]
-fn patterns_after_showing() {
-    let step = step_of("output as comms showing chan-*, !chan-ooc, pages");
-    assert_eq!(
-        shown_by(&step).1,
-        ["chan-*", "!chan-ooc", "pages"].map(str::to_owned)
+fn an_unknown_field_of_a_table() {
+    let text = bad(&COMMS[..2], "[outputs.main]\nshows = [\"main\"]\n");
+    assert!(text.contains("shows"), "{text}");
+}
+
+#[test]
+fn a_key_that_is_no_id() {
+    let text = bad(&COMMS[..2], "[outputs.\"a.b\"]\n");
+    assert!(text.contains("a.b"), "{text}");
+}
+
+#[test]
+fn two_keys_for_one_id() {
+    let text = bad(&COMMS[..2], "[outputs.comms]\n[outputs.Comms]\n");
+    assert!(text.contains("comms"), "{text}");
+}
+
+#[test]
+fn a_table_and_its_patterns_in_upper_case() {
+    let layout = good(
+        &[
+            "output",
+            "editor below main",
+            "output as Comms right of main",
+        ],
+        "[outputs.COMMS]\nshow = [\"Chan-*\"]\n",
     );
-}
-
-#[test]
-fn patterns_end_at_the_place() {
-    let step = step_of("output as comms showing chan-*, pages right of main, 30%");
     assert_eq!(
-        (shown_by(&step).1, step.place, step.size),
+        (layout.lines()[2].as_str(), layout.tables_text()),
         (
-            vec!["chan-*".to_owned(), "pages".to_owned()],
-            Place::Beside {
-                side: Side::Right,
-                anchors: vec![id_of("main")]
-            },
-            Some(Size::Percent(30))
+            "output as comms right of main",
+            vec![
+                "[outputs.comms]".to_owned(),
+                "show = [\"chan-*\"]".to_owned()
+            ]
         )
     );
 }
 
 #[test]
-fn a_place_word_ends_the_patterns() {
-    let step = step_of("output as comms showing chan-*, pages below main");
-    assert_eq!(
-        (shown_by(&step).1.len(), step.place),
+fn a_table_at_its_default_is_not_kept() {
+    let layout = good(COMMS, "[outputs.comms]\nomit = []\nall_worlds = false\n");
+    assert!(layout.outputs().is_empty());
+}
+
+fn tables_of(count: usize) -> String {
+    let tables: Vec<String> = (0..count)
+        .map(|number| format!("[outputs.o{number}]\nall_worlds = true\n"))
+        .collect();
+    tables.concat()
+}
+
+#[test]
+fn thirty_two_tables_are_not_too_many() {
+    assert_eq!(good(&COMMS[..2], &tables_of(32)).outputs().len(), 32);
+}
+
+#[test]
+fn too_many_tables() {
+    let text = bad(&COMMS[..2], &tables_of(33));
+    assert!(text.contains("32"), "{text}");
+}
+
+#[test]
+fn a_bad_list_names_its_field_and_pattern() {
+    for (rest, parts) in [
         (
-            2,
-            Place::Beside {
-                side: Side::Below,
-                anchors: vec![id_of("main")]
-            }
-        )
-    );
+            "[outputs.side]\nshow = [\"chan-*\", \"!chan-ooc\"]\n",
+            ["outputs.side.show", "!chan-ooc"],
+        ),
+        (
+            "[outputs.side]\nshow = []\n",
+            ["outputs.side.show", "1 pattern"],
+        ),
+        (
+            "[outputs.side]\nomit = [\"re:chan\"]\n",
+            ["outputs.side.omit", "re:chan"],
+        ),
+        (
+            "[outputs.side]\nshow = [\"30\"]\n",
+            ["outputs.side.show", "30"],
+        ),
+        ("quiet = [\"at\"]\n", ["quiet", "at"]),
+    ] {
+        let text = bad(&COMMS[..2], rest);
+        assert!(
+            parts.iter().all(|part| text.contains(part)),
+            "{rest}: {text}"
+        );
+    }
 }
 
 #[test]
-fn showing_with_no_pattern_before_a_place() {
-    let text = error(&[
-        "output",
-        "editor below main",
-        "output as side showing right of main",
-    ]);
+fn a_quiet_list_of_33_patterns() {
+    let rest = format!("quiet = [{}]\n", vec!["\"a\""; 33].join(", "));
+    let text = bad(&COMMS[..2], &rest);
+    assert!(text.contains("quiet") && text.contains("32"), "{text}");
+}
+
+#[test]
+fn a_quiet_line_is_no_line() {
+    let text = error(&["output", "editor below main", "quiet sent"]);
+    assert!(text.contains("line 3") && text.contains("quiet"), "{text}");
+}
+
+#[test]
+fn a_sentence_names_no_stream() {
+    let text = error(&["editor", "output as comms showing chan-* above editor"]);
     assert!(
-        text.contains("line 3") && text.contains("showing"),
+        text.contains("line 2") && text.contains("showing"),
         "{text}"
     );
 }
 
 #[test]
-fn showing_at_the_end_of_the_line() {
-    let text = error(&["output", "editor below main", "output as side showing"]);
-    assert!(
-        text.contains("line 3") && text.contains("showing"),
-        "{text}"
+fn a_sentence_names_no_scope() {
+    let text = error(&[
+        "output",
+        "editor below main",
+        "output as chat of all worlds right of main",
+    ]);
+    assert!(text.contains("line 3") && text.contains("`of`"), "{text}");
+}
+
+#[test]
+fn the_words_of_the_old_sentences_are_ids() {
+    for word in ["all", "worlds", "showing"] {
+        let line = format!("output as {word} right of main");
+        assert_eq!(step_of(&line).to_string(), line);
+    }
+}
+
+#[test]
+fn the_text_of_the_quiet_streams_and_the_tables() {
+    let layout = good(
+        COMMS,
+        "quiet = [\"sent\", \"chan-*\"]\n[outputs.comms]\nshow = [\"pages\"]\nomit = [\"ooc\"]\nall_worlds = true\n[outputs.main]\nomit = [\"pages\"]\n",
+    );
+    assert_eq!(
+        layout.tables_text(),
+        [
+            "quiet = [\"sent\", \"chan-*\"]",
+            "[outputs.comms]",
+            "show = [\"pages\"]",
+            "omit = [\"ooc\"]",
+            "all_worlds = true",
+            "[outputs.main]",
+            "omit = [\"pages\"]",
+        ]
     );
 }
 
 #[test]
-fn showing_a_lone_exclusion() {
-    let text = error(&[
-        "output",
-        "editor below main",
-        "output as side showing ! right of main",
-    ]);
-    assert!(text.contains("line 3") && text.contains('!'), "{text}");
+fn the_default_layout_has_quiet_sent() {
+    let default = BUILT_IN[0].layout().expect("valid");
+    assert_eq!(default.tables_text(), ["quiet = [\"sent\"]"]);
+    assert_eq!(default.lines().len(), 4);
+}
+
+fn streams(texts: &[&str]) -> Vec<StreamName> {
+    texts
+        .iter()
+        .map(|text| StreamName::new(text).expect("a name"))
+        .collect()
+}
+
+#[test]
+fn an_omitted_line_names_the_stream_of_no_show_or_else_the_omitted_one() {
+    let omit_pages = good(&COMMS[..2], "[outputs.main]\nomit = [\"pages\"]\n");
+    let line = streams(&["pages", "main"]);
+    assert_eq!(omit_pages.showing(&line).count(), 0);
+    assert_eq!(omit_pages.unshown(&line), [&line[0]]);
+
+    let wildcard = good(
+        &COMMS[..2],
+        "quiet = [\"chan-ooc\"]\n[outputs.main]\nshow = [\"main\", \"notices\", \"chan-*\"]\nomit = [\"chan-ooc\"]\n",
+    );
+    let line = streams(&["chan-ooc", "main"]);
+    assert_eq!(wildcard.showing(&line).count(), 0);
+    assert_eq!(wildcard.unshown(&line), Vec::<&StreamName>::new());
+}
+
+#[test]
+fn a_table_of_no_line_takes_no_line_and_no_notices() {
+    let layout = good(&COMMS[..2], "[outputs.gone]\nshow = [\"pages\"]\n");
+    assert_eq!(layout.showing(&streams(&["pages"])).count(), 0);
+    let text = bad(
+        &COMMS[..2],
+        "[outputs.main]\nshow = [\"main\"]\n[outputs.gone]\nshow = [\"notices\"]\n",
+    );
+    assert!(text.contains("notices"), "{text}");
+}
+
+#[test]
+fn the_only_output_of_the_notices_omits_them() {
+    let text = bad(&COMMS[..2], "[outputs.main]\nomit = [\"notices\"]\n");
+    assert!(text.contains("notices"), "{text}");
 }
 
 #[test]
 fn the_main_output_of_all_worlds() {
-    let text = error(&["output as main of all worlds", "editor below main"]);
-    assert!(text.contains("line 1") && text.contains("main"), "{text}");
-}
-
-#[test]
-fn the_id_all() {
-    let text = error(&["output", "editor below main", "output as all right of main"]);
-    assert!(text.contains("line 3") && text.contains("all"), "{text}");
-}
-
-#[test]
-fn the_id_showing() {
-    let text = error(&[
-        "output",
-        "editor below main",
-        "output as showing right of main",
-    ]);
+    let text = bad(&COMMS[..2], "[outputs.main]\nall_worlds = true\n");
     assert!(
-        text.contains("line 3") && text.contains("showing"),
+        text.contains("outputs.main") && text.contains("all_worlds"),
         "{text}"
     );
 }
 
-#[test]
-fn the_scope_after_the_place() {
-    let text = error(&[
-        "output",
-        "editor below main",
-        "output as chat right of main of all worlds",
-    ]);
-    assert!(text.contains("line 3"), "{text}");
+fn output(id: &str, change: TableChange) -> mu_config::layout::Change {
+    mu_config::layout::Change::Output(id_of(id), change)
+}
+
+fn show(text: &str) -> TableChange {
+    TableChange {
+        show: Some(Patterns::read(text).expect("good")),
+        ..TableChange::default()
+    }
 }
 
 #[test]
-fn a_rewrite_keeps_the_selection() {
-    let plan = layout(&[
-        "output",
-        "editor below main",
-        "output as comms of all worlds showing chan-*, pages right of main, 30%",
-    ]);
-    let moved = plan
-        .resize(&id_of("comms"), Size::Percent(40))
-        .expect("a good size");
-    assert!(
-        moved.layout.lines().contains(
-            &"output as comms of all worlds showing chan-*, pages right of main, 40%".to_owned()
-        ),
-        "{:?}",
-        moved.layout.lines()
+fn a_change_sets_one_field_of_a_table() {
+    let changed = good(COMMS, COMMS_TABLE)
+        .apply(output(
+            "comms",
+            TableChange {
+                omit: Some(Patterns::read("chan-ooc").expect("good")),
+                ..TableChange::default()
+            },
+        ))
+        .expect("good")
+        .layout;
+    assert_eq!(
+        changed.tables_text(),
+        [
+            "[outputs.comms]",
+            "show = [\"chan-*\"]",
+            "omit = [\"chan-ooc\"]",
+            "all_worlds = true"
+        ]
     );
 }
 
-// The outputs that a layout must hold.
-
 #[test]
-fn no_main_output() {
-    let text = error(&["editor", "output as side above editor"]);
-    assert!(text.contains("main"), "{text}");
+fn a_change_back_to_the_default_drops_the_table() {
+    let changed = good(COMMS, "[outputs.comms]\nshow = [\"chan-*\"]\n")
+        .apply(output("comms", show("")))
+        .expect("good")
+        .layout;
+    assert!(changed.outputs().is_empty());
 }
 
 #[test]
-fn no_output_for_the_notices() {
-    let text = error(&["output as main showing main, chan-*", "editor below main"]);
-    assert!(text.contains("notices"), "{text}");
+fn a_change_refuses_a_mistyped_id_and_the_editor() {
+    for id in ["comm", "editor"] {
+        let text = layout(COMMS)
+            .apply(output(id, show("chan-*")))
+            .expect_err("no output")
+            .to_string();
+        assert!(text.contains(id), "{text}");
+    }
 }
 
 #[test]
-fn a_layout_with_only_an_editor() {
-    let text = error(&["editor"]);
-    assert!(text.contains("main"), "{text}");
-}
-
-#[test]
-fn hide_refuses_main() {
-    let text = layout(&["output", "tabs above main", "editor below main"])
-        .hide(&id_of("main"))
-        .expect_err("main stays")
-        .to_string();
-    assert!(text.contains("main"), "{text}");
-}
-
-#[test]
-fn hide_refuses_the_last_output_of_the_notices() {
-    let text = layout(sidebar_lines())
-        .hide(&id_of("notices"))
-        .expect_err("notices stay")
+fn a_change_refuses_a_main_with_no_notices() {
+    let text = layout(COMMS)
+        .apply(output(
+            "main",
+            TableChange {
+                omit: Some(Patterns::read("notices").expect("good")),
+                ..TableChange::default()
+            },
+        ))
+        .expect_err("notices")
         .to_string();
     assert!(text.contains("notices"), "{text}");
 }
 
 #[test]
-fn hide_keeps_a_second_output_of_the_notices() {
-    assert!(
-        layout(&[
+fn a_hidden_output_keeps_its_table() {
+    let hidden = good(COMMS, COMMS_TABLE)
+        .hide(&id_of("comms"))
+        .expect("good")
+        .layout;
+    assert!(hidden.table(&id_of("comms")).all_worlds);
+    // Its table can still change.
+    assert!(hidden.apply(output("comms", show("pages"))).is_ok());
+    let text = hidden
+        .place(step_of("editor as comms right of main"))
+        .expect_err("a table names it")
+        .to_string();
+    assert!(text.contains("comms"), "{text}");
+}
+
+#[test]
+fn a_move_and_a_rewrite_keep_the_tables_and_the_quiet_streams() {
+    let before = good(
+        &[
             "output",
-            "editor below main",
-            "output as notices right of main"
-        ])
-        .hide(&id_of("notices"))
-        .is_ok()
+            "output as notices right of main",
+            "tabs above notices",
+            "editor at bottom",
+        ],
+        "quiet = [\"sent\"]\n[outputs.notices]\nall_worlds = true\n",
     );
-}
-
-const COMMS: &[&str] = &[
-    "output",
-    "editor below main",
-    "output as comms of all worlds showing chan-* below main",
-];
-
-fn placed(text: &str) -> Vec<String> {
-    let change = mu_config::layout::Change::place(text).expect("a good line");
-    layout(COMMS)
-        .apply(change)
-        .expect("a good change")
-        .layout
-        .lines()
-}
-
-#[test]
-fn a_place_keeps_the_streams_of_an_output_on_the_screen() {
-    assert_eq!(
-        placed("output as comms right of main")[2],
-        "output as comms of all worlds showing chan-* right of main"
-    );
-}
-
-#[test]
-fn a_place_with_showing_sets_the_streams() {
-    assert_eq!(
-        placed("output as comms showing pages right of main")[2],
-        "output as comms showing pages right of main"
-    );
-}
-
-// The quiet line.
-
-#[test]
-fn a_plan_keeps_the_quiet_line() {
-    let plan = layout(&["output", "editor below main", "quiet sent,chan-*"]);
-    assert_eq!(plan.numbered()[2], "3. quiet sent, chan-*");
-}
-
-#[test]
-fn a_quiet_line_that_is_not_the_last_line() {
-    let text = error(&["output", "quiet sent", "editor below main"]);
-    assert!(text.contains("line 2") && text.contains("quiet"), "{text}");
-}
-
-#[test]
-fn two_quiet_lines() {
-    let text = error(&["output", "editor below main", "quiet sent", "quiet chan-*"]);
-    assert!(text.contains("line 3") && text.contains("quiet"), "{text}");
-}
-
-#[test]
-fn a_quiet_line_alone() {
-    let text = error(&["quiet sent"]);
-    assert!(text.contains("line 1") && text.contains("quiet"), "{text}");
-}
-
-#[test]
-fn a_quiet_line_of_only_exclusions() {
-    let text = error(&["output", "editor below main", "quiet !sent"]);
-    assert!(text.contains("line 3") && text.contains("quiet"), "{text}");
-}
-
-#[test]
-fn a_quiet_line_with_no_pattern() {
-    let text = error(&["output", "editor below main", "quiet"]);
-    assert!(text.contains("line 3") && text.contains("quiet"), "{text}");
-}
-
-#[test]
-fn a_quiet_line_with_a_bad_pattern() {
-    let text = error(&["output", "editor below main", "quiet sent, re:chan"]);
-    assert!(
-        text.contains("line 3") && text.contains("re:chan"),
-        "{text}"
-    );
-}
-
-#[test]
-fn a_quiet_line_counts_in_the_limit_of_lines() {
-    let mut lines = vec!["editor"; 32];
-    lines.push("quiet sent");
-    let text = Layout::parse(&lines).expect_err("33 lines").to_string();
-    assert!(text.contains("32") && !text.contains("line 2"), "{text}");
-}
-
-#[test]
-fn a_quiet_line_of_256_characters_is_read() {
-    let line = format!("quiet sent{}", " ".repeat(246));
-    assert_eq!(line.chars().count(), 256);
-    let plan = Layout::parse(&["output".to_owned(), "editor below main".to_owned(), line]);
-    assert!(plan.is_ok(), "{plan:?}");
-}
-
-#[test]
-fn a_quiet_line_of_257_characters_is_refused() {
-    let line = format!("quiet sent{}", " ".repeat(247));
-    let text = Layout::parse(&["output".to_owned(), "editor below main".to_owned(), line])
-        .expect_err("a long line")
-        .to_string();
-    assert!(text.contains("line 3") && text.contains("256"), "{text}");
-}
-
-#[test]
-fn a_quiet_line_that_mu_writes_with_more_than_256_characters() {
-    // 62 patterns of 3 characters with bare commas make 6 + 186 + 61 = 253 characters. mu
-    // writes `, ` between them, which makes 314.
-    let patterns: Vec<String> = (0..62).map(|number| format!("c{number:02}")).collect();
-    let line = format!("quiet {}", patterns.join(","));
-    assert!(line.chars().count() <= 256, "{}", line.chars().count());
-    let text = Layout::parse(&["output".to_owned(), "editor below main".to_owned(), line])
-        .expect_err("the written line is too long")
-        .to_string();
-    assert!(text.contains("line 3") && text.contains("256"), "{text}");
-}
-
-#[test]
-fn the_default_layout_ends_with_quiet_sent() {
-    let default = BUILT_IN[0].layout().expect("valid");
-    assert_eq!(
-        default.lines().last().map(String::as_str),
-        Some("quiet sent")
-    );
-    let sent = StreamName::new("sent").expect("a name");
-    assert!(default.is_quiet(&sent));
-}
-
-const DEFAULT_LINES: &[&str] = &[
-    "output",
-    "tabs above main",
-    "editor below main",
-    "statusline below editor",
-    "quiet sent",
-];
-
-#[test]
-fn insert_a_quiet_line_at_the_end() {
-    let plan = layout(&["output", "editor below main", "statusline below editor"]);
-    let next = plan.insert(4, line_of("quiet sent")).expect("good");
-    assert_eq!(next.lines()[3], "quiet sent");
-}
-
-#[test]
-fn insert_a_quiet_line_in_the_middle() {
-    let plan = layout(&["output", "editor below main", "statusline below editor"]);
-    let text = plan
-        .insert(2, line_of("quiet sent"))
-        .expect_err("not last")
-        .to_string();
-    assert!(text.contains("line 2") && text.contains("quiet"), "{text}");
-}
-
-#[test]
-fn insert_a_block_after_the_quiet_line() {
-    let text = layout(DEFAULT_LINES)
-        .insert(6, line_of("output as notices right of main"))
-        .expect_err("not last")
-        .to_string();
-    assert!(text.contains("line 5") && text.contains("quiet"), "{text}");
-}
-
-#[test]
-fn edit_a_block_line_into_a_quiet_line() {
-    let text = layout(DEFAULT_LINES)
-        .replace(&LineRef::Number(4), line_of("quiet chan-*"))
-        .expect_err("not last")
-        .to_string();
-    assert!(text.contains("line 4") && text.contains("quiet"), "{text}");
-}
-
-#[test]
-fn edit_the_quiet_line() {
-    let next = layout(DEFAULT_LINES)
-        .replace(&LineRef::Number(5), line_of("quiet sent, chan-*"))
-        .expect("good");
-    let mut wanted: Vec<String> = DEFAULT_LINES[..4].iter().map(ToString::to_string).collect();
-    wanted.push("quiet sent, chan-*".to_owned());
-    assert_eq!(next.lines(), wanted);
-}
-
-#[test]
-fn delete_the_quiet_line_by_its_number() {
-    let next = layout(DEFAULT_LINES)
-        .delete(&LineRef::Number(5))
-        .expect("good");
-    assert_eq!(next.lines(), DEFAULT_LINES[..4]);
-}
-
-#[test]
-fn a_rewrite_keeps_the_quiet_line() {
-    let plan = layout(&[
-        "output",
-        "output as notices right of main",
-        "tabs above notices",
-        "editor at bottom",
-        "quiet sent",
-    ]);
-    let changed = plan.hide(&id_of("notices")).expect("good");
+    let changed = before.hide(&id_of("notices")).expect("good");
     assert!(changed.rewritten);
-    assert_eq!(
-        changed.layout.lines().last().map(String::as_str),
-        Some("quiet sent")
-    );
-}
-
-#[test]
-fn a_moved_block_goes_before_the_quiet_line() {
-    let plan = layout(&[
-        "output",
-        "editor below main",
-        "output as notices right of main",
-        "quiet sent",
-    ]);
-    let changed = plan.place(step_of("editor below notices")).expect("good");
-    assert_eq!(
-        changed.layout.lines()[2..],
-        ["editor below notices", "quiet sent"]
-    );
-}
-
-#[test]
-fn place_adds_a_block_before_the_quiet_line() {
-    let changed = layout(DEFAULT_LINES)
-        .place(step_of("output as notices right of main, 30%"))
+    assert_eq!(changed.layout.tables_text(), before.tables_text());
+    let moved = before
+        .place(step_of("output as notices below main"))
         .expect("good");
-    assert_eq!(
-        changed.layout.lines()[4..],
-        ["output as notices right of main, 30%", "quiet sent"]
-    );
+    assert_eq!(moved.layout.tables_text(), before.tables_text());
 }
 
-/// One change of the screen for the property of the quiet line.
+#[test]
+fn the_quiet_change() {
+    let changed = layout(COMMS)
+        .apply(mu_config::layout::Change::Quiet(
+            Patterns::read("sent chan-*").expect("good"),
+        ))
+        .expect("good")
+        .layout;
+    assert_eq!(changed.tables_text(), ["quiet = [\"sent\", \"chan-*\"]"]);
+}
+
+/// One change of the screen for the property of the tables.
 #[derive(Clone, Debug)]
 enum ScreenChange {
     Hide(usize),
@@ -2152,12 +2064,12 @@ fn screen_change() -> impl Strategy<Value = ScreenChange> {
 
 proptest! {
     #[test]
-    fn a_change_of_the_screen_keeps_the_quiet_line(
+    fn a_change_of_the_screen_keeps_the_tables_and_the_quiet_streams(
         moves in prop::collection::vec(a_move(), 0..16),
-        quiet in quiet(),
+        tables in tables(),
         change in screen_change(),
     ) {
-        let before = with_quiet(&grown(&moves), quiet);
+        let before = with_tables(&grown(&moves), tables);
         let steps = before.steps();
         let pick = |index: usize| steps[index % steps.len()].clone();
         let placed = |each: &Move, old: Step| {
@@ -2169,33 +2081,72 @@ proptest! {
             };
             Step { place, size: each.size, ..old }
         };
-        let apply = |layout: &Layout| match change.clone() {
-            ScreenChange::Hide(index) => layout.hide(&pick(index).id),
-            ScreenChange::Resize(index, size) => layout.resize(&pick(index).id, size),
-            ScreenChange::Fill(index) => layout.fill(&pick(index).id),
-            ScreenChange::Move(index, each) => layout.place(placed(&each, pick(index))),
+        let result = match change {
+            ScreenChange::Hide(index) => before.hide(&pick(index).id),
+            ScreenChange::Resize(index, size) => before.resize(&pick(index).id, size),
+            ScreenChange::Fill(index) => before.fill(&pick(index).id),
+            ScreenChange::Move(index, each) => before.place(placed(&each, pick(index))),
             ScreenChange::Add(each) => {
-                let new = step_of_parts(
-                    each.kind,
-                    id_of("added"),
-                    Place::First,
-                    None,
-                    each.scope,
-                    each.patterns.clone(),
-                );
-                layout.place(placed(&each, new))
+                let new = Step::new(each.kind, id_of("added"), Place::First, None);
+                before.place(placed(&each, new))
             }
         };
-        // The same change of the layout with no `quiet` line gives the same blocks, or the same
-        // refusal: the `quiet` line never decides a change of the screen.
-        let bare = Layout::from_steps(steps.to_vec()).expect("the blocks of a good layout");
-        let (result, without) = (apply(&before), apply(&bare));
-        prop_assert_eq!(result.is_ok(), without.is_ok(), "{:?} {:?}", result, without);
-        let (Ok(changed), Ok(without)) = (result, without) else { return Ok(()); };
-        prop_assert_eq!(changed.layout.steps(), without.layout.steps());
-        let after = &changed.layout;
-        prop_assert_eq!(after.quiet(), before.quiet());
-        let (after_lines, before_lines) = (after.lines(), before.lines());
-        prop_assert_eq!(after_lines.last(), before_lines.last());
+        let Ok(changed) = result else { return Ok(()); };
+        prop_assert_eq!(changed.layout.quiet(), before.quiet());
+        prop_assert_eq!(changed.layout.outputs(), before.outputs());
     }
+}
+
+// The outputs that a layout must hold.
+
+#[test]
+fn no_main_output() {
+    let text = error(&["editor", "output as side above editor"]);
+    assert!(text.contains("main"), "{text}");
+}
+
+#[test]
+fn no_output_for_the_notices() {
+    let text = bad(
+        &COMMS[..2],
+        "[outputs.main]\nshow = [\"main\", \"chan-*\"]\n",
+    );
+    assert!(text.contains("notices"), "{text}");
+}
+
+#[test]
+fn a_layout_with_only_an_editor() {
+    let text = error(&["editor"]);
+    assert!(text.contains("main"), "{text}");
+}
+
+#[test]
+fn hide_refuses_main() {
+    let text = layout(&["output", "tabs above main", "editor below main"])
+        .hide(&id_of("main"))
+        .expect_err("main stays")
+        .to_string();
+    assert!(text.contains("main"), "{text}");
+}
+
+#[test]
+fn hide_refuses_the_last_output_of_the_notices() {
+    let text = good(sidebar_lines(), "[outputs.main]\nshow = [\"main\"]\n")
+        .hide(&id_of("notices"))
+        .expect_err("notices stay")
+        .to_string();
+    assert!(text.contains("notices"), "{text}");
+}
+
+#[test]
+fn hide_keeps_a_second_output_of_the_notices() {
+    assert!(
+        layout(&[
+            "output",
+            "editor below main",
+            "output as notices right of main"
+        ])
+        .hide(&id_of("notices"))
+        .is_ok()
+    );
 }

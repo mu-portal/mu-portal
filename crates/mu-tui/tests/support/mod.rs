@@ -5,6 +5,7 @@
 use mu_client::ClientEvent;
 use mu_config::KeyContext;
 use mu_config::layout::BlockId;
+use mu_config::layout::LayoutFile;
 use mu_proto::{Binding, Event, EventKind, GetClientConfigResponse, Source, World};
 use mu_tui::{Effect, Model, Msg, Reply, Timer, update, view};
 use ratatui::Terminal;
@@ -41,14 +42,68 @@ pub fn bind_keys(model: &mut Model, tables: &[(KeyContext, &[(&str, &str)])]) {
     model.apply_config(reply);
 }
 
+/// The layout file of `lines`: the placement sentences, then the field `quiet` and the tables
+/// as a layout file writes them.
+pub fn layout_file(lines: &[&str]) -> LayoutFile {
+    let tail = lines
+        .iter()
+        .position(|line| line.starts_with("quiet = ") || line.starts_with('['))
+        .unwrap_or(lines.len());
+    let (place, tables) = lines.split_at(tail);
+    // The crate takes no dependency on a reader of TOML, and each value here is one line.
+    let list = |value: &str| -> Vec<String> {
+        value
+            .trim_matches(['[', ']'])
+            .split(", ")
+            .map(|word| word.trim_matches('"').to_owned())
+            .filter(|word| !word.is_empty())
+            .collect()
+    };
+    let mut file = LayoutFile::default();
+    let mut id = String::new();
+    for line in tables {
+        if let Some(header) = line.strip_prefix("[outputs.") {
+            header.trim_end_matches(']').clone_into(&mut id);
+            file.outputs.entry(id.clone()).or_default();
+            continue;
+        }
+        let (key, value) = line.split_once(" = ").expect("a field and a value");
+        if key == "quiet" {
+            file.quiet = list(value);
+            continue;
+        }
+        let table = file.outputs.get_mut(&id).expect("a field of a table");
+        match key {
+            "show" => table.show = Some(list(value)),
+            "omit" => table.omit = list(value),
+            "all_worlds" => table.all_worlds = value == "true",
+            _ => panic!("no field of a table: {line}"),
+        }
+    }
+    file.place = place.iter().map(ToString::to_string).collect();
+    file
+}
+
+/// The API message of the layout of `lines`, by [`layout_file`].
+pub fn plan(lines: &[&str]) -> mu_proto::Plan {
+    mu_tui::plan_message(layout_file(lines))
+}
+
+/// The placement sentences of [`sidebar_lines`].
+pub fn sidebar_place() -> &'static [&'static str] {
+    &sidebar_lines()[..5]
+}
+
 /// The lines of the layout `sidebar` of the scenarios.
 pub fn sidebar_lines() -> &'static [&'static str] {
     &[
-        "output as main showing main",
+        "output",
         "tabs above main",
         "editor below main",
         "statusline below editor",
         "output as notices right of main, 30%",
+        "[outputs.main]",
+        r#"show = ["main"]"#,
     ]
 }
 

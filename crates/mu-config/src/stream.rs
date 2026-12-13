@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::layout::{BlockId, WORDS, id_chars, is_id_byte};
+use crate::layout::{BlockId, ID_MAX, WORDS, id_chars, is_id_byte};
 
 /// The stream of each line that no rule sends elsewhere. It is also the id of an `output` whose
 /// line has no `as`.
@@ -190,27 +190,19 @@ impl fmt::Display for Streams {
     }
 }
 
-/// Which worlds an `output` shows its streams for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
-pub enum Scope {
-    /// The world in focus.
-    #[default]
-    World,
-    /// Every world, in one pane.
-    AllWorlds,
-}
+/// The most patterns of one list.
+pub const PATTERNS_MAX: usize = 32;
 
-/// One pattern after `showing`: a glob with `*` and `?`, which can exclude.
+/// One pattern of a list: a glob with `*` and `?`.
 #[derive(Clone, Debug)]
 pub struct Pattern {
     text: String,
-    exclude: bool,
     glob: wildmatch::WildMatch,
 }
 
 impl PartialEq for Pattern {
     fn eq(&self, other: &Self) -> bool {
-        self.text == other.text && self.exclude == other.exclude
+        self.text == other.text
     }
 }
 
@@ -226,13 +218,12 @@ impl Pattern {
         if text.starts_with("re:") || text.starts_with('/') {
             return Err("a pattern that starts with `re:` or `/` is kept for a later syntax");
         }
-        let lower = text.to_ascii_lowercase();
-        let (exclude, glob) = match lower.strip_prefix('!') {
-            Some(rest) => (true, rest),
-            None => (false, lower.as_str()),
-        };
+        if text.starts_with('!') {
+            return Err("`!` is no part of a pattern: put the pattern in `omit`");
+        }
+        let glob = text.to_ascii_lowercase();
         if glob.is_empty() {
-            return Err("a pattern holds a glob after `!`");
+            return Err("a pattern is not empty");
         }
         if !glob
             .bytes()
@@ -241,35 +232,27 @@ impl Pattern {
             return Err(concat!(
                 "a pattern holds only *, ? and the characters of an id (",
                 id_chars!(),
-                "), after one first !"
+                ")"
             ));
         }
-        if glob.starts_with(|c: char| c.is_ascii_digit()) || WORDS.contains(&glob) {
+        if glob.len() > ID_MAX {
+            return Err("a pattern has at most 64 characters");
+        }
+        if glob.starts_with(|c: char| c.is_ascii_digit()) || WORDS.contains(&glob.as_str()) {
             return Err(
                 "a pattern starts with no digit and is no word of the sentences, as a stream name",
             );
         }
         Ok(Self {
-            glob: wildmatch::WildMatch::new(glob),
-            text: glob.to_owned(),
-            exclude,
+            glob: wildmatch::WildMatch::new(&glob),
+            text: glob,
         })
     }
 
-    /// The pattern of exactly the stream `name`.
+    /// The pattern as text.
     #[must_use]
-    pub fn exactly(name: &str) -> Self {
-        Self {
-            glob: wildmatch::WildMatch::new(name),
-            text: name.to_owned(),
-            exclude: false,
-        }
-    }
-
-    /// Whether the pattern excludes.
-    #[must_use]
-    pub fn excludes(&self) -> bool {
-        self.exclude
+    pub fn as_str(&self) -> &str {
+        &self.text
     }
 
     /// Whether the glob matches `name`. Only its exact name matches an internal stream.
@@ -284,53 +267,74 @@ impl Pattern {
 
 impl fmt::Display for Pattern {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.exclude {
-            f.write_str("!")?;
-        }
         f.write_str(&self.text)
     }
 }
 
-/// The patterns of one line after `showing` or `quiet`, in the order of the line: at least one,
-/// and at least one without `!`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A list of at most [`PATTERNS_MAX`] patterns, which can be empty. It matches a name if one of
+/// its patterns does.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Patterns(Vec<Pattern>);
 
 impl Patterns {
-    /// The list of `patterns` after the word `word` of a line.
+    /// The list of the patterns `texts`, in order.
     ///
     /// # Errors
     ///
-    /// The reason, which names `word`, when the list is empty or holds only exclusions.
-    pub fn new(word: &str, patterns: Vec<Pattern>) -> Result<Self, String> {
-        if patterns.is_empty() {
-            return Err(format!("`{word}` takes at least 1 pattern"));
+    /// The text that is wrong, which is empty for a list that is too long, and the reason.
+    pub fn new<S: AsRef<str>>(texts: &[S]) -> Result<Self, (String, &'static str)> {
+        if texts.len() > PATTERNS_MAX {
+            return Err((String::new(), "a list holds at most 32 patterns"));
         }
-        if patterns.iter().all(Pattern::excludes) {
-            return Err(format!("`{word}` takes at least 1 pattern without `!`"));
-        }
-        Ok(Self(patterns))
+        texts
+            .iter()
+            .map(|text| {
+                let text = text.as_ref();
+                Pattern::new(text).map_err(|reason| (text.to_owned(), reason))
+            })
+            .collect::<Result<_, _>>()
+            .map(Self)
     }
 
-    /// The patterns, in the order of the line.
+    /// The list that a player types: patterns with spaces or commas between them. Nothing, or
+    /// `-`, is the empty list.
+    ///
+    /// # Errors
+    ///
+    /// As [`Patterns::new`].
+    pub fn read(text: &str) -> Result<Self, (String, &'static str)> {
+        let texts: Vec<&str> = text
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .filter(|part| !part.is_empty())
+            .collect();
+        if texts == ["-"] {
+            return Ok(Self::default());
+        }
+        Self::new(&texts)
+    }
+
+    /// The patterns, in order.
     #[must_use]
     pub fn as_slice(&self) -> &[Pattern] {
         &self.0
     }
 
-    /// Whether one pattern without `!` matches `name`, and no pattern with `!` does.
+    /// Whether the list holds no pattern.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The patterns as text, in order.
+    #[must_use]
+    pub fn to_texts(&self) -> Vec<String> {
+        self.0.iter().map(|pattern| pattern.text.clone()).collect()
+    }
+
+    /// Whether one pattern matches `name`.
     #[must_use]
     pub fn matches(&self, name: &StreamName) -> bool {
-        let mut matched = false;
-        for pattern in &self.0 {
-            if pattern.matches(name) {
-                if pattern.excludes() {
-                    return false;
-                }
-                matched = true;
-            }
-        }
-        matched
+        self.0.iter().any(|pattern| pattern.matches(name))
     }
 }
 
@@ -343,58 +347,5 @@ impl fmt::Display for Patterns {
             write!(f, "{pattern}")?;
         }
         Ok(())
-    }
-}
-
-/// The streams that an `output` shows, and for which worlds.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Selection {
-    /// The worlds.
-    pub scope: Scope,
-    patterns: Patterns,
-}
-
-impl Selection {
-    /// The selection of `patterns`.
-    ///
-    /// # Errors
-    ///
-    /// The reason when the list is empty or holds only exclusions.
-    pub fn new(scope: Scope, patterns: Vec<Pattern>) -> Result<Self, String> {
-        Patterns::new("showing", patterns).map(|patterns| Self { scope, patterns })
-    }
-
-    /// The selection of an `output` with no `showing`: its id, or [`MAIN`] and [`NOTICES`] for
-    /// the id [`MAIN`].
-    #[must_use]
-    pub fn default_for(id: &BlockId, scope: Scope) -> Self {
-        let patterns = if id.as_str() == MAIN {
-            vec![Pattern::exactly(MAIN), Pattern::exactly(NOTICES)]
-        } else {
-            vec![Pattern::exactly(id.as_str())]
-        };
-        Self {
-            scope,
-            patterns: Patterns(patterns),
-        }
-    }
-
-    /// The patterns, in the order of the line.
-    #[must_use]
-    pub fn patterns(&self) -> &[Pattern] {
-        self.patterns.as_slice()
-    }
-
-    /// Whether the patterns are the default of the output `id`.
-    #[must_use]
-    pub fn is_default_for(&self, id: &BlockId) -> bool {
-        self.patterns == Self::default_for(id, self.scope).patterns
-    }
-
-    /// Whether the output shows the stream `name`: one pattern without `!` matches it, and no
-    /// pattern with `!` does.
-    #[must_use]
-    pub fn shows(&self, name: &StreamName) -> bool {
-        self.patterns.matches(name)
     }
 }

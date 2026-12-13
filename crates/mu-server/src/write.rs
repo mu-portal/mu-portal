@@ -6,7 +6,7 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-use toml_edit::{Array, DocumentMut, Item, Table, value};
+use toml_edit::{DocumentMut, Item, Table, value};
 
 /// Why a directory of the store is not there for a write.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -115,23 +115,6 @@ pub fn write_new(target: &Path, shown: &str, text: &str) -> Result<(), String> {
         }
     })?;
     Ok(())
-}
-
-/// The text of a layout file with `lines`, one line of the plan on each line of the file.
-#[must_use]
-pub fn layout_text(lines: &[String]) -> String {
-    let mut place = Array::new();
-    for line in lines {
-        place.push(line.as_str());
-    }
-    for item in place.iter_mut() {
-        item.decor_mut().set_prefix("\n  ");
-    }
-    place.set_trailing_comma(true);
-    place.set_trailing("\n");
-    let mut file = DocumentMut::new();
-    file["place"] = value(place);
-    file.to_string()
 }
 
 /// The text of the error for `text` that is no TOML: the line, the column and the reason. It

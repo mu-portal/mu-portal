@@ -361,7 +361,7 @@ impl Model {
         good
     }
 
-    /// The change that places the pick with `place`. A block on the screen keeps its selection.
+    /// The change that places the pick with `place`.
     fn arrange_step(&self, pick: &Pick, place: Place) -> Option<Change> {
         match pick {
             Pick::New(kind, _) => Some(Change::Place(Step::new(
@@ -372,7 +372,12 @@ impl Model {
             ))),
             Pick::Shown(id) => {
                 let shown = self.layout().steps().iter().find(|step| &step.id == id)?;
-                Some(Change::Move(Step::new(shown.kind, id.clone(), place, None)))
+                Some(Change::Place(Step::new(
+                    shown.kind,
+                    id.clone(),
+                    place,
+                    None,
+                )))
             }
         }
     }

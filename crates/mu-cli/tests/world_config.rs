@@ -1951,8 +1951,8 @@ fn a_fixed_stream_that_starts_with_sent() {
 
 #[test]
 fn a_stream_name_that_is_a_word() {
-    let config = game_rule("pattern = \"x\"\nstream = \"showing\"");
-    fails_naming(&config.list(), &["games/alpha.toml", "chan", "showing"]);
+    let config = game_rule("pattern = \"x\"\nstream = \"with\"");
+    fails_naming(&config.list(), &["games/alpha.toml", "chan", "with"]);
 }
 
 #[test]

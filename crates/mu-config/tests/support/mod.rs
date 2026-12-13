@@ -10,8 +10,7 @@ pub fn id_of(text: &str) -> BlockId {
     BlockId::new(text).unwrap_or_else(|error| panic!("{text}: {error}"))
 }
 
-/// The text of a pattern: a glob of `a` to `c`, `*` and `?`, then also `0` to `9` and `-`,
-/// with an optional `!`.
+/// The text of a pattern: a glob of `a` to `c`, `*` and `?`, then also `0` to `9` and `-`.
 pub fn glob() -> impl Strategy<Value = String> {
-    "!?[a-c*?][a-c0-9*?-]{0,3}"
+    "[a-c*?][a-c0-9*?-]{0,3}"
 }

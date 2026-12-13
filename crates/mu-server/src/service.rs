@@ -28,7 +28,10 @@ use crate::secrets::{
 use crate::store::{
     AddWorld, ClientPart, NamedLayout, Notice, Reloaded, Store, WorldChange, WriteError,
 };
-use mu_config::layout::{BlockId, Change, Layout, Line, LineRef, describe};
+use mu_config::layout::{
+    BlockId, Change, Layout, LayoutFile, LineRef, Step, TableChange, TableFile, describe,
+};
+use mu_config::stream::Patterns;
 use mu_core::secret::SecretRef;
 use mu_core::world::{Changes, Login, NewLogin, character_path};
 use mu_core::{BadSecretRef, ResolvedWorld, Secret, Ulid, check_new_password, load_password};
@@ -261,7 +264,7 @@ pub fn client_config(
         sources: config.sources.into_iter().collect(),
         notices: config.notices.iter().map(notice).collect(),
         layout_name: config.layout_name,
-        layout: config.layout,
+        layout: plan(config.layout).into(),
         tab_label: config.tab_label,
         statusline_left: config.statusline_left,
         statusline_right: config.statusline_right,
@@ -283,10 +286,59 @@ fn named_layout(layout: NamedLayout) -> proto::NamedLayout {
     proto::NamedLayout {
         key: layout.key.unwrap_or_default(),
         name: layout.name,
-        lines: layout.lines,
+        plan: plan(layout.plan).into(),
         built_in: layout.built_in,
         ..Default::default()
     }
+}
+
+/// The API message of the plan of a layout.
+fn plan(file: LayoutFile) -> proto::Plan {
+    proto::Plan {
+        lines: file.place,
+        quiet: file.quiet,
+        outputs: file
+            .outputs
+            .into_iter()
+            .map(|(id, table)| {
+                let table = proto::OutputTable {
+                    show: table.show.unwrap_or_default(),
+                    omit: table.omit,
+                    all_worlds: table.all_worlds,
+                    ..Default::default()
+                };
+                (id, table)
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// The plan of a layout of an API message. An empty `show` is the default.
+fn layout_file(plan: proto::Plan) -> LayoutFile {
+    LayoutFile {
+        place: plan.lines,
+        quiet: plan.quiet,
+        outputs: plan
+            .outputs
+            .into_iter()
+            .map(|(id, table)| {
+                let table = TableFile {
+                    show: (!table.show.is_empty()).then_some(table.show),
+                    omit: table.omit,
+                    all_worlds: table.all_worlds,
+                };
+                (id, table)
+            })
+            .collect(),
+    }
+}
+
+/// The list of the field `field` of a change.
+fn patterns(field: &str, list: &proto::PatternList) -> Result<Patterns, ConnectError> {
+    Patterns::new(&list.patterns).map_err(|(word, reason)| {
+        ConnectError::invalid_argument(format!("{field}: {}: {reason}", shown(&word)))
+    })
 }
 
 fn notice(notice: &Notice) -> proto::Notice {
@@ -530,7 +582,7 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
     let refused = |error: &dyn std::fmt::Display| ConnectError::invalid_argument(error.to_string());
     let named =
         |text: &str, error: &dyn std::fmt::Display| refused(&format!("{}: {error}", shown(text)));
-    let line_of = |line: &str| Line::parse(line).map_err(|error| named(line, &error));
+    let line_of = |line: &str| Step::parse(line).map_err(|error| named(line, &error));
     let id = |text: &str| BlockId::new(text).map_err(|error| named(text, &error));
     let line_ref = |text: &str| LineRef::parse(text).map_err(|error| named(text, &error));
     match change {
@@ -549,6 +601,19 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
             line_of(&replace.sentence)?,
         )),
         Some(EditChange::Delete(line)) => Ok(Change::Delete(line_ref(&line)?)),
+        Some(EditChange::Output(output)) => {
+            let output = *output;
+            let list = |field: &str, list: Option<proto::PatternList>| {
+                list.map(|list| patterns(field, &list)).transpose()
+            };
+            let change = TableChange {
+                show: list("show", output.show.into_option())?,
+                omit: list("omit", output.omit.into_option())?,
+                all_worlds: output.all_worlds,
+            };
+            Ok(Change::Output(id(&output.id)?, change))
+        }
+        Some(EditChange::QuietStreams(list)) => Ok(Change::Quiet(patterns("quiet", &list)?)),
     }
 }
 
@@ -798,7 +863,7 @@ impl proto::PortalService for PortalApi {
                         shown(request.name)
                     )),
                 })?;
-            let layout = Layout::parse(&named.lines)
+            let layout = Layout::from_file(&named.plan)
                 .map_err(|error| ConnectError::internal(error.to_string()))?;
             let cells = |count: u32, what: &str| {
                 u16::try_from(count).map_err(|_| {
@@ -845,7 +910,12 @@ impl proto::PortalService for PortalApi {
             let device = (!request.device.is_empty()).then_some(request.device.as_str());
             let key = (!request.key.is_empty()).then_some(request.key.as_str());
             self.store
-                .save_layout(&request.name, request.lines, device, key)
+                .save_layout(
+                    &request.name,
+                    layout_file(request.plan.into_option().unwrap_or_default()),
+                    device,
+                    key,
+                )
                 .await
                 .map_err(|error| write_status(&error))?;
             Response::ok(proto::SaveLayoutResponse::default())
@@ -870,7 +940,7 @@ impl proto::PortalService for PortalApi {
                 .map_err(|error| write_status(&error))?;
             Response::ok(proto::EditLayoutResponse {
                 name: edited.name,
-                lines: edited.lines,
+                plan: plan(edited.plan).into(),
                 rewritten: edited.rewritten,
                 ..Default::default()
             })

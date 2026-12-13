@@ -1137,7 +1137,7 @@ fn configure(app: &mut Model, lines: &[&str], theme: &[(&str, &str)]) {
         revision: format!("{lines:?}{theme:?}"),
         echo: "dim".to_owned(),
         layout_name: "test".to_owned(),
-        layout: lines.iter().map(ToString::to_string).collect(),
+        layout: support::plan(lines).into(),
         theme: support::builtin_theme(),
         ..Default::default()
     };

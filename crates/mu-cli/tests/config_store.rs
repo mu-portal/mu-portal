@@ -1229,7 +1229,7 @@ async fn an_old_built_in_name() {
                 "#   2. tabs above main",
                 "#   3. editor below main",
                 "#   4. statusline below editor",
-                "#   5. quiet sent",
+                r#"#   quiet = ["sent"]"#,
             ]
         ),
         "{}",

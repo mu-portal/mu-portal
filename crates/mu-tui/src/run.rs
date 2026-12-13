@@ -229,13 +229,13 @@ fn layout_call(replies: &Replies, client: &PortalClient, effect: Effect) {
     match effect {
         Effect::SaveLayout {
             name,
-            lines,
+            plan,
             device,
             then,
         } => spawn_reply(
             replies,
             Call::Layout,
-            save_layout(client, name, lines, device, then),
+            save_layout(client, name, crate::plan_message(plan), device, then),
         ),
         Effect::UseLayout {
             device,
@@ -271,12 +271,12 @@ fn layout_call(replies: &Replies, client: &PortalClient, effect: Effect) {
     }
 }
 
-/// The save of the layout `name` with `lines`. The device layer of `device` then names the
+/// The save of the layout `name` with `plan`. The device layer of `device` then names the
 /// layout as `then` says.
 async fn save_layout(
     client: PortalClient,
     name: String,
-    lines: Vec<String>,
+    plan: mu_proto::Plan,
     device: String,
     then: Option<Choice>,
 ) -> Msg {
@@ -287,7 +287,7 @@ async fn save_layout(
     };
     let call = async {
         client
-            .save_layout(&name, lines, device, key)
+            .save_layout(&name, plan, device, key)
             .await
             .map_err(|error| error.to_string())
     };

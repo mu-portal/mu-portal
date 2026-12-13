@@ -1,11 +1,81 @@
 //! The changes of the layout in the client: each one changes the plan on the screen at once,
 //! and returns the effect that saves it on the server.
 
-use mu_config::layout::{Block, BlockId, Change, Layout, Line, LineRef, REWRITTEN};
+use mu_config::layout::{
+    Block, BlockId, BlockKind, Change, Layout, LayoutFile, LineRef, REWRITTEN, Step, TableChange,
+    TableFile, list_text,
+};
+use mu_config::stream::Patterns;
 use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target};
+use mu_proto as proto;
 
 use crate::model::{Level, Model};
 use crate::update::Effect;
+
+/// The content of a layout file that the API message `plan` holds. An empty `show` is the
+/// default.
+#[must_use]
+pub fn layout_file(plan: &proto::Plan) -> LayoutFile {
+    LayoutFile {
+        place: plan.lines.clone(),
+        quiet: plan.quiet.clone(),
+        outputs: plan
+            .outputs
+            .iter()
+            .map(|(id, table)| {
+                let file = TableFile {
+                    show: (!table.show.is_empty()).then(|| table.show.clone()),
+                    omit: table.omit.clone(),
+                    all_worlds: table.all_worlds,
+                };
+                (id.clone(), file)
+            })
+            .collect(),
+    }
+}
+
+/// The API message of the content of a layout file.
+#[must_use]
+pub fn plan_message(file: LayoutFile) -> proto::Plan {
+    proto::Plan {
+        lines: file.place,
+        quiet: file.quiet,
+        outputs: file
+            .outputs
+            .into_iter()
+            .map(|(id, table)| {
+                let table = proto::OutputTable {
+                    show: table.show.unwrap_or_default(),
+                    omit: table.omit,
+                    all_worlds: table.all_worlds,
+                    ..Default::default()
+                };
+                (id, table)
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// The change that the words after the id of `/output <id>` give.
+fn table_change(field: &str, value: &str) -> Result<TableChange, String> {
+    let list = || Patterns::read(value).map_err(|(word, reason)| format!("{word}: {reason}"));
+    match (field, value) {
+        ("show", _) => Ok(TableChange {
+            show: Some(list()?),
+            ..TableChange::default()
+        }),
+        ("omit", _) => Ok(TableChange {
+            omit: Some(list()?),
+            ..TableChange::default()
+        }),
+        ("worlds", "all" | "focus") => Ok(TableChange {
+            all_worlds: Some(value == "all"),
+            ..TableChange::default()
+        }),
+        _ => Err("give show, omit, worlds all or worlds focus".to_owned()),
+    }
+}
 
 impl Model {
     /// The key of the entry that gives the layout on the screen, or none for the field `layout`.
@@ -30,12 +100,12 @@ impl Model {
     /// Puts `layout` on the screen under the new name `name`, and returns the effect that
     /// saves it. The choice in use then names it.
     fn save_as(&mut self, name: &LayoutName, layout: Layout) -> Vec<Effect> {
-        let lines = layout.lines();
+        let plan = layout.file();
         let then = Some(self.choice());
         self.set_chosen(name.as_str().to_owned(), layout);
         vec![Effect::SaveLayout {
             name: name.as_str().to_owned(),
-            lines,
+            plan,
             device: self.device.clone(),
             then,
         }]
@@ -53,20 +123,20 @@ impl Model {
     pub(crate) fn save_shown(&mut self) -> Vec<Effect> {
         let name = self.layout_name().to_owned();
         let layout = self.layout().clone();
-        let lines = layout.lines();
+        let file = layout.file();
         match save_target(&self.choice(), &name, Some(&self.device)) {
             Ok(SaveTarget::Same(name)) => {
                 if self.layout_name == name.as_str() {
                     self.layout = layout.clone();
                 }
-                for (held, plan) in self.world_layouts.values_mut() {
+                for (held, kept) in self.world_layouts.values_mut() {
                     if held.as_str() == name.as_str() {
-                        *plan = layout.clone();
+                        *kept = layout.clone();
                     }
                 }
                 vec![Effect::SaveLayout {
                     name: name.as_str().to_owned(),
-                    lines,
+                    plan: file,
                     device: self.device.clone(),
                     then: None,
                 }]
@@ -164,17 +234,77 @@ impl Model {
         self.fronts.insert(first, next);
     }
 
-    /// The replies of `/layout plan`: each line with its number.
+    /// The replies of `/layout plan`: each line with its number, then the quiet streams and
+    /// the tables.
     pub(crate) fn layout_plan(&mut self) {
-        for line in self.layout().numbered() {
+        let layout = self.layout();
+        let lines: Vec<String> = layout
+            .numbered()
+            .into_iter()
+            .chain(layout.tables_text())
+            .collect();
+        for line in lines {
             self.reply(&line);
+        }
+    }
+
+    /// `/output <id>`, which prints the table, or `/output <id> <field> <value>`, which changes
+    /// one field of it.
+    pub(crate) fn output(&mut self, text: &str) -> Vec<Effect> {
+        let mut words = text.trim().splitn(3, char::is_whitespace);
+        let id = words.next().unwrap_or_default();
+        let field = words.next();
+        let value = words.next().unwrap_or_default().trim();
+        let id = match BlockId::new(id) {
+            Ok(id) => id,
+            Err(reason) => {
+                self.notice(Level::Warning, &format!("{text}: {reason}"));
+                return Vec::new();
+            }
+        };
+        let Some(field) = field else {
+            let layout = self.layout();
+            if !layout.holds(BlockKind::Output, &id) && !layout.outputs().contains_key(&id) {
+                self.notice(
+                    Level::Warning,
+                    &format!("{id}: no output of the layout has this id"),
+                );
+                return Vec::new();
+            }
+            for line in layout.table(&id).text(&id) {
+                self.reply(&line);
+            }
+            return Vec::new();
+        };
+        match table_change(field, value) {
+            Ok(change) => self.change_layout(Change::Output(id, change)),
+            Err(reason) => {
+                self.notice(Level::Warning, &format!("{text}: {reason}"));
+                Vec::new()
+            }
+        }
+    }
+
+    /// `/quiet`, which prints the quiet streams, or `/quiet <patterns>`, which sets them.
+    pub(crate) fn quiet(&mut self, text: Option<&str>) -> Vec<Effect> {
+        let Some(text) = text.map(str::trim).filter(|text| !text.is_empty()) else {
+            let line = list_text("quiet", self.layout().quiet());
+            self.reply(&line);
+            return Vec::new();
+        };
+        match Patterns::read(text) {
+            Ok(quiet) => self.change_layout(Change::Quiet(quiet)),
+            Err((word, reason)) => {
+                self.notice(Level::Warning, &format!("{word}: {reason}"));
+                Vec::new()
+            }
         }
     }
 
     /// The change of `/layout insert <number> <sentence>`.
     pub(crate) fn layout_insert(&mut self, text: &str) -> Vec<Effect> {
         let parsed = text.split_once(' ').and_then(|(number, sentence)| {
-            Some((number.parse::<usize>().ok()?, Line::parse(sentence.trim())))
+            Some((number.parse::<usize>().ok()?, Step::parse(sentence.trim())))
         });
         match parsed {
             Some((number, Ok(new))) => self.change_layout(Change::Insert(number, new)),
@@ -212,7 +342,7 @@ impl Model {
         let change = LineRef::parse(line)
             .map_err(str::to_owned)
             .and_then(|line| {
-                Line::parse(sentence.trim())
+                Step::parse(sentence.trim())
                     .map(|new| Change::Replace(line, new))
                     .map_err(|error| error.to_string())
             });

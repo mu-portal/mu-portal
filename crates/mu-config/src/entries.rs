@@ -196,6 +196,8 @@ pub const ENTRY_NAMES: &[EntryName] = &[
     needs("place"),
     needs("pane-hide"),
     needs("pane-size"),
+    needs("output"),
+    plain("quiet"),
     plain("pane-next"),
     needs("layout-use"),
     needs("layout-save"),

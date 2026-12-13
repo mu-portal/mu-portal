@@ -9,7 +9,7 @@ sidebar:
 
 The screen of the client is made of blocks. A block is one part of the screen: `tabs`, `output`, `editor` or `statusline`. One catalog in the `mu-config` crate names each block, how many times a layout can hold it, and how it gets its size.
 
-A layout is a plan: an ordered list of lines. Each block line places one block. A last `quiet` line can end the plan. It places no block, and it names the streams that give no notice when no output shows them.
+A layout is a plan: an ordered list of lines. Each line places one block. Beside the plan, a layout can hold the list `quiet`, the streams that give no notice when no output shows them, and a table for each output that needs one. A table holds `show`, `omit` and `all_worlds`.
 
 ```text
 1. output
@@ -18,9 +18,9 @@ A layout is a plan: an ordered list of lines. Each block line places one block. 
 4. output as notices right of main, 30%
 ```
 
-The one built-in layout is `default`, with the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `quiet sent`. The decision [The chrome of the client](/decisions/client-chrome/) gives the reason for one built-in layout and for the rules between panes.
+The one built-in layout is `default`, with the lines `output`, `tabs above main`, `editor below main`, `statusline below editor`, with `quiet = ["sent"]` and no table. The decision [The chrome of the client](/decisions/client-chrome/) gives the reason for one built-in layout and for the rules between panes.
 
-The first line is one block that takes the whole screen. Each later block line places a new block next to an anchor, which is a block of an earlier line. The forms are `above`, `below`, `left of`, `right of`, `at` an edge of the screen, and `with` for a stack.
+The first line is one block that takes the whole screen. Each later line places a new block next to an anchor, which is a block of an earlier line. The forms are `above`, `below`, `left of`, `right of`, `at` an edge of the screen, and `with` for a stack.
 
 mu builds a tree from the plan. The tree has two kinds of node:
 
@@ -31,7 +31,9 @@ The plan is the layout. The server stores the plan, the API carries it, and the 
 
 Each block has an id. The id is the name of the block, or the word after `as`. The one exception is `output`, whose id is `main`. Commands, anchors and API calls name a block by its id. An id is written in the line, so no change to another line changes it. mu turns each upper-case letter of an id to lower case.
 
-An output shows the streams that its line names after `showing`. With no `showing`, it shows the stream with the name of its id, and `main` shows `main` and `notices`. The id `main` gives the block no other role. A line goes to each output that shows one of its streams. So no block takes the lines of another block, and a hide or a move never sends lines to a new pane. Each layout must hold `main` and an output that shows `notices`, so each line in the stream `main` and each notice has an output. The echo of a send is in the stream `sent`, which `default` shows in no pane. Its `quiet` line stops the notice about it.
+An output shows the streams that the `show` of its table names, less the streams that its `omit` names. With no `show`, it shows the stream with the name of its id, and `main` shows `main` and `notices`. The id `main` gives the block no other role. A line goes to each output that shows it. So no block takes the lines of another block, and a hide or a move never sends lines to a new pane. Each layout must hold `main` and an output that shows `notices`, so each line in the stream `main` and each notice has an output. The echo of a send is in the stream `sent`, which `default` shows in no pane. Its `quiet` list stops the notice about it.
+
+A sentence says where a block is, and a table says what it shows. So a move of a block never changes its streams, and a change of the streams never changes a line.
 
 A size belongs to one line. Only a placed block takes a size, and the side of its anchor shares the rest. So a resize is an edit of one line.
 

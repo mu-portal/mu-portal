@@ -122,7 +122,7 @@ The server reads the layers at its start. If you change a layer while the server
 
 ## The echo line
 
-The echo line is in the stream `sent`. The output `main` does not show it, and the layout `default` shows it in no pane. To see the echo line, add an output for `sent` to the layout, for example with the line `output as sent right of main`. The guide [Layouts](/guides/layouts/#quiet-streams) shows how.
+The echo line is in the stream `sent`. The output `main` does not show it, and the layout `default` shows it in no pane. To see the echo line, add an output for `sent` to the layout, for example with the command `/place output as sent right of main`. The guide [Layouts](/guides/layouts/#quiet-streams) shows how.
 
 With `show`, the echo line has the normal style. With `dim`, it has the dim style. With `hide`, the client shows no echo line. The game can still show your text in its own words, such as `You say, "hello"`.
 

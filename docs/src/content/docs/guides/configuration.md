@@ -336,7 +336,7 @@ mu does not stop a match in the middle. It measures the time of each match after
 
 An entry of `stream` with `$` is a template. `$1` is the text of group 1, `$name` and `${name}` are the text of a named group, and `$$` is one `$`. A group that did not take part in the match gives an empty text. Write `${1}a` for group 1 and then `a`, because the longest name wins in `$1a`.
 
-A stream name has 1 to 64 characters from `a` to `z`, `0` to `9`, `-` and `_`, and starts with a letter. It cannot be a word of the layout sentences, such as `with` or `showing`. mu turns each upper-case letter of a name to lower case, so `chan-$1` gives `chan-public` for `[Public]`. A layout sentence is split at spaces, so mu turns each space of a name from a template into `__`. Thus `chan-$1` gives `chan-rp__requests` for `[RP Requests]`. A fixed name with a space is an error. A prefix such as `chan-` keeps the names of one rule together, and an output can show all of them with `showing chan-*`.
+A stream name has 1 to 64 characters from `a` to `z`, `0` to `9`, `-` and `_`, and starts with a letter. It cannot be a word of the layout sentences, such as `with` or `above`. mu turns each upper-case letter of a name to lower case, so `chan-$1` gives `chan-public` for `[Public]`. A layout sentence is split at spaces, so mu turns each space of a name from a template into `__`. Thus `chan-$1` gives `chan-rp__requests` for `[RP Requests]`. A fixed name with a space is an error. A prefix such as `chan-` keeps the names of one rule together, and an output can show all of them with `show = ["chan-*"]` in its table.
 
 Only the client writes the streams `notices` and `sent`. So a fixed name of a rule cannot be `notices` or `sent`, and such a rule is an error.
 
