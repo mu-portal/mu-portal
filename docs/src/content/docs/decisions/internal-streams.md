@@ -24,7 +24,7 @@ No internal stream exists yet. The change that adds the first one also adds thes
 
 mu can ask a game for data that the player did not ask for, such as the list of players for the completion of names. The reply must not show in `main`. It must also not go away, because a wrong pattern can take a line that belongs to the player. A stream of its own solves both: the line stays in the journal, and an output can show it.
 
-A stream name of a rule holds only letters, digits and `-`, and it starts with a letter. So no rule of a player has a name with the prefix today. A new internal stream can never take the name of a stream in use.
+A stream name of a rule holds only letters, digits, `-` and `_`, and it starts with a letter. So no rule of a player has a name with the prefix today. A new internal stream can never take the name of a stream in use.
 
 An output such as `showing *` asks for the text of the game. The work of mu is not part of that text, so a wildcard leaves it out.
 

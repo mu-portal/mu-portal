@@ -55,6 +55,16 @@ fn a_stream_name_with_an_underscore() {
 }
 
 #[test]
+fn the_errors_of_a_bad_character_name_the_underscore() {
+    let name = StreamName::new("a.b").expect_err("a dot");
+    let pattern = Pattern::new("a.b").expect_err("a dot");
+    assert!(
+        name.contains("- and _") && pattern.contains("- and _"),
+        "{name}; {pattern}"
+    );
+}
+
+#[test]
 fn streams_hold_one_to_eight() {
     let eight = (1..=8).map(|n| name(&format!("s{n}")));
     let nine = (1..=9).map(|n| name(&format!("s{n}")));

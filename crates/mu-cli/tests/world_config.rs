@@ -2003,8 +2003,8 @@ fn with_rules(rules: &str) -> Config {
     Config::base().file("global.toml", rules)
 }
 
-/// The line of `global.toml` that turns off the default rule of channels, so that a result shows
-/// the rules of a test alone.
+/// The line of `global.toml` that turns off the default rule of channels, so that it adds no
+/// stream to a result.
 const NO_CHANNEL: &str = "disable.rules = [\"mux-channel\"]\n";
 
 /// The line of `global.toml` that turns off the default rule of pages.

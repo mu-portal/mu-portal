@@ -288,7 +288,7 @@ Each rule whose `pattern` matches applies, and the line gets the streams of all 
 
 A line has at most 8 streams. If the rules give it more, the line keeps the first 8. The server records one script error that names the rule and its first dropped name. It records no other such error for that rule until the world connects again.
 
-If a rule with `stop = true` matches, no later rule runs on that line. The line keeps the streams of the rules before it. A rule with `stop` needs no `stream`. In this example, a page from Bob goes only to the stream `bob`, because the rules of the character run before the rules of `global.toml`:
+If a rule with `stop = true` matches, no later rule runs on that line. The line keeps the streams of the rules before it. A rule with `stop` needs no `stream`. In this example, a page from Bob goes only to the stream `bob`, because the rules of the character run before the rules of `global.toml` and of the built-in types:
 
 ```toml
 # characters/alpha/aria.toml
@@ -298,7 +298,12 @@ stream = "bob"
 stop = true
 ```
 
-The rule `mux-page` of the built-in type runs later, so it does not see that page.
+```toml
+# global.toml
+[rules.from-bob]
+pattern = '^Bob '
+stream = "friends"
+```
 
 The server matches only the lines from the game. A prompt, a line that the player sends and a notice of the server are always in `main`.
 
@@ -380,7 +385,7 @@ A whisper, a message about an idle or absent player and a refused page are no pa
 
 On `aresmush`, `<PM> ` is a page and no channel. A channel name holds 1 to 59 letters, digits, `-`, `_` and spaces, with no space first or last. Another name gets no `chan-` stream, so a connect line that names several channels stays in `main` alone. Each space adds one character to the stream. If the stream is then longer than 64 characters, the line gets none and the server records a script error.
 
-A line that only looks like a channel line, such as `[Weather] Rain`, gets a `chan-` stream too. A game can change its formats. Its lines then get no stream from these rules, so write a rule of your own.
+A line that only looks like a channel line, such as `[Weather] Rain`, gets a `chan-` stream too. In the same way, a pose that starts like a page can get `pages`. A game can change its formats. Its lines then get no stream from these rules, so write a rule of your own.
 
 To turn a rule off, put its id in `disable.rules`. In `global.toml`, this turns it off for every world:
 
@@ -390,7 +395,7 @@ To turn a rule off, put its id in `disable.rules`. In `global.toml`, this turns 
 rules = ["mux-channel"]
 ```
 
-A rule of yours with the id `mux-page` or `mux-channel` replaces the built-in one. A rule of yours with `stop = true` ends the check before the built-in rules, so the line leaves `main` if your rule does not name it. `mu world show` lists the two rules with the source `built-in <type>`.
+A rule of yours with the id `mux-page` or `mux-channel` replaces the whole built-in rule, so give it its own `stream`. With no `stream` and no `stop`, it does nothing, and mu gives no error. A rule of yours with `stop = true` ends the check before the built-in rules, so the line leaves `main` if your rule does not name it. `mu world show` lists the two rules with the source `built-in <type>`.
 
 ### Try the rules
 

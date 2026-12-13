@@ -19,7 +19,8 @@ patterns = [
 pattern = '''^(?:(?:To [^:]+, )?[^,:="()\[\]“”]+? pages: |From afar, |You paged [^:]+? with [‘']|Long distance to [^:]+: |You page [^:"]+\.$)'''
 stream = ["pages", "main"]
 
-# The class and the count take only a name that gives a valid stream name after `chan-`.
+# The class and the count take a name that gives a valid stream name after `chan-`, but each
+# space counts twice there, so a long name with spaces is still refused.
 [rules.mux-channel]
 pattern = '''^\[([A-Za-z0-9_-](?:[A-Za-z0-9_ -]{0,57}[A-Za-z0-9_-])?)\] '''
 stream = ["chan-$1", "main"]

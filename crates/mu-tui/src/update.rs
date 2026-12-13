@@ -2229,7 +2229,7 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
             model.push_to(key, &owner, text, spans);
         }
     }
-    // A line that one output shows gives no hint, whatever its other streams. A quiet stream of
+    // A line that any output shows gives no hint, whatever its other streams. A quiet stream of
     // the layout of the world of the line gives none too. Neither takes a place in the memory of
     // the pairs, so neither pushes another pair out.
     let layout = model.layout_of(Some(&id));

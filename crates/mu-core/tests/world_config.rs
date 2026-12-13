@@ -781,7 +781,8 @@ fn too_long(type_: &str, open: char, name: &str) -> bool {
 
 /// Matches `line` on the rules of each type. Each line stays in `main`, each stream of a channel
 /// is a name of at most 64 characters, and the one error is a bad name of `mux-channel` where
-/// `bad` says so. A slow match is left out, because the load of the machine decides it.
+/// `bad` says so. The errors of a type with a rule that was too slow are left out, because the
+/// load of the machine decides that, and such a rule adds nothing.
 fn holds(line: &str, bad: impl Fn(&str) -> bool) -> Result<(), TestCaseError> {
     for (type_, rules) in RULES_OF_EACH_TYPE.iter() {
         let route = RuleState::default().route(rules, line, MatchKib::DEFAULT);
@@ -798,10 +799,16 @@ fn holds(line: &str, bad: impl Fn(&str) -> bool) -> Result<(), TestCaseError> {
                 "{type_}: {name}"
             );
         }
+        if route
+            .errors
+            .iter()
+            .any(|error| error.kind == ErrorKind::SlowRule)
+        {
+            continue;
+        }
         let errors: Vec<(&str, ErrorKind)> = route
             .errors
             .iter()
-            .filter(|error| !matches!(error.kind, ErrorKind::SlowMatch | ErrorKind::SlowRule))
             .map(|error| (error.rule.as_str(), error.kind))
             .collect();
         let expected: &[(&str, ErrorKind)] = if bad(type_) {

@@ -1,5 +1,5 @@
-//! The built-in types, which ship inside the binary. Each one sets quirks, can hold Lua
-//! scripts, and can extend another built-in type.
+//! The built-in types, which ship inside the binary. Each one sets quirks and line rules, can
+//! hold Lua scripts, and can extend another built-in type.
 
 use super::Names;
 use super::check::check_layer;
@@ -12,7 +12,7 @@ use super::parse::{LAYER_HIDDEN, parse};
 pub struct BuiltInType {
     /// The name of the type.
     pub name: &'static str,
-    /// The TOML text of the quirks.
+    /// The TOML text of the quirks and the line rules.
     pub quirks: &'static str,
     /// The id and the Lua text of each script of the type.
     pub scripts: &'static [(&'static str, &'static str)],
