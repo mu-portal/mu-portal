@@ -200,8 +200,11 @@ winnow = { version = "1.0.5", default-features = false, features = [
 # function, and the count of the wrapped rows. The fork of ratatui, at its branch `mu`: release
 # 0.30.2 with termina 0.4 (ratatui/ratatui#2769), until a ratatui release has it. Each crate of
 # ratatui comes from the fork, so that the build holds one ratatui-core. A patch applies only
-# while the fork has the version that `[workspace.dependencies]` asks for.
+# while the fork has the version that `[workspace.dependencies]` asks for. The fork of termina, at
+# its branch `mu`: release 0.4.0 with a wait after an ESC that ends a read, so that a split escape
+# sequence does not arrive as text.
 [patch.crates-io]
+termina = { git = "https://github.com/seanb4t/termina", rev = "5f6baa89bf02184a420c1965b31f7f048a860f41" }
 ratatui = { git = "https://github.com/seanb4t/ratatui", rev = "3c5b9c13c71b1fc9291668328c804c770207f745" }
 ratatui-core = { git = "https://github.com/seanb4t/ratatui", rev = "3c5b9c13c71b1fc9291668328c804c770207f745" }
 ratatui-crossterm = { git = "https://github.com/seanb4t/ratatui", rev = "3c5b9c13c71b1fc9291668328c804c770207f745" }
