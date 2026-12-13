@@ -100,7 +100,7 @@ The first number of a `Subscribe` call can be greater than the last sequence num
 - **AND** the stream then ends with the code `out_of_range`
 
 ### Requirement: A client resumes without a gap
-A client that loses its stream SHALL subscribe again from the sequence number after the last event it read. The events of both streams together SHALL hold each sequence number that the journal holds, exactly once and in order. A new journal id SHALL tell the client that the journal is a new one. In that case the client SHALL drop its events and subscribe from sequence 1. A new server instance id with the same journal id SHALL NOT reset the client.
+A client that loses its stream SHALL subscribe again from the sequence number after the last event it read. The events of both streams together SHALL hold each sequence number that the journal holds, exactly once and in order. A new journal id SHALL tell the client that the journal is a new one. In that case the client SHALL subscribe from sequence 1, and drop its events at the first message of that stream. A new server instance id with the same journal id SHALL NOT reset the client.
 
 #### Scenario: Resume after a cut connection
 - **GIVEN** a client reads the stream through a relay
@@ -126,6 +126,17 @@ A client that loses its stream SHALL subscribe again from the sequence number af
 - **WHEN** the journal records events 3 to 7, so it holds events 4 to 7, and the client subscribes again from sequence 3
 - **THEN** the first message carries the oldest sequence number 4
 - **AND** the client then reads the events 4, 5, 6 and 7, each once and in order
+
+#### Scenario: The journal changes again before the new subscribe
+- **GIVEN** a client read the events 1 to 6 of one journal, and lost its stream
+- **AND** the first message of its next stream named a second journal with the last sequence number 500
+- **WHEN** the client subscribes from sequence 1, and the first message of that stream names a third journal with the last sequence number 2
+- **THEN** the client resets one time, to the third journal with the last sequence number 2
+
+#### Scenario: A resume names the last number
+- **GIVEN** a client read the events 1 to 6 of a journal, and then lost its stream
+- **WHEN** the first message of the next stream names the same journal with the last sequence number 9
+- **THEN** the client resumes with the last sequence number 9, and it does not reset
 
 ### Requirement: A slow subscriber cannot block the server
 If a subscriber falls too far behind the live events, the server SHALL end its stream with the code `resource_exhausted`. The other subscribers and the worlds SHALL go on without a pause.
