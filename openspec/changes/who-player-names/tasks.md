@@ -23,5 +23,5 @@
 ## 5. Built-in types and documentation
 
 - [x] 5.1 Read the `WHO` format strings in the source of each server, then set `names.who` in the four type files other than `evennia.toml`, with one stock reply of each in a test. Make sure that they pass. Verify with `cargo nextest run -p mu-cli --test worlds --locked`. Covers: The built-in types describe their lists
-- [ ] 5.2 After the Evennia page forms change merges, rebase, set `names.who` in `evennia.toml` with its stock reply in the same test, and describe `names.who`, the command and the internal stream in the configuration guide. Make sure that the test passes; review alone covers the guide. Verify with `cargo nextest run -p mu-cli --test worlds --locked`. Covers: The built-in types describe their lists
+- [x] 5.2 After the Evennia page forms change merges, rebase, set `names.who` in `evennia.toml` with its stock reply in the same test, and describe `names.who`, the command and the internal stream in the configuration guide. Make sure that the test passes; review alone covers the guide. Verify with `cargo nextest run -p mu-cli --test world_config --locked`. Covers: The built-in types describe their lists
 - [ ] 5.3 Run every check. Make sure that it passes. Verify with `mise run check`. Covers: none

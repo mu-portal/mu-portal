@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Output;
 
 use support::{
-    BASE_GAME, ConfigDir as Config, fails_naming, mu_command, mu_stdin, mu_with, rule, stderr,
+    BASE_GAME, ConfigDir as Config, fails_naming, mu, mu_command, mu_stdin, mu_with, rule, stderr,
     stdout,
 };
 
@@ -3430,5 +3430,166 @@ fn names_of_aresmush() {
             ("<PM> (to Aria) Bob's here.", "Bob"),
             ("Bob says, \"hi\"", ""),
         ],
+    );
+}
+
+#[test]
+fn a_rule_cannot_name_an_internal_stream() {
+    let conf = Config::base().file(
+        "games/alpha.toml",
+        &format!("{BASE_GAME}[rules.chan]\npattern = \"x\"\nstream = \"__player_names\"\n"),
+    );
+    let output = mu(&["world", "list", "--config", conf.path().to_str().unwrap()]);
+    fails_naming(&output, &["games/alpha.toml", "chan", "__player_names"]);
+}
+
+#[test]
+fn a_part_of_the_list_is_refused() {
+    let conf = Config::base()
+        .file("types/bare.toml", "[names.who]\ncommand = \"WHO\"\n")
+        .file(
+            "games/alpha.toml",
+            "extends = \"bare\"\nhost = \"mux.example.org\"\nport = 4201\n",
+        );
+    let output = mu(&["world", "list", "--config", conf.path().to_str().unwrap()]);
+    fails_naming(&output, &["names.who.first"]);
+}
+
+#[test]
+fn a_row_with_no_group_is_refused() {
+    let conf = Config::base().file(
+        "games/alpha.toml",
+        &format!("{BASE_GAME}[names.who]\nrow = \"x\"\n"),
+    );
+    let output = mu(&["world", "list", "--config", conf.path().to_str().unwrap()]);
+    fails_naming(&output, &["names.who.row"]);
+}
+
+#[test]
+fn a_layer_changes_one_field_of_the_list() {
+    let conf = Config::base().file(
+        "games/alpha.toml",
+        &format!("{BASE_GAME}[names.who]\nauto = false\n"),
+    );
+    let output = mu(&[
+        "world",
+        "show",
+        "alpha/aria",
+        "--config",
+        conf.path().to_str().unwrap(),
+    ]);
+    let shown = stdout(&output);
+    let lines = ["who.auto = false", "who.command = \"WHO\""]
+        .map(|line| shown.lines().any(|shown| shown.starts_with(line)));
+    assert_eq!(lines, [true, true], "{shown}");
+}
+
+/// The names that `mu world match --names` prints for the `lines` of a world of the type `kind`,
+/// one for each line.
+fn names_of(kind: &str, lines: &[&str]) -> Vec<String> {
+    let conf = Config::base().file(
+        "games/alpha.toml",
+        &format!("extends = \"{kind}\"\nhost = \"mux.example.org\"\nport = 4201\n"),
+    );
+    let input = lines.join("\n") + "\n";
+    let output = mu_stdin(
+        &[
+            "world",
+            "match",
+            "alpha/aria",
+            "--names",
+            "--config",
+            conf.path().to_str().unwrap(),
+        ],
+        &[],
+        input.as_bytes(),
+    );
+    stdout(&output)
+        .lines()
+        .map(|line| line.split('\t').next().unwrap_or_default().to_owned())
+        .collect()
+}
+
+#[test]
+fn the_stock_list_of_tinymux() {
+    let lines = [
+        "Player Name             On For Idle  Doing",
+        "Wizard                   01:23   0s  Testing",
+        "Ana Maria             2d 04:05  12m  ",
+        "A_very_long_name_here    00:07   3h  x 5m",
+        "12 Players logged in, 30 record, 100 maximum.",
+    ];
+    assert_eq!(
+        names_of("tinymux", &lines),
+        ["", "Wizard", "Ana Maria", "A_very_long_name_here", ""]
+    );
+}
+
+#[test]
+fn the_stock_list_of_rhostmush() {
+    let lines = [
+        "Player Name          On For Idle  Guild       Doing",
+        "Wizard                01:23   0s  Wanderer    Testing",
+        "Ana Maria          2d 04:05  12m  Wanderer    ",
+        "Abcdefghijklmn*       00:07   3h  Wanderer    hi",
+        "14 Players logged in. (Not bad.)",
+    ];
+    assert_eq!(
+        names_of("rhostmush", &lines),
+        ["", "Wizard", "Ana Maria", "Abcdefghijklmn", ""]
+    );
+}
+
+#[test]
+fn the_stock_list_of_pennmush() {
+    let lines = [
+        "Player Name          On For   Idle  Doing",
+        "One                  5m 12s     0s  ",
+        "Ana Maria        1d  2h  3m    12m  Reading",
+        "Longfifteenchar      2w  1d     3hD x",
+        "There are 7 players connected.",
+    ];
+    assert_eq!(
+        names_of("pennmush", &lines),
+        ["", "One", "Ana Maria", "Longfifteenchar", ""]
+    );
+}
+
+#[test]
+fn the_stock_list_of_aresmush() {
+    let lines = [
+        "Status  Name                 Department       Position           Conn    Idle ",
+        "IC      Cate                 Navy             Pilot              2h      5m   ",
+        "OOC     Harvey                                                   45s     0s   ",
+        "AFK     Bob (Sparky)         Civilian                            ---     ---  ",
+        "          12 Online                   7 IC                    31 Record        ",
+    ];
+    assert_eq!(
+        names_of("aresmush", &lines),
+        ["", "Cate", "Harvey", "Bob", ""]
+    );
+}
+
+#[test]
+fn a_row_outside_a_list_gives_no_name() {
+    let lines = ["Wizard                   01:23   0s  Testing"];
+    assert_eq!(names_of("tinymux", &lines), [""]);
+}
+
+#[test]
+fn the_stock_list_of_evennia() {
+    let lines = [
+        "Accounts:",
+        "+--------------+--------+------+",
+        "| Account name | On for | Idle |",
+        "+~~~~~~~~~~~~~~+~~~~~~~~+~~~~~~+",
+        "| Griatch      | 00:05  | 0s   |",
+        "| Ana Maria    | 2d 04:05 | 12m |",
+        "+--------------+--------+------+",
+        "One unique account logged in.",
+    ];
+    assert_eq!(
+        names_of("evennia", &lines),
+        ["", "", "", "", "Griatch", "Ana Maria", "", ""]
     );
 }

@@ -15,6 +15,13 @@ patterns = [
     '''^([^,:="()\[\]“”]+?) whispers: "''',
 ]
 
+# The stock table of accounts of the command `who`.
+[names.who]
+command = "who"
+first = '^Accounts:$'
+row = '^\| (\S(?:.*?\S)??) +\| (?:\d+d )?\d\d:\d\d +\| \d+[dhms] +\|$'
+last = '^(?:One unique account|\d+ unique accounts) logged in\.$'
+
 # A game can use the MUSH forms `From afar, `, `Long distance to ` and `To (…) you paged` in place
 # of the default.
 [rules.mux-page]
