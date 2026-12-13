@@ -42,5 +42,5 @@ The tests of the export script, the check and the site are in `docs/brand/test/`
 
 ## Workflow follow-up
 
-- The owner uploads `docs/brand/dist/social.png` as the social preview in the settings of the repository.
+- The owner uploads `docs/brand/masters/social.png` as the social preview in the settings of the repository.
 - After the archive, #485 can start: the built-in client theme follows the brand palette.

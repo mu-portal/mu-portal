@@ -34,7 +34,7 @@ describe('the export script', () => {
 		const result = run('build.mjs', ['--src', src, '--out', out]);
 		assert.equal(result.status, 0, result.stderr);
 		assert.deepEqual(await listFiles(out), [...EXPORTS].sort());
-		assert.match(await readFile(path.join(out, 'brand/dist/mark.svg'), 'utf8'), /#ff70b5/);
+		assert.match(await readFile(path.join(out, 'brand/masters/mark.svg'), 'utf8'), /#ff70b5/);
 		assert.deepEqual(await snapshot(src), before);
 	});
 
@@ -116,8 +116,8 @@ describe('the exported images', () => {
 			'public/icon-192.png': [192, 192],
 			'public/icon-512.png': [512, 512],
 			'public/social.png': [1280, 640],
-			'brand/dist/social.png': [1280, 640],
-			'brand/dist/app-icon-1024.png': [1024, 1024],
+			'brand/masters/social.png': [1280, 640],
+			'brand/masters/app-icon-1024.png': [1024, 1024],
 		};
 		for (const [rel, [w, h]] of Object.entries(sizes)) {
 			const m = await sharp(files.get(rel)).metadata();
@@ -182,12 +182,12 @@ describe('the exported images', () => {
 	});
 
 	test('no transparent pixel in the master', async () => {
-		const { data } = await raw(files.get('brand/dist/app-icon-1024.png'));
+		const { data } = await raw(files.get('brand/masters/app-icon-1024.png'));
 		for (let i = 3; i < data.length; i += 4) assert.equal(data[i], 255);
 	});
 
 	test('no text element in the wordmark', () => {
-		for (const rel of ['brand/dist/wordmark.svg', 'src/assets/brand/logo-light.svg', 'src/assets/brand/logo-dark.svg', 'brand/dist/social.svg']) {
+		for (const rel of ['brand/masters/wordmark.svg', 'src/assets/brand/logo-light.svg', 'src/assets/brand/logo-dark.svg', 'brand/masters/social.svg']) {
 			const svg = files.get(rel).toString();
 			assert.doesNotMatch(svg, /<text/, rel);
 			assert.doesNotMatch(svg, /font-family/, rel);

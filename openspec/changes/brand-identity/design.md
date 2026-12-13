@@ -39,7 +39,7 @@ The layout of the folder:
 | `docs/brand/fonts/` | the two font files of the wordmark and `OFL.txt` |
 | `docs/brand/build.mjs` | the script that writes every export |
 | `docs/brand/check.mjs` | the drift check and the color check |
-| `docs/brand/dist/` | `app-icon-1024.png`, `social.png` for the repository settings, `mark.svg`, `wordmark.svg`, `social.svg` |
+| `docs/brand/masters/` | `app-icon-1024.png`, `social.png` for the repository settings, `mark.svg`, `wordmark.svg`, `social.svg` |
 
 The script also writes into the site. The favicons, the touch icon, the web app icons, `social.png` and `site.webmanifest` go to `docs/public/`. `logo-light.svg` and `logo-dark.svg` go to `docs/src/assets/brand/`. The CSS goes to `docs/src/styles/brand.css`.
 

@@ -15,11 +15,11 @@ const FONTS = path.join(here, 'fonts');
 
 // Each export, by its path under the output folder.
 export const EXPORTS = [
-	'brand/dist/mark.svg',
-	'brand/dist/wordmark.svg',
-	'brand/dist/social.svg',
-	'brand/dist/social.png',
-	'brand/dist/app-icon-1024.png',
+	'brand/masters/mark.svg',
+	'brand/masters/wordmark.svg',
+	'brand/masters/social.svg',
+	'brand/masters/social.png',
+	'brand/masters/app-icon-1024.png',
 	'public/favicon.svg',
 	'public/favicon.ico',
 	'public/apple-touch-icon.png',
@@ -264,7 +264,7 @@ export async function buildAll(src = DEFAULT_SRC) {
 	const fillFrom = (mark) => (ch) => (ch === '.' ? 'none' : cellColor(mark, ch));
 	const out = new Map();
 
-	out.set('brand/dist/mark.svg', svgDoc(16, 16, markRects(withMu, fillFrom(dark.mark), 1, 0, 0), ' shape-rendering="crispEdges"'));
+	out.set('brand/masters/mark.svg', svgDoc(16, 16, markRects(withMu, fillFrom(dark.mark), 1, 0, 0), ' shape-rendering="crispEdges"'));
 
 	const varFill = (ch) => ({ o: 'var(--frame)', m: 'var(--frame)', l: 'var(--light)', s: 'var(--step)', '.': 'none' })[ch];
 	const vars = (m) => `--frame:${m.frame};--light:${m.light};--step:${m.step}`;
@@ -285,13 +285,13 @@ export async function buildAll(src = DEFAULT_SRC) {
 	out.set('public/apple-touch-icon.png', await drawMark(withMu, dark.mark, 10, 10, bg));
 	out.set('public/icon-192.png', await drawMark(withMu, dark.mark, 10, 16, bg));
 	out.set('public/icon-512.png', await drawMark(withMu, dark.mark, 26, 48, bg));
-	out.set('brand/dist/app-icon-1024.png', await drawMark(withMu, dark.mark, 48, 128, bg));
+	out.set('brand/masters/app-icon-1024.png', await drawMark(withMu, dark.mark, 48, 128, bg));
 
 	const darkWord = { mu: dark.tokens.accent, block: dark.second, word: dark.tokens['gray-1'] };
 	const lightWord = { mu: light.tokens.accent, block: light.second, word: light.tokens['gray-1'] };
 
 	const wm = wordmark(bold, darkWord, 48, 0, 40);
-	out.set('brand/dist/wordmark.svg', svgDoc(wm.width, 52, wm.svg));
+	out.set('brand/masters/wordmark.svg', svgDoc(wm.width, 52, wm.svg));
 
 	for (const [mode, p, words] of [['light', light, lightWord], ['dark', dark, darkWord]]) {
 		const w = wordmark(bold, words, 26, 42, 24);
@@ -305,9 +305,9 @@ export async function buildAll(src = DEFAULT_SRC) {
 		640,
 		`<rect width="1280" height="640" fill="${bg}"/>${markRects(withMu, fillFrom(dark.mark), 16, 128, 192)}${sw.svg}<path fill="${dark.tokens['gray-3']}" d="${tagline}"/>`,
 	);
-	out.set('brand/dist/social.svg', social);
+	out.set('brand/masters/social.svg', social);
 	const socialPng = await sharp(Buffer.from(social)).png({ compressionLevel: 9, adaptiveFiltering: false }).toBuffer();
-	out.set('brand/dist/social.png', socialPng);
+	out.set('brand/masters/social.png', socialPng);
 	out.set('public/social.png', socialPng);
 
 	out.set(
