@@ -27,8 +27,8 @@ use crate::history_search::Search;
 use crate::keymap::{Chord, Next, Wheel};
 use crate::modal::Modal;
 use crate::model::{
-    ConfigRetry, Drag, HintForm, Late, Level, Listing, Model, Owner, QuitArm, TickWait, World,
-    WorldStatus, line_count,
+    ConfigRetry, Drag, HintForm, JournalLines, Late, Level, Listing, Model, Owner, QuitArm,
+    TickWait, World, WorldStatus, line_count,
 };
 use crate::pane::{Caps, PaneState};
 use crate::probe::{self, Outcome};
@@ -2055,12 +2055,17 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
                 world.names.clear();
             }
             // The replay of the journal fills the panes of the worlds again. The panes of no
-            // world keep their lines, so their notices are still there.
-            model.panes.clear_where(|key| key.owner != Owner::Client);
-            for kept in &mut model.notices {
-                kept.panes.retain(|key| key.owner == Owner::Client);
+            // world keep their lines, so their notices are still there. Before the first Reset
+            // no pane holds a line of a journal, and a key can come before that Reset.
+            if std::mem::replace(&mut model.journal, JournalLines::Possible)
+                == JournalLines::Possible
+            {
+                model.panes.clear_where(|key| key.owner != Owner::Client);
+                for kept in &mut model.notices {
+                    kept.panes.retain(|key| key.owner == Owner::Client);
+                }
+                model.replay_notices();
             }
-            model.replay_notices();
             // With no event to replay, this writes the notice of an ended edit, so it comes after
             // the panes are empty.
             start_catch_up(model, first_seq, last_seq);
@@ -2101,6 +2106,7 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
             Vec::new()
         }
         ClientEvent::Event(event) => {
+            model.journal = JournalLines::Possible;
             let effects = on_event(model, &event);
             move_catch_up(model, |run| run.read(event.seq));
             effects

@@ -90,7 +90,6 @@ async fn no_server_answers_in_time() {
         .await
         .expect("the client exits within 7 seconds");
     assert_eq!(status.exit_code(), 1);
-    client.wait_line("mu client: ").await;
     let screen = client.contents().replace('\n', "");
     let log = dir.path().join("server.log");
     for name in [socket.display().to_string(), log.display().to_string()] {
@@ -1320,7 +1319,6 @@ async fn a_server_that_does_not_answer() {
     let mut client = PtyClient::start_url(&url, dir.path(), Answers::Default, &[], &[]);
     let status = client.exit_within(BOUND).await.expect("the client exits");
     assert_eq!(status.exit_code(), 1);
-    client.wait_line("mu client: ").await;
     let screen = client.contents().replace('\n', "");
     assert!(screen.contains(&socket.display().to_string()), "{screen}");
     assert!(screen.contains("0.2 s"), "{screen}");
@@ -1343,7 +1341,6 @@ async fn a_started_server_that_does_not_answer_names_the_last_error() {
     );
     let status = client.exit_within(BOUND).await.expect("the client exits");
     assert_eq!(status.exit_code(), 1);
-    client.wait_line("mu client: ").await;
     let screen = client.contents().replace('\n', "");
     assert!(
         screen.contains("the last error was") && screen.contains("server.log"),
@@ -1357,7 +1354,6 @@ async fn a_server_that_closes_the_connection() {
     let mut client = PtyClient::start(&socket, dir.path());
     let status = client.exit_within(BOUND).await.expect("the client exits");
     assert_eq!(status.exit_code(), 1);
-    client.wait_line("mu client: ").await;
     let screen = client.contents().replace('\n', "");
     assert!(screen.contains(&socket.display().to_string()), "{screen}");
     assert!(
@@ -4770,6 +4766,12 @@ async fn attached_small(columns: u16) -> (Session, PtyClient) {
         Answers::Default,
         (24, columns),
     );
+    wait_small(&client, columns).await;
+    (session, client)
+}
+
+/// Waits for the notice of a terminal of `columns` and 24 rows, which is too small.
+async fn wait_small(client: &PtyClient, columns: u16) {
     let notice = format!("need 40x8, have {columns}x24");
     client
         .wait_screen(&format!("the notice {notice}"), |screen| {
@@ -4779,7 +4781,6 @@ async fn attached_small(columns: u16) -> (Session, PtyClient) {
                 .is_some_and(|row| row.trim_end() == notice)
         })
         .await;
-    (session, client)
 }
 
 #[tokio::test]
@@ -4792,15 +4793,11 @@ async fn a_screen_one_column_too_narrow_hides_the_cursor() {
 
 #[tokio::test]
 async fn quit_works_on_a_small_screen() {
-    // The load of the journal cancels an armed quit when it starts and when it ends. So the
-    // screen gets small only after the load, which the greeting shows.
+    // The first Reset cancels an armed quit, and a small screen does not show that it came. So
+    // the client attaches first.
     let (_session, mut client) = attached().await;
-    client.resize(24, 30);
-    client
-        .wait_top("the notice of a small screen", |top| {
-            top.trim_end() == "need 40x8, have 30x24"
-        })
-        .await;
+    client.resize(30);
+    wait_small(&client, 30).await;
     client.send(b"\x03\x03");
     assert!(
         client
