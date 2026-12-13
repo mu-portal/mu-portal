@@ -1,0 +1,29 @@
+/* Written by docs/brand/build.mjs from docs/brand/src/palette.json. Do not edit. */
+:root {
+	--sl-color-white: #fbf5ea;
+	--sl-color-gray-1: #efe6d6;
+	--sl-color-gray-2: #ddd2c0;
+	--sl-color-gray-3: #a89d8d;
+	--sl-color-gray-4: #6c6277;
+	--sl-color-gray-5: #342c42;
+	--sl-color-gray-6: #211c2b;
+	--sl-color-black: #17141f;
+	--sl-color-accent-low: #3b2b15;
+	--sl-color-accent: #e8a54a;
+	--sl-color-accent-high: #f7d7a5;
+}
+
+:root[data-theme='light'] {
+	--sl-color-white: #1a1420;
+	--sl-color-gray-1: #261f2e;
+	--sl-color-gray-2: #3a3142;
+	--sl-color-gray-3: #685d53;
+	--sl-color-gray-4: #958a7c;
+	--sl-color-gray-5: #c9bda6;
+	--sl-color-gray-6: #e6dcc8;
+	--sl-color-gray-7: #f1e9da;
+	--sl-color-black: #faf6ee;
+	--sl-color-accent-low: #f6e2c0;
+	--sl-color-accent: #9e5c0b;
+	--sl-color-accent-high: #5a3303;
+}
