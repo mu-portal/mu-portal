@@ -1,0 +1,134 @@
+# Design
+
+## Context
+
+See proposal.md. The rule model of #459 is in place: each rule that matches adds its streams, the rules of the built-in types come last, and a rule can have the id of a script.
+
+`Quirks` in `crates/mu-core/src/world/layer.rs` is the schema of a built-in type, and it has no `rules`. `accumulate_rules` in `crates/mu-core/src/world/resolve.rs` already handles rules of a built-in layer. A rule of a type that the game names replaces the rule with the same id of a type that it extends.
+
+The line formats come from the source of each server, read on 2026-12-13 from the default branch: TinyMUX `speech.cpp` and `comsys.cpp`, PennMUSH `speech.c` and `extchat.c`, RhostMUSH `speech.c` and `Mushcode/comsys`, Evennia `comms.py`, and the page and channels plugins of AresMUSH. No line was taken from a running server.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- The rules are data in the TOML files of the types. The engine of the rules does not change.
+
+**Non-Goals:**
+
+- A match of each form that a game can configure.
+
+## Decisions
+
+### D1: The ids are `mux-page` and `mux-channel`
+
+The shipped scripts use the prefix `mux-`, such as `mux-page`. The ids of rules and scripts are separate, so `mux-page` is free. The prefix also keeps a default apart from a rule of the user: the guide uses `page` and `chan` for rules of the user, and a rule with the same id replaces the default.
+
+Alternative: `pages` and `channels`. Rejected: a user is likely to pick such an id and remove a default by accident.
+
+Each type has the same two ids, so one `disable.rules` entry in `global.toml` turns a default off for each family.
+
+### D2: A built-in type sets rules
+
+`Quirks` gets the field `rules`, with the guard `deserialize_with = "table"` of the other tables. The checks of a layer then apply to a built-in type as to a file.
+
+A type gets the rules of the types that it extends, and replaces one by its id:
+
+| Type | `mux-page` | `mux-channel` |
+|---|---|---|
+| `tinymux` | own | own, `[Name] ` |
+| `rhostmush` | own | from `tinymux` |
+| `pennmush` | own | own, `<Name> ` |
+| `aresmush` | own | own, `<Name> ` but not `<PM> ` |
+| `evennia` | own | own, `[Name] ` |
+
+### D3: The patterns
+
+Each pattern starts with `^` and is one regex with one branch for each form. NAME below is `[^,:="()\[\]“”]+?`.
+
+| Type | A page that you receive | A page that you send |
+|---|---|---|
+| `tinymux` | `(?:To [^:]+, )?NAME pages: ` and `From afar, ` | `You paged [^:]+? with [‘']`, `Long distance to [^:]+: ` and `You page [^:"]+\.$` |
+| `pennmush` | `NAME(?: \([^)]*\))? pages(?: [^:]+)?: ` and `From afar(?: \(to [^)]*\))?, ` | `You paged [^:]+? with '` and `Long distance to [^:]+: ` |
+| `rhostmush` | after an optional `\(To: .*?\) `: `NAME(?:\([^)]*\))? pages: `, `From afar, ` and `You sense that [^,:="]+? is looking for you in ` | `You paged [^:]+? with '`, `Long distance to [^:]+: ` and `You notified [^:]+? of your location\.$` |
+| `evennia` | `Account NAME pages: ` | `You paged [^:]+? with: '` |
+| `aresmush` | `<PM> \(to ` | the same line |
+
+`From afar, ` with no more text takes a pose and `From afar, Bob pages you.`. TinyMUX can turn its curly quotes into ASCII quotes for a client that cannot read them, so its pattern takes both.
+
+A channel line is `^\[([A-Za-z0-9-]{1,27})\] `, or with `<` and `>`. The class and the count admit only a name that makes a valid stream name with `chan-`, which has at most 32 characters. So a name with a space, or a longer one, is no match: the line gets no stream and no script error, and the engine needs no change. The AresMUSH rule starts with `^<(?!PM>)`.
+
+Alternative: capture each name and let the engine drop a bad one. Rejected: the engine records a script error for it, and #410 asks for none. Alternative: `stop = true` on the AresMUSH page rule to keep a page from the channel rule. Rejected: a user who turns `mux-page` off then gets the stream `chan-pm`.
+
+A name from a `From afar` pose is not captured, so the patterns do not need the rules of `names.patterns`. The two lists stay apart: a name pattern finds one sender, and leaves out sent pages and pages with no text.
+
+### D4: The notice needs a line that no output shows
+
+`route` in `crates/mu-tui/src/model.rs` already gives the panes and the missing streams. The caller in `crates/mu-tui/src/update.rs` gives the notices only if the list of panes is empty. A quiet stream still gets none. A stream of a line that another output shows does not enter the memory of the pairs, so a later line with that stream alone gets its notice.
+
+Alternative: no notice only if `main` shows the line. Rejected: #410 asks for any output, and a rule `["chat", "friends"]` has the same case with no `main`.
+
+### D5: The tests of the rules of the user turn the defaults off
+
+A line such as `[Public] hi` now also matches the default of `tinymux`, the type of the test worlds. The scenarios of `line-rules` that test rules of the user turn `mux-channel` or `mux-page` off with `disable.rules` in `global.toml`. Their results stay as they are.
+
+Alternative: change each expected result. Rejected: a test of one behavior then also depends on the patterns of TinyMUX. Alternative: a test type with no parent. Rejected: it changes the base of each scenario.
+
+### D6: The documentation
+
+The guide `configuration.md` gets a part about the two rules: the forms of each type, the limit of a channel name, and how to turn a rule off. It says today that the built-in types set only quirks. The guide `layouts.md` states the new condition of the notice and shows an output for `pages`. The decision page `world-type-profiles.md` says that a built-in type holds line rules, and why they are on by default. Review alone covers these pages.
+
+## Risks / Trade-offs
+
+- [A game changes its page or channel format] → The line stays in `main`, as today. The user writes a rule.
+- [A line that only looks like a page or a channel line gets a stream] → It still shows in `main`.
+- [A rule of the user with the same streams as before now also leaves the line in `main`] → proposal.md states it, and `stop = true` or `disable.rules` gives the old result.
+- [A format read from source differs from a live server] → The live game tests of TinyMUX, AresMUSH and Evennia check the page lines. The other formats have samples from source only.
+
+## Requirement map
+
+| Requirement | Decision |
+|---|---|
+| Built-in types set only quirks and line rules | D2 |
+| The line rules of the built-in types | D1, D2 |
+| A default rule finds each page | D3 |
+| A default rule finds each channel line | D3 |
+| A stream with no output gets one notice | D4 |
+| A rule is a match part and actions | D5 |
+| The fields of a rule are checked at the load | D5 |
+| A pattern has the full syntax of fancy-regex | D5 |
+| A stream name comes from a template | D5 |
+| A capture can span several lines | D5 |
+| A bad name is reported once | D5 |
+| Each rule that matches applies | D5 |
+| A rule with stop ends the check | D5 |
+| A stop holds for the lines of a capture | D5 |
+| Rules and scripts accumulate | D2 |
+| Disable names rules and scripts apart | D2 |
+
+## Reuse
+
+- The TOML files of the types: `crates/mu-core/src/world/types/tinymux.toml`, `crates/mu-core/src/world/types/pennmush.toml`, `crates/mu-core/src/world/types/rhostmush.toml`, `crates/mu-core/src/world/types/aresmush.toml`, `crates/mu-core/src/world/types/evennia.toml`.
+- The guard of a table: `rules` of `LayerFile` in `crates/mu-core/src/world/layer.rs`.
+- The order and the replacement of the rules: `crates/mu-core/src/world/resolve.rs`, with no change.
+- The panes and the missing streams of a line: `route` in `crates/mu-tui/src/model.rs`.
+- The tests of a world with a built-in type: `crates/mu-cli/tests/world_config.rs` and the helpers of `crates/mu-cli/tests/support/mod.rs`.
+- The pages of the live games: `crates/mu-server/tests/live_games.rs`.
+
+This change adds no trait and no new implementation of one, so it adds no contract test.
+
+## Invariants
+
+- I1: A channel line of a built-in rule gives a valid stream name or no stream. Enforced: `crates/mu-core/src/world/types/tinymux.toml`, `crates/mu-core/src/world/types/pennmush.toml`, `crates/mu-core/src/world/types/aresmush.toml`, `crates/mu-core/src/world/types/evennia.toml`. Test: `a_channel_name_at_the_edges`.
+- I2: A built-in rule never takes a line out of `main`. Enforced: the same files. Test: `the_built_in_rules_keep_main`, which reads each built-in type and asserts that each `stream` holds `main` and that no rule has `stop`.
+- I3: The client gives the notice of a stream only for a line that no pane takes. Enforced: `crates/mu-tui/src/update.rs`. Test: `a_line_that_one_output_shows_gives_no_notice`.
+
+## Not covered
+
+- A channel header or a page format that the admin of a game changed, such as `@cheader` of TinyMUX, `@chatformat` of PennMUSH or the markers of AresMUSH. mu cannot know them.
+- A PennMUSH or AresMUSH line that names several channels, and the compressed connect line of RhostMUSH. #410 asks for a stream of one valid name.
+- The empty line that AresMUSH sends before a page. It stays in `main`.
+- A second line of a page that the game wraps. The rule sees one line.
+- A page between ports of RhostMUSH is taken by the same forms, and no test names it.
+- A line that already has 8 streams from rules of the user loses the streams of a default, with the script error of that limit, which the tests of the rule model cover.
+- Channel lines of a live server, and each line of a live PennMUSH or RhostMUSH.
