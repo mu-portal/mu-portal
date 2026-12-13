@@ -187,7 +187,7 @@ A field takes its value from the last file that sets it. A table, such as `login
 
 ## Types and extends
 
-A game must name its type with `extends`. A type in `types/` names its parent with `extends` too. The chain ends at a built-in type or at a type in `types/` with no `extends`. A built-in type sets only the quirks of its server. Examples are the encoding, the login template, the anti-idle command, the line break and [the names of players](#the-names-of-players). It also holds the scripts of [the commands of the built-in types](#the-commands-of-the-built-in-types). It does not set a preference such as `columns`, so a value in `global.toml` reaches each world.
+A game must name its type with `extends`. A type in `types/` names its parent with `extends` too. The chain ends at a built-in type or at a type in `types/` with no `extends`. A built-in type sets only the quirks of its server and [its line rules](#the-line-rules-of-the-built-in-types). Examples of a quirk are the encoding, the login template, the anti-idle command, the line break and [the names of players](#the-names-of-players). It also holds the scripts of [the commands of the built-in types](#the-commands-of-the-built-in-types). It does not set a preference such as `columns`, so a value in `global.toml` reaches each world.
 
 The built-in types are:
 
@@ -253,9 +253,9 @@ A line rule sends a line from the game to one or more streams. A stream is a nam
 
 ```toml
 # global.toml
-[rules.chan]
-pattern = '^\[([\w-]+)\] '
-stream = "chan-$1"
+[rules.friend]
+pattern = '^Aria '
+stream = ["friends", "main"]
 ```
 
 A rule has a match part and actions:
@@ -298,12 +298,7 @@ stream = "bob"
 stop = true
 ```
 
-```toml
-# global.toml
-[rules.page]
-pattern = '^\w+ pages: '
-stream = "pages"
-```
+The rule `mux-page` of the built-in type runs later, so it does not see that page.
 
 The server matches only the lines from the game. A prompt, a line that the player sends and a notice of the server are always in `main`.
 
@@ -335,11 +330,11 @@ mu does not stop a match in the middle. It measures the time of each match after
 
 An entry of `stream` with `$` is a template. `$1` is the text of group 1, `$name` and `${name}` are the text of a named group, and `$$` is one `$`. A group that did not take part in the match gives an empty text. Write `${1}a` for group 1 and then `a`, because the longest name wins in `$1a`.
 
-A stream name has 1 to 32 characters from `a` to `z`, `0` to `9` and `-`, and starts with a letter. It cannot be a word of the layout sentences, such as `with` or `showing`. mu turns each upper-case letter of a name to lower case, so `chan-$1` gives `chan-public` for `[Public]`. A prefix such as `chan-` keeps the names of one rule together, and an output can show all of them with `showing chan-*`.
+A stream name has 1 to 64 characters from `a` to `z`, `0` to `9`, `-` and `_`, and starts with a letter. It cannot be a word of the layout sentences, such as `with` or `showing`. mu turns each upper-case letter of a name to lower case, so `chan-$1` gives `chan-public` for `[Public]`. A layout sentence is split at spaces, so mu turns each space of a name from a template into `__`. Thus `chan-$1` gives `chan-rp__requests` for `[RP Requests]`. A fixed name with a space is an error. A prefix such as `chan-` keeps the names of one rule together, and an output can show all of them with `showing chan-*`.
 
 Only the client writes the streams `notices` and `sent`. So a fixed name of a rule cannot be `notices` or `sent`, and such a rule is an error.
 
-If a template gives a name that is not valid, such as `chan-role play`, the rule does not add that name. The other names of the rule and the streams of the other rules stay. The names `notices` and `sent` from a template are also bad. The server records one script error that names the rule and the name. It records no other such error for that rule until the world connects again.
+If a template gives a name that is not valid, such as `chan-role.play`, the rule does not add that name. The other names of the rule and the streams of the other rules stay. The names `notices` and `sent` from a template are also bad. The server records one script error that names the rule and the name. It records no other such error for that rule until the world connects again.
 
 ### Captures of several lines
 
@@ -355,13 +350,55 @@ until = 'players are connected\.$'
 stream = "who"
 ```
 
+### The line rules of the built-in types
+
+Each built-in type has two rules, `mux-page` and `mux-channel`. They give pages and channel lines streams of their own, with no rule of yours. Both keep the line in `main`, so a layout with no output for those streams shows the line as before.
+
+| Rule | A line that it takes | Streams |
+|---|---|---|
+| `mux-page` | A page that you receive or send | `pages` and `main` |
+| `mux-channel` | A line of a channel | `chan-<name>` and `main` |
+
+`mux-page` knows the default page format of each server:
+
+| Type | A page that you receive | A page that you send |
+|---|---|---|
+| `tinymux` | `Bob pages: …`, `From afar, …` | `You paged …`, `Long distance to …`, `You page Bob.` |
+| `pennmush` | `Bob pages: …`, `From afar, …` | `You paged …`, `Long distance to …` |
+| `rhostmush` | `Bob(B) pages: …`, `From afar, …`, `You sense that Bob is looking for you in …` | `You paged …`, `Long distance to …`, `You notified Bob of your location.` |
+| `evennia` | `Account Bob pages: …`, `From afar, …` | `You paged …`, `Long distance to …` |
+| `aresmush` | `<PM> (to …` | `<PM> (to …` |
+
+A whisper, a message about an idle or absent player and a refused page are no pages.
+
+`mux-channel` reads the name of the channel at the start of the line:
+
+| Type | The start of a channel line |
+|---|---|
+| `tinymux`, `rhostmush`, `evennia` | `[Public] ` |
+| `pennmush`, `aresmush` | `<Public> ` |
+
+On `aresmush`, `<PM> ` is a page and no channel. A channel name holds 1 to 59 letters, digits, `-`, `_` and spaces, with no space first or last. Another name gets no `chan-` stream, so a connect line that names several channels stays in `main` alone. Each space adds one character to the stream. If the stream is then longer than 64 characters, the line gets none and the server records a script error.
+
+A line that only looks like a channel line, such as `[Weather] Rain`, gets a `chan-` stream too. A game can change its formats. Its lines then get no stream from these rules, so write a rule of your own.
+
+To turn a rule off, put its id in `disable.rules`. In `global.toml`, this turns it off for every world:
+
+```toml
+# global.toml
+[disable]
+rules = ["mux-channel"]
+```
+
+A rule of yours with the id `mux-page` or `mux-channel` replaces the built-in one. A rule of yours with `stop = true` ends the check before the built-in rules, so the line leaves `main` if your rule does not name it. `mu world show` lists the two rules with the source `built-in <type>`.
+
 ### Try the rules
 
 `mu world match` reads lines from stdin as lines from the game of one world. For each line, it prints the streams with commas between them, a tab, and the line. It prints each script error on stderr. It needs no server.
 
 ```text
 $ printf '[Public] hi\nBob says, "hi"\n' | mu world match alpha/aria
-chan-public	[Public] hi
+chan-public,main	[Public] hi
 main	Bob says, "hi"
 ```
 
@@ -370,7 +407,7 @@ A line of a channel inside a WHO list gets the streams of both rules:
 ```text
 $ printf 'Player Name\n[Public] hi\n2 players are connected.\n' | mu world match alpha/aria
 who	Player Name
-chan-public,who	[Public] hi
+who,chan-public,main	[Public] hi
 who	2 players are connected.
 ```
 
