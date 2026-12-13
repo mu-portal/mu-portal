@@ -298,3 +298,84 @@ async fn a_request_of_a_world_that_is_not_connected_is_refused() {
         "{refused:?}"
     );
 }
+
+/// The script errors of the world.
+fn script_errors(portal: &Portal) -> Vec<String> {
+    of_kind(portal, EventKind::ScriptError)
+        .into_iter()
+        .map(|event| event.text)
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reply_that_runs_out_of_time_is_named_once() {
+    let late = Duration::from_millis(10_001);
+    let game = ScriptedGame::new(
+        Script::new()
+            .wait_for("WHO\r\n")
+            .send("first\r\n")
+            .silent_for(late)
+            .send("one\r\n")
+            .wait_for("WHO\r\n")
+            .send("first\r\n")
+            .silent_for(late)
+            .send("two\r\n"),
+    );
+    let portal = connected(resolved(false, names(true)), &game).await;
+    let aria = id("alpha/aria");
+    portal.refresh_player_names(&aria).await.unwrap();
+    line(&portal, "one").await;
+    portal.refresh_player_names(&aria).await.unwrap();
+    line(&portal, "two").await;
+    let errors = script_errors(&portal);
+    assert!(
+        errors.len() == 1 && errors[0].contains("names.who.last"),
+        "{errors:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reply_of_500_lines_is_named() {
+    let mut reply = "first\r\n".to_owned();
+    for n in 1..=500 {
+        let _ = write!(reply, "o{n}\r\n");
+    }
+    let game = ScriptedGame::new(Script::new().wait_for("WHO\r\n").send(reply));
+    let portal = connected(resolved(false, names(true)), &game).await;
+    portal
+        .refresh_player_names(&id("alpha/aria"))
+        .await
+        .unwrap();
+    line(&portal, "o500").await;
+    assert_eq!(script_errors(&portal).len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pattern_that_is_off_stays_off_for_the_next_request() {
+    let fields = WhoFields {
+        command: Some("WHO".to_owned()),
+        // The match of many `a` with no `b` passes the backtrack limit.
+        first: Some(r"^(a|aa)+\1b".to_owned()),
+        row: Some("^row (\\w+)$".to_owned()),
+        last: Some("^last$".to_owned()),
+        auto: Some(false),
+    };
+    let slow = "a".repeat(100);
+    let game = ScriptedGame::new(
+        Script::new()
+            .wait_for("WHO\r\n")
+            .send(format!("{slow}\r\n"))
+            .wait_for("look\r\n")
+            .send(format!("{slow}\r\nend\r\n")),
+    );
+    let world = resolved(false, Names::new(Vec::new(), &[], &fields).unwrap());
+    let portal = connected(world, &game).await;
+    let aria = id("alpha/aria");
+    portal.refresh_player_names(&aria).await.unwrap();
+    line(&portal, &slow).await;
+    tokio::time::advance(Duration::from_millis(10_001)).await;
+    portal.refresh_player_names(&aria).await.unwrap();
+    portal.send(&aria, "look").await.unwrap();
+    line(&portal, "end").await;
+    assert_eq!(script_errors(&portal).len(), 1);
+}

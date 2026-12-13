@@ -29,7 +29,7 @@ pub struct WhoList {
 }
 
 impl WhoList {
-    /// The list of `fields`, or none when they set no field of the list.
+    /// The list of `fields`, or none when they set none of `command`, `first`, `row` and `last`.
     ///
     /// # Errors
     ///
@@ -89,7 +89,7 @@ impl WhoList {
         &self.last
     }
 
-    /// Whether mu sends the command after a connect.
+    /// Whether mu sends the command after a login.
     #[must_use]
     pub fn auto(&self) -> bool {
         self.auto

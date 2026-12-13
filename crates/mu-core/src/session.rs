@@ -26,7 +26,9 @@ use crate::id::WorldId;
 use crate::journal::{Journal, RETRY, RETRY_TOTAL};
 use crate::player_names::NameSettings;
 use crate::registry::Router;
-use crate::rules::{RuleError, RuleState, Rules, Watch, cut, plain};
+use crate::rules::{
+    ErrorKind, MatchGuard, RuleError, RuleState, Rules, Watch, cut as cut_text, plain,
+};
 use crate::script::{
     DEPTH_LIMIT, Handler, Hook, IDLE_LINE_BREAK_ERROR, IdleSend, LINE_BREAK_ERROR, LOG_KIND,
     LogLevel, Note, PlayerLine, PlayerSend, RATE_PER_SECOND, run_game_hooks, run_idle_hooks,
@@ -270,7 +272,8 @@ pub(crate) struct Settings {
     pub(crate) rules: Rules,
     /// The count of KiB of a line that the rules see.
     pub(crate) match_kib: MatchKib,
-    /// What a `NameFinder` needs for the events of the world. The session only publishes it.
+    /// What a `NameFinder` needs for the events of the world. The session publishes it, and reads
+    /// the list of the game from it.
     pub(crate) names: Arc<NameSettings>,
     pub(crate) handlers: Vec<Arc<dyn Handler>>,
 }
@@ -394,6 +397,10 @@ struct Live {
     last_anti_idle: Option<Instant>,
     /// The command of the list of players whose reply the session waits for.
     list: Option<Box<PendingList>>,
+    /// The patterns of the list that are off on this connection.
+    list_guard: MatchGuard,
+    /// Whether this connection recorded that a reply of the list had no last line.
+    list_cut_told: bool,
 }
 
 /// A timer of the session.
@@ -1425,6 +1432,8 @@ impl Session {
             last_keepalive: None,
             last_anti_idle: None,
             list: None,
+            list_guard: MatchGuard::new("pattern"),
+            list_cut_told: false,
         });
         self.set_state(WorldState::Connected);
         self.record(EventKind::Connected, Origin::System, "connected", depth)
@@ -1446,8 +1455,13 @@ impl Session {
             .is_some_and(|list| list.auto());
         if auto && self.settings.login.is_some() {
             // A failed write already recorded the disconnect.
-            if let Err(PortalError::Journal(cause)) = self.send_list(depth).await {
-                return Err(PortalError::Journal(cause));
+            match self.send_list(depth).await {
+                // A failed write already recorded the disconnect.
+                Ok(_) | Err(PortalError::NotConnected(_)) => {}
+                Err(PortalError::SentNotRecorded(cause)) => {
+                    return Err(PortalError::Journal(cause));
+                }
+                Err(error) => return Err(error),
             }
         }
         Ok(())
@@ -1474,6 +1488,15 @@ impl Session {
         {
             return Ok(None);
         }
+        // A reply that started and ran out of time had no last line.
+        let cut = live
+            .list
+            .as_ref()
+            .is_some_and(|pending| pending.reader.first_at().is_some());
+        if cut && let Some(error) = self.list_cut() {
+            self.script_error(error.kind.name(), &error.text, depth)
+                .await?;
+        }
         let command = list.command().to_owned();
         self.write_line(&command, depth).await?;
         if let Conn::Up {
@@ -1493,12 +1516,41 @@ impl Session {
         Ok(Some(event.seq))
     }
 
+    /// The error of a hidden reply that ended with no last line, or none when this connection
+    /// gave it before.
+    fn list_cut(&mut self) -> Option<RuleError> {
+        let Conn::Up {
+            phase: Phase::Live(live),
+            ..
+        } = &mut self.conn
+        else {
+            return None;
+        };
+        if std::mem::replace(&mut live.list_cut_told, true) {
+            return None;
+        }
+        Some(RuleError {
+            rule: "names.who.last".to_owned(),
+            kind: ErrorKind::ListCut,
+            text: "the list of players had no last line, so its lines went to the stream \
+                   __player_names: check names.who.last"
+                .to_owned(),
+        })
+    }
+
     /// Whether the line `text` from the game is a part of the reply that the session waits for,
-    /// and the errors of the patterns on it.
+    /// and the errors of the list on it.
     fn list_line(&mut self, text: &str) -> (bool, Vec<RuleError>) {
+        let mut errors = Vec::new();
+        let waits = matches!(
+            &self.conn,
+            Conn::Up { phase: Phase::Live(live), .. } if live.list.is_some()
+        );
+        if !waits {
+            return (false, errors);
+        }
         let text = plain(&self.masked(text)).into_owned();
         let match_kib = self.settings.match_kib;
-        let mut errors = Vec::new();
         let Conn::Up {
             phase: Phase::Live(live),
             ..
@@ -1507,17 +1559,32 @@ impl Session {
             return (false, errors);
         };
         let now = Instant::now();
-        let Some(pending) = live.list.as_mut().filter(|pending| !pending.expired(now)) else {
-            live.list = None;
-            return (false, errors);
-        };
-        let read = pending
-            .reader
-            .read(&mut Watch, &mut errors, cut(&text, match_kib), now);
-        if read.ended {
-            live.list = None;
+        let mut inside = false;
+        let cut;
+        match live.list.as_mut() {
+            Some(pending) if !pending.expired(now) => {
+                let read = pending.reader.read(
+                    &mut live.list_guard,
+                    &mut Watch,
+                    &mut errors,
+                    cut_text(&text, match_kib),
+                    now,
+                );
+                inside = read.inside;
+                cut = read.cut;
+                if read.ended {
+                    live.list = None;
+                }
+            }
+            expired => {
+                cut = expired.is_some_and(|pending| pending.reader.first_at().is_some());
+                live.list = None;
+            }
         }
-        (read.inside, errors)
+        if cut {
+            errors.extend(self.list_cut());
+        }
+        (inside, errors)
     }
 
     /// Records each line of a read. If the journal fails for too long, the rest of the read is

@@ -495,7 +495,7 @@ impl Portal {
     /// # Errors
     ///
     /// [`PortalError::UnknownWorld`], [`PortalError::NotConnected`] for a world that is not
-    /// logged in, [`PortalError::NoPlayerList`] for a world with no `names.who`, and the errors
+    /// connected, [`PortalError::NoPlayerList`] for a world with no `names.who`, and the errors
     /// of the journal.
     pub async fn refresh_player_names(&self, world: &WorldId) -> Result<(), PortalError> {
         self.submit(Envelope::player(Command::RefreshPlayerNames {

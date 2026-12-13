@@ -1,5 +1,6 @@
 //! The names of players in the events of a world: the sender of a page or a whisper, which the
-//! patterns of the world find, and the names that the player types in a list.
+//! patterns of the world find, the names that the player types in a list, and the names in the
+//! rows of a list of the players of the game.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -113,7 +114,10 @@ pub(crate) fn guarded_captures<'t>(
                 .text
                 .push_str(", and the pattern is off until the world connects again");
         }
-        ErrorKind::SlowRule | ErrorKind::BadName | ErrorKind::TooManyStreams => {}
+        ErrorKind::SlowRule
+        | ErrorKind::BadName
+        | ErrorKind::TooManyStreams
+        | ErrorKind::ListCut => {}
     }
     errors.push(error);
     None
@@ -168,7 +172,7 @@ impl NameFinder {
     /// The sender of the line `text` from the game of `world`, by the patterns of `names`: one name
     /// or none. The name of a row of a list of the players is apart from it. The patterns see the
     /// first `match_kib` KiB of the text of the line without its colors. Lines given here have no
-    /// time, so only the count of lines ends a list.
+    /// time, so the time limit ends no list: its last line or the count of lines does.
     pub fn line(
         &mut self,
         world: &WorldId,
@@ -209,10 +213,10 @@ impl NameFinder {
         let mut errors = Vec::new();
         let text = cut(&plain, match_kib);
         let sender = patterns.sender(matches, &mut errors, text);
-        let listed = patterns
-            .list
-            .as_mut()
-            .and_then(|list| list.read(matches, &mut errors, text, at).name);
+        let listed = patterns.list.as_mut().and_then(|list| {
+            list.read(&mut patterns.guard, matches, &mut errors, text, at)
+                .name
+        });
         Found {
             names: sender.into_iter().collect(),
             listed: listed.into_iter().collect(),

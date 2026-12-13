@@ -12,9 +12,9 @@ use mu_core::rules::{ErrorKind, RuleState, Rules};
 use mu_core::secret::SecretRef;
 use mu_core::world::{
     AntiIdleFields, BUILT_IN_TYPES, ConfigError, DirSnapshot, FIELD_PATHS, FieldError, Layer,
-    LayerFields, LayerKey, LayerOrigin, LayerSource, LineBreak, LoginFields, MatchKib, NewGame,
-    NewLogin, ResolvedWorld, TlsFields, Trust, WorldLoad, built_in_layers, character_path,
-    character_text, game_path, parse_quirks, resolve,
+    LayerFields, LayerKey, LayerOrigin, LayerSource, LineBreak, LoginFields, MatchKib, NamesFields,
+    NewGame, NewLogin, ResolvedWorld, TlsFields, Trust, WhoFields, WorldLoad, built_in_layers,
+    character_path, character_text, game_path, parse_quirks, resolve,
 };
 use mu_core::{AntiIdleMode, TlsSettings};
 use proptest::prelude::*;
@@ -302,6 +302,58 @@ fn plugin_cannot_set_the_anti_idle_line() {
     ];
     for (field, fields) in cases {
         plugin_cannot_set(field, fields);
+    }
+}
+
+#[test]
+fn plugin_cannot_set_the_list_of_players() {
+    let who = |fields| LayerFields {
+        names: Some(NamesFields {
+            who: Some(fields),
+            ..NamesFields::default()
+        }),
+        ..LayerFields::default()
+    };
+    let none = WhoFields::default;
+    let text = || Some("x".to_owned());
+    for (field, fields) in [
+        (
+            "names.who.command",
+            WhoFields {
+                command: text(),
+                ..none()
+            },
+        ),
+        (
+            "names.who.first",
+            WhoFields {
+                first: text(),
+                ..none()
+            },
+        ),
+        (
+            "names.who.row",
+            WhoFields {
+                row: text(),
+                ..none()
+            },
+        ),
+        (
+            "names.who.last",
+            WhoFields {
+                last: text(),
+                ..none()
+            },
+        ),
+        (
+            "names.who.auto",
+            WhoFields {
+                auto: Some(true),
+                ..none()
+            },
+        ),
+    ] {
+        plugin_cannot_set(field, who(fields));
     }
 }
 

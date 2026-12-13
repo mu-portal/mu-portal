@@ -23,7 +23,8 @@ const INTERNAL_PREFIX: &str = "__";
 /// The most names of one list of streams.
 pub const STREAMS_MAX: usize = 8;
 
-/// The name of a stream. It follows the rule of a block id, so it is always lower case.
+/// The name of a stream. It follows the rule of a block id, so it is always lower case. An
+/// internal stream is the one exception: its name starts with `__`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct StreamName(BlockId);
 

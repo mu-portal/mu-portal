@@ -3532,11 +3532,12 @@ fn the_stock_list_of_rhostmush() {
         "Wizard                01:23   0s  Wanderer    Testing",
         "Ana Maria          2d 04:05  12m  Wanderer    ",
         "Abcdefghijklmn*       00:07   3h  Wanderer    hi",
+        "Jo Bag                00:07   3h  Wanderer    hi",
         "14 Players logged in. (Not bad.)",
     ];
     assert_eq!(
         names_of("rhostmush", &lines),
-        ["", "Wizard", "Ana Maria", "Abcdefghijklmn", ""]
+        ["", "Wizard", "Ana Maria", "Abcdefghijklmn", "Jo Bag", ""]
     );
 }
 

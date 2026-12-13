@@ -30,6 +30,8 @@ It holds its own copy of the patterns, so a new configuration cannot change them
 ### D6: The client keeps two ranks
 `KnownNames` marks each name as met or listed. Completion gives met names first. A met name stays met, and a listed name that is then met becomes met. At 1000 names, the oldest listed name goes before any met name.
 
+A fake world (`mu server --fake-world`) keeps the TinyMUX list with `auto` off, because its game has no list of players.
+
 ### D7: Defaults come from the source of each server
 Each type file sets `names.who` from the format strings of the server. Each fixture of a stock reply in the tests is written from those strings, not from a live game.
 

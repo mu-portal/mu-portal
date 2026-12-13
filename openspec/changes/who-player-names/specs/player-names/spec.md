@@ -75,6 +75,22 @@ A reply SHALL end at its last line, at its 500th line (the first line is line 1)
 - **WHEN** the world connects again and the game sends a line in the form of a row
 - **THEN** that line has the stream `main`
 
+### Requirement: A reply with no last line is named
+If a hidden reply that started ends with no last line, by the count of lines or by the time, the server SHALL record one script error that names `names.who.last`, at its 500th line, or with the next line or request after the time. It SHALL record no other such error until the world connects again.
+
+#### Scenario: A reply with no last line is named
+- **GIVEN** a hidden command whose game sends a first line, waits more than 10 seconds and sends a line, two times
+- **WHEN** a client reads the events
+- **THEN** there is one script error, and its text contains `names.who.last`
+
+### Requirement: A pattern of the list that is off stays off
+A pattern of the list that is off SHALL stay off until the world connects again, also for a later request.
+
+#### Scenario: A pattern stays off
+- **GIVEN** a list whose `first` passes the backtrack limit on a line of the game
+- **WHEN** the client asks again and the game sends such a line again
+- **THEN** there is one script error for that pattern
+
 ### Requirement: The client can ask for the list again
 The client command `/refresh-player-names` SHALL ask the server to send `command` to the world in focus, or to the world of its argument, also with no stored login and with `auto = false`. It SHALL give an error for a world that is not connected, and for a world with no `names.who`. While a command waits for its reply, a new request SHALL send nothing.
 

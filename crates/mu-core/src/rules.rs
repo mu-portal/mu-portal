@@ -336,6 +336,8 @@ pub enum ErrorKind {
     EngineError,
     /// The engine panicked, so the rule or the pattern is off until the world connects again.
     Panicked,
+    /// A hidden list of players ended by a limit, with no last line.
+    ListCut,
 }
 
 impl ErrorKind {
@@ -349,6 +351,7 @@ impl ErrorKind {
             Self::SlowRule => "slow-rule",
             Self::EngineError => "engine-error",
             Self::Panicked => "panicked",
+            Self::ListCut => "list-cut",
         }
     }
 }

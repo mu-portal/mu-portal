@@ -56,11 +56,17 @@ pub(crate) fn check_layer(layer: &Layer) -> Result<(), ConfigError> {
     Ok(())
 }
 
-/// The first field of the connection, the login or the anti-idle line that `fields` sets.
+/// The first field of the connection, the login, the anti-idle line or the list of players that
+/// `fields` sets.
 fn owner_field(fields: &LayerFields) -> Option<&'static str> {
     let login = fields.login.clone().unwrap_or_default();
     let tls = fields.tls.clone().unwrap_or_default();
     let anti_idle = fields.anti_idle.clone().unwrap_or_default();
+    let who = fields
+        .names
+        .as_ref()
+        .and_then(|names| names.who.clone())
+        .unwrap_or_default();
     [
         ("host", fields.host.is_some()),
         ("port", fields.port.is_some()),
@@ -73,6 +79,11 @@ fn owner_field(fields: &LayerFields) -> Option<&'static str> {
         ("anti_idle.mode", anti_idle.mode.is_some()),
         ("anti_idle.command", anti_idle.command.is_some()),
         ("anti_idle.seconds", anti_idle.seconds.is_some()),
+        ("names.who.command", who.command.is_some()),
+        ("names.who.first", who.first.is_some()),
+        ("names.who.row", who.row.is_some()),
+        ("names.who.last", who.last.is_some()),
+        ("names.who.auto", who.auto.is_some()),
     ]
     .into_iter()
     .find_map(|(field, set)| set.then_some(field))

@@ -273,7 +273,7 @@ pub struct WhoFields {
     /// The pattern of the last line of the reply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last: Option<String>,
-    /// Whether mu sends the command after a connect.
+    /// Whether mu sends the command after a login.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto: Option<bool>,
 }

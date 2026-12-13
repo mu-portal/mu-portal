@@ -437,7 +437,7 @@ A name has 1 to 64 characters. It holds no comma, no `=` and no double quote. It
 
 A change applies when the world connects again. If a pattern passes the limits of [Long lines and slow rules](#long-lines-and-slow-rules), it goes off until the world connects again. The server then writes one warning to its log.
 
-`mu world match --names` shows what the patterns find. For each line of stdin, it prints the name or nothing, a tab, and the line. It runs no line rule:
+`mu world match --names` shows what the patterns and the rows of the list find. For each line of stdin, it prints the name or nothing, a tab, and the line. It runs no line rule:
 
 ```text
 $ printf 'Bob pages: hi\nhello\n' | mu world match alpha/aria --names
@@ -467,11 +467,11 @@ auto = false
 | `last` | A regex that finds the last line of the reply |
 | `auto` | Whether mu sends `command` after each login. The default is `true` |
 
-A world uses the list only when its layers together set `command`, `first`, `row` and `last`. A layer can change one field of them.
+The layers of a world together set all of `command`, `first`, `row` and `last`, or none of them. A part of them is an error. A layer can change one field. A shared plugin cannot set this table.
 
 mu sends `command` after the login, and when you ask with [`/refresh-player-names`](/guides/client/#the-names-of-players). A world with no login gets the command only when you ask. You see the command in the stream `sent`. The reply goes to the stream `__player_names` and to no other stream. Line rules and scripts do not run on it. To read the reply, show that stream in an output by its exact name. A stream whose name starts with `__` belongs to mu, so a rule or a script cannot name it.
 
-A reply ends at its last line, after 500 lines, or 10 seconds after its first line. If no first line comes within 10 seconds, mu stops waiting. A `command` that you type yourself shows its reply as usual.
+A reply ends at its last line, after 500 lines, or 10 seconds after its first line. If a hidden reply ends with no last line, the server records one script error that names `names.who.last`. If no first line comes within 10 seconds, mu stops waiting. A `command` that you type yourself shows its reply as usual.
 
 ## Lua scripts
 

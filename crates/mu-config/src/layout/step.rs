@@ -35,7 +35,8 @@ pub const WORDS: &[&str] = &[
 ];
 
 /// The id of a block: 1 to [`ID_MAX`] characters from `a` to `z`, `0` to `9`, `-` and `_`. It
-/// starts with a letter, and is no word of [`WORDS`]. It is always lower case.
+/// starts with a letter, and is no word of [`WORDS`]. It is always lower case. The name of the
+/// internal stream of mu is the one exception.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct BlockId(String);
 

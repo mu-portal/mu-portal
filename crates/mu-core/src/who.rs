@@ -14,7 +14,8 @@ use crate::world::WhoList;
 /// The most lines of one reply, the first line included.
 pub(crate) const MAX_LINES: u16 = 500;
 
-/// The longest time from the first line of a reply to another line of it.
+/// The longest time from the first line of a reply to another line of it, and the longest wait of
+/// a command for that first line.
 pub(crate) const MAX_TIME: Duration = Duration::from_secs(10);
 
 /// A time of a line: the time of its event, or the moment that the session read it.
@@ -44,6 +45,8 @@ pub(crate) struct ListLine {
     pub name: Option<PlayerName>,
     /// Whether the line ends its reply.
     pub ended: bool,
+    /// Whether the count of lines ended the reply, not its last line.
+    pub cut: bool,
 }
 
 /// A command of the list that the session sent, and whose reply it waits for.
@@ -65,18 +68,13 @@ impl PendingList {
 #[derive(Debug)]
 pub(crate) struct ListReader<T> {
     list: Arc<WhoList>,
-    guard: MatchGuard,
     /// The time of the first line of the open reply, and the count of its lines.
     open: Option<(T, u16)>,
 }
 
 impl<T: Clock> ListReader<T> {
     pub(crate) fn new(list: Arc<WhoList>) -> Self {
-        Self {
-            list,
-            guard: MatchGuard::new("pattern"),
-            open: None,
-        }
+        Self { list, open: None }
     }
 
     /// The time of the first line of the open reply.
@@ -85,9 +83,11 @@ impl<T: Clock> ListReader<T> {
     }
 
     /// What the line `text` with no colors is, which came at `now`. A reply whose time ran out
-    /// ends before the line.
+    /// ends before the line. `guard` holds the patterns that are off, and lasts as long as the
+    /// connection of the world.
     pub(crate) fn read(
         &mut self,
+        guard: &mut MatchGuard,
         matches: &mut impl Guard,
         errors: &mut Vec<RuleError>,
         text: &str,
@@ -101,7 +101,7 @@ impl<T: Clock> ListReader<T> {
         }
         let Some((first, lines)) = self.open else {
             let inside = guarded_captures(
-                &mut self.guard,
+                guard,
                 matches,
                 errors,
                 "names.who.first",
@@ -117,7 +117,7 @@ impl<T: Clock> ListReader<T> {
         };
         let lines = lines + 1;
         let last = guarded_captures(
-            &mut self.guard,
+            guard,
             matches,
             errors,
             "names.who.last",
@@ -129,7 +129,7 @@ impl<T: Clock> ListReader<T> {
             None
         } else {
             guarded_captures(
-                &mut self.guard,
+                guard,
                 matches,
                 errors,
                 "names.who.row",
@@ -144,6 +144,7 @@ impl<T: Clock> ListReader<T> {
             inside: true,
             name,
             ended,
+            cut: ended && !last,
         }
     }
 }
@@ -168,7 +169,8 @@ mod tests {
 
     fn read(reader: &mut ListReader<SystemTime>, text: &str, after: Duration) -> ListLine {
         let now = SystemTime::UNIX_EPOCH + after;
-        reader.read(&mut Watch, &mut Vec::new(), text, now)
+        let mut guard = MatchGuard::new("pattern");
+        reader.read(&mut guard, &mut Watch, &mut Vec::new(), text, now)
     }
 
     fn at_once(reader: &mut ListReader<SystemTime>, text: &str) -> ListLine {

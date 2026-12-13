@@ -88,7 +88,7 @@ pub fn world(
     }
 }
 
-/// The schema message of an event with the names of players `names`.
+/// The schema message of an event with the names of players that `found` holds.
 #[must_use]
 pub fn event(event: &Event, found: &Found) -> proto::Event {
     let time_ms = time_ms(event.time);

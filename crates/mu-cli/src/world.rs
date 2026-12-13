@@ -50,7 +50,8 @@ enum WorldCommand {
     Match {
         /// The id of the world, `<game>/<character>`
         id: String,
-        /// Run no line rule: print the name of the player that `names.patterns` finds in each line
+        /// Run no line rule: print the name of the player that `names.patterns` or a row of `names.who`
+        /// finds in each line
         #[arg(long)]
         names: bool,
         #[command(flatten)]
