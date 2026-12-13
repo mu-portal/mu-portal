@@ -3,7 +3,7 @@
 use std::fmt;
 
 use super::block::BlockKind;
-use crate::stream::{NOTICES, Pattern, Patterns, SENT, Scope, Selection, StreamName};
+use crate::stream::{NOTICES, PLAYER_NAMES, Pattern, Patterns, SENT, Scope, Selection, StreamName};
 
 /// Whether `byte` can be in an id after its first letter: a to z, 0 to 9, `-` or `_`.
 pub(crate) fn is_id_byte(byte: u8) -> bool {
@@ -77,6 +77,11 @@ impl BlockId {
     /// The id [`SENT`].
     pub(crate) fn sent() -> Self {
         Self(SENT.to_owned())
+    }
+
+    /// The id [`PLAYER_NAMES`], which only a stream name holds.
+    pub(crate) fn player_names() -> Self {
+        Self(PLAYER_NAMES.to_owned())
     }
 
     /// The id.

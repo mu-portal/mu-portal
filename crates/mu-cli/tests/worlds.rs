@@ -6,7 +6,7 @@ use mu_fake_server::{Script, ScriptedGame};
 use mu_proto::{EventKind, Source, WorldState};
 
 use support::process::{PW, ServerBuilder, Session, TWO_WORLDS};
-use support::{BASE_GAME, ConfigDir, mu, stderr, stdout};
+use support::{BASE_GAME, ConfigDir, fails_naming, mu, stderr, stdout};
 
 mod support;
 
@@ -654,4 +654,14 @@ async fn the_warning_of_a_slow_name_pattern() {
         (1, true, false),
         "{warning}"
     );
+}
+
+#[test]
+fn a_rule_cannot_name_an_internal_stream() {
+    let conf = ConfigDir::base().file(
+        "games/alpha.toml",
+        &format!("{BASE_GAME}[rules.chan]\npattern = \"x\"\nstream = \"__player_names\"\n"),
+    );
+    let output = mu(&["world", "list", "--config", conf.path().to_str().unwrap()]);
+    fails_naming(&output, &["games/alpha.toml", "chan", "__player_names"]);
 }
