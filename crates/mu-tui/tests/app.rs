@@ -1246,19 +1246,19 @@ fn the_sends_stay_apart() {
 #[test]
 fn hint_does_not_come_back_after_a_reset() {
     let mut app = listed();
+    let reset = ClientEvent::Reset {
+        journal_id: "i".to_owned(),
+        first_seq: 0,
+        last_seq: 0,
+    };
+    // The client starts with a Reset.
+    on_event(&mut app, reset.clone());
     press(&mut app, ctrl('n'));
     type_lines(&mut app, &["one", "two"]);
     press(&mut app, alt_r());
     support::dismiss(&mut app);
     assert!(has_notice(&mut app, "sets no line break"));
-    on_event(
-        &mut app,
-        ClientEvent::Reset {
-            journal_id: "i".to_owned(),
-            first_seq: 0,
-            last_seq: 0,
-        },
-    );
+    on_event(&mut app, reset);
     assert!(!shows(&mut app, "sets no line break"));
 }
 
@@ -4405,6 +4405,39 @@ fn the_hint_goes() {
     let before = rows_with(&mut app, "No worlds yet");
     update(&mut app, Msg::Listed(Ok(vec![world_of("alpha/aria")])));
     assert_eq!((before, rows_with(&mut app, "No worlds yet")), (1, 0));
+}
+
+/// The Reset that starts the client can come after a key of the user, and no line before it is
+/// of the journal.
+#[test]
+fn the_first_reset_keeps_a_warning_of_no_world() {
+    let mut app = app(&[]);
+    app.apply_config(config_with(
+        &[
+            "output as main showing main",
+            "editor below main",
+            "output as notices of all worlds right of main",
+        ],
+        &[],
+        "{world}",
+        &["world"],
+        &[],
+    ));
+    type_text(&mut app, "hi");
+    press(&mut app, key(KeyCode::Enter));
+    on_event(
+        &mut app,
+        ClientEvent::Reset {
+            journal_id: "i".to_owned(),
+            first_seq: 0,
+            last_seq: 0,
+        },
+    );
+    let rows = screen(&mut app);
+    assert!(
+        rows.iter().any(|row| row.contains("client: 🔶 no world")),
+        "{rows:#?}"
+    );
 }
 
 /// No line that the client adds holds the mark `-- `, also after the owner prefix of an output

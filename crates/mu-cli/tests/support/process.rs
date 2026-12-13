@@ -906,7 +906,7 @@ pub struct PtyClient {
     killer: Box<dyn portable_pty::ChildKiller + Send + Sync>,
     exit: Option<tokio::sync::oneshot::Receiver<portable_pty::ExitStatus>>,
     // The pseudo-terminal must stay open while the client runs.
-    _master: Box<dyn portable_pty::MasterPty + Send>,
+    master: Box<dyn portable_pty::MasterPty + Send>,
 }
 
 impl PtyClient {
@@ -1002,15 +1002,9 @@ impl PtyClient {
         command.env("TERM", "xterm-256color");
         command.env_remove("LINES");
         command.env_remove("COLUMNS");
-        let mut child = pair.slave.spawn_command(command).unwrap();
+        let child = pair.slave.spawn_command(command).unwrap();
         drop(pair.slave);
         let killer = child.clone_killer();
-        let (exited, exit) = tokio::sync::oneshot::channel();
-        std::thread::spawn(move || {
-            if let Ok(status) = child.wait() {
-                let _ = exited.send(status);
-            }
-        });
         let screen = Arc::new(
             watch::channel(vt100::Parser::new(
                 std::num::NonZeroU16::new(24).unwrap(),
@@ -1025,7 +1019,7 @@ impl PtyClient {
         let sender = Arc::clone(&screen);
         let bytes = Arc::clone(&output);
         let answer_to = Arc::clone(&writer);
-        std::thread::spawn(move || {
+        let reading = std::thread::spawn(move || {
             let mut answerer = Answerer::new(answers);
             let mut buffer = [0_u8; 4096];
             while let Ok(n @ 1..) = reader.read(&mut buffer) {
@@ -1046,8 +1040,8 @@ impl PtyClient {
             output,
             writer,
             killer,
-            exit: Some(exit),
-            _master: pair.master,
+            exit: Some(exit_after(child, reading)),
+            master: pair.master,
         }
     }
 
@@ -1153,17 +1147,6 @@ impl PtyClient {
             .await;
     }
 
-    /// Waits until the client wrote a whole line that starts with `prefix`, such as the error
-    /// line of a client that stops. The reader of the terminal can still be behind when the
-    /// client exits, so a test waits for this before it reads the screen.
-    pub async fn wait_line(&self, prefix: &str) {
-        let prefix = prefix.as_bytes();
-        self.wait_bytes(&format!("a line that starts with {prefix:?}"), |all| {
-            find(all, prefix).is_some_and(|at| all[at..].contains(&b'\n'))
-        })
-        .await;
-    }
-
     /// Waits until `check` holds for the bytes that the client wrote. A failure prints the
     /// screen.
     async fn wait_bytes(&self, what: &str, check: impl Fn(&[u8]) -> bool) {
@@ -1228,7 +1211,20 @@ impl PtyClient {
         writer.flush().unwrap();
     }
 
-    /// Waits up to `bound` for the exit of the client. None means that it still runs.
+    /// Sets the size of the terminal of the client to `cols` by 24.
+    pub fn resize(&self, cols: u16) {
+        self.master
+            .resize(portable_pty::PtySize {
+                rows: 24,
+                cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .unwrap();
+    }
+
+    /// Waits up to `bound` for the exit of the client. None means that it still runs. After the
+    /// exit, the output and the screen are whole.
     pub async fn exit_within(&mut self, bound: Duration) -> Option<portable_pty::ExitStatus> {
         let exit = self.exit.as_mut()?;
         match tokio::time::timeout(bound, exit).await {
@@ -1239,6 +1235,24 @@ impl PtyClient {
             Err(_elapsed) => None,
         }
     }
+}
+
+/// The exit status of `child`, after `reading` read the terminal of `child` to its end. So a
+/// test that saw the exit reads all the output, and the whole screen.
+fn exit_after(
+    mut child: Box<dyn portable_pty::Child + Send + Sync>,
+    reading: std::thread::JoinHandle<()>,
+) -> tokio::sync::oneshot::Receiver<portable_pty::ExitStatus> {
+    let (exited, exit) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        if let Ok(status) = child.wait() {
+            reading
+                .join()
+                .expect("the reader of the terminal does not panic");
+            let _ = exited.send(status);
+        }
+    });
+    exit
 }
 
 /// The place of the first `needle` in `all`.
@@ -1353,18 +1367,12 @@ impl PtyVerb {
                 None => command.env_remove(name),
             }
         }
-        let mut child = pair.slave.spawn_command(command).unwrap();
+        let child = pair.slave.spawn_command(command).unwrap();
         drop(pair.slave);
-        let (exited, exit) = tokio::sync::oneshot::channel();
-        std::thread::spawn(move || {
-            if let Ok(status) = child.wait() {
-                let _ = exited.send(status);
-            }
-        });
         let output = Arc::new(watch::channel(Vec::new()).0);
         let mut reader = pair.master.try_clone_reader().unwrap();
         let bytes = Arc::clone(&output);
-        std::thread::spawn(move || {
+        let reading = std::thread::spawn(move || {
             let mut buffer = [0_u8; 4096];
             while let Ok(n @ 1..) = reader.read(&mut buffer) {
                 bytes.send_modify(|all| all.extend_from_slice(&buffer[..n]));
@@ -1373,7 +1381,7 @@ impl PtyVerb {
         Self {
             output,
             writer: pair.master.take_writer().unwrap(),
-            exit: Some(exit),
+            exit: Some(exit_after(child, reading)),
             tty: pair
                 .master
                 .tty_name()
@@ -1436,8 +1444,7 @@ impl PtyVerb {
         self.writer.flush().unwrap();
     }
 
-    /// The exit code of the verb. The reader of the terminal can still be behind, so a test
-    /// waits with [`Self::wait_text`] for the last text of the verb before it reads the output.
+    /// The exit code of the verb. [`Self::output`] then holds all that the terminal got.
     pub async fn exit_code(&mut self) -> u32 {
         let exit = self.exit.take().expect("the verb has not been waited for");
         wait_until(BOUND, "the exit of the verb", exit)
