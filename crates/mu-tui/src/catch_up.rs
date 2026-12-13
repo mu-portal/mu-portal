@@ -19,7 +19,8 @@ pub(crate) struct CatchUp {
     read: u64,
     /// The edit on the screen that a reset ended, to say at the live point.
     pub(crate) ended: Ended,
-    /// Whether the catch-up dropped a paste or typed text, to say at the live point.
+    /// Whether this catch-up, or one that it replaced, dropped a paste or typed text. At the
+    /// live point, the client then warns and holds a send.
     pub(crate) dropped: bool,
 }
 

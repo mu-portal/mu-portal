@@ -32,7 +32,7 @@ WHEN a catch-up that dropped text ends, the client SHALL show a warning that say
 - **THEN** no notice contains `typed text was dropped`
 
 ### Requirement: The first send after dropped text is held
-WHEN the user sends the editor for the first time after a catch-up that dropped text, the client SHALL send nothing and keep the editor and the history as they are. A warning SHALL say that the line was not sent and how to send it. The next send SHALL go to the world. A command SHALL run as usual and leave the hold.
+WHEN the user first sends the editor that had the focus at the end of a catch-up that dropped text, the client SHALL send nothing and keep the editor and the history. A warning SHALL say that the line was not sent and how to send it. The next send SHALL go. A command and a send of another editor SHALL run as usual and leave the hold. With no world in focus at that end, the first send of any editor SHALL be held.
 
 #### Scenario: The first Enter
 - **GIVEN** a catch-up dropped `page bob=`, and the editor holds `secret`
@@ -51,6 +51,17 @@ WHEN the user sends the editor for the first time after a catch-up that dropped 
 - **GIVEN** a catch-up dropped text
 - **WHEN** the user runs a command, and then types `look` and presses Enter
 - **THEN** the command runs, and `look` does not go to a world
+
+#### Scenario: A send in another world
+- **GIVEN** a catch-up dropped text with `alpha/aria` in focus, and its editor holds `secret`
+- **WHEN** the user moves the focus to `beta/bryn` and sends `hi`
+- **THEN** `hi` goes to `beta/bryn`
+- **AND** the first Enter after the focus is back on `alpha/aria` sends nothing
+
+#### Scenario: A catch-up with no world in focus
+- **GIVEN** the first list of the worlds did not end, and a catch-up dropped text
+- **WHEN** the list ends, and the user types `look` and presses Enter
+- **THEN** no text goes to a world
 
 #### Scenario: A catch-up that dropped nothing
 - **GIVEN** a catch-up ended, and the user typed nothing during it
@@ -83,3 +94,39 @@ WHILE a catch-up runs, the client SHALL read each key, each paste and each mouse
 - **THEN** the box shows `press ctrl+c again to quit`
 - **WHEN** the stream goes on to the live point
 - **THEN** the editor is empty, and the pane is at its bottom
+
+### Requirement: Only quit acts during a catch-up
+WHILE a catch-up runs, a key or a key sequence of the entry `quit` SHALL run it with its two presses. Each other key SHALL only cancel an armed quit, and end a key sequence that waits. Each paste and each mouse event SHALL run nothing. This SHALL hold also before the first list of the worlds ends. In place of the alert bar, the box SHALL show the hint `press <key> again to quit`. If texts wait for the server, the hint SHALL be `<count> unsent; <key> again quits`.
+
+#### Scenario: Quit during a catch-up
+- **GIVEN** `mu client` runs, and its stream stopped in the middle of the replay
+- **WHEN** the user presses Ctrl+C
+- **THEN** the box shows `press ctrl+c again to quit`
+- **WHEN** the user presses Ctrl+C again
+- **THEN** the client exits with status 0
+
+#### Scenario: Keys, a paste and the mouse do nothing
+- **GIVEN** `mu client` runs, and its stream stopped in the middle of the replay
+- **WHEN** the user types `hi`, presses Enter, pastes `hello` and turns the mouse wheel, and then the stream goes on to the live point
+- **THEN** the editor is empty, and the pane is at its bottom
+- **AND** the server records no player event for `hi` or `hello`
+
+#### Scenario: A key sequence of quit
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"leader q" = "quit"`, and a catch-up runs
+- **WHEN** the user presses Ctrl+G, Q, Ctrl+G and Q within 2 seconds
+- **THEN** the client quits
+
+#### Scenario: Another key cancels the quit
+- **GIVEN** a catch-up runs, and the user pressed Ctrl+C
+- **WHEN** the user types `x` and presses Ctrl+C
+- **THEN** the client does not quit
+
+#### Scenario: The hint with a text that waits
+- **GIVEN** the user sent `one`, the server did not answer yet, and a Reset started a catch-up
+- **WHEN** the user presses Ctrl+C, and the box shows
+- **THEN** the box shows `1 unsent; ctrl+c again quits`
+
+#### Scenario: Keys act after the live point
+- **GIVEN** a Reset came with the last sequence number 3
+- **WHEN** the event 3 comes, and the user then types `hi`
+- **THEN** the editor holds `hi`

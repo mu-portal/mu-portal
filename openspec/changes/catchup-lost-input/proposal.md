@@ -7,7 +7,7 @@ The GitHub issue #475 tracks this change. The change does the first item of the 
 ## What Changes
 
 - At the end of a load that dropped typed text or a paste, a warning says so.
-- The first send of the editor after such a load does not send. The editor keeps its text, a warning says why, and the next send goes to the world.
+- The first send of the editor in focus after such a load does not send. The editor keeps its text, a warning says why, and the next send goes to the world.
 
 ## Not in this change
 
@@ -38,6 +38,7 @@ Claude chose these:
 - The hold also applies when the editor is empty, or holds a text from before the load.
 - A command, such as `/quit`, is not held, and it does not end the hold.
 - The hold has no time limit. It ends at the first send that it stops.
+- The hold belongs to the editor that had the focus. A send in another world goes, and leaves the hold.
 - One hold stops one send, also with two loads before it.
 
 ## Where this differs from the convention of the field

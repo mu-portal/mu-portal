@@ -4532,6 +4532,36 @@ fn a_command_leaves_the_held_send() {
 }
 
 #[test]
+fn a_send_in_another_world_leaves_the_held_send() {
+    let mut model = cut_line();
+    press(&mut model, KeyCode::Char('n'), Modifiers::CONTROL);
+    assert_eq!(
+        run_command(&mut model, "hi"),
+        [Effect::Send {
+            world: "beta/bryn".to_owned(),
+            text: "hi".to_owned()
+        }]
+    );
+    press(&mut model, KeyCode::Char('p'), Modifiers::CONTROL);
+    assert_eq!(enter(&mut model), []);
+    assert_eq!(enter(&mut model), send_of("secret"));
+}
+
+#[test]
+fn a_load_with_no_world_in_focus_holds_the_first_send() {
+    let mut model = support::clocked(Model::starting());
+    stream(&mut model, reset_to(1, 1));
+    type_text(&mut model, "x");
+    replay(&mut model, [1]);
+    let listed = || Msg::Listed(Ok(vec![world_of("alpha/aria")]));
+    update(&mut model, listed());
+    update(&mut model, listed());
+    type_text(&mut model, "look");
+    assert_eq!(enter(&mut model), []);
+    assert_eq!(enter(&mut model), send_of("look"));
+}
+
+#[test]
 fn a_late_answer_during_a_catch_up() {
     let mut model = model();
     probe(&mut model, &incomplete());

@@ -45,7 +45,7 @@ The event stream starts with a Reset, which gives the number of the oldest and o
 
 The event loop draws a frame after each message. During a catch-up it draws no frame, so a long journal does not scroll past and loads fast. The frame after the live point shows the layout. A timer of 100 milliseconds starts with the catch-up. When it ends, the loop draws the box with the progress, and the timer starts again. So a short catch-up shows no box.
 
-The loop still reads the terminal during a catch-up, so its input buffer does not fill. `update` drops each input that is not a quit.
+The loop still reads the terminal during a catch-up, so its input buffer does not fill. `update` drops each input that is not a quit. If it dropped typed text or a paste, the client warns at the live point and holds the first send of the editor in focus.
 
 If the stream is lost during a catch-up, the client resumes it after the last event that it read. The resume gives a new last number, and the catch-up goes on to that number. A resume after the live point starts no catch-up, and the client draws each event that it missed.
 
