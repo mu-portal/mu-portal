@@ -778,10 +778,13 @@ impl Answers {
 /// The queries of the probe that the pseudo-terminal answers.
 const QUERIES: [&[u8]; 4] = [b"\x1b[6n", b"\x1b[c", b"\x1b[?2027$p", b"\x1b[?u"];
 
-/// The begin and the end of a synchronized update, mode 2026. As a terminal with the mode does,
-/// the pseudo-terminal shows no byte of an update before its end, so a test never reads half a
-/// frame.
+// The client draws each frame as one synchronized update, mode 2026. As a terminal with the mode
+// does, the pseudo-terminal shows no byte of an update before its end, so a test that waits on
+// the screen never reads half a frame.
+
+/// The begin of a synchronized update.
 const SYNC_BEGIN: &[u8] = b"\x1b[?2026h";
+/// The end of a synchronized update.
 const SYNC_END: &[u8] = b"\x1b[?2026l";
 
 /// The length of the part of `bytes` that the screen shows now: all of it, or the part before a
@@ -798,10 +801,28 @@ fn shown(bytes: &[u8]) -> usize {
     }
 }
 
+/// The rows of a 24 by 80 screen that got `reads` from a client, one read each, before the
+/// client ended: `shown` is the screen after the last read, and `last` after the end.
+pub fn screen_after_reads(reads: &[&[u8]]) -> (Vec<String>, Vec<String>) {
+    let mut parser = vt100::Parser::new(
+        std::num::NonZeroU16::new(24).unwrap(),
+        std::num::NonZeroU16::new(80).unwrap(),
+        0,
+    );
+    let mut answerer = Answerer::new(Answers::None);
+    for read in reads {
+        answerer.feed(read, &mut parser);
+    }
+    let shown = parser.screen().rows(0, 80).collect();
+    answerer.finish(&mut parser);
+    (shown, parser.screen().rows(0, 80).collect())
+}
+
 /// Answers the queries in the bytes of the client, from the `vt100` screen at each query.
 struct Answerer {
     answers: Answers,
-    /// Bytes that can start a query, held until the next read.
+    /// Bytes that the screen does not show yet: the start of a query or of the begin or the end
+    /// of an update, which the next read can complete, and a synchronized update with no end yet.
     pending: Vec<u8>,
     /// The late answers, held until the first frame.
     held: Vec<u8>,
@@ -817,6 +838,12 @@ impl Answerer {
             held: Vec::new(),
             probed: false,
         }
+    }
+
+    /// Gives each held byte to `parser`, as a terminal shows the rest when the client hangs up.
+    fn finish(&mut self, parser: &mut vt100::Parser) {
+        parser.process(&self.pending);
+        self.pending.clear();
     }
 
     /// Gives `bytes` to `parser`, and returns the answers to write now.
@@ -839,13 +866,15 @@ impl Answerer {
             };
             self.probed |= query == b"\x1b[c";
             let end = at + query.len();
+            // The client asks its queries before its first frame, so no update is open here.
             parser.process(&self.pending[..end]);
             let answer = self.answer(query, &self.pending[..at], parser.screen());
             self.pending.drain(..end);
             out.extend(answer);
         }
         // An escape near the end can start a query, or the begin or the end of an update, that
-        // the next read completes.
+        // the next read completes. A whole sequence is no start: the loop above took each whole
+        // query, and `shown` reads each whole begin and end.
         let keep = self
             .pending
             .iter()
@@ -855,7 +884,7 @@ impl Answerer {
                 QUERIES
                     .iter()
                     .chain([&SYNC_BEGIN, &SYNC_END])
-                    .any(|sequence| sequence.starts_with(tail))
+                    .any(|sequence| sequence.len() > tail.len() && sequence.starts_with(tail))
             })
             .unwrap_or(self.pending.len());
         let keep = shown(&self.pending[..keep]);
@@ -1059,6 +1088,7 @@ impl PtyClient {
                     }
                 });
             }
+            sender.send_modify(|parser| answerer.finish(parser));
         });
         Self {
             screen,
