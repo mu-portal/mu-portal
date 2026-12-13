@@ -193,6 +193,9 @@ const TEXTAREA_FORK: &str = "git+https://github.com/seanb4t/ratatui-textarea?";
 /// The git URL of the fork of ratatui, which `[patch.crates-io]` names for each of its crates.
 const RATATUI_FORK: &str = "git+https://github.com/seanb4t/ratatui?";
 
+/// The git URL of the fork of termina, which `[patch.crates-io]` names.
+const TERMINA_FORK: &str = "git+https://github.com/seanb4t/termina?";
+
 /// The crates of the ratatui repository. Each one must come from its fork, or the build holds
 /// two `ratatui-core` crates whose types do not match.
 const RATATUI_CRATES: [&str; 6] = [
@@ -1236,6 +1239,15 @@ fn ratatui_crates_come_from_the_fork() {
         !comes_from(&core(other), "ratatui-core", RATATUI_FORK),
         "the textarea fork is not the ratatui fork"
     );
+}
+
+#[test]
+fn termina_comes_from_the_fork() {
+    assert!(comes_from(
+        &repo_file("Cargo.lock"),
+        "termina",
+        TERMINA_FORK
+    ));
 }
 
 /// The directory of the game images of the live tests.

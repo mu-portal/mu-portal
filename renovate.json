@@ -91,6 +91,20 @@
       "packageNameTemplate": "https://github.com/seanb4t/ratatui",
       "currentValueTemplate": "mu",
       "datasourceTemplate": "git-refs"
+    },
+    {
+      "customType": "regex",
+      "description": "The commit of the termina fork in [patch.crates-io], which follows the branch mu: release 0.4.0 with a wait after an ESC that ends a read. The cargo manager reads no [patch] table",
+      "managerFilePatterns": [
+        "/^Cargo\\.toml$/"
+      ],
+      "matchStrings": [
+        "git = \"https://github\\.com/seanb4t/termina\", rev = \"(?<currentDigest>[0-9a-f]{40})\""
+      ],
+      "depNameTemplate": "seanb4t/termina",
+      "packageNameTemplate": "https://github.com/seanb4t/termina",
+      "currentValueTemplate": "mu",
+      "datasourceTemplate": "git-refs"
     }
   ],
   "packageRules": [
