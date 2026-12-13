@@ -16,7 +16,7 @@ The scenario tests of a built-in type run `mu world match` or `mu world show` in
 
 ## 2. The notice of the client
 
-- [ ] 2.1 Give the notice only for a line that no pane takes, in `crates/mu-tui/src/update.rs`. In `crates/mu-tui/tests/update.rs`, turn `a_line_in_two_streams_gives_a_notice_for_the_stream_with_no_output` into `a_line_that_one_output_shows_gives_no_notice`, and add `a_stream_alone_after_a_line_that_showed`. Verify with `cargo nextest run -p mu-tui --test update --locked`. Covers: A stream with no output gets one notice
+- [x] 2.1 Give the notice only for a line that no pane takes, in `crates/mu-tui/src/update.rs`. In `crates/mu-tui/tests/update.rs`, turn `a_line_in_two_streams_gives_a_notice_for_the_stream_with_no_output` into `a_line_that_one_output_shows_gives_no_notice`, and add `a_stream_alone_after_a_line_that_showed`. Verify with `cargo nextest run -p mu-tui --test update --locked`. Covers: A stream with no output gets one notice
 
 ## 3. The documentation
 
