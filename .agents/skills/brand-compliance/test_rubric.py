@@ -140,8 +140,14 @@ class Name(unittest.TestCase):
                 self.assertEqual(result, "fail")
                 self.assertIn(repr(spelling), out)
 
+    def test_a_name_split_by_a_line_break_fails(self) -> None:
+        result, out = self.name_row("guides/a.md", "The client named Mu\nPortal is here.\n")
+        self.assertEqual(result, "fail")
+        self.assertIn("a.md:1: 'Mu Portal'", out)
+
     def test_a_link_target_does_not_count(self) -> None:
         self.assertEqual(self.name_row("guides/a.md", "See [the site](https://example.com/Mu-Portal/).\n")[0], "pass")
+        self.assertEqual(self.name_row("guides/a.md", "See <https://example.com/Mu-Portal/>.\n")[0], "pass")
 
     def test_an_import_line_of_an_mdx_page_does_not_count(self) -> None:
         text = "---\ntitle: A\n---\nimport MuPortal from './x.astro'\n\n<MuPortal />\n\nThe mu-portal server.\n"

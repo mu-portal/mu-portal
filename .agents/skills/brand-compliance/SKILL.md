@@ -13,7 +13,7 @@ The rules and the rubric are on the page `docs/src/content/docs/contributing/bra
 .agents/skills/brand-compliance/rubric.py --base main
 ```
 
-The script runs with `uv run --script` and needs Node and the packages of `docs/`. If `docs/node_modules/` is missing, run `pnpm --dir docs install --frozen-lockfile` first. The script reads the rubric table from the page, so a new row of the table reaches the script with no change to the script.
+The script runs with `uv run --script` and needs Node and the packages of `docs/`. If `docs/node_modules/` is missing, run `pnpm --dir docs install --frozen-lockfile` first. The script reads the rubric table from the page. A new row prints `needs-review (unknown row)` until `rubric.py` knows its id.
 
 The script prints one line for each row: `pass`, `fail` or `needs-review`. Lines with an indent under a row give the details. Exit status 1 means that a row failed. Exit status 2 means that the table on the page lacks a known row.
 

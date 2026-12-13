@@ -88,7 +88,8 @@ function colorValues(text) {
 export function strayColors(text, palette) {
 	const stray = new Set();
 	for (const raw of colorValues(text)) {
-		const value = raw.replace(/var\([^)]*\)/g, ' ');
+		// Only the name of a custom property goes away, so its fallback value is still read.
+		const value = raw.replace(/var\(\s*--[\w-]+\s*,?/g, ' ');
 		for (const m of value.matchAll(HEX)) {
 			const hex = m[0].toLowerCase();
 			if (hex.length !== 7 || !palette.has(hex)) stray.add(m[0]);

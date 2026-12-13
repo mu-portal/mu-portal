@@ -17,6 +17,14 @@ async function exportsCopy() {
 	return dir;
 }
 
+// Exports built on this machine, so the letters of social.png have this rasterizer's smoothing and no other difference.
+async function freshExports() {
+	const dir = await tempDir();
+	const result = run('build.mjs', ['--src', await srcCopy(), '--out', dir]);
+	assert.equal(result.status, 0, result.stderr);
+	return dir;
+}
+
 async function check(exportsDir, ...args) {
 	const src = await srcCopy();
 	return run('check.mjs', ['--src', src, '--exports', exportsDir, ...args]);
@@ -74,14 +82,14 @@ describe('the drift check', () => {
 	});
 
 	test('font rendering at the tolerance passes', async () => {
-		const dir = await exportsCopy();
+		const dir = await freshExports();
 		await shiftSocial(dir, LIMIT, 8);
 		const result = await check(dir, '--only', 'drift');
 		assert.equal(result.status, 0, result.stderr);
 	});
 
 	test('one pixel past the tolerance fails', async () => {
-		const dir = await exportsCopy();
+		const dir = await freshExports();
 		await shiftSocial(dir, LIMIT + 1, 8);
 		const result = await check(dir, '--only', 'drift');
 		assert.equal(result.status, 1);
@@ -89,7 +97,7 @@ describe('the drift check', () => {
 	});
 
 	test('one channel past the tolerance fails', async () => {
-		const dir = await exportsCopy();
+		const dir = await freshExports();
 		await shiftSocial(dir, 1, 9);
 		const result = await check(dir, '--only', 'drift');
 		assert.equal(result.status, 1);
@@ -132,6 +140,15 @@ describe('the color check', () => {
 			assert.equal(result.status, 1, value);
 			assert.ok(result.stderr.includes(`brand/masters/mark.svg: ${value} is not a palette color`), result.stderr);
 		}
+	});
+
+	test('a var() fallback color fails the check', async () => {
+		const dir = await exportsCopy();
+		const file = path.join(dir, 'src/styles/brand.css');
+		await writeFile(file, `${await readFile(file, 'utf8')}:root { --x: var(--y, #ff0000); }\n`);
+		const result = await check(dir, '--only', 'colors');
+		assert.equal(result.status, 1);
+		assert.match(result.stderr, /#ff0000 is not a palette color/);
 	});
 
 	test('a palette color in upper case passes', async () => {

@@ -35,7 +35,7 @@ KNOWN = {
 }
 # The command of the drift and color check. MU_BRAND_CHECK replaces it.
 CHECK = os.environ.get("MU_BRAND_CHECK", "node docs/brand/check.mjs")
-NAME = re.compile(r"\bmu[-_ ]?portal\b", re.IGNORECASE)
+NAME = re.compile(r"\bmu[-_ \n]?portal\b", re.IGNORECASE)
 MDX_SKIP = re.compile(r"^\s*(?:import|export)\s|^\s*</?[A-Za-z][\w.]*(?:\s[^>]*)?/?>\s*$")
 
 
@@ -73,12 +73,20 @@ def prose_lines(text: str, mdx: bool) -> list[tuple[int, str]]:
     for tok in md.parse("\n".join(lines)):
         if tok.type != "inline" or not tok.map:
             continue
-        start, end = tok.map
+        start = tok.map[0]
+        # A paragraph is read as one text, so a name that a line break splits is still seen.
+        text, autolink = "", False
         for child in tok.children or []:
-            if child.type != "text" or not child.content:
-                continue
-            number = next((n + 1 for n in range(start, end) if child.content in lines[n]), start + 1)
-            out.append((number, child.content))
+            if child.type in ("link_open", "link_close"):
+                autolink = child.type == "link_open" and child.markup == "autolink"
+            elif child.type in ("softbreak", "hardbreak"):
+                text += "\n"
+            elif child.type == "text" and not autolink:
+                text += child.content
+            elif child.type in ("code_inline", "html_inline", "image", "text"):
+                text += "\0"
+        if text.strip("\0 "):
+            out.append((start + 1, text))
     return out
 
 
@@ -88,7 +96,9 @@ def misspellings(root: Path) -> list[str]:
         for number, text in prose_lines(path.read_text(), path.suffix == ".mdx"):
             for m in NAME.finditer(text):
                 if m.group(0) != "mu-portal":
-                    found.append(f"{path.relative_to(root)}:{number}: {m.group(0)!r}, write mu-portal")
+                    line = number + text.count("\n", 0, m.start())
+                    spelling = m.group(0).replace("\n", " ")
+                    found.append(f"{path.relative_to(root)}:{line}: {spelling!r}, write mu-portal")
     return found
 
 

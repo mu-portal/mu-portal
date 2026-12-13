@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Writes every export of the brand from the sources in src/ and the fonts in fonts/.
+// Writes every export of the brand from the sources in src/.
 // Usage: node build.mjs [--src <folder>] [--out <folder>]
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
