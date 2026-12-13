@@ -327,16 +327,10 @@ pub struct TelnetFramer {
     /// TTYPE is on for the client at the event that the framer reads.
     terminal_type_on: bool,
     /// The CHARSET request of the client that has no answer. RFC 2066 permits one at a time.
-    asked: Option<Asked>,
-}
-
-/// A CHARSET request of the client.
-#[derive(Clone, Copy, Debug)]
-struct Asked {
-    charset: Charset,
-    /// The framer accepted a request of the game in the meantime, so the game already uses the
-    /// set, and its rejection of this request says nothing.
-    superseded: bool,
+    asked: Option<Charset>,
+    /// A request of the client that an accepted request of the game closed has no answer yet.
+    /// The game rejects it, and that rejection says nothing.
+    crossed: bool,
 }
 
 impl TelnetFramer {
@@ -351,6 +345,7 @@ impl TelnetFramer {
             terminal_types: 0,
             terminal_type_on: false,
             asked: None,
+            crossed: false,
         }
     }
 
@@ -395,10 +390,9 @@ impl TelnetFramer {
             }
             (opt::CHARSET, Some(&charset::REQUEST)) => {
                 let answer = self.charset_answer(&payload[1..]);
-                if answer.first() == Some(&charset::ACCEPTED)
-                    && let Some(asked) = &mut self.asked
-                {
-                    asked.superseded = true;
+                // The game uses the set now, so the request of the client is done.
+                if answer.first() == Some(&charset::ACCEPTED) && self.asked.take().is_some() {
+                    self.crossed = true;
                 }
                 self.parser.send_subnegotiation(opt::CHARSET, &answer);
             }
@@ -418,28 +412,29 @@ impl TelnetFramer {
         let charset = self.settings.tune.charset;
         let request = [&[charset::REQUEST, b';'], charset.name().as_bytes()].concat();
         self.parser.send_subnegotiation(opt::CHARSET, &request);
-        self.asked = Some(Asked {
-            charset,
-            superseded: false,
-        });
+        self.asked = Some(charset);
     }
 
     /// Closes the open CHARSET request with `answer`, and asks again if the set changed since.
     fn on_charset_answer(&mut self, answer: u8, out: &mut Vec<Inbound>) {
+        // Answers come in the order of the requests, so the one of a crossed request is first.
+        if std::mem::take(&mut self.crossed) && answer == charset::REJECTED {
+            return;
+        }
         let Some(asked) = self.asked.take() else {
             return;
         };
-        if answer == charset::REJECTED && !asked.superseded {
+        if answer == charset::REJECTED {
             let text = format!(
                 "charset-refused the game refused the character set {}",
-                asked.charset.name()
+                asked.name()
             );
             out.push(Inbound::Message {
                 name: "telnet".to_owned(),
                 body: text.into_bytes(),
             });
         }
-        if asked.charset != self.settings.tune.charset {
+        if asked != self.settings.tune.charset {
             self.request_charset();
         }
     }
@@ -485,7 +480,10 @@ impl Framer for TelnetFramer {
                 Event::Enabled(Side::Local, opt::NAWS) => self.window_size(),
                 Event::Enabled(Side::Local, opt::TTYPE) => self.terminal_type_on = true,
                 Event::Disabled(Side::Local, opt::TTYPE) => self.terminal_type_on = false,
-                Event::Disabled(Side::Local, opt::CHARSET) => self.asked = None,
+                Event::Disabled(Side::Local, opt::CHARSET) => {
+                    self.asked = None;
+                    self.crossed = false;
+                }
                 Event::Subnegotiation(option, payload) => {
                     self.subnegotiation(option, payload, &mut out);
                 }

@@ -84,6 +84,16 @@ async fn state(server: &ServerProcess) -> Option<WorldState> {
         .as_known()
 }
 
+/// The count of the changes of the list of the worlds, which a new watch starts with.
+async fn list_changes(server: &ServerProcess) -> u64 {
+    let mut watch = server.client().watch_config().await.unwrap();
+    wait_until(BOUND, "message of the watch", watch.next())
+        .await
+        .unwrap()
+        .expect("an open watch")
+        .list_changes
+}
+
 /// The bytes that the game read on its first connection.
 fn first_connection(game: &ScriptedGame) -> Vec<u8> {
     game.written().into_iter().next().unwrap_or_default()
@@ -244,13 +254,11 @@ async fn a_new_login_records_no_line() {
         .await;
     server.up(ARIA).await;
     let mut session = Session::on(server);
-    let listed = session.client.list_worlds().await.unwrap();
+    let start = list_changes(&session.server).await;
     let dir = change(dir, &session, &login("Ann")).await;
+    // The session took the reload before it records this line.
     let lines = applied_before(&mut session, "one").await;
-    assert_eq!(
-        (lines, session.client.list_worlds().await.unwrap()),
-        (0, listed)
-    );
+    assert_eq!((lines, list_changes(&session.server).await), (0, start));
     drop(dir);
 }
 
@@ -282,7 +290,9 @@ async fn a_waiting_world_with_reconnect_turned_off() {
     let (_game, listening) = game().await;
     let port = listening.addr().port();
     drop(listening);
-    let dir = ConfigDir::tcp_world(port, ON);
+    // The next attempt is far away, so only the reload can end the wait in this test.
+    let slow = "autoconnect = true\n[reconnect]\ninitial = 600\nmax = 600\n";
+    let dir = ConfigDir::tcp_world(port, slow);
     let server = ServerBuilder::new()
         .arg("--config")
         .arg(dir.path())
@@ -295,7 +305,7 @@ async fn a_waiting_world_with_reconnect_turned_off() {
     };
     wait_until(BOUND, "the wait to reconnect", waits).await;
     let session = Session::on(server);
-    let off = "autoconnect = true\n[reconnect]\nmode = \"off\"\n";
+    let off = "autoconnect = true\n[reconnect]\nmode = \"off\"\ninitial = 600\nmax = 600\n";
     let dir = change(dir, &session, off).await;
     let down = async {
         while state(&session.server).await != Some(WorldState::WORLD_STATE_DISCONNECTED) {

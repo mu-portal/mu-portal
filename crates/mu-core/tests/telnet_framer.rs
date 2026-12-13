@@ -658,6 +658,20 @@ fn both_sides_ask() {
     assert_eq!(out, []);
 }
 
+#[test]
+fn an_accepted_game_request_closes_the_request_of_the_client() {
+    let mut framer = charset_on();
+    framer.retune(tune(Charset::Latin1));
+    reply_to(&mut framer, &request("ISO-8859-1"));
+    assert_eq!(framer.retune(tune(Charset::Utf8)), request("UTF-8"));
+    // The game rejects the request that crossed its own, and then the new one.
+    assert_eq!(framer.feed(&charset_sb(&[charset::REJECTED])), []);
+    assert_eq!(
+        messages(&framer.feed(&charset_sb(&[charset::REJECTED]))),
+        ["telnet charset-refused the game refused the character set UTF-8"]
+    );
+}
+
 /// One step between the client and the game in a CHARSET exchange.
 #[derive(Clone, Debug)]
 enum Exchange {
@@ -686,6 +700,8 @@ proptest! {
         let mut framer = charset_on();
         let header = [IAC, SB, opt::CHARSET, charset::REQUEST];
         let mut open = None;
+        // A request that an accepted game request closed has no answer yet.
+        let mut crossed = false;
         let mut set = Charset::Utf8;
         for step in steps {
             let sent = match step {
@@ -694,7 +710,10 @@ proptest! {
                     framer.retune(tune(next))
                 }
                 Exchange::Accepted | Exchange::Rejected => {
-                    open = None;
+                    let of_crossed = std::mem::take(&mut crossed);
+                    if !(of_crossed && matches!(step, Exchange::Rejected)) {
+                        open = None;
+                    }
                     let answer = if matches!(step, Exchange::Accepted) {
                         charset::ACCEPTED
                     } else {
@@ -703,6 +722,9 @@ proptest! {
                     replies(framer.feed(&charset_sb(&[answer])))
                 }
                 Exchange::GameRequest(offered) => {
+                    if offered == set && open.take().is_some() {
+                        crossed = true;
+                    }
                     replies(framer.feed(&request(offered.name())))
                 }
             };

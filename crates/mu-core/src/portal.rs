@@ -285,8 +285,8 @@ impl Portal {
         Ok(())
     }
 
-    /// Gives the world of `setup` its new settings. An open connection keeps the old ones, and
-    /// the next connect takes the new ones. A retire of the world ends.
+    /// Gives the world of `setup` its new settings. An open connection takes at once each
+    /// setting that it can, and the next connect takes the rest. A retire of the world ends.
     ///
     /// # Errors
     ///
