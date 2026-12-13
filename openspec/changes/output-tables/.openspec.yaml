@@ -1,0 +1,6 @@
+schema: spec-driven-reviewed
+created: 2026-12-13
+goal: >-
+  Plan only, for GitHub issue #460 (output tables), as an OpenSpec change. Keep the points under
+  "Decided" in the issue and settle the "Points for the design", asking Sean where the repository
+  does not answer.
