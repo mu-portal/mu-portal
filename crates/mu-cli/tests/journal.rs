@@ -378,26 +378,26 @@ async fn two_bad_names() {
     .await;
     session
         .client
-        .send("alpha/aria", "[Role Play] one")
+        .send("alpha/aria", "[Role.Play] one")
         .await
         .unwrap();
     session
         .client
-        .send("alpha/aria", "[Role Play] two")
+        .send("alpha/aria", "[Role.Play] two")
         .await
         .unwrap();
     let one = session
-        .line("alpha/aria", "You say, \"[Role Play] one\"")
+        .line("alpha/aria", "You say, \"[Role.Play] one\"")
         .await;
     let two = session
-        .line("alpha/aria", "You say, \"[Role Play] two\"")
+        .line("alpha/aria", "You say, \"[Role.Play] two\"")
         .await;
     let errors = script_errors(&session);
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert!(
         errors[0].world == "alpha/aria"
             && errors[0].text.contains("chan")
-            && errors[0].text.contains("chan-role play")
+            && errors[0].text.contains("chan-role.play")
             && errors[0].seq < one.seq,
         "{errors:?}"
     );

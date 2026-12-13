@@ -249,11 +249,12 @@ impl Rule {
                 Template::Expand(text) => {
                     let mut expanded = String::new();
                     captures.expand(text, &mut expanded);
-                    let lower = expanded.to_ascii_lowercase();
-                    match game_stream(&lower) {
-                        Ok(name) => names.push(name),
+                    // A layout sentence is split at spaces, so no stream name holds one.
+                    let name = expanded.to_ascii_lowercase().replace(' ', "__");
+                    match game_stream(&name) {
+                        Ok(stream) => names.push(stream),
                         Err(reason) => {
-                            bad.get_or_insert((lower, reason));
+                            bad.get_or_insert((name, reason));
                         }
                     }
                 }
@@ -987,7 +988,7 @@ mod tests {
     #[test]
     fn a_bad_name_drops_only_itself() {
         let route =
-            RuleState::default().route(&bad_name_rules(), "[Role Play] hi", MatchKib::DEFAULT);
+            RuleState::default().route(&bad_name_rules(), "[Role.Play] hi", MatchKib::DEFAULT);
         assert_eq!((names(&route), route.errors.len()), ("chat".to_owned(), 1));
     }
 
@@ -995,8 +996,8 @@ mod tests {
     fn a_bad_name_is_reported_once() {
         let rules = bad_name_rules();
         let mut state = RuleState::default();
-        let first = state.route(&rules, "[Role Play] one", MatchKib::DEFAULT);
-        let second = state.route(&rules, "[Role Play] two", MatchKib::DEFAULT);
+        let first = state.route(&rules, "[Role.Play] one", MatchKib::DEFAULT);
+        let second = state.route(&rules, "[Role.Play] two", MatchKib::DEFAULT);
         assert_eq!(
             (
                 first.errors.len(),
@@ -1007,7 +1008,7 @@ mod tests {
         );
         assert!(
             first.errors[0].text.contains("chan")
-                && first.errors[0].text.contains("chan-role play"),
+                && first.errors[0].text.contains("chan-role.play"),
             "{}",
             first.errors[0].text
         );
@@ -1024,11 +1025,11 @@ mod tests {
     fn reset_reports_a_bad_name_again() {
         let rules = bad_name_rules();
         let mut state = RuleState::default();
-        state.route(&rules, "[Role Play] one", MatchKib::DEFAULT);
+        state.route(&rules, "[Role.Play] one", MatchKib::DEFAULT);
         state.reset();
         assert_eq!(
             state
-                .route(&rules, "[Role Play] two", MatchKib::DEFAULT)
+                .route(&rules, "[Role.Play] two", MatchKib::DEFAULT)
                 .errors
                 .len(),
             1
@@ -1051,7 +1052,7 @@ mod tests {
         let rules = rules(&[("hook", "pattern = '^\\[([^\\]]+)\\] '\nstream = 'chan-$1'")]);
         let mut state = RuleState::default();
         let hooked = state.hooked(Streams::new(vec![StreamName::notices()]).unwrap());
-        let routed = state.route(&rules, "[Role Play] one", MatchKib::DEFAULT);
+        let routed = state.route(&rules, "[Role.Play] one", MatchKib::DEFAULT);
         assert_eq!((hooked.errors.len(), routed.errors.len()), (1, 1));
     }
 
@@ -1073,7 +1074,7 @@ mod tests {
         )]);
         let mut state = RuleState::default();
         let slow = untimed(&mut state, &rules, &"a".repeat(40));
-        let bad = untimed(&mut state, &rules, "[Role Play] hi");
+        let bad = untimed(&mut state, &rules, "[Role.Play] hi");
         let again = untimed(&mut state, &rules, &"a".repeat(40));
         let mut guard = Fake::plan(&[(
             "both",
@@ -1110,7 +1111,7 @@ mod tests {
     fn two_errors_on_one_line() {
         let rules = rules(&[
             ("slow", &format!("pattern = \"{SLOW}\"\nstream = 'slow'")),
-            ("chan", "pattern = '^(a+)'\nstream = 'chan-$1 x'"),
+            ("chan", "pattern = '^(a+)'\nstream = 'chan-$1.x'"),
         ]);
         let route = untimed(&mut RuleState::default(), &rules, &"a".repeat(40));
         assert_eq!(
@@ -1269,7 +1270,7 @@ mod tests {
             "pattern = '^WHO (.+)$'\nuntil = '^End'\nstream = 'who-$1'",
         )]);
         assert_eq!(
-            walk_lines(&rules, &["WHO a b", "Aria", "WHO Bob"]),
+            walk_lines(&rules, &["WHO a.b", "Aria", "WHO Bob"]),
             ["main", "main", "who-bob"]
         );
     }
@@ -1612,7 +1613,7 @@ mod tests {
             &mut RuleState::default(),
             &mut guard,
             &rules,
-            &["[Role Play] hi"],
+            &["[Role.Play] hi"],
         );
         assert_eq!(
             out,

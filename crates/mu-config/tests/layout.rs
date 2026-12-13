@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 
 use mu_config::layout::{
-    BLOCKS, BUILT_IN, BlockId, BlockKind, Dir, Edge, Layout, Line, LineRef, Node, PartSize, Place,
-    Quiet, Side, Size, SizeRule, Step, WORDS,
+    BLOCKS, BUILT_IN, BlockId, BlockKind, Dir, Edge, LINE_MAX, Layout, Line, LineRef, Node,
+    PartSize, Place, Quiet, Side, Size, SizeRule, Step, WORDS,
 };
 use mu_config::stream::{Pattern, Scope, Selection, StreamName};
 use proptest::prelude::*;
@@ -32,7 +32,7 @@ fn kind() -> impl Strategy<Value = BlockKind> {
 }
 
 fn id() -> impl Strategy<Value = BlockId> {
-    "[a-z][a-z0-9-]{0,31}"
+    "[a-z][a-z0-9_-]{0,63}"
         .prop_filter("a word of the sentences", |text| {
             !WORDS.contains(&text.as_str())
         })
@@ -201,6 +201,7 @@ proptest! {
     #[test]
     fn a_line_reads_back(line in line()) {
         let text = line.to_string();
+        prop_assume!(text.chars().count() <= LINE_MAX);
         prop_assert_eq!(Line::parse(&text), Ok(line), "{}", text);
     }
 
@@ -427,17 +428,20 @@ fn an_id_that_is_a_word_of_the_sentences() {
 }
 
 #[test]
-fn an_id_of_32_characters() {
-    let line = format!("output as {} above editor", "a".repeat(32));
+fn an_id_of_64_characters() {
+    let line = format!("output as {} above editor", "a".repeat(64));
     assert!(Layout::parse(&["output", "editor below main", line.as_str()]).is_ok());
 }
 
 #[test]
-fn an_id_of_33_characters() {
-    let id = "a".repeat(33);
-    let line = format!("output as {id} above editor");
+fn an_id_of_65_characters() {
+    let line = format!("output as {} above editor", "a".repeat(65));
     let text = error(&["editor", line.as_str()]);
-    assert!(text.contains("line 2") && text.contains(&id), "{text}");
+    // The error shows the first 64 characters of a word, so it does not hold the whole id.
+    assert!(
+        text.contains("line 2") && text.contains("at most 64 characters"),
+        "{text}"
+    );
 }
 
 #[test]

@@ -39,13 +39,19 @@ fn a_stream_name_that_is_a_word() {
 }
 
 #[test]
-fn a_stream_name_of_32_characters() {
-    assert!(StreamName::new(&"a".repeat(32)).is_ok());
+fn a_stream_name_of_64_characters() {
+    assert!(StreamName::new(&"a".repeat(64)).is_ok());
 }
 
 #[test]
-fn a_stream_name_of_33_characters() {
-    assert!(StreamName::new(&"a".repeat(33)).is_err());
+fn a_stream_name_of_65_characters() {
+    let error = StreamName::new(&"a".repeat(65)).expect_err("65 characters");
+    assert!(error.contains("64"), "{error}");
+}
+
+#[test]
+fn a_stream_name_with_an_underscore() {
+    assert_eq!(name("RP_request").as_str(), "rp_request");
 }
 
 #[test]
@@ -278,7 +284,7 @@ fn the_notices_is_a_stream_name() {
 proptest! {
     #[test]
     fn the_wire_gives_the_same_streams(
-        texts in prop::collection::vec("[a-z][a-z0-9-]{0,31}", 1..=8),
+        texts in prop::collection::vec("[a-z][a-z0-9_-]{0,63}", 1..=8),
     ) {
         let names = texts.iter().filter_map(|text| StreamName::new(text).ok());
         if let Ok(streams) = Streams::new(names) {

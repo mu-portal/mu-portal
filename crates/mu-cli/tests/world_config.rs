@@ -1880,6 +1880,12 @@ fn a_fixed_stream_that_is_not_a_name() {
 }
 
 #[test]
+fn a_fixed_stream_with_a_space() {
+    let config = game_rule("pattern = \"x\"\nstream = \"my chan\"");
+    fails_naming(&config.list(), &["games/alpha.toml", "chan", "my chan"]);
+}
+
+#[test]
 fn an_empty_list_of_streams() {
     let config = game_rule("pattern = \"x\"\nstream = []");
     fails_naming(&config.list(), &["games/alpha.toml", "chan", "stream"]);
@@ -1941,6 +1947,14 @@ fn a_fixed_stream_that_starts_with_sent() {
 fn a_stream_name_that_is_a_word() {
     let config = game_rule("pattern = \"x\"\nstream = \"showing\"");
     fails_naming(&config.list(), &["games/alpha.toml", "chan", "showing"]);
+}
+
+#[test]
+fn the_length_of_a_name() {
+    let config = with_rules(&rule("long", "pattern = '^(\\w+)$'\nstream = \"$1\""));
+    let fits = "a".repeat(64);
+    let out = match_lines(&config, &[&fits, &"b".repeat(65)]);
+    assert_eq!(first_fields(&out), [fits.as_str(), "main"]);
 }
 
 #[test]
@@ -2271,8 +2285,8 @@ fn a_stop_after_a_bad_name() {
         rule("all", "pattern = 'hi'\nstream = \"rest\"")
     ));
     assert_eq!(
-        match_lines(&config, &["[Role Play] hi"]),
-        "main\t[Role Play] hi\n"
+        match_lines(&config, &["[Role.Play] hi"]),
+        "main\t[Role.Play] hi\n"
     );
 }
 
@@ -2341,6 +2355,26 @@ fn a_fixed_stream_in_upper_case() {
 }
 
 #[test]
+fn a_space_and_an_underscore_in_a_captured_name() {
+    let config = with_rules(&rule(
+        "chan",
+        "pattern = '^\\[([^\\]]+)\\] '\nstream = \"chan-$1\"",
+    ));
+    let output = matched(
+        &config,
+        "alpha/aria",
+        &["[RP Requests] hi", "[RP_request] yo"],
+    );
+    assert_eq!(
+        (succeeds(&output).as_str(), stderr(&output).as_str()),
+        (
+            "chan-rp__requests\t[RP Requests] hi\nchan-rp_request\t[RP_request] yo\n",
+            ""
+        )
+    );
+}
+
+#[test]
 fn one_stream_for_each_channel() {
     let config = with_rules(&rule(
         "chan",
@@ -2359,8 +2393,8 @@ fn a_name_from_a_capture_that_is_not_valid() {
         "pattern = '^\\[([^\\]]+)\\] '\nstream = \"chan-$1\"",
     ));
     assert_eq!(
-        match_lines(&config, &["[Role Play] hi"]),
-        "main\t[Role Play] hi\n"
+        match_lines(&config, &["[Role.Play] hi"]),
+        "main\t[Role.Play] hi\n"
     );
 }
 
@@ -2370,10 +2404,10 @@ fn a_bad_name_beside_a_good_name() {
         "chan",
         "pattern = '^\\[([^\\]]+)\\] '\nstream = [\"chan-$1\", \"chat\"]",
     ));
-    let output = matched(&config, "alpha/aria", &["[Role Play] hi"]);
-    assert_eq!(stdout(&output), "chat\t[Role Play] hi\n");
+    let output = matched(&config, "alpha/aria", &["[Role.Play] hi"]);
+    assert_eq!(stdout(&output), "chat\t[Role.Play] hi\n");
     assert!(
-        stderr(&output).contains("rule chan") && stderr(&output).contains("chan-role play"),
+        stderr(&output).contains("rule chan") && stderr(&output).contains("chan-role.play"),
         "{}",
         stderr(&output)
     );
@@ -2389,10 +2423,10 @@ fn a_bad_name_beside_another_rule() {
         ),
         rule("bob", "pattern = 'Bob'\nstream = \"bob\"")
     ));
-    let output = matched(&config, "alpha/aria", &["[Role Play] Bob waves"]);
-    assert_eq!(stdout(&output), "bob\t[Role Play] Bob waves\n");
+    let output = matched(&config, "alpha/aria", &["[Role.Play] Bob waves"]);
+    assert_eq!(stdout(&output), "bob\t[Role.Play] Bob waves\n");
     assert!(
-        stderr(&output).contains("rule chan") && stderr(&output).contains("chan-role play"),
+        stderr(&output).contains("rule chan") && stderr(&output).contains("chan-role.play"),
         "{}",
         stderr(&output)
     );
@@ -2480,7 +2514,7 @@ fn a_bad_name_starts_no_capture() {
         "who",
         "pattern = '^WHO (.+)$'\nuntil = '^End'\nstream = \"who-$1\"",
     );
-    assert_eq!(fields(&[who], &["WHO a b", "Aria"]), ["main", "main"]);
+    assert_eq!(fields(&[who], &["WHO a.b", "Aria"]), ["main", "main"]);
 }
 
 #[test]
@@ -2490,7 +2524,7 @@ fn a_bad_name_beside_a_good_name_starts_a_capture() {
         "pattern = '^WHO (.+)$'\nuntil = '^End'\nstream = [\"who-$1\", \"who\"]",
     );
     assert_eq!(
-        fields(&[who], &["WHO a b", "Aria", "End", "x"]),
+        fields(&[who], &["WHO a.b", "Aria", "End", "x"]),
         ["who", "who", "who", "main"]
     );
 }
@@ -2696,11 +2730,11 @@ fn a_bad_name_on_stderr() {
         "chan",
         "pattern = '^\\[([^\\]]+)\\] '\nstream = \"chan-$1\"",
     ));
-    let output = matched(&config, "alpha/aria", &["[Role Play] hi"]);
+    let output = matched(&config, "alpha/aria", &["[Role.Play] hi"]);
     let text = stderr(&output);
     let matching = text
         .lines()
-        .filter(|line| line.contains("chan") && line.contains("chan-role play"))
+        .filter(|line| line.contains("chan") && line.contains("chan-role.play"))
         .count();
     assert_eq!((matching, output.status.code()), (1, Some(0)), "{text}");
 }

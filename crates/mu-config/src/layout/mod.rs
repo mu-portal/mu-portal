@@ -21,11 +21,11 @@ pub use change::{
 pub use parse::{LINE_MAX, LineError};
 pub use solve::{Area, Border, Placed, RuleCell, Solved, preview, rule_cells, solve};
 pub use solve::{Described, describe};
-pub(crate) use step::is_id_byte;
 pub use step::{
     BlockId, Dir, EDITOR_MAX, EDITOR_MAX_DEFAULT, Edge, ID_MAX, Line, PERCENT_MAX, PERCENT_MIN,
     Place, QUIET, Quiet, Side, Size, Step, WORDS,
 };
+pub(crate) use step::{id_chars, is_id_byte};
 pub use tree::{Block, Node, Part, PartSize};
 
 /// The lines `lines` of a plan with their numbers from 1, as each listing of a plan shows them.
