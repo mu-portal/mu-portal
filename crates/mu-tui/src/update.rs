@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use mu_client::ClientEvent;
 use mu_config::KeyContext;
-use mu_config::stream::Streams;
+use mu_config::stream::{StreamName, Streams};
 use mu_proto::{EventKind, Source, World as ProtoWorld};
 use ratatui::style::{Modifier, Style};
 use ratatui_textarea::{CursorMove, Input, Key};
@@ -89,7 +89,8 @@ pub enum Msg {
     /// The first read of the clock, in milliseconds, before the first frame. No wait ended, so
     /// a wait of a tick that is pending stays pending.
     Clock(i64),
-    /// The result of an [`Effect::Connect`] or an [`Effect::Disconnect`].
+    /// The result of an [`Effect::Connect`], an [`Effect::Disconnect`] or an
+    /// [`Effect::RefreshPlayerNames`].
     Control {
         /// The world of the call.
         world: String,
@@ -235,6 +236,8 @@ pub enum Action {
     Connect(Option<String>),
     /// Ask the server to disconnect this world, or the world in focus for `None`.
     Disconnect(Option<String>),
+    /// Ask the game of a world for the list of its players, the world in focus by default.
+    RefreshPlayerNames(Option<String>),
     /// Give the focus to this world. For a world that the model does not hold, add a hint.
     Focus(String),
     /// Wait for the next keys of a leader sequence.
@@ -273,6 +276,12 @@ pub enum Effect {
     /// Ask the server to disconnect `world`, and give the result back as a [`Msg::Control`].
     Disconnect {
         /// The world to disconnect.
+        world: String,
+    },
+    /// Ask the server for the list of the players of `world`, and give the result back as a
+    /// [`Msg::Control`].
+    RefreshPlayerNames {
+        /// The world of the list.
         world: String,
     },
     /// Ask the server for the client configuration, and give it back as a [`Msg::Config`].
@@ -500,7 +509,7 @@ fn step(model: &mut Model, msg: Msg) -> Vec<Effect> {
     }
 }
 
-/// The notice of a connect or a disconnect of `world` that did not happen: a warning for a
+/// The notice of a call on `world` that did not happen: a warning for a
 /// refusal, and an error for a failed call. The error comes back after a Reset, as the other
 /// errors of a call to the server do.
 fn on_control_error(model: &mut Model, world: &str, error: ControlError) {
@@ -1768,8 +1777,9 @@ fn act(model: &mut Model, action: &Action, press: Option<&str>) -> Vec<Effect> {
         }
         Action::ScrollTop => in_pane(model, PaneState::to_top),
         Action::ScrollBottom => in_pane(model, PaneState::to_bottom),
-        Action::Connect(ref world) => control(model, world.clone(), true),
-        Action::Disconnect(ref world) => control(model, world.clone(), false),
+        Action::Connect(_) | Action::Disconnect(_) | Action::RefreshPlayerNames(_) => {
+            world_call(model, action)
+        }
         Action::Focus(ref world) => {
             if model.first_list {
                 model.hint(
@@ -1865,13 +1875,19 @@ fn in_pane(model: &mut Model, change: impl FnOnce(&mut PaneState)) -> Vec<Effect
     Vec::new()
 }
 
-/// The effect that connects `world`, or for `connect` false disconnects it. `None` is the world
-/// in focus. With no such world, a hint and no effect.
-fn control(model: &mut Model, world: Option<String>, connect: bool) -> Vec<Effect> {
-    let name = if connect { "connect" } else { "disconnect" };
-    match world_arg(model, world, name) {
-        Ok(world) if connect => vec![Effect::Connect { world }],
-        Ok(world) => vec![Effect::Disconnect { world }],
+/// The effect of the call of `action` on its world, which is the world in focus when it names
+/// none. With no such world, a hint and no effect. Another action gives no effect.
+fn world_call(model: &mut Model, action: &Action) -> Vec<Effect> {
+    let (name, world, effect): (_, _, fn(String) -> Effect) = match action {
+        Action::Connect(world) => ("connect", world, |world| Effect::Connect { world }),
+        Action::Disconnect(world) => ("disconnect", world, |world| Effect::Disconnect { world }),
+        Action::RefreshPlayerNames(world) => ("refresh-player-names", world, |world| {
+            Effect::RefreshPlayerNames { world }
+        }),
+        _ => return Vec::new(),
+    };
+    match world_arg(model, world.clone(), name) {
+        Ok(world) => vec![effect(world)],
         Err(reason) => {
             model.hint(Level::Warning, &reason);
             Vec::new()
@@ -2193,6 +2209,7 @@ fn note(world: &mut World, event: &mu_proto::Event) {
     let typed = event.source.as_known() != Some(Source::SOURCE_GAME);
     let typed = typed.then_some(event.text.as_str());
     world.names.take(&event.player_names, typed);
+    world.names.take_listed(&event.listed_names);
 }
 
 /// One event of a world: its state, its times and its names, and its line in the pane of the world.
@@ -2206,8 +2223,13 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
         Vec::new()
     };
     let mut effects: Vec<Effect> = effects;
-    // An anti-idle line is no activity.
-    let unseen = model.focus != Some(index) && !is_anti_idle(event);
+    // An anti-idle line and a line of a stream of mu are no activity.
+    let internal = !event.streams.is_empty()
+        && Streams::from_wire(&event.streams)
+            .names()
+            .iter()
+            .all(StreamName::is_internal);
+    let unseen = model.focus != Some(index) && !is_anti_idle(event) && !internal;
     let world = &mut model.worlds[index];
     world.unseen |= unseen;
     note(world, event);
@@ -2281,7 +2303,7 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
     // the layout of the world of the line gives none too. Neither takes a place in the memory of
     // the pairs, so neither pushes another pair out.
     let layout = model.layout_of(Some(&id));
-    missing.retain(|stream| keys.is_empty() && !layout.is_quiet(stream));
+    missing.retain(|stream| keys.is_empty() && !stream.is_internal() && !layout.is_quiet(stream));
     for stream in missing {
         // Not a kept notice, so a game that makes many stream names cannot grow the kept
         // notices.

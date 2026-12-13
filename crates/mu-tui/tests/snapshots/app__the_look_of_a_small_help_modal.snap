@@ -6,11 +6,11 @@ expression: "help_look(40, 12)"
 ──╭Help──────────────────────────────╮──
 We│ > type to filter                 │
   │ ── Editor ────────────────────── │
-  │ send                       enter │
-  │ send-lines                 alt+e │
-  │ newline                    shift │
+  │ send                          en │
+  │ send-lines                    al │
+  │ newline                       sh │
   │ ──────────────────────────────── │
 ──│ enter, ctrl+m · send the text of │──
   │ the editor as one line           │
-──╰───────────────────────────1-4/119╯──
+──╰───────────────────────────1-4/120╯──
 alpha/aria

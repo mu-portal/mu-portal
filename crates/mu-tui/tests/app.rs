@@ -8215,3 +8215,87 @@ fn the_hint_shows_in_place_of_disconnected() {
         "{rows:#?}"
     );
 }
+
+// The list of the players of a game.
+
+#[test]
+fn refresh_player_names_asks_for_the_world_in_focus() {
+    let mut app = two_worlds();
+    assert_eq!(
+        support::run_command(&mut app, "/refresh-player-names"),
+        [Effect::RefreshPlayerNames {
+            world: "alpha/aria".to_owned()
+        }]
+    );
+}
+
+#[test]
+fn refresh_player_names_asks_for_the_world_it_names() {
+    let mut app = two_worlds();
+    assert_eq!(
+        support::run_command(&mut app, "/refresh-player-names beta/bryn"),
+        [Effect::RefreshPlayerNames {
+            world: "beta/bryn".to_owned()
+        }]
+    );
+}
+
+#[test]
+fn a_hidden_line_gives_no_missing_output_notice() {
+    let mut app = two_worlds();
+    on_event(
+        &mut app,
+        game_event("alpha/aria", "Ann   01:23   0s", &["__player_names"]),
+    );
+    let screen = screen(&mut app);
+    assert!(
+        !screen
+            .iter()
+            .any(|row| row.contains("Ann") || row.contains("no output of the layout")),
+        "{screen:?}"
+    );
+}
+
+#[test]
+fn a_hidden_line_does_not_mark_its_world() {
+    let mut app = two_worlds();
+    // The greetings left no mark on the world in focus, and the other world has one.
+    support::run_command(&mut app, "/focus beta/bryn");
+    support::run_command(&mut app, "/focus alpha/aria");
+    on_event(
+        &mut app,
+        game_event("beta/bryn", "hidden", &["__player_names"]),
+    );
+    let hidden = top(&mut app);
+    on_event(&mut app, game("beta/bryn", "A bell rings."));
+    assert_eq!(
+        (hidden.contains("bryn*"), top(&mut app).contains("bryn*")),
+        (false, true),
+        "{hidden:?}"
+    );
+}
+
+#[test]
+fn a_person_before_the_first_page() {
+    let mut app = with_name_commands(app(&["alpha/aria"]));
+    on_event(
+        &mut app,
+        ClientEvent::Event(Event {
+            world: "alpha/aria".to_owned(),
+            kind: EventKind::EVENT_KIND_LINE.into(),
+            source: Source::SOURCE_GAME.into(),
+            text: "Bob   01:23   0s".to_owned(),
+            streams: vec!["__player_names".to_owned()],
+            listed_names: vec!["Bob".to_owned()],
+            ..Default::default()
+        }),
+    );
+    draw(&mut app);
+    support::type_text(&mut app, "page bo");
+    press(&mut app, key(KeyCode::Tab));
+    let screen = screen(&mut app);
+    assert!(
+        screen.iter().any(|row| row.contains("page Bob")),
+        "{screen:?}"
+    );
+}

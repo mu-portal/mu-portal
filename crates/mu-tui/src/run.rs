@@ -200,6 +200,10 @@ async fn event_loop(
                     let call = control(client.clone(), world, false);
                     spawn_reply(&replies, Call::Disconnect, call);
                 }
+                Effect::RefreshPlayerNames { world } => {
+                    let call = refresh_player_names(client.clone(), world);
+                    spawn_reply(&replies, Call::RefreshPlayerNames, call);
+                }
                 Effect::ListWorlds => spawn_reply(&replies, Call::List, listed_of(client.clone())),
                 Effect::FetchConfig => {
                     let call = config_of(client.clone(), device.to_owned());
@@ -382,6 +386,16 @@ async fn control(client: PortalClient, world: String, connect: bool) -> Msg {
     control_of(call, world.clone(), CALL_LIMIT).await
 }
 
+/// The [`Msg::Control`] of a request for the list of the players of `world`, within
+/// [`CALL_LIMIT`].
+async fn refresh_player_names(client: PortalClient, world: String) -> Msg {
+    let call = async {
+        let result = client.refresh_player_names(&world).await;
+        result.map_err(|error| control_error(&error))
+    };
+    control_of(call, world.clone(), CALL_LIMIT).await
+}
+
 /// The list of the worlds of `client`, within [`CALL_LIMIT`].
 async fn listed_of(client: PortalClient) -> Msg {
     let call = async {
@@ -416,6 +430,8 @@ pub enum Call {
     Connect,
     /// A disconnect of a world.
     Disconnect,
+    /// A request for the list of the players of a world.
+    RefreshPlayerNames,
     /// A fetch of the client configuration.
     Config,
     /// A save, a choice or a list of the layouts.
@@ -431,6 +447,7 @@ impl fmt::Display for Call {
             Self::List => "list",
             Self::Connect => "connect",
             Self::Disconnect => "disconnect",
+            Self::RefreshPlayerNames => "refresh-player-names",
             Self::Config => "config",
             Self::Layout => "layout",
             Self::Timer => "timer",

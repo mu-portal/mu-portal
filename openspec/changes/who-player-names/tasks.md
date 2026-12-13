@@ -17,8 +17,8 @@
 
 ## 4. The client
 
-- [ ] 4.1 Add `/refresh-player-names`, drop internal streams from the missing-output notice and the `*` mark, with client tests of each, the `*` mark for a world out of focus, with a line of `main` as the control. Make sure that they pass. Verify with `cargo nextest run -p mu-tui --test app --locked`. Covers: The client can ask for the list again; An internal stream belongs to mu
-- [ ] 4.2 Keep the two ranks of names, with tests of a met name before a later list, a listed name then met, a met name then listed, the bound of 1000 with both kinds, and a person before the first page. Make sure that they pass. Verify with `cargo nextest run -p mu-tui --locked`. Covers: Names of a list rank after met names
+- [x] 4.1 Add `/refresh-player-names`, drop internal streams from the missing-output notice and the `*` mark, with client tests of each, the `*` mark for a world out of focus, with a line of `main` as the control. Make sure that they pass. Verify with `cargo nextest run -p mu-tui --test app --locked`. Covers: The client can ask for the list again; An internal stream belongs to mu
+- [x] 4.2 Keep the two ranks of names, with tests of a met name before a later list, a listed name then met, a met name then listed, the bound of 1000 with both kinds, and a person before the first page. Make sure that they pass. Verify with `cargo nextest run -p mu-tui --locked`. Covers: Names of a list rank after met names
 
 ## 5. Built-in types and documentation
 
