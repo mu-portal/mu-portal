@@ -28,6 +28,8 @@ export const EXPORTS = [
 	'public/site.webmanifest',
 	'src/assets/brand/logo-light.svg',
 	'src/assets/brand/logo-dark.svg',
+	'src/assets/brand/mark-light.svg',
+	'src/assets/brand/mark-dark.svg',
 	'src/styles/brand.css',
 ];
 
@@ -56,6 +58,7 @@ export const PAIRS = {
 		['text on nav', 'gray-2', 'gray-6'],
 		['link on bg', 'accent-high', 'black'],
 		['current page', 'accent-low', 'accent-high'],
+		['primary button', 'black', 'accent-high'],
 		['text on inline code', 'gray-2', 'gray-5'],
 		...asidePairs,
 	],
@@ -66,6 +69,7 @@ export const PAIRS = {
 		['text on nav', 'gray-2', 'gray-7'],
 		['link on bg', 'accent', 'black'],
 		['current page', 'black', 'accent'],
+		['primary button', 'black', 'accent'],
 		['text on inline code', 'gray-2', 'gray-6'],
 		...asidePairs,
 	],
@@ -310,6 +314,7 @@ export async function buildAll(src = DEFAULT_SRC) {
 	for (const [mode, p, words] of [['light', light, lightWord], ['dark', dark, darkWord]]) {
 		const w = wordmark(bold, words, 26, 42, 24);
 		out.set(`src/assets/brand/logo-${mode}.svg`, svgDoc(fixed(42 + w.width), 32, markRects(withMu, fillFrom(p.mark), 2, 0, 0) + w.svg, ' shape-rendering="crispEdges"'));
+		out.set(`src/assets/brand/mark-${mode}.svg`, svgDoc(320, 320, markRects(withMu, fillFrom(p.mark), 20, 0, 0), ' shape-rendering="crispEdges"'));
 	}
 
 	const sw = wordmark(bold, darkWord, 96, 448, 330);

@@ -63,6 +63,22 @@ describe('the built site', () => {
 		}
 	});
 
+	test('the home page shows the hero', async () => {
+		const html = await page('index.html');
+		const start = html.indexOf('class="hero"');
+		assert.ok(start >= 0, 'no hero on the home page');
+		const hero = html.slice(start, html.indexOf('class="sl-markdown-content"', start));
+		for (const mode of ['light', 'dark']) {
+			const src = hero.match(new RegExp(`<img[^>]*src="([^"]*mark-${mode}[^"]*\\.svg)"`))?.[1];
+			assert.ok(src, `no ${mode} mark in the hero`);
+			const svg = (await read(src.replace(/^\//, ''))).toString();
+			const { frame, light, step } = palette[mode].mark;
+			for (const color of [frame, light, step]) assert.match(svg, new RegExp(`<rect [^>]*fill="${color}"`), `${mode} mark: ${color}`);
+		}
+		assert.match(hero, /A client and server for MU\* text games/);
+		assert.match(hero, /href="\/guides\/first-run\/"/);
+	});
+
 	test('the decision page is built', async () => {
 		const html = await page('decisions/brand/index.html');
 		const headings = [...html.matchAll(/<h2[^>]*id="([^"]+)"/g)].map((m) => m[1]);

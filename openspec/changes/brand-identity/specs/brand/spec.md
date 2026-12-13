@@ -22,6 +22,7 @@ The repository SHALL hold one script that writes every exported file of the bran
   - `mark.svg`, `favicon.svg` and `favicon.ico`
   - `apple-touch-icon.png`, `icon-192.png` and `icon-512.png`
   - `wordmark.svg`, `logo-light.svg` and `logo-dark.svg`
+  - `mark-light.svg` and `mark-dark.svg`
   - `social.svg` and `social.png`
   - `app-icon-1024.png`, `site.webmanifest` and the CSS file of the site colors
 
@@ -176,7 +177,7 @@ Each color in an exported SVG and in the CSS of the site colors SHALL be a palet
 - **THEN** the check names the file and fails
 
 ### Requirement: The site uses the brand
-The built docs site SHALL link the SVG favicon, `favicon.ico` and the touch icon in the head of each page. Each page SHALL name the social image in its `og:image` meta. The header SHALL show the logo file of the mode, which holds the mark and the wordmark. The site colors SHALL come from the CSS of the site colors, in light and dark mode.
+The built docs site SHALL link the SVG favicon, `favicon.ico` and the touch icon in the head of each page. Each page SHALL name the social image in its `og:image` meta. The header SHALL show the logo file of the mode, which holds the mark and the wordmark. The home page SHALL show a hero with the mark file of the mode, the tagline and a link to the first-run guide. The site colors SHALL come from the CSS of the site colors, in light and dark mode.
 
 #### Scenario: The head of a page links the icons
 - **WHEN** a test reads a page of the built site
@@ -194,6 +195,11 @@ The built docs site SHALL link the SVG favicon, `favicon.ico` and the touch icon
 #### Scenario: The header shows the logo
 - **WHEN** a test reads a page of the built site
 - **THEN** its header holds an image of the light logo and one of the dark logo, and each logo file holds the cells of the door and the paths of the wordmark
+
+#### Scenario: The home page shows the hero
+- **WHEN** a test reads the home page of the built site
+- **THEN** its hero holds an image of the light mark and one of the dark mark, and each mark file holds the cells of the door in the colors of its mode
+- **AND** the hero holds the tagline and a link to `guides/first-run/`
 
 #### Scenario: The stock icon is gone
 - **WHEN** a test reads `favicon.svg` of the built site

@@ -96,6 +96,7 @@ The three files with the wordmark:
 
 - `wordmark.svg`: the letters alone, in the dark colors.
 - `logo-light.svg` and `logo-dark.svg`: the mark at 32 units, then the letters, in the colors of their mode. The site header shows them, so the header holds the mark and the name.
+- `mark-light.svg` and `mark-dark.svg`: the mark alone at 320 units, in the colors of their mode. The hero of the home page shows them.
 - `social.svg`: a view box of 1280 by 640 on the dark background. The mark stands at the left with a cell of 16 units. The wordmark and the line "A client and server for MU* text games" stand at its right, as paths.
 
 The script turns `social.svg` into `social.png` with `sharp`, at the density that gives 1280 by 640 pixels.
@@ -123,7 +124,8 @@ The script reads the palette and checks each pair of tokens that Starlight uses 
 | muted text on background | `gray-3` on `black` | `gray-3` on `black` |
 | text on the sidebar | `gray-2` on `gray-6` | `gray-2` on `gray-7` |
 | link on background | `accent-high` on `black` | `accent` on `black` |
-| current page in the sidebar, and button text | `accent-low` on `accent-high` | `black` on `accent` |
+| current page in the sidebar | `accent-low` on `accent-high` | `black` on `accent` |
+| text of the primary button | `black` on `accent-high` | `black` on `accent` |
 | text on inline code | `gray-2` on `gray-5` | `gray-2` on `gray-6` |
 | text of an aside | `white` on the low hue | `white` on the low hue |
 | title and links of an aside | the high hue on the low hue | the high hue on the low hue |
@@ -160,6 +162,8 @@ The tests use only the test runner of Node, so they add no test dependency.
 - `favicon: '/favicon.svg'`,
 - `head` entries for `favicon.ico`, `apple-touch-icon.png`, `site.webmanifest` and the `og:image` meta,
 - `customCss: ['./src/styles/brand.css']`.
+
+The home page, `index.md`, uses the `splash` template of Starlight. Its `hero` holds the light and dark mark files, the tagline "A client and server for MU* text games" and one action, a link to the first-run guide. The page links no repository, because pages under `docs/` link only to other documentation.
 
 The brand `favicon.svg` replaces the stock file with the same name. So the test of the stock icon compares the bytes of the built file with the brand export.
 
@@ -225,7 +229,7 @@ For the judgment rows, the script prints `needs-review` and the files of the bra
 - The tests use the test runner of Node, as no test of the docs exists yet. `docs/brand/test/build.test.mjs` (new), `docs/brand/test/check.test.mjs` (new), `docs/brand/test/site.test.mjs` (new).
 - The configuration of the site extends `docs/astro.config.mjs`.
 - The CSS follows the custom CSS of Starlight. `docs/src/styles/brand.css` (new).
-- The logo files follow the light and dark logo of Starlight. `docs/src/assets/brand/logo-light.svg` (new), `docs/src/assets/brand/logo-dark.svg` (new).
+- The logo files follow the light and dark logo of Starlight. `docs/src/assets/brand/logo-light.svg` (new), `docs/src/assets/brand/logo-dark.svg` (new). The hero follows the `hero` front matter of Starlight. `docs/src/assets/brand/mark-light.svg` (new), `docs/src/assets/brand/mark-dark.svg` (new), `docs/src/content/docs/index.md`.
 - The stock icon goes away. `docs/public/favicon.svg` is replaced by the brand file of the same name.
 - The CSS color names come from the `color-name` package, a new dev dependency of the docs.
 - The skill follows the layout of `tracking-audit`: `.agents/skills/tracking-audit/SKILL.md`, `.agents/skills/tracking-audit/audit.py` and `.agents/skills/tracking-audit/test_audit.py`. New: `.agents/skills/brand-compliance/SKILL.md` (new), `.agents/skills/brand-compliance/rubric.py` (new), `.agents/skills/brand-compliance/test_rubric.py` (new).

@@ -23,6 +23,8 @@ const SPEC_EXPORTS = [
 	'public/social.png',
 	'src/assets/brand/logo-dark.svg',
 	'src/assets/brand/logo-light.svg',
+	'src/assets/brand/mark-dark.svg',
+	'src/assets/brand/mark-light.svg',
 	'src/styles/brand.css',
 ];
 const COMMITTED = ['brand/masters', 'public', 'src/assets/brand', 'src/styles'];
