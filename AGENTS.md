@@ -17,4 +17,5 @@ mu-portal is one Rust binary, `mu`, with a server and terminal clients for MUSH 
 ## Project skills
 
 - `tracking-audit`: audit and repair the board, the labels, the milestones and the OpenSpec folders.
+- `brand-compliance`: check a branch against the brand rubric, for the brand files, the colors, the name and the voice.
 - The `openspec-*` skills come from the OpenSpec CLI. Do not edit them by hand. `openspec update` writes them again.
