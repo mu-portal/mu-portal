@@ -860,6 +860,64 @@ fn a_pose_with_no_space_in_a_page_on_evennia() {
 }
 
 #[test]
+fn pages_with_a_pose_and_no_name_on_evennia() {
+    let lines = [
+        "p ;'s hat",
+        "PAGE  ;s hat",
+        "p ;",
+        "p :waves",
+        "p ;'s a=b",
+        "w ;'s hat",
+        " p ;x",
+    ];
+    assert_eq!(
+        lines_of(&of_type("evennia"), &lines),
+        [
+            "page :'s hat",
+            "page :s hat",
+            "page :",
+            "p :waves",
+            "page ;'s,a = b",
+            "w ;'s hat",
+            " p ;x"
+        ]
+    );
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(8))]
+
+    /// Each case gives many lines to one process. A line with no `=` changes only if it is a page
+    /// whose text starts with `;`.
+    #[test]
+    fn any_line_without_an_equals_sign_on_evennia(
+        parts in prop::collection::vec(
+            ("p|page|P|w|pa|pose", "[ \t]{0,2}", "[;:a-z ']{0,12}"),
+            200,
+        )
+    ) {
+        let lines: Vec<String> = parts
+            .iter()
+            .map(|(word, space, rest)| format!("{word}{space}{rest}"))
+            .collect();
+        // The oracle reads the line, because a word and a rest with no space join into one word.
+        let expected: Vec<String> = lines
+            .iter()
+            .map(|line| {
+                line.split_once([' ', '\t'])
+                    .filter(|(word, _)| {
+                        word.eq_ignore_ascii_case("p") || word.eq_ignore_ascii_case("page")
+                    })
+                    .and_then(|(_, argument)| argument.trim_start().strip_prefix(';'))
+                    .map_or_else(|| line.clone(), |text| format!("page :{text}"))
+            })
+            .collect();
+        let given: Vec<&str> = lines.iter().map(String::as_str).collect();
+        prop_assert_eq!(lines_of(&of_type("evennia"), &given), expected);
+    }
+}
+
+#[test]
 fn whispers_on_evennia() {
     assert_eq!(
         lines_of(&of_type("evennia"), &["w Bob Ann=hi", "w", "whisper hi"]),
