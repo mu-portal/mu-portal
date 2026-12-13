@@ -220,9 +220,12 @@ async fn a_request_of_a_world_with_no_list_is_refused() {
     let game = ScriptedGame::new(Script::new());
     let portal = connected(resolved(false, Names::default()), &game).await;
     let refused = portal.refresh_player_names(&id("alpha/aria")).await;
-    assert!(
-        matches!(refused, Err(PortalError::NoPlayerList(_))) && read(&game).is_empty(),
-        "{refused:?}"
+    assert_eq!(
+        (refused.map_err(|error| error.to_string()), read(&game)),
+        (
+            Err("alpha/aria has no list of players: set names.who for its game".to_owned()),
+            Vec::new()
+        )
     );
 }
 
