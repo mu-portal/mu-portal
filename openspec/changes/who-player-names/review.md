@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-13T19:11:36+00:00
-head: 9694a8e46e3e830cb0892be421ec72722ce36f70
-round: 3
+reviewed_at: 2026-12-13T19:18:03+00:00
+head: 72fc6f2831884da3579c53b86f2f09aebc78bdcb
+round: 4
 next_id: 16
 lenses:
   spec-lint: not-applicable
@@ -19,8 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-15 | verify | blocker | in-change | the requirement 'The client can ask for the list again' is PARTIAL: The code holds: send_list refuses a world with no names.who with NoPlayerList, whose text names the world, and the client shows the error of the call. But the only test of the scenario 'A world with no list' asserts the variant NoPlayerList(_), not that the error names the world, so it passes with an error text that leaves the world out (ver-1). | review > requirement — "The client can ask for the list again" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-14 | verify | should-fix | in-change | The scenario 'A world with no list' asks for an error that names the world. The only test matches the variant NoPlayerList(_) and never reads the world or the text of the error, so an error text that drops the world passes. | crates/mu-core/tests/player_list.rs:224 — "matches!(refused, Err(PortalError::NoPlayerList(_))) && read(&game).is_empty()," | Assert that the text of the error holds the world, for example that refused.unwrap_err().to_string() contains "alpha/aria", next to the check that the game read nothing. |  |  | false-test |
 
 ## Repeats
 
@@ -37,10 +35,11 @@ None.
 | 1 | plan | pass | f9d46f60498cf10ad85f99e511cc53b4ff4ad38b | 9583c2eeeb4768ecb42c9d2c6c4e9b467e3754aacddd8ac4c3e7fbc38c36d45a | e1f93312635b | changes-requested | 13 | 0 | 0 | 0 |  |
 | 2 | plan | check | 9eae94a059107ac08f3baf7ac7ecc3fad35c04e0 | d81e92f349878d482ea879bcf1cf5b60c248bac91aa89b1400a0a330554e909b | 6ac078055bda | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 9694a8e46e3e830cb0892be421ec72722ce36f70 | 19ec3ce89c002fd604a28fc771652faebc2fcad763f6b406b28879bb8433b9ed | 09229db20692 | changes-requested | 2 | 0 | 0 | 12 |  |
+| 4 | implementation | retry | 72fc6f2831884da3579c53b86f2f09aebc78bdcb | 19ec3ce89c002fd604a28fc771652faebc2fcad763f6b406b28879bb8433b9ed | 09229db20692 | approve | 0 | 0 | 0 | 2 |  |
 
 ## Judge
 
-judge: 2 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -51,7 +50,7 @@ judge: 2 questions, 0.000 USD
 | mu asks for the list after a connect | MET | crates/mu-core/src/session.rs:1447 — "if auto && self.settings.login.is_some() {"; crates/mu-core/src/session.rs:1490 — ".record(EventKind::Input, Origin::System, &command, depth)"; crates/mu-core/tests/player_list.rs:102 — "assert_eq!(read(&game), LOGIN_AND_WHO);"; crates/mu-core/tests/player_list.rs:120 — "assert_eq!(sent(&portal), 0);" |  | 3 |
 | The reply of a hidden command goes to an internal stream | MET | crates/mu-core/src/session.rs:1543 — "// A line of a hidden reply runs no hook and no rule."; crates/mu-core/src/session.rs:1550 — "Streams::player_names(),"; crates/mu-core/src/session.rs:1517 — "if read.ended {"; crates/mu-core/tests/player_list.rs:128 — "streams_of(&portal, &["before", "first", "row Bob", "last", "after"]).await,"; crates/mu-core/tests/player_list.rs:151 — "assert_eq!(streams_of(&portal, &["row Bob"]).await, ["__player_names"]);"; crates/mu-core/tests/player_list.rs:166 — "assert_eq!(streams_of(&portal, &["row Cid"]).await, ["main"]);" |  | 3 |
 | A reply has limits | MET | crates/mu-core/src/who.rs:141 — "let ended = last \|\| lines >= MAX_LINES;"; crates/mu-core/src/who.rs:60 — "now.since(self.reader.first_at().unwrap_or(self.sent)) > MAX_TIME"; crates/mu-core/src/session.rs:396 — "list: Option<Box<PendingList>>,"; crates/mu-core/tests/player_list.rs:184 — "["__player_names", "main"]"; crates/mu-core/tests/player_list.rs:203 — "["main", "main"]"; crates/mu-core/tests/player_list.rs:281 — "assert_eq!((early, sent(&portal)), (vec!["main".to_owned(); 2], 2));"; crates/mu-core/src/who.rs:221 — "assert!(read(&mut reader, "row Bob", MAX_TIME).inside);" |  | 3 |
-| The client can ask for the list again | PARTIAL | crates/mu-core/src/session.rs:1460 — "return Err(PortalError::NoPlayerList(self.world().clone()));"; crates/mu-core/src/session.rs:1473 — ".is_some_and(\|pending\| !pending.expired(now))"; crates/mu-tui/src/update.rs:1884 — "Action::RefreshPlayerNames(world) => ("refresh-player-names", world, \|world\| {"; crates/mu-core/tests/player_list.rs:215 — "assert_eq!(streams_of(&portal, &["row Bob"]).await, ["__player_names"]);"; crates/mu-core/tests/player_list.rs:237 — "assert_eq!(sent(&portal), 1);"; crates/mu-core/tests/player_list.rs:248 — "assert_eq!(sent(&portal), 2);"; crates/mu-core/tests/player_list.rs:224 — "matches!(refused, Err(PortalError::NoPlayerList(_))) && read(&game).is_empty()," | The code holds: send_list refuses a world with no names.who with NoPlayerList, whose text names the world, and the client shows the error of the call. But the only test of the scenario 'A world with no list' asserts the variant NoPlayerList(_), not that the error names the world, so it passes with an error text that leaves the world out (ver-1). | 3 |
+| The client can ask for the list again | MET | crates/mu-core/src/session.rs:1460 — "return Err(PortalError::NoPlayerList(self.world().clone()));"; crates/mu-core/src/error.rs:26 — "#[error("{0} has no list of players: set names.who for its game")]"; crates/mu-core/src/session.rs:1473 — ".is_some_and(\|pending\| !pending.expired(now))"; crates/mu-tui/src/update.rs:517 — "ControlError::Refused(reason) => model.hint(Level::Warning, &format!("{world}: {reason}")),"; crates/mu-core/tests/player_list.rs:226 — "Err("alpha/aria has no list of players: set names.who for its game".to_owned()),"; crates/mu-core/tests/player_list.rs:215 — "assert_eq!(streams_of(&portal, &["row Bob"]).await, ["__player_names"]);"; crates/mu-core/tests/player_list.rs:240 — "assert_eq!(sent(&portal), 1);"; crates/mu-core/tests/player_list.rs:251 — "assert_eq!(sent(&portal), 2);"; crates/mu-tui/tests/app.rs:8236 — "support::run_command(&mut app, "/refresh-player-names beta/bryn")," |  | 4 |
 | The rows of a list give names | MET | crates/mu-core/src/player_names.rs:215 — ".and_then(\|list\| list.read(matches, &mut errors, text, at).name);"; crates/mu-core/src/player_names.rs:163 — "found.listed.retain(other);"; crates/mu-cli/src/world.rs:468 — ".or_else(\|\| found.listed.first())"; crates/mu-cli/tests/world_config.rs:3524 — "["", "Wizard", "Ana Maria", "A_very_long_name_here", ""]"; crates/mu-cli/tests/world_config.rs:3576 — "assert_eq!(names_of("tinymux", &lines), [""]);" |  | 3 |
 | Names of a list rank after met names | MET | crates/mu-tui/src/names.rs:67 — "let first = self.0.iter().position(\|known\| !known.met);"; crates/mu-tui/src/names.rs:60 — "Some(place) if self.0[place].met => {"; crates/mu-tui/src/update.rs:2212 — "world.names.take_listed(&event.listed_names);"; crates/mu-tui/src/names.rs:229 — "assert_eq!(list(&known), ["Cid", "Bob", "Ann"]);"; crates/mu-tui/src/names.rs:261 — "(MOST_NAMES, Some("New"))"; crates/mu-tui/tests/app.rs:8298 — "screen.iter().any(\|row\| row.contains("page Bob"))," |  | 3 |
 | The built-in types describe their lists | MET | crates/mu-core/src/world/types/tinymux.toml:26 — "row = '''^(\\S(?:.*?\\S)??) +(?:\\d{1,2}:\\d{2}\|\\d+d \\d{2}:\\d{2}\|\\d+d \\d{2}h\|\\d+w \\d\|\\?\\?\\?) +\\d+[smhdwMy](?:  .*)?$'''"; crates/mu-core/src/world/types/evennia.toml:21 — "first = '^Accounts:$'"; crates/mu-cli/tests/world_config.rs:3539 — "["", "Wizard", "Ana Maria", "Abcdefghijklmn", ""]"; crates/mu-cli/tests/world_config.rs:3569 — "["", "Cate", "Harvey", "Bob", ""]"; crates/mu-cli/tests/world_config.rs:3593 — "["", "", "", "", "Griatch", "Ana Maria", "", ""]" |  | 3 |
@@ -77,10 +76,10 @@ judge: 2 questions, 0.000 USD
 | No last line | crates/mu-core/tests/player_list.rs: a_reply_with_no_last_line_holds_500_lines | covered | pass | 3 |
 | A late reply | crates/mu-core/tests/player_list.rs: a_late_reply_shows | covered | pass | 3 |
 | A drop in a reply | crates/mu-core/tests/player_list.rs: a_drop_in_a_reply_ends_the_wait | covered | pass | 3 |
-| A request | crates/mu-core/tests/player_list.rs: a_request_hides_its_reply | covered | pass | 3 |
-| A world with no list | crates/mu-core/tests/player_list.rs: a_request_of_a_world_with_no_list_is_refused | partial | pass | 3 |
-| A second request | crates/mu-core/tests/player_list.rs: a_request_while_a_reply_is_pending_sends_nothing | covered | pass | 3 |
-| A request after a silent game | crates/mu-core/tests/player_list.rs: a_request_after_a_silent_game_sends_the_command_again | covered | pass | 3 |
+| A request | crates/mu-core/tests/player_list.rs: a_request_hides_its_reply | covered | pass | 4 |
+| A world with no list | crates/mu-core/tests/player_list.rs: a_request_of_a_world_with_no_list_is_refused | covered | pass | 4 |
+| A second request | crates/mu-core/tests/player_list.rs: a_request_while_a_reply_is_pending_sends_nothing | covered | pass | 4 |
+| A request after a silent game | crates/mu-core/tests/player_list.rs: a_request_after_a_silent_game_sends_the_command_again | covered | pass | 4 |
 | A typed list | crates/mu-cli/tests/world_config.rs: the_stock_list_of_tinymux | covered | pass | 3 |
 | A row outside a list | crates/mu-cli/tests/world_config.rs: a_row_outside_a_list_gives_no_name | covered | pass | 3 |
 | The order of completion | crates/mu-tui/src/names.rs: a_met_name_ranks_before_a_later_list | covered | pass | 3 |
@@ -140,16 +139,8 @@ None.
 
 ## Lens notes
 
-- verify: Prior rows R-2, R-4, R-5, R-8 and R-9, which touch this requirement, are fixed at head: RuleState::hooked refuses internal names, the file journal reads names with StreamName::stored, the mark test uses a world out of focus with a main line as the control, the rule scenario is in crates/mu-cli/tests/world_config.rs, and a capture test feeds __player_names.
-- verify: Task 1.1 places the rule scenario in mu-cli/tests/worlds.rs; the test is in crates/mu-cli/tests/world_config.rs, which the verification runs cover. No finding.
-- verify: The scenarios of a wildcard and of the exact name are covered by a unit test of Pattern, which the layout parser calls through Pattern::new and Selection::shows, together with client tests of the notice and the mark under the default layout; no test parses the sentence `output as names showing __player_names` end to end.
-- verify: The waits in scripts.rs hold: session.rs records each script error of a line before the line itself, so the wait for the game line proves the error is recorded.
-- verify: All tasks of apply.json are done; no open-task finding.
-- verify: Invariants I2 and I3 hold at their Enforced paths (who.rs PendingList::expired and ListReader::read; session.rs on_bytes), with the named tests present. I1 belongs to the requirement of batch 1.
-- verify: Decisions D1, D2, D3, D5, D6 and D7 match the code; no decision drift found.
-- verify: The scenario 'The order of completion' is covered at the level of KnownNames, not by an app test that presses Ctrl+Space; completion.rs keeps the order of starting_with, so the unit assertion checks the THEN.
-- verify: The paused-clock tests a_request_while_a_reply_is_pending_sends_nothing and a_request_after_a_silent_game_sends_the_command_again assume no auto-advance of the clock between the two requests; no order in which they fail with correct code was found, so no unproven-wait finding.
-- verify: The configuration guide says a world uses the list only when its layers set all four fields; the code refuses a part of the table as a configuration error. The guide is not wrong but leaves the error out.
+- verify: R-14 and R-15: the test a_request_of_a_world_with_no_list_is_refused now compares the full error text, which starts with alpha/aria, and the bytes the game read. The defect is gone, so no finding raises them again.
+- verify: The empty read of the game in a_request_of_a_world_with_no_list_is_refused proves little alone, but a world with no names.who has no command text to send, so send_list cannot write a line for it.
 
 ## Ledger
 
@@ -168,8 +159,8 @@ None.
 | R-11 | 1 | 3 | should-fix | in-change | drift | ["artifact",["design.md","D2: One block reader for the session and the finder"],"A small state machine takes a plain line and a time and says: first line, row with or without a name, last line, or outside."] | resolved | resolved in round 3 from fixed 8bc18ca58638a87808123bfbe206c65d95d9c7a0 | 1 |  |  | The new block reader is a second mechanism for a first-line, last-line, line-limit block. The rule capture in rules.rs already does this, and the design does not name it or say why it cannot serve. |
 | R-12 | 1 | 3 | should-fix | in-change | drift | ["artifact",["design.md","Reuse"],"The block reader `crates/mu-core/src/who.rs` (new) follows the guard of matches in `crates/mu-core/src/player_names.rs`."] | resolved | resolved in round 3 from fixed 8bc18ca58638a87808123bfbe206c65d95d9c7a0 | 1 |  |  | Reuse has who.rs follow the match guard code of player_names.rs, which copies its per-pattern policy (panic text, pattern off on a slow or failed match) instead of calling it. |
 | R-13 | 1 | 1 | suggestion | in-change |  | ["artifact",["tasks.md","5. Built-in types and documentation"],"After the Evennia page forms change merges, rebase, set `names.who` in `evennia.toml`"] | refuted | The task waits for the Evennia page forms change of issue #492 on fix/evennia-page-forms, not for evennia-page-names, which is a different archived change. |  |  | severity? should-fix 0.62 | Task 5.2 waits for the Evennia page forms change to merge and then rebases. That change is already merged and archived at head as evennia-page-names, so the wait and the rebase are stale. |
-| R-14 | 3 | 3 | should-fix | in-change | false-test | ["path","crates/mu-core/tests/player_list.rs",224] | fixed | f4eb3ab7f0b8b5b43f3752957e0f31b58fd413b5 | 3 |  |  | The scenario 'A world with no list' asks for an error that names the world. The only test matches the variant NoPlayerList(_) and never reads the world or the text of the error, so an error text that drops the world passes. |
-| R-15 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The client can ask for the list again"] | fixed | f4eb3ab7f0b8b5b43f3752957e0f31b58fd413b5 | 3 |  |  | the requirement 'The client can ask for the list again' is PARTIAL: The code holds: send_list refuses a world with no names.who with NoPlayerList, whose text names the world, and the client shows the error of the call. But the only test of the scenario 'A world with no list' asserts the variant NoPlayerList(_), not that the error names the world, so it passes with an error text that leaves the world out (ver-1). |
+| R-14 | 3 | 4 | should-fix | in-change | false-test | ["path","crates/mu-core/tests/player_list.rs",224] | resolved | resolved in round 4 from fixed f4eb3ab7f0b8b5b43f3752957e0f31b58fd413b5 | 3 |  |  | The scenario 'A world with no list' asks for an error that names the world. The only test matches the variant NoPlayerList(_) and never reads the world or the text of the error, so an error text that drops the world passes. |
+| R-15 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The client can ask for the list again"] | resolved | resolved in round 4 from fixed f4eb3ab7f0b8b5b43f3752957e0f31b58fd413b5 | 3 |  |  | the requirement 'The client can ask for the list again' is PARTIAL: The code holds: send_list refuses a world with no names.who with NoPlayerList, whose text names the world, and the client shows the error of the call. But the only test of the scenario 'A world with no list' asserts the variant NoPlayerList(_), not that the error names the world, so it passes with an error text that leaves the world out (ver-1). |
 
 ## Reviewed files
 
@@ -185,7 +176,7 @@ None.
 | crates/mu-config/src/stream.rs | 6826f82636db9cf89625939061bdda688bbccbc1 |
 | crates/mu-config/tests/stream.rs | 90143cbf87302d01b62e480356b86785c7eebaa3 |
 | crates/mu-core/src/command.rs | 6eff9b55488eaf185e2874f15f0f11da2925cd07 |
-| crates/mu-core/src/error.rs | 8c1ff533d213f86df95eba06e06699e5bdcaaa2a |
+| crates/mu-core/src/error.rs | 85ae1d2d05ebdbd25430fd8702ee16acdca4393d |
 | crates/mu-core/src/journal/file.rs | 27f8eb153af42a1837f1e402d08e87f1cdbc1a26 |
 | crates/mu-core/src/lib.rs | 543162a166cf6fc6a5633236acdd0e82aa5de4ce |
 | crates/mu-core/src/player_names.rs | caf267220e0cf9172313503b3d230f5100f2f265 |
@@ -204,7 +195,7 @@ None.
 | crates/mu-core/src/world/types/pennmush.toml | d17ff114ac3740fa9852d60a8d2ef1efbb4a3f0f |
 | crates/mu-core/src/world/types/rhostmush.toml | 56179f25e25cdb0c92c537325839421ee24fa4d8 |
 | crates/mu-core/src/world/types/tinymux.toml | def6534d8b14ccdfc03a39eff8399c4bf1778cd6 |
-| crates/mu-core/tests/player_list.rs | f091c1579886d4e8699e78c06069342980db0134 |
+| crates/mu-core/tests/player_list.rs | 9e06a44a40d58e92beb2fa0af2f5cbbd7c38c679 |
 | crates/mu-core/tests/scripts.rs | 0618f93c46c3d7da9b35b1fdb1769bf1070f3cde |
 | crates/mu-proto/proto/mu/v1/portal.proto | 3dc29615efc83fb89f786a78ad4a0ca30c188ca6 |
 | crates/mu-server/src/convert.rs | 0b460737946ec59f464a01611fb0edfb45941679 |
