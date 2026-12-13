@@ -1246,19 +1246,19 @@ fn the_sends_stay_apart() {
 #[test]
 fn hint_does_not_come_back_after_a_reset() {
     let mut app = listed();
+    let reset = ClientEvent::Reset {
+        journal_id: "i".to_owned(),
+        first_seq: 0,
+        last_seq: 0,
+    };
+    // The client starts with a Reset.
+    on_event(&mut app, reset.clone());
     press(&mut app, ctrl('n'));
     type_lines(&mut app, &["one", "two"]);
     press(&mut app, alt_r());
     support::dismiss(&mut app);
     assert!(has_notice(&mut app, "sets no line break"));
-    on_event(
-        &mut app,
-        ClientEvent::Reset {
-            journal_id: "i".to_owned(),
-            first_seq: 0,
-            last_seq: 0,
-        },
-    );
+    on_event(&mut app, reset);
     assert!(!shows(&mut app, "sets no line break"));
 }
 
