@@ -36,7 +36,7 @@ fn laptop_with(lines: &[&str]) -> Model {
         revision: format!("{lines:?}"),
         echo: "dim".to_owned(),
         layout_name: "mine".to_owned(),
-        layout: lines.iter().map(ToString::to_string).collect(),
+        layout: support::plan(lines).into(),
         tab_label: "{world}".to_owned(),
         theme: support::builtin_theme(),
         statusline_left: vec!["world".to_owned()],
@@ -116,7 +116,7 @@ const DEFAULT: &[&str] = &[
     "tabs above main",
     "editor below main",
     "statusline below editor",
-    "quiet sent",
+    r#"quiet = ["sent"]"#,
 ];
 const NOTICES_BELOW: &[&str] = &[
     "output",
@@ -174,7 +174,6 @@ fn the_tabs_go_below_the_output() {
             "editor below main",
             "statusline below editor",
             "tabs below main",
-            "quiet sent"
         ]
     );
     let rows = rows(&mut app);
@@ -188,7 +187,7 @@ fn a_refused_stack() {
     let mut app = laptop();
     arrange(&mut app);
     keys(&mut app, "cb=");
-    assert_eq!(app.layout().lines(), DEFAULT);
+    assert_eq!(app.layout().lines(), DEFAULT[..4]);
     let rows = rows(&mut app);
     assert!(rows[23].contains("editor"), "{rows:?}");
 }
@@ -212,9 +211,9 @@ fn undo() {
     let mut app = laptop();
     arrange(&mut app);
     keys(&mut app, "a-");
-    assert_eq!(app.layout().lines().len(), 4);
+    assert_eq!(app.layout().lines().len(), 3);
     key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
-    assert_eq!(app.layout().lines(), DEFAULT);
+    assert_eq!(app.layout().lines(), DEFAULT[..4]);
     assert!(app.arranges());
 }
 
@@ -285,7 +284,7 @@ fn esc_drops_the_pick() {
     assert!(app.arranges());
     // With no pick, `-` hides nothing.
     keys(&mut app, "-");
-    assert_eq!(app.layout().lines(), DEFAULT);
+    assert_eq!(app.layout().lines(), DEFAULT[..4]);
 }
 
 #[test]
@@ -293,11 +292,11 @@ fn esc_restores() {
     let mut app = laptop();
     arrange(&mut app);
     keys(&mut app, "a-");
-    assert_eq!(app.layout().lines().len(), 4);
+    assert_eq!(app.layout().lines().len(), 3);
     let effects = key(&mut app, KeyCode::Escape, Modifiers::NONE);
     assert_eq!(effects, []);
     assert!(!app.arranges());
-    assert_eq!(app.layout().lines(), DEFAULT);
+    assert_eq!(app.layout().lines(), DEFAULT[..4]);
 }
 
 #[test]
@@ -310,12 +309,12 @@ fn enter_saves() {
         effects,
         [Effect::SaveLayout {
             name: "laptop".to_owned(),
-            lines: vec![
-                "output".to_owned(),
-                "editor below main".to_owned(),
-                "statusline below editor".to_owned(),
-                "quiet sent".to_owned()
-            ],
+            plan: support::layout_file(&[
+                "output",
+                "editor below main",
+                "statusline below editor",
+                r#"quiet = ["sent"]"#,
+            ]),
             device: "laptop".to_owned(),
             then: Some(mu_config::Choice::Default),
         }]
@@ -437,7 +436,7 @@ fn a_new_configuration_ends_arrange_mode() {
         revision: "other".to_owned(),
         echo: "dim".to_owned(),
         layout_name: "other".to_owned(),
-        layout: other.iter().map(ToString::to_string).collect(),
+        layout: support::plan(&other).into(),
         tab_label: "{world}".to_owned(),
         theme: support::builtin_theme(),
         ..Default::default()
@@ -455,7 +454,7 @@ fn mine_config(lines: &[&str]) -> GetClientConfigResponse {
         revision: format!("{lines:?}"),
         echo: "dim".to_owned(),
         layout_name: "mine".to_owned(),
-        layout: lines.iter().map(ToString::to_string).collect(),
+        layout: support::plan(lines).into(),
         tab_label: "{world}".to_owned(),
         theme: support::builtin_theme(),
         statusline_left: vec!["world".to_owned()],
@@ -522,35 +521,36 @@ fn a_focus_move_ends_arrange_mode_and_puts_the_layout_back() {
     );
 }
 
+/// Types `text` and presses Enter.
+/// An output `comms` of all worlds below `main`, with a table.
+const COMMS_BELOW: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as comms below main",
+    "[outputs.comms]",
+    r#"show = ["chan-*"]"#,
+    r#"omit = ["chan-ooc"]"#,
+    "all_worlds = true",
+];
+
 #[test]
-fn a_move_keeps_the_selection() {
-    let mut app = laptop_with(&[
-        "output",
-        "editor below main",
-        "output as comms of all worlds showing chan-*, !chan-ooc below main",
-    ]);
+fn a_move_keeps_the_table() {
+    let mut app = laptop_with(COMMS_BELOW);
+    let table = app.layout().outputs().clone();
     arrange(&mut app);
     let (x, y, width, height) = area_of(&app, "main");
     drag_block(&mut app, "comms", (x + width - 1, y + height / 2));
-    assert_eq!(
-        app.layout().lines()[2],
-        "output as comms of all worlds showing chan-*, !chan-ooc right of main"
-    );
+    assert_eq!(app.layout().lines()[2], "output as comms right of main");
+    assert_eq!(app.layout().outputs(), &table);
 }
 
-/// Types `text` and presses Enter.
 #[test]
-fn a_place_command_keeps_the_streams() {
-    let mut app = laptop_with(&[
-        "output",
-        "editor below main",
-        "output as comms of all worlds showing chan-* below main",
-    ]);
+fn a_place_command_keeps_the_table() {
+    let mut app = laptop_with(COMMS_BELOW);
+    let table = app.layout().outputs().clone();
     run_command(&mut app, "/place output as comms right of main");
-    assert_eq!(
-        app.layout().lines()[2],
-        "output as comms of all worlds showing chan-* right of main"
-    );
+    assert_eq!(app.layout().lines()[2], "output as comms right of main");
+    assert_eq!(app.layout().outputs(), &table);
 }
 
 #[test]
@@ -594,9 +594,9 @@ fn undo_on_another_key() {
     let mut app = laptop_keys(&[("u", "undo")]);
     arrange(&mut app);
     keys(&mut app, "a-");
-    assert_eq!(app.layout().lines().len(), 4);
+    assert_eq!(app.layout().lines().len(), 3);
     keys(&mut app, "u");
-    assert!(app.arranges() && app.layout().lines() == DEFAULT);
+    assert!(app.arranges() && app.layout().lines() == DEFAULT[..4]);
 }
 
 #[test]
@@ -606,7 +606,7 @@ fn undo_keeps_the_editor_text() {
     arrange(&mut app);
     keys(&mut app, "a-");
     key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
-    assert_eq!(app.layout().lines(), DEFAULT);
+    assert_eq!(app.layout().lines(), DEFAULT[..4]);
     key(&mut app, KeyCode::Escape, Modifiers::NONE);
     assert_eq!((app.input().as_str(), app.arranges()), ("draft", false));
 }
@@ -672,7 +672,7 @@ fn a_wheel_binding_in_arrange_mode() {
     arrange(&mut app);
     keys(&mut app, "a-");
     assert_eq!(mouse(&mut app, MouseEventKind::ScrollUp, 10, 10), []);
-    assert!(app.arranges() && app.layout().lines() == DEFAULT);
+    assert!(app.arranges() && app.layout().lines() == DEFAULT[..4]);
 }
 
 #[test]
@@ -691,12 +691,7 @@ fn ctrl_with_a_letter_picks() {
     keys(&mut app, "-");
     assert_eq!(
         app.layout().lines(),
-        [
-            "output",
-            "editor below main",
-            "statusline below editor",
-            "quiet sent"
-        ]
+        ["output", "editor below main", "statusline below editor",]
     );
 }
 
@@ -706,7 +701,7 @@ fn none_on_a_modified_key_does_not_fall_back() {
     arrange(&mut app);
     key(&mut app, KeyCode::Char('a'), Modifiers::CONTROL);
     keys(&mut app, "-");
-    assert_eq!(app.layout().lines(), DEFAULT);
+    assert_eq!(app.layout().lines(), DEFAULT[..4]);
 }
 
 #[test]
@@ -862,7 +857,7 @@ fn arrange_larger_notices() -> Model {
     let mut app = laptop_with(sidebar_lines());
     arrange(&mut app);
     keys(&mut app, "c>");
-    assert_ne!(app.layout().lines(), sidebar_lines());
+    assert_ne!(app.layout().lines(), support::sidebar_place());
     app
 }
 
@@ -876,7 +871,7 @@ fn a_reset_in_arrange_mode() {
     update(&mut app, Msg::Client(reset_to(1, 3)));
     catch_up(&mut app);
     assert!(!app.arranges());
-    assert_eq!(app.layout().lines(), sidebar_lines());
+    assert_eq!(app.layout().lines(), support::sidebar_place());
     let text = "the journal loaded again, so arrange mode ended with no save";
     assert!(says(&app, text), "{:?}", app.notices());
 }
@@ -911,12 +906,12 @@ fn a_reset_during_a_drag() {
     let left = MouseButton::Left;
     mouse(&mut app, MouseEventKind::Down(left), border, 8);
     mouse(&mut app, MouseEventKind::Drag(left), border - 9, 8);
-    assert_ne!(app.layout().lines(), sidebar_lines());
+    assert_ne!(app.layout().lines(), support::sidebar_place());
     update(&mut app, Msg::Client(reset_to(1, 3)));
     mouse(&mut app, MouseEventKind::Up(left), border - 9, 8);
     catch_up(&mut app);
     mouse(&mut app, MouseEventKind::Drag(left), border - 20, 8);
-    assert_eq!(app.layout().lines(), sidebar_lines());
+    assert_eq!(app.layout().lines(), support::sidebar_place());
     let shown = rows(&mut app);
     for words in ["the journal loaded", "again, so the drag ended"] {
         assert!(shown.iter().any(|row| row.contains(words)), "{shown:#?}");

@@ -224,8 +224,8 @@ message GetClientConfigResponse {
   repeated Notice notices = 6;
   // The name of the layout of the screen: a built-in layout or a layout file.
   string layout_name = 7;
-  // The lines of that layout, in order.
-  repeated string layout = 8;
+  // The plan of that layout.
+  Plan layout = 8;
   // The label of a world tab.
   string tab_label = 9;
   // The names of the segments of the statusline from the left edge.
@@ -250,15 +250,50 @@ message GetClientConfigResponse {
   repeated string shadowed_keys = 17;
 }
 
-// One layout with its lines.
+// A whole layout: its lines, its quiet streams and the tables of its outputs.
+message Plan {
+  // The lines of the plan, in order.
+  repeated string lines = 1;
+  // The patterns of the quiet streams.
+  repeated string quiet = 2;
+  // The table of each output that has one, by its id.
+  map<string, OutputTable> outputs = 3;
+}
+
+// The table of one output.
+message OutputTable {
+  // The patterns of the streams that the output shows. None gives the default of its id.
+  repeated string show = 1;
+  // The patterns of the streams whose lines the output leaves out.
+  repeated string omit = 2;
+  // Whether the output shows its streams for every world.
+  bool all_worlds = 3;
+}
+
+// A list of patterns in a change, which a field can leave out.
+message PatternList {
+  repeated string patterns = 1;
+}
+
+// The fields of the table of an output that a change sets. A field that is absent stays.
+message OutputChange {
+  // The id of the output.
+  string id = 1;
+  // An empty list goes back to the default.
+  PatternList show = 2;
+  PatternList omit = 3;
+  optional bool all_worlds = 4;
+}
+
+// One layout with its plan.
 message NamedLayout {
   // The key of a `[world-layouts]` entry: a world id or the name of a game. Empty in a list of
   // layouts.
   string key = 1;
   // The name of the layout.
   string name = 2;
-  // The lines of the layout, in order.
-  repeated string lines = 3;
+  // The plan of the layout.
+  Plan plan = 3;
   // Whether mu ships the layout.
   bool built_in = 4;
 }
@@ -333,8 +368,8 @@ message DescribedBlock {
 message SaveLayoutRequest {
   // The name of the layout file.
   string name = 1;
-  // The lines of the plan, in order.
-  repeated string lines = 2;
+  // The plan of the layout.
+  Plan plan = 2;
   // The device whose layer then names the layout. Empty for no device.
   string device = 3;
   // A world id or the name of a game. With a device, the entry of this key of `[world-layouts]`
@@ -376,6 +411,10 @@ message EditLayoutRequest {
     ReplaceLine replace = 8;
     // Remove the line with this number or this id.
     string delete = 9;
+    // Set the table of an output.
+    OutputChange output = 10;
+    // Set the quiet streams. An empty list leaves none.
+    PatternList quiet_streams = 11;
   }
 }
 
@@ -403,8 +442,8 @@ message ReplaceLine {
 message EditLayoutResponse {
   // The name of the layout that the edit wrote.
   string name = 1;
-  // The lines of that layout, in order.
-  repeated string lines = 2;
+  // The plan of that layout.
+  Plan plan = 2;
   // Whether mu wrote the whole plan again, because no edit of one line gave the screen.
   bool rewritten = 3;
 }

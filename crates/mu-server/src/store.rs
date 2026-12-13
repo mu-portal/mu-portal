@@ -121,8 +121,8 @@ pub struct ClientConfig {
     pub shadowed_keys: Vec<String>,
     /// The name of the layout of the screen.
     pub layout_name: String,
-    /// The lines of that layout.
-    pub layout: Vec<String>,
+    /// The plan of that layout.
+    pub layout: LayoutFile,
     /// The layout of a world or of a game, for each entry of `[world-layouts]` with a good
     /// layout.
     pub world_layouts: Vec<NamedLayout>,
@@ -146,8 +146,8 @@ pub struct ClientConfig {
 struct Chosen {
     /// The name of the layout of the screen.
     name: String,
-    /// Its lines.
-    lines: Vec<String>,
+    /// Its plan, quiet streams and tables.
+    plan: LayoutFile,
     /// The layout of each world entry with a good layout.
     worlds: Vec<NamedLayout>,
     /// Each layout name that the layers give, good or not.
@@ -162,8 +162,8 @@ pub struct NamedLayout {
     pub key: Option<String>,
     /// The name of the layout.
     pub name: String,
-    /// The lines of the layout.
-    pub lines: Vec<String>,
+    /// The plan, the quiet streams and the tables of the layout.
+    pub plan: LayoutFile,
     /// Whether mu ships the layout.
     pub built_in: bool,
 }
@@ -309,7 +309,7 @@ fn layout_state(path: &str, name: &str, entry: &SnapEntry) -> State {
         Ok(file) => file,
         Err(error) => return State::Bad(Notice::whole(path, &error.to_string())),
     };
-    match Layout::parse(&file.place) {
+    match Layout::from_file(&file) {
         Ok(layout) => State::Layout(layout),
         Err(error) => bad(&error.to_string()),
     }
@@ -477,14 +477,13 @@ impl ClientPart {
             .collect()
     }
 
-    /// The lines of the good layout `name`, and whether mu ships it.
-    fn layout_named(&self, name: &str) -> Option<(Vec<String>, bool)> {
+    /// The content of the good layout `name`, and whether mu ships it.
+    fn layout_named(&self, name: &str) -> Option<(LayoutFile, bool)> {
         if let Some(built_in) = BuiltIn::named(name) {
-            let lines = built_in.lines.iter().map(ToString::to_string).collect();
-            return Some((lines, true));
+            return Some((built_in.file(), true));
         }
         match self.states.get(&layout_path(name)) {
-            Some(State::Layout(layout)) => Some((layout.lines(), false)),
+            Some(State::Layout(layout)) => Some((layout.file(), false)),
             _ => None,
         }
     }
@@ -510,11 +509,11 @@ impl ClientPart {
         let layouts = names
             .into_iter()
             .filter_map(|name| {
-                let (lines, built_in) = self.layout_named(name)?;
+                let (plan, built_in) = self.layout_named(name)?;
                 Some(NamedLayout {
                     key: None,
                     name: name.to_owned(),
-                    lines,
+                    plan,
                     built_in,
                 })
             })
@@ -551,8 +550,8 @@ impl ClientPart {
     ) -> Chosen {
         let wanted = layout.unwrap_or_else(|| DEFAULT_LAYOUT.to_owned());
         let mut files = vec![wanted.clone()];
-        let (name, lines) = if let Some((lines, _)) = self.layout_named(&wanted) {
-            (wanted, lines)
+        let (name, plan) = if let Some((plan, _)) = self.layout_named(&wanted) {
+            (wanted, plan)
         } else {
             let source = sources.insert("layout".to_owned(), "default".to_owned());
             notices.push(Notice::new(
@@ -561,20 +560,20 @@ impl ClientPart {
                     "layout: no good layout is named {wanted}, so the layout is {DEFAULT_LAYOUT}"
                 ),
             ));
-            let lines = self
+            let plan = self
                 .layout_named(DEFAULT_LAYOUT)
-                .map_or_else(Vec::new, |(lines, _)| lines);
-            (DEFAULT_LAYOUT.to_owned(), lines)
+                .map_or_else(Default::default, |(plan, _)| plan);
+            (DEFAULT_LAYOUT.to_owned(), plan)
         };
         let mut worlds = Vec::new();
         for (key, entry) in entries {
             files.push(entry.clone());
             let path = keyed_path(WORLD_LAYOUTS_TABLE, &key);
-            if let Some((lines, built_in)) = self.layout_named(&entry) {
+            if let Some((plan, built_in)) = self.layout_named(&entry) {
                 worlds.push(NamedLayout {
                     key: Some(key),
                     name: entry,
-                    lines,
+                    plan,
                     built_in,
                 });
             } else {
@@ -589,7 +588,7 @@ impl ClientPart {
         }
         Chosen {
             name,
-            lines,
+            plan,
             worlds,
             files,
         }
@@ -688,7 +687,7 @@ impl ClientPart {
             arrange_bindings: keys.arrange.into_iter().collect(),
             shadowed_keys,
             layout_name: chosen.name,
-            layout: chosen.lines,
+            layout: chosen.plan,
             world_layouts: chosen.worlds,
             tab_label: tabs.label.unwrap_or_else(|| LABEL_DEFAULT.to_owned()),
             statusline_left: segments(statusline.left, &Segment::LEFT_DEFAULT),
@@ -1476,8 +1475,8 @@ fn refused(error: &dyn fmt::Display) -> WriteError {
 pub struct Edited {
     /// The name of the layout that the edit wrote.
     pub name: String,
-    /// The lines of that layout.
-    pub lines: Vec<String>,
+    /// The plan of that layout.
+    pub plan: LayoutFile,
     /// Whether mu wrote the whole plan again.
     pub rewritten: bool,
 }
@@ -1493,12 +1492,11 @@ fn ensure_dirs(root: &Path) -> Result<(), WriteError> {
     Ok(())
 }
 
-/// Writes the layout file `name` with `lines` under `root`.
-fn put_layout(root: &Path, name: &LayoutName, lines: &[String]) -> Result<(), WriteError> {
+/// Writes the layout file `name` of `layout` under `root`.
+fn put_layout(root: &Path, name: &LayoutName, layout: &Layout) -> Result<(), WriteError> {
     ensure_dirs(root)?;
     let path = layout_path(name.as_str());
-    write::write_whole(&root.join(&path), &path, &write::layout_text(lines))
-        .map_err(WriteError::Failed)
+    write::write_whole(&root.join(&path), &path, &layout.file_text()).map_err(WriteError::Failed)
 }
 
 /// A checked change of a device layer that is not written yet.
@@ -1639,7 +1637,7 @@ impl Store {
         }
     }
 
-    /// Writes the layout file `name` with `lines`. With `device`, the layer of that device then
+    /// Writes the layout file `name` with `plan`. With `device`, the layer of that device then
     /// names it: in the field `layout`, or with `key` in the entry of that key of
     /// `[world-layouts]`.
     ///
@@ -1650,15 +1648,14 @@ impl Store {
     pub async fn save_layout(
         self: &Arc<Self>,
         name: &str,
-        lines: Vec<String>,
+        plan: LayoutFile,
         device: Option<&str>,
         key: Option<&str>,
     ) -> Result<(), WriteError> {
         let name = LayoutName::new(name).map_err(|error| refused(&error))?;
-        // The file holds the lines as mu writes them, not the text of the request.
-        let lines = Layout::parse(&lines)
-            .map_err(|error| refused(&format!("{name}: {error}")))?
-            .lines();
+        // The file holds the layout as mu writes it, not the text of the request.
+        let layout =
+            Layout::from_file(&plan).map_err(|error| refused(&format!("{name}: {error}")))?;
         let device = device
             .map(DeviceName::new)
             .transpose()
@@ -1674,7 +1671,7 @@ impl Store {
             let chosen = device
                 .map(|device| choice_edit(root, part, &device, &choice, Some(name.as_str())))
                 .transpose()?;
-            put_layout(root, &name, &lines)?;
+            put_layout(root, &name, &layout)?;
             chosen.map_or(Ok(()), |edit| {
                 edit.write_after(root, &layout_path(name.as_str()))
             })
@@ -1740,12 +1737,11 @@ impl Store {
             .map_err(|error| refused(&error))?;
         let name = name.to_owned();
         self.write(move |root, part| {
-            let Some((lines, built_in)) = part.layout_named(&name) else {
+            let Some((plan, built_in)) = part.layout_named(&name) else {
                 return Err(no_layout(part, &name));
             };
-            let layout = Layout::parse(&lines).map_err(|error| refused(&error))?;
+            let layout = Layout::from_file(&plan).map_err(|error| refused(&error))?;
             let changed = layout.apply(change).map_err(|error| refused(&error))?;
-            let lines = changed.layout.lines();
             let entries: BTreeMap<String, String> = match &device {
                 Some(device) if built_in => part
                     .resolve(Kind::Tui, Os::current(), device)
@@ -1771,14 +1767,14 @@ impl Store {
                 }
                 _ => None,
             };
-            put_layout(root, target.name(), &lines)?;
+            put_layout(root, target.name(), &changed.layout)?;
             if let Some(edit) = chosen {
                 edit.write_after(root, &layout_path(target.name().as_str()))?;
             }
             let saved = target.name().as_str().to_owned();
             Ok(Edited {
                 name: saved,
-                lines,
+                plan: changed.layout.file(),
                 rewritten: changed.rewritten,
             })
         })

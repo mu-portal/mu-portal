@@ -395,13 +395,25 @@ pub fn rule(id: &str, fields: &str) -> String {
 /// The lines of the layout file `bare` of the scenarios: an output and an editor.
 pub const BARE: &[&str] = &["output", "editor below main"];
 
-/// The content of a layout file with `lines`.
+/// The content of a layout file with `lines`: the placement sentences, then the field `quiet`
+/// and the tables as a layout file writes them.
 pub fn layout_file<S: AsRef<str>>(lines: &[S]) -> String {
-    let quoted: Vec<String> = lines
+    let tail = lines
+        .iter()
+        .map(AsRef::as_ref)
+        .position(|line| line.starts_with("quiet = ") || line.starts_with('['))
+        .unwrap_or(lines.len());
+    let (place, tables) = lines.split_at(tail);
+    let quoted: Vec<String> = place
         .iter()
         .map(|line| format!("{:?}", line.as_ref()))
         .collect();
-    format!("place = [{}]\n", quoted.join(", "))
+    let mut text = format!("place = [{}]\n", quoted.join(", "));
+    for line in tables {
+        text.push_str(line.as_ref());
+        text.push('\n');
+    }
+    text
 }
 
 /// The lines of the layout file `name` under the configuration directory `dir`.

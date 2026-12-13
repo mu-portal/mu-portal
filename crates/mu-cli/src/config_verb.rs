@@ -197,8 +197,15 @@ pub fn render(reply: &proto::GetClientConfigResponse) -> String {
         }
     }
     let _ = writeln!(text, "# the lines of the layout {}:", reply.layout_name);
-    for line in mu_config::layout::numbered(&reply.layout) {
+    let file = mu_tui::layout_file(&reply.layout);
+    for line in mu_config::layout::numbered(&file.place) {
         let _ = writeln!(text, "#   {line}");
+    }
+    // A layout of the server passed its check, so its tables read back.
+    if let Ok(layout) = mu_config::layout::Layout::from_file(&file) {
+        for line in layout.tables_text() {
+            let _ = writeln!(text, "#   {line}");
+        }
     }
     for (context, bindings) in [
         (KeyContext::Panes, &reply.bindings),

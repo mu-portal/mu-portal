@@ -939,7 +939,7 @@ const DEFAULT: &[&str] = &[
     "tabs above main",
     "editor below main",
     "statusline below editor",
-    "quiet sent",
+    r#"quiet = ["sent"]"#,
 ];
 
 fn texts(lines: &[&str]) -> Vec<String> {
@@ -960,7 +960,7 @@ fn layout_config(
         theme: support::builtin_theme(),
         echo: "dim".to_owned(),
         layout_name: "test".to_owned(),
-        layout: texts(lines),
+        layout: support::plan(lines).into(),
         tab_label: "{world}".to_owned(),
         statusline_left: texts(left),
         statusline_right: texts(right),
@@ -969,7 +969,7 @@ fn layout_config(
             .map(|(key, lines)| NamedLayout {
                 key: (*key).to_owned(),
                 name: format!("of-{}", key.replace('/', "-")),
-                lines: texts(lines),
+                plan: support::plan(lines).into(),
                 ..Default::default()
             })
             .collect(),
@@ -1352,11 +1352,11 @@ fn a_save_from_a_built_in_layout_takes_the_device_name() {
         effects,
         [Effect::SaveLayout {
             name: "laptop".to_owned(),
-            lines: texts(&[
+            plan: support::layout_file(&[
                 "output",
                 "editor below main",
                 "statusline below editor",
-                "quiet sent"
+                r#"quiet = ["sent"]"#,
             ]),
             device: "laptop".to_owned(),
             then: Some(Choice::Default),
@@ -1377,11 +1377,11 @@ fn a_save_from_the_built_in_layout_of_a_world_sets_its_entry() {
         effects,
         [Effect::SaveLayout {
             name: "laptop.alpha.aria".to_owned(),
-            lines: texts(&[
+            plan: support::layout_file(&[
                 "output",
                 "editor below main",
                 "statusline below editor",
-                "quiet sent"
+                r#"quiet = ["sent"]"#,
             ]),
             device: "laptop".to_owned(),
             then: Some(aria_entry()),
@@ -1389,7 +1389,7 @@ fn a_save_from_the_built_in_layout_of_a_world_sets_its_entry() {
     );
     // The other world keeps the layout of the field `layout`.
     press(&mut model, KeyCode::Char('n'), Modifiers::CONTROL);
-    assert_eq!(model.layout().lines(), DEFAULT);
+    assert_eq!(model.layout().lines(), DEFAULT[..4]);
 }
 
 #[test]
@@ -1403,11 +1403,7 @@ fn a_save_to_a_player_layout_keeps_its_name() {
         effects,
         [Effect::SaveLayout {
             name: "mine".to_owned(),
-            lines: vec![
-                "output".to_owned(),
-                "editor below main".to_owned(),
-                "tabs at top".to_owned()
-            ],
+            plan: support::layout_file(&["output", "editor below main", "tabs at top"]),
             device: "laptop".to_owned(),
             then: None,
         }]
@@ -1428,7 +1424,7 @@ fn a_failed_save_puts_the_layout_back() {
     );
     // The screen shows what the server holds, and the client asks for it again.
     assert_eq!(effects, [Effect::FetchConfig]);
-    assert_eq!(model.layout().lines(), DEFAULT);
+    assert_eq!(model.layout().lines(), DEFAULT[..4]);
     assert_eq!(model.layout_name(), "default");
     assert_eq!(notices_of(&model, "clients/devices/laptop.toml"), 1);
 }
@@ -1459,7 +1455,7 @@ fn a_failed_save_with_no_configuration_gives_the_default_layout() {
     let effects = update(&mut model, Msg::LayoutSaved(Err("down".to_owned())));
     assert_eq!(effects, [Effect::FetchConfig]);
     assert_eq!(model.layout_name(), "default");
-    assert_eq!(model.layout().lines(), DEFAULT);
+    assert_eq!(model.layout().lines(), DEFAULT[..4]);
 }
 
 #[test]
@@ -1469,12 +1465,7 @@ fn a_device_with_no_good_layout_name_does_not_save() {
     assert_eq!(effects, []);
     assert_eq!(
         model.layout().lines(),
-        [
-            "output",
-            "editor below main",
-            "statusline below editor",
-            "quiet sent"
-        ]
+        ["output", "editor below main", "statusline below editor",]
     );
     assert_eq!(notices_of(&model, "/layout save"), 1);
 }
@@ -1584,10 +1575,10 @@ fn the_last_good_layout_comes_back() {
     "h2".clone_into(&mut bad.store_hash);
     store_hash(&mut model, "h2");
     update(&mut model, Msg::Config(Ok(Box::new(bad))));
-    assert_eq!(model.layout().lines(), DEFAULT);
+    assert_eq!(model.layout().lines(), DEFAULT[..4]);
     run_command(&mut model, "/pane hide tabs");
     update(&mut model, Msg::LayoutSaved(Err("down".to_owned())));
-    assert_eq!(model.layout().lines(), DEFAULT);
+    assert_eq!(model.layout().lines(), DEFAULT[..4]);
     assert_eq!(model.layout_name(), "default");
     // The notice of the bad layout shows one time, not again at the restore.
     assert_eq!(notices_of(&model, "the bad layout"), 1);
@@ -1653,19 +1644,27 @@ fn focus_next(model: &mut Model) {
 const CHAT_OF_ALL: &[&str] = &[
     "output",
     "editor below main",
-    "output as chat of all worlds right of main",
+    "output as chat right of main",
+    "[outputs.chat]",
+    "all_worlds = true",
 ];
 
 const NOTICES_OF_ALL: &[&str] = &[
-    "output as main showing main",
+    "output",
     "editor below main",
-    "output as notices of all worlds right of main",
+    "output as notices right of main",
+    "[outputs.main]",
+    r#"show = ["main"]"#,
+    "[outputs.notices]",
+    "all_worlds = true",
 ];
 
 const NOTICES_BESIDE: &[&str] = &[
-    "output as main showing main",
+    "output",
     "editor below main",
     "output as notices right of main",
+    "[outputs.main]",
+    r#"show = ["main"]"#,
 ];
 
 #[test]
@@ -1676,8 +1675,12 @@ fn a_line_goes_to_each_matching_output() {
         &[
             "output",
             "editor below main",
-            "output as comms showing chan-*, pages right of main",
-            "output as log showing pages below comms",
+            "output as comms right of main",
+            "output as log below comms",
+            "[outputs.comms]",
+            r#"show = ["chan-*", "pages"]"#,
+            "[outputs.log]",
+            r#"show = ["pages"]"#,
         ],
         &[],
     );
@@ -1699,8 +1702,10 @@ fn a_line_shows_once_in_one_output() {
     with_layouts(
         &mut model,
         &[
-            "output as main showing main, notices, pages",
+            "output",
             "editor below main",
+            "[outputs.main]",
+            r#"show = ["main", "notices", "pages"]"#,
         ],
         &[],
     );
@@ -1722,7 +1727,9 @@ fn two_outputs_show_main() {
         &[
             "output",
             "editor below main",
-            "output as log showing main right of main",
+            "output as log right of main",
+            "[outputs.log]",
+            r#"show = ["main"]"#,
         ],
         &[],
     );
@@ -1904,8 +1911,12 @@ fn a_prompt_goes_to_each_output_that_shows_its_stream() {
     let mut model = prompt_in(&[
         "output",
         "editor below main",
-        "output as log showing main right of main",
-        "output as chat showing chan-* below log",
+        "output as log right of main",
+        "output as chat below log",
+        "[outputs.log]",
+        r#"show = ["main"]"#,
+        "[outputs.chat]",
+        r#"show = ["chan-*"]"#,
     ]);
     let shown = |model: &mut Model, id| count(&rows_of(model, id), |row| row == "HP 10>");
     assert_eq!(
@@ -1923,7 +1934,10 @@ fn an_output_of_all_worlds_shows_no_prompt() {
     let mut model = prompt_in(&[
         "output",
         "editor below main",
-        "output as log of all worlds showing main right of main",
+        "output as log right of main",
+        "[outputs.log]",
+        r#"show = ["main"]"#,
+        "all_worlds = true",
     ]);
     let rows = rows_of(&mut model, "log");
     assert_eq!(count(&rows, |row| row.contains("HP 10>")), 0, "{rows:?}");
@@ -1956,6 +1970,11 @@ fn a_notice_in_a_pane_of_all_worlds_has_its_world() {
     with_layouts(&mut model, NOTICES_OF_ALL, &[]);
     run_command(&mut model, "/focus nowhere/nobody");
     let rows = rows_of(&mut model, "notices");
+    println!(
+        "{rows:?} {:?} {:?}",
+        model.layout().tables_text(),
+        rows_of(&mut model, "main")
+    );
     assert_eq!(
         count(&rows, |row| row
             .strip_prefix("alpha/aria: ")
@@ -2246,7 +2265,11 @@ fn whole_screen(model: &mut Model) -> String {
         .join("\n")
 }
 
-const QUIET_CHANNELS: &[&str] = &["output", "editor below main", "quiet sent, chan-*"];
+const QUIET_CHANNELS: &[&str] = &[
+    "output",
+    "editor below main",
+    r#"quiet = ["sent", "chan-*"]"#,
+];
 
 #[test]
 fn a_quiet_stream_by_a_glob() {
@@ -2274,7 +2297,7 @@ fn an_exclusion_keeps_the_notice() {
         &[
             "output",
             "editor below main",
-            "quiet sent, chan-*, !chan-ooc",
+            r#"quiet = ["sent", "chan-public"]"#,
         ],
         &[],
     );
@@ -2296,16 +2319,6 @@ fn the_echo_with_no_quiet_line() {
     with_layouts(&mut model, &["output", "editor below main"], &[]);
     send_echo(&mut model, "alpha/aria", "one");
     send_echo(&mut model, "alpha/aria", "two");
-    support::dismiss(&mut model);
-    assert_eq!(hints_of(&mut model, "alpha/aria", "sent"), 1);
-}
-
-#[test]
-fn delete_the_quiet_line() {
-    let mut model = model();
-    run_command(&mut model, "/layout delete 5");
-    assert_eq!(model.layout().lines().len(), 4);
-    send_echo(&mut model, "alpha/aria", "hello");
     support::dismiss(&mut model);
     assert_eq!(hints_of(&mut model, "alpha/aria", "sent"), 1);
 }
@@ -4740,4 +4753,283 @@ proptest::proptest! {
         // The frame shows the world in focus and the scroll position.
         proptest::prop_assert_eq!(draw_at(&mut model, 80, 24), draw_at(&mut quiet, 80, 24));
     }
+}
+
+// The tables of a layout: what an output shows and omits, `/output` and `/quiet`.
+
+const COMMS_BESIDE: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as comms right of main",
+    "[outputs.comms]",
+    r#"show = ["chan-*"]"#,
+    r#"omit = ["chan-ooc"]"#,
+];
+
+/// The rows of the pane of `main` that end with `end`.
+fn main_ends(model: &mut Model, end: &str) -> usize {
+    count(&rows_of(model, "main"), |row| row.ends_with(end))
+}
+
+#[test]
+fn a_page_stays_out_of_main() {
+    let mut model = model();
+    with_layouts(
+        &mut model,
+        &[
+            "output",
+            "editor below main",
+            "output as pages right of main",
+            "[outputs.main]",
+            r#"omit = ["pages"]"#,
+        ],
+        &[],
+    );
+    send_line(
+        &mut model,
+        "alpha/aria",
+        "Bob pages: hi",
+        &["pages", "main"],
+    );
+    let shown = |model: &mut Model, id| count(&rows_of(model, id), |row| row == "Bob pages: hi");
+    assert_eq!(
+        (shown(&mut model, "pages"), shown(&mut model, "main")),
+        (1, 0)
+    );
+}
+
+#[test]
+fn a_channel_left_out_of_a_wildcard() {
+    let mut model = model();
+    with_layouts(&mut model, COMMS_BESIDE, &[]);
+    send_line(&mut model, "alpha/aria", "one", &["chan-public"]);
+    send_line(&mut model, "alpha/aria", "two", &["chan-ooc"]);
+    assert_eq!(rows_of(&mut model, "comms"), ["one"]);
+}
+
+#[test]
+fn a_line_that_each_output_omits_names_the_omitted_stream() {
+    let mut model = model();
+    with_layouts(
+        &mut model,
+        &[
+            "output",
+            "editor below main",
+            "[outputs.main]",
+            r#"omit = ["pages"]"#,
+        ],
+        &[],
+    );
+    send_line(
+        &mut model,
+        "alpha/aria",
+        "Bob pages: hi",
+        &["pages", "main"],
+    );
+    support::dismiss(&mut model);
+    assert_eq!(
+        (
+            hints_of(&mut model, "alpha/aria", "pages"),
+            hints_of(&mut model, "alpha/aria", "stream main"),
+            main_ends(&mut model, "Bob pages: hi")
+        ),
+        (1, 0, 0)
+    );
+}
+
+#[test]
+fn an_omitted_stream_that_is_quiet_gives_nothing() {
+    let mut model = model();
+    with_layouts(
+        &mut model,
+        &[
+            "output",
+            "editor below main",
+            r#"quiet = ["sent", "chan-ooc"]"#,
+            "[outputs.main]",
+            r#"show = ["main", "notices", "chan-*"]"#,
+            r#"omit = ["chan-ooc"]"#,
+        ],
+        &[],
+    );
+    send_line(&mut model, "alpha/aria", "[Ooc] two", &["chan-ooc", "main"]);
+    let screen = whole_screen(&mut model);
+    assert!(
+        !screen.contains("chan-ooc") && !screen.contains("[Ooc]"),
+        "{screen}"
+    );
+}
+
+#[test]
+fn a_table_of_no_line_takes_no_line() {
+    let mut model = model();
+    with_layouts(
+        &mut model,
+        &[
+            "output",
+            "editor below main",
+            "[outputs.gone]",
+            r#"show = ["pages"]"#,
+        ],
+        &[],
+    );
+    send_line(&mut model, "alpha/aria", "Ann pages: yo", &["pages"]);
+    support::dismiss(&mut model);
+    assert_eq!(hints_of(&mut model, "alpha/aria", "pages"), 1);
+}
+
+#[test]
+fn a_bad_table_from_the_server_keeps_the_layout() {
+    let mut model = model();
+    with_layouts(
+        &mut model,
+        &[
+            "output",
+            "editor below main",
+            "[outputs.main]",
+            r#"show = ["!chan"]"#,
+        ],
+        &[],
+    );
+    assert_eq!(model.layout().lines(), DEFAULT[..4]);
+    assert!(main_ends(&mut model, "") > 0 && whole_screen(&mut model).contains("layout"));
+}
+
+#[test]
+fn name_the_streams_of_a_new_pane() {
+    let mut model = laptop();
+    run_command(&mut model, "/place output as comms right of main");
+    let effects = run_command(&mut model, "/output comms show chan-*, pages");
+    let saved = effects.iter().find_map(|effect| match effect {
+        Effect::SaveLayout { plan, .. } => plan.outputs.get("comms"),
+        _ => None,
+    });
+    assert_eq!(
+        saved.and_then(|table| table.show.clone()),
+        Some(texts(&["chan-*", "pages"]))
+    );
+    run_command(&mut model, "/output comms");
+    let screen = whole_screen(&mut model);
+    assert!(screen.contains(r#"show = ["chan-*", "pages"]"#), "{screen}");
+}
+
+#[test]
+fn back_to_the_default_drops_the_table() {
+    let mut model = laptop();
+    with_layouts(&mut model, COMMS_BESIDE, &[]);
+    run_command(&mut model, "/output comms show");
+    run_command(&mut model, "/output comms omit");
+    assert!(model.layout().outputs().is_empty());
+}
+
+#[test]
+fn a_table_change_that_is_refused_changes_nothing() {
+    for (command, word) in [
+        ("/output comm show chan-*", "comm"),
+        ("/output main omit notices", "notices"),
+        ("/output main omit !pages", "!pages"),
+        ("/output main worlds some", "worlds"),
+        (
+            "/place output as comms showing chan-* right of main",
+            "showing",
+        ),
+        ("/quiet !sent", "!sent"),
+    ] {
+        let mut model = laptop();
+        let effects = run_command(&mut model, command);
+        let screen = whole_screen(&mut model);
+        assert_eq!(effects, [], "{command}");
+        assert_eq!(model.layout().lines(), DEFAULT[..4], "{command}");
+        assert!(model.layout().outputs().is_empty(), "{command}");
+        assert!(screen.contains(word), "{command}: {screen}");
+    }
+}
+
+#[test]
+fn a_hidden_output_keeps_its_table() {
+    let mut model = laptop();
+    with_layouts(&mut model, COMMS_BESIDE, &[]);
+    let table = model.layout().outputs().clone();
+    run_command(&mut model, "/pane hide comms");
+    run_command(&mut model, "/place output as comms right of main");
+    assert_eq!(model.layout().outputs(), &table);
+}
+
+#[test]
+fn set_and_print_the_quiet_streams() {
+    let mut model = laptop();
+    run_command(&mut model, "/quiet sent chan-*");
+    run_command(&mut model, "/quiet");
+    let screen = whole_screen(&mut model);
+    assert!(screen.contains(r#"quiet = ["sent", "chan-*"]"#), "{screen}");
+}
+
+#[test]
+fn no_quiet_stream_gives_the_notice_of_sent() {
+    let mut model = laptop();
+    run_command(&mut model, "/quiet -");
+    send_echo(&mut model, "alpha/aria", "hello");
+    support::dismiss(&mut model);
+    assert_eq!(hints_of(&mut model, "alpha/aria", "sent"), 1);
+}
+
+#[test]
+fn the_plan_shows_the_quiet_streams_and_the_tables() {
+    let mut model = laptop();
+    with_layouts(&mut model, COMMS_BESIDE, &[]);
+    run_command(&mut model, "/quiet sent");
+    run_command(&mut model, "/layout plan");
+    let screen = whole_screen(&mut model);
+    for line in [
+        "3. output as comms right of main",
+        r#"quiet = ["sent"]"#,
+        "[outputs.comms]",
+        r#"omit = ["chan-ooc"]"#,
+    ] {
+        assert!(screen.contains(line), "{line}: {screen}");
+    }
+}
+
+#[test]
+fn a_rewrite_keeps_the_quiet_streams_and_the_tables() {
+    let mut model = laptop();
+    with_layouts(
+        &mut model,
+        &[
+            "output",
+            "output as notices right of main",
+            "tabs above notices",
+            "editor at bottom",
+            r#"quiet = ["sent"]"#,
+            "[outputs.notices]",
+            r#"show = ["notices", "pages"]"#,
+        ],
+        &[],
+    );
+    let kept = (
+        model.layout().quiet().clone(),
+        model.layout().outputs().clone(),
+    );
+    run_command(&mut model, "/pane hide notices");
+    assert_eq!(
+        (
+            model.layout().quiet().clone(),
+            model.layout().outputs().clone()
+        ),
+        kept
+    );
+}
+
+#[test]
+fn a_new_pane_of_all_worlds_names_the_owner_of_a_notice() {
+    let mut model = laptop();
+    run_command(&mut model, "/place output as notices right of main");
+    run_command(&mut model, "/output notices worlds all");
+    run_command(&mut model, "/focus nowhere/nobody");
+    // The pane is narrow, so the notice takes two rows.
+    let notice = rows_of(&mut model, "notices").join(" ");
+    assert!(
+        notice.starts_with("alpha/aria: 🔶 ") && notice.contains("nowhere/nobody"),
+        "{notice}"
+    );
 }

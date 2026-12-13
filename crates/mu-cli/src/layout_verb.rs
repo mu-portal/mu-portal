@@ -4,8 +4,9 @@
 use std::fmt::Write as _;
 use std::process::ExitCode;
 
-use clap::{Args, Subcommand};
+use clap::{ArgGroup, Args, Subcommand, ValueEnum};
 use mu_config::layout::{Layout, REWRITTEN, numbered, preview};
+use mu_config::stream::Patterns;
 use mu_config::{STORE, filter};
 use mu_proto as proto;
 use proto::__buffa::oneof::edit_layout_request::Change as EditChange;
@@ -111,6 +112,36 @@ enum LayoutCommand {
         #[command(flatten)]
         edit: EditArgs,
     },
+    /// Set the streams that an output of a layout shows and omits, and its worlds
+    #[command(group(ArgGroup::new("field").required(true).multiple(true)))]
+    Output {
+        /// The name of the layout
+        layout: String,
+        /// The id of the output
+        id: String,
+        /// The patterns of the streams to show, such as "chan-*,pages". Empty for the default
+        #[arg(long, group = "field")]
+        show: Option<String>,
+        /// The patterns of the streams to leave out. Empty for none
+        #[arg(long, group = "field")]
+        omit: Option<String>,
+        /// The worlds of the output
+        #[arg(long, group = "field")]
+        worlds: Option<Worlds>,
+        #[command(flatten)]
+        edit: EditArgs,
+    },
+    /// Set the quiet streams of a layout, or `-` for none
+    #[command(name = "quiet")]
+    QuietStreams {
+        /// The name of the layout
+        layout: String,
+        /// The patterns of the streams
+        #[arg(required = true)]
+        patterns: Vec<String>,
+        #[command(flatten)]
+        edit: EditArgs,
+    },
     /// Print each block of a layout with its rectangle and what it shows
     Describe {
         /// The name of the layout
@@ -127,6 +158,43 @@ enum LayoutCommand {
         #[command(flatten)]
         bootstrap: BootstrapArgs,
     },
+}
+
+/// The worlds of an output.
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum Worlds {
+    /// Every world, in one pane
+    All,
+    /// The world in focus
+    Focus,
+}
+
+/// The message of the patterns that the text of `option` gives.
+fn patterns(option: &str, text: &str) -> Result<proto::PatternList, String> {
+    let list = Patterns::read(text)
+        .map_err(|(word, reason)| format!("{option}: {}: {reason}", filter(&word, &STORE)))?;
+    Ok(proto::PatternList {
+        patterns: list.to_texts(),
+        ..Default::default()
+    })
+}
+
+/// The change of `mu layout output`.
+fn output_change(
+    id: &str,
+    show: Option<&str>,
+    omit: Option<&str>,
+    worlds: Option<Worlds>,
+) -> Result<EditChange, String> {
+    let show = show.map(|text| patterns("--show", text)).transpose()?;
+    let omit = omit.map(|text| patterns("--omit", text)).transpose()?;
+    Ok(EditChange::Output(Box::new(proto::OutputChange {
+        id: id.to_owned(),
+        show: show.into(),
+        omit: omit.into(),
+        all_worlds: worlds.map(|worlds| matches!(worlds, Worlds::All)),
+        ..Default::default()
+    })))
 }
 
 /// The world or the game of a layout choice.
@@ -232,6 +300,21 @@ pub fn run(args: &LayoutArgs) -> ExitCode {
         LayoutCommand::Delete { layout, line, edit } => {
             change(layout, edit, EditChange::Delete(line.clone()))
         }
+        LayoutCommand::Output {
+            layout,
+            id,
+            show,
+            omit,
+            worlds,
+            edit,
+        } => output_change(id, show.as_deref(), omit.as_deref(), *worlds)
+            .and_then(|each| change(layout, edit, each)),
+        LayoutCommand::QuietStreams {
+            layout,
+            patterns: texts,
+            edit,
+        } => patterns("quiet", &texts.join(" "))
+            .and_then(|list| change(layout, edit, EditChange::QuietStreams(Box::new(list)))),
         LayoutCommand::Describe {
             name,
             width,
@@ -248,20 +331,20 @@ fn layouts(bootstrap: &BootstrapArgs) -> Result<proto::ListLayoutsResponse, Stri
     call(&server, |client| async move { client.list_layouts().await })
 }
 
-/// The numbered lines of `layout`, then its picture. A layout that this binary cannot read
-/// gives its lines and no picture.
+/// The numbered lines of `layout`, then its quiet streams and tables, then its picture. A
+/// layout that this binary cannot read gives its lines and no picture.
 #[must_use]
 pub fn described(layout: &proto::NamedLayout) -> String {
     let mut text = String::new();
-    let lines: Vec<_> = layout
-        .lines
-        .iter()
-        .map(|line| filter(line, &STORE))
-        .collect();
+    let file = mu_tui::layout_file(&layout.plan);
+    let lines: Vec<_> = file.place.iter().map(|line| filter(line, &STORE)).collect();
     for line in numbered(&lines) {
         let _ = writeln!(text, "{line}");
     }
-    if let Ok(checked) = Layout::parse(&layout.lines) {
+    if let Ok(checked) = Layout::from_file(&file) {
+        for line in checked.tables_text() {
+            let _ = writeln!(text, "{line}");
+        }
         for row in preview(&checked, PICTURE.0, PICTURE.1) {
             let _ = writeln!(text, "{row}");
         }
@@ -329,7 +412,7 @@ fn change(layout: &str, edit: &EditArgs, change: EditChange) -> Result<ExitCode,
     }
     let saved = proto::NamedLayout {
         name: reply.name.clone(),
-        lines: reply.lines,
+        plan: reply.plan,
         ..Default::default()
     };
     let mut text = String::new();

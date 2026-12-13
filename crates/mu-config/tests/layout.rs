@@ -1756,9 +1756,10 @@ fn a_table_at_its_default_is_not_kept() {
 }
 
 fn tables_of(count: usize) -> String {
-    (0..count)
+    let tables: Vec<String> = (0..count)
         .map(|number| format!("[outputs.o{number}]\nall_worlds = true\n"))
-        .collect()
+        .collect();
+    tables.concat()
 }
 
 #[test]
@@ -1888,7 +1889,7 @@ fn an_omitted_line_names_the_stream_of_no_show_or_else_the_omitted_one() {
     );
     let line = streams(&["chan-ooc", "main"]);
     assert_eq!(wildcard.showing(&line).count(), 0);
-    assert!(wildcard.unshown(&line).is_empty());
+    assert_eq!(wildcard.unshown(&line), Vec::<&StreamName>::new());
 }
 
 #[test]
@@ -1992,7 +1993,7 @@ fn a_hidden_output_keeps_its_table() {
         .hide(&id_of("comms"))
         .expect("good")
         .layout;
-    assert_eq!(hidden.table(&id_of("comms")).all_worlds, true);
+    assert!(hidden.table(&id_of("comms")).all_worlds);
     // Its table can still change.
     assert!(hidden.apply(output("comms", show("pages"))).is_ok());
     let text = hidden

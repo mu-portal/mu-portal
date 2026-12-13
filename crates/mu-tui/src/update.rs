@@ -153,6 +153,10 @@ pub enum Action {
     PaneHide(String),
     /// Set the size of a block: its id, then the size.
     PaneSize(String),
+    /// Print or change the table of an output: its id, then a field and a value.
+    Output(String),
+    /// Print or set the quiet streams.
+    Quiet(Option<String>),
     /// Show the next block of a stack.
     PaneNext,
     /// Set the layout of this device to the layout of this name.
@@ -284,13 +288,13 @@ pub enum Effect {
         /// What the wait is for.
         then: Timer,
     },
-    /// Ask the server to write the layout file `name` with `lines`, and give the result back as
+    /// Ask the server to write the layout file `name` with `plan`, and give the result back as
     /// a [`Msg::LayoutSaved`].
     SaveLayout {
         /// The name of the layout file.
         name: String,
-        /// The lines of the plan.
-        lines: Vec<String>,
+        /// The plan, the quiet streams and the tables.
+        plan: mu_config::layout::LayoutFile,
         /// The name of this device.
         device: String,
         /// The choice of the device layer that then names the layout, or none if the layers
@@ -1683,6 +1687,8 @@ fn act_layout(model: &mut Model, action: &Action) -> Vec<Effect> {
         Action::Place(sentence) => model.place(sentence),
         Action::PaneHide(id) => model.pane_hide(id),
         Action::PaneSize(text) => model.pane_size(text),
+        Action::Output(text) => model.output(text),
+        Action::Quiet(text) => model.quiet(text.as_deref()),
         Action::PaneNext => {
             model.pane_next();
             Vec::new()
@@ -2228,7 +2234,7 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
     } else {
         Streams::from_wire(&event.streams)
     };
-    let (keys, mut missing) = model.route(Some(&id), streams.names());
+    let (keys, missing) = model.route(Some(&id), streams.names());
     let system = model.part(Kind::System.part());
     let world = &mut model.worlds[index];
     let prompt = event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT);
@@ -2277,11 +2283,9 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
             model.push_to(key, &owner, text, spans);
         }
     }
-    // A line that any output shows gives no hint, whatever its other streams. A quiet stream of
-    // the layout of the world of the line gives none too. Neither takes a place in the memory of
-    // the pairs, so neither pushes another pair out.
-    let layout = model.layout_of(Some(&id));
-    missing.retain(|stream| keys.is_empty() && !layout.is_quiet(stream));
+    // A line that any output shows gives no hint, and a quiet stream of the layout of its world
+    // gives none too. Neither takes a place in the memory of the pairs, so neither pushes
+    // another pair out.
     for stream in missing {
         // Not a kept notice, so a game that makes many stream names cannot grow the kept
         // notices.

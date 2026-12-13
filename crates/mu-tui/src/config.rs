@@ -238,8 +238,8 @@ impl Model {
     /// Takes the layouts, the label and the segments of `reply`. A reply with no line of a
     /// layout keeps the layout.
     fn apply_layouts(&mut self, reply: &GetClientConfigResponse) {
-        if !reply.layout.is_empty() {
-            match Layout::parse(&reply.layout) {
+        if !reply.layout.lines.is_empty() {
+            match Layout::from_file(&crate::layout_file(&reply.layout)) {
                 Ok(layout) => {
                     self.layout = layout;
                     self.layout_name.clone_from(&reply.layout_name);
@@ -255,7 +255,7 @@ impl Model {
         }
         let mut worlds = BTreeMap::new();
         for entry in &reply.world_layouts {
-            match Layout::parse(&entry.lines) {
+            match Layout::from_file(&crate::layout_file(&entry.plan)) {
                 Ok(layout) => {
                     worlds.insert(entry.key.clone(), (entry.name.clone(), layout));
                 }

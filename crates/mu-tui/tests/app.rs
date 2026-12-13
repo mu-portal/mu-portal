@@ -2798,7 +2798,9 @@ fn an_anti_idle_line_in_a_pane_of_all_worlds_gives_no_mark() {
             "output",
             "tabs above main",
             "editor below main",
-            "output as sent of all worlds right of main",
+            "output as sent right of main",
+            "[outputs.sent]",
+            "all_worlds = true",
         ],
     );
     on_event(&mut app, anti_idle("beta/bryn", "@@"));
@@ -2848,7 +2850,9 @@ fn an_output_for_the_echo_of_all_worlds() {
         &[
             "output",
             "editor below main",
-            "output as sent of all worlds right of main",
+            "output as sent right of main",
+            "[outputs.sent]",
+            "all_worlds = true",
         ],
         &[],
         "{world}",
@@ -3087,7 +3091,7 @@ fn config_with(
         revision: format!("{lines:?}{worlds:?}{label}{left:?}{right:?}"),
         echo: "dim".to_owned(),
         layout_name: "test".to_owned(),
-        layout: lines_of(lines),
+        layout: support::plan(lines).into(),
         tab_label: label.to_owned(),
         // The server always sends the whole theme.
         theme: mu_config::theme::Theme::builtin()
@@ -3101,7 +3105,7 @@ fn config_with(
             .map(|(key, lines)| NamedLayout {
                 key: (*key).to_owned(),
                 name: format!("layout-of-{}", key.replace('/', "-")),
-                lines: lines_of(lines),
+                plan: support::plan(lines).into(),
                 ..Default::default()
             })
             .collect(),
@@ -3127,9 +3131,11 @@ const TWO_EDITORS: &[&str] = &[
 ];
 
 const SIDE_NOTICES: &[&str] = &[
-    "output as main showing main",
+    "output",
     "editor below main",
     "output as notices right of main",
+    "[outputs.main]",
+    r#"show = ["main"]"#,
 ];
 
 const STATUS: &[&str] = &[
@@ -3682,8 +3688,8 @@ fn saved(effects: &[Effect], name: &str) -> Vec<String> {
         .iter()
         .find_map(|effect| match effect {
             Effect::SaveLayout {
-                name: found, lines, ..
-            } if found == name => Some(lines.clone()),
+                name: found, plan, ..
+            } if found == name => Some(plan.place.clone()),
             _ => None,
         })
         .unwrap_or_else(|| panic!("no save of {name}: {effects:?}"))
@@ -3730,10 +3736,7 @@ fn add_the_notices() {
     assert_eq!(divider_column(&mut app), Some(56));
     assert_eq!(block_rows(&mut app, "notices"), ["[notices]"]);
     let lines = saved(&effects, "laptop");
-    assert_eq!(
-        lines[4..],
-        ["output as notices right of main, 30%", "quiet sent"]
-    );
+    assert_eq!(lines[4..], ["output as notices right of main, 30%"]);
 }
 
 #[test]
@@ -3782,7 +3785,7 @@ fn the_editor_stays() {
     let mut app = laptop();
     assert_eq!(run_command(&mut app, "/pane hide editor"), []);
     assert!(notice_with(&mut app, &["editor"]));
-    assert_eq!(app.layout().lines().len(), 5);
+    assert_eq!(app.layout().lines().len(), 4);
 }
 
 #[test]
@@ -3815,7 +3818,7 @@ fn a_size_of_fill_removes_the_size() {
 fn a_size_of_the_first_block() {
     let mut app = laptop_with(sidebar_lines());
     assert_eq!(run_command(&mut app, "/pane size main 60%"), []);
-    assert_eq!(app.layout().lines(), sidebar_lines());
+    assert_eq!(app.layout().lines(), support::sidebar_place());
     assert!(notice_with(&mut app, &["notices"]));
 }
 
@@ -3885,29 +3888,10 @@ fn list_the_plan() {
         "💬 2. tabs above main",
         "💬 3. editor below main",
         "💬 4. statusline below editor",
-        "💬 5. quiet sent",
+        r#"💬 quiet = ["sent"]"#,
     ] {
         assert!(rows.iter().any(|row| row == line), "{rows:?}");
     }
-}
-
-#[test]
-fn edit_the_quiet_line() {
-    let mut app = laptop();
-    let before = app.layout().lines();
-    run_command(&mut app, "/layout edit 5 quiet sent, chan-*");
-    let lines = app.layout().lines();
-    assert_eq!(lines[4], "quiet sent, chan-*");
-    assert_eq!(lines[..4], before[..4]);
-}
-
-#[test]
-fn insert_a_quiet_line_in_the_middle() {
-    let plan = ["output", "editor below main", "statusline below editor"];
-    let mut app = laptop_with(&plan);
-    assert_eq!(run_command(&mut app, "/layout insert 2 quiet sent"), []);
-    assert!(notice_with(&mut app, &["line 2", "quiet"]));
-    assert_eq!(app.layout().lines(), plan);
 }
 
 #[test]
@@ -3938,7 +3922,7 @@ fn edit_a_line_by_its_id() {
 fn delete_a_line_that_others_need() {
     let mut app = laptop();
     assert_eq!(run_command(&mut app, "/layout delete 1"), []);
-    assert_eq!(app.layout().lines().len(), 5);
+    assert_eq!(app.layout().lines().len(), 4);
     assert!(notice_with(&mut app, &["line 2", "main"]));
 }
 
@@ -4243,14 +4227,14 @@ fn a_drag_back_to_its_start() {
     mouse(&mut app, MouseEventKind::Down(MouseButton::Left), 55, 5);
     mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), 45, 5);
     draw(&mut app);
-    assert_ne!(app.layout().lines(), sidebar_lines());
+    assert_ne!(app.layout().lines(), support::sidebar_place());
     mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), 55, 5);
     draw(&mut app);
     assert_eq!(
         mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 55, 5),
         []
     );
-    assert_eq!(app.layout().lines(), sidebar_lines());
+    assert_eq!(app.layout().lines(), support::sidebar_place());
     assert_eq!(app.layout_name(), name);
 }
 
@@ -4281,14 +4265,14 @@ fn a_focus_move_during_a_drag_ends_the_drag_and_puts_the_layout_back() {
     mouse(&mut app, MouseEventKind::Down(MouseButton::Left), 55, 5);
     mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), 45, 5);
     draw(&mut app);
-    assert_ne!(app.layout().lines(), sidebar_lines());
+    assert_ne!(app.layout().lines(), support::sidebar_place());
     // The key of the next world moves the focus while the button is down.
     enter_cleared(&mut app, "/focus beta/bryn");
-    assert_eq!(app.layout().lines(), sidebar_lines());
+    assert_eq!(app.layout().lines(), support::sidebar_place());
     mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), 40, 5);
     let effects = mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 40, 5);
     assert_eq!(effects, []);
-    assert_eq!(app.layout().lines(), sidebar_lines());
+    assert_eq!(app.layout().lines(), support::sidebar_place());
     let rows = block_rows(&mut app, "notices");
     assert!(
         rows.iter().any(|row| row.contains("the drag ended")),
@@ -4304,7 +4288,7 @@ fn a_new_configuration_ends_a_drag_and_says_so() {
     mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), 45, 5);
     // The configuration of the server changes while the button is down.
     app.apply_config(named_config("other", sidebar_lines()));
-    assert_eq!(app.layout().lines(), sidebar_lines());
+    assert_eq!(app.layout().lines(), support::sidebar_place());
     let effects = mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 45, 5);
     assert_eq!(effects, []);
     let rows = block_rows(&mut app, "notices").join(" ");
@@ -4414,9 +4398,13 @@ fn the_first_reset_keeps_a_warning_of_no_world() {
     let mut app = app(&[]);
     app.apply_config(config_with(
         &[
-            "output as main showing main",
+            "output",
             "editor below main",
-            "output as notices of all worlds right of main",
+            "output as notices right of main",
+            "[outputs.main]",
+            r#"show = ["main"]"#,
+            "[outputs.notices]",
+            "all_worlds = true",
         ],
         &[],
         "{world}",
@@ -4447,9 +4435,13 @@ fn no_line_has_the_mark() {
     let mut app = app(&["alpha/aria"]);
     app.apply_config(config_with(
         &[
-            "output as main showing main",
+            "output",
             "editor below main",
-            "output as notices of all worlds right of main",
+            "output as notices right of main",
+            "[outputs.main]",
+            r#"show = ["main"]"#,
+            "[outputs.notices]",
+            "all_worlds = true",
         ],
         &[],
         "{world}",
@@ -5200,10 +5192,12 @@ fn a_backdrop_that_dims() {
 fn a_move_over_a_rule() {
     // A narrow sidebar puts its rule to the right of the help on a wide screen.
     let mut app = laptop_with(&[
-        "output as main showing main",
+        "output",
         "tabs above main",
         "editor below main",
         "output as notices right of main, 10%",
+        "[outputs.main]",
+        r#"show = ["main"]"#,
     ]);
     let buffer = help_on(&mut app, 200, 24);
     let area = modal_area(&app, &buffer);
@@ -6453,7 +6447,7 @@ fn the_menu_shows_its_whole_title() {
         (
             11,
             Some("command".to_owned()),
-            Some(vec!["quit".to_owned()])
+            Some(vec!["quiet".to_owned(), "quit".to_owned()])
         )
     );
 }
@@ -7939,11 +7933,11 @@ fn a_small_screen_ends_arrange_mode() {
     assert!(app.arranges());
     // The letter c picks the notices, and > makes the block larger.
     type_text(&mut app, "c>");
-    assert_ne!(app.layout().lines(), sidebar_lines());
+    assert_ne!(app.layout().lines(), support::sidebar_place());
     rows_sized(&mut app, 30, 24);
     assert!(!app.arranges());
     let rows = rows_sized(&mut app, 80, 24);
-    assert_eq!(app.layout().lines(), sidebar_lines());
+    assert_eq!(app.layout().lines(), support::sidebar_place());
     assert!(
         rows.iter()
             .any(|row| row.contains("small, so arrange mode")),
@@ -7965,7 +7959,7 @@ fn a_small_screen_ends_a_drag() {
     mouse(&mut app, MouseEventKind::Down(MouseButton::Left), 55, 5);
     mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), 45, 5);
     draw(&mut app);
-    assert_ne!(app.layout().lines(), sidebar_lines());
+    assert_ne!(app.layout().lines(), support::sidebar_place());
     rows_sized(&mut app, 30, 24);
     let rows = rows_sized(&mut app, 80, 24);
     assert!(
@@ -7976,7 +7970,7 @@ fn a_small_screen_ends_a_drag() {
     mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), 40, 5);
     let effects = mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 40, 5);
     assert_eq!(effects, []);
-    assert_eq!(app.layout().lines(), sidebar_lines());
+    assert_eq!(app.layout().lines(), support::sidebar_place());
 }
 
 // The catch-up: the replay of the journal after a reset.

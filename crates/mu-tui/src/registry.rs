@@ -477,6 +477,22 @@ pub static ENTRIES: &[Entry] = &[
         true,
         |text| Action::PaneSize(text.unwrap_or_default()),
     ),
+    with_arg(
+        Group::Panes,
+        "output",
+        "the streams of an output: its id, then show, omit or worlds",
+        ArgKind::Text,
+        true,
+        |text| Action::Output(text.unwrap_or_default()),
+    ),
+    with_arg(
+        Group::Panes,
+        "quiet",
+        "show or set the quiet streams of the layout, - for none",
+        ArgKind::Text,
+        false,
+        Action::Quiet,
+    ),
     plain(
         Group::Panes,
         "pane-next",

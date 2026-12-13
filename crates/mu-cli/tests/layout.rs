@@ -61,6 +61,7 @@ async fn one_built_in_layout() {
             line.chars()
                 .next()
                 .is_some_and(|first| first.is_ascii_lowercase())
+                && !line.contains('=')
         })
         .collect();
     assert_eq!(names, ["default (built-in)"], "{text}");
@@ -78,6 +79,7 @@ async fn the_list_with_one_player_layout() {
             line.chars()
                 .next()
                 .is_some_and(|first| first.is_ascii_lowercase())
+                && !line.contains('=')
         })
         .collect();
     assert_eq!(names, ["default (built-in)", "mine"], "{text}");
@@ -135,7 +137,7 @@ async fn the_picture_of_default() {
         "2. tabs above main",
         "3. editor below main",
         "4. statusline below editor",
-        "5. quiet sent",
+        r#"quiet = ["sent"]"#,
     ] {
         assert!(text.lines().any(|each| each == line), "{text}");
     }
@@ -157,7 +159,6 @@ async fn the_numbers_of_the_lines() {
         "2. tabs above main",
         "3. editor below main",
         "4. statusline below editor",
-        "5. quiet sent",
     ] {
         assert!(text.lines().any(|each| each == line), "{text}");
     }
@@ -337,21 +338,6 @@ async fn five_editors() {
 
 // The streams of the outputs.
 
-/// Runs `mu layout show mine` over the layout file of `lines`, and asserts that stdout holds
-/// line `number` of the plan as `wanted`.
-async fn shown_line<S: AsRef<str>>(lines: &[S], number: usize, wanted: &str) {
-    let dir = mine(lines);
-    let server = start(dir.path()).await;
-    let output = layout(&server, &["show", "mine"]).await;
-    let text = stdout(&output);
-    let line = format!("{number}. {wanted}");
-    assert!(
-        text.lines().any(|each| each == line),
-        "{text}\n{}",
-        stderr(&output)
-    );
-}
-
 #[tokio::test]
 async fn the_editor_alone() {
     bad_layout(&["editor"], &[FILE, "main"]).await;
@@ -362,189 +348,201 @@ async fn no_main_output() {
     bad_layout(&["editor", "output as side above editor"], &[FILE, "main"]).await;
 }
 
+// The quiet streams and the tables.
+
+/// The content of a layout file with the lines `place`, then `tail`.
+fn with_tail(place: &[&str], tail: &str) -> String {
+    let lines: Vec<&str> = place.iter().copied().chain([tail]).collect();
+    layout_file(&lines)
+}
+
+const SIDE: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as side right of main",
+];
+const TWO_LINES: &[&str] = &["output", "editor below main"];
+
+/// Runs `mu layout show mine` over the layout file `content`.
+async fn show_file(content: &str) -> Output {
+    let dir = ConfigDir::empty().file(FILE, content);
+    let server = start(dir.path()).await;
+    layout(&server, &["show", "mine"]).await
+}
+
+/// Asserts that `mu layout show` of the file `content` prints each line of `wanted`, in order.
+async fn shows(content: &str, wanted: &[&str]) {
+    let output = show_file(content).await;
+    let text = stdout(&output);
+    let mut rows = text.lines();
+    for line in wanted {
+        assert!(
+            rows.any(|each| each == *line),
+            "{line}: {text}\n{}",
+            stderr(&output)
+        );
+    }
+}
+
+/// Asserts that `mu layout show` of the file `content` fails with one line of stderr that holds
+/// each of `texts`.
+async fn bad_file(content: &str, texts: &[&str]) {
+    let output = show_file(content).await;
+    let stderr = stderr(&output);
+    let matching = stderr
+        .lines()
+        .filter(|line| texts.iter().all(|text| line.contains(text)))
+        .count();
+    assert!(
+        matching == 1 && output.status.code() == Some(1) && stdout(&output).is_empty(),
+        "{stderr}"
+    );
+}
+
 #[tokio::test]
 async fn no_output_for_the_notices() {
-    bad_layout(
-        &["output as main showing main, chan-*", "editor below main"],
-        &[FILE, "notices"],
-    )
-    .await;
+    let tail = "[outputs.main]\nshow = [\"main\", \"chan-*\"]";
+    bad_file(&with_tail(TWO_LINES, tail), &[FILE, "notices"]).await;
+}
+
+#[tokio::test]
+async fn the_only_output_of_the_notices_omits_them() {
+    let tail = "[outputs.main]\nomit = [\"notices\"]";
+    bad_file(&with_tail(TWO_LINES, tail), &[FILE, "notices"]).await;
+}
+
+#[tokio::test]
+async fn a_table_of_the_editor() {
+    let tail = "[outputs.editor]\nshow = [\"pages\"]";
+    bad_file(&with_tail(TWO_LINES, tail), &["outputs.editor"]).await;
+}
+
+#[tokio::test]
+async fn an_unknown_field_of_a_table() {
+    let tail = "[outputs.main]\nshows = [\"main\"]";
+    bad_file(&with_tail(TWO_LINES, tail), &[FILE, "shows"]).await;
+}
+
+#[tokio::test]
+async fn a_table_of_no_line_has_no_part_in_a_check() {
+    let tail = "[outputs.main]\nshow = [\"main\"]\n[outputs.gone]\nshow = [\"notices\"]";
+    bad_file(&with_tail(TWO_LINES, tail), &[FILE, "notices"]).await;
+}
+
+#[tokio::test]
+async fn a_table_of_no_line() {
+    let tail = "[outputs.gone]\nshow = [\"chan-*\"]";
+    shows(&with_tail(TWO_LINES, tail), &["[outputs.gone]"]).await;
+}
+
+#[tokio::test]
+async fn the_quiet_streams_print_after_the_lines() {
+    let tail = "quiet = [\"sent\", \"chan-*\"]";
+    shows(&with_tail(TWO_LINES, tail), &["2. editor below main", tail]).await;
 }
 
 #[tokio::test]
 async fn only_exclusions() {
-    bad_layout(
-        &[
-            "output",
-            "editor below main",
-            "output as side showing !chan-* right of main",
-        ],
-        &["line 3", "showing"],
+    let tail = "[outputs.side]\nshow = [\"chan-*\", \"!chan-ooc\"]";
+    bad_file(
+        &with_tail(SIDE, tail),
+        &["outputs.side.show", "!chan-ooc", "omit"],
     )
     .await;
 }
 
 #[tokio::test]
 async fn an_empty_list_of_patterns() {
-    bad_layout(
-        &[
-            "output",
-            "editor below main",
-            "output as side showing right of main",
-        ],
-        &["line 3", "showing"],
-    )
-    .await;
+    let tail = "[outputs.side]\nshow = []";
+    bad_file(&with_tail(SIDE, tail), &["outputs.side.show"]).await;
 }
 
 #[tokio::test]
 async fn a_reserved_pattern() {
-    bad_layout(
-        &[
-            "output",
-            "editor below main",
-            "output as side showing re:chan right of main",
-        ],
-        &["line 3", "re:chan"],
-    )
-    .await;
+    let tail = "[outputs.side]\nomit = [\"re:chan\"]";
+    bad_file(&with_tail(SIDE, tail), &["outputs.side.omit", "re:chan"]).await;
 }
 
 #[tokio::test]
 async fn a_pattern_that_is_a_word() {
-    bad_layout(
-        &[
-            "output",
-            "editor below main",
-            "output as side showing at below main",
-        ],
-        &["line 3", "`at`"],
-    )
-    .await;
+    bad_file(&with_tail(SIDE, "quiet = [\"at\"]"), &["quiet", "`at`"]).await;
 }
 
 #[tokio::test]
 async fn a_pattern_that_starts_with_a_digit() {
-    bad_layout(
-        &[
-            "tabs",
-            "output as main showing main, notices, 30 below tabs",
-            "editor below main",
-        ],
-        &["line 2", "`30`"],
-    )
-    .await;
-}
-
-// The quiet line.
-
-#[tokio::test]
-async fn a_plan_keeps_the_quiet_line() {
-    shown_line(
-        &["output", "editor below main", "quiet sent,chan-*"],
-        3,
-        "quiet sent, chan-*",
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn a_quiet_line_that_is_not_the_last_line() {
-    bad_layout(
-        &["output", "quiet sent", "editor below main"],
-        &["line 2", "quiet"],
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn two_quiet_lines() {
-    bad_layout(
-        &["output", "editor below main", "quiet sent", "quiet chan-*"],
-        &["line 3", "quiet"],
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn a_quiet_line_alone() {
-    bad_layout(&["quiet sent"], &["line 1", "quiet"]).await;
-}
-
-#[tokio::test]
-async fn a_quiet_line_of_only_exclusions() {
-    bad_layout(
-        &["output", "editor below main", "quiet !sent"],
-        &["line 3", "quiet"],
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn a_quiet_line_with_no_pattern() {
-    bad_layout(
-        &["output", "editor below main", "quiet"],
-        &["line 3", "quiet"],
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn a_quiet_line_with_a_bad_pattern() {
-    bad_layout(
-        &["output", "editor below main", "quiet sent, re:chan"],
-        &["line 3", "re:chan"],
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn a_quiet_line_counts_in_the_limit_of_lines() {
-    let mut lines = vec!["editor"; 32];
-    lines.push("quiet sent");
-    bad_layout(&lines, &[FILE, "32"]).await;
-}
-
-#[tokio::test]
-async fn a_plan_keeps_the_patterns() {
-    let line = "output as comms showing chan-*, pages right of main, 30%";
-    shown_line(&["output", "editor below main", line], 3, line).await;
-}
-
-#[tokio::test]
-async fn an_id_in_upper_case() {
-    shown_line(
-        &[
-            "output",
-            "editor below main",
-            "output as Comms showing Chan-*, Pages right of main",
-        ],
-        3,
-        "output as comms showing chan-*, pages right of main",
-    )
-    .await;
+    let tail = "[outputs.side]\nshow = [\"30\"]";
+    bad_file(&with_tail(SIDE, tail), &["outputs.side.show", "30"]).await;
 }
 
 #[tokio::test]
 async fn patterns_of_all_worlds() {
-    let line = "output as comms of all worlds showing chan-*, pages right of main, 30%";
-    shown_line(&["output", "editor below main", line], 3, line).await;
-}
-
-#[tokio::test]
-async fn the_main_output_of_all_worlds() {
-    bad_layout(
-        &["output as main of all worlds", "editor below main"],
-        &["line 1", "main"],
+    let tail = "[outputs.side]\nshow = [\"chan-*\", \"pages\"]\nall_worlds = true";
+    shows(
+        &with_tail(SIDE, tail),
+        &[
+            "[outputs.side]",
+            "show = [\"chan-*\", \"pages\"]",
+            "all_worlds = true",
+        ],
     )
     .await;
 }
 
 #[tokio::test]
+async fn the_main_output_of_all_worlds() {
+    let tail = "[outputs.main]\nall_worlds = true";
+    bad_file(&with_tail(TWO_LINES, tail), &["outputs.main", "all_worlds"]).await;
+}
+
+#[tokio::test]
 async fn the_id_all() {
+    let line = "output as all right of main";
+    shows(
+        &layout_file(&["output", "editor below main", line]),
+        &["3. output as all right of main"],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn an_id_in_upper_case() {
+    let lines = [
+        "output",
+        "editor below main",
+        "output as Comms right of main",
+    ];
+    let tail = "[outputs.COMMS]\nshow = [\"Chan-*\"]";
+    shows(
+        &with_tail(&lines, tail),
+        &[
+            "3. output as comms right of main",
+            "[outputs.comms]",
+            "show = [\"chan-*\"]",
+        ],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn two_keys_for_one_id() {
+    let tail = "[outputs.comms]\n[outputs.Comms]";
+    bad_file(&with_tail(TWO_LINES, tail), &[FILE, "comms"]).await;
+}
+
+#[tokio::test]
+async fn a_quiet_line_is_no_line() {
     bad_layout(
-        &["output", "editor below main", "output as all right of main"],
-        &["line 3", "all"],
+        &["output", "editor below main", "quiet sent"],
+        &["line 3", "quiet"],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_sentence_names_no_stream() {
+    bad_layout(
+        &["editor", "output as comms showing chan-* above editor"],
+        &["line 2", "showing"],
     )
     .await;
 }
@@ -555,9 +553,9 @@ async fn the_scope_after_the_place() {
         &[
             "output",
             "editor below main",
-            "output as chat right of main of all worlds",
+            "output as chat of all worlds right of main",
         ],
-        &["line 3"],
+        &["line 3", "of"],
     )
     .await;
 }
@@ -567,8 +565,11 @@ async fn the_scope_after_the_place() {
 use mu_proto::__buffa::oneof::edit_layout_request::Change as EditChange;
 use support::process::{Answers, PtyClient, Session};
 
-fn lines(lines: &[&str]) -> Vec<String> {
-    lines.iter().map(ToString::to_string).collect()
+fn lines(lines: &[&str]) -> mu_proto::Plan {
+    mu_tui::plan_message(mu_config::layout::LayoutFile {
+        place: lines.iter().map(ToString::to_string).collect(),
+        ..Default::default()
+    })
 }
 
 /// Runs `mu config show --device laptop` on `server`.
@@ -861,8 +862,6 @@ async fn a_use_with_an_empty_name_and_no_key() {
 
 // The edits and the description.
 
-const TWO_LINES: &[&str] = &["output", "editor below main"];
-
 #[tokio::test]
 async fn an_edit_places_a_block() {
     let dir = mine(TWO_LINES);
@@ -891,12 +890,12 @@ async fn an_edit_of_a_built_in_layout() {
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(
         place_of(dir.path(), "laptop"),
-        [
-            "output",
-            "editor below main",
-            "statusline below editor",
-            "quiet sent"
-        ]
+        ["output", "editor below main", "statusline below editor",]
+    );
+    let file = fs::read_to_string(dir.path().join("clients/layouts/laptop.toml")).unwrap();
+    assert!(
+        file.lines().any(|line| line == "quiet = [\"sent\"]"),
+        "{file}"
     );
     let shown = show_config(&server).await;
     assert!(
@@ -928,7 +927,7 @@ async fn an_edit_of_the_built_in_layout_of_one_world() {
     )
     .await;
     assert!(output.status.success(), "{}", stderr(&output));
-    assert_eq!(place_of(dir.path(), "laptop.alpha.aria").len(), 5);
+    assert_eq!(place_of(dir.path(), "laptop.alpha.aria").len(), 4);
     let shown = show_config(&server).await;
     for line in [
         "world-layouts.\"alpha/aria\" = \"laptop.alpha.aria\" # clients/devices/laptop.toml",
@@ -968,29 +967,164 @@ async fn an_insert_from_the_command_line() {
     }
 }
 
-#[tokio::test]
-async fn an_insert_of_a_quiet_line_from_the_command_line() {
-    let dir = mine(TWO_LINES);
+/// Runs each `mu layout` command on a server with the layout file `mine` of `content`, asserts
+/// that each one succeeds, and returns the lines of `mu layout show mine`.
+async fn edited(content: &str, commands: &[&[&str]]) -> Vec<String> {
+    let dir = ConfigDir::empty().file(FILE, content);
     let server = start(dir.path()).await;
-    let output = layout(&server, &["insert", "mine", "3", "quiet sent"]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    for command in commands {
+        let output = layout(&server, command).await;
+        assert!(output.status.success(), "{}", stderr(&output));
+    }
     let shown = layout(&server, &["show", "mine"]).await;
-    let text = stdout(&shown);
-    assert!(text.lines().any(|each| each == "3. quiet sent"), "{text}");
+    stdout(&shown).lines().map(str::to_owned).collect()
+}
+
+/// A layout file with an output `comms` that shows `chan-*` and omits `chan-ooc`.
+fn comms() -> String {
+    let lines = [
+        "output",
+        "editor below main",
+        "output as comms right of main",
+    ];
+    with_tail(
+        &lines,
+        "[outputs.comms]\nshow = [\"chan-*\"]\nomit = [\"chan-ooc\"]",
+    )
 }
 
 #[tokio::test]
-async fn an_edit_of_the_quiet_line_from_the_command_line() {
-    let dir = mine(&["output", "editor below main", "quiet sent"]);
-    let server = start(dir.path()).await;
-    let output = layout(&server, &["edit", "mine", "3", "quiet sent, chan-*"]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
-    let shown = layout(&server, &["show", "mine"]).await;
-    let text = stdout(&shown);
+async fn a_table_from_the_command_line() {
+    let lines = [
+        "output",
+        "editor below main",
+        "output as comms right of main",
+    ];
+    let shown = edited(
+        &layout_file(&lines),
+        &[&[
+            "output",
+            "mine",
+            "comms",
+            "--show",
+            "chan-*,pages",
+            "--omit",
+            "chan-ooc",
+            "--worlds",
+            "all",
+        ]],
+    )
+    .await;
+    for line in [
+        "show = [\"chan-*\", \"pages\"]",
+        "omit = [\"chan-ooc\"]",
+        "all_worlds = true",
+    ] {
+        assert!(shown.iter().any(|each| each == line), "{shown:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_field_that_the_verb_does_not_name_stays() {
+    let shown = edited(
+        &comms(),
+        &[&["output", "mine", "comms", "--omit", "chan-new"]],
+    )
+    .await;
+    for line in ["show = [\"chan-*\"]", "omit = [\"chan-new\"]"] {
+        assert!(shown.iter().any(|each| each == line), "{shown:?}");
+    }
+}
+
+#[tokio::test]
+async fn an_empty_value_resets_a_field() {
+    let shown = edited(&comms(), &[&["output", "mine", "comms", "--show", ""]]).await;
     assert!(
-        text.lines().any(|each| each == "3. quiet sent, chan-*"),
-        "{text}"
+        shown.iter().any(|line| line == "omit = [\"chan-ooc\"]")
+            && !shown.iter().any(|line| line.starts_with("show")),
+        "{shown:?}"
     );
+}
+
+#[tokio::test]
+async fn the_quiet_streams_from_the_command_line() {
+    let shown = edited(
+        &layout_file(TWO_LINES),
+        &[&["quiet", "mine", "sent", "chan-*"]],
+    )
+    .await;
+    assert!(
+        shown
+            .iter()
+            .any(|line| line == "quiet = [\"sent\", \"chan-*\"]"),
+        "{shown:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_dash_empties_the_quiet_streams() {
+    let content = with_tail(TWO_LINES, "quiet = [\"sent\"]");
+    let shown = edited(&content, &[&["quiet", "mine", "-"]]).await;
+    assert!(
+        !shown.iter().any(|line| line.starts_with("quiet = [\"")),
+        "{shown:?}"
+    );
+}
+
+/// Asserts that the `mu layout` command `args` fails on the layout file `mine` of two lines,
+/// with `word` in stderr, and leaves the file as it was.
+async fn refused_command(args: &[&str], word: &str) {
+    let dir = mine(TWO_LINES);
+    let server = start(dir.path()).await;
+    let output = layout(&server, args).await;
+    assert!(
+        !output.status.success() && stderr(&output).contains(word),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join(FILE)).unwrap(),
+        layout_file(TWO_LINES)
+    );
+}
+
+#[tokio::test]
+async fn an_output_verb_with_no_field() {
+    refused_command(&["output", "mine", "main"], "--show").await;
+}
+
+#[tokio::test]
+async fn a_mistyped_id_from_the_command_line() {
+    refused_command(&["output", "mine", "comm", "--show", "chan-*"], "comm").await;
+}
+
+#[tokio::test]
+async fn a_bad_pattern_from_the_command_line() {
+    refused_command(&["quiet", "mine", "!sent"], "!sent").await;
+}
+
+#[tokio::test]
+async fn a_save_writes_the_tables() {
+    let dir = ConfigDir::empty();
+    let server = start(dir.path()).await;
+    let mut plan = lines(TWO_LINES);
+    plan.quiet = vec!["sent".to_owned()];
+    plan.outputs.insert(
+        "main".to_owned(),
+        mu_proto::OutputTable {
+            omit: vec!["pages".to_owned()],
+            ..Default::default()
+        },
+    );
+    server
+        .client()
+        .save_layout("mine", plan, None, None)
+        .await
+        .expect("the save");
+    let file = fs::read_to_string(dir.path().join(FILE)).unwrap();
+    for line in ["quiet = [\"sent\"]", "[outputs.main]", "omit = [\"pages\"]"] {
+        assert!(file.lines().any(|each| each == line), "{file}");
+    }
 }
 
 #[tokio::test]
@@ -1029,13 +1163,16 @@ async fn an_edit_with_a_number_past_the_plan() {
 async fn describe_gives_each_block() {
     let dir = ConfigDir::empty().file(
         "clients/layouts/side.toml",
-        &layout_file(&[
-            "output as main showing main",
-            "tabs above main",
-            "editor below main",
-            "statusline below editor",
-            "output as notices right of main, 30%",
-        ]),
+        &with_tail(
+            &[
+                "output",
+                "tabs above main",
+                "editor below main",
+                "statusline below editor",
+                "output as notices right of main, 30%",
+            ],
+            "[outputs.main]\nshow = [\"main\"]\nomit = [\"pages\"]",
+        ),
     );
     let server = start(dir.path()).await;
     let output = layout(
@@ -1059,6 +1196,8 @@ async fn describe_gives_each_block() {
     assert_eq!(lines, [1, 2, 3, 4, 5]);
     let of = |id: &str| blocks.iter().find(|block| block["id"] == id).unwrap();
     assert_eq!(of("notices")["width"], 24);
+    let source = of("main")["data_source"].as_str().unwrap();
+    assert!(source.contains("without pages"), "{source}");
     assert_eq!(
         (of("tabs")["width"].as_u64(), of("tabs")["height"].as_u64()),
         (Some(80), Some(1))

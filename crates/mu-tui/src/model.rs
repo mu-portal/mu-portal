@@ -8,8 +8,10 @@ use mu_config::theme::{Part, Theme};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
-use mu_config::layout::{BUILT_IN, Block, BlockId, BlockKind, DEFAULT_LAYOUT, Layout};
-use mu_config::stream::{Scope, StreamName};
+use mu_config::layout::{
+    BUILT_IN, Block, BlockId, BlockKind, BuiltIn, DEFAULT_LAYOUT, Layout, LayoutFile,
+};
+use mu_config::stream::StreamName;
 use mu_config::{Choice, Label, Segment, WorldId, layout_for};
 use mu_proto::World as ProtoWorld;
 use ratatui::style::{Modifier, Style};
@@ -47,14 +49,15 @@ impl Owner {
         world.map_or(Self::Client, |id| Self::World(id.to_owned()))
     }
 
-    /// The owner of the pane of an output of `scope` in the layout of `world`: `All` for an
-    /// output of all worlds, and the owner of `world` for each other output. This is the one
+    /// The owner of the pane of an output in the layout of `world`: `All` for an output of
+    /// all worlds, and the owner of `world` for each other output. This is the one
     /// rule of the owner of an output pane.
     #[must_use]
-    pub fn of_output(scope: Scope, world: Option<&str>) -> Self {
-        match scope {
-            Scope::AllWorlds => Self::All,
-            Scope::World => Self::of(world),
+    pub fn of_output(all_worlds: bool, world: Option<&str>) -> Self {
+        if all_worlds {
+            Self::All
+        } else {
+            Self::of(world)
         }
     }
 
@@ -1193,11 +1196,8 @@ impl Model {
 
     /// The key of the `output` `id` in the layout of `world`, by [`Owner::of_output`].
     pub(crate) fn key_of(&self, world: Option<&str>, id: &BlockId) -> PaneKey {
-        let scope = self
-            .layout_of(world)
-            .selection_of(id)
-            .map_or(Scope::World, |selection| selection.scope);
-        PaneKey::new(Owner::of_output(scope, world), id.clone())
+        let all_worlds = self.layout_of(world).table(id).all_worlds;
+        PaneKey::new(Owner::of_output(all_worlds, world), id.clone())
     }
 
     /// The pane of the `output` `id` of `world`, or none for a block that holds no line yet.
@@ -1211,30 +1211,24 @@ impl Model {
         self.panes.make(key, &self.caps)
     }
 
-    /// The keys of the panes that show a line of the streams `names` of `world`, each one time,
-    /// in the order of `names` and in the order of the plan for each name, and the streams that
-    /// no output of the layout of `world` shows. This is the one rule of where a line goes.
+    /// The keys of the panes that show a line of the streams `names` of `world`, in the order
+    /// of the plan, and, when no output of the layout of `world` shows it, the streams that its
+    /// notice names. This is the one rule of where a line goes.
     pub(crate) fn route(
         &self,
         world: Option<&str>,
         names: &[StreamName],
     ) -> (Vec<PaneKey>, Vec<StreamName>) {
         let layout = self.layout_of(world);
-        let mut keys: Vec<PaneKey> = Vec::new();
-        let mut missing = Vec::new();
-        for name in names {
-            let mut found = false;
-            for (id, selection) in layout.showing(name) {
-                found = true;
-                let key = PaneKey::new(Owner::of_output(selection.scope, world), id.clone());
-                if !keys.contains(&key) {
-                    keys.push(key);
-                }
-            }
-            if !found {
-                missing.push(name.clone());
-            }
-        }
+        let keys: Vec<PaneKey> = layout
+            .showing(names)
+            .map(|id| self.key_of(world, id))
+            .collect();
+        let missing = if keys.is_empty() {
+            layout.unshown(names).into_iter().cloned().collect()
+        } else {
+            Vec::new()
+        };
         (keys, missing)
     }
 
@@ -1493,16 +1487,19 @@ fn prefixed(owner: &str, text: &str, spans: &[(usize, Style)]) -> (String, Vec<(
     (prefix + text, moved)
 }
 
-/// The plan of the default layout if the built-in default does not build.
-pub const FALLBACK_LAYOUT: &[&str] = &["output", "editor below main", "quiet sent"];
+/// The plan of the default layout if the built-in default does not build. Its quiet stream is
+/// `sent`.
+pub const FALLBACK_LAYOUT: &[&str] = &["output", "editor below main"];
 
 /// The layout of a client whose configuration names none.
 pub(crate) fn default_layout() -> Layout {
-    let lines = BUILT_IN
-        .iter()
-        .find(|each| each.name == DEFAULT_LAYOUT)
-        .map_or(FALLBACK_LAYOUT, |each| each.lines);
-    Layout::parse(lines)
-        .or_else(|_| Layout::parse(FALLBACK_LAYOUT))
+    let fallback = || LayoutFile {
+        place: FALLBACK_LAYOUT.iter().map(ToString::to_string).collect(),
+        quiet: vec!["sent".to_owned()],
+        ..LayoutFile::default()
+    };
+    BuiltIn::named(DEFAULT_LAYOUT)
+        .and_then(|each| each.layout().ok())
+        .map_or_else(|| Layout::from_file(&fallback()), Ok)
         .unwrap_or_else(|error| unreachable!("the fallback plan is good: {error}"))
 }

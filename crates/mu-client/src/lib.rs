@@ -421,13 +421,13 @@ impl PortalClient {
     pub async fn save_layout(
         &self,
         name: &str,
-        lines: Vec<String>,
+        plan: proto::Plan,
         device: Option<&str>,
         key: Option<&str>,
     ) -> Result<(), ClientError> {
         let request = proto::SaveLayoutRequest {
             name: name.to_owned(),
-            lines,
+            plan: plan.into(),
             device: device.unwrap_or_default().to_owned(),
             key: key.unwrap_or_default().to_owned(),
             ..Default::default()

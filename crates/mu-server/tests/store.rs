@@ -1,5 +1,6 @@
 //! The configuration store: the client resolution, the revision and the reload.
 
+use mu_config::layout::LayoutFile;
 use mu_proto::__buffa::oneof::new_login::Password;
 use mu_server::secrets::{PasswordStore, SecretRouter};
 use std::fs;
@@ -730,8 +731,11 @@ proptest! {
 
 const BAD_LAYER: &str = "echo = ";
 
-fn lines_of(lines: &[&str]) -> Vec<String> {
-    lines.iter().map(ToString::to_string).collect()
+fn lines_of(lines: &[&str]) -> LayoutFile {
+    LayoutFile {
+        place: lines.iter().map(ToString::to_string).collect(),
+        ..LayoutFile::default()
+    }
 }
 
 #[tokio::test]
@@ -845,7 +849,7 @@ async fn a_line_over_256_characters_is_refused() {
     let long = format!("editor{}", " ".repeat(251));
     assert_eq!(long.chars().count(), 257);
     let error = store
-        .save_layout("mine", vec![long], None, None)
+        .save_layout("mine", lines_of(&[&long]), None, None)
         .await
         .expect_err("a long line")
         .to_string();
