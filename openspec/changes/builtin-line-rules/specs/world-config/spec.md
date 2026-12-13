@@ -138,7 +138,7 @@ The rule `mux-page` of each built-in type SHALL give the streams `pages` and `ma
 - **THEN** the first fields of the lines on stdout are, in order: `main`, `main`
 
 ### Requirement: A default rule finds each channel line
-The rule `mux-channel` SHALL give the streams `chan-<name>` and `main` to a line that starts with `[<name>] ` on `tinymux`, `rhostmush` and `evennia`, or with `<<name>> ` on `pennmush` and `aresmush`. `<name>` SHALL be 1 to 59 letters, digits and `-`. Any other line SHALL get no stream from this rule and no script error. On `aresmush`, `<PM> ` SHALL NOT be a channel.
+The rule `mux-channel` SHALL give the streams `chan-<name>` and `main` to a line that starts with `[<name>] ` on `tinymux`, `rhostmush` and `evennia`, or with `<<name>> ` on `pennmush` and `aresmush`. `<name>` SHALL be 1 to 59 letters, digits, `-`, `_` and spaces, with no space first or last. A stream of more than 64 characters is a bad name. Any other line SHALL get no stream from this rule and no script error. On `aresmush`, `<PM> ` SHALL NOT be a channel.
 
 #### Scenario: Channels of TinyMUX
 - **GIVEN** the game `alpha` extends `tinymux`
@@ -181,11 +181,17 @@ The rule `mux-channel` SHALL give the streams `chan-<name>` and `main` to a line
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `<PM> (to Aria) Bob says, "hi"`
 - **THEN** the first field of the line on stdout is `main`
 
+#### Scenario: A name that spaces make too long
+- **GIVEN** the game `alpha` extends `tinymux`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[<name>] hi`, where `<name>` is 30 times the letter `a` with a space between each two
+- **THEN** the first field of the line on stdout is `main`
+- **AND** stderr holds one line that contains `mux-channel`
+
 #### Scenario: The edges of a channel name
 - **GIVEN** the games `alpha`, `beta`, `gamma` and `delta` extend `tinymux`, `evennia`, `pennmush` and `aresmush`
-- **WHEN** the user runs `mu world match` for a character of each game with one line for each of these names: empty, `a`, `RP-Help`, 59 letters `a`, 60 letters `a`, `RP Requests`, `Ch@t` and `Café`
+- **WHEN** the user runs `mu world match` for a character of each game with one line for each of these names: empty, `a`, `RP-Help`, `RP_request`, `RP Requests`, 59 letters `a`, 60 letters `a`, `Ch@t`, `Café`, `Pub` with a space before it and `Pub` with a space after it
 - **AND** each line is `[<name>] hi` for `alpha` and `beta`, and `<<name>> hi` for `gamma` and `delta`
-- **THEN** for each game, the first fields are `main`, `chan-a,main`, `chan-rp-help,main`, `chan-` with the 59 letters and `,main`, and then `main` four times
+- **THEN** for each game, the first fields are `main`, `chan-a,main`, `chan-rp-help,main`, `chan-rp_request,main`, `chan-rp__requests,main`, `chan-` with the 59 letters and `,main`, and then `main` five times
 - **AND** stderr is empty
 
 ## MODIFIED Requirements

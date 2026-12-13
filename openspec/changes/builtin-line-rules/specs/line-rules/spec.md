@@ -132,7 +132,14 @@ A pattern SHALL accept named groups, lookahead, lookbehind, back-references and 
 - **AND** the second field holds the two color codes of the input
 
 ### Requirement: A stream name comes from a template
-The server SHALL expand `$1`, `$name`, `${name}` and `$$` in each entry of `stream` with the captures of the match. A group that did not take part in the match SHALL give an empty text. The server SHALL turn each result to lower case, and SHALL drop a name that is twice in the list. A bad name SHALL add no stream. The other names of the rule and the streams of the other rules SHALL stay.
+The server SHALL expand `$1`, `$name`, `${name}` and `$$` in each entry of `stream` with the captures of the match. A group that did not take part in the match SHALL give an empty text. The server SHALL turn each result to lower case and each space in it to `__`, and SHALL drop a name that is twice in the list. A bad name SHALL add no stream. The other names of the rule and the streams of the other rules SHALL stay.
+
+#### Scenario: A space and an underscore in a captured name
+- **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\[([^\]]+)\] '` and `stream = "chan-$1"`
+- **AND** `global.toml` sets `disable.rules = ["mux-channel"]`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin lines `[RP Requests] hi` and `[RP_request] yo`
+- **THEN** stdout is the lines `chan-rp__requests` TAB `[RP Requests] hi` and `chan-rp_request` TAB `[RP_request] yo`
+- **AND** stderr is empty
 
 #### Scenario: One stream for each channel
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\[([\w-]+)\] '` and `stream = "chan-$1"`
@@ -142,8 +149,8 @@ The server SHALL expand `$1`, `$name`, `${name}` and `$$` in each entry of `stre
 
 #### Scenario: A name from a capture that is not valid
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\[([^\]]+)\] '` and `stream = "chan-$1"`
-- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role Play] hi`
-- **THEN** stdout is the line `main` TAB `[Role Play] hi`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role.Play] hi`
+- **THEN** stdout is the line `main` TAB `[Role.Play] hi`
 
 #### Scenario: A line in two streams
 - **GIVEN** `global.toml` has the rule `page` with `pattern = 'pages: '` and `stream = ["pages", "main"]`
@@ -152,15 +159,15 @@ The server SHALL expand `$1`, `$name`, `${name}` and `$$` in each entry of `stre
 
 #### Scenario: A bad name beside a good name of the rule
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\[([^\]]+)\] '` and `stream = ["chan-$1", "chat"]`
-- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role Play] hi`
-- **THEN** stdout is the line `chat` TAB `[Role Play] hi`
-- **AND** stderr names `chan` and `chan-role play`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role.Play] hi`
+- **THEN** stdout is the line `chat` TAB `[Role.Play] hi`
+- **AND** stderr names `chan` and `chan-role.play`
 
 #### Scenario: A bad name beside the stream of another rule
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\[([^\]]+)\] '` and `stream = "chan-$1"`, and then the rule `bob` with `pattern = 'Bob'` and `stream = "bob"`
-- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role Play] Bob waves`
-- **THEN** stdout is the line `bob` TAB `[Role Play] Bob waves`
-- **AND** stderr names `chan` and `chan-role play`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role.Play] Bob waves`
+- **THEN** stdout is the line `bob` TAB `[Role.Play] Bob waves`
+- **AND** stderr names `chan` and `chan-role.play`
 
 ### Requirement: A capture can span several lines
 If a rule has `until`, the line that matches `pattern` SHALL start a capture of that rule. The rule SHALL add the same streams to each later line from the game. The capture SHALL include the first later line that matches `until`, and SHALL end there. While a capture runs, the `pattern` of its rule SHALL NOT run, and the other rules SHALL still run. The line that starts a capture SHALL NOT end it. A match whose names are all bad SHALL start no capture.
@@ -183,12 +190,12 @@ If a rule has `until`, the line that matches `pattern` SHALL start a capture of 
 
 #### Scenario: A bad name starts no capture
 - **GIVEN** `global.toml` has the rule `who` with `pattern = '^WHO (.+)$'`, `until = '^End'` and `stream = "who-$1"`
-- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin lines `WHO a b` and `Aria`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin lines `WHO a.b` and `Aria`
 - **THEN** the first fields of the two lines on stdout are `main` and `main`
 
 #### Scenario: A bad name beside a good name starts a capture
 - **GIVEN** `global.toml` has the rule `who` with `pattern = '^WHO (.+)$'`, `until = '^End'` and `stream = ["who-$1", "who"]`
-- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin lines `WHO a b`, `Aria`, `End` and `x`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin lines `WHO a.b`, `Aria`, `End` and `x`
 - **THEN** the first fields of the four lines on stdout are `who`, `who`, `who` and `main`
 
 ### Requirement: A bad name is reported once
@@ -197,9 +204,9 @@ A name from a capture is bad if it is not valid, or if it is `notices` or `sent`
 #### Scenario: Two bad names
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\[([^\]]+)\] '` and `stream = "chan-$1"`
 - **AND** a server runs with `--config <dir>` and the fake world `alpha/aria`
-- **WHEN** a client sends `[Role Play] one` and then `[Role Play] two` to `alpha/aria`, and reads the stream
-- **THEN** the stream holds exactly one script error event for `alpha/aria`, and its text contains `chan` and `chan-role play`
-- **AND** the game events `You say, "[Role Play] one"` and `You say, "[Role Play] two"` each have the one stream `main`
+- **WHEN** a client sends `[Role.Play] one` and then `[Role.Play] two` to `alpha/aria`, and reads the stream
+- **THEN** the stream holds exactly one script error event for `alpha/aria`, and its text contains `chan` and `chan-role.play`
+- **AND** the game events `You say, "[Role.Play] one"` and `You say, "[Role.Play] two"` each have the one stream `main`
 
 #### Scenario: A capture names the notices
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\[(\w+)\] '` and `stream = "$1"`
@@ -273,8 +280,8 @@ WHEN a rule with `stop = true` applies to a line, the server SHALL run no later 
 
 #### Scenario: A stop after a bad name
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\[([^\]]+)\] '`, `stream = "chan-$1"` and `stop = true`, and then the rule `all` with `pattern = 'hi'` and `stream = "rest"`
-- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role Play] hi`
-- **THEN** stdout is the line `main` TAB `[Role Play] hi`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role.Play] hi`
+- **THEN** stdout is the line `main` TAB `[Role.Play] hi`
 
 #### Scenario: A stop that is not a boolean
 - **GIVEN** the game `alpha` has the rule `bob` with `pattern = "x"`, `stream = "bob"` and `stop = "yes"`
@@ -308,7 +315,7 @@ WHILE a capture of a rule with `stop = true` runs, the server SHALL run no later
 - **THEN** the first fields of the three lines on stdout are `who`, `fin` and `who`
 
 ### Requirement: A stream name is an id
-A stream name SHALL be lower case. Before mu checks a name, it SHALL turn each upper-case letter to lower case. A stream name SHALL be 1 to 64 characters from `a` to `z`, `0` to `9` and `-`. It SHALL start with a letter, and SHALL NOT be a word of the layout sentences. These are the rules of a block id, so a stream name can also be the id of an `output`.
+A stream name SHALL be lower case. Before mu checks a name, it SHALL turn each upper-case letter to lower case. A stream name SHALL be 1 to 64 characters from `a` to `z`, `0` to `9`, `-` and `_`. It SHALL start with a letter, and SHALL NOT be a word of the layout sentences. These are the rules of a block id, so a stream name can also be the id of an `output`.
 
 #### Scenario: A name that is a word of the sentences
 - **GIVEN** the game `alpha` has the rule `chan` with `pattern = "x"` and `stream = "showing"`
@@ -320,3 +327,85 @@ A stream name SHALL be lower case. Before mu checks a name, it SHALL turn each u
 - **GIVEN** `global.toml` has the rule `long` with `pattern = '^(\w+)$'` and `stream = "$1"`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with a line of 64 letters `a` and a line of 65 letters `b`
 - **THEN** the first fields of the two lines on stdout are the 64 letters `a` and `main`
+
+### Requirement: `mu world match` shows the streams of each line
+`mu world match <world> --config <dir>` SHALL read lines from stdin. It SHALL match each one as a line from the game of that world, with one capture state for the whole input. For each line it SHALL print the streams with a comma between them, then a tab, then the line. It SHALL print each script error on stderr and still exit 0. An unknown world or a bad configuration SHALL be an error with the exit status 1.
+
+#### Scenario: An unknown world
+- **WHEN** the user runs `mu world match nowhere/nobody --config <dir>` with an empty stdin
+- **THEN** stderr names `nowhere/nobody`
+- **AND** the exit status is 1
+
+#### Scenario: No rules
+- **GIVEN** the configuration has no rule with an action
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `hi`
+- **THEN** stdout is the line `main` TAB `hi`
+- **AND** the exit status is 0
+
+#### Scenario: A bad name on stderr
+- **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\[([^\]]+)\] '` and `stream = "chan-$1"`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role.Play] hi`
+- **THEN** stderr holds one line that contains `chan` and `chan-role.play`
+- **AND** the exit status is 0
+
+### Requirement: A slow rule is off until the world connects again
+IF one match of a rule takes more than 250 ms, THEN the server SHALL turn that rule off until the world connects again. This applies to `pattern` and to `until`, and to each result of the match, an error of the engine included. A match of exactly 250 ms SHALL NOT be slow. The result of that match SHALL stand for its line. The server SHALL record one script error that names the rule and the limit of 250 ms. A rule that is off SHALL NOT run, SHALL start no capture, and SHALL record no other error.
+
+#### Scenario: A slow pattern
+- **GIVEN** the rule `slow` with `pattern = '^a'` and `stream = "slow"`, and then the rule `all` with `pattern = '^a'` and `stream = "rest"`
+- **AND** the match of `slow` on the line `a1` takes more than 250 ms
+- **WHEN** the rules of one world match the lines `a1` and `a2`
+- **THEN** the streams of the two lines are `slow,rest` and `rest`
+- **AND** the first line gives one error whose text contains `slow` and `250 ms`, and the second line gives no error
+
+#### Scenario: A slow pattern with no match
+- **GIVEN** the rule `slow` with `pattern = '^b'` and `stream = "slow"`, and then the rule `all` with `pattern = '^a'` and `stream = "rest"`
+- **AND** the match of `slow` on the line `a1` takes more than 250 ms
+- **WHEN** the rules of one world match the line `a1`
+- **THEN** the stream of the line is `rest`
+- **AND** the line gives one error whose text contains `slow` and `250 ms`
+
+#### Scenario: A slow match that ends at the backtrack limit
+- **GIVEN** the rule `slow` with `pattern = '^a'` and `stream = "slow"`, and then the rule `all` with `pattern = '^a'` and `stream = "rest"`
+- **AND** the match of `slow` on the line `a1` ends at the backtrack limit after more than 250 ms
+- **WHEN** the rules of one world match the lines `a1` and `a2`
+- **THEN** the streams of the two lines are `rest` and `rest`
+- **AND** the first line gives an error whose text contains `slow` and `250 ms`, and the second line gives no error
+
+#### Scenario: A slow pattern with a bad name
+- **GIVEN** the rule `chan` with `pattern = '^\[([^\]]+)\] '` and `stream = "chan-$1"`
+- **AND** the match of `chan` on the line `[Role.Play] hi` takes more than 250 ms
+- **WHEN** the rules of one world match the line `[Role.Play] hi`
+- **THEN** the stream of the line is `main`
+- **AND** the line gives two errors: one whose text contains `250 ms`, and one whose text contains `chan-role.play`
+
+#### Scenario: A match of exactly 250 ms
+- **GIVEN** the rule `slow` with `pattern = '^a'` and `stream = "slow"`
+- **AND** the match of `slow` on the line `a1` takes exactly 250 ms
+- **WHEN** the rules of one world match the lines `a1` and `a2`
+- **THEN** the streams of the two lines are `slow` and `slow`
+- **AND** neither line gives an error
+
+#### Scenario: A connect turns the rule on again
+- **GIVEN** the rule `slow` of the scenario "A slow pattern" is off after the line `a1`
+- **WHEN** the world connects again, and the rules match the line `a3`
+- **THEN** the streams of `a3` are `slow,rest`
+
+#### Scenario: A slow pattern starts no capture
+- **GIVEN** the rule `who` with `pattern = '^WHO'`, `until = '^End'` and `stream = "who"`
+- **AND** the match of `who` on the line `WHO` takes more than 250 ms
+- **WHEN** the rules of one world match the lines `WHO` and `Aria`
+- **THEN** the streams of the two lines are `who` and `main`
+
+#### Scenario: A slow until ends the capture
+- **GIVEN** the rule `who` with `pattern = '^WHO'`, `until = '^End'` and `stream = "who"`, and the line `WHO` started a capture
+- **AND** the match of `until` on the line `Aria` takes more than 250 ms
+- **WHEN** the rules of the world match the lines `Aria` and `Bob`
+- **THEN** the streams of the two lines are `who` and `main`
+- **AND** the line `Aria` gives one error whose text contains `who` and `250 ms`
+
+#### Scenario: A slow rule with stop
+- **GIVEN** the rule `slow` with `pattern = '^a'`, `stream = "slow"` and `stop = true`, and then the rule `all` with `pattern = '^a'` and `stream = "rest"`
+- **AND** the match of `slow` on the line `a1` takes more than 250 ms
+- **WHEN** the rules of one world match the lines `a1` and `a2`
+- **THEN** the streams of the two lines are `slow` and `rest`

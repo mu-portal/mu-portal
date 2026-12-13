@@ -14,7 +14,7 @@ A live Evennia game of the owner does not use the default page of Evennia. It wr
 
 **Goals:**
 
-- The rules are data in the TOML files of the types. The engine of the rules changes only in the length of a name.
+- The rules are data in the TOML files of the types. The engine of the rules changes only in the names that it accepts.
 
 **Non-Goals:**
 
@@ -58,7 +58,7 @@ Each pattern starts with `^` and is one regex with one branch for each form. NAM
 
 `From afar, ` with no more text takes a pose and `From afar, Bob pages you.`. TinyMUX can turn its curly quotes into ASCII quotes for a client that cannot read them, so its pattern takes both.
 
-A channel line is `^\[([A-Za-z0-9-]{1,59})\] `, or with `<` and `>`. The class and the count admit only a name that makes a valid stream name with `chan-`, which has at most 64 characters. So a name with a space, or a longer one, is no match: the line gets no stream and no script error, and the engine needs no change. The AresMUSH rule starts with `^<(?!PM>)`.
+A channel line is `^\[([A-Za-z0-9_-](?:[A-Za-z0-9_ -]{0,57}[A-Za-z0-9_-])?)\] `, or with `<` and `>`. The class and the count admit only a name that makes a valid stream name with `chan-` after D8, which has at most 64 characters. A name with another character, or a longer one, is no match: the line gets no stream and no script error. D8 states the one case with an error. The AresMUSH rule starts with `^<(?!PM>)`.
 
 Alternative: capture each name and let the engine drop a bad one. Rejected: the engine records a script error for it, and #410 asks for none. Alternative: `stop = true` on the AresMUSH page rule to keep a page from the channel rule. Rejected: a user who turns `mux-page` off then gets the stream `chan-pm`.
 
@@ -86,6 +86,16 @@ The owner asked for 64 on 2026-12-13. `ID_MAX` in `crates/mu-config/src/layout/s
 
 Alternative: a limit of its own for stream names. Rejected: a stream could then have no `output` with the same id. Alternative: 69, so that a channel name has 64. Rejected: the owner asked for 64.
 
+### D8: A captured space becomes `__`, and `_` is an id character
+
+The owner asked on 2026-12-13 for `_` and for spaces inside the delimiters. `is_id_byte` in `crates/mu-config/src/layout/step.rs` takes `_`, so a stream name, an id of a block and a pattern after `showing` all accept it.
+
+A stream name holds no space, because a layout sentence is split at spaces. So the expansion of a template in `crates/mu-core/src/rules.rs` turns each space of the result into `__`, before the check of the name. It applies to each rule. A fixed name of a rule with a space stays an error, and so does a name from a hook. The examples of a bad name use `Role.Play`.
+
+The owner chose `__` over `-`, so a space reads apart from a `-` of a name. A name then grows by one character for each space. The built-in patterns admit 59 characters, so a long name with many spaces can pass the pattern and fail the check of the name, with a script error. A pattern cannot count this in a simple form, and no server name of 50 characters or less with 9 spaces or less meets it.
+
+Alternative: a stream name with a space. Rejected: the layout sentences then need quotes, which is a new grammar. Alternative: the built-in rules alone map the space. Rejected: a regex cannot replace a character, and a rule of the user would then refuse a channel that a default takes.
+
 ## Risks / Trade-offs
 
 - [A game changes its page or channel format] → The line stays in `main`, as today. The user writes a rule.
@@ -98,8 +108,8 @@ Alternative: a limit of its own for stream names. Rejected: a stream could then 
 | Requirement | Decision |
 |---|---|
 | Built-in types set only quirks and line rules | D2 |
-| A stream name is an id | D7 |
-| Each block has a stable id | D7 |
+| A stream name is an id | D7, D8 |
+| Each block has a stable id | D7, D8 |
 | The line rules of the built-in types | D1, D2 |
 | A default rule finds each page | D3 |
 | A default rule finds each channel line | D3 |
@@ -107,7 +117,7 @@ Alternative: a limit of its own for stream names. Rejected: a stream could then 
 | A rule is a match part and actions | D5 |
 | The fields of a rule are checked at the load | D5 |
 | A pattern has the full syntax of fancy-regex | D5 |
-| A stream name comes from a template | D5 |
+| A stream name comes from a template | D5, D8 |
 | A capture can span several lines | D5 |
 | A bad name is reported once | D5 |
 | Each rule that matches applies | D5 |
@@ -115,10 +125,14 @@ Alternative: a limit of its own for stream names. Rejected: a stream could then 
 | A stop holds for the lines of a capture | D5 |
 | Rules and scripts accumulate | D2 |
 | Disable names rules and scripts apart | D2 |
+| A script error names its kind | D8 |
+| A slow rule is off until the world connects again | D8 |
+| `mu world match` shows the streams of each line | D8 |
 
 ## Reuse
 
-- The limit of an id: `crates/mu-config/src/layout/step.rs`.
+- The limit and the characters of an id: `crates/mu-config/src/layout/step.rs`.
+- The expansion of a template: `crates/mu-core/src/rules.rs`.
 - The TOML files of the types: `crates/mu-core/src/world/types/tinymux.toml`, `crates/mu-core/src/world/types/pennmush.toml`, `crates/mu-core/src/world/types/rhostmush.toml`, `crates/mu-core/src/world/types/aresmush.toml`, `crates/mu-core/src/world/types/evennia.toml`.
 - The field of the rules: `rules` of `LayerFile` in `crates/mu-core/src/world/layer.rs`.
 - The order and the replacement of the rules: `crates/mu-core/src/world/resolve.rs`, with no change.
@@ -137,8 +151,10 @@ This change adds no trait and no new implementation of one, so it adds no contra
 
 ## Not covered
 
+- Two channels whose names differ only in a space and a `__` share one stream.
+- The compressed connect line of RhostMUSH, `[Chat and Public]`, now reads as one channel name and gets `chan-chat__and__public`. It stays in `main` too.
 - A channel header or a page format that the admin of a game changed, such as `@cheader` of TinyMUX, `@chatformat` of PennMUSH or the markers of AresMUSH. mu cannot know them.
-- A PennMUSH or AresMUSH line that names several channels, and the compressed connect line of RhostMUSH. #410 asks for a stream of one valid name.
+- A PennMUSH or AresMUSH line that names several channels. #410 asks for a stream of one valid name.
 - The empty line that AresMUSH sends before a page. It stays in `main`.
 - A second line of a page that the game wraps. The rule sees one line.
 - A page between ports of RhostMUSH is taken by the same forms, and no test names it.

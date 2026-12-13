@@ -9,7 +9,8 @@ A page or a channel line from the game is in the stream `main`, like every other
 - Each built-in world type ships two line rules, `mux-page` and `mux-channel`.
 - `mux-page` gives a page line the streams `pages` and `main`. It takes a page that you receive and a page that you send, also a page with no text.
 - `mux-channel` gives a channel line the streams `chan-<name>` and `main`.
-- A stream name and the id of a block have at most 64 characters, in place of 32.
+- A stream name and the id of a block have at most 64 characters, in place of 32, and can hold `_`.
+- A space in a name that a rule captures becomes `__`, for each rule, also a rule of yours.
 - The client gives the notice of a stream with no output only if no output shows the line.
 - The scenarios of `line-rules` that test rules of the user turn a default off with `disable.rules`: "A rule is a match part and actions", "The fields of a rule are checked at the load", "A pattern has the full syntax of fancy-regex", "A stream name comes from a template", "A bad name is reported once", "A capture can span several lines", "Each rule that matches applies", "A rule with stop ends the check" and "A stop holds for the lines of a capture". Those scenarios change no behavior of a rule.
 
@@ -23,7 +24,8 @@ What you notice:
 - A rule of yours that sends a channel line elsewhere no longer takes it out of `main`, because the built-in rule adds `main`. With `stop = true`, your rule ends the check and the line leaves `main`.
 - `output as <id>` takes an id of up to 64 characters.
 - A rule of yours with `stream = "chan-$1"` gets the same name as the built-in rule, so the line has it one time.
-- A channel gets no `chan-` stream if its name holds another character than a letter, a digit or `-`, or has more than 59 characters. TinyMUX permits 50 and PennMUSH 30. Such a line has no script error. A PennMUSH connect line that names several channels also gets none.
+- A channel name can hold letters, digits, `-`, `_` and spaces. Each space becomes `__` in the stream, so `<RP Requests>` gives `chan-rp__requests`. So two channels that differ only in a space and a `__` share one stream. A name whose stream is then longer than 64 characters gets none, with a script error. A TinyMUX name of 50 characters needs more than 9 spaces for that. This replaces the decision of #410 that such a name gets no stream.
+- A channel gets no `chan-` stream if its name holds another character or has more than 59 characters. TinyMUX permits 50 and PennMUSH 30. Such a line has no script error. A connect line that names several channels also gets none.
 - A line that only looks like a channel line, such as `[Weather] Rain`, gets a `chan-` stream. A pose such as `Bob pages: three` can get `pages`. Both still show in `main`.
 - On `evennia`, `mux-page` also takes the MUSH forms `From afar, …` and `Long distance to …`, because a live Evennia game uses them in place of the default.
 - The names of players that the client completes do not change, so on such a game `page ` completes no name from those lines.
@@ -50,8 +52,9 @@ None.
 ### Modified Capabilities
 
 - `world-config`: a built-in type can set line rules, and each one ships the rules for pages and channels.
-- `client-layout`: the notice of a stream with no output needs a line that no output shows, and the id of a block has at most 64 characters.
-- `line-rules`: a stream name has at most 64 characters. Scenarios about rules of the user turn the built-in rules off, so their results stay the same.
+- `client-layout`: the notice of a stream with no output needs a line that no output shows, and the id of a block has at most 64 characters and can hold `_`.
+- `telemetry`: the example of a bad name changes, because a space is no longer bad.
+- `line-rules`: a stream name has at most 64 characters and can hold `_`, and a captured space becomes `__`. Scenarios about rules of the user turn the built-in rules off, so their results stay the same.
 
 ## Impact
 
