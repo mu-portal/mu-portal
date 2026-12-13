@@ -147,12 +147,13 @@ For each family, the test SHALL send an emit, an `@emit`, a pose and a page in t
 
 #### Scenario: The commands on Evennia
 - **GIVEN** a world of type `evennia` that logged in
-- **WHEN** the world sends `emit` with a text, `@emit` with a second text, `;'s` with a third text, `p admin=:` with a fourth text, `p admin=;'s` with a fifth text, and `w admin=` with a sixth text
+- **WHEN** the world sends `emit` with a text, `@emit` with a second text, `;'s` with a third text, `p admin=:` with a fourth text, `p admin=;'s` with a fifth text, `p ;'s` with a sixth text, and `w admin=` with a seventh text
 - **THEN** for each of the first two texts, a line from the game holds it
 - **AND** a line from the game holds `admin's` and the third text
 - **AND** a line from the game holds `admin` and the fourth text
 - **AND** a line from the game holds `admin 's` and the fifth text
-- **AND** a line from the game holds the sixth text
+- **AND** a line from the game holds `admin 's` and the sixth text
+- **AND** a line from the game holds the seventh text
 
 ### Requirement: A line that a script refuses reaches no live game
 WHEN the scripts of a built-in type refuse a line, the journal SHALL hold one echo event with the text of the refusal. No line from the game SHALL hold the text of the refused line, and the next line SHALL reach the game.
