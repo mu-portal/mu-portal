@@ -27,8 +27,8 @@ The tests of the export script, the check and the site are in `docs/brand/test/`
 
 ## 5. The documentation
 
-- [ ] 5.1 Write `docs/src/content/docs/decisions/brand.md` as D12 says. Add the test `the decision page is built` to `site.test.mjs`. Make sure that the page names no issue and follows the simple-english rules. Verify with `mise run docs:check` and by review. Covers: A decision page records the brand
-- [ ] 5.2 Write `docs/src/content/docs/contributing/brand.md` with the brand rules and the voice rules. It also states the home of the sources and how to change them. It holds the rubric table of D11. Make sure that the page states each rule once and that the decision page links to it. Verify with `mise run docs:check` and by review. Covers: A Contributing page holds the rubric
+- [x] 5.1 Write `docs/src/content/docs/decisions/brand.md` as D12 says. Add the test `the decision page is built` to `site.test.mjs`. Make sure that the page names no issue and follows the simple-english rules. Verify with `mise run docs:check` and by review. Covers: A decision page records the brand
+- [x] 5.2 Write `docs/src/content/docs/contributing/brand.md` with the brand rules and the voice rules. It also states the home of the sources and how to change them. It holds the rubric table of D11. Make sure that the page states each rule once and that the decision page links to it. Verify with `mise run docs:check` and by review. Covers: A Contributing page holds the rubric
 
 ## 6. The brand-compliance skill
 

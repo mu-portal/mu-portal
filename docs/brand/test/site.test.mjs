@@ -63,6 +63,12 @@ describe('the built site', () => {
 		}
 	});
 
+	test('the decision page is built', async () => {
+		const html = await page('decisions/brand/index.html');
+		const headings = [...html.matchAll(/<h2[^>]*id="([^"]+)"/g)].map((m) => m[1]);
+		assert.deepEqual(headings.filter((h) => ['decision', 'reason', 'consequences'].includes(h)), ['decision', 'reason', 'consequences']);
+	});
+
 	test('the stock icon is gone', async () => {
 		const brand = (await buildAll(SRC)).get('public/favicon.svg');
 		assert.ok((await read('favicon.svg')).equals(brand));
