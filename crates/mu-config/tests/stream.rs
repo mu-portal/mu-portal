@@ -1,7 +1,7 @@
 //! The names of streams and the lists of patterns over them.
 
 use mu_config::layout::{BlockId, OutputTable};
-use mu_config::stream::{MAIN, NOTICES, PATTERNS_MAX, Pattern, Patterns, StreamName, Streams};
+use mu_config::stream::{MAIN, NOTICES, Pattern, Patterns, StreamName, Streams};
 use proptest::prelude::*;
 use support::{glob, id_of};
 
@@ -210,8 +210,8 @@ fn a_pattern_of_64_characters() {
 
 #[test]
 fn thirty_two_patterns_are_not_too_many() {
-    let most = vec!["a"; PATTERNS_MAX];
-    let more = vec!["a"; PATTERNS_MAX + 1];
+    let most = vec!["a"; 32];
+    let more = vec!["a"; 33];
     assert_eq!(
         (Patterns::new(&most).is_ok(), Patterns::new(&more).is_err()),
         (true, true)

@@ -9,8 +9,8 @@ use mu_tui::probe::{Outcome, PENDING_MAX};
 use mu_tui::store::CAPACITY;
 use mu_tui::width::Profile;
 use mu_tui::{
-    ControlError, Effect, LOADING_FRAME, Model, Msg, Position, Timer, needs_frame, start, update,
-    update_at, view,
+    ControlError, Effect, LOADING_FRAME, Level, Model, Msg, Position, Timer, needs_frame, start,
+    update, update_at, view,
 };
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -4954,11 +4954,14 @@ fn a_table_change_that_is_refused_changes_nothing() {
     ] {
         let mut model = laptop();
         let effects = run_command(&mut model, command);
-        let screen = whole_screen(&mut model);
+        let warnings = model.notices_of(Level::Warning);
         assert_eq!(effects, [], "{command}");
         assert_eq!(model.layout().lines(), DEFAULT[..4], "{command}");
         assert!(model.layout().outputs().is_empty(), "{command}");
-        assert!(screen.contains(word), "{command}: {screen}");
+        assert!(
+            warnings.iter().any(|line| line.contains(word)),
+            "{command}: {warnings:?}"
+        );
     }
 }
 

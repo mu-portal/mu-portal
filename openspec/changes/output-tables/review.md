@@ -1,10 +1,10 @@
 ---
 verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-13T19:38:07+00:00
-head: c9e68404c64113e3e0f8608fd6c18097f69c5b46
-round: 4
-next_id: 31
+reviewed_at: 2026-12-13T20:04:02+00:00
+head: 26906c0bb9c2be5c25edb8a25dcada28639f6105
+round: 5
+next_id: 34
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,20 +19,12 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-17 | verify | blocker | in-change | ver-1.1: Task 5.1 is not done. It runs a server and a client with a layout file of D5 to check the change. It is not the review or the archive.; ver-7.1: Task 5.1 is not done: apply.json lists it with done false, and its step is a live check of the routing, not this review or the archive.; ver-8.1: Task 5.1 is not done in apply.json. It is a live check of a server and a client, not this review or the archive, so the exception for open tasks does not apply.; ver-9.1: Task 5.1 is not done: the live check of a server with a layout file of D5, a client, a page and a channel line has not been run. | openspec/changes/output-tables/tasks.md:26 — "- [ ] 5.1 Start a server with a layout file of D5, attach a client, and send a page and a channel line." | ver-1.1: Run task 5.1, record its result, and tick its box.; ver-7.1: Run task 5.1: start a server with a layout file of D5, attach a client, send a page and a channel line, check that each shows only in the pane its table names, run `mise run check`, and tick the box.; ver-8.1: Run task 5.1: start a server with a layout file of D5, attach a client, send a page and a channel line, check that each shows only in the pane that its table names, run mise run check, and tick the box.; ver-9.1: Run task 5.1 as written, confirm each line shows only in the pane that its table names, and tick its box when `mise run check` exits 0. |  |  | unmet-requirement |
-| R-18 | verify | blocker | in-change | The check that no warning names the stream `main` can never fail. hints_of searches the packed rows, which have no whitespace, for `alpha/ariashowsthestreamstream main,`. That text holds a space and the word `stream` twice, so the count is always 0, even if D3 named `main`. The mu-config test an_omitted_line_names_the_stream_of_no_show_or_else_the_omitted_one still covers the rule, so this lowers no grade. | crates/mu-tui/tests/update.rs:4833 — "hints_of(&mut model, "alpha/aria", "stream main")," | Pass the stream name alone: hints_of(&mut model, "alpha/aria", "main"), and keep the expected count 0. |  | severity? should-fix 0.61 | false-test |
-| R-19 | verify | blocker | in-change | The guide has no table that shows the stream `sent`. Its only example that shows the echo places `output as sent` with no `[outputs.sent]` table, so the echo shows only through the default of the id. The tables of the guide show only `main` and `chan-*`. | specs/client-layout/spec.md > Requirement: The guide of the layouts describes the tables — "It SHALL show a table that shows the stream `sent`." | In the example under Quiet streams, add a table that shows `sent`, such as `[outputs.sent]` with `show = ["sent"]`, or an output with `show = ["main", "sent"]`. |  | severity? should-fix 0.78 | unmet-requirement |
-| R-20 | verify | blocker | in-change | ver-2.1: Task 5.1 is not done. It is a check against a live server and client, not the review or the archive, so it cannot stay open while the review runs.; ver-3.1: Task 5.1 is not done. It is a live check of the routing by tables, not the review or the archive, so it must not stay open.; ver-4.1: Task 5.1 is not done: the run of a server with a layout file of D5, an attached client, and a page and a channel line in the panes their tables name.; ver-5.1: Task 5.1 is not done: apply.json lists it with done false. Its step is a live run of a server and a client with a layout file of D5, not this review or the archive.; ver-6.1: Task 5.1 is not done: apply.json lists it with done false, and its step is a live run of a server and a client, not this review or the archive. | tasks.md > 5. Verification — "- [ ] 5.1 Start a server with a layout file of D5, attach a client, and send a page and a channel line." | ver-2.1: Run task 5.1: start a server with a layout file of D5, attach a client, send a page and a channel line, and check that each shows only in the pane its table names. Then tick the box.; ver-3.1, ver-5.1: Run task 5.1: start a server with a D5 layout file, attach a client, send a page and a channel line, check that each shows only in the pane its table names, run mise run check, and tick the box.; ver-4.1: Do task 5.1, run `mise run check`, and tick its box when the command exits 0.; ver-6.1: Run task 5.1 after this review, as the apply instruction orders it, check that the page and the channel line each show only in the pane that its table names, and tick the box. |  |  | unmet-requirement |
-| R-26 | verify | blocker | in-change | the requirement 'The guide of the layouts describes the tables' is PARTIAL: The sentence says: It SHALL show a table that shows the stream `sent`. The guide lists the four lines of `default` with `quiet = ["sent"]`, and describes `[outputs.<id>]` and `quiet`, but no `[outputs.<id>]` table of the guide shows `sent` (ver-3). The project allows no test of the prose of a page, so the scenario has no test. | review > requirement — "The guide of the layouts describes the tables" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-27 | verify | blocker | in-change | the requirement 'The client checks the layout that it gets' is PARTIAL: The code checks the table with the server's rules and keeps the layout. But the only test of 'A bad table from the server' checks the screen for the word `layout`, not for an error line (ver-3). So that scenario has no test that fails when its THEN is wrong. | review > requirement — "The client checks the layout that it gets" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-28 | verify | blocker | in-change | the requirement 'A bad list of patterns is refused' is PARTIAL: The code refuses each bad list and names the field. But the only test of 'A pattern of 65 characters' asserts is_err alone. It does not check that the error names `quiet` and holds `64` (ver-2). | review > requirement — "A bad list of patterns is refused" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-29 | verify | blocker | in-change | the requirement 'The output command changes the table of an output' is PARTIAL: The code does all that the requirement states. The only test of 'A mistyped id from the command line' asserts any failed status, not exit status 1 (ver-4), so the scenario has no test that fails when the exit code is wrong. | review > requirement — "The output command changes the table of an output" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-30 | verify | blocker | in-change | the requirement 'The plan commands list and edit the lines' is PARTIAL: The code prints the numbered lines, then quiet, then the tables. The tests of 'List the plan' and 'The plan shows the quiet streams and the tables' check only that each line is present, so neither fails if the order changes (ver-2, ver-3). | review > requirement — "The plan commands list and edit the lines" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-21 | verify | should-fix | in-change | The only test of the scenario 'A pattern of 65 characters' checks only that a 65-letter Pattern is refused. The scenario says the error names `quiet` and holds `64`. If the message lost `64`, or the field prefix of `quiet` were dropped, no test would fail. | crates/mu-config/tests/stream.rs:205 — "Pattern::new(&"a".repeat(65)).is_err()" | Add a test in crates/mu-config/tests/layout.rs, next to a_quiet_list_of_33_patterns, that reads a layout file whose `quiet` holds one pattern of 65 letters and asserts that the error contains `quiet` and `64`. |  |  | false-test |
-| R-22 | verify | should-fix | in-change | The test of 'A bad table from the server' only checks that the whole screen contains the word `layout`. The scenario names an error line. The test still passes if the client shows the notice at another level, or if `layout` shows on any other row. | crates/mu-tui/tests/update.rs:4895 — "assert!(main_ends(&mut model, "") > 0 && whole_screen(&mut model).contains("layout"));" | Assert one row that is an error line (support::is_error) and contains `layout`, as a_layout_with_no_editor_from_the_server does in crates/mu-tui/tests/app.rs. |  |  | false-test |
-| R-23 | verify | should-fix | in-change | Scenario 'List the plan' says the screen shows the four numbered lines and then `quiet = ["sent"]`. list_the_plan checks only that each row is somewhere on the screen, so a /layout plan that prints quiet before the lines still passes. | crates/mu-tui/tests/app.rs:3893 — "assert!(rows.iter().any(\|row\| row == line), "{rows:?}");" | Take the position of each expected row on the screen, and assert that the positions rise in the order of the scenario. |  |  | false-test |
-| R-24 | verify | should-fix | in-change | Scenario 'The plan shows the quiet streams and the tables' says that the numbered lines come first, then quiet, then the table. the_plan_shows_the_quiet_streams_and_the_tables uses screen.contains for each line, so it never checks that order. | crates/mu-tui/tests/update.rs:4989 — "assert!(screen.contains(line), "{line}: {screen}");" | Assert that the offsets in the screen of the last numbered line, of `quiet = ["sent"]`, of the table header and of its `omit` line rise in that order. |  |  | false-test |
-| R-25 | verify | should-fix | in-change | Scenario 'A mistyped id from the command line' names exit status 1. a_mistyped_id_from_the_command_line goes through refused_command, which accepts any failed status. A refusal that exits with 2, or that dies on a signal, still passes. Other tests in the file assert status.code(). | crates/mu-cli/tests/layout.rs:1081 — "!output.status.success() && stderr(&output).contains(word)," | Give refused_command the expected exit code, and assert output.status.code() == Some(1) for the mistyped id. The verb with no field is a clap usage error, so it keeps its own code. |  |  | false-test |
+| R-26 | verify | blocker | in-change | the requirement 'The guide of the layouts describes the tables' is PARTIAL: The guide does all that the sentence states. It describes [outputs.<id>] and quiet, lists the four lines of default with quiet = ["sent"], and shows the table [outputs.sent] with show = ["sent"]. The only gap is the test. The scenario 'The tables in the guide' has no test, and the project context forbids a test that reads the prose of a documentation page. The operator must decide whether the review counts as its proof. | review > requirement — "The guide of the layouts describes the tables" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
+| R-28 | verify | blocker | in-change | the requirement 'A bad list of patterns is refused' is PARTIAL: The code refuses each bad list, names the field, and takes 32 patterns. But the scenario 'A list at both limits' has no test that fails when the limit changes. The test of 32 patterns uses the constant PATTERNS_MAX of the code under test (ver-1). With PATTERNS_MAX = 31, a list of 32 patterns is refused and every test still passes. | review > requirement — "A bad list of patterns is refused" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
+| R-29 | verify | blocker | in-change | the requirement 'The output command changes the table of an output' is PARTIAL: The code does what the requirement states: set_table refuses an id with no output and no table, drops a table that is back to the default, and a refused change gives a Level::Warning notice. But the only test of 'An id with no output', 'A refused change' and 'A bad pattern' checks only that the word is on the screen, not that it is a warning line (ver-1). So those scenarios have no test that fails when the level of the notice is wrong. | review > requirement — "The output command changes the table of an output" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
+| R-31 | verify | blocker | in-change | thirty_two_patterns_are_not_too_many takes its count from PATTERNS_MAX of the code under test. If PATTERNS_MAX became 31, the test would still pass: 31 patterns are taken and 32 are refused. a_quiet_list_of_33_patterns would also still pass, because the message at stream.rs:246 holds a literal 32. So no test fails when the scenario 'A list at both limits' (32 patterns are taken) breaks. | crates/mu-config/tests/stream.rs:213 — "let most = vec!["a"; PATTERNS_MAX];" | Write the counts of the test as literals, vec!["a"; 32] and vec!["a"; 33]. Or add a test in crates/mu-config/tests/layout.rs that reads a layout file whose quiet holds 32 patterns, one of 64 letters, through good(). |  | severity? should-fix 0.75 | false-test |
+| R-33 | verify | blocker | in-change | a verification run failed and matches no matrix row: exit 100 | review > unmatched-failure — "mise run check" | map the run to a scenario or fix it |  |  | unmet-requirement |
+| R-32 | verify | should-fix | in-change | The only test of 'An id with no output', 'A refused change' and 'A bad pattern' checks that the word is somewhere on the screen. Each scenario names a warning line. The code gives Level::Warning, but if the notice came at another level (info or error), the test still passes. The support module has is_warning, and app.rs has notice_with, which checks Level::Warning. This is the same gap as R-22. | crates/mu-tui/tests/update.rs:4961 — "assert!(screen.contains(word), "{command}: {screen}");" | In a_table_change_that_is_refused_changes_nothing, assert that a row is a warning line with the word, for example with support::is_warning(row) && row.contains(word) over the rows of main, or with model.notices_of(Level::Warning). |  |  | false-test |
 
 ## Repeats
 
@@ -50,10 +42,11 @@ None.
 | 2 | plan | pass | 5215fbe34592081f17077c00078a306876581d92 | bd70ec7409d46dda4e3762c4985b076308b283cbcaeabeff0b5e6ea47b2c9450 | 40c6586130d8 | changes-requested | 15 | 0 | 0 | 1 | the plan agents never ran: round 1 stopped at a bad path citation |
 | 3 | plan | check | 19b5ec29126ab6e8992d09696e4d6ef55f27d89d | ff4c93b7c7efa268515f6993b219ed4a512cf0d0f5b1c0b39c34a5e03fab26e5 | 16f7b840afd8 | approve | 0 | 0 | 0 | 0 |  |
 | 4 | implementation | pass | c9e68404c64113e3e0f8608fd6c18097f69c5b46 | ff44e0234e574bf4c0c7fd3e08ee5abcb0080cd5b5963e7b614d1ac969b4206c | 16f7b840afd8 | changes-requested | 14 | 0 | 0 | 15 |  |
+| 5 | implementation | retry | 26906c0bb9c2be5c25edb8a25dcada28639f6105 | a106eae554bd9c864eeface64b95da45216185898be528b6e062b70363190908 | 16f7b840afd8 | changes-requested | 3 | 0 | 3 | 11 |  |
 
 ## Judge
 
-judge: 18 questions, 0.001 USD
+judge: 4 questions, 0.000 USD
 
 ## Requirements
 
@@ -64,7 +57,7 @@ judge: 18 questions, 0.001 USD
 | An output shows the streams of its table | MET | crates/mu-config/src/layout/table.rs:64 — "Some(show) => show.matches(name),"; crates/mu-config/src/layout/table.rs:65 — "None => name.as_str() == id.as_str() \|\| id.as_str() == MAIN && name.as_str() == NOTICES,"; crates/mu-cli/tests/client.rs:3143 — "(true, true, false, false)," |  | 4 |
 | A table omits the lines of a stream | MET | crates/mu-config/src/layout/table.rs:57 — "&& !streams.iter().any(\|name\| self.omit.matches(name))"; crates/mu-config/src/layout/mod.rs:249 — ".filter(\|name\| outputs.iter().any(\|(_, table)\| table.omit.matches(name)))"; crates/mu-tui/tests/update.rs:4797 — "(1, 0)"; crates/mu-tui/tests/update.rs:4807 — "assert_eq!(rows_of(&mut model, "comms"), ["one"]);"; crates/mu-config/tests/layout.rs:1884 — "assert_eq!(omit_pages.unshown(&line), [&line[0]]);"; crates/mu-cli/tests/layout.rs:411 — "bad_file(&with_tail(TWO_LINES, tail), &[FILE, "notices"]).await;" |  | 4 |
 | The tables of a layout are checked | MET | crates/mu-config/src/layout/table.rs:129 — "if files.len() > TABLES_MAX {"; crates/mu-config/src/layout/table.rs:187 — "if step.kind != BlockKind::Output && tables.contains_key(&step.id) {"; crates/mu-config/src/layout/table.rs:27 — "#[serde(deny_unknown_fields)]"; crates/mu-cli/tests/layout.rs:417 — "bad_file(&with_tail(TWO_LINES, tail), &["outputs.editor"]).await;"; crates/mu-config/tests/layout.rs:1767 — "assert_eq!(good(&COMMS[..2], &tables_of(32)).outputs().len(), 32);"; crates/mu-tui/tests/update.rs:4878 — "assert_eq!(hints_of(&mut model, "alpha/aria", "pages"), 1);" |  | 4 |
-| The guide of the layouts describes the tables | PARTIAL | docs/src/content/docs/guides/layouts.md:68 — "quiet = ["sent"]"; docs/src/content/docs/guides/layouts.md:290 — ""output as sent right of main"," | The sentence says: It SHALL show a table that shows the stream `sent`. The guide lists the four lines of `default` with `quiet = ["sent"]`, and describes `[outputs.<id>]` and `quiet`, but no `[outputs.<id>]` table of the guide shows `sent` (ver-3). The project allows no test of the prose of a page, so the scenario has no test. | 4 |
+| The guide of the layouts describes the tables | PARTIAL | docs/src/content/docs/guides/layouts.md:68 — "quiet = ["sent"]"; docs/src/content/docs/guides/layouts.md:146 — "A layout file says what an output shows in a table `[outputs.<id>]`, where `<id>` is the id of the output."; docs/src/content/docs/guides/layouts.md:294 — "[outputs.sent]"; docs/src/content/docs/guides/layouts.md:295 — "show = ["sent"]"; openspec/config.yaml:27 — "such as a host with no Docker engine. No test reads the prose of a" | The guide does all that the sentence states. It describes [outputs.<id>] and quiet, lists the four lines of default with quiet = ["sent"], and shows the table [outputs.sent] with show = ["sent"]. The only gap is the test. The scenario 'The tables in the guide' has no test, and the project context forbids a test that reads the prose of a documentation page. The operator must decide whether the review counts as its proof. | 5 |
 | An output shows the lines of its id | MET | crates/mu-config/src/layout/table.rs:65 — "None => name.as_str() == id.as_str() \|\| id.as_str() == MAIN && name.as_str() == NOTICES,"; crates/mu-cli/tests/client.rs:2936 — "(true, 0, 1),"; crates/mu-tui/tests/app.rs:2843 — "assert!(!main.iter().any(\|row\| row.starts_with("> ")), "{main:?}");" |  | 4 |
 | One output is the main output | MET | crates/mu-config/src/layout/table.rs:195 — "if !outputs().any(\|step\| step.id.as_str() == MAIN) {"; crates/mu-cli/tests/client.rs:2984 — "(true, 1),"; crates/mu-cli/tests/layout.rs:348 — "bad_layout(&["editor", "output as side above editor"], &[FILE, "main"]).await;" |  | 4 |
 | A line stays in the output where it arrived | MET | crates/mu-tui/src/model.rs:1223 — "let keys: Vec<PaneKey> = layout"; crates/mu-tui/tests/update.rs:1838 — "assert_eq!(count(&rows, \|row\| row == "🔶 down"), 1, "{rows:?}");"; crates/mu-cli/tests/client.rs:3095 — "assert_eq!(shown, ["[notices]"], "{}", client.contents());" |  | 4 |
@@ -73,8 +66,8 @@ judge: 18 questions, 0.001 USD
 | A plan that mu writes again gives the same screen | MET | crates/mu-config/src/layout/mod.rs:339 — "self.with_steps(write::plan(&self.tree))"; crates/mu-config/src/layout/mod.rs:344 — "Self::from_parts(steps, self.quiet.clone(), self.outputs.clone())"; crates/mu-config/tests/layout.rs:211 — "prop_assert_eq!(Layout::from_file(&file), Ok(written), "{}", text);" |  | 4 |
 | The built-in layouts | MET | crates/mu-config/src/layout/builtin.rs:47 — "quiet: &["sent"],"; crates/mu-config/src/layout/builtin.rs:64 — "outputs: BTreeMap::new(),"; crates/mu-config/tests/layout.rs:1868 — "assert_eq!(default.tables_text(), ["quiet = [\\"sent\\"]"]);"; crates/mu-cli/tests/client.rs:1955 — "assert_eq!(column_of(&client, 3, "│"), Some(56));"; crates/mu-cli/tests/layout.rs:67 — "assert_eq!(names, ["default (built-in)"], "{text}");" |  | 4 |
 | The client draws dividers and title rows | MET | crates/mu-tui/src/view.rs:756 — "if pane.title {"; crates/mu-tui/tests/app.rs:3187 — "assert_eq!(block_rows(&mut app, "main")[0], "[main]");"; crates/mu-tui/tests/app.rs:3180 — "assert_eq!(block_rows(&mut app, "main"), ["Welcome, aria."]);" |  | 4 |
-| The client checks the layout that it gets | PARTIAL | crates/mu-tui/src/config.rs:242 — "match Layout::from_file(&crate::layout_file(&reply.layout)) {"; crates/mu-tui/src/config.rs:250 — ""the server sent the bad layout {}: {error}","; crates/mu-tui/tests/update.rs:4895 — "assert!(main_ends(&mut model, "") > 0 && whole_screen(&mut model).contains("layout"));" | The code checks the table with the server's rules and keeps the layout. But the only test of 'A bad table from the server' checks the screen for the word `layout`, not for an error line (ver-3). So that scenario has no test that fails when its THEN is wrong. | 4 |
-| A bad list of patterns is refused | PARTIAL | crates/mu-config/src/stream.rs:201 — "return Err("a pattern has at most 64 characters");"; crates/mu-config/src/layout/table.rs:122 — ".map_err(\|(word, reason)\| LayoutError::whole(word, format!("{field}: {reason}")))"; crates/mu-config/tests/stream.rs:205 — "Pattern::new(&"a".repeat(65)).is_err()"; crates/mu-cli/tests/layout.rs:449 — "&["outputs.side.show", "!chan-ooc", "omit"]," | The code refuses each bad list and names the field. But the only test of 'A pattern of 65 characters' asserts is_err alone. It does not check that the error names `quiet` and holds `64` (ver-2). | 4 |
+| The client checks the layout that it gets | MET | crates/mu-tui/src/config.rs:242 — "match Layout::from_file(&crate::layout_file(&reply.layout)) {"; crates/mu-tui/src/config.rs:250 — ""the server sent the bad layout {}: {error}","; crates/mu-tui/src/config.rs:258 — "match Layout::from_file(&crate::layout_file(&entry.plan)) {"; crates/mu-server/src/store.rs:312 — "match Layout::from_file(&file) {"; crates/mu-tui/tests/update.rs:4906 — "assert_eq!(model.layout().lines(), DEFAULT[..4]);"; crates/mu-tui/tests/update.rs:4910 — ".any(\|row\| support::is_error(row) && row.contains("layout")),"; crates/mu-tui/tests/app.rs:3356 — ".any(\|row\| support::is_error(row) && row.contains("layout"))," |  | 5 |
+| A bad list of patterns is refused | PARTIAL | crates/mu-config/src/layout/table.rs:122 — ".map_err(\|(word, reason)\| LayoutError::whole(word, format!("{field}: {reason}")))"; crates/mu-config/src/stream.rs:245 — "if texts.len() > PATTERNS_MAX {"; crates/mu-config/src/stream.rs:201 — "return Err("a pattern has at most 64 characters");"; crates/mu-config/tests/layout.rs:1709 — "assert!(text.contains("quiet") && text.contains("64"), "{text}");"; crates/mu-cli/tests/layout.rs:449 — "&["outputs.side.show", "!chan-ooc", "omit"],"; crates/mu-config/tests/stream.rs:213 — "let most = vec!["a"; PATTERNS_MAX];" | The code refuses each bad list, names the field, and takes 32 patterns. But the scenario 'A list at both limits' has no test that fails when the limit changes. The test of 32 patterns uses the constant PATTERNS_MAX of the code under test (ver-1). With PATTERNS_MAX = 31, a list of 32 patterns is refused and every test still passes. | 5 |
 | A line shows in each output that matches it | MET | crates/mu-config/src/layout/mod.rs:231 — ".filter(move \|id\| self.table(id).shows(id, streams))"; crates/mu-config/src/layout/table.rs:56 — "streams.iter().any(\|name\| self.takes(id, name))"; crates/mu-tui/tests/update.rs:1719 — "assert_eq!(count(&rows, \|row\| row == "Bob pages: hi"), 1, "{rows:?}");"; crates/mu-tui/tests/update.rs:1740 — "(1, 1)" |  | 4 |
 | A stream with no output gets one notice | MET | crates/mu-config/src/layout/mod.rs:249 — ".filter(\|name\| outputs.iter().any(\|(_, table)\| table.omit.matches(name)))"; crates/mu-tui/src/model.rs:1228 — "layout.unshown(names).into_iter().cloned().collect()"; crates/mu-tui/src/update.rs:2292 — "if model.first_no_output(stream.as_str(), &id) {"; crates/mu-tui/tests/update.rs:2230 — "assert_eq!((kept, last_hint_names(&mut model, "chan-0")), (true, true));"; crates/mu-tui/tests/update.rs:2323 — "assert_eq!(hints_of(&mut model, "alpha/aria", "sent"), 1);" |  | 4 |
 | A layout always keeps main and the notices | MET | crates/mu-config/src/layout/change.rs:237 — "let layout = self.with_steps(write::plan(wanted))?;"; crates/mu-config/src/layout/table.rs:212 — "if !outputs().any(\|step\| {"; crates/mu-cli/tests/client.rs:3256 — ".any(\|row\| support::is_warning(row.trim_start()) && row.contains("main"))"; crates/mu-cli/tests/client.rs:3290 — "client.rows().iter().any(\|row\| row.contains("[notices]"))," |  | 4 |
@@ -93,11 +86,11 @@ judge: 18 questions, 0.001 USD
 | EditLayout changes one line of a layout | MET | crates/mu-server/src/service.rs:593 — "Some(EditChange::Output(output)) => {"; crates/mu-server/src/service.rs:605 — "Some(EditChange::QuietStreams(list)) => Ok(Change::Quiet(patterns("quiet", &list)?)),"; crates/mu-config/src/layout/table.rs:72 — "Some(show) => (!show.is_empty()).then_some(show),"; crates/mu-cli/src/layout_verb.rs:116 — "#[command(group(ArgGroup::new("field").required(true).multiple(true)))]"; crates/mu-cli/tests/layout.rs:1044 — "&& !shown.iter().any(\|line\| line.starts_with("show")),"; crates/mu-cli/tests/layout.rs:1093 — "refused_command(&["output", "mine", "main"], "--show").await;" |  | 4 |
 | EditLayout refuses what it cannot save | MET | crates/mu-server/src/store.rs:1744 — "let changed = layout.apply(change).map_err(\|error\| refused(&error))?;"; crates/mu-server/src/store.rs:1755 — "if built_in && device.is_none() {"; crates/mu-cli/tests/layout.rs:897 — "file.lines().any(\|line\| line == "quiet = [\\"sent\\"]"),"; crates/mu-cli/tests/layout.rs:950 — "assert_eq!(place_of(dir.path(), "mine"), TWO_LINES);" |  | 4 |
 | DescribeLayout gives the panes of a layout | MET | crates/mu-config/src/layout/solve.rs:635 — "let _ = write!(source, ", without {}", table.omit);"; crates/mu-config/src/layout/solve.rs:657 — "BlockKind::Output => shown(&step.id, &layout.table(&step.id)),"; crates/mu-server/src/service.rs:880 — "data_source: block.source,"; crates/mu-cli/tests/layout.rs:1200 — "assert!(source.contains("without pages"), "{source}");"; crates/mu-cli/tests/layout.rs:1198 — "assert_eq!(of("notices")["width"], 24);" |  | 4 |
-| The output command changes the table of an output | PARTIAL | crates/mu-tui/src/layouts.rs:253 — "pub(crate) fn output(&mut self, text: &str) -> Vec<Effect> {"; crates/mu-config/src/layout/mod.rs:363 — "if !self.holds(BlockKind::Output, id) && !self.outputs.contains_key(id) {"; crates/mu-config/src/layout/table.rs:72 — "Some(show) => (!show.is_empty()).then_some(show),"; crates/mu-tui/tests/update.rs:4926 — "fn a_table_change_that_is_refused_changes_nothing() {"; crates/mu-cli/tests/layout.rs:1081 — "!output.status.success() && stderr(&output).contains(word)," | The code does all that the requirement states. The only test of 'A mistyped id from the command line' asserts any failed status, not exit status 1 (ver-4), so the scenario has no test that fails when the exit code is wrong. | 4 |
+| The output command changes the table of an output | PARTIAL | crates/mu-tui/src/layouts.rs:267 — "if !layout.holds(BlockKind::Output, &id) && !layout.outputs().contains_key(&id) {"; crates/mu-config/src/layout/mod.rs:371 — "if table == OutputTable::default() {"; crates/mu-tui/src/layouts.rs:170 — "self.notice(Level::Warning, &error.to_string());"; crates/mu-cli/tests/layout.rs:1100 — "assert_eq!(code, Some(1));"; crates/mu-tui/tests/update.rs:4961 — "assert!(screen.contains(word), "{command}: {screen}");" | The code does what the requirement states: set_table refuses an id with no output and no table, drops a table that is back to the default, and a refused change gives a Level::Warning notice. But the only test of 'An id with no output', 'A refused change' and 'A bad pattern' checks only that the word is on the screen, not that it is a warning line (ver-1). So those scenarios have no test that fails when the level of the notice is wrong. | 5 |
 | The quiet command changes the quiet streams | MET | crates/mu-tui/src/layouts.rs:296 — "Ok(quiet) => self.change_layout(Change::Quiet(quiet)),"; crates/mu-config/src/stream.rs:269 — "if texts == ["-"] {"; crates/mu-tui/tests/update.rs:4964 — "assert!(screen.contains(r#"quiet = ["sent", "chan-*"]"#), "{screen}");"; crates/mu-tui/tests/update.rs:4973 — "assert_eq!(hints_of(&mut model, "alpha/aria", "sent"), 1);" |  | 4 |
 | The place command puts a block on the screen | MET | crates/mu-tui/src/layouts.rs:177 — "pub(crate) fn place(&mut self, sentence: &str) -> Vec<Effect> {"; crates/mu-config/src/layout/change.rs:258 — "steps.push(step);"; crates/mu-tui/tests/app.rs:3739 — "assert_eq!(lines[4..], ["output as notices right of main, 30%"]);"; crates/mu-tui/tests/app.rs:3747 — "assert!(notice_with(&mut app, &["quiet"]));" |  | 4 |
 | The pane commands hide and resize a block | MET | crates/mu-config/src/layout/change.rs:290 — "if held <= kind.row().min {"; crates/mu-config/src/layout/change.rs:319 — "if index == 0 && !matches!(size, Size::Max(_)) {"; crates/mu-tui/tests/app.rs:3807 — "assert_eq!(divider_column(&mut app), Some(40));"; crates/mu-tui/tests/app.rs:3822 — "assert!(notice_with(&mut app, &["notices"]));" |  | 4 |
-| The plan commands list and edit the lines | PARTIAL | crates/mu-tui/src/layouts.rs:244 — ".chain(layout.tables_text())"; crates/mu-tui/tests/app.rs:3893 — "assert!(rows.iter().any(\|row\| row == line), "{rows:?}");"; crates/mu-tui/tests/update.rs:4989 — "assert!(screen.contains(line), "{line}: {screen}");" | The code prints the numbered lines, then quiet, then the tables. The tests of 'List the plan' and 'The plan shows the quiet streams and the tables' check only that each line is present, so neither fails if the order changes (ver-2, ver-3). | 4 |
+| The plan commands list and edit the lines | MET | crates/mu-tui/src/layouts.rs:241 — "let lines: Vec<String> = layout"; crates/mu-config/src/layout/mod.rs:280 — "let quiet = (!self.quiet.is_empty()).then(\|\| list_text("quiet", &self.quiet));"; crates/mu-config/src/layout/change.rs:134 — "Change::Insert(number, new) => self.insert(number, new).map(edited),"; crates/mu-tui/tests/app.rs:3895 — "places.iter().all(Option::is_some) && places.is_sorted(),"; crates/mu-tui/tests/update.rs:5008 — "places.iter().all(Option::is_some) && places.is_sorted(),"; crates/mu-tui/tests/app.rs:3929 — "assert!(notice_with(&mut app, &["line 2", "main"]));" |  | 5 |
 | A change keeps the other lines of the plan | MET | crates/mu-config/src/layout/mod.rs:344 — "Self::from_parts(steps, self.quiet.clone(), self.outputs.clone())"; crates/mu-config/src/layout/change.rs:276 — "at_end.push(step);"; crates/mu-config/tests/layout.rs:2090 — "prop_assert_eq!(changed.layout.outputs(), before.outputs());"; crates/mu-tui/tests/update.rs:5013 — "run_command(&mut model, "/pane hide notices");"; crates/mu-tui/tests/app.rs:3830 — "assert_eq!(lines[4], "output as notices right of main, 40%");" |  | 4 |
 | A drag of a divider resizes two panes | MET | crates/mu-tui/src/update.rs:1273 — ".resize_border(&border.owner, border.cells_at(at), border.total);"; crates/mu-config/src/layout/change.rs:446 — "(u32::from(cells) * 100).div_ceil(u32::from(total))"; crates/mu-tui/tests/app.rs:3936 — "assert_eq!(divider_column(&mut app), Some(40));"; crates/mu-tui/tests/app.rs:3948 — "assert_eq!(right - left + 1, 10);" |  | 4 |
 | A drag inside a pane still selects text | MET | crates/mu-tui/src/update.rs:1320 — ".map(Effect::ClipboardWrite)"; crates/mu-tui/tests/app.rs:4121 — "assert_eq!(effects, [Effect::ClipboardWrite("Welcome".to_owned())]);" |  | 4 |
@@ -129,7 +122,7 @@ judge: 18 questions, 0.001 USD
 | A table of no line takes no line | crates/mu-tui/tests/update.rs: a_table_of_no_line_takes_no_line | covered | pass | 4 |
 | Thirty-two tables | crates/mu-config/tests/layout.rs: thirty_two_tables_are_not_too_many | covered | pass | 4 |
 | Too many tables | crates/mu-config/tests/layout.rs: too_many_tables | covered | pass | 4 |
-| The tables in the guide | none | missing | not-run | 4 |
+| The tables in the guide | docs/src/content/docs/guides/layouts.md: review only | missing | not-run | 5 |
 | One output shows the notices too | crates/mu-cli/tests/client.rs: one_output_shows_the_notices_too | covered | pass | 4 |
 | An output for the notices | crates/mu-cli/tests/client.rs: an_output_for_the_notices | covered | pass | 4 |
 | An output with no stream yet | crates/mu-cli/tests/client.rs: an_output_with_no_stream_yet | covered | pass | 4 |
@@ -163,16 +156,16 @@ judge: 18 questions, 0.001 USD
 | An old built-in name | crates/mu-cli/tests/config_store.rs: an_old_built_in_name | covered | pass | 4 |
 | Two text panes | crates/mu-tui/tests/app.rs: two_text_panes | covered | pass | 4 |
 | One text pane has no title row | crates/mu-tui/tests/app.rs: one_text_pane_has_no_title_row | covered | pass | 4 |
-| A layout with no editor from the server | crates/mu-tui/tests/app.rs: a_layout_with_no_editor_from_the_server | covered | pass | 4 |
-| A bad table from the server | crates/mu-tui/tests/update.rs: a_bad_table_from_the_server_keeps_the_layout | partial | pass | 4 |
-| Only exclusions | crates/mu-cli/tests/layout.rs: only_exclusions | covered | pass | 4 |
-| An empty list of patterns | crates/mu-cli/tests/layout.rs: an_empty_list_of_patterns | covered | pass | 4 |
-| A reserved pattern | crates/mu-cli/tests/layout.rs: a_reserved_pattern | covered | pass | 4 |
-| A pattern that is a word | crates/mu-cli/tests/layout.rs: a_pattern_that_is_a_word | covered | pass | 4 |
-| A pattern that starts with a digit | crates/mu-cli/tests/layout.rs: a_pattern_that_starts_with_a_digit | covered | pass | 4 |
-| A list at both limits | crates/mu-config/tests/stream.rs: thirty_two_patterns_are_not_too_many, a_pattern_of_64_characters | covered | pass | 4 |
-| A list of 33 patterns | crates/mu-config/tests/layout.rs: a_quiet_list_of_33_patterns | covered | pass | 4 |
-| A pattern of 65 characters | crates/mu-config/tests/stream.rs: a_pattern_of_64_characters | partial | pass | 4 |
+| A layout with no editor from the server | crates/mu-tui/tests/app.rs: a_layout_with_no_editor_from_the_server | covered | pass | 5 |
+| A bad table from the server | crates/mu-tui/tests/update.rs: a_bad_table_from_the_server_keeps_the_layout | covered | pass | 5 |
+| Only exclusions | crates/mu-cli/tests/layout.rs: only_exclusions | covered | pass | 5 |
+| An empty list of patterns | crates/mu-cli/tests/layout.rs: an_empty_list_of_patterns | covered | pass | 5 |
+| A reserved pattern | crates/mu-cli/tests/layout.rs: a_reserved_pattern | covered | pass | 5 |
+| A pattern that is a word | crates/mu-cli/tests/layout.rs: a_pattern_that_is_a_word | covered | pass | 5 |
+| A pattern that starts with a digit | crates/mu-cli/tests/layout.rs: a_pattern_that_starts_with_a_digit | covered | pass | 5 |
+| A list at both limits | crates/mu-config/tests/stream.rs: thirty_two_patterns_are_not_too_many, a_pattern_of_64_characters | partial | pass | 5 |
+| A list of 33 patterns | crates/mu-config/tests/layout.rs: a_quiet_list_of_33_patterns | covered | pass | 5 |
+| A pattern of 65 characters | crates/mu-config/tests/layout.rs: a_quiet_pattern_of_65_characters | covered | pass | 5 |
 | Two outputs show main | crates/mu-tui/tests/update.rs: two_outputs_show_main | covered | pass | 4 |
 | A line in two streams of one output | crates/mu-tui/tests/update.rs: a_line_shows_once_in_one_output | covered | pass | 4 |
 | A channel with no output | crates/mu-tui/tests/update.rs: a_stream_with_no_output_gives_one_notice | covered | pass | 4 |
@@ -234,12 +227,12 @@ judge: 18 questions, 0.001 USD
 | Describe gives each block | crates/mu-cli/tests/layout.rs: describe_gives_each_block | covered | pass | 4 |
 | Describe of an unknown layout | crates/mu-cli/tests/layout.rs: describe_of_an_unknown_layout | covered | pass | 4 |
 | The data source of a table | crates/mu-cli/tests/layout.rs: describe_gives_each_block | covered | pass | 4 |
-| Name the streams of a new pane | crates/mu-tui/tests/update.rs: name_the_streams_of_a_new_pane | covered | pass | 4 |
-| Back to the default | crates/mu-tui/tests/update.rs: back_to_the_default_drops_the_table | covered | pass | 4 |
-| An id with no output | crates/mu-tui/tests/update.rs: a_table_change_that_is_refused_changes_nothing (/output comm show chan-*) | covered | pass | 4 |
-| A mistyped id from the command line | crates/mu-cli/tests/layout.rs: a_mistyped_id_from_the_command_line | partial | pass | 4 |
-| A refused change | crates/mu-tui/tests/update.rs: a_table_change_that_is_refused_changes_nothing (/output main omit notices) | covered | pass | 4 |
-| A bad pattern | crates/mu-tui/tests/update.rs: a_table_change_that_is_refused_changes_nothing (/output main omit !pages) | covered | pass | 4 |
+| Name the streams of a new pane | crates/mu-tui/tests/update.rs: name_the_streams_of_a_new_pane | covered | pass | 5 |
+| Back to the default | crates/mu-tui/tests/update.rs: back_to_the_default_drops_the_table | covered | pass | 5 |
+| An id with no output | crates/mu-tui/tests/update.rs: a_table_change_that_is_refused_changes_nothing | partial | pass | 5 |
+| A mistyped id from the command line | crates/mu-cli/tests/layout.rs: a_mistyped_id_from_the_command_line | covered | pass | 5 |
+| A refused change | crates/mu-tui/tests/update.rs: a_table_change_that_is_refused_changes_nothing | partial | pass | 5 |
+| A bad pattern | crates/mu-tui/tests/update.rs: a_table_change_that_is_refused_changes_nothing | partial | pass | 5 |
 | Set the quiet streams | crates/mu-tui/tests/update.rs: set_and_print_the_quiet_streams | covered | pass | 4 |
 | No quiet stream | crates/mu-tui/tests/update.rs: no_quiet_stream_gives_the_notice_of_sent | covered | pass | 4 |
 | Add the notices | crates/mu-tui/tests/app.rs: add_the_notices | covered | pass | 4 |
@@ -252,11 +245,11 @@ judge: 18 questions, 0.001 USD
 | Hide a second editor | crates/mu-tui/tests/app.rs: hide_a_second_editor | covered | pass | 4 |
 | Resize the notices | crates/mu-tui/tests/app.rs: resize_the_notices | covered | pass | 4 |
 | A size of the first block | crates/mu-tui/tests/app.rs: a_size_of_the_first_block | covered | pass | 4 |
-| List the plan | crates/mu-tui/tests/app.rs: list_the_plan | partial | pass | 4 |
-| The plan shows the quiet streams and the tables | crates/mu-tui/tests/update.rs: the_plan_shows_the_quiet_streams_and_the_tables | partial | pass | 4 |
-| Insert in the middle | crates/mu-tui/tests/app.rs: insert_in_the_middle | covered | pass | 4 |
-| Edit a line by its id | crates/mu-tui/tests/app.rs: edit_a_line_by_its_id | covered | pass | 4 |
-| Delete a line that others need | crates/mu-tui/tests/app.rs: delete_a_line_that_others_need | covered | pass | 4 |
+| List the plan | crates/mu-tui/tests/app.rs: list_the_plan | covered | pass | 5 |
+| The plan shows the quiet streams and the tables | crates/mu-tui/tests/update.rs: the_plan_shows_the_quiet_streams_and_the_tables | covered | pass | 5 |
+| Insert in the middle | crates/mu-tui/tests/app.rs: insert_in_the_middle | covered | pass | 5 |
+| Edit a line by its id | crates/mu-tui/tests/app.rs: edit_a_line_by_its_id | covered | pass | 5 |
+| Delete a line that others need | crates/mu-tui/tests/app.rs: delete_a_line_that_others_need | covered | pass | 5 |
 | Arrange mode writes the plan again | crates/mu-tui/tests/arrange.rs: a_change_that_writes_the_plan_again_gives_a_notice_at_the_save | covered | pass | 4 |
 | A resize changes one line | crates/mu-tui/tests/app.rs: a_resize_changes_one_line | covered | pass | 4 |
 | A hide of an anchor writes the plan again | crates/mu-tui/tests/app.rs: a_hide_of_an_anchor_shows_a_notice | covered | pass | 4 |
@@ -305,17 +298,10 @@ judge: 18 questions, 0.001 USD
 
 ### Not run
 
-- The tables in the guide: The project allows no test of the prose of a page, and the guide holds no table that shows `sent` (ver-3).
+- The tables in the guide: The guide holds `quiet = ["sent"]` after the four lines of default (line 68) and the table [outputs.sent] with show = ["sent"] (lines 294-295). openspec/config.yaml line 27 says that no test reads the prose of a documentation page, so no test exists or can exist.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-config --test stream --locked`
-- exit 0: `cargo nextest run -p mu-config --test layout --locked`
-- exit 0: `cargo nextest run -p mu-config --locked`
-- exit 0: `cargo check -p mu-proto --locked`
-- exit 0: `cargo nextest run -p mu-tui --locked`
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked`
-- exit 0: `mise run check`
 - exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_block_beside_another)'`
 - exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_device_with_a_built_in_name)'`
 - exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_line_with_no_world_goes_to_the_notices)'`
@@ -364,12 +350,8 @@ judge: 18 questions, 0.001 USD
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_block_twice)'`
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_delete_by_id)'`
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_field_that_the_verb_does_not_name_stays)'`
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_mistyped_id_from_the_command_line)'`
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_pattern_that_is_a_word)'`
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_pattern_that_starts_with_a_digit)'`
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_percent_out_of_range)'`
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_quiet_line_is_no_line)'`
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_reserved_pattern)'`
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_save_of_a_bad_layout)'`
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_save_with_a_bad_name)'`
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_save_with_a_built_in_name)'`
@@ -384,7 +366,6 @@ judge: 18 questions, 0.001 USD
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=an_edit_gives_the_same_file_as_the_command)'`
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=an_edit_of_a_built_in_layout)'`
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=an_edit_places_a_block)'`
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=an_empty_list_of_patterns)'`
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=an_empty_value_resets_a_field)'`
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=an_id_in_upper_case)'`
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=an_insert_from_the_command_line)'`
@@ -397,7 +378,6 @@ judge: 18 questions, 0.001 USD
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=no_main_output)'`
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=no_output_for_the_notices)'`
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=one_built_in_layout)'`
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=only_exclusions)'`
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=patterns_of_all_worlds)'`
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=the_id_all)'`
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=the_list_with_a_bad_layout_file)'`
@@ -417,14 +397,11 @@ judge: 18 questions, 0.001 USD
 - exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=a_change_of_the_screen_keeps_the_tables_and_the_quiet_streams)'`
 - exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=a_move_and_a_rewrite_keep_the_tables_and_the_quiet_streams)'`
 - exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=a_move_to_a_later_anchor_goes_to_the_end)'`
-- exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=a_quiet_list_of_33_patterns)'`
 - exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=an_omitted_line_names_the_stream_of_no_show_or_else_the_omitted_one)'`
 - exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=any_layout_reads_back)'`
 - exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=thirty_two_tables_are_not_too_many)'`
 - exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=too_many_tables)'`
-- exit 0: `cargo nextest run -p mu-config --test stream --locked -E 'test(=a_pattern_of_64_characters)'`
 - exit 0: `cargo nextest run -p mu-config --test stream --locked -E 'test(=the_words_of_the_old_sentences_are_names)'`
-- exit 0: `cargo nextest run -p mu-config --test stream --locked -E 'test(=thirty_two_patterns_are_not_too_many)'`
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_bad_sentence)'`
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_command_that_changes_nothing)'`
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_drag_back_to_its_start)'`
@@ -433,7 +410,6 @@ judge: 18 questions, 0.001 USD
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_focus_move_during_a_drag_ends_the_drag_and_puts_the_layout_back)'`
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hidden_echo_marks_a_world_out_of_focus)'`
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hide_of_an_anchor_shows_a_notice)'`
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_layout_with_no_editor_from_the_server)'`
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_new_configuration_ends_a_drag_and_says_so)'`
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_quiet_line_is_no_placement_sentence)'`
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_resize_changes_one_line)'`
@@ -450,13 +426,9 @@ judge: 18 questions, 0.001 USD
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=ctrl_n_moves_focus)'`
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=ctrl_n_wraps_at_the_end)'`
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=ctrl_p_wraps_around)'`
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=delete_a_line_that_others_need)'`
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=edit_a_line_by_its_id)'`
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=hide_a_second_editor)'`
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=hide_the_tabs)'`
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=insert_in_the_middle)'`
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=keys_with_no_world)'`
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=list_the_plan)'`
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=move_the_tabs)'`
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=no_line_has_the_mark)'`
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=one_text_pane_has_no_title_row)'`
@@ -472,7 +444,6 @@ judge: 18 questions, 0.001 USD
 - exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_failed_save_ends_arrange_mode_with_its_own_reason)'`
 - exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_focus_move_ends_arrange_mode_and_puts_the_layout_back)'`
 - exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_new_configuration_ends_arrange_mode)'`
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_bad_table_from_the_server_keeps_the_layout)'`
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_channel_left_out_of_a_wildcard)'`
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_hidden_output_keeps_its_table)'`
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_line_shows_once_in_one_output)'`
@@ -492,18 +463,42 @@ judge: 18 questions, 0.001 USD
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=an_exclusion_keeps_the_notice)'`
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=an_omitted_stream_that_is_quiet_gives_nothing)'`
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=an_output_of_all_worlds_shows_no_prompt)'`
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=back_to_the_default_drops_the_table)'`
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=name_the_streams_of_a_new_pane)'`
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=no_quiet_stream_gives_the_notice_of_sent)'`
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=set_and_print_the_quiet_streams)'`
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_echo_with_no_quiet_line)'`
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_hint_of_a_stream_with_no_output_comes_back_after_a_reset)'`
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_hint_of_a_stream_with_no_output_goes_to_the_world_of_the_line)'`
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_oldest_stream_with_no_output_gives_its_hint_again)'`
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_plan_shows_the_quiet_streams_and_the_tables)'`
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_quiet_streams_of_the_layout_of_the_world_of_the_line)'`
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=two_outputs_show_main)'`
+- exit 0: `cargo nextest run -p mu-config --test stream --locked`
+- exit 0: `cargo nextest run -p mu-config --test layout --locked`
+- exit 0: `cargo nextest run -p mu-config --locked`
+- exit 0: `cargo check -p mu-proto --locked`
+- exit 0: `cargo nextest run -p mu-tui --locked`
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked`
+- exit 100: `mise run check`
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_mistyped_id_from_the_command_line)'`
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_pattern_that_is_a_word)'`
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_pattern_that_starts_with_a_digit)'`
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_reserved_pattern)'`
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=an_empty_list_of_patterns)'`
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=only_exclusions)'`
+- exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=a_quiet_list_of_33_patterns)'`
+- exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=a_quiet_pattern_of_65_characters)'`
+- exit 0: `cargo nextest run -p mu-config --test stream --locked -E 'test(=a_pattern_of_64_characters)'`
+- exit 0: `cargo nextest run -p mu-config --test stream --locked -E 'test(=thirty_two_patterns_are_not_too_many)'`
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_layout_with_no_editor_from_the_server)'`
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=delete_a_line_that_others_need)'`
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=edit_a_line_by_its_id)'`
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=insert_in_the_middle)'`
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=list_the_plan)'`
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_bad_table_from_the_server_keeps_the_layout)'`
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_table_change_that_is_refused_changes_nothing)'`
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=back_to_the_default_drops_the_table)'`
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=name_the_streams_of_a_new_pane)'`
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_plan_shows_the_quiet_streams_and_the_tables)'`
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_place_command_with_the_scope)'`
 
 ## Dropped
 
@@ -511,41 +506,17 @@ None.
 
 ## Lens notes
 
-- verify: Task 5.1 is raised in batch 1 only, as the one open task of the change.
-- verify: The PTY tests of crates/mu-cli/tests/client.rs that this batch cites changed only in their layout lines. Their waits are old helpers (say, unknown_focus) that wait for the last reply of one world, so the earlier lines of that world are drawn first.
-- verify: No row of prior.json falls in the requirements of batch 1. R-2 through R-16 were plan rows.
-- verify: unlisted-edge: a bad world layout from the server is dropped from the map of world layouts (crates/mu-tui/src/config.rs:258). That world then uses the global layout and not its previous one. The scenarios cover only the client's own layout, and this behaviour was there before the change.
-- verify: unlisted-edge: `show = []` cannot cross the API, because layout_file in crates/mu-tui/src/layouts.rs:27 reads an empty repeated `show` as the default. So the client cannot refuse an empty `show` from the server. The server refuses such a file, so it never sends one.
-- verify: Waits: the_sidebar_layout (crates/mu-cli/tests/client.rs:1946) waits only for the statusline on row 24 and then reads the divider in column 56. The test body is unchanged, and only its fixture SIDEBAR changed. I could not name an order of events in which the built-in default draws that statusline before the served layout arrives, so there is no finding.
-- verify: Task 5.1 is raised as ver-1 in this batch too. The other batches may raise the same open task.
-- verify: Task 5.1 is open for the whole change. This batch raises it as ver-1, so other batches may raise the same row.
-- verify: A prompt in two outputs: the test counts a row equal to HP 10> in main and log. It does not check that the row is the unfinished line. That part of the THEN is older behaviour, and the routing that this requirement adds is asserted.
-- verify: A line in an output of all worlds names its owner: the code makes the prefix dim (crates/mu-tui/src/model.rs prefixed, Modifier::DIM). No scenario names the dim style, and no test asserts it.
-- verify: unlisted-edge: Pattern::new in crates/mu-config/src/stream.rs checks re:, / and ! before it lower-cases, so a pattern such as RE:chan is refused for its characters, not as a reserved prefix. It is still refused, so no result is wrong.
-- verify: crates/mu-tui/tests/update.rs a_notice_in_a_pane_of_all_worlds_has_its_world holds a new println! of debug output (line 1973). It does not change the assertion.
-- verify: All seven verification runs exited 0. mise run check runs cargo nextest run --workspace, so the mu-cli client.rs scenarios ran too.
-- verify: Waits read: client.rs a_world_with_another_layout waits for the notice of stream chat of beta/bryn, which proves the client routed the line before the focus moves. two_worlds_in_one_pane and a_page_from_another_world wait through say(), which waits for the reply text on the client screen. No unproven wait was found.
-- verify: The tests of 'No mark' (app.rs no_line_has_the_mark, update.rs no_mark) are synchronous calls of update and draw, with no wait.
-- verify: app.rs no_line_has_the_mark asserts the prefix line `alpha/aria: 🔶 unknown command`, so it also fails if the table `[outputs.notices]` with `all_worlds = true` is not applied; update.rs no_mark asserts only `unknown command` without the owner prefix.
-- verify: The scenario sends `connect aria secret`; both tests feed the echo event of source credential with `connect aria ****` instead of a send through the editor.
-- verify: crates/mu-tui/tests/update.rs:1973 holds a debug `println!` of the tables and the rows of `main` inside a changed test; it asks for no action from this batch.
-- verify: D6 names the second new change of EditLayoutRequest `quiet`; portal.proto names the oneof field `quiet_streams` (portal.proto:417). The behaviour matches D6; only the name differs.
-- verify: The rule that an empty `show` of the API message is the default lives twice: `layout_file` in crates/mu-server/src/service.rs:318 and `layout_file` in crates/mu-tui/src/layouts.rs:18, with `plan` and `plan_message` as the two copies of the reverse. mu-server cannot depend on mu-tui, so a shared place would be mu-config or mu-proto.
-- verify: The open task 5.1 is a whole-change task. Other batches may raise the same open-task finding; it is one defect.
-- verify: No new or changed test of this batch relies on a wait: each CLI test runs its commands in order, and Store::write reloads the directory before EditLayout and SaveLayout reply (crates/mu-server/src/store.rs:1623).
-- verify: ver-1 is raised by each batch that reads apply.json. The apply instruction runs this review before the final task group, so 5.1 is open by design at this point. The operator can defer it until after the review.
-- verify: unlisted-edge: /output parses its words with splitn on one whitespace character, so `/output main  show x` (two spaces) reads an empty field and warns 'give show, omit, worlds all or worlds focus'.
-- verify: D1 and D7 hold in the code: Layout::set_table refuses an id that is neither placed as an output nor holds a table (mod.rs:363), and drops a table at its default (mod.rs:371). Each screen change goes through with_steps, which keeps quiet and the tables (mod.rs:344).
-- verify: The client save waits in crates/mu-cli/tests/client.rs (after_save) re-read the configuration after each store hash. store.rs writes the layout file before the device layer in one write (store.rs:1674), so place_of reads a file that already exists.
-- verify: The open-task finding ver-1 is the same task for every batch; the merge can collapse it with the same finding of another batch.
-- verify: Scenario 'A save from the built-in layout of one world': the end-to-end test crates/mu-cli/tests/client.rs:2433 asserts the place lines and the config lines but not the clause `quiet = ["sent"]`. That clause is held by crates/mu-tui/tests/update.rs:1369 (the save effect carries quiet, through plan_message of the config) and by the SaveLayout write test in crates/mu-cli/tests/layout.rs:1125, so the row is covered by the two together. One `assert` on the file text in the end-to-end test would close the seam of run.rs:234.
-- verify: The three requirements of this batch are MODIFIED only in their GIVEN steps (the table `outputs.main` and `quiet = ["sent"]`); their code paths (config.rs end_edits/grow, layouts.rs save_shown, view.rs draw_rules) are outside the diff and hold at head.
-- verify: The `under 8 rows` part of 'A new configuration ends an edit of the layout' has no scenario; model.rs:746 checks `rows < MIN_ROWS` with MIN_ROWS = 8, so the sentence holds.
-- verify: The open-task finding ver-1 belongs to no requirement of this batch; other batches may raise the same task 5.1, and the merge can collapse them.
-- verify: WORDS at crates/mu-config/src/layout/step.rs:32 holds every word that parse.rs uses in a sentence (as, above, below, left, right, of, at, with, and, max, plus top and bottom), and no longer holds all, worlds or showing, as D4 says.
-- verify: The tests of both requirements drive `Model` through `update` with no wait, so no wait of a new or changed test needs proof.
-- verify: The scenario 'An output for the echo of all worlds' names `beta/bob`; the test uses `beta/bryn` of `two_worlds`. The behavior is the same.
-- verify: The THEN of 'An output for the echo' is split over two tests: an_output_for_the_echo asserts the sent pane and the line in main, and the_main_output_shows_no_echo asserts that main has no row that starts with `> `.
+- verify: R-17 and R-20 (task 5.1 open): apply.json now lists task 5.1 as done, and tasks.md line 26 is checked. No open-task finding.
+- verify: R-19 and R-26 (the guide has no table of sent): fixed. layouts.md lines 294-295 hold [outputs.sent] with show = ["sent"].
+- verify: R-21 and R-28 (65 characters): fixed. a_quiet_pattern_of_65_characters in crates/mu-config/tests/layout.rs line 1707 reads a layout file and asserts that the error holds quiet and 64.
+- verify: R-22 and R-27 (a bad table from the server): fixed. The test now asserts that the layout is kept and that the rows of main hold an error line that contains layout.
+- verify: The failed run 'mise run check' (exit 100): run.log shows 14 failures, all in mu-cli::script_watch. Each one times out at crates/mu-cli/tests/support/process.rs:95 while it waits for the system line of a world. Then nextest stopped after 850 of 3731 tests. script_watch.rs and process.rs are not in the diff, and no requirement of this batch depends on them. The tests of this batch ran in the per-crate runs, which passed. The run is no proof that the rest of the workspace passes: about 2880 tests did not run.
+- verify: The grade of 'The guide of the layouts describes the tables' is PARTIAL only because the agent rule asks for a test evidence item. The project rule in openspec/config.yaml forbids a test that reads a documentation page. The operator decides whether a review proves this scenario.
+- verify: R-25 is gone: a_mistyped_id_from_the_command_line now asserts assert_eq!(code, Some(1)), and refused_command still checks stderr for `comm` and the file unchanged.
+- verify: R-23 is gone: list_the_plan takes the row index of each of the five lines and asserts places.is_sorted(), so quiet must come after line 4.
+- verify: R-24 is gone: the_plan_shows_the_quiet_streams_and_the_tables takes screen.find of line 3, quiet, [outputs.comms] and omit, and asserts places.is_sorted().
+- verify: The failed `mise run check` stopped at 850/3731 after 14 timeouts in mu-cli::script_watch, which panicked at crates/mu-cli/tests/support/process.rs:95 after 20 s. The change touches neither file. The tests of this batch passed in the runs of mu-tui and of mu-cli --test layout.
+- verify: the_plan_shows_the_quiet_streams_and_the_tables uses the fixture COMMS_BESIDE (three lines, [outputs.comms]) instead of the fixture of the scenario (two lines, [outputs.main] omit = ["pages"]). It checks the same order: the last numbered line, then quiet, then the table.
 
 ## Ledger
 
@@ -567,20 +538,23 @@ None.
 | R-14 | 2 | 4 | should-fix | in-change | drift | ["artifact",["design.md","D7: The two commands and their verbs"],"`/output <id> show <patterns>` and `omit <patterns>` take patterns with spaces or commas between them"] | resolved | resolved in round 4 from fixed 270e7e44ae2243c87a75305d306473c18d18875c | 2 |  | severity? suggestion 0.64 | The client commands and the `mu layout` verbs each need to split a pattern list and to read `-` or an empty value, and the design names no shared function. |
 | R-15 | 2 | 4 | suggestion | in-change |  | ["artifact",["design.md","D6: The API carries one `Plan` message"],"`NamedLayout`, `ClientConfig` (its `layout` field), `SaveLayoutRequest` and `EditLayoutResponse` carry a `Plan` in place of their lines."] | resolved | resolved in round 4 from fixed 270e7e44ae2243c87a75305d306473c18d18875c | 2 |  |  | D6 names a message `ClientConfig` with a `layout` field. portal.proto has no such message. The field is `layout` of GetClientConfigResponse, beside `layout_name`. |
 | R-16 | 2 | 4 | suggestion | in-change |  | ["artifact",["design.md","D2: An output shows a line by the line, not by the stream"],"An output shows a line if one of its streams matches `show` and none of its streams matches `omit`."] | resolved | resolved in round 4 from fixed 270e7e44ae2243c87a75305d306473c18d18875c | 2 |  |  | D2's rule that `omit` wins over `show` holds over unbounded stream sets and tables, and only example cases are planned. |
-| R-17 | 4 | 4 | blocker | in-change | unmet-requirement | ["path","openspec/changes/output-tables/tasks.md",26] | fixed | fde698f7fe9de60a84acc57b5a4156f32cd235b7 | 4 |  |  | ver-1.1: Task 5.1 is not done. It runs a server and a client with a layout file of D5 to check the change. It is not the review or the archive.; ver-7.1: Task 5.1 is not done: apply.json lists it with done false, and its step is a live check of the routing, not this review or the archive.; ver-8.1: Task 5.1 is not done in apply.json. It is a live check of a server and a client, not this review or the archive, so the exception for open tasks does not apply.; ver-9.1: Task 5.1 is not done: the live check of a server with a layout file of D5, a client, a page and a channel line has not been run. |
-| R-18 | 4 | 4 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/update.rs",4833] | fixed | 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  | severity? should-fix 0.61 | The check that no warning names the stream `main` can never fail. hints_of searches the packed rows, which have no whitespace, for `alpha/ariashowsthestreamstream main,`. That text holds a space and the word `stream` twice, so the count is always 0, even if D3 named `main`. The mu-config test an_omitted_line_names_the_stream_of_no_show_or_else_the_omitted_one still covers the rule, so this lowers no grade. |
-| R-19 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["specs/client-layout/spec.md","Requirement: The guide of the layouts describes the tables"],"It SHALL show a table that shows the stream `sent`."] | fixed | 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  | severity? should-fix 0.78 | The guide has no table that shows the stream `sent`. Its only example that shows the echo places `output as sent` with no `[outputs.sent]` table, so the echo shows only through the default of the id. The tables of the guide show only `main` and `chan-*`. |
-| R-20 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","5. Verification"],"- [ ] 5.1 Start a server with a layout file of D5, attach a client, and send a page and a channel line."] | fixed | fde698f7fe9de60a84acc57b5a4156f32cd235b7 | 4 |  |  | ver-2.1: Task 5.1 is not done. It is a check against a live server and client, not the review or the archive, so it cannot stay open while the review runs.; ver-3.1: Task 5.1 is not done. It is a live check of the routing by tables, not the review or the archive, so it must not stay open.; ver-4.1: Task 5.1 is not done: the run of a server with a layout file of D5, an attached client, and a page and a channel line in the panes their tables name.; ver-5.1: Task 5.1 is not done: apply.json lists it with done false. Its step is a live run of a server and a client with a layout file of D5, not this review or the archive.; ver-6.1: Task 5.1 is not done: apply.json lists it with done false, and its step is a live run of a server and a client, not this review or the archive. |
-| R-21 | 4 | 4 | should-fix | in-change | false-test | ["path","crates/mu-config/tests/stream.rs",205] | fixed | 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | The only test of the scenario 'A pattern of 65 characters' checks only that a 65-letter Pattern is refused. The scenario says the error names `quiet` and holds `64`. If the message lost `64`, or the field prefix of `quiet` were dropped, no test would fail. |
-| R-22 | 4 | 4 | should-fix | in-change | false-test | ["path","crates/mu-tui/tests/update.rs",4895] | fixed | 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | The test of 'A bad table from the server' only checks that the whole screen contains the word `layout`. The scenario names an error line. The test still passes if the client shows the notice at another level, or if `layout` shows on any other row. |
-| R-23 | 4 | 4 | should-fix | in-change | false-test | ["path","crates/mu-tui/tests/app.rs",3893] | fixed | 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | Scenario 'List the plan' says the screen shows the four numbered lines and then `quiet = ["sent"]`. list_the_plan checks only that each row is somewhere on the screen, so a /layout plan that prints quiet before the lines still passes. |
-| R-24 | 4 | 4 | should-fix | in-change | false-test | ["path","crates/mu-tui/tests/update.rs",4989] | fixed | 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | Scenario 'The plan shows the quiet streams and the tables' says that the numbered lines come first, then quiet, then the table. the_plan_shows_the_quiet_streams_and_the_tables uses screen.contains for each line, so it never checks that order. |
-| R-25 | 4 | 4 | should-fix | in-change | false-test | ["path","crates/mu-cli/tests/layout.rs",1081] | fixed | 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | Scenario 'A mistyped id from the command line' names exit status 1. a_mistyped_id_from_the_command_line goes through refused_command, which accepts any failed status. A refusal that exits with 2, or that dies on a signal, still passes. Other tests in the file assert status.code(). |
-| R-26 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The guide of the layouts describes the tables"] | fixed | 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | the requirement 'The guide of the layouts describes the tables' is PARTIAL: The sentence says: It SHALL show a table that shows the stream `sent`. The guide lists the four lines of `default` with `quiet = ["sent"]`, and describes `[outputs.<id>]` and `quiet`, but no `[outputs.<id>]` table of the guide shows `sent` (ver-3). The project allows no test of the prose of a page, so the scenario has no test. |
-| R-27 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The client checks the layout that it gets"] | fixed | 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | the requirement 'The client checks the layout that it gets' is PARTIAL: The code checks the table with the server's rules and keeps the layout. But the only test of 'A bad table from the server' checks the screen for the word `layout`, not for an error line (ver-3). So that scenario has no test that fails when its THEN is wrong. |
-| R-28 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A bad list of patterns is refused"] | fixed | 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | the requirement 'A bad list of patterns is refused' is PARTIAL: The code refuses each bad list and names the field. But the only test of 'A pattern of 65 characters' asserts is_err alone. It does not check that the error names `quiet` and holds `64` (ver-2). |
-| R-29 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The output command changes the table of an output"] | fixed | 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | the requirement 'The output command changes the table of an output' is PARTIAL: The code does all that the requirement states. The only test of 'A mistyped id from the command line' asserts any failed status, not exit status 1 (ver-4), so the scenario has no test that fails when the exit code is wrong. |
-| R-30 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The plan commands list and edit the lines"] | fixed | 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | the requirement 'The plan commands list and edit the lines' is PARTIAL: The code prints the numbered lines, then quiet, then the tables. The tests of 'List the plan' and 'The plan shows the quiet streams and the tables' check only that each line is present, so neither fails if the order changes (ver-2, ver-3). |
+| R-17 | 4 | 5 | blocker | in-change | unmet-requirement | ["path","openspec/changes/output-tables/tasks.md",26] | resolved | resolved in round 5 from fixed fde698f7fe9de60a84acc57b5a4156f32cd235b7 | 4 |  |  | ver-1.1: Task 5.1 is not done. It runs a server and a client with a layout file of D5 to check the change. It is not the review or the archive.; ver-7.1: Task 5.1 is not done: apply.json lists it with done false, and its step is a live check of the routing, not this review or the archive.; ver-8.1: Task 5.1 is not done in apply.json. It is a live check of a server and a client, not this review or the archive, so the exception for open tasks does not apply.; ver-9.1: Task 5.1 is not done: the live check of a server with a layout file of D5, a client, a page and a channel line has not been run. |
+| R-18 | 4 | 5 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/update.rs",4833] | resolved | resolved in round 5 from fixed 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  | severity? should-fix 0.61 | The check that no warning names the stream `main` can never fail. hints_of searches the packed rows, which have no whitespace, for `alpha/ariashowsthestreamstream main,`. That text holds a space and the word `stream` twice, so the count is always 0, even if D3 named `main`. The mu-config test an_omitted_line_names_the_stream_of_no_show_or_else_the_omitted_one still covers the rule, so this lowers no grade. |
+| R-19 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["specs/client-layout/spec.md","Requirement: The guide of the layouts describes the tables"],"It SHALL show a table that shows the stream `sent`."] | resolved | resolved in round 5 from fixed 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  | severity? should-fix 0.78 | The guide has no table that shows the stream `sent`. Its only example that shows the echo places `output as sent` with no `[outputs.sent]` table, so the echo shows only through the default of the id. The tables of the guide show only `main` and `chan-*`. |
+| R-20 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","5. Verification"],"- [ ] 5.1 Start a server with a layout file of D5, attach a client, and send a page and a channel line."] | resolved | resolved in round 5 from fixed fde698f7fe9de60a84acc57b5a4156f32cd235b7 | 4 |  |  | ver-2.1: Task 5.1 is not done. It is a check against a live server and client, not the review or the archive, so it cannot stay open while the review runs.; ver-3.1: Task 5.1 is not done. It is a live check of the routing by tables, not the review or the archive, so it must not stay open.; ver-4.1: Task 5.1 is not done: the run of a server with a layout file of D5, an attached client, and a page and a channel line in the panes their tables name.; ver-5.1: Task 5.1 is not done: apply.json lists it with done false. Its step is a live run of a server and a client with a layout file of D5, not this review or the archive.; ver-6.1: Task 5.1 is not done: apply.json lists it with done false, and its step is a live run of a server and a client, not this review or the archive. |
+| R-21 | 4 | 5 | should-fix | in-change | false-test | ["path","crates/mu-config/tests/stream.rs",205] | resolved | resolved in round 5 from fixed 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | The only test of the scenario 'A pattern of 65 characters' checks only that a 65-letter Pattern is refused. The scenario says the error names `quiet` and holds `64`. If the message lost `64`, or the field prefix of `quiet` were dropped, no test would fail. |
+| R-22 | 4 | 5 | should-fix | in-change | false-test | ["path","crates/mu-tui/tests/update.rs",4895] | resolved | resolved in round 5 from fixed 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | The test of 'A bad table from the server' only checks that the whole screen contains the word `layout`. The scenario names an error line. The test still passes if the client shows the notice at another level, or if `layout` shows on any other row. |
+| R-23 | 4 | 5 | should-fix | in-change | false-test | ["path","crates/mu-tui/tests/app.rs",3893] | resolved | resolved in round 5 from fixed 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | Scenario 'List the plan' says the screen shows the four numbered lines and then `quiet = ["sent"]`. list_the_plan checks only that each row is somewhere on the screen, so a /layout plan that prints quiet before the lines still passes. |
+| R-24 | 4 | 5 | should-fix | in-change | false-test | ["path","crates/mu-tui/tests/update.rs",4989] | resolved | resolved in round 5 from fixed 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | Scenario 'The plan shows the quiet streams and the tables' says that the numbered lines come first, then quiet, then the table. the_plan_shows_the_quiet_streams_and_the_tables uses screen.contains for each line, so it never checks that order. |
+| R-25 | 4 | 5 | should-fix | in-change | false-test | ["path","crates/mu-cli/tests/layout.rs",1081] | resolved | resolved in round 5 from fixed 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | Scenario 'A mistyped id from the command line' names exit status 1. a_mistyped_id_from_the_command_line goes through refused_command, which accepts any failed status. A refusal that exits with 2, or that dies on a signal, still passes. Other tests in the file assert status.code(). |
+| R-26 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The guide of the layouts describes the tables"] |  | regressed from fixed 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | the requirement 'The guide of the layouts describes the tables' is PARTIAL: The sentence says: It SHALL show a table that shows the stream `sent`. The guide lists the four lines of `default` with `quiet = ["sent"]`, and describes `[outputs.<id>]` and `quiet`, but no `[outputs.<id>]` table of the guide shows `sent` (ver-3). The project allows no test of the prose of a page, so the scenario has no test. |
+| R-27 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The client checks the layout that it gets"] | resolved | resolved in round 5 from fixed 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | the requirement 'The client checks the layout that it gets' is PARTIAL: The code checks the table with the server's rules and keeps the layout. But the only test of 'A bad table from the server' checks the screen for the word `layout`, not for an error line (ver-3). So that scenario has no test that fails when its THEN is wrong. |
+| R-28 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A bad list of patterns is refused"] |  | regressed from fixed 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | the requirement 'A bad list of patterns is refused' is PARTIAL: The code refuses each bad list and names the field. But the only test of 'A pattern of 65 characters' asserts is_err alone. It does not check that the error names `quiet` and holds `64` (ver-2). |
+| R-29 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The output command changes the table of an output"] |  | regressed from fixed 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | the requirement 'The output command changes the table of an output' is PARTIAL: The code does all that the requirement states. The only test of 'A mistyped id from the command line' asserts any failed status, not exit status 1 (ver-4), so the scenario has no test that fails when the exit code is wrong. |
+| R-30 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The plan commands list and edit the lines"] | resolved | resolved in round 5 from fixed 48bfbf29ff6d3caa7be75f3a50c0a3426a72d9b7 | 4 |  |  | the requirement 'The plan commands list and edit the lines' is PARTIAL: The code prints the numbered lines, then quiet, then the tables. The tests of 'List the plan' and 'The plan shows the quiet streams and the tables' check only that each line is present, so neither fails if the order changes (ver-2, ver-3). |
+| R-31 | 5 | 5 | blocker | in-change | false-test | ["path","crates/mu-config/tests/stream.rs",213] |  |  |  |  | severity? should-fix 0.75 | thirty_two_patterns_are_not_too_many takes its count from PATTERNS_MAX of the code under test. If PATTERNS_MAX became 31, the test would still pass: 31 patterns are taken and 32 are refused. a_quiet_list_of_33_patterns would also still pass, because the message at stream.rs:246 holds a literal 32. So no test fails when the scenario 'A list at both limits' (32 patterns are taken) breaks. |
+| R-32 | 5 | 5 | should-fix | in-change | false-test | ["path","crates/mu-tui/tests/update.rs",4961] |  |  |  |  |  | The only test of 'An id with no output', 'A refused change' and 'A bad pattern' checks that the word is somewhere on the screen. Each scenario names a warning line. The code gives Level::Warning, but if the notice came at another level (info or error), the test still passes. The support module has is_warning, and app.rs has notice_with, which checks Level::Warning. This is the same gap as R-22. |
+| R-33 | 5 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","unmatched-failure"],"mise run check"] |  |  |  |  |  | a verification run failed and matches no matrix row: exit 100 |
 
 ## Reviewed files
 
@@ -588,9 +562,9 @@ None.
 |---|---|
 | crates/mu-cli/src/config_verb.rs | edc1c68b3a8dc4aad56232e81b36db3f5c11031e |
 | crates/mu-cli/src/layout_verb.rs | ae11d2846c131a0283fdc094cd6b6bf841521bd3 |
-| crates/mu-cli/tests/client.rs | 4c75e9a36b2e11be83d46dec5193084b84a72ead |
+| crates/mu-cli/tests/client.rs | cd3ac0eb775dae4aef7ac117a90edb544a0f46ce |
 | crates/mu-cli/tests/config_store.rs | 9fb7186df26b206a225bccc99a6816b045f3a912 |
-| crates/mu-cli/tests/layout.rs | e0001388a47c2f731742f62f7fe48b69ab2467b0 |
+| crates/mu-cli/tests/layout.rs | 73d6308a0ad12d671c498c3fc56a323cd12079e6 |
 | crates/mu-cli/tests/support/mod.rs | 8ce0044e1cefe8ae380ff1c012380cfd7c01297d |
 | crates/mu-cli/tests/world_config.rs | 12f2b44252c23f2e1b20e2d50e63c81dc879d1c2 |
 | crates/mu-client/src/lib.rs | 9b953895f6a25db0a5132a57bdd1cad4746614d0 |
@@ -605,7 +579,7 @@ None.
 | crates/mu-config/src/layout/tree.rs | 99e4328c43b1985b42daced9f45f2dad6f1fb734 |
 | crates/mu-config/src/layout/write.rs | db02174d0541c4c79d6ea4b8d0c05686f4b9ace5 |
 | crates/mu-config/src/stream.rs | 0d3a01dc3a9d8691c48acd37251a026b1d8c5bf3 |
-| crates/mu-config/tests/layout.rs | cc6465ba78af853c7ef27a30cc793fa4ef55d332 |
+| crates/mu-config/tests/layout.rs | 19b779216ac64ce6dd300bc55f87c526e99b2c1c |
 | crates/mu-config/tests/stream.rs | adeec97ffd5c9c73c85861fbfe5f8be4e9fb7127 |
 | crates/mu-config/tests/support/mod.rs | 7f100fecc9094f568d8af5d8813e9d0ad3b4326f |
 | crates/mu-proto/proto/mu/v1/portal.proto | 8f233c3c3effa6d5a96bfee0479abd222a32025a |
@@ -621,19 +595,19 @@ None.
 | crates/mu-tui/src/registry.rs | ef3e6a9d60fc85e89b968da8db5cc72b44cf8340 |
 | crates/mu-tui/src/run.rs | 460da1e5bdcbf265c20940c65204392e0746c52a |
 | crates/mu-tui/src/update.rs | c2fbc8c4eb1f74d615101857d3f992ae7aec6163 |
-| crates/mu-tui/tests/app.rs | 7c7264b01c2761db49d28b2f7258949e0854b365 |
+| crates/mu-tui/tests/app.rs | 6211a935a2dcb420e7c7590552ac3ff82c9729fd |
 | crates/mu-tui/tests/arrange.rs | 382a40869cb38af452087620ed574d8e1cc44888 |
 | crates/mu-tui/tests/history_search.rs | 19cef588d536d13c6706c63676810e3c8d35147f |
 | crates/mu-tui/tests/snapshots/app__the_look_of_a_small_help_modal.snap | a00ed3687d9decd8d3e834a43dc9f75b70248ddb |
 | crates/mu-tui/tests/snapshots/app__the_look_of_the_help_modal.snap | df7d8c7bc7313492761913553d74c81f78462a58 |
 | crates/mu-tui/tests/snapshots/app__the_look_of_the_palette.snap | c3d72f118bc0f320f9255e1cd565a033193e0af6 |
 | crates/mu-tui/tests/support/mod.rs | 7646d3cc92375ecae1ccf55c01c0f0aa5240724f |
-| crates/mu-tui/tests/update.rs | 2bd1a5d90d5e7f3724dee9d6b50e342446a1195a |
+| crates/mu-tui/tests/update.rs | 26714b011df6a0d7f89d9dd4a161179ae38e19d1 |
 | docs/src/content/docs/decisions/internal-streams.md | 1f18af2d4a2afe9f209922ed0815ea456d2bde2a |
 | docs/src/content/docs/decisions/layout-model.md | 37a30c2725b3b3da1d1e8749d271c5b7f62d953c |
 | docs/src/content/docs/guides/client.md | 4eb4e6e750e0e8f61f9890e10e2214adaac972ca |
 | docs/src/content/docs/guides/configuration.md | 58dcb15b9da07e07eee1b53313a71277a947d3f3 |
-| docs/src/content/docs/guides/layouts.md | 46ed208c888eaff481d5a86b72f61cd7612771d7 |
+| docs/src/content/docs/guides/layouts.md | 2b6459cf7a1e1e70acebeeb5dc40649c6eabd9e8 |
 | openspec/changes/output-tables/.openspec.yaml | 263c438ddb04aada78a68db870afd832f2d8761f |
 | openspec/changes/output-tables/clarify.md | 0316ba2db44847ccd19585c844fe2062b69b49ef |
 | openspec/changes/output-tables/design.md | e6ad2f20bdc867534bb5a62ea5f0e7dc1fb799fa |
