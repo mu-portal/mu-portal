@@ -18,15 +18,15 @@ See proposal.md. `mux.page` returns `nil` for a line with no `=`, and the requir
 
 ### D1: The script reads the form itself
 
-`mux-page.lua` rewrites a line for which `mux.page` returns `nil`, whose command word is `p` or `page` in any case, whose argument starts with `;` and holds no `=`. The result is `page :` and the rest.
+For a line with no `=`, `mux-page.lua` puts a placeholder name and `=` after the command word, and reads the result with `mux.page`. If the mark is `;`, the result is `page :` and the text. So the test of the command word stays in `@mu/mux`.
 
-Alternative: let `mux.page` read a page with no name. Rejected: it changes the module for each type and each user script, and only Evennia needs it.
+Alternative: a pattern of the command word in the script. Rejected: it is a second copy of the split of `mux.page`. Alternative: let `mux.page` read a page with no name. Rejected: it changes the module for each type and each user script, and only Evennia needs it.
 
 The issue asks whether `p ;text` can be a page to a name that starts with `;`. A page to a name needs `=`, or a first word that is an account. Such a name is unlikely, and the mark `;` is what the player means.
 
 ### D2: A comma after `afar` is optional
 
-The two name patterns and the rule take `From afar(?:,? \([^)]*\))?, `. The text in the parentheses is free, so `to` and `To` both pass.
+The two name patterns take `From afar(?:,? \([^)]*\))?, `. The text in the parentheses is free, so `to` and `To` both pass. The rule does not change, because its branch `From afar, ` already takes the line.
 
 ### D3: One more branch for the sent page
 
@@ -60,4 +60,5 @@ None.
 ## Not covered
 
 - A live test of the MUSH forms: the Evennia of the test does not send them.
+- A sent page to one receiver with no parentheses, such as `To Bob you paged: 'hi'`. Nobody showed it.
 - An account whose name starts with `:`, which Evennia would take as the receiver of the rewritten line.

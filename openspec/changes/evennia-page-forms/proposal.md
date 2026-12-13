@@ -13,7 +13,7 @@ The live test game, Evennia as the image pins it, takes `page :text` with no nam
 ## What Changes
 
 - The script `mux-page` of `evennia` sends `p ;text` and `page ;text`, with no `=`, as `page :text`.
-- The name patterns and the rule `mux-page` of `evennia` also take `From afar, (…), `, with a comma after `afar`.
+- The name patterns of `evennia` also take `From afar, (…), `, with a comma after `afar`. The rule `mux-page` takes it already.
 - The rule `mux-page` of `evennia` also takes the sent page `To (…) you paged: '…'`.
 
 What you notice:
