@@ -709,7 +709,9 @@ The command applies the client layers and the worlds. It prints one line on stdo
 | Line | What happened |
 |---|---|
 | `<id>: added` | The world is new. With `autoconnect = true`, it connects. Otherwise it waits for a client to ask it to connect |
-| `<id>: changed, applies at the next connect` | The world keeps its open session. The new values apply at its next connect, which you ask for or which the reconnect makes |
+| `<id>: changed, applied` | No value waits. The world keeps its open session |
+| `<id>: changed, applied, port applies at the next connect` | The open session takes the other new values now. The named values wait for the next connect, which you ask for or which the reconnect makes. Only `host`, `port`, `tls` and `login` can wait |
+| `<id>: changed, port applies at the next connect` | Only values that wait changed |
 | `<id>: scripts changed, applied` | The scripts of the world changed, and each one loaded. The open session runs them from its next line on |
 | `<id>: removed` | The character file is gone, and the world left the list. A connect or a wait of it stopped |
 | `<id>: removed, stays until it disconnects` | The character file is gone, and the world is connected. It does not reconnect, and it leaves the list when it disconnects |
@@ -717,6 +719,16 @@ The command applies the client layers and the worlds. It prints one line on stdo
 A world with the same values and the same scripts gets no line. A value that moves to another file of the same world is no change.
 
 A changed script does not wait for a connect, and with the watcher on, a saved script needs no reload. The section [A saved script](#a-saved-script) tells how. The server loads the scripts of the world again, and each script starts new, so a value that a script kept is gone. If one script does not load, the world keeps each script as it was. The command writes one line to stderr that names the world, the file and the line of the error, and exits with status 1. The world also records a script error, and the other changes of the reload apply. A new world with a script that does not load starts without that script, and the command reports it in the same way.
+
+The open session takes each new value at once, except `host`, `port`, `tls` and `login`. A world with no connection and no connect takes all of them at once, so its line names none. The world records one system line in its journal, `settings changed, applied`, for the values that it takes at once.
+
+Some new values act on an open connection as follows:
+
+- A change of a line rule ends each capture, and turns each rule on again.
+- A new `keepalive` or `anti_idle` time counts from the reload.
+- With `reconnect.mode = "off"`, a world that waits to reconnect stops.
+- A new `columns` or `rows` value goes to a game that asked for the window size.
+- A new `charset` applies to the next line. If the game supports the change, mu also asks it to use the set. If the game refuses, mu keeps the new set and records the refusal.
 
 A reload never closes a session. It connects a disconnected world only when a new world sets `autoconnect = true`, or when a change turns `autoconnect` from off to on. So a world that you disconnected by hand stays disconnected.
 

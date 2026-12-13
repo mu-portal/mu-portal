@@ -18,7 +18,7 @@ Read the `rust-best-practices` skill before a task that changes Rust code.
 
 ## 4. Documentation
 
-- [ ] 4.1 After the pull request of issue #492 merged, or with no edit of its lines, update the table of `guides/configuration.md`, the store text of `architecture/server-and-clients.mdx` and the part "A reload" of `decisions/configuration-ownership.md`. Make sure that the site builds. Verify with `mise run docs:check`. Covers: none
+- [x] 4.1 After the pull request of issue #492 merged, or with no edit of its lines, update the table of `guides/configuration.md`, the store text of `architecture/server-and-clients.mdx` and the part "A reload" of `decisions/configuration-ownership.md`. Make sure that the site builds. Verify with `mise run docs:check`. Covers: none
 
 ## 5. Checks
 
