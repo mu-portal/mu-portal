@@ -1611,6 +1611,9 @@ async fn a_reload_across_a_server_restart() {
     let (mut session, mut client) = attached_with(TWO_WORLDS, &config, Answers::Default).await;
     session.server.signal(rustix::process::Signal::TERM);
     session.server.wait_exit().await;
+    client
+        .wait_top("disconnected", |top| top.contains("disconnected"))
+        .await;
     bind_alt_n(&config);
     let dir = std::sync::Arc::clone(session.server.dir());
     let _server = ServerBuilder::new()
