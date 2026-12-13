@@ -96,8 +96,8 @@ IF a text pair of the palette has a contrast ratio below 4.5:1 in a mode, THEN t
 - **THEN** it exits with a non-zero status, names `muted on bg`, `dark` and the ratio on stderr, and writes no file
 
 #### Scenario: A pair at exactly 4.5:1 passes
-- **WHEN** the script runs with a palette whose lowest text pair has a ratio of exactly 4.5:1
-- **THEN** it exits with status 0
+- **WHEN** the contrast check of the script gets a ratio of exactly 4.5:1
+- **THEN** it passes the pair
 
 #### Scenario: A pair just below 4.5:1 stops the script
 - **WHEN** the script runs with a palette whose lowest text pair has a ratio of 4.49:1

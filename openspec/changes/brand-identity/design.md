@@ -74,7 +74,7 @@ The cell size and the margin for each image:
 
 The margins keep the door inside the safe area of a platform mask.
 
-The SVG files draw each cell as a `rect` with its own `fill`, so they stay vector and no shape falls back to black. `favicon.svg` names its four colors as CSS variables: `--frame`, `--light`, `--step` and `--mu`. A `style` element sets the light values on the root, and a `@media (prefers-color-scheme: dark)` block sets the dark values. Each `rect` has `fill="var(--frame)"` or one of the others.
+The SVG files draw each cell as a `rect` with its own `fill`, so they stay vector and no shape falls back to black. `favicon.svg` shows no mu, because a browser tab draws it at 16 px. It names its three colors as CSS variables: `--frame`, `--light` and `--step`. A `style` element sets the light values on the root, and a `@media (prefers-color-scheme: dark)` block sets the dark values. Each `rect` has `fill="var(--frame)"` or one of the others.
 
 Alternative: draw the SVG and rasterize it with `sharp`. Rejected: the rasterizer smooths the edges of the cells at small sizes.
 
@@ -82,7 +82,7 @@ Alternative: draw the SVG and rasterize it with `sharp`. Rejected: the rasterize
 
 `favicon.ico` holds the 16 px and the 32 px PNG images. The ICO uses the light colors of the mark, because an ICO has no color scheme.
 
-The script uses the `sharp-ico` package to write the file, and the tests use it to read the file. Task 1.2 reads its documentation before the work depends on it.
+The script uses `encode` of the `sharp-ico` package, which takes the PNG buffers as they are. The tests read the file with `decode` of the same package. The script does not use `sharpsToIco`, because it resizes the images when it gets options.
 
 Alternative: write the ICO header by hand. Rejected by the project rule to reuse open source first.
 
@@ -123,16 +123,15 @@ The script reads the palette and checks each pair of tokens that Starlight uses 
 | muted text on background | `gray-3` on `black` | `gray-3` on `black` |
 | text on the sidebar | `gray-2` on `gray-6` | `gray-2` on `gray-7` |
 | link on background | `accent-high` on `black` | `accent` on `black` |
-| button text | `accent-low` on `accent-high` | `black` on `accent` |
-| aside text | `accent-high` on `accent-low` | `accent-high` on `accent-low` |
+| current page in the sidebar, and button text | `accent-low` on `accent-high` | `black` on `accent` |
 
-Each pair needs at least 4.5:1, by the WCAG 2 formula. The script compares the ratio with no rounding, so 4.5 passes and 4.49 fails. A pair below the limit stops the script before it writes a file.
+Each pair needs at least 4.5:1, by the WCAG 2 formula. The script compares the ratio with no rounding, so 4.5 passes and 4.49 fails. No pair of hex colors gives exactly 4.5:1 in floating point, so the test of 4.5 calls the compare function of the script. A pair below the limit stops the script before it writes a file.
 
 The script takes `--src <folder>` and `--out <folder>`. Their defaults are the committed folders. A test points them at a copy, so it can run the script with a bad palette.
 
 ### D8: The drift check compares by kind
 
-`check.mjs` takes `--src <folder>` and `--exports <folder>`, with the committed folders as defaults. It runs the script with `--out` set to a temporary folder and compares each export with the file in the export folder:
+`check.mjs` takes `--src <folder>` and `--exports <folder>`, with the committed folders as defaults. It builds the exports in memory with the functions of the script, and compares each one with the file in the export folder:
 
 - SVG, CSS and JSON: equal bytes.
 - PNG and ICO images from a grid: equal decoded pixels. This allows a different PNG encoder version.
