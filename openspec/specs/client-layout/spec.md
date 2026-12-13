@@ -27,7 +27,7 @@ The blocks SHALL be `tabs`, `output`, `editor` and `statusline`. `tabs` shows th
 - **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `output`
 
 ### Requirement: An output shows the lines of its id
-Each line of text SHALL have one or more streams. The client SHALL take the streams of a line of a world from its event. The notices of the client SHALL be in the stream `notices`. An `output` with no `showing` SHALL show the stream with the same name as its id. The output `main` with no `showing` SHALL show the streams `main` and `notices`. It SHALL NOT show the stream `sent` of the echo.
+Each line of text SHALL have one or more streams. The client SHALL take the streams of a line of a world from its event. The notices of the client SHALL be in the stream `notices`. An `output` with no `show` in its table SHALL show the stream with the same name as its id. The output `main` with no `show` SHALL show the streams `main` and `notices`. It SHALL NOT show the stream `sent` of the echo.
 
 #### Scenario: One output shows the notices too
 - **GIVEN** the layout `default` is in use, and the world in focus is the fake world `alpha/aria`
@@ -35,7 +35,8 @@ Each line of text SHALL have one or more streams. The client SHALL take the stre
 - **THEN** the pane of `main` shows `Welcome, aria.` and a warning line
 
 #### Scenario: An output for the notices
-- **GIVEN** the layout in use holds the lines `output as main showing main`, `editor below main` and `output as notices right of main`
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as notices right of main`
+- **AND** the layout also has the table `outputs.main` with `show = ["main"]`
 - **AND** the world in focus is the fake world `alpha/aria`
 - **WHEN** the user runs the command `/focus nowhere/nobody`
 - **THEN** the pane of `notices` shows a warning line
@@ -52,10 +53,11 @@ Each line of text SHALL have one or more streams. The client SHALL take the stre
 - **THEN** the pane of `main` shows no row that starts with `> `
 
 ### Requirement: One output is the main output
-Each layout SHALL hold exactly one `output` with the id `main`. A line `output` with no `as` SHALL make the block `main`, so each other `output` SHALL set its own id with `as`. The id `main` SHALL give the block no other role than its default `showing`.
+Each layout SHALL hold exactly one `output` with the id `main`. A line `output` with no `as` SHALL make the block `main`, so each other `output` SHALL set its own id with `as`. The id `main` SHALL give the block no other role than its default `show`.
 
 #### Scenario: The main output is not the first output line
-- **GIVEN** a layout holds the lines `editor`, `output as notices above editor`, `output as main showing main left of notices` and `quiet sent`
+- **GIVEN** a layout holds the lines `editor`, `output as notices above editor` and `output left of notices`
+- **AND** the layout also has the table `outputs.main` with `show = ["main"]` and `quiet = ["sent"]`
 - **WHEN** a world sends the line `A line.`, and the user runs the command `/focus nowhere/nobody`
 - **THEN** the pane of `main` shows `A line.`, and the pane of `notices` shows a warning line
 
@@ -68,24 +70,28 @@ Each layout SHALL hold exactly one `output` with the id `main`. A line `output` 
 At the arrival of a line, the client SHALL put it into each `output` that shows one of its streams at that time. The client SHALL use the outputs for the world of the line. A later change of the layout SHALL NOT move the line. A notice SHALL be a line of the stream `notices` for the world in focus. The notice of a line that the server refused SHALL be a line of the stream `notices` for the world of that line, and SHALL come back after a Reset.
 
 #### Scenario: A refused line goes to the notices
-- **GIVEN** the layout in use holds the lines `output as main showing main`, `tabs above main`, `editor below main`, `statusline below editor`, `output as notices right of main, 30%` and `quiet sent`, and `alpha/aria` has the focus
+- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor`, `output as notices right of main, 30%` and `alpha/aria` has the focus
+- **AND** the layout also has the table `outputs.main` with `show = ["main"]` and `quiet = ["sent"]`
 - **WHEN** the user sends the line `hi`, and the server refuses it with the reason `down`
 - **THEN** the last line of the pane of `notices` is the warning line `down`
 - **AND** the pane of `main` shows no notice line
 
 #### Scenario: A refused line of a world that lost the focus
-- **GIVEN** the layout in use holds the lines `output as main showing main`, `tabs above main`, `editor below main`, `statusline below editor`, `output as notices right of main, 30%` and `quiet sent`, and `alpha/aria` has the focus
+- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor`, `output as notices right of main, 30%` and `alpha/aria` has the focus
+- **AND** the layout also has the table `outputs.main` with `show = ["main"]` and `quiet = ["sent"]`
 - **WHEN** the user sends the line `hi`, runs the command `/focus beta/bryn`, and the server then refuses the line with the reason `down`
 - **THEN** no pane shows a notice line
 - **AND** after the command `/focus alpha/aria`, the last line of the pane of `notices` is the warning line `down`
 
 #### Scenario: A refused line after a Reset
-- **GIVEN** the layout in use holds the lines `output as main showing main`, `tabs above main`, `editor below main`, `statusline below editor`, `output as notices right of main, 30%` and `quiet sent`, and `alpha/aria` has the focus
+- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor`, `output as notices right of main, 30%` and `alpha/aria` has the focus
+- **AND** the layout also has the table `outputs.main` with `show = ["main"]` and `quiet = ["sent"]`
 - **WHEN** the server refuses a line of `alpha/aria` with the reason `down`, and then sends a Reset
 - **THEN** the pane of `notices` shows the warning line `down` one time
 
 #### Scenario: A line with no world goes to the notices
-- **GIVEN** the layout in use holds the lines `output as main showing main`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`, and the server has no world
+- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`, and the server has no world
+- **AND** the layout also has the table `outputs.main` with `show = ["main"]`
 - **WHEN** the user types `hi` and presses Enter
 - **THEN** the pane of `notices` shows a warning line, and the pane of `main` shows none
 
@@ -157,7 +163,7 @@ Typed text and each entry that edits or sends SHALL go to the editor with the in
 - **THEN** the editor of `beta/bryn` holds `x`
 
 ### Requirement: A layout is a plan of numbered lines
-A layout SHALL be a plan: a list of 1 to 32 lines in order. mu SHALL show each line with its number, from 1, and each error about a line SHALL name its number. The first line SHALL be one block, which takes the whole screen. Each later block line SHALL place one new block next to an anchor, a block of an earlier line: `<block> above <anchor>`, `below`, `left of` or `right of`. The new block SHALL take a part of the pane of the anchor, on that side. A `quiet` line can end the plan.
+A layout SHALL be a plan: a list of 1 to 32 lines in order. mu SHALL show each line with its number, from 1, and each error about a line SHALL name its number. Each line SHALL place one block. The first line SHALL be one block, which takes the whole screen. Each later block line SHALL place one new block next to an anchor, a block of an earlier line: `<block> above <anchor>`, `below`, `left of` or `right of`. The new block SHALL take a part of the pane of the anchor, on that side.
 
 #### Scenario: The output above the tabs
 - **GIVEN** the layout in use holds the lines `output`, `tabs below main` and `editor below tabs`
@@ -175,7 +181,17 @@ A layout SHALL be a plan: a list of 1 to 32 lines in order. mu SHALL show each l
 #### Scenario: The numbers of the lines
 - **GIVEN** a server serves `<dir>`
 - **WHEN** the user runs `mu layout show default`
-- **THEN** stdout holds `1. output`, `2. tabs above main`, `3. editor below main`, `4. statusline below editor` and `5. quiet sent`
+- **THEN** stdout holds `1. output`, `2. tabs above main`, `3. editor below main` and `4. statusline below editor`
+
+#### Scenario: A quiet line is no line
+- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `quiet sent`
+- **WHEN** the user runs `mu layout show mine`
+- **THEN** stderr holds one line that contains `line 3` and `quiet`
+
+#### Scenario: A sentence names no stream
+- **GIVEN** `clients/layouts/mine.toml` holds the lines `editor` and `output as comms showing chan-* above editor`
+- **WHEN** the user runs `mu layout show mine`
+- **THEN** stderr holds one line that contains `line 2` and `showing`
 
 ### Requirement: A line and a key have a limit
 A line of a plan SHALL have at most 256 characters as mu writes it, and SHALL NOT name one anchor twice. Each part of a key of `[world-layouts]` SHALL have at most 64 characters, so a key has at most 129. A line or a key past a limit SHALL be an error that names the limit.
@@ -341,7 +357,6 @@ A layout SHALL be bad in each of these cases, and its notice SHALL name the line
 - an anchor that is not on an earlier line
 - no `editor`
 - no `output` with the id `main`, or no `output` that shows the stream `notices`
-- a bad pattern after `showing`
 - more than 32 lines, or more than 8 levels of splits
 
 #### Scenario: An unknown block
@@ -365,7 +380,7 @@ A layout SHALL be bad in each of these cases, and its notice SHALL name the line
 - **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `editor`
 
 #### Scenario: No output for the notices
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `output as main showing main, chan-*` and `editor below main`
+- **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main` and `[outputs.main]` with `show = ["main", "chan-*"]`
 - **WHEN** the user runs `mu layout show mine`
 - **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `notices`
 
@@ -380,16 +395,16 @@ A layout SHALL be bad in each of these cases, and its notice SHALL name the line
 - **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `32`
 
 ### Requirement: A plan that mu writes again gives the same screen
-When mu writes a plan again from a screen, the new plan SHALL give the same screen at each terminal size. It SHALL keep the id of each block, and the `quiet` line as the last line.
+When mu writes a plan again from a screen, the new plan SHALL give the same screen at each terminal size. It SHALL keep the id of each block, and the quiet streams and the tables of the layout.
 
 #### Scenario: Any layout reads back
-- **GIVEN** any valid layout, with or without a `quiet` line
+- **GIVEN** any valid layout, with or without quiet streams and tables
 - **WHEN** mu writes a plan from it and reads that plan
 - **THEN** the second layout equals the first, and each block has the same id
-- **AND** the second layout has the same quiet streams as the first
+- **AND** the second layout has the same quiet streams and tables as the first
 
 ### Requirement: The built-in layouts
-mu SHALL have one built-in layout, `default`, with the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `quiet sent`. It SHALL be the default layout.
+mu SHALL have one built-in layout, `default`, with the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `quiet = ["sent"]`, and no table. It SHALL be the default layout.
 
 #### Scenario: The default layout
 - **GIVEN** the configuration directory of the server holds no `clients` directory
@@ -403,7 +418,8 @@ mu SHALL have one built-in layout, `default`, with the lines `output`, `tabs abo
 - **AND** row 22 is the editor, and row 24 is the statusline
 
 #### Scenario: The sidebar layout
-- **GIVEN** `clients/layouts/sidebar.toml` holds `place` with the lines `output as main showing main`, `tabs above main`, `editor below main`, `statusline below editor`, `output as notices right of main, 30%` and `quiet sent`, `clients/global.toml` holds `layout = "sidebar"`, and a server has the fake world `alpha/aria`
+- **GIVEN** `clients/layouts/sidebar.toml` holds `place` with the lines `output`, `tabs above main`, `editor below main`, `statusline below editor`, `output as notices right of main, 30%` and `clients/global.toml` holds `layout = "sidebar"`, and a server has the fake world `alpha/aria`
+- **AND** the layout also has the table `outputs.main` with `show = ["main"]` and `quiet = ["sent"]`
 - **WHEN** the user starts `mu client` in a terminal of 80 columns and 24 rows
 - **THEN** row 1 shows `[alpha/aria]`, row 24 is the statusline, and a divider shows in column 56
 
@@ -426,7 +442,8 @@ mu SHALL have one built-in layout, `default`, with the lines `output`, `tabs abo
 Between two panes, the client SHALL draw a rule. A pane of `output` SHALL show a title row in two cases: its pane is a stack, or the layout holds more than one `output`. The title row SHALL show the id of each block of the pane. The title row SHALL be the first row of the pane.
 
 #### Scenario: Two text panes
-- **GIVEN** the layout in use holds the lines `output as main showing main`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`
+- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`
+- **AND** the layout also has the table `outputs.main` with `show = ["main"]`
 - **WHEN** the client draws the screen
 - **THEN** the first row of the left pane shows `[main]`, and the first row of the right pane shows `[notices]`
 
@@ -453,11 +470,17 @@ When an attached client gets a configuration with another layout, it SHALL draw 
 - **AND** the editor holds `draft`
 
 ### Requirement: The client checks the layout that it gets
-The client SHALL check the lines of each layout that it gets with the same rules as the server. If the check fails, the client SHALL keep its layout and show a notice that names `layout`.
+The client SHALL check the lines, the quiet streams and the tables of each layout that it gets with the same rules as the server. If the check fails, the client SHALL keep its layout and show a notice that names `layout`.
 
 #### Scenario: A layout with no editor from the server
 - **GIVEN** a client with the layout `default`
 - **WHEN** it gets a configuration whose layout holds the one line `output`
+- **THEN** the client keeps the layout `default`
+- **AND** the screen shows an error line that contains `layout`
+
+#### Scenario: A bad table from the server
+- **GIVEN** a client with the layout `default`
+- **WHEN** it gets a configuration whose layout has a `show` with the pattern `!chan`
 - **THEN** the client keeps the layout `default`
 - **AND** the screen shows an error line that contains `layout`
 
@@ -547,71 +570,65 @@ The client SHALL draw the layout of the world in focus. That SHALL be the layout
 - **WHEN** the user runs the entry `focus-next`, and then the entry `focus-prev`
 - **THEN** the editor holds `draft`, and row 24 is the editor
 
-### Requirement: An output shows the streams that its patterns match
-The form `output as <id> showing <pattern>, ...` SHALL set the streams of an output. A pattern SHALL be a glob with `*` and `?`. A pattern with `!` in front SHALL exclude. An output SHALL show a stream that matches at least one pattern without `!` and no pattern with `!`. The order of the patterns SHALL NOT matter.
-
-#### Scenario: One output for all channels
-- **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\[(\w+)\] '` and `stream = "chan-$1"`
-- **AND** the layout in use holds the lines `output`, `editor below main` and `output as comms showing chan-*, pages right of main`, and the world in focus is the fake world `alpha/aria`
-- **WHEN** the user sends `[Public] one` and `[Ooc] two`
-- **THEN** the pane of `comms` shows `You say, "[Public] one"` and `You say, "[Ooc] two"`
-- **AND** the pane of `main` shows neither
-
-#### Scenario: An exclusion
-- **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\[(\w+)\] '` and `stream = "chan-$1"`
-- **AND** the layout in use holds the lines `output as main showing main, notices, chan-*, !chan-ooc` and `editor below main`, and the world in focus is the fake world `alpha/aria`
-- **WHEN** the user sends `[Public] one` and `[Ooc] two`
-- **THEN** the pane of `main` shows `You say, "[Public] one"` and not `You say, "[Ooc] two"`
-
-#### Scenario: A plan keeps the patterns
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as comms showing chan-*, pages right of main, 30%`
-- **WHEN** the user runs `mu layout show mine`
-- **THEN** stdout holds the line `output as comms showing chan-*, pages right of main, 30%`
-
 ### Requirement: A bad list of patterns is refused
-A list of only exclusions SHALL be bad, and so SHALL an empty list or a lone `!`. A pattern that starts with `re:` or `/` SHALL be bad. A pattern that starts with a digit, or that is a word of the sentences, SHALL be bad, because no stream name has that form.
+A list `show`, `omit` or `quiet` SHALL hold at most 32 patterns of at most 64 characters, and `show` at least 1. A pattern that is empty, starts with `!`, `re:`, `/` or a digit, is a word of the sentences, or holds a character other than those of a stream name, `*` and `?`, SHALL be bad. The error SHALL name the field.
 
 #### Scenario: Only exclusions
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as side showing !chan-* right of main`
+- **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main`, `output as side right of main` and `[outputs.side]` with `show = ["chan-*", "!chan-ooc"]`
 - **WHEN** the user runs `mu layout show mine`
-- **THEN** stderr holds one line that contains `line 3` and `showing`
+- **THEN** stderr holds one line that contains `outputs.side.show`, `!chan-ooc` and `omit`
 
 #### Scenario: An empty list of patterns
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as side showing right of main`
+- **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main`, `output as side right of main` and `[outputs.side]` with `show = []`
 - **WHEN** the user runs `mu layout show mine`
-- **THEN** stderr holds one line that contains `line 3` and `showing`
+- **THEN** stderr holds one line that contains `outputs.side.show`
 
 #### Scenario: A reserved pattern
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as side showing re:chan right of main`
+- **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main`, `output as side right of main` and `[outputs.side]` with `omit = ["re:chan"]`
 - **WHEN** the user runs `mu layout show mine`
-- **THEN** stderr holds one line that contains `line 3` and `re:chan`
+- **THEN** stderr holds one line that contains `outputs.side.omit` and `re:chan`
 
 #### Scenario: A pattern that is a word
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as side showing at below main`
+- **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main` and `output as side right of main`, and the field `quiet = ["at"]`
 - **WHEN** the user runs `mu layout show mine`
-- **THEN** stderr holds one line that contains `line 3` and `at`
+- **THEN** stderr holds one line that contains `quiet` and `at`
 
 #### Scenario: A pattern that starts with a digit
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `tabs`, `output as main showing main, notices, 30 below tabs` and `editor below main`
+- **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main`, `output as side right of main` and `[outputs.side]` with `show = ["30"]`
 - **WHEN** the user runs `mu layout show mine`
-- **THEN** stderr holds one line that contains `line 2` and `30`
+- **THEN** stderr holds one line that contains `outputs.side.show` and `30`
+
+#### Scenario: A list at both limits
+- **GIVEN** a layout file whose `quiet` holds 32 patterns, one of them of 64 letters
+- **WHEN** mu reads it
+- **THEN** mu takes the layout
+
+#### Scenario: A list of 33 patterns
+- **GIVEN** a layout file whose `quiet` holds 33 patterns
+- **WHEN** mu reads it
+- **THEN** the error names `quiet` and holds `32`
+
+#### Scenario: A pattern of 65 characters
+- **GIVEN** a layout file whose `quiet` holds one pattern of 65 letters
+- **WHEN** mu reads it
+- **THEN** the error names `quiet` and holds `64`
 
 ### Requirement: A line shows in each output that matches it
-A line SHALL show in each output that shows one of its streams. One output SHALL show a line one time. This SHALL also hold if the output shows more than one of the streams of the line.
+A line SHALL show in each `output` that shows it. An output SHALL show a line if one of its streams matches the `show` of the output and none matches its `omit`. One output SHALL show a line one time.
 
 #### Scenario: Two outputs show main
-- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as log showing main right of main`, and the world in focus is the fake world `alpha/aria`
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as log right of main`, with `[outputs.log]` `show = ["main"]`, and the world in focus is the fake world `alpha/aria`
 - **WHEN** the client draws the screen
 - **THEN** the panes of `main` and `log` each show `Welcome, aria.`
 
 #### Scenario: A line in two streams of one output
 - **GIVEN** `global.toml` has the rule `page` with `pattern = '^You say, "page'` and `stream = ["pages", "main"]`
-- **AND** the layout `default` is in use with the line `output` replaced by `output as main showing main, notices, pages`, and the world in focus is the fake world `alpha/aria`
+- **AND** the layout `default` is in use with `[outputs.main]` `show = ["main", "notices", "pages"]`, and the world in focus is the fake world `alpha/aria`
 - **WHEN** the user sends `page hi`
 - **THEN** the pane of `main` shows `You say, "page hi"` one time
 
 ### Requirement: A stream with no output gets one notice
-IF no output of the layout of its world shows a line, THEN the client SHALL show one warning for each of its streams that is not quiet. The warning names the stream and the world, as a line of the stream `notices` of that world. A line that an output shows SHALL give no warning. The client SHALL show no other such warning for that pair until it starts again, or until 256 newer pairs got one. A Reset SHALL make it forget each pair. The line SHALL stay in the journal.
+IF no output of the layout of its world shows a line, THEN the client SHALL show one warning, as a line of `notices` of that world, for each stream of the line that no `show` matches, or, if each is matched, for each that an `omit` matches, except a quiet one. It SHALL name the stream and the world. It SHALL show none again for that pair until it starts again or 256 newer pairs got one. A Reset SHALL make it forget each pair. The line SHALL stay in the journal.
 
 #### Scenario: A channel with no output
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\[(\w+)\] '` and `stream = "chan-$1"`
@@ -638,7 +655,7 @@ IF no output of the layout of its world shows a line, THEN the client SHALL show
 - **THEN** the client shows the notice of `chan-public` a second time
 
 #### Scenario: The echo with no quiet line
-- **GIVEN** the layout in use holds the lines `output` and `editor below main`, and the world in focus is the fake world `alpha/aria`
+- **GIVEN** the layout in use holds the lines `output` and `editor below main` and no quiet stream, and the world in focus is the fake world `alpha/aria`
 - **WHEN** the user sends `one` and `two`
 - **THEN** the pane of `main` shows one warning line that contains `sent` and `alpha/aria`
 
@@ -672,7 +689,8 @@ A change can leave the layout with no `main`, or with no output that shows `noti
 - **AND** the pane of `main` shows a warning line that contains `main`
 
 #### Scenario: Hide the only output of the notices
-- **GIVEN** the layout in use holds the lines `output as main showing main`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`
+- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`
+- **AND** the layout also has the table `outputs.main` with `show = ["main"]`
 - **WHEN** the user runs the command `/pane hide notices`
 - **THEN** the pane of `notices` still shows, and its last line is a warning line that contains `notices`
 
@@ -682,77 +700,64 @@ A change can leave the layout with no `main`, or with no output that shows `noti
 - **THEN** the screen shows no pane of `notices`
 
 ### Requirement: An output can show the streams of all worlds
-The form `output as <id> of all worlds` SHALL place an output that shows its streams for every world. The words `of all worlds` SHALL come right after the id, and before `showing`. Such an output SHALL be one pane for all worlds. If the focus moves, it SHALL keep its lines. The output `main` SHALL NOT take this form. The words `all`, `worlds` and `showing` SHALL be words of the sentences.
+An `output` whose table has `all_worlds = true` SHALL show its streams for every world, in one pane. If the focus moves, it SHALL keep its lines. The table of `main` SHALL NOT set `all_worlds`.
 
 #### Scenario: A page from another world
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\['` and `stream = "chat"`
-- **AND** the layout in use holds the lines `output`, `editor below main` and `output as chat of all worlds right of main`, and the server has the fake worlds `alpha/aria` and `beta/bryn`
+- **AND** the layout in use holds the lines `output`, `editor below main` and `output as chat right of main`, with `[outputs.chat]` `all_worlds = true`, and the server has the fake worlds `alpha/aria` and `beta/bryn`
 - **WHEN** the user runs `/focus beta/bryn`, types `[Public] hi`, presses Enter, and runs `/focus alpha/aria`
 - **THEN** the pane of `chat` shows `beta/bryn: You say, "[Public] hi"`
 - **AND** the pane of `main` shows `Welcome, aria.`
 
 #### Scenario: Patterns of all worlds
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as comms of all worlds showing chan-*, pages right of main, 30%`
+- **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main`, `output as comms right of main` and `[outputs.comms]` with `show = ["chan-*", "pages"]` and `all_worlds = true`
 - **WHEN** the user runs `mu layout show mine`
-- **THEN** stdout holds the line `output as comms of all worlds showing chan-*, pages right of main, 30%`
+- **THEN** stdout holds `[outputs.comms]`, `show = ["chan-*", "pages"]` and `all_worlds = true`
 
 #### Scenario: The main output of all worlds
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `output as main of all worlds` and `editor below main`
+- **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main` and `[outputs.main]` with `all_worlds = true`
 - **WHEN** the user runs `mu layout show mine`
-- **THEN** stderr holds one line that contains `line 1` and `main`
+- **THEN** stderr holds one line that contains `outputs.main` and `all_worlds`
 
 #### Scenario: The id all
 - **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as all right of main`
 - **WHEN** the user runs `mu layout show mine`
-- **THEN** stderr holds one line that contains `line 3` and `all`
+- **THEN** stdout holds the line `3. output as all right of main`
 
 #### Scenario: The scope after the place
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as chat right of main of all worlds`
+- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as chat of all worlds right of main`
 - **WHEN** the user runs `mu layout show mine`
-- **THEN** stderr holds one line that contains `line 3`
+- **THEN** stderr holds one line that contains `line 3` and `of`
 
 #### Scenario: A place command with the scope
 - **GIVEN** the layout `default` is in use, and the world in focus is the fake world `alpha/aria`
-- **WHEN** the user runs the command `/place output as notices of all worlds right of main` and then `/focus nowhere/nobody`
+- **WHEN** the user runs `/place output as notices right of main`, `/output notices worlds all` and then `/focus nowhere/nobody`
 - **THEN** the pane of `notices` shows a line that starts with `alpha/aria: 🔶 ` and contains `nowhere/nobody`
 
 ### Requirement: A prompt goes to the outputs that show its streams
-A prompt of a world SHALL be the unfinished line of each `output` of that world that shows one of its streams. An `output` of all worlds SHALL show no prompt, because its pane is shared.
+A prompt of a world SHALL be the unfinished line of each `output` of that world that shows it. An `output` of all worlds SHALL show no prompt, because its pane is shared.
 
 #### Scenario: A prompt in two outputs
-- **GIVEN** the layout in use holds the lines `output`, `editor below main`, `output as log showing main right of main` and `output as chat showing chan-* below log`
+- **GIVEN** the layout in use holds the lines `output`, `editor below main`, `output as log right of main` and `output as chat below log`, with `[outputs.log]` `show = ["main"]` and `[outputs.chat]` `show = ["chan-*"]`
 - **WHEN** the world `alpha/aria` sends the prompt `HP 10>` in the stream `main`
 - **THEN** the panes of `main` and `log` show `HP 10>` as their unfinished line, and the pane of `chat` does not
 
 #### Scenario: No prompt in an output of all worlds
-- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as log of all worlds showing main right of main`
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as log right of main`, with `[outputs.log]` `show = ["main"]` and `all_worlds = true`
 - **WHEN** the world `alpha/aria` sends the prompt `HP 10>` in the stream `main`
 - **THEN** the pane of `log` does not show `HP 10>`
-
-### Requirement: A place keeps the streams of an output
-A `/place` of an `output` that is on the screen, with no `of all worlds` and no `showing`, SHALL keep the streams and the scope of that output. A `/place` with `of all worlds` or `showing` SHALL set them from the sentence.
-
-#### Scenario: A place command keeps the streams
-- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as comms of all worlds showing chan-* below main`
-- **WHEN** the user runs the command `/place output as comms right of main`
-- **THEN** the third line of the layout is `output as comms of all worlds showing chan-* right of main`
-
-#### Scenario: A place command with showing sets the streams
-- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as comms of all worlds showing chan-* below main`
-- **WHEN** the user runs the command `/place output as comms showing pages right of main`
-- **THEN** the third line of the layout is `output as comms showing pages right of main`
 
 ### Requirement: A line in an output of all worlds names its owner
 In an output of all worlds, each line SHALL start with its owner and `: `. The owner of a line of a world SHALL be the id of the world. The owner of a notice of the client SHALL be the world that the notice belongs to. A notice that belongs to no world SHALL have the owner `client`. The prefix SHALL be dim.
 
 #### Scenario: Two worlds in one pane
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\['` and `stream = "chat"`
-- **AND** the layout in use holds the lines `output`, `editor below main` and `output as chat of all worlds right of main`, and the server has the fake worlds `alpha/aria` and `beta/bryn`
+- **AND** the layout in use holds the lines `output`, `editor below main` and `output as chat right of main`, with `[outputs.chat]` `all_worlds = true`, and the server has the fake worlds `alpha/aria` and `beta/bryn`
 - **WHEN** the user sends `[Public] one` to `alpha/aria`, runs `/focus beta/bryn`, and sends `[Public] two`
 - **THEN** the pane of `chat` shows `alpha/aria: You say, "[Public] one"` above `beta/bryn: You say, "[Public] two"`
 
 #### Scenario: A notice in an output of all worlds
-- **GIVEN** the layout in use holds the lines `output as main showing main`, `editor below main` and `output as notices of all worlds right of main`, and the server has no world
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as notices right of main`, with `[outputs.main]` `show = ["main"]` and `[outputs.notices]` `all_worlds = true`, and the server has no world
 - **WHEN** the user types `hi` and presses Enter
 - **THEN** the pane of `notices` shows a line that starts with `client: 🔶 `
 
@@ -761,17 +766,22 @@ A line of a world SHALL go to the panes that the layout of that world names for 
 
 #### Scenario: A world with another layout
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\['` and `stream = "chat"`
-- **AND** the world `alpha/aria` has a layout with the lines `output`, `editor below main` and `output as chat of all worlds right of main`, and the world `beta/bryn` has the layout `default`
+- **AND** the world `alpha/aria` has a layout with the lines `output`, `editor below main`, `output as chat right of main` and `[outputs.chat]` `all_worlds = true`, and the world `beta/bryn` has the layout `default`
 - **WHEN** the user sends `[Public] two` to `beta/bryn`, and runs `/focus alpha/aria`
 - **THEN** the pane of `chat` does not show `beta/bryn: You say, "[Public] two"`
 
 ### Requirement: Ids and stream names are lower case
-The id of a block and each pattern after `showing` SHALL be lower case. Before mu checks one of them, it SHALL turn each upper-case letter to lower case. A plan SHALL show the lower-case form.
+The id of a block, each key of `outputs` and each pattern SHALL be lower case. Before mu checks one of them, it SHALL turn each upper-case letter to lower case. A plan SHALL show the lower-case form.
 
 #### Scenario: An id in upper case
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as Comms showing Chan-*, Pages right of main`
+- **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main`, `output as Comms right of main` and `[outputs.COMMS]` with `show = ["Chan-*"]`
 - **WHEN** the user runs `mu layout show mine`
-- **THEN** stdout holds the line `output as comms showing chan-*, pages right of main`
+- **THEN** stdout holds `3. output as comms right of main`, `[outputs.comms]` and `show = ["chan-*"]`
+
+#### Scenario: Two keys for one id
+- **GIVEN** `clients/layouts/mine.toml` holds `[outputs.comms]` and `[outputs.Comms]`
+- **WHEN** the user runs `mu layout show mine`
+- **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `comms`
 
 ### Requirement: A rule lies between each two panes
 The client SHALL draw a rule of one column of `│` between two parts of a split of columns, and a rule of one row of `─` between two parts of a split of rows. Where two rules meet, it SHALL draw the box character that joins them. It SHALL draw no rule on the outer edge of the screen. Each rule SHALL take its row or its column from the parts beside it.
@@ -886,71 +896,23 @@ On a screen under 40 columns or under 8 rows, WHILE a key armed a quit, the firs
 - **WHEN** the terminal becomes 30 columns and 24 rows
 - **THEN** row 1 starts with `1 unsent; quit again drops`
 
-### Requirement: A layout names its quiet streams
-The last line of a plan SHALL be a `quiet` line or the line of a block. The form is `quiet <pattern>, ...`. Its patterns SHALL follow each rule of the patterns after `showing`. A stream that the `quiet` line matches SHALL be a quiet stream of the layout. A `quiet` line SHALL place no block. The limits of a line SHALL hold for it as mu writes it.
-
-#### Scenario: A plan keeps the quiet line
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `quiet sent, chan-*`
-- **WHEN** the user runs `mu layout show mine`
-- **THEN** stdout holds the line `3. quiet sent, chan-*`
-
-#### Scenario: A quiet line that is not the last line
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `quiet sent` and `editor below main`
-- **WHEN** the user runs `mu layout show mine`
-- **THEN** stderr holds one line that contains `line 2` and `quiet`
-
-#### Scenario: Two quiet lines
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main`, `quiet sent` and `quiet chan-*`
-- **WHEN** the user runs `mu layout show mine`
-- **THEN** stderr holds one line that contains `line 3` and `quiet`
-
-#### Scenario: A quiet line alone
-- **GIVEN** `clients/layouts/mine.toml` holds the line `quiet sent`
-- **WHEN** the user runs `mu layout show mine`
-- **THEN** stderr holds one line that contains `line 1` and `quiet`
-
-#### Scenario: A quiet line of only exclusions
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `quiet !sent`
-- **WHEN** the user runs `mu layout show mine`
-- **THEN** stderr holds one line that contains `line 3` and `quiet`
-
-#### Scenario: A quiet line with no pattern
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `quiet`
-- **WHEN** the user runs `mu layout show mine`
-- **THEN** stderr holds one line that contains `line 3` and `quiet`
-
-#### Scenario: A quiet line with a bad pattern
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `quiet sent, re:chan`
-- **WHEN** the user runs `mu layout show mine`
-- **THEN** stderr holds one line that contains `line 3` and `re:chan`
-
-#### Scenario: A quiet line that mu writes with more than 256 characters
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and a `quiet` line of 256 characters whose patterns have bare commas between them
-- **WHEN** the user runs `mu layout show mine`
-- **THEN** stderr holds one line that contains `line 3` and `256`
-
-#### Scenario: A quiet line counts in the limit of lines
-- **GIVEN** `clients/layouts/mine.toml` holds 32 lines that place blocks, and then the line `quiet sent`
-- **WHEN** the user runs `mu layout show mine`
-- **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `32`
-
 ### Requirement: A quiet stream gets no notice
-A stream that no output of the layout of its world shows, and that is a quiet stream of that layout, SHALL give no notice of a stream with no output. The client SHALL NOT remember its pair in the memory of those notices.
+A quiet stream of the layout of its world SHALL give no notice of a stream with no output. The client SHALL NOT remember its pair in the memory of those notices.
 
 #### Scenario: A quiet stream by a glob
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\[(\w+)\] '` and `stream = "chan-$1"`
-- **AND** the layout in use holds the lines `output`, `editor below main` and `quiet sent, chan-*`, and the world in focus is the fake world `alpha/aria`
+- **AND** the layout in use holds the lines `output`, `editor below main` and `quiet = ["sent", "chan-*"]`, and the world in focus is the fake world `alpha/aria`
 - **WHEN** the user sends `[Public] one`
 - **THEN** the screen shows no line that contains `chan-public`, and no line that contains `sent`
 
 #### Scenario: An exclusion keeps the notice
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\[(\w+)\] '` and `stream = "chan-$1"`
-- **AND** the layout in use holds the lines `output`, `editor below main` and `quiet sent, chan-*, !chan-ooc`, and the world in focus is the fake world `alpha/aria`
+- **AND** the layout in use holds the lines `output`, `editor below main` and `quiet = ["sent", "chan-public"]`, and the world in focus is the fake world `alpha/aria`
 - **WHEN** the user sends `[Public] one` and `[Ooc] two`
 - **THEN** the pane of `main` shows one warning line that contains `chan-ooc`, and no line that contains `chan-public`
 
 #### Scenario: A quiet stream does not fill the memory of the notices
-- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `quiet sent, chan-*`
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `quiet = ["sent", "chan-*"]`
 - **AND** the client showed the notice of the stream `other` of `alpha/aria`
 - **WHEN** lines of `alpha/aria` come in the streams `chan-0` to `chan-299`, one stream for each line
 - **AND** a line of `other` comes for `alpha/aria` again
@@ -963,10 +925,111 @@ A stream that no output of the layout of its world shows, and that is a quiet st
 - **THEN** the pane of `main` of `alpha/aria` shows no line that contains `sent`
 - **AND** after the command `/focus beta/bob`, the pane of `main` shows one warning line that contains `sent` and `beta/bob`
 
-### Requirement: The guide of the layouts describes the quiet line
-The guide `docs/src/content/docs/guides/layouts.md` SHALL describe the `quiet` line and its rules, and SHALL list the five lines of the layout `default`. It SHALL show a line that places an output for the stream `sent`.
+### Requirement: A place changes no table
+A `/place` SHALL change no table. A table SHALL stay when its output is hidden, and SHALL apply again when a line places that id. A table of an id that no line places SHALL have no effect.
 
-#### Scenario: The quiet line in the guide of the layouts
+#### Scenario: A move keeps the table
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as comms below main`, with `[outputs.comms]` `show = ["chan-*"]` and `all_worlds = true`
+- **WHEN** the user runs `/place output as comms right of main`
+- **THEN** the third line is `output as comms right of main`
+- **AND** `/output comms` shows `show = ["chan-*"]` and `all_worlds = true`
+
+#### Scenario: A hidden output keeps its table
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as comms below main`, with `[outputs.comms]` `show = ["chan-*"]` and `all_worlds = true`
+- **WHEN** the user runs `/pane hide comms` and then `/place output as comms right of main`
+- **THEN** `/output comms` shows `show = ["chan-*"]`
+
+#### Scenario: A table of no line
+- **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main` and `[outputs.gone]` with `show = ["chan-*"]`
+- **WHEN** the user runs `mu layout show mine`
+- **THEN** the exit status is 0, and stdout holds `[outputs.gone]`
+
+### Requirement: A layout has a list of quiet streams
+A layout SHALL have a list `quiet` of patterns, which is empty when the field is absent. A stream that one of them matches SHALL be a quiet stream of the layout. The list SHALL place no block.
+
+#### Scenario: A layout keeps its quiet streams
+- **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main` and `quiet = ["sent", "chan-*"]`
+- **WHEN** the user runs `mu layout show mine`
+- **THEN** stdout holds `quiet = ["sent", "chan-*"]` after the numbered lines
+
+### Requirement: An output shows the streams of its table
+The `show` of `[outputs.<id>]` SHALL set the streams of the output `<id>`. A pattern SHALL be a glob with `*` and `?`. An output SHALL show a stream that matches at least one pattern. The order SHALL NOT matter. With no `show`, the output SHALL show its default streams.
+
+#### Scenario: One output for all channels
+- **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\[(\w+)\] '` and `stream = "chan-$1"`
+- **AND** the layout in use holds the lines `output`, `editor below main` and `output as comms right of main`, with `[outputs.comms]` `show = ["chan-*", "pages"]`, and the world in focus is the fake world `alpha/aria`
+- **WHEN** the user sends `[Public] one` and `[Ooc] two`
+- **THEN** the pane of `comms` shows `You say, "[Public] one"` and `You say, "[Ooc] two"`
+- **AND** the pane of `main` shows neither
+
+### Requirement: A table omits the lines of a stream
+An `output` SHALL NOT show a line that has a stream which its `omit` matches, also when another stream of the line matches its `show`.
+
+#### Scenario: A page stays out of main
+- **GIVEN** `global.toml` has the rule `page` with `pattern = '^You say, "page'` and `stream = ["pages", "main"]`
+- **AND** the layout in use holds the lines `output`, `editor below main` and `output as pages right of main`, with `[outputs.main]` `omit = ["pages"]`, and the world in focus is the fake world `alpha/aria`
+- **WHEN** the user sends `page hi`
+- **THEN** the pane of `pages` shows `You say, "page hi"`, and the pane of `main` does not
+
+#### Scenario: A channel left out of a wildcard
+- **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\[(\w+)\] '` and `stream = "chan-$1"`
+- **AND** the layout in use holds the lines `output`, `editor below main` and `output as comms right of main`, with `[outputs.comms]` `show = ["chan-*"]` and `omit = ["chan-ooc"]`, and the world in focus is the fake world `alpha/aria`
+- **WHEN** the user sends `[Public] one` and `[Ooc] two`
+- **THEN** the pane of `comms` shows the line of `Public` and not the line of `Ooc`
+
+#### Scenario: A line that each output omits
+- **GIVEN** the layout in use holds the lines `output` and `editor below main` and no other output, with `[outputs.main]` `omit = ["pages"]`, and the world in focus is the fake world `alpha/aria`
+- **WHEN** a line of `alpha/aria` with the streams `pages` and `main` comes
+- **THEN** the pane of `main` does not show the line
+- **AND** it shows one warning line that contains `pages`, and no warning that names the stream `main`
+
+#### Scenario: An omitted stream that a wildcard shows
+- **GIVEN** the layout in use holds the lines `output` and `editor below main`, with `[outputs.main]` `show = ["main", "notices", "chan-*"]` and `omit = ["chan-ooc"]`, and `quiet = ["sent", "chan-ooc"]`
+- **WHEN** a line of `alpha/aria` with the streams `chan-ooc` and `main` comes
+- **THEN** the screen shows neither the line nor a warning
+
+#### Scenario: The only output of the notices omits them
+- **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main` and `[outputs.main]` with `omit = ["notices"]`
+- **WHEN** the user runs `mu layout show mine`
+- **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `notices`
+
+### Requirement: The tables of a layout are checked
+A layout SHALL be bad if a key of `outputs` is no id, if a table holds a field other than `show`, `omit` and `all_worlds`, if a table names a block that the plan places and that is no `output`, or if the layout holds more than 32 tables.
+
+#### Scenario: A table of the editor
+- **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main` and `[outputs.editor]` with `show = ["pages"]`
+- **WHEN** the user runs `mu layout show mine`
+- **THEN** stderr holds one line that contains `outputs.editor`
+
+#### Scenario: An unknown field of a table
+- **GIVEN** `clients/layouts/mine.toml` holds `[outputs.main]` with `shows = ["main"]`
+- **WHEN** the user runs `mu layout show mine`
+- **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `shows`
+
+#### Scenario: A table of no line has no part in a check
+- **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output` and `editor below main`, `[outputs.main]` with `show = ["main"]`, and `[outputs.gone]` with `show = ["notices"]`
+- **WHEN** the user runs `mu layout show mine`
+- **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `notices`
+
+#### Scenario: A table of no line takes no line
+- **GIVEN** the layout in use holds the lines `output` and `editor below main`, with `[outputs.gone]` `show = ["pages"]`, and the world in focus is the fake world `alpha/aria`
+- **WHEN** a line of `alpha/aria` with the one stream `pages` comes
+- **THEN** the pane of `main` shows one warning line that contains `pages`
+
+#### Scenario: Thirty-two tables
+- **GIVEN** a layout file with 32 tables of `outputs`
+- **WHEN** mu reads it
+- **THEN** mu takes the layout
+
+#### Scenario: Too many tables
+- **GIVEN** a layout file with 33 tables of `outputs`
+- **WHEN** mu reads it
+- **THEN** the error holds `32`
+
+### Requirement: The guide of the layouts describes the tables
+The guide `docs/src/content/docs/guides/layouts.md` SHALL describe `[outputs.<id>]` and `quiet`, and SHALL list the four lines of the layout `default`. It SHALL show a table that shows the stream `sent`.
+
+#### Scenario: The tables in the guide
 - **GIVEN** the file `docs/src/content/docs/guides/layouts.md` of the repository
 - **WHEN** a reader reads the guide
-- **THEN** it holds the line `quiet sent` among the lines of `default`, and the line `output as sent right of main`
+- **THEN** it holds `quiet = ["sent"]` with the lines of `default`, and a table that shows `sent`

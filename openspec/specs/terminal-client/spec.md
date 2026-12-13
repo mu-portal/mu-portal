@@ -145,7 +145,7 @@ Ctrl+N SHALL move the focus to the next world and Ctrl+P to the one before. Both
 - **THEN** the top row shows `beta/bryn` with no `*`
 
 #### Scenario: An anti-idle line in a pane of all worlds gives no mark
-- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main` and `output as sent of all worlds right of main`, the world in focus is `alpha/aria`, and the tab of `beta/bryn` has no `*`
+- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main` and `output as sent right of main` with `[outputs.sent]` `all_worlds = true`, the world in focus is `alpha/aria`, and the tab of `beta/bryn` has no `*`
 - **WHEN** the server sends an `input` event of `beta/bryn` with the source `system` and the text `@@`
 - **THEN** the pane of `sent` shows `beta/bryn: > @@`
 - **AND** the tab of `beta/bryn` has no `*`
@@ -967,7 +967,7 @@ The client SHALL give the echo line of each player event the one stream `sent`, 
 - **AND** the pane of `main` shows `You say, "hello"` and no row that starts with `> `
 
 #### Scenario: An output for the echo of all worlds
-- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as sent of all worlds right of main`, and the fake worlds `alpha/aria` and `beta/bob` exist
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as sent right of main` with `[outputs.sent]` `all_worlds = true`, and the fake worlds `alpha/aria` and `beta/bob` exist
 - **WHEN** the user sends `one` to `alpha/aria` and `two` to `beta/bob`
 - **THEN** the pane of `sent` shows `alpha/aria: > one` and `beta/bob: > two`
 
