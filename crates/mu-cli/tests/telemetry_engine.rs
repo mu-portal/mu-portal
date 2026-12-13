@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use futures::StreamExt as _;
 use mu_cli::telemetry::Providers;
+use mu_core::world::{Names, WhoFields};
 use mu_core::{
     AntiIdle, AntiIdleMode, Backoff, Command, Event, EventKind, Hook, HookAction, Journal,
     JournalError, Keepalive, LogLevel, MemoryJournal, NewEvent, Note, NoteKind, Opened, Page,
@@ -605,6 +606,41 @@ fn too_many_streams_names_its_kind() {
         "hi",
         "too-many-streams",
     );
+}
+
+#[test]
+fn list_with_no_last_line_names_its_kind() {
+    let memory = Memory::new();
+    run_paused(memory.subscriber(), async {
+        let fields = WhoFields {
+            command: Some("WHO".to_owned()),
+            first: Some("^first$".to_owned()),
+            row: Some(r"^row (\w+)$".to_owned()),
+            last: Some("^last$".to_owned()),
+            auto: Some(false),
+        };
+        let world = ResolvedWorld {
+            names: Names::new(Vec::new(), &[], &fields).unwrap(),
+            reconnect: Reconnect::Off,
+            ..ResolvedWorld::new(id("alpha/aria"))
+        };
+        let reply = format!("first\r\n{}", "row Bob\r\n".repeat(499));
+        let game = ScriptedGame::new(Script::new().wait_for("WHO\r\n").send(reply));
+        let setup = WorldSetup::new(world, None, Arc::new(game));
+        let portal = engine::portal(vec![setup], Vec::new());
+        portal.connect(&id("alpha/aria")).await.unwrap();
+        wait_state(&portal, &id("alpha/aria"), WorldState::Connected).await;
+        portal
+            .refresh_player_names(&id("alpha/aria"))
+            .await
+            .unwrap();
+        wait_event(&portal, |event| event.kind == EventKind::ScriptError).await;
+        let labels = [
+            ("mu.world", "alpha/aria"),
+            ("mu.script.error.kind", "list-cut"),
+        ];
+        assert_eq!(memory.value("mu.script.errors", &labels), Some(1));
+    });
 }
 
 #[test]

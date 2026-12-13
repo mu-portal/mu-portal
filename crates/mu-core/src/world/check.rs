@@ -50,7 +50,8 @@ pub(crate) fn check_layer(layer: &Layer) -> Result<(), ConfigError> {
         return Err(ConfigError::field(
             &layer.origin,
             field,
-            "a shared plugin cannot set the connection, the login or the anti-idle line",
+            "a shared plugin cannot set the connection, the login, the anti-idle line or \
+             the list of players",
         ));
     }
     Ok(())

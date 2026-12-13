@@ -31,7 +31,7 @@ pub enum LayerKey {
 pub enum Trust {
     /// A layer of the owner, which sets any field.
     Owner,
-    /// A layer of a shared plugin, which cannot set the connection, the login or the
+    /// A layer of a shared plugin, which cannot set the connection, the login, the list of players or the
     /// anti-idle line.
     SharedPlugin,
 }

@@ -190,7 +190,9 @@ fn plugin_cannot_set(field: &str, fields: LayerFields) {
     layers.push(colors(fields));
     let error = resolve(&[&Layers(layers)]).unwrap_err().to_string();
     assert!(
-        error.contains("colors") && error.contains(field),
+        error.contains("colors")
+            && error.contains(field)
+            && error.contains("a shared plugin cannot set"),
         "{field}: {error}"
     );
 }
@@ -334,7 +336,8 @@ fn plugin_cannot_set_the_list_of_players() {
         (
             "names.who.row",
             WhoFields {
-                row: text(),
+                // A valid row, so that only the check of the plugin refuses it.
+                row: Some(r"^(\S+)$".to_owned()),
                 ..none()
             },
         ),

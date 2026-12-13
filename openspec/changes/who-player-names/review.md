@@ -1,10 +1,10 @@
 ---
-verdict: approve
+verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-13T19:18:03+00:00
-head: 72fc6f2831884da3579c53b86f2f09aebc78bdcb
-round: 4
-next_id: 16
+reviewed_at: 2026-12-13T19:43:36+00:00
+head: 59b33506239b4df640592b14c92a6f79508fdcd8
+round: 5
+next_id: 56
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,6 +19,46 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
+| R-16 | verify | blocker | in-change | The names.who.row case of plugin_cannot_set_the_list_of_players sets row = "x", which has no group 1. check_fields runs before the trust check, and its name_pattern check refuses "x" with an error that already names plugin colors and names.who.row. So the test still passes when names.who.row is removed from owner_field. | crates/mu-core/tests/world_config.rs:318 — "let text = \|\| Some("x".to_owned());" | Give the row case a valid pattern with a group 1, such as '^(\\S+) ', so only the trust check in owner_field can refuse it. A stronger fix also asserts the trust message in plugin_cannot_set. |  | severity? should-fix 0.77 | false-test |
+| R-54 | verify | blocker | in-change | the requirement 'A script error names its kind' is PARTIAL: The code holds: a hidden list that is cut records mu.script.errors with the kind list-cut. But the scenario 'A list with no last line names its kind' has no test that fails when the kind is wrong. Its only test asserts the event text, not the metric attribute (ver-1). | review > requirement — "A script error names its kind" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-55 | verify | blocker | in-change | the requirement 'A shared plugin layer cannot set the connection' is PARTIAL: The code holds. owner_field lists all 16 fields of the SHALL sentence, and check_layer returns an error that names plugin colors and the field. But in the scenario 'A plugin sets a field of the list of players', the only test of names.who.row uses row = "x". The older group 1 check also refuses that value and gives an error with the same words, so the test does not fail when names.who.row is removed from owner_field (ver-1). | review > requirement — "A shared plugin layer cannot set the connection" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-17 | verify | should-fix | in-change | The scenario 'A list with no last line names its kind' asks for 1 in mu.script.errors with mu.script.error.kind equal to list-cut. The only test of it asserts one ScriptError event whose text contains names.who.last, and reads no metric, so a wrong kind passes. For example, ErrorKind::ListCut named "bad-name" in rules.rs keeps every test green. No test in the crates' tests directories names list-cut. | crates/mu-core/tests/player_list.rs:331 — "errors.len() == 1 && errors[0].contains("names.who.last")," | Add a test to crates/mu-cli/tests/telemetry_engine.rs like rule_error_names_its_kind. Under a Memory subscriber, start a hidden list with a first line, wait past 10 seconds, then send the next line. Assert that memory.value("mu.script.errors", [mu.world, ("mu.script.error.kind", "list-cut")]) is Some(1). |  |  | false-test |
+| R-18 | verify | should-fix | in-change | owner_field now also returns the five names.who fields, but the message of the refusal was not changed. A plugin that sets names.who.auto gets an error that says it cannot set the connection, the login or the anti-idle line. That message does not describe the field it names. | crates/mu-core/src/world/check.rs:53 — ""a shared plugin cannot set the connection, the login or the anti-idle line"," | Add the list of players to the message at check.rs:53, for example 'the login, the anti-idle line or the list of players'. |  |  | wrong-behaviour |
+| R-19 | verify | should-fix | in-change | covered row 'A rule names an internal stream' has no verification run | review > not-run — "A rule names an internal stream" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-20 | verify | should-fix | in-change | covered row 'A hook or a capture names an internal stream' has no verification run | review > not-run — "A hook or a capture names an internal stream" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-21 | verify | should-fix | in-change | covered row 'A hidden reply after a restart' has no verification run | review > not-run — "A hidden reply after a restart" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-22 | verify | should-fix | in-change | covered row 'A wildcard does not match' has no verification run | review > not-run — "A wildcard does not match" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-23 | verify | should-fix | in-change | covered row 'The exact name shows the stream' has no verification run | review > not-run — "The exact name shows the stream" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-24 | verify | should-fix | in-change | covered row 'A part of the table' has no verification run | review > not-run — "A part of the table" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-25 | verify | should-fix | in-change | covered row 'A row with no group' has no verification run | review > not-run — "A row with no group" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-26 | verify | should-fix | in-change | covered row 'A layer changes one field' has no verification run | review > not-run — "A layer changes one field" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-27 | verify | should-fix | in-change | covered row 'A connect with a login' has no verification run | review > not-run — "A connect with a login" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-28 | verify | should-fix | in-change | covered row 'A connect with no login' has no verification run | review > not-run — "A connect with no login" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-29 | verify | should-fix | in-change | covered row 'Turned off' has no verification run | review > not-run — "Turned off" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-30 | verify | should-fix | in-change | covered row 'A hidden reply between other lines' has no verification run | review > not-run — "A hidden reply between other lines" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-31 | verify | should-fix | in-change | covered row 'A rule that matches a row' has no verification run | review > not-run — "A rule that matches a row" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-32 | verify | should-fix | in-change | covered row 'A reply that the user typed' has no verification run | review > not-run — "A reply that the user typed" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-33 | verify | should-fix | in-change | covered row 'No last line' has no verification run | review > not-run — "No last line" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-34 | verify | should-fix | in-change | covered row 'A late reply' has no verification run | review > not-run — "A late reply" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-35 | verify | should-fix | in-change | covered row 'A drop in a reply' has no verification run | review > not-run — "A drop in a reply" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-36 | verify | should-fix | in-change | covered row 'A reply with no last line is named' has no verification run | review > not-run — "A reply with no last line is named" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-37 | verify | should-fix | in-change | covered row 'A pattern stays off' has no verification run | review > not-run — "A pattern stays off" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-38 | verify | should-fix | in-change | covered row 'A request' has no verification run | review > not-run — "A request" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-39 | verify | should-fix | in-change | covered row 'A world with no list' has no verification run | review > not-run — "A world with no list" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-40 | verify | should-fix | in-change | covered row 'A second request' has no verification run | review > not-run — "A second request" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-41 | verify | should-fix | in-change | covered row 'A request after a silent game' has no verification run | review > not-run — "A request after a silent game" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-42 | verify | should-fix | in-change | covered row 'A typed list' has no verification run | review > not-run — "A typed list" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-43 | verify | should-fix | in-change | covered row 'A row outside a list' has no verification run | review > not-run — "A row outside a list" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-44 | verify | should-fix | in-change | covered row 'The order of completion' has no verification run | review > not-run — "The order of completion" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-45 | verify | should-fix | in-change | covered row 'A person before the first page' has no verification run | review > not-run — "A person before the first page" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-46 | verify | should-fix | in-change | covered row 'The stock reply of each type' has no verification run | review > not-run — "The stock reply of each type" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-47 | verify | should-fix | in-change | covered row 'A rule error names its kind' has no verification run | review > not-run — "A rule error names its kind" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-48 | verify | should-fix | in-change | covered row 'A hook that adds a line break' has no verification run | review > not-run — "A hook that adds a line break" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-49 | verify | should-fix | in-change | covered row 'Each kind of a Lua script error' has no verification run | review > not-run — "Each kind of a Lua script error" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-50 | verify | should-fix | in-change | covered row 'A line with too many streams' has no verification run | review > not-run — "A line with too many streams" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-51 | verify | should-fix | in-change | covered row 'A plugin sets a field of the connection' has no verification run | review > not-run — "A plugin sets a field of the connection" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-52 | verify | should-fix | in-change | covered row 'A plugin sets a preference' has no verification run | review > not-run — "A plugin sets a preference" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-53 | verify | should-fix | in-change | covered row 'A plugin sets a field of the anti-idle line' has no verification run | review > not-run — "A plugin sets a field of the anti-idle line" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -36,102 +76,121 @@ None.
 | 2 | plan | check | 9eae94a059107ac08f3baf7ac7ecc3fad35c04e0 | d81e92f349878d482ea879bcf1cf5b60c248bac91aa89b1400a0a330554e909b | 6ac078055bda | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 9694a8e46e3e830cb0892be421ec72722ce36f70 | 19ec3ce89c002fd604a28fc771652faebc2fcad763f6b406b28879bb8433b9ed | 09229db20692 | changes-requested | 2 | 0 | 0 | 12 |  |
 | 4 | implementation | retry | 72fc6f2831884da3579c53b86f2f09aebc78bdcb | 19ec3ce89c002fd604a28fc771652faebc2fcad763f6b406b28879bb8433b9ed | 09229db20692 | approve | 0 | 0 | 0 | 2 |  |
+| 5 | implementation | pass | 59b33506239b4df640592b14c92a6f79508fdcd8 | 46c16cad1decb99f1f4b4839fd48e63cdbcd5855a5df2a1def86a2581c9e14fe | 0c6ac9b5cb4d | changes-requested | 40 | 0 | 0 | 0 |  |
 
 ## Judge
 
-judge: 0 questions, 0.000 USD
+judge: 6 questions, 0.000 USD
 
 ## Requirements
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| An internal stream belongs to mu | MET | crates/mu-config/src/stream.rs:70 — "pub fn stored(name: &str) -> Result<Self, &'static str> {"; crates/mu-config/src/stream.rs:277 — "if name.is_internal() {"; crates/mu-core/src/rules.rs:686 — ".find(\|name\| name.is_internal() \|\| CLIENT_STREAMS.contains(&name.as_str()))"; crates/mu-core/src/rules.rs:133 — "StreamName::new(text)"; crates/mu-core/src/journal/file.rs:300 — ".map(StreamName::stored)"; crates/mu-tui/src/update.rs:2232 — "let unseen = model.focus != Some(index) && !is_anti_idle(event) && !internal;"; crates/mu-tui/src/update.rs:2306 — "missing.retain(\|stream\| keys.is_empty() && !stream.is_internal() && !layout.is_quiet(stream));"; crates/mu-cli/tests/world_config.rs:3443 — "fails_naming(&output, &["games/alpha.toml", "chan", "__player_names"]);"; crates/mu-core/tests/scripts.rs:693 — "refuses_the_stream_of_a_hook(&["pages", "__player_names"], "__player_names").await;"; crates/mu-core/tests/scripts.rs:711 — "(streams(&["main"]), 1)"; crates/mu-core/src/journal/file.rs:1055 — "assert_eq!(journal.read(Seq(1), 10).unwrap().events, [written]);"; crates/mu-config/tests/stream.rs:147 — "assert_eq!(matched, [false, false, false, false, true]);"; crates/mu-tui/tests/app.rs:8272 — "(hidden.contains("bryn*"), top(&mut app).contains("bryn*"))," |  | 3 |
-| A world describes the list of its game | MET | crates/mu-core/src/world/names.rs:57 — "let command = need("names.who.command", command)?;"; crates/mu-core/src/world/names.rs:64 — "auto: auto.unwrap_or(true),"; crates/mu-core/src/world/check.rs:205 — "if named && regex.captures_len() < 2 {"; crates/mu-cli/tests/world_config.rs:3455 — "fails_naming(&output, &["names.who.first"]);"; crates/mu-cli/tests/world_config.rs:3465 — "fails_naming(&output, &["names.who.row"]);"; crates/mu-cli/tests/world_config.rs:3482 — "let lines = ["who.auto = false", "who.command = \\"WHO\\""]" |  | 3 |
-| mu asks for the list after a connect | MET | crates/mu-core/src/session.rs:1447 — "if auto && self.settings.login.is_some() {"; crates/mu-core/src/session.rs:1490 — ".record(EventKind::Input, Origin::System, &command, depth)"; crates/mu-core/tests/player_list.rs:102 — "assert_eq!(read(&game), LOGIN_AND_WHO);"; crates/mu-core/tests/player_list.rs:120 — "assert_eq!(sent(&portal), 0);" |  | 3 |
-| The reply of a hidden command goes to an internal stream | MET | crates/mu-core/src/session.rs:1543 — "// A line of a hidden reply runs no hook and no rule."; crates/mu-core/src/session.rs:1550 — "Streams::player_names(),"; crates/mu-core/src/session.rs:1517 — "if read.ended {"; crates/mu-core/tests/player_list.rs:128 — "streams_of(&portal, &["before", "first", "row Bob", "last", "after"]).await,"; crates/mu-core/tests/player_list.rs:151 — "assert_eq!(streams_of(&portal, &["row Bob"]).await, ["__player_names"]);"; crates/mu-core/tests/player_list.rs:166 — "assert_eq!(streams_of(&portal, &["row Cid"]).await, ["main"]);" |  | 3 |
-| A reply has limits | MET | crates/mu-core/src/who.rs:141 — "let ended = last \|\| lines >= MAX_LINES;"; crates/mu-core/src/who.rs:60 — "now.since(self.reader.first_at().unwrap_or(self.sent)) > MAX_TIME"; crates/mu-core/src/session.rs:396 — "list: Option<Box<PendingList>>,"; crates/mu-core/tests/player_list.rs:184 — "["__player_names", "main"]"; crates/mu-core/tests/player_list.rs:203 — "["main", "main"]"; crates/mu-core/tests/player_list.rs:281 — "assert_eq!((early, sent(&portal)), (vec!["main".to_owned(); 2], 2));"; crates/mu-core/src/who.rs:221 — "assert!(read(&mut reader, "row Bob", MAX_TIME).inside);" |  | 3 |
-| The client can ask for the list again | MET | crates/mu-core/src/session.rs:1460 — "return Err(PortalError::NoPlayerList(self.world().clone()));"; crates/mu-core/src/error.rs:26 — "#[error("{0} has no list of players: set names.who for its game")]"; crates/mu-core/src/session.rs:1473 — ".is_some_and(\|pending\| !pending.expired(now))"; crates/mu-tui/src/update.rs:517 — "ControlError::Refused(reason) => model.hint(Level::Warning, &format!("{world}: {reason}")),"; crates/mu-core/tests/player_list.rs:226 — "Err("alpha/aria has no list of players: set names.who for its game".to_owned()),"; crates/mu-core/tests/player_list.rs:215 — "assert_eq!(streams_of(&portal, &["row Bob"]).await, ["__player_names"]);"; crates/mu-core/tests/player_list.rs:240 — "assert_eq!(sent(&portal), 1);"; crates/mu-core/tests/player_list.rs:251 — "assert_eq!(sent(&portal), 2);"; crates/mu-tui/tests/app.rs:8236 — "support::run_command(&mut app, "/refresh-player-names beta/bryn")," |  | 4 |
-| The rows of a list give names | MET | crates/mu-core/src/player_names.rs:215 — ".and_then(\|list\| list.read(matches, &mut errors, text, at).name);"; crates/mu-core/src/player_names.rs:163 — "found.listed.retain(other);"; crates/mu-cli/src/world.rs:468 — ".or_else(\|\| found.listed.first())"; crates/mu-cli/tests/world_config.rs:3524 — "["", "Wizard", "Ana Maria", "A_very_long_name_here", ""]"; crates/mu-cli/tests/world_config.rs:3576 — "assert_eq!(names_of("tinymux", &lines), [""]);" |  | 3 |
-| Names of a list rank after met names | MET | crates/mu-tui/src/names.rs:67 — "let first = self.0.iter().position(\|known\| !known.met);"; crates/mu-tui/src/names.rs:60 — "Some(place) if self.0[place].met => {"; crates/mu-tui/src/update.rs:2212 — "world.names.take_listed(&event.listed_names);"; crates/mu-tui/src/names.rs:229 — "assert_eq!(list(&known), ["Cid", "Bob", "Ann"]);"; crates/mu-tui/src/names.rs:261 — "(MOST_NAMES, Some("New"))"; crates/mu-tui/tests/app.rs:8298 — "screen.iter().any(\|row\| row.contains("page Bob"))," |  | 3 |
-| The built-in types describe their lists | MET | crates/mu-core/src/world/types/tinymux.toml:26 — "row = '''^(\\S(?:.*?\\S)??) +(?:\\d{1,2}:\\d{2}\|\\d+d \\d{2}:\\d{2}\|\\d+d \\d{2}h\|\\d+w \\d\|\\?\\?\\?) +\\d+[smhdwMy](?:  .*)?$'''"; crates/mu-core/src/world/types/evennia.toml:21 — "first = '^Accounts:$'"; crates/mu-cli/tests/world_config.rs:3539 — "["", "Wizard", "Ana Maria", "Abcdefghijklmn", ""]"; crates/mu-cli/tests/world_config.rs:3569 — "["", "Cate", "Harvey", "Bob", ""]"; crates/mu-cli/tests/world_config.rs:3593 — "["", "", "", "", "Griatch", "Ana Maria", "", ""]" |  | 3 |
+| An internal stream belongs to mu | MET | crates/mu-config/src/stream.rs:278 — "if name.is_internal() {"; crates/mu-config/src/stream.rs:72 — "if name == PLAYER_NAMES {"; crates/mu-core/src/rules.rs:689 — ".find(\|name\| name.is_internal() \|\| CLIENT_STREAMS.contains(&name.as_str()))"; crates/mu-core/src/rules.rs:133 — "StreamName::new(text)"; crates/mu-core/src/journal/file.rs:300 — ".map(StreamName::stored)"; crates/mu-tui/src/update.rs:2232 — "let unseen = model.focus != Some(index) && !is_anti_idle(event) && !internal;"; crates/mu-tui/src/update.rs:2306 — "missing.retain(\|stream\| keys.is_empty() && !stream.is_internal() && !layout.is_quiet(stream));"; crates/mu-cli/tests/world_config.rs:3443 — "fails_naming(&output, &["games/alpha.toml", "chan", "__player_names"]);"; crates/mu-core/tests/scripts.rs:693 — "refuses_the_stream_of_a_hook(&["pages", "__player_names"], "__player_names").await;"; crates/mu-core/tests/scripts.rs:711 — "(streams(&["main"]), 1)"; crates/mu-core/src/journal/file.rs:1055 — "assert_eq!(journal.read(Seq(1), 10).unwrap().events, [written]);"; crates/mu-config/tests/stream.rs:147 — "assert_eq!(matched, [false, false, false, false, true]);"; crates/mu-tui/tests/app.rs:8254 — ".any(\|row\| row.contains("Ann") \|\| row.contains("no output of the layout")),"; crates/mu-tui/tests/app.rs:8272 — "(hidden.contains("bryn*"), top(&mut app).contains("bryn*"))," |  | 5 |
+| A world describes the list of its game | MET | crates/mu-core/src/world/names.rs:57 — "let command = need("names.who.command", command)?;"; crates/mu-core/src/world/names.rs:62 — "row: name_pattern("names.who.row", &need("names.who.row", row)?, true)?,"; crates/mu-core/src/world/names.rs:64 — "auto: auto.unwrap_or(true),"; crates/mu-cli/tests/world_config.rs:3455 — "fails_naming(&output, &["names.who.first"]);"; crates/mu-cli/tests/world_config.rs:3465 — "fails_naming(&output, &["names.who.row"]);"; crates/mu-cli/tests/world_config.rs:3482 — "let lines = ["who.auto = false", "who.command = \\"WHO\\""]" |  | 5 |
+| mu asks for the list after a connect | MET | crates/mu-core/src/session.rs:1456 — "if auto && self.settings.login.is_some() {"; crates/mu-core/src/session.rs:1513 — ".record(EventKind::Input, Origin::System, &command, depth)"; crates/mu-core/tests/player_list.rs:102 — "assert_eq!(read(&game), LOGIN_AND_WHO);"; crates/mu-core/tests/player_list.rs:120 — "assert_eq!(sent(&portal), 0);" |  | 5 |
+| The reply of a hidden command goes to an internal stream | MET | crates/mu-core/src/session.rs:1611 — "if listed {"; crates/mu-core/src/session.rs:1617 — "Streams::player_names(),"; crates/mu-core/tests/player_list.rs:128 — "streams_of(&portal, &["before", "first", "row Bob", "last", "after"]).await,"; crates/mu-core/tests/player_list.rs:151 — "assert_eq!(streams_of(&portal, &["row Bob"]).await, ["__player_names"]);"; crates/mu-core/tests/player_list.rs:166 — "assert_eq!(streams_of(&portal, &["row Cid"]).await, ["main"]);" |  | 5 |
+| A reply has limits | MET | crates/mu-core/src/who.rs:141 — "let ended = last \|\| lines >= MAX_LINES;"; crates/mu-core/src/who.rs:63 — "now.since(self.reader.first_at().unwrap_or(self.sent)) > MAX_TIME"; crates/mu-core/src/session.rs:1487 — ".is_some_and(\|pending\| !pending.expired(now))"; crates/mu-core/tests/player_list.rs:183 — "streams_of(&portal, &["o499", "o500"]).await,"; crates/mu-core/tests/player_list.rs:284 — "assert_eq!((early, sent(&portal)), (vec!["main".to_owned(); 2], 2));"; crates/mu-core/src/who.rs:223 — "assert!(read(&mut reader, "row Bob", MAX_TIME).inside);" |  | 5 |
+| A reply with no last line is named | MET | crates/mu-core/src/session.rs:1529 — "if std::mem::replace(&mut live.list_cut_told, true) {"; crates/mu-core/src/session.rs:1580 — "cut = expired.is_some_and(\|pending\| pending.reader.first_at().is_some());"; crates/mu-core/tests/player_list.rs:332 — "errors.len() == 1 && errors[0].contains("names.who.last"),"; crates/mu-core/tests/player_list.rs:350 — "assert_eq!(script_errors(&portal).len(), 1);" |  | 5 |
+| A pattern of the list that is off stays off | MET | crates/mu-core/src/session.rs:1435 — "list_guard: MatchGuard::new("pattern"),"; crates/mu-core/src/player_names.rs:112 — "guard.turn_off(subject);"; crates/mu-core/tests/player_list.rs:380 — "assert_eq!(script_errors(&portal).len(), 1);" |  | 5 |
+| The client can ask for the list again | MET | crates/mu-core/src/session.rs:1751 — "Command::RefreshPlayerNames { .. } => self.send_list(depth).await,"; crates/mu-core/src/session.rs:1474 — "return Err(PortalError::NoPlayerList(self.world().clone()));"; crates/mu-core/tests/player_list.rs:226 — "Err("alpha/aria has no list of players: set names.who for its game".to_owned()),"; crates/mu-core/tests/player_list.rs:240 — "assert_eq!(sent(&portal), 1);"; crates/mu-core/tests/player_list.rs:251 — "assert_eq!(sent(&portal), 2);"; crates/mu-tui/tests/app.rs:8236 — "support::run_command(&mut app, "/refresh-player-names beta/bryn")," |  | 5 |
+| The rows of a list give names | MET | crates/mu-core/src/player_names.rs:216 — "let listed = patterns.list.as_mut().and_then(\|list\| {"; crates/mu-server/src/convert.rs:105 — "listed_names: texts(&found.listed),"; crates/mu-cli/src/world.rs:469 — ".or_else(\|\| found.listed.first())"; crates/mu-cli/tests/world_config.rs:3524 — "["", "Wizard", "Ana Maria", "A_very_long_name_here", ""]"; crates/mu-cli/tests/world_config.rs:3577 — "assert_eq!(names_of("tinymux", &lines), [""]);" |  | 5 |
+| Names of a list rank after met names | MET | crates/mu-tui/src/names.rs:67 — "let first = self.0.iter().position(\|known\| !known.met);"; crates/mu-tui/src/names.rs:60 — "Some(place) if self.0[place].met => {"; crates/mu-tui/src/names.rs:229 — "assert_eq!(list(&known), ["Cid", "Bob", "Ann"]);"; crates/mu-tui/src/names.rs:261 — "(MOST_NAMES, Some("New"))"; crates/mu-tui/tests/app.rs:8298 — "screen.iter().any(\|row\| row.contains("page Bob"))," |  | 5 |
+| The built-in types describe their lists | MET | crates/mu-core/src/world/types/tinymux.toml:26 — "row = '''^(\\S(?:.*?\\S)??) +(?:\\d{1,2}:\\d{2}\|\\d+d \\d{2}:\\d{2}\|\\d+d \\d{2}h\|\\d+w \\d\|\\?\\?\\?) +\\d+[smhdwMy](?:  .*)?$'''"; crates/mu-core/src/world/types/evennia.toml:21 — "first = '^Accounts:$'"; crates/mu-cli/tests/world_config.rs:3540 — "["", "Wizard", "Ana Maria", "Abcdefghijklmn", "Jo Bag", ""]"; crates/mu-cli/tests/world_config.rs:3570 — "["", "Cate", "Harvey", "Bob", ""]"; crates/mu-cli/tests/world_config.rs:3594 — "["", "", "", "", "Griatch", "Ana Maria", "", ""]" |  | 5 |
+| A script error names its kind | PARTIAL | crates/mu-core/src/rules.rs:354 — "Self::ListCut => "list-cut","; crates/mu-core/src/session.rs:1534 — "kind: ErrorKind::ListCut,"; crates/mu-core/src/session.rs:1585 — "errors.extend(self.list_cut());"; crates/mu-core/tests/player_list.rs:331 — "errors.len() == 1 && errors[0].contains("names.who.last"),"; crates/mu-cli/tests/telemetry_engine.rs:596 — ""bad-name"," | The code holds: a hidden list that is cut records mu.script.errors with the kind list-cut. But the scenario 'A list with no last line names its kind' has no test that fails when the kind is wrong. Its only test asserts the event text, not the metric attribute (ver-1). | 5 |
+| A shared plugin layer cannot set the connection | PARTIAL | crates/mu-core/src/world/check.rs:47 — "if layer.trust == Trust::SharedPlugin"; crates/mu-core/src/world/check.rs:86 — "("names.who.auto", who.auto.is_some()),"; crates/mu-core/tests/world_config.rs:193 — "error.contains("colors") && error.contains(field),"; crates/mu-core/tests/world_config.rs:356 — "plugin_cannot_set(field, who(fields));" | The code holds. owner_field lists all 16 fields of the SHALL sentence, and check_layer returns an error that names plugin colors and the field. But in the scenario 'A plugin sets a field of the list of players', the only test of names.who.row uses row = "x". The older group 1 check also refuses that value and gives an error with the same words, so the test does not fail when names.who.row is removed from owner_field (ver-1). | 5 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| A rule names an internal stream | crates/mu-cli/tests/world_config.rs: a_rule_cannot_name_an_internal_stream | covered | pass | 3 |
-| A hook or a capture names an internal stream | crates/mu-core/tests/scripts.rs: a_hook_cannot_name_an_internal_stream; crates/mu-core/tests/scripts.rs: a_capture_cannot_name_an_internal_stream | covered | pass | 3 |
-| A hidden reply after a restart | crates/mu-core/src/journal/file.rs: an_internal_stream_outlives_a_reopen; crates/mu-config/tests/stream.rs: streams_from_the_wire_with_the_internal_stream | covered | pass | 3 |
-| A wildcard does not match | crates/mu-config/tests/stream.rs: only_its_exact_name_matches_an_internal_stream; crates/mu-tui/tests/app.rs: a_hidden_line_gives_no_missing_output_notice; crates/mu-tui/tests/app.rs: a_hidden_line_does_not_mark_its_world | covered | pass | 3 |
-| The exact name shows the stream | crates/mu-config/tests/stream.rs: only_its_exact_name_matches_an_internal_stream | covered | pass | 3 |
-| A part of the table | crates/mu-cli/tests/world_config.rs: a_part_of_the_list_is_refused | covered | pass | 3 |
-| A row with no group | crates/mu-cli/tests/world_config.rs: a_row_with_no_group_is_refused | covered | pass | 3 |
-| A layer changes one field | crates/mu-cli/tests/world_config.rs: a_layer_changes_one_field_of_the_list | covered | pass | 3 |
-| A connect with a login | crates/mu-core/tests/player_list.rs: a_connect_with_a_login_sends_the_command_after_it | covered | pass | 3 |
-| A connect with no login | crates/mu-core/tests/player_list.rs: a_connect_with_no_login_sends_no_command | covered | pass | 3 |
-| Turned off | crates/mu-core/tests/player_list.rs: a_list_with_auto_off_sends_no_command_on_connect | covered | pass | 3 |
-| A hidden reply between other lines | crates/mu-core/tests/player_list.rs: a_hidden_reply_goes_to_its_stream | covered | pass | 3 |
-| A rule that matches a row | crates/mu-core/tests/player_list.rs: a_rule_does_not_run_on_a_hidden_reply | covered | pass | 3 |
-| A reply that the user typed | crates/mu-core/tests/player_list.rs: a_typed_reply_after_the_hidden_one_shows | covered | pass | 3 |
-| No last line | crates/mu-core/tests/player_list.rs: a_reply_with_no_last_line_holds_500_lines | covered | pass | 3 |
-| A late reply | crates/mu-core/tests/player_list.rs: a_late_reply_shows | covered | pass | 3 |
-| A drop in a reply | crates/mu-core/tests/player_list.rs: a_drop_in_a_reply_ends_the_wait | covered | pass | 3 |
-| A request | crates/mu-core/tests/player_list.rs: a_request_hides_its_reply | covered | pass | 4 |
-| A world with no list | crates/mu-core/tests/player_list.rs: a_request_of_a_world_with_no_list_is_refused | covered | pass | 4 |
-| A second request | crates/mu-core/tests/player_list.rs: a_request_while_a_reply_is_pending_sends_nothing | covered | pass | 4 |
-| A request after a silent game | crates/mu-core/tests/player_list.rs: a_request_after_a_silent_game_sends_the_command_again | covered | pass | 4 |
-| A typed list | crates/mu-cli/tests/world_config.rs: the_stock_list_of_tinymux | covered | pass | 3 |
-| A row outside a list | crates/mu-cli/tests/world_config.rs: a_row_outside_a_list_gives_no_name | covered | pass | 3 |
-| The order of completion | crates/mu-tui/src/names.rs: a_met_name_ranks_before_a_later_list | covered | pass | 3 |
-| A person before the first page | crates/mu-tui/tests/app.rs: a_person_before_the_first_page | covered | pass | 3 |
-| The stock reply of each type | crates/mu-cli/tests/world_config.rs: the_stock_list_of_tinymux, the_stock_list_of_rhostmush, the_stock_list_of_pennmush, the_stock_list_of_aresmush, the_stock_list_of_evennia | covered | pass | 3 |
+| A rule names an internal stream | crates/mu-cli/tests/world_config.rs: a_rule_cannot_name_an_internal_stream | covered | not-run | 5 |
+| A hook or a capture names an internal stream | crates/mu-core/tests/scripts.rs: a_hook_cannot_name_an_internal_stream; a_capture_cannot_name_an_internal_stream | covered | not-run | 5 |
+| A hidden reply after a restart | crates/mu-core/src/journal/file.rs: an_internal_stream_outlives_a_reopen; crates/mu-config/tests/stream.rs: streams_from_the_wire_with_the_internal_stream | covered | not-run | 5 |
+| A wildcard does not match | crates/mu-config/tests/stream.rs: only_its_exact_name_matches_an_internal_stream; crates/mu-tui/tests/app.rs: a_hidden_line_gives_no_missing_output_notice; a_hidden_line_does_not_mark_its_world | covered | not-run | 5 |
+| The exact name shows the stream | crates/mu-config/tests/stream.rs: only_its_exact_name_matches_an_internal_stream | covered | not-run | 5 |
+| A part of the table | crates/mu-cli/tests/world_config.rs: a_part_of_the_list_is_refused | covered | not-run | 5 |
+| A row with no group | crates/mu-cli/tests/world_config.rs: a_row_with_no_group_is_refused | covered | not-run | 5 |
+| A layer changes one field | crates/mu-cli/tests/world_config.rs: a_layer_changes_one_field_of_the_list | covered | not-run | 5 |
+| A connect with a login | crates/mu-core/tests/player_list.rs: a_connect_with_a_login_sends_the_command_after_it | covered | not-run | 5 |
+| A connect with no login | crates/mu-core/tests/player_list.rs: a_connect_with_no_login_sends_no_command | covered | not-run | 5 |
+| Turned off | crates/mu-core/tests/player_list.rs: a_list_with_auto_off_sends_no_command_on_connect | covered | not-run | 5 |
+| A hidden reply between other lines | crates/mu-core/tests/player_list.rs: a_hidden_reply_goes_to_its_stream | covered | not-run | 5 |
+| A rule that matches a row | crates/mu-core/tests/player_list.rs: a_rule_does_not_run_on_a_hidden_reply | covered | not-run | 5 |
+| A reply that the user typed | crates/mu-core/tests/player_list.rs: a_typed_reply_after_the_hidden_one_shows | covered | not-run | 5 |
+| No last line | crates/mu-core/tests/player_list.rs: a_reply_with_no_last_line_holds_500_lines | covered | not-run | 5 |
+| A late reply | crates/mu-core/tests/player_list.rs: a_late_reply_shows | covered | not-run | 5 |
+| A drop in a reply | crates/mu-core/tests/player_list.rs: a_drop_in_a_reply_ends_the_wait | covered | not-run | 5 |
+| A reply with no last line is named | crates/mu-core/tests/player_list.rs: a_reply_that_runs_out_of_time_is_named_once | covered | not-run | 5 |
+| A pattern stays off | crates/mu-core/tests/player_list.rs: a_pattern_that_is_off_stays_off_for_the_next_request | covered | not-run | 5 |
+| A request | crates/mu-core/tests/player_list.rs: a_request_hides_its_reply; crates/mu-tui/tests/app.rs: refresh_player_names_asks_for_the_world_in_focus | covered | not-run | 5 |
+| A world with no list | crates/mu-core/tests/player_list.rs: a_request_of_a_world_with_no_list_is_refused | covered | not-run | 5 |
+| A second request | crates/mu-core/tests/player_list.rs: a_request_while_a_reply_is_pending_sends_nothing | covered | not-run | 5 |
+| A request after a silent game | crates/mu-core/tests/player_list.rs: a_request_after_a_silent_game_sends_the_command_again | covered | not-run | 5 |
+| A typed list | crates/mu-cli/tests/world_config.rs: the_stock_list_of_tinymux | covered | not-run | 5 |
+| A row outside a list | crates/mu-cli/tests/world_config.rs: a_row_outside_a_list_gives_no_name | covered | not-run | 5 |
+| The order of completion | crates/mu-tui/src/names.rs: a_met_name_ranks_before_a_later_list | covered | not-run | 5 |
+| A person before the first page | crates/mu-tui/tests/app.rs: a_person_before_the_first_page | covered | not-run | 5 |
+| The stock reply of each type | crates/mu-cli/tests/world_config.rs: the_stock_list_of_tinymux, the_stock_list_of_rhostmush, the_stock_list_of_pennmush, the_stock_list_of_aresmush, the_stock_list_of_evennia | covered | not-run | 5 |
+| A rule error names its kind | crates/mu-cli/tests/telemetry_engine.rs: rule_error_names_its_kind | covered | not-run | 5 |
+| A hook that adds a line break | crates/mu-cli/tests/telemetry_engine.rs: hook_line_break_names_its_kind | covered | not-run | 5 |
+| Each kind of a Lua script error | crates/mu-cli/tests/telemetry_engine.rs: each_kind_of_a_lua_script_error | covered | not-run | 5 |
+| A line with too many streams | crates/mu-cli/tests/telemetry_engine.rs: too_many_streams_names_its_kind | covered | not-run | 5 |
+| A list with no last line names its kind | crates/mu-core/tests/player_list.rs: a_reply_that_runs_out_of_time_is_named_once | partial | not-run | 5 |
+| A plugin sets a field of the connection | crates/mu-core/tests/world_config.rs: plugin_cannot_set_the_connection | covered | not-run | 5 |
+| A plugin sets a preference | crates/mu-core/tests/world_config.rs: plugin_can_set_a_preference | covered | not-run | 5 |
+| A plugin sets a field of the anti-idle line | crates/mu-core/tests/world_config.rs: plugin_cannot_set_the_anti_idle_line | covered | not-run | 5 |
+| A plugin sets a field of the list of players | crates/mu-core/tests/world_config.rs: plugin_cannot_set_the_list_of_players | partial | not-run | 5 |
 
 ### Not run
 
-None.
+- A rule names an internal stream: no verification run names this row
+- A hook or a capture names an internal stream: no verification run names a_hook_cannot_name_an_internal_stream
+- A hidden reply after a restart: no verification run names an_internal_stream_outlives_a_reopen
+- A wildcard does not match: The glob part is a unit test of Pattern::matches, which Layout::showing calls through Selection::shows; the notice and the mark are client tests with the default layout, the mark test with a control line of main.
+- The exact name shows the stream: The test parses __player_names with Pattern::new, which the layout parser calls, and asserts that Pattern::matches is true on the internal stream; Model::route reaches it through Layout::showing.
+- A part of the table: no verification run names this row
+- A row with no group: no verification run names this row
+- A layer changes one field: no verification run names this row
+- A connect with a login: no verification run names this row
+- A connect with no login: no verification run names this row
+- Turned off: no verification run names this row
+- A hidden reply between other lines: no verification run names this row
+- A rule that matches a row: no verification run names this row
+- A reply that the user typed: no verification run names this row
+- No last line: no verification run names this row
+- A late reply: no verification run names this row
+- A drop in a reply: no verification run names this row
+- A reply with no last line is named: no verification run names this row
+- A pattern stays off: no verification run names this row
+- A request: no verification run names a_request_hides_its_reply
+- A world with no list: The test asserts the full error text with the world alpha/aria and an empty game read; the client shows that text through the existing control-error path of run.rs.
+- A second request: no verification run names this row
+- A request after a silent game: no verification run names this row
+- A typed list: no verification run names this row
+- A row outside a list: no verification run names this row
+- The order of completion: The unit test asserts the order of KnownNames::starting_with, which completion.rs reads in order to build the rows.
+- A person before the first page: no verification run names this row
+- The stock reply of each type: no verification run names the_stock_list_of_tinymux
+- A rule error names its kind: no verification run names this row
+- A hook that adds a line break: no verification run names this row
+- Each kind of a Lua script error: no verification run names this row
+- A line with too many streams: no verification run names this row
+- A list with no last line names its kind: The test runs the WHEN step and asserts one ScriptError event naming names.who.last. It does not assert mu.script.errors with the kind list-cut (ver-1).
+- A plugin sets a field of the connection: no verification run names this row
+- A plugin sets a preference: no verification run names this row
+- A plugin sets a field of the anti-idle line: no verification run names this row
+- A plugin sets a field of the list of players: The command, first, last and auto cases fail without their owner_field entries, because tinymux sets a full names.who and the merge would succeed. The row case is masked by the group 1 check (ver-1).
 
 ## Verification runs
 
 - exit 0: `cargo nextest run -p mu-cli --test world_config --locked`
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked`
 - exit 0: `cargo nextest run -p mu-config -p mu-core -p mu-cli --locked`
 - exit 0: `cargo nextest run -p mu-core --lib --locked`
 - exit 0: `cargo nextest run -p mu-core --test player_list --locked`
 - exit 0: `cargo nextest run -p mu-tui --locked`
 - exit 0: `cargo nextest run -p mu-tui --test app --locked`
 - exit 0: `mise run check`
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_cannot_name_an_internal_stream)'`
-- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=a_hook_cannot_name_an_internal_stream)'`
-- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=a_capture_cannot_name_an_internal_stream)'`
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=journal::file::tests::an_internal_stream_outlives_a_reopen)'`
-- exit 0: `cargo nextest run -p mu-config --test stream --locked -E 'test(=streams_from_the_wire_with_the_internal_stream)'`
-- exit 0: `cargo nextest run -p mu-config --test stream --locked -E 'test(=only_its_exact_name_matches_an_internal_stream)'`
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hidden_line_gives_no_missing_output_notice)'`
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hidden_line_does_not_mark_its_world)'`
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_part_of_the_list_is_refused)'`
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_row_with_no_group_is_refused)'`
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_layer_changes_one_field_of_the_list)'`
-- exit 0: `cargo nextest run -p mu-core --test player_list --locked -E 'test(=a_connect_with_a_login_sends_the_command_after_it)'`
-- exit 0: `cargo nextest run -p mu-core --test player_list --locked -E 'test(=a_connect_with_no_login_sends_no_command)'`
-- exit 0: `cargo nextest run -p mu-core --test player_list --locked -E 'test(=a_list_with_auto_off_sends_no_command_on_connect)'`
-- exit 0: `cargo nextest run -p mu-core --test player_list --locked -E 'test(=a_hidden_reply_goes_to_its_stream)'`
-- exit 0: `cargo nextest run -p mu-core --test player_list --locked -E 'test(=a_rule_does_not_run_on_a_hidden_reply)'`
-- exit 0: `cargo nextest run -p mu-core --test player_list --locked -E 'test(=a_typed_reply_after_the_hidden_one_shows)'`
-- exit 0: `cargo nextest run -p mu-core --test player_list --locked -E 'test(=a_reply_with_no_last_line_holds_500_lines)'`
-- exit 0: `cargo nextest run -p mu-core --test player_list --locked -E 'test(=a_late_reply_shows)'`
-- exit 0: `cargo nextest run -p mu-core --test player_list --locked -E 'test(=a_drop_in_a_reply_ends_the_wait)'`
-- exit 0: `cargo nextest run -p mu-core --test player_list --locked -E 'test(=a_request_hides_its_reply)'`
-- exit 0: `cargo nextest run -p mu-core --test player_list --locked -E 'test(=a_request_of_a_world_with_no_list_is_refused)'`
-- exit 0: `cargo nextest run -p mu-core --test player_list --locked -E 'test(=a_request_while_a_reply_is_pending_sends_nothing)'`
-- exit 0: `cargo nextest run -p mu-core --test player_list --locked -E 'test(=a_request_after_a_silent_game_sends_the_command_again)'`
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_stock_list_of_tinymux)'`
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_row_outside_a_list_gives_no_name)'`
-- exit 0: `cargo nextest run -p mu-tui --lib --locked -E 'test(=names::tests::a_met_name_ranks_before_a_later_list)'`
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_person_before_the_first_page)'`
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_stock_list_of_rhostmush)'`
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_stock_list_of_pennmush)'`
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_stock_list_of_aresmush)'`
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_stock_list_of_evennia)'`
 
 ## Dropped
 
@@ -139,8 +198,17 @@ None.
 
 ## Lens notes
 
-- verify: R-14 and R-15: the test a_request_of_a_world_with_no_list_is_refused now compares the full error text, which starts with alpha/aria, and the bytes the game read. The defect is gone, so no finding raises them again.
-- verify: The empty read of the game in a_request_of_a_world_with_no_list_is_refused proves little alone, but a world with no names.who has no command text to send, so send_list cannot write a line for it.
+- verify: No client test runs a layout with `showing *` or `showing __player_names` end to end; the glob behaviour is pinned by the unit test of Pattern::matches, which is the one function that Layout::showing and Layout::is_quiet call, so the grade stays MET.
+- verify: The notice test of a_hidden_line_gives_no_missing_output_notice has no positive control in app.rs that the missing-output warning renders with the text `no output of the layout`; the warning goes to the main pane of the world in focus, so removing the is_internal drop at update.rs:2306 would show it, and no finding is raised.
+- verify: Waits: scripts.rs tests wait with game_line for the line event and then count ScriptError events; Session::on_bytes records each route error before it records the line (session.rs:1635-1646), so the error is in the journal when the line is seen.
+- verify: The SHALL sentence of 'The reply of a hidden command goes to an internal stream' says no line hook runs on a hidden reply; session.rs 1611-1620 skips run_game_hooks with a continue, but no test runs a game hook on a hidden reply. No scenario names hooks, so the grade stays MET.
+- verify: The stock-reply fixtures of the five types were not checked against the WHO format strings of each server source; D7 says they come from those strings, and this review had no access to the server sources.
+- verify: Waits in player_list.rs: each refresh is awaited through the session queue, and send_list sets the pending reader before the session reads more bytes on the same task, so no test races the session. a_drop_in_a_reply_ends_the_wait has no login, so the second connection is Live before its first byte.
+- verify: The code meets every part of the SHALL sentence. A cut list (session.rs list_line and send_list) builds RuleError with ErrorKind::ListCut. script_error then records monotonic_counter.mu.script.errors with mu.script.error.kind = ErrorKind::ListCut.name(), which is list-cut.
+- verify: The four older kinds of rule, line-break and Lua errors are unchanged by the diff. Tests in crates/mu-cli/tests/telemetry_engine.rs still assert them through the metric. The run of -p mu-config -p mu-core -p mu-cli passed with exit code 0.
+- verify: The error is recorded once per connection (list_cut_told). The requirement 'A reply with no last line is named' of player-names asks for that, and it does not conflict with this requirement.
+- verify: The scenario 'A plugin sets a field of the list of players' says the server resolves the worlds. The test calls mu_core::world::resolve directly, which runs check_layer on every layer before the merge. I did not trace the server's own load path to resolve.
+- verify: Scenarios 1 to 3 of this MODIFIED requirement are unchanged, and their tests are not in the diff. I read their cases (world_config.rs:198-306): each value passes check_fields, so only owner_field refuses it.
 
 ## Ledger
 
@@ -161,61 +229,106 @@ None.
 | R-13 | 1 | 1 | suggestion | in-change |  | ["artifact",["tasks.md","5. Built-in types and documentation"],"After the Evennia page forms change merges, rebase, set `names.who` in `evennia.toml`"] | refuted | The task waits for the Evennia page forms change of issue #492 on fix/evennia-page-forms, not for evennia-page-names, which is a different archived change. |  |  | severity? should-fix 0.62 | Task 5.2 waits for the Evennia page forms change to merge and then rebases. That change is already merged and archived at head as evennia-page-names, so the wait and the rebase are stale. |
 | R-14 | 3 | 4 | should-fix | in-change | false-test | ["path","crates/mu-core/tests/player_list.rs",224] | resolved | resolved in round 4 from fixed f4eb3ab7f0b8b5b43f3752957e0f31b58fd413b5 | 3 |  |  | The scenario 'A world with no list' asks for an error that names the world. The only test matches the variant NoPlayerList(_) and never reads the world or the text of the error, so an error text that drops the world passes. |
 | R-15 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The client can ask for the list again"] | resolved | resolved in round 4 from fixed f4eb3ab7f0b8b5b43f3752957e0f31b58fd413b5 | 3 |  |  | the requirement 'The client can ask for the list again' is PARTIAL: The code holds: send_list refuses a world with no names.who with NoPlayerList, whose text names the world, and the client shows the error of the call. But the only test of the scenario 'A world with no list' asserts the variant NoPlayerList(_), not that the error names the world, so it passes with an error text that leaves the world out (ver-1). |
+| R-16 | 5 | 5 | blocker | in-change | false-test | ["path","crates/mu-core/tests/world_config.rs",318] |  |  |  |  | severity? should-fix 0.77 | The names.who.row case of plugin_cannot_set_the_list_of_players sets row = "x", which has no group 1. check_fields runs before the trust check, and its name_pattern check refuses "x" with an error that already names plugin colors and names.who.row. So the test still passes when names.who.row is removed from owner_field. |
+| R-17 | 5 | 5 | should-fix | in-change | false-test | ["path","crates/mu-core/tests/player_list.rs",331] |  |  |  |  |  | The scenario 'A list with no last line names its kind' asks for 1 in mu.script.errors with mu.script.error.kind equal to list-cut. The only test of it asserts one ScriptError event whose text contains names.who.last, and reads no metric, so a wrong kind passes. For example, ErrorKind::ListCut named "bad-name" in rules.rs keeps every test green. No test in the crates' tests directories names list-cut. |
+| R-18 | 5 | 5 | should-fix | in-change | wrong-behaviour | ["path","crates/mu-core/src/world/check.rs",53] |  |  |  |  |  | owner_field now also returns the five names.who fields, but the message of the refusal was not changed. A plugin that sets names.who.auto gets an error that says it cannot set the connection, the login or the anti-idle line. That message does not describe the field it names. |
+| R-19 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A rule names an internal stream"] |  |  |  |  |  | covered row 'A rule names an internal stream' has no verification run |
+| R-20 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A hook or a capture names an internal stream"] |  |  |  |  |  | covered row 'A hook or a capture names an internal stream' has no verification run |
+| R-21 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A hidden reply after a restart"] |  |  |  |  |  | covered row 'A hidden reply after a restart' has no verification run |
+| R-22 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A wildcard does not match"] |  |  |  |  |  | covered row 'A wildcard does not match' has no verification run |
+| R-23 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"The exact name shows the stream"] |  |  |  |  |  | covered row 'The exact name shows the stream' has no verification run |
+| R-24 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A part of the table"] |  |  |  |  |  | covered row 'A part of the table' has no verification run |
+| R-25 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A row with no group"] |  |  |  |  |  | covered row 'A row with no group' has no verification run |
+| R-26 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A layer changes one field"] |  |  |  |  |  | covered row 'A layer changes one field' has no verification run |
+| R-27 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A connect with a login"] |  |  |  |  |  | covered row 'A connect with a login' has no verification run |
+| R-28 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A connect with no login"] |  |  |  |  |  | covered row 'A connect with no login' has no verification run |
+| R-29 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"Turned off"] |  |  |  |  |  | covered row 'Turned off' has no verification run |
+| R-30 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A hidden reply between other lines"] |  |  |  |  |  | covered row 'A hidden reply between other lines' has no verification run |
+| R-31 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A rule that matches a row"] |  |  |  |  |  | covered row 'A rule that matches a row' has no verification run |
+| R-32 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A reply that the user typed"] |  |  |  |  |  | covered row 'A reply that the user typed' has no verification run |
+| R-33 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"No last line"] |  |  |  |  |  | covered row 'No last line' has no verification run |
+| R-34 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A late reply"] |  |  |  |  |  | covered row 'A late reply' has no verification run |
+| R-35 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A drop in a reply"] |  |  |  |  |  | covered row 'A drop in a reply' has no verification run |
+| R-36 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A reply with no last line is named"] |  |  |  |  |  | covered row 'A reply with no last line is named' has no verification run |
+| R-37 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A pattern stays off"] |  |  |  |  |  | covered row 'A pattern stays off' has no verification run |
+| R-38 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A request"] |  |  |  |  |  | covered row 'A request' has no verification run |
+| R-39 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A world with no list"] |  |  |  |  |  | covered row 'A world with no list' has no verification run |
+| R-40 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A second request"] |  |  |  |  |  | covered row 'A second request' has no verification run |
+| R-41 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A request after a silent game"] |  |  |  |  |  | covered row 'A request after a silent game' has no verification run |
+| R-42 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A typed list"] |  |  |  |  |  | covered row 'A typed list' has no verification run |
+| R-43 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A row outside a list"] |  |  |  |  |  | covered row 'A row outside a list' has no verification run |
+| R-44 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"The order of completion"] |  |  |  |  |  | covered row 'The order of completion' has no verification run |
+| R-45 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A person before the first page"] |  |  |  |  |  | covered row 'A person before the first page' has no verification run |
+| R-46 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"The stock reply of each type"] |  |  |  |  |  | covered row 'The stock reply of each type' has no verification run |
+| R-47 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A rule error names its kind"] |  |  |  |  |  | covered row 'A rule error names its kind' has no verification run |
+| R-48 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A hook that adds a line break"] |  |  |  |  |  | covered row 'A hook that adds a line break' has no verification run |
+| R-49 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"Each kind of a Lua script error"] |  |  |  |  |  | covered row 'Each kind of a Lua script error' has no verification run |
+| R-50 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A line with too many streams"] |  |  |  |  |  | covered row 'A line with too many streams' has no verification run |
+| R-51 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A plugin sets a field of the connection"] |  |  |  |  |  | covered row 'A plugin sets a field of the connection' has no verification run |
+| R-52 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A plugin sets a preference"] |  |  |  |  |  | covered row 'A plugin sets a preference' has no verification run |
+| R-53 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A plugin sets a field of the anti-idle line"] |  |  |  |  |  | covered row 'A plugin sets a field of the anti-idle line' has no verification run |
+| R-54 | 5 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A script error names its kind"] |  |  |  |  |  | the requirement 'A script error names its kind' is PARTIAL: The code holds: a hidden list that is cut records mu.script.errors with the kind list-cut. But the scenario 'A list with no last line names its kind' has no test that fails when the kind is wrong. Its only test asserts the event text, not the metric attribute (ver-1). |
+| R-55 | 5 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A shared plugin layer cannot set the connection"] |  |  |  |  |  | the requirement 'A shared plugin layer cannot set the connection' is PARTIAL: The code holds. owner_field lists all 16 fields of the SHALL sentence, and check_layer returns an error that names plugin colors and the field. But in the scenario 'A plugin sets a field of the list of players', the only test of names.who.row uses row = "x". The older group 1 check also refuses that value and gives an error with the same words, so the test does not fail when names.who.row is removed from owner_field (ver-1). |
 
 ## Reviewed files
 
 | path | content |
 |---|---|
 | crates/mu-cli/src/server.rs | e60aa61231c8627eaa7a4dd3e46742ac0566d42a |
-| crates/mu-cli/src/world.rs | 09c95dcac52436c7712268936e6ff489d6589401 |
+| crates/mu-cli/src/world.rs | f415024572077664aba4788b23b7b882cf10c72e |
 | crates/mu-cli/tests/support/mod.rs | 6c81fad9b1c93b0ad2e1fd0fefcc7212d7aec68a |
-| crates/mu-cli/tests/world_config.rs | 86af434f35e2e59f0fceeb07414b943586c5e9f6 |
+| crates/mu-cli/tests/world_config.rs | d4afdc99991dd2770be2cc3c67d10ce8b5521fe4 |
 | crates/mu-client/src/lib.rs | e79591a4aa9bb8bfcd6f47d529da2a6ce3a0c6a0 |
 | crates/mu-config/src/entries.rs | c91eb0d8f86c4320e5251df88d6692912d2b6004 |
-| crates/mu-config/src/layout/step.rs | c4cfc735f1cc161433ab21c0c3fd350d1183ec87 |
-| crates/mu-config/src/stream.rs | 6826f82636db9cf89625939061bdda688bbccbc1 |
+| crates/mu-config/src/layout/step.rs | 5497b9d2fa8427eeaf85d570c256e2a71ee9567e |
+| crates/mu-config/src/stream.rs | 247792072ce5d4d09481a880332b0a0be2a5ccee |
 | crates/mu-config/tests/stream.rs | 90143cbf87302d01b62e480356b86785c7eebaa3 |
 | crates/mu-core/src/command.rs | 6eff9b55488eaf185e2874f15f0f11da2925cd07 |
 | crates/mu-core/src/error.rs | 85ae1d2d05ebdbd25430fd8702ee16acdca4393d |
 | crates/mu-core/src/journal/file.rs | 27f8eb153af42a1837f1e402d08e87f1cdbc1a26 |
 | crates/mu-core/src/lib.rs | 543162a166cf6fc6a5633236acdd0e82aa5de4ce |
-| crates/mu-core/src/player_names.rs | caf267220e0cf9172313503b3d230f5100f2f265 |
-| crates/mu-core/src/portal.rs | 05bad107e3078ca127358ab8ab1c96eb99eb9a11 |
-| crates/mu-core/src/rules.rs | 8ea3658e14f5642dfb9f3a69c206d7e2e1f16cb6 |
-| crates/mu-core/src/session.rs | ded3c88180f0ca62cdb3fe5e935efa3e03315ec8 |
-| crates/mu-core/src/who.rs | ff8da66c3f76476e4cbf8d04a184a6d67b42820a |
+| crates/mu-core/src/player_names.rs | aeb59e350d584e8244077d6f982a1beb0093cdcb |
+| crates/mu-core/src/portal.rs | 52b20089599a33657fb026cfbc4108e450ef170b |
+| crates/mu-core/src/rules.rs | 0a73a57aee70863ffd06f6520955c475909cd87d |
+| crates/mu-core/src/session.rs | 74fddc5200cd36bfcdf23a45d89429d7faf678a9 |
+| crates/mu-core/src/who.rs | 024035aaf7d75a188c9a90457b4f38cc37ef4dd9 |
 | crates/mu-core/src/world/builtin.rs | 88894b478fc3ec6190cc3c6ded08c70781a9e408 |
-| crates/mu-core/src/world/check.rs | 4b3e7f9ef298309e9c7b5cd73cf225e6bb4714ad |
-| crates/mu-core/src/world/layer.rs | c7eccee084e4cb79574c825c313172838e24d990 |
+| crates/mu-core/src/world/check.rs | 8cfb662c30e3dbe18964c179a60a5a1ec8c084bb |
+| crates/mu-core/src/world/layer.rs | db7e6927d47bfa3231573448004730619480363d |
 | crates/mu-core/src/world/mod.rs | 1ee0f8e35ed5e2da801eaada7f19d22d69923f5f |
-| crates/mu-core/src/world/names.rs | 00a4e9bd99ff8d1df8264243dda96e6af411b3cf |
+| crates/mu-core/src/world/names.rs | cd2b10514e407bffc95e779c2f62e7ed0c434f83 |
 | crates/mu-core/src/world/resolve.rs | 2e439c1be02b90be8e3c7a279910abedbc875779 |
 | crates/mu-core/src/world/types/aresmush.toml | 3fccf3d861d5402251f775bc41bf68e6d85b8573 |
 | crates/mu-core/src/world/types/evennia.toml | 0418f94518052a27b57eee65af5c518531050e4b |
 | crates/mu-core/src/world/types/pennmush.toml | d17ff114ac3740fa9852d60a8d2ef1efbb4a3f0f |
-| crates/mu-core/src/world/types/rhostmush.toml | 56179f25e25cdb0c92c537325839421ee24fa4d8 |
+| crates/mu-core/src/world/types/rhostmush.toml | c0f11a3213c8f5f5b8bd63c783b6d434d3ecc843 |
 | crates/mu-core/src/world/types/tinymux.toml | def6534d8b14ccdfc03a39eff8399c4bf1778cd6 |
-| crates/mu-core/tests/player_list.rs | 9e06a44a40d58e92beb2fa0af2f5cbbd7c38c679 |
+| crates/mu-core/tests/player_list.rs | 13e5ffacd6d37e7661e66e019006496450c97067 |
 | crates/mu-core/tests/scripts.rs | 0618f93c46c3d7da9b35b1fdb1769bf1070f3cde |
+| crates/mu-core/tests/world_config.rs | 2fed9d05b5d3df156b543de5b5565353e9b1d4ae |
 | crates/mu-proto/proto/mu/v1/portal.proto | 3dc29615efc83fb89f786a78ad4a0ca30c188ca6 |
-| crates/mu-server/src/convert.rs | 0b460737946ec59f464a01611fb0edfb45941679 |
+| crates/mu-server/src/convert.rs | 27a3021e6bf5b09abe5c40db107cb5300b347ea2 |
 | crates/mu-server/src/service.rs | 84479dcb41c12367bbb4176f1a2c095a7148575e |
 | crates/mu-tui/src/names.rs | 87920632726e3bc74312eef2f6da1ee140cace6d |
 | crates/mu-tui/src/registry.rs | 04589d6840bb3bcb9850d24c81758dd144640588 |
 | crates/mu-tui/src/run.rs | fe10415899ee70769477129edacc52267df71086 |
-| crates/mu-tui/src/update.rs | 8b3462dd524e36e411e6110c637b9fdf3fd35ea0 |
+| crates/mu-tui/src/update.rs | 323d177847e75792d33f93615ded53c1d3f51d05 |
 | crates/mu-tui/tests/app.rs | 84eb79db5c7030ba2cf796d0748c2deeac0f3d53 |
 | crates/mu-tui/tests/snapshots/app__the_look_of_a_small_help_modal.snap | dcd749fd4191589909740ae2319e7d1f830df2f7 |
 | crates/mu-tui/tests/snapshots/app__the_look_of_the_help_modal.snap | b6f8e81781e738b5903756e3898f47f89b3a54d6 |
 | crates/mu-tui/tests/snapshots/app__the_look_of_the_palette.snap | 41e136acb6a808b8517db2a1dc857a645ed2c413 |
-| docs/src/content/docs/guides/configuration.md | 1f3f4527845c4cf73c422c3f097b4307f3d28c47 |
+| docs/src/content/docs/decisions/telemetry.md | ee6a8ebe9c5761797590dbbfa2158415c7167c4b |
+| docs/src/content/docs/guides/client.md | 12539994bcbe56ce268b8f75dd163b5fc30c96ac |
+| docs/src/content/docs/guides/configuration.md | 98084861b670f9e58db929e48bdf638789016a34 |
 | openspec/changes/who-player-names/.openspec.yaml | 38b5d3363e10c61ef6c27e5b1ce6eb1b2edfc6af |
 | openspec/changes/who-player-names/clarify.md | 3c5999e20a2b2a6601e76f7995ffaf5e3604915c |
-| openspec/changes/who-player-names/design.md | 647c916edc1d75e4349f53fbe8d809e8a595b696 |
+| openspec/changes/who-player-names/design.md | 94deacda9cf4667f3a9c2211b80ac62ae975771c |
 | openspec/changes/who-player-names/proposal.md | 69ab58cc607174ff260ddb9e10381a5188f66016 |
 | openspec/changes/who-player-names/specs/line-rules/spec.md | d476275f89bdfd9a46c8bb87803a42af8edbd900 |
-| openspec/changes/who-player-names/specs/player-names/spec.md | 70e67af95cb27ac80d5d0e8c2306877576115a4c |
-| openspec/changes/who-player-names/tasks.md | sha256:2942b28c9d5569300a1215dbdc9d63a12fbf6ffd0217d06c3d6c73d7a29a5f9f |
+| openspec/changes/who-player-names/specs/player-names/spec.md | 860e9117fdf58ebf7317a57df190b8e261a087d7 |
+| openspec/changes/who-player-names/specs/telemetry/spec.md | 23db668241b73a7d659c2645321e0a5d31231b93 |
+| openspec/changes/who-player-names/specs/world-config/spec.md | 9b78e9a9e32d602367b76267583a59a86c1456df |
+| openspec/changes/who-player-names/tasks.md | sha256:838198ab6f54eba33a1ad958aa6dcb5d231290fd75277410c9211e1264470215 |
 | openspec/review.json | absent |
 
 ## Plan review (2026-12-13)
