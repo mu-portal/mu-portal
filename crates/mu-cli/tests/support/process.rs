@@ -906,7 +906,7 @@ pub struct PtyClient {
     killer: Box<dyn portable_pty::ChildKiller + Send + Sync>,
     exit: Option<tokio::sync::oneshot::Receiver<portable_pty::ExitStatus>>,
     // The pseudo-terminal must stay open while the client runs.
-    _master: Box<dyn portable_pty::MasterPty + Send>,
+    master: Box<dyn portable_pty::MasterPty + Send>,
 }
 
 impl PtyClient {
@@ -1047,7 +1047,7 @@ impl PtyClient {
             writer,
             killer,
             exit: Some(exit),
-            _master: pair.master,
+            master: pair.master,
         }
     }
 
@@ -1219,6 +1219,18 @@ impl PtyClient {
     pub async fn wait_top(&self, what: &str, check: impl Fn(&str) -> bool) {
         self.wait_rows(what, |rows| rows.first().is_some_and(|top| check(top)))
             .await;
+    }
+
+    /// Changes the size of the terminal, which tells the client. The screen that `vt100` reads
+    /// keeps its size.
+    pub fn resize(&self, rows: u16, cols: u16) {
+        let size = portable_pty::PtySize {
+            rows,
+            cols,
+            pixel_width: 0,
+            pixel_height: 0,
+        };
+        self.master.resize(size).unwrap();
     }
 
     /// Types `bytes` into the terminal.

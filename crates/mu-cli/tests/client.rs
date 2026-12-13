@@ -4792,7 +4792,15 @@ async fn a_screen_one_column_too_narrow_hides_the_cursor() {
 
 #[tokio::test]
 async fn quit_works_on_a_small_screen() {
-    let (_session, mut client) = attached_small(30).await;
+    // The load of the journal cancels an armed quit when it starts and when it ends. So the
+    // screen gets small only after the load, which the greeting shows.
+    let (_session, mut client) = attached().await;
+    client.resize(24, 30);
+    client
+        .wait_top("the notice of a small screen", |top| {
+            top.trim_end() == "need 40x8, have 30x24"
+        })
+        .await;
     client.send(b"\x03\x03");
     assert!(
         client
