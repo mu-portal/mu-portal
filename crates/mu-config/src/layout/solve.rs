@@ -1,10 +1,12 @@
 //! The solver: from a layout and an area of the screen to the rectangle of each pane.
 
-use super::Layout;
 use super::block::{BlockKind, SizeRule};
 use super::change::{PANE_COLUMNS_MIN, PANE_ROWS_MIN};
 use super::step::{BlockId, Dir, EDITOR_MAX_DEFAULT};
 use super::tree::{Block, Node, Part, PartSize};
+use super::{Layout, OutputTable};
+use crate::stream::{MAIN, NOTICES};
+use std::fmt::Write as _;
 
 /// A rectangle of cells.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -611,23 +613,28 @@ pub struct Described {
     pub source: String,
 }
 
-/// What an `output` with `selection` shows, in words.
-fn shown(selection: &crate::stream::Selection) -> String {
-    let patterns: Vec<String> = selection
-        .patterns()
-        .iter()
-        .map(ToString::to_string)
-        .collect();
-    let worlds = match selection.scope {
-        crate::stream::Scope::World => "the world in focus",
-        crate::stream::Scope::AllWorlds => "all worlds",
+/// What the output `id` with `table` shows, in words.
+fn shown(id: &BlockId, table: &OutputTable) -> String {
+    let patterns: Vec<String> = match &table.show {
+        Some(show) => show.to_texts(),
+        None if id.as_str() == MAIN => vec![MAIN.to_owned(), NOTICES.to_owned()],
+        None => vec![id.to_string()],
+    };
+    let worlds = if table.all_worlds {
+        "all worlds"
+    } else {
+        "the world in focus"
     };
     let streams = if patterns.len() == 1 {
         "stream"
     } else {
         "streams"
     };
-    format!("the {streams} {} of {worlds}", patterns.join(", "))
+    let mut source = format!("the {streams} {} of {worlds}", patterns.join(", "));
+    if !table.omit.is_empty() {
+        let _ = write!(source, ", without {}", table.omit);
+    }
+    source
 }
 
 /// Each block of `layout` on a screen of `width` columns and `height` rows, in the order of
@@ -647,7 +654,7 @@ pub fn describe(layout: &Layout, width: u16, height: u16) -> Vec<Described> {
                     "the text that the player types for the world in focus".to_owned()
                 }
                 BlockKind::Statusline => "the segments of the world in focus".to_owned(),
-                BlockKind::Output => step.selection.as_ref().map_or_else(String::new, shown),
+                BlockKind::Output => shown(&step.id, &layout.table(&step.id)),
             };
             Described {
                 id: step.id.clone(),

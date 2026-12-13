@@ -3,7 +3,7 @@
 use std::fmt;
 
 use super::block::BlockKind;
-use crate::stream::{NOTICES, Pattern, Patterns, SENT, Scope, Selection, StreamName};
+use crate::stream::{NOTICES, SENT};
 
 /// Whether `byte` can be in an id after its first letter: a to z, 0 to 9, `-` or `_`.
 pub(crate) fn is_id_byte(byte: u8) -> bool {
@@ -31,7 +31,6 @@ pub const ID_MAX: usize = id_max!();
 /// The words of a sentence. No id is one of them.
 pub const WORDS: &[&str] = &[
     "as", "above", "below", "left", "right", "of", "at", "top", "bottom", "with", "and", "max",
-    "all", "worlds", "showing",
 ];
 
 /// The id of a block: 1 to [`ID_MAX`] characters from `a` to `z`, `0` to `9`, `-` and `_`. It
@@ -250,22 +249,17 @@ pub struct Step {
     pub place: Place,
     /// The size after the comma.
     pub size: Option<Size>,
-    /// The streams that an `output` shows, and for which worlds. None for each other block.
-    pub selection: Option<Selection>,
 }
 
 impl Step {
-    /// The step of a block of `kind` with `id`, with the default selection of an `output`.
+    /// The step of a block of `kind` with `id`.
     #[must_use]
     pub fn new(kind: BlockKind, id: BlockId, place: Place, size: Option<Size>) -> Self {
-        let selection =
-            (kind == BlockKind::Output).then(|| Selection::default_for(&id, Scope::World));
         Self {
             kind,
             id,
             place,
             size,
-            selection,
         }
     }
 }
@@ -273,23 +267,8 @@ impl Step {
 impl fmt::Display for Step {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.kind.name())?;
-        let chosen = self.selection.as_ref().filter(|selection| {
-            selection.scope == Scope::AllWorlds || !selection.is_default_for(&self.id)
-        });
-        if self.id.as_str() != self.kind.default_id() || chosen.is_some() {
+        if self.id.as_str() != self.kind.default_id() {
             write!(f, " as {}", self.id)?;
-        }
-        if let Some(selection) = chosen {
-            if selection.scope == Scope::AllWorlds {
-                f.write_str(" of all worlds")?;
-            }
-            if !selection.is_default_for(&self.id) {
-                f.write_str(" showing")?;
-                for (index, pattern) in selection.patterns().iter().enumerate() {
-                    let join = if index == 0 { " " } else { ", " };
-                    write!(f, "{join}{pattern}")?;
-                }
-            }
         }
         match &self.place {
             Place::First => {}
@@ -307,60 +286,5 @@ impl fmt::Display for Step {
             write!(f, ", {size}")?;
         }
         Ok(())
-    }
-}
-
-/// The word of a `quiet` line.
-pub const QUIET: &str = "quiet";
-
-/// The quiet streams of a layout: the streams that never give the hint of a stream with no
-/// output.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Quiet(Patterns);
-
-impl Quiet {
-    /// The quiet streams of `patterns`.
-    ///
-    /// # Errors
-    ///
-    /// The reason when the list is empty or holds only exclusions.
-    pub fn new(patterns: Vec<Pattern>) -> Result<Self, String> {
-        Patterns::new(QUIET, patterns).map(Self)
-    }
-
-    /// The patterns, in the order of the line.
-    #[must_use]
-    pub fn patterns(&self) -> &[Pattern] {
-        self.0.as_slice()
-    }
-
-    /// Whether `name` is a quiet stream.
-    #[must_use]
-    pub fn matches(&self, name: &StreamName) -> bool {
-        self.0.matches(name)
-    }
-}
-
-impl fmt::Display for Quiet {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{QUIET} {}", self.0)
-    }
-}
-
-/// One line of a plan: the line of a block, or the `quiet` line.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Line {
-    /// The line of a block.
-    Block(Step),
-    /// The `quiet` line, which places no block.
-    Quiet(Quiet),
-}
-
-impl fmt::Display for Line {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Block(step) => step.fmt(f),
-            Self::Quiet(quiet) => quiet.fmt(f),
-        }
     }
 }

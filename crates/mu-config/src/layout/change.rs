@@ -1,10 +1,11 @@
 //! The changes of a plan: the edits of one line, and the changes of the screen.
 
-use super::block::BlockKind;
-use super::step::{BlockId, Dir, Line, PERCENT_MAX, PERCENT_MIN, Place, Size, Step};
+use super::step::{BlockId, Dir, PERCENT_MAX, PERCENT_MIN, Place, Size, Step};
+use super::table::TableChange;
 use super::tree::{self, Node};
 use super::{Layout, LayoutError, write};
 use crate::names::listed;
+use crate::stream::Patterns;
 
 /// The fewest columns of a pane of text.
 pub const PANE_COLUMNS_MIN: u16 = 10;
@@ -49,8 +50,6 @@ impl LineRef {
 pub enum Change {
     /// Put the block of this step on the screen. A block that is on the screen moves.
     Place(Step),
-    /// As `Place`, but an `output` that is on the screen keeps its streams and its scope.
-    Move(Step),
     /// Take this block off the screen.
     Hide(BlockId),
     /// Set the size on the line of this block.
@@ -58,11 +57,15 @@ pub enum Change {
     /// Remove the size from the line of this block, so that it shares the rest of its split.
     Fill(BlockId),
     /// Put this line at the line of this number.
-    Insert(usize, Line),
+    Insert(usize, Step),
     /// Replace this line with that line.
-    Replace(LineRef, Line),
+    Replace(LineRef, Step),
     /// Remove this line.
     Delete(LineRef),
+    /// Change the table of this output.
+    Output(BlockId, TableChange),
+    /// Set the quiet streams.
+    Quiet(Patterns),
 }
 
 impl Change {
@@ -125,24 +128,15 @@ impl Layout {
         };
         match change {
             Change::Place(step) => self.place(step),
-            Change::Move(step) => self.place(self.keeping(step)),
             Change::Hide(id) => self.hide(&id),
             Change::Size(id, size) => self.resize(&id, size),
             Change::Fill(id) => self.fill(&id),
             Change::Insert(number, new) => self.insert(number, new).map(edited),
             Change::Replace(line, new) => self.replace(&line, new).map(edited),
             Change::Delete(line) => self.delete(&line).map(edited),
+            Change::Output(id, change) => self.set_table(&id, change).map(edited),
+            Change::Quiet(quiet) => self.set_quiet(quiet).map(edited),
         }
-    }
-
-    /// `step` with the selection of the `output` with its id on the screen, if there is one.
-    fn keeping(&self, mut step: Step) -> Step {
-        if step.kind == BlockKind::Output
-            && let Some(shown) = self.selection_of(&step.id)
-        {
-            step.selection = Some(shown.clone());
-        }
-        step
     }
 
     fn index_of(&self, id: &BlockId) -> Result<usize, LayoutError> {
@@ -152,10 +146,10 @@ impl Layout {
             .ok_or_else(|| LayoutError::whole(id.as_str(), "no block of the layout has this id"))
     }
 
-    /// The index of `line` in the lines of the plan, the `quiet` line included. `line` is a
-    /// number from 1 to the count of the lines, or the id of a block.
+    /// The index of `line` in the lines of the plan. `line` is a number from 1 to the count of
+    /// the lines, or the id of a block.
     fn index(&self, line: &LineRef) -> Result<usize, LayoutError> {
-        let count = self.plan_lines().len();
+        let count = self.steps.len();
         match line {
             LineRef::Id(id) => self.index_of(id),
             LineRef::Number(number) if (1..=count).contains(number) => Ok(number - 1),
@@ -171,8 +165,8 @@ impl Layout {
     /// # Errors
     ///
     /// A [`LayoutError`] for a number outside that range, and for a plan that does not build.
-    pub fn insert(&self, number: usize, new: Line) -> Result<Self, LayoutError> {
-        let mut lines = self.plan_lines();
+    pub fn insert(&self, number: usize, new: Step) -> Result<Self, LayoutError> {
+        let mut lines = self.steps.clone();
         if !(1..=lines.len() + 1).contains(&number) {
             return Err(LayoutError::whole(
                 number.to_string(),
@@ -180,7 +174,7 @@ impl Layout {
             ));
         }
         lines.insert(number - 1, new);
-        Self::from_lines(lines)
+        self.with_steps(lines)
     }
 
     /// Replaces `line` with `new`.
@@ -189,11 +183,11 @@ impl Layout {
     ///
     /// A [`LayoutError`] for a line that the plan does not have, and for a plan that does not
     /// build.
-    pub fn replace(&self, line: &LineRef, new: Line) -> Result<Self, LayoutError> {
+    pub fn replace(&self, line: &LineRef, new: Step) -> Result<Self, LayoutError> {
         let index = self.index(line)?;
-        let mut lines = self.plan_lines();
+        let mut lines = self.steps.clone();
         lines[index] = new;
-        Self::from_lines(lines)
+        self.with_steps(lines)
     }
 
     /// Removes `line`.
@@ -204,12 +198,7 @@ impl Layout {
     /// names as an anchor, and for a plan that does not build.
     pub fn delete(&self, line: &LineRef) -> Result<Self, LayoutError> {
         let index = self.index(line)?;
-        let mut lines = self.plan_lines();
-        let Some(id) = self.steps.get(index).map(|step| &step.id) else {
-            // The `quiet` line places no block, so no line names it as an anchor.
-            lines.remove(index);
-            return Self::from_lines(lines);
-        };
+        let id = &self.steps[index].id;
         let users: Vec<String> = self
             .steps
             .iter()
@@ -227,12 +216,13 @@ impl Layout {
                 format!("line {} names this block as an anchor", listed(&users)),
             ));
         }
+        let mut lines = self.steps.clone();
         lines.remove(index);
-        Self::from_lines(lines)
+        self.with_steps(lines)
     }
 
     /// The first of `plans` that builds `wanted`, or the plan that the writer gives for it. Each
-    /// keeps the `quiet` line of this layout.
+    /// keeps the quiet streams and the tables of this layout.
     fn settle(&self, wanted: &Node, plans: Vec<Vec<Step>>) -> Result<Changed, LayoutError> {
         for steps in plans {
             if let Ok(layout) = self.with_steps(steps)

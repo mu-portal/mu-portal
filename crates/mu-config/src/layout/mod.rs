@@ -6,12 +6,14 @@ mod change;
 mod parse;
 mod solve;
 mod step;
+mod table;
 mod tree;
 mod write;
 
-use std::fmt;
+use std::collections::BTreeMap;
+use std::fmt::{self, Write as _};
 
-use crate::stream::{MAIN, NOTICES, Scope, Selection, StreamName};
+use crate::stream::{Patterns, StreamName};
 
 pub use block::{BLOCKS, BlockKind, BlockRow, SizeRule};
 pub use builtin::{BUILT_IN, BuiltIn, DEFAULT_LAYOUT, LayoutFile};
@@ -22,10 +24,11 @@ pub use parse::{LINE_MAX, LineError};
 pub use solve::{Area, Border, Placed, RuleCell, Solved, preview, rule_cells, solve};
 pub use solve::{Described, describe};
 pub use step::{
-    BlockId, Dir, EDITOR_MAX, EDITOR_MAX_DEFAULT, Edge, ID_MAX, Line, PERCENT_MAX, PERCENT_MIN,
-    Place, QUIET, Quiet, Side, Size, Step, WORDS,
+    BlockId, Dir, EDITOR_MAX, EDITOR_MAX_DEFAULT, Edge, ID_MAX, PERCENT_MAX, PERCENT_MIN, Place,
+    Side, Size, Step, WORDS,
 };
 pub(crate) use step::{id_chars, is_id_byte};
+pub use table::{OutputTable, TABLES_MAX, TableChange, TableFile, list_text};
 pub use tree::{Block, Node, Part, PartSize};
 
 /// The lines `lines` of a plan with their numbers from 1, as each listing of a plan shows them.
@@ -84,93 +87,64 @@ impl fmt::Display for LayoutError {
         if let Some(column) = self.column {
             write!(f, "column {column}, ")?;
         }
-        write!(f, "`{}`: {}", parse::shown(&self.word), self.reason)
+        if !self.word.is_empty() {
+            write!(f, "`{}`: ", parse::shown(&self.word))?;
+        }
+        f.write_str(&self.reason)
     }
 }
 
 impl std::error::Error for LayoutError {}
 
-/// A checked layout: its plan, and the tree that the plan builds. The plan is the lines of the
-/// blocks, and at most one `quiet` line after them.
+/// A checked layout: its plan, the tree that the plan builds, the quiet streams and the tables
+/// of the outputs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Layout {
     steps: Vec<Step>,
-    quiet: Option<Quiet>,
+    quiet: Patterns,
+    outputs: BTreeMap<BlockId, OutputTable>,
     tree: Node,
 }
 
 impl Layout {
-    /// Reads and checks the lines of a plan.
+    /// Reads and checks the lines of a plan with no quiet stream and no table.
     ///
     /// # Errors
     ///
     /// A [`LayoutError`] that names the line and the word. An error about the plan as a whole,
     /// such as too many lines, names no line.
     pub fn parse<S: AsRef<str>>(lines: &[S]) -> Result<Self, LayoutError> {
-        count_lines(lines.len())?;
-        let lines = lines
-            .iter()
-            .enumerate()
-            .map(|(index, line)| {
-                Line::parse(line.as_ref()).map_err(|error| LayoutError {
-                    line: Some(index + 1),
-                    word: error.word,
-                    column: Some(error.column),
-                    reason: error.reason,
-                })
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        Self::from_lines(lines)
+        Self::from_steps(read_lines(lines)?)
     }
 
-    /// Checks a plan of lines, and builds its tree. A `quiet` line is the last line, after at
-    /// least one block line, so a plan holds at most one.
+    /// Reads and checks the content of a layout file.
     ///
     /// # Errors
     ///
-    /// A [`LayoutError`] that names the line and the word. An error about the plan as a whole
-    /// names no line.
-    pub fn from_lines(lines: Vec<Line>) -> Result<Self, LayoutError> {
-        count_lines(lines.len())?;
-        let last = lines.len().saturating_sub(1);
-        let mut steps = Vec::with_capacity(lines.len());
-        let mut quiet = None;
-        for (index, line) in lines.into_iter().enumerate() {
-            match line {
-                Line::Block(step) => steps.push(step),
-                Line::Quiet(_) if index == 0 => {
-                    return Err(LayoutError::at(
-                        1,
-                        QUIET,
-                        "the first line of a plan places a block",
-                    ));
-                }
-                Line::Quiet(_) if index != last => {
-                    return Err(LayoutError::at(
-                        index + 1,
-                        QUIET,
-                        "the `quiet` line is the last line of a plan",
-                    ));
-                }
-                Line::Quiet(each) => quiet = Some(each),
-            }
-        }
-        Self::from_plan(steps, quiet)
+    /// A [`LayoutError`] that names the line or the field, and the word.
+    pub fn from_file(file: &LayoutFile) -> Result<Self, LayoutError> {
+        let steps = read_lines(&file.place)?;
+        let quiet = table::list("quiet", &file.quiet)?;
+        Self::from_parts(steps, quiet, table::read(&file.outputs)?)
     }
 
-    /// Checks a plan of steps with no `quiet` line, and builds its tree.
+    /// Checks a plan of steps with no quiet stream and no table, and builds its tree.
     ///
     /// # Errors
     ///
     /// A [`LayoutError`] that names the line and the id. An error about the plan as a whole
     /// names no line.
     pub fn from_steps(steps: Vec<Step>) -> Result<Self, LayoutError> {
-        Self::from_plan(steps, None)
+        Self::from_parts(steps, Patterns::default(), BTreeMap::new())
     }
 
-    /// Checks the steps and the `quiet` line after them, and builds the tree.
-    pub(crate) fn from_plan(steps: Vec<Step>, quiet: Option<Quiet>) -> Result<Self, LayoutError> {
-        count_lines(steps.len() + usize::from(quiet.is_some()))?;
+    /// Checks the steps with the tables, and builds the tree.
+    fn from_parts(
+        steps: Vec<Step>,
+        quiet: Patterns,
+        outputs: BTreeMap<BlockId, OutputTable>,
+    ) -> Result<Self, LayoutError> {
+        count_lines(steps.len())?;
         let mut root = None;
         for (index, step) in steps.iter().enumerate() {
             let line = index + 1;
@@ -200,7 +174,7 @@ impl Layout {
             tree::apply(&mut root, step, line)?;
         }
         let tree = root.ok_or_else(|| LayoutError::whole("", "a layout has at least 1 line"))?;
-        check_streams(&steps)?;
+        table::check(&steps, &outputs)?;
         for row in BLOCKS {
             let held = steps.iter().filter(|step| step.kind == row.kind).count();
             if held < row.min {
@@ -210,18 +184,12 @@ impl Layout {
                 ));
             }
         }
-        if let Some(quiet) = &quiet
-            && quiet.to_string().chars().count() > LINE_MAX
-        {
-            return Err(LayoutError::at(
-                steps.len() + 1,
-                QUIET,
-                format!(
-                    "a line has at most {LINE_MAX} characters, and mu writes this one with more"
-                ),
-            ));
-        }
-        Ok(Self { steps, quiet, tree })
+        Ok(Self {
+            steps,
+            quiet,
+            outputs,
+            tree,
+        })
     }
 
     /// The steps of the plan, in order.
@@ -230,32 +198,109 @@ impl Layout {
         &self.steps
     }
 
-    /// The `quiet` line, if the plan has one.
+    /// The quiet streams.
     #[must_use]
-    pub fn quiet(&self) -> Option<&Quiet> {
-        self.quiet.as_ref()
+    pub fn quiet(&self) -> &Patterns {
+        &self.quiet
     }
 
-    /// Whether the `quiet` line of the plan matches the stream `name`.
+    /// Whether the stream `name` is quiet.
     #[must_use]
     pub fn is_quiet(&self, name: &StreamName) -> bool {
-        self.quiet.as_ref().is_some_and(|quiet| quiet.matches(name))
+        self.quiet.matches(name)
     }
 
-    /// The lines of the plan, in order: the lines of the blocks, then the `quiet` line.
+    /// The tables of the outputs, by id. A table can name an output that no line places.
+    #[must_use]
+    pub fn outputs(&self) -> &BTreeMap<BlockId, OutputTable> {
+        &self.outputs
+    }
+
+    /// The table of the output `id`, which is the default one if the layout holds none.
+    #[must_use]
+    pub fn table(&self, id: &BlockId) -> OutputTable {
+        self.outputs.get(id).cloned().unwrap_or_default()
+    }
+
+    /// The `output` blocks that show a line of `streams`, in the order of the plan.
+    pub fn showing<'a>(
+        &'a self,
+        streams: &'a [StreamName],
+    ) -> impl Iterator<Item = &'a BlockId> + 'a {
+        self.ids_of(BlockKind::Output)
+            .filter(move |id| self.table(id).shows(id, streams))
+    }
+
+    /// The streams that the notice of a line names, when no output shows it: each stream that
+    /// no `show` matches, or else each that an `omit` matches. A quiet stream is not one.
+    #[must_use]
+    pub fn unshown<'a>(&self, streams: &'a [StreamName]) -> Vec<&'a StreamName> {
+        let outputs: Vec<(&BlockId, OutputTable)> = self
+            .ids_of(BlockKind::Output)
+            .map(|id| (id, self.table(id)))
+            .collect();
+        let mut named: Vec<&StreamName> = streams
+            .iter()
+            .filter(|name| !outputs.iter().any(|(id, table)| table.takes(id, name)))
+            .collect();
+        if named.is_empty() {
+            named = streams
+                .iter()
+                .filter(|name| outputs.iter().any(|(_, table)| table.omit.matches(name)))
+                .collect();
+        }
+        named.retain(|name| !self.is_quiet(name));
+        named
+    }
+
+    /// The lines of the plan, in order.
     #[must_use]
     pub fn lines(&self) -> Vec<String> {
-        self.plan_lines().iter().map(ToString::to_string).collect()
+        self.steps.iter().map(ToString::to_string).collect()
     }
 
-    /// The lines of the plan as [`Line`] values, in order.
-    pub(crate) fn plan_lines(&self) -> Vec<Line> {
-        self.steps
-            .iter()
-            .cloned()
-            .map(Line::Block)
-            .chain(self.quiet.clone().map(Line::Quiet))
+    /// The content of a layout file of this layout.
+    #[must_use]
+    pub fn file(&self) -> LayoutFile {
+        LayoutFile {
+            place: self.lines(),
+            quiet: self.quiet.to_texts(),
+            outputs: self
+                .outputs
+                .iter()
+                .map(|(id, table)| (id.to_string(), table.file()))
+                .collect(),
+        }
+    }
+
+    /// The lines of `quiet` and of the tables, as a layout file writes them: `quiet` if it is
+    /// not empty, then each table in the order of the ids.
+    #[must_use]
+    pub fn tables_text(&self) -> Vec<String> {
+        let quiet = (!self.quiet.is_empty()).then(|| list_text("quiet", &self.quiet));
+        quiet
+            .into_iter()
+            .chain(self.outputs.iter().flat_map(|(id, table)| table.text(id)))
             .collect()
+    }
+
+    /// The text of a layout file of this layout. A line of a plan holds no quote and no
+    /// backslash, so it needs no escape.
+    #[must_use]
+    pub fn file_text(&self) -> String {
+        let mut text = "place = [".to_owned();
+        for line in self.lines() {
+            let _ = write!(text, "\n  \"{line}\",");
+        }
+        text.push_str("\n]\n");
+        for line in self.tables_text() {
+            if line.starts_with('[') {
+                text.push('\n');
+            }
+            text.push_str(&line);
+            text.push('\n');
+        }
+        text
     }
 
     /// The tree that the plan builds.
@@ -284,30 +329,8 @@ impl Layout {
         numbered(&self.lines())
     }
 
-    /// The selection of the `output` `id`, or none when the layout has no such output.
-    #[must_use]
-    pub fn selection_of(&self, id: &BlockId) -> Option<&Selection> {
-        self.steps
-            .iter()
-            .find(|step| step.kind == BlockKind::Output && &step.id == id)
-            .and_then(|step| step.selection.as_ref())
-    }
-
-    /// The `output` blocks whose selection shows the stream `name`, in the order of the plan.
-    pub fn showing<'a>(
-        &'a self,
-        name: &'a StreamName,
-    ) -> impl Iterator<Item = (&'a BlockId, &'a Selection)> + 'a {
-        self.steps.iter().filter_map(move |step| {
-            step.selection
-                .as_ref()
-                .filter(|selection| selection.shows(name))
-                .map(|selection| (&step.id, selection))
-        })
-    }
-
     /// The same screen as a plan that mu writes from the tree. Each block keeps its id, and the
-    /// `quiet` line stays last.
+    /// quiet streams and the tables stay.
     ///
     /// # Errors
     ///
@@ -316,47 +339,59 @@ impl Layout {
         self.with_steps(write::plan(&self.tree))
     }
 
-    /// The layout of `steps` with the `quiet` line of this layout after them.
+    /// The layout of `steps` with the quiet streams and the tables of this layout.
     pub(crate) fn with_steps(&self, steps: Vec<Step>) -> Result<Self, LayoutError> {
-        Self::from_plan(steps, self.quiet.clone())
+        Self::from_parts(steps, self.quiet.clone(), self.outputs.clone())
+    }
+
+    /// The layout with the quiet streams `quiet`.
+    ///
+    /// # Errors
+    ///
+    /// A [`LayoutError`] if the layout does not build, which no quiet list causes.
+    pub(crate) fn set_quiet(&self, quiet: Patterns) -> Result<Self, LayoutError> {
+        Self::from_parts(self.steps.clone(), quiet, self.outputs.clone())
+    }
+
+    /// The layout with `change` to the table of the output `id`.
+    ///
+    /// # Errors
+    ///
+    /// A [`LayoutError`] for an id that no line places as an output and that has no table, and
+    /// for tables that the layout rules refuse.
+    pub(crate) fn set_table(&self, id: &BlockId, change: TableChange) -> Result<Self, LayoutError> {
+        if !self.holds(BlockKind::Output, id) && !self.outputs.contains_key(id) {
+            return Err(LayoutError::whole(
+                id.as_str(),
+                "no output of the layout has this id",
+            ));
+        }
+        let table = self.table(id).changed(change);
+        let mut outputs = self.outputs.clone();
+        if table == OutputTable::default() {
+            outputs.remove(id);
+        } else {
+            outputs.insert(id.clone(), table);
+        }
+        Self::from_parts(self.steps.clone(), self.quiet.clone(), outputs)
     }
 }
 
-/// The checks of the outputs as a whole: one `main` of the world in focus, and one output that
-/// shows the stream `notices`.
-fn check_streams(steps: &[Step]) -> Result<(), LayoutError> {
-    let main = steps
+/// The steps of the lines of a plan.
+fn read_lines<S: AsRef<str>>(lines: &[S]) -> Result<Vec<Step>, LayoutError> {
+    count_lines(lines.len())?;
+    lines
         .iter()
-        .position(|step| step.kind == BlockKind::Output && step.id.as_str() == MAIN);
-    let Some(main) = main else {
-        return Err(LayoutError::whole(
-            MAIN,
-            "a layout holds an `output` with the id `main`",
-        ));
-    };
-    if steps[main]
-        .selection
-        .as_ref()
-        .is_some_and(|selection| selection.scope == Scope::AllWorlds)
-    {
-        return Err(LayoutError::at(
-            main + 1,
-            MAIN,
-            "the output `main` shows the world in focus, so it takes no `of all worlds`",
-        ));
-    }
-    let notices = StreamName::notices();
-    if !steps.iter().any(|step| {
-        step.selection
-            .as_ref()
-            .is_some_and(|selection| selection.shows(&notices))
-    }) {
-        return Err(LayoutError::whole(
-            NOTICES,
-            "a layout holds an `output` that shows the stream `notices`",
-        ));
-    }
-    Ok(())
+        .enumerate()
+        .map(|(index, line)| {
+            Step::parse(line.as_ref()).map_err(|error| LayoutError {
+                line: Some(index + 1),
+                word: error.word,
+                column: Some(error.column),
+                reason: error.reason,
+            })
+        })
+        .collect()
 }
 
 fn count_lines(count: usize) -> Result<(), LayoutError> {
