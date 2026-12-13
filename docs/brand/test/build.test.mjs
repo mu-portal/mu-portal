@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { copyFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { before, describe, test } from 'node:test';
 import sharp from 'sharp';
@@ -57,6 +57,8 @@ describe('the export script', () => {
 		await editPalette(src, (p) => {
 			p.dark.mark.step = '#ff70b5';
 		});
+		// The copy draws the wordmark with the Regular weight, so a script that read the committed fonts gives another wordmark.
+		await copyFile(path.join(src, 'fonts/JetBrainsMono-Regular.ttf'), path.join(src, 'fonts/JetBrainsMono-ExtraBold.ttf'));
 		const before = await snapshot(src);
 		const committed = await committedSnapshot();
 		const out = await tempDir();
@@ -64,6 +66,8 @@ describe('the export script', () => {
 		assert.equal(result.status, 0, result.stderr);
 		assert.deepEqual(await listFiles(out), SPEC_EXPORTS);
 		assert.match(await readFile(path.join(out, 'brand/masters/mark.svg'), 'utf8'), /#ff70b5/);
+		const wordmark = (dir) => readFile(path.join(dir, 'brand/masters/wordmark.svg'), 'utf8');
+		assert.notEqual(await wordmark(out), await wordmark(DOCS));
 		assert.deepEqual(await snapshot(src), before);
 		assert.deepEqual(await committedSnapshot(), committed);
 	});
