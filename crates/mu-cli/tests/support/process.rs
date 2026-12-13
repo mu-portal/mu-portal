@@ -1002,7 +1002,7 @@ impl PtyClient {
         command.env("TERM", "xterm-256color");
         command.env_remove("LINES");
         command.env_remove("COLUMNS");
-        let mut child = pair.slave.spawn_command(command).unwrap();
+        let child = pair.slave.spawn_command(command).unwrap();
         drop(pair.slave);
         let killer = child.clone_killer();
         let screen = Arc::new(
@@ -1355,7 +1355,7 @@ impl PtyVerb {
                 None => command.env_remove(name),
             }
         }
-        let mut child = pair.slave.spawn_command(command).unwrap();
+        let child = pair.slave.spawn_command(command).unwrap();
         drop(pair.slave);
         let output = Arc::new(watch::channel(Vec::new()).0);
         let mut reader = pair.master.try_clone_reader().unwrap();
