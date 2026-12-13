@@ -73,10 +73,10 @@ New files:
 Changed files:
 
 - `docs/astro.config.mjs`: the logo, the favicon, the head tags and the custom CSS.
-- `docs/package.json`: a script for the brand build and one for the check.
+- `docs/package.json`: the scripts for the brand build, the check and the tests.
 - `mise.toml`: `docs:check` runs the brand check.
 - `AGENTS.md`: the new project skill.
 
 Removed: the stock Starlight `docs/public/favicon.svg`.
 
-Dependencies: `opentype.js` becomes a dev dependency of the docs. The script uses it to turn the letters of the wordmark into paths, from a font file under `docs/brand/` with its OFL license. `sharp` is already a dependency of the docs, and it writes the PNG files.
+Dependencies: `opentype.js`, `sharp-ico` and `color-name` become dev dependencies of the docs. The script uses it to turn the letters of the wordmark into paths, from a font file under `docs/brand/` with its OFL license. `sharp` is already a dependency of the docs, and it writes the PNG files.

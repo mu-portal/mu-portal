@@ -23,3 +23,7 @@ The ask is the `goal` of `.openspec.yaml`, in the requester's words.
 ### Q5: Does the built-in theme of the client change in this change?
 
 **Answer:** No. Issue #485 tracks it, as the owner agreed.
+
+### Q6: Does the name row of the rubric read the `.mdx` pages under `docs/src/content/docs/architecture/`, whose import lines a Markdown parser reads as prose?
+
+**Answer:** Yes. The row reads `.mdx` pages too, and skips their import and export lines and their JSX tags. The plan-edges reviewer asked the question in round 1.
