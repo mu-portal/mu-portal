@@ -12,7 +12,7 @@ The line formats come from the source of each server, read on 2026-12-13 from th
 
 **Goals:**
 
-- The rules are data in the TOML files of the types. The engine of the rules does not change.
+- The rules are data in the TOML files of the types. The engine of the rules changes only in the length of a name.
 
 **Non-Goals:**
 
@@ -56,7 +56,7 @@ Each pattern starts with `^` and is one regex with one branch for each form. NAM
 
 `From afar, ` with no more text takes a pose and `From afar, Bob pages you.`. TinyMUX can turn its curly quotes into ASCII quotes for a client that cannot read them, so its pattern takes both.
 
-A channel line is `^\[([A-Za-z0-9-]{1,27})\] `, or with `<` and `>`. The class and the count admit only a name that makes a valid stream name with `chan-`, which has at most 32 characters. So a name with a space, or a longer one, is no match: the line gets no stream and no script error, and the engine needs no change. The AresMUSH rule starts with `^<(?!PM>)`.
+A channel line is `^\[([A-Za-z0-9-]{1,59})\] `, or with `<` and `>`. The class and the count admit only a name that makes a valid stream name with `chan-`, which has at most 64 characters. So a name with a space, or a longer one, is no match: the line gets no stream and no script error, and the engine needs no change. The AresMUSH rule starts with `^<(?!PM>)`.
 
 Alternative: capture each name and let the engine drop a bad one. Rejected: the engine records a script error for it, and #410 asks for none. Alternative: `stop = true` on the AresMUSH page rule to keep a page from the channel rule. Rejected: a user who turns `mux-page` off then gets the stream `chan-pm`.
 
@@ -78,18 +78,26 @@ Alternative: change each expected result. Rejected: a test of one behavior then 
 
 The guide `configuration.md` gets a part about the two rules: the forms of each type, the limit of a channel name, and how to turn a rule off. It says today that the built-in types set only quirks. The guide `layouts.md` states the new condition of the notice and shows an output for `pages`. Its spawn example drops its rules `chan` and `page`, which copy the defaults, and its sentence about the notice of `chan-ooc` changes, because that line now shows in `main`. The decision page `world-type-profiles.md` says that a built-in type holds line rules, and why they are on by default. Review alone covers these pages.
 
+### D7: A name has at most 64 characters
+
+The owner asked for 64 on 2026-12-13. `ID_MAX` in `crates/mu-config/src/layout/step.rs` is the one limit of an id of a block, and a stream name is such an id, so both change together. A channel name then has at most 59 characters in `chan-<name>`, which covers the 50 of TinyMUX and the 30 of PennMUSH. The text of the error says the limit, so it takes the constant. The limit of 256 characters for a line of a plan stays.
+
+Alternative: a limit of its own for stream names. Rejected: a stream could then have no `output` with the same id. Alternative: 69, so that a channel name has 64. Rejected: the owner asked for 64.
+
 ## Risks / Trade-offs
 
 - [A game changes its page or channel format] → The line stays in `main`, as today. The user writes a rule.
 - [A line that only looks like a page or a channel line gets a stream] → It still shows in `main`.
 - [A rule of the user with the same streams as before now also leaves the line in `main`] → proposal.md states it, and `stop = true` or `disable.rules` gives the old result.
-- [A format read from source differs from a live server] → The live game tests of TinyMUX and Evennia check the page lines. The AresMUSH game of the test has one character, and it refuses a page to the sender alone, so its page format has samples from source only, as the other formats do.
+- [A format read from source differs from a live server] → The live game tests of TinyMUX and Evennia check the page lines. The AresMUSH game of the test has one character, and it refuses a page to the sender alone, so the owner checks its page and channel forms on a live AresMUSH game.
 
 ## Requirement map
 
 | Requirement | Decision |
 |---|---|
 | Built-in types set only quirks and line rules | D2 |
+| A stream name is an id | D7 |
+| Each block has a stable id | D7 |
 | The line rules of the built-in types | D1, D2 |
 | A default rule finds each page | D3 |
 | A default rule finds each channel line | D3 |
@@ -108,6 +116,7 @@ The guide `configuration.md` gets a part about the two rules: the forms of each 
 
 ## Reuse
 
+- The limit of an id: `crates/mu-config/src/layout/step.rs`.
 - The TOML files of the types: `crates/mu-core/src/world/types/tinymux.toml`, `crates/mu-core/src/world/types/pennmush.toml`, `crates/mu-core/src/world/types/rhostmush.toml`, `crates/mu-core/src/world/types/aresmush.toml`, `crates/mu-core/src/world/types/evennia.toml`.
 - The field of the rules: `rules` of `LayerFile` in `crates/mu-core/src/world/layer.rs`.
 - The order and the replacement of the rules: `crates/mu-core/src/world/resolve.rs`, with no change.

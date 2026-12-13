@@ -44,3 +44,28 @@ IF no output of the layout of its world shows a line, THEN the client SHALL show
 - **GIVEN** the layout `default` is in use, and a line of `alpha/aria` with the streams `pages` and `main` came
 - **WHEN** a line of `alpha/aria` with the one stream `pages` comes
 - **THEN** the pane of `main` shows one warning line that contains `pages` and `alpha/aria`
+
+### Requirement: Each block has a stable id
+Each block of a layout SHALL have an id that is unique in the layout. The default id SHALL be the name of the block, but the default id of `output` SHALL be `main`. A line SHALL set another id with `as`, such as `output as side right of main`. An id SHALL be 1 to 64 characters from `a` to `z`, `0` to `9` and `-`. It SHALL start with a letter, and SHALL NOT be a word of the sentences. An anchor, a command and a call SHALL name a block by its id. No change to another line SHALL change an id.
+
+#### Scenario: An id in a later line
+- **GIVEN** the layout in use holds the lines `output`, `editor below main`, `output as side right of main` and `tabs above side`
+- **AND** a server has the fake world `alpha/aria`
+- **WHEN** the user starts `mu client` in a terminal of 80 columns and 24 rows
+- **THEN** row 1 shows `[alpha/aria]` from column 42, and shows `[main]` from column 1
+
+#### Scenario: An id twice
+- **GIVEN** `clients/layouts/mine.toml` holds the lines `editor`, `output as main above editor` and `output as main at right`
+- **WHEN** the user runs `mu layout show mine`
+- **THEN** stderr holds one line that contains `line 3` and `main`
+
+#### Scenario: An id that is a word of the sentences
+- **GIVEN** `clients/layouts/mine.toml` holds the lines `editor` and `output as above above editor`
+- **WHEN** the user runs `mu layout show mine`
+- **THEN** stderr holds one line that contains `line 2` and `above`
+
+#### Scenario: The length of an id
+- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as <id> right of main`
+- **WHEN** the user runs `mu layout show mine` with an `<id>` of 64 letters `a`, and then with one of 65 letters `a`
+- **THEN** the first run has the exit status 0
+- **AND** the stderr of the second run holds one line that contains `line 3` and `64`
