@@ -1,10 +1,10 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
 plan: skipped
-reviewed_at: 2026-12-13T22:38:14+00:00
-head: 6a97f0f25d60ad84ac2a55cf2b988b62a35641b2
-round: 2
+reviewed_at: 2026-12-13T22:42:07+00:00
+head: 616afa24ae3aa724c6dabf7e426331e9b9df4a1e
+round: 3
 next_id: 5
 lenses:
   spec-lint: not-applicable
@@ -20,14 +20,12 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-1 | verify | blocker | in-change | Task 1.5 is not done: the workspace check has not passed. Both recorded runs of `mise run check` exited 100, the code of a nextest test failure, and the record does not name the failing test. | tasks.md > 1. Synchronized frames — "- [ ] 1.5 Run every check of the workspace and make sure that it passes. Verify with `mise run check`. Covers: none" | Find the failing test of `mise run check`, fix it or report it as a failure that already existed, then run the check again and tick 1.5 when it exits 0. |  |  | unmet-requirement |
-| R-2 | verify | blocker | in-change | mode_2026_at_exit still passes when `leave` writes no ESC [?2026l. draw_frame ends the last frame with ESC [?2026l, and the loop then returns, so `run` calls `leave`, which writes ESC [?1006l next. The pair the test looks for is there either way. | crates/mu-cli/tests/client.rs:692 — "let reset = last_at(&output, b"\\x1b[?2026l\\x1b[?1006l");" | Make the test tell the two writes apart. For example, count the ESC [?2026l after the last ESC [?2026h and require two of them, or assert that ESC [?2026l comes directly before ESC [?1006l and that another ESC [?2026l comes before it, after the last ESC [?2026h. |  | severity? should-fix 0.76 | false-test |
-| R-3 | verify | blocker | in-change | a verification run failed and matches no matrix row: exit 100 | review > unmatched-failure — "mise run check" | map the run to a scenario or fix it |  |  | unmet-requirement |
-| R-4 | verify | blocker | in-change | a verification run failed and matches no matrix row: exit 100 | review > unmatched-failure — "NEXTEST_TEST_THREADS=4 mise run check" | map the run to a scenario or fix it |  |  | unmet-requirement |
 
 ## Repeats
 
-None.
+| id | lens | severity | claim | evidence |
+|---|---|---|---|---|
+| R-3 | verify | blocker | a verification run failed and matches no matrix row: exit 100 | review > unmatched-failure — "mise run check" |
 
 ## Accepted
 
@@ -43,10 +41,11 @@ None.
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | plan | check | f5719b3d8dc730f32aeba644b86caf04ef8caf26 | 728cfd19ce1e378578e96451657f8d04a7258f71e0259e6e3f269ce1a64906a9 | b104dd4d1809 | approve | 0 | 0 | 0 | 0 |  |
 | 2 | implementation | pass | 6a97f0f25d60ad84ac2a55cf2b988b62a35641b2 | 890dd950f0be63d39dc39b216bf3a6934206bf0a4f7ef1df8e32ab171beff9e1 | b104dd4d1809 | changes-requested | 4 | 0 | 0 | 0 |  |
+| 3 | implementation | retry | 616afa24ae3aa724c6dabf7e426331e9b9df4a1e | 890dd950f0be63d39dc39b216bf3a6934206bf0a4f7ef1df8e32ab171beff9e1 | b104dd4d1809 | approve | 0 | 1 | 0 | 1 |  |
 
 ## Judge
 
-judge: 4 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -80,7 +79,6 @@ None.
 - exit 0: `cargo nextest run -p mu-tui --test screen --test send --locked && cargo nextest run -p mu-cli --test client --locked`
 - exit 0: `mise run docs:check`
 - exit 100: `mise run check`
-- exit 100: `NEXTEST_TEST_THREADS=4 mise run check`
 - exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_scroll_is_one_synchronized_update)'`
 - exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=modes_at_exit)'`
 - exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=mode_2027_already_on)'`
@@ -98,25 +96,26 @@ None.
 
 ## Lens notes
 
-- verify: verification-runs: runs 1 to 4 exited 0, the covering tests of screen, send and client included. `mise run check` exited 100 two times, the second time with NEXTEST_TEST_THREADS=4. The record names no test, so this review cannot say whether a test of this change fails there. See ver-1.
-- verify: Production path checked: TerminaBackend's io::Write and its Backend calls write to the same terminal writer (ratatui-termina lib.rs:120-131, 195-226). The begin that synchronize flushes therefore reaches the terminal before the cells, as D2 says.
-- verify: a_scroll_is_one_synchronized_update waits for the text on the screen, which can come before the last show and move of the cursor arrive. outside_updates counts a begin with no end yet as inside an update, so correct code cannot fail on this. The ordering of the end after the cursor rests on a_frame_is_one_synchronized_update.
-- verify: Decisions D1, D2 and D3 match the code at head: draw_frame at crates/mu-tui/src/run.rs:584-591, synchronize at crates/mu-tui/src/screen.rs:148-155, and leave at crates/mu-tui/src/screen.rs:171-175. Invariants I1 and I2 have the Enforced paths and the Tests that design.md names.
+- verify: R-2 is gone: mode_2026_at_exit (crates/mu-cli/tests/client.rs:697) now asserts count(ESC [?2026l) - count(ESC [?2026h) == 1. draw_frame (crates/mu-tui/src/run.rs:585-590) writes one begin and one end per frame, so without the reset at crates/mu-tui/src/screen.rs:171-175 the difference is 0 and the test fails.
+- verify: The order check of mode_2026_at_exit (the pair ESC [?2026l ESC [?1006l at client.rs:706) also matches the end of the last frame followed by the first write of leave, so on its own it would pass with the reset moved later in leave. leave_turns_off_mode_2026_first (crates/mu-tui/tests/screen.rs:214-216) asserts that leave starts with ESC [?2026l, so a reorder still fails a test. No finding.
+- verify: The wait of run_to_exit for ESC [?1049l (client.rs:584-586) proves that leave wrote its reset of mode 2026, which comes before the exit from the alternate screen in the same leave (screen.rs:171-200), and the client has exited by then.
+- verify: Task 1.5 is still open and the run of `mise run check` exited 100, as in R-1 and R-3, which are accepted. No new evidence, so no finding is raised again.
+- verify: retry requirements: none, so this retry grades no requirement and writes no matrix row.
 
 ## Ledger
 
 | id | first | last | severity | scope | consequence | location | disposition | basis | fixed_after | override | judge | claim |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | R-1 | 2 | 2 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","1. Synchronized frames"],"- [ ] 1.5 Run every check of the workspace and make sure that it passes. Verify with `mise run check`. Covers: none"] | accepted | ticket: none; reason: Only mu-cli script_watch tests fail, with 'no the system line of alpha/aria within 20s' while fseventsd uses a full CPU. The same full run on main (f9b1de7b) fails 19 script_watch tests and nothing else, and each script_watch test passes alone. Issue #521 tracks this failure, which already existed. Every other check of mise run check passes: fmt, lint, doc, deny, the doc tests and 3817 of 3819 nextest tests. |  | operator override |  | Task 1.5 is not done: the workspace check has not passed. Both recorded runs of `mise run check` exited 100, the code of a nextest test failure, and the record does not name the failing test. |
-| R-2 | 2 | 2 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/client.rs",692] | fixed | 18b16402b8f90b60428f71337d8abd2b5f253f5b | 2 |  | severity? should-fix 0.76 | mode_2026_at_exit still passes when `leave` writes no ESC [?2026l. draw_frame ends the last frame with ESC [?2026l, and the loop then returns, so `run` calls `leave`, which writes ESC [?1006l next. The pair the test looks for is there either way. |
-| R-3 | 2 | 2 | blocker | in-change | unmet-requirement | ["artifact",["review","unmatched-failure"],"mise run check"] | accepted | ticket: none; reason: Only mu-cli script_watch tests fail, with 'no the system line of alpha/aria within 20s' while fseventsd uses a full CPU. The same full run on main (f9b1de7b) fails 19 script_watch tests and nothing else, and each script_watch test passes alone. Issue #521 tracks this failure, which already existed. Every other check of mise run check passes: fmt, lint, doc, deny, the doc tests and 3817 of 3819 nextest tests. |  | operator override |  | a verification run failed and matches no matrix row: exit 100 |
+| R-2 | 2 | 3 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/client.rs",692] | resolved | resolved in round 3 from fixed 18b16402b8f90b60428f71337d8abd2b5f253f5b | 2 |  | severity? should-fix 0.76 | mode_2026_at_exit still passes when `leave` writes no ESC [?2026l. draw_frame ends the last frame with ESC [?2026l, and the loop then returns, so `run` calls `leave`, which writes ESC [?1006l next. The pair the test looks for is there either way. |
+| R-3 | 2 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","unmatched-failure"],"mise run check"] | accepted | ticket: none; reason: Only mu-cli script_watch tests fail, with 'no the system line of alpha/aria within 20s' while fseventsd uses a full CPU. The same full run on main (f9b1de7b) fails 19 script_watch tests and nothing else, and each script_watch test passes alone. Issue #521 tracks this failure, which already existed. Every other check of mise run check passes: fmt, lint, doc, deny, the doc tests and 3817 of 3819 nextest tests. |  | operator override |  | a verification run failed and matches no matrix row: exit 100 |
 | R-4 | 2 | 2 | blocker | in-change | unmet-requirement | ["artifact",["review","unmatched-failure"],"NEXTEST_TEST_THREADS=4 mise run check"] | accepted | ticket: none; reason: Only mu-cli script_watch tests fail, with 'no the system line of alpha/aria within 20s' while fseventsd uses a full CPU. The same full run on main (f9b1de7b) fails 19 script_watch tests and nothing else, and each script_watch test passes alone. Issue #521 tracks this failure, which already existed. Every other check of mise run check passes: fmt, lint, doc, deny, the doc tests and 3817 of 3819 nextest tests. |  | operator override |  | a verification run failed and matches no matrix row: exit 100 |
 
 ## Reviewed files
 
 | path | content |
 |---|---|
-| crates/mu-cli/tests/client.rs | 315c3e5f24c6358f784ef8d9b64ecd4240b083ba |
+| crates/mu-cli/tests/client.rs | 9e01a64d680aa6576fd6cce3546bf7e7d9abda5b |
 | crates/mu-tui/src/run.rs | ffa1b2997031fce495bb4395d0d719cf9d4983ef |
 | crates/mu-tui/src/screen.rs | 118aedcf8fb31e6bc62d5f0ee24be61bb25ebd0f |
 | crates/mu-tui/tests/screen.rs | 53c611b8847067194f4212836c4c93367b5f630c |
