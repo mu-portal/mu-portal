@@ -29,7 +29,7 @@ What you notice:
 - A game that changes its page or channel format gets no stream from these rules.
 - A line that one output shows gives no notice, also if another of its streams has no output, for example a name that you typed wrong in a layout.
 
-Not tested by a test against a live server: each channel format, and each format of PennMUSH and RhostMUSH. Their samples come from the server source. The test game of AresMUSH has one character, so the owner checks its page and channel forms on a live AresMUSH game.
+Not tested by a test against a live server: each channel format, and each format of PennMUSH and RhostMUSH. Their samples come from the server source. The AresMUSH forms also agree with lines of a live game.
 
 Differs from the convention of the field: MUD clients ship no triggers that are on by default. Here the rules are on, because they only add a stream and keep `main`.
 

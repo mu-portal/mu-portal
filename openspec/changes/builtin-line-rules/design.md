@@ -6,7 +6,7 @@ See proposal.md. The rule model of #459 is in place: each rule that matches adds
 
 `Quirks` in `crates/mu-core/src/world/layer.rs` is the schema of a built-in type, and it has no `rules`. `accumulate_rules` in `crates/mu-core/src/world/resolve.rs` already handles rules of a built-in layer. A rule of a type that the game names replaces the rule with the same id of a type that it extends.
 
-The line formats come from the source of each server, read on 2026-12-13 from the default branch: TinyMUX `speech.cpp` and `comsys.cpp`, PennMUSH `speech.c` and `extchat.c`, RhostMUSH `speech.c` and `Mushcode/comsys`, Evennia `comms.py`, and the page and channels plugins of AresMUSH. No line was taken from a running server.
+The line formats come from the source of each server, read on 2026-12-13 from the default branch: TinyMUX `speech.cpp` and `comsys.cpp`, PennMUSH `speech.c` and `extchat.c`, RhostMUSH `speech.c` and `Mushcode/comsys`, Evennia `comms.py`, and the page and channels plugins of AresMUSH. No line of the other servers was taken from a running server. The AresMUSH page and channel forms also agree with lines that the owner showed from a live game on 2026-12-13: the received and the sent page, a recipient with an idle time such as `Bob<5h>`, a name with an alias, a channel line, and a connect line that names several channels.
 
 ## Goals / Non-Goals
 
@@ -89,7 +89,7 @@ Alternative: a limit of its own for stream names. Rejected: a stream could then 
 - [A game changes its page or channel format] → The line stays in `main`, as today. The user writes a rule.
 - [A line that only looks like a page or a channel line gets a stream] → It still shows in `main`.
 - [A rule of the user with the same streams as before now also leaves the line in `main`] → proposal.md states it, and `stop = true` or `disable.rules` gives the old result.
-- [A format read from source differs from a live server] → The live game tests of TinyMUX and Evennia check the page lines. The AresMUSH game of the test has one character, and it refuses a page to the sender alone, so the owner checks its page and channel forms on a live AresMUSH game.
+- [A format read from source differs from a live server] → The live game tests of TinyMUX and Evennia check the page lines. The AresMUSH game of the test has one character, and it refuses a page to the sender alone, so its forms were checked against lines of a live game.
 
 ## Requirement map
 

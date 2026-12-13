@@ -90,7 +90,8 @@ The rule `mux-page` of each built-in type SHALL give the streams `pages` and `ma
   - `<PM> (to Aria) Bob says, "hi"`
   - `<PM> (to Aria, Carol) Bob waves.`
   - `<PM> (to Bob) Aria says, "hi"`
-- **THEN** the first fields of the lines on stdout are, in order: `pages,main`, `pages,main`, `pages,main`
+  - `<PM> (to Aria<5h>) Bob (Bobby) waves.`
+- **THEN** the first fields of the lines on stdout are, in order: `pages,main`, `pages,main`, `pages,main`, `pages,main`
 
 #### Scenario: Lines that are not pages
 - **GIVEN** the game `alpha` extends `tinymux`

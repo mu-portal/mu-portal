@@ -14,8 +14,6 @@ The scenario tests of a built-in type run `mu world match` or `mu world show` in
 - [ ] 1.6 In `crates/mu-server/tests/live_games.rs`, assert that each line from the game with the mark of a page has the streams `pages` and `main`, on TinyMUX and Evennia. Read the lines that each game prints, and if a format differs from D3, change the pattern of `mux-page`, the entry of `names.patterns` of the same form and the scenario. Verify with `mise run test:games`, which needs Docker. Covers: A default rule finds each page
 - [ ] 1.7 Run the whole suite, and repair each older test that a default rule changes, by the form of D5. Make sure that no expected result changes for another reason. Verify with `mise run check`. Covers: none
 
-- [ ] 1.8 With the owner, check the AresMUSH forms of D3 on the live AresMUSH game of the owner: a page that you receive, a page that you send and a channel line. Run `mu world match` on those lines. If a form differs, change the pattern and its scenario. No name or text of a player enters the repository. Verify with `cargo nextest run -p mu-cli --test world_config --locked`. Covers: A default rule finds each page; A default rule finds each channel line
-
 ## 2. The notice of the client
 
 - [ ] 2.1 Give the notice only for a line that no pane takes, in `crates/mu-tui/src/update.rs`. In `crates/mu-tui/tests/update.rs`, turn `a_line_in_two_streams_gives_a_notice_for_the_stream_with_no_output` into `a_line_that_one_output_shows_gives_no_notice`, and add `a_stream_alone_after_a_line_that_showed`. Verify with `cargo nextest run -p mu-tui --test update --locked`. Covers: A stream with no output gets one notice
