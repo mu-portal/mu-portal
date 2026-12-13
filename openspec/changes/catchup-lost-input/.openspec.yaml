@@ -1,0 +1,5 @@
+schema: spec-driven-reviewed
+created: 2026-12-13
+goal: >-
+  Fix the FIRST checkbox item only of GitHub issue #475: typed text that is dropped while the client
+  loads the journal gets no notice, and the rest can go to the world in focus.
