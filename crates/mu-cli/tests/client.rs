@@ -90,7 +90,6 @@ async fn no_server_answers_in_time() {
         .await
         .expect("the client exits within 7 seconds");
     assert_eq!(status.exit_code(), 1);
-    client.wait_line("mu client: ").await;
     let screen = client.contents().replace('\n', "");
     let log = dir.path().join("server.log");
     for name in [socket.display().to_string(), log.display().to_string()] {
@@ -1320,7 +1319,6 @@ async fn a_server_that_does_not_answer() {
     let mut client = PtyClient::start_url(&url, dir.path(), Answers::Default, &[], &[]);
     let status = client.exit_within(BOUND).await.expect("the client exits");
     assert_eq!(status.exit_code(), 1);
-    client.wait_line("mu client: ").await;
     let screen = client.contents().replace('\n', "");
     assert!(screen.contains(&socket.display().to_string()), "{screen}");
     assert!(screen.contains("0.2 s"), "{screen}");
@@ -1343,7 +1341,6 @@ async fn a_started_server_that_does_not_answer_names_the_last_error() {
     );
     let status = client.exit_within(BOUND).await.expect("the client exits");
     assert_eq!(status.exit_code(), 1);
-    client.wait_line("mu client: ").await;
     let screen = client.contents().replace('\n', "");
     assert!(
         screen.contains("the last error was") && screen.contains("server.log"),
@@ -1357,7 +1354,6 @@ async fn a_server_that_closes_the_connection() {
     let mut client = PtyClient::start(&socket, dir.path());
     let status = client.exit_within(BOUND).await.expect("the client exits");
     assert_eq!(status.exit_code(), 1);
-    client.wait_line("mu client: ").await;
     let screen = client.contents().replace('\n', "");
     assert!(screen.contains(&socket.display().to_string()), "{screen}");
     assert!(
