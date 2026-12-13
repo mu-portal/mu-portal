@@ -1,0 +1,3 @@
+schema: spec-driven-reviewed
+created: 2026-12-13
+goal: "Work on GitHub issue #484 of this repository: on the built-in Evennia type, name completion reads no sender from pages in the MUSH forms."
