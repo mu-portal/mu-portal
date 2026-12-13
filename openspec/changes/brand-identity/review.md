@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve-with-notes
 phase: implementation
-reviewed_at: 2026-12-13T16:58:12+00:00
-head: f5f64b6a7916db8dad248b3201dbf6aeaae2114f
-round: 4
+reviewed_at: 2026-12-13T17:00:31+00:00
+head: 662bbb4caaa6bc036801ac42172a865fc199186d
+round: 5
 next_id: 46
 lenses:
   spec-lint: not-applicable
@@ -19,13 +19,12 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-41 | verify | blocker | in-change | the requirement 'One script exports every file' is PARTIAL: The code holds: the fonts now come from the --src folder. But no test fails when that behavior is removed. The scenario The script takes its folders says 'it reads only the source folder'. Its test copies docs/brand/src/ unchanged, fonts included, and changes only the palette, so a script that reads the fonts from docs/brand/src/fonts/ again (the defect of R-22) passes it. Fix: in the test, change a font of the copy, for example copy JetBrainsMono-Regular.ttf over JetBrainsMono-ExtraBold.ttf, and assert that the written wordmark.svg differs from the one buildAll(SRC) gives. A fresh run and A second run changes nothing hold and are tested. | review > requirement — "One script exports every file" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
 
 ## Repeats
 
 | id | lens | severity | claim | evidence |
 |---|---|---|---|---|
-| R-44 | verify | blocker | the requirement 'A stale export fails the check' is PARTIAL: Unchanged from R-44, which the operator accepted. The code meets the whole sentence: the check names stale and missing files, and docs:check runs brand:check (mise.toml line 101). The scenario CI runs the check has no test that fails if docs:check stops running brand:check; task 3.3 assigns it to review. | review > requirement — "A stale export fails the check" |
+| R-44 | verify | blocker | the requirement 'A stale export fails the check' is PARTIAL: The code holds for the whole sentence, and the stale and missing scenarios are tested. The scenario 'CI runs the check' has no test: if docs:check in mise.toml line 101 stops running pnpm brand:check, no verification run fails. Task 3.3 assigns it to review alone, and R-44 accepted that. The operator decides whether review is enough or a test should read the docs:check task. | review > requirement — "A stale export fails the check" |
 
 ## Accepted
 
@@ -43,6 +42,7 @@ lenses:
 | 2 | plan | check | fe234f965585a138475c44c80c17ad3b61480761 | 9e0611b379a94c7b6fc303c951a74ddaab83af641ed21a1207ac893916cdef44 | d65bb48ca703 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 02a90ebbe6a77bc9c2dc30c3ab4d02f078820857 | c2487f789c434a5094ad8854dfcb345b35ce7f9da7210fd9096b77f8db52feb6 | adad019fc158 | changes-requested | 24 | 0 | 0 | 21 |  |
 | 4 | implementation | retry | f5f64b6a7916db8dad248b3201dbf6aeaae2114f | 16547fe511bb593681291d4b38aa5a2f352b1387a1e8e90c4edeb7e9853d9c1c | adad019fc158 | changes-requested | 0 | 1 | 1 | 11 |  |
+| 5 | implementation | retry | 662bbb4caaa6bc036801ac42172a865fc199186d | 16547fe511bb593681291d4b38aa5a2f352b1387a1e8e90c4edeb7e9853d9c1c | adad019fc158 | approve-with-notes | 0 | 1 | 0 | 1 |  |
 
 ## Judge
 
@@ -53,7 +53,7 @@ judge: 0 questions, 0.000 USD
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
 | Brand sources | MET | docs/brand/build.mjs:271 — "const b = await readFile(path.join(src, 'fonts', f));"; docs/brand/test/build.test.mjs:52 — "assert.match(await readFile(path.join(SRC, 'fonts/OFL.txt'), 'utf8'), /SIL OPEN FONT LICENSE/);" |  | 4 |
-| One script exports every file | PARTIAL | docs/brand/build.mjs:271 — "const b = await readFile(path.join(src, 'fonts', f));"; docs/brand/test/build.test.mjs:56 — "const src = await srcCopy();"; docs/brand/test/helpers.mjs:16 — "await cp(SRC, dir, { recursive: true });"; docs/brand/test/build.test.mjs:243 — "assert.deepEqual(await listFiles(out), SPEC_EXPORTS);" | The code holds: the fonts now come from the --src folder. But no test fails when that behavior is removed. The scenario The script takes its folders says 'it reads only the source folder'. Its test copies docs/brand/src/ unchanged, fonts included, and changes only the palette, so a script that reads the fonts from docs/brand/src/fonts/ again (the defect of R-22) passes it. Fix: in the test, change a font of the copy, for example copy JetBrainsMono-Regular.ttf over JetBrainsMono-ExtraBold.ttf, and assert that the written wordmark.svg differs from the one buildAll(SRC) gives. A fresh run and A second run changes nothing hold and are tested. | 4 |
+| One script exports every file | MET | docs/brand/build.mjs:271 — "const b = await readFile(path.join(src, 'fonts', f));"; docs/brand/build.mjs:347 — "for (const rel of EXPORTS) if (!out.has(rel)) throw new Error(`build: no output for ${rel}`);"; docs/brand/build.mjs:372 — "await writeAll(files, opts.out ?? DEFAULT_OUT);"; docs/brand/test/build.test.mjs:61 — "await copyFile(path.join(src, 'fonts/JetBrainsMono-Regular.ttf'), path.join(src, 'fonts/JetBrainsMono-ExtraBold.ttf'));"; docs/brand/test/build.test.mjs:70 — "assert.notEqual(await wordmark(out), await wordmark(DOCS));"; docs/brand/test/build.test.mjs:72 — "assert.deepEqual(await committedSnapshot(), committed);"; docs/brand/test/build.test.mjs:247 — "assert.deepEqual(await listFiles(out), SPEC_EXPORTS);"; docs/brand/test/build.test.mjs:255 — "assert.deepEqual(await snapshot(out), first);" |  | 5 |
 | Sizes of the exported images | MET | docs/brand/build.mjs:153 — "const size = 16 * cell + 2 * margin;"; docs/brand/build.mjs:282 — "out.set('public/favicon.ico', ico.encode([ico16, ico32]));"; docs/brand/test/build.test.mjs:124 — "assert.deepEqual([m.width, m.height], [w, h], rel);"; docs/brand/test/build.test.mjs:130 — "assert.deepEqual(entries.map((e) => [e.width, e.height, e.type]), [" |  | 3 |
 | The mu shows only from 32 px | MET | docs/brand/build.mjs:281 — "drawMark(noMu, light.mark, 1, 0, null), drawMark(withMu, light.mark, 2, 0, null)"; docs/brand/build.mjs:285 — "out.set('public/apple-touch-icon.png', await drawMark(withMu, dark.mark, 10, 10, bg));"; docs/brand/test/build.test.mjs:140 — "if (ch === 'l') assert.equal(hexAt(img, c, r).hex, palette.light.mark.light, `cell ${r},${c}`);"; docs/brand/test/build.test.mjs:154 — "assert.equal(hexAt(img, c * 2 + dx, r * 2 + dy).hex, want, `cell ${r},${c}`);" |  | 3 |
 | One grid cell is one pixel at 16 px | MET | docs/brand/build.mjs:164 — "for (let x = 0; x < cell; x++) px.set(color, ((margin + r * cell + y) * size + margin + c * cell + x) * 4);"; docs/brand/test/build.test.mjs:171 — "else assert.deepEqual(px, { hex: want[ch], alpha: 255 }, `pixel ${x},${y}`);" |  | 3 |
@@ -63,7 +63,7 @@ judge: 0 questions, 0.000 USD
 | The palette passes WCAG 2 AA | MET | docs/brand/build.mjs:59 — "['text on inline code', 'gray-2', 'gray-5'],"; docs/brand/build.mjs:130 — "if (!passesAA(r)) low.push(`${name} (${fg} on ${bg}) in ${mode}: ${r.toFixed(3)}:1, below ${AA}:1`);"; docs/brand/test/build.test.mjs:97 — "'muted on bg', 'dark', '2.998:1');"; docs/brand/test/build.test.mjs:116 — "'text on inline code', 'dark');"; docs/brand/test/build.test.mjs:120 — "'note aside text', 'light');" |  | 4 |
 | The palette holds every Starlight color token | MET | docs/brand/build.mjs:38 — "...HUES.flatMap((h) => [`${h}-low`, h, `${h}-high`]),"; docs/brand/build.mjs:115 — "if (!m.tokens?.[t]) throw new BrandError(`palette.json: token ${t} is missing in ${mode}`);"; docs/brand/test/build.test.mjs:92 — "await assertStops((src) => editPalette(src, (p) => delete p.light.tokens['gray-7']), 'gray-7', 'light');" |  | 4 |
 | Exports stay equal to the sources | MET | docs/brand/check.mjs:36 — "if (differ > Math.floor(total * share)) return `${differ} of ${total} pixels differ, more than ${share * 100}%`;"; docs/brand/check.mjs:55 — "return fresh.equals(committed) ? null : 'bytes differ';"; docs/brand/test/check.test.mjs:88 — "assert.match(result.stderr, /public\\/social\\.png: 8193 of 819200 pixels differ/);"; docs/brand/test/check.test.mjs:110 — "assert.match(result.stderr, /public\\/favicon\\.ico: image 1/);" |  | 3 |
-| A stale export fails the check | PARTIAL | docs/brand/check.mjs:67 — "if (why) problems.push(`${rel}: ${why}, run pnpm brand:build`);"; mise.toml:101 — "run = ["pnpm install --frozen-lockfile", "pnpm model:check", "pnpm brand:check", "pnpm build", "pnpm brand:test"]"; docs/brand/test/check.test.mjs:64 — "for (const rel of ['brand/masters/mark.svg', 'public/icon-192.png', 'public/favicon.svg']) assert.match(result.stderr, n"; docs/brand/test/check.test.mjs:73 — "assert.match(result.stderr, /public\\/icon-192\\.png: missing/);" | Unchanged from R-44, which the operator accepted. The code meets the whole sentence: the check names stale and missing files, and docs:check runs brand:check (mise.toml line 101). The scenario CI runs the check has no test that fails if docs:check stops running brand:check; task 3.3 assigns it to review. | 4 |
+| A stale export fails the check | PARTIAL | docs/brand/check.mjs:63 — "problems.push(`${rel}: missing`);"; docs/brand/check.mjs:67 — "if (why) problems.push(`${rel}: ${why}, run pnpm brand:build`);"; mise.toml:101 — "run = ["pnpm install --frozen-lockfile", "pnpm model:check", "pnpm brand:check", "pnpm build", "pnpm brand:test"]"; docs/brand/test/check.test.mjs:64 — "for (const rel of ['brand/masters/mark.svg', 'public/icon-192.png', 'public/favicon.svg']) assert.match(result.stderr, n"; docs/brand/test/check.test.mjs:73 — "assert.match(result.stderr, /public\\/icon-192\\.png: missing/);" | The code holds for the whole sentence, and the stale and missing scenarios are tested. The scenario 'CI runs the check' has no test: if docs:check in mise.toml line 101 stops running pnpm brand:check, no verification run fails. Task 3.3 assigns it to review alone, and R-44 accepted that. The operator decides whether review is enough or a test should read the docs:check task. | 5 |
 | Only palette colors in the brand files | MET | docs/brand/check.mjs:94 — "if (hex.length !== 7 \|\| !palette.has(hex)) stray.add(m[0]);"; docs/brand/check.mjs:97 — "if (NAMES.has(word.toLowerCase())) stray.add(word);"; docs/brand/check.mjs:113 — "if (SHAPES.has(tag) && !filled && !stack.some(Boolean)) out.push(`<${tag}${attrs.slice(0, 40)}`);"; docs/brand/test/check.test.mjs:133 — "assert.ok(result.stderr.includes(`brand/masters/mark.svg: ${value} is not a palette color`), result.stderr);"; docs/brand/test/check.test.mjs:145 — "assert.match(result.stderr, /brand\\/masters\\/mark\\.svg: a shape has no fill: <path/);" |  | 3 |
 | The site uses the brand | MET | docs/astro.config.mjs:12 — "light: './src/assets/brand/logo-light.svg',"; docs/astro.config.mjs:21 — "{ tag: 'meta', attrs: { property: 'og:image', content: '/social.png' } },"; docs/astro.config.mjs:23 — "customCss: ['./src/styles/brand.css'],"; docs/brand/test/site.test.mjs:61 — "for (const color of [frame, light, step]) assert.match(svg, new RegExp(`<rect [^>]*fill="${color}"`), `${mode} logo: ${c"; docs/brand/test/site.test.mjs:74 — "assert.ok((await read('favicon.svg')).equals(brand));" |  | 3 |
 | A decision page records the brand | MET | docs/src/content/docs/decisions/brand.md:29 — "## Consequences"; docs/brand/test/site.test.mjs:69 — "assert.deepEqual(headings.filter((h) => ['decision', 'reason', 'consequences'].includes(h)), ['decision', 'reason', 'con" |  | 3 |
@@ -77,9 +77,9 @@ judge: 0 questions, 0.000 USD
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
 | The sources are in one folder | docs/brand/test/build.test.mjs: the sources are in one folder | covered | pass | 4 |
-| A fresh run writes each export | docs/brand/test/build.test.mjs: a fresh run writes each export | covered | pass | 4 |
-| The script takes its folders | docs/brand/test/build.test.mjs: the script takes its folders | partial | pass | 4 |
-| A second run changes nothing | docs/brand/test/build.test.mjs: a second run changes nothing | covered | pass | 4 |
+| A fresh run writes each export | docs/brand/test/build.test.mjs: a fresh run writes each export | covered | pass | 5 |
+| The script takes its folders | docs/brand/test/build.test.mjs: the script takes its folders | covered | pass | 5 |
+| A second run changes nothing | docs/brand/test/build.test.mjs: a second run changes nothing | covered | pass | 5 |
 | Each PNG has its size | docs/brand/test/build.test.mjs: each PNG has its size | covered | pass | 3 |
 | The ICO holds two sizes | docs/brand/test/build.test.mjs: the ICO holds two sizes | covered | pass | 3 |
 | No mu at 16 px | docs/brand/test/build.test.mjs: no mu at 16 px | covered | pass | 3 |
@@ -99,9 +99,9 @@ judge: 0 questions, 0.000 USD
 | One pixel past the tolerance fails | docs/brand/test/check.test.mjs: one pixel past the tolerance fails | covered | pass | 3 |
 | One channel past the tolerance fails | docs/brand/test/check.test.mjs: one channel past the tolerance fails | covered | pass | 3 |
 | A grid image one step off fails | docs/brand/test/check.test.mjs: a grid image one step off fails | covered | pass | 3 |
-| A stale export fails the check | docs/brand/test/check.test.mjs: a stale export fails the check | covered | pass | 4 |
-| A missing export fails the check | docs/brand/test/check.test.mjs: a missing export fails the check | covered | pass | 4 |
-| CI runs the check | none: task 3.3 assigns it to review | missing | not-run | 4 |
+| A stale export fails the check | docs/brand/test/check.test.mjs: a stale export fails the check | covered | pass | 5 |
+| A missing export fails the check | docs/brand/test/check.test.mjs: a missing export fails the check | covered | pass | 5 |
+| CI runs the check | none | missing | not-run | 5 |
 | A stray color fails the check | docs/brand/test/check.test.mjs: a stray color fails the check | covered | pass | 3 |
 | Another color form fails the check | docs/brand/test/check.test.mjs: another color form fails the check | covered | pass | 3 |
 | A palette color in upper case passes | docs/brand/test/check.test.mjs: a palette color in upper case passes | covered | pass | 3 |
@@ -127,7 +127,7 @@ judge: 0 questions, 0.000 USD
 
 ### Not run
 
-- CI runs the check: No test reads the docs:check task. mise.toml line 101 runs pnpm brand:check, read by review only.
+- CI runs the check: mise.toml line 101 runs pnpm brand:check in docs:check, but no test reads the task. Task 3.3 assigns the scenario to review alone, and R-44 accepted that.
 - The skill is listed: no verification run names this row
 
 ## Verification runs
@@ -145,12 +145,6 @@ judge: 0 questions, 0.000 USD
 - exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python -m unittest test_rubric.Rows.test_all_mechanical_rows_pass`
 - exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python -m unittest test_rubric.Rows.test_the_rubric_table_has_each_row`
 - exit 0: `cd docs && node --test --test-name-pattern='^the export script$' brand/test/build.test.mjs`
-- exit 0: `openspec validate brand-identity --strict`
-- exit 0: `pnpm --dir docs install --frozen-lockfile`
-- exit 0: `mise run docs:check`
-- exit 0: `pnpm --dir docs brand:test`
-- exit 0: `uv run --with markdown-it-py python -m unittest discover .agents/skills/brand-compliance`
-- exit 0: `uv run --script .agents/skills/brand-compliance/rubric.py`
 - exit 0: `uv run --with markdown-it-py python test_rubric.py Rows.test_all_mechanical_rows_pass`
 - exit 0: `uv run --with markdown-it-py python test_rubric.py Rows.test_a_failed_row_sets_the_exit_status`
 - exit 0: `uv run --with markdown-it-py python test_rubric.py Rows.test_a_stray_color_fails_only_its_row`
@@ -165,6 +159,12 @@ judge: 0 questions, 0.000 USD
 - exit 0: `uv run --with markdown-it-py python test_rubric.py Name.test_an_import_line_of_an_mdx_page_does_not_count`
 - exit 0: `uv run --with markdown-it-py python test_rubric.py Name.test_prose_in_an_mdx_page_counts`
 - exit 0: `uv run --with markdown-it-py python test_rubric.py RealTree.test_the_real_check_passes_and_changes_nothing`
+- exit 0: `openspec validate brand-identity --strict`
+- exit 0: `pnpm --dir docs install --frozen-lockfile`
+- exit 0: `mise run docs:check`
+- exit 0: `pnpm --dir docs brand:test`
+- exit 0: `uv run --with markdown-it-py python -m unittest discover .agents/skills/brand-compliance`
+- exit 0: `uv run --script .agents/skills/brand-compliance/rubric.py`
 - exit 0: `cd docs && node --test --test-name-pattern='^the sources are in one folder$' brand/test/build.test.mjs`
 - exit 0: `cd docs && node --test --test-name-pattern='^the script takes its folders$' brand/test/build.test.mjs`
 - exit 0: `cd docs && node --test --test-name-pattern='^a bad grid stops the script$' brand/test/build.test.mjs`
@@ -204,6 +204,20 @@ judge: 0 questions, 0.000 USD
 - exit 0: `cd docs && node --test --test-name-pattern='^the header shows the logo$' brand/test/site.test.mjs`
 - exit 0: `cd docs && node --test --test-name-pattern='^the decision page is built$' brand/test/site.test.mjs`
 - exit 0: `cd docs && node --test --test-name-pattern='^the stock icon is gone$' brand/test/site.test.mjs`
+- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python test_rubric.py Rows.test_all_mechanical_rows_pass`
+- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python test_rubric.py Rows.test_a_failed_row_sets_the_exit_status`
+- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python test_rubric.py Rows.test_a_stray_color_fails_only_its_row`
+- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python test_rubric.py Rows.test_a_rubric_table_with_no_known_row_stops_the_script`
+- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python test_rubric.py Rows.test_the_rubric_table_has_each_row`
+- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python test_rubric.py Rows.test_the_script_changes_no_file`
+- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python test_rubric.py Name.test_a_wrong_spelling_fails_the_row`
+- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python test_rubric.py Name.test_a_code_span_does_not_count`
+- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python test_rubric.py Name.test_a_code_block_does_not_count`
+- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python test_rubric.py Name.test_each_separator_form_fails`
+- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python test_rubric.py Name.test_a_link_target_does_not_count`
+- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python test_rubric.py Name.test_an_import_line_of_an_mdx_page_does_not_count`
+- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python test_rubric.py Name.test_prose_in_an_mdx_page_counts`
+- exit 0: `cd .agents/skills/brand-compliance && uv run -q --with markdown-it-py python test_rubric.py RealTree.test_the_real_check_passes_and_changes_nothing`
 
 ## Dropped
 
@@ -211,18 +225,10 @@ None.
 
 ## Lens notes
 
-- verify: R-22 is gone: buildAll reads the fonts from path.join(src, 'fonts', f) at docs/brand/build.mjs line 271.
-- verify: R-23 is gone: the fresh-run test compares with SPEC_EXPORTS, a literal list of the test (build.test.mjs lines 11-27), not EXPORTS of build.mjs.
-- verify: R-24 is gone: TOKENS holds the five hues with -low and -high in both modes (build.mjs lines 35-40), and palette.json holds each of them.
-- verify: R-25 is gone: PAIRS holds text on inline code and the aside text and title pairs (build.mjs lines 43-70), and the tests 'text on inline code is a text pair' and 'the text of an aside is a text pair' fail without them.
-- verify: R-28 is gone: the code-span test also uses `Mu-Portal start`, which the name pattern matches when a code span is read as prose (test_rubric.py line 131).
-- verify: R-29 is gone: the folders test snapshots the committed folders before and after the run (build.test.mjs lines 61 and 68).
-- verify: R-30 is gone: name_row asserts the exit status 1 for a failed name row (test_rubric.py line 116), and the wrong-spelling test asserts it directly (line 127).
-- verify: R-40 is gone: the sources test asserts fonts/OFL.txt exists and holds the license text (build.test.mjs lines 50-52).
-- verify: The grade of 'A stale export fails the check' repeats R-44, which the operator accepted: the code holds and only the review scenario CI runs the check has no test.
-- verify: Tasks 7.1 and 7.2 are still open. R-26 and R-27 accepted them, and this retry has no new evidence, so no open-task finding is raised.
-- verify: The installed Starlight props.css is not in docs/node_modules of this worktree, so the token list and the pairs were checked against the Context of design.md, not the package file.
-- verify: The header comment of docs/brand/build.mjs line 2 still says the fonts come from fonts/, not src/fonts/.
+- verify: R-41 is fixed at head. buildAll reads both fonts from path.join(src, 'fonts', f) (docs/brand/build.mjs line 271), and docs/brand/fonts/ no longer exists. The folders test copies Regular over ExtraBold in the copy and asserts the wordmark differs from the committed one, so a read of the committed fonts fails it. The fresh-run and folders tests compare with the literal SPEC_EXPORTS list of the test, not EXPORTS of the code. The folders test snapshots the four committed export folders before and after the run.
+- verify: The reads of door.txt and mu.txt from --src are proven by 'a bad grid stops the script', which breaks each grid only in the copy. The palette read is proven by the mark.svg color assertion of the folders test.
+- verify: The comment at docs/brand/build.mjs line 2 still says the script reads 'the fonts in fonts/'. The fonts now live in src/fonts/. The comment is stale but changes no behavior.
+- verify: 'A stale export fails the check' grades PARTIAL only for the scenario 'CI runs the check'. The code holds for every part of the requirement: checkDrift names each stale or missing export and exits 1, and docs:check runs brand:check. R-44 was accepted for this same gap, and no new evidence changes it. The operator chose review as the guard for this scenario.
 
 ## Ledger
 
@@ -268,10 +274,10 @@ None.
 | R-38 | 3 | 3 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A link target does not count"] | refuted | Each test ran alone and passed; the run lines named test_rubric.Class.test, a form the run matcher does not read. The retry records them as Class.test. |  |  |  | covered row 'A link target does not count' has no verification run |
 | R-39 | 3 | 3 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"An import line of an MDX page does not count"] | refuted | Each test ran alone and passed; the run lines named test_rubric.Class.test, a form the run matcher does not read. The retry records them as Class.test. |  |  |  | covered row 'An import line of an MDX page does not count' has no verification run |
 | R-40 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Brand sources"] | resolved | resolved in round 4 from fixed b7f430d7d8244e38fdf98f570fb6ff011e03629e | 3 |  |  | the requirement 'Brand sources' is PARTIAL: All five sources are in docs/brand/, and every build test reads the grids, the palette and the fonts. No test fails when OFL.txt, the license the scenario names, is missing. |
-| R-41 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"One script exports every file"] | fixed | f17f6f4318254ca5110caa327e1608c79c439ad1 | 4 |  |  | the requirement 'One script exports every file' is PARTIAL: The scenario says 'it reads only the source folder', but with --src set to a copy the script reads docs/brand/fonts/ of the checkout (ver-1). The fresh-run test takes its expected list from EXPORTS of the code (ver-2), and the folders test does not check that the committed folders get no write (ver-3). A second run changes nothing holds and is tested. |
+| R-41 | 3 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"One script exports every file"] | resolved | resolved in round 5 from fixed f17f6f4318254ca5110caa327e1608c79c439ad1 | 4 |  |  | the requirement 'One script exports every file' is PARTIAL: The scenario says 'it reads only the source folder', but with --src set to a copy the script reads docs/brand/fonts/ of the checkout (ver-1). The fresh-run test takes its expected list from EXPORTS of the code (ver-2), and the folders test does not check that the committed folders get no write (ver-3). A second run changes nothing holds and is tested. |
 | R-42 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The palette passes WCAG 2 AA"] | resolved | resolved in round 4 from fixed b7f430d7d8244e38fdf98f570fb6ff011e03629e | 3 |  |  | the requirement 'The palette passes WCAG 2 AA' is PARTIAL: 'The text pairs SHALL be each pair of Starlight tokens that draws text on a background in that mode.' PAIRS leaves out body text on the inline code background and the aside pairs. A dark palette with gray-5 #8a8a8a gives gray-2 on it near 2.3:1, and the script exits 0 (ver-5). The six pairs it checks, the limit and the five scenarios hold and are tested. |
 | R-43 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The palette holds every Starlight color token"] | resolved | resolved in round 4 from fixed b7f430d7d8244e38fdf98f570fb6ff011e03629e | 3 |  |  | the requirement 'The palette holds every Starlight color token' is PARTIAL: 'IF the palette of a mode lacks a color token that Starlight reads in that mode, THEN the script SHALL write no file'. The committed palette lacks orange, blue, green, purple and red with their -low and -high forms, which Starlight reads in both modes, and the script exits 0 (ver-4). The gray-7 scenario holds and is tested. |
-| R-44 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A stale export fails the check"] | accepted | ticket: none; reason: The project configuration gives the scenario CI runs the check to review alone, and task 3.3 says so; mise.toml line 101 runs brand:check. |  | operator override |  | the requirement 'A stale export fails the check' is PARTIAL: The code meets the whole sentence: the check names stale and missing files, and docs:check runs brand:check (mise.toml line 101). The scenario 'CI runs the check' has no test that fails if docs:check stops running brand:check; task 3.3 assigns it to review. The operator decides whether review is enough or a test reads mise.toml. |
+| R-44 | 3 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A stale export fails the check"] | accepted | ticket: none; reason: The project configuration gives the scenario CI runs the check to review alone, and task 3.3 says so; mise.toml line 101 runs brand:check. |  | operator override |  | the requirement 'A stale export fails the check' is PARTIAL: The code meets the whole sentence: the check names stale and missing files, and docs:check runs brand:check (mise.toml line 101). The scenario 'CI runs the check' has no test that fails if docs:check stops running brand:check; task 3.3 assigns it to review. The operator decides whether review is enough or a test reads mise.toml. |
 | R-45 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Spelling of the name"] | resolved | resolved in round 4 from fixed b7f430d7d8244e38fdf98f570fb6ff011e03629e | 3 |  |  | the requirement 'Spelling of the name' is PARTIAL: The code holds, but two scenarios lack a test that fails without their behavior: the only code-span test is masked by the word boundary of the name pattern (ver-1), and the wrong-spelling test does not assert exit status 1 (ver-2). |
 
 ## Reviewed files
@@ -297,7 +303,7 @@ None.
 | docs/brand/src/fonts/OFL.txt | 8bee4148c1d54dbf5dae6d6c117fc80414266abb |
 | docs/brand/src/mu.txt | b7ba5f6b478203c1cb23164a7ae7d6122aa98666 |
 | docs/brand/src/palette.json | c42bb57e6d01de5c59716a49075395a1310cc7f8 |
-| docs/brand/test/build.test.mjs | eeca44f0ea54c9850ec78dde0060a034d120c5e0 |
+| docs/brand/test/build.test.mjs | 760db7f9af62ee4b1df13304c8bdf71c15f17d30 |
 | docs/brand/test/check.test.mjs | f1fb03113591f7556e74568fe9c43d4b89a225fc |
 | docs/brand/test/helpers.mjs | cd29315d3761ed12471cd828475075665026d3f0 |
 | docs/brand/test/site.test.mjs | 1660dc1a321dcde22c799aeee743115784681213 |
