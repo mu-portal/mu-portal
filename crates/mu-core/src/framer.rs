@@ -45,6 +45,12 @@ pub trait Framer: Send + 'static {
     fn mark(&self) -> Vec<u8> {
         Vec::new()
     }
+
+    /// Takes a new character set and window size on an open connection, and gives the bytes to
+    /// write to the game. It keeps the unfinished line. A framer with neither ignores them.
+    fn retune(&mut self, _tune: Tune) -> Vec<u8> {
+        Vec::new()
+    }
 }
 
 /// The longest line that [`LineFramer`] holds. A longer run of bytes with no LF is cut into
@@ -249,15 +255,33 @@ impl Charset {
     }
 }
 
-/// The settings of a [`TelnetFramer`]: what the client answers, and the options it accepts.
-#[derive(Clone, Debug)]
-pub struct TelnetSettings {
+/// The settings of a connection that [`Framer::retune`] can change.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Tune {
     /// The character set of the text, which a CHARSET answer offers.
     pub charset: Charset,
     /// The width of the window, which NAWS sends.
     pub columns: u16,
     /// The height of the window, which NAWS sends.
     pub rows: u16,
+}
+
+impl Default for Tune {
+    /// UTF-8 and a window of 120 by 40.
+    fn default() -> Self {
+        Self {
+            charset: Charset::Utf8,
+            columns: 120,
+            rows: 40,
+        }
+    }
+}
+
+/// The settings of a [`TelnetFramer`]: what the client answers, and the options it accepts.
+#[derive(Clone, Debug)]
+pub struct TelnetSettings {
+    /// The character set and the window size.
+    pub tune: Tune,
     /// The options that the client accepts on each side.
     pub policy: Policy,
 }
@@ -266,9 +290,7 @@ impl Default for TelnetSettings {
     /// UTF-8, a window of 120 by 40, and the options of a MU client.
     fn default() -> Self {
         Self {
-            charset: Charset::Utf8,
-            columns: 120,
-            rows: 40,
+            tune: Tune::default(),
             policy: Policy::none()
                 .accept(Side::Local, &[opt::TTYPE, opt::NAWS, opt::CHARSET])
                 .accept(
@@ -304,6 +326,11 @@ pub struct TelnetFramer {
     terminal_types: usize,
     /// TTYPE is on for the client at the event that the framer reads.
     terminal_type_on: bool,
+    /// The CHARSET request of the client that has no answer. RFC 2066 permits one at a time.
+    asked: Option<Charset>,
+    /// A request of the client that an accepted request of the game closed has no answer yet.
+    /// The game rejects it, and that rejection says nothing.
+    crossed: bool,
 }
 
 impl TelnetFramer {
@@ -317,6 +344,8 @@ impl TelnetFramer {
             after_cr: false,
             terminal_types: 0,
             terminal_type_on: false,
+            asked: None,
+            crossed: false,
         }
     }
 
@@ -333,7 +362,7 @@ impl TelnetFramer {
             let line = self.buffer.push(byte);
             added |= line.is_some() || self.buffer.partial().len() != before;
             if let Some(line) = line {
-                out.push(Inbound::Line(self.settings.charset.decode(&line)));
+                out.push(Inbound::Line(self.settings.tune.charset.decode(&line)));
             }
         }
         added
@@ -343,7 +372,7 @@ impl TelnetFramer {
     fn prompt(&mut self, out: &mut Vec<Inbound>) {
         let text = self.buffer.take();
         if !text.is_empty() {
-            out.push(Inbound::Prompt(self.settings.charset.decode(&text)));
+            out.push(Inbound::Prompt(self.settings.tune.charset.decode(&text)));
         }
     }
 
@@ -361,9 +390,52 @@ impl TelnetFramer {
             }
             (opt::CHARSET, Some(&charset::REQUEST)) => {
                 let answer = self.charset_answer(&payload[1..]);
+                // The game uses the set now, so the request of the client is done.
+                if answer.first() == Some(&charset::ACCEPTED) && self.asked.take().is_some() {
+                    self.crossed = true;
+                }
                 self.parser.send_subnegotiation(opt::CHARSET, &answer);
             }
+            (opt::CHARSET, Some(&answer @ (charset::ACCEPTED | charset::REJECTED))) => {
+                self.on_charset_answer(answer, out);
+            }
             _ => {}
+        }
+    }
+
+    /// Asks the game for the character set of the text, if the telnet options permit it and no
+    /// request is open.
+    fn request_charset(&mut self) {
+        if self.asked.is_some() || !self.parser.is_enabled(Side::Local, opt::CHARSET) {
+            return;
+        }
+        let charset = self.settings.tune.charset;
+        let request = [&[charset::REQUEST, b';'], charset.name().as_bytes()].concat();
+        self.parser.send_subnegotiation(opt::CHARSET, &request);
+        self.asked = Some(charset);
+    }
+
+    /// Closes the open CHARSET request with `answer`. A request for another set then goes out.
+    fn on_charset_answer(&mut self, answer: u8, out: &mut Vec<Inbound>) {
+        // Answers come in the order of the requests, so the one of a crossed request is first.
+        if std::mem::take(&mut self.crossed) && answer == charset::REJECTED {
+            return;
+        }
+        let Some(asked) = self.asked.take() else {
+            return;
+        };
+        if answer == charset::REJECTED {
+            let text = format!(
+                "charset-refused the game refused the character set {}",
+                asked.name()
+            );
+            out.push(Inbound::Message {
+                name: "telnet".to_owned(),
+                body: text.into_bytes(),
+            });
+        }
+        if asked != self.settings.tune.charset {
+            self.request_charset();
         }
     }
 
@@ -376,7 +448,7 @@ impl TelnetFramer {
         let accepted = list.split_first().and_then(|(separator, names)| {
             names.split(|byte| byte == separator).find(|name| {
                 std::str::from_utf8(name).ok().and_then(Charset::from_name)
-                    == Some(self.settings.charset)
+                    == Some(self.settings.tune.charset)
             })
         });
         match accepted {
@@ -386,8 +458,8 @@ impl TelnetFramer {
     }
 
     fn window_size(&mut self) {
-        let [width_high, width_low] = self.settings.columns.to_be_bytes();
-        let [height_high, height_low] = self.settings.rows.to_be_bytes();
+        let [width_high, width_low] = self.settings.tune.columns.to_be_bytes();
+        let [height_high, height_low] = self.settings.tune.rows.to_be_bytes();
         self.parser
             .send_subnegotiation(opt::NAWS, &[width_high, width_low, height_high, height_low]);
     }
@@ -408,6 +480,10 @@ impl Framer for TelnetFramer {
                 Event::Enabled(Side::Local, opt::NAWS) => self.window_size(),
                 Event::Enabled(Side::Local, opt::TTYPE) => self.terminal_type_on = true,
                 Event::Disabled(Side::Local, opt::TTYPE) => self.terminal_type_on = false,
+                Event::Disabled(Side::Local, opt::CHARSET) => {
+                    self.asked = None;
+                    self.crossed = false;
+                }
                 Event::Subnegotiation(option, payload) => {
                     self.subnegotiation(option, payload, &mut out);
                 }
@@ -429,7 +505,7 @@ impl Framer for TelnetFramer {
         }
         if added && !self.buffer.partial().is_empty() {
             out.push(Inbound::Prompt(
-                self.settings.charset.decode(self.buffer.partial()),
+                self.settings.tune.charset.decode(self.buffer.partial()),
             ));
         }
         out
@@ -437,7 +513,7 @@ impl Framer for TelnetFramer {
 
     fn encode(&self, line: &str) -> Vec<u8> {
         let mut bytes = Vec::new();
-        for byte in telnet::escape(&self.settings.charset.encode(line)) {
+        for byte in telnet::escape(&self.settings.tune.charset.encode(line)) {
             bytes.push(byte);
             if byte == b'\r' {
                 bytes.push(0);
@@ -449,6 +525,19 @@ impl Framer for TelnetFramer {
 
     fn mark(&self) -> Vec<u8> {
         telnet::MARK.to_vec()
+    }
+
+    fn retune(&mut self, tune: Tune) -> Vec<u8> {
+        let old = std::mem::replace(&mut self.settings.tune, tune);
+        if (old.columns, old.rows) != (tune.columns, tune.rows)
+            && self.parser.is_enabled(Side::Local, opt::NAWS)
+        {
+            self.window_size();
+        }
+        if old.charset != tune.charset {
+            self.request_charset();
+        }
+        self.parser.take_output()
     }
 }
 

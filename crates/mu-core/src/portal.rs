@@ -116,6 +116,7 @@ impl WorldSetup {
     /// The id of the world, and the settings that its session takes at a start and at a
     /// replace.
     fn into_settings(self) -> (WorldId, Settings) {
+        let world = Arc::new(self.world.clone());
         let names = NameSettings {
             names: self.world.names,
             match_kib: self.world.match_kib,
@@ -127,6 +128,7 @@ impl WorldSetup {
                 .and_then(|login| PlayerName::new(login.name().trim().trim_matches('"'))),
         };
         let settings = Settings {
+            world,
             login: self.world.login,
             secret: self.secret,
             transport: self.transport,
@@ -283,8 +285,8 @@ impl Portal {
         Ok(())
     }
 
-    /// Gives the world of `setup` its new settings. An open connection keeps the old ones, and
-    /// the next connect takes the new ones. A retire of the world ends.
+    /// Gives the world of `setup` its new settings. An open connection takes at once each
+    /// setting that it can, and the next connect takes the rest. A retire of the world ends.
     ///
     /// # Errors
     ///

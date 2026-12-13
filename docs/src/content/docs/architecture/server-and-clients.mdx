@@ -52,7 +52,7 @@ Before the screen opens, `mu client` lists the worlds, opens `WatchConfig`, wait
 
 `mu config reload` asks the server to read its directory again. The store applies the new client layers and sends a new store hash on `WatchConfig`. Each attached client then calls `GetClientConfig`. If the revision is new, the client replaces its keymaps, its echo setting, its layouts, its tab label and its statusline without a restart.
 
-The store also holds the worlds that the engine has from the directory. It compares them with the worlds of the files, and the engine adds, changes or retires each world that differs. A session takes new settings at its next connect. If the list of the worlds changed, the number on `WatchConfig` is new, and each client calls `ListWorlds` again. A change to `server.toml` applies only at the restart of the server.
+The store also holds the worlds that the engine has from the directory. It compares them with the worlds of the files, and the engine adds, changes or retires each world that differs. A session with a connection takes each new setting at once, except the address, the TLS and the login, which its next connect takes. If the list of the worlds changed, the number on `WatchConfig` is new, and each client calls `ListWorlds` again. A change to `server.toml` applies only at the restart of the server.
 
 `AddWorld` and `RemoveWorld` apply only their own world. A change of another world waits for the next reload.
 

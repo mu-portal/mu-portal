@@ -16,8 +16,8 @@ use mu_core::world::{
 };
 use mu_core::{
     AntiIdle, AntiIdleMode, Backoff, ByteStream, Command, EnvSecretStore, Envelope, EventKind,
-    Keepalive, Portal, PortalError, Reconnect, ResolvedWorld, Secret, SecretRef, SecretSource,
-    Source, Transport, WorldId, WorldSetup, WorldState,
+    Keepalive, LineBreak, Portal, PortalError, Reconnect, ResolvedWorld, Secret, SecretRef,
+    SecretSource, Source, Transport, WorldId, WorldSetup, WorldState,
 };
 use mu_fake_server::{Script, ScriptedGame};
 use tokio::time::Instant;
@@ -844,4 +844,58 @@ async fn refused_certificate_starts_no_wait() {
         (transport.0.load(Ordering::SeqCst), texts),
         (1, vec![format!("the connect failed: {REFUSAL}")])
     );
+}
+
+// A reload that changes a timer of an open connection.
+
+/// A world with the keepalive `keepalive` and the anti-idle line `anti_idle`, idle for 30
+/// seconds, which then takes the setup that `change` gives.
+async fn replaced_at_30(
+    keepalive: Option<Keepalive>,
+    anti_idle: AntiIdle,
+    change: impl FnOnce(&mut ResolvedWorld),
+) -> (Portal, ScriptedGame, Instant) {
+    let game = ScriptedGame::new(Script::new());
+    let (portal, start) = idle_world(&game, keepalive.clone(), anti_idle.clone()).await;
+    tokio::time::advance(Duration::from_secs(30)).await;
+    let mut world = ResolvedWorld::new(id("alpha/aria"));
+    world.keepalive = keepalive;
+    world.anti_idle = anti_idle;
+    change(&mut world);
+    portal
+        .replace(WorldSetup::new(world, None, Arc::new(game.clone())))
+        .unwrap();
+    // The session takes its requests in order, so the answer to this one follows the replace.
+    // A connect of a connected world does nothing.
+    portal.connect(&id("alpha/aria")).await.unwrap();
+    (portal, game, start)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_shorter_keepalive_counts_from_the_reload() {
+    let keepalive = Some(Keepalive::new(60).unwrap());
+    let (_portal, game, start) = replaced_at_30(keepalive, AntiIdle::default(), |world| {
+        world.keepalive = Some(Keepalive::new(20).unwrap());
+    })
+    .await;
+    assert_eq!(wait_for(&game, start, &NOP_BYTES, 1).await, seconds(&[50]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_shorter_anti_idle_counts_from_the_reload() {
+    let (_portal, game, start) = replaced_at_30(None, anti_idle(AntiIdleMode::Idle, 60), |world| {
+        world.anti_idle = anti_idle(AntiIdleMode::Idle, 20);
+    })
+    .await;
+    assert_eq!(wait_for(&game, start, ANTI_IDLE, 1).await, seconds(&[50]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_keepalive_with_no_change_keeps_its_time() {
+    let keepalive = Some(Keepalive::new(60).unwrap());
+    let (_portal, game, start) = replaced_at_30(keepalive, AntiIdle::default(), |world| {
+        world.line_break = Some(LineBreak::new("%r").unwrap());
+    })
+    .await;
+    assert_eq!(wait_for(&game, start, &NOP_BYTES, 1).await, seconds(&[60]));
 }

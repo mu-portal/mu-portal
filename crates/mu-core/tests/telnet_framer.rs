@@ -4,7 +4,7 @@ use miniz_oxide::deflate::compress_to_vec_zlib;
 use mu_core::telnet::{
     DO, DONT, EOR, GA, IAC, MAX_SUBNEGOTIATION, SB, SE, WILL, WONT, charset, escape, opt, ttype,
 };
-use mu_core::{Charset, Framer, Inbound, TelnetFramer, TelnetSettings};
+use mu_core::{Charset, Framer, Inbound, LineFramer, TelnetFramer, TelnetSettings, Tune};
 use proptest::prelude::*;
 
 use support::{reads, subnegotiation};
@@ -20,15 +20,21 @@ fn framer() -> TelnetFramer {
 
 fn with_charset(charset: Charset) -> TelnetFramer {
     TelnetFramer::new(TelnetSettings {
-        charset,
+        tune: Tune {
+            charset,
+            ..Tune::default()
+        },
         ..TelnetSettings::default()
     })
 }
 
 fn with_window(columns: u16, rows: u16) -> TelnetFramer {
     TelnetFramer::new(TelnetSettings {
-        columns,
-        rows,
+        tune: Tune {
+            columns,
+            rows,
+            ..Tune::default()
+        },
         ..TelnetSettings::default()
     })
 }
@@ -502,5 +508,247 @@ proptest! {
         framer.feed(&[IAC, DO, opt::TTYPE, IAC, WILL, opt::GMCP]);
         framer.feed(&subnegotiation(option, &payload));
         prop_assert_eq!(lines(framer.feed(b"ok\n")), vec!["ok".to_owned()]);
+    }
+}
+
+/// The default tune with the character set `charset`.
+fn tune(charset: Charset) -> Tune {
+    Tune {
+        charset,
+        ..Tune::default()
+    }
+}
+
+fn window(columns: u16, rows: u16) -> Tune {
+    Tune {
+        columns,
+        rows,
+        ..Tune::default()
+    }
+}
+
+/// A CHARSET subnegotiation with `payload`.
+fn charset_sb(payload: &[u8]) -> Vec<u8> {
+    subnegotiation(opt::CHARSET, payload)
+}
+
+fn request(name: &str) -> Vec<u8> {
+    charset_sb(&[&[charset::REQUEST, b';'], name.as_bytes()].concat())
+}
+
+/// A framer that sent `WILL CHARSET` and got `DO CHARSET`.
+fn charset_on() -> TelnetFramer {
+    let mut framer = framer();
+    framer.feed(&[IAC, DO, opt::CHARSET]);
+    framer
+}
+
+fn messages(items: &[Inbound]) -> Vec<String> {
+    items
+        .iter()
+        .filter_map(|item| match item {
+            Inbound::Message { name, body } => {
+                Some(format!("{name} {}", String::from_utf8_lossy(body)))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn replies(items: Vec<Inbound>) -> Vec<u8> {
+    items
+        .into_iter()
+        .filter_map(|item| match item {
+            Inbound::Reply(reply) => Some(reply),
+            _ => None,
+        })
+        .flatten()
+        .collect()
+}
+
+const REFUSED: &str = "telnet charset-refused the game refused the character set ISO-8859-1";
+
+#[test]
+fn a_new_character_set_keeps_the_unfinished_line() {
+    let mut framer = framer();
+    framer.feed(b"caf");
+    framer.retune(tune(Charset::Latin1));
+    assert_eq!(framer.feed(b"\xe9\n"), [line("café")]);
+}
+
+#[test]
+fn a_new_window_size() {
+    let mut framer = framer();
+    framer.feed(&[IAC, DO, opt::NAWS]);
+    assert_eq!(
+        framer.retune(window(100, 40)),
+        subnegotiation(opt::NAWS, &[0, 100, 0, 40])
+    );
+}
+
+#[test]
+fn the_same_tune_sends_nothing() {
+    let mut framer = charset_on();
+    framer.feed(&[IAC, DO, opt::NAWS]);
+    assert_eq!(framer.retune(Tune::default()), Vec::<u8>::new());
+}
+
+#[test]
+fn a_new_window_size_with_naws_off() {
+    let mut framer = framer();
+    assert_eq!(framer.retune(window(100, 40)), Vec::<u8>::new());
+    let reply = reply_to(&mut framer, &[IAC, DO, opt::NAWS]);
+    let size = subnegotiation(opt::NAWS, &[0, 100, 0, 40]);
+    assert!(reply.ends_with(&size), "{reply:?}");
+}
+
+#[test]
+fn a_new_character_set_asks_the_game() {
+    assert_eq!(
+        charset_on().retune(tune(Charset::Latin1)),
+        request("ISO-8859-1")
+    );
+}
+
+#[test]
+fn no_request_with_charset_off_on_the_client_side() {
+    let mut framer = framer();
+    framer.feed(&[IAC, WILL, opt::CHARSET]);
+    assert_eq!(framer.retune(tune(Charset::Latin1)), Vec::<u8>::new());
+    assert_eq!(framer.encode("é"), b"\xe9\r\n");
+}
+
+#[test]
+fn a_rejection_keeps_the_set_and_gives_a_message() {
+    let mut framer = charset_on();
+    framer.retune(tune(Charset::Latin1));
+    let out = framer.feed(&charset_sb(&[charset::REJECTED]));
+    assert_eq!(messages(&out), [REFUSED]);
+    assert_eq!(framer.encode("é"), b"\xe9\r\n");
+}
+
+#[test]
+fn a_change_while_a_request_is_open() {
+    let mut framer = charset_on();
+    framer.retune(tune(Charset::Latin1));
+    assert_eq!(framer.retune(tune(Charset::Utf8)), Vec::<u8>::new());
+    let accepted = [&[charset::ACCEPTED], b"ISO-8859-1".as_slice()].concat();
+    let out = framer.feed(&charset_sb(&accepted));
+    assert_eq!(replies(out), request("UTF-8"));
+}
+
+#[test]
+fn a_rejection_while_a_newer_set_waits() {
+    let mut framer = charset_on();
+    framer.retune(tune(Charset::Latin1));
+    framer.retune(tune(Charset::Utf8));
+    let out = framer.feed(&charset_sb(&[charset::REJECTED]));
+    assert_eq!(messages(&out), [REFUSED]);
+    assert_eq!(replies(out), request("UTF-8"));
+}
+
+#[test]
+fn both_sides_ask() {
+    let mut framer = charset_on();
+    framer.retune(tune(Charset::Latin1));
+    let reply = reply_to(&mut framer, &request("ISO-8859-1"));
+    let accepted = [&[charset::ACCEPTED], b"ISO-8859-1".as_slice()].concat();
+    assert_eq!(reply, charset_sb(&accepted));
+    let out = framer.feed(&charset_sb(&[charset::REJECTED]));
+    assert_eq!(out, []);
+}
+
+#[test]
+fn an_accepted_game_request_closes_the_request_of_the_client() {
+    let mut framer = charset_on();
+    framer.retune(tune(Charset::Latin1));
+    reply_to(&mut framer, &request("ISO-8859-1"));
+    assert_eq!(framer.retune(tune(Charset::Utf8)), request("UTF-8"));
+    // The game rejects the request that crossed its own, and then the new one.
+    assert_eq!(framer.feed(&charset_sb(&[charset::REJECTED])), []);
+    assert_eq!(
+        messages(&framer.feed(&charset_sb(&[charset::REJECTED]))),
+        ["telnet charset-refused the game refused the character set UTF-8"]
+    );
+}
+
+/// One step between the client and the game in a CHARSET exchange.
+#[derive(Clone, Debug)]
+enum Exchange {
+    Retune(Charset),
+    Accepted,
+    Rejected,
+    GameRequest(Charset),
+}
+
+fn any_charset() -> impl Strategy<Value = Charset> {
+    prop_oneof![Just(Charset::Utf8), Just(Charset::Latin1)]
+}
+
+fn exchange() -> impl Strategy<Value = Exchange> {
+    prop_oneof![
+        any_charset().prop_map(Exchange::Retune),
+        Just(Exchange::Accepted),
+        Just(Exchange::Rejected),
+        any_charset().prop_map(Exchange::GameRequest),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn at_most_one_request_is_open(steps in prop::collection::vec(exchange(), 0..32)) {
+        let mut framer = charset_on();
+        let header = [IAC, SB, opt::CHARSET, charset::REQUEST];
+        let mut open = None;
+        // A request that an accepted game request closed has no answer yet.
+        let mut crossed = false;
+        let mut set = Charset::Utf8;
+        for step in steps {
+            let sent = match step {
+                Exchange::Retune(next) => {
+                    set = next;
+                    framer.retune(tune(next))
+                }
+                Exchange::Accepted | Exchange::Rejected => {
+                    let of_crossed = std::mem::take(&mut crossed);
+                    if !(of_crossed && matches!(step, Exchange::Rejected)) {
+                        open = None;
+                    }
+                    let answer = if matches!(step, Exchange::Accepted) {
+                        charset::ACCEPTED
+                    } else {
+                        charset::REJECTED
+                    };
+                    replies(framer.feed(&charset_sb(&[answer])))
+                }
+                Exchange::GameRequest(offered) => {
+                    if offered == set && open.take().is_some() {
+                        crossed = true;
+                    }
+                    replies(framer.feed(&request(offered.name())))
+                }
+            };
+            if sent.windows(header.len()).any(|window| window == header) {
+                prop_assert!(open.is_none(), "a second request while one is open");
+                prop_assert_eq!(&sent[sent.len() - request(set.name()).len()..], request(set.name()));
+                open = Some(set);
+            }
+        }
+    }
+
+    #[test]
+    fn a_retune_keeps_the_unfinished_line(
+        text in "[a-z]{1,32}",
+        split in any::<prop::sample::Index>(),
+        next in any_charset(),
+    ) {
+        let framers: [Box<dyn Framer>; 2] = [Box::new(framer()), Box::new(LineFramer::new())];
+        for mut framer in framers {
+            let at = split.index(text.len());
+            framer.feed(&text.as_bytes()[..at]);
+            framer.retune(tune(next));
+            let rest = [&text.as_bytes()[at..], b"\n"].concat();
+            prop_assert_eq!(lines(framer.feed(&rest)), [text.clone()]);
+        }
     }
 }

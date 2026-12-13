@@ -31,7 +31,9 @@ pub const METRICS_TARGET: &str = "mu::metrics";
 pub use command::{Command, Envelope, Origin};
 pub use error::{LineBreakError, PortalError};
 pub use event::{Event, EventKind, NewEvent, Seq, Source};
-pub use framer::{Charset, Framer, Inbound, LineFramer, NewFramer, TelnetFramer, TelnetSettings};
+pub use framer::{
+    Charset, Framer, Inbound, LineFramer, NewFramer, TelnetFramer, TelnetSettings, Tune,
+};
 pub use id::{BadWorldId, WorldId};
 pub use journal::{
     BadJournal, FileJournal, Journal, JournalError, MemoryJournal, Opened, Page, StreamError,
@@ -49,10 +51,10 @@ pub use secret::{
     BadPassword, BadSecretRef, EnvSecretStore, READ_LIMIT, Secret, SecretError, SecretRef,
     SecretSource, SecretStore, check_new_password, load_password,
 };
-pub use session::{SCRIPTS_APPLIED, WorldState, WorldStatus};
+pub use session::{SCRIPTS_APPLIED, SETTINGS_APPLIED, WorldState, WorldStatus};
 pub use transport::{ByteStream, TcpTransport, Transport};
 pub use ulid::Ulid;
 pub use world::{
-    AntiIdle, AntiIdleMode, Backoff, Keepalive, KeepaliveMode, LineBreak, Login, MatchKib, Names,
-    Reconnect, ReconnectMode, ResolvedWorld, TlsSettings, WhoFields, WhoList,
+    AntiIdle, AntiIdleMode, Backoff, Changes, Keepalive, KeepaliveMode, LineBreak, Login, MatchKib,
+    Names, Reconnect, ReconnectMode, ResolvedWorld, TlsSettings, WhoFields, WhoList,
 };

@@ -328,7 +328,7 @@ The server records one script error that names the rule in each of these cases:
 | One match takes more than 250 ms | Keeps the result of the match, and starts no capture | Keeps the result of the match, and the capture ends | Off until the world connects again |
 | The regex engine panics | Counts as no match | The capture ends | Off until the world connects again |
 
-In each case, the later rules still run on the line, unless the rule applies to the line and has `stop = true`. A match that passes the backtrack limit or fails, and also takes more than 250 ms, records both errors, and its rule goes off. The server records each kind of error once for each rule, until the world connects again. A rule that is off does not run, and a reload of the configuration does not turn it on. A capture whose rule goes off ends at that line, and that line keeps the streams of the capture. `mu world match` applies the same rules, and prints each error on stderr.
+In each case, the later rules still run on the line, unless the rule applies to the line and has `stop = true`. A match that passes the backtrack limit or fails, and also takes more than 250 ms, records both errors, and its rule goes off. The server records each kind of error once for each rule, until the world connects again. A rule that is off does not run. A reload that changes the rules turns each rule on again. A capture whose rule goes off ends at that line, and that line keeps the streams of the capture. `mu world match` applies the same rules, and prints each error on stderr.
 
 mu does not stop a match in the middle. It measures the time of each match after the match ends. So the first slow match of a rule still holds up the world until it ends, and only then does the rule go off.
 
@@ -435,7 +435,7 @@ Each list holds at most 32 texts. A list in a later layer replaces the whole lis
 
 A name has 1 to 64 characters. It holds no comma, no `=` and no double quote. It also holds none of `[`, `]`, `(`, `)`, `{`, `}`, `%`, `\` and `;`, because a game can run a text with them as code. If group 1 gives another text, the line gives no name.
 
-A change applies when the world connects again. If a pattern passes the limits of [Long lines and slow rules](#long-lines-and-slow-rules), it goes off until the world connects again. The server then writes one warning to its log.
+A reload applies a change to an open session. If a pattern passes the limits of [Long lines and slow rules](#long-lines-and-slow-rules), it goes off until the world connects again. The server then writes one warning to its log.
 
 `mu world match --names` shows what the patterns and the rows of the list find. For each line of stdin, it prints the name or nothing, a tab, and the line. It runs no line rule:
 
@@ -709,7 +709,9 @@ The command applies the client layers and the worlds. It prints one line on stdo
 | Line | What happened |
 |---|---|
 | `<id>: added` | The world is new. With `autoconnect = true`, it connects. Otherwise it waits for a client to ask it to connect |
-| `<id>: changed, applies at the next connect` | The world keeps its open session. The new values apply at its next connect, which you ask for or which the reconnect makes |
+| `<id>: changed, applied` | No value waits. The world keeps its open session |
+| `<id>: changed, applied, port applies at the next connect` | The open session takes the other new values now. The named values wait for the next connect, which you ask for or which the reconnect makes. Only `host`, `port`, `tls` and `login` can wait |
+| `<id>: changed, port applies at the next connect` | Only values that wait changed |
 | `<id>: scripts changed, applied` | The scripts of the world changed, and each one loaded. The open session runs them from its next line on |
 | `<id>: removed` | The character file is gone, and the world left the list. A connect or a wait of it stopped |
 | `<id>: removed, stays until it disconnects` | The character file is gone, and the world is connected. It does not reconnect, and it leaves the list when it disconnects |
@@ -717,6 +719,16 @@ The command applies the client layers and the worlds. It prints one line on stdo
 A world with the same values and the same scripts gets no line. A value that moves to another file of the same world is no change.
 
 A changed script does not wait for a connect, and with the watcher on, a saved script needs no reload. The section [A saved script](#a-saved-script) tells how. The server loads the scripts of the world again, and each script starts new, so a value that a script kept is gone. If one script does not load, the world keeps each script as it was. The command writes one line to stderr that names the world, the file and the line of the error, and exits with status 1. The world also records a script error, and the other changes of the reload apply. A new world with a script that does not load starts without that script, and the command reports it in the same way.
+
+The open session takes each new value at once, except `host`, `port`, `tls` and `login`. A world with no connection and no connect takes all of them at once, so its line names none. The world records one system line in its journal, `settings changed, applied`, for the values that it takes at once.
+
+Some new values act on an open connection as follows:
+
+- A change of a line rule ends each capture, and turns each rule on again.
+- A new `keepalive` or `anti_idle` time counts from the reload.
+- With `reconnect.mode = "off"`, a world that waits to reconnect stops.
+- A new `columns` or `rows` value goes to a game that asked for the window size.
+- A new `charset` applies to the next line. If the game supports the change, mu also asks it to use the set. If the game refuses, mu keeps the new set and records the refusal.
 
 A reload never closes a session. It connects a disconnected world only when a new world sets `autoconnect = true`, or when a change turns `autoconnect` from off to on. So a world that you disconnected by hand stays disconnected.
 

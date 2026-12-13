@@ -1,0 +1,5 @@
+schema: spec-driven-reviewed
+created: 2026-12-13
+goal: >-
+  Plan and then implement GitHub issue #415 (a reload applies each setting that an open
+  connection can take at once) as an OpenSpec change.

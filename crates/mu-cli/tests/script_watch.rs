@@ -5,11 +5,11 @@ use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use mu_fake_server::{Listening, Script, ScriptedGame};
+use mu_fake_server::{Listening, ScriptedGame};
 use mu_proto::{EventKind, Source};
 use rustix::process::Signal;
 use support::process::{BOUND, PW, ServerBuilder, ServerProcess, Session, wait_until};
-use support::{ConfigDir, reload, stdout};
+use support::{ConfigDir, connected, game, game_gets, reload, reload_lines};
 
 mod support;
 
@@ -28,13 +28,6 @@ const BAD: &str = "local x = 1\nmu.on_input(function(line";
 /// A script that adds `text` to the end of each line of input.
 fn adds(text: &str) -> String {
     format!("mu.on_input(function(line) return line .. '{text}' end)")
-}
-
-/// A fake game on TCP that reads and says nothing.
-async fn game() -> (ScriptedGame, Listening) {
-    let game = ScriptedGame::new(Script::new());
-    let listening = game.listen().await.unwrap();
-    (game, listening)
 }
 
 /// A character file that connects at the start to the fake game on `127.0.0.1:port`.
@@ -72,10 +65,6 @@ async fn started(builder: ServerBuilder) -> Session {
     session
 }
 
-async fn connected(game: &ScriptedGame, count: usize) {
-    wait_until(BOUND, "connect of the game", game.wait_for_connects(count)).await;
-}
-
 /// Reads to the connect event of `world`. The session takes a line only after it.
 async fn up(session: &mut Session, world: &str) {
     session
@@ -91,36 +80,6 @@ async fn aria_with(script: &str) -> (ScriptedGame, Listening, ConfigDir, Session
     connected(&game, 1).await;
     up(&mut session, ARIA).await;
     (game, listening, dir, session)
-}
-
-/// Each whole line that the game got, on each connection in turn.
-fn lines_of(reads: &[Vec<(tokio::time::Instant, Vec<u8>)>]) -> Vec<String> {
-    let mut lines = Vec::new();
-    for connection in reads {
-        let bytes: Vec<u8> = connection
-            .iter()
-            .flat_map(|(_, read)| read.clone())
-            .collect();
-        let text = String::from_utf8_lossy(&bytes);
-        // The text after the last line break is no whole line.
-        let mut parts: Vec<&str> = text.split('\n').collect();
-        parts.pop();
-        lines.extend(
-            parts
-                .iter()
-                .map(|line| line.trim_end_matches('\r').to_owned()),
-        );
-    }
-    lines
-}
-
-/// Sends `text` to `world`, and gives the line that `game` gets for it.
-async fn game_gets(session: &Session, game: &ScriptedGame, world: &str, text: &str) -> String {
-    let before = lines_of(&game.reads()).len();
-    session.client.send(world, text).await.unwrap();
-    let more = game.wait_reads(|reads| lines_of(reads).len() > before);
-    wait_until(BOUND, "a line at the game", more).await;
-    lines_of(&game.reads()).pop().unwrap()
 }
 
 fn is_system_line(event: &mu_proto::Event, world: &str) -> bool {
@@ -181,14 +140,6 @@ fn applied_line(world: &str) -> String {
     format!("{world}: {}", mu_core::SCRIPTS_APPLIED)
 }
 
-/// The stdout lines of `mu config reload` on `server`.
-async fn reload_lines(server: &ServerProcess) -> Vec<String> {
-    stdout(&reload(server.socket()).await)
-        .lines()
-        .map(str::to_owned)
-        .collect()
-}
-
 /// Stops `server` and gives every line of its stderr.
 async fn all_stderr(mut server: ServerProcess) -> Vec<String> {
     server.signal(Signal::TERM);
@@ -208,7 +159,7 @@ async fn a_saved_script_with_no_reconnect() {
     let (game, _listening, dir, mut session) = aria_with(&adds("!")).await;
     save(&dir, A, &adds("?"));
     applied(&mut session, ARIA).await;
-    assert_eq!(game_gets(&session, &game, ARIA, "hi").await, "hi?");
+    assert_eq!(game_gets(&session.client, &game, ARIA, "hi").await, "hi?");
     assert_eq!(game.connects(), 1);
     event_of(&mut session, ARIA, "hi?").await;
     assert_eq!(system_lines(&session, ARIA), 1);
@@ -220,16 +171,16 @@ async fn a_new_script_and_a_removed_script() {
     fs::remove_file(dir.path().join(A)).unwrap();
     save(&dir, "scripts/global/b.lua", &adds("?"));
     applied(&mut session, ARIA).await;
-    assert_eq!(game_gets(&session, &game, ARIA, "hi").await, "hi?");
+    assert_eq!(game_gets(&session.client, &game, ARIA, "hi").await, "hi?");
 }
 
 #[tokio::test]
 async fn a_saved_script_starts_with_a_new_state() {
     let (game, _listening, dir, mut session) = aria_with(COUNTS).await;
-    assert_eq!(game_gets(&session, &game, ARIA, "x").await, "x1");
+    assert_eq!(game_gets(&session.client, &game, ARIA, "x").await, "x1");
     save(&dir, A, &format!("-- a comment\n{COUNTS}"));
     applied(&mut session, ARIA).await;
-    assert_eq!(game_gets(&session, &game, ARIA, "x").await, "x1");
+    assert_eq!(game_gets(&session.client, &game, ARIA, "x").await, "x1");
 }
 
 /// `alpha/aria` and `alpha/bea` connected to two fake games, with the files `extra` too.
@@ -264,8 +215,8 @@ async fn a_script_of_one_character() {
     let (game_a, game_b, _listening, dir, mut session) = aria_and_bea(&[]).await;
     save(&dir, "scripts/characters/alpha/aria/a.lua", &adds("?"));
     applied(&mut session, ARIA).await;
-    assert_eq!(game_gets(&session, &game_a, ARIA, "hi").await, "hi?");
-    assert_eq!(game_gets(&session, &game_b, BEA, "hi").await, "hi");
+    assert_eq!(game_gets(&session.client, &game_a, ARIA, "hi").await, "hi?");
+    assert_eq!(game_gets(&session.client, &game_b, BEA, "hi").await, "hi");
     event_of(&mut session, BEA, "hi").await;
     assert_eq!(system_lines(&session, BEA), 0);
 }
@@ -280,17 +231,17 @@ async fn a_world_that_is_not_connected() {
     session.client.connect(ARIA).await.unwrap();
     connected(&game, 1).await;
     up(&mut session, ARIA).await;
-    assert_eq!(game_gets(&session, &game, ARIA, "hi").await, "hi?");
+    assert_eq!(game_gets(&session.client, &game, ARIA, "hi").await, "hi?");
 }
 
 #[tokio::test]
 async fn a_world_whose_scripts_did_not_change_keeps_its_state() {
     let aria_script = ("scripts/characters/alpha/aria/a.lua", COUNTS);
     let (game_a, _game_b, _listening, dir, mut session) = aria_and_bea(&[aria_script]).await;
-    assert_eq!(game_gets(&session, &game_a, ARIA, "x").await, "x1");
+    assert_eq!(game_gets(&session.client, &game_a, ARIA, "x").await, "x1");
     save(&dir, "scripts/characters/alpha/bea/b.lua", &adds("?"));
     applied(&mut session, BEA).await;
-    assert_eq!(game_gets(&session, &game_a, ARIA, "x").await, "x2");
+    assert_eq!(game_gets(&session.client, &game_a, ARIA, "x").await, "x2");
     event_of(&mut session, ARIA, "x2").await;
     assert_eq!(system_lines(&session, ARIA), 0);
 }
@@ -307,7 +258,7 @@ async fn a_configuration_directory_behind_a_link() {
     up(&mut session, ARIA).await;
     save(&dir, A, &adds("?"));
     applied(&mut session, ARIA).await;
-    assert_eq!(game_gets(&session, &game, ARIA, "hi").await, "hi?");
+    assert_eq!(game_gets(&session.client, &game, ARIA, "hi").await, "hi?");
 }
 
 #[tokio::test]
@@ -315,7 +266,7 @@ async fn a_reload_after_a_pass_finds_no_change_of_a_script() {
     let (_game, _listening, dir, mut session) = aria_with(&adds("!")).await;
     save(&dir, A, &adds("?"));
     applied(&mut session, ARIA).await;
-    let lines = reload_lines(&session.server).await;
+    let lines = reload_lines(session.server.socket()).await;
     assert!(!lines.contains(&applied_line(ARIA)), "{lines:?}");
 }
 
@@ -332,7 +283,7 @@ async fn bad_pass() -> (ScriptedGame, Listening, ConfigDir, Session) {
 #[tokio::test]
 async fn a_syntax_error_in_a_saved_script() {
     let (game, _listening, _dir, mut session) = bad_pass().await;
-    assert_eq!(game_gets(&session, &game, ARIA, "hi").await, "hi!");
+    assert_eq!(game_gets(&session.client, &game, ARIA, "hi").await, "hi!");
     event_of(&mut session, ARIA, "hi!").await;
     let errors = script_errors(&session, ARIA);
     assert_eq!(errors.len(), 1, "{errors:?}");
@@ -352,7 +303,7 @@ async fn the_script_loads_after_a_fix() {
     let (game, _listening, dir, mut session) = bad_pass().await;
     save(&dir, A, &adds("?"));
     applied(&mut session, ARIA).await;
-    assert_eq!(game_gets(&session, &game, ARIA, "hi").await, "hi?");
+    assert_eq!(game_gets(&session.client, &game, ARIA, "hi").await, "hi?");
 }
 
 // A pass reports each error once.
@@ -364,7 +315,7 @@ async fn a_save_of_the_script_of_another_world_records_no_error_again() {
     script_error(&mut session, ARIA).await;
     save(&dir, "scripts/characters/alpha/bea/b.lua", &adds("?"));
     applied(&mut session, BEA).await;
-    assert_eq!(game_gets(&session, &game_a, ARIA, "hi").await, "hi");
+    assert_eq!(game_gets(&session.client, &game_a, ARIA, "hi").await, "hi");
     event_of(&mut session, ARIA, "hi").await;
     let errors = script_errors(&session, ARIA);
     assert_eq!(errors.len(), 1, "{errors:?}");
@@ -396,8 +347,8 @@ async fn a_changed_field_waits_for_the_reload() {
     let dir = dir.file("characters/alpha/aria.toml", &format!("{ON}columns = 72\n"));
     save(&dir, A, &adds("?"));
     applied(&mut session, ARIA).await;
-    let lines = reload_lines(&session.server).await;
-    assert_eq!(lines, ["alpha/aria: changed, applies at the next connect"]);
+    let lines = reload_lines(session.server.socket()).await;
+    assert_eq!(lines, ["alpha/aria: changed, applied"]);
 }
 
 #[tokio::test]
@@ -428,7 +379,7 @@ async fn a_disable_of_the_toml_file_applies_with_the_saved_script() {
     );
     save(&dir, "scripts/global/b.lua", &adds("?"));
     applied(&mut session, ARIA).await;
-    assert_eq!(game_gets(&session, &game, ARIA, "hi").await, "hi?");
+    assert_eq!(game_gets(&session.client, &game, ARIA, "hi").await, "hi?");
 }
 
 // A world that does not resolve at a pass keeps its scripts.
@@ -452,8 +403,8 @@ async fn bad_file_pass() -> (
 #[tokio::test]
 async fn a_bad_character_file_beside_a_saved_global_script() {
     let (game_a, game_b, _listening, _dir, session) = bad_file_pass().await;
-    assert_eq!(game_gets(&session, &game_a, ARIA, "hi").await, "hi!");
-    assert_eq!(game_gets(&session, &game_b, BEA, "hi").await, "hi?");
+    assert_eq!(game_gets(&session.client, &game_a, ARIA, "hi").await, "hi!");
+    assert_eq!(game_gets(&session.client, &game_b, BEA, "hi").await, "hi?");
     let config = session.client.client_config("tui", "linux", "laptop").await;
     let notices = config.unwrap().notices;
     assert!(
@@ -475,7 +426,7 @@ async fn a_world_that_did_not_resolve_takes_its_scripts_at_the_next_reload() {
     let (game_a, _game_b, _listening, dir, session) = bad_file_pass().await;
     let _dir = dir.file("characters/alpha/aria.toml", ON);
     reload(session.server.socket()).await;
-    assert_eq!(game_gets(&session, &game_a, ARIA, "hi").await, "hi?");
+    assert_eq!(game_gets(&session.client, &game_a, ARIA, "hi").await, "hi?");
 }
 
 #[tokio::test]
@@ -484,9 +435,9 @@ async fn a_reload_that_keeps_a_world_after_a_pass() {
     save(&dir, A, &adds("?"));
     applied(&mut session, ARIA).await;
     let _dir = dir.file("characters/alpha/aria.toml", &format!("{ON}bogus = 1\n"));
-    let lines = reload_lines(&session.server).await;
+    let lines = reload_lines(session.server.socket()).await;
     assert!(!lines.contains(&applied_line(ARIA)), "{lines:?}");
-    assert_eq!(game_gets(&session, &game, ARIA, "hi").await, "hi?");
+    assert_eq!(game_gets(&session.client, &game, ARIA, "hi").await, "hi?");
 }
 
 // A pass leaves a fake world alone.
@@ -537,7 +488,7 @@ async fn a_reload_still_applies_a_script_with_no_watcher() {
         .file(A, &adds("!"));
     reload(session.server.socket()).await;
     let _dir = dir.file(A, &adds("?"));
-    let lines = reload_lines(&session.server).await;
+    let lines = reload_lines(session.server.socket()).await;
     assert_eq!(lines, [applied_line(ARIA)]);
 }
 
