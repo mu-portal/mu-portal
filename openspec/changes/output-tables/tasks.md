@@ -19,7 +19,7 @@
 ## 4. The command line and the documentation
 
 - [x] 4.1 Add `mu layout output` and `mu layout quiet`, and print `quiet` and the tables in `mu layout show` and `list`. Add their scenarios to `crates/mu-cli/tests/layout.rs`. Add there each `mu layout show` scenario of the delta specs: the tables of all worlds, the id `all`, a sentence with a scope, the only output of the notices, a table of no line, the order of `quiet` after the lines, and an id in upper case. Rewrite the tests of the old forms. Make sure that a verb with no field fails with `--show` in stderr, that `--omit` alone keeps `show`, and that a mistyped id is refused. Verify with `cargo nextest run -p mu-cli --test layout --locked`. Covers: mu layout prints layouts; EditLayout changes one line of a layout; An output can show the streams of all worlds; A table omits the lines of a stream; A place changes no table; A layout has a list of quiet streams; Ids and stream names are lower case; The tables of a layout are checked; The output command changes the table of an output
-- [ ] 4.2 Update `docs/src/content/docs/guides/layouts.md` and `configuration.md`, and `decisions/layout-model.md` and `internal-streams.md` (D8). Do D9 first. Make sure that no page holds `showing`, `of all worlds` or a `quiet` line, by a read of each page. Verify with `mise run check`. Covers: The guide of the layouts describes the tables
+- [x] 4.2 Update `docs/src/content/docs/guides/layouts.md` and `configuration.md`, and `decisions/layout-model.md` and `internal-streams.md` (D8). Do D9 first. Make sure that no page holds `showing`, `of all worlds` or a `quiet` line, by a read of each page. Verify with `mise run check`. Covers: The guide of the layouts describes the tables
 
 ## 5. Verification
 

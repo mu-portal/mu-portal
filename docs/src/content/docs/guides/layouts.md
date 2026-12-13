@@ -24,10 +24,10 @@ Each layout holds one `output` with the id `main`, and at least one `output` tha
 
 ## The sentences
 
-A layout is a plan: a list of lines in order. Each block line is one sentence that places one block. A `quiet` line can end the plan, as [Quiet streams](#quiet-streams) describes.
+A layout is a plan: a list of lines in order. Each line is one sentence that places one block. A sentence says where a block is, and not what it shows. The section [Several outputs](#several-outputs) describes the streams of an output.
 
 - The first line is one block. It takes the whole screen.
-- Each later block line places a new block next to an anchor. The anchor is the id of a block of an earlier line.
+- Each later line places a new block next to an anchor. The anchor is the id of a block of an earlier line.
 
 | Sentence | Result |
 |---|---|
@@ -38,8 +38,6 @@ A layout is a plan: a list of lines in order. Each block line is one sentence th
 | `statusline at bottom` | The statusline takes the whole bottom edge of the screen. The other edges are `top`, `left` and `right` |
 | `output as channels with notices` | The two outputs share one pane as a stack. A title row shows a tab for each |
 | `output as notices right of main and editor` | The new block stands beside two neighbors |
-| `output as comms showing chan-*, pages right of main` | The output shows the streams that the patterns name |
-| `output as chat of all worlds right of main` | The output shows its streams for every world, in one pane |
 
 A line splits only the pane that its anchor has at that point. So the order of the lines decides the shape, and the same lines in another order can give another screen.
 
@@ -67,7 +65,7 @@ $ mu layout show default
 2. tabs above main
 3. editor below main
 4. statusline below editor
-5. quiet sent
+quiet = ["sent"]
 ┌──────────────────────────────────────┐
 │ tabs                                 │
 ├──────────────────────────────────────┤
@@ -99,7 +97,7 @@ If you change the file while the server runs, run `mu config reload`. Each attac
 
 ## Write your own layout
 
-A layout of your own is a file `clients/layouts/<name>.toml` in the configuration directory of the server. It holds one field, `place`, with the lines of the plan.
+A layout of your own is a file `clients/layouts/<name>.toml` in the configuration directory of the server. It holds the field `place`, with the lines of the plan. It can also hold the field `quiet` and the tables of its outputs.
 
 ```toml
 # clients/layouts/evening.toml
@@ -137,52 +135,74 @@ $ mu layout show evening
 
 The name of the file follows the rule of a device name. A file cannot have the name of a built-in layout.
 
-If a layout file is bad, the server skips it and writes one notice. The notice names the file, the number of the line and the word. A layer that names that layout gets `default`.
+If a layout file is bad, the server skips it and writes one notice. The notice names the file and the reason, with the line or the field that is wrong. A layer that names that layout gets `default`.
 
-The echo of each line that you send is in the stream `sent`. `default` shows that stream in no pane, and its line `quiet sent` stops the notice about it. To see the echo, add an output for `sent`, as [Quiet streams](#quiet-streams) shows.
+The echo of each line that you send is in the stream `sent`. `default` shows that stream in no pane, and its field `quiet = ["sent"]` stops the notice about it. To see the echo, add an output for `sent`, as [Quiet streams](#quiet-streams) shows.
 
 ## Several outputs
 
 A stream is a named set of lines. The lines of a world are in the stream `main`, and the notices of the client are in the stream `notices`. The line rules of the server send a line of a game to other streams. The guide [The configuration](/guides/configuration/#line-rules) describes the rules.
 
-- An `output` with no `showing` shows the stream with the same name as its id. The output `main` with no `showing` shows the streams `main` and `notices`.
-- After `showing`, a list of patterns separated by commas names the streams of the output. A pattern is a glob: `*` matches any text and `?` matches one character. A pattern that starts with `!` excludes the streams that it matches, and an exclusion wins. The list holds at least one pattern without `!`. The client refuses a pattern that starts with `re:` or `/`, because mu keeps those forms for a later syntax.
-- The words `of all worlds` come right after the id, and before `showing`. They make one pane that shows the streams of every world. The output `main` cannot take them.
-- The words `all`, `worlds` and `showing` are words of the sentences, so they are not ids.
-- A line shows in each output that shows one of its streams, and one time in each such output. A line stays in the outputs where it arrived. An output that you add later starts with the new lines only.
-- A prompt of a world shows as the unfinished last line of each output of that world that shows its stream, which is `main`. An output of all worlds shows no prompt, because the worlds share it.
-- If no output of the layout of a world shows a line, the client shows one notice for each stream of the line. The notice names the stream and the world. A line that an output shows gives no notice. This also applies if no output shows another of its streams. The notice goes to the notices of that world. The client shows no other such notice for that stream and that world. It remembers at most 256 pairs of a stream and a world, and forgets the oldest pair past that limit. A forgotten pair gets the notice again. A Reset forgets every pair, so the replay of the journal shows the notice again. The line stays in the journal of the server.
+A layout file says what an output shows in a table `[outputs.<id>]`, where `<id>` is the id of the output. A table has three fields, and each of them is optional:
 
-If a layout has its own output for `notices`, write `output as main showing main` as its first line. Without `showing`, the output `main` shows the notices too. For example, this layout file puts the notices beside the output, and its notices show only in the pane of `notices`. Its last line keeps the echo quiet, as in `default`:
+| Field | Meaning | Without it |
+|---|---|---|
+| `show` | The patterns of the streams that the output shows | The stream with the name of the id. `main` shows `main` and `notices` |
+| `omit` | The patterns of the streams that the output leaves out | No stream is left out |
+| `all_worlds` | `true` makes one pane that shows the streams of every world. `main` cannot set it | The world in focus |
+
+- A pattern is a glob: `*` matches any text and `?` matches one character. It has the characters of a stream name, `*` and `?`, at most 64 of them, and it starts with no digit. It cannot be a word of the sentences.
+- A list holds at most 32 patterns, and `show` at least one.
+- `omit` wins over `show`. A line that has a stream of `omit` does not show in that output, also if another of its streams matches `show`.
+- A table stays when its output is hidden, and applies again when a line places that id. A table of an id that no line places has no effect. A layout holds at most 32 tables.
+- A line shows in each output that shows it, and one time in each such output. A line stays in the outputs where it arrived. An output that you add later starts with the new lines only.
+- A prompt of a world shows as the unfinished last line of each output of that world that shows its stream, which is `main`. An output of all worlds shows no prompt, because the worlds share it.
+- If no output of the layout of a world shows a line, the client shows one notice for each stream of the line that no `show` matches. If `show` matches each of them, the notice names each stream that an `omit` matches. The notice names the stream and the world, and goes to the notices of that world. A quiet stream gets none. The client shows no other such notice for that stream and that world. It remembers at most 256 pairs of a stream and a world, and forgets the oldest pair past that limit. A forgotten pair gets the notice again. A Reset forgets every pair, so the replay of the journal shows the notice again. The line stays in the journal of the server.
+
+If a layout has its own output for `notices`, give `main` the table `show = ["main"]`. Without it, `main` shows the notices too. For example, this layout file puts the notices beside the output, and its notices show only in the pane of `notices`. Its field `quiet` keeps the echo quiet, as in `default`:
 
 ```toml
 # clients/layouts/sidebar.toml
 place = [
-  "output as main showing main",
+  "output",
   "tabs above main",
   "editor below main",
   "statusline below editor",
   "output as notices right of main, 30%",
-  "quiet sent",
 ]
+quiet = ["sent"]
+
+[outputs.main]
+show = ["main"]
 ```
 
 ### An output for each channel
 
 An output that shows the streams of a rule is a spawn. This example shows each channel and each page of a game in a pane of its own. The [line rules of the built-in types](/guides/configuration/#the-line-rules-of-the-built-in-types) name the streams, so you write no rule. Each such line also stays in `main`.
 
-The layout places one output for the channels and one for the pages:
+The layout places one output for the channels and one for the pages, and their tables name the streams:
 
 ```toml
 # clients/layouts/spawns.toml
 place = [
-  "output as main showing main",
+  "output",
   "tabs above main",
   "editor below main",
-  "output as comms showing chan-*, !chan-ooc right of main, 40%",
-  "output as pages of all worlds below comms",
+  "output as comms right of main, 40%",
+  "output as pages below comms",
   "output as notices with comms",
 ]
+quiet = ["sent"]
+
+[outputs.main]
+show = ["main"]
+
+[outputs.comms]
+show = ["chan-*"]
+omit = ["chan-ooc"]
+
+[outputs.pages]
+all_worlds = true
 ```
 
 The pane of `comms` shows each channel except `chan-ooc`. The lines of `chan-ooc` show in `main` alone, so they give no notice. The pane of `pages` shows the pages of every world. The pane of `notices` shares one pane with `comms` as a stack.
@@ -248,15 +268,13 @@ If an entry names a layout that does not exist, the entry does not apply, and a 
 
 ## Quiet streams
 
-The last line of a plan can be a `quiet` line. It names the quiet streams of the layout: the streams that never give the notice of a stream with no output.
+The field `quiet` of a layout names its quiet streams: the streams that never give the notice of a stream with no output.
 
-```text
-quiet sent, chan-*
+```toml
+quiet = ["sent", "chan-*"]
 ```
 
-- After `quiet`, a list of patterns separated by commas names the streams. The patterns follow the rules of `showing`: a glob, an exclusion with `!`, and at least one pattern without `!`.
-- The `quiet` line comes after at least one block line, and it is the last line. So a plan holds at most one.
-- The `quiet` line counts in the limit of 32 lines. mu writes `, ` between its patterns, and the line it writes has at most 256 characters.
+- The patterns follow the rules of `show`. An empty list, or no field, makes no stream quiet.
 - A quiet stream that no output shows gives no notice, and the client does not remember its pair. Its lines show in no pane, and they stay in the journal of the server.
 - An output that shows a quiet stream shows its lines as usual.
 
@@ -270,11 +288,11 @@ place = [
   "editor below main",
   "statusline below editor",
   "output as sent right of main",
-  "quiet chan-*",
 ]
+quiet = ["chan-*"]
 ```
 
-The command `/place output as sent right of main` adds the same pane to the layout on the screen. `/place` puts a new block after the last block line, before the `quiet` line. `/place` does not take a `quiet` line: use `/layout edit`, `/layout insert` or `/layout delete` to change it.
+The command `/place output as sent right of main` adds the same pane to the layout on the screen. The command `/quiet chan-*` sets the quiet streams.
 
 ## Change the layout in the client
 
@@ -282,10 +300,15 @@ You can change the layout while the client runs. The screen shows each change at
 
 | Command | Result |
 |---|---|
-| `/place <sentence>` | Puts a block on the screen. A block that is on the screen moves. An output that moves keeps its `of all worlds` and `showing` if the sentence has neither |
+| `/place <sentence>` | Puts a block on the screen. A block that is on the screen moves, and its table stays |
 | `/pane hide <id>` | Takes a block off the screen. The last editor stays |
 | `/pane size <id> <size>` | Sets the size of a block. The size `fill` removes it |
-| `/layout plan` | Shows the numbered lines of the layout |
+| `/output <id>` | Shows the table of an output |
+| `/output <id> show <patterns>` | Sets the streams that the output shows. With no pattern, it gives the default again |
+| `/output <id> omit <patterns>` | Sets the streams that the output leaves out. With no pattern, it leaves out none |
+| `/output <id> worlds all` or `worlds focus` | Shows every world in one pane, or the world in focus |
+| `/quiet <patterns>` | Sets the quiet streams. `/quiet` shows them, and `/quiet -` empties the list |
+| `/layout plan` | Shows the numbered lines of the layout, its quiet streams and its tables |
 | `/layout insert <number> <sentence>` | Puts a line at that number |
 | `/layout edit <line> <sentence>` | Replaces a line. The line is a number or the id of its block |
 | `/layout delete <line>` | Removes a line |
@@ -293,6 +316,8 @@ You can change the layout while the client runs. The screen shows each change at
 | `/layout here <name>` | Sets the layout of the world in focus. With no name, it removes that choice |
 | `/layout save <name>` | Saves the layout on the screen under a new name |
 | `/layout list` | Shows the name of each layout |
+
+Commas or spaces separate the patterns of `/output` and `/quiet`.
 
 Two entries have no command of two words. `pane-next` shows the next block of a stack, and `layout-next` uses the next layout in the order of the names. Neither has a default single key. The sequences `leader p n` and `leader l n` run them, and `[keys]` can bind other keys to them.
 
@@ -347,7 +372,7 @@ The verb `mu layout` changes a layout on a running server. A script or an agent 
 | Command | Result |
 |---|---|
 | `mu layout list` | Each layout with its picture |
-| `mu layout show <name>` | The numbered lines of one layout and its picture |
+| `mu layout show <name>` | The numbered lines of one layout, its quiet streams and tables, and its picture |
 | `mu layout use <name>` | The layout of this device |
 | `mu layout use <name> --world <world>` | The layout of one world on this device. `--game <game>` sets it for a game |
 | `mu layout forget --world <world>` | Removes the layout of one world. `--game <game>` removes it for a game |
@@ -357,7 +382,11 @@ The verb `mu layout` changes a layout on a running server. A script or an agent 
 | `mu layout insert <layout> <number> "<sentence>"` | Puts a line at that number |
 | `mu layout edit <layout> <line> "<sentence>"` | Replaces a line. The line is a number or the id of its block |
 | `mu layout delete <layout> <line>` | Removes a line |
+| `mu layout output <layout> <id>` | Sets the table of an output with `--show <patterns>`, `--omit <patterns>` and `--worlds all` or `focus`. It needs at least one of them. An empty value resets a field |
+| `mu layout quiet <layout> <patterns>` | Sets the quiet streams. `-` empties the list |
 | `mu layout describe <name>` | Each block with its rectangle and what it shows. `--json` prints one JSON document |
+
+For example, `mu layout output sidebar comms --show 'chan-*,pages'` sets the streams of the output `comms`.
 
 Each command takes `--server` and `--device` as `mu client` does. No command starts a server.
 
