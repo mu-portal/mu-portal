@@ -111,6 +111,28 @@ The rule `mux-page` of each built-in type SHALL give the streams `pages` and `ma
   - `Away message from Bob: brb`
 - **THEN** the first fields of the lines on stdout are, in order: `main`, `main`, `main`
 
+#### Scenario: Lines that are not pages on RhostMUSH
+- **GIVEN** the game `alpha` extends `rhostmush`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with these stdin lines
+  - `Bob whispers "hi"`
+  - `(To: Aria and Carol) Bob whispers "hi"`
+  - `Away message from Bob: brb`
+- **THEN** the first fields of the lines on stdout are, in order: `main`, `main`, `main`
+
+#### Scenario: Lines that are not pages on Evennia
+- **GIVEN** the game `alpha` extends `evennia`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with these stdin lines
+  - `Bob whispers: "hi"`
+  - `You are not allowed to page Bob.`
+- **THEN** the first fields of the lines on stdout are, in order: `main`, `main`
+
+#### Scenario: Lines that are not pages on AresMUSH
+- **GIVEN** the game `alpha` extends `aresmush`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with these stdin lines
+  - `Bob says, "hi"`
+  - `% Bob is not receiving PMs right now.`
+- **THEN** the first fields of the lines on stdout are, in order: `main`, `main`
+
 ### Requirement: A default rule finds each channel line
 The rule `mux-channel` SHALL give the streams `chan-<name>` and `main` to a line that starts with `[<name>] ` on `tinymux`, `rhostmush` and `evennia`, or with `<<name>> ` on `pennmush` and `aresmush`. `<name>` SHALL be 1 to 27 letters, digits and `-`. Any other line SHALL get no stream from this rule and no script error. On `aresmush`, `<PM> ` SHALL NOT be a channel.
 
@@ -147,7 +169,8 @@ The rule `mux-channel` SHALL give the streams `chan-<name>` and `main` to a line
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with these stdin lines
   - `<Chat> Bob says, "hi"`
   - `<Chat, Public> Bob has connected.`
-- **THEN** the first fields of the lines on stdout are, in order: `chan-chat,main`, `main`
+  - `<PM-Help> hi`
+- **THEN** the first fields of the lines on stdout are, in order: `chan-chat,main`, `main`, `chan-pm-help,main`
 
 #### Scenario: A page of AresMUSH is no channel
 - **GIVEN** the game `alpha` extends `aresmush`, and `global.toml` sets `disable.rules = ["mux-page"]`
@@ -155,9 +178,10 @@ The rule `mux-channel` SHALL give the streams `chan-<name>` and `main` to a line
 - **THEN** the first field of the line on stdout is `main`
 
 #### Scenario: The edges of a channel name
-- **GIVEN** the game `alpha` extends `tinymux`
-- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with a line `[<name>] hi` for each of these names: `RP-Help`, 27 letters `a`, 28 letters `a`, `RP Requests` and `Ch@t`
-- **THEN** the first fields are `chan-rp-help,main`, `chan-` with the 27 letters and `,main`, `main`, `main` and `main`
+- **GIVEN** the games `alpha`, `beta`, `gamma` and `delta` extend `tinymux`, `evennia`, `pennmush` and `aresmush`
+- **WHEN** the user runs `mu world match` for a character of each game with one line for each of these names: empty, `a`, `RP-Help`, 27 letters `a`, 28 letters `a`, `RP Requests`, `Ch@t` and `Café`
+- **AND** each line is `[<name>] hi` for `alpha` and `beta`, and `<<name>> hi` for `gamma` and `delta`
+- **THEN** for each game, the first fields are `main`, `chan-a,main`, `chan-rp-help,main`, `chan-` with the 27 letters and `,main`, and then `main` four times
 - **AND** stderr is empty
 
 ## MODIFIED Requirements

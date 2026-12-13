@@ -10,6 +10,7 @@ A page or a channel line from the game is in the stream `main`, like every other
 - `mux-page` gives a page line the streams `pages` and `main`. It takes a page that you receive and a page that you send, also a page with no text.
 - `mux-channel` gives a channel line the streams `chan-<name>` and `main`.
 - The client gives the notice of a stream with no output only if no output shows the line.
+- The scenarios of `line-rules` that test rules of the user turn a default off with `disable.rules`: "A rule is a match part and actions", "The fields of a rule are checked at the load", "A pattern has the full syntax of fancy-regex", "A stream name comes from a template", "A bad name is reported once", "A capture can span several lines", "Each rule that matches applies", "A rule with stop ends the check" and "A stop holds for the lines of a capture". No behavior of a rule changes.
 
 What you notice:
 
@@ -26,7 +27,7 @@ What you notice:
 - A game that changes its page or channel format gets no stream from these rules.
 - A line that one output shows gives no notice, also if another of its streams has no output, for example a name that you typed wrong in a layout.
 
-Not tested against a live server: each channel format, and each format of PennMUSH and RhostMUSH. Their samples come from the server source.
+Not tested against a live server: each channel format, and each format of PennMUSH and RhostMUSH. The page format of AresMUSH is also not tested live, because its test game has one character. Their samples come from the server source.
 
 Differs from the convention of the field: MUD clients ship no triggers that are on by default. Here the rules are on, because they only add a stream and keep `main`.
 

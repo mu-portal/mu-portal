@@ -30,7 +30,7 @@ Each type has the same two ids, so one `disable.rules` entry in `global.toml` tu
 
 ### D2: A built-in type sets rules
 
-`Quirks` gets the field `rules`, with the guard `deserialize_with = "table"` of the other tables. The checks of a layer then apply to a built-in type as to a file.
+`Quirks` gets the field `rules: toml::Table` with `#[serde(default)]`, as `LayerFile` has it. The type of the field already refuses a value that is not a table. The checks of a layer then apply to a built-in type as to a file.
 
 A type gets the rules of the types that it extends, and replaces one by its id:
 
@@ -76,14 +76,14 @@ Alternative: change each expected result. Rejected: a test of one behavior then 
 
 ### D6: The documentation
 
-The guide `configuration.md` gets a part about the two rules: the forms of each type, the limit of a channel name, and how to turn a rule off. It says today that the built-in types set only quirks. The guide `layouts.md` states the new condition of the notice and shows an output for `pages`. The decision page `world-type-profiles.md` says that a built-in type holds line rules, and why they are on by default. Review alone covers these pages.
+The guide `configuration.md` gets a part about the two rules: the forms of each type, the limit of a channel name, and how to turn a rule off. It says today that the built-in types set only quirks. The guide `layouts.md` states the new condition of the notice and shows an output for `pages`. Its spawn example drops its rules `chan` and `page`, which copy the defaults, and its sentence about the notice of `chan-ooc` changes, because that line now shows in `main`. The decision page `world-type-profiles.md` says that a built-in type holds line rules, and why they are on by default. Review alone covers these pages.
 
 ## Risks / Trade-offs
 
 - [A game changes its page or channel format] → The line stays in `main`, as today. The user writes a rule.
 - [A line that only looks like a page or a channel line gets a stream] → It still shows in `main`.
 - [A rule of the user with the same streams as before now also leaves the line in `main`] → proposal.md states it, and `stop = true` or `disable.rules` gives the old result.
-- [A format read from source differs from a live server] → The live game tests of TinyMUX, AresMUSH and Evennia check the page lines. The other formats have samples from source only.
+- [A format read from source differs from a live server] → The live game tests of TinyMUX and Evennia check the page lines. The AresMUSH game of the test has one character, and it refuses a page to the sender alone, so its page format has samples from source only, as the other formats do.
 
 ## Requirement map
 
@@ -109,18 +109,19 @@ The guide `configuration.md` gets a part about the two rules: the forms of each 
 ## Reuse
 
 - The TOML files of the types: `crates/mu-core/src/world/types/tinymux.toml`, `crates/mu-core/src/world/types/pennmush.toml`, `crates/mu-core/src/world/types/rhostmush.toml`, `crates/mu-core/src/world/types/aresmush.toml`, `crates/mu-core/src/world/types/evennia.toml`.
-- The guard of a table: `rules` of `LayerFile` in `crates/mu-core/src/world/layer.rs`.
+- The field of the rules: `rules` of `LayerFile` in `crates/mu-core/src/world/layer.rs`.
 - The order and the replacement of the rules: `crates/mu-core/src/world/resolve.rs`, with no change.
 - The panes and the missing streams of a line: `route` in `crates/mu-tui/src/model.rs`.
 - The tests of a world with a built-in type: `crates/mu-cli/tests/world_config.rs` and the helpers of `crates/mu-cli/tests/support/mod.rs`.
+- The property test of any line: `crates/mu-config/tests/filter.rs`.
 - The pages of the live games: `crates/mu-server/tests/live_games.rs`.
 
 This change adds no trait and no new implementation of one, so it adds no contract test.
 
 ## Invariants
 
-- I1: A channel line of a built-in rule gives a valid stream name or no stream. Enforced: `crates/mu-core/src/world/types/tinymux.toml`, `crates/mu-core/src/world/types/pennmush.toml`, `crates/mu-core/src/world/types/aresmush.toml`, `crates/mu-core/src/world/types/evennia.toml`. Test: `a_channel_name_at_the_edges`.
-- I2: A built-in rule never takes a line out of `main`. Enforced: the same files. Test: `the_built_in_rules_keep_main`, which reads each built-in type and asserts that each `stream` holds `main` and that no rule has `stop`.
+- I1: A channel line of a built-in rule gives a valid stream name or no stream. Enforced: `crates/mu-core/src/world/types/tinymux.toml`, `crates/mu-core/src/world/types/pennmush.toml`, `crates/mu-core/src/world/types/aresmush.toml`, `crates/mu-core/src/world/types/evennia.toml`. Test: `the_edges_of_a_channel_name` and the property test `the_built_in_rules_hold_for_any_line`.
+- I2: A built-in rule never takes a line out of `main`. Enforced: the same files. Test: `the_built_in_rules_keep_main`, which reads each built-in type and asserts that each `stream` holds `main` and that no rule has `stop`, and `the_built_in_rules_hold_for_any_line`, which gives each type any line and finds `main` in its streams and no error of a rule.
 - I3: The client gives the notice of a stream only for a line that no pane takes. Enforced: `crates/mu-tui/src/update.rs`. Test: `a_line_that_one_output_shows_gives_no_notice`.
 
 ## Not covered
