@@ -1,0 +1,8 @@
+schema: spec-driven-reviewed
+created: 2026-12-14
+goal: |
+  An import reads the configuration of BeipMU and writes the worlds of mu. Each imported world
+  connects with no hand edit of its connection settings. The import does not copy a password
+  into a file. The import puts passwords into the secret store. The design covers both
+  connections and rules or triggers. The work starts with connections, and it leaves room for
+  rules and triggers.
