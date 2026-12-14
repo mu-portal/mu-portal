@@ -7,11 +7,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 
+use mu_core::tls::Fingerprint;
 use mu_core::world::{
-    BUILT_IN_TYPES, Changes, DirSnapshot, NewGame, NewLogin, WorldLoad, character_path,
-    character_scripts_path, character_text, game_path,
+    BUILT_IN_TYPES, Changes, CharacterSettings, DirSnapshot, NewGame, NewLogin, WorldLoad,
+    character_path, character_scripts_path, character_text, game_path,
 };
-use mu_core::{Portal, ResolvedWorld, Secret, WorldId, WorldState};
+use mu_core::{Charset, Portal, ResolvedWorld, Secret, WorldId, WorldState};
 
 use super::{Notice, Retry, Store, WorldChange, WorldEdit, WorldNotices, WriteError, waiting};
 use crate::host::WorldRecipe;
@@ -30,6 +31,9 @@ pub struct AddWorld {
     extends: Option<String>,
     login: Option<NewLogin>,
     password: Option<Secret>,
+    pin: Option<Fingerprint>,
+    charset: Option<Charset>,
+    settings: CharacterSettings,
 }
 
 impl AddWorld {
@@ -60,7 +64,26 @@ impl AddWorld {
             extends,
             login,
             password: None,
+            pin: None,
+            charset: None,
+            settings: CharacterSettings::default(),
         })
+    }
+
+    /// The same request, with the certificate pin and the character set of a new game. For a
+    /// game that exists, each one that is set must equal the value of the world.
+    #[must_use]
+    pub fn with_game(mut self, pin: Option<Fingerprint>, charset: Option<Charset>) -> Self {
+        self.pin = pin;
+        self.charset = charset;
+        self
+    }
+
+    /// The same request, with the settings of the character file.
+    #[must_use]
+    pub fn with_settings(mut self, settings: CharacterSettings) -> Self {
+        self.settings = settings;
+        self
     }
 
     /// The same request, with `password` for the login. The add stores it, and writes the
@@ -187,6 +210,7 @@ impl Store {
             let id = request.id.clone();
             let password = request.password.take();
             let login = request.login.clone();
+            let settings = request.settings.clone();
             let checked = root.clone();
             let mut plan = blocking(move || {
                 let snapshot = DirSnapshot::take(&checked)
@@ -200,9 +224,8 @@ impl Store {
                 (Some(password), Some(login)) => {
                     let reference =
                         store_password(passwords.as_ref(), &plan.world, &login, password).await?;
-                    let login = NewLogin::new(login.name().to_owned(), reference.clone())
-                        .map_err(|error| WriteError::Failed(error.to_string()))?;
-                    plan.character.text = character_text(Some(&login));
+                    let login = login.with_secret(reference.clone());
+                    plan.character.text = character_text(Some(&login), &settings);
                     Some(reference)
                 }
                 _ => None,
@@ -593,7 +616,7 @@ fn plan_add(root: &Path, snapshot: &DirSnapshot, request: &AddWorld) -> Result<P
         )));
     }
     let character = NewFile {
-        text: character_text(request.login.as_ref()),
+        text: character_text(request.login.as_ref(), &request.settings),
         path: character,
     };
     let game = game_path(id);
@@ -615,7 +638,9 @@ fn plan_add(root: &Path, snapshot: &DirSnapshot, request: &AddWorld) -> Result<P
             )));
         };
         let fields = NewGame::new(extends, request.host.clone(), request.port, request.tls)
-            .map_err(|error| WriteError::Refused(format!("{game}: {error}")))?;
+            .map_err(|error| WriteError::Refused(format!("{game}: {error}")))?
+            .with_pin(request.pin)
+            .with_charset(request.charset);
         Some(NewFile {
             text: fields.text(),
             path: game.clone(),
@@ -726,6 +751,20 @@ fn check_game_flags(
         && tls != world.tls.enabled
     {
         return Err(differs("tls.enabled", &world.tls.enabled, &tls));
+    }
+    if let Some(pin) = request.pin
+        && Some(pin) != world.tls.pin
+    {
+        let old = world
+            .tls
+            .pin
+            .map_or_else(|| "not set".to_owned(), |pin| pin.to_string());
+        return Err(differs("tls.pin", &old, &pin));
+    }
+    if let Some(charset) = request.charset
+        && charset != world.charset
+    {
+        return Err(differs("charset", &world.charset.name(), &charset.name()));
     }
     if let Some(extends) = &request.extends {
         let current = current?;

@@ -97,7 +97,7 @@ pub fn resolve_with_global(
     for source in sources {
         layers.extend(source.layers()?);
     }
-    resolve_layers(&layers, &built_in_layers()?)
+    resolve_layers(&layers, built_in_layers()?)
 }
 
 /// Resolves each world of `layers` with the built-in types `built_in`.
@@ -907,7 +907,7 @@ mod tests {
             scripted(LayerKey::Game("alpha".to_owned()), Some("pennmush"), &[]),
             character(&[]),
         ];
-        let world = one_world(&layers, &built_in_layers().unwrap());
+        let world = one_world(&layers, built_in_layers().unwrap());
         assert_eq!(world.types, ["pennmush", "tinymux"]);
     }
 

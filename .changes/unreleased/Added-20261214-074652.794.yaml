@@ -1,0 +1,3 @@
+kind: Added
+body: mu world import beipmu reads a BeipMU configuration and adds one world for each character. The passwords go to the secret store, and the command asks before it pins a certificate that the roots of the system reject.
+time: 2026-12-14T07:46:52.794685-05:00

@@ -22,7 +22,7 @@ The roots can reject the pinned certificate. Some causes do not stop the pin: an
 
 A pin also turns TLS on when no layer sets `tls.enabled`, and the server logs a warning. A pin with `tls.enabled = false` from a layer is an error of the configuration. A pin with plain TCP would send the password in clear text.
 
-For a world with no pin, the roots can reject the certificate for one of the causes above, with a name that matches. The disconnect event then shows the cause in words, the fingerprint, a request to compare it with the fingerprint of the owner, and the line `pin = "<fingerprint>"` for the table `tls`. The server never writes the pin.
+For a world with no pin, the roots can reject the certificate for one of the causes above, with a name that matches. The disconnect event then shows the cause in words and the fingerprint, with a request to compare it with the fingerprint of the owner. It also shows the line `pin = "<fingerprint>"` for the table `tls`. The server never writes the pin on its own. `mu world import` asks before it writes the pin of a new game.
 
 A refused certificate ends the connect, and the world does not connect again by itself. A `host` that is not a valid server name for TLS ends the connect in the same way, because a reconnect gives the same answer. A Linux system with no root certificate gives no roots. The server then logs a warning at the start. Each TLS world refuses its connect with the reason, and it does not connect again by itself, because only the user can fix the system. The other worlds connect.
 
@@ -38,7 +38,7 @@ The licenses of `aws-lc-sys` are ISC, Apache-2.0, MIT and BSD-3-Clause, which th
 
 The roots of the system cover a game with a certificate from a public authority, and an authority that the owner installed. Many games run with a certificate that signs itself, or with one that expired. A pin that the owner writes lets the owner play such a game, and it notices a changed certificate. The fingerprint has the form of `openssl x509 -fingerprint -sha256`, so the owner can compare the two before writing the pin.
 
-The pin lives in the configuration of the world, beside `host` and `port`. So `mu world show` shows it with the file that sets it, and the server keeps no state of its own for TLS. A pin on first use needs such state, and it trusts the first certificate with no question. A pin that the owner writes needs one step before the first connect, and the refusal gives that step.
+The pin lives in the configuration of the world, beside `host` and `port`. So `mu world show` shows it with the file that sets it, and the server keeps no state of its own for TLS. A pin on first use needs such state, and it trusts the first certificate with no question. A pin that the owner writes needs one step before the first connect, and the refusal gives that step. The pin that `mu world import` offers is the same step: it shows the fingerprint, and writes it only after a yes. With no answer, it writes no pin.
 
 A pin trusts one certificate and nothing else, as a known-hosts line of SSH does. So a host on the network path cannot pass with a certificate from an authority that the roots trust. A table `tls` in place of a boolean leaves room for later fields.
 

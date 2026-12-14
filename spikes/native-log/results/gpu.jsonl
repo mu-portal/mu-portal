@@ -1,0 +1,8 @@
+{"device_max": 30, "device_mean": 1.4, "label": "idle before 10", "renderer_max": 7, "renderer_mean": 0.5, "samples": 25, "tiler_max": 4, "tiler_mean": 0.2}
+{"device_max": 0, "device_mean": 0, "label": "10 lines a second", "renderer_max": 0, "renderer_mean": 0, "samples": 23, "tiler_max": 0, "tiler_mean": 0}
+{"device_max": 6, "device_mean": 0.5, "label": "idle before 100", "renderer_max": 6, "renderer_mean": 0.5, "samples": 25, "tiler_max": 4, "tiler_mean": 0.3}
+{"device_max": 0, "device_mean": 0, "label": "100 lines a second", "renderer_max": 0, "renderer_mean": 0, "samples": 23, "tiler_max": 0, "tiler_mean": 0}
+{"device_max": 6, "device_mean": 0.2, "label": "idle before 1000", "renderer_max": 6, "renderer_mean": 0.2, "samples": 26, "tiler_max": 5, "tiler_mean": 0.2}
+{"device_max": 6, "device_mean": 0.3, "label": "1000 lines a second", "renderer_max": 6, "renderer_mean": 0.3, "samples": 23, "tiler_max": 5, "tiler_mean": 0.2}
+{"device_max": 0, "device_mean": 0, "label": "idle after", "renderer_max": 0, "renderer_mean": 0, "samples": 26, "tiler_max": 0, "tiler_mean": 0}
+{"device_max": 31, "device_mean": 29.8, "label": "control: a blur with Core Image on Metal", "renderer_max": 11, "renderer_mean": 7.8, "samples": 26, "tiler_max": 4, "tiler_mean": 2.9}

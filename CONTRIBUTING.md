@@ -20,6 +20,7 @@ mise run check
 - [Spikes](docs/src/content/docs/contributing/spikes.md)
 - [Diagram policy](docs/src/content/docs/contributing/diagrams.md)
 - [OpenSpec and the GitHub Project](docs/src/content/docs/contributing/openspec.md)
+- [Changelog and versions](docs/src/content/docs/contributing/changelog.md)
 
 ## Conduct and security
 

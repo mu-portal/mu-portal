@@ -1,7 +1,12 @@
 //! Records the build for `mu version`: the commit, the times, the compiler, the target, the
 //! profile, and `ci` or `local`.
 
+use std::process::Command;
+
 use vergen_gitcl::{Build, Cargo, Emitter, Gitcl, Rustc};
+
+#[path = "build/commit_inputs.rs"]
+mod commit_inputs;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-env-changed=CI");
@@ -24,5 +29,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .build(),
         )?
         .emit()?;
+    watch_commit();
     Ok(())
+}
+
+/// Tells Cargo to run this script again when `HEAD` gets another commit. `vergen` names the
+/// `HEAD` file. It names the file of the branch only if that file exists in the git directory of
+/// the worktree. So a commit on a branch in a linked worktree, or on a branch that is only in
+/// `packed-refs`, changes no file that it names.
+///
+/// If git fails, Cargo shows a warning and the build goes on. The commands read the repository
+/// that the commands of `vergen` read: git runs in the same directory, and this script removes
+/// no variable that names a repository.
+fn watch_commit() {
+    match commit_inputs::commit_inputs(|| Command::new("git")) {
+        Ok(inputs) => {
+            for input in inputs {
+                println!("cargo:rerun-if-changed={}", input.display());
+            }
+        }
+        Err(error) => {
+            let error = error.replace('\n', " ");
+            println!(
+                "cargo:warning=a later build can keep this version stamp, because the build cannot watch the commit of `HEAD`: {error}"
+            );
+        }
+    }
 }

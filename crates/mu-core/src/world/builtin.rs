@@ -1,6 +1,8 @@
 //! The built-in types, which ship inside the binary. Each one sets quirks and line rules, can
 //! hold Lua scripts, and can extend another built-in type.
 
+use std::sync::LazyLock;
+
 use super::Names;
 use super::check::check_layer;
 use super::error::ConfigError;
@@ -80,13 +82,22 @@ pub fn parse_quirks(name: &str, text: &str) -> Result<Layer, ConfigError> {
     Ok(layer)
 }
 
-/// The layer of each built-in type, with the scripts of the type.
+/// The layer of each built-in type, with the scripts of the type. The types are a part of the
+/// binary, so the process reads them one time, and each call gives the same layers.
 ///
 /// # Errors
 ///
 /// An error of [`parse_quirks`] for a built-in type, or an error that names the type for a
 /// script with the id of another script of the type.
-pub fn built_in_layers() -> Result<Vec<Layer>, ConfigError> {
+pub fn built_in_layers() -> Result<&'static [Layer], ConfigError> {
+    // Each resolve of a world calls this function, and a read compiles each pattern of each
+    // type. Keep the read out of the call.
+    static LAYERS: LazyLock<Result<Vec<Layer>, ConfigError>> = LazyLock::new(read_layers);
+    LAYERS.as_deref().map_err(Clone::clone)
+}
+
+/// Reads the layer of each built-in type from the texts in the binary.
+fn read_layers() -> Result<Vec<Layer>, ConfigError> {
     BUILT_IN_TYPES
         .iter()
         .map(|built_in| {
@@ -130,6 +141,13 @@ pub fn built_in_names(name: &str) -> Result<Names, ConfigError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_second_call_gives_the_layers_of_the_first_read() {
+        let first = built_in_layers().unwrap();
+        let second = built_in_layers().unwrap();
+        assert!(std::ptr::eq(first, second));
+    }
 
     #[test]
     fn quirks_refuse_connection_fields() {

@@ -8,6 +8,7 @@ pub mod error;
 pub mod event;
 pub mod framer;
 pub mod id;
+pub mod import;
 pub mod journal;
 pub mod lock;
 pub mod lua;

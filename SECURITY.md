@@ -16,4 +16,4 @@ The maintainer reads each report and answers in the same private thread. After a
 
 ## Supported versions
 
-The project has no release yet. Until the first release, only the `main` branch receives fixes.
+The project publishes no binaries yet. Until it does, only the `main` branch receives fixes.

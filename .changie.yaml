@@ -1,0 +1,36 @@
+# The change notes and the changelog. The page contributing/changelog.md states the rules.
+changesDir: .changes
+unreleasedDir: unreleased
+headerPath: header.tpl.md
+changelogPath: CHANGELOG.md
+versionExt: md
+versionFormat: '## {{.Version}} - {{.Time.Format "2006-01-02"}}'
+kindFormat: '### {{.Kind}}'
+changeFormat: '* {{.Body}}'
+# While the version is below 1.0.0, no kind has "auto: major".
+kinds:
+    - label: Added
+      auto: minor
+    - label: Changed
+      auto: minor
+    - label: Deprecated
+      auto: minor
+    - label: Removed
+      auto: minor
+    - label: Fixed
+      auto: patch
+    - label: Security
+      auto: patch
+newlines:
+    afterChangelogHeader: 1
+    beforeChangelogVersion: 1
+    endOfVersion: 1
+envPrefix: CHANGIE_
+# With the default name, the second of two notes of one kind in one second overwrites the first.
+fragmentFileFormat: '{{.Kind}}-{{.Time.Format "20060102-150405.000"}}'
+# `changie merge` writes the newest version to [workspace.package] in Cargo.toml. `version` must
+# stay the first line of that table. `cargo update --workspace` then writes Cargo.lock.
+replacements:
+    - path: Cargo.toml
+      find: '(\[workspace\.package\]\nversion = )"[^"]*"'
+      replace: '${1}"{{.VersionNoPrefix}}"'

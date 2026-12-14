@@ -182,6 +182,12 @@ impl Transport for TlsTransport {
 
 impl TlsTransport {
     async fn open(self) -> io::Result<Box<dyn ByteStream>> {
+        let (server_name, verifier) = self.prepare()?;
+        self.handshake(server_name, &verifier).await
+    }
+
+    /// The server name and the verifier of one handshake.
+    fn prepare(&self) -> io::Result<(ServerName<'static>, Arc<PinningVerifier>)> {
         let key = host_port(&self.host, self.port);
         // Each error before the TCP connect is `Refused`, because a reconnect fails the same way.
         let base = self
@@ -193,16 +199,26 @@ impl TlsTransport {
                 "{key}: the host is not a valid server name for TLS: {error}"
             )))
         })?;
-        let provider = provider();
         let verifier = Arc::new(PinningVerifier::new(
             base,
             Target {
                 host: self.host.clone(),
-                host_port: key.clone(),
+                host_port: key,
             },
             self.pin,
-            provider.signature_verification_algorithms,
+            provider().signature_verification_algorithms,
         ));
+        Ok((server_name, verifier))
+    }
+
+    /// The TCP connect and the TLS handshake.
+    async fn handshake(
+        &self,
+        server_name: ServerName<'static>,
+        verifier: &Arc<PinningVerifier>,
+    ) -> io::Result<Box<dyn ByteStream>> {
+        let key = host_port(&self.host, self.port);
+        let provider = provider();
         let config = ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
             .map_err(|error| {
@@ -211,7 +227,7 @@ impl TlsTransport {
                 )))
             })?
             .dangerous()
-            .with_custom_certificate_verifier(Arc::clone(&verifier) as Arc<dyn ServerCertVerifier>)
+            .with_custom_certificate_verifier(Arc::clone(verifier) as Arc<dyn ServerCertVerifier>)
             .with_no_client_auth();
         let tcp = open_tcp(&self.host, self.port).await?;
         match TlsConnector::from(Arc::new(config))
@@ -225,6 +241,78 @@ impl TlsTransport {
             }),
         }
     }
+}
+
+/// The time that `mu world import` gives [`check_certificate`] for one game.
+pub const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// What a connect to a game with no pin says about its certificate.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CertificateCheck {
+    /// The roots accept the certificate.
+    Trusted,
+    /// The roots reject the certificate, and a connect with its fingerprint as the pin works.
+    Pinnable {
+        /// The fingerprint of the certificate that the game showed.
+        fingerprint: Fingerprint,
+        /// Why the roots reject it.
+        cause: String,
+    },
+    /// No connect works, even with a pin: the host is no TLS server name, or the certificate is
+    /// refused.
+    Refused(String),
+    /// The check did not reach the certificate, such as for a game that does not answer.
+    Unreached(String),
+}
+
+/// Checks the certificate of the game at `host` and `port` against `base`, as a connect of a
+/// TLS world with no pin does. For a certificate that a pin can accept, it connects again with
+/// that pin. The check stops after `timeout`.
+pub async fn check_certificate(
+    host: &str,
+    port: u16,
+    base: Roots,
+    timeout: Duration,
+) -> CertificateCheck {
+    let check = async {
+        let plain = TlsTransport::new(host, port, base.clone(), None);
+        let (server_name, verifier) = match plain.prepare() {
+            Ok(prepared) => prepared,
+            Err(error) => return CertificateCheck::Refused(error.to_string()),
+        };
+        let Err(error) = plain.handshake(server_name, &verifier).await else {
+            return CertificateCheck::Trusted;
+        };
+        let Some((fingerprint, cause)) = verifier.offered() else {
+            return match verifier.refusal() {
+                Some(refused) => CertificateCheck::Refused(refused.0),
+                None => CertificateCheck::Unreached(error.to_string()),
+            };
+        };
+        // Only a refusal of the pinned verifier says that no pin helps. Any other failure of
+        // the second connect, such as a dropped connection, leaves the certificate unchecked.
+        let pinned = TlsTransport::new(host, port, base, Some(fingerprint));
+        let (server_name, verifier) = match pinned.prepare() {
+            Ok(prepared) => prepared,
+            Err(error) => return CertificateCheck::Unreached(error.to_string()),
+        };
+        match pinned.handshake(server_name, &verifier).await {
+            Ok(_) => CertificateCheck::Pinnable { fingerprint, cause },
+            Err(error) => match verifier.refusal() {
+                Some(refused) => CertificateCheck::Refused(refused.0),
+                None => CertificateCheck::Unreached(error.to_string()),
+            },
+        }
+    };
+    tokio::time::timeout(timeout, check)
+        .await
+        .unwrap_or_else(|_| {
+            CertificateCheck::Unreached(format!(
+                "{}: no answer in {} seconds",
+                host_port(host, port),
+                timeout.as_secs()
+            ))
+        })
 }
 
 /// The rustls stream of a game, where a close with no `close_notify` reads as the end of the
@@ -304,6 +392,9 @@ struct PinningVerifier {
     pin: Option<Fingerprint>,
     algorithms: WebPkiSupportedAlgorithms,
     refusal: Mutex<Option<Refused>>,
+    /// The certificate that a pin can accept, and why the roots reject it, for a world with no
+    /// pin.
+    offered: Mutex<Option<(Fingerprint, String)>>,
 }
 
 impl PinningVerifier {
@@ -321,12 +412,21 @@ impl PinningVerifier {
             pin,
             algorithms,
             refusal: Mutex::new(None),
+            offered: Mutex::new(None),
         }
     }
 
     /// The reason of a refused certificate, after a handshake.
     fn refusal(&self) -> Option<Refused> {
         self.refusal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// The certificate that a pin can accept, after a handshake with no pin.
+    fn offered(&self) -> Option<(Fingerprint, String)> {
+        self.offered
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
@@ -415,6 +515,8 @@ impl PinningVerifier {
         }
         let fingerprint = Fingerprint::of(end_entity);
         let cause = fallback_cause(error);
+        *self.offered.lock().unwrap_or_else(PoisonError::into_inner) =
+            Some((fingerprint, cause.clone()));
         self.refuse(format_args!(
             "the roots of the system do not trust the certificate: {cause}. Its SHA-256 \
              fingerprint is {fingerprint}. Compare it with the fingerprint that the owner of the \

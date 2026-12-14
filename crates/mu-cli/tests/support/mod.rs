@@ -291,6 +291,31 @@ pub fn fails_naming(output: &Output, names: &[&str]) {
     }
 }
 
+/// The script of a task of `mise.toml` whose `run` is one string.
+pub fn task_script(task: &str) -> String {
+    let mise: toml::Table = repo_file("mise.toml").parse().expect("mise.toml is TOML");
+    mise["tasks"][task]["run"]
+        .as_str()
+        .expect("one script")
+        .to_owned()
+}
+
+/// Runs `script` in `dir` with no environment but `env`. The shell gets no `errexit`, because
+/// the settings of a user can take it away.
+pub fn run_script<K: AsRef<OsStr>, V: AsRef<OsStr>>(
+    script: &str,
+    dir: &Path,
+    env: &[(K, V)],
+) -> Output {
+    Command::new("/bin/sh")
+        .args(["-c", script])
+        .current_dir(dir)
+        .env_clear()
+        .envs(env.iter().map(|(name, value)| (name, value)))
+        .output()
+        .expect("the script runs")
+}
+
 /// The text of a file of the repository, by its path from the repository root.
 pub fn repo_file(relative: &str) -> String {
     let path = repo_root().join(relative);
@@ -398,6 +423,19 @@ impl TreeCopy {
     pub fn of_dir(from: &Path) -> Self {
         let dir = TempDir::new().unwrap();
         copy_tree(from, dir.path());
+        Self { dir }
+    }
+
+    /// Copies each file of `files`, a path relative to `from`.
+    pub fn of_files<P: AsRef<Path>>(from: &Path, files: &[P]) -> Self {
+        let dir = TempDir::new().unwrap();
+        for file in files {
+            // An absolute path would copy a file onto itself, which empties it.
+            assert!(file.as_ref().is_relative(), "{}", file.as_ref().display());
+            let target = dir.path().join(file);
+            fs::create_dir_all(target.parent().unwrap()).unwrap();
+            fs::copy(from.join(file), target).unwrap();
+        }
         Self { dir }
     }
 

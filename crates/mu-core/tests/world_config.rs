@@ -11,10 +11,10 @@ use mu_core::id::WorldId;
 use mu_core::rules::{ErrorKind, RuleState, Rules};
 use mu_core::secret::SecretRef;
 use mu_core::world::{
-    AntiIdleFields, BUILT_IN_TYPES, ConfigError, DirSnapshot, FIELD_PATHS, FieldError, Layer,
-    LayerFields, LayerKey, LayerOrigin, LayerSource, LineBreak, LoginFields, MatchKib, NamesFields,
-    NewGame, NewLogin, ResolvedWorld, TlsFields, Trust, WhoFields, WorldLoad, built_in_layers,
-    character_path, character_text, game_path, parse_quirks, resolve,
+    AntiIdleFields, BUILT_IN_TYPES, CharacterSettings, ConfigError, DirSnapshot, FIELD_PATHS,
+    FieldError, Layer, LayerFields, LayerKey, LayerOrigin, LayerSource, LineBreak, LoginFields,
+    MatchKib, NamesFields, NewGame, NewLogin, ResolvedWorld, TlsFields, Trust, WhoFields,
+    WorldLoad, built_in_layers, character_path, character_text, game_path, parse_quirks, resolve,
 };
 use mu_core::{AntiIdleMode, TlsSettings};
 use proptest::prelude::*;
@@ -375,7 +375,7 @@ fn plugin_can_set_a_preference() {
 fn built_in_types_hold_only_quirks_rules_and_scripts() {
     let names: Vec<String> = built_in_layers()
         .unwrap()
-        .into_iter()
+        .iter()
         .map(|layer| layer.origin.to_string())
         .collect();
     assert_eq!(
@@ -684,7 +684,10 @@ fn a_game_file_round_trips() {
     let id: WorldId = "alpha/aria".parse().unwrap();
     let (worlds, errors) = load_files(&[
         (&game_path(&id), game.text()),
-        (&character_path(&id), character_text(None)),
+        (
+            &character_path(&id),
+            character_text(None, &CharacterSettings::default()),
+        ),
     ]);
     assert_eq!(errors, Vec::<String>::new());
     let world = &worlds[0];
@@ -719,9 +722,10 @@ fn a_character_file_with_a_login_round_trips() {
         (&game_path(&id), game.text()),
         (
             &character_path(&id),
-            character_text(Some(
-                &NewLogin::new("Aria".to_owned(), secret.clone()).unwrap(),
-            )),
+            character_text(
+                Some(&NewLogin::new("Aria".to_owned(), secret.clone()).unwrap()),
+                &CharacterSettings::default(),
+            ),
         ),
     ]);
     assert_eq!(errors, Vec::<String>::new());
@@ -767,7 +771,7 @@ fn a_new_file_refuses_a_value_that_does_not_resolve() {
 
 #[test]
 fn a_character_file_with_no_login_is_empty() {
-    assert_eq!(character_text(None), "");
+    assert_eq!(character_text(None, &CharacterSettings::default()), "");
 }
 
 #[test]
@@ -784,7 +788,10 @@ fn a_quote_in_a_value_stays_one_string() {
     let login = NewLogin::new("A\"ria = 'x'".to_owned(), secret).unwrap();
     let (worlds, errors) = load_files(&[
         (&game_path(&id), game.text()),
-        (&character_path(&id), character_text(Some(&login))),
+        (
+            &character_path(&id),
+            character_text(Some(&login), &CharacterSettings::default()),
+        ),
     ]);
     assert_eq!(errors, Vec::<String>::new());
     assert_eq!(worlds[0].host, "mux\"x\\y.example.org");

@@ -43,6 +43,8 @@ To use a password that you keep in another place, give `--secret` with a referen
 mu world add alpha/aria --host mux.example.org --port 4201 --type tinymux --login-name Aria --secret op://MUSH/aria/password
 ```
 
+The command [`mu world import beipmu`](/guides/configuration/#import-the-worlds-of-beipmu) reads the passwords of a BeipMU configuration, and the server stores each one in the same way.
+
 ## The store of the server
 
 The table `[secrets]` of the file `server.toml` sets where the server stores a password. The guide [The server file and telemetry](/guides/telemetry/#the-server-file) tells where that file is.

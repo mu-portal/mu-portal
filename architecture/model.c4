@@ -58,8 +58,8 @@ model {
       description 'Shows the configuration of one client, and asks the server to read its directory again. It never starts a server.'
     }
 
-    worldVerbs = client 'mu world add and remove' {
-      description 'Asks the server to write a new world or to delete the character file of a world. If nothing listens, it starts a server.'
+    worldVerbs = client 'mu world add, remove and import' {
+      description 'Asks the server to write a new world or to delete the character file of a world. The import reads the configuration of another client and adds its worlds. If nothing listens, it starts a server.'
     }
 
     serverVerbs = client 'mu server verbs' {
@@ -98,7 +98,7 @@ model {
     configVerb -> server.api 'GetClientConfig and ReloadConfig'
     layoutVerb -> server.api 'ListLayouts, DescribeLayout, UseLayout and EditLayout'
     serverVerbs -> server.api 'GetServerStatus, ListWorlds, StopServer and RestartServer'
-    worldVerbs -> server.api 'ListWorlds, AddWorld and RemoveWorld'
+    worldVerbs -> server.api 'ListWorlds, GetSecretStore, AddWorld and RemoveWorld'
     devices -> server.api 'commands and event stream'
   }
 
