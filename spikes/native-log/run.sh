@@ -13,6 +13,7 @@
 #                             record an Instruments trace of the rate scenario, 1000 lines a
 #                             second, for example with the template "Animation Hitches". It needs
 #                             developer mode: run `sudo DevToolsSecurity -enable` one time first.
+#                             With "Animation Hitches", it also writes the times of each frame.
 #   run.sh gpu                the GPU utilization of the whole machine: idle, during the rate
 #                             scenario at 10, 100 and 1000 lines a second, and under a known load
 #
@@ -218,13 +219,16 @@ trace() {
       sleep 0.1
     done
     pid="$(pgrep -n NativeLog)"
-    DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode-beta.app/Contents/Developer}" \
-      xcrun xctrace record --template "$template" --attach "$pid" --time-limit 5s --output "$file"
+    xcrun xctrace record --template "$template" --attach "$pid" --time-limit 5s --output "$file"
   ) &
   local tracer=$!
   NLOG_PROFILE=0 NLOG_SECONDS=10 app_run 100000 rate rate=1000 at=bottom storage=window noshot=1 "$@"
   wait "$tracer"
   echo "trace: $file"
+  # The time of the app, of the render server and of the GPU for each frame.
+  if [ "$template" = "Animation Hitches" ]; then
+    python3 -I "$here/hitches.py" "$file" NativeLog | tee "$results/hitches.json"
+  fi
 }
 
 # Prints one JSON line: the GPU utilization of the whole machine over $2 seconds, 5 samples a
@@ -270,8 +274,7 @@ gpu() {
   done
   gpu_probe "idle after" 6 >>"$out"
   # The control: a known GPU load, to show that the counter reacts to GPU work.
-  DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode-beta.app/Contents/Developer}" \
-    xcrun swiftc -O -o "$work/gpu-control" "$here/gpu-control.swift"
+  xcrun swiftc -O -o "$work/gpu-control" "$here/gpu-control.swift"
   "$work/gpu-control" 9 >&2 &
   local control=$!
   sleep 1.5
@@ -289,5 +292,5 @@ case "${1:-}" in
   all) all ;;
   trace) shift; trace "$@" ;;
   gpu) gpu ;;
-  *) sed -n '2,18p' "$0"; exit 2 ;;
+  *) sed -n '2,19p' "$0"; exit 2 ;;
 esac
