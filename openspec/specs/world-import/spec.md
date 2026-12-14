@@ -41,8 +41,12 @@ WHEN the user imports a BeipMU file, the import SHALL add one world for each cha
 - **WHEN** a server has a `Host` with no port, or with a scheme such as `yarn://`
 - **THEN** the import adds no world for it, stderr names it, and the other servers are imported
 
+#### Scenario: Equal names of one server
+- **WHEN** the server `Alpha MUSH` has the characters `Aria` and `aria`, in that order
+- **THEN** the worlds are `alpha-mush/aria` and `alpha-mush/aria-2`
+
 ### Requirement: The login comes from the connect string
-WHEN a connect string holds a login with a password, the import SHALL write its login name and its login template, with `{login}` and `{password}` in place of the name and the password.
+WHEN a connect string holds a login with a password, the import SHALL write its login name and its login template, with `{login}` and `{password}` in place of the name and the password. WHEN no line gives a login, stderr SHALL name the world and the reason, and SHALL hold no text of the connect string.
 
 #### Scenario: A template with placeholders
 - **WHEN** the user imports the base file
@@ -79,11 +83,19 @@ WHEN a connect string holds a login with a password, the import SHALL write its 
 
 #### Scenario: A connect string that the import does not know
 - **WHEN** the character has `Connect="hello there my secret words"`
-- **THEN** the world has no login, and stderr names the world and holds no part of the connect string
+- **THEN** the world has no login, and stderr names the world, says that no line has a form that mu can take, and holds no part of the connect string
 
 #### Scenario: A placeholder with no password
 - **WHEN** the connect string holds `%PASSWORD%` and the character has no `Password`
-- **THEN** the world has no login, and stderr names the world
+- **THEN** the world has no login, and stderr names the world and says that the character has no stored password
+
+#### Scenario: No connect string
+- **WHEN** the character has no `Connect`
+- **THEN** the world has no login, and stderr names the world and says that the connect string is empty
+
+#### Scenario: A connect string that the import cannot read
+- **WHEN** the character has a `Connect` value that opens a quote and does not close it
+- **THEN** the world has no login, and stderr names the world, says that the import cannot read the connect string, and holds no part of it
 
 ### Requirement: A password goes only to the secret store
 The import SHALL give each password to the server to store, and SHALL write no password of a login into a file, to stdout or to stderr. A server name, character name, host or login name that has the same text as a password stays, because the file holds it as a name.
@@ -107,7 +119,7 @@ The import SHALL give each password to the server to store, and SHALL write no p
 - **THEN** stderr names the line number and holds no text of the file, no file is written and the exit status is 1
 
 ### Requirement: The import takes the connection settings
-The import SHALL write TLS, the character set, the anti-idle line and the connect at start as BeipMU has them.
+The import SHALL write TLS, the character set, the anti-idle line and the connect at start as BeipMU has them. WHEN the import cannot take an anti-idle line, stderr SHALL name the world and the reason, and SHALL hold no text of the line.
 
 #### Scenario: TLS
 - **WHEN** the server has `TLS=true`
@@ -126,12 +138,12 @@ The import SHALL write TLS, the character set, the anti-idle line and the connec
 - **THEN** the world has `anti_idle.mode = "idle"`, `anti_idle.command = "@@"` and `anti_idle.seconds = 900`
 
 #### Scenario: An anti-idle line that mu cannot use
-- **WHEN** `IdleEnabled=true` and `IdleString` is empty or has a line break
-- **THEN** the world has no anti-idle setting, and stderr names the world
+- **WHEN** `IdleEnabled=true` and `IdleString` is empty, has a line break, or holds the password
+- **THEN** the world has no anti-idle setting, and stderr names the world and says that the line is empty, has a line break, or holds the password
 
 #### Scenario: The limits of the anti-idle time
 - **WHEN** `IdleTimeout` is `0`, `1440` or `1441`
-- **THEN** `anti_idle.seconds` is 60, then 86400, and for `1441` the world has no anti-idle setting and stderr names the world
+- **THEN** `anti_idle.seconds` is 60, then 86400, and for `1441` the world has no anti-idle setting and stderr names the world and says that its time is no number or over 1440 minutes
 
 #### Scenario: Connect at start
 - **WHEN** the character has `ConnectAtStartup=true`
@@ -191,9 +203,59 @@ WHEN a BeipMU file holds triggers, aliases, keyboard macros or puppets, the impo
 - **THEN** stderr says `2 triggers`, `1 alias` and `1 puppet`, and holds no text of them
 
 ### Requirement: A dry run writes nothing
-WHERE the user gives `--dry-run`, the import SHALL print each world that it can add, and SHALL reach no server, ask nothing and write nothing.
+WHERE the user gives `--dry-run`, the import SHALL print each world that it can add, with its address, its character set and whether it has a login, and SHALL reach no server, ask nothing and write nothing.
 
 #### Scenario: The plan of the base file
 - **WHEN** the user runs the import with `--dry-run` and no server runs
-- **THEN** stdout has the line `alpha-mush/aria: mux.example.org:4201, login`
+- **THEN** stdout has the line `alpha-mush/aria: mux.example.org:4201, iso-8859-1, login`
 - **AND** no server starts, no file is written and the output does not hold `made-up-pw`
+
+### Requirement: A filter chooses the worlds by their id
+WHERE the user gives `--include <REGEX>` or `--exclude <REGEX>`, the import SHALL take only each world whose id matches an include pattern, or each world when no include pattern is given, and whose id matches no exclude pattern. A pattern SHALL match anywhere in the id, with no regard to case. The filter SHALL change no id.
+
+#### Scenario: Exclude
+- **WHEN** the file holds the characters `Aria` and `Unnamed` of `Alpha MUSH`, and the user runs the import with `--exclude unnamed`
+- **THEN** the import adds `alpha-mush/aria` and not `alpha-mush/unnamed`, and stderr says that it left out 1 world
+
+#### Scenario: Include and exclude
+- **WHEN** the file holds the servers `Alpha MUSH` and `Beta MUSH`, each with `Aria` and `Bryn`, and the user gives `--include ^alpha --include /bryn$ --exclude ^beta`
+- **THEN** the import adds `alpha-mush/aria` and `alpha-mush/bryn` only
+
+#### Scenario: The case of a pattern
+- **WHEN** the user gives `--exclude '/UNNAMED$'`
+- **THEN** the import does not add `alpha-mush/unnamed`
+
+#### Scenario: The ids stay
+- **WHEN** the servers `Alpha MUSH` and `alpha-mush` each have `Aria`, and the user gives `--exclude '^alpha-mush/'`
+- **THEN** the import adds `alpha-mush-2/aria`
+
+#### Scenario: A world that is left out
+- **WHEN** the user excludes a world that logs in by hand, and a world that exists
+- **THEN** neither stdout nor stderr names either world, and no certificate check reaches their game
+
+#### Scenario: A bad pattern
+- **WHEN** the user gives `--exclude '('` or `--include '('`, with a file that does not exist
+- **THEN** the command fails, stderr names the flag of the bad pattern, and stderr does not name the file
+
+#### Scenario: A pattern that matches no world
+- **WHEN** the user gives `--exclude nobody`
+- **THEN** stderr says that `nobody` matches no world, and the import adds each world
+
+#### Scenario: Every world left out
+- **WHEN** the user gives `--exclude .`
+- **THEN** stderr says that it left out each world, the import reaches no server, and the command succeeds
+
+#### Scenario: A dry run
+- **WHEN** the user runs the import with `--dry-run --exclude unnamed`
+- **THEN** stdout has no line of `alpha-mush/unnamed`, and stderr says that it left out 1 world
+
+### Requirement: A match that fails takes no world
+WHEN the match of a filter pattern fails at run time, the import SHALL count it as no match for an include pattern and as a match for an exclude pattern, and stderr SHALL say that the match failed.
+
+#### Scenario: A match that fails
+- **WHEN** the name of a server is 60 `a` letters, and the user gives `--exclude '^(a|aa)+\1b'`, whose match on that id passes the backtrack limit
+- **THEN** the import leaves out the world of that server, and stderr says that the match failed and does not say that the pattern matches no world
+
+#### Scenario: A failed include
+- **WHEN** an include pattern fails on a world, and another include pattern matches it
+- **THEN** the import takes the world
