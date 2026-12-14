@@ -13,6 +13,11 @@
 #                             record an Instruments trace of the rate scenario, 1000 lines a
 #                             second, for example with the template "Animation Hitches". It needs
 #                             developer mode: run `sudo DevToolsSecurity -enable` one time first.
+#                             With "Animation Hitches", it also writes the times of each frame.
+#   run.sh look               the look check: the app and the terminal client side by side, at
+#                             the end of the same journal. Run it in a terminal
+#   run.sh gpu                the GPU utilization of the whole machine: idle, during the rate
+#                             scenario at 10, 100 and 1000 lines a second, and under a known load
 #
 # Each server is a fresh `mu server` with the test environment of the project: its own socket,
 # an empty configuration, the memory keychain, a copy of the journal, and one fake world. It stops
@@ -209,20 +214,90 @@ trace() {
   local template="$1"
   shift
   local file="$work/trace-$(echo "$template" | tr ' ' '-').trace"
-  rm -rf "$file"
+  rm -rf "$file" "$work/out.json.ready"
   (
     for _ in $(seq 1 1200); do
       [ -s "$work/out.json.ready" ] && break
       sleep 0.1
     done
     pid="$(pgrep -n NativeLog)"
-    DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode-beta.app/Contents/Developer}" \
-      xcrun xctrace record --template "$template" --attach "$pid" --time-limit 5s --output "$file"
+    xcrun xctrace record --template "$template" --attach "$pid" --time-limit 5s --output "$file"
   ) &
   local tracer=$!
   NLOG_PROFILE=0 NLOG_SECONDS=10 app_run 100000 rate rate=1000 at=bottom storage=window noshot=1 "$@"
   wait "$tracer"
   echo "trace: $file"
+  # The time of the app, of the render server and of the GPU for each frame.
+  if [ "$template" = "Animation Hitches" ]; then
+    python3 -I "$here/hitches.py" "$file" NativeLog | tee "$results/hitches.json"
+  fi
+}
+
+# Prints one JSON line: the GPU utilization of the whole machine over $2 seconds, 5 samples a
+# second, from the registry entry of the GPU driver. It needs no developer mode and no root.
+gpu_probe() {
+  local label="$1" end=$((SECONDS + $2))
+  while [ "$SECONDS" -lt "$end" ]; do
+    ioreg -r -d 1 -c IOAccelerator | rg -o '"(Device|Renderer|Tiler) Utilization %"=[0-9]+' | tr '\n' ' '
+    echo
+    sleep 0.2
+  done | python3 -I -c '
+import json, re, statistics, sys
+rows = [dict((k, int(v)) for k, v in re.findall(r"\"(\w+) Utilization %\"=(\d+)", line)) for line in sys.stdin]
+rows = [r for r in rows if r]
+out = {"label": sys.argv[1], "samples": len(rows)}
+for key in ("Device", "Renderer", "Tiler"):
+    values = [r[key] for r in rows if key in r]
+    out[key.lower() + "_mean"] = round(statistics.mean(values), 1)
+    out[key.lower() + "_max"] = max(values)
+print(json.dumps(out, sort_keys=True))' "$label"
+}
+
+# The GPU utilization is a figure of the whole machine, so an idle probe runs before and after
+# each scenario. The difference is the share of the app and of the compositor work that it causes.
+gpu() {
+  local out="$results/gpu.jsonl"
+  : >"$out"
+  for rate in 10 100 1000; do
+    gpu_probe "idle before $rate" 6 >>"$out"
+    rm -f "$work/out.json.ready"
+    (
+      for _ in $(seq 1 1200); do
+        [ -s "$work/out.json.ready" ] && break
+        sleep 0.1
+      done
+      sleep 1
+      gpu_probe "$rate lines a second" 6 >>"$out"
+    ) &
+    local prober=$!
+    NLOG_PROFILE=0 NLOG_SECONDS=10 app_run 100000 rate rate="$rate" at=bottom storage=window noshot=1 \
+      phases=0 >/dev/null
+    wait "$prober"
+  done
+  gpu_probe "idle after" 6 >>"$out"
+  # The control: a known GPU load, to show that the counter reacts to GPU work.
+  xcrun swiftc -O -o "$work/gpu-control" "$here/gpu-control.swift"
+  "$work/gpu-control" 9 >&2 &
+  local control=$!
+  sleep 1.5
+  gpu_probe "control: a blur with Core Image on Metal" 6 >>"$out"
+  wait "$control"
+  cat "$out"
+}
+
+# The look check of the owner: the app and the terminal client side by side on one server, at the
+# end of the same journal. The end holds the SGR rows, the table rows and the column rows. Run it
+# in a terminal. It ends when the terminal client quits.
+look() {
+  serve "${1:-10000}"
+  env NLOG_SOCKET="$socket" NLOG_WORLD="$world" NLOG_SCENARIO=hold NLOG_hold=3600 NLOG_noshot=1 \
+    NLOG_OUT="$work/look.json" "$app/Contents/MacOS/NativeLog" &
+  local app_pid=$!
+  env -u MU_SOCKET -u MU_JOURNAL_FILE -u MU_JOURNAL_KIND MU_DEVICE=spike-device \
+    "$mu" client --server "unix://$socket" || true
+  kill "$app_pid" 2>/dev/null || true
+  wait "$app_pid" 2>/dev/null || true
+  stop
 }
 
 case "${1:-}" in
@@ -233,5 +308,7 @@ case "${1:-}" in
   rates) shift; rates "$@" ;;
   all) all ;;
   trace) shift; trace "$@" ;;
-  *) sed -n '2,16p' "$0"; exit 2 ;;
+  gpu) gpu ;;
+  look) look "${2:-}" ;;
+  *) sed -n '2,21p' "$0"; exit 2 ;;
 esac
