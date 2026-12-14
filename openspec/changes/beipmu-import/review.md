@@ -1,10 +1,10 @@
 ---
 verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-14T13:36:40+00:00
-head: bf38006b53f73fe4261e07cf0247508b09957790
-round: 4
-next_id: 21
+reviewed_at: 2026-12-14T13:53:31+00:00
+head: 3043d1ebec7469933cc1dc78d2d08fb6c8cd42b2
+round: 5
+next_id: 23
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -15,12 +15,21 @@ lenses:
 ---
 # Review
 
+## Escalation
+
+Round 5 is retry 2 of 2, and these still fail:
+
+- A password goes only to the secret store: PARTIAL
+
+For each one, decide whether the spec, the code or the test is wrong. Change the delta spec, which starts a new pass, or fix the code or the test and run a pass with --full --reason.
+
 ## Findings
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-18 | verify | blocker | in-change | the requirement 'A password goes only to the secret store' is PARTIAL: Two gaps. (1) The code: "SHALL write no password of a login into a file". With Password="pass word" and Connect="connect %NAME% %PASSWORD% pass word" the template holds the password text and goes into the character file (ver-1). (2) The test: the scenario A server that cannot store has a passing unit test of no_store_for only. Removing the return at world_import.rs:178-180 lets the import add worlds with no store, and no recorded run fails, because the binary test a_server_that_cannot_store_takes_nothing compiles only off macOS and every run was on macOS. A recorded Linux run of that test closes (2). | review > requirement — "A password goes only to the secret store" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
-| R-20 | verify | blocker | in-change | The guard of a form 1 line checks each word apart, so a password with a space, a tab or a quote that the line also holds is not found. Input: Password="pass word" and Connect="connect %NAME% %PASSWORD% pass word". The words are pass and word, neither holds the password, so the plan gives the template `connect {login} {password} pass word`, and the server writes the password text into characters/<game>/<character>.toml. | crates/mu-core/src/import/beipmu.rs:433 — "let holds_password = line.split([' ', '\\t', '"']).skip(1).any(\|word\| {" | Test the text of the line after its first word, with each placeholder replaced by a space, as one string: `rest.replace("%NAME%", " ").replace("%PASSWORD%", " ").contains(password)`. Add the case of a password with a space that the line holds to the_password_guard_edges. |  |  | wrong-behaviour |
+| R-18 | verify | blocker | in-change | the requirement 'A password goes only to the secret store' is PARTIAL: "SHALL write no password of a login into a file": when the connect string separates the connect word, the placeholders and the password text with commas and no space, the guard skips the whole line as its first word, and the template written to the character file holds the password text (ver-1). Each scenario holds and has a passing test; R-18 and R-20 are closed. | review > requirement — "A password goes only to the secret store" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
+| R-21 | verify | blocker | in-change | The new form 1 guard leaves out the first word up to a space, a tab or a quote. A line with no such separator is one first word, so a password after the placeholders is not checked. Input: the character password is the text P of the base file, and the connect string is connect,%NAME%,%PASSWORD%,P with P written out. split_once finds no separator, the rest is empty, the guard passes, and the template connect,{login},{password},P passes check_login (it holds {password} and no line break), so the server writes P into characters/alpha-mush/aria.toml. | crates/mu-core/src/import/beipmu.rs:436 — ".split_once([' ', '\\t', '"'])" | Leave out only the connect word: the leading run of ASCII letters of the line (empty for a line that starts with a quote or a placeholder), and check the whole rest. Add to the_password_guard_edges a line with commas between the connect word, the placeholders and the password text, and a line that starts with the password placeholder followed by a colon and the password text, each with None. |  |  | wrong-behaviour |
+| R-22 | verify | should-fix | in-change | covered row 'A server that cannot store' has no verification run | review > not-run — "A server that cannot store" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -38,6 +47,7 @@ None.
 | 2 | plan | check | f2b5714c477149db9929d6724743d26c9d261e5b | a62b54c8b3326dba886995cf552254fd1755e0962166e151c73db3f45c3194d5 | 58995ff78f4a | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 8acf9e75c12128d7706d75e583480a5f57b8eb81 | a62b54c8b3326dba886995cf552254fd1755e0962166e151c73db3f45c3194d5 | 58995ff78f4a | changes-requested | 5 | 0 | 0 | 14 |  |
 | 4 | implementation | retry | bf38006b53f73fe4261e07cf0247508b09957790 | 7979c4f31103307ba7f1f4f0b80e8d791b0310c238e693e1423d735822094c15 | 58995ff78f4a | changes-requested | 1 | 0 | 1 | 4 |  |
+| 5 | implementation | retry | 3043d1ebec7469933cc1dc78d2d08fb6c8cd42b2 | c075d40f5a47c24d3e937bba65492a3df5480f66a81a7b8c28a61de9cec93bc4 | 58995ff78f4a | changes-requested | 2 | 0 | 1 | 1 | escalated: the operator picks spec, code or test |
 
 ## Judge
 
@@ -49,7 +59,7 @@ judge: 2 questions, 0.000 USD
 |---|---|---|---|---|
 | The import makes one world for each character | MET | crates/mu-core/src/import/beipmu.rs:254 — "for (character_name, character) in characters {"; crates/mu-core/src/import/beipmu.rs:382 — "fn part(name: &str, empty: &str, prefix: &str, taken: &mut HashSet<String>) -> String {"; crates/mu-cli/tests/world_import.rs:183 — "for id in ["; crates/mu-core/src/import/beipmu/tests.rs:194 — "assert_eq!(id(&long), "a".repeat(64));" |  | 3 |
 | The login comes from the connect string | MET | crates/mu-core/src/import/beipmu.rs:307 — "// The character file always holds the template: a type or a game can have another"; crates/mu-cli/src/world_import.rs:316 — "template: Some(login.template),"; crates/mu-cli/tests/world_import.rs:167 — "&["template = \\"connect {login} {password}\\""],"; crates/mu-cli/tests/world_import.rs:153 — "logs_in(&server, &game, "alpha-mush/aria", "connect Aria made-up-pw").await;" |  | 4 |
-| A password goes only to the secret store | PARTIAL | crates/mu-cli/src/world_import.rs:178 — "if let Some(refusal) = no_store_for(&store, &added) {"; crates/mu-cli/src/world_import.rs:357 — "fn a_server_with_no_store_takes_no_password() {"; crates/mu-cli/tests/world_import.rs:335 — "#[cfg(not(target_os = "macos"))]"; crates/mu-core/src/import/beipmu.rs:433 — "let holds_password = line.split([' ', '\\t', '"']).skip(1).any(\|word\| {" | Two gaps. (1) The code: "SHALL write no password of a login into a file". With Password="pass word" and Connect="connect %NAME% %PASSWORD% pass word" the template holds the password text and goes into the character file (ver-1). (2) The test: the scenario A server that cannot store has a passing unit test of no_store_for only. Removing the return at world_import.rs:178-180 lets the import add worlds with no store, and no recorded run fails, because the binary test a_server_that_cannot_store_takes_nothing compiles only off macOS and every run was on macOS. A recorded Linux run of that test closes (2). | 4 |
+| A password goes only to the secret store | PARTIAL | crates/mu-core/src/import/beipmu.rs:439 — "if rest.contains(password) {"; crates/mu-cli/src/world_import.rs:218 — "let refusal = cannot_store(store).filter(\|_\| added.iter().any(\|world\| world.login.is_some()));"; crates/mu-cli/tests/world_import.rs:151 — "assert!(!text.contains(PASSWORD), "{text}");"; crates/mu-cli/src/world_import.rs:373 — "refusal.ends_with("no store; nothing is imported")," | "SHALL write no password of a login into a file": when the connect string separates the connect word, the placeholders and the password text with commas and no space, the guard skips the whole line as its first word, and the template written to the character file holds the password text (ver-1). Each scenario holds and has a passing test; R-18 and R-20 are closed. | 5 |
 | The import takes the connection settings | MET | crates/mu-core/src/import/beipmu.rs:326 — ".filter(\|line\| !line.is_empty() && !line.contains(['\\r', '\\n']));"; crates/mu-cli/src/world_import.rs:300 — "charset: new.map(\|_\| world.charset.to_owned()),"; crates/mu-core/src/import/beipmu/tests.rs:170 — ""IdleEnabled=true\\nIdleString=\\"\\"","; crates/mu-cli/tests/world_import.rs:236 — ""autoconnect = true"," |  | 4 |
 | The import asks before it pins a certificate | MET | crates/mu-cli/src/world_import.rs:260 — "let yes = password::first_line(input, "answer")"; crates/mu-core/src/tls.rs:291 — "match TlsTransport::new(host, port, base, Some(fingerprint))"; crates/mu-cli/tests/world_import.rs:395 — "assert_eq!(stderr(&output).matches("Type y or yes").count(), 1);"; crates/mu-cli/src/world_import.rs:343 — "for input in ["", "\\n", "n\\n", "Y\\n", "YES\\n", "ye\\n", "yess\\n", " yes\\n"] {" |  | 3 |
 | The import changes no world that exists | MET | crates/mu-cli/src/world_import.rs:170 — ".partition(\|world\| listed.contains(world.id.as_str()) \|\| there(&character_path(&world.id)));"; crates/mu-cli/src/world_import.rs:293 — "charset: new.map(\|_\| world.charset.to_owned()),"; crates/mu-cli/tests/world_import.rs:247 — "assert_eq!(all_files(dir.path()), before);"; crates/mu-cli/tests/world_import.rs:257 — "assert_eq!(read(dir.path(), "games/alpha-mush.toml"), game);" |  | 3 |
@@ -77,10 +87,10 @@ judge: 2 questions, 0.000 USD
 | A password that the line holds twice | crates/mu-core/src/import/beipmu/tests.rs: the_password_guard_edges | covered | pass | 4 |
 | A connect string that the import does not know | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 4 |
 | A placeholder with no password | crates/mu-core/src/import/beipmu/tests.rs: a_placeholder_is_no_password_word | covered | pass | 4 |
-| The files hold a reference | crates/mu-cli/tests/world_import.rs: no_output_and_no_file_holds_a_password | covered | pass | 4 |
-| A server that cannot store | crates/mu-cli/src/world_import.rs: tests::a_server_with_no_store_takes_no_password | partial | not-run | 4 |
-| A password that the server refuses | crates/mu-cli/tests/world_import.rs: a_password_that_the_server_refuses_leaves_the_other_worlds | covered | pass | 4 |
-| A file that the import cannot parse | crates/mu-cli/tests/world_import.rs: a_file_that_does_not_parse_writes_nothing | covered | pass | 4 |
+| The files hold a reference | crates/mu-cli/tests/world_import.rs: no_output_and_no_file_holds_a_password | covered | pass | 5 |
+| A server that cannot store | crates/mu-cli/src/world_import.rs: tests::a_server_with_no_store_takes_no_password | covered | not-run | 5 |
+| A password that the server refuses | crates/mu-cli/tests/world_import.rs: a_password_that_the_server_refuses_leaves_the_other_worlds | covered | pass | 5 |
+| A file that the import cannot parse | crates/mu-cli/tests/world_import.rs: a_file_that_does_not_parse_writes_nothing | covered | pass | 5 |
 | TLS | crates/mu-cli/tests/world_import.rs: a_yes_pins_the_certificate_and_the_world_connects | covered | pass | 4 |
 | The character set | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character; crates/mu-cli/tests/world_import.rs: a_dry_run_reaches_no_server_and_writes_nothing | covered | pass | 4 |
 | A character set that mu cannot use | crates/mu-core/src/import/beipmu/tests.rs: a_character_set_that_mu_lacks_is_noted; crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 4 |
@@ -102,11 +112,14 @@ judge: 2 questions, 0.000 USD
 
 ### Not run
 
-- A server that cannot store: The unit test pins the refusal of no_store_for and its text, not the return at world_import.rs:178-180 that makes the import write no file and exit 1. The binary test a_server_that_cannot_store_takes_nothing compiles only off macOS, and no recorded run is off macOS.
+- A server that cannot store: The unit test runs on macOS (run 4 matches test(world_import)) and asserts the refusal text and that no world is added. The Err reaches stderr and exit 1 through the ? at world_import.rs:177 and crate::fail; the binary test a_server_that_cannot_store_takes_nothing asserts that end to end off macOS.
 
 ## Verification runs
 
 - exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)an_anti_idle_line_with_a_line_break_is_not_imported$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_server_with_no_store_takes_no_password$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)the_login_of_beipmu_wins_over_the_template_of_the_type$/)'`
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)a_parse_error_names_only_the_line$/)'`
 - exit 0: `cargo nextest run -p mu-core --locked -E 'test(beipmu)'`
 - exit 0: `cargo nextest run -p mu-server -p mu-core --locked`
 - exit 0: `cargo nextest run -p mu-core --locked -E 'test(certificate)'`
@@ -120,16 +133,15 @@ judge: 2 questions, 0.000 USD
 - exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)a_login_of_three_words_gives_its_password$/)'`
 - exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)a_quoted_name_keeps_its_quotes_in_the_template$/)'`
 - exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)a_delay_around_the_login_is_noted$/)'`
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)a_line_after_the_login_is_counted$/)'`
 - exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)a_name_equal_to_the_password_keeps_the_login$/)'`
 - exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)the_password_guard_edges$/)'`
 - exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)a_placeholder_is_no_password_word$/)'`
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_server_with_no_store_takes_no_password$/)'`
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)the_login_of_beipmu_wins_over_the_template_of_the_type$/)'`
 - exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_password_that_the_server_refuses_leaves_the_other_worlds$/)'`
 - exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_file_that_does_not_parse_writes_nothing$/)'`
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)a_parse_error_names_only_the_line$/)'`
 - exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_yes_pins_the_certificate_and_the_world_connects$/)'`
 - exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_dry_run_reaches_no_server_and_writes_nothing$/)'`
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)a_character_set_that_mu_lacks_is_noted$/)'`
 - exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)an_anti_idle_line_that_is_no_line_is_not_imported$/)'`
 - exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)the_anti_idle_minutes_at_the_limits$/)'`
 - exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)no_answer_leaves_no_pin$/)'`
@@ -143,22 +155,6 @@ judge: 2 questions, 0.000 USD
 - exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_game_that_exists_keeps_its_settings$/)'`
 - exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_game_that_exists_with_another_address_takes_no_world$/)'`
 - exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)what_the_import_leaves_is_counted$/)'`
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)no_output_and_no_file_holds_a_password$/)'`
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)a_login_of_three_words_gives_its_password$/)'`
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)a_quoted_name_keeps_its_quotes_in_the_template$/)'`
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)each_setting_of_a_server_and_a_character$/)'`
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)a_delay_around_the_login_is_noted$/)'`
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)a_line_after_the_login_is_counted$/)'`
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)a_name_equal_to_the_password_keeps_the_login$/)'`
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)the_password_guard_edges$/)'`
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)a_placeholder_is_no_password_word$/)'`
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_password_that_the_server_refuses_leaves_the_other_worlds$/)'`
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_file_that_does_not_parse_writes_nothing$/)'`
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_yes_pins_the_certificate_and_the_world_connects$/)'`
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_dry_run_reaches_no_server_and_writes_nothing$/)'`
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)a_character_set_that_mu_lacks_is_noted$/)'`
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)an_anti_idle_line_that_is_no_line_is_not_imported$/)'`
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)the_anti_idle_minutes_at_the_limits$/)'`
 
 ## Dropped
 
@@ -166,10 +162,9 @@ None.
 
 ## Lens notes
 
-- verify: R-15 and R-17: the plan now always returns the template (beipmu.rs:307-313), and the_login_of_beipmu_wins_over_the_template_of_the_type fails without it, because the type mytype would give its own template.
-- verify: R-16: the verification runs hold a passing test of the scenario A server that cannot store (a_server_with_no_store_takes_no_password); the remaining gap is graded in the requirement.
-- verify: R-19: an_anti_idle_line_that_is_no_line_is_not_imported now holds IdleString=""; tree::text gives Some("") for it, and the default timeout gives 60 seconds, so only the empty check at beipmu.rs:326 makes the world have no anti-idle line.
-- verify: On macOS the server always has a Keychain store (server_config.rs:97), so the scenario A server that cannot store can occur only off macOS.
+- verify: R-18 is gone: the unit test a_server_with_no_store_takes_no_password (crates/mu-cli/src/world_import.rs:362) runs on darwin, fails when the cannot_store check of split (line 218) is removed, and verification run 4 passed it.
+- verify: R-20 is gone: the guard now checks the text after the first word as one text (beipmu.rs:435-441), and the_password_guard_edges asserts None for passwords with a space, a tab and a quote, after it proves each gives a login without the extra words.
+- verify: The template placeholders can equal a short password in text, such as a password that is the word inside the {password} placeholder. That text is no copy of the password, and D4 accepts the connect word likewise, so no finding.
 
 ## Ledger
 
@@ -192,9 +187,11 @@ None.
 | R-15 | 3 | 4 | blocker | in-change | unmet-requirement | ["path","crates/mu-core/src/import/beipmu.rs",307] | resolved | resolved in round 4 from fixed 6d05375ed8666b854c9924d00b90ae740d9d5ef9 | 3 |  |  | The plan drops a template that equals DEFAULT_LOGIN_TEMPLATE, so the character file holds no template and the world inherits the login.template of its type or game file. Example: `--type mytype` where types/mytype.toml sets `[login] template = "login {login} {password}"`, or an existing game file with its own `[login] template`. The BeipMU line `connect %NAME% %PASSWORD%` then becomes `login Aria made-up-pw`, so the world sends the wrong login. |
 | R-16 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","verification-failed"],"A server that cannot store: crates/mu-cli/tests/world_import.rs: a_server_that_cannot_store_takes_nothing"] | resolved | resolved in round 4 from fixed 6d05375ed8666b854c9924d00b90ae740d9d5ef9 | 3 |  |  | partial row 'A server that cannot store' failed its verification run |
 | R-17 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The login comes from the connect string"] | resolved | resolved in round 4 from fixed 6d05375ed8666b854c9924d00b90ae740d9d5ef9 | 3 |  |  | the requirement 'The login comes from the connect string' is PARTIAL: "the import SHALL write its login name and its login template": with --type of a user type, or an existing game, that sets another login.template, the import writes no template for `connect %NAME% %PASSWORD%`, and the world logs in with the inherited template instead (ver-1). |
-| R-18 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A password goes only to the secret store"] | fixed | 22cb8a3ec819c70d49f4a5b5a241d6bf5461c066 | 4 |  |  | the requirement 'A password goes only to the secret store' is PARTIAL: The code holds for each scenario. The scenario 'A server that cannot store' has one test, compiled only off macOS, and the verification runs ran on a darwin host, so no recorded run passed a test of it. A recorded Linux run of world_import, or a way to run the test on macOS, closes the gap. |
+| R-18 | 3 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A password goes only to the secret store"] | fixed | aefa53764d3bac31a003a2495bba796a4ea01470 | 5 |  |  | the requirement 'A password goes only to the secret store' is PARTIAL: The code holds for each scenario. The scenario 'A server that cannot store' has one test, compiled only off macOS, and the verification runs ran on a darwin host, so no recorded run passed a test of it. A recorded Linux run of world_import, or a way to run the test on macOS, closes the gap. |
 | R-19 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The import takes the connection settings"] | resolved | resolved in round 4 from fixed 6d05375ed8666b854c9924d00b90ae740d9d5ef9 | 3 |  |  | the requirement 'The import takes the connection settings' is PARTIAL: The code holds. The scenario 'An anti-idle line that mu cannot use' names an empty IdleString or a line break, and only the line break has a test. Removing the empty check makes IdleString="" send an empty command, which the server refuses, and no test fails. Add the empty case to the unit test, with the AntiIdle note asserted. |
-| R-20 | 4 | 4 | blocker | in-change | wrong-behaviour | ["path","crates/mu-core/src/import/beipmu.rs",433] | fixed | 22cb8a3ec819c70d49f4a5b5a241d6bf5461c066 | 4 |  |  | The guard of a form 1 line checks each word apart, so a password with a space, a tab or a quote that the line also holds is not found. Input: Password="pass word" and Connect="connect %NAME% %PASSWORD% pass word". The words are pass and word, neither holds the password, so the plan gives the template `connect {login} {password} pass word`, and the server writes the password text into characters/<game>/<character>.toml. |
+| R-20 | 4 | 5 | blocker | in-change | wrong-behaviour | ["path","crates/mu-core/src/import/beipmu.rs",433] | resolved | resolved in round 5 from fixed 22cb8a3ec819c70d49f4a5b5a241d6bf5461c066 | 4 |  |  | The guard of a form 1 line checks each word apart, so a password with a space, a tab or a quote that the line also holds is not found. Input: Password="pass word" and Connect="connect %NAME% %PASSWORD% pass word". The words are pass and word, neither holds the password, so the plan gives the template `connect {login} {password} pass word`, and the server writes the password text into characters/<game>/<character>.toml. |
+| R-21 | 5 | 5 | blocker | in-change | wrong-behaviour | ["path","crates/mu-core/src/import/beipmu.rs",436] | fixed | aefa53764d3bac31a003a2495bba796a4ea01470 | 5 |  |  | The new form 1 guard leaves out the first word up to a space, a tab or a quote. A line with no such separator is one first word, so a password after the placeholders is not checked. Input: the character password is the text P of the base file, and the connect string is connect,%NAME%,%PASSWORD%,P with P written out. split_once finds no separator, the rest is empty, the guard passes, and the template connect,{login},{password},P passes check_login (it holds {password} and no line break), so the server writes P into characters/alpha-mush/aria.toml. |
+| R-22 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A server that cannot store"] | fixed | aefa53764d3bac31a003a2495bba796a4ea01470 | 5 |  |  | covered row 'A server that cannot store' has no verification run |
 
 ## Reviewed files
 
@@ -204,10 +201,10 @@ None.
 | crates/mu-cli/src/lib.rs | 5d63fb0b9827069f9c320784bed52d267530d382 |
 | crates/mu-cli/src/password.rs | 928e24cc6be71a19c0186257428e049154e16fcd |
 | crates/mu-cli/src/world.rs | f80dce0465185209c8596456fffdb5574f3bbc44 |
-| crates/mu-cli/src/world_import.rs | 4cbb2ea764d24d5aa597b6282027ea0c066f8ff2 |
+| crates/mu-cli/src/world_import.rs | 6a327ed80ffb1505d0af4bf3d356a9ac1614b2e0 |
 | crates/mu-cli/tests/world_import.rs | cad480d83652700b9c1b956d9b77561bbc542fb3 |
-| crates/mu-core/src/import/beipmu.rs | c8f92174917852adaff22c562d4764aec396d2ca |
-| crates/mu-core/src/import/beipmu/tests.rs | 64b8606adc116afb78860cfb1ddba532cc9811a1 |
+| crates/mu-core/src/import/beipmu.rs | 810e9fc4a76e4eb99a35952f59eb7c20d995a250 |
+| crates/mu-core/src/import/beipmu/tests.rs | 503084904f020b0e99eece020cdcf28319043e3c |
 | crates/mu-core/src/import/beipmu/tree.rs | 9f4fdedd9ab27eab032c3b8c56a6a585a7a558e5 |
 | crates/mu-core/src/import/mod.rs | 4f2559a269e5edc3cefcd342f771462de777d0b0 |
 | crates/mu-core/src/lib.rs | e3fea8618380d35c51f47d4d77dbc93f2ecde7c7 |
@@ -226,7 +223,7 @@ None.
 | docs/src/content/docs/guides/secrets.md | 8177dab13371ec54be609eb3665eb228fbd07258 |
 | openspec/changes/beipmu-import/.openspec.yaml | be72342b2344df7e7c1b3e878264ce2240e7abcd |
 | openspec/changes/beipmu-import/clarify.md | e9b685def9f8af43f3e22256b0b51f1ed8320ba7 |
-| openspec/changes/beipmu-import/design.md | 4a24a0e211914aefd2a6ab61c1d35cda0c8c7c1b |
+| openspec/changes/beipmu-import/design.md | 9e1b5c8b7b0634e79b7edc98b68740884e0ef7d7 |
 | openspec/changes/beipmu-import/proposal.md | 2da28fc573edabbde057f76b0695bb0dc2993d7b |
 | openspec/changes/beipmu-import/specs/world-import/spec.md | 319b7b9477551ea51da5183220dfb30784baa3b5 |
 | openspec/changes/beipmu-import/tasks.md | sha256:dcec83a99155339747f1827935e7f54b8ca8a5e541e3d0887435cb73b52ab1bc |
