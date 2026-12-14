@@ -134,9 +134,26 @@ The window storage at 10 lines a second, scrolled back, had no busy sample.
 
 Layout and draw together take 70% to 80% of the busy time at 1000 lines a second. Both run on the CPU. The commit hands the layers to the render server, and the core takes 3%.
 
-The glyph raster runs in `ripc_DrawGlyphs` and `A8_mark` of Core Graphics, inside `CABackingStoreUpdate_`. That is CPU work. The spike did not measure the share of the GPU, because Instruments needs developer mode. Not tested has the steps.
+The glyph raster runs in `ripc_DrawGlyphs` and `A8_mark` of Core Graphics, inside `CABackingStoreUpdate_`. That is CPU work.
 
-A second check times each phase of a change in the app, with signposts of the subsystem `io.github.mu-portal.native-log-spike`. At 1000 lines a second, these were the median times of a change: 1.7 ms for the edit of the text storage, 0.8 ms for the layout of the viewport, 0.5 ms for the draw and 1.9 ms for the commit. The timer forces each phase at once, so that run had 34% late frames. The sample above has no such effect.
+A later run on the same machine measured the load of the GPU. The driver of the GPU reports how busy the GPU is, in whole percent, for the whole machine. The command `run.sh gpu` reads that value about 4 times a second, for 6 seconds. It reads before each scenario, during it, and after the last one. The storage was the window, and the view was at the bottom.
+
+| State | Mean | Highest reading |
+|---|---|---|
+| Idle, before 10 lines a second | 1.4% | 30% |
+| 10 lines a second | 0% | 0% |
+| Idle, before 100 lines a second | 0.5% | 6% |
+| 100 lines a second | 0% | 0% |
+| Idle, before 1000 lines a second | 0.2% | 6% |
+| 1000 lines a second | 0.3% | 6% |
+| Idle, after | 0% | 0% |
+| Control: a blur with Core Image on Metal | 29.8% | 31% |
+
+The log adds no load that the counter can show. The readings during a scenario are in the range of the idle readings, and each mean is under 2%. The control shows that the counter reacts, because a known GPU load reads about 30%. The idle peaks come from other programs on the machine.
+
+The counter has two limits. It counts in whole percent, and it covers every program. So it gives an upper bound, and it gives no share of a frame for the app alone. That share needs Instruments, and Instruments failed on the test machine. Not tested has the details.
+
+A second check times each phase of a change in the app, with signposts of the subsystem `io.github.mu-portal.native-log-spike`. At 1000 lines a second, these were the median times of a change. The edit of the text storage took 1.7 ms, and the layout of the viewport took 0.8 ms. The draw took 0.5 ms, and the commit took 1.9 ms. The timer forces each phase at once, so that run had 34% late frames. The sample above has no such effect.
 
 ### Alignment of the recorded tables
 
@@ -238,7 +255,7 @@ These need the owner, because they need a look at the screen, a sound or a setti
 
 - VoiceOver itself, with speech. Steps: run `spikes/native-log/run.sh app 10000 hold`. Turn on VoiceOver with Cmd+F5. Move into the log with VO+Shift+Down. Read a line with VO+L, and the next line with VO+Down. Check that each row reads its text with no escape code, and that a table row reads in order.
 - The look of the colors, the styles and the columns. Steps: open the screenshots in `spikes/native-log/results/shots`. Compare `render-sgr.png`, `render-cols-jetbrains-kern.png` and `images-on-top.png` with the same lines in the terminal client in Rex. The program checks cover the values and the x positions, not the drawn pixels.
-- The GPU share of the frame time. Instruments needs developer mode, and developer mode is off on the test machine. Steps: run `sudo DevToolsSecurity -enable` one time. Then run `spikes/native-log/run.sh trace "Animation Hitches"` and open the trace that it names. The template "Metal System Trace" shows the work of the GPU.
+- The GPU share of the frame time for the app alone. The counter of the whole machine gives only an upper bound. Instruments failed on the test machine, also with developer mode on. Each recording ended with "Error connecting to DTServiceHub", and an attach ended with "Cannot find process for provided pid". The machine has Xcode 27.0 beta, and `xcodebuild -checkFirstLaunchStatus` exits with 69 for it. The cause is not known. Steps: run `sudo xcodebuild -runFirstLaunch` for that Xcode, or install a current Xcode. Then run `spikes/native-log/run.sh trace "Animation Hitches"` and open the trace that it names. The template "Metal System Trace" shows the work of the GPU.
 
 These were out of the time limit:
 
@@ -260,6 +277,7 @@ The spike of issue 544, in pull request 553. The code is `spikes/native-log`, wi
 - `run.sh build` builds `mu`, the core, the binding and the app. The app has an ad hoc signature.
 - `run.sh all` runs every measurement of this page and writes the files in `results`.
 - `run.sh app <lines> <scenario>` runs one scenario: `open`, `rate`, `align`, `wide`, `sgr`, `render`, `images` or `a11y`.
+- `run.sh gpu` reads how busy the GPU of the whole machine is: idle, during the rate scenario and under a known load.
 - `run.sh trace <template>` records an Instruments trace, with developer mode on.
 
 The command `cargo test -p native-log` in `spikes/` checks the corpus and the SGR conversion of the core.
