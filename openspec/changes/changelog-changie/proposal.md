@@ -17,7 +17,7 @@ The project has no changelog and no version policy. The tag `v0.1.0` marks the e
 
 Choices that the owner will notice:
 
-- A pull request needs a note when its title has the type `feat`, `fix` or `perf`, or has a `!`.
+- If the title has the type `feat`, `fix` or `perf`, or has a `!`, the pull request needs a note.
 - No note is needed for the scopes `deps`, `ci`, `docs`, `openspec`, `skills`, `spikes`, `test` and `tests`. No note is needed for another type, so dependency updates and OpenSpec archives pass.
 - A line `Changelog: none` with a reason, in the body of the pull request, skips the requirement. There is no label for this.
 - The pre-push hook gets no new step, because the title of a pull request is not known at a push.
@@ -42,4 +42,10 @@ None.
 
 ## Impact
 
-`Cargo.toml`, `Cargo.lock`, `mise.toml`, `hk.pkl`, `.github/workflows/ci.yml`, `.github/pull_request_template.md`, new files `.changie.yaml`, `.changes/` and `CHANGELOG.md`, tests in `crates/mu-cli/tests/`, `AGENTS.md`, `CONTRIBUTING.md`, `README.md` and `docs/`. No code of `mu` changes. `mu version` prints the new version.
+- Build and tools: `Cargo.toml`, `Cargo.lock`, `mise.toml` and `hk.pkl`.
+- CI: `.github/workflows/ci.yml` and `.github/pull_request_template.md`.
+- New files: `.changie.yaml`, `.changes/` and `CHANGELOG.md`.
+- Tests in `crates/mu-cli/tests/`.
+- Text: `AGENTS.md`, `CONTRIBUTING.md`, `README.md` and `docs/`.
+
+No code of `mu` changes. `mu version` prints the new version.

@@ -18,7 +18,7 @@ See proposal.md. CI runs one `mise` task in each step, and a test holds that rul
 
 ### D2: `changie merge` writes the version of `Cargo.toml`
 
-A `replacements` entry, the way that the documentation of Changie gives for a version file. Its pattern starts at `[workspace.package]`, so it cannot reach a dependency. Reason: the commit that gets a tag then states the version of its changelog entry, also when the release takes another number than planned. Changie does not write `Cargo.lock`: Cargo owns that file, and `cargo update --workspace` writes it.
+A `replacements` entry, the way that the documentation of Changie gives for a version file. Its pattern starts at `[workspace.package]`, so it cannot reach a dependency. Reason: the commit that gets a tag then states the version of its changelog entry. This holds also for a release with another number than planned. Changie does not write `Cargo.lock`: Cargo owns that file, and `cargo update --workspace` writes it.
 
 Alternative: no replacement, and the version of `Cargo.toml` as the source of the batch. Refused, because nothing then ties the tagged binary to the entry.
 
@@ -34,7 +34,7 @@ Alternatives: the CI example of Changie uses `brettcannon/check-for-changed-file
 
 ### D5: Where each check runs
 
-- Before a commit: `lint:changes`, when a file of Changie changes. It takes less than a second.
+- Before a commit: if a file of Changie changes, `lint:changes` runs. It takes less than a second.
 - Before a push: nothing new. The requirement of a note needs the title of the pull request.
 - CI: the `hooks` job runs `lint:changes` on every file through `hooks:check`. The `commits` job, which runs for pull requests only and already has the title, runs `lint:change-note`. `ci-ok` already needs both jobs, so the ruleset does not change.
 
@@ -45,7 +45,7 @@ The workspace version is the version of the next release. A release at the end o
 ## Risks / Trade-offs
 
 - A `changie merge` between releases sets the version back → the page says so, and the diff shows it.
-- A change that a user can see under a title such as `chore:` needs no note in CI → review enforces the rule of `AGENTS.md`.
+- CI asks no note for a title such as `chore:`, also when a user can see the change → review enforces the rule of `AGENTS.md`.
 - A `fix` that no user can see and that has no such scope needs the body line → the message of the task says how.
 
 ## Requirement map

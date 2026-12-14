@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Change notes are checked
-The repository SHALL provide a task, `lint:changes`, over the change notes of Changie. The task SHALL fail for a note that Changie cannot read, for a note with no body, for a file in `.changes/unreleased/` that is not `.gitkeep` or `*.yaml`, and for a `CHANGELOG.md` that differs from the merge of the version files. `mise.toml` SHALL pin Changie.
+The repository SHALL provide a task, `lint:changes`, over the change notes of Changie. IF a note cannot be read or has no body, THEN the task SHALL fail. It SHALL also fail for another file in `.changes/unreleased/` than `.gitkeep` or `*.yaml`. It SHALL fail for a `CHANGELOG.md` that differs from the version files. `mise.toml` SHALL pin Changie.
 
 #### Scenario: A good tree passes
 - **WHEN** the script of `lint:changes` runs on the files of the repository, with a well formed note added
@@ -26,7 +26,7 @@ The repository SHALL provide a task, `lint:changes`, over the change notes of Ch
 - **THEN** it fails
 
 ### Requirement: A change that a user can see has a note
-The repository SHALL provide a task, `lint:change-note`, that fails for a pull request that adds or edits no note in `.changes/unreleased/`, when the title has the type `feat`, `fix` or `perf`, or has a `!`. CI SHALL run it for each pull request, with the title, the body and the base commit.
+IF the title has the type `feat`, `fix` or `perf`, or a `!`, and the branch adds no note, THEN the task `lint:change-note` SHALL fail. An edit of a note counts as a note. CI SHALL run it for each pull request, with the title, the body and the base commit.
 
 #### Scenario: A feature with no note
 - **WHEN** the title is `feat(tui): x`, or `fix: x`, or `refactor!: x`, and the branch adds no note
@@ -58,7 +58,7 @@ The repository SHALL provide a task, `lint:change-note`, that fails for a pull r
 - **AND** the checkout of that job has the full history
 
 ### Requirement: A merge writes the workspace version
-`changie merge` SHALL write the newest released version, with no `v`, to the version of `[workspace.package]` in `Cargo.toml`, and it SHALL change no other line of that file.
+WHEN `changie merge` runs, it SHALL write the newest version, with no `v`, to `[workspace.package]` in `Cargo.toml`. It SHALL change no other line of that file.
 
 #### Scenario: A merge of a new version
 - **WHEN** a new version is batched and merged in a copy of the repository files
