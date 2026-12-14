@@ -39,8 +39,9 @@ Alternative: the CLI matches with its own regex. Rejected, because mu-cli only c
 `rules::compile` and a new `compile_folded` call one private builder that takes the case flag,
 so both keep the same backtrack limit. `compile_folded` sets `case_insensitive(true)`. A pattern matches anywhere in the id: `^` and `$`
 anchor it. A match that fails at run time, such as one past the backtrack limit, counts as no
-match for an include pattern and as a match for an exclude pattern, and a warning names the
-pattern. So a failure never takes a world, and another include pattern can still take it.
+match for an include pattern and as a match for an exclude pattern. A warning names the pattern
+and the error of its first failure, and the pattern is not also reported as matching no world.
+So a failure takes no world that the other patterns would not take.
 
 Alternative: a glob. Rejected, because the owner asked for a regex.
 
@@ -66,16 +67,19 @@ worlds, so a world left out gets no `exists` line, no pin question and no call.
 
 | Note | Reason | Text |
 |---|---|---|
+| no login | `Connect` is a quoted value that the import cannot read | `the connect string is not text that the import can read` |
 | no login | the connect string has no line | `the connect string is empty` |
+| no login | the character has no name | `the character has no name` |
 | no login | a line holds `%PASSWORD%`, and `Password` is empty | `the character has no stored password` |
 | no login | each other case | `no line of the connect string has a form that mu can take` |
+| no anti-idle | `IdleString` is a quoted value that the import cannot read | `it is not text that the import can read` |
 | no anti-idle | `IdleString` is empty or absent | `it is empty` |
-| no anti-idle | it has a line break | `it has more than one line` |
+| no anti-idle | it has a line break | `it has a line break` |
 | no anti-idle | it holds a password of the character | `it holds the password` |
 | no anti-idle | `IdleTimeout` is no number or over 1440 | `its time is no number or over 1440 minutes` |
 
 The checks run in the order of the table, and the first that fails gives the reason. A refusal
-of the password guard of D4 of the first import gives the third reason of no login, so the
+of the password guard of D4 of the first import gives the last reason of no login, so the
 warning does not tell where the password is.
 
 ### D5: The preview prints the character set of each world

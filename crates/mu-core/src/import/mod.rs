@@ -11,7 +11,8 @@ use crate::rules::compile_folded;
 /// The flag of a pattern of a [`Filter`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
-    /// A world is taken when a pattern of this side matches its id.
+    /// When a pattern of this side is given, a world is taken only when one of them matches its
+    /// id, and no exclude pattern does.
     Include,
     /// A world is not taken when a pattern of this side matches its id.
     Exclude,
@@ -28,7 +29,7 @@ impl fmt::Display for Side {
 
 /// A pattern of a [`Filter`] that does not compile.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("the {side} pattern {pattern:?} does not compile: {error}")]
+#[error("{pattern:?} does not compile: {error}")]
 pub struct FilterError {
     /// The side of the pattern.
     pub side: Side,
@@ -50,11 +51,12 @@ pub struct Filter {
 pub struct Filtered {
     /// The count of the worlds that the filter left out.
     pub left_out: usize,
-    /// The patterns that matched no world.
+    /// The patterns that matched no world, apart from the ones in `failed`.
     pub unmatched: Vec<(Side, String)>,
-    /// The patterns whose match failed at run time. A failed include pattern counts as no
-    /// match, and a failed exclude pattern as a match, so a world is never taken on a failure.
-    pub failed: Vec<(Side, String)>,
+    /// The patterns whose match failed at run time, each with the error of its first failure.
+    /// A failed include pattern counts as no match and a failed exclude pattern as a match, so a
+    /// failure takes no world that the other patterns would not take.
+    pub failed: Vec<(Side, String, String)>,
 }
 
 impl Filter {
@@ -85,40 +87,47 @@ impl Filter {
     /// Keeps each item whose id the filter takes, in order.
     pub fn retain<T>(&self, items: &mut Vec<T>, id: impl Fn(&T) -> String) -> Filtered {
         let mut matched = vec![false; self.patterns.len()];
-        let mut failed = vec![false; self.patterns.len()];
+        let mut failed: Vec<Option<String>> = vec![None; self.patterns.len()];
         let before = items.len();
         items.retain(|item| self.takes(&id(item), &mut matched, &mut failed));
-        let pick = |flags: &[bool]| {
-            self.patterns
-                .iter()
-                .zip(flags)
-                .filter(|(_, flag)| **flag)
-                .map(|((side, text, _), _)| (*side, text.clone()))
-                .collect()
-        };
-        let unmatched = matched.iter().map(|flag| !flag).collect::<Vec<_>>();
+        let unmatched = self
+            .patterns
+            .iter()
+            .zip(matched.iter().zip(&failed))
+            .filter(|(_, (matched, failed))| !**matched && failed.is_none())
+            .map(|((side, text, _), _)| (*side, text.clone()))
+            .collect();
+        let failed = self
+            .patterns
+            .iter()
+            .zip(failed)
+            .filter_map(|((side, text, _), error)| error.map(|error| (*side, text.clone(), error)))
+            .collect();
         Filtered {
             left_out: before - items.len(),
-            unmatched: pick(&unmatched),
-            failed: pick(&failed),
+            unmatched,
+            failed,
         }
     }
 
     /// Whether the filter takes `id`. It marks each pattern that matches, and each pattern whose
     /// match fails.
-    fn takes(&self, id: &str, matched: &mut [bool], failed: &mut [bool]) -> bool {
+    fn takes(&self, id: &str, matched: &mut [bool], failed: &mut [Option<String>]) -> bool {
         let mut included = !self
             .patterns
             .iter()
             .any(|(side, ..)| *side == Side::Include);
         let mut excluded = false;
         for (index, (side, _, regex)) in self.patterns.iter().enumerate() {
-            let hit = if let Ok(hit) = regex.is_match(id) {
-                matched[index] |= hit;
-                hit
-            } else {
-                failed[index] = true;
-                *side == Side::Exclude
+            let hit = match regex.is_match(id) {
+                Ok(hit) => {
+                    matched[index] |= hit;
+                    hit
+                }
+                Err(error) => {
+                    failed[index].get_or_insert_with(|| error.to_string());
+                    *side == Side::Exclude
+                }
             };
             match side {
                 Side::Include => included |= hit,

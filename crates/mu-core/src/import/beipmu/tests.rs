@@ -32,7 +32,7 @@ fn login(connect: &str, password: &str) -> Option<(String, String, String)> {
     })
 }
 
-/// The reason of the note of no login of the first world.
+/// The reason of the first note of no login of the plan.
 fn no_login(plan: &Plan) -> Option<NoLoginReason> {
     plan.notes.iter().find_map(|note| match note {
         Note::NoLogin { reason, .. } => Some(*reason),
@@ -40,7 +40,7 @@ fn no_login(plan: &Plan) -> Option<NoLoginReason> {
     })
 }
 
-/// The reason of the anti-idle note of the first world.
+/// The reason of the first anti-idle note of the plan.
 fn no_anti_idle(plan: &Plan) -> Option<AntiIdleReason> {
     plan.notes.iter().find_map(|note| match note {
         Note::AntiIdle { reason, .. } => Some(*reason),
@@ -249,6 +249,7 @@ fn each_anti_idle_note_names_its_reason() {
             AntiIdleReason::Password,
         ),
         ("IdleString=\"@@\"\nIdleTimeout=many", AntiIdleReason::Time),
+        ("IdleString=\"say made-up-pw", AntiIdleReason::Unreadable),
     ] {
         let plan = aria(&format!(
             "Password=\"made-up-pw\"\nIdleEnabled=true\n{fields}"
@@ -292,6 +293,11 @@ fn each_no_login_names_its_reason() {
         (
             "Connect=\"auth %NAME% %PASSWORD%\"\nPassword=\"made-up-pw\"",
             NoLoginReason::Form,
+        ),
+        // A quoted value with no closing quote, and before it no connect string at all.
+        (
+            "Connect=\"connect %NAME% made-up-pw",
+            NoLoginReason::Unreadable,
         ),
     ] {
         let plan = aria(fields);
@@ -364,7 +370,7 @@ fn a_character_with_no_name_gives_no_login() {
     .expect("a plan");
     assert_eq!(plan.worlds.len(), 1);
     assert!(plan.worlds[0].login.is_none());
-    assert_eq!(no_login(&plan), Some(NoLoginReason::Form));
+    assert_eq!(no_login(&plan), Some(NoLoginReason::NoName));
 }
 
 #[test]
@@ -657,7 +663,19 @@ fn a_pattern_with_no_match_is_reported() {
             (Side::Exclude, "ghost".to_owned())
         ]
     );
-    assert_eq!(filtered.failed, []);
+    assert_eq!(failed(&filtered), []);
+}
+
+/// The side and the text of each failed pattern. Each one has the text of its error.
+fn failed(filtered: &Filtered) -> Vec<(Side, &str)> {
+    filtered
+        .failed
+        .iter()
+        .map(|(side, pattern, error)| {
+            assert_ne!(error, "");
+            (*side, pattern.as_str())
+        })
+        .collect()
 }
 
 #[test]
@@ -667,19 +685,16 @@ fn a_match_past_the_limit_leaves_the_world_out() {
     // The match of many `a` with no `b` passes the backtrack limit.
     let filtered = plan.retain(&filter(&[], &[r"^(a|aa)+\1b"]));
     assert_eq!(ids(&plan), ["beta-mush/aria"]);
-    assert_eq!(
-        filtered.failed,
-        [(Side::Exclude, r"^(a|aa)+\1b".to_owned())]
-    );
+    assert_eq!(failed(&filtered), [(Side::Exclude, r"^(a|aa)+\1b")]);
+    // The failed pattern counts as a match, so it is not reported as matching no world.
+    assert_eq!(filtered.unmatched, []);
     assert_eq!(filtered.left_out, 1);
     // A failed include is no match: another include can still take the world.
     let mut plan = servers(&[(&long, &["Aria", "Bryn"])]);
     let filtered = plan.retain(&filter(&["aria", r"^(a|aa)+\1b"], &[]));
     assert_eq!(ids(&plan), [format!("{long}/aria")]);
-    assert_eq!(
-        filtered.failed,
-        [(Side::Include, r"^(a|aa)+\1b".to_owned())]
-    );
+    assert_eq!(failed(&filtered), [(Side::Include, r"^(a|aa)+\1b")]);
+    assert_eq!(filtered.unmatched, []);
 }
 
 #[test]

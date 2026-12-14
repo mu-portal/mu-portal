@@ -39,6 +39,17 @@ WHERE the user gives `--include <REGEX>` or `--exclude <REGEX>`, the import SHAL
 - **WHEN** the user runs the import with `--dry-run --exclude unnamed`
 - **THEN** stdout has no line of `alpha-mush/unnamed`, and stderr says that it left out 1 world
 
+### Requirement: A match that fails takes no world
+WHEN the match of a filter pattern fails at run time, the import SHALL count it as no match for an include pattern and as a match for an exclude pattern, and stderr SHALL say that the match failed.
+
+#### Scenario: A match that fails
+- **WHEN** the name of a server is 60 `a` letters, and the user gives `--exclude '^(a|aa)+\1b'`, whose match on that id passes the backtrack limit
+- **THEN** the import leaves out the world of that server, and stderr says that the match failed and does not say that the pattern matches no world
+
+#### Scenario: A failed include
+- **WHEN** an include pattern fails on a world, and another include pattern matches it
+- **THEN** the import takes the world
+
 ## MODIFIED Requirements
 
 ### Requirement: The import makes one world for each character
@@ -126,6 +137,10 @@ WHEN a connect string holds a login with a password, the import SHALL write its 
 - **WHEN** the character has no `Connect`
 - **THEN** the world has no login, and stderr names the world and says that the connect string is empty
 
+#### Scenario: A connect string that the import cannot read
+- **WHEN** the character has a `Connect` value that opens a quote and does not close it
+- **THEN** the world has no login, and stderr names the world, says that the import cannot read the connect string, and holds no part of it
+
 ### Requirement: The import takes the connection settings
 The import SHALL write TLS, the character set, the anti-idle line and the connect at start as BeipMU has them. WHEN the import cannot take an anti-idle line, stderr SHALL name the world and the reason, and SHALL hold no text of the line.
 
@@ -147,11 +162,11 @@ The import SHALL write TLS, the character set, the anti-idle line and the connec
 
 #### Scenario: An anti-idle line that mu cannot use
 - **WHEN** `IdleEnabled=true` and `IdleString` is empty, has a line break, or holds the password
-- **THEN** the world has no anti-idle setting, and stderr names the world and says that the line is empty, has more than one line, or holds the password
+- **THEN** the world has no anti-idle setting, and stderr names the world and says that the line is empty, has a line break, or holds the password
 
 #### Scenario: The limits of the anti-idle time
 - **WHEN** `IdleTimeout` is `0`, `1440` or `1441`
-- **THEN** `anti_idle.seconds` is 60, then 86400, and for `1441` the world has no anti-idle setting and stderr names the world and says that the time is out of range
+- **THEN** `anti_idle.seconds` is 60, then 86400, and for `1441` the world has no anti-idle setting and stderr names the world and says that its time is no number or over 1440 minutes
 
 #### Scenario: Connect at start
 - **WHEN** the character has `ConnectAtStartup=true`

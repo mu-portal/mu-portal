@@ -150,9 +150,13 @@ pub enum Note {
 pub enum NoLoginReason {
     /// The connect string has no line.
     Empty,
+    /// The connect string is a quoted value that the import cannot read.
+    Unreadable,
+    /// The character has no name.
+    NoName,
     /// A line holds `%PASSWORD%`, and the character has no stored password.
     NoPassword,
-    /// No line has a form that the import can take.
+    /// No line has a form that the import can take, or the guard of a login refuses it.
     Form,
 }
 
@@ -160,6 +164,8 @@ impl fmt::Display for NoLoginReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Empty => "the connect string is empty",
+            Self::Unreadable => "the connect string is not text that the import can read",
+            Self::NoName => "the character has no name",
             Self::NoPassword => "the character has no stored password",
             Self::Form => "no line of the connect string has a form that mu can take",
         })
@@ -171,6 +177,8 @@ impl fmt::Display for NoLoginReason {
 pub enum AntiIdleReason {
     /// The line is empty or absent.
     Empty,
+    /// The line is a quoted value that the import cannot read.
+    Unreadable,
     /// The line has a line break.
     Lines,
     /// The line holds a password of the character.
@@ -181,12 +189,16 @@ pub enum AntiIdleReason {
 
 impl fmt::Display for AntiIdleReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Empty => "it is empty",
-            Self::Lines => "it has more than one line",
-            Self::Password => "it holds the password",
-            Self::Time => "its time is no number or over 1440 minutes",
-        })
+        match self {
+            Self::Empty => f.write_str("it is empty"),
+            Self::Unreadable => f.write_str("it is not text that the import can read"),
+            Self::Lines => f.write_str("it has a line break"),
+            Self::Password => f.write_str("it holds the password"),
+            Self::Time => write!(
+                f,
+                "its time is no number or over {IDLE_MINUTES_MAX} minutes"
+            ),
+        }
     }
 }
 
@@ -208,8 +220,9 @@ impl Note {
 }
 
 impl Plan {
-    /// Keeps the worlds that `filter` takes, and the notes of the worlds that stay and of the
-    /// servers. The ids do not change.
+    /// Keeps the worlds that `filter` takes, and the notes of the worlds that stay. It keeps each
+    /// note about a server, also of a server whose every world is left out, because such a note is
+    /// about the file. The ids do not change.
     pub fn retain(&mut self, filter: &Filter) -> Filtered {
         let before: Vec<WorldId> = self.worlds.iter().map(|world| world.id.clone()).collect();
         let filtered = filter.retain(&mut self.worlds, |world| world.id.to_string());
@@ -418,8 +431,15 @@ impl Plan {
                 password: Secret::new(found.password),
             });
         }
-        let reason = if lines.is_empty() {
+        let unreadable = character
+            .raw("Connect")
+            .is_some_and(|raw| tree::text(raw).is_none());
+        let reason = if unreadable {
+            NoLoginReason::Unreadable
+        } else if lines.is_empty() {
             NoLoginReason::Empty
+        } else if name.trim().is_empty() {
+            NoLoginReason::NoName
         } else if password.is_none() && lines.iter().any(|line| line.contains("%PASSWORD%")) {
             NoLoginReason::NoPassword
         } else {
@@ -464,7 +484,12 @@ impl Plan {
             .flatten()
             .any(|password| !password.is_empty() && line.contains(*password));
         // The checks run in this order, and the first that fails gives the reason.
-        let reason = if line.is_empty() {
+        let unreadable = character
+            .raw("IdleString")
+            .is_some_and(|raw| tree::text(raw).is_none());
+        let reason = if unreadable {
+            AntiIdleReason::Unreadable
+        } else if line.is_empty() {
             AntiIdleReason::Empty
         } else if line.contains(['\r', '\n']) {
             AntiIdleReason::Lines

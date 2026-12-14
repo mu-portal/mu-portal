@@ -117,7 +117,8 @@ async fn logs_in(server: &ServerProcess, game: &ScriptedGame, world: &str, line:
 #[tokio::test]
 async fn no_output_and_no_file_holds_a_password() {
     let (game, listening) = game().await;
-    // One character with a login, and one for each reason of no login and of no anti-idle line.
+    // One character with a login, and characters that between them give each reason of no login
+    // and of no anti-idle line.
     let characters = format!(
         "{ARIA}\nBryn\n{{\nConnect=\"connect %NAME% %PASSWORD%\"\n}}\n\
          Cara\n{{\nConnect=\"hello there made-up-pw words\"\nPassword=\"made-up-pw\"\n\
@@ -149,7 +150,7 @@ async fn no_output_and_no_file_holds_a_password() {
             "alpha-mush/cara: logs in by hand: no line of the connect string has a form",
             "alpha-mush/cara: the anti-idle line is not imported: it holds the password",
             "alpha-mush/dana: logs in by hand: the connect string is empty",
-            "alpha-mush/dana: the anti-idle line is not imported: it has more than one line",
+            "alpha-mush/dana: the anti-idle line is not imported: it has a line break",
             "alpha-mush/erin: the anti-idle line is not imported: it is empty",
             "alpha-mush/finn: the anti-idle line is not imported: its time is no number or over 1440",
         ],
@@ -515,7 +516,7 @@ async fn a_tls_game_that_does_not_answer_is_added_unchecked() {
     assert!(!read(dir.path(), "games/alpha-mush.toml").contains("pin"));
 }
 
-/// The lines of stderr that end with `text`.
+/// The count of the warnings on stderr that end with `text`.
 fn warned(output: &Output, text: &str) -> usize {
     stderr(output)
         .lines()
@@ -622,7 +623,10 @@ fn a_bad_pattern_stops_before_the_file() {
         let (output, _, _socket_dir) = import_alone(&missing, &[flag, "("]);
         assert_ne!(output.status.code(), Some(0), "{flag}");
         let errors = stderr(&output);
-        assert!(errors.contains(&format!("{flag}: ")), "{errors}");
+        assert!(
+            errors.contains(&format!("{flag} \"(\" does not compile")),
+            "{errors}"
+        );
         assert!(!errors.contains("missing-config"), "{errors}");
     }
 }
@@ -665,4 +669,29 @@ fn a_dry_run_shows_only_the_filtered_worlds() {
     );
     assert_eq!(warned(&output, "left out by the filter: 1 world"), 1);
     assert!(!socket.exists());
+}
+
+#[test]
+fn a_failed_match_warns_once() {
+    let long = "a".repeat(60);
+    let (_file_dir, file) = config(&[
+        server_of(&long, "mux.example.org:4201", "", "Aria.Info=\"\""),
+        server_of("Beta MUSH", "beta.example.org:4201", "", "Aria.Info=\"\""),
+    ]);
+    // The match of many `a` with no `b` passes the backtrack limit.
+    let pattern = r"^(a|aa)+\1b";
+    let (output, _, _socket_dir) = import_alone(&file, &["--dry-run", "--exclude", pattern]);
+    ok(&output);
+    assert_eq!(
+        stdout(&output),
+        "beta-mush/aria: beta.example.org:4201, iso-8859-1, no login\n"
+    );
+    let errors = stderr(&output);
+    assert!(
+        errors.contains(&format!("--exclude {pattern:?}: a match failed (")),
+        "{errors}"
+    );
+    assert!(errors.contains("), so it counts as a match"), "{errors}");
+    assert!(!errors.contains("matches no world"), "{errors}");
+    assert_eq!(warned(&output, "left out by the filter: 1 world"), 1);
 }
