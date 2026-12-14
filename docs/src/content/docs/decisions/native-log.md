@@ -39,7 +39,7 @@ If TextKit 2 fails a measure later, there are two fallbacks, in this order:
 
    The spike did not build this renderer.
 
-The measurements do not call for either fallback. At 1000 lines a second, most of the frame goes to text layout on the CPU. The next part is the raster of glyphs into the bitmap of a layer, also on the CPU. The GPU only composites. A Metal renderer moves the raster to the GPU, but the layout and the shaping stay on the CPU.
+The measurements do not call for either fallback. At 1000 lines a second, most of the frame goes to text layout on the CPU. The next part is the raster of glyphs into the bitmap of a layer, also on the CPU. The GPU only composites, and that takes 2% of a frame. A Metal renderer moves the raster to the GPU, but the layout and the shaping stay on the CPU.
 
 ## Reason
 
@@ -151,7 +151,21 @@ A later run on the same machine measured the load of the GPU. The driver of the 
 
 The log adds no load that the counter can show. The readings during a scenario are in the range of the idle readings, and each mean is under 2%. The control shows that the counter reacts, because a known GPU load reads about 30%. The idle peaks come from other programs on the machine.
 
-The counter has two limits. It counts in whole percent, and it covers every program. So it gives an upper bound, and it gives no share of a frame for the app alone. That share needs Instruments, and Instruments failed on the test machine. Not tested has the details.
+The counter has two limits. It counts in whole percent, and it covers every program. So it gives an upper bound, and it gives no share of a frame for the app alone.
+
+An Instruments trace with the template "Animation Hitches" gives that share. It recorded about 6 seconds of the window storage at 1000 lines a second, at the bottom. For each frame of the display, it holds three times:
+
+| Part of a frame | Where it runs | Frames | Median | 95th percentile | Longest |
+|---|---|---|---|---|---|
+| The update of the app, with its commit | The CPU, in the app | 320 | 6.7 ms | 10.0 ms | 12.4 ms |
+| The preparation of the render | The CPU, in the render server | 447 | 2.5 ms | 3.8 ms | 23.9 ms |
+| The render | The GPU | 441 | 0.2 ms | 0.5 ms | 1.2 ms |
+
+A frame of the display is 8.3 ms long. The GPU takes 0.2 ms of it, which is 2%. Over the whole trace, the GPU worked for 106 ms, which is 1.7% of the time. No frame used an offscreen pass.
+
+Instruments found 18 hitches in the trace. Each one was 1 or 2 frames long, and together they took 183 ms. It names the update of the app or the preparation of the render as the possible cause of each one, and never the GPU. So a Metal renderer has almost nothing to win on the GPU side. The time is in the update of the app, which is the layout and the raster on the CPU.
+
+This trace needs Xcode 27.2. Instruments of an Xcode 27.0 beta did not start its service on macOS 27.2.1, with developer mode on.
 
 A second check times each phase of a change in the app, with signposts of the subsystem `io.github.mu-portal.native-log-spike`. At 1000 lines a second, these were the median times of a change. The edit of the text storage took 1.7 ms, and the layout of the viewport took 0.8 ms. The draw took 0.5 ms, and the commit took 1.9 ms. The timer forces each phase at once, so that run had 34% late frames. The sample above has no such effect.
 
@@ -251,11 +265,10 @@ UniFFI 0.33 made the Swift binding from proc macros, with no interface file. A S
 
 ## Not tested
 
-These need the owner, because they need a look at the screen, a sound or a setting that only the owner can change:
+These need the owner, because they need a look at the screen or a sound:
 
 - VoiceOver itself, with speech. Steps: run `spikes/native-log/run.sh app 10000 hold`. Turn on VoiceOver with Cmd+F5. Move into the log with VO+Shift+Down. Read a line with VO+L, and the next line with VO+Down. Check that each row reads its text with no escape code, and that a table row reads in order.
 - The look of the colors, the styles and the columns. Steps: open the screenshots in `spikes/native-log/results/shots`. Compare `render-sgr.png`, `render-cols-jetbrains-kern.png` and `images-on-top.png` with the same lines in the terminal client in Rex. The program checks cover the values and the x positions, not the drawn pixels.
-- The GPU share of the frame time for the app alone. The counter of the whole machine gives only an upper bound. Instruments failed on the test machine, also with developer mode on. Each recording ended with "Error connecting to DTServiceHub", and an attach ended with "Cannot find process for provided pid". The machine has Xcode 27.0 beta, and `xcodebuild -checkFirstLaunchStatus` exits with 69 for it. The cause is not known. Steps: run `sudo xcodebuild -runFirstLaunch` for that Xcode, or install a current Xcode. Then run `spikes/native-log/run.sh trace "Animation Hitches"` and open the trace that it names. The template "Metal System Trace" shows the work of the GPU.
 
 These were out of the time limit:
 
@@ -278,6 +291,6 @@ The spike of issue 544, in pull request 553. The code is `spikes/native-log`, wi
 - `run.sh all` runs every measurement of this page and writes the files in `results`.
 - `run.sh app <lines> <scenario>` runs one scenario: `open`, `rate`, `align`, `wide`, `sgr`, `render`, `images` or `a11y`.
 - `run.sh gpu` reads how busy the GPU of the whole machine is: idle, during the rate scenario and under a known load.
-- `run.sh trace <template>` records an Instruments trace, with developer mode on.
+- `run.sh trace <template>` records an Instruments trace, with developer mode on. With the template "Animation Hitches", the script `hitches.py` also writes the times of each frame to `results/hitches.json`.
 
 The command `cargo test -p native-log` in `spikes/` checks the corpus and the SGR conversion of the core.
