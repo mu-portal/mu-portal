@@ -26,6 +26,7 @@ mod resolve;
 mod snapshot;
 
 pub use builtin::{BUILT_IN_TYPES, BuiltInType, built_in_layers, built_in_names, parse_quirks};
+pub(crate) use check::check_login;
 pub use dir::{SERVER_FILE, TomlDirSource, WorldLoad};
 pub use error::{ConfigError, FieldError};
 pub use layer::{
@@ -35,7 +36,8 @@ pub use layer::{
 pub use merge::merge_layers;
 pub use names::{Names, WhoList};
 pub use new_files::{
-    NewGame, NewLogin, character_path, character_scripts_path, character_text, game_path,
+    CharacterSettings, NewGame, NewLogin, character_path, character_scripts_path, character_text,
+    game_path,
 };
 pub use parse::{Hidden, parse as parse_toml};
 pub use resolve::{FIELD_PATHS, GlobalLayer, resolve, resolve_with_global};

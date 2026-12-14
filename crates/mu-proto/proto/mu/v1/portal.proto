@@ -546,6 +546,23 @@ message AddWorldRequest {
   optional string extends = 5;
   // The login of the character. A world with none logs in by hand.
   optional NewLogin login = 6;
+  // The certificate pin of a new game: a SHA-256 fingerprint. For a game that exists, it must
+  // equal its pin.
+  optional string tls_pin = 7;
+  // The character set of a new game: `utf-8` or `iso-8859-1`. For a game that exists, it must
+  // equal its character set.
+  optional string charset = 8;
+  // Whether the world connects when the server starts.
+  bool autoconnect = 9;
+  // The anti-idle line of the character, in the mode `idle`.
+  optional NewAntiIdle anti_idle = 10;
+}
+
+message NewAntiIdle {
+  // The line.
+  string command = 1;
+  // The idle time in seconds, from 1 to 86400.
+  uint32 seconds = 2;
 }
 
 message NewLogin {
@@ -560,6 +577,8 @@ message NewLogin {
   }
   // A password that the store makes.
   reserved 4;
+  // The login template. It must hold `{password}`.
+  optional string template = 5;
 }
 
 message AddWorldResponse {

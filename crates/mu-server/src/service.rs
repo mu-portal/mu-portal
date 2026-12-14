@@ -33,8 +33,11 @@ use mu_config::layout::{
 };
 use mu_config::stream::Patterns;
 use mu_core::secret::SecretRef;
-use mu_core::world::{Changes, Login, NewLogin, character_path};
-use mu_core::{BadSecretRef, ResolvedWorld, Secret, Ulid, check_new_password, load_password};
+use mu_core::tls::Fingerprint;
+use mu_core::world::{Changes, CharacterSettings, Login, NewLogin, character_path};
+use mu_core::{
+    BadSecretRef, Charset, ResolvedWorld, Secret, Ulid, check_new_password, load_password,
+};
 use proto::__buffa::oneof::edit_layout_request::Change as EditChange;
 use proto::__buffa::oneof::new_login::Password as LoginPassword;
 
@@ -557,13 +560,40 @@ pub fn add_request(request: proto::AddWorldRequest) -> Result<AddWorld, ConnectE
                     ));
                 }
             };
+            let template = login.template;
             let login = NewLogin::new(login.name, secret)
+                .and_then(|new| match template {
+                    Some(template) => new.with_template(template),
+                    None => Ok(new),
+                })
                 .map_err(|error| refused(format!("{}: {error}", character_path(&id))))?;
             (Some(login), password)
         }
     };
+    let pin = request
+        .tls_pin
+        .map(|pin| {
+            pin.parse::<Fingerprint>()
+                .map_err(|error| refused(format!("tls.pin: {error}")))
+        })
+        .transpose()?;
+    let charset = request
+        .charset
+        .map(|name| {
+            Charset::from_name(&name)
+                .ok_or_else(|| refused("charset: must be UTF-8 or ISO-8859-1".to_owned()))
+        })
+        .transpose()?;
+    let anti_idle = request
+        .anti_idle
+        .into_option()
+        .map(|line| (line.command, line.seconds));
+    let settings = CharacterSettings::new(request.autoconnect, anti_idle)
+        .map_err(|error| refused(format!("{}: {error}", character_path(&id))))?;
     let add = AddWorld::new(id, request.host, port, request.tls, request.extends, login)
-        .map_err(|error| refused(error.to_string()))?;
+        .map_err(|error| refused(error.to_string()))?
+        .with_game(pin, charset)
+        .with_settings(settings);
     Ok(match password {
         Some(password) => add.with_password(password),
         None => add,

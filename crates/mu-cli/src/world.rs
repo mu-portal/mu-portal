@@ -26,6 +26,7 @@ use crate::config::ConfigArgs;
 use crate::config_verb::world_lines;
 use crate::password::{self, PromptError};
 use crate::reached::{Reached, reached, store_reached};
+use crate::world_import::{self, ImportArgs};
 
 /// Arguments of `mu world`.
 #[derive(Clone, Debug, Args)]
@@ -71,6 +72,8 @@ enum WorldCommand {
     },
     /// Ask the server to write a new world, and its game if the game is new
     Add(AddArgs),
+    /// Add the worlds of the configuration of another client
+    Import(ImportArgs),
     /// Ask for a new password of a world, and ask the server to write it over the item that it
     /// made for the world
     Password {
@@ -159,6 +162,7 @@ pub fn run(args: &WorldArgs) -> ExitCode {
             Err(code) => code,
         },
         WorldCommand::Add(args) => add(args),
+        WorldCommand::Import(args) => world_import::run(args),
         WorldCommand::Password { id, bootstrap } => password(id, bootstrap),
         WorldCommand::Remove { id, bootstrap } => remove(id, bootstrap),
     }
@@ -212,10 +216,9 @@ fn add(args: &AddArgs) -> ExitCode {
         Ok(reached) => reached,
         Err(error) => return fail(&error),
     };
-    if store.store.is_none() {
+    if let Some(reason) = cannot_store(&store) {
         return fail(&format!(
-            "the server cannot store a password: {}; give --secret with a secret reference instead",
-            store.reason.unwrap_or_default()
+            "{reason}; give --secret with a secret reference instead"
         ));
     }
     let password = match password::ask("password", args.id.as_str()) {
@@ -264,13 +267,28 @@ fn password(id: &WorldId, bootstrap: &BootstrapArgs) -> ExitCode {
     }
 }
 
+/// Why a server with the store `store` cannot store a password, or none if it can.
+pub(crate) fn cannot_store(store: &proto::GetSecretStoreResponse) -> Option<String> {
+    store.store.is_none().then(|| {
+        format!(
+            "the server cannot store a password: {}",
+            store.reason.as_deref().unwrap_or_default()
+        )
+    })
+}
+
+/// Warns of each failure of a write that the server made.
+pub(crate) fn warn_failures(failures: &[proto::Notice]) {
+    for notice in failures {
+        crate::warn("world", &notice.text);
+    }
+}
+
 /// The exit code of an add that answered `reply`, after its lines are printed.
 fn added(reply: Result<proto::AddWorldResponse, String>) -> ExitCode {
     match reply {
         Ok(reply) => {
-            for notice in &reply.failures {
-                crate::warn("world", &notice.text);
-            }
+            warn_failures(&reply.failures);
             let mut lines = reply.written.iter().fold(String::new(), |mut text, path| {
                 let _ = writeln!(text, "{}", filter(path, &STORE));
                 text
@@ -288,9 +306,7 @@ fn remove(id: &WorldId, bootstrap: &BootstrapArgs) -> ExitCode {
     let world = id.to_string();
     match store_reached(bootstrap, async |client| client.remove_world(&world).await) {
         Ok(reply) => {
-            for notice in &reply.failures {
-                crate::warn("world", &notice.text);
-            }
+            warn_failures(&reply.failures);
             finished(
                 crate::print(
                     "world",

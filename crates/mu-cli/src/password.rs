@@ -54,7 +54,10 @@ pub fn ask(what: &'static str, subject: &str) -> Result<String, PromptError> {
 }
 
 /// The first line of `input` with its line end taken off.
-fn first_line(input: &mut impl io::BufRead, what: &'static str) -> Result<String, PromptError> {
+pub(crate) fn first_line(
+    input: &mut impl io::BufRead,
+    what: &'static str,
+) -> Result<String, PromptError> {
     let mut line = String::new();
     input
         .read_line(&mut line)

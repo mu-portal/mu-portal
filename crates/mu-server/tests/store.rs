@@ -1183,6 +1183,172 @@ fn the_api_refuses_an_empty_type() {
     );
 }
 
+/// The request of an import for the world `alpha/bryn` on `localhost:4201`, with `change`.
+fn import_of(change: impl FnOnce(&mut mu_proto::AddWorldRequest)) -> AddWorld {
+    let mut request = mu_proto::AddWorldRequest {
+        world: "alpha/bryn".to_owned(),
+        host: Some("localhost".to_owned()),
+        port: Some(4201),
+        ..Default::default()
+    };
+    change(&mut request);
+    add_request(request).unwrap()
+}
+
+/// The result of the add of `request` in `dir`.
+async fn added(dir: &Path, request: AddWorld) -> Result<Vec<String>, WriteError> {
+    let (portal, new_world) = engine();
+    open(dir)
+        .add_world(portal, new_world, no_store(), request)
+        .await
+        .map(|added| added.written)
+}
+
+const PIN: &str = "AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB";
+
+#[tokio::test]
+async fn an_add_writes_the_settings_of_a_new_game_and_its_character() {
+    let dir = tempfile::tempdir().unwrap();
+    let request = import_of(|request| {
+        request.extends = Some("tinymux".to_owned());
+        request.tls = Some(true);
+        request.tls_pin = Some(PIN.to_owned());
+        request.charset = Some("ISO-8859-1".to_owned());
+        request.autoconnect = true;
+        request.anti_idle = Some(mu_proto::NewAntiIdle {
+            command: "@@".to_owned(),
+            seconds: 900,
+            ..Default::default()
+        })
+        .into();
+        request.login = Some(mu_proto::NewLogin {
+            name: "Bryn".to_owned(),
+            password: Some(Password::Secret("env:BRYN_PW".to_owned())),
+            template: Some("co \"{login}\" {password}".to_owned()),
+            ..Default::default()
+        })
+        .into();
+    });
+    added(dir.path(), request).await.unwrap();
+    let snapshot = DirSnapshot::take(dir.path()).unwrap();
+    let load = mu_core::world::WorldLoad::of(&snapshot);
+    let world = &load.worlds()[0];
+    let login = world.login.as_ref().unwrap();
+    assert_eq!(
+        (
+            world.tls.pin.map(|pin| pin.to_string()),
+            world.charset.name(),
+            world.autoconnect,
+            login.template(),
+            world.anti_idle.mode(),
+            world.anti_idle.command(),
+            world.anti_idle.seconds(),
+        ),
+        (
+            Some(PIN.to_owned()),
+            "ISO-8859-1",
+            true,
+            "co \"{login}\" {password}",
+            mu_core::AntiIdleMode::Idle,
+            Some("@@"),
+            900,
+        )
+    );
+}
+
+#[tokio::test]
+async fn an_add_to_a_game_compares_the_character_set_and_the_pin_that_it_gets() {
+    // The game has no `charset`, so it is the `utf-8` of its type, and no pin.
+    for (charset, pin, refused) in [
+        (None, None, None),
+        (Some("utf-8"), None, None),
+        (Some("UTF-8"), None, None),
+        (Some("iso-8859-1"), None, Some("charset")),
+        (None, Some(PIN), Some("tls.pin")),
+    ] {
+        let dir = world_dir();
+        let request = import_of(|request| {
+            request.charset = charset.map(str::to_owned);
+            request.tls_pin = pin.map(str::to_owned);
+        });
+        let result = added(dir.path(), request).await;
+        match refused {
+            None => assert!(result.is_ok(), "{charset:?}: {result:?}"),
+            Some(field) => assert!(
+                matches!(&result, Err(WriteError::Refused(text))
+                    if text.starts_with(&format!("games/alpha.toml: {field} is "))),
+                "{field}: {result:?}"
+            ),
+        }
+    }
+    // A game with a pin takes a request with none.
+    let dir = world_dir();
+    write(
+        dir.path(),
+        "games/alpha.toml",
+        &format!(
+            "extends = \"tinymux\"\nhost = \"localhost\"\nport = 4201\n[tls]\npin = \"{PIN}\"\n"
+        ),
+    );
+    added(dir.path(), import_of(|_| {})).await.unwrap();
+}
+
+/// A change that makes a good `AddWorld` request bad.
+type Spoil = Box<dyn Fn(&mut mu_proto::AddWorldRequest)>;
+
+#[test]
+fn the_api_refuses_a_setting_that_a_file_cannot_hold() {
+    let login = |template: &str| {
+        Some(mu_proto::NewLogin {
+            name: "Bryn".to_owned(),
+            password: Some(Password::Secret("env:BRYN_PW".to_owned())),
+            template: Some(template.to_owned()),
+            ..Default::default()
+        })
+    };
+    let anti_idle = |command: &str, seconds: u32| {
+        Some(mu_proto::NewAntiIdle {
+            command: command.to_owned(),
+            seconds,
+            ..Default::default()
+        })
+    };
+    let cases: [(&str, Spoil); 6] = [
+        ("tls.pin", Box::new(|r| r.tls_pin = Some("AB".to_owned()))),
+        (
+            "charset",
+            Box::new(|r| r.charset = Some("cp437".to_owned())),
+        ),
+        (
+            "login.template",
+            Box::new(move |r| r.login = login("connect {login}").into()),
+        ),
+        (
+            "anti_idle.command",
+            Box::new(move |r| r.anti_idle = anti_idle("", 60).into()),
+        ),
+        (
+            "anti_idle.seconds",
+            Box::new(move |r| r.anti_idle = anti_idle("@@", 0).into()),
+        ),
+        (
+            "anti_idle.seconds",
+            Box::new(move |r| r.anti_idle = anti_idle("@@", 86_401).into()),
+        ),
+    ];
+    for (field, change) in cases {
+        let mut request = mu_proto::AddWorldRequest {
+            world: "alpha/bryn".to_owned(),
+            ..Default::default()
+        };
+        change(&mut request);
+        let error = add_request(request).unwrap_err();
+        let message = error.message.unwrap_or_default();
+        assert_eq!(error.code, connectrpc::ErrorCode::InvalidArgument);
+        assert!(message.contains(field), "{field}: {message}");
+    }
+}
+
 #[tokio::test]
 async fn a_world_write_with_no_root_is_refused() {
     let opened = Store::open(
