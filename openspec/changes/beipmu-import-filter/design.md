@@ -1,0 +1,116 @@
+# Design
+
+## Context
+
+`mu_core::import::beipmu::plan` reads the file and gives a `Plan`: the worlds in file order,
+the notes and the counts of what no world takes. `part` builds each id, and a second equal part
+gets `-2`. `mu world import beipmu` in `crates/mu-cli/src/world_import.rs` prints the notes,
+splits off the worlds that exist, asks for pins, and sends one `AddWorld` for each world.
+The rules of mu compile their patterns with fancy-regex through `rules::compile`, which sets a
+backtrack limit.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Choose the worlds of an import by a pattern on their id.
+- Give the reason of each warning about a login or an anti-idle line, with no value of the file.
+- Show the character set of each world in the preview.
+
+**Non-Goals:**
+
+- A filter by the original BeipMU names, or a display name that keeps them.
+- A filter of the notes about a server or of the counts of triggers.
+
+## Decisions
+
+### D1: The filter is a type of the import module of mu-core
+
+`mu_core::import::Filter::new(include, exclude)` compiles each pattern, and `Filter::keeps(id)`
+answers for one id. A world is kept when no include pattern is given or one matches, and no
+exclude pattern matches. The CLI only passes the flag values. The importer of TinyFugue can use
+the same type later.
+
+Alternative: the CLI matches with its own regex. Rejected, because mu-cli only composes.
+
+### D2: The patterns use the regex rules of the rules, with no regard to case
+
+`rules::compile` gets a sibling, `compile_folded`, that builds the pattern with the same
+backtrack limit and `case_insensitive(true)`. A pattern matches anywhere in the id: `^` and `$`
+anchor it. A match that fails at run time, such as one past the backtrack limit, leaves the
+world out, and the warning names the pattern. A world that no rule can decide is not imported.
+
+Alternative: a glob. Rejected, because the owner asked for a regex.
+
+### D3: The filter runs on the plan, after the ids
+
+`Plan::retain(&Filter)` removes the worlds that the filter does not keep, and each note about one
+of those worlds. It returns the count of the worlds left out and the patterns that matched no
+world. The plan builds every id first, so the filter changes no id and a second import with
+another filter gives the same ids. The notes about a server and the counts stay, because they
+are about the file.
+
+`run` builds the filter before it reads the file. A pattern that does not compile fails the
+command with the flag and the error of the regex, and with no text of the file. After the plan
+it calls `retain`, then prints `left out by the filter: <n> worlds` when n is over 0, and one
+warning for each pattern that matched no world. The rest of the import sees only the kept
+worlds, so a world left out gets no `exists` line, no pin question and no call.
+
+### D4: Each note of no login and no anti-idle line carries its reason
+
+`Note::NoLogin` and `Note::AntiIdle` get a `reason` field, an enum with no text of the file:
+
+| Note | Reason | Text |
+|---|---|---|
+| no login | the connect string has no line | `the connect string is empty` |
+| no login | a line holds `%PASSWORD%`, and `Password` is empty | `the character has no stored password` |
+| no login | each other case | `no line of the connect string has a form that mu can take` |
+| no anti-idle | `IdleString` is empty | `it is empty` |
+| no anti-idle | it has a line break | `it has more than one line` |
+| no anti-idle | it holds a password of the character | `it holds the password` |
+| no anti-idle | `IdleTimeout` is no number or over 1440 | `its time is not 0 to 1440 minutes` |
+
+The checks run in the order of the table, and the first that fails gives the reason. A refusal
+of the password guard of D4 of the first import gives the third reason of no login, so the
+warning does not tell where the password is.
+
+### D5: The preview prints the character set of each world
+
+Each line of `--dry-run` is `<id>: <host>:<port>[, tls], <charset>, login|no login`.
+
+## Risks / Trade-offs
+
+- [A warning says that the anti-idle line holds the password] → It tells only that the line holds
+  it. The owner set both values, and the line goes into no file.
+- [The counts of triggers include the characters that the filter leaves out] → The proposal
+  states it, and a later import of rules will take the same filter.
+
+## Requirement map
+
+| Requirement | Decision |
+|---|---|
+| A filter chooses the worlds by their id | D1, D2, D3 |
+| The login comes from the connect string | D4 |
+| The import takes the connection settings | D4 |
+| A dry run writes nothing | D3, D5 |
+
+## Reuse
+
+- `rules::compile` in `crates/mu-core/src/rules.rs`, for the regex and its backtrack limit.
+- `Plan`, `Note` and `part` in `crates/mu-core/src/import/beipmu.rs`.
+- `run`, `report` and `preview` in `crates/mu-cli/src/world_import.rs`.
+
+## Invariants
+
+- I1: No warning holds a password or the text of a connect string or an anti-idle line (D4).
+  Enforced: `crates/mu-core/src/import/beipmu.rs`. Test: `no_output_and_no_file_holds_a_password`
+  with one world for each reason.
+- I2: The filter changes no id (D3). Enforced: `Plan::retain`. Test: `the_filter_changes_no_id`.
+- I3: A world that the filter leaves out reaches no server (D3). Enforced: `run` in
+  `crates/mu-cli/src/world_import.rs`. Test: `a_world_that_is_left_out_is_not_named`.
+
+## Not covered
+
+- A pattern on the BeipMU names. The owner chose the ids.
+- A way to see which patterns matched which world, past the warning for a pattern with no match.
+  The dry run shows the result.
