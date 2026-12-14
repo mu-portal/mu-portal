@@ -1,12 +1,12 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: plan
-reviewed_at: 2026-12-14T16:03:31+00:00
-head: 1ef1ed694f5bc9a3ac21631d026710a6b842c8d5
-round: 2
+reviewed_at: 2026-12-14T16:03:41+00:00
+head: 41aa1323c76ce737c8681e0c70239657f23f6cf4
+round: 3
 next_id: 15
 lenses:
-  spec-lint: blocked
+  spec-lint: ok
   plan-approach: ok
   plan-fit: ok
   plan-edges: ok
@@ -37,7 +37,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-14 | spec-lint | blocker | in-change | spec_check.py: unmapped design.md "The import makes one world for each character" the requirement has no line in ## Requirement map | review > spec-check — "unmapped design.md "The import makes one world for each character" the requirement has no line in ## Requirement map" | fix the artifact so that the rule unmapped passes |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -53,6 +52,7 @@ None.
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | plan | pass | 378bf9ceddf21e9b2dcddd7283e455d2992a722e | 694b0c48a7cdd28931bed7c4359f91251b064926522b4f018f2b4f6c0efe46ca | 8ac7ede9f16f | changes-requested | 13 | 0 | 0 | 0 |  |
 | 2 | plan | check | 1ef1ed694f5bc9a3ac21631d026710a6b842c8d5 | ebb85999424a34cf97b035b25dade5fb0995184fb25f34db94ebe48d8ae29015 | 4e4d6e4069d1 | changes-requested | 1 | 0 | 0 | 0 |  |
+| 3 | plan | check | 41aa1323c76ce737c8681e0c70239657f23f6cf4 | 35547786b164ce8e1a4662856456ecf5dfa340733ca07eb821b729bedf8f82ac | 4e4d6e4069d1 | approve | 0 | 0 | 0 | 1 |  |
 
 ## Judge
 
@@ -92,4 +92,4 @@ None.
 | R-11 | 1 | 1 | suggestion | in-change |  | ["artifact",["design.md","Risks / Trade-offs"],"The proposal states it, and a later import of rules will take the same filter."] | fixed | 87133993066700387d5fc808a24a54468d3bedef | 1 |  | scope? deviates-design 0.60; severity? should-fix 0.80 | The mitigation of the risk about the trigger counts points to the proposal and to a later import, and no task does anything for it. Task 3.1 does not say that the guide states that the counts and the server notes include worlds that the filter leaves out. |
 | R-12 | 1 | 1 | suggestion | in-change |  | ["path","crates/mu-cli/src/world_import.rs",74] | fixed | 87133993066700387d5fc808a24a54468d3bedef | 1 |  | severity? should-fix 0.65 | A filter that leaves out every world is no scenario and not in Not covered; after retain the plan is empty, which would either warn that the file holds no world or reach the server with nothing to add. |
 | R-13 | 1 | 1 | suggestion | in-change |  | ["artifact",["design.md","D2: The patterns use the regex rules of the rules, with no regard to case"],"`compile_folded`, that builds the pattern with the same backtrack limit and `case_insensitive(true)`"] | fixed | 87133993066700387d5fc808a24a54468d3bedef | 1 |  |  | compile_folded repeats the whole RegexBuilder block of compile and differs by one flag. |
-| R-14 | 2 | 2 | blocker | in-change | unmet-requirement | ["artifact",["review","spec-check"],"unmapped design.md \\"The import makes one world for each character\\" the requirement has no line in ## Requirement map"] | fixed | 74ed03e74801010281e3ad079688a22b5357ad05 | 2 |  |  | spec_check.py: unmapped design.md "The import makes one world for each character" the requirement has no line in ## Requirement map |
+| R-14 | 2 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","spec-check"],"unmapped design.md \\"The import makes one world for each character\\" the requirement has no line in ## Requirement map"] | resolved | resolved in round 3 from fixed 74ed03e74801010281e3ad079688a22b5357ad05 | 2 |  |  | spec_check.py: unmapped design.md "The import makes one world for each character" the requirement has no line in ## Requirement map |
