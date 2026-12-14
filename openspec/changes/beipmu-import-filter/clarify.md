@@ -13,3 +13,8 @@ takes.
 
 **Answer:** Yes. Each pattern matches with no regard to case, so `--exclude Unnamed` matches
 `liberation-mush/unnamed`.
+
+### Q3: Does an include pattern count as a match for a world that an exclude pattern then removes, for the warning of a pattern with no match?
+
+**Answer:** Yes. A pattern matches a world when it matches its id, whatever the other patterns
+do. The author chose it, from a question of the plan review.

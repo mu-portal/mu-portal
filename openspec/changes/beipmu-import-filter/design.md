@@ -35,8 +35,8 @@ Alternative: the CLI matches with its own regex. Rejected, because mu-cli only c
 
 ### D2: The patterns use the regex rules of the rules, with no regard to case
 
-`rules::compile` gets a sibling, `compile_folded`, that builds the pattern with the same
-backtrack limit and `case_insensitive(true)`. A pattern matches anywhere in the id: `^` and `$`
+`rules::compile` and a new `compile_folded` call one private builder that takes the case flag,
+so both keep the same backtrack limit. `compile_folded` sets `case_insensitive(true)`. A pattern matches anywhere in the id: `^` and `$`
 anchor it. A match that fails at run time, such as one past the backtrack limit, leaves the
 world out, and the warning names the pattern. A world that no rule can decide is not imported.
 
@@ -52,8 +52,10 @@ are about the file.
 
 `run` builds the filter before it reads the file. A pattern that does not compile fails the
 command with the flag and the error of the regex, and with no text of the file. After the plan
-it calls `retain`, then prints `left out by the filter: <n> worlds` when n is over 0, and one
-warning for each pattern that matched no world. The rest of the import sees only the kept
+it calls `retain`, then prints `left out by the filter: 1 world` or `left out by the filter: <n> worlds` when n
+is over 0, and one warning for each pattern that matched no world. A pattern matches a world
+when it matches its id, whatever the other patterns do. An empty pattern matches every id. When
+the filter leaves no world, the command prints the count, reaches no server and succeeds. The rest of the import sees only the kept
 worlds, so a world left out gets no `exists` line, no pin question and no call.
 
 ### D4: Each note of no login and no anti-idle line carries its reason
@@ -65,10 +67,10 @@ worlds, so a world left out gets no `exists` line, no pin question and no call.
 | no login | the connect string has no line | `the connect string is empty` |
 | no login | a line holds `%PASSWORD%`, and `Password` is empty | `the character has no stored password` |
 | no login | each other case | `no line of the connect string has a form that mu can take` |
-| no anti-idle | `IdleString` is empty | `it is empty` |
+| no anti-idle | `IdleString` is empty or absent | `it is empty` |
 | no anti-idle | it has a line break | `it has more than one line` |
 | no anti-idle | it holds a password of the character | `it holds the password` |
-| no anti-idle | `IdleTimeout` is no number or over 1440 | `its time is not 0 to 1440 minutes` |
+| no anti-idle | `IdleTimeout` is no number or over 1440 | `its time is no number or over 1440 minutes` |
 
 The checks run in the order of the table, and the first that fails gives the reason. A refusal
 of the password guard of D4 of the first import gives the third reason of no login, so the
@@ -82,8 +84,8 @@ Each line of `--dry-run` is `<id>: <host>:<port>[, tls], <charset>, login|no log
 
 - [A warning says that the anti-idle line holds the password] → It tells only that the line holds
   it. The owner set both values, and the line goes into no file.
-- [The counts of triggers include the characters that the filter leaves out] → The proposal
-  states it, and a later import of rules will take the same filter.
+- [The counts of triggers include the characters that the filter leaves out] → The guide states
+  it, and a later import of rules will take the same filter.
 
 ## Requirement map
 
@@ -106,7 +108,7 @@ Each line of `--dry-run` is `<id>: <host>:<port>[, tls], <charset>, login|no log
   Enforced: `crates/mu-core/src/import/beipmu.rs`. Test: `no_output_and_no_file_holds_a_password`
   with one world for each reason.
 - I2: The filter changes no id (D3). Enforced: `Plan::retain`. Test: `the_filter_changes_no_id`.
-- I3: A world that the filter leaves out reaches no server (D3). Enforced: `run` in
+- I3: A world that the filter leaves out reaches no server and gets no line of output (D3). Enforced: `run` in
   `crates/mu-cli/src/world_import.rs`. Test: `a_world_that_is_left_out_is_not_named`.
 
 ## Not covered

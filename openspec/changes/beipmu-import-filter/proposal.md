@@ -27,11 +27,13 @@ Choices that the owner notices in use:
 | No `--include` | Every world is included |
 | Both match | `--exclude` wins |
 | A bad pattern | The command stops before it reads the file, and names the flag |
+| An empty pattern | It matches every id |
+| Every world left out | The import reaches no server, and succeeds |
 | A pattern that matches no world | A warning names it, and the import goes on |
 | The worlds left out | stderr gives their count. They get no note and no `exists` line, and reach no server |
 | The ids | The filter changes no id: `-2` comes from the whole file |
 | Reasons of no login | The connect string is empty; the character has no stored password; no line has a form that mu can take |
-| Reasons of no anti-idle line | The line is empty; it has more than one line; it holds the password; its time is not 0 to 1440 minutes |
+| Reasons of no anti-idle line | The line is empty; it has more than one line; it holds the password; its time is no number or over 1440 minutes |
 | Untested | A real BeipMU file. The owner runs that test |
 
 Where the change differs from the convention of the field: most filters of a command match a

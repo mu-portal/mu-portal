@@ -8,7 +8,7 @@ WHERE the user gives `--include <REGEX>` or `--exclude <REGEX>`, the import SHAL
 - **THEN** the import adds `alpha-mush/aria` and not `alpha-mush/unnamed`, and stderr says that it left out 1 world
 
 #### Scenario: Include and exclude
-- **WHEN** the file holds the servers `Alpha MUSH` and `Beta MUSH`, each with `Aria` and `Bryn`, and the user gives `--include ^alpha --include /bryn$ --exclude beta/`
+- **WHEN** the file holds the servers `Alpha MUSH` and `Beta MUSH`, each with `Aria` and `Bryn`, and the user gives `--include ^alpha --include /bryn$ --exclude ^beta`
 - **THEN** the import adds `alpha-mush/aria` and `alpha-mush/bryn` only
 
 #### Scenario: The case of a pattern
@@ -21,21 +21,62 @@ WHERE the user gives `--include <REGEX>` or `--exclude <REGEX>`, the import SHAL
 
 #### Scenario: A world that is left out
 - **WHEN** the user excludes a world that logs in by hand, and a world that exists
-- **THEN** stderr names neither world, and no certificate check reaches their game
+- **THEN** neither stdout nor stderr names either world, and no certificate check reaches their game
 
 #### Scenario: A bad pattern
-- **WHEN** the user gives `--exclude '('`
-- **THEN** the command fails before it reads the file, and stderr names `--exclude`
+- **WHEN** the user gives `--exclude '('` or `--include '('`, with a file that does not exist
+- **THEN** the command fails, stderr names the flag of the bad pattern, and stderr does not name the file
 
 #### Scenario: A pattern that matches no world
 - **WHEN** the user gives `--exclude nobody`
 - **THEN** stderr says that `nobody` matches no world, and the import adds each world
+
+#### Scenario: Every world left out
+- **WHEN** the user gives `--exclude .`
+- **THEN** stderr says that it left out each world, the import reaches no server, and the command succeeds
 
 #### Scenario: A dry run
 - **WHEN** the user runs the import with `--dry-run --exclude unnamed`
 - **THEN** stdout has no line of `alpha-mush/unnamed`, and stderr says that it left out 1 world
 
 ## MODIFIED Requirements
+
+### Requirement: The import makes one world for each character
+WHEN the user imports a BeipMU file, the import SHALL add one world for each character of each server, with the host and the port of the server.
+
+#### Scenario: The base file
+- **WHEN** the user runs the import
+- **THEN** stdout has the line `alpha-mush/aria: added`
+- **AND** `mu world show alpha-mush/aria` shows `host = "mux.example.org"`, `port = 4201` and `extends` of the type `tinymux`
+- **AND** the exit status is 0
+
+#### Scenario: Two characters of one server
+- **WHEN** the server also has the character `Bryn`
+- **THEN** the import adds `alpha-mush/aria` and `alpha-mush/bryn`, and one game file
+
+#### Scenario: Another type
+- **WHEN** the user runs the import with `--type pennmush`
+- **THEN** `games/alpha-mush.toml` sets `extends = "pennmush"`
+
+#### Scenario: Names that are no ids
+- **WHEN** the file holds the servers `Alpha MUSH` and `alpha-mush`, and a server `4 Winds`
+- **THEN** the games are `alpha-mush`, `alpha-mush-2` and `g-4-winds`
+
+#### Scenario: A long name and a name with no letter
+- **WHEN** a server name has 80 letters, and a server is named `!!!`
+- **THEN** the first game id is its first 64 letters, and the second is `game`
+
+#### Scenario: A server with no character
+- **WHEN** a server has no character
+- **THEN** the import adds no world for it, and stderr names it
+
+#### Scenario: A host that the import cannot use
+- **WHEN** a server has a `Host` with no port, or with a scheme such as `yarn://`
+- **THEN** the import adds no world for it, stderr names it, and the other servers are imported
+
+#### Scenario: Equal names of one server
+- **WHEN** the server `Alpha MUSH` has the characters `Aria` and `aria`, in that order
+- **THEN** the worlds are `alpha-mush/aria` and `alpha-mush/aria-2`
 
 ### Requirement: The login comes from the connect string
 WHEN a connect string holds a login with a password, the import SHALL write its login name and its login template, with `{login}` and `{password}` in place of the name and the password. WHEN no line gives a login, stderr SHALL name the world and the reason, and SHALL hold no text of the connect string.
