@@ -20,6 +20,7 @@ pub mod server_control;
 pub mod socket;
 pub mod telemetry;
 pub mod world;
+pub mod world_import;
 
 use std::io::{IsTerminal as _, Write};
 use std::process::ExitCode;

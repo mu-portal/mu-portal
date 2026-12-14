@@ -89,10 +89,12 @@ rejects a pin that nobody sees. This pin is one that the user accepts.
 
 ### D7: An existing world or game is not changed
 
-The command asks `ListWorlds` first. It skips each id that exists, so a second run stores no
-password and asks no question. A game that has a world in that list exists. For it, the command
-sends the host, the port and TLS, so another address refuses the add. It sends no type, no
-character set and no pin, so the settings of the game stay, and it asks no pin question.
+The command asks `ListWorlds` first, which also gives the configuration directory of the
+server. A world exists if the list holds it or its character file is there. The command skips
+it, so a second run stores no password and asks no question. A game exists if the list holds a
+world of it or its game file is there, so a game with no character counts too. For it, the
+command sends the host, the port and TLS, so another address refuses the add. It sends no type,
+no character set and no pin, so the settings of the game stay, and it asks no pin question.
 
 ### D8: AddWorld takes the settings as optional fields
 
