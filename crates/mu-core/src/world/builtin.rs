@@ -90,8 +90,8 @@ pub fn parse_quirks(name: &str, text: &str) -> Result<Layer, ConfigError> {
 /// An error of [`parse_quirks`] for a built-in type, or an error that names the type for a
 /// script with the id of another script of the type.
 pub fn built_in_layers() -> Result<&'static [Layer], ConfigError> {
-    // Each resolve of a world needs these layers. To read them is the largest part of the
-    // work of a resolve, because the read compiles each pattern of each type.
+    // Each resolve of a world calls this function, and a read compiles each pattern of each
+    // type. Keep the read out of the call.
     static LAYERS: LazyLock<Result<Vec<Layer>, ConfigError>> = LazyLock::new(read_layers);
     LAYERS.as_deref().map_err(Clone::clone)
 }
