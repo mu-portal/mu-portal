@@ -273,6 +273,28 @@ async fn a_game_that_exists_keeps_its_settings() {
     show(dir.path(), "alpha-mush/aria");
 }
 
+/// A TLS game file with no pin, for a game whose certificate the roots reject: a new game asks.
+#[tokio::test]
+async fn a_tls_game_that_exists_asks_no_pin() {
+    let signed = self_signed(params(&["127.0.0.1"], None));
+    let (_game, listening, _file_dir, file) = tls_game(&signed, ARIA).await;
+    let game = format!(
+        "extends = \"pennmush\"\nhost = \"127.0.0.1\"\nport = {}\n\n[tls]\nenabled = true\n",
+        listening.addr().port()
+    );
+    let dir = ConfigDir::empty().file("games/alpha-mush.toml", &game);
+    let server = serving(dir.path()).start().await;
+    let output = import(&server, &file, &[], "y\n").await;
+    ok(&output);
+    assert!(
+        !stderr(&output).contains("Type y or yes"),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(stdout(&output), "alpha-mush/aria: added\n");
+    assert_eq!(read(dir.path(), "games/alpha-mush.toml"), game);
+}
+
 #[tokio::test]
 async fn a_game_that_exists_with_another_address_takes_no_world() {
     let (_file_dir, file) = base(ARIA);
