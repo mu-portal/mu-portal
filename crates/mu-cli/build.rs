@@ -39,7 +39,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// `packed-refs`, changes no file that it names.
 ///
 /// If git fails, Cargo shows a warning and the build goes on. The commands read the repository
-/// that the commands of `vergen` read: git runs in the same directory with the same variables.
+/// that the commands of `vergen` read: git runs in the same directory, and this script removes
+/// no variable that names a repository.
 fn watch_commit() {
     match commit_inputs::commit_inputs(|| Command::new("git")) {
         Ok(inputs) => {
