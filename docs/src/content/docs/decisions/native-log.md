@@ -219,6 +219,14 @@ The scenario looks at each part of each line. It reads the foreground, the backg
 
 The client theme of the app maps the 16 colors to the brand palette. The palette has no cyan, so the spike uses the mean of green and blue. With the brand background, the named colors give a contrast of 5.9 to 16.7, except black (1.4) and bright black (3.2).
 
+The owner compared the app with the terminal client, side by side on one server, with the command `run.sh look`. The owner accepted the look of the colors, the styles and the tables. The comparison showed three differences:
+
+- The 16 named colors differ, as expected. The terminal picks its own colors, and the app uses the brand palette.
+- The colors of the 256-color table also differ. The terminal of the owner draws its own colors for that table, and the app uses the standard values.
+- In the app, the default text on a bright background is hard to read, because the bright colors of the brand palette are pale. Black text on the dark background is also hard to read.
+
+The third difference is a fact for the choice of the 16 colors of the app.
+
 ### A table of 120 columns in a narrow window
 
 The window was 600 pt wide, about 73 columns at 13 pt.
@@ -259,16 +267,13 @@ The scenario asks the accessibility of the text view the same questions that Voi
 
 The role is a text area with the label "Log of the world". The text of a row is the text of the line, with no escape code. Its attributes hold the font and the color. The window storage keeps each answer short. With all lines in the view, the first question takes 4.6 s.
 
+The owner then used VoiceOver itself, with speech, on a log of 10,000 lines. The command was `run.sh app 10000 hold`. The owner reported that VoiceOver worked. The report names no single kind of row, so it is a pass for the log as a whole.
+
 ### The binding
 
 UniFFI 0.33 made the Swift binding from proc macros, with no interface file. A Swift class takes the listener as a callback interface. The core calls it on its own thread, and the app moves each change to the main thread. The binding added no measurable time: the listener took 0.05 to 0.1 ms for each change.
 
 ## Not tested
-
-These need the owner, because they need a look at the screen or a sound:
-
-- VoiceOver itself, with speech. Steps: run `spikes/native-log/run.sh app 10000 hold`. Turn on VoiceOver with Cmd+F5. Move into the log with VO+Shift+Down. Read a line with VO+L, and the next line with VO+Down. Check that each row reads its text with no escape code, and that a table row reads in order.
-- The look of the colors, the styles and the columns. Steps: open the screenshots in `spikes/native-log/results/shots`. Compare `render-sgr.png`, `render-cols-jetbrains-kern.png` and `images-on-top.png` with the same lines in the terminal client in Rex. The program checks cover the values and the x positions, not the drawn pixels.
 
 These were out of the time limit:
 
@@ -290,6 +295,7 @@ The spike of issue 544, in pull request 553. The code is `spikes/native-log`, wi
 - `run.sh build` builds `mu`, the core, the binding and the app. The app has an ad hoc signature.
 - `run.sh all` runs every measurement of this page and writes the files in `results`.
 - `run.sh app <lines> <scenario>` runs one scenario: `open`, `rate`, `align`, `wide`, `sgr`, `render`, `images` or `a11y`.
+- `run.sh look` shows the app and the terminal client side by side, at the end of the same journal.
 - `run.sh gpu` reads how busy the GPU of the whole machine is: idle, during the rate scenario and under a known load.
 - `run.sh trace <template>` records an Instruments trace, with developer mode on. With the template "Animation Hitches", the script `hitches.py` also writes the times of each frame to `results/hitches.json`.
 
