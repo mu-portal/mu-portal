@@ -10,6 +10,7 @@ actionlint = "1.7.12"
 cargo-deny = "0.22.3"
 "cargo:cargo-insta" = "1.49.0"
 "cargo:cargo-nextest" = "0.9.152"
+changie = "1.27.0"
 hk = "2.16.0"
 node = "26.15.0"
 pnpm = "12.29.0"
@@ -69,6 +70,49 @@ run = '''
 title_file="$(mktemp)"
 printf '%s\n' "$PR_TITLE" > "$title_file"
 hk util check-conventional-commit "$title_file"
+'''
+
+[tasks."lint:changes"]
+description = "Check the change notes, and that CHANGELOG.md matches the version files"
+run = '''
+set -eu
+# Changie reads *.yaml only, so a note with another name is lost with no error.
+for note in .changes/unreleased/*; do
+  [ -e "$note" ] || continue
+  case "$note" in
+    *.yaml) ;;
+    *) echo "$note: the name of a change note ends in .yaml" >&2; exit 1 ;;
+  esac
+  # Changie accepts a note with no body.
+  if ! yq -e '(.body // "") | test("[^[:space:]]")' "$note" > /dev/null; then
+    echo "$note: the note has no body" >&2
+    exit 1
+  fi
+done
+changie batch patch --dry-run > /dev/null
+changie merge --dry-run | diff - CHANGELOG.md
+'''
+
+[tasks."lint:change-note"]
+description = "Check that a pull request with a change that a user can see adds a change note"
+# The title and the body are text from the pull request, so they stay in quoted expansions.
+run = '''
+set -eu
+: "${PR_TITLE:?}"
+title_is() { printf '%s\n' "$PR_TITLE" | grep -Eiq "$1"; }
+# Work outside the program needs no note, also with a "!".
+if title_is '^[a-z]+\((deps|ci|docs|openspec|skills|spikes|test|tests)\)!?:'; then exit 0; fi
+if ! title_is '^((feat|fix|perf)(\([^)]*\))?!?|[a-z]+(\([^)]*\))?!):'; then exit 0; fi
+if printf '%s\n' "${PR_BODY:-}" | tr -d '\r' \
+  | grep -Eiq '^[[:space:]>*-]*Changelog:[[:space:]]*none[^[:alnum:]]+[[:alnum:]]'; then
+  exit 0
+fi
+# A command of its own, so that a base that git cannot read fails the task.
+notes="$(git diff --name-only --no-renames --diff-filter=AM "${CHANGE_NOTE_BASE:-origin/main}...HEAD" -- '.changes/unreleased/*.yaml')"
+[ -z "$notes" ] || exit 0
+echo "This title marks a change that a user can see, and the branch adds no change note." >&2
+echo "Run 'changie new', or add a line 'Changelog: none, <reason>' to the pull request body." >&2
+exit 1
 '''
 
 [tasks.test]

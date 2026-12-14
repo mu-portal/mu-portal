@@ -51,11 +51,21 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
+      # The head of the branch with its history, so that the check of the change note compares it
+      # with its merge base.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
       - run: mise run lint:pr-title
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
+      - run: mise run lint:change-note
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          CHANGE_NOTE_BASE: ${{ github.event.pull_request.base.sha }}
 
   # The one check that the ruleset of main requires. `always()` keeps it from
   # being skipped after a failed job: a skipped required check counts as a pass.

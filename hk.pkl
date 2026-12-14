@@ -12,6 +12,10 @@ steps {
         glob = ".github/workflows/*.{yml,yaml}"
         check = "mise run lint:actions"
     }
+    ["changes"] {
+        glob = List(".changie.yaml", "CHANGELOG.md", ".changes/**")
+        check = "mise run lint:changes"
+    }
     ["toml"] = Builtins.taplo
     // Syntax only. The yq builtin is a formatter, and it rewrites comments.
     ["yaml"] {

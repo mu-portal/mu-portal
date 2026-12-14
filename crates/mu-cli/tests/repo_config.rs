@@ -470,6 +470,9 @@ fn hook_gaps(hk_pkl: &str) -> Vec<&'static str> {
     if !steps.contains("check = \"mise run lint:actions\"") {
         gaps.push("no workflow step that calls the lint:actions task");
     }
+    if !steps.contains("check = \"mise run lint:changes\"") {
+        gaps.push("no changelog step that calls the lint:changes task");
+    }
     if !hook_block(hk_pkl, "commit-msg").contains("Builtins.check_conventional_commit") {
         gaps.push("no commit-msg hook with the conventional commit check");
     }
@@ -510,6 +513,31 @@ fn pr_title_gaps(workflow: &str) -> Vec<&'static str> {
     });
     if !title_step {
         gaps.push("no step gives the title to the lint:pr-title task");
+    }
+    gaps
+}
+
+/// What keeps CI from requiring the change note of a pull request.
+fn change_note_gaps(workflow: &str) -> Vec<&'static str> {
+    let workflow = yaml(workflow);
+    let steps: Vec<&Json> = workflow["jobs"][PULL_REQUEST_JOB]["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .collect();
+    let mut gaps = Vec::new();
+    let task = steps.iter().any(|step| {
+        step["run"] == "mise run lint:change-note"
+            && step["env"]["PR_TITLE"] == "${{ github.event.pull_request.title }}"
+            && step["env"]["PR_BODY"] == "${{ github.event.pull_request.body }}"
+            && step["env"]["CHANGE_NOTE_BASE"] == "${{ github.event.pull_request.base.sha }}"
+    });
+    if !task {
+        gaps.push("no step gives the pull request to the lint:change-note task");
+    }
+    let history = steps.iter().any(|step| step["with"]["fetch-depth"] == 0);
+    if !history {
+        gaps.push("the checkout has no history");
     }
     gaps
 }
@@ -960,7 +988,7 @@ fn hooks_call_the_tasks() {
     let none: Vec<&str> = Vec::new();
     assert_eq!(hook_gaps(&repo_file("hk.pkl")), none);
 
-    let steps = "steps {\n    [\"fmt\"] {\n        check = \"mise run fmt\"\n    }\n    [\"actions\"] {\n        check = \"mise run lint:actions\"\n    }\n}\n";
+    let steps = "steps {\n    [\"fmt\"] {\n        check = \"mise run fmt\"\n    }\n    [\"actions\"] {\n        check = \"mise run lint:actions\"\n    }\n    [\"changes\"] {\n        check = \"mise run lint:changes\"\n    }\n}\n";
     let commit = "    [\"commit-msg\"] {\n        steps {\n            [\"conventional\"] = Builtins.check_conventional_commit\n        }\n    }\n";
     let push = "    [\"pre-push\"] {\n        steps {\n            [\"check\"] {\n                check = \"mise run check\"\n            }\n        }\n    }\n";
     let pkl = |steps: &str, hooks: &str| format!("{steps}\nhooks {{\n{hooks}}}\n");
@@ -1024,6 +1052,22 @@ fn ci_checks_the_pr_title() {
     assert_eq!(
         pr_title_gaps(&workflow(types, "")),
         ["no step gives the title to the lint:pr-title task"]
+    );
+}
+
+#[test]
+fn ci_requires_a_change_note() {
+    let none: Vec<&str> = Vec::new();
+    let ci = repo_file(".github/workflows/ci.yml");
+    assert_eq!(change_note_gaps(&ci), none);
+
+    assert_eq!(
+        change_note_gaps(&ci.replace("fetch-depth: 0", "fetch-depth: 1")),
+        ["the checkout has no history"]
+    );
+    assert_eq!(
+        change_note_gaps(&ci.replace("PR_BODY:", "BODY:")),
+        ["no step gives the pull request to the lint:change-note task"]
     );
 }
 

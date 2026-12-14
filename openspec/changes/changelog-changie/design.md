@@ -14,7 +14,7 @@ See proposal.md. CI runs one `mise` task in each step, and a test holds that rul
 
 ### D1: The layout of `changie init`, with the versions of the tags
 
-`.changie.yaml`, `.changes/` and `CHANGELOG.md` are those of `changie init`. A version is `v<semver>`, as the tags are. The `auto` levels stay below 1.0.0: no kind raises the major number. So `Changed` and `Removed` get `auto: minor`, where `changie init` writes `major`. The 0.1.0 entry is made with `changie new`, `changie batch` and `changie merge`, so no file of the tool is written by hand.
+`.changie.yaml`, `.changes/` and `CHANGELOG.md` are those of `changie init`. A version is `v<semver>`, as the tags are. The name of a note gets milliseconds, because two notes of one kind in one second otherwise become one file. The `auto` levels stay below 1.0.0: no kind raises the major number. So `Changed` and `Removed` get `auto: minor`, where `changie init` writes `major`. The 0.1.0 entry is made with `changie new`, `changie batch` and `changie merge`, so no file of the tool is written by hand.
 
 ### D2: `changie merge` writes the version of `Cargo.toml`
 
@@ -36,7 +36,7 @@ Alternatives: the CI example of Changie uses `brettcannon/check-for-changed-file
 
 - Before a commit: if a file of Changie changes, `lint:changes` runs. It takes less than a second.
 - Before a push: nothing new. The requirement of a note needs the title of the pull request.
-- CI: the `hooks` job runs `lint:changes` on every file through `hooks:check`. The `commits` job, which runs for pull requests only and already has the title, runs `lint:change-note`. Its checkout gets `fetch-depth: 0`, and the step gets the base commit of the pull request in `CHANGE_NOTE_BASE`. `ci-ok` already needs both jobs, so the ruleset does not change.
+- CI: the `hooks` job runs `lint:changes` on every file through `hooks:check`. The `commits` job, which runs for pull requests only and already has the title, runs `lint:change-note`. Its checkout takes the head of the branch with `fetch-depth: 0`, and the step gets the base commit of the pull request in `CHANGE_NOTE_BASE`. `ci-ok` already needs both jobs, so the ruleset does not change.
 
 ### D6: The version policy
 
