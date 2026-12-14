@@ -26,7 +26,7 @@ The repository SHALL provide a task, `lint:changes`, over the change notes of Ch
 - **THEN** it fails
 
 ### Requirement: A change that a user can see has a note
-IF the title has the type `feat`, `fix` or `perf`, or a `!`, and the branch adds no note, THEN the task `lint:change-note` SHALL fail. An edit of a note counts as a note. CI SHALL run it for each pull request, with the title, the body and the base commit.
+IF a title has the type `feat`, `fix` or `perf`, or a `!` before its colon, and the branch adds no note, THEN `lint:change-note` SHALL fail. An edit of a note counts, a deletion does not. A scope outside the program needs none, also with a `!`. CI SHALL run it for each pull request.
 
 #### Scenario: A feature with no note
 - **WHEN** the title is `feat(tui): x`, or `fix: x`, or `refactor!: x`, and the branch adds no note
@@ -41,11 +41,23 @@ IF the title has the type `feat`, `fix` or `perf`, or a `!`, and the branch adds
 - **THEN** the task succeeds with no note
 
 #### Scenario: A scope outside the program
-- **WHEN** the title has the scope `deps`, `ci`, `docs`, `openspec`, `skills`, `spikes`, `test` or `tests`, such as `fix(deps): x`
+- **WHEN** the title has the scope `deps`, `ci`, `docs`, `openspec`, `skills`, `spikes`, `test` or `tests`, such as `fix(deps): x` or `fix(deps)!: x`
 - **THEN** the task succeeds with no note
 
+#### Scenario: A mark in the text of a title
+- **WHEN** the title is `docs: warn louder!`
+- **THEN** the task succeeds with no note
+
+#### Scenario: A deleted note
+- **WHEN** the title is `feat: x` and the branch only deletes a note
+- **THEN** the task fails
+
+#### Scenario: A note of the base branch
+- **WHEN** the base branch gains a note after the branch point, and the branch adds none
+- **THEN** the task fails
+
 #### Scenario: A stated exception
-- **WHEN** the body holds a line `Changelog: none` with a reason
+- **WHEN** the body holds a line `Changelog: none` with a reason, also with a list mark before it or with CRLF line ends
 - **THEN** the task succeeds with no note
 
 #### Scenario: An exception with no reason
@@ -56,6 +68,25 @@ IF the title has the type `feat`, `fix` or `perf`, or a `!`, and the branch adds
 - **WHEN** a reader reads `.github/workflows/ci.yml`
 - **THEN** one step of the job `commits` runs `mise run lint:change-note` with the title in `PR_TITLE`, the body in `PR_BODY` and the base commit in `CHANGE_NOTE_BASE`
 - **AND** the checkout of that job has the full history
+
+### Requirement: The notes follow the version policy
+The kinds SHALL be those of Keep a Changelog. WHILE the version is below 1.0.0, no kind SHALL raise the major number. `CHANGELOG.md` SHALL hold the entry of v0.1.0. The workspace version SHALL NOT be older than the newest entry.
+
+#### Scenario: No kind raises the major number
+- **WHEN** `changie batch auto` runs on a copy with one note of each kind
+- **THEN** the new version raises the minor number
+
+#### Scenario: The first entry
+- **WHEN** a reader reads `CHANGELOG.md` and `Cargo.toml`
+- **THEN** `CHANGELOG.md` holds a heading of `v0.1.0`
+- **AND** the workspace version is not older than the newest heading
+
+### Requirement: The documentation states the rules of the notes
+The Contributing pages, `AGENTS.md` and the pull request template SHALL state when a pull request needs a note. A Contributing page SHALL state the version policy and the release steps.
+
+#### Scenario: A contributor finds the rules
+- **WHEN** a reader opens the Contributing page of the changelog
+- **THEN** it states the notes, the checks, the versions and the release steps
 
 ### Requirement: A merge writes the workspace version
 WHEN `changie merge` runs, it SHALL write the newest version, with no `v`, to `[workspace.package]` in `Cargo.toml`. It SHALL change no other line of that file.
