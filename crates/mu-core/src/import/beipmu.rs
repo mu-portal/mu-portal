@@ -451,32 +451,42 @@ fn with_placeholders(line: &str, name: &str, password: Option<&str>) -> Option<F
     if line.starts_with('/') {
         return None;
     }
-    // A password as plain text in the line would go into the template, so into a file.
-    // Only a connect word is left out, because a short password can be a part of `connect`.
-    // The rest is one text: a password can hold a space, and a line can have other separators.
-    let verb = line
-        .find(|c: char| !c.is_ascii_alphabetic())
-        .map_or(line, |end| &line[..end]);
-    let rest = if CONNECT_WORDS
-        .iter()
-        .any(|word| verb.eq_ignore_ascii_case(word))
-    {
-        &line[verb.len()..]
-    } else {
-        line
-    };
-    let plain = rest.replace("%NAME%", " ").replace("%PASSWORD%", " ");
-    // A password with a % can hold the text of a placeholder, which `plain` no longer has.
-    if plain.contains(password) || (password.contains('%') && rest.contains(password)) {
+    let template = line
+        .replace("%NAME%", "{login}")
+        .replace("%PASSWORD%", "{password}");
+    if holds_password(&template, password) {
         return None;
     }
     Some(Found {
         name: name.to_owned(),
-        template: line
-            .replace("%NAME%", "{login}")
-            .replace("%PASSWORD%", "{password}"),
+        template,
         password: password.to_owned(),
     })
+}
+
+/// Whether the file text of `template` holds `password`. A connect word at the start is left
+/// out, because a short password can be a part of `connect`, and so are the placeholders, unless
+/// the password holds a brace. The rest is one text: a password can hold a space, and a line can
+/// have other separators.
+fn holds_password(template: &str, password: &str) -> bool {
+    let verb = template
+        .find(|c: char| !c.is_ascii_alphabetic())
+        .map_or(template, |end| &template[..end]);
+    let rest = if CONNECT_WORDS
+        .iter()
+        .any(|word| verb.eq_ignore_ascii_case(word))
+    {
+        &template[verb.len()..]
+    } else {
+        template
+    };
+    if password.contains(['{', '}']) {
+        return rest.contains(password);
+    }
+    // A line break joins no two parts, because no line of a template holds one.
+    rest.replace("{login}", "\n")
+        .replace("{password}", "\n")
+        .contains(password)
 }
 
 /// The login of a line of three words: a connect word, a name and a password.
@@ -505,6 +515,8 @@ fn three_words(line: &str, character: &str) -> Option<Found> {
         || placeholder
         || password.contains(char::is_whitespace)
         || (name != "%NAME%" && name.starts_with('%') && name.ends_with('%'))
+        || (name != "%NAME%" && name.contains("%NAME%"))
+        || password.contains("%NAME%")
     {
         return None;
     }

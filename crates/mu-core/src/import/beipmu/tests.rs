@@ -152,8 +152,26 @@ fn the_password_guard_edges() {
     ] {
         assert_eq!(login(line, "made-up-pw"), None, "{line}");
     }
-    // A password that holds the text of a placeholder.
-    assert_eq!(login("connect %PASSWORD% a%NAME%b", "a%NAME%b"), None);
+    // The template that goes into the file decides. BeipMU sends aAriab for a%NAME%b, and the
+    // template a{login}b holds no password.
+    assert_eq!(
+        login("connect %PASSWORD% a%NAME%b", "a%NAME%b"),
+        Some(found("Aria", "connect {password} a{login}b", "a%NAME%b"))
+    );
+    // A password that is a part of a placeholder of the line.
+    for password in ["WORD%", "%PASS", "E%", "in", "word"] {
+        assert_eq!(
+            login("connect %NAME% %PASSWORD%", password),
+            Some(found("Aria", "connect {login} {password}", password)),
+            "{password}"
+        );
+    }
+    // A password that the template holds as text.
+    assert_eq!(login("connect %NAME% %PASSWORD%", "{password}"), None);
+    assert_eq!(login("connect x%NAME% %PASSWORD%", "x{login}"), None);
+    // A word of three that holds %NAME% with other text.
+    assert_eq!(login("connect x%NAME% literal-pw", ""), None);
+    assert_eq!(login("connect Aria pw%NAME%", ""), None);
     // A line with %PASSWORD% that gives no login is not read as a login of three words.
     assert_eq!(login("connect x%PASSWORD% y", ""), None);
     assert_eq!(login("connect x%PASSWORD% made-up-pw", "made-up-pw"), None);

@@ -67,9 +67,11 @@ of these forms, after it removes a `/delay <time> "..."` around the line:
    the line had them.
 
 Any other line gives no login. So no unknown text goes into a file, because it can hold a
-password. A form 1 line also gives no login if it holds the password outside its connect word,
-with the placeholders out of that text. The text counts as one, because a password can hold a
-space, and a line can have other separators. A line with no connect word counts as a whole. For
+password. A form 1 line also gives no login if its template holds the password outside its
+connect word and its placeholders, because the template goes into the file. A password with a
+brace counts with the placeholders in. The text counts as one, because a password can hold a
+space, and a line can have other separators. A line with no connect word counts as a whole. A
+form 2 line gives no login if a word other than a whole `%NAME%` holds `%NAME%`. For
 the same reason, an `IdleString` that holds the password of its character gives no anti-idle
 line. A login name that equals the password stays: it is the
 name of the character, as with a guest login.
