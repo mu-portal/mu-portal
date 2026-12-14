@@ -154,6 +154,21 @@ async fn no_output_and_no_file_holds_a_password() {
 }
 
 #[tokio::test]
+async fn the_login_of_beipmu_wins_over_the_template_of_the_type() {
+    let (_file_dir, file) = base(ARIA);
+    let dir = ConfigDir::empty().file(
+        "types/mytype.toml",
+        "extends = \"tinymux\"\n[login]\ntemplate = \"login {login} {password}\"\n",
+    );
+    let server = serving(dir.path()).start().await;
+    ok(&import(&server, &file, &["--type", "mytype"], "").await);
+    holds(
+        &show(dir.path(), "alpha-mush/aria"),
+        &["template = \"connect {login} {password}\""],
+    );
+}
+
+#[tokio::test]
 async fn each_setting_of_a_server_and_a_character() {
     let (_file_dir, file) = config(&[
         server_of(

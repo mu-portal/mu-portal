@@ -51,6 +51,9 @@ Under `Connections.Shortcuts.<server>`: `Host`, `TLS`, `Encoding`, and each
 `IdleTimeout` and `IdleString`. It counts `Triggers`, `Aliases`, `KeyboardMacros2` and
 `Puppets`. `VerifyCertificate` is not read, because mu always verifies (D6).
 
+`CP1252` is the default of BeipMU, so it maps to `iso-8859-1` with no note. A note for it
+would name most servers. Each other set that mu lacks, such as `CP437`, has a note.
+
 ### D4: A login needs a password that the import can separate
 
 An empty `Password` counts as not set. The import takes the first line of `Connect` that has one

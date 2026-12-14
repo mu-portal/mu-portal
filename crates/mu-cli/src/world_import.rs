@@ -175,10 +175,8 @@ fn import(
         text
     });
     let printed = crate::print_filtered("world", &lines);
-    if let Some(reason) = cannot_store(&store)
-        && added.iter().any(|world| world.login.is_some())
-    {
-        return Err(format!("{reason}; nothing is imported"));
+    if let Some(refusal) = no_store_for(&store, &added) {
+        return Err(refusal);
     }
     let new_game = |world: &PlannedWorld| {
         !listed_games.contains(world.id.game()) && !there(&game_path(&world.id))
@@ -209,6 +207,15 @@ fn import(
         }
     }
     Ok(if failed { ExitCode::from(1) } else { printed })
+}
+
+/// Why the import adds none of `added`: one has a password, and the server cannot store it.
+fn no_store_for(store: &proto::GetSecretStoreResponse, added: &[PlannedWorld]) -> Option<String> {
+    let reason = cannot_store(store)?;
+    added
+        .iter()
+        .any(|world| world.login.is_some())
+        .then(|| format!("{reason}; nothing is imported"))
 }
 
 /// The pins that the user accepts for the new TLS games of `added`.
@@ -306,7 +313,7 @@ fn request(
             .map(|login| proto::NewLogin {
                 name: login.name,
                 password: Some(LoginPassword::Given(login.password.expose().to_owned())),
-                template: login.template,
+                template: Some(login.template),
                 ..Default::default()
             })
             .into(),
@@ -343,6 +350,29 @@ mod tests {
         for input in ["", "\n", "n\n", "Y\n", "YES\n", "ye\n", "yess\n", " yes\n"] {
             assert_eq!(step(pinnable(), input).0, None, "{input:?}");
         }
+    }
+
+    /// The binary test of this refusal runs only off macOS, which always has a store.
+    #[test]
+    fn a_server_with_no_store_takes_no_password() {
+        let file = "Version=1\nConnections.Shortcuts.Alpha\n{\nHost=h:1\n\
+                    Characters.Aria.Connect=\"connect Aria made-up-pw\"\n}\n";
+        let worlds = beipmu::plan(file.as_bytes()).expect("a plan").worlds;
+        let none = proto::GetSecretStoreResponse {
+            reason: Some("no store".to_owned()),
+            ..Default::default()
+        };
+        let refusal = no_store_for(&none, &worlds).expect("a refusal");
+        assert!(
+            refusal.ends_with("no store; nothing is imported"),
+            "{refusal}"
+        );
+        let some = proto::GetSecretStoreResponse {
+            store: Some("keychain".to_owned()),
+            ..Default::default()
+        };
+        assert_eq!(no_store_for(&some, &worlds), None);
+        assert_eq!(no_store_for(&none, &[]), None);
     }
 
     #[test]

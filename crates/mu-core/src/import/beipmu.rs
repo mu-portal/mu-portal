@@ -17,7 +17,7 @@ use mu_config::PART_MAX;
 use self::tree::Scope;
 use crate::id::WorldId;
 use crate::secret::Secret;
-use crate::world::{DEFAULT_LOGIN_TEMPLATE, check_login};
+use crate::world::check_login;
 
 /// The connect words of a login of three words.
 const CONNECT_WORDS: [&str; 6] = ["connect", "conn", "con", "co", "cd", "ch"];
@@ -62,8 +62,8 @@ pub struct PlannedWorld {
 pub struct PlannedLogin {
     /// The login name.
     pub name: String,
-    /// The template, or none for the default template.
-    pub template: Option<String>,
+    /// The template.
+    pub template: String,
     /// The password.
     pub password: Secret,
 }
@@ -304,10 +304,11 @@ impl Plan {
                     count: lines.len() - 1,
                 });
             }
-            let template = (found.template != DEFAULT_LOGIN_TEMPLATE).then_some(found.template);
+            // The character file always holds the template: a type or a game can have another
+            // one, and the login of BeipMU must win.
             return Some(PlannedLogin {
                 name: found.name,
-                template,
+                template: found.template,
                 password: Secret::new(found.password),
             });
         }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::world::DEFAULT_LOGIN_TEMPLATE;
 
 /// A file with one server, `Alpha MUSH`, with the lines `server` and the characters
 /// `characters`.
@@ -22,10 +23,7 @@ fn login(connect: &str, password: &str) -> Option<(String, String, String)> {
     plan.worlds[0].login.as_ref().map(|login| {
         (
             login.name.clone(),
-            login
-                .template
-                .clone()
-                .unwrap_or_else(|| DEFAULT_LOGIN_TEMPLATE.to_owned()),
+            login.template.clone(),
             login.password.expose().to_owned(),
         )
     })
@@ -68,7 +66,10 @@ fn a_delay_around_the_login_is_noted() {
     let plan =
         aria("Connect=\"/delay 3s \\\"connect %NAME% %PASSWORD%\\\"\"\nPassword=\"made-up-pw\"");
     let login = plan.worlds[0].login.as_ref().expect("a login");
-    assert_eq!((login.name.as_str(), &login.template), ("Aria", &None));
+    assert_eq!(
+        (login.name.as_str(), login.template.as_str()),
+        ("Aria", DEFAULT_LOGIN_TEMPLATE)
+    );
     assert!(plan.notes.contains(&Note::Delay {
         world: plan.worlds[0].id.clone()
     }));
@@ -163,9 +164,17 @@ fn the_anti_idle_minutes_at_the_limits() {
 }
 
 #[test]
-fn an_anti_idle_line_with_a_line_break_is_not_imported() {
-    let plan = aria("IdleEnabled=true\nIdleString=\"a\\r\\nb\"");
-    assert_eq!(plan.worlds[0].anti_idle, None);
+fn an_anti_idle_line_that_is_no_line_is_not_imported() {
+    for fields in [
+        "IdleEnabled=true\nIdleString=\"a\\r\\nb\"",
+        "IdleEnabled=true\nIdleString=\"\"",
+        "IdleEnabled=true",
+    ] {
+        let plan = aria(fields);
+        let world = plan.worlds[0].id.clone();
+        assert_eq!(plan.worlds[0].anti_idle, None, "{fields}");
+        assert!(plan.notes.contains(&Note::AntiIdle { world }), "{fields}");
+    }
 }
 
 #[test]
@@ -267,7 +276,8 @@ fn a_character_set_that_mu_lacks_is_noted() {
 
 #[test]
 fn what_is_left_is_counted() {
-    let triggers = "Triggers\n{\n{\nTriggers\n{\n{\n}\n}\n}\n}\nAliases\n{\n{\n}\n}";
+    let triggers = "Triggers\n{\n{\nTriggers\n{\n{\n}\n}\n}\n}\nAliases\n{\n{\n}\n}\n\
+                    \"KeyboardMacros2\"\n{\n{\n}\n}";
     let plan =
         plan(file(triggers, "Aria\n{\nPuppets\n{\nPip\n{\n}\n}\n}").as_bytes()).expect("a plan");
     assert_eq!(
@@ -275,7 +285,7 @@ fn what_is_left_is_counted() {
         Left {
             triggers: 2,
             aliases: 1,
-            macros: 0,
+            macros: 1,
             puppets: 1
         }
     );
