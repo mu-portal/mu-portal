@@ -7,7 +7,9 @@ checks of the files, stores a given password and writes the files. The server li
 private Unix socket, so the client and the server are on one machine.
 
 BeipMU is public source under the MIT license. `src/Root.prp` names each property, and
-`src/ConfigParser.cpp` reads the lines. The string parser is not in that repository.
+`src/ConfigParser.cpp` reads the lines. The string parser is not in that repository. The facts
+about BeipMU in this design come from that source at commit `c2ab548`, and from its
+`Assets/SampleConfig.txt`.
 
 ## Goals / Non-Goals
 
@@ -51,17 +53,20 @@ Under `Connections.Shortcuts.<server>`: `Host`, `TLS`, `Encoding`, and each
 
 ### D4: A login needs a password that the import can separate
 
-The import takes the first line of `Connect` that has one of these forms, after it removes a
-`/delay <time> "..."` around the line:
+An empty `Password` counts as not set. The import takes the first line of `Connect` that has one
+of these forms, after it removes a `/delay <time> "..."` around the line:
 
 1. The line holds `%PASSWORD%`, does not start with `/`, and `Password` is set. The template is
    the line with `{login}` and `{password}` in place of the placeholders.
 2. The line is three words: a connect word (`connect`, `conn`, `con`, `co`, `cd` or `ch`), a
-   name (a word, a quoted name or `%NAME%`) and a password word. The template is the connect
-   word, `{login}` and `{password}`, with quotes around `{login}` if the line had them.
+   name (a word, a quoted name or `%NAME%`) and a password word that is no `%...%` placeholder.
+   The template is the connect word, `{login}` and `{password}`, with quotes around `{login}` if
+   the line had them.
 
 Any other line gives no login. So no unknown text goes into a file, because it can hold a
-password. A template that holds the password text is refused too.
+password. A form 1 line also gives no login if one of its words, other than the first word and
+the placeholders, holds the password. A login name that equals the password stays: it is the
+name of the character, as with a guest login.
 
 ### D5: The plan holds each password as a secret
 
@@ -70,26 +75,59 @@ with no free text from a connect string. So no output can hold a password.
 
 ### D6: The command checks the certificate and asks
 
-For each TLS game that has a world to add, the command connects one time with the roots of the
-system. If the roots reject the certificate for a cause that a pin can accept, it connects again
-with that fingerprint as the pin. If that works, it asks. The check is the engine's own TLS
-transport, so the answer equals the later connect. The server and the command run on one
-machine, so they use the same roots. A remote server needs this check in the server.
+For each new TLS game that has a world to add, the command connects one time with the roots of
+the system. If the roots reject the certificate for a cause that a pin can accept, it connects
+again with that fingerprint as the pin. If that works, it asks. The check is in
+`mu_core::tls` and uses the engine's own TLS transport: it takes the fingerprint and the cause
+from the verifier, and parses no refusal text. So the answer equals the later connect. It stops
+after 10 seconds. The server and the command run on one machine, so they use the same roots. A
+remote server needs this check in the server.
 
-The command reads the answer from stdin, as `mu world password` reads a password. The TLS
-decision rejects a pin that nobody sees. This pin is one that the owner accepts.
+The pin step takes the result of the check as its input. The command reads one echoed line of
+stdin with `password::first_line`, also on a terminal. Only `y` and `yes` pin. The TLS decision
+rejects a pin that nobody sees. This pin is one that the user accepts.
 
-### D7: An existing world is skipped before any work
+### D7: An existing world or game is not changed
 
 The command asks `ListWorlds` first. It skips each id that exists, so a second run stores no
-password and asks no question.
+password and asks no question. A game that has a world in that list exists. For it, the command
+sends the host, the port and TLS, so another address refuses the add. It sends no type, no
+character set and no pin, so the settings of the game stay, and it asks no pin question.
 
 ### D8: AddWorld takes the settings as optional fields
 
 `AddWorldRequest` gets `tls_pin`, `charset`, `autoconnect` and `anti_idle`, and `NewLogin` gets
-`template`. `charset` and `tls_pin` go to a new game file. For a game that exists they must
-equal its values, as `host` does. The other fields go to the character file. A write of the
-files by the command was the other choice, and the configuration store forbids it.
+`template`. `charset` and `tls_pin` go to a new game file. For a game that exists, a value that
+the request holds must equal the value of the game, as `host` does. The other fields go to the
+character file. A write of the files by the command was the other choice, and the configuration
+store forbids it.
+
+### D9: The id of a world comes from the two names
+
+A part of an id is the name in lowercase, with each run of characters outside `a-z` and `0-9`
+as one `-`, and no `-` at an end. An empty part is `game` or `character`. A part that does not
+start with a letter gets `g-` or `c-` in front. The part is cut to `PART_MAX` of `mu_config`.
+A second equal part gets `-2`, then `-3`, and the base is cut so that the whole part fits. Game
+parts are unique in the file, and character parts are unique in their game. Each id goes
+through `WorldId::from_str`.
+
+### D10: How rules and triggers come later
+
+The change that imports rules reads the same tree. This table is the plan for it.
+
+| BeipMU | mu |
+|---|---|
+| `Connections.Triggers` | `[rules.*]` of each type that the import uses |
+| `Triggers` of a server | `[rules.*]` of its game file |
+| `Triggers` of a character | `[rules.*]` of its character file |
+| `FindString.MatchText` with `RegularExpression` | `pattern`. BeipMU uses PCRE2, so a pattern that does not compile is reported |
+| Plain `MatchText`, `MatchCase`, `StartsWith`, `EndsWith`, `WholeWord` | `pattern` with the text escaped, `(?i)`, `^`, `$`, `\b` |
+| `Spawn.Title`, `Spawn.CaptureUntil` | `stream`, `until` |
+| `StopProcessing` | `stop` |
+| `Disabled` | not imported |
+| Child `Triggers` | rules after their parent |
+| `Gag`, `Color`, `Style`, `Paragraph`, `Sound`, `Toast`, `Speech`, `Send`, `Filter`, `Avatar`, `Stat`, `Script`, `Activate` | mu rules have no such action: reported |
+| `Aliases`, `KeyboardMacros2` | mu has no rule for input: reported |
 
 ## Risks / Trade-offs
 
@@ -104,25 +142,25 @@ files by the command was the other choice, and the configuration store forbids i
 
 | Requirement | Decision |
 |---|---|
-| The import makes one world for each character | D1, D2, D3, D8 |
+| The import makes one world for each character | D1, D2, D3, D8, D9 |
 | The login comes from the connect string | D4, D8 |
 | A password goes only to the secret store | D1, D5 |
 | The import takes the connection settings | D3, D8 |
 | The import asks before it pins a certificate | D6 |
 | The import changes no world that exists | D7, D8 |
-| The import reports what it does not take | D2, D3 |
+| The import reports what it does not take | D2, D3, D10 |
 | A dry run writes nothing | D1, D2 |
 
 ## Reuse
 
-- `crates/mu-core/src/import/beipmu.rs` (new): the value checks of `crates/mu-core/src/world/check.rs`.
-- `crates/mu-cli/src/world_import.rs` (new): the calls, the store check and the report of `crates/mu-cli/src/world.rs`, and the stdin read of `crates/mu-cli/src/password.rs`.
+- `crates/mu-core/src/import/beipmu.rs` (new): the value checks of `crates/mu-core/src/world/check.rs`, and `WorldId` and `PART_MAX` of `crates/mu-config/src/world_id.rs`.
+- `crates/mu-cli/src/world_import.rs` (new): the calls of `crates/mu-cli/src/world.rs`. The store check of `add` and the print of the failure notices move to `pub(crate)` helpers there, and `add` and the import both call them. The answer is read by `first_line` of `crates/mu-cli/src/password.rs`, made `pub(crate)`.
 - The certificate check: `TlsTransport` in `crates/mu-core/src/tls.rs`.
 - The new fields: `NewGame`, `NewLogin` and `character_text` in `crates/mu-core/src/world/new_files.rs`, and `plan_add` in `crates/mu-server/src/store/worlds.rs`.
 
 ## Invariants
 
-- I1: No password of the BeipMU file is in a file of the configuration directory or in the output. Enforced: `crates/mu-core/src/import/beipmu.rs`. Test: `no_output_and_no_file_holds_a_password`.
+- I1: No password of a login is in a file of the configuration directory or in the output, apart from the text of a name (D4). Enforced: `crates/mu-core/src/import/beipmu.rs`. Test: `no_output_and_no_file_holds_a_password`.
 - I2: A parse error holds no text of the file. Enforced: `crates/mu-core/src/import/beipmu.rs`. Test: `a_parse_error_names_only_the_line`.
 - I3: The import replaces no file. Enforced: `crates/mu-server/src/store/worlds.rs`. Test: `a_second_import_changes_nothing`.
 - I4: The import writes a pin only after a yes. Enforced: `crates/mu-cli/src/world_import.rs`. Test: `no_answer_leaves_no_pin`.
@@ -130,7 +168,8 @@ files by the command was the other choice, and the configuration store forbids i
 ## Not covered
 
 - A login over two prompts (name, then password, on two lines): no MU server of the built-in types uses it. The world logs in by hand.
-- A login form with no password, such as a guest: mu needs `{password}` in a template.
+- A login form with no password, such as `connect guest`: mu needs `{password}` in a template.
+- A server that the user adds in BeipMU before another server of the same id: it takes the id without `-2`. The address check refuses the add then.
 - A connect word of a game with its own login command and a literal password: the import cannot find the password in it.
 - A file of a BeipMU older than the current format, with `Port` apart from `Host`: BeipMU writes the current format when it saves.
 - Commands of `Connect` after the login, and `/delay`: mu has no setting for them.

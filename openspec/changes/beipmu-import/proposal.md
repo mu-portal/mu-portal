@@ -26,11 +26,13 @@ Choices that the owner notices in use:
 | Command | `mu world import beipmu <FILE>` |
 | Flags | `--dry-run`, `--type <TYPE>`, `--server`, `--device` |
 | Type of each new game | `tinymux`, or the value of `--type`. BeipMU stores no server type |
-| World id | The server name and the character name, in lowercase. Each run of other characters is one `-`. A second equal id gets `-2` |
+| World id | The server name and the character name, in lowercase. Each run of other characters is one `-`. An id that starts with no letter gets `g-` or `c-`. An empty one is `game` or `character`. It holds at most 64 characters. A second equal id gets `-2` |
 | Character set | `utf-8` if BeipMU stores `UTF8`, else `iso-8859-1`. `CP1252` and `CP437` have no equal in mu |
-| Anti-idle | BeipMU minutes become `anti_idle.seconds`, from 60 to 86400 |
+| Anti-idle | BeipMU minutes become `anti_idle.seconds`, from 60 to 86400. Under 1 minute counts as 1, as BeipMU does. Over 1440 minutes: not imported |
 | Pin question | Only `y` or `yes` pins. Each other answer, and the end of stdin, leaves no pin |
 | A world that exists | Not changed. A second import adds only the new characters |
+| A game that exists | Its host, port and TLS must agree. Its type, character set and pin stay |
+| Check of a certificate | At most 10 seconds for each TLS game |
 | Refusals | No server can store a password: the import writes nothing. A file that is not a BeipMU configuration: the import writes nothing |
 | Untested | A real BeipMU file. The owner runs that test. The BeipMU source does not hold its string parser, so the escapes come from the files that it ships |
 

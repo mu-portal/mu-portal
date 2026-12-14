@@ -29,6 +29,10 @@ WHEN the user imports a BeipMU file, the import SHALL add one world for each cha
 - **WHEN** the file holds the servers `Alpha MUSH` and `alpha-mush`, and a server `4 Winds`
 - **THEN** the games are `alpha-mush`, `alpha-mush-2` and `g-4-winds`
 
+#### Scenario: A long name and a name with no letter
+- **WHEN** a server name has 80 letters, and a server is named `!!!`
+- **THEN** the first game id is its first 64 letters, and the second is `game`
+
 #### Scenario: A server with no character
 - **WHEN** a server has no character
 - **THEN** the import adds no world for it, and stderr names it
@@ -65,6 +69,14 @@ WHEN a connect string holds a login with a password, the import SHALL write its 
 - **WHEN** the character has `Connect="connect guest"` and no `Password`
 - **THEN** the world has no login, and stderr says that the world logs in by hand
 
+#### Scenario: A guest login
+- **WHEN** the character `Guest` has `Connect="connect guest guest"`
+- **THEN** the name is `guest`, the store holds the password and the template is `connect {login} {password}`
+
+#### Scenario: A password that the line holds twice
+- **WHEN** the connect string holds `%PASSWORD%` and also the password text as a word
+- **THEN** the world has no login, and stderr names the world and not the word
+
 #### Scenario: A connect string that the import does not know
 - **WHEN** the character has `Connect="hello there my secret words"`
 - **THEN** the world has no login, and stderr names the world and holds no part of the connect string
@@ -74,7 +86,7 @@ WHEN a connect string holds a login with a password, the import SHALL write its 
 - **THEN** the world has no login, and stderr names the world
 
 ### Requirement: A password goes only to the secret store
-The import SHALL give each password to the server to store, and SHALL write no password into a file, to stdout or to stderr.
+The import SHALL give each password to the server to store, and SHALL write no password of a login into a file, to stdout or to stderr. A server name, character name, host or login name that has the same text as a password stays, because the file holds it as a name.
 
 #### Scenario: The files hold a reference
 - **WHEN** the user imports the base file
@@ -117,6 +129,10 @@ The import SHALL write TLS, the character set, the anti-idle line and the connec
 - **WHEN** `IdleEnabled=true` and `IdleString` is empty or has a line break
 - **THEN** the world has no anti-idle setting, and stderr names the world
 
+#### Scenario: The limits of the anti-idle time
+- **WHEN** `IdleTimeout` is `0`, `1440` or `1441`
+- **THEN** `anti_idle.seconds` is 60, then 86400, and for `1441` the world has no anti-idle setting and stderr names the world
+
 #### Scenario: Connect at start
 - **WHEN** the character has `ConnectAtStartup=true`
 - **THEN** the world has `autoconnect = true`
@@ -131,7 +147,7 @@ WHERE a TLS game shows a certificate that the roots reject and a pin can accept,
 - **AND** the game file sets `tls.pin` to that fingerprint, and the world connects
 
 #### Scenario: The user says no
-- **WHEN** the user gives `n`, or stdin ends
+- **WHEN** the user gives `n`, `Y`, `yess` or an empty line, or stdin ends
 - **THEN** the game file has no `tls.pin`, the world is added, and stderr says that it cannot connect without a pin
 
 #### Scenario: A certificate that the roots accept
@@ -147,7 +163,7 @@ WHERE a TLS game shows a certificate that the roots reject and a pin can accept,
 - **THEN** the import asks nothing, adds the world with no pin, and stderr says why it cannot connect
 
 #### Scenario: A game that does not answer
-- **WHEN** nothing listens at the address of a TLS game
+- **WHEN** nothing listens at the address of a TLS game, or the game does not answer in 10 seconds
 - **THEN** the import adds the world with no pin, and stderr says that it did not check the certificate
 
 ### Requirement: The import changes no world that exists
@@ -156,6 +172,11 @@ IF a world of an imported id exists, THEN the import SHALL leave it as it is and
 #### Scenario: A second import
 - **WHEN** the user runs the import two times
 - **THEN** the second run prints `alpha-mush/aria: exists, not changed`, writes no file, stores no password and exits with status 0
+
+#### Scenario: A game that exists with its own settings
+- **GIVEN** `games/alpha-mush.toml` with the same host and port, `extends = "pennmush"` and no `charset`
+- **WHEN** the user runs the import
+- **THEN** the import adds `alpha-mush/aria`, asks no pin question and leaves the game file as it is
 
 #### Scenario: A game that exists with another address
 - **GIVEN** `games/alpha-mush.toml` with another `host`
