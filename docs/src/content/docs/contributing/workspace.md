@@ -14,6 +14,7 @@ sidebar:
 | `docs/` | This documentation site |
 | `architecture/` | The LikeC4 architecture model |
 | `openspec/` | The specs and the changes |
+| `.changes/` | The [change notes](/contributing/changelog/) and the text of each version |
 
 ## Crates
 

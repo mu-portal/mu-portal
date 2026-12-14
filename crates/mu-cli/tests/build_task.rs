@@ -4,13 +4,13 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 use tempfile::TempDir;
 
 mod support;
 
-use support::{repo_file, stderr};
+use support::{run_script, stderr, task_script};
 
 /// The code identity of `mu`, in a local build and in a released build. Another value takes the
 /// access from each Keychain item that a signed build made.
@@ -63,28 +63,19 @@ impl Workspace {
         self
     }
 
-    /// Runs the script of the task. The shell gets no `errexit`, because the settings of a user
-    /// can take it away.
+    /// Runs the script of the task.
     fn build(&self, env: &[(&str, &str)]) -> Output {
-        let mise: toml::Table = repo_file("mise.toml").parse().expect("mise.toml is TOML");
-        let script = mise["tasks"]["build"]["run"].as_str().expect("one script");
+        let script = task_script("build");
         // A path to a tool goes past its stand-in, to the real signing key.
         assert!(
             !script.contains("/bin/") && !script.contains("xcrun"),
             "the script calls each tool by its name"
         );
-        Command::new("/bin/sh")
-            .args(["-c", script])
-            .current_dir(self.path())
-            .env_clear()
-            .env(
-                "PATH",
-                format!("{}:/usr/bin:/bin", self.path().join("bin").display()),
-            )
-            .env("CALLS", self.path().join("calls"))
-            .envs(env.iter().copied())
-            .output()
-            .expect("the script runs")
+        let path = format!("{}:/usr/bin:/bin", self.path().join("bin").display());
+        let calls = self.path().join("calls").display().to_string();
+        let mut all = vec![("PATH", path.as_str()), ("CALLS", calls.as_str())];
+        all.extend_from_slice(env);
+        run_script(&script, self.path(), &all)
     }
 
     /// The text of `target/local/mu`.

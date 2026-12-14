@@ -2494,7 +2494,7 @@ dependencies = [
 
 [[package]]
 name = "mu-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "axum-server",
@@ -2552,7 +2552,7 @@ dependencies = [
 
 [[package]]
 name = "mu-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "backon",
  "buffa",
@@ -2567,7 +2567,7 @@ dependencies = [
 
 [[package]]
 name = "mu-config"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "proptest",
  "serde",
@@ -2580,7 +2580,7 @@ dependencies = [
 
 [[package]]
 name = "mu-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fancy-regex 0.21.0",
  "fastrand",
@@ -2619,7 +2619,7 @@ dependencies = [
 
 [[package]]
 name = "mu-fake-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "futures",
  "mu-core",
@@ -2631,7 +2631,7 @@ dependencies = [
 
 [[package]]
 name = "mu-proto"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "buffa",
  "connectrpc",
@@ -2640,7 +2640,7 @@ dependencies = [
 
 [[package]]
 name = "mu-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "buffa",
@@ -2668,7 +2668,7 @@ dependencies = [
 
 [[package]]
 name = "mu-tui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anstyle",
  "anstyle-lossy",
