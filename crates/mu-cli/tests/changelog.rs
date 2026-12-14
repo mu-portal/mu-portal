@@ -1,5 +1,6 @@
 //! The change notes: the tasks `lint:changes` and `lint:change-note` of `mise.toml`, and the
-//! configuration of Changie in `.changie.yaml`. The tests run the tools that `mise.toml` pins.
+//! configuration of Changie in `.changie.yaml`. The tests take changie and yq from `PATH`, so
+//! run them with `mise run test`.
 
 use std::ffi::OsString;
 use std::fs;
@@ -16,14 +17,18 @@ use support::{
 };
 
 const UNRELEASED: &str = ".changes/unreleased";
-const KINDS: [&str; 6] = [
-    "Added",
-    "Changed",
-    "Deprecated",
-    "Removed",
-    "Fixed",
-    "Security",
-];
+
+/// The kinds of the configuration of Changie.
+fn kinds() -> Vec<String> {
+    let config: serde_json::Value =
+        serde_saphyr::from_str(&repo_file(".changie.yaml")).expect("the text is YAML");
+    config["kinds"]
+        .as_array()
+        .expect("a list of kinds")
+        .iter()
+        .map(|kind| kind["label"].as_str().expect("a label").to_owned())
+        .collect()
+}
 
 /// A copy of the files of Changie, with no unreleased note.
 fn notes_tree() -> TreeCopy {
@@ -69,6 +74,8 @@ fn changie(tree: &TreeCopy, args: &[&str]) -> String {
     let output = Command::new("changie")
         .args(args)
         .current_dir(tree.root())
+        .env_clear()
+        .envs(tool_env(tree.root()))
         .output()
         .expect("changie runs");
     assert!(output.status.success(), "{args:?}: {}", stderr(&output));
@@ -117,7 +124,7 @@ fn a_merge_writes_the_workspace_version() {
 
 #[test]
 fn no_kind_raises_the_major_number() {
-    let tree = KINDS.iter().fold(notes_tree(), |tree, kind| {
+    let tree = kinds().iter().fold(notes_tree(), |tree, kind| {
         with_note(tree, &format!("{kind}.yaml"), &note(kind))
     });
     let [major, minor, _] = version(&changie(&tree, &["latest"]));
@@ -133,8 +140,11 @@ fn the_changelog_holds_the_first_version() {
     let changelog = repo_file("CHANGELOG.md");
     let versions: Vec<[u64; 3]> = changelog
         .lines()
-        .filter_map(|line| line.strip_prefix("## v"))
-        .map(|heading| version(heading.split_whitespace().next().expect("a version")))
+        .filter_map(|line| line.strip_prefix("## "))
+        .map(|heading| {
+            let heading = heading.strip_prefix('v').expect("a version with a v");
+            version(heading.split_whitespace().next().expect("a version"))
+        })
         .collect();
 
     assert!(versions.contains(&[0, 1, 0]), "{versions:?}");
@@ -155,30 +165,44 @@ fn the_notes_check_takes_a_good_tree() {
 
 #[test]
 fn the_notes_check_refuses_a_bad_tree() {
+    let no_body = "cannot be read or has no body";
+    let name = "the name of a change note ends in .yaml";
     let notes = [
-        ("a.yaml", "kind: Added\n"),
-        ("a.yaml", "kind: Added\nbody: \"\"\n"),
-        ("a.yaml", "kind: Added\nbody: null\n"),
-        ("a.yaml", "kind: Added\nbody: \"   \"\n"),
-        ("a.yaml", "kind: Added\nbody: |\n"),
-        ("a.yaml", "kind: Other\nbody: A change.\n"),
-        ("note.yml", "kind: Added\nbody: A change.\n"),
+        ("a.yaml", "kind: Added\n", no_body),
+        ("a.yaml", "kind: Added\nbody: \"\"\n", no_body),
+        ("a.yaml", "kind: Added\nbody: null\n", no_body),
+        ("a.yaml", "kind: Added\nbody: \"   \"\n", no_body),
+        ("a.yaml", "kind: Added\nbody: |\n", no_body),
+        (".a.yaml", "kind: Added\n", no_body),
+        (
+            "a.yaml",
+            "kind: Added\nbody: One.\n---\nkind: Added\nbody: Two.\n",
+            "a file holds one change note",
+        ),
+        ("a.yaml", "kind: Other\nbody: A change.\n", "Other"),
+        ("note.yml", "kind: Added\nbody: A change.\n", name),
+        (".note.yml", "kind: Added\nbody: A change.\n", name),
     ];
-    for (name, text) in notes {
-        let output = lint_changes(&with_note(notes_tree(), name, text));
-        assert!(!output.status.success(), "{name}: {text:?}");
+    for (file, text, reason) in notes {
+        let output = lint_changes(&with_note(notes_tree(), file, text));
+        let message = stderr(&output);
+        assert!(!output.status.success(), "{file}: {text:?}");
+        assert!(message.contains(reason), "{file}: {text:?}: {message}");
     }
 
-    let output = lint_changes(&with_note(notes_tree(), "note.yml", &note("Added")));
-    assert!(stderr(&output).contains("note.yml"), "{}", stderr(&output));
-
     let edited = notes_tree().append_file(Path::new("CHANGELOG.md"), "* Added by hand.\n");
-    assert!(!lint_changes(&edited).status.success());
+    let output = lint_changes(&edited);
+    assert!(!output.status.success());
+    assert!(
+        stdout(&output).contains("Added by hand."),
+        "{}",
+        stdout(&output)
+    );
 }
 
-/// What a branch does to the notes, after a base with one note, `old.yaml`.
+/// What happens to the notes after `work` leaves `main`, which holds one note, `old.yaml`.
 #[derive(Clone, Copy, Debug)]
-enum Branch {
+enum History {
     Nothing,
     Adds,
     Edits,
@@ -190,24 +214,28 @@ enum Branch {
 struct Repository(tempfile::TempDir);
 
 impl Repository {
-    fn new(branch: Branch) -> Self {
+    fn new(history: History) -> Self {
         let repository = Self(tempfile::tempdir().expect("a directory"));
         fs::create_dir_all(repository.path().join(UNRELEASED)).unwrap();
         repository.git(&["init", "--quiet", "--initial-branch=main"]);
-        repository.commit("old.yaml", "kind: Added\nbody: Old.\n");
+        let old = format!("{UNRELEASED}/old.yaml");
+        repository.commit(&old, "kind: Added\nbody: Old.\n");
         repository.git(&["switch", "--quiet", "--create", "work"]);
-        repository.commit("../../code", "work");
-        match branch {
-            Branch::Nothing => {}
-            Branch::Adds => repository.commit("new.yaml", "kind: Added\nbody: New.\n"),
-            Branch::Edits => repository.commit("old.yaml", "kind: Added\nbody: Edited.\n"),
-            Branch::Deletes => {
-                repository.git(&["rm", "--quiet", ".changes/unreleased/old.yaml"]);
+        repository.commit("code", "work");
+        match history {
+            History::Nothing => {}
+            History::Adds => repository.commit(
+                &format!("{UNRELEASED}/new.yaml"),
+                "kind: Added\nbody: New.\n",
+            ),
+            History::Edits => repository.commit(&old, "kind: Added\nbody: Edited.\n"),
+            History::Deletes => {
+                repository.git(&["rm", "--quiet", &old]);
                 repository.git(&["commit", "--quiet", "--message=delete"]);
             }
-            Branch::BaseEdits => {
+            History::BaseEdits => {
                 repository.git(&["switch", "--quiet", "main"]);
-                repository.commit("old.yaml", "kind: Added\nbody: Edited on main.\n");
+                repository.commit(&old, "kind: Added\nbody: Edited on main.\n");
                 repository.git(&["switch", "--quiet", "work"]);
             }
         }
@@ -244,8 +272,9 @@ impl Repository {
         assert!(status.success(), "git {args:?}");
     }
 
-    fn commit(&self, note: &str, text: &str) {
-        fs::write(self.path().join(UNRELEASED).join(note), text).unwrap();
+    /// Commits `text` as the file `file`, a path relative to the root.
+    fn commit(&self, file: &str, text: &str) {
+        fs::write(self.path().join(file), text).unwrap();
         self.git(&["add", "--all"]);
         self.git(&["commit", "--quiet", "--message=change"]);
     }
@@ -261,7 +290,7 @@ impl Repository {
 
 #[test]
 fn a_change_that_a_user_sees_needs_a_note() {
-    let repository = Repository::new(Branch::Nothing);
+    let repository = Repository::new(History::Nothing);
     let needs_a_note = [
         "feat(tui): x",
         "fix: x",
@@ -269,6 +298,7 @@ fn a_change_that_a_user_sees_needs_a_note() {
         "Feat: x",
         "refactor!: x",
         "chore(server)!: x",
+        "feat(tui)!!: x",
     ];
     let needs_none = [
         "chore: x",
@@ -305,6 +335,10 @@ fn a_change_that_a_user_sees_needs_a_note() {
     for (body, passes) in [
         ("Changelog: none, a typo", true),
         ("- Changelog: none - a typo", true),
+        ("Changelog: none (a typo)", true),
+        ("Changelog: none — a typo", true),
+        ("Changelog: none, <reason>", false),
+        ("Changelog: none yet, the note comes later", false),
         ("text\r\nchangelog: None. A typo.\r\n", true),
         ("Changelog: none", false),
         ("Changelog: none\r\nmore text", false),
@@ -320,23 +354,23 @@ fn a_change_that_a_user_sees_needs_a_note() {
         assert_eq!(output.status.success(), passes, "{body:?}");
     }
 
-    for (branch, passes) in [
-        (Branch::Adds, true),
-        (Branch::Edits, true),
-        (Branch::Deletes, false),
-        (Branch::BaseEdits, false),
+    for (history, code) in [
+        (History::Adds, 0),
+        (History::Edits, 0),
+        (History::Deletes, 1),
+        (History::BaseEdits, 1),
     ] {
-        let output = Repository::new(branch).lint_change_note("feat: x", "");
+        let output = Repository::new(history).lint_change_note("feat: x", "");
         assert_eq!(
-            output.status.success(),
-            passes,
-            "{branch:?}: {}",
+            output.status.code(),
+            Some(code),
+            "{history:?}: {}",
             stderr(&output)
         );
     }
 }
 
-/// Pieces of text that a shell reads as code when a script expands them unquoted.
+/// Pieces of text that run as code if a script evaluates them, with `eval` or `sh -c`.
 fn shell_text() -> impl Strategy<Value = String> {
     const PIECES: &[&str] = &[
         "$(touch pwned)",
@@ -368,7 +402,7 @@ proptest! {
         body in shell_text(),
         marked in any::<bool>(),
     ) {
-        let repository = Repository::new(Branch::Nothing);
+        let repository = Repository::new(History::Nothing);
         let title = if marked { format!("feat: {title}") } else { title };
 
         let output = repository.lint_change_note(&title, &body);

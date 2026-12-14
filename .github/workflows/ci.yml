@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # The head of the branch with its history, so that the check of the change note compares it
-      # with its merge base.
+      # with its merge base. The merge commit of GitHub can hold notes of other pull requests.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0

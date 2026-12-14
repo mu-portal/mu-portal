@@ -4,7 +4,7 @@ mu-portal is a client and server for MU* text games: MUSH, MUX, AresMUSH and Eve
 
 ## Status
 
-The project is at its skeleton. The documentation site in `docs/` describes the verbs of `mu` and what each one can do now. Its first-run guide shows how to start the server and the client.
+The project is young and publishes no binaries yet. The documentation site in `docs/` describes the verbs of `mu` and what each one can do now. Its first-run guide shows how to start the server and the client.
 
 ## Contributing
 

@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Change notes are checked
-The repository SHALL provide a task, `lint:changes`, over the change notes of Changie. IF a note cannot be read or has no body, THEN the task SHALL fail. It SHALL also fail for another file in `.changes/unreleased/` than `.gitkeep` or `*.yaml`. It SHALL fail for a `CHANGELOG.md` that differs from the version files. `mise.toml` SHALL pin Changie.
+The repository SHALL provide a task, `lint:changes`, over the change notes of Changie. IF a note cannot be read, has no body or shares its file with another note, THEN the task SHALL fail. It SHALL also fail for another file in `.changes/unreleased/` than `.gitkeep` or `*.yaml`, also a hidden one. It SHALL fail for a `CHANGELOG.md` that differs from the version files. `mise.toml` SHALL pin Changie.
 
 #### Scenario: A good tree passes
 - **WHEN** the script of `lint:changes` runs on the files of the repository, with a well formed note added
@@ -11,6 +11,10 @@ The repository SHALL provide a task, `lint:changes`, over the change notes of Ch
 
 #### Scenario: A note with no body
 - **WHEN** the script runs with a note that has a kind and no body, or an empty body
+- **THEN** it fails
+
+#### Scenario: A file with two notes
+- **WHEN** the script runs with a file of two YAML documents
 - **THEN** it fails
 
 #### Scenario: A note with a kind that the configuration does not have
@@ -57,17 +61,17 @@ IF a title has the type `feat`, `fix` or `perf`, or a `!` before its colon, and 
 - **THEN** the task fails
 
 #### Scenario: A stated exception
-- **WHEN** the body holds a line `Changelog: none` with a reason, also with a list mark before it or with CRLF line ends
+- **WHEN** the body holds a line `Changelog: none` with a reason after a comma, a colon, a dash or a parenthesis, also with a list mark before it or with CRLF line ends
 - **THEN** the task succeeds with no note
 
 #### Scenario: An exception with no reason
-- **WHEN** the body holds a line `Changelog: none` and no reason, or the words are only inside a longer line
+- **WHEN** the body holds a line `Changelog: none` and no reason, such as `none yet` or the placeholder `<reason>`, or the words are only inside a longer line
 - **THEN** the task fails
 
 #### Scenario: CI runs the requirement
 - **WHEN** a reader reads `.github/workflows/ci.yml`
 - **THEN** one step of the job `commits` runs `mise run lint:change-note` with the title in `PR_TITLE`, the body in `PR_BODY` and the base commit in `CHANGE_NOTE_BASE`
-- **AND** the checkout of that job has the full history
+- **AND** the checkout of that job has the head of the branch with the full history
 
 ### Requirement: The notes follow the version policy
 The kinds SHALL be those of Keep a Changelog. WHILE the version is below 1.0.0, no kind SHALL raise the major number. `CHANGELOG.md` SHALL hold the entry of v0.1.0. The workspace version SHALL NOT be older than the newest entry.

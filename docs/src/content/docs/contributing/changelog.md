@@ -39,7 +39,7 @@ A note is for a user of `mu`. This work needs none:
 | Before a commit that changes a file of Changie, and in CI | `lint:changes` | A bad note, and a `CHANGELOG.md` that differs from the version files |
 | In CI, for a pull request | `lint:change-note` | A pull request that needs a note and has none |
 
-A note is bad if it has no body or an unknown kind. A file in `.changes/unreleased/` that does not end in `.yaml` is bad too, because Changie does not read it.
+A note is bad if it has no body or an unknown kind. A file holds one note. A file in `.changes/unreleased/` that does not end in `.yaml` is bad too, because Changie does not read it.
 
 The hook before a push has no check for a note, because the title of a pull request is not known at a push.
 
@@ -55,6 +55,8 @@ A title can ask for a note that no user needs, such as a fix of a build script. 
 Changelog: none, the fix changes only a build script.
 ```
 
+Put a comma, a colon, a dash or a parenthesis after `none`, and then the reason.
+
 A user can also see a change with another type, such as `refactor`. Add a note for it, although CI does not ask.
 
 To see the answer before you push, give the title to the task. It compares your branch with `origin/main`:
@@ -69,7 +71,7 @@ A version follows [Semantic Versioning](https://semver.org), and its tag is `v<v
 
 - A release at the end of a phase raises the minor number.
 - A release between two phases raises the patch number.
-- Below 1.0.0, a minor release can change any behavior.
+- Before the first major release, a minor release can change any behavior.
 
 The project publishes no binaries yet. You build `mu` from the source.
 

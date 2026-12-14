@@ -528,6 +528,8 @@ fn change_note_gaps(workflow: &str) -> Vec<&'static str> {
     let mut gaps = Vec::new();
     let task = steps.iter().any(|step| {
         step["run"] == "mise run lint:change-note"
+            && step["if"].is_null()
+            && step["continue-on-error"].is_null()
             && step["env"]["PR_TITLE"] == "${{ github.event.pull_request.title }}"
             && step["env"]["PR_BODY"] == "${{ github.event.pull_request.body }}"
             && step["env"]["CHANGE_NOTE_BASE"] == "${{ github.event.pull_request.base.sha }}"
@@ -535,9 +537,21 @@ fn change_note_gaps(workflow: &str) -> Vec<&'static str> {
     if !task {
         gaps.push("no step gives the pull request to the lint:change-note task");
     }
-    let history = steps.iter().any(|step| step["with"]["fetch-depth"] == 0);
-    if !history {
+    if !workflow["jobs"][PULL_REQUEST_JOB]["continue-on-error"].is_null() {
+        gaps.push("a failed job does not fail the run");
+    }
+    let checkout = steps.iter().find(|step| {
+        step["uses"]
+            .as_str()
+            .is_some_and(|action| action.starts_with("actions/checkout@"))
+    });
+    if checkout.is_none_or(|step| step["with"]["fetch-depth"] != 0) {
         gaps.push("the checkout has no history");
+    }
+    if checkout
+        .is_none_or(|step| step["with"]["ref"] != "${{ github.event.pull_request.head.sha }}")
+    {
+        gaps.push("the checkout does not take the head of the branch");
     }
     gaps
 }
@@ -1065,9 +1079,21 @@ fn ci_requires_a_change_note() {
         change_note_gaps(&ci.replace("fetch-depth: 0", "fetch-depth: 1")),
         ["the checkout has no history"]
     );
+    let no_step = ["no step gives the pull request to the lint:change-note task"];
+    assert_eq!(change_note_gaps(&ci.replace("PR_BODY:", "BODY:")), no_step);
+    let step = "- run: mise run lint:change-note\n";
+    for key in ["if: false", "continue-on-error: true"] {
+        let changed = ci.replace(step, &format!("{step}        {key}\n"));
+        assert_eq!(change_note_gaps(&changed), no_step, "{key}");
+    }
+    let job = "  commits:\n";
     assert_eq!(
-        change_note_gaps(&ci.replace("PR_BODY:", "BODY:")),
-        ["no step gives the pull request to the lint:change-note task"]
+        change_note_gaps(&ci.replace(job, &format!("{job}    continue-on-error: true\n"))),
+        ["a failed job does not fail the run"]
+    );
+    assert_eq!(
+        change_note_gaps(&ci.replace("ref: ${{", "branch: ${{")),
+        ["the checkout does not take the head of the branch"]
     );
 }
 

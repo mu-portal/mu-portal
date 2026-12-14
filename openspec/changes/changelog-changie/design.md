@@ -82,6 +82,6 @@ The workspace version is the version of the next release. A release at the end o
 - The truth of the reason after `Changelog: none`: review only.
 - A pull request that only edits an old note passes: the script cannot know which change a note describes.
 - An unknown field in a note: Changie ignores it. A misspelled `body` fails as a missing body.
-- Hidden files in `.changes/unreleased/`.
+- A line `Changelog: none` inside a comment or a code block of the body counts: review only.
 - A `changie merge` between releases, which sets the version back: review only.
 - The publishing of a release and the tag: #19.

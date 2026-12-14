@@ -430,6 +430,8 @@ impl TreeCopy {
     pub fn of_files<P: AsRef<Path>>(from: &Path, files: &[P]) -> Self {
         let dir = TempDir::new().unwrap();
         for file in files {
+            // An absolute path would copy a file onto itself, which empties it.
+            assert!(file.as_ref().is_relative(), "{}", file.as_ref().display());
             let target = dir.path().join(file);
             fs::create_dir_all(target.parent().unwrap()).unwrap();
             fs::copy(from.join(file), target).unwrap();

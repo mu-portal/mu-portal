@@ -63,8 +63,7 @@ impl Workspace {
         self
     }
 
-    /// Runs the script of the task. The shell gets no `errexit`, because the settings of a user
-    /// can take it away.
+    /// Runs the script of the task.
     fn build(&self, env: &[(&str, &str)]) -> Output {
         let script = task_script("build");
         // A path to a tool goes past its stand-in, to the real signing key.

@@ -7,7 +7,7 @@
 - Closes #
 <!-- Name the issue of the change. An archive or a follow-up to merged work writes "Part of #<number>" instead. Only a trivial fix writes "Closes: none" and the reason. -->
 - OpenSpec change:
-<!-- A change that a user can see has a note from "changie new". If the title is feat, fix, perf or has "!", and the change needs no note, add the line "Changelog: none, <reason>". -->
+<!-- A change that a user can see has a note from "changie new". If the title is feat, fix, perf or has "!" before the colon, and the change needs no note, add the line "Changelog: none, <reason>". -->
 
 ## Checks
 
