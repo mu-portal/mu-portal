@@ -1,6 +1,7 @@
 //! `mu world import beipmu` on the binary, with a real server. The files and their passwords are
 //! made up.
 
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
@@ -86,17 +87,13 @@ fn read(dir: &Path, path: &str) -> String {
 
 /// Each file under `dir` and its text, as one text.
 fn all_files(dir: &Path) -> String {
-    files_under(dir)
-        .iter()
-        .map(|path| {
-            let path = dir.join(path);
-            format!(
-                "{}\n{}",
-                path.display(),
-                fs::read_to_string(&path).unwrap_or_default()
-            )
-        })
-        .collect()
+    let mut text = String::new();
+    for path in files_under(dir) {
+        let path = dir.join(path);
+        let file = fs::read_to_string(&path).unwrap_or_default();
+        let _ = write!(text, "{}\n{file}", path.display());
+    }
+    text
 }
 
 fn ok(output: &Output) {

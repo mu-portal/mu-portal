@@ -696,6 +696,45 @@ The server deletes `characters/alpha/aria.toml`, and keeps the game file. It als
 
 If nothing listens on the socket, both commands start a server, as `mu client` does. An add or a remove applies only its own world. A change of another file waits for `mu config reload`. Neither command can add or remove a fake world. If the files changed but the server cannot apply the world, the command writes the notice to stderr and exits with status 1.
 
+## Import the worlds of BeipMU
+
+`mu world import beipmu` reads the configuration file of BeipMU and adds one world for each character. The file of BeipMU is `Config.txt`, in the folder of BeipMU. The command runs on the machine of the server.
+
+First, look at the worlds that the file gives:
+
+```bash
+mu world import beipmu Config.txt --dry-run
+```
+
+The command then reaches no server and writes nothing. It prints one line for each world, such as `alpha-mush/aria: mux.example.org:4201, login`. Then add the worlds:
+
+```bash
+mu world import beipmu Config.txt
+```
+
+The server adds each world as `mu world add` does, and stores each password in [its secret store](/guides/secrets/). The command writes no password into a file and prints none. BeipMU keeps its passwords as plain text in `Config.txt`, so keep that file private.
+
+The name of a server gives the game, and the name of a character gives the character. Each is in lowercase, and each run of other characters is one `-`. A second equal name gets `-2`.
+
+The import takes these settings:
+
+| BeipMU | mu |
+|---|---|
+| `Host` | `host` and `port` |
+| `TLS` | `tls.enabled` |
+| `Encoding` | `charset`: `utf-8` for UTF-8, else `iso-8859-1` |
+| `Connect` and `Password` | `login.name`, `login.template` and `login.secret` |
+| `IdleEnabled`, `IdleTimeout`, `IdleString` | `anti_idle` in the mode `idle` |
+| `ConnectAtStartup` | `autoconnect` |
+
+Each new game extends the type `tinymux`. To use another type, give `--type`. To change the type of one game later, edit its file.
+
+The login comes from the connect string. The import takes a line with `%PASSWORD%`, or a line of three words such as `connect Aria <password>`. For any other connect string, the world has no login, and it logs in by hand. The command names each such world. It also names each setting that it does not take, and counts the triggers, aliases, keyboard macros and puppets.
+
+BeipMU does not check certificates by default, and mu always does. For a TLS game whose certificate the roots of the system reject, the command shows the fingerprint and asks. Compare the fingerprint with the one that the owner of the game gives. Type `y` or `yes` to pin it. With any other answer, the command writes no pin, and the world cannot connect until you [pin the certificate](#tls-and-the-pin).
+
+The import changes no world that exists. If you add a character in BeipMU later, run the command again. For a game that exists, its host, port and TLS must agree with the file, and its type, character set and pin stay. If a server has no store for passwords, the command adds nothing.
+
 ## A change while the server runs
 
 To make the server apply a change of its worlds, run:

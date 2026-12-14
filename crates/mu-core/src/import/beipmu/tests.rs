@@ -300,7 +300,10 @@ fn a_file_with_no_version_is_no_beipmu_file() {
         plan(b"host = \"example.org\"\n").expect_err("no plan"),
         ImportError::NotBeipMu
     );
-    assert_eq!(plan(&[0xff]).expect_err("no plan"), ImportError::NotText);
+    assert_eq!(
+        plan(&[0xc3, 0x28]).expect_err("no plan"),
+        ImportError::NotText
+    );
 }
 
 #[test]
