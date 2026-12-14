@@ -1,0 +1,124 @@
+// The views of the target state. The two style rules apply to each view of this file only.
+// No view here has the scope of an element of a built view, so no built view gets a link to a target view.
+views {
+  style element.tag = #planned {
+    color green
+  }
+  style element.tag = #proposed {
+    color amber
+  }
+
+  view targetContext {
+    title 'Target context'
+    description 'The player, the agent, the games, the outside systems, the surfaces and the server. The view leaves out the mu verbs. Blue and gray mean built. Green means planned. Amber means proposed.'
+    include player, agent, games, collector, apns, relay, tailnet
+    include mu, mu.server
+    include mu.terminal, mu.macApp, mu.ipadApp, mu.iphoneApp, mu.mcp
+  }
+
+  view targetServer {
+    title 'Target server'
+    description 'The parts of the server and the callers of the API. A request enters at a listener and gets a caller and a scope. The view shows two of the mu verbs, and each mu verb calls the API. Blue and gray mean built. Green means planned. Amber means proposed.'
+    include mu.server, mu.server.*, mu.server.listeners.*
+    include games, apns
+    include mu.terminal, mu.macApp, mu.ipadApp, mu.iphoneApp, mu.mcp, mu.configVerb, mu.pairVerb
+    exclude mu, apns -> mu.iphoneApp
+  }
+
+  view targetClientCore of mu.core {
+    title 'Target client core'
+    description 'The layers of the client core and the layer that each surface uses. A layer never calls the layer above it. The view shows two of the mu verbs, and each mu verb uses the connection layer. Blue means built. Green means planned. Amber means proposed.'
+    include mu.core, mu.core.*, mu.core.transport.*
+    include mu.terminal, mu.macApp, mu.ipadApp, mu.iphoneApp, mu.mcp, mu.configVerb, mu.pairVerb
+    autoLayout LeftRight
+  }
+
+  view targetCrates {
+    title 'Target crates'
+    description 'The crates of the target state and their allowed dependencies. A crate is the unit of a layer, and a test enforces the crate edges. In the target state, mu-tui has no edge to mu-client and none to mu-proto. The name client-model is a working name, and the binding crate has no name yet. Blue means built. Green means planned.'
+    include workspace, workspace.*
+    exclude workspace.muTui -> workspace.muClient, workspace.muTui -> workspace.muProto
+  }
+
+  view targetReach {
+    title 'Target reach'
+    description 'The four ways from the client core of a surface to the server. A transport only carries bytes. The caller and scope layer checks the device key on every path. Blue and gray mean built. Green means planned. Amber means proposed.'
+    include mu.core, mu.core.transport, mu.core.transport.*
+    include relay, tailnet
+    include mu.server, mu.server.listeners, mu.server.listeners.*, mu.server.scope, mu.server.pairing, mu.server.api
+  }
+
+  dynamic view targetOnePage {
+    title 'Target: one page on three surfaces'
+    description 'A page from a game reaches the Mac app and the iPad app. The read cursor of the Mac app clears the unread mark on every surface. If no surface is attached and in focus, the alert sender pushes an alert to the phone. Blue and gray mean built. Green means planned. Amber means proposed.'
+    games -> mu.server.sessions 'sends a page'
+    mu.server.sessions -> mu.server.journal 'records the event'
+    mu.server.journal -> mu.server.api 'feeds the event stream'
+    parallel {
+      mu.macApp <- mu.server.api 'the page, for the pages thread'
+      mu.ipadApp <- mu.server.api 'the page, for the second screen'
+    }
+    mu.macApp -> mu.server.api 'reports its read cursor'
+    mu.server.api -> mu.server.presence 'stores the read cursor'
+    mu.server.presence -> mu.server.api 'the unread mark is clear'
+    parallel {
+      mu.macApp <- mu.server.api 'clears the unread mark'
+      mu.ipadApp <- mu.server.api 'clears the unread mark'
+      mu.iphoneApp <- mu.server.api 'clears the unread mark'
+    }
+    opt 'If no surface is attached and in focus' {
+      mu.server.journal -> mu.server.alerts 'the page, if no surface is attached and in focus'
+      mu.server.alerts -> mu.server.presence 'reads which surfaces are attached and in focus'
+      mu.server.alerts -> apns 'sends an alert'
+      apns -> mu.iphoneApp 'pushes the alert to the phone'
+    }
+  }
+
+  dynamic view targetPairing {
+    title 'Target: the pairing of a phone'
+    description 'The owner pairs a phone with the server. After the pairing, the phone proves its device key on each connection. Blue means built. Green means planned.'
+    player -> mu.pairVerb 'runs mu pair on the server host'
+    mu.pairVerb -> mu.server.api 'starts a pairing over the Unix socket'
+    mu.server.api -> mu.server.pairing 'makes a one-time token'
+    mu.pairVerb <- mu.server.api 'the server key, the ways to reach the server and the token'
+    player <- mu.pairVerb 'shows a QR code'
+    player -> mu.iphoneApp 'scans the QR code'
+    mu.iphoneApp -> mu.server.api 'makes a key pair, connects and checks the server key'
+    mu.iphoneApp -> mu.server.api 'sends the token and its public key'
+    mu.server.api -> mu.server.pairing 'checks the token'
+    parallel {
+      mu.iphoneApp <- mu.server.api 'a short code'
+      mu.pairVerb <- mu.server.api 'the same short code'
+    }
+    player -> mu.pairVerb 'confirms the short code'
+    mu.pairVerb -> mu.server.api 'the confirmation'
+    mu.server.api -> mu.server.pairing 'stores the device with a scope'
+    mu.iphoneApp -> mu.server.scope 'proves its device key on each later connection'
+    mu.server.scope -> mu.server.pairing 'reads the device and its scope'
+  }
+
+  dynamic view targetAgentSend {
+    title 'Target: an agent sends a line'
+    description 'An agent sends a line to a world through the MCP server. The caller and scope layer allows or refuses the call. Blue and gray mean built. Green means planned.'
+    agent -> mu.mcp 'calls the tool that sends a line'
+    mu.mcp -> mu.server.scope 'calls the API with its device key'
+    mu.server.scope -> mu.server.pairing 'reads the scope of the MCP server'
+    alt {
+      when 'If the scope allows the call' {
+        mu.server.scope -> mu.server.api 'allows the call, with the agent as its caller'
+        mu.server.api -> mu.server.sessions 'sends input'
+        mu.server.sessions -> games 'the line'
+        mu.server.sessions -> mu.server.journal 'records the line with the agent as its source'
+        mu.server.journal -> mu.server.api 'feeds the event stream'
+        parallel {
+          mu.terminal <- mu.server.api 'the line, with the agent as its source'
+          mu.macApp <- mu.server.api 'the line, with the agent as its source'
+        }
+      }
+      else 'If the scope does not allow the call' {
+        mu.mcp <- mu.server.scope 'or refuses the call'
+        agent <- mu.mcp 'an error'
+      }
+    }
+  }
+}

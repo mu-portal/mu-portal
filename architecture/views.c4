@@ -9,12 +9,14 @@ views {
     title 'Server and clients'
     description 'The paired devices, the API and the parts of the server.'
     include *, server.*
+    exclude * where tag is #planned or tag is #proposed
   }
 
   view crateLayout of workspace {
     title 'Crate layout'
     description 'The crates and their allowed dependencies.'
     include *
+    exclude * where tag is #planned or tag is #proposed
   }
 
   view terminalClient of mu.terminal {
