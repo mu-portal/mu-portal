@@ -61,7 +61,7 @@ of these forms, after it removes a `/delay <time> "..."` around the line:
 
 1. The line holds `%PASSWORD%`, does not start with `/`, and `Password` is set. The template is
    the line with `{login}` and `{password}` in place of the placeholders.
-2. The line is three words: a connect word (`connect`, `conn`, `con`, `co`, `cd` or `ch`), a
+2. The line holds no `%PASSWORD%` and is three words: a connect word (`connect`, `conn`, `con`, `co`, `cd` or `ch`), a
    name (a word, a quoted name or `%NAME%`) and a password word that is no `%...%` placeholder.
    The template is the connect word, `{login}` and `{password}`, with quotes around `{login}` if
    the line had them.

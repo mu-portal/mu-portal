@@ -117,6 +117,7 @@ fn a_name_equal_to_the_password_keeps_the_login() {
 #[test]
 fn a_placeholder_is_no_password_word() {
     assert_eq!(login("connect %NAME% %PASSWORD%", ""), None);
+    assert_eq!(login("connect Aria %OTHER%", ""), None);
 }
 
 #[test]
@@ -153,6 +154,9 @@ fn the_password_guard_edges() {
     }
     // A password that holds the text of a placeholder.
     assert_eq!(login("connect %PASSWORD% a%NAME%b", "a%NAME%b"), None);
+    // A line with %PASSWORD% that gives no login is not read as a login of three words.
+    assert_eq!(login("connect x%PASSWORD% y", ""), None);
+    assert_eq!(login("connect x%PASSWORD% made-up-pw", "made-up-pw"), None);
 }
 
 #[test]

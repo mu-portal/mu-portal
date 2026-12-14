@@ -287,8 +287,13 @@ impl Plan {
             .collect();
         for line in &lines {
             let (line, delayed) = without_delay(line.trim());
-            let found = with_placeholders(&line, name, password.as_deref())
-                .or_else(|| three_words(&line, name));
+            // A line with %PASSWORD% is never read as three words, so a line that the guard
+            // refuses gives no login.
+            let found = if line.contains("%PASSWORD%") {
+                with_placeholders(&line, name, password.as_deref())
+            } else {
+                three_words(&line, name)
+            };
             let Some(found) = found else {
                 continue;
             };
@@ -443,7 +448,7 @@ struct Found {
 /// The login of a line that holds `%PASSWORD%`, with the password of the character.
 fn with_placeholders(line: &str, name: &str, password: Option<&str>) -> Option<Found> {
     let password = password?;
-    if !line.contains("%PASSWORD%") || line.starts_with('/') {
+    if line.starts_with('/') {
         return None;
     }
     // A password as plain text in the line would go into the template, so into a file.
