@@ -1,0 +1,55 @@
+# Proposal
+
+## Why
+
+Each layout must hold the output `main`. That rule fits one screen that is the whole client. A second client of the same person, with its own device name, can be a second screen. Such a screen shows only side streams, such as the pages and the channels. The rule refuses its layout. #538 tracks this change.
+
+## What Changes
+
+- A layout holds at most one `output` with the id `main`. A layout with none is a good layout.
+- The client accepts a change that leaves the layout with no `main`, from a command, the mouse and arrange mode.
+- In a layout with no `main`, the alert bar shows over the top row of the first output of the plan.
+- In a layout with no `main`, each other rule that names the pane of a world uses the first output of the plan. The scroll keys, the return to the bottom after a send and the pane of no world are such rules.
+- The notice of a stream with no output does not change. So the stream `main` gets that notice in a layout that leaves it out, unless the stream is quiet.
+- The built-in layout `default` keeps its four lines.
+
+What you notice:
+
+- The server and `mu layout show` accept a layout file with the lines `output as side` and `editor below side`, and a table `[outputs.side]` with `show = ["pages", "chan-*", "notices"]`.
+- `/pane hide main` works while another output shows `notices`. Without such an output, the client refuses it with the reason of the notices.
+- A second screen sets `quiet`, for example `quiet = ["*"]`, and then it gets no notice for the streams that it leaves out. With no `quiet`, each stream that no output shows gives its one notice for each world.
+- A second `mu client --device side` beside the first client is a second screen. Its device layer names its own layout.
+- An entry of `[world-layouts]` can name a layout with no `main`.
+- A layout with no `editor` is still bad, and so is a layout with no output that shows `notices`.
+- A second `main` is still bad, and the table of `main` still cannot set `all_worlds`.
+- The words of a sentence do not change. `output` with no `as` still makes the block `main`.
+
+Differs from the convention of the field: a MUD client keeps one main output window on each screen. Here a screen can leave it out, and only the notice of a stream with no output guards the lines of the stream `main`.
+
+Not tested: no new case needs a live game.
+
+Not in this change:
+
+- A layout with no editor, or with no output that shows the notices.
+- A notice that knows the other screens of the person. Two screens that both leave out a stream each give the notice. #539 gives the server the facts for a later rule.
+- A surface name under the device name, for two windows of one device.
+- A screen that follows the focus of another screen.
+
+## Capabilities
+
+### New Capabilities
+
+None.
+
+### Modified Capabilities
+
+- `client-layout`: a layout holds at most one `main`, a layout with none is good, and the client accepts a change that leaves none.
+- `client-notices`: the place of the alert bar in a layout with no `main`.
+- `terminal-client`: the pane that the scroll keys and a send act on, and the pane of no world, in a layout with no `main`.
+
+## Impact
+
+- `crates/mu-config`: the check of a layout. The server takes the check from this crate.
+- `crates/mu-tui`: the model, the alert bar, the pane of no world and the refusals of a change.
+- The guide of the layouts, and the decision page of the layout model.
+- No change to the API and no new dependency.
