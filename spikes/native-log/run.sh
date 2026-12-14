@@ -14,6 +14,8 @@
 #                             second, for example with the template "Animation Hitches". It needs
 #                             developer mode: run `sudo DevToolsSecurity -enable` one time first.
 #                             With "Animation Hitches", it also writes the times of each frame.
+#   run.sh look               the look check: the app and the terminal client side by side, at
+#                             the end of the same journal. Run it in a terminal
 #   run.sh gpu                the GPU utilization of the whole machine: idle, during the rate
 #                             scenario at 10, 100 and 1000 lines a second, and under a known load
 #
@@ -283,6 +285,21 @@ gpu() {
   cat "$out"
 }
 
+# The look check of the owner: the app and the terminal client side by side on one server, at the
+# end of the same journal. The end holds the SGR rows, the table rows and the column rows. Run it
+# in a terminal. It ends when the terminal client quits.
+look() {
+  serve "${1:-10000}"
+  env NLOG_SOCKET="$socket" NLOG_WORLD="$world" NLOG_SCENARIO=hold NLOG_hold=3600 NLOG_noshot=1 \
+    NLOG_OUT="$work/look.json" "$app/Contents/MacOS/NativeLog" &
+  local app_pid=$!
+  env -u MU_SOCKET -u MU_JOURNAL_FILE -u MU_JOURNAL_KIND MU_DEVICE=spike-device \
+    "$mu" client --server "unix://$socket" || true
+  kill "$app_pid" 2>/dev/null || true
+  wait "$app_pid" 2>/dev/null || true
+  stop
+}
+
 case "${1:-}" in
   build) build ;;
   journal) journal "$2" ;;
@@ -292,5 +309,6 @@ case "${1:-}" in
   all) all ;;
   trace) shift; trace "$@" ;;
   gpu) gpu ;;
-  *) sed -n '2,19p' "$0"; exit 2 ;;
+  look) look "${2:-}" ;;
+  *) sed -n '2,21p' "$0"; exit 2 ;;
 esac
