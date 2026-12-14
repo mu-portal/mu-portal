@@ -15,6 +15,7 @@ use std::str::FromStr;
 use mu_config::PART_MAX;
 
 use self::tree::Scope;
+use super::{Filter, Filtered};
 use crate::id::WorldId;
 use crate::secret::Secret;
 use crate::world::check_login;
@@ -115,6 +116,8 @@ pub enum Note {
     NoLogin {
         /// The world.
         world: WorldId,
+        /// Why the connect string gives no login.
+        reason: NoLoginReason,
     },
     /// The delay before the login is not imported.
     Delay {
@@ -137,7 +140,85 @@ pub enum Note {
     AntiIdle {
         /// The world.
         world: WorldId,
+        /// Why the line is not imported.
+        reason: AntiIdleReason,
     },
+}
+
+/// Why a connect string gives no login. It holds no text of the file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoLoginReason {
+    /// The connect string has no line.
+    Empty,
+    /// A line holds `%PASSWORD%`, and the character has no stored password.
+    NoPassword,
+    /// No line has a form that the import can take.
+    Form,
+}
+
+impl fmt::Display for NoLoginReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Empty => "the connect string is empty",
+            Self::NoPassword => "the character has no stored password",
+            Self::Form => "no line of the connect string has a form that mu can take",
+        })
+    }
+}
+
+/// Why an anti-idle line is not imported. It holds no text of the file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AntiIdleReason {
+    /// The line is empty or absent.
+    Empty,
+    /// The line has a line break.
+    Lines,
+    /// The line holds a password of the character.
+    Password,
+    /// The time is no number, or over 1440 minutes.
+    Time,
+}
+
+impl fmt::Display for AntiIdleReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Empty => "it is empty",
+            Self::Lines => "it has more than one line",
+            Self::Password => "it holds the password",
+            Self::Time => "its time is no number or over 1440 minutes",
+        })
+    }
+}
+
+impl Note {
+    /// The world of the note, or none for a note about a server.
+    #[must_use]
+    pub fn world(&self) -> Option<&WorldId> {
+        match self {
+            Self::NoLogin { world, .. }
+            | Self::Delay { world }
+            | Self::Lines { world, .. }
+            | Self::AntiIdle { world, .. } => Some(world),
+            Self::NoCharacters { .. }
+            | Self::BadHost { .. }
+            | Self::BadTls { .. }
+            | Self::Charset { .. } => None,
+        }
+    }
+}
+
+impl Plan {
+    /// Keeps the worlds that `filter` takes, and the notes of the worlds that stay and of the
+    /// servers. The ids do not change.
+    pub fn retain(&mut self, filter: &Filter) -> Filtered {
+        let before: Vec<WorldId> = self.worlds.iter().map(|world| world.id.clone()).collect();
+        let filtered = filter.retain(&mut self.worlds, |world| world.id.to_string());
+        let kept: HashSet<&WorldId> = self.worlds.iter().map(|world| &world.id).collect();
+        let gone: HashSet<&WorldId> = before.iter().filter(|id| !kept.contains(id)).collect();
+        self.notes
+            .retain(|note| note.world().is_none_or(|world| !gone.contains(world)));
+        filtered
+    }
 }
 
 impl fmt::Display for Note {
@@ -158,10 +239,9 @@ impl fmt::Display for Note {
                 f,
                 "server \"{server}\": mu has no character set {name}, so it uses iso-8859-1"
             ),
-            Self::NoLogin { world } => write!(
-                f,
-                "{world}: no login with a password that mu can take, so it logs in by hand"
-            ),
+            Self::NoLogin { world, reason } => {
+                write!(f, "{world}: logs in by hand: {reason}")
+            }
             Self::Delay { world } => write!(f, "{world}: the delay of the login is not imported"),
             Self::Lines { world, count } => write!(
                 f,
@@ -169,7 +249,9 @@ impl fmt::Display for Note {
                 if *count == 1 { "line" } else { "lines" },
                 if *count == 1 { "is" } else { "are" },
             ),
-            Self::AntiIdle { world } => write!(f, "{world}: the anti-idle line is not imported"),
+            Self::AntiIdle { world, reason } => {
+                write!(f, "{world}: the anti-idle line is not imported: {reason}")
+            }
         }
     }
 }
@@ -336,7 +418,17 @@ impl Plan {
                 password: Secret::new(found.password),
             });
         }
-        self.notes.push(Note::NoLogin { world: id.clone() });
+        let reason = if lines.is_empty() {
+            NoLoginReason::Empty
+        } else if password.is_none() && lines.iter().any(|line| line.contains("%PASSWORD%")) {
+            NoLoginReason::NoPassword
+        } else {
+            NoLoginReason::Form
+        };
+        self.notes.push(Note::NoLogin {
+            world: id.clone(),
+            reason,
+        });
         None
     }
 
@@ -355,31 +447,42 @@ impl Plan {
             stored.as_deref(),
             login.map(|login| login.password.expose()),
         ];
-        let command = character
+        let line = character
             .raw("IdleString")
             .and_then(tree::text)
-            .filter(|line| !line.is_empty() && !line.contains(['\r', '\n']))
-            .filter(|line| {
-                !passwords
-                    .iter()
-                    .flatten()
-                    .any(|password| !password.is_empty() && line.contains(*password))
-            });
+            .unwrap_or_default();
         // BeipMU writes no timeout of 0, and waits one minute at least.
-        let minutes = character
+        let seconds = character
             .raw("IdleTimeout")
             .map_or(Ok(0), str::parse::<i64>)
             .ok()
             .map(|minutes| minutes.max(1))
             .filter(|minutes| *minutes <= IDLE_MINUTES_MAX)
             .and_then(|minutes| u32::try_from(minutes * 60).ok());
-        let planned = command
-            .zip(minutes)
-            .map(|(command, seconds)| PlannedAntiIdle { command, seconds });
-        if planned.is_none() {
-            self.notes.push(Note::AntiIdle { world: id.clone() });
-        }
-        planned
+        let holds_password = passwords
+            .iter()
+            .flatten()
+            .any(|password| !password.is_empty() && line.contains(*password));
+        // The checks run in this order, and the first that fails gives the reason.
+        let reason = if line.is_empty() {
+            AntiIdleReason::Empty
+        } else if line.contains(['\r', '\n']) {
+            AntiIdleReason::Lines
+        } else if holds_password {
+            AntiIdleReason::Password
+        } else if let Some(seconds) = seconds {
+            return Some(PlannedAntiIdle {
+                command: line,
+                seconds,
+            });
+        } else {
+            AntiIdleReason::Time
+        };
+        self.notes.push(Note::AntiIdle {
+            world: id.clone(),
+            reason,
+        });
+        None
     }
 }
 

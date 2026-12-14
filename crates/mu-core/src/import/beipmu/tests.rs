@@ -1,4 +1,7 @@
+use std::fmt::Write as _;
+
 use super::*;
+use crate::import::Side;
 use crate::world::DEFAULT_LOGIN_TEMPLATE;
 
 /// A file with one server, `Alpha MUSH`, with the lines `server` and the characters
@@ -26,6 +29,22 @@ fn login(connect: &str, password: &str) -> Option<(String, String, String)> {
             login.template.clone(),
             login.password.expose().to_owned(),
         )
+    })
+}
+
+/// The reason of the note of no login of the first world.
+fn no_login(plan: &Plan) -> Option<NoLoginReason> {
+    plan.notes.iter().find_map(|note| match note {
+        Note::NoLogin { reason, .. } => Some(*reason),
+        _ => None,
+    })
+}
+
+/// The reason of the anti-idle note of the first world.
+fn no_anti_idle(plan: &Plan) -> Option<AntiIdleReason> {
+    plan.notes.iter().find_map(|note| match note {
+        Note::AntiIdle { reason, .. } => Some(*reason),
+        _ => None,
     })
 }
 
@@ -209,26 +228,84 @@ fn the_anti_idle_minutes_at_the_limits() {
             "{minutes}"
         );
         assert_eq!(
-            plan.notes.contains(&Note::AntiIdle {
-                world: plan.worlds[0].id.clone()
-            }),
-            seconds.is_none(),
+            no_anti_idle(&plan),
+            seconds.is_none().then_some(AntiIdleReason::Time),
             "{minutes}"
         );
     }
 }
 
 #[test]
-fn an_anti_idle_line_that_is_no_line_is_not_imported() {
-    for fields in [
-        "IdleEnabled=true\nIdleString=\"a\\r\\nb\"",
-        "IdleEnabled=true\nIdleString=\"\"",
-        "IdleEnabled=true",
+fn each_anti_idle_note_names_its_reason() {
+    // A line that fails two checks gets the reason of the first, in the order of the checks.
+    for (fields, reason) in [
+        ("IdleString=\"a\\r\\nb\"", AntiIdleReason::Lines),
+        ("IdleString=\"\"", AntiIdleReason::Empty),
+        ("", AntiIdleReason::Empty),
+        ("IdleString=\"\"\nIdleTimeout=1441", AntiIdleReason::Empty),
+        ("IdleString=\"x\\r\\nmade-up-pw\"", AntiIdleReason::Lines),
+        (
+            "IdleString=\"say made-up-pw\"\nIdleTimeout=1441",
+            AntiIdleReason::Password,
+        ),
+        ("IdleString=\"@@\"\nIdleTimeout=many", AntiIdleReason::Time),
+    ] {
+        let plan = aria(&format!(
+            "Password=\"made-up-pw\"\nIdleEnabled=true\n{fields}"
+        ));
+        assert_eq!(plan.worlds[0].anti_idle, None, "{fields}");
+        assert_eq!(no_anti_idle(&plan), Some(reason), "{fields}");
+        assert!(
+            !plan
+                .notes
+                .iter()
+                .any(|note| note.to_string().contains("made-up-pw"))
+        );
+    }
+}
+
+#[test]
+fn each_no_login_names_its_reason() {
+    // A connect string that fails two checks gets the reason of the first.
+    for (fields, reason) in [
+        ("", NoLoginReason::Empty),
+        (
+            "Connect=\"\"\nPassword=\"made-up-pw\"",
+            NoLoginReason::Empty,
+        ),
+        (
+            "Connect=\"connect %NAME% %PASSWORD%\"",
+            NoLoginReason::NoPassword,
+        ),
+        (
+            "Connect=\"hello there\\r\\nconnect %NAME% %PASSWORD%\"",
+            NoLoginReason::NoPassword,
+        ),
+        (
+            "Connect=\"hello there my secret words\"",
+            NoLoginReason::Form,
+        ),
+        (
+            "Connect=\"connect %NAME%\"\nPassword=\"made-up-pw\"",
+            NoLoginReason::Form,
+        ),
+        (
+            "Connect=\"auth %NAME% %PASSWORD%\"\nPassword=\"made-up-pw\"",
+            NoLoginReason::Form,
+        ),
     ] {
         let plan = aria(fields);
-        let world = plan.worlds[0].id.clone();
-        assert_eq!(plan.worlds[0].anti_idle, None, "{fields}");
-        assert!(plan.notes.contains(&Note::AntiIdle { world }), "{fields}");
+        assert!(plan.worlds[0].login.is_none(), "{fields}");
+        assert_eq!(no_login(&plan), Some(reason), "{fields}");
+        let text = plan
+            .notes
+            .iter()
+            .map(ToString::to_string)
+            .collect::<String>();
+        assert!(
+            !text.contains("secret") && !text.contains("made-up-pw"),
+            "{text}"
+        );
     }
 }
 
@@ -240,9 +317,12 @@ fn an_anti_idle_line_that_holds_the_password_is_not_imported() {
             "Connect=\"{connect}\"\nPassword=\"made-up-pw\"\nIdleEnabled=true\n\
              IdleString=\"say made-up-pw\""
         ));
-        let world = plan.worlds[0].id.clone();
         assert_eq!(plan.worlds[0].anti_idle, None, "{connect}");
-        assert!(plan.notes.contains(&Note::AntiIdle { world }), "{connect}");
+        assert_eq!(
+            no_anti_idle(&plan),
+            Some(AntiIdleReason::Password),
+            "{connect}"
+        );
     }
     // A login of three words has its password in the connect string.
     let plan =
@@ -284,9 +364,7 @@ fn a_character_with_no_name_gives_no_login() {
     .expect("a plan");
     assert_eq!(plan.worlds.len(), 1);
     assert!(plan.worlds[0].login.is_none());
-    assert!(plan.notes.contains(&Note::NoLogin {
-        world: plan.worlds[0].id.clone()
-    }));
+    assert_eq!(no_login(&plan), Some(NoLoginReason::Form));
 }
 
 #[test]
@@ -445,4 +523,161 @@ fn no_note_and_no_debug_text_holds_a_password() {
     let notes: String = plan.notes.iter().map(Note::to_string).collect();
     assert!(!notes.contains("made-up-pw"));
     assert!(!format!("{plan:?}").contains("made-up-pw"));
+}
+
+/// The plan of the servers `servers`, each with its characters, all at one host.
+fn servers(servers: &[(&str, &[&str])]) -> Plan {
+    let mut body = String::new();
+    for (name, characters) in servers {
+        let _ = write!(
+            body,
+            "\"{name}\"\r\n{{\r\nHost=\"mux.example.org:4201\"\r\nCharacters\r\n{{\r\n"
+        );
+        for character in *characters {
+            let _ = write!(body, "\"{character}\"\r\n{{\r\n}}\r\n");
+        }
+        body.push_str("}\r\n}\r\n");
+    }
+    let text = format!("Version=329\r\nConnections\r\n{{\r\nShortcuts\r\n{{\r\n{body}}}\r\n}}\r\n");
+    plan(text.as_bytes()).expect("a plan")
+}
+
+fn ids(plan: &Plan) -> Vec<String> {
+    plan.worlds
+        .iter()
+        .map(|world| world.id.to_string())
+        .collect()
+}
+
+fn filter(include: &[&str], exclude: &[&str]) -> Filter {
+    let owned = |patterns: &[&str]| {
+        patterns
+            .iter()
+            .map(|text| (*text).to_owned())
+            .collect::<Vec<_>>()
+    };
+    Filter::new(&owned(include), &owned(exclude)).expect("patterns that compile")
+}
+
+#[test]
+fn equal_names_of_one_server() {
+    let plan = servers(&[("Alpha MUSH", &["Aria", "aria"])]);
+    assert_eq!(ids(&plan), ["alpha-mush/aria", "alpha-mush/aria-2"]);
+}
+
+#[test]
+fn the_filter_with_include_and_exclude() {
+    let all: &[(&str, &[&str])] = &[
+        ("Alpha MUSH", &["Aria", "Bryn"]),
+        ("Beta MUSH", &["Aria", "Bryn"]),
+    ];
+    for (include, exclude, kept) in [
+        (
+            &[][..],
+            &[][..],
+            &[
+                "alpha-mush/aria",
+                "alpha-mush/bryn",
+                "beta-mush/aria",
+                "beta-mush/bryn",
+            ][..],
+        ),
+        (
+            &["^alpha", "/bryn$"][..],
+            &["^beta"][..],
+            &["alpha-mush/aria", "alpha-mush/bryn"][..],
+        ),
+        // Exclude wins over a matching include.
+        (&["aria"][..], &["aria"][..], &[][..]),
+        (
+            &[][..],
+            &["^alpha"][..],
+            &["beta-mush/aria", "beta-mush/bryn"][..],
+        ),
+        // An empty pattern matches every id.
+        (&[][..], &[""][..], &[][..]),
+    ] {
+        let mut plan = servers(all);
+        let filtered = plan.retain(&filter(include, exclude));
+        assert_eq!(ids(&plan), kept, "{include:?} {exclude:?}");
+        assert_eq!(filtered.left_out, 4 - kept.len(), "{include:?} {exclude:?}");
+    }
+}
+
+#[test]
+fn the_filter_ignores_case() {
+    let mut plan = servers(&[("Alpha MUSH", &["Aria", "Unnamed"])]);
+    plan.retain(&filter(&[], &["/UNNAMED$"]));
+    assert_eq!(ids(&plan), ["alpha-mush/aria"]);
+}
+
+#[test]
+fn the_filter_changes_no_id() {
+    let mut plan = servers(&[("Alpha MUSH", &["Aria"]), ("alpha-mush", &["Aria"])]);
+    plan.retain(&filter(&[], &["^alpha-mush/"]));
+    assert_eq!(ids(&plan), ["alpha-mush-2/aria"]);
+}
+
+#[test]
+fn retain_drops_the_notes_of_a_world_left_out() {
+    let text = file(
+        "",
+        "Aria\n{\nConnect=\"hello\"\n}\nBryn\n{\nConnect=\"hello\"\n}",
+    )
+    .replace(
+        "Host=\"mux.example.org:4201\"",
+        "Host=\"mux.example.org:4201\"\r\nEncoding=CP437",
+    );
+    let mut plan = plan(text.as_bytes()).expect("a plan");
+    plan.retain(&filter(&[], &["bryn"]));
+    let worlds: Vec<String> = plan
+        .notes
+        .iter()
+        .filter_map(Note::world)
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(worlds, ["alpha-mush/aria"]);
+    // A note about the server stays.
+    assert!(
+        plan.notes
+            .iter()
+            .any(|note| matches!(note, Note::Charset { .. }))
+    );
+}
+
+#[test]
+fn a_pattern_with_no_match_is_reported() {
+    let mut plan = servers(&[("Alpha MUSH", &["Aria"])]);
+    // The include matches the world that the exclude then removes, so it counts as a match.
+    let filtered = plan.retain(&filter(&["aria", "nobody"], &["aria", "ghost"]));
+    assert_eq!(
+        filtered.unmatched,
+        [
+            (Side::Include, "nobody".to_owned()),
+            (Side::Exclude, "ghost".to_owned())
+        ]
+    );
+    assert_eq!(filtered.failed, []);
+}
+
+#[test]
+fn a_match_past_the_limit_leaves_the_world_out() {
+    let long = "a".repeat(60);
+    let mut plan = servers(&[(&long, &["Aria"]), ("Beta MUSH", &["Aria"])]);
+    // The match of many `a` with no `b` passes the backtrack limit.
+    let filtered = plan.retain(&filter(&[], &[r"^(a|aa)+\1b"]));
+    assert_eq!(ids(&plan), ["beta-mush/aria"]);
+    assert_eq!(
+        filtered.failed,
+        [(Side::Exclude, r"^(a|aa)+\1b".to_owned())]
+    );
+    assert_eq!(filtered.left_out, 1);
+}
+
+#[test]
+fn a_pattern_that_does_not_compile_names_its_side() {
+    let error = Filter::new(&[], &["(".to_owned()]).expect_err("a bad pattern");
+    assert_eq!((error.side, error.pattern.as_str()), (Side::Exclude, "("));
+    let error = Filter::new(&["(".to_owned()], &[]).expect_err("a bad pattern");
+    assert_eq!(error.side, Side::Include);
 }

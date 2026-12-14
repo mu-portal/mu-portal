@@ -1,0 +1,3 @@
+kind: Added
+body: mu world import beipmu takes --include and --exclude, which choose the worlds by a regex on their id. Each warning about a login or an anti-idle line now gives its reason, and the dry run shows the character set of each world.
+time: 2026-12-14T11:09:11.718182-05:00
