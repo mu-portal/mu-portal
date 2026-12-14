@@ -129,7 +129,8 @@ def first_issue(proposal: Path) -> int | None:
 
 def is_draft(folder: Path) -> bool:
     """True for a draft change: a folder with a proposal and no other artifact."""
-    return all(p.name in DRAFT_FILES for p in folder.iterdir())
+    names = {p.name for p in folder.iterdir()}
+    return "proposal.md" in names and names <= DRAFT_FILES
 
 
 def audit(root: Path) -> list[str]:

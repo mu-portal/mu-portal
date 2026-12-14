@@ -34,6 +34,9 @@ class Draft(unittest.TestCase):
     def test_a_proposal_alone_is_a_draft(self) -> None:
         self.assertTrue(is_draft(change_folder("proposal.md", ".openspec.yaml")))
 
+    def test_a_folder_without_a_proposal_is_no_draft(self) -> None:
+        self.assertFalse(is_draft(change_folder(".openspec.yaml")))
+
     def test_a_change_with_tasks_is_no_draft(self) -> None:
         self.assertFalse(is_draft(change_folder("proposal.md", "tasks.md")))
 
