@@ -1,7 +1,7 @@
 //! Reads a `BeipMU` configuration and plans one world of mu for each character.
 //!
-//! No text of a connect string leaves this module, apart from a login that it can separate, and
-//! a password is only in a [`Secret`].
+//! No text of a connect string leaves this module, apart from a login that it can separate into a
+//! connect word, a name and a password, and a password is only in a [`Secret`].
 
 mod tree;
 
@@ -128,6 +128,11 @@ pub enum Note {
         /// The count of the lines.
         count: usize,
     },
+    /// The value of `TLS` is no flag.
+    BadTls {
+        /// The name of the server.
+        server: String,
+    },
     /// The anti-idle line is not imported.
     AntiIdle {
         /// The world.
@@ -144,6 +149,10 @@ impl fmt::Display for Note {
             Self::BadHost { server } => write!(
                 f,
                 "server \"{server}\": Host is not a host and a port, so no world"
+            ),
+            Self::BadTls { server } => write!(
+                f,
+                "server \"{server}\": TLS is not true or false, so no world"
             ),
             Self::Charset { server, name } => write!(
                 f,
@@ -238,7 +247,15 @@ impl Plan {
             });
             return;
         };
-        let charset = match server.raw("Encoding") {
+        // A TLS value that is no flag gives no world, because plain TCP would send the password
+        // in clear.
+        let Some(tls) = flag_value(server, "TLS") else {
+            self.notes.push(Note::BadTls {
+                server: name.to_owned(),
+            });
+            return;
+        };
+        let charset = match server.raw("Encoding").and_then(tree::text).as_deref() {
             Some(set) if set.eq_ignore_ascii_case("UTF8") => "utf-8",
             Some(set) if !set.eq_ignore_ascii_case("CP1252") => {
                 self.notes.push(Note::Charset {
@@ -263,7 +280,7 @@ impl Plan {
                 id,
                 host: host.clone(),
                 port,
-                tls: flag(server, "TLS"),
+                tls,
                 charset,
                 login,
                 anti_idle,
@@ -297,7 +314,9 @@ impl Plan {
             let Some(found) = found else {
                 continue;
             };
-            if check_login(Some(&found.name), Some(&found.template)).is_err() {
+            if found.name.is_empty()
+                || check_login(Some(&found.name), Some(&found.template)).is_err()
+            {
                 continue;
             }
             if delayed {
@@ -382,9 +401,17 @@ fn entries(scope: &Scope, name: &str) -> usize {
 }
 
 fn flag(scope: &Scope, key: &str) -> bool {
-    scope
-        .raw(key)
-        .is_some_and(|value| value.eq_ignore_ascii_case("true") || value == "t")
+    flag_value(scope, key).unwrap_or(false)
+}
+
+/// The flag `key` of `scope`: false when it is not there, and none for a value that is no flag.
+fn flag_value(scope: &Scope, key: &str) -> Option<bool> {
+    match scope.raw(key).and_then(tree::text).as_deref() {
+        None => Some(false),
+        Some(value) if value.eq_ignore_ascii_case("true") || value == "t" => Some(true),
+        Some(value) if value.eq_ignore_ascii_case("false") || value == "f" => Some(false),
+        Some(_) => None,
+    }
 }
 
 /// The host and the port of `text`, which has the form `host:port` or `[address]:port`.
@@ -394,10 +421,12 @@ fn host_port(text: &str) -> Option<(String, u16)> {
     }
     let (host, port) = text.rsplit_once(':')?;
     let port = port.parse::<u16>().ok().filter(|port| *port > 0)?;
-    let host = host
-        .strip_prefix('[')
-        .and_then(|inner| inner.strip_suffix(']'))
-        .unwrap_or(host);
+    let host = match host.strip_prefix('[') {
+        Some(inner) => inner.strip_suffix(']')?,
+        // Only an address in brackets can hold a colon.
+        None if host.contains([':', '[', ']']) => return None,
+        None => host,
+    };
     (!host.is_empty()).then(|| (host.to_owned(), port))
 }
 
@@ -448,7 +477,16 @@ struct Found {
 /// The login of a line that holds `%PASSWORD%`, with the password of the character.
 fn with_placeholders(line: &str, name: &str, password: Option<&str>) -> Option<Found> {
     let password = password?;
-    if line.starts_with('/') {
+    // Each word after the connect word is a placeholder, so no other text of the line, which can
+    // hold another secret, goes into the file.
+    let mut words = line.split_whitespace();
+    let verb = words.next()?;
+    let placeholders = ["%NAME%", "\"%NAME%\"", "%PASSWORD%", "\"%PASSWORD%\""];
+    if !CONNECT_WORDS
+        .iter()
+        .any(|word| verb.eq_ignore_ascii_case(word))
+        || !words.all(|word| placeholders.contains(&word))
+    {
         return None;
     }
     let template = line

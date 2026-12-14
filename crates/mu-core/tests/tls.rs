@@ -421,7 +421,8 @@ mod certificate_check {
         assert!(matches!(found, CertificateCheck::Unreached(_)), "{found:?}");
     }
 
-    #[tokio::test]
+    // The clock is paused, so the timeout passes when the check waits on the silent game.
+    #[tokio::test(start_paused = true)]
     async fn a_silent_game_times_out() {
         // The system accepts the TCP connection, and nothing answers the handshake.
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

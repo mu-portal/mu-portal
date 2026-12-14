@@ -20,7 +20,7 @@ This guide shows how to configure your worlds. A world is one character on one g
 
 If the directory does not exist, there are no configured worlds.
 
-If `mu client`, `mu world add` or `mu world remove` starts a server, that server finds the directory by the same rule, from the environment of the command. `mu world add` and `mu world remove` take no `--config`: they write the directory of the server.
+If `mu client`, `mu world add`, `mu world remove` or `mu world import` starts a server, that server finds the directory by the same rule, from the environment of the command. These `mu world` commands take no `--config`: they write the directory of the server.
 
 The directory can also hold `server.toml`, the configuration of the server, and the directory `clients/`, the configuration of the clients. Neither makes a world. The directory `scripts/` holds the Lua scripts of the worlds, and the section [Lua scripts](#lua-scripts) describes it. The guide [The server file and telemetry](/guides/telemetry/) describes `server.toml`. The guide [The client configuration](/guides/client/) describes the layers in `clients/`. Those layers hold the fields `layout`, `[tabs]`, `[statusline]` and `[world-layouts]`, and the guide [The layout of the client](/guides/layouts/) describes the layout files in `clients/layouts/`.
 
@@ -729,7 +729,7 @@ The import takes these settings:
 
 Each new game extends the type `tinymux`. To use another type, give `--type`. To change the type of one game later, edit its file.
 
-The login comes from the connect string. The import takes a line with `%PASSWORD%`, or a line of three words such as `connect Aria <password>`. For any other connect string, the world has no login, and it logs in by hand. The command names each such world. It also names each setting that it does not take, and counts the triggers, aliases, keyboard macros and puppets.
+The login comes from the connect string. The import takes a line of a connect word and the placeholders, such as `connect %NAME% %PASSWORD%`. It also takes a line of three words, such as `connect Aria <password>`. The connect words are `connect`, `conn`, `con`, `co`, `cd` and `ch`. For any other connect string, the world has no login, and it logs in by hand. The command names each such world. It also names each setting that it does not take, and counts the triggers, aliases, keyboard macros and puppets.
 
 BeipMU does not check certificates by default, and mu always does. For a TLS game whose certificate the roots of the system reject, the command shows the fingerprint and asks. Compare the fingerprint with the one that the owner of the game gives. Type `y` or `yes` to pin it. With any other answer, the command writes no pin, and the world cannot connect until you [pin the certificate](#tls-and-the-pin).
 

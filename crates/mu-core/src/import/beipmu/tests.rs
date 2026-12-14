@@ -152,11 +152,19 @@ fn the_password_guard_edges() {
     ] {
         assert_eq!(login(line, "made-up-pw"), None, "{line}");
     }
-    // The template that goes into the file decides. BeipMU sends aAriab for a%NAME%b, and the
-    // template a{login}b holds no password.
+    // A line with %PASSWORD% takes only a connect word and placeholders, so no other text,
+    // such as another secret, goes into the file.
+    for line in [
+        "connect %PASSWORD% a%NAME%b",
+        "connect %NAME% %PASSWORD% key=other-pw",
+        "auth %PASSWORD%",
+        "/connect %NAME% %PASSWORD%",
+    ] {
+        assert_eq!(login(line, "made-up-pw"), None, "{line}");
+    }
     assert_eq!(
-        login("connect %PASSWORD% a%NAME%b", "a%NAME%b"),
-        Some(found("Aria", "connect {password} a{login}b", "a%NAME%b"))
+        login("co \\\"%NAME%\\\" %PASSWORD%", "made-up-pw"),
+        Some(found("Aria", "co \"{login}\" {password}", "made-up-pw"))
     );
     // A password that is a part of a placeholder of the line.
     for password in ["WORD%", "%PASS", "E%", "in", "word"] {
@@ -243,6 +251,45 @@ fn an_anti_idle_line_that_holds_the_password_is_not_imported() {
 }
 
 #[test]
+fn a_tls_value_that_is_no_flag_gives_no_world() {
+    for (value, tls) in [
+        ("true", Some(true)),
+        ("t", Some(true)),
+        ("false", Some(false)),
+        ("1", None),
+        ("yes", None),
+    ] {
+        let plan =
+            plan(file(&format!("TLS={value}"), "Aria.Info=\"\"").as_bytes()).expect("a plan");
+        assert_eq!(plan.worlds.first().map(|world| world.tls), tls, "{value}");
+        assert_eq!(
+            plan.notes.contains(&Note::BadTls {
+                server: "Alpha MUSH".to_owned()
+            }),
+            tls.is_none(),
+            "{value}"
+        );
+    }
+}
+
+#[test]
+fn a_character_with_no_name_gives_no_login() {
+    let plan = plan(
+        file(
+            "",
+            "\"\"\n{\nConnect=\"connect %NAME% %PASSWORD%\"\nPassword=\"made-up-pw\"\n}",
+        )
+        .as_bytes(),
+    )
+    .expect("a plan");
+    assert_eq!(plan.worlds.len(), 1);
+    assert!(plan.worlds[0].login.is_none());
+    assert!(plan.notes.contains(&Note::NoLogin {
+        world: plan.worlds[0].id.clone()
+    }));
+}
+
+#[test]
 fn the_host_and_port_at_the_limits() {
     for (text, expected) in [
         ("h:0", None),
@@ -253,6 +300,10 @@ fn the_host_and_port_at_the_limits() {
         ("h", None),
         ("yarn://h:4201", None),
         ("[::1]:4201", Some(("::1", 4201))),
+        ("a:b:4201", None),
+        ("::1:4201", None),
+        ("[abc:4201", None),
+        ("abc]:4201", None),
     ] {
         let expected = expected.map(|(host, port): (&str, u16)| (host.to_owned(), port));
         assert_eq!(host_port(text), expected, "{text}");

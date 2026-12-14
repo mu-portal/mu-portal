@@ -72,7 +72,9 @@ pub fn run(args: &ImportArgs) -> ExitCode {
         Err(error) => return fail(&format!("{file}: {error}")),
     };
     if plan.worlds.is_empty() {
+        report(&plan.notes, plan.left, &BTreeSet::new());
         warn(&format!("{file}: the file holds no world to import"));
+        return ExitCode::SUCCESS;
     }
     if args.dry_run {
         report(&plan.notes, plan.left, &BTreeSet::new());
@@ -84,8 +86,8 @@ pub fn run(args: &ImportArgs) -> ExitCode {
     }
 }
 
-/// Reports the notes of the worlds that the import adds, and what the file holds that no world
-/// takes. A note of a world of `skipped` says nothing about the run.
+/// Reports the notes of each world that does not exist yet, and what the file holds that no
+/// world takes. A note of a world of `skipped` says nothing about the run.
 fn report(notes: &[Note], left: Left, skipped: &BTreeSet<String>) {
     for note in notes {
         let world = match note {
@@ -93,7 +95,10 @@ fn report(notes: &[Note], left: Left, skipped: &BTreeSet<String>) {
             | Note::Delay { world }
             | Note::Lines { world, .. }
             | Note::AntiIdle { world } => Some(world),
-            Note::NoCharacters { .. } | Note::BadHost { .. } | Note::Charset { .. } => None,
+            Note::NoCharacters { .. }
+            | Note::BadHost { .. }
+            | Note::BadTls { .. }
+            | Note::Charset { .. } => None,
         };
         if world.is_none_or(|world| !skipped.contains(world.as_str())) {
             warn(note);
@@ -157,7 +162,8 @@ fn import(
     let there = |path: &str| {
         config_dir
             .as_deref()
-            .is_some_and(|dir: &Path| dir.join(path).exists())
+            // A file that cannot be checked counts as there, so the import changes nothing of it.
+            .is_some_and(|dir: &Path| dir.join(path).try_exists().unwrap_or(true))
     };
     let listed: BTreeSet<String> = listed.into_iter().map(|world| world.id).collect();
     let listed_games: BTreeSet<&str> = listed
@@ -168,13 +174,13 @@ fn import(
     let (skipped, added) = split(worlds, &store, |world| {
         listed.contains(world.id.as_str()) || there(&character_path(&world.id))
     });
+    let added = added?;
     report(notes, left, &skipped);
     let mut lines = skipped.iter().fold(String::new(), |mut text, id| {
         let _ = writeln!(text, "{id}: exists, not changed");
         text
     });
     let printed = crate::print_filtered("world", &lines);
-    let added = added?;
     let new_game = |world: &PlannedWorld| {
         !listed_games.contains(world.id.game()) && !there(&game_path(&world.id))
     };
@@ -195,7 +201,7 @@ fn import(
                 failed |= !reply.failures.is_empty();
                 warn_failures(&reply.failures);
                 lines = format!("{id}: added\n");
-                let _ = crate::print_filtered("world", &lines);
+                failed |= crate::print_filtered("world", &lines) != ExitCode::SUCCESS;
             }
             Err(error) => {
                 failed = true;
@@ -269,8 +275,14 @@ fn pin_step(
                  fingerprint that the owner of the game gives"
             ));
             say(&format!("{name}: pin this certificate? Type y or yes"));
-            let yes = password::first_line(input, "answer")
-                .is_ok_and(|line| line == "y" || line == "yes");
+            let yes = match password::first_line(input, "answer") {
+                Ok(line) => line == "y" || line == "yes",
+                Err(error @ password::PromptError::Read { .. }) => {
+                    say(&format!("{name}: {error}"));
+                    false
+                }
+                Err(_) => false,
+            };
             if !yes {
                 say(&format!(
                     "{name}: no pin, so its worlds cannot connect until you pin the certificate"

@@ -10,8 +10,9 @@ use std::str::Chars;
 /// The most scopes inside each other.
 const DEPTH_MAX: usize = 64;
 
-/// One scope: its values and its scopes, in the order of the file.
-#[derive(Debug, Default)]
+/// One scope: its values and its scopes, in the order of the file. It has no `Debug`, because a
+/// value can be a password.
+#[derive(Default)]
 pub(super) struct Scope {
     values: Vec<(String, String)>,
     scopes: Vec<(String, Scope)>,
@@ -67,7 +68,7 @@ pub(super) fn text(raw: &str) -> Option<String> {
     chars.next().is_none().then_some(text)
 }
 
-/// The text of a quoted string, after its first quote, up to its last one.
+/// The text of a quoted string, after its first quote, up to the quote that closes it.
 fn quoted_rest(chars: &mut Peekable<Chars<'_>>) -> Option<String> {
     let mut text = String::new();
     loop {

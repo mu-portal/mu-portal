@@ -59,8 +59,9 @@ would name most servers. Each other set that mu lacks, such as `CP437`, has a no
 An empty `Password` counts as not set. The import takes the first line of `Connect` that has one
 of these forms, after it removes a `/delay <time> "..."` around the line:
 
-1. The line holds `%PASSWORD%`, does not start with `/`, and `Password` is set. The template is
-   the line with `{login}` and `{password}` in place of the placeholders.
+1. The line holds `%PASSWORD%`, and `Password` is set. Its first word is a connect word, and
+   each other word is `%NAME%` or `%PASSWORD%`, alone or in quotes. The template is the line
+   with `{login}` and `{password}` in place of the placeholders.
 2. The line holds no `%PASSWORD%` and is three words: a connect word (`connect`, `conn`, `con`, `co`, `cd` or `ch`), a
    name (a word, a quoted name or `%NAME%`) and a password word that is no `%...%` placeholder.
    The template is the connect word, `{login}` and `{password}`, with quotes around `{login}` if

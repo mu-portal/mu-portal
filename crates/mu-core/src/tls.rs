@@ -243,7 +243,7 @@ impl TlsTransport {
     }
 }
 
-/// The most time of [`check_certificate`] for one game.
+/// The time that `mu world import` gives [`check_certificate`] for one game.
 pub const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// What a connect to a game with no pin says about its certificate.
@@ -258,7 +258,8 @@ pub enum CertificateCheck {
         /// Why the roots reject it.
         cause: String,
     },
-    /// The certificate is refused, and no pin helps.
+    /// No connect works, even with a pin: the host is no TLS server name, or the certificate is
+    /// refused.
     Refused(String),
     /// The check did not reach the certificate, such as for a game that does not answer.
     Unreached(String),
@@ -288,12 +289,19 @@ pub async fn check_certificate(
                 None => CertificateCheck::Unreached(error.to_string()),
             };
         };
-        match TlsTransport::new(host, port, base, Some(fingerprint))
-            .open()
-            .await
-        {
+        // Only a refusal of the pinned verifier says that no pin helps. Any other failure of
+        // the second connect, such as a dropped connection, leaves the certificate unchecked.
+        let pinned = TlsTransport::new(host, port, base, Some(fingerprint));
+        let (server_name, verifier) = match pinned.prepare() {
+            Ok(prepared) => prepared,
+            Err(error) => return CertificateCheck::Unreached(error.to_string()),
+        };
+        match pinned.handshake(server_name, &verifier).await {
             Ok(_) => CertificateCheck::Pinnable { fingerprint, cause },
-            Err(error) => CertificateCheck::Refused(error.to_string()),
+            Err(error) => match verifier.refusal() {
+                Some(refused) => CertificateCheck::Refused(refused.0),
+                None => CertificateCheck::Unreached(error.to_string()),
+            },
         }
     };
     tokio::time::timeout(timeout, check)

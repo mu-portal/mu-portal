@@ -273,7 +273,8 @@ async fn a_game_that_exists_keeps_its_settings() {
     show(dir.path(), "alpha-mush/aria");
 }
 
-/// A TLS game file with no pin, for a game whose certificate the roots reject: a new game asks.
+/// A TLS game file with no pin, for a game whose certificate the roots reject. A new game would
+/// ask for a pin, but a game that exists keeps its file and asks nothing.
 #[tokio::test]
 async fn a_tls_game_that_exists_asks_no_pin() {
     let signed = self_signed(params(&["127.0.0.1"], None));
