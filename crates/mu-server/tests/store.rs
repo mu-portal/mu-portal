@@ -1293,6 +1293,9 @@ async fn an_add_to_a_game_compares_the_character_set_and_the_pin_that_it_gets() 
     added(dir.path(), import_of(|_| {})).await.unwrap();
 }
 
+/// A change that makes a good `AddWorld` request bad.
+type Spoil = Box<dyn Fn(&mut mu_proto::AddWorldRequest)>;
+
 #[test]
 fn the_api_refuses_a_setting_that_a_file_cannot_hold() {
     let login = |template: &str| {
@@ -1310,7 +1313,7 @@ fn the_api_refuses_a_setting_that_a_file_cannot_hold() {
             ..Default::default()
         })
     };
-    let cases: [(&str, Box<dyn Fn(&mut mu_proto::AddWorldRequest)>); 6] = [
+    let cases: [(&str, Spoil); 6] = [
         ("tls.pin", Box::new(|r| r.tls_pin = Some("AB".to_owned()))),
         (
             "charset",

@@ -4,7 +4,10 @@
 use std::io;
 use std::sync::Arc;
 
-use mu_core::tls::{Fingerprint, TlsTransport, host_port, provider};
+use mu_core::tls::{
+    CHECK_TIMEOUT, CertificateCheck, Fingerprint, TlsTransport, check_certificate, host_port,
+    provider,
+};
 use mu_core::transport::Refused;
 use mu_core::{EventKind, Transport, WorldState};
 use mu_fake_server::certificates::{
@@ -341,4 +344,99 @@ async fn bad_host_is_refused() {
                 && text.contains("not a valid server name")),
         "{error}"
     );
+}
+
+mod certificate_check {
+    use std::time::Duration;
+
+    use tokio::net::TcpListener;
+
+    use super::*;
+
+    async fn check(listening: &Listening, authority: &Authority) -> CertificateCheck {
+        check_certificate(
+            "127.0.0.1",
+            listening.addr().port(),
+            Ok(roots(authority, Vec::new())),
+            CHECK_TIMEOUT,
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn a_trusted_certificate_needs_no_pin() {
+        let authority = Authority::new();
+        let (_game, listening) = game(GameTls::new(&signed_for_localhost(&authority))).await;
+        assert_eq!(
+            check(&listening, &authority).await,
+            CertificateCheck::Trusted
+        );
+    }
+
+    #[tokio::test]
+    async fn a_certificate_that_signs_itself_gives_the_pin_that_connects() {
+        let authority = Authority::new();
+        let signed = self_signed(params(&["127.0.0.1"], None));
+        let (_game, listening) = game(GameTls::new(&signed)).await;
+        let CertificateCheck::Pinnable { fingerprint, cause } = check(&listening, &authority).await
+        else {
+            panic!("no pin is offered");
+        };
+        assert_eq!(fingerprint, Fingerprint::of(&signed.der));
+        assert_ne!(cause, "");
+        connect_and_read(&transport(
+            &listening,
+            roots(&authority, Vec::new()),
+            Some(fingerprint),
+        ))
+        .await;
+    }
+
+    #[tokio::test]
+    async fn a_certificate_of_another_name_is_refused_with_no_pin() {
+        let authority = Authority::new();
+        let signed = self_signed(params(&["mux.example.org"], None));
+        let (_game, listening) = game(GameTls::new(&signed)).await;
+        let found = check(&listening, &authority).await;
+        assert!(matches!(found, CertificateCheck::Refused(_)), "{found:?}");
+    }
+
+    #[tokio::test]
+    async fn no_game_leaves_the_certificate_unreached() {
+        // A port that was free a moment ago, with no listener.
+        let port = TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let authority = Authority::new();
+        let found = check_certificate(
+            "127.0.0.1",
+            port,
+            Ok(roots(&authority, Vec::new())),
+            CHECK_TIMEOUT,
+        )
+        .await;
+        assert!(matches!(found, CertificateCheck::Unreached(_)), "{found:?}");
+    }
+
+    #[tokio::test]
+    async fn a_silent_game_times_out() {
+        // The system accepts the TCP connection, and nothing answers the handshake.
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let authority = Authority::new();
+        let found = check_certificate(
+            "127.0.0.1",
+            port,
+            Ok(roots(&authority, Vec::new())),
+            Duration::from_millis(200),
+        )
+        .await;
+        assert!(
+            matches!(&found, CertificateCheck::Unreached(text) if text.contains("no answer")),
+            "{found:?}"
+        );
+    }
 }
