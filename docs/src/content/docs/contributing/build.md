@@ -99,6 +99,8 @@ The project tests what it owns: its code, its configuration and its requirements
 
 The workflow `.github/workflows/ci.yml` runs the same tasks on each pull request. Each step of the workflow is one `mise` task, and the workflow states no command and no tool release itself.
 
+For a pull request, CI also checks the title, and asks for a change note where one is needed. The page [Changelog and versions](/contributing/changelog/) states the rules.
+
 ## Rules for the main branch
 
 The file `.github/rulesets/main.json` holds the rules for the `main` branch. A change needs a pull request, and the check `ci-ok` must pass.

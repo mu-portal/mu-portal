@@ -6,12 +6,14 @@ mu-portal is one Rust binary, `mu`, with a server and terminal clients for MUSH 
 
 - OpenSpec holds the content of the work: `openspec/specs/` and `openspec/changes/`. The file `openspec/config.yaml` holds the context and the rules of each artifact.
 - The GitHub Project "mu-portal" holds the status. The page `contributing/openspec.md` states what sets each status, and which labels and milestones an issue gets.
+- `.changes/` holds the change notes, and Changie builds `CHANGELOG.md` from it. The page `contributing/changelog.md` states the versions and the release steps.
 - `mise.toml` holds the check commands. `mise run check` runs every check of the Rust workspace.
 
 ## Tracking duties
 
 - Each issue that you open gets a kind or type label. If it serves a phase, it also gets the milestone of that phase.
 - Each pull request names its issue with `Closes #<number>`. An archive or a follow-up to merged work writes `Part of #<number>` instead. Only a trivial fix, such as a typo, writes `Closes: none` and the reason.
+- A pull request with a change that a user can see adds a change note with `changie new`. The page `contributing/changelog.md` says which work needs none.
 - After you archive a change, run the project skill `tracking-audit` and repair each gap with the owner's consent.
 
 ## Project skills

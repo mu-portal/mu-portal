@@ -8,7 +8,7 @@ The project is at its skeleton. The documentation site in `docs/` describes the 
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). The documentation site is in `docs/`.
+See [CONTRIBUTING.md](CONTRIBUTING.md). The documentation site is in `docs/`. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
 
 ## License
 
