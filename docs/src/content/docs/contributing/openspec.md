@@ -72,6 +72,8 @@ Each issue has one kind label or one type label.
 - Kind labels: `kind:change`, `kind:spike`, `kind:decision`, `kind:docs`, `kind:plan`, `kind:idea` and `kind:followup`.
 - Type labels: `bug`, `test`, `enhancement`, `refactor`, `dependencies` and `spec-needed`.
 
+An issue can also have a theme label, such as `theme:surfaces`, which joins the issues of one idea across kinds and phases.
+
 The milestone of an issue is the phase that it serves. An issue with no milestone is not planned for a phase yet. A change that closes gets the milestone of its phase.
 
 Each phase has one plan issue with the label `kind:plan`. The sub-issues of the plan are the changes of the phase, in order. If a change needs another change first, the issue of the first change blocks the issue of the second, as a GitHub issue dependency. The next change is the first open sub-issue that no open issue blocks. The plan issue holds no status, because the Project holds it. So an archive does not edit the plan.
