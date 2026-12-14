@@ -1,10 +1,10 @@
 ---
-verdict: changes-requested
+verdict: approve-with-notes
 phase: implementation
-reviewed_at: 2026-12-14T15:04:15+00:00
-head: 60032919cd0e0364b2d6a1a675ba485b3af8c830
-round: 11
-next_id: 34
+reviewed_at: 2026-12-14T15:22:40+00:00
+head: 3c9cb36d7ff1c9a1ad1cab99250528267fbdb228
+round: 12
+next_id: 35
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,8 +19,7 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-33 | verify | blocker | in-change | the requirement 'The import asks before it pins a certificate' is PARTIAL: The code holds for each scenario. The scenario 'The user says yes' wants stderr to show the host and port, and its only test asserts '127.0.0.1:' with no port, so a question with a wrong port passes (ver-1). | review > requirement — "The import asks before it pins a certificate" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-32 | verify | should-fix | in-change | The only binary test of 'The user says yes' asserts the host and a colon, not the port, so a pin question with a wrong or missing port still passes. | crates/mu-cli/tests/world_import.rs:432 — "holds(&stderr(&output), &[&fingerprint, "127.0.0.1:"]);" | Keep the Listening of tls_game in the test and assert that stderr holds format!("127.0.0.1:{}", listening.addr().port()). |  |  | false-test |
+| R-34 | verify | should-fix | in-change | covered row 'A certificate that no pin can accept' has no verification run | review > not-run — "A certificate that no pin can accept" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -47,10 +46,11 @@ None.
 | 9 | implementation | pass | 034de5eb43354a12e4828b595dd5e1e41d54185e | 04987c397ff578a35d7fb735d9d011797a6ce67c8939710f3623a58fed92d5fd | 58995ff78f4a | changes-requested | 2 | 0 | 0 | 1 | Round 8 escalated: the code was wrong, abc5ba1a fixes it, and the operator asked for full passes after an escalation |
 | 10 | implementation | retry | 1bd8bd1d2ffd3ec97fe46268010c13f1c1c99e6c | 04987c397ff578a35d7fb735d9d011797a6ce67c8939710f3623a58fed92d5fd | 58995ff78f4a | approve | 0 | 0 | 0 | 2 |  |
 | 11 | implementation | pass | 60032919cd0e0364b2d6a1a675ba485b3af8c830 | 80961801148e8040ad7a4fa1202071db3f05691af218613a140775bd6883d25f | 58995ff78f4a | changes-requested | 2 | 0 | 0 | 0 | The suite review led to code changes in 60032919 after the approved round 10, including a narrower form 1 login |
+| 12 | implementation | retry | 3c9cb36d7ff1c9a1ad1cab99250528267fbdb228 | 2633c6ef1493ea8ad991ad1a5ee84867cf3ea9d034ae1b886ebe84582e27d655 | 58995ff78f4a | approve-with-notes | 1 | 0 | 0 | 2 |  |
 
 ## Judge
 
-judge: 2 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -60,7 +60,7 @@ judge: 2 questions, 0.000 USD
 | The login comes from the connect string | MET | crates/mu-core/src/import/beipmu.rs:493 — ".replace("%NAME%", "{login}")"; crates/mu-core/src/import/beipmu.rs:568 — "template: format!("{verb} {login} {{password}}"),"; crates/mu-cli/tests/world_import.rs:153 — "logs_in(&server, &game, "alpha-mush/aria", "connect Aria made-up-pw").await;"; crates/mu-core/src/import/beipmu/tests.rs:132 — "login("connect %NAME% %PASSWORD% made-up-pw", "made-up-pw")," |  | 11 |
 | A password goes only to the secret store | MET | crates/mu-cli/src/world_import.rs:332 — "password: Some(LoginPassword::Given(login.password.expose().to_owned())),"; crates/mu-cli/src/world_import.rs:224 — "let refusal = cannot_store(store).filter(\|_\| added.iter().any(\|world\| world.login.is_some()));"; crates/mu-cli/tests/world_import.rs:151 — "assert!(!text.contains(PASSWORD), "{text}");"; crates/mu-cli/src/world_import.rs:385 — "refusal.ends_with("no store; nothing is imported")," |  | 11 |
 | The import takes the connection settings | MET | crates/mu-core/src/import/beipmu.rs:259 — "Some(set) if set.eq_ignore_ascii_case("UTF8") => "utf-8","; crates/mu-core/src/world/new_files.rs:220 — "fields.insert("mode".to_owned(), Value::String("idle".to_owned()));"; crates/mu-cli/tests/world_import.rs:237 — ""mode = \\"idle\\"","; crates/mu-core/src/import/beipmu/tests.rs:231 — "assert!(plan.notes.contains(&Note::AntiIdle { world }), "{fields}");" |  | 11 |
-| The import asks before it pins a certificate | PARTIAL | crates/mu-cli/src/world_import.rs:279 — "Ok(line) => line == "y" \|\| line == "yes","; crates/mu-cli/src/world_import.rs:251 — "let name = format!("{game} ({})", host_port(host, port));"; crates/mu-cli/tests/world_import.rs:432 — "holds(&stderr(&output), &[&fingerprint, "127.0.0.1:"]);"; crates/mu-cli/tests/world_import.rs:433 — "assert_eq!(stderr(&output).matches("Type y or yes").count(), 1);" | The code holds for each scenario. The scenario 'The user says yes' wants stderr to show the host and port, and its only test asserts '127.0.0.1:' with no port, so a question with a wrong port passes (ver-1). | 11 |
+| The import asks before it pins a certificate | MET | crates/mu-cli/src/world_import.rs:274 — ""{name}: its SHA-256 fingerprint is {fingerprint}. Compare it with the \\"; crates/mu-cli/src/world_import.rs:279 — "Ok(line) => line == "y" \|\| line == "yes","; crates/mu-cli/src/world_import.rs:251 — "let name = format!("{game} ({})", host_port(host, port));"; crates/mu-cli/src/world_import.rs:239 — ".filter(\|world\| world.tls && new.contains(world.id.game()))"; crates/mu-core/src/tls.rs:300 — "Ok(_) => CertificateCheck::Pinnable { fingerprint, cause },"; crates/mu-core/src/tls.rs:307 — "tokio::time::timeout(timeout, check)"; crates/mu-cli/tests/world_import.rs:433 — "holds(&stderr(&output), &[&fingerprint, &address]);"; crates/mu-cli/tests/world_import.rs:434 — "assert_eq!(stderr(&output).matches("Type y or yes").count(), 1);"; crates/mu-cli/tests/world_import.rs:451 — "holds(&stderr(&output), &["cannot connect until you pin"]);"; crates/mu-cli/src/world_import.rs:367 — "for input in ["", "\\n", "n\\n", "Y\\n", "YES\\n", "ye\\n", "yess\\n", " yes\\n"] {"; crates/mu-core/tests/tls.rs:439 — "matches!(&found, CertificateCheck::Unreached(text) if text.contains("no answer"))," |  | 12 |
 | The import changes no world that exists | MET | crates/mu-cli/src/world_import.rs:175 — "listed.contains(world.id.as_str()) \|\| there(&character_path(&world.id))"; crates/mu-cli/src/world_import.rs:185 — "!listed_games.contains(world.id.game()) && !there(&game_path(&world.id))"; crates/mu-cli/tests/world_import.rs:261 — "assert_eq!(stdout(&output), "alpha-mush/aria: exists, not changed\\n");"; crates/mu-cli/tests/world_import.rs:291 — "!stderr(&output).contains("Type y or yes")," |  | 11 |
 | The import reports what it does not take | MET | crates/mu-cli/src/world_import.rs:118 — "warn(&format!("not imported: {}", counts.join(", ")));"; crates/mu-cli/tests/world_import.rs:353 — "holds(&stderr(&output), &["2 triggers", "1 alias", "1 puppet"]);" |  | 11 |
 | A dry run writes nothing | MET | crates/mu-cli/src/world_import.rs:79 — "if args.dry_run {"; crates/mu-cli/tests/world_import.rs:396 — ""alpha-mush/aria: mux.example.org:4201, login\\n"" |  | 11 |
@@ -97,12 +97,12 @@ judge: 2 questions, 0.000 USD
 | An anti-idle line that mu cannot use | crates/mu-core/src/import/beipmu/tests.rs: an_anti_idle_line_that_is_no_line_is_not_imported | covered | pass | 11 |
 | The limits of the anti-idle time | crates/mu-core/src/import/beipmu/tests.rs: the_anti_idle_minutes_at_the_limits | covered | pass | 11 |
 | Connect at start | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 11 |
-| The user says yes | crates/mu-cli/tests/world_import.rs: a_yes_pins_the_certificate_and_the_world_connects | partial | pass | 11 |
-| The user says no | crates/mu-cli/tests/world_import.rs: no_answer_leaves_no_pin; crates/mu-cli/src/world_import.rs: tests::only_y_or_yes_pins | covered | pass | 11 |
-| A certificate that the roots accept | crates/mu-cli/src/world_import.rs: tests::a_trusted_game_asks_nothing; crates/mu-core/tests/tls.rs: certificate_check::a_trusted_certificate_needs_no_pin | covered | pass | 11 |
-| Two characters of one game | crates/mu-cli/tests/world_import.rs: a_yes_pins_the_certificate_and_the_world_connects | covered | pass | 11 |
-| A certificate that no pin can accept | crates/mu-cli/tests/world_import.rs: a_certificate_of_another_name_is_not_asked | covered | pass | 11 |
-| A game that does not answer | crates/mu-cli/tests/world_import.rs: a_tls_game_that_does_not_answer_is_added_unchecked; crates/mu-core/tests/tls.rs: certificate_check::a_silent_game_times_out | covered | pass | 11 |
+| The user says yes | crates/mu-cli/tests/world_import.rs: a_yes_pins_the_certificate_and_the_world_connects | covered | pass | 12 |
+| The user says no | crates/mu-cli/tests/world_import.rs: no_answer_leaves_no_pin; crates/mu-cli/src/world_import.rs: tests::only_y_or_yes_pins | covered | pass | 12 |
+| A certificate that the roots accept | crates/mu-cli/src/world_import.rs: tests::a_trusted_game_asks_nothing; crates/mu-core/tests/tls.rs: certificate_check::a_trusted_certificate_needs_no_pin | covered | pass | 12 |
+| Two characters of one game | crates/mu-cli/tests/world_import.rs: a_yes_pins_the_certificate_and_the_world_connects | covered | pass | 12 |
+| A certificate that no pin can accept | crates/mu-cli/tests/world_import.rs: a_certificate_of_another_name_is_not_asked; crates/mu-core/tests/tls.rs: certificate_check::a_certificate_of_another_name_is_refused_with_no_pin | covered | not-run | 12 |
+| A game that does not answer | crates/mu-cli/tests/world_import.rs: a_tls_game_that_does_not_answer_is_added_unchecked; crates/mu-core/tests/tls.rs: certificate_check::a_silent_game_times_out | covered | pass | 12 |
 | A second import | crates/mu-cli/tests/world_import.rs: a_second_import_changes_nothing | covered | pass | 11 |
 | A game that exists with its own settings | crates/mu-cli/tests/world_import.rs: a_game_that_exists_keeps_its_settings; a_tls_game_that_exists_asks_no_pin | covered | pass | 11 |
 | A game that exists with another address | crates/mu-cli/tests/world_import.rs: a_game_that_exists_with_another_address_takes_no_world | covered | pass | 11 |
@@ -111,7 +111,7 @@ judge: 2 questions, 0.000 USD
 
 ### Not run
 
-None.
+- A certificate that no pin can accept: no verification run names certificate_check::a_certificate_of_another_name_is_refused_with_no_pin
 
 ## Verification runs
 
@@ -167,10 +167,8 @@ None.
 
 ## Lens notes
 
-- verify: unlisted-edge: a server whose TLS value is no flag, such as TLS=1, gives no world and a BadTls note (crates/mu-core/src/import/beipmu.rs:252). No scenario and no line of Not covered names it; BeipMU itself writes true or false.
-- verify: The binary test a_server_that_cannot_store_takes_nothing compiles only off macOS and the verification runs ran on darwin; the unit test a_server_with_no_store_takes_no_password passed (run 38), and R-22 accepted the gap.
-- verify: Invariants I1 to I4 each have the enforcing code at the named path and the named test, all of which passed a verification run.
-- verify: Every task of apply.json is done.
+- verify: R-32 and R-33: the yes test now builds the address from the listening port and asserts it on stderr (crates/mu-cli/tests/world_import.rs:432-433). The cause text of fallback_cause holds no host or port, so only the name of pin_step puts the address on stderr; a wrong or missing port fails the test.
+- verify: The 10 seconds of the scenario 'A game that does not answer' is the constant CHECK_TIMEOUT that pins() passes at crates/mu-cli/src/world_import.rs:250; a_silent_game_times_out proves the timeout path with 200 ms, and no test pins the value 10. A test of the literal would only compare a constant with itself, so this is no finding.
 
 ## Ledger
 
@@ -204,8 +202,9 @@ None.
 | R-29 | 8 | 9 | blocker | in-change | unmet-requirement | ["path","crates/mu-core/src/import/beipmu.rs",472] | resolved | resolved in round 9 from fixed abc5ba1a699f03071e6ab5f3902bc1f21985fda2 | 8 |  |  | holds_password takes the run of ASCII letters at the start of the template as the connect word, so a first word that only starts with a connect word loses that start before the check. Input: the stored password of the character is the word ch4ng3me, and the connect string is that same word followed by a space and %PASSWORD%. The template is that word, a space and {password}. The verb is ch, because the scan stops at the digit 4, so rest holds only 4ng3me and the placeholder, and the guard passes. check_login passes too, so the plan gives a login whose template, written to characters/alpha-mush/aria.toml, holds the password text. The scenario 'A password that the line holds twice' wants no login, and D4 says a line with no connect word counts as a whole. A stored password co-op1 with a connect string that starts with co-op1 fails the same way (verb co). |
 | R-30 | 9 | 10 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/world_import.rs",271] | resolved | resolved in round 10 from fixed 58241732a426780ca70eed7d8e40040744088713 | 9 |  | severity? should-fix 0.65 | The only test of the scenario 'A game that exists with its own settings' imports a server with no TLS and asserts nothing on stderr. pins() asks only for a TLS game, so the test still passes when the D7 check new.contains(world.id.game()) is removed: no test proves that the import asks no pin question for a game that exists. |
 | R-31 | 9 | 10 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The import changes no world that exists"] | resolved | resolved in round 10 from fixed 58241732a426780ca70eed7d8e40040744088713 | 9 |  |  | the requirement 'The import changes no world that exists' is PARTIAL: The code holds: pins() at crates/mu-cli/src/world_import.rs:233 asks only for a new game. The scenario 'A game that exists with its own settings' says the import 'asks no pin question', and its only test uses a game with no TLS and asserts nothing on stderr, so it passes with that check removed (ver-1). |
-| R-32 | 11 | 11 | should-fix | in-change | false-test | ["path","crates/mu-cli/tests/world_import.rs",432] | fixed | 557bde7914ec2871ba4d9a943dfb21d93ec0d9bb | 11 |  |  | The only binary test of 'The user says yes' asserts the host and a colon, not the port, so a pin question with a wrong or missing port still passes. |
-| R-33 | 11 | 11 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The import asks before it pins a certificate"] | fixed | 557bde7914ec2871ba4d9a943dfb21d93ec0d9bb | 11 |  |  | the requirement 'The import asks before it pins a certificate' is PARTIAL: The code holds for each scenario. The scenario 'The user says yes' wants stderr to show the host and port, and its only test asserts '127.0.0.1:' with no port, so a question with a wrong port passes (ver-1). |
+| R-32 | 11 | 12 | should-fix | in-change | false-test | ["path","crates/mu-cli/tests/world_import.rs",432] | resolved | resolved in round 12 from fixed 557bde7914ec2871ba4d9a943dfb21d93ec0d9bb | 11 |  |  | The only binary test of 'The user says yes' asserts the host and a colon, not the port, so a pin question with a wrong or missing port still passes. |
+| R-33 | 11 | 12 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The import asks before it pins a certificate"] | resolved | resolved in round 12 from fixed 557bde7914ec2871ba4d9a943dfb21d93ec0d9bb | 11 |  |  | the requirement 'The import asks before it pins a certificate' is PARTIAL: The code holds for each scenario. The scenario 'The user says yes' wants stderr to show the host and port, and its only test asserts '127.0.0.1:' with no port, so a question with a wrong port passes (ver-1). |
+| R-34 | 12 | 12 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A certificate that no pin can accept"] |  |  |  |  |  | covered row 'A certificate that no pin can accept' has no verification run |
 
 ## Reviewed files
 
@@ -217,7 +216,7 @@ None.
 | crates/mu-cli/src/password.rs | 928e24cc6be71a19c0186257428e049154e16fcd |
 | crates/mu-cli/src/world.rs | f80dce0465185209c8596456fffdb5574f3bbc44 |
 | crates/mu-cli/src/world_import.rs | 7aed44627b2d3bde0c91cbd1b65d66a16c97113a |
-| crates/mu-cli/tests/world_import.rs | 24c453f02ec5b7ab7860deb97908fee0b3cc61a1 |
+| crates/mu-cli/tests/world_import.rs | 42db972aa9b0bd9962a7e9fece17a49a622f7ab2 |
 | crates/mu-core/src/import/beipmu.rs | fabb87aae7027829ad84866dad882751fcd4954b |
 | crates/mu-core/src/import/beipmu/tests.rs | f159cd551acb05038d749eb05425ba3894d5dda0 |
 | crates/mu-core/src/import/beipmu/tree.rs | 6aa68497505ac08d6c9111488403cc2d46081df8 |
@@ -238,7 +237,7 @@ None.
 | docs/src/content/docs/guides/secrets.md | 8177dab13371ec54be609eb3665eb228fbd07258 |
 | openspec/changes/beipmu-import/.openspec.yaml | be72342b2344df7e7c1b3e878264ce2240e7abcd |
 | openspec/changes/beipmu-import/clarify.md | e9b685def9f8af43f3e22256b0b51f1ed8320ba7 |
-| openspec/changes/beipmu-import/design.md | f9195012a123aad6112bc621deb94328c45d78cf |
+| openspec/changes/beipmu-import/design.md | 183148ef387e29e6879977fe63cf326cfa297e6a |
 | openspec/changes/beipmu-import/proposal.md | 2da28fc573edabbde057f76b0695bb0dc2993d7b |
 | openspec/changes/beipmu-import/specs/world-import/spec.md | 319b7b9477551ea51da5183220dfb30784baa3b5 |
 | openspec/changes/beipmu-import/tasks.md | sha256:dcec83a99155339747f1827935e7f54b8ca8a5e541e3d0887435cb73b52ab1bc |
