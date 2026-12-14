@@ -26,6 +26,7 @@ mod resolve;
 mod snapshot;
 
 pub use builtin::{BUILT_IN_TYPES, BuiltInType, built_in_layers, built_in_names, parse_quirks};
+pub(crate) use check::check_login;
 pub use dir::{SERVER_FILE, TomlDirSource, WorldLoad};
 pub use error::{ConfigError, FieldError};
 pub use layer::{

@@ -1,0 +1,484 @@
+//! Reads a `BeipMU` configuration and plans one world of mu for each character.
+//!
+//! No text of a connect string leaves this module, apart from a login that it can separate, and
+//! a password is only in a [`Secret`].
+
+mod tree;
+
+#[cfg(test)]
+mod tests;
+
+use std::collections::HashSet;
+use std::fmt;
+use std::str::FromStr;
+
+use mu_config::PART_MAX;
+
+use self::tree::Scope;
+use crate::id::WorldId;
+use crate::secret::Secret;
+use crate::world::{DEFAULT_LOGIN_TEMPLATE, check_login};
+
+/// The connect words of a login of three words.
+const CONNECT_WORDS: [&str; 6] = ["connect", "conn", "con", "co", "cd", "ch"];
+
+/// The most minutes of an anti-idle time that a world of mu can have.
+const IDLE_MINUTES_MAX: i64 = 1440;
+
+/// The worlds that a file can give, and what it holds that they do not take.
+#[derive(Debug)]
+pub struct Plan {
+    /// One world for each character, in the order of the file.
+    pub worlds: Vec<PlannedWorld>,
+    /// What the worlds do not take.
+    pub notes: Vec<Note>,
+    /// The parts of the file that a later import of rules can take.
+    pub left: Left,
+}
+
+/// One world to add.
+#[derive(Debug)]
+pub struct PlannedWorld {
+    /// The id, from the names of the server and of the character.
+    pub id: WorldId,
+    /// The host of the game.
+    pub host: String,
+    /// The port of the game.
+    pub port: u16,
+    /// Whether the connection uses TLS.
+    pub tls: bool,
+    /// `utf-8` or `iso-8859-1`.
+    pub charset: &'static str,
+    /// The login, or none for a world that logs in by hand.
+    pub login: Option<PlannedLogin>,
+    /// The anti-idle line.
+    pub anti_idle: Option<PlannedAntiIdle>,
+    /// Whether the world connects when the server starts.
+    pub autoconnect: bool,
+}
+
+/// The login of a planned world.
+#[derive(Debug)]
+pub struct PlannedLogin {
+    /// The login name.
+    pub name: String,
+    /// The template, or none for the default template.
+    pub template: Option<String>,
+    /// The password.
+    pub password: Secret,
+}
+
+/// The anti-idle line of a planned world.
+#[derive(Debug, PartialEq, Eq)]
+pub struct PlannedAntiIdle {
+    /// The line.
+    pub command: String,
+    /// The idle time.
+    pub seconds: u32,
+}
+
+/// The counts of what a file holds and the import does not take.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Left {
+    /// The triggers.
+    pub triggers: usize,
+    /// The aliases.
+    pub aliases: usize,
+    /// The keyboard macros.
+    pub macros: usize,
+    /// The puppets.
+    pub puppets: usize,
+}
+
+/// One thing that a world does not take. A note holds names of the file, and no text of a
+/// connect string and no password.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Note {
+    /// A server with no character gives no world.
+    NoCharacters {
+        /// The name of the server.
+        server: String,
+    },
+    /// A server whose `Host` is no host and port gives no world.
+    BadHost {
+        /// The name of the server.
+        server: String,
+    },
+    /// The character set of a server has no equal in mu.
+    Charset {
+        /// The name of the server.
+        server: String,
+        /// The name of the character set.
+        name: String,
+    },
+    /// The world has no login, so it logs in by hand.
+    NoLogin {
+        /// The world.
+        world: WorldId,
+    },
+    /// The delay before the login is not imported.
+    Delay {
+        /// The world.
+        world: WorldId,
+    },
+    /// Lines of the connect string that are not the login.
+    Lines {
+        /// The world.
+        world: WorldId,
+        /// The count of the lines.
+        count: usize,
+    },
+    /// The anti-idle line is not imported.
+    AntiIdle {
+        /// The world.
+        world: WorldId,
+    },
+}
+
+impl fmt::Display for Note {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoCharacters { server } => {
+                write!(f, "server \"{server}\": no character, so no world")
+            }
+            Self::BadHost { server } => write!(
+                f,
+                "server \"{server}\": Host is not a host and a port, so no world"
+            ),
+            Self::Charset { server, name } => write!(
+                f,
+                "server \"{server}\": mu has no character set {name}, so it uses iso-8859-1"
+            ),
+            Self::NoLogin { world } => write!(
+                f,
+                "{world}: no login with a password that mu can take, so it logs in by hand"
+            ),
+            Self::Delay { world } => write!(f, "{world}: the delay of the login is not imported"),
+            Self::Lines { world, count } => write!(
+                f,
+                "{world}: {count} {} of the connect string {} not imported",
+                if *count == 1 { "line" } else { "lines" },
+                if *count == 1 { "is" } else { "are" },
+            ),
+            Self::AntiIdle { world } => write!(f, "{world}: the anti-idle line is not imported"),
+        }
+    }
+}
+
+/// Why a file gives no plan. It holds no text of the file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ImportError {
+    /// The file is not UTF-8.
+    #[error("the file is not UTF-8 text")]
+    NotText,
+    /// A line is not of the form of a `BeipMU` configuration.
+    #[error("line {0} is not a line of a BeipMU configuration")]
+    Line(usize),
+    /// The file has no `Version`.
+    #[error("the file is not a BeipMU configuration: it has no Version")]
+    NotBeipMu,
+}
+
+/// The plan of the configuration `file`.
+///
+/// # Errors
+///
+/// An [`ImportError`] when the file is not a `BeipMU` configuration.
+pub fn plan(file: &[u8]) -> Result<Plan, ImportError> {
+    let source = std::str::from_utf8(file).map_err(|_| ImportError::NotText)?;
+    let root = tree::parse(source.strip_prefix('\u{feff}').unwrap_or(source))
+        .map_err(ImportError::Line)?;
+    if root.raw("Version").is_none() {
+        return Err(ImportError::NotBeipMu);
+    }
+    let mut plan = Plan {
+        worlds: Vec::new(),
+        notes: Vec::new(),
+        left: Left::default(),
+    };
+    let Some(connections) = root.scope("Connections") else {
+        return Ok(plan);
+    };
+    count(connections, &mut plan.left);
+    let mut games = HashSet::new();
+    let servers = connections.scope("Shortcuts");
+    for (name, server) in servers.into_iter().flat_map(Scope::scopes) {
+        plan.server(name, server, &mut games);
+    }
+    Ok(plan)
+}
+
+impl Plan {
+    fn server(&mut self, name: &str, server: &Scope, games: &mut HashSet<String>) {
+        count(server, &mut self.left);
+        let characters: Vec<_> = server
+            .scope("Characters")
+            .into_iter()
+            .flat_map(Scope::scopes)
+            .collect();
+        for (_, character) in &characters {
+            count(character, &mut self.left);
+            self.left.puppets += character
+                .scope("Puppets")
+                .map_or(0, |puppets| puppets.scopes().count());
+        }
+        if characters.is_empty() {
+            self.notes.push(Note::NoCharacters {
+                server: name.to_owned(),
+            });
+            return;
+        }
+        let Some((host, port)) = server
+            .raw("Host")
+            .and_then(tree::text)
+            .and_then(|text| host_port(&text))
+        else {
+            self.notes.push(Note::BadHost {
+                server: name.to_owned(),
+            });
+            return;
+        };
+        let charset = match server.raw("Encoding") {
+            Some(set) if set.eq_ignore_ascii_case("UTF8") => "utf-8",
+            Some(set) if !set.eq_ignore_ascii_case("CP1252") => {
+                self.notes.push(Note::Charset {
+                    server: name.to_owned(),
+                    name: set.to_owned(),
+                });
+                "iso-8859-1"
+            }
+            _ => "iso-8859-1",
+        };
+        let game = part(name, "game", "g-", games);
+        let mut taken = HashSet::new();
+        for (character_name, character) in characters {
+            let character_part = part(character_name, "character", "c-", &mut taken);
+            // Each part follows the rule of an id, so no name is lost here.
+            let Ok(id) = WorldId::from_str(&format!("{game}/{character_part}")) else {
+                continue;
+            };
+            let login = self.login(&id, character_name, character);
+            let anti_idle = self.anti_idle(&id, character);
+            self.worlds.push(PlannedWorld {
+                id,
+                host: host.clone(),
+                port,
+                tls: flag(server, "TLS"),
+                charset,
+                login,
+                anti_idle,
+                autoconnect: flag(character, "ConnectAtStartup"),
+            });
+        }
+    }
+
+    fn login(&mut self, id: &WorldId, name: &str, character: &Scope) -> Option<PlannedLogin> {
+        let password = character
+            .raw("Password")
+            .and_then(tree::text)
+            .filter(|password| !password.is_empty());
+        let connect = character
+            .raw("Connect")
+            .and_then(tree::text)
+            .unwrap_or_default();
+        let lines: Vec<&str> = connect
+            .split(['\r', '\n'])
+            .filter(|line| !line.trim().is_empty())
+            .collect();
+        for line in &lines {
+            let (line, delayed) = without_delay(line.trim());
+            let found = with_placeholders(&line, name, password.as_deref())
+                .or_else(|| three_words(&line, name));
+            let Some(found) = found else {
+                continue;
+            };
+            if check_login(Some(&found.name), Some(&found.template)).is_err() {
+                continue;
+            }
+            if delayed {
+                self.notes.push(Note::Delay { world: id.clone() });
+            }
+            if lines.len() > 1 {
+                self.notes.push(Note::Lines {
+                    world: id.clone(),
+                    count: lines.len() - 1,
+                });
+            }
+            let template = (found.template != DEFAULT_LOGIN_TEMPLATE).then_some(found.template);
+            return Some(PlannedLogin {
+                name: found.name,
+                template,
+                password: Secret::new(found.password),
+            });
+        }
+        self.notes.push(Note::NoLogin { world: id.clone() });
+        None
+    }
+
+    fn anti_idle(&mut self, id: &WorldId, character: &Scope) -> Option<PlannedAntiIdle> {
+        if !flag(character, "IdleEnabled") {
+            return None;
+        }
+        let command = character
+            .raw("IdleString")
+            .and_then(tree::text)
+            .filter(|line| !line.is_empty() && !line.contains(['\r', '\n']));
+        // BeipMU writes no timeout of 0, and waits one minute at least.
+        let minutes = character
+            .raw("IdleTimeout")
+            .map_or(Ok(0), str::parse::<i64>)
+            .ok()
+            .map(|minutes| minutes.max(1))
+            .filter(|minutes| *minutes <= IDLE_MINUTES_MAX)
+            .and_then(|minutes| u32::try_from(minutes * 60).ok());
+        let planned = command
+            .zip(minutes)
+            .map(|(command, seconds)| PlannedAntiIdle { command, seconds });
+        if planned.is_none() {
+            self.notes.push(Note::AntiIdle { world: id.clone() });
+        }
+        planned
+    }
+}
+
+/// Adds the triggers, the aliases and the keyboard macros of `scope` to `left`.
+fn count(scope: &Scope, left: &mut Left) {
+    left.triggers += entries(scope, "Triggers");
+    left.aliases += entries(scope, "Aliases");
+    left.macros += entries(scope, "KeyboardMacros2");
+}
+
+/// The count of the entries of the list `name` of `scope`, with the entries inside them.
+fn entries(scope: &Scope, name: &str) -> usize {
+    scope.scope(name).map_or(0, |list| {
+        list.scopes()
+            .filter(|(entry, _)| entry.is_empty())
+            .map(|(_, entry)| 1 + entries(entry, name))
+            .sum()
+    })
+}
+
+fn flag(scope: &Scope, key: &str) -> bool {
+    scope
+        .raw(key)
+        .is_some_and(|value| value.eq_ignore_ascii_case("true") || value == "t")
+}
+
+/// The host and the port of `text`, which has the form `host:port` or `[address]:port`.
+fn host_port(text: &str) -> Option<(String, u16)> {
+    if text.contains("://") || text.contains(char::is_whitespace) {
+        return None;
+    }
+    let (host, port) = text.rsplit_once(':')?;
+    let port = port.parse::<u16>().ok().filter(|port| *port > 0)?;
+    let host = host
+        .strip_prefix('[')
+        .and_then(|inner| inner.strip_suffix(']'))
+        .unwrap_or(host);
+    (!host.is_empty()).then(|| (host.to_owned(), port))
+}
+
+/// One part of a world id from `name`, which no earlier call with `taken` gave.
+fn part(name: &str, empty: &str, prefix: &str, taken: &mut HashSet<String>) -> String {
+    let words: Vec<String> = name
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    let mut slug = words.join("-");
+    if slug.is_empty() {
+        empty.clone_into(&mut slug);
+    } else if !slug.starts_with(|c: char| c.is_ascii_lowercase()) {
+        slug.insert_str(0, prefix);
+    }
+    let cut = |length: usize| slug[..slug.len().min(length)].trim_end_matches('-');
+    let mut candidate = cut(PART_MAX).to_owned();
+    let mut number = 1;
+    while taken.contains(&candidate) {
+        number += 1;
+        let suffix = format!("-{number}");
+        candidate = format!("{}{suffix}", cut(PART_MAX - suffix.len()));
+    }
+    taken.insert(candidate.clone());
+    candidate
+}
+
+/// The line inside `/delay <time> "..."`, and whether there was a delay.
+fn without_delay(line: &str) -> (String, bool) {
+    let inner = line
+        .strip_prefix("/delay ")
+        .and_then(|rest| rest.trim_start().split_once(char::is_whitespace))
+        .and_then(|(_, quoted)| quoted.trim().strip_prefix('"')?.strip_suffix('"'));
+    match inner {
+        Some(inner) => (inner.replace("\\\"", "\""), true),
+        None => (line.to_owned(), false),
+    }
+}
+
+/// A login that a line gives.
+struct Found {
+    name: String,
+    template: String,
+    password: String,
+}
+
+/// The login of a line that holds `%PASSWORD%`, with the password of the character.
+fn with_placeholders(line: &str, name: &str, password: Option<&str>) -> Option<Found> {
+    let password = password?;
+    if !line.contains("%PASSWORD%") || line.starts_with('/') {
+        return None;
+    }
+    // A password as plain text in the line would go into the template, so into a file.
+    let holds_password = line.split([' ', '\t', '"']).skip(1).any(|word| {
+        word.replace("%NAME%", " ")
+            .replace("%PASSWORD%", " ")
+            .contains(password)
+    });
+    if holds_password {
+        return None;
+    }
+    Some(Found {
+        name: name.to_owned(),
+        template: line
+            .replace("%NAME%", "{login}")
+            .replace("%PASSWORD%", "{password}"),
+        password: password.to_owned(),
+    })
+}
+
+/// The login of a line of three words: a connect word, a name and a password.
+fn three_words(line: &str, character: &str) -> Option<Found> {
+    let (verb, rest) = line.split_once(char::is_whitespace)?;
+    if !CONNECT_WORDS
+        .iter()
+        .any(|word| verb.eq_ignore_ascii_case(word))
+    {
+        return None;
+    }
+    let rest = rest.trim_start();
+    let (name, password, quoted) = if let Some(quoted) = rest.strip_prefix('"') {
+        let (name, password) = quoted.split_once('"')?;
+        if !password.starts_with(char::is_whitespace) {
+            return None;
+        }
+        (name, password.trim(), true)
+    } else {
+        let (name, password) = rest.split_once(char::is_whitespace)?;
+        (name, password.trim(), false)
+    };
+    let placeholder = password.len() > 1 && password.starts_with('%') && password.ends_with('%');
+    if name.is_empty()
+        || password.is_empty()
+        || placeholder
+        || password.contains(char::is_whitespace)
+        || (name != "%NAME%" && name.starts_with('%') && name.ends_with('%'))
+    {
+        return None;
+    }
+    let login = if quoted { "\"{login}\"" } else { "{login}" };
+    Some(Found {
+        name: if name == "%NAME%" { character } else { name }.to_owned(),
+        template: format!("{verb} {login} {{password}}"),
+        password: password.to_owned(),
+    })
+}

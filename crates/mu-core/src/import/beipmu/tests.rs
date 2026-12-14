@@ -1,0 +1,319 @@
+use super::*;
+
+/// A file with one server, `Alpha MUSH`, with the lines `server` and the characters
+/// `characters`.
+fn file(server: &str, characters: &str) -> String {
+    format!(
+        "Version=329\r\nConnections\r\n{{\r\n  Shortcuts\r\n  {{\r\n    \"Alpha MUSH\"\r\n    \
+         {{\r\n      Host=\"mux.example.org:4201\"\r\n{server}\r\n      Characters\r\n      \
+         {{\r\n{characters}\r\n      }}\r\n    }}\r\n  }}\r\n}}\r\n"
+    )
+}
+
+/// The plan of one character `Aria` with the lines `fields`.
+fn aria(fields: &str) -> Plan {
+    plan(file("", &format!("Aria\n{{\n{fields}\n}}")).as_bytes()).expect("a plan")
+}
+
+/// The name, the template and the password of the login of the connect string `connect`, with
+/// the password `password`. `connect` and `password` are as the file holds them.
+fn login(connect: &str, password: &str) -> Option<(String, String, String)> {
+    let plan = aria(&format!("Connect=\"{connect}\"\nPassword=\"{password}\""));
+    plan.worlds[0].login.as_ref().map(|login| {
+        (
+            login.name.clone(),
+            login
+                .template
+                .clone()
+                .unwrap_or_else(|| DEFAULT_LOGIN_TEMPLATE.to_owned()),
+            login.password.expose().to_owned(),
+        )
+    })
+}
+
+fn found(name: &str, template: &str, password: &str) -> (String, String, String) {
+    (name.to_owned(), template.to_owned(), password.to_owned())
+}
+
+#[test]
+fn a_login_with_placeholders_takes_the_password_of_the_character() {
+    assert_eq!(
+        login("connect %NAME% %PASSWORD%", "made-up-pw"),
+        Some(found("Aria", "connect {login} {password}", "made-up-pw"))
+    );
+}
+
+#[test]
+fn a_login_of_three_words_gives_its_password() {
+    assert_eq!(
+        login("connect Aria literal-pw", ""),
+        Some(found("Aria", "connect {login} {password}", "literal-pw"))
+    );
+}
+
+#[test]
+fn a_quoted_name_keeps_its_quotes_in_the_template() {
+    assert_eq!(
+        login("co \\\"Moth Person\\\" literal-pw", ""),
+        Some(found(
+            "Moth Person",
+            "co \"{login}\" {password}",
+            "literal-pw"
+        ))
+    );
+}
+
+#[test]
+fn a_delay_around_the_login_is_noted() {
+    let plan =
+        aria("Connect=\"/delay 3s \\\"connect %NAME% %PASSWORD%\\\"\"\nPassword=\"made-up-pw\"");
+    let login = plan.worlds[0].login.as_ref().expect("a login");
+    assert_eq!((login.name.as_str(), &login.template), ("Aria", &None));
+    assert!(plan.notes.contains(&Note::Delay {
+        world: plan.worlds[0].id.clone()
+    }));
+}
+
+#[test]
+fn a_line_after_the_login_is_counted() {
+    let plan = aria("Connect=\"connect Aria literal-pw\\r\\n+who\"");
+    assert_eq!(
+        plan.notes,
+        [Note::Lines {
+            world: plan.worlds[0].id.clone(),
+            count: 1
+        }]
+    );
+}
+
+#[test]
+fn a_connect_string_that_is_no_login_gives_no_login() {
+    for connect in [
+        "connect guest",
+        "hello there my secret words",
+        "connect Aria two words",
+        "say Aria literal-pw",
+        "/connect Aria %PASSWORD%",
+        "",
+    ] {
+        assert_eq!(login(connect, ""), None, "{connect:?}");
+    }
+}
+
+#[test]
+fn a_value_with_an_unknown_escape_gives_no_login() {
+    assert_eq!(login("connect %NAME% %PASSWORD%", "made\\qup"), None);
+}
+
+#[test]
+fn a_name_equal_to_the_password_keeps_the_login() {
+    assert_eq!(
+        login("connect guest guest", ""),
+        Some(found("guest", "connect {login} {password}", "guest"))
+    );
+}
+
+#[test]
+fn a_placeholder_is_no_password_word() {
+    assert_eq!(login("connect %NAME% %PASSWORD%", ""), None);
+}
+
+#[test]
+fn the_password_guard_edges() {
+    // A short password that the connect word holds.
+    assert_eq!(
+        login("connect %NAME% %PASSWORD%", "co"),
+        Some(found("Aria", "connect {login} {password}", "co"))
+    );
+    // The line holds the password once more.
+    assert_eq!(
+        login("connect %NAME% %PASSWORD% made-up-pw", "made-up-pw"),
+        None
+    );
+    assert_eq!(login("auth %PASSWORD% key=made-up-pw", "made-up-pw"), None);
+}
+
+#[test]
+fn the_anti_idle_minutes_at_the_limits() {
+    for (minutes, seconds) in [
+        ("0", Some(60)),
+        ("-1", Some(60)),
+        ("1", Some(60)),
+        ("15", Some(900)),
+        ("1440", Some(86_400)),
+        ("1441", None),
+        ("99999999999999999999", None),
+    ] {
+        let plan = aria(&format!(
+            "IdleEnabled=true\nIdleTimeout={minutes}\nIdleString=\"@@\""
+        ));
+        assert_eq!(
+            plan.worlds[0].anti_idle.as_ref().map(|idle| idle.seconds),
+            seconds,
+            "{minutes}"
+        );
+        assert_eq!(
+            plan.notes.contains(&Note::AntiIdle {
+                world: plan.worlds[0].id.clone()
+            }),
+            seconds.is_none(),
+            "{minutes}"
+        );
+    }
+}
+
+#[test]
+fn an_anti_idle_line_with_a_line_break_is_not_imported() {
+    let plan = aria("IdleEnabled=true\nIdleString=\"a\\r\\nb\"");
+    assert_eq!(plan.worlds[0].anti_idle, None);
+}
+
+#[test]
+fn the_host_and_port_at_the_limits() {
+    for (text, expected) in [
+        ("h:0", None),
+        ("h:1", Some(("h", 1))),
+        ("h:65535", Some(("h", 65_535))),
+        ("h:65536", None),
+        (":4201", None),
+        ("h", None),
+        ("yarn://h:4201", None),
+        ("[::1]:4201", Some(("::1", 4201))),
+    ] {
+        let expected = expected.map(|(host, port): (&str, u16)| (host.to_owned(), port));
+        assert_eq!(host_port(text), expected, "{text}");
+    }
+}
+
+#[test]
+fn ids_at_the_limits() {
+    let long = "a".repeat(65);
+    let exact = "b".repeat(64);
+    let mut taken = HashSet::new();
+    let mut id = |name: &str| part(name, "game", "g-", &mut taken);
+    assert_eq!(id(&long), "a".repeat(64));
+    assert_eq!(id(&exact), exact);
+    assert_eq!(id(&exact), format!("{}-2", "b".repeat(62)));
+    assert_eq!(id("!!!"), "game");
+    assert_eq!(id("Ærø"), "r");
+    assert_eq!(id(" Alpha MUSH"), "alpha-mush");
+    assert_eq!(id("alpha--mush"), "alpha-mush-2");
+    assert_eq!(id("4 Winds"), "g-4-winds");
+    assert!(
+        taken.iter().all(|part| mu_config::is_part(part)),
+        "{taken:?}"
+    );
+}
+
+#[test]
+fn the_settings_of_a_server_and_a_character() {
+    let plan = plan(
+        file(
+            "Encoding=UTF8\nTLS=true",
+            "Aria\n{\nConnectAtStartup=true\n}\nBryn.Connect=\"connect Bryn literal-pw\"",
+        )
+        .as_bytes(),
+    )
+    .expect("a plan");
+    let worlds: Vec<_> = plan
+        .worlds
+        .iter()
+        .map(|world| {
+            (
+                world.id.as_str(),
+                world.host.as_str(),
+                world.port,
+                world.tls,
+                world.charset,
+                world.autoconnect,
+                world.login.is_some(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        worlds,
+        [
+            (
+                "alpha-mush/aria",
+                "mux.example.org",
+                4201,
+                true,
+                "utf-8",
+                true,
+                false
+            ),
+            (
+                "alpha-mush/bryn",
+                "mux.example.org",
+                4201,
+                true,
+                "utf-8",
+                false,
+                true
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_character_set_that_mu_lacks_is_noted() {
+    let plan = plan(file("Encoding=CP437", "Aria {}").as_bytes()).expect("a plan");
+    assert_eq!(plan.worlds[0].charset, "iso-8859-1");
+    assert!(plan.notes.contains(&Note::Charset {
+        server: "Alpha MUSH".to_owned(),
+        name: "CP437".to_owned()
+    }));
+}
+
+#[test]
+fn what_is_left_is_counted() {
+    let triggers = "Triggers\n{\n{\nTriggers\n{\n{\n}\n}\n}\n}\nAliases\n{\n{\n}\n}";
+    let plan =
+        plan(file(triggers, "Aria\n{\nPuppets\n{\nPip\n{\n}\n}\n}").as_bytes()).expect("a plan");
+    assert_eq!(
+        plan.left,
+        Left {
+            triggers: 2,
+            aliases: 1,
+            macros: 0,
+            puppets: 1
+        }
+    );
+}
+
+#[test]
+fn a_parse_error_names_only_the_line() {
+    let error = plan(b"Version=329\nsecret words here\n").expect_err("no plan");
+    assert_eq!(error, ImportError::Line(2));
+    assert_eq!(
+        error.to_string(),
+        "line 2 is not a line of a BeipMU configuration"
+    );
+    for source in ["Version=1\nA\n{\n", "Version=1\n}\n", "Version=1\n\"open\n"] {
+        assert!(matches!(plan(source.as_bytes()), Err(ImportError::Line(_))));
+    }
+}
+
+#[test]
+fn a_file_with_no_version_is_no_beipmu_file() {
+    assert_eq!(
+        plan(b"host = \"example.org\"\n").expect_err("no plan"),
+        ImportError::NotBeipMu
+    );
+    assert_eq!(plan(&[0xff]).expect_err("no plan"), ImportError::NotText);
+}
+
+#[test]
+fn a_comment_and_a_byte_order_mark_are_skipped() {
+    let plan = plan("\u{feff}; made up\r\nVersion=329\r\n".as_bytes()).expect("a plan");
+    assert!(plan.worlds.is_empty());
+}
+
+#[test]
+fn no_note_and_no_debug_text_holds_a_password() {
+    let plan =
+        aria("Connect=\"connect %NAME% %PASSWORD%\\r\\nmade-up-pw\"\nPassword=\"made-up-pw\"");
+    let notes: String = plan.notes.iter().map(Note::to_string).collect();
+    assert!(!notes.contains("made-up-pw"));
+    assert!(!format!("{plan:?}").contains("made-up-pw"));
+}
