@@ -1,0 +1,726 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "mu: one server, many surfaces",
+    "subtitle": "Target state. Most of it is not built yet.",
+    "locale": "en",
+    "output": ".archify/target-state/target-state.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "backend": {
+          "label": "Built: exists today"
+        },
+        "database": {
+          "label": "Planned: decided, not built"
+        },
+        "cloud": {
+          "label": "Proposed: not yet decided"
+        }
+      }
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "player",
+      "type": "backend",
+      "icon": "person",
+      "label": "Player",
+      "sublabel": "one person",
+      "pos": [
+        24,
+        50
+      ],
+      "size": [
+        96,
+        356
+      ]
+    },
+    {
+      "id": "agent",
+      "type": "database",
+      "icon": "external",
+      "label": "AI agent",
+      "sublabel": "owner runs it",
+      "pos": [
+        24,
+        464
+      ],
+      "size": [
+        96,
+        56
+      ]
+    },
+    {
+      "id": "mac",
+      "type": "database",
+      "icon": "frontend",
+      "label": "Mac app",
+      "sublabel": "several windows",
+      "pos": [
+        160,
+        50
+      ],
+      "size": [
+        146,
+        56
+      ]
+    },
+    {
+      "id": "ipad",
+      "type": "database",
+      "icon": "frontend",
+      "label": "iPad app",
+      "sublabel": "second screen",
+      "pos": [
+        160,
+        150
+      ],
+      "size": [
+        146,
+        56
+      ]
+    },
+    {
+      "id": "iphone",
+      "type": "database",
+      "icon": "frontend",
+      "label": "iPhone app",
+      "sublabel": "remote, gets alerts",
+      "pos": [
+        160,
+        250
+      ],
+      "size": [
+        146,
+        56
+      ]
+    },
+    {
+      "id": "tui",
+      "type": "backend",
+      "icon": "frontend",
+      "label": "Terminal client",
+      "sublabel": "Linux and ssh",
+      "pos": [
+        160,
+        350
+      ],
+      "size": [
+        146,
+        56
+      ]
+    },
+    {
+      "id": "mcp",
+      "type": "database",
+      "icon": "backend",
+      "label": "MCP server",
+      "sublabel": "for agents, scoped",
+      "pos": [
+        160,
+        464
+      ],
+      "size": [
+        146,
+        56
+      ]
+    },
+    {
+      "id": "verbs",
+      "type": "backend",
+      "icon": "backend",
+      "label": "mu verbs",
+      "sublabel": "world, config, layout",
+      "pos": [
+        160,
+        564
+      ],
+      "size": [
+        146,
+        56
+      ]
+    },
+    {
+      "id": "binding",
+      "type": "database",
+      "icon": "backend",
+      "label": "Swift binding",
+      "sublabel": "UniFFI",
+      "pos": [
+        368,
+        50
+      ],
+      "size": [
+        120,
+        256
+      ]
+    },
+    {
+      "id": "rules",
+      "type": "database",
+      "icon": "backend",
+      "label": "Screen rules",
+      "sublabel": "worlds, focus, panes",
+      "pos": [
+        516,
+        50
+      ],
+      "size": [
+        120,
+        356
+      ]
+    },
+    {
+      "id": "conn",
+      "type": "backend",
+      "icon": "backend",
+      "label": "Connection",
+      "sublabel": "thin now, full planned",
+      "pos": [
+        664,
+        50
+      ],
+      "size": [
+        128,
+        570
+      ]
+    },
+    {
+      "id": "transport",
+      "type": "database",
+      "icon": "backend",
+      "label": "Transport",
+      "sublabel": "one trait, four kinds",
+      "pos": [
+        820,
+        50
+      ],
+      "size": [
+        120,
+        570
+      ]
+    },
+    {
+      "id": "sock",
+      "type": "backend",
+      "icon": "messagebus",
+      "label": "Unix socket",
+      "sublabel": "same machine, owner scope",
+      "pos": [
+        1000,
+        80
+      ],
+      "size": [
+        184,
+        56
+      ]
+    },
+    {
+      "id": "tls",
+      "type": "cloud",
+      "icon": "security",
+      "label": "Direct TLS",
+      "sublabel": "pinned keys, any network",
+      "pos": [
+        1000,
+        196
+      ],
+      "size": [
+        184,
+        56
+      ]
+    },
+    {
+      "id": "tailnet",
+      "type": "database",
+      "icon": "cloud",
+      "label": "Tailnet",
+      "sublabel": "spike built, node planned",
+      "pos": [
+        1000,
+        312
+      ],
+      "size": [
+        184,
+        56
+      ]
+    },
+    {
+      "id": "iroh",
+      "type": "cloud",
+      "icon": "cloud",
+      "label": "iroh by key",
+      "sublabel": "no VPN, no open port",
+      "pos": [
+        1000,
+        428
+      ],
+      "size": [
+        184,
+        56
+      ]
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "icon": "backend",
+      "label": "ConnectRPC API",
+      "sublabel": "the only way in",
+      "pos": [
+        1244,
+        50
+      ],
+      "size": [
+        128,
+        620
+      ]
+    },
+    {
+      "id": "pairing",
+      "type": "database",
+      "icon": "security",
+      "label": "Pairing and devices",
+      "sublabel": "one key pair per device",
+      "pos": [
+        1408,
+        50
+      ],
+      "size": [
+        160,
+        56
+      ]
+    },
+    {
+      "id": "scope",
+      "type": "database",
+      "icon": "security",
+      "label": "Caller and scope",
+      "sublabel": "owner, play, read-only",
+      "pos": [
+        1408,
+        144
+      ],
+      "size": [
+        160,
+        56
+      ]
+    },
+    {
+      "id": "sessions",
+      "type": "backend",
+      "icon": "backend",
+      "label": "Game sessions",
+      "sublabel": "one telnet link per world",
+      "pos": [
+        1408,
+        226
+      ],
+      "size": [
+        160,
+        56
+      ]
+    },
+    {
+      "id": "journal",
+      "type": "backend",
+      "icon": "database",
+      "label": "Journal",
+      "sublabel": "SQLite, hash chain",
+      "pos": [
+        1408,
+        320
+      ],
+      "size": [
+        160,
+        56
+      ]
+    },
+    {
+      "id": "config",
+      "type": "backend",
+      "icon": "database",
+      "label": "Configuration store",
+      "sublabel": "worlds, layers, layouts",
+      "pos": [
+        1408,
+        398
+      ],
+      "size": [
+        160,
+        56
+      ]
+    },
+    {
+      "id": "presence",
+      "type": "database",
+      "icon": "backend",
+      "label": "Presence",
+      "sublabel": "focus, read cursors",
+      "pos": [
+        1408,
+        476
+      ],
+      "size": [
+        160,
+        56
+      ]
+    },
+    {
+      "id": "alerts",
+      "type": "cloud",
+      "icon": "messagebus",
+      "label": "Alert sender",
+      "pos": [
+        1423,
+        570
+      ],
+      "size": [
+        130,
+        40
+      ]
+    },
+    {
+      "id": "imgcache",
+      "type": "cloud",
+      "icon": "database",
+      "label": "Image cache",
+      "pos": [
+        1423,
+        630
+      ],
+      "size": [
+        130,
+        40
+      ]
+    },
+    {
+      "id": "games",
+      "type": "backend",
+      "icon": "external",
+      "label": "MU* games",
+      "sublabel": "PennMUSH, Evennia",
+      "pos": [
+        1628,
+        226
+      ],
+      "size": [
+        120,
+        56
+      ]
+    },
+    {
+      "id": "apns",
+      "type": "cloud",
+      "icon": "external",
+      "label": "APNs",
+      "sublabel": "Apple push service",
+      "pos": [
+        1628,
+        562
+      ],
+      "size": [
+        120,
+        56
+      ]
+    },
+    {
+      "id": "relay",
+      "type": "cloud",
+      "icon": "external",
+      "label": "Relay",
+      "sublabel": "sees keys, not content",
+      "pos": [
+        1000,
+        564
+      ],
+      "size": [
+        184,
+        56
+      ]
+    },
+    {
+      "id": "otel",
+      "type": "backend",
+      "icon": "external",
+      "label": "OTel collector",
+      "sublabel": "optional",
+      "pos": [
+        1244,
+        760
+      ],
+      "size": [
+        128,
+        56
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "View: one per surface",
+      "wraps": [
+        "mac",
+        "ipad",
+        "iphone",
+        "tui"
+      ],
+      "pad": 28
+    },
+    {
+      "kind": "region",
+      "label": "Shared client core (Rust)",
+      "wraps": [
+        "binding",
+        "rules",
+        "conn",
+        "transport"
+      ],
+      "pad": 28
+    },
+    {
+      "kind": "security-group",
+      "label": "Device key: proof on every path",
+      "wraps": [
+        "sock",
+        "tls",
+        "tailnet",
+        "iroh"
+      ],
+      "pad": 28
+    },
+    {
+      "kind": "region",
+      "label": "mu server: one process, always on",
+      "wraps": [
+        "api",
+        "scope",
+        "pairing",
+        "presence",
+        "sessions",
+        "journal",
+        "config",
+        "imgcache",
+        "alerts"
+      ],
+      "pad": 28,
+      "emphasis": true
+    }
+  ],
+  "connections": [
+    {
+      "id": "player-mac",
+      "from": "player",
+      "to": "mac"
+    },
+    {
+      "id": "player-ipad",
+      "from": "player",
+      "to": "ipad"
+    },
+    {
+      "id": "player-iphone",
+      "from": "player",
+      "to": "iphone"
+    },
+    {
+      "id": "player-tui",
+      "from": "player",
+      "to": "tui"
+    },
+    {
+      "id": "agent-mcp",
+      "from": "agent",
+      "to": "mcp"
+    },
+    {
+      "id": "mac-binding",
+      "from": "mac",
+      "to": "binding"
+    },
+    {
+      "id": "ipad-binding",
+      "from": "ipad",
+      "to": "binding"
+    },
+    {
+      "id": "iphone-binding",
+      "from": "iphone",
+      "to": "binding"
+    },
+    {
+      "id": "binding-rules",
+      "from": "binding",
+      "to": "rules"
+    },
+    {
+      "id": "tui-rules",
+      "from": "tui",
+      "to": "rules",
+      "label": "all Rust"
+    },
+    {
+      "id": "rules-conn",
+      "from": "rules",
+      "to": "conn"
+    },
+    {
+      "id": "mcp-conn",
+      "from": "mcp",
+      "to": "conn",
+      "label": "no screen rules"
+    },
+    {
+      "id": "verbs-conn",
+      "from": "verbs",
+      "to": "conn"
+    },
+    {
+      "id": "conn-transport",
+      "from": "conn",
+      "to": "transport"
+    },
+    {
+      "id": "transport-sock",
+      "from": "transport",
+      "to": "sock"
+    },
+    {
+      "id": "transport-tls",
+      "from": "transport",
+      "to": "tls"
+    },
+    {
+      "id": "transport-tailnet",
+      "from": "transport",
+      "to": "tailnet"
+    },
+    {
+      "id": "transport-iroh",
+      "from": "transport",
+      "to": "iroh"
+    },
+    {
+      "id": "sock-api",
+      "from": "sock",
+      "to": "api"
+    },
+    {
+      "id": "tls-api",
+      "from": "tls",
+      "to": "api"
+    },
+    {
+      "id": "tailnet-api",
+      "from": "tailnet",
+      "to": "api"
+    },
+    {
+      "id": "iroh-api",
+      "from": "iroh",
+      "to": "api"
+    },
+    {
+      "id": "iroh-relay",
+      "from": "iroh",
+      "to": "relay",
+      "label": "no direct path",
+      "variant": "dashed"
+    },
+    {
+      "id": "api-scope",
+      "from": "api",
+      "to": "scope"
+    },
+    {
+      "id": "pairing-scope",
+      "from": "pairing",
+      "to": "scope",
+      "label": "known devices"
+    },
+    {
+      "id": "scope-sessions",
+      "from": "scope",
+      "to": "sessions"
+    },
+    {
+      "id": "sessions-journal",
+      "from": "sessions",
+      "to": "journal",
+      "label": "records events"
+    },
+    {
+      "id": "sessions-games",
+      "from": "sessions",
+      "to": "games",
+      "label": "telnet",
+      "variant": "emphasis"
+    },
+    {
+      "id": "presence-alerts",
+      "from": "presence",
+      "to": "alerts",
+      "label": "no surface in focus",
+      "variant": "dashed"
+    },
+    {
+      "id": "alerts-apns",
+      "from": "alerts",
+      "to": "apns",
+      "label": "push",
+      "variant": "dashed"
+    },
+    {
+      "id": "api-otel",
+      "from": "api",
+      "to": "otel",
+      "label": "traces",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "violet",
+      "title": "Who uses which layer",
+      "items": [
+        "Apple apps: Swift view, binding, screen rules, connection, transport.",
+        "Terminal client: view, screen rules, connection, transport.",
+        "MCP server and mu verbs: connection and transport only."
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Rules of the layers",
+      "items": [
+        "One crate is one layer. A test enforces the crate edges.",
+        "A trait only where more than one implementation ships.",
+        "A layer never calls the layer above it."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Reach",
+      "items": [
+        "The device key is the proof on every path.",
+        "A transport only carries bytes.",
+        "The relay carries bytes when no direct path exists.",
+        "Planned: the server takes each listener as a value."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Mixed states",
+      "items": [
+        "Connection: a thin one is built, the full one is planned.",
+        "Tailnet: built as a spike, planned in the server.",
+        "Pairing: the direction is planned, the design is proposed.",
+        "The scopes owner, play and read-only are proposed.",
+        "The verbs mu pair and mu presence are planned."
+      ]
+    }
+  ]
+}

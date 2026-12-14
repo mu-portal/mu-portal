@@ -75,7 +75,7 @@ The [decision about the code signature](/decisions/code-signature/) gives the id
 mise run docs:check
 ```
 
-This task installs the packages of the site and reports errors in the architecture model. It builds the site into `docs/dist/`. It also reports brand exports that differ from their sources, and it runs the brand tests. To read the site while you edit, run `pnpm dev` in `docs/`.
+This task installs the packages of the site and reports errors in the architecture model. It builds the site into `docs/dist/`. It also reports brand exports that differ from their sources, and it runs the brand tests. It reports an Archify diagram that has no candidate file or no picture. To read the site while you edit, run `pnpm dev` in `docs/`.
 
 ## Test against real games
 

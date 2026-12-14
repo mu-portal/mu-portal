@@ -30,4 +30,4 @@ Archify is an agent skill. It is not part of the build, and the build must not d
 - Put both files in `docs/src/assets/diagrams/`.
 - Do not commit the scratch directory `.archify/`. Git ignores it.
 
-No step enforces the pairing of the two files. The first change that adds an Archify diagram also adds that step.
+A test enforces the pairing of the two files, and `mise run docs:check` runs it. A diagram with a light picture and a dark picture has three files: `<name>.json`, `<name>.light.svg` and `<name>.dark.svg`. The test fails if a file of `docs/src/assets/diagrams/` has no partner.

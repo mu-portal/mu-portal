@@ -6,12 +6,27 @@ sidebar:
 ---
 
 import LikeC4View from '../../../components/LikeC4View.astro';
+import overviewLight from '../../../assets/diagrams/target-state.light.svg';
+import overviewDark from '../../../assets/diagrams/target-state.dark.svg';
 
 This page shows the planned state of mu-portal. Most of it is not built. Each part has one of three states. A built part exists today. A planned part has a direction that the owner decided, and it is not built. A proposed part is a proposal, and the owner did not decide on it.
 
-In each view, blue and gray mean built, green means planned and amber means proposed. The description of each planned or proposed part also starts with its state. The other pages of this section show only the built parts.
+In each view of the model, blue and gray mean built, green means planned and amber means proposed. The description of each planned or proposed part also starts with its state. The other pages of this section show only the built parts.
 
 A surface is one client of the person, such as the terminal client or one window of the Mac app.
+
+## The overview
+
+This picture shows the whole target state on one page. Read it from left to right: the player, the surfaces, the client core, the ways to reach the server, the server and the games. In this picture, green means built, violet means planned and amber means proposed. Select the picture to open it at full size.
+
+<a href={overviewLight.src} class="dark:sl-hidden">
+	<img src={overviewLight.src} alt="The target state of mu-portal: one server holds every game connection, and the terminal client, the Mac app, the iPad app, the iPhone app and the MCP server reach it through one shared client core." />
+</a>
+<a href={overviewDark.src} class="light:sl-hidden">
+	<img src={overviewDark.src} alt="The target state of mu-portal: one server holds every game connection, and the terminal client, the Mac app, the iPad app, the iPhone app and the MCP server reach it through one shared client core." />
+</a>
+
+The views below come from the architecture model. They use other colors, and each view states them.
 
 ## The context
 

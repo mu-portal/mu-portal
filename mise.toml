@@ -156,9 +156,9 @@ description = "Run every check of the Rust workspace"
 depends = ["fmt", "lint", "test", "doc", "deny"]
 
 [tasks."docs:check"]
-description = "Check the architecture model and the brand exports, build the documentation site and test the brand"
+description = "Check the architecture model, the brand exports and the diagram files, build the documentation site and test the brand"
 dir = "docs"
-run = ["pnpm install --frozen-lockfile", "pnpm model:check", "pnpm brand:check", "pnpm build", "pnpm brand:test"]
+run = ["pnpm install --frozen-lockfile", "pnpm model:check", "pnpm brand:check", "pnpm diagrams:test", "pnpm build", "pnpm brand:test"]
 
 [tasks."hooks:check"]
 description = "Run the hook checks on every file"
