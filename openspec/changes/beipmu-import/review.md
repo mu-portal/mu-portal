@@ -1,10 +1,10 @@
 ---
 verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-14T14:36:00+00:00
-head: bd47b4763b256fb57476abbd037e8075eca92557
-round: 8
-next_id: 30
+reviewed_at: 2026-12-14T14:43:22+00:00
+head: 034de5eb43354a12e4828b595dd5e1e41d54185e
+round: 9
+next_id: 32
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -15,26 +15,16 @@ lenses:
 ---
 # Review
 
-## Escalation
-
-Round 8 is retry 2 of 2, and these still fail:
-
-- The login comes from the connect string: PARTIAL
-
-For each one, decide whether the spec, the code or the test is wrong. Change the delta spec, which starts a new pass, or fix the code or the test and run a pass with --full --reason.
-
 ## Findings
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-29 | verify | blocker | in-change | holds_password takes the run of ASCII letters at the start of the template as the connect word, so a first word that only starts with a connect word loses that start before the check. Input: the stored password of the character is the word ch4ng3me, and the connect string is that same word followed by a space and %PASSWORD%. The template is that word, a space and {password}. The verb is ch, because the scan stops at the digit 4, so rest holds only 4ng3me and the placeholder, and the guard passes. check_login passes too, so the plan gives a login whose template, written to characters/alpha-mush/aria.toml, holds the password text. The scenario 'A password that the line holds twice' wants no login, and D4 says a line with no connect word counts as a whole. A stored password co-op1 with a connect string that starts with co-op1 fails the same way (verb co). | crates/mu-core/src/import/beipmu.rs:472 — "let verb = template" | In holds_password, refuse when any match of the password in the masked template does not lie wholly inside the leading connect word (for example, search the whole masked template and accept only matches that end at or before verb.len()). Add the two inputs of the claim to the_password_guard_edges, each expecting no login. |  |  | unmet-requirement |
+| R-30 | verify | blocker | in-change | The only test of the scenario 'A game that exists with its own settings' imports a server with no TLS and asserts nothing on stderr. pins() asks only for a TLS game, so the test still passes when the D7 check new.contains(world.id.game()) is removed: no test proves that the import asks no pin question for a game that exists. | crates/mu-cli/tests/world_import.rs:271 — "ok(&import(&server, &file, &[], "").await);" | Start a self-signed TLS game on 127.0.0.1 with tls_game, write games/alpha-mush.toml with that host and port, tls.enabled = true and extends = "pennmush", give y on stdin, and assert that stderr does not hold `Type y or yes` and that the game file is unchanged. |  | severity? should-fix 0.65 | false-test |
+| R-31 | verify | blocker | in-change | the requirement 'The import changes no world that exists' is PARTIAL: The code holds: pins() at crates/mu-cli/src/world_import.rs:233 asks only for a new game. The scenario 'A game that exists with its own settings' says the import 'asks no pin question', and its only test uses a game with no TLS and asserts nothing on stderr, so it passes with that check removed (ver-1). | review > requirement — "The import changes no world that exists" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
 
 ## Repeats
 
-| id | lens | severity | claim | evidence |
-|---|---|---|---|---|
-| R-22 | verify | should-fix | covered row 'A server that cannot store' has no verification run | review > not-run — "A server that cannot store" |
-| R-17 | verify | blocker | the requirement 'The login comes from the connect string' is PARTIAL: Scenario 'A password that the line holds twice': "the world has no login". With the stored password ch4ng3me and a connect string of that word, a space and %PASSWORD%, the plan gives a login whose template holds the password text, because holds_password cuts the letters ch off as a connect word (ver-1). Every other scenario holds at head and has a test that fails without its behaviour; R-27 and R-28 are fixed. | review > requirement — "The login comes from the connect string" |
+None.
 
 ## Accepted
 
@@ -54,71 +44,72 @@ For each one, decide whether the spec, the code or the test is wrong. Change the
 | 6 | implementation | pass | 27d2eb98c6144206679957ef93c791de4d8108fb | cd1c067021249669e3d70f4207eda207583e6c8adbb8eabe44819bf6f1166e03 | 58995ff78f4a | changes-requested | 1 | 1 | 1 | 0 | The operator chose a new full pass after the escalation: the code was wrong and aefa5376 fixes it |
 | 7 | implementation | retry | 011ad0c7222a3d735f39eb02da77339f5313e31c | e3663b52941ac377fc6370f426b4b1a7ff22387480a9a68948715fc6ba3aa0bd | 58995ff78f4a | changes-requested | 2 | 2 | 0 | 3 |  |
 | 8 | implementation | retry | bd47b4763b256fb57476abbd037e8075eca92557 | 04987c397ff578a35d7fb735d9d011797a6ce67c8939710f3623a58fed92d5fd | 58995ff78f4a | changes-requested | 1 | 2 | 0 | 2 | escalated: the operator picks spec, code or test |
+| 9 | implementation | pass | 034de5eb43354a12e4828b595dd5e1e41d54185e | 04987c397ff578a35d7fb735d9d011797a6ce67c8939710f3623a58fed92d5fd | 58995ff78f4a | changes-requested | 2 | 0 | 0 | 1 | Round 8 escalated: the code was wrong, abc5ba1a fixes it, and the operator asked for full passes after an escalation |
 
 ## Judge
 
-judge: 3 questions, 0.000 USD
+judge: 2 questions, 0.000 USD
 
 ## Requirements
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| The import makes one world for each character | MET | crates/mu-core/src/import/beipmu.rs:254 — "for (character_name, character) in characters {"; crates/mu-cli/tests/world_import.rs:130 — "assert_eq!(stdout(&output), "alpha-mush/aria: added\\n");"; crates/mu-cli/tests/world_import.rs:204 — ""g-4-winds/aria"," |  | 6 |
-| The login comes from the connect string | PARTIAL | crates/mu-core/src/import/beipmu.rs:292 — "let found = if line.contains("%PASSWORD%") {"; crates/mu-core/src/import/beipmu.rs:472 — "let verb = template"; crates/mu-core/src/import/beipmu/tests.rs:124 — "fn the_password_guard_edges() {"; crates/mu-cli/tests/world_import.rs:153 — "logs_in(&server, &game, "alpha-mush/aria", "connect Aria made-up-pw").await;" | Scenario 'A password that the line holds twice': "the world has no login". With the stored password ch4ng3me and a connect string of that word, a space and %PASSWORD%, the plan gives a login whose template holds the password text, because holds_password cuts the letters ch off as a connect word (ver-1). Every other scenario holds at head and has a test that fails without its behaviour; R-27 and R-28 are fixed. | 8 |
-| A password goes only to the secret store | MET | crates/mu-cli/src/world_import.rs:218 — "let refusal = cannot_store(store).filter(\|_\| added.iter().any(\|world\| world.login.is_some()));"; crates/mu-cli/src/world_import.rs:320 — "password: Some(LoginPassword::Given(login.password.expose().to_owned())),"; crates/mu-cli/tests/world_import.rs:151 — "assert!(!text.contains(PASSWORD), "{text}");"; crates/mu-cli/src/world_import.rs:373 — "refusal.ends_with("no store; nothing is imported")," |  | 6 |
-| The import takes the connection settings | MET | crates/mu-core/src/import/beipmu.rs:350 — ".filter(\|minutes\| *minutes <= IDLE_MINUTES_MAX)"; crates/mu-core/src/import/beipmu.rs:242 — "Some(set) if set.eq_ignore_ascii_case("UTF8") => "utf-8","; crates/mu-cli/tests/world_import.rs:239 — ""seconds = 900","; crates/mu-core/src/import/beipmu/tests.rs:191 — ""IdleEnabled=true\\nIdleString=\\"\\""," |  | 6 |
-| The import asks before it pins a certificate | MET | crates/mu-cli/src/world_import.rs:273 — ".is_ok_and(\|line\| line == "y" \|\| line == "yes");"; crates/mu-core/src/tls.rs:291 — "match TlsTransport::new(host, port, base, Some(fingerprint))"; crates/mu-cli/tests/world_import.rs:413 — "&["enabled = true", &format!("pin = \\"{fingerprint}\\"")],"; crates/mu-cli/tests/world_import.rs:428 — "assert!(!read(dir.path(), "games/alpha-mush.toml").contains("pin"));" |  | 6 |
-| The import changes no world that exists | MET | crates/mu-cli/src/world_import.rs:169 — "listed.contains(world.id.as_str()) \|\| there(&character_path(&world.id))"; crates/mu-cli/src/world_import.rs:305 — "charset: new.map(\|_\| world.charset.to_owned()),"; crates/mu-cli/tests/world_import.rs:262 — "assert_eq!(all_files(dir.path()), before);"; crates/mu-cli/tests/world_import.rs:272 — "assert_eq!(read(dir.path(), "games/alpha-mush.toml"), game);" |  | 6 |
-| The import reports what it does not take | MET | crates/mu-cli/src/world_import.rs:113 — "warn(&format!("not imported: {}", counts.join(", ")));"; crates/mu-cli/tests/world_import.rs:330 — "holds(&stderr(&output), &["2 triggers", "1 alias", "1 puppet"]);" |  | 6 |
-| A dry run writes nothing | MET | crates/mu-cli/src/world_import.rs:77 — "if args.dry_run {"; crates/mu-cli/tests/world_import.rs:373 — ""alpha-mush/aria: mux.example.org:4201, login\\n""; crates/mu-cli/tests/world_import.rs:376 — "assert!(!socket.exists());" |  | 6 |
+| The import makes one world for each character | MET | crates/mu-core/src/import/beipmu.rs:252 — "let game = part(name, "game", "g-", games);"; crates/mu-cli/tests/world_import.rs:204 — ""g-4-winds/aria"," |  | 9 |
+| The login comes from the connect string | MET | crates/mu-core/src/import/beipmu.rs:314 — "return Some(PlannedLogin {"; crates/mu-cli/tests/world_import.rs:153 — "logs_in(&server, &game, "alpha-mush/aria", "connect Aria made-up-pw").await;"; crates/mu-core/src/import/beipmu/tests.rs:173 — "assert_eq!(login("ch4ng3me %PASSWORD%", "ch4ng3me"), None);" |  | 9 |
+| A password goes only to the secret store | MET | crates/mu-cli/src/world_import.rs:320 — "password: Some(LoginPassword::Given(login.password.expose().to_owned())),"; crates/mu-cli/tests/world_import.rs:151 — "assert!(!text.contains(PASSWORD), "{text}");" |  | 9 |
+| The import takes the connection settings | MET | crates/mu-core/src/import/beipmu.rs:242 — "Some(set) if set.eq_ignore_ascii_case("UTF8") => "utf-8","; crates/mu-cli/tests/world_import.rs:236 — ""autoconnect = true"," |  | 9 |
+| The import asks before it pins a certificate | MET | crates/mu-cli/src/world_import.rs:273 — ".is_ok_and(\|line\| line == "y" \|\| line == "yes");"; crates/mu-cli/tests/world_import.rs:410 — "assert_eq!(stderr(&output).matches("Type y or yes").count(), 1);" |  | 9 |
+| The import changes no world that exists | PARTIAL | crates/mu-cli/src/world_import.rs:169 — "listed.contains(world.id.as_str()) \|\| there(&character_path(&world.id))"; crates/mu-cli/tests/world_import.rs:261 — "assert_eq!(stdout(&output), "alpha-mush/aria: exists, not changed\\n");" | The code holds: pins() at crates/mu-cli/src/world_import.rs:233 asks only for a new game. The scenario 'A game that exists with its own settings' says the import 'asks no pin question', and its only test uses a game with no TLS and asserts nothing on stderr, so it passes with that check removed (ver-1). | 9 |
+| The import reports what it does not take | MET | crates/mu-cli/src/world_import.rs:113 — "warn(&format!("not imported: {}", counts.join(", ")));"; crates/mu-cli/tests/world_import.rs:330 — "holds(&stderr(&output), &["2 triggers", "1 alias", "1 puppet"]);" |  | 9 |
+| A dry run writes nothing | MET | crates/mu-cli/src/world_import.rs:77 — "if args.dry_run {"; crates/mu-cli/tests/world_import.rs:376 — "assert!(!socket.exists());" |  | 9 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| The base file | crates/mu-cli/tests/world_import.rs: no_output_and_no_file_holds_a_password | covered | pass | 6 |
-| Two characters of one server | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 6 |
-| Another type | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 6 |
-| Names that are no ids | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 6 |
-| A long name and a name with no letter | crates/mu-core/src/import/beipmu/tests.rs: ids_at_the_limits | covered | pass | 6 |
-| A server with no character | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 6 |
-| A host that the import cannot use | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character; crates/mu-core/src/import/beipmu/tests.rs: the_host_and_port_at_the_limits | covered | pass | 6 |
-| A template with placeholders | crates/mu-cli/tests/world_import.rs: no_output_and_no_file_holds_a_password | covered | pass | 8 |
-| A password in the connect string | crates/mu-core/src/import/beipmu/tests.rs: a_login_of_three_words_gives_its_password | covered | pass | 8 |
-| A name with a space | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 8 |
-| A delayed login | crates/mu-core/src/import/beipmu/tests.rs: a_delay_around_the_login_is_noted | covered | pass | 8 |
-| More lines than the login | crates/mu-core/src/import/beipmu/tests.rs: a_line_after_the_login_is_counted | covered | pass | 8 |
-| A login with no password | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 8 |
-| A guest login | crates/mu-core/src/import/beipmu/tests.rs: a_name_equal_to_the_password_keeps_the_login | covered | pass | 8 |
-| A password that the line holds twice | crates/mu-core/src/import/beipmu/tests.rs: the_password_guard_edges | partial | pass | 8 |
-| A connect string that the import does not know | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 8 |
-| A placeholder with no password | crates/mu-core/src/import/beipmu/tests.rs: a_placeholder_is_no_password_word | covered | pass | 8 |
-| The files hold a reference | crates/mu-cli/tests/world_import.rs: no_output_and_no_file_holds_a_password | covered | pass | 6 |
-| A server that cannot store | crates/mu-cli/src/world_import.rs: tests::a_server_with_no_store_takes_no_password; crates/mu-cli/tests/world_import.rs: a_server_that_cannot_store_takes_nothing (off macOS) | covered | not-run | 6 |
-| A password that the server refuses | crates/mu-cli/tests/world_import.rs: a_password_that_the_server_refuses_leaves_the_other_worlds | covered | pass | 6 |
-| A file that the import cannot parse | crates/mu-cli/tests/world_import.rs: a_file_that_does_not_parse_writes_nothing; crates/mu-core/src/import/beipmu/tests.rs: a_parse_error_names_only_the_line | covered | pass | 6 |
-| TLS | crates/mu-cli/tests/world_import.rs: a_yes_pins_the_certificate_and_the_world_connects | covered | pass | 6 |
-| The character set | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character; a_dry_run_reaches_no_server_and_writes_nothing | covered | pass | 6 |
-| A character set that mu cannot use | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 6 |
-| The anti-idle line | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 6 |
-| An anti-idle line that mu cannot use | crates/mu-core/src/import/beipmu/tests.rs: an_anti_idle_line_that_is_no_line_is_not_imported | covered | pass | 6 |
-| The limits of the anti-idle time | crates/mu-core/src/import/beipmu/tests.rs: the_anti_idle_minutes_at_the_limits | covered | pass | 6 |
-| Connect at start | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 6 |
-| The user says yes | crates/mu-cli/tests/world_import.rs: a_yes_pins_the_certificate_and_the_world_connects | covered | pass | 6 |
-| The user says no | crates/mu-cli/tests/world_import.rs: no_answer_leaves_no_pin; crates/mu-cli/src/world_import.rs: tests::only_y_or_yes_pins | covered | pass | 6 |
-| A certificate that the roots accept | crates/mu-cli/src/world_import.rs: tests::a_trusted_game_asks_nothing; crates/mu-core/tests/tls.rs: certificate_check::a_trusted_certificate_needs_no_pin | covered | pass | 6 |
-| Two characters of one game | crates/mu-cli/tests/world_import.rs: a_yes_pins_the_certificate_and_the_world_connects | covered | pass | 6 |
-| A certificate that no pin can accept | crates/mu-cli/tests/world_import.rs: a_certificate_of_another_name_is_not_asked | covered | pass | 6 |
-| A game that does not answer | crates/mu-cli/tests/world_import.rs: a_tls_game_that_does_not_answer_is_added_unchecked; crates/mu-core/tests/tls.rs: certificate_check::a_silent_game_times_out | covered | pass | 6 |
-| A second import | crates/mu-cli/tests/world_import.rs: a_second_import_changes_nothing | covered | pass | 6 |
-| A game that exists with its own settings | crates/mu-cli/tests/world_import.rs: a_game_that_exists_keeps_its_settings | covered | pass | 6 |
-| A game that exists with another address | crates/mu-cli/tests/world_import.rs: a_game_that_exists_with_another_address_takes_no_world | covered | pass | 6 |
-| Counts | crates/mu-cli/tests/world_import.rs: what_the_import_leaves_is_counted | covered | pass | 6 |
-| The plan of the base file | crates/mu-cli/tests/world_import.rs: a_dry_run_reaches_no_server_and_writes_nothing | covered | pass | 6 |
+| The base file | crates/mu-cli/tests/world_import.rs: no_output_and_no_file_holds_a_password | covered | pass | 9 |
+| Two characters of one server | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 9 |
+| Another type | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 9 |
+| Names that are no ids | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 9 |
+| A long name and a name with no letter | crates/mu-core/src/import/beipmu/tests.rs: ids_at_the_limits | covered | pass | 9 |
+| A server with no character | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 9 |
+| A host that the import cannot use | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character; crates/mu-core/src/import/beipmu/tests.rs: the_host_and_port_at_the_limits | covered | pass | 9 |
+| A template with placeholders | crates/mu-cli/tests/world_import.rs: no_output_and_no_file_holds_a_password | covered | pass | 9 |
+| A password in the connect string | crates/mu-core/src/import/beipmu/tests.rs: a_login_of_three_words_gives_its_password | covered | pass | 9 |
+| A name with a space | crates/mu-core/src/import/beipmu/tests.rs: a_quoted_name_keeps_its_quotes_in_the_template; crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 9 |
+| A delayed login | crates/mu-core/src/import/beipmu/tests.rs: a_delay_around_the_login_is_noted; crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 9 |
+| More lines than the login | crates/mu-core/src/import/beipmu/tests.rs: a_line_after_the_login_is_counted; crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 9 |
+| A login with no password | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 9 |
+| A guest login | crates/mu-core/src/import/beipmu/tests.rs: a_name_equal_to_the_password_keeps_the_login | covered | pass | 9 |
+| A password that the line holds twice | crates/mu-core/src/import/beipmu/tests.rs: the_password_guard_edges | covered | pass | 9 |
+| A connect string that the import does not know | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 9 |
+| A placeholder with no password | crates/mu-core/src/import/beipmu/tests.rs: a_placeholder_is_no_password_word | covered | pass | 9 |
+| The files hold a reference | crates/mu-cli/tests/world_import.rs: no_output_and_no_file_holds_a_password | covered | pass | 9 |
+| A server that cannot store | crates/mu-cli/src/world_import.rs: tests::a_server_with_no_store_takes_no_password | covered | pass | 9 |
+| A password that the server refuses | crates/mu-cli/tests/world_import.rs: a_password_that_the_server_refuses_leaves_the_other_worlds | covered | pass | 9 |
+| A file that the import cannot parse | crates/mu-cli/tests/world_import.rs: a_file_that_does_not_parse_writes_nothing; crates/mu-core/src/import/beipmu/tests.rs: a_parse_error_names_only_the_line | covered | pass | 9 |
+| TLS | crates/mu-cli/tests/world_import.rs: a_yes_pins_the_certificate_and_the_world_connects | covered | pass | 9 |
+| The character set | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character; crates/mu-cli/tests/world_import.rs: a_dry_run_reaches_no_server_and_writes_nothing | covered | pass | 9 |
+| A character set that mu cannot use | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 9 |
+| The anti-idle line | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 9 |
+| An anti-idle line that mu cannot use | crates/mu-core/src/import/beipmu/tests.rs: an_anti_idle_line_that_is_no_line_is_not_imported | covered | pass | 9 |
+| The limits of the anti-idle time | crates/mu-core/src/import/beipmu/tests.rs: the_anti_idle_minutes_at_the_limits | covered | pass | 9 |
+| Connect at start | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 9 |
+| The user says yes | crates/mu-cli/tests/world_import.rs: a_yes_pins_the_certificate_and_the_world_connects | covered | pass | 9 |
+| The user says no | crates/mu-cli/tests/world_import.rs: no_answer_leaves_no_pin; crates/mu-cli/src/world_import.rs: tests::only_y_or_yes_pins | covered | pass | 9 |
+| A certificate that the roots accept | crates/mu-cli/src/world_import.rs: tests::a_trusted_game_asks_nothing; crates/mu-core/tests/tls.rs: certificate_check::a_trusted_certificate_needs_no_pin | covered | pass | 9 |
+| Two characters of one game | crates/mu-cli/tests/world_import.rs: a_yes_pins_the_certificate_and_the_world_connects | covered | pass | 9 |
+| A certificate that no pin can accept | crates/mu-cli/tests/world_import.rs: a_certificate_of_another_name_is_not_asked | covered | pass | 9 |
+| A game that does not answer | crates/mu-cli/tests/world_import.rs: a_tls_game_that_does_not_answer_is_added_unchecked; crates/mu-core/tests/tls.rs: certificate_check::a_silent_game_times_out | covered | pass | 9 |
+| A second import | crates/mu-cli/tests/world_import.rs: a_second_import_changes_nothing | covered | pass | 9 |
+| A game that exists with its own settings | crates/mu-cli/tests/world_import.rs: a_game_that_exists_keeps_its_settings | partial | pass | 9 |
+| A game that exists with another address | crates/mu-cli/tests/world_import.rs: a_game_that_exists_with_another_address_takes_no_world | covered | pass | 9 |
+| Counts | crates/mu-cli/tests/world_import.rs: what_the_import_leaves_is_counted | covered | pass | 9 |
+| The plan of the base file | crates/mu-cli/tests/world_import.rs: a_dry_run_reaches_no_server_and_writes_nothing | covered | pass | 9 |
 
 ### Not run
 
-- A server that cannot store: no verification run names a_server_that_cannot_store_takes_nothing
+None.
 
 ## Verification runs
 
@@ -171,9 +162,10 @@ None.
 
 ## Lens notes
 
-- verify: R-27 is gone: three_words now refuses a name word other than a whole %NAME% that holds %NAME% (beipmu.rs:518) and a password word that holds %NAME% (beipmu.rs:519); the_password_guard_edges asserts both inputs, and check_login refuses neither, so the test is not masked.
-- verify: R-28 is gone: holds_password checks the template that goes into the file, with the placeholders masked unless the password holds a brace (beipmu.rs:483-489); WORD%, %PASS and E% keep the login, and {password} and x{login} give none, each asserted in the_password_guard_edges.
-- verify: unlisted-edge: a password that starts inside the connect word and runs past it, such as the letter t and a space with the base line, passes the guard because the connect word is cut off before the check; the fix of ver-1 that checks every match position also refuses it.
+- verify: R-29 (fixed) is closed: holds_password now counts any match that ends past the connect word, so ch4ng3me before %PASSWORD% gives no login, and the_password_guard_edges asserts it (crates/mu-core/src/import/beipmu/tests.rs:173).
+- verify: Invariants I1 to I4 are enforced at their Enforced paths, and each named Test exists in crates/mu-cli/tests/world_import.rs or crates/mu-core/src/import/beipmu/tests.rs.
+- verify: All six tasks are done in apply.json, and the 42 recorded verification runs passed.
+- verify: unlisted-edge: an Encoding value in quotes, such as Encoding="UTF8", is read raw, so it gives iso-8859-1 and a Charset note. No scenario or design line says whether BeipMU writes it quoted.
 
 ## Ledger
 
@@ -204,7 +196,9 @@ None.
 | R-23 | 6 | 7 | blocker | in-change | unmet-requirement | ["path","crates/mu-core/src/import/beipmu.rs",291] | resolved | resolved in round 7 from fixed 09a71a88ea8578512719e757681181d556b5f518 | 6 |  | severity? should-fix 0.64 | When the form 1 path gives no login (the character stores none, or the guard finds the stored text in the line), login() falls back to three_words, which refuses a name word only when it is a whole %...% token. A name word that holds %PASSWORD% with other text passes. Input A: the connect string `connect x%PASSWORD% y` and nothing stored gives a login whose name is x%PASSWORD%, where the scenario 'A placeholder with no password' wants no login. Input B: the connect string `connect x%PASSWORD% W`, where W is the stored text of the base file, gives a login, where 'A password that the line holds twice' wants no login. The world then sends the literal placeholder to the game. |
 | R-27 | 7 | 8 | blocker | in-change | wrong-behaviour | ["path","crates/mu-core/src/import/beipmu.rs",507] | resolved | resolved in round 8 from fixed eccc5d1395f45a29018dd95fcfa30c886a8c4ef9 | 7 |  | severity? should-fix 0.65 | three_words refuses a name word only when the whole word is a %...% token, and a password word only when it is a whole placeholder. A word that holds %NAME% with other text passes as literal text. Input: the connect string connect x%NAME% literal-pw gives the login name x%NAME%, where BeipMU sends xAria. Input: the connect string connect Aria pw%NAME% stores pw%NAME% as the secret, where BeipMU sends pwAria. The world sends the literal placeholder, so it logs in with the wrong name or secret. |
 | R-28 | 7 | 8 | blocker | in-change | unmet-requirement | ["path","crates/mu-core/src/import/beipmu.rs",470] | resolved | resolved in round 8 from fixed eccc5d1395f45a29018dd95fcfa30c886a8c4ef9 | 7 |  |  | ver-2: The second clause of the form 1 guard refuses a secret with a % whenever the line with its placeholders still holds it, so a secret that is a part of a placeholder gives no login. Input: the base connect string with the stored secret WORD% (or %PASS, or E%): rest holds WORD% inside %PASSWORD%, the guard returns None, and the world logs in by hand, though the template connect {login} {password} holds no secret text. D4 checks the line with the placeholders out.; ver-3: The form 1 guard checks the line, not the template that it writes, so a secret that holds the text {login} or {password} reaches the character file. Input: the base connect string with the stored secret {password} in braces: plain does not hold it, it has no %, and the template connect {login} {password} that the server writes into characters/alpha-mush/aria.toml holds the secret text. Also the secret x{login} with the line connect x%NAME% %PASSWORD%. |
-| R-29 | 8 | 8 | blocker | in-change | unmet-requirement | ["path","crates/mu-core/src/import/beipmu.rs",472] | fixed | abc5ba1a699f03071e6ab5f3902bc1f21985fda2 | 8 |  |  | holds_password takes the run of ASCII letters at the start of the template as the connect word, so a first word that only starts with a connect word loses that start before the check. Input: the stored password of the character is the word ch4ng3me, and the connect string is that same word followed by a space and %PASSWORD%. The template is that word, a space and {password}. The verb is ch, because the scan stops at the digit 4, so rest holds only 4ng3me and the placeholder, and the guard passes. check_login passes too, so the plan gives a login whose template, written to characters/alpha-mush/aria.toml, holds the password text. The scenario 'A password that the line holds twice' wants no login, and D4 says a line with no connect word counts as a whole. A stored password co-op1 with a connect string that starts with co-op1 fails the same way (verb co). |
+| R-29 | 8 | 9 | blocker | in-change | unmet-requirement | ["path","crates/mu-core/src/import/beipmu.rs",472] | resolved | resolved in round 9 from fixed abc5ba1a699f03071e6ab5f3902bc1f21985fda2 | 8 |  |  | holds_password takes the run of ASCII letters at the start of the template as the connect word, so a first word that only starts with a connect word loses that start before the check. Input: the stored password of the character is the word ch4ng3me, and the connect string is that same word followed by a space and %PASSWORD%. The template is that word, a space and {password}. The verb is ch, because the scan stops at the digit 4, so rest holds only 4ng3me and the placeholder, and the guard passes. check_login passes too, so the plan gives a login whose template, written to characters/alpha-mush/aria.toml, holds the password text. The scenario 'A password that the line holds twice' wants no login, and D4 says a line with no connect word counts as a whole. A stored password co-op1 with a connect string that starts with co-op1 fails the same way (verb co). |
+| R-30 | 9 | 9 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/world_import.rs",271] | fixed | 58241732a426780ca70eed7d8e40040744088713 | 9 |  | severity? should-fix 0.65 | The only test of the scenario 'A game that exists with its own settings' imports a server with no TLS and asserts nothing on stderr. pins() asks only for a TLS game, so the test still passes when the D7 check new.contains(world.id.game()) is removed: no test proves that the import asks no pin question for a game that exists. |
+| R-31 | 9 | 9 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The import changes no world that exists"] | fixed | 58241732a426780ca70eed7d8e40040744088713 | 9 |  |  | the requirement 'The import changes no world that exists' is PARTIAL: The code holds: pins() at crates/mu-cli/src/world_import.rs:233 asks only for a new game. The scenario 'A game that exists with its own settings' says the import 'asks no pin question', and its only test uses a game with no TLS and asserts nothing on stderr, so it passes with that check removed (ver-1). |
 
 ## Reviewed files
 
@@ -216,8 +210,8 @@ None.
 | crates/mu-cli/src/world.rs | f80dce0465185209c8596456fffdb5574f3bbc44 |
 | crates/mu-cli/src/world_import.rs | 6a327ed80ffb1505d0af4bf3d356a9ac1614b2e0 |
 | crates/mu-cli/tests/world_import.rs | cad480d83652700b9c1b956d9b77561bbc542fb3 |
-| crates/mu-core/src/import/beipmu.rs | 6a347c924535c95dc83efacb0d84cada1496d9c6 |
-| crates/mu-core/src/import/beipmu/tests.rs | 331d466a3f63ef5736973e1f6fcf80f30475b6b3 |
+| crates/mu-core/src/import/beipmu.rs | a63aa702493ddb62cb4fe962100771650e610ece |
+| crates/mu-core/src/import/beipmu/tests.rs | 14b9ed18955dac5602bfd987a6bf0752b4fb08a9 |
 | crates/mu-core/src/import/beipmu/tree.rs | 9f4fdedd9ab27eab032c3b8c56a6a585a7a558e5 |
 | crates/mu-core/src/import/mod.rs | 4f2559a269e5edc3cefcd342f771462de777d0b0 |
 | crates/mu-core/src/lib.rs | e3fea8618380d35c51f47d4d77dbc93f2ecde7c7 |
