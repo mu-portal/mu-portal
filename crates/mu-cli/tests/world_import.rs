@@ -424,12 +424,13 @@ async fn a_yes_pins_the_certificate_and_the_world_connects() {
     let signed = self_signed(params(&["127.0.0.1"], None));
     let fingerprint = Fingerprint::of(&signed.der).to_string();
     let two = format!("{ARIA}\nBryn.Info=\"\"");
-    let (game, _listening, _file_dir, file) = tls_game(&signed, &two).await;
+    let (game, listening, _file_dir, file) = tls_game(&signed, &two).await;
     let dir = ConfigDir::empty();
     let server = serving(dir.path()).start().await;
     let output = import(&server, &file, &[], "y\n").await;
     ok(&output);
-    holds(&stderr(&output), &[&fingerprint, "127.0.0.1:"]);
+    let address = format!("127.0.0.1:{}", listening.addr().port());
+    holds(&stderr(&output), &[&fingerprint, &address]);
     assert_eq!(stderr(&output).matches("Type y or yes").count(), 1);
     holds(
         &read(dir.path(), "games/alpha-mush.toml"),

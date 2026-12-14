@@ -51,6 +51,9 @@ Under `Connections.Shortcuts.<server>`: `Host`, `TLS`, `Encoding`, and each
 `IdleTimeout` and `IdleString`. It counts `Triggers`, `Aliases`, `KeyboardMacros2` and
 `Puppets`. `VerifyCertificate` is not read, because mu always verifies (D6).
 
+A `TLS` value other than `true`, `t`, `false` or `f` gives no world for its server and a note,
+because plain TCP would send the password in clear.
+
 `CP1252` is the default of BeipMU, so it maps to `iso-8859-1` with no note. A note for it
 would name most servers. Each other set that mu lacks, such as `CP437`, has a note.
 
