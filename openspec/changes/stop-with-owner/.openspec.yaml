@@ -1,0 +1,7 @@
+schema: spec-driven-reviewed
+created: 2026-12-13
+goal: >-
+  Work on the test problems under #522: its sub-issues #516 (tests leave a mu
+  server and a fake op running). Fix root causes; do not only raise time-outs or
+  add retries. Wanted (#516): a test run leaves no process behind, also when a
+  test fails or is killed.
