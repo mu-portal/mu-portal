@@ -10,7 +10,7 @@ use mu_proto::{EventKind, Source, WorldState};
 use mu_fake_server::{Listening, Script, ScriptedGame};
 use support::process::{
     Answers, BOUND, Look, PtyClient, PtyOn, Reaper, Relay, SERVING, ServerBuilder, ServerProcess,
-    Session, TWO_WORLDS, greeting, mu_on_pty, private_tempdir, server_url,
+    Session, TWO_WORLDS, greeting, mu_on_pty, private_tempdir, screen_after_reads, server_url,
 };
 use support::{BARE, ConfigDir, layout_file, mode, mu_async, place_of, reload, rule, stderr};
 
@@ -4009,10 +4009,13 @@ async fn help_closed(client: &PtyClient) {
 #[tokio::test]
 async fn the_panes_keep_their_place() {
     let (_session, mut client) = attached().await;
-    // The greeting of `beta/bryn` comes after the one of `alpha/aria` and marks its tab. With
-    // the mark in place, the top row does not change while the modal is open.
+    // The greeting of `beta/bryn` comes after the one of `alpha/aria` and marks its tab, and
+    // the statusline shows the state of `alpha/aria` once the client has it. With both in
+    // place, neither row changes while the modal is open.
     client
-        .wait_top("the mark of beta/bryn", |top| top.contains("beta/bryn*"))
+        .wait_rows("the mark of beta/bryn and the statusline", |rows| {
+            rows[0].contains("beta/bryn*") && rows[23].starts_with("alpha/aria | connected")
+        })
         .await;
     let before = client.rows();
     open_help(&mut client).await;
@@ -4891,5 +4894,51 @@ async fn quit_works_on_a_small_screen() {
             .await
             .expect("the client exits")
             .success()
+    );
+}
+
+const FRAME_BEGIN: &[u8] = b"\x1b[?2026h";
+const FRAME_END: &[u8] = b"\x1b[?2026l";
+
+/// The top row of the screen after `reads`, and after the end of the client.
+fn top_after(reads: &[&[u8]]) -> (String, String) {
+    let (shown, last) = screen_after_reads(reads);
+    (shown[0].clone(), last[0].clone())
+}
+
+#[test]
+fn the_test_terminal_shows_a_frame_at_its_end() {
+    let frame = [FRAME_BEGIN, b"new", FRAME_END].concat();
+    assert_eq!(top_after(&[&frame]).0, "new");
+}
+
+#[test]
+fn the_test_terminal_holds_a_frame_until_its_end() {
+    assert_eq!(top_after(&[b"old\r", FRAME_BEGIN, b"new"]).0, "old");
+    assert_eq!(
+        top_after(&[b"old\r", FRAME_BEGIN, b"new", FRAME_END]).0,
+        "new"
+    );
+}
+
+#[test]
+fn the_test_terminal_joins_a_split_begin_or_end() {
+    let reads: [&[u8]; 6] = [
+        b"old\r",
+        &FRAME_BEGIN[..4],
+        &FRAME_BEGIN[4..],
+        b"new",
+        &FRAME_END[..4],
+        &FRAME_END[4..],
+    ];
+    assert_eq!(top_after(&reads[..5]).0, "old");
+    assert_eq!(top_after(&reads).0, "new");
+}
+
+#[test]
+fn the_test_terminal_shows_a_held_frame_when_the_client_ends() {
+    assert_eq!(
+        top_after(&[FRAME_BEGIN, b"new"]),
+        (String::new(), "new".to_owned())
     );
 }
