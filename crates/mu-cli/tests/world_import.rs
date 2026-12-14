@@ -123,7 +123,9 @@ async fn no_output_and_no_file_holds_a_password() {
          Cara\n{{\nConnect=\"hello there made-up-pw words\"\nPassword=\"made-up-pw\"\n\
          IdleEnabled=true\nIdleString=\"say made-up-pw\"\n}}\n\
          Dana\n{{\nPassword=\"made-up-pw\"\nIdleEnabled=true\n\
-         IdleString=\"made-up-pw\\r\\n@@\"\n}}"
+         IdleString=\"made-up-pw\\r\\n@@\"\n}}\n\
+         Erin\n{{\nIdleEnabled=true\n}}\n\
+         Finn\n{{\nIdleEnabled=true\nIdleString=\"@@\"\nIdleTimeout=1441\n}}"
     );
     let (_file_dir, file) = config(&[server_of(
         "Alpha MUSH",
@@ -138,7 +140,7 @@ async fn no_output_and_no_file_holds_a_password() {
     assert_eq!(
         stdout(&output),
         "alpha-mush/aria: added\nalpha-mush/bryn: added\nalpha-mush/cara: added\n\
-         alpha-mush/dana: added\n"
+         alpha-mush/dana: added\nalpha-mush/erin: added\nalpha-mush/finn: added\n"
     );
     holds(
         &stderr(&output),
@@ -148,6 +150,8 @@ async fn no_output_and_no_file_holds_a_password() {
             "alpha-mush/cara: the anti-idle line is not imported: it holds the password",
             "alpha-mush/dana: logs in by hand: the connect string is empty",
             "alpha-mush/dana: the anti-idle line is not imported: it has more than one line",
+            "alpha-mush/erin: the anti-idle line is not imported: it is empty",
+            "alpha-mush/finn: the anti-idle line is not imported: its time is no number or over 1440",
         ],
     );
     let shown = show(dir.path(), "alpha-mush/aria");

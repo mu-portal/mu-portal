@@ -672,6 +672,14 @@ fn a_match_past_the_limit_leaves_the_world_out() {
         [(Side::Exclude, r"^(a|aa)+\1b".to_owned())]
     );
     assert_eq!(filtered.left_out, 1);
+    // A failed include is no match: another include can still take the world.
+    let mut plan = servers(&[(&long, &["Aria", "Bryn"])]);
+    let filtered = plan.retain(&filter(&["aria", r"^(a|aa)+\1b"], &[]));
+    assert_eq!(ids(&plan), [format!("{long}/aria")]);
+    assert_eq!(
+        filtered.failed,
+        [(Side::Include, r"^(a|aa)+\1b".to_owned())]
+    );
 }
 
 #[test]

@@ -52,7 +52,8 @@ pub struct Filtered {
     pub left_out: usize,
     /// The patterns that matched no world.
     pub unmatched: Vec<(Side, String)>,
-    /// The patterns whose match failed at run time. Each world of such a match is left out.
+    /// The patterns whose match failed at run time. A failed include pattern counts as no
+    /// match, and a failed exclude pattern as a match, so a world is never taken on a failure.
     pub failed: Vec<(Side, String)>,
 }
 
@@ -111,23 +112,19 @@ impl Filter {
             .iter()
             .any(|(side, ..)| *side == Side::Include);
         let mut excluded = false;
-        let mut broken = false;
         for (index, (side, _, regex)) in self.patterns.iter().enumerate() {
-            match regex.is_match(id) {
-                Ok(true) => {
-                    matched[index] = true;
-                    match side {
-                        Side::Include => included = true,
-                        Side::Exclude => excluded = true,
-                    }
-                }
-                Ok(false) => {}
-                Err(_) => {
-                    failed[index] = true;
-                    broken = true;
-                }
+            let hit = if let Ok(hit) = regex.is_match(id) {
+                matched[index] |= hit;
+                hit
+            } else {
+                failed[index] = true;
+                *side == Side::Exclude
+            };
+            match side {
+                Side::Include => included |= hit,
+                Side::Exclude => excluded |= hit,
             }
         }
-        included && !excluded && !broken
+        included && !excluded
     }
 }

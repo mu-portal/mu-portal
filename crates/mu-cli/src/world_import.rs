@@ -136,7 +136,7 @@ fn report(notes: &[Note], left: Left, skipped: &BTreeSet<String>) {
 fn report_filter(filtered: &Filtered) {
     for (side, pattern) in &filtered.failed {
         warn(&format!(
-            "--{side} {pattern:?}: a match failed, so the world is left out"
+            "--{side} {pattern:?}: a match failed, and counts as no match for --include and as a match for --exclude"
         ));
     }
     for (side, pattern) in &filtered.unmatched {

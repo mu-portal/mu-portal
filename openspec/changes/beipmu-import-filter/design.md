@@ -26,8 +26,9 @@ backtrack limit.
 
 ### D1: The filter is a type of the import module of mu-core
 
-`mu_core::import::Filter::new(include, exclude)` compiles each pattern, and `Filter::keeps(id)`
-answers for one id. A world is kept when no include pattern is given or one matches, and no
+`mu_core::import::Filter::new(include, exclude)` compiles each pattern, and
+`Filter::retain(items, id)` keeps the items whose id the filter takes, and reports the patterns
+with no match and the failed ones. A world is kept when no include pattern is given or one matches, and no
 exclude pattern matches. The CLI only passes the flag values. The importer of TinyFugue can use
 the same type later.
 
@@ -37,8 +38,9 @@ Alternative: the CLI matches with its own regex. Rejected, because mu-cli only c
 
 `rules::compile` and a new `compile_folded` call one private builder that takes the case flag,
 so both keep the same backtrack limit. `compile_folded` sets `case_insensitive(true)`. A pattern matches anywhere in the id: `^` and `$`
-anchor it. A match that fails at run time, such as one past the backtrack limit, leaves the
-world out, and the warning names the pattern. A world that no rule can decide is not imported.
+anchor it. A match that fails at run time, such as one past the backtrack limit, counts as no
+match for an include pattern and as a match for an exclude pattern, and a warning names the
+pattern. So a failure never takes a world, and another include pattern can still take it.
 
 Alternative: a glob. Rejected, because the owner asked for a regex.
 
