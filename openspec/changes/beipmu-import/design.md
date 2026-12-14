@@ -67,8 +67,9 @@ of these forms, after it removes a `/delay <time> "..."` around the line:
    the line had them.
 
 Any other line gives no login. So no unknown text goes into a file, because it can hold a
-password. A form 1 line also gives no login if one of its words, other than the first word and
-the placeholders, holds the password. A login name that equals the password stays: it is the
+password. A form 1 line also gives no login if the text after its first word holds the password,
+with the placeholders out of that text. The text counts as one, because a password can hold a
+space. A login name that equals the password stays: it is the
 name of the character, as with a guest login.
 
 ### D5: The plan holds each password as a secret

@@ -430,12 +430,13 @@ fn with_placeholders(line: &str, name: &str, password: Option<&str>) -> Option<F
         return None;
     }
     // A password as plain text in the line would go into the template, so into a file.
-    let holds_password = line.split([' ', '\t', '"']).skip(1).any(|word| {
-        word.replace("%NAME%", " ")
-            .replace("%PASSWORD%", " ")
-            .contains(password)
-    });
-    if holds_password {
+    // The first word is left out: a short password can be a part of `connect`. The rest is one
+    // text, because a password can hold a space.
+    let rest = line
+        .split_once([' ', '\t', '"'])
+        .map_or("", |(_, rest)| rest);
+    let rest = rest.replace("%NAME%", " ").replace("%PASSWORD%", " ");
+    if rest.contains(password) {
         return None;
     }
     Some(Found {

@@ -132,6 +132,17 @@ fn the_password_guard_edges() {
         None
     );
     assert_eq!(login("auth %PASSWORD% key=made-up-pw", "made-up-pw"), None);
+    // A password with a space, a tab or a quote is more than one word of the line.
+    for (more, password) in [
+        ("made up", "made up"),
+        ("made\tup", "made\tup"),
+        ("made\\\"up", "made\\\"up"),
+    ] {
+        // Without the extra words the password gives a login, so only the guard refuses.
+        assert!(login("connect %NAME% %PASSWORD%", password).is_some());
+        let line = format!("connect %NAME% %PASSWORD% {more}");
+        assert_eq!(login(&line, password), None, "{password:?}");
+    }
 }
 
 #[test]

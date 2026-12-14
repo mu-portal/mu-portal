@@ -165,19 +165,16 @@ fn import(
         .filter_map(|id| id.split_once('/'))
         .map(|(game, _)| game)
         .collect();
-    let (skipped, added): (Vec<_>, Vec<_>) = worlds
-        .into_iter()
-        .partition(|world| listed.contains(world.id.as_str()) || there(&character_path(&world.id)));
-    let skipped: BTreeSet<String> = skipped.iter().map(|world| world.id.to_string()).collect();
+    let (skipped, added) = split(worlds, &store, |world| {
+        listed.contains(world.id.as_str()) || there(&character_path(&world.id))
+    });
     report(notes, left, &skipped);
     let mut lines = skipped.iter().fold(String::new(), |mut text, id| {
         let _ = writeln!(text, "{id}: exists, not changed");
         text
     });
     let printed = crate::print_filtered("world", &lines);
-    if let Some(refusal) = no_store_for(&store, &added) {
-        return Err(refusal);
-    }
+    let added = added?;
     let new_game = |world: &PlannedWorld| {
         !listed_games.contains(world.id.game()) && !there(&game_path(&world.id))
     };
@@ -209,13 +206,21 @@ fn import(
     Ok(if failed { ExitCode::from(1) } else { printed })
 }
 
-/// Why the import adds none of `added`: one has a password, and the server cannot store it.
-fn no_store_for(store: &proto::GetSecretStoreResponse, added: &[PlannedWorld]) -> Option<String> {
-    let reason = cannot_store(store)?;
-    added
-        .iter()
-        .any(|world| world.login.is_some())
-        .then(|| format!("{reason}; nothing is imported"))
+/// The ids of the worlds that exist, and the worlds to add. It gives no world to add when one
+/// of them has a password and the server cannot store it.
+fn split(
+    worlds: Vec<PlannedWorld>,
+    store: &proto::GetSecretStoreResponse,
+    exists: impl Fn(&PlannedWorld) -> bool,
+) -> (BTreeSet<String>, Result<Vec<PlannedWorld>, String>) {
+    let (skipped, added): (Vec<_>, Vec<_>) = worlds.into_iter().partition(|world| exists(world));
+    let skipped = skipped.iter().map(|world| world.id.to_string()).collect();
+    let refusal = cannot_store(store).filter(|_| added.iter().any(|world| world.login.is_some()));
+    let added = match refusal {
+        Some(reason) => Err(format!("{reason}; nothing is imported")),
+        None => Ok(added),
+    };
+    (skipped, added)
 }
 
 /// The pins that the user accepts for the new TLS games of `added`.
@@ -357,12 +362,13 @@ mod tests {
     fn a_server_with_no_store_takes_no_password() {
         let file = "Version=1\nConnections.Shortcuts.Alpha\n{\nHost=h:1\n\
                     Characters.Aria.Connect=\"connect Aria made-up-pw\"\n}\n";
-        let worlds = beipmu::plan(file.as_bytes()).expect("a plan").worlds;
+        let worlds = || beipmu::plan(file.as_bytes()).expect("a plan").worlds;
         let none = proto::GetSecretStoreResponse {
             reason: Some("no store".to_owned()),
             ..Default::default()
         };
-        let refusal = no_store_for(&none, &worlds).expect("a refusal");
+        let added = |store, exists: bool| split(worlds(), store, |_| exists).1;
+        let refusal = added(&none, false).expect_err("a refusal");
         assert!(
             refusal.ends_with("no store; nothing is imported"),
             "{refusal}"
@@ -371,8 +377,9 @@ mod tests {
             store: Some("keychain".to_owned()),
             ..Default::default()
         };
-        assert_eq!(no_store_for(&some, &worlds), None);
-        assert_eq!(no_store_for(&none, &[]), None);
+        assert_eq!(added(&some, false).map(|added| added.len()), Ok(1));
+        // A world that exists needs no store.
+        assert_eq!(added(&none, true).map(|added| added.len()), Ok(0));
     }
 
     #[test]
