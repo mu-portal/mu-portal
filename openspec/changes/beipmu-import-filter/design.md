@@ -91,6 +91,7 @@ Each line of `--dry-run` is `<id>: <host>:<port>[, tls], <charset>, login|no log
 
 | Requirement | Decision |
 |---|---|
+| The import makes one world for each character | D3 |
 | A filter chooses the worlds by their id | D1, D2, D3 |
 | The login comes from the connect string | D4 |
 | The import takes the connection settings | D4 |
