@@ -122,8 +122,9 @@ fn no_kind_raises_the_major_number() {
     });
     let [major, minor, _] = version(&changie(&tree, &["latest"]));
 
-    let next = changie(&tree, &["next", "auto"]);
+    changie(&tree, &["batch", "auto"]);
 
+    let next = changie(&tree, &["latest"]);
     assert_eq!(version(&next), [major, minor + 1, 0]);
 }
 
