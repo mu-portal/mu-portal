@@ -1,10 +1,10 @@
 ---
-verdict: changes-requested
+verdict: approve-with-notes
 phase: implementation
-reviewed_at: 2026-12-14T16:36:19+00:00
-head: b0dc69ffae7729cf94032f8f75b40502ede9440c
-round: 6
-next_id: 32
+reviewed_at: 2026-12-14T16:39:16+00:00
+head: 7a089fe970c3f8dcfac1e25d0cc55c399d235aaa
+round: 7
+next_id: 33
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,9 +19,7 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-31 | verify | blocker | in-change | the requirement 'The login comes from the connect string' is PARTIAL: The code holds for the sentence and each scenario. The scenario 'A connect string that the import cannot read' has no test that fails when its message is wrong: each_no_login_names_its_reason asserts only the enum NoLoginReason::Unreadable, and no test asserts the text of that reason, so a wrong Display arm for Unreadable passes (ver-1). | review > requirement — "The login comes from the connect string" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-29 | verify | should-fix | in-change | The scenario 'A connect string that the import cannot read' says that stderr says the import cannot read the connect string. The only test of that case asserts the enum NoLoginReason::Unreadable, and no test asserts the text of its Display arm. A build whose Unreadable arm prints another reason, such as 'the connect string is empty', passes every test. | crates/mu-core/src/import/beipmu/tests.rs:300 — "NoLoginReason::Unreadable," | Assert the note text for the Unreadable case, for example that the note of each_no_login_names_its_reason ends with 'logs in by hand: the connect string is not text that the import can read', or add a character with an unclosed Connect quote to no_output_and_no_file_holds_a_password and assert its stderr line. |  |  | false-test |
-| R-30 | verify | should-fix | in-change | I1 and task 2.1 name no_output_and_no_file_holds_a_password as the test with one world for each reason, and its comment says its characters give each reason. It has no world for NoLoginReason::Unreadable, NoLoginReason::NoName or AntiIdleReason::Unreadable, so I1 is not checked at the binary for those three reasons. | crates/mu-cli/tests/world_import.rs:120 — "// One character with a login, and characters that between them give each reason of no login" | Add to the characters of no_output_and_no_file_holds_a_password one with an unclosed quoted Connect that holds the password, one with an empty name, and one with an unclosed quoted IdleString that holds the password, and assert the stderr line of each reason. The first also closes ver-1. |  |  | false-test |
+| R-32 | verify | should-fix | in-change | covered row 'A name with a space' has no verification run | review > not-run — "A name with a space" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -41,10 +39,11 @@ None.
 | 4 | implementation | pass | 815f7aa3aeb32563169d23df9ae7ca123fa006ee | 6a36e624083524656a2a051b40a259a710d50101b6c56d06ae5e843d20406400 | 4e4d6e4069d1 | changes-requested | 14 | 0 | 0 | 13 |  |
 | 5 | implementation | retry | 5fb6cbd555680238152b4edb5038160b8a40d3df | dc560aaa7b9d91286daaa814ed24274519855ad8b274bf940c2d011dc579aaaa | 4e4d6e4069d1 | approve | 0 | 0 | 0 | 5 |  |
 | 6 | implementation | pass | b0dc69ffae7729cf94032f8f75b40502ede9440c | 160c29f52042037fb97ab8e7c6ec4bc539229bdc4e8c7578a475ea3c04bac8e9 | 7045e1b3b068 | changes-requested | 3 | 0 | 0 | 0 |  |
+| 7 | implementation | retry | 7a089fe970c3f8dcfac1e25d0cc55c399d235aaa | 160c29f52042037fb97ab8e7c6ec4bc539229bdc4e8c7578a475ea3c04bac8e9 | 7045e1b3b068 | approve-with-notes | 1 | 0 | 0 | 3 |  |
 
 ## Judge
 
-judge: 4 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -53,7 +52,7 @@ judge: 4 questions, 0.000 USD
 | A filter chooses the worlds by their id | MET | crates/mu-core/src/import/mod.rs:137 — "included && !excluded"; crates/mu-core/src/rules.rs:95 — ".case_insensitive(folded)"; crates/mu-core/src/import/beipmu.rs:228 — "let filtered = filter.retain(&mut self.worlds, \|world\| world.id.to_string());"; crates/mu-cli/src/world_import.rs:75 — "let filter = match Filter::new(&args.include, &args.exclude) {"; crates/mu-cli/tests/world_import.rs:577 — "assert_eq!(warned(&output, "left out by the filter: 2 worlds"), 1);"; crates/mu-core/src/import/beipmu/tests.rs:624 — "assert_eq!(ids(&plan), ["alpha-mush-2/aria"]);" |  | 6 |
 | A match that fails takes no world | MET | crates/mu-core/src/import/mod.rs:129 — "*side == Side::Exclude"; crates/mu-cli/src/world_import.rs:142 — ""--{side} {pattern:?}: a match failed ({error}), so it counts as {counts}""; crates/mu-core/src/import/beipmu/tests.rs:695 — "assert_eq!(ids(&plan), [format!("{long}/aria")]);"; crates/mu-cli/tests/world_import.rs:695 — "assert!(!errors.contains("matches no world"), "{errors}");" |  | 6 |
 | The import makes one world for each character | MET | crates/mu-core/src/import/beipmu.rs:367 — "let character_part = part(character_name, "character", "c-", &mut taken);"; crates/mu-core/src/import/beipmu/tests.rs:571 — "assert_eq!(ids(&plan), ["alpha-mush/aria", "alpha-mush/aria-2"]);"; crates/mu-cli/tests/world_import.rs:230 — ""alpha-mush-2/aria"," |  | 6 |
-| The login comes from the connect string | PARTIAL | crates/mu-core/src/import/beipmu.rs:437 — "let reason = if unreadable {"; crates/mu-core/src/import/beipmu.rs:167 — "Self::Unreadable => "the connect string is not text that the import can read","; crates/mu-cli/tests/world_import.rs:149 — ""alpha-mush/bryn: logs in by hand: the character has no stored password","; crates/mu-core/src/import/beipmu/tests.rs:300 — "NoLoginReason::Unreadable," | The code holds for the sentence and each scenario. The scenario 'A connect string that the import cannot read' has no test that fails when its message is wrong: each_no_login_names_its_reason asserts only the enum NoLoginReason::Unreadable, and no test asserts the text of that reason, so a wrong Display arm for Unreadable passes (ver-1). | 6 |
+| The login comes from the connect string | MET | crates/mu-core/src/import/beipmu.rs:437 — "let reason = if unreadable {"; crates/mu-core/src/import/beipmu.rs:167 — "Self::Unreadable => "the connect string is not text that the import can read","; crates/mu-core/src/import/beipmu.rs:256 — "write!(f, "{world}: logs in by hand: {reason}")"; crates/mu-cli/tests/world_import.rs:160 — ""alpha-mush/gale: logs in by hand: the connect string is not text that the import can read","; crates/mu-cli/tests/world_import.rs:185 — "assert!(!text.contains(PASSWORD), "{text}");"; crates/mu-core/src/import/beipmu/tests.rs:300 — "NoLoginReason::Unreadable," |  | 7 |
 | The import takes the connection settings | MET | crates/mu-core/src/import/beipmu.rs:490 — "let reason = if unreadable {"; crates/mu-core/src/import/beipmu.rs:266 — "write!(f, "{world}: the anti-idle line is not imported: {reason}")"; crates/mu-cli/tests/world_import.rs:154 — ""alpha-mush/erin: the anti-idle line is not imported: it is empty","; crates/mu-cli/tests/world_import.rs:155 — ""alpha-mush/finn: the anti-idle line is not imported: its time is no number or over 1440","; crates/mu-core/src/import/beipmu/tests.rs:258 — "assert_eq!(no_anti_idle(&plan), Some(reason), "{fields}");" |  | 6 |
 | A dry run writes nothing | MET | crates/mu-cli/src/world_import.rs:160 — ""{}: {}{}, {}, {}","; crates/mu-cli/src/world_import.rs:97 — "if args.dry_run {"; crates/mu-cli/tests/world_import.rs:423 — ""alpha-mush/aria: mux.example.org:4201, iso-8859-1, login\\n""; crates/mu-cli/tests/world_import.rs:426 — "assert!(!socket.exists());" |  | 6 |
 
@@ -80,18 +79,18 @@ judge: 4 questions, 0.000 USD
 | A server with no character | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 6 |
 | A host that the import cannot use | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character; crates/mu-core/src/import/beipmu/tests.rs: the_host_and_port_at_the_limits | covered | pass | 6 |
 | Equal names of one server | crates/mu-core/src/import/beipmu/tests.rs: equal_names_of_one_server | covered | pass | 6 |
-| A template with placeholders | crates/mu-cli/tests/world_import.rs: no_output_and_no_file_holds_a_password | covered | pass | 6 |
-| A password in the connect string | crates/mu-core/src/import/beipmu/tests.rs: a_login_of_three_words_gives_its_password | covered | pass | 6 |
-| A name with a space | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 6 |
-| A delayed login | crates/mu-core/src/import/beipmu/tests.rs: a_delay_around_the_login_is_noted; crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 6 |
-| More lines than the login | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 6 |
-| A login with no password | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 6 |
-| A guest login | crates/mu-core/src/import/beipmu/tests.rs: a_name_equal_to_the_password_keeps_the_login | covered | pass | 6 |
-| A password that the line holds twice | crates/mu-core/src/import/beipmu/tests.rs: the_password_guard_edges | covered | pass | 6 |
-| A connect string that the import does not know | crates/mu-cli/tests/world_import.rs: no_output_and_no_file_holds_a_password; each_setting_of_a_server_and_a_character | covered | pass | 6 |
-| A placeholder with no password | crates/mu-cli/tests/world_import.rs: no_output_and_no_file_holds_a_password | covered | pass | 6 |
-| No connect string | crates/mu-cli/tests/world_import.rs: no_output_and_no_file_holds_a_password | covered | pass | 6 |
-| A connect string that the import cannot read | crates/mu-core/src/import/beipmu/tests.rs: each_no_login_names_its_reason | partial | pass | 6 |
+| A template with placeholders | crates/mu-cli/tests/world_import.rs: no_output_and_no_file_holds_a_password | covered | pass | 7 |
+| A password in the connect string | crates/mu-core/src/import/beipmu/tests.rs: a_login_of_three_words_gives_its_password | covered | pass | 7 |
+| A name with a space | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character; crates/mu-core/src/import/beipmu/tests.rs: a_quoted_name_keeps_its_quotes_in_the_template | covered | not-run | 7 |
+| A delayed login | crates/mu-core/src/import/beipmu/tests.rs: a_delay_around_the_login_is_noted; crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 7 |
+| More lines than the login | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 7 |
+| A login with no password | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 7 |
+| A guest login | crates/mu-core/src/import/beipmu/tests.rs: a_name_equal_to_the_password_keeps_the_login | covered | pass | 7 |
+| A password that the line holds twice | crates/mu-core/src/import/beipmu/tests.rs: the_password_guard_edges | covered | pass | 7 |
+| A connect string that the import does not know | crates/mu-cli/tests/world_import.rs: no_output_and_no_file_holds_a_password | covered | pass | 7 |
+| A placeholder with no password | crates/mu-cli/tests/world_import.rs: no_output_and_no_file_holds_a_password | covered | pass | 7 |
+| No connect string | crates/mu-cli/tests/world_import.rs: no_output_and_no_file_holds_a_password | covered | pass | 7 |
+| A connect string that the import cannot read | crates/mu-cli/tests/world_import.rs: no_output_and_no_file_holds_a_password; crates/mu-core/src/import/beipmu/tests.rs: each_no_login_names_its_reason | covered | pass | 7 |
 | TLS | crates/mu-cli/tests/world_import.rs: a_yes_pins_the_certificate_and_the_world_connects | covered | pass | 6 |
 | The character set | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 6 |
 | A character set that mu cannot use | crates/mu-cli/tests/world_import.rs: each_setting_of_a_server_and_a_character | covered | pass | 6 |
@@ -103,7 +102,7 @@ judge: 4 questions, 0.000 USD
 
 ### Not run
 
-None.
+- A name with a space: no verification run names a_quoted_name_keeps_its_quotes_in_the_template
 
 ## Verification runs
 
@@ -112,8 +111,8 @@ None.
 - exit 0: `cargo nextest run -p mu-core --locked -E 'test(equal_names_of_one_server)'`
 - exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(world_import) | test(world_import)'`
 - exit 0: `mise run lint:changes`
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(=a_bad_pattern_stops_before_the_file) | test(=a_dry_run_reaches_no_server_and_writes_nothing) | test(=a_dry_run_shows_only_the_filtered_worlds) | test(=a_failed_match_warns_once) | test(=a_filter_that_leaves_out_every_world_reaches_no_server) | test(=a_pattern_that_matches_nothing_warns) | test(=a_world_that_is_left_out_is_not_named) | test(=a_yes_pins_the_certificate_and_the_world_connects) | test(=an_excluded_world_is_not_added) | test(=each_setting_of_a_server_and_a_character) | test(=include_and_exclude_choose_the_worlds) | test(=no_output_and_no_file_holds_a_password)'`
 - exit 0: `cargo nextest run -p mu-core --locked -E 'test(a_delay_around_the_login_is_noted) | test(a_login_of_three_words_gives_its_password) | test(a_match_past_the_limit_leaves_the_world_out) | test(a_name_equal_to_the_password_keeps_the_login) | test(each_anti_idle_note_names_its_reason) | test(each_no_login_names_its_reason) | test(equal_names_of_one_server) | test(ids_at_the_limits) | test(the_anti_idle_minutes_at_the_limits) | test(the_filter_changes_no_id) | test(the_filter_ignores_case) | test(the_filter_with_include_and_exclude) | test(the_host_and_port_at_the_limits) | test(the_password_guard_edges) | test(the_settings_of_a_server_and_a_character)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(=a_bad_pattern_stops_before_the_file) | test(=a_dry_run_reaches_no_server_and_writes_nothing) | test(=a_dry_run_shows_only_the_filtered_worlds) | test(=a_failed_match_warns_once) | test(=a_filter_that_leaves_out_every_world_reaches_no_server) | test(=a_pattern_that_matches_nothing_warns) | test(=a_world_that_is_left_out_is_not_named) | test(=a_yes_pins_the_certificate_and_the_world_connects) | test(=an_excluded_world_is_not_added) | test(=each_setting_of_a_server_and_a_character) | test(=include_and_exclude_choose_the_worlds) | test(=no_output_and_no_file_holds_a_password)'`
 
 ## Dropped
 
@@ -121,12 +120,10 @@ None.
 
 ## Lens notes
 
-- verify: All 6 tasks are done in apply.json, and the 5 verification runs passed.
-- verify: The fix of R-15 holds: a failed include now gives no hit, so another include can take the world (crates/mu-core/src/import/mod.rs:127-130), and a_match_past_the_limit_leaves_the_world_out asserts it.
-- verify: The fix of R-16 holds: no_output_and_no_file_holds_a_password now asserts the texts 'it is empty' (Erin) and 'its time is no number or over 1440' (Finn).
-- verify: The fix of R-17 holds: D1 now names Filter::retain(items, id), as the code has it.
-- verify: D1 to D5 match the code: the shared build() of rules.rs, the check orders of D4, the count line in singular and plural, and the preview line of D5.
-- verify: Waits: the new binary tests wait only through ServerBuilder::start, which waits for the serving line of the server, and logs_in, which waits for the login line at the game. Each proves the state of the component that the next step needs.
+- verify: R-29: no_output_and_no_file_holds_a_password now asserts the whole Unreadable text for alpha-mush/gale at crates/mu-cli/tests/world_import.rs:160, so a wrong Display arm of NoLoginReason::Unreadable fails it. The defect is gone.
+- verify: R-30: the binary test now has a world for every reason of D4: gale gives NoLoginReason::Unreadable and AntiIdleReason::Unreadable, the unnamed character gives NoLoginReason::NoName (lines 160-162), beside bryn, cara, dana, erin and finn. I1 is checked at the binary for all ten reasons. The defect is gone.
+- verify: R-31: with R-29 gone, every scenario of 'The login comes from the connect string' has a passing test that asserts its THEN; graded MET.
+- verify: The stderr half of 'A password that the line holds twice' has no test on that exact input. Note::NoLogin holds only a WorldId and a NoLoginReason enum (beipmu.rs:116-121), so its text cannot hold the word, and the shared Display path is asserted with the world name in no_output_and_no_file_holds_a_password, where cara's connect string holds the password as a word.
 
 ## Ledger
 
@@ -160,9 +157,10 @@ None.
 | R-26 | 4 | 4 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"TLS"] | refuted | The covering tests exist and pass at head; the controller ran them for round 5, so verification-runs.txt of that round names each one |  |  |  | covered row 'TLS' has no verification run |
 | R-27 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A filter chooses the worlds by their id"] | resolved | resolved in round 5 from fixed c5936aabf9c836386e7989c538e07fe00614167e | 4 |  |  | the requirement 'A filter chooses the worlds by their id' is PARTIAL: The sentence "the import SHALL take only each world whose id matches an include pattern ... and whose id matches no exclude pattern" fails for `--include aria --include '^(a\|aa)+\\1b'` on a world `<60 a>/aria`: `aria` matches and no exclude is given, but the second include fails at run time and takes sets the world out (ver-1). Every scenario holds and has a test that fails without it. |
 | R-28 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The import takes the connection settings"] | resolved | resolved in round 5 from fixed c5936aabf9c836386e7989c538e07fe00614167e | 4 |  |  | the requirement 'The import takes the connection settings' is PARTIAL: The code holds. Two scenario messages have no test that fails without them: for `An anti-idle line that mu cannot use` with an empty IdleString, and for `The limits of the anti-idle time` with 1441, only the enum is asserted, so a wrong text for AntiIdleReason::Empty or ::Time passes every test (ver-2). |
-| R-29 | 6 | 6 | should-fix | in-change | false-test | ["path","crates/mu-core/src/import/beipmu/tests.rs",300] | fixed | 656e29d87352ae8647bb614888744d5c01f94c6f | 6 |  |  | The scenario 'A connect string that the import cannot read' says that stderr says the import cannot read the connect string. The only test of that case asserts the enum NoLoginReason::Unreadable, and no test asserts the text of its Display arm. A build whose Unreadable arm prints another reason, such as 'the connect string is empty', passes every test. |
-| R-30 | 6 | 6 | should-fix | in-change | false-test | ["path","crates/mu-cli/tests/world_import.rs",120] | fixed | 656e29d87352ae8647bb614888744d5c01f94c6f | 6 |  |  | I1 and task 2.1 name no_output_and_no_file_holds_a_password as the test with one world for each reason, and its comment says its characters give each reason. It has no world for NoLoginReason::Unreadable, NoLoginReason::NoName or AntiIdleReason::Unreadable, so I1 is not checked at the binary for those three reasons. |
-| R-31 | 6 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The login comes from the connect string"] | fixed | 656e29d87352ae8647bb614888744d5c01f94c6f | 6 |  |  | the requirement 'The login comes from the connect string' is PARTIAL: The code holds for the sentence and each scenario. The scenario 'A connect string that the import cannot read' has no test that fails when its message is wrong: each_no_login_names_its_reason asserts only the enum NoLoginReason::Unreadable, and no test asserts the text of that reason, so a wrong Display arm for Unreadable passes (ver-1). |
+| R-29 | 6 | 7 | should-fix | in-change | false-test | ["path","crates/mu-core/src/import/beipmu/tests.rs",300] | resolved | resolved in round 7 from fixed 656e29d87352ae8647bb614888744d5c01f94c6f | 6 |  |  | The scenario 'A connect string that the import cannot read' says that stderr says the import cannot read the connect string. The only test of that case asserts the enum NoLoginReason::Unreadable, and no test asserts the text of its Display arm. A build whose Unreadable arm prints another reason, such as 'the connect string is empty', passes every test. |
+| R-30 | 6 | 7 | should-fix | in-change | false-test | ["path","crates/mu-cli/tests/world_import.rs",120] | resolved | resolved in round 7 from fixed 656e29d87352ae8647bb614888744d5c01f94c6f | 6 |  |  | I1 and task 2.1 name no_output_and_no_file_holds_a_password as the test with one world for each reason, and its comment says its characters give each reason. It has no world for NoLoginReason::Unreadable, NoLoginReason::NoName or AntiIdleReason::Unreadable, so I1 is not checked at the binary for those three reasons. |
+| R-31 | 6 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The login comes from the connect string"] | resolved | resolved in round 7 from fixed 656e29d87352ae8647bb614888744d5c01f94c6f | 6 |  |  | the requirement 'The login comes from the connect string' is PARTIAL: The code holds for the sentence and each scenario. The scenario 'A connect string that the import cannot read' has no test that fails when its message is wrong: each_no_login_names_its_reason asserts only the enum NoLoginReason::Unreadable, and no test asserts the text of that reason, so a wrong Display arm for Unreadable passes (ver-1). |
+| R-32 | 7 | 7 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A name with a space"] |  |  |  |  |  | covered row 'A name with a space' has no verification run |
 
 ## Reviewed files
 
@@ -170,7 +168,7 @@ None.
 |---|---|
 | .changes/unreleased/Added-20261214-110911.718.yaml | f72278fdd0b6624bb09b22d883089caaa394ab83 |
 | crates/mu-cli/src/world_import.rs | 973d84a6fad59a8c13dc6cccf8ab9c4d86497cc0 |
-| crates/mu-cli/tests/world_import.rs | 8c2a85cf0d00e121ff37a03318f529025a0fcd06 |
+| crates/mu-cli/tests/world_import.rs | 42610c36896b38b5660680049c5ae808a1eda15d |
 | crates/mu-core/src/import/beipmu.rs | 3385aa7f9273cac8b9cd544231ec09329c1ff03a |
 | crates/mu-core/src/import/beipmu/tests.rs | 0172253bebacb82652b913273047d18614756858 |
 | crates/mu-core/src/import/mod.rs | 6796f769d055e6a44f8fed0f649136d6e23d1864 |
