@@ -169,6 +169,10 @@ fn the_password_guard_edges() {
     // A password that the template holds as text.
     assert_eq!(login("connect %NAME% %PASSWORD%", "{password}"), None);
     assert_eq!(login("connect x%NAME% %PASSWORD%", "x{login}"), None);
+    // A password that starts with the letters of a connect word, or runs past it.
+    assert_eq!(login("ch4ng3me %PASSWORD%", "ch4ng3me"), None);
+    assert_eq!(login("connect %PASSWORD% connectx", "connectx"), None);
+    assert_eq!(login("connect x%NAME% %PASSWORD%", "ct x"), None);
     // A word of three that holds %NAME% with other text.
     assert_eq!(login("connect x%NAME% literal-pw", ""), None);
     assert_eq!(login("connect Aria pw%NAME%", ""), None);

@@ -464,29 +464,33 @@ fn with_placeholders(line: &str, name: &str, password: Option<&str>) -> Option<F
     })
 }
 
-/// Whether the file text of `template` holds `password`. A connect word at the start is left
-/// out, because a short password can be a part of `connect`, and so are the placeholders, unless
-/// the password holds a brace. The rest is one text: a password can hold a space, and a line can
-/// have other separators.
+/// Whether the file text of `template` holds `password`. A match wholly inside a connect word
+/// at the start counts not, because a short password can be a part of `connect`. Nor do the
+/// placeholders, unless the password holds a brace. The text counts as one: a password can hold
+/// a space, and a line can have other separators.
 fn holds_password(template: &str, password: &str) -> bool {
-    let verb = template
+    let letters = template
         .find(|c: char| !c.is_ascii_alphabetic())
-        .map_or(template, |end| &template[..end]);
-    let rest = if CONNECT_WORDS
+        .unwrap_or(template.len());
+    let verb = if CONNECT_WORDS
         .iter()
-        .any(|word| verb.eq_ignore_ascii_case(word))
+        .any(|word| template[..letters].eq_ignore_ascii_case(word))
     {
-        &template[verb.len()..]
+        letters
     } else {
-        template
+        0
     };
-    if password.contains(['{', '}']) {
-        return rest.contains(password);
-    }
-    // A line break joins no two parts, because no line of a template holds one.
-    rest.replace("{login}", "\n")
-        .replace("{password}", "\n")
-        .contains(password)
+    // The placeholders come after the connect word, so the change leaves its length.
+    let text = if password.contains(['{', '}']) {
+        template.to_owned()
+    } else {
+        // A line break joins no two parts, because no line of a template holds one.
+        template
+            .replace("{login}", "\n")
+            .replace("{password}", "\n")
+    };
+    text.match_indices(password)
+        .any(|(start, _)| start + password.len() > verb)
 }
 
 /// The login of a line of three words: a connect word, a name and a password.
