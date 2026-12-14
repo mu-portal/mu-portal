@@ -11,6 +11,8 @@ Two tools hold the work. OpenSpec holds the content. The GitHub Project named "m
 
 `openspec/specs/` holds the requirements of each capability. `openspec/changes/` holds each change in progress: its proposal, its spec deltas, its design, its tasks and its review.
 
+It also holds draft changes. A draft change is a folder with a proposal and no other artifact. It records an idea before the work starts.
+
 - The file `openspec/config.yaml` holds the project context and the rules for each artifact.
 - A change gets a plan review before the work starts and an implementation review before the archive.
 - A change that makes a project-wide decision adds or edits a page in the Decisions section in the same change.
@@ -45,6 +47,9 @@ The `gh` CLI needs a login with the `project` scope to read or change the Projec
 - Two changes in progress do not edit the same files. If a change needs the files of another one, it waits in Next until that one merges.
 - Only one spike is in progress at a time.
 - A new idea becomes a Parked issue. It does not become a task in an open change.
+- If the issue of a draft change is Parked or Next, the draft change can still be on `main`. Its pull request names the issue with `Part of #<number>`, so the status does not change.
+- A draft change is not in progress. When the work starts, set the status of its issue to In progress. Then write the other artifacts.
+- `openspec validate` reports a draft change as bad, because a draft change has no spec delta.
 - The owner reads the Parked issues at the end of each phase.
 - The acceptance outcome of a phase decides that the phase is done. A finished task list does not.
 
