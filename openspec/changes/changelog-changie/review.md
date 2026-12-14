@@ -1,10 +1,10 @@
 ---
-verdict: approve-with-notes
+verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-14T03:42:56+00:00
-head: 149233f45d25c80f31bc1fa4c62924d821119892
-round: 3
-next_id: 19
+reviewed_at: 2026-12-14T03:58:38+00:00
+head: cff4d9fe5d322d13c446c2996cba23eeac2438fb
+round: 4
+next_id: 24
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,11 +19,17 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-18 | verify | blocker | in-change | the requirement 'The documentation states the rules of the notes' is PARTIAL: The text holds on review, but the scenario 'A contributor finds the rules' has no test that fails without its behavior. The project rule 'No test reads the prose of a documentation page' and task 4.1 leave it to review alone, so the operator decides whether the scenario stays review-only. | review > requirement — "The documentation states the rules of the notes" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-19 | verify | blocker | in-change | The loop of lint:changes lists `*` and `.[!.]*`, so it never sees a hidden file whose name starts with two dots. A file `.changes/unreleased/..note.yml` passes the task, and so does a `..a.yaml` with no body, because Changie accepts an empty body. | mise.toml:81 — "for note in .changes/unreleased/* .changes/unreleased/.[!.]*; do" | Add the pattern `.changes/unreleased/..?*` to the list of the loop, and add a case `..note.yml` to the_notes_check_refuses_a_bad_tree. |  | severity? should-fix 0.80 | unmet-requirement |
+| R-20 | verify | blocker | in-change | The exception asks that the reason start with a letter or a digit. A body line such as 'Changelog: none, `build.rs` only' or 'Changelog: none: "typo"' has a reason after a comma or a colon, and the task refuses it. | mise.toml:122 — "\| grep -Ei '^[[:space:]>*-]*Changelog:[[:space:]]*none[[:space:]]*([,;:.(-]\|—\|–)[[:space:]]*[[:alnum:]]'; then" | End the pattern with `[^[:space:]<]` in place of `[[:alnum:]]`, so the placeholder and an empty reason still fail, and add a body case whose reason starts with a backtick. |  | severity? should-fix 0.72 | unmet-requirement |
+| R-22 | verify | blocker | in-change | the requirement 'Change notes are checked' is PARTIAL: The sentence 'It SHALL also fail for another file in `.changes/unreleased/` than `.gitkeep` or `*.yaml`, also a hidden one' breaks on `..note.yml`: the task passes (ver-1). The test of 'A note that Changie does not read' does not assert that the message names the file (ver-2). | review > requirement — "Change notes are checked" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-23 | verify | blocker | in-change | the requirement 'A change that a user can see has a note' is PARTIAL: The scenario 'A stated exception' says a line `Changelog: none` with a reason after a comma or a colon succeeds, but 'Changelog: none, `build.rs` only' fails, because the reason must start with [[:alnum:]] (ver-3). No body case uses a colon after none, so that part of the scenario has no test that fails without it. | review > requirement — "A change that a user can see has a note" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-21 | verify | should-fix | in-change | The scenario 'A note that Changie does not read' says the task fails and names the file. The test asserts only the text of the reason, so it still passes if the message drops the file name. | crates/mu-cli/tests/changelog.rs:183 — "("note.yml", "kind: Added\\nbody: A change.\\n", name)," | For the two `.yml` cases, also assert that stderr holds the path of the file, such as `.changes/unreleased/note.yml`. |  |  | false-test |
 
 ## Repeats
 
-None.
+| id | lens | severity | claim | evidence |
+|---|---|---|---|---|
+| R-18 | verify | blocker | the requirement 'The documentation states the rules of the notes' is PARTIAL: The text holds on review, but the scenario 'A contributor finds the rules' has no test, because the project rule 'No test reads the prose of a documentation page' leaves it to review. R-18 records this, and the operator accepted it. | review > requirement — "The documentation states the rules of the notes" |
 
 ## Accepted
 
@@ -38,50 +44,52 @@ None.
 | 1 | plan | pass | 218675d9a8fb9c74bfe926be973a96c6343aa35c | 35f8e50329b40713fc15f2544ff574d8f751442849a7586a46c5a7ac2be24209 | 1d5e547f36ef | changes-requested | 17 | 0 | 0 | 0 |  |
 | 2 | plan | check | d94d9a3106623efc1adde92842c82a2e8f0f2fc9 | 04ea45aee10b5f477871346036ade8483150600b7b5e44f2cce3f47d17d326d1 | d10137ce742e | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 149233f45d25c80f31bc1fa4c62924d821119892 | 4fd9719888dc3fe6e13674ff53c604a5883da4ef0f34ac00c94a98feb35cba0d | d10137ce742e | changes-requested | 1 | 0 | 0 | 17 |  |
+| 4 | implementation | pass | cff4d9fe5d322d13c446c2996cba23eeac2438fb | 8f631177f655df83ca966b6867162146bbf766a9714c7101e9ffd66428e128a0 | 8c47d669b489 | changes-requested | 5 | 1 | 0 | 0 |  |
 
 ## Judge
 
-judge: 0 questions, 0.000 USD
+judge: 6 questions, 0.000 USD
 
 ## Requirements
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| Change notes are checked | MET | mise.toml:87 — "if ! yq -e '(.body // "") \| test("[^[:space:]]")' "$note" > /dev/null; then"; mise.toml:84 — "*) echo "$note: the name of a change note ends in .yaml" >&2; exit 1 ;;"; mise.toml:93 — "changie merge --dry-run \| diff - CHANGELOG.md"; mise.toml:13 — "changie = "1.27.0""; crates/mu-cli/tests/changelog.rs:173 — "assert!(stderr(&output).contains("note.yml"), "{}", stderr(&output));"; crates/mu-cli/tests/changelog.rs:164 — "("a.yaml", "kind: Other\\nbody: A change.\\n"),"; crates/mu-cli/tests/changelog.rs:152 — "assert!(output.status.success(), "{}", stderr(&output));" |  | 3 |
-| A change that a user can see has a note | MET | mise.toml:104 — "if title_is '^[a-z]+\\((deps\|ci\|docs\|openspec\|skills\|spikes\|test\|tests)\\)!?:'; then exit 0; fi"; mise.toml:105 — "if ! title_is '^((feat\|fix\|perf)(\\([^)]*\\))?!?\|[a-z]+(\\([^)]*\\))?!):'; then exit 0; fi"; mise.toml:111 — "notes="$(git diff --name-only --no-renames --diff-filter=AM "${CHANGE_NOTE_BASE:-origin/main}...HEAD" -- '.changes/unrel"; .github/workflows/ci.yml:68 — "CHANGE_NOTE_BASE: ${{ github.event.pull_request.base.sha }}"; crates/mu-cli/tests/changelog.rs:326 — "(Branch::Deletes, false),"; crates/mu-cli/tests/changelog.rs:308 — "("text\\r\\nchangelog: None. A typo.\\r\\n", true),"; crates/mu-cli/tests/repo_config.rs:1065 — "change_note_gaps(&ci.replace("fetch-depth: 0", "fetch-depth: 1"))," |  | 3 |
-| The notes follow the version policy | MET | .changie.yaml:14 — "- label: Changed"; .changie.yaml:19 — "auto: minor"; CHANGELOG.md:9 — "## v0.1.0 - 2026-12-13"; Cargo.toml:7 — "version = "0.2.0""; crates/mu-cli/tests/changelog.rs:128 — "assert_eq!(version(&next), [major, minor + 1, 0]);"; crates/mu-cli/tests/changelog.rs:142 — "assert!(version(&workspace_version(&repo_file("Cargo.toml"))) >= newest);" |  | 3 |
-| The documentation states the rules of the notes | PARTIAL | docs/src/content/docs/contributing/changelog.md:48 — "- If the type is `feat`, `fix` or `perf`, or a `!` is before the colon, the pull request needs a note."; docs/src/content/docs/contributing/changelog.md:78 — "1. Collect the notes into one version file: `changie batch v<version>`"; AGENTS.md:16 — "- A pull request with a change that a user can see adds a change note with `changie new`."; .github/pull_request_template.md:10 — "If the title is feat, fix, perf or has "!", and the change needs no note, add the line "Changelog: none, <reason>"." | The text holds on review, but the scenario 'A contributor finds the rules' has no test that fails without its behavior. The project rule 'No test reads the prose of a documentation page' and task 4.1 leave it to review alone, so the operator decides whether the scenario stays review-only. | 3 |
-| A merge writes the workspace version | MET | .changie.yaml:35 — "find: '(\\[workspace\\.package\\]\\nversion = )"[^"]*"'"; .changie.yaml:36 — "replace: '${1}"{{.VersionNoPrefix}}"'"; crates/mu-cli/tests/changelog.rs:108 — "assert_eq!(workspace_version(&after), "9.9.9");"; crates/mu-cli/tests/changelog.rs:114 — "assert_eq!(changed.len(), 1, "{changed:?}");" |  | 3 |
-| Hooks call the tasks | MET | hk.pkl:17 — "check = "mise run lint:changes""; hk.pkl:38 — "check = "mise run check""; crates/mu-cli/tests/repo_config.rs:473 — "if !steps.contains("check = \\"mise run lint:changes\\"") {"; crates/mu-cli/tests/repo_config.rs:989 — "assert_eq!(hook_gaps(&repo_file("hk.pkl")), none);" |  | 3 |
+| Change notes are checked | PARTIAL | mise.toml:81 — "for note in .changes/unreleased/* .changes/unreleased/.[!.]*; do"; mise.toml:95 — "if ! yq -e '(.body // "") \| test("[^[:space:]]")' "$note" > /dev/null; then"; mise.toml:101 — "changie merge --dry-run \| diff - CHANGELOG.md"; mise.toml:13 — "changie = "1.27.0""; crates/mu-cli/tests/changelog.rs:190 — "assert!(message.contains(reason), "{file}: {text:?}: {message}");" | The sentence 'It SHALL also fail for another file in `.changes/unreleased/` than `.gitkeep` or `*.yaml`, also a hidden one' breaks on `..note.yml`: the task passes (ver-1). The test of 'A note that Changie does not read' does not assert that the message names the file (ver-2). | 4 |
+| A change that a user can see has a note | PARTIAL | mise.toml:118 — "if title_is '^[a-z]+\\((deps\|ci\|docs\|openspec\|skills\|spikes\|test\|tests)\\)!*:'; then exit 0; fi"; mise.toml:127 — "notes="$(git diff --name-only --no-renames --diff-filter=AM "${CHANGE_NOTE_BASE:-origin/main}...HEAD" -- '.changes/unrel"; .github/workflows/ci.yml:64 — "- run: mise run lint:change-note"; crates/mu-cli/tests/changelog.rs:335 — "for (body, passes) in [" | The scenario 'A stated exception' says a line `Changelog: none` with a reason after a comma or a colon succeeds, but 'Changelog: none, `build.rs` only' fails, because the reason must start with [[:alnum:]] (ver-3). No body case uses a colon after none, so that part of the scenario has no test that fails without it. | 4 |
+| The notes follow the version policy | MET | .changie.yaml:15 — "auto: minor"; CHANGELOG.md:9 — "## v0.1.0 - 2026-12-13"; Cargo.toml:7 — "version = "0.2.0""; crates/mu-cli/tests/changelog.rs:135 — "assert_eq!(version(&next), [major, minor + 1, 0]);"; crates/mu-cli/tests/changelog.rs:150 — "assert!(versions.contains(&[0, 1, 0]), "{versions:?}");"; crates/mu-cli/tests/changelog.rs:152 — "assert!(version(&workspace_version(&repo_file("Cargo.toml"))) >= newest);" |  | 4 |
+| The documentation states the rules of the notes | PARTIAL | docs/src/content/docs/contributing/changelog.md:48 — "If the type is `feat`, `fix` or `perf`, or a `!` is before the colon, the pull request needs a note."; AGENTS.md:16 — "A pull request with a change that a user can see adds a change note with `changie new`."; .github/pull_request_template.md:10 — "A change that a user can see has a note from "changie new"." | The text holds on review, but the scenario 'A contributor finds the rules' has no test, because the project rule 'No test reads the prose of a documentation page' leaves it to review. R-18 records this, and the operator accepted it. | 4 |
+| A merge writes the workspace version | MET | .changie.yaml:35 — "find: '(\\[workspace\\.package\\]\\nversion = )"[^"]*"'"; .changie.yaml:36 — "replace: '${1}"{{.VersionNoPrefix}}"'"; crates/mu-cli/tests/changelog.rs:115 — "assert_eq!(workspace_version(&after), "9.9.9");"; crates/mu-cli/tests/changelog.rs:121 — "assert_eq!(changed.len(), 1, "{changed:?}");" |  | 4 |
+| Hooks call the tasks | MET | hk.pkl:17 — "check = "mise run lint:changes""; crates/mu-cli/tests/repo_config.rs:473 — "if !steps.contains("check = \\"mise run lint:changes\\"") {"; crates/mu-cli/tests/repo_config.rs:1003 — "assert_eq!(hook_gaps(&repo_file("hk.pkl")), none);" |  | 4 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| A good tree passes | crates/mu-cli/tests/changelog.rs: the_notes_check_takes_a_good_tree | covered | pass | 3 |
-| A note with no body | crates/mu-cli/tests/changelog.rs: the_notes_check_refuses_a_bad_tree | covered | pass | 3 |
-| A note with a kind that the configuration does not have | crates/mu-cli/tests/changelog.rs: the_notes_check_refuses_a_bad_tree | covered | pass | 3 |
-| A note that Changie does not read | crates/mu-cli/tests/changelog.rs: the_notes_check_refuses_a_bad_tree | covered | pass | 3 |
-| A changelog edited by hand | crates/mu-cli/tests/changelog.rs: the_notes_check_refuses_a_bad_tree | covered | pass | 3 |
-| A feature with no note | crates/mu-cli/tests/changelog.rs: a_change_that_a_user_sees_needs_a_note | covered | pass | 3 |
-| A feature with a note | crates/mu-cli/tests/changelog.rs: a_change_that_a_user_sees_needs_a_note | covered | pass | 3 |
-| Work that needs no note | crates/mu-cli/tests/changelog.rs: a_change_that_a_user_sees_needs_a_note | covered | pass | 3 |
-| A scope outside the program | crates/mu-cli/tests/changelog.rs: a_change_that_a_user_sees_needs_a_note | covered | pass | 3 |
-| A mark in the text of a title | crates/mu-cli/tests/changelog.rs: a_change_that_a_user_sees_needs_a_note | covered | pass | 3 |
-| A deleted note | crates/mu-cli/tests/changelog.rs: a_change_that_a_user_sees_needs_a_note | covered | pass | 3 |
-| A note of the base branch | crates/mu-cli/tests/changelog.rs: a_change_that_a_user_sees_needs_a_note | covered | pass | 3 |
-| A stated exception | crates/mu-cli/tests/changelog.rs: a_change_that_a_user_sees_needs_a_note | covered | pass | 3 |
-| An exception with no reason | crates/mu-cli/tests/changelog.rs: a_change_that_a_user_sees_needs_a_note | covered | pass | 3 |
-| CI runs the requirement | crates/mu-cli/tests/repo_config.rs: ci_requires_a_change_note | covered | pass | 3 |
-| No kind raises the major number | crates/mu-cli/tests/changelog.rs: no_kind_raises_the_major_number | covered | pass | 3 |
-| The first entry | crates/mu-cli/tests/changelog.rs: the_changelog_holds_the_first_version | covered | pass | 3 |
-| A contributor finds the rules | none: review of docs/src/content/docs/contributing/changelog.md | missing | not-run | 3 |
-| A merge of a new version | crates/mu-cli/tests/changelog.rs: a_merge_writes_the_workspace_version | covered | pass | 3 |
-| The hook file wires the tasks | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 3 |
+| A good tree passes | crates/mu-cli/tests/changelog.rs: the_notes_check_takes_a_good_tree | covered | pass | 4 |
+| A note with no body | crates/mu-cli/tests/changelog.rs: the_notes_check_refuses_a_bad_tree | covered | pass | 4 |
+| A file with two notes | crates/mu-cli/tests/changelog.rs: the_notes_check_refuses_a_bad_tree | covered | pass | 4 |
+| A note with a kind that the configuration does not have | crates/mu-cli/tests/changelog.rs: the_notes_check_refuses_a_bad_tree | covered | pass | 4 |
+| A note that Changie does not read | crates/mu-cli/tests/changelog.rs: the_notes_check_refuses_a_bad_tree | partial | pass | 4 |
+| A changelog edited by hand | crates/mu-cli/tests/changelog.rs: the_notes_check_refuses_a_bad_tree | covered | pass | 4 |
+| A feature with no note | crates/mu-cli/tests/changelog.rs: a_change_that_a_user_sees_needs_a_note | covered | pass | 4 |
+| A feature with a note | crates/mu-cli/tests/changelog.rs: a_change_that_a_user_sees_needs_a_note | covered | pass | 4 |
+| Work that needs no note | crates/mu-cli/tests/changelog.rs: a_change_that_a_user_sees_needs_a_note | covered | pass | 4 |
+| A scope outside the program | crates/mu-cli/tests/changelog.rs: a_change_that_a_user_sees_needs_a_note | covered | pass | 4 |
+| A mark in the text of a title | crates/mu-cli/tests/changelog.rs: a_change_that_a_user_sees_needs_a_note | covered | pass | 4 |
+| A deleted note | crates/mu-cli/tests/changelog.rs: a_change_that_a_user_sees_needs_a_note | covered | pass | 4 |
+| A note of the base branch | crates/mu-cli/tests/changelog.rs: a_change_that_a_user_sees_needs_a_note | covered | pass | 4 |
+| A stated exception | crates/mu-cli/tests/changelog.rs: a_change_that_a_user_sees_needs_a_note | partial | pass | 4 |
+| An exception with no reason | crates/mu-cli/tests/changelog.rs: a_change_that_a_user_sees_needs_a_note | covered | pass | 4 |
+| CI runs the requirement | crates/mu-cli/tests/repo_config.rs: ci_requires_a_change_note | covered | pass | 4 |
+| No kind raises the major number | crates/mu-cli/tests/changelog.rs: no_kind_raises_the_major_number | covered | pass | 4 |
+| The first entry | crates/mu-cli/tests/changelog.rs: the_changelog_holds_the_first_version | covered | pass | 4 |
+| A contributor finds the rules | none: review only, by the project rule on documentation prose | missing | not-run | 4 |
+| A merge of a new version | crates/mu-cli/tests/changelog.rs: a_merge_writes_the_workspace_version | covered | pass | 4 |
+| The hook file wires the tasks | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 4 |
 
 ### Not run
 
-- A contributor finds the rules: No test asserts the content of the page. The project context and task 4.1 assign the prose to review alone; mise run docs:check only builds the site.
+- A contributor finds the rules: No test reads the prose of a documentation page. The page holds the notes, the checks, the versions and the release steps on review.
 
 ## Verification runs
 
@@ -105,14 +113,10 @@ None.
 
 ## Lens notes
 
-- verify: All five tasks of apply.json are done, and all five verification runs exited 0.
-- verify: Invariants I1 to I4: each Enforced path holds the rule and each named Test exists in crates/mu-cli/tests/changelog.rs.
-- verify: Decisions D1 to D6 match the code at head: milliseconds in fragmentFileFormat, Changed and Removed at auto: minor, the replacement anchored at [workspace.package], the yq body check, the three-dot diff with --diff-filter=AM, the scope rule before the type rule, the commits checkout at head.sha with fetch-depth 0.
-- verify: The Documentation requirement is PARTIAL only because its scenario has no test. The project rule says no test reads the prose of a documentation page, and task 4.1 says review alone covers it. On review, contributing/changelog.md states the notes, the checks, the versions and the release steps, and AGENTS.md and the pull request template state when a note is needed. The operator decides whether this scenario is review-only.
-- verify: unlisted-edge: the base branch edits an existing note after the branch point and the branch adds none. The three-dot diff gives the right result, but no test runs this input; the BaseAdds case also fails with a two-dot diff, because --diff-filter=AM drops the deleted file.
-- verify: no_kind_raises_the_major_number writes notes of a fixed list of six kinds, not the kinds of .changie.yaml. A seventh kind with auto: major would pass the test. The config at head holds exactly the six kinds of Keep a Changelog.
-- verify: The tr -d of carriage returns in lint:change-note is not needed by any test case: the reason pattern needs an alphanumeric character after none, so a lone carriage return never counts as a reason either way. The CRLF cases still assert the scenario.
-- verify: unlisted-edge: the replacement of .changie.yaml needs the version line directly after [workspace.package]. A reorder of Cargo.toml makes changie merge write no version, with no error.
+- verify: No new or changed test relies on a wait: each test runs its script, git and changie to completion with Command::output or Command::status.
+- verify: R-18 is accepted: the documentation requirement stays PARTIAL because its scenario is review only. On review, contributing/changelog.md, AGENTS.md and the pull request template state the rules that the requirement names.
+- verify: The pull request template line is a comment, and the test of the template body asserts that the task refuses it, which matches the Not covered entry on comments only in that a comment line does not start with the words.
+- verify: unlisted-edge: a reason after the separator that starts with a non-ASCII letter fails under the C locale of the test, because [[:alnum:]] matches ASCII only. The fix of ver-3 removes it.
 
 ## Ledger
 
@@ -135,7 +139,12 @@ None.
 | R-15 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","Invariants"],"I3: No title and no body of a pull request runs as shell code."] | resolved | resolved in round 3 from fixed d371d99b21a1647e768c72d2626af818b80cb8ee | 1 |  |  | I3 holds over every title and body, an unbounded domain. A fixed list of payloads misses a quoting form. |
 | R-16 | 1 | 3 | suggestion | in-change |  | ["artifact",["specs/developer-workflow/spec.md","Requirement: A merge writes the workspace version"],"a new version is batched and merged in a copy of the repository files"] | resolved | resolved in round 3 from fixed d371d99b21a1647e768c72d2626af818b80cb8ee | 1 |  |  | The changelog tests need a temporary copy of repository files with one thing broken, and the plan does not name TreeCopy, the existing helper for that. |
 | R-17 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","D4: The requirement of a note is a task that reads the title"],"The body line `Changelog: none` follows the line `Closes: none` of this repository."] | resolved | resolved in round 3 from fixed d371d99b21a1647e768c72d2626af818b80cb8ee | 1 |  | severity? should-fix 0.69 | D4 models `Changelog: none` on `Closes: none` but does not name the existing matcher of that line, which ignores case and allows list and quote markers. |
-| R-18 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The documentation states the rules of the notes"] | accepted | ticket: none; reason: Owner rule: no test checks the prose of a docs page (openspec/config.yaml context). Review alone covers the scenario 'A contributor finds the rules', and the verify agent read the pages and found the rules there. |  | operator override |  | the requirement 'The documentation states the rules of the notes' is PARTIAL: The text holds on review, but the scenario 'A contributor finds the rules' has no test that fails without its behavior. The project rule 'No test reads the prose of a documentation page' and task 4.1 leave it to review alone, so the operator decides whether the scenario stays review-only. |
+| R-18 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The documentation states the rules of the notes"] | accepted | ticket: none; reason: Owner rule: no test checks the prose of a docs page (openspec/config.yaml context). Review alone covers the scenario 'A contributor finds the rules', and the verify agent read the pages and found the rules there. |  | operator override |  | the requirement 'The documentation states the rules of the notes' is PARTIAL: The text holds on review, but the scenario 'A contributor finds the rules' has no test that fails without its behavior. The project rule 'No test reads the prose of a documentation page' and task 4.1 leave it to review alone, so the operator decides whether the scenario stays review-only. |
+| R-19 | 4 | 4 | blocker | in-change | unmet-requirement | ["path","mise.toml",81] | fixed | acaf3db66cc7da61e0019ac7bb48834945815661 | 4 |  | severity? should-fix 0.80 | The loop of lint:changes lists `*` and `.[!.]*`, so it never sees a hidden file whose name starts with two dots. A file `.changes/unreleased/..note.yml` passes the task, and so does a `..a.yaml` with no body, because Changie accepts an empty body. |
+| R-20 | 4 | 4 | blocker | in-change | unmet-requirement | ["path","mise.toml",122] | fixed | acaf3db66cc7da61e0019ac7bb48834945815661 | 4 |  | severity? should-fix 0.72 | The exception asks that the reason start with a letter or a digit. A body line such as 'Changelog: none, `build.rs` only' or 'Changelog: none: "typo"' has a reason after a comma or a colon, and the task refuses it. |
+| R-21 | 4 | 4 | should-fix | in-change | false-test | ["path","crates/mu-cli/tests/changelog.rs",183] | fixed | acaf3db66cc7da61e0019ac7bb48834945815661 | 4 |  |  | The scenario 'A note that Changie does not read' says the task fails and names the file. The test asserts only the text of the reason, so it still passes if the message drops the file name. |
+| R-22 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Change notes are checked"] | fixed | acaf3db66cc7da61e0019ac7bb48834945815661 | 4 |  |  | the requirement 'Change notes are checked' is PARTIAL: The sentence 'It SHALL also fail for another file in `.changes/unreleased/` than `.gitkeep` or `*.yaml`, also a hidden one' breaks on `..note.yml`: the task passes (ver-1). The test of 'A note that Changie does not read' does not assert that the message names the file (ver-2). |
+| R-23 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A change that a user can see has a note"] | fixed | acaf3db66cc7da61e0019ac7bb48834945815661 | 4 |  |  | the requirement 'A change that a user can see has a note' is PARTIAL: The scenario 'A stated exception' says a line `Changelog: none` with a reason after a comma or a colon succeeds, but 'Changelog: none, `build.rs` only' fails, because the reason must start with [[:alnum:]] (ver-3). No body case uses a colon after none, so that part of the scenario has no test that fails without it. |
 
 ## Reviewed files
 
@@ -144,30 +153,31 @@ None.
 | .changes/header.tpl.md | df8faa7b2d5a81c7f3e60af9025458e0ffb6e898 |
 | .changes/unreleased/.gitkeep | e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 |
 | .changes/v0.1.0.md | d21c0e904314d0fbdacdd18413296afaa5f3b9d9 |
-| .changie.yaml | 7729e75d506a9d17b2e37ab30ac21db84804b386 |
-| .github/pull_request_template.md | b4fb8ba21693dd0b8f5e3b6257b6e4abfb66c19c |
-| .github/workflows/ci.yml | a77cfbf0827bde6363551be043abe7384fa84a10 |
+| .changie.yaml | a80559c809e08bef1b360dbb8f9752c42b0fef8b |
+| .github/pull_request_template.md | d1c8edb8d224d42b72c4f2f82584737cb607185d |
+| .github/workflows/ci.yml | 3f76d86f3d64404977739da06eed9de5656d6155 |
 | AGENTS.md | 330450b44fb76aca1402cb8c799481a3e0c8c5f4 |
 | CHANGELOG.md | dff7a63a86aa9c36e009fcc3ef41f4cffa563b17 |
 | CONTRIBUTING.md | f6187815a135b3fff6a66b55626b0be1addde91a |
 | Cargo.lock | 3192c015e6ee93a7dd7b28568b1546eca566b399 |
 | Cargo.toml | 624a5061407ad5992b391087ae01482d8a43a65d |
-| README.md | 229ac89d1375380bd0a242cc69962ed4ac623561 |
-| crates/mu-cli/tests/build_task.rs | 773e7dd9172bdb10c09cfe08de133ad3e28f35d4 |
-| crates/mu-cli/tests/changelog.rs | 4133beb7e75b9ff44cca50f54fdbfe780c73df8b |
-| crates/mu-cli/tests/repo_config.rs | 29b9cba6f2dd5e591afef0b28348bc946068e9ac |
-| crates/mu-cli/tests/support/mod.rs | ea34e283c7a689271ae70d744ae1fe8333197a31 |
-| docs/src/content/docs/contributing/build.md | 8da878f9286bb6ea3db7fe6e5baa13e006d698ac |
-| docs/src/content/docs/contributing/changelog.md | d4555cff0544df9e74adcdc562dbfddeaf2d28ff |
+| README.md | 3a22ae3ce11194c56fc740f49b7b7db4f54d10f4 |
+| SECURITY.md | d0c93c16845096e07d6d0cba5efb7dbf49846db4 |
+| crates/mu-cli/tests/build_task.rs | 04e9e02d8c87c90706eef459ed9ab81207c8e617 |
+| crates/mu-cli/tests/changelog.rs | 4615e88ef3c0ef51d9050da4dead976137b28488 |
+| crates/mu-cli/tests/repo_config.rs | 396345adf136807f3a64ce8520b326f40987c1d9 |
+| crates/mu-cli/tests/support/mod.rs | 4d4664b1a0e7b0502ed99721631aa7cdf046589f |
+| docs/src/content/docs/contributing/build.md | 961e291c49ccff5dc45872ac18e9c90e36aba2bd |
+| docs/src/content/docs/contributing/changelog.md | 2ba44fab37b171e67be215dc52398ed7c3c1e54f |
 | docs/src/content/docs/contributing/workspace.md | 281dfd7ba07086c77df046e51af0835651d6efd5 |
 | docs/src/content/docs/index.md | 5c3742310425c8c295d91eab42a7e89397a5e921 |
 | hk.pkl | ab46593293a7124b1bb08350acb218e5ebd3c93c |
-| mise.toml | 8cd7802cca54f9925fab32717592e105736b41a0 |
+| mise.toml | 1a72230b9d7270bc00854096456973f46f3970b2 |
 | openspec/changes/changelog-changie/.openspec.yaml | e6af06e6eda52c6988942253039ec7a03e95f1c4 |
 | openspec/changes/changelog-changie/clarify.md | 9cf0e837b6a7b40b5d861b41d45c727d91275ae4 |
-| openspec/changes/changelog-changie/design.md | 31e5ace89cea6e968f9b4ecc83b01bbd841c6bdd |
+| openspec/changes/changelog-changie/design.md | 81b87406186284c8655141be2cf4e3bf6702ec60 |
 | openspec/changes/changelog-changie/proposal.md | 83e121746e4a90052a39897467dd393bdcd4e27a |
-| openspec/changes/changelog-changie/specs/developer-workflow/spec.md | d15ddbca5a61d57403fcbf9a4e514d5d9ce1d1af |
+| openspec/changes/changelog-changie/specs/developer-workflow/spec.md | 6eb0cc675ba34ee6e827bc63464caf6251612fbc |
 | openspec/changes/changelog-changie/tasks.md | sha256:b1c0cd3e722e4df340d8f84bc52bc1981f0291c44122e15c6312f7d91255fb38 |
 | openspec/review.json | absent |
 
