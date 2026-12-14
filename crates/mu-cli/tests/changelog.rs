@@ -182,12 +182,17 @@ fn the_notes_check_refuses_a_bad_tree() {
         ("a.yaml", "kind: Other\nbody: A change.\n", "Other"),
         ("note.yml", "kind: Added\nbody: A change.\n", name),
         (".note.yml", "kind: Added\nbody: A change.\n", name),
+        ("..note.yml", "kind: Added\nbody: A change.\n", name),
     ];
     for (file, text, reason) in notes {
         let output = lint_changes(&with_note(notes_tree(), file, text));
         let message = stderr(&output);
         assert!(!output.status.success(), "{file}: {text:?}");
         assert!(message.contains(reason), "{file}: {text:?}: {message}");
+        assert!(
+            reason != name || message.contains(file),
+            "{file}: {message}"
+        );
     }
 
     let edited = notes_tree().append_file(Path::new("CHANGELOG.md"), "* Added by hand.\n");
@@ -336,6 +341,10 @@ fn a_change_that_a_user_sees_needs_a_note() {
         ("Changelog: none, a typo", true),
         ("- Changelog: none - a typo", true),
         ("Changelog: none (a typo)", true),
+        ("Changelog: none: a typo", true),
+        ("Changelog: none, `mise.toml` only", true),
+        ("Changelog: none, \"ci\" only", true),
+        ("Changelog: none, `<reason>`", false),
         ("Changelog: none — a typo", true),
         ("Changelog: none, <reason>", false),
         ("Changelog: none yet, the note comes later", false),

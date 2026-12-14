@@ -78,7 +78,7 @@ run = '''
 set -eu
 # Changie reads *.yaml only, so a note with another name is lost with no error. It reads a
 # hidden file too.
-for note in .changes/unreleased/* .changes/unreleased/.[!.]*; do
+for note in .changes/unreleased/* .changes/unreleased/.[!.]* .changes/unreleased/..?*; do
   [ -e "$note" ] || continue
   case "$note" in
     */.gitkeep) continue ;;
@@ -119,7 +119,7 @@ if title_is '^[a-z]+\((deps|ci|docs|openspec|skills|spikes|test|tests)\)!*:'; th
 if ! title_is '^((feat|fix|perf)(\([^)]*\))?!*|[a-z]+(\([^)]*\))?!+):'; then exit 0; fi
 # The line of the exception shows in the log of the check.
 if printf '%s\n' "${PR_BODY:-}" | tr -d '\r' \
-  | grep -Ei '^[[:space:]>*-]*Changelog:[[:space:]]*none[[:space:]]*([,;:.(-]|—|–)[[:space:]]*[[:alnum:]]'; then
+  | grep -Ei '^[[:space:]>*-]*Changelog:[[:space:]]*none[[:space:]]*([,;:.(-]|—|–)[^<[:alnum:]]*[[:alnum:]]'; then
   exit 0
 fi
 # A command of its own: a base that git cannot read stops the task with the error of git, not
