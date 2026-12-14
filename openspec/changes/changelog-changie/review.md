@@ -1,5 +1,5 @@
 ---
-verdict: changes-requested
+verdict: approve-with-notes
 phase: implementation
 reviewed_at: 2026-12-14T03:42:56+00:00
 head: 149233f45d25c80f31bc1fa4c62924d821119892
@@ -27,7 +27,9 @@ None.
 
 ## Accepted
 
-None.
+| id | severity | disposition | reason | ticket |
+|---|---|---|---|---|
+| R-18 | blocker | accepted | Owner rule: no test checks the prose of a docs page (openspec/config.yaml context). Review alone covers the scenario 'A contributor finds the rules', and the verify agent read the pages and found the rules there. |  |
 
 ## Rounds
 
@@ -133,7 +135,7 @@ None.
 | R-15 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","Invariants"],"I3: No title and no body of a pull request runs as shell code."] | resolved | resolved in round 3 from fixed d371d99b21a1647e768c72d2626af818b80cb8ee | 1 |  |  | I3 holds over every title and body, an unbounded domain. A fixed list of payloads misses a quoting form. |
 | R-16 | 1 | 3 | suggestion | in-change |  | ["artifact",["specs/developer-workflow/spec.md","Requirement: A merge writes the workspace version"],"a new version is batched and merged in a copy of the repository files"] | resolved | resolved in round 3 from fixed d371d99b21a1647e768c72d2626af818b80cb8ee | 1 |  |  | The changelog tests need a temporary copy of repository files with one thing broken, and the plan does not name TreeCopy, the existing helper for that. |
 | R-17 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","D4: The requirement of a note is a task that reads the title"],"The body line `Changelog: none` follows the line `Closes: none` of this repository."] | resolved | resolved in round 3 from fixed d371d99b21a1647e768c72d2626af818b80cb8ee | 1 |  | severity? should-fix 0.69 | D4 models `Changelog: none` on `Closes: none` but does not name the existing matcher of that line, which ignores case and allows list and quote markers. |
-| R-18 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The documentation states the rules of the notes"] |  |  |  |  |  | the requirement 'The documentation states the rules of the notes' is PARTIAL: The text holds on review, but the scenario 'A contributor finds the rules' has no test that fails without its behavior. The project rule 'No test reads the prose of a documentation page' and task 4.1 leave it to review alone, so the operator decides whether the scenario stays review-only. |
+| R-18 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The documentation states the rules of the notes"] | accepted | ticket: none; reason: Owner rule: no test checks the prose of a docs page (openspec/config.yaml context). Review alone covers the scenario 'A contributor finds the rules', and the verify agent read the pages and found the rules there. |  | operator override |  | the requirement 'The documentation states the rules of the notes' is PARTIAL: The text holds on review, but the scenario 'A contributor finds the rules' has no test that fails without its behavior. The project rule 'No test reads the prose of a documentation page' and task 4.1 leave it to review alone, so the operator decides whether the scenario stays review-only. |
 
 ## Reviewed files
 
