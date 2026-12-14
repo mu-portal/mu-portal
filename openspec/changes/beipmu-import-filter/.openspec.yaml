@@ -1,0 +1,7 @@
+schema: spec-driven-reviewed
+created: 2026-12-14
+goal: |
+  We probably also should allow a filter by regex against world and/or character name - either
+  include or exclude, where exclude wins if both are in use. Match the ids. Also give the reason
+  of each warning about a login or an anti-idle line, print the character set of each world in
+  the preview, and say how the import handles names that give the same id.

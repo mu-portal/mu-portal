@@ -9,6 +9,7 @@ use std::process::ExitCode;
 
 use clap::{Args, Subcommand};
 use mu_core::import::beipmu::{self, Left, Note, PlannedWorld};
+use mu_core::import::{Filter, Filtered, Side};
 use mu_core::tls::{
     CHECK_TIMEOUT, CertificateCheck, Fingerprint, check_certificate, host_port, platform_verifier,
 };
@@ -47,6 +48,14 @@ struct BeipmuArgs {
     /// The type that each new game extends: a built-in type or a file of `types/`
     #[arg(long = "type", value_name = "TYPE", default_value = "tinymux", value_parser = clap::builder::NonEmptyStringValueParser::new())]
     kind: String,
+    /// Import only the worlds whose id, such as `alpha-mush/aria`, matches this regex, with no
+    /// regard to case. More than one can be given: a world is taken when any of them matches
+    #[arg(long, value_name = "REGEX")]
+    include: Vec<String>,
+    /// Import no world whose id matches this regex, with no regard to case. It wins over
+    /// `--include`. More than one can be given: a world is left out when any of them matches
+    #[arg(long, value_name = "REGEX")]
+    exclude: Vec<String>,
     #[command(flatten)]
     bootstrap: BootstrapArgs,
 }
@@ -62,18 +71,27 @@ fn warn(text: &dyn std::fmt::Display) {
 /// Runs `mu world import`.
 pub fn run(args: &ImportArgs) -> ExitCode {
     let Source::Beipmu(args) = &args.source;
+    // A bad pattern stops the command before it reads the file.
+    let filter = match Filter::new(&args.include, &args.exclude) {
+        Ok(filter) => filter,
+        Err(error) => return fail(&format!("--{} {error}", error.side)),
+    };
     let file = args.file.display();
     let bytes = match std::fs::read(&args.file) {
         Ok(bytes) => bytes,
         Err(error) => return fail(&format!("{file}: {error}")),
     };
-    let plan = match beipmu::plan(&bytes) {
+    let mut plan = match beipmu::plan(&bytes) {
         Ok(plan) => plan,
         Err(error) => return fail(&format!("{file}: {error}")),
     };
+    let filtered = plan.retain(&filter);
+    report_filter(&filtered);
     if plan.worlds.is_empty() {
         report(&plan.notes, plan.left, &BTreeSet::new());
-        warn(&format!("{file}: the file holds no world to import"));
+        if filtered.left_out == 0 {
+            warn(&format!("{file}: the file holds no world to import"));
+        }
         return ExitCode::SUCCESS;
     }
     if args.dry_run {
@@ -90,17 +108,10 @@ pub fn run(args: &ImportArgs) -> ExitCode {
 /// world takes. A note of a world of `skipped` says nothing about the run.
 fn report(notes: &[Note], left: Left, skipped: &BTreeSet<String>) {
     for note in notes {
-        let world = match note {
-            Note::NoLogin { world }
-            | Note::Delay { world }
-            | Note::Lines { world, .. }
-            | Note::AntiIdle { world } => Some(world),
-            Note::NoCharacters { .. }
-            | Note::BadHost { .. }
-            | Note::BadTls { .. }
-            | Note::Charset { .. } => None,
-        };
-        if world.is_none_or(|world| !skipped.contains(world.as_str())) {
+        if note
+            .world()
+            .is_none_or(|world| !skipped.contains(world.as_str()))
+        {
             warn(note);
         }
     }
@@ -119,20 +130,38 @@ fn report(notes: &[Note], left: Left, skipped: &BTreeSet<String>) {
     }
 }
 
+/// Reports the patterns that matched no world or failed, and the count of the worlds that the
+/// filter left out.
+fn report_filter(filtered: &Filtered) {
+    for (side, pattern, error) in &filtered.failed {
+        let counts = match side {
+            Side::Include => "no match",
+            Side::Exclude => "a match",
+        };
+        warn(&format!(
+            "--{side} {pattern:?}: a match failed ({error}), so it counts as {counts}"
+        ));
+    }
+    for (side, pattern) in &filtered.unmatched {
+        warn(&format!("--{side} {pattern:?} matches no world"));
+    }
+    match filtered.left_out {
+        0 => {}
+        1 => warn(&"left out by the filter: 1 world"),
+        count => warn(&format!("left out by the filter: {count} worlds")),
+    }
+}
+
 /// The lines of `--dry-run`: one for each world, with no name, template or password of a login.
 fn preview(worlds: &[PlannedWorld]) -> String {
     worlds.iter().fold(String::new(), |mut text, world| {
         let _ = writeln!(
             text,
-            "{}: {}{}{}, {}",
+            "{}: {}{}, {}, {}",
             world.id,
             host_port(&world.host, world.port),
             if world.tls { ", tls" } else { "" },
-            if world.charset == "utf-8" {
-                ", utf-8"
-            } else {
-                ""
-            },
+            world.charset,
             if world.login.is_some() {
                 "login"
             } else {

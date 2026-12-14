@@ -81,8 +81,18 @@ fn regex(id: &str, field: &str, value: &toml::Value) -> Result<Regex, FieldError
 
 /// The regex of `text` with the limits of a pattern.
 pub(crate) fn compile(text: &str) -> Result<Regex, fancy_regex::Error> {
+    build(text, false)
+}
+
+/// The regex of `text` with the limits of a pattern, with no regard to case.
+pub(crate) fn compile_folded(text: &str) -> Result<Regex, fancy_regex::Error> {
+    build(text, true)
+}
+
+fn build(text: &str, folded: bool) -> Result<Regex, fancy_regex::Error> {
     RegexBuilder::new(text)
         .backtrack_limit(BACKTRACK_LIMIT)
+        .case_insensitive(folded)
         .build()
 }
 

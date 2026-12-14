@@ -117,17 +117,44 @@ async fn logs_in(server: &ServerProcess, game: &ScriptedGame, world: &str, line:
 #[tokio::test]
 async fn no_output_and_no_file_holds_a_password() {
     let (game, listening) = game().await;
+    // One character with a login, and characters that between them give each reason of no login
+    // and of no anti-idle line.
+    let characters = format!(
+        "{ARIA}\nBryn\n{{\nConnect=\"connect %NAME% %PASSWORD%\"\n}}\n\
+         Cara\n{{\nConnect=\"hello there made-up-pw words\"\nPassword=\"made-up-pw\"\n\
+         IdleEnabled=true\nIdleString=\"say made-up-pw\"\n}}\n\
+         Dana\n{{\nPassword=\"made-up-pw\"\nIdleEnabled=true\n\
+         IdleString=\"made-up-pw\\r\\n@@\"\n}}\n\
+         Erin\n{{\nIdleEnabled=true\n}}\n\
+         Finn\n{{\nIdleEnabled=true\nIdleString=\"@@\"\nIdleTimeout=1441\n}}"
+    );
     let (_file_dir, file) = config(&[server_of(
         "Alpha MUSH",
         &format!("127.0.0.1:{}", listening.addr().port()),
         "",
-        ARIA,
+        &characters,
     )]);
     let dir = ConfigDir::empty();
     let server = serving(dir.path()).start().await;
     let output = import(&server, &file, &[], "").await;
     ok(&output);
-    assert_eq!(stdout(&output), "alpha-mush/aria: added\n");
+    assert_eq!(
+        stdout(&output),
+        "alpha-mush/aria: added\nalpha-mush/bryn: added\nalpha-mush/cara: added\n\
+         alpha-mush/dana: added\nalpha-mush/erin: added\nalpha-mush/finn: added\n"
+    );
+    holds(
+        &stderr(&output),
+        &[
+            "alpha-mush/bryn: logs in by hand: the character has no stored password",
+            "alpha-mush/cara: logs in by hand: no line of the connect string has a form",
+            "alpha-mush/cara: the anti-idle line is not imported: it holds the password",
+            "alpha-mush/dana: logs in by hand: the connect string is empty",
+            "alpha-mush/dana: the anti-idle line is not imported: it has a line break",
+            "alpha-mush/erin: the anti-idle line is not imported: it is empty",
+            "alpha-mush/finn: the anti-idle line is not imported: its time is no number or over 1440",
+        ],
+    );
     let shown = show(dir.path(), "alpha-mush/aria");
     holds(
         &shown,
@@ -210,8 +237,8 @@ async fn each_setting_of_a_server_and_a_character() {
         &[
             "alpha-mush/aria: the delay",
             "alpha-mush/aria: 1 line of the connect string is not imported",
-            "alpha-mush/guest: no login",
-            "alpha-mush/odd: no login",
+            "alpha-mush/guest: logs in by hand",
+            "alpha-mush/odd: logs in by hand",
             "server \"alpha-mush\": mu has no character set CP437",
             "server \"Nobody\": no character",
             "server \"Bad Host\": Host",
@@ -393,7 +420,7 @@ fn a_dry_run_reaches_no_server_and_writes_nothing() {
     ok(&output);
     assert_eq!(
         stdout(&output),
-        "alpha-mush/aria: mux.example.org:4201, login\n"
+        "alpha-mush/aria: mux.example.org:4201, iso-8859-1, login\n"
     );
     assert!(!stderr(&output).contains(PASSWORD));
     assert!(!socket.exists());
@@ -487,4 +514,184 @@ async fn a_tls_game_that_does_not_answer_is_added_unchecked() {
     ok(&output);
     holds(&stderr(&output), &["not checked"]);
     assert!(!read(dir.path(), "games/alpha-mush.toml").contains("pin"));
+}
+
+/// The count of the warnings on stderr that end with `text`.
+fn warned(output: &Output, text: &str) -> usize {
+    stderr(output)
+        .lines()
+        .filter(|line| line.ends_with(&format!(": warning: {text}")))
+        .count()
+}
+
+/// `mu world import beipmu <file> <flags>` with no server at a socket that does not exist.
+fn import_alone(file: &Path, flags: &[&str]) -> (Output, PathBuf, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("s.sock");
+    let url = server_url(&socket);
+    let mut args = vec!["world", "import", "beipmu", file.to_str().unwrap()];
+    args.extend(flags);
+    args.extend(["--server", url.as_str()]);
+    (mu_with(&args, &[]), socket, dir)
+}
+
+#[tokio::test]
+async fn an_excluded_world_is_not_added() {
+    let (_file_dir, file) = base(&format!("{ARIA}\nUnnamed.Info=\"\""));
+    let dir = ConfigDir::empty();
+    let server = serving(dir.path()).start().await;
+    let output = import(&server, &file, &["--exclude", "unnamed"], "").await;
+    ok(&output);
+    assert_eq!(stdout(&output), "alpha-mush/aria: added\n");
+    assert_eq!(warned(&output, "left out by the filter: 1 world"), 1);
+    assert!(
+        !dir.path()
+            .join("characters/alpha-mush/unnamed.toml")
+            .exists()
+    );
+}
+
+#[tokio::test]
+async fn include_and_exclude_choose_the_worlds() {
+    let two = "Aria.Info=\"\"\nBryn.Info=\"\"";
+    let (_file_dir, file) = config(&[
+        server_of("Alpha MUSH", "mux.example.org:4201", "", two),
+        server_of("Beta MUSH", "beta.example.org:4201", "", two),
+    ]);
+    let dir = ConfigDir::empty();
+    let server = serving(dir.path()).start().await;
+    let flags = [
+        "--include",
+        "^alpha",
+        "--include",
+        "/bryn$",
+        "--exclude",
+        "^beta",
+    ];
+    let output = import(&server, &file, &flags, "").await;
+    ok(&output);
+    assert_eq!(
+        stdout(&output),
+        "alpha-mush/aria: added\nalpha-mush/bryn: added\n"
+    );
+    assert_eq!(warned(&output, "left out by the filter: 2 worlds"), 1);
+}
+
+#[tokio::test]
+async fn a_world_that_is_left_out_is_not_named() {
+    let signed = self_signed(params(&["127.0.0.1"], None));
+    let fingerprint = Fingerprint::of(&signed.der).to_string();
+    let game = ScriptedGame::new(Script::new());
+    let listening = game
+        .listen_tls(GameTls::new(&signed).config())
+        .await
+        .unwrap();
+    let (_file_dir, file) = config(&[
+        server_of(
+            "Alpha MUSH",
+            &format!("127.0.0.1:{}", listening.addr().port()),
+            "TLS=true",
+            "Aria\n{\nConnect=\"hello\"\n}",
+        ),
+        server_of("Beta MUSH", "beta.example.org:4201", "", "Aria.Info=\"\""),
+        server_of("Gamma MUSH", "gamma.example.org:4201", "", "Cara.Info=\"\""),
+    ]);
+    let dir = ConfigDir::empty();
+    let server = serving(dir.path()).start().await;
+    ok(&import(&server, &file, &["--include", "^beta"], "").await);
+    let flags = ["--exclude", "^alpha-mush/", "--exclude", "^beta-mush/"];
+    let output = import(&server, &file, &flags, "y\n").await;
+    ok(&output);
+    assert_eq!(stdout(&output), "gamma-mush/cara: added\n");
+    let errors = stderr(&output);
+    for text in [
+        "alpha-mush",
+        "beta-mush",
+        fingerprint.as_str(),
+        "Type y or yes",
+    ] {
+        assert!(!errors.contains(text), "{text} in {errors}");
+    }
+    assert!(!dir.path().join("games/alpha-mush.toml").exists());
+}
+
+#[test]
+fn a_bad_pattern_stops_before_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("missing-config.txt");
+    for flag in ["--include", "--exclude"] {
+        let (output, _, _socket_dir) = import_alone(&missing, &[flag, "("]);
+        assert_ne!(output.status.code(), Some(0), "{flag}");
+        let errors = stderr(&output);
+        assert!(
+            errors.contains(&format!("{flag} \"(\" does not compile")),
+            "{errors}"
+        );
+        assert!(!errors.contains("missing-config"), "{errors}");
+    }
+}
+
+#[tokio::test]
+async fn a_pattern_that_matches_nothing_warns() {
+    let (_file_dir, file) = base(ARIA);
+    let dir = ConfigDir::empty();
+    let server = serving(dir.path()).start().await;
+    let output = import(&server, &file, &["--exclude", "nobody"], "").await;
+    ok(&output);
+    assert_eq!(stdout(&output), "alpha-mush/aria: added\n");
+    assert_eq!(warned(&output, "--exclude \"nobody\" matches no world"), 1);
+    assert_eq!(warned(&output, "left out by the filter: 0 worlds"), 0);
+}
+
+#[test]
+fn a_filter_that_leaves_out_every_world_reaches_no_server() {
+    let (_file_dir, file) = base(ARIA);
+    let (output, socket, _socket_dir) = import_alone(&file, &["--exclude", "."]);
+    ok(&output);
+    assert_eq!(stdout(&output), "");
+    assert_eq!(warned(&output, "left out by the filter: 1 world"), 1);
+    assert!(
+        !stderr(&output).contains("holds no world"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!socket.exists());
+}
+
+#[test]
+fn a_dry_run_shows_only_the_filtered_worlds() {
+    let (_file_dir, file) = base(&format!("{ARIA}\nUnnamed.Info=\"\""));
+    let (output, socket, _socket_dir) = import_alone(&file, &["--dry-run", "--exclude", "unnamed"]);
+    ok(&output);
+    assert_eq!(
+        stdout(&output),
+        "alpha-mush/aria: mux.example.org:4201, iso-8859-1, login\n"
+    );
+    assert_eq!(warned(&output, "left out by the filter: 1 world"), 1);
+    assert!(!socket.exists());
+}
+
+#[test]
+fn a_failed_match_warns_once() {
+    let long = "a".repeat(60);
+    let (_file_dir, file) = config(&[
+        server_of(&long, "mux.example.org:4201", "", "Aria.Info=\"\""),
+        server_of("Beta MUSH", "beta.example.org:4201", "", "Aria.Info=\"\""),
+    ]);
+    // The match of many `a` with no `b` passes the backtrack limit.
+    let pattern = r"^(a|aa)+\1b";
+    let (output, _, _socket_dir) = import_alone(&file, &["--dry-run", "--exclude", pattern]);
+    ok(&output);
+    assert_eq!(
+        stdout(&output),
+        "beta-mush/aria: beta.example.org:4201, iso-8859-1, no login\n"
+    );
+    let errors = stderr(&output);
+    assert!(
+        errors.contains(&format!("--exclude {pattern:?}: a match failed (")),
+        "{errors}"
+    );
+    assert!(errors.contains("), so it counts as a match"), "{errors}");
+    assert!(!errors.contains("matches no world"), "{errors}");
+    assert_eq!(warned(&output, "left out by the filter: 1 world"), 1);
 }

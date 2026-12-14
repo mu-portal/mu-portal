@@ -706,7 +706,7 @@ First, look at the worlds that the file gives:
 mu world import beipmu Config.txt --dry-run
 ```
 
-The command then reaches no server and writes nothing. It prints one line for each world, such as `alpha-mush/aria: mux.example.org:4201, login`. Then add the worlds:
+The command then reaches no server and writes nothing. It prints one line for each world, with its address, its character set and whether it has a login, such as `alpha-mush/aria: mux.example.org:4201, iso-8859-1, login`. Then add the worlds:
 
 ```bash
 mu world import beipmu Config.txt
@@ -714,7 +714,17 @@ mu world import beipmu Config.txt
 
 The server adds each world as `mu world add` does, and stores each password in [its secret store](/guides/secrets/). The command writes no password into a file and prints none. BeipMU keeps its passwords as plain text in `Config.txt`, so keep that file private.
 
-The name of a server gives the game, and the name of a character gives the character. Each is in lowercase, and each run of other characters is one `-`. A second equal name gets `-2`.
+The name of a server gives the game, and the name of a character gives the character. Each is in lowercase, and each run of characters that are not ASCII letters or digits is one `-`. So `Liberation MUSH` gives `liberation-mush`, and `J'onn` gives `j-onn`.
+
+Two names can give the same id part, for example `Aria` and `aria`, or `Ben Reilly` and `ben-reilly`. The first in the order of the file keeps the part, and the next get `-2`, `-3` and so on. This applies to the games of the whole file and to the characters of one server. If you change the order in BeipMU, a character can get another id on a later import.
+
+To import only some worlds, give `--include` and `--exclude`. Each takes a regex that matches the world id as the command prints it, such as `alpha-mush/aria`. The regex has the syntax of the [line rules](#line-rules), matches anywhere in the id, and does not look at case. Use `^` and `$` to anchor it. You can give each flag more than once. With no `--include`, the import takes every world. If `--include` and `--exclude` both match a world, `--exclude` wins. For example, BeipMU names a new character `Unnamed`, and this command leaves out each such character:
+
+```bash
+mu world import beipmu Config.txt --exclude '/unnamed$'
+```
+
+The command prints how many worlds the filter left out, and names each pattern that matches no world. A world that the filter leaves out gets no line of output. The filter changes no id. If the match of a pattern fails, for example because it takes too long, the command says so. The failure counts as no match for `--include` and as a match for `--exclude`. The notes about a server and the counts of triggers and other entries are about the whole file. So they also include the worlds that the filter leaves out.
 
 The import takes these settings:
 
@@ -729,7 +739,7 @@ The import takes these settings:
 
 Each new game extends the type `tinymux`. To use another type, give `--type`. To change the type of one game later, edit its file.
 
-The login comes from the connect string. The import takes a line of a connect word and the placeholders, such as `connect %NAME% %PASSWORD%`. It also takes a line of three words, such as `connect Aria <password>`. The connect words are `connect`, `conn`, `con`, `co`, `cd` and `ch`. For any other connect string, the world has no login, and it logs in by hand. The command names each such world. It also names each setting that it does not take, and counts the triggers, aliases, keyboard macros and puppets.
+The login comes from the connect string. The import takes a line of a connect word and the placeholders, such as `connect %NAME% %PASSWORD%`. It also takes a line of three words, such as `connect Aria <password>`. The connect words are `connect`, `conn`, `con`, `co`, `cd` and `ch`. For any other connect string, the world has no login, and it logs in by hand. The command names each such world and the reason. The import cannot read the connect string, or it is empty. Or the character has no name or no stored password, or no line has a form that mu can take. If the import does not take an anti-idle line, the command also says why. The import cannot read the line, or it is empty, has a line break or holds the password. Or its time is no number or over 1440 minutes. No message shows a value from the file. It also names each setting that it does not take, and counts the triggers, aliases, keyboard macros and puppets.
 
 BeipMU does not check certificates by default, and mu always does. For a TLS game whose certificate the roots of the system reject, the command shows the fingerprint and asks. Compare the fingerprint with the one that the owner of the game gives. Type `y` or `yes` to pin it. With any other answer, the command writes no pin, and the world cannot connect until you [pin the certificate](#tls-and-the-pin).
 
