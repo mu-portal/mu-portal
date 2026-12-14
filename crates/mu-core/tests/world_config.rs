@@ -375,7 +375,7 @@ fn plugin_can_set_a_preference() {
 fn built_in_types_hold_only_quirks_rules_and_scripts() {
     let names: Vec<String> = built_in_layers()
         .unwrap()
-        .into_iter()
+        .iter()
         .map(|layer| layer.origin.to_string())
         .collect();
     assert_eq!(
