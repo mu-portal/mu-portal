@@ -36,7 +36,8 @@ pub use layer::{
 pub use merge::merge_layers;
 pub use names::{Names, WhoList};
 pub use new_files::{
-    NewGame, NewLogin, character_path, character_scripts_path, character_text, game_path,
+    CharacterSettings, NewGame, NewLogin, character_path, character_scripts_path, character_text,
+    game_path,
 };
 pub use parse::{Hidden, parse as parse_toml};
 pub use resolve::{FIELD_PATHS, GlobalLayer, resolve, resolve_with_global};
