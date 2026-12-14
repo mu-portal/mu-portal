@@ -26,6 +26,7 @@ The script runs with `uv run --script` and needs `gh`. It is read-only. It print
 | `pr-links-no-issue` | The body names a number that is no issue, such as a pull request. Edit the body |
 | `change-without-proposal` | An empty folder in `openspec/changes/`. Look at it, then delete it |
 | `change-names-no-issue`, `change-issue-status` | Name the issue in the proposal, or set its status to In progress |
+| `draft-change-issue-not-open` | A draft change is a folder with a proposal and no other artifact. Its issue is closed or missing. Open the issue again, or delete the folder |
 | `archived-change-issue-open` | If the change is merged, close the issue |
 | `change-not-in-plan` | Add the change as a sub-issue of the plan, at its place in the order: `gh api -X POST repos/seanb4t/mu-portal/issues/<plan>/sub_issues -F sub_issue_id=<id>`, then `gh api -X PATCH repos/seanb4t/mu-portal/issues/<plan>/sub_issues/priority -F sub_issue_id=<id> -F after_id=<id of the change before it>`. The id is the `id` field of `gh api repos/seanb4t/mu-portal/issues/<n>`, not the number |
 | `next-out-of-order` | Ask the owner which change is next. Then move the other change back to Parked, or change the order or the blockers of the plan: `gh api -X POST repos/seanb4t/mu-portal/issues/<n>/dependencies/blocked_by -F issue_id=<id of the blocker>` |

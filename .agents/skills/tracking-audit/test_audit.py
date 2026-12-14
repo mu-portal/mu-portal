@@ -1,8 +1,10 @@
-"""Tests of the plan checks of audit.py. Run: python3 -m unittest discover .agents/skills/tracking-audit"""
+"""Tests of the plan checks and the draft check of audit.py. Run: python3 -m unittest discover .agents/skills/tracking-audit"""
 
+import tempfile
 import unittest
+from pathlib import Path
 
-from audit import plan_gaps
+from audit import is_draft, plan_gaps
 
 PHASE = {"title": "Phase 1"}
 
@@ -17,6 +19,26 @@ def plan(*subs: tuple[int, bool, bool]) -> dict:
         "milestone": "Phase 1",
         "subs": [{"number": n, "open": o, "blocked": b} for n, o, b in subs],
     }
+
+
+def change_folder(*names: str) -> Path:
+    folder = Path(tempfile.mkdtemp())
+    for name in names:
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("")
+    return folder
+
+
+class Draft(unittest.TestCase):
+    def test_a_proposal_alone_is_a_draft(self) -> None:
+        self.assertTrue(is_draft(change_folder("proposal.md", ".openspec.yaml")))
+
+    def test_a_change_with_tasks_is_no_draft(self) -> None:
+        self.assertFalse(is_draft(change_folder("proposal.md", "tasks.md")))
+
+    def test_a_change_with_a_spec_delta_is_no_draft(self) -> None:
+        self.assertFalse(is_draft(change_folder("proposal.md", "specs/layout/spec.md")))
 
 
 class PlanGaps(unittest.TestCase):

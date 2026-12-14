@@ -24,6 +24,7 @@ OWNER = os.environ.get("MU_PROJECT_OWNER", "seanb4t")
 PROJECT = os.environ.get("MU_PROJECT_NUMBER", "1")
 REPO = os.environ.get("MU_REPO", "seanb4t/mu-portal")
 ACTIVE = {"In progress", "In review"}
+DRAFT_FILES = {"proposal.md", ".openspec.yaml"}
 NO_ISSUE_PR = re.compile(r"^(chore|fix)\((openspec|deps)\)")
 RENOVATE = {"app/renovate", "app/fzymgc-renovate", "renovate", "renovate[bot]"}
 ISSUE_REF = re.compile(r"#(\d+)")
@@ -126,6 +127,11 @@ def first_issue(proposal: Path) -> int | None:
     return int(match[1]) if match else None
 
 
+def is_draft(folder: Path) -> bool:
+    """True for a draft change: a folder with a proposal and no other artifact."""
+    return all(p.name in DRAFT_FILES for p in folder.iterdir())
+
+
 def audit(root: Path) -> list[str]:
     issues = gh(
         "issue",
@@ -223,6 +229,10 @@ def audit(root: Path) -> list[str]:
         n = first_issue(proposal)
         if n is None:
             gaps.append(f"change-names-no-issue {folder.name}")
+        elif is_draft(folder):
+            # A draft waits for its turn, so its issue can have each status of an open issue.
+            if by_number.get(n, {}).get("state") != "OPEN":
+                gaps.append(f"draft-change-issue-not-open {folder.name} #{n}")
         elif status.get(n) not in ACTIVE:
             where = status.get(n, "not on the board")
             gaps.append(f"change-issue-status {folder.name} #{n} is {where}")
