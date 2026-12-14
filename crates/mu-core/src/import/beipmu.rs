@@ -258,7 +258,7 @@ impl Plan {
                 continue;
             };
             let login = self.login(&id, character_name, character);
-            let anti_idle = self.anti_idle(&id, character);
+            let anti_idle = self.anti_idle(&id, character, login.as_ref());
             self.worlds.push(PlannedWorld {
                 id,
                 host: host.clone(),
@@ -316,14 +316,31 @@ impl Plan {
         None
     }
 
-    fn anti_idle(&mut self, id: &WorldId, character: &Scope) -> Option<PlannedAntiIdle> {
+    fn anti_idle(
+        &mut self,
+        id: &WorldId,
+        character: &Scope,
+        login: Option<&PlannedLogin>,
+    ) -> Option<PlannedAntiIdle> {
         if !flag(character, "IdleEnabled") {
             return None;
         }
+        // The line goes into a file, so it must hold no password of this character.
+        let stored = character.raw("Password").and_then(tree::text);
+        let passwords = [
+            stored.as_deref(),
+            login.map(|login| login.password.expose()),
+        ];
         let command = character
             .raw("IdleString")
             .and_then(tree::text)
-            .filter(|line| !line.is_empty() && !line.contains(['\r', '\n']));
+            .filter(|line| !line.is_empty() && !line.contains(['\r', '\n']))
+            .filter(|line| {
+                !passwords
+                    .iter()
+                    .flatten()
+                    .any(|password| !password.is_empty() && line.contains(*password))
+            });
         // BeipMU writes no timeout of 0, and waits one minute at least.
         let minutes = character
             .raw("IdleTimeout")
@@ -430,13 +447,22 @@ fn with_placeholders(line: &str, name: &str, password: Option<&str>) -> Option<F
         return None;
     }
     // A password as plain text in the line would go into the template, so into a file.
-    // The first word is left out: a short password can be a part of `connect`. The rest is one
-    // text, because a password can hold a space.
-    let rest = line
-        .split_once([' ', '\t', '"'])
-        .map_or("", |(_, rest)| rest);
-    let rest = rest.replace("%NAME%", " ").replace("%PASSWORD%", " ");
-    if rest.contains(password) {
+    // Only a connect word is left out, because a short password can be a part of `connect`.
+    // The rest is one text: a password can hold a space, and a line can have other separators.
+    let verb = line
+        .find(|c: char| !c.is_ascii_alphabetic())
+        .map_or(line, |end| &line[..end]);
+    let rest = if CONNECT_WORDS
+        .iter()
+        .any(|word| verb.eq_ignore_ascii_case(word))
+    {
+        &line[verb.len()..]
+    } else {
+        line
+    };
+    let plain = rest.replace("%NAME%", " ").replace("%PASSWORD%", " ");
+    // A password with a % can hold the text of a placeholder, which `plain` no longer has.
+    if plain.contains(password) || (password.contains('%') && rest.contains(password)) {
         return None;
     }
     Some(Found {

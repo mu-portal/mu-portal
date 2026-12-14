@@ -143,6 +143,16 @@ fn the_password_guard_edges() {
         let line = format!("connect %NAME% %PASSWORD% {more}");
         assert_eq!(login(&line, password), None, "{password:?}");
     }
+    // Only a connect word is left out, so no other separator hides the rest of a line.
+    for line in [
+        "connect,%NAME%,%PASSWORD%,made-up-pw",
+        "%PASSWORD%:made-up-pw",
+        "made-up-pw %PASSWORD%",
+    ] {
+        assert_eq!(login(line, "made-up-pw"), None, "{line}");
+    }
+    // A password that holds the text of a placeholder.
+    assert_eq!(login("connect %PASSWORD% a%NAME%b", "a%NAME%b"), None);
 }
 
 #[test]
@@ -186,6 +196,24 @@ fn an_anti_idle_line_that_is_no_line_is_not_imported() {
         assert_eq!(plan.worlds[0].anti_idle, None, "{fields}");
         assert!(plan.notes.contains(&Note::AntiIdle { world }), "{fields}");
     }
+}
+
+#[test]
+fn an_anti_idle_line_that_holds_the_password_is_not_imported() {
+    // With a login, and with a connect string that gives none.
+    for connect in ["connect %NAME% %PASSWORD%", "hello there"] {
+        let plan = aria(&format!(
+            "Connect=\"{connect}\"\nPassword=\"made-up-pw\"\nIdleEnabled=true\n\
+             IdleString=\"say made-up-pw\""
+        ));
+        let world = plan.worlds[0].id.clone();
+        assert_eq!(plan.worlds[0].anti_idle, None, "{connect}");
+        assert!(plan.notes.contains(&Note::AntiIdle { world }), "{connect}");
+    }
+    // A login of three words has its password in the connect string.
+    let plan =
+        aria("Connect=\"connect Aria made-up-pw\"\nIdleEnabled=true\nIdleString=\"made-up-pw\"");
+    assert_eq!(plan.worlds[0].anti_idle, None);
 }
 
 #[test]

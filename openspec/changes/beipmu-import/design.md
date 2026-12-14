@@ -67,9 +67,11 @@ of these forms, after it removes a `/delay <time> "..."` around the line:
    the line had them.
 
 Any other line gives no login. So no unknown text goes into a file, because it can hold a
-password. A form 1 line also gives no login if the text after its first word holds the password,
+password. A form 1 line also gives no login if it holds the password outside its connect word,
 with the placeholders out of that text. The text counts as one, because a password can hold a
-space. A login name that equals the password stays: it is the
+space, and a line can have other separators. A line with no connect word counts as a whole. For
+the same reason, an `IdleString` that holds the password of its character gives no anti-idle
+line. A login name that equals the password stays: it is the
 name of the character, as with a guest login.
 
 ### D5: The plan holds each password as a secret
