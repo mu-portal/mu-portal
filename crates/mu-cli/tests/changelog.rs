@@ -183,7 +183,7 @@ enum Branch {
     Adds,
     Edits,
     Deletes,
-    BaseAdds,
+    BaseEdits,
 }
 
 /// A git repository with the branch `main` and a checked out branch `work`.
@@ -205,9 +205,9 @@ impl Repository {
                 repository.git(&["rm", "--quiet", ".changes/unreleased/old.yaml"]);
                 repository.git(&["commit", "--quiet", "--message=delete"]);
             }
-            Branch::BaseAdds => {
+            Branch::BaseEdits => {
                 repository.git(&["switch", "--quiet", "main"]);
-                repository.commit("base.yaml", "kind: Added\nbody: Base.\n");
+                repository.commit("old.yaml", "kind: Added\nbody: Edited on main.\n");
                 repository.git(&["switch", "--quiet", "work"]);
             }
         }
@@ -324,7 +324,7 @@ fn a_change_that_a_user_sees_needs_a_note() {
         (Branch::Adds, true),
         (Branch::Edits, true),
         (Branch::Deletes, false),
-        (Branch::BaseAdds, false),
+        (Branch::BaseEdits, false),
     ] {
         let output = Repository::new(branch).lint_change_note("feat: x", "");
         assert_eq!(

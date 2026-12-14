@@ -53,7 +53,7 @@ IF a title has the type `feat`, `fix` or `perf`, or a `!` before its colon, and 
 - **THEN** the task fails
 
 #### Scenario: A note of the base branch
-- **WHEN** the base branch gains a note after the branch point, and the branch adds none
+- **WHEN** the base branch edits a note after the branch point, and the branch adds none
 - **THEN** the task fails
 
 #### Scenario: A stated exception
