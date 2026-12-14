@@ -1,0 +1,23 @@
+[package]
+name = "native-log"
+version = "0.1.0"
+edition = "2024"
+
+# The library is the core that the Swift app links. The binaries are the tools of the spike:
+# the bindgen of UniFFI, and the driver that fills a journal, runs a server and feeds lines.
+[lib]
+name = "native_log"
+crate-type = ["lib", "staticlib"]
+
+[dependencies]
+futures = "0.3.34"
+mu-client = { path = "../../crates/mu-client" }
+mu-config = { path = "../../crates/mu-config" }
+mu-core = { path = "../../crates/mu-core" }
+mu-proto = { path = "../../crates/mu-proto" }
+serde_json = "1.0.154"
+tempfile = "=3.27.0"
+tokio = { version = "1.54.1", features = ["macros", "net", "process", "rt-multi-thread", "sync", "time", "io-util"] }
+uniffi = { version = "0.33.0", features = ["cli"] }
+unicode-segmentation = "1.13.3"
+unicode-width = "0.2.3"
