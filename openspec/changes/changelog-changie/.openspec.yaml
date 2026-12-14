@@ -1,0 +1,14 @@
+schema: spec-driven-reviewed
+created: 2026-12-13
+goal: >-
+  Do issue #551: add a changelog with Changie (https://changie.dev) and set the
+  version to 0.2.0. Add the Changie configuration, the 0.1.0 entry and the
+  version 0.2.0. Pin the Changie tool in mise.toml, where Renovate can see the
+  pin. Look at the hook setup of this repository (hk) and at its CI. Decide what
+  belongs in a pre-commit hook, in a pre-push hook and in CI. For example, a
+  check that a change note is well formed, or that a pull request with a change
+  that a user can see has a note. Say which work needs no note, such as
+  dependency updates and OpenSpec archives. Do not block those. Update the
+  documentation: the Contributing pages under docs/, AGENTS.md, and any page
+  that states the version or the release steps. Settle the open point of the
+  issue: whether changie merge also writes the version in Cargo.toml.
