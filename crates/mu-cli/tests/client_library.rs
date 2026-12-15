@@ -400,3 +400,48 @@ fn a_call_with_no_answer_is_counted() {
 fn the_metrics_target_of_the_client_is_the_target_of_the_engine() {
     assert_eq!(mu_client::METRICS_TARGET, mu_core::METRICS_TARGET);
 }
+
+#[test]
+fn an_added_world_marks_its_span() {
+    let (memory, ()) = Memory::run(async {
+        let server = server().await;
+        let request = mu_proto::AddWorldRequest {
+            world: "beta/bryn".to_owned(),
+            host: Some("localhost".to_owned()),
+            port: Some(4201),
+            ..Default::default()
+        };
+        let _ = server.client().add_world(request).await;
+    });
+    let span = memory.span("mu.v1.PortalService/AddWorld");
+    assert_eq!(attribute(&span, "mu.world"), Some("beta/bryn".to_owned()));
+}
+
+#[test]
+fn an_edit_of_a_layout_with_a_world_marks_its_span() {
+    let (memory, ()) = Memory::run(async {
+        let server = server().await;
+        let request = mu_proto::EditLayoutRequest {
+            name: "none".to_owned(),
+            world: "alpha/aria".to_owned(),
+            ..Default::default()
+        };
+        let _ = server.client().edit_layout(request).await;
+    });
+    let span = memory.span("mu.v1.PortalService/EditLayout");
+    assert_eq!(attribute(&span, "mu.world"), Some("alpha/aria".to_owned()));
+}
+
+#[test]
+fn an_edit_of_a_layout_with_no_world_has_no_world_in_its_span() {
+    let (memory, ()) = Memory::run(async {
+        let server = server().await;
+        let request = mu_proto::EditLayoutRequest {
+            name: "none".to_owned(),
+            ..Default::default()
+        };
+        let _ = server.client().edit_layout(request).await;
+    });
+    let span = memory.span("mu.v1.PortalService/EditLayout");
+    assert_eq!(attribute(&span, "mu.world"), None);
+}

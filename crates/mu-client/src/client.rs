@@ -308,8 +308,9 @@ impl PortalClient {
         &self,
         request: proto::AddWorldRequest,
     ) -> Result<proto::AddWorldResponse, ClientError> {
+        let world = request.world.clone();
         Ok(self
-            .call("AddWorld", None, self.inner.add_world(request))
+            .call("AddWorld", Some(&world), self.inner.add_world(request))
             .await?
             .into_owned())
     }
@@ -562,8 +563,10 @@ impl PortalClient {
         &self,
         request: proto::EditLayoutRequest,
     ) -> Result<proto::EditLayoutResponse, ClientError> {
+        let world = request.world.clone();
+        let world = (!world.is_empty()).then_some(world.as_str());
         Ok(self
-            .call("EditLayout", None, self.inner.edit_layout(request))
+            .call("EditLayout", world, self.inner.edit_layout(request))
             .await?
             .into_owned())
     }
