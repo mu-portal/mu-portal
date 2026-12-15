@@ -17,10 +17,13 @@ buffa = { workspace = true }
 connectrpc = { workspace = true }
 futures = { workspace = true }
 http = { workspace = true }
+hyper-util = { workspace = true }
 mu-proto = { path = "../mu-proto" }
 thiserror = { workspace = true }
 tokio = { workspace = true }
+tower-service = { workspace = true }
 ulid = { workspace = true }
 
 [dev-dependencies]
+proptest = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }

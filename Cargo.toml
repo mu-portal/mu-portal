@@ -54,6 +54,8 @@ futures = "0.3.34"
 governor = { version = "0.10.4", default-features = false, features = ["std"] }
 hex = "0.4.3"
 http = "1.5.0"
+# The adapter `TokioIo` is behind the feature `tokio`.
+hyper-util = { version = "0.1.22", default-features = false, features = ["tokio"] }
 insta = "1.49.0"
 # No network and no file reads: a test checks the backup lines against one schema file.
 jsonschema = { version = "0.66.1", default-features = false }
@@ -176,6 +178,7 @@ tonic = { version = "0.14.9", default-features = false, features = [
   "tls-aws-lc",
   "tls-native-roots",
 ] }
+tower-service = "0.3.3"
 tracing = "0.1.44"
 tracing-opentelemetry = { version = "0.34.0", default-features = false, features = [
   "metrics",
