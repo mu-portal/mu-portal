@@ -13,6 +13,7 @@ use hyper_util::rt::TokioIo;
 use mu_proto as proto;
 
 use crate::ClientError;
+use crate::SendAnswer;
 use crate::events::HashItems;
 use crate::limit::{CALL_LIMIT, within};
 use crate::transport::{ApiStream, ApiTransport, UnixTransport};
@@ -184,22 +185,21 @@ impl PortalClient {
         Ok(reply.into_owned())
     }
 
-    /// Sends one line to `world`. No number means that a hook gagged the line.
-    ///
-    /// # Errors
-    ///
-    /// A [`ClientError`] if the call fails.
-    pub async fn send(&self, world: &str, text: &str) -> Result<Option<u64>, ClientError> {
+    /// Sends the text of `send` to its world. A refusal, a failed call and a call with no
+    /// answer in time all give [`SendAnswer::Refused`].
+    pub async fn send(&self, send: &crate::Send) -> SendAnswer {
         let request = proto::SendRequest {
-            world: world.to_owned(),
-            text: text.to_owned(),
+            world: send.world().to_owned(),
+            text: send.text().to_owned(),
             ..Default::default()
         };
-        Ok(self
-            .call("Send", Some(world), self.inner.send(request))
-            .await?
-            .into_owned()
-            .seq)
+        match self
+            .call("Send", Some(send.world()), self.inner.send(request))
+            .await
+        {
+            Ok(reply) => SendAnswer::Taken(reply.into_owned().seq),
+            Err(error) => SendAnswer::Refused(error),
+        }
     }
 
     /// Connects `world`.

@@ -15,6 +15,8 @@ use support::{ConfigDir, game_file, mu_async, mu_command, mu_with, reload, stder
 
 mod support;
 
+use support::SendText as _;
+
 /// The game flags of a new game on `mux.example.org:4201` of the type `tinymux`.
 const NEW_GAME: &[&str] = &[
     "--host",
@@ -515,7 +517,7 @@ async fn remove_a_connected_world() {
         stdout(&output),
         "alpha/aria: removed, stays until it disconnects\n"
     );
-    session.client.send("alpha/aria", "bye").await.unwrap();
+    session.client.send_text("alpha/aria", "bye").await.unwrap();
     session
         .kind(
             "alpha/aria",

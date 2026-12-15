@@ -179,7 +179,13 @@ async fn event_loop(
                 Effect::Send { world, text } => {
                     let client = client.clone();
                     spawn_reply(&replies, Call::Send, async move {
-                        let call = client.send(&world, &text);
+                        let send = mu_client::Sends::new().add(&world, [text.clone()]).unwrap();
+                        let call = async {
+                            match client.send(&send).await {
+                                mu_client::SendAnswer::Taken(_) => Ok(()),
+                                mu_client::SendAnswer::Refused(e) => Err(e),
+                            }
+                        };
                         let answer = reply_of(call, world.clone(), text.clone()).await;
                         Msg::Reply(answer)
                     });

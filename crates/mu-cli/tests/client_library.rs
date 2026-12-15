@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use futures::future::BoxFuture;
-use mu_client::{ApiStream, ApiTransport, ClientError, OpenError, PortalClient};
+use mu_client::{ApiStream, ApiTransport, ClientError, OpenError, PortalClient, SendAnswer, Sends};
 
 use support::process::{Relay, ServerBuilder, ServerProcess};
 
@@ -62,6 +62,18 @@ async fn a_call_through_a_stalled_relay_gets_no_answer() {
             "the server gave no answer in 200 ms".to_owned(),
             ClientError::NoAnswer { limit: SHORT_LIMIT }
         )
+    );
+}
+
+#[tokio::test]
+async fn a_send_through_a_stalled_relay_is_refused() {
+    let server = server().await;
+    let relay = stalled_relay(&server);
+    let client = PortalClient::unix(relay.socket()).with_limit(SHORT_LIMIT);
+    let send = Sends::new().add("alpha/aria", ["one".to_owned()]).unwrap();
+    assert_eq!(
+        client.send(&send).await,
+        SendAnswer::Refused(ClientError::NoAnswer { limit: SHORT_LIMIT })
     );
 }
 

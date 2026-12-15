@@ -8,11 +8,33 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use mu_client::PortalClient;
+use mu_client::{ClientError, PortalClient, SendAnswer, Sends};
 use mu_fake_server::{Listening, Script, ScriptedGame};
 use tempfile::TempDir;
 
 pub mod process;
+
+/// A send of one text, with a queue of its own, for a test that needs no order of the sends.
+pub trait SendText {
+    /// Sends `text` to `world`. Gives the number of its event, or none if a hook gagged it.
+    fn send_text(
+        &self,
+        world: &str,
+        text: &str,
+    ) -> impl Future<Output = Result<Option<u64>, ClientError>>;
+}
+
+impl SendText for PortalClient {
+    async fn send_text(&self, world: &str, text: &str) -> Result<Option<u64>, ClientError> {
+        let send = Sends::new()
+            .add(world, [text.to_owned()])
+            .expect("a new queue releases its first send");
+        match self.send(&send).await {
+            SendAnswer::Taken(seq) => Ok(seq),
+            SendAnswer::Refused(error) => Err(error),
+        }
+    }
+}
 
 /// The root of the repository.
 pub fn repo_root() -> &'static Path {
@@ -195,7 +217,7 @@ pub async fn game_gets(
     text: &str,
 ) -> String {
     let before = lines_of(&game.reads()).len();
-    client.send(world, text).await.unwrap();
+    client.send_text(world, text).await.unwrap();
     let more = game.wait_reads(|reads| lines_of(reads).len() > before);
     process::wait_until(process::BOUND, "a line at the game", more).await;
     lines_of(&game.reads()).pop().unwrap()

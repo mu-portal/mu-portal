@@ -21,6 +21,8 @@ use support::{rule, stderr};
 
 mod support;
 
+use support::SendText as _;
+
 /// The instance id, the oldest number and the last number of a `Hello`.
 fn hello(message: Option<SubscribeResponse>) -> (String, u64, u64) {
     match message.and_then(|message| message.message) {
@@ -72,8 +74,8 @@ fn no_password(session: &Session, password: &str) {
 #[tokio::test]
 async fn events_of_two_worlds_share_one_sequence() {
     let mut session = Session::with_worlds(TWO_WORLDS).await;
-    session.client.send("alpha/aria", "one").await.unwrap();
-    session.client.send("beta/bryn", "two").await.unwrap();
+    session.client.send_text("alpha/aria", "one").await.unwrap();
+    session.client.send_text("beta/bryn", "two").await.unwrap();
     session.line("alpha/aria", "You say, \"one\"").await;
     session.line("beta/bryn", "You say, \"two\"").await;
     let seqs: Vec<u64> = session.seen().iter().map(|event| event.seq).collect();
@@ -90,7 +92,11 @@ async fn events_of_two_worlds_share_one_sequence() {
 #[tokio::test]
 async fn sources_of_a_session() {
     let mut session = Session::with_worlds(&["alpha/aria"]).await;
-    session.client.send("alpha/aria", "hello").await.unwrap();
+    session
+        .client
+        .send_text("alpha/aria", "hello")
+        .await
+        .unwrap();
     let echo = session.line("alpha/aria", "You say, \"hello\"").await;
     let source = |kind: EventKind, text: Option<&str>| {
         session
@@ -140,7 +146,7 @@ async fn typed_password_is_masked() {
     let mut session = Session::with_worlds(&["alpha/aria"]).await;
     session
         .client
-        .send("alpha/aria", &format!("my pw is {PW}"))
+        .send_text("alpha/aria", &format!("my pw is {PW}"))
         .await
         .unwrap();
     session
@@ -159,7 +165,7 @@ async fn password_with_star_masks_whole_text() {
     session.welcome("alpha/aria").await;
     let seq = session
         .client
-        .send("alpha/aria", "aa*")
+        .send_text("alpha/aria", "aa*")
         .await
         .unwrap()
         .unwrap();
@@ -193,7 +199,11 @@ async fn stream_from_the_middle() {
     for want in 4..=6 {
         assert_eq!(seq(stream.next().await.unwrap()), want);
     }
-    session.client.send("alpha/aria", "next").await.unwrap();
+    session
+        .client
+        .send_text("alpha/aria", "next")
+        .await
+        .unwrap();
     assert_eq!(
         seq(wait_until(BOUND, "event 7", stream.next()).await.unwrap()),
         7
@@ -217,7 +227,11 @@ async fn stream_from_the_next_number() {
     let mut stream = session.client.subscribe(7).await.unwrap();
     let (_, first, last) = hello(stream.next().await.unwrap());
     assert_eq!((first, last), (1, 6));
-    session.client.send("alpha/aria", "next").await.unwrap();
+    session
+        .client
+        .send_text("alpha/aria", "next")
+        .await
+        .unwrap();
     assert_eq!(
         seq(wait_until(BOUND, "event 7", stream.next()).await.unwrap()),
         7
@@ -244,7 +258,7 @@ fn ids_of(events: &[mu_proto::Event]) -> std::collections::BTreeSet<String> {
 async fn ids_in_one_stream() {
     let mut session = Session::with_worlds(&["alpha/aria"]).await;
     for text in ["one", "two", "three"] {
-        session.client.send("alpha/aria", text).await.unwrap();
+        session.client.send_text("alpha/aria", text).await.unwrap();
     }
     session.line("alpha/aria", "You say, \"three\"").await;
     let seen = session.seen();
@@ -261,7 +275,7 @@ async fn ids_after_a_restart() {
     drop(first);
     let mut second = on_config(&dir).await;
     assert_ne!(journal_id(&second).await, first_journal);
-    second.client.send("alpha/aria", "hi").await.unwrap();
+    second.client.send_text("alpha/aria", "hi").await.unwrap();
     second.line("alpha/aria", "You say, \"hi\"").await;
     let after = ids_of(second.seen());
     assert!(
@@ -273,9 +287,13 @@ async fn ids_after_a_restart() {
 #[tokio::test]
 async fn no_event_without_a_stream() {
     let mut session = Session::with_worlds(&["alpha/aria"]).await;
-    session.client.send("alpha/aria", "hi").await.unwrap();
+    session.client.send_text("alpha/aria", "hi").await.unwrap();
     session.line("alpha/aria", "You say, \"hi\"").await;
-    session.client.send("alpha/aria", "@drop").await.unwrap();
+    session
+        .client
+        .send_text("alpha/aria", "@drop")
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
@@ -354,7 +372,7 @@ async fn the_line_that_the_player_sends() {
     .await;
     session
         .client
-        .send("alpha/aria", "[Public] hi")
+        .send_text("alpha/aria", "[Public] hi")
         .await
         .unwrap();
     let line = session.line("alpha/aria", "You say, \"[Public] hi\"").await;
@@ -378,12 +396,12 @@ async fn two_bad_names() {
     .await;
     session
         .client
-        .send("alpha/aria", "[Role.Play] one")
+        .send_text("alpha/aria", "[Role.Play] one")
         .await
         .unwrap();
     session
         .client
-        .send("alpha/aria", "[Role.Play] two")
+        .send_text("alpha/aria", "[Role.Play] two")
         .await
         .unwrap();
     let one = session
@@ -411,9 +429,13 @@ async fn two_bad_names() {
 /// connect, with `rules` in the global file.
 async fn streams_around_a_drop(rules: &str) -> (Vec<String>, Vec<String>) {
     let (mut session, _dir) = with_global(rules).await;
-    session.client.send("alpha/aria", "WHO").await.unwrap();
+    session.client.send_text("alpha/aria", "WHO").await.unwrap();
     let who = session.line("alpha/aria", "You say, \"WHO\"").await;
-    session.client.send("alpha/aria", "@drop").await.unwrap();
+    session
+        .client
+        .send_text("alpha/aria", "@drop")
+        .await
+        .unwrap();
     let gone = session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, who.seq)
         .await;
@@ -423,7 +445,7 @@ async fn streams_around_a_drop(rules: &str) -> (Vec<String>, Vec<String>) {
             event.seq > gone.seq && event.text == support::process::greeting("alpha/aria")
         })
         .await;
-    session.client.send("alpha/aria", "hi").await.unwrap();
+    session.client.send_text("alpha/aria", "hi").await.unwrap();
     let hi = session.line("alpha/aria", "You say, \"hi\"").await;
     let owned = |names: Vec<&str>| names.into_iter().map(str::to_owned).collect();
     (owned(streams_of(&who)), owned(streams_of(&hi)))
@@ -468,7 +490,7 @@ async fn a_pattern_that_backtracks_too_much() {
     );
     let (mut session, _dir) = with_global(&global).await;
     let text = "a".repeat(40);
-    session.client.send("alpha/aria", &text).await.unwrap();
+    session.client.send_text("alpha/aria", &text).await.unwrap();
     let line = session
         .line("alpha/aria", &format!("You say, \"{text}\""))
         .await;
@@ -492,7 +514,7 @@ async fn a_fake_world_with_a_rule() {
     .await;
     session
         .client
-        .send("alpha/aria", "[Public] hi")
+        .send_text("alpha/aria", "[Public] hi")
         .await
         .unwrap();
     let line = session.line("alpha/aria", "You say, \"[Public] hi\"").await;
@@ -504,7 +526,7 @@ async fn a_fake_world_with_no_rules() {
     let (mut session, _dir) = with_global("").await;
     session
         .client
-        .send("alpha/aria", "[Public] hi")
+        .send_text("alpha/aria", "[Public] hi")
         .await
         .unwrap();
     let line = session.line("alpha/aria", "You say, \"[Public] hi\"").await;
@@ -543,7 +565,7 @@ async fn a_live_event_and_a_replay() {
     .await;
     session
         .client
-        .send("alpha/aria", "[Public] hi")
+        .send_text("alpha/aria", "[Public] hi")
         .await
         .unwrap();
     let said = "You say, \"[Public] hi\"";
@@ -670,7 +692,7 @@ async fn a_memory_journal_writes_no_file() {
         .env("XDG_DATA_HOME", Some(&data));
     let mut session = Session::start(builder).await;
     session.welcome("alpha/aria").await;
-    session.client.send("alpha/aria", "hi").await.unwrap();
+    session.client.send_text("alpha/aria", "hi").await.unwrap();
     session
         .until("the player event hi", |event| {
             event.source == Source::SOURCE_PLAYER && event.text == "hi"
@@ -713,7 +735,11 @@ async fn events_outlive_a_restart() {
     let dir = shared_dir();
     let mut first = Session::start(on_file(&dir, "j.db")).await;
     first.welcome("alpha/aria").await;
-    first.client.send("alpha/aria", "before").await.unwrap();
+    first
+        .client
+        .send_text("alpha/aria", "before")
+        .await
+        .unwrap();
     first.line("alpha/aria", "You say, \"before\"").await;
     let before = first
         .until("the player event before", |event| {
@@ -809,7 +835,11 @@ const RECORDED: i64 = 6;
 async fn five_events(dir: &Arc<TempDir>) -> PathBuf {
     let mut session = Session::start(on_file(dir, "j.db")).await;
     session.welcome("alpha/aria").await;
-    session.client.send("alpha/aria", "before").await.unwrap();
+    session
+        .client
+        .send_text("alpha/aria", "before")
+        .await
+        .unwrap();
     session.line("alpha/aria", "You say, \"before\"").await;
     assert_eq!(session.seen().last().map(|event| event.seq), Some(5));
     stop(session.server).await;
@@ -1137,7 +1167,7 @@ async fn the_file_never_holds_the_password() {
     session.welcome("alpha/aria").await;
     session
         .client
-        .send("alpha/aria", &format!("my pw is {PW}"))
+        .send_text("alpha/aria", &format!("my pw is {PW}"))
         .await
         .unwrap();
     session
@@ -1159,7 +1189,11 @@ async fn ids_after_a_restart_with_a_journal_file() {
     let dir = shared_dir();
     let mut session = Session::start(on_file(&dir, "j.db")).await;
     session.welcome("alpha/aria").await;
-    session.client.send("alpha/aria", "before").await.unwrap();
+    session
+        .client
+        .send_text("alpha/aria", "before")
+        .await
+        .unwrap();
     session.line("alpha/aria", "You say, \"before\"").await;
     let before: Vec<(u64, String)> = session
         .seen()
@@ -1170,7 +1204,11 @@ async fn ids_after_a_restart_with_a_journal_file() {
 
     restart(session.server.socket()).await;
     session.server.up("alpha/aria").await;
-    session.client.send("alpha/aria", "after").await.unwrap();
+    session
+        .client
+        .send_text("alpha/aria", "after")
+        .await
+        .unwrap();
     let mut fresh = Session::on(session.server);
     fresh.line("alpha/aria", "You say, \"after\"").await;
     let kept: Vec<(u64, String)> = fresh

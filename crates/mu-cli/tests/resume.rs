@@ -21,6 +21,8 @@ use support::process::{
 
 mod support;
 
+use support::SendText as _;
+
 type Events = Pin<Box<dyn Stream<Item = ClientEvent> + Send>>;
 
 /// A server with a memory journal, so that a restart starts a new journal.
@@ -81,7 +83,11 @@ impl Rig {
     /// Sends `text` to the connected world on a direct client, not through the relay.
     async fn send(&self, text: &str) {
         self.server.up("alpha/aria").await;
-        self.server.client().send("alpha/aria", text).await.unwrap();
+        self.server
+            .client()
+            .send_text("alpha/aria", text)
+            .await
+            .unwrap();
     }
 
     /// Waits until the server recorded the line `text`, and returns its number. It reads the

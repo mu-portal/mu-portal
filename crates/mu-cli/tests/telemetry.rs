@@ -20,6 +20,8 @@ use support::{ConfigDir, fails_naming};
 
 mod support;
 
+use support::SendText as _;
+
 #[path = "support/collector.rs"]
 mod collector;
 
@@ -99,7 +101,7 @@ impl Setup {
     async fn run(self, lines: &[&str]) -> Run {
         let session = self.start().await;
         for line in lines {
-            session.client.send("alpha/aria", line).await.unwrap();
+            session.client.send_text("alpha/aria", line).await.unwrap();
         }
         stop(session.server).await
     }
@@ -907,7 +909,11 @@ async fn get_client_config_has_a_span() {
 async fn span_of_a_subscribe() {
     let collector = Collector::start(Mode::Http).await;
     let mut session = Setup::endpoint(&collector.url()).start().await;
-    session.client.send("alpha/aria", "hello").await.unwrap();
+    session
+        .client
+        .send_text("alpha/aria", "hello")
+        .await
+        .unwrap();
     session.line("alpha/aria", "You say, \"hello\"").await;
     stop(session.server).await;
     let subscribe = one_span(&collector, "mu.v1.PortalService/Subscribe");
@@ -1013,7 +1019,7 @@ async fn failed_command_span_is_error() {
         .await;
     let error = session
         .client
-        .send("alpha/aria", "hello")
+        .send_text("alpha/aria", "hello")
         .await
         .unwrap_err();
     assert_eq!(error.code_name(), "failed_precondition");
@@ -1055,7 +1061,11 @@ async fn failed_connect_span_is_error() {
 async fn closed_connection_span_is_not_error() {
     let collector = Collector::start(Mode::Http).await;
     let mut session = Setup::endpoint(&collector.url()).start().await;
-    session.client.send("alpha/aria", "@drop").await.unwrap();
+    session
+        .client
+        .send_text("alpha/aria", "@drop")
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
@@ -1136,7 +1146,7 @@ async fn password_stays_out() {
             .start()
             .await;
     let text = format!("say {PW}");
-    session.client.send("alpha/aria", &text).await.unwrap();
+    session.client.send_text("alpha/aria", &text).await.unwrap();
     let run = stop(session.server).await;
     assert!(!collector.requests().is_empty());
     assert!(!in_a_body(&collector, PW), "a body holds the password");
@@ -1179,7 +1189,7 @@ async fn silent_collector_with(protocol: &str) {
     for n in 0..CALLS {
         let seq = session
             .client
-            .send("alpha/aria", &format!("line {n}"))
+            .send_text("alpha/aria", &format!("line {n}"))
             .await;
         assert!(matches!(seq, Ok(Some(_))), "call {n}: {seq:?}");
     }

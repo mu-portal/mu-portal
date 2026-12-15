@@ -18,6 +18,8 @@ use support::{ConfigDir, game, mode, mu_async, stderr, stdout};
 
 mod support;
 
+use support::SendText as _;
+
 const WORLD: &str = "alpha/aria";
 
 /// A server in `dir` with the journal file `name` of `dir`.
@@ -122,7 +124,7 @@ async fn restore(server: &ServerProcess, file: &Path) -> Output {
 async fn five_events(dir: &Arc<TempDir>) -> PathBuf {
     let mut server = on_file(dir, "src.db").fake_worlds(&[WORLD]).start().await;
     holds(&server, 3).await;
-    server.client().send(WORLD, "one").await.unwrap();
+    server.client().send_text(WORLD, "one").await.unwrap();
     holds(&server, 5).await;
     server.signal(Signal::KILL);
     server.wait_exit().await;

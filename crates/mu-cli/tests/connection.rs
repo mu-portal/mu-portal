@@ -10,6 +10,8 @@ use support::process::{BOUND, PW, ServerBuilder, Session};
 
 mod support;
 
+use support::SendText as _;
+
 /// Serves `script` over TCP.
 async fn serve(script: Script) -> (ScriptedGame, Listening) {
     let game = ScriptedGame::new(script);
@@ -38,7 +40,7 @@ async fn no_event_since_start(session: &mut Session) {
     let last = session.seen().last().map_or(0, |event| event.seq);
     let seq = session
         .client
-        .send("beta/bryn", "mark")
+        .send_text("beta/bryn", "mark")
         .await
         .unwrap()
         .unwrap();
@@ -108,7 +110,11 @@ async fn latin1_game() {
     let mut session = start(&conf, &[]).await;
     session.client.connect("alpha/aria").await.unwrap();
     session.line("alpha/aria", "café").await;
-    session.client.send("alpha/aria", "café").await.unwrap();
+    session
+        .client
+        .send_text("alpha/aria", "café")
+        .await
+        .unwrap();
     game_got(&game, cafe).await;
 }
 
