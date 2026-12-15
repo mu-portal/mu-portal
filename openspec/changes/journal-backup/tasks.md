@@ -29,7 +29,7 @@
 
 ## 5. Documentation and checks
 
-- [ ] 5.1 Add the guide page `docs/src/content/docs/guides/journal-backup.md`: a backup, a restore after a lost journal, the wait, and what a backup holds. Change the row "Backup" of the decision page for the journal storage to the JSON Lines backup through the API. Add the change note with `changie new`. Make sure that the pages name no issue. Verify with `mise run lint:changes`. Covers: none
+- [x] 5.1 Add the guide page `docs/src/content/docs/guides/journal-backup.md`: a backup, a restore after a lost journal, the wait, and what a backup holds. Change the row "Backup" of the decision page for the journal storage to the JSON Lines backup through the API. Add the change note with `changie new`. Make sure that the pages name no issue. Verify with `mise run lint:changes`. Covers: none
 - [ ] 5.2 Run the implementation review with `/sb-agent-skills:openspec-review journal-backup implementation`, and fix each finding that requests a change. Make sure that the verdict is not changes-requested. Verify with `rg -n "^\*\*Verdict" openspec/changes/journal-backup/review.md`. Covers: none
 - [ ] 5.3 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none
 

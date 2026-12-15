@@ -55,7 +55,7 @@ The server does not start, and exits with status 1, in these cases. The error na
 - The directory of the file cannot be made, or it gives access to the group or to others, or another user owns it.
 - A directory above the file belongs to another user than root, or the group or others can write it with no sticky bit.
 
-The server does not change a file that it refuses, or its `-wal` file. If you do not need the old events, move the file away and start the server again. The [journal storage decision](/decisions/journal-storage/) describes the file and its hash chain.
+The server does not change a file that it refuses, or its `-wal` file. If you do not need the old events, move the file away and start the server again. The [journal storage decision](/decisions/journal-storage/) describes the file and its hash chain. The [backup guide](/guides/journal-backup/) tells how to keep a copy of the events, and how to restore it.
 
 ## Secrets
 
