@@ -821,6 +821,21 @@ fn tui_to_connectrpc_fails() {
 }
 
 #[test]
+fn client_to_rustls_fails() {
+    let fixture = fixture()
+        .replace_in_file(
+            Path::new("Cargo.toml"),
+            "tokio = \"1\"\n",
+            "tokio = \"1\"\nrustls = \"0.23\"\n",
+        )
+        .append("mu-client", "rustls = { workspace = true }\n");
+    assert_eq!(
+        violations(fixture.root()),
+        forbidden_crate("mu-client", "rustls")
+    );
+}
+
+#[test]
 fn client_to_core_fails() {
     let fixture = fixture().append("mu-client", "mu-core = { path = \"../mu-core\" }\n");
     assert_eq!(
@@ -1258,6 +1273,37 @@ fn graph(edges: &[(&str, &[(&str, DependencyKind)])]) -> Vec<Resolved> {
 fn mu_links_no_ring() {
     let graph = resolved_graph(&support::repo_root().join("Cargo.toml"));
     assert!(!links(&graph, "mu-cli", "ring"));
+}
+
+/// The libraries of a network transport. A network transport is a crate of its own, so
+/// `mu-client` links none of them.
+const NETWORK_TRANSPORTS: &[&str] = &[
+    "rustls",
+    "tokio-rustls",
+    "hyper-rustls",
+    "native-tls",
+    "iroh",
+];
+
+#[test]
+fn mu_client_links_no_network_transport() {
+    let graph = resolved_graph(&support::repo_root().join("Cargo.toml"));
+    let linked: Vec<&str> = NETWORK_TRANSPORTS
+        .iter()
+        .copied()
+        .filter(|library| links(&graph, "mu-client", library))
+        .collect();
+    assert_eq!(linked, Vec::<&str>::new());
+}
+
+#[test]
+fn tls_through_another_crate_is_a_link() {
+    let graph = graph(&[
+        ("mu-client", &[("connectrpc", DependencyKind::Normal)]),
+        ("connectrpc", &[("rustls", DependencyKind::Normal)]),
+        ("rustls", &[]),
+    ]);
+    assert!(links(&graph, "mu-client", "rustls"));
 }
 
 #[test]
