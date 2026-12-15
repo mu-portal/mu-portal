@@ -46,7 +46,7 @@
 
 ## 6. Review and the checks of the workspace
 
-- [ ] 6.1 Run the implementation review with `/sb-agent-skills:openspec-review world-rename implementation`, and fix each finding that requests a change. Make sure that the verdict is not changes-requested. Verify with `rg -n "^\*\*Verdict" openspec/changes/world-rename/review.md`. Covers: none
+- [ ] 6.1 Run the implementation review with `/sb-agent-skills:openspec-review world-rename implementation`, and fix each finding that requests a change. Make sure that the verdict is not changes-requested. Verify with `rg -n '^verdict: approve' openspec/changes/world-rename/review.md`. Covers: none
 - [x] 6.2 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none
 
 ## Workflow follow-up
