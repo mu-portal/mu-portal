@@ -2170,7 +2170,7 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
                 Vec::new()
             }
         }
-        ClientEvent::Lost => {
+        ClientEvent::Lost(_) => {
             model.lost = true;
             return_waiting(model, "the client lost the server");
             Vec::new()

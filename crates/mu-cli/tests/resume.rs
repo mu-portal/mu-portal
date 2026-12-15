@@ -1,11 +1,18 @@
 //! The resume of `PortalClient` after a cut connection, a restart and a clean end, through
 //! the relay.
 
+use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::Arc;
 
+use futures::future::BoxFuture;
 use futures::{Stream, StreamExt as _};
-use mu_client::{ClientEvent, JournalId, PortalClient, Position};
+use mu_client::{
+    ApiStream, ApiTransport, ClientEvent, JournalId, LostCause, OpenError, PortalClient, Position,
+    UnixTransport,
+};
 use rustix::process::Signal;
+use tokio::sync::watch;
 
 use support::process::{
     BOUND, Relay, ServerBuilder, ServerProcess, greeting, private_tempdir, read_until, restart,
@@ -117,7 +124,7 @@ async fn resume_after_cut_connection() {
     // The hold keeps the client out until the server recorded the events of the cut.
     rig.relay.hold();
     assert!(rig.relay.cut() >= 1, "no connection to cut");
-    rig.until("the loss", |item| *item == ClientEvent::Lost)
+    rig.until("the loss", |item| matches!(item, ClientEvent::Lost(_)))
         .await;
     rig.send("one").await;
     rig.send("two").await;
@@ -137,14 +144,14 @@ async fn resume_after_cut_connection() {
         &rig.seen[..rig
             .seen
             .iter()
-            .position(|item| *item == ClientEvent::Lost)
+            .position(|item| matches!(item, ClientEvent::Lost(_)))
             .unwrap()],
     );
     let after = Rig::seqs(
         &rig.seen[rig
             .seen
             .iter()
-            .position(|item| *item == ClientEvent::Lost)
+            .position(|item| matches!(item, ClientEvent::Lost(_)))
             .unwrap()..],
     );
     assert!(
@@ -173,7 +180,7 @@ async fn resets_after(signal: Signal) {
     rig.server.signal(signal);
     rig.server.wait_exit().await;
     // The old stream ends first. On SIGTERM it carries the disconnect of the world.
-    rig.until("the loss", |item| *item == ClientEvent::Lost)
+    rig.until("the loss", |item| matches!(item, ClientEvent::Lost(_)))
         .await;
     let dir = std::sync::Arc::clone(rig.server.dir());
     rig.server = builder().in_dir(&dir).start().await;
@@ -330,4 +337,111 @@ async fn a_stream_with_no_position_starts_from_the_first_event() {
     let (server, journal) = five_events().await;
     let (first, seq) = opened_from(&server, None).await;
     assert_eq!((resets_to(&first, &journal), seq), (true, 1), "{first:?}");
+}
+
+#[tokio::test]
+async fn a_cut_connection_names_an_error() {
+    let mut rig = Rig::start().await;
+    rig.line(&greeting("alpha/aria")).await;
+    assert!(rig.relay.cut() >= 1, "no connection to cut");
+    let lost = rig
+        .until("the loss", |item| matches!(item, ClientEvent::Lost(_)))
+        .await;
+    assert!(
+        matches!(lost, ClientEvent::Lost(LostCause::Failed(_))),
+        "{lost:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_clean_end_names_no_error() {
+    let mut rig = Rig::start().await;
+    rig.line(&greeting("alpha/aria")).await;
+    rig.server.signal(Signal::TERM);
+    let lost = rig
+        .until("the loss", |item| matches!(item, ClientEvent::Lost(_)))
+        .await;
+    assert_eq!(lost, ClientEvent::Lost(LostCause::Ended));
+}
+
+/// A transport to a Unix socket that counts its opens.
+struct Counted {
+    socket: PathBuf,
+    opens: Arc<watch::Sender<usize>>,
+}
+
+impl ApiTransport for Counted {
+    fn open(&self) -> BoxFuture<'static, Result<Box<dyn ApiStream>, OpenError>> {
+        self.opens.send_modify(|opens| *opens += 1);
+        UnixTransport::new(&self.socket).open()
+    }
+}
+
+/// Reads `events` to the first item that `check` accepts, and keeps each item in `seen`.
+async fn read_to(
+    events: &mut Events,
+    seen: &mut Vec<ClientEvent>,
+    check: impl Fn(&ClientEvent) -> bool,
+) {
+    loop {
+        let item = events.next().await.expect("the stream has no end");
+        let done = check(&item);
+        seen.push(item);
+        if done {
+            return;
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_server_that_stays_away_reports_one_loss() {
+    let mut server = builder().start().await;
+    let opens = Arc::new(watch::channel(0).0);
+    let mut counted = opens.subscribe();
+    let client = PortalClient::over(Counted {
+        socket: server.socket().to_owned(),
+        opens: Arc::clone(&opens),
+    });
+    let mut events: Events = Box::pin(client.events(None));
+    let mut seen = Vec::new();
+    let reset = |item: &ClientEvent| matches!(item, ClientEvent::Reset { .. });
+    wait_until(
+        BOUND,
+        "the first reset",
+        read_to(&mut events, &mut seen, reset),
+    )
+    .await;
+    server.signal(Signal::KILL);
+    server.wait_exit().await;
+    let lost = |item: &ClientEvent| matches!(item, ClientEvent::Lost(_));
+    wait_until(BOUND, "the loss", read_to(&mut events, &mut seen, lost)).await;
+    let before = *counted.borrow_and_update();
+    // The stream makes its opens only while it is read, so a task reads it during the wait.
+    let reading = tokio::spawn(async move {
+        let back = |item: &ClientEvent| {
+            matches!(
+                item,
+                ClientEvent::Reset { .. } | ClientEvent::Resumed { .. }
+            )
+        };
+        read_to(&mut events, &mut seen, back).await;
+        seen
+    });
+    wait_until(
+        BOUND,
+        "three failed opens",
+        counted.wait_for(|opens| *opens >= before + 3),
+    )
+    .await
+    .unwrap();
+    let dir = Arc::clone(server.dir());
+    let _server = builder().in_dir(&dir).start().await;
+    let seen = wait_until(BOUND, "the stream is back", reading)
+        .await
+        .unwrap();
+    let losses = seen
+        .iter()
+        .filter(|item| matches!(item, ClientEvent::Lost(_)))
+        .count();
+    assert_eq!(losses, 1, "{seen:?}");
 }

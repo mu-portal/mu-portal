@@ -4250,7 +4250,10 @@ fn a_reset_to_an_empty_journal_ends_the_catch_up() {
 fn a_resume_moves_the_end_of_the_catch_up() {
     let mut model = catching_up(6);
     replay(&mut model, [1, 2]);
-    assert!(!stream(&mut model, ClientEvent::Lost));
+    assert!(!stream(
+        &mut model,
+        ClientEvent::Lost(mu_client::LostCause::Ended)
+    ));
     assert!(!stream(&mut model, ClientEvent::Resumed { last_seq: 8 }));
     assert_eq!(
         replay(&mut model, 3..=8),
@@ -4262,7 +4265,7 @@ fn a_resume_moves_the_end_of_the_catch_up() {
 fn a_resume_with_nothing_to_read_ends_the_catch_up() {
     let mut model = catching_up(6);
     replay(&mut model, 1..=4);
-    stream(&mut model, ClientEvent::Lost);
+    stream(&mut model, ClientEvent::Lost(mu_client::LostCause::Ended));
     assert!(stream(&mut model, ClientEvent::Resumed { last_seq: 4 }));
 }
 
@@ -4270,7 +4273,7 @@ fn a_resume_with_nothing_to_read_ends_the_catch_up() {
 fn a_resume_after_dropped_events() {
     let mut model = catching_up(6);
     replay(&mut model, [1, 2]);
-    stream(&mut model, ClientEvent::Lost);
+    stream(&mut model, ClientEvent::Lost(mu_client::LostCause::Ended));
     stream(&mut model, ClientEvent::Resumed { last_seq: 9 });
     assert_eq!(
         replay(&mut model, 5..=9),
@@ -4335,7 +4338,7 @@ fn a_reply_during_a_catch_up_draws_nothing() {
 fn a_gap_after_a_lost_stream_draws_each_event() {
     let mut model = catching_up(6);
     replay(&mut model, 1..=6);
-    stream(&mut model, ClientEvent::Lost);
+    stream(&mut model, ClientEvent::Lost(mu_client::LostCause::Ended));
     assert!(stream(&mut model, ClientEvent::Resumed { last_seq: 9 }));
     assert_eq!(replay(&mut model, [7]), [true]);
     type_text(&mut model, "x");
@@ -4696,7 +4699,7 @@ proptest::proptest! {
                     target = Some(last);
                     reset_to(1, last)
                 }
-                Change::Lost => ClientEvent::Lost,
+                Change::Lost => ClientEvent::Lost(mu_client::LostCause::Ended),
                 Change::Resumed(more) => {
                     target = target.map(|_| read + more);
                     ClientEvent::Resumed { last_seq: read + more }

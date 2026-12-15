@@ -201,7 +201,7 @@ async fn stops_on(signal: Signal) {
         futures::StreamExt::next(&mut events),
     )
     .await;
-    assert_eq!(end, Some(ClientEvent::Lost));
+    assert_eq!(end, Some(ClientEvent::Lost(mu_client::LostCause::Ended)));
     assert!(server.wait_exit().await.success());
     assert!(!server.socket().exists());
 }

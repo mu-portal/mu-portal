@@ -35,8 +35,8 @@ pub enum ClientEvent {
     },
     /// One event, in the order of its number.
     Event(proto::Event),
-    /// The stream ended. The client subscribes again by itself.
-    Lost,
+    /// The stream ended, with its cause. The client subscribes again by itself.
+    Lost(LostCause),
     /// The store hash of the client layers, from each message of the watch of the
     /// configuration. A hash can repeat.
     StoreHash(String),
@@ -49,6 +49,15 @@ pub enum ClientEvent {
         /// The number of changes since the start of that instance.
         count: u64,
     },
+}
+
+/// Why the event stream ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LostCause {
+    /// The server ended the stream with no error.
+    Ended,
+    /// The stream ended with an error.
+    Failed(ClientError),
 }
 
 /// The id of a journal of the server. An older server gives an empty id.
@@ -259,10 +268,10 @@ impl Resume {
                 self.open().await;
                 continue;
             };
-            let Ok(Some(message)) = stream.message().await else {
-                self.stream = None;
-                self.reopen.failed();
-                return ClientEvent::Lost;
+            let message = match stream.message().await {
+                Ok(Some(message)) => message,
+                Ok(None) => return self.lost(LostCause::Ended),
+                Err(error) => return self.lost(LostCause::Failed(error.into())),
             };
             match message.to_owned_message().message {
                 Some(Message::Hello(hello)) => {
@@ -283,6 +292,13 @@ impl Resume {
                 None => {}
             }
         }
+    }
+
+    /// The loss of the open stream: the next open waits.
+    fn lost(&mut self, cause: LostCause) -> ClientEvent {
+        self.stream = None;
+        self.reopen.failed();
+        ClientEvent::Lost(cause)
     }
 
     /// Subscribes from the next number. A failure waits by the backoff and tries again.

@@ -487,7 +487,7 @@ fn activity_mark() {
 #[test]
 fn lost_stream_resumes() {
     let mut app = two_worlds();
-    on_event(&mut app, ClientEvent::Lost);
+    on_event(&mut app, ClientEvent::Lost(mu_client::LostCause::Ended));
     assert!(top(&mut app).contains("disconnected"));
     on_event(&mut app, ClientEvent::Resumed { last_seq: 0 });
     on_event(&mut app, game("alpha/aria", "You say, \"after the cut\""));
@@ -504,7 +504,7 @@ fn lost_stream_resumes() {
 #[test]
 fn resumed_clears_disconnected() {
     let mut app = two_worlds();
-    on_event(&mut app, ClientEvent::Lost);
+    on_event(&mut app, ClientEvent::Lost(mu_client::LostCause::Ended));
     assert!(top(&mut app).contains("disconnected"));
     on_event(&mut app, ClientEvent::Resumed { last_seq: 0 });
     assert!(!top(&mut app).contains("disconnected"));
@@ -976,7 +976,7 @@ proptest! {
                 Step::Enter => { press(&mut app, key(KeyCode::Enter)); }
                 Step::Line(n) => on_event(&mut app, game(IDS[n], "line")),
                 Step::Reset => on_event(&mut app, ClientEvent::Reset { journal_id: "i".to_owned().into(), first_seq: 0, last_seq: 0 }),
-                Step::Lost => on_event(&mut app, ClientEvent::Lost),
+                Step::Lost => on_event(&mut app, ClientEvent::Lost(mu_client::LostCause::Ended)),
             }
             let ids = app.world_ids();
             match app.focused() {
@@ -1344,7 +1344,7 @@ fn top_row_counts_the_sends_that_wait() {
 fn the_stream_ends_while_lines_wait() {
     let mut app = three_lines_sent();
     type_text(&mut app, "later");
-    on_event(&mut app, ClientEvent::Lost);
+    on_event(&mut app, ClientEvent::Lost(mu_client::LostCause::Ended));
     assert_eq!(app.input(), "two");
     assert!(has_line(
         &mut app,
@@ -1384,7 +1384,7 @@ fn the_server_resets_while_lines_wait() {
 #[test]
 fn a_refusal_after_the_stream_ended() {
     let mut app = three_lines_sent();
-    on_event(&mut app, ClientEvent::Lost);
+    on_event(&mut app, ClientEvent::Lost(mu_client::LostCause::Ended));
     on_reply(&mut app, not_connected("alpha/aria", "one"));
     assert_eq!(app.input(), "one");
     up(&mut app);
@@ -1819,7 +1819,7 @@ fn lines_of_two_worlds_wait() {
         press(&mut app, ctrl('p'));
         type_lines(&mut app, &["a1", "a2"]);
         assert_eq!(press(&mut app, alt_enter()), [send("alpha/aria", "a1")]);
-        on_event(&mut app, ClientEvent::Lost);
+        on_event(&mut app, ClientEvent::Lost(mu_client::LostCause::Ended));
         assert_eq!(app.input(), "a2");
         assert!(shows(&mut app, "1 line of alpha/aria, 1 line of beta/bryn"));
         // Each editor was empty, and nothing went into history, so the hint has no count.
@@ -1832,7 +1832,7 @@ fn lines_of_two_worlds_wait() {
 #[test]
 fn notice_of_the_returned_lines_does_not_come_back_after_a_reset() {
     let mut app = three_lines_sent();
-    on_event(&mut app, ClientEvent::Lost);
+    on_event(&mut app, ClientEvent::Lost(mu_client::LostCause::Ended));
     support::dismiss(&mut app);
     assert!(has_line(&mut app, support::ERROR, "lines that waited"));
     let reset = ClientEvent::Reset {
@@ -3049,7 +3049,7 @@ fn the_hint_of_returned_lines_counts_what_history_kept() {
     type_lines(&mut app, &["x", "y", "y"]);
     assert_eq!(press(&mut app, alt_enter()), [send("alpha/aria", "x")]);
     type_text(&mut app, "y");
-    on_event(&mut app, ClientEvent::Lost);
+    on_event(&mut app, ClientEvent::Lost(mu_client::LostCause::Ended));
     // The held `y` goes into history, and the second returned `y` equals it, so Up has one.
     assert!(has_line(&mut app, support::ERROR, "2 lines that waited"));
     let joined = screen(&mut app).join(" ");
@@ -8106,7 +8106,10 @@ fn the_box_counts_the_numbers_of_dropped_events() {
     stream(&mut app, events(1..=2));
     stream(
         &mut app,
-        [ClientEvent::Lost, ClientEvent::Resumed { last_seq: 9 }],
+        [
+            ClientEvent::Lost(mu_client::LostCause::Ended),
+            ClientEvent::Resumed { last_seq: 9 },
+        ],
     );
     stream(&mut app, events(5..=5));
     let rows = screen(&mut app);
@@ -8187,7 +8190,7 @@ fn the_box_shows_disconnected() {
     let mut app = two_worlds();
     stream(&mut app, [reset_to(1, 6)]);
     stream(&mut app, events(1..=2));
-    stream(&mut app, [ClientEvent::Lost]);
+    stream(&mut app, [ClientEvent::Lost(mu_client::LostCause::Ended)]);
     let rows = screen(&mut app);
     assert!(
         holds(&rows, "2 of 6 events") && holds(&rows, "│ disconnected"),
@@ -8204,7 +8207,7 @@ fn the_box_shows_disconnected() {
 #[test]
 fn the_hint_shows_in_place_of_disconnected() {
     let mut app = in_a_catch_up();
-    stream(&mut app, [ClientEvent::Lost]);
+    stream(&mut app, [ClientEvent::Lost(mu_client::LostCause::Ended)]);
     press(&mut app, ctrl('c'));
     let rows = screen(&mut app);
     assert!(
