@@ -8,6 +8,17 @@ context: |
   allowlist in `crates/mu-cli/tests/workspace_boundary.rs` is the source of
   the crate dependency rules.
 
+  Direction: one server serves several surfaces. A surface is one client of
+  the person, such as the terminal client. A native Mac app and a shared
+  client core with no terminal are planned, not built. The page
+  `docs/src/content/docs/architecture/target.mdx` shows the target
+  architecture and the state of each part.
+
+  Safety: the page `docs/src/content/docs/contributing/stored-data.md` owns
+  the rules for stored data: only the server writes the configuration files
+  and the secrets, no password goes into a file, and the public repository
+  uses made-up names in examples and fixtures.
+
   Platforms: Linux and macOS are both first-class. Designs and tasks cover
   both.
 
@@ -56,7 +67,10 @@ rules:
     - For each rule, state what enforces it - a test, a CI step or review alone
     - For each fact about a third-party tool that is not checked against its current documentation, add a task that reads that documentation before the work depends on it
     - If the change builds on a spike, follow the part "Using a spike" of the Contributing page for spikes
-    - For each new trait at a seam and each new implementation of one, name its contract tests, as the part "Seams" of the Contributing page for the workspace asks
+    - For each new trait at a seam and each new implementation of one, name its contract tests and its two shipped implementations, as the part "Seams" of the Contributing page for the workspace asks
+    - If the change alters the format of stored data, name the migration, the library, the copy of the journal and the test with old data, as the part "Migrations" of the page contributing/stored-data asks
+    - If the change builds a planned part of the target architecture, update the model and the diagrams, as the page contributing/diagrams asks
+    - If the change adds an entry point, an exit point or a seam, name its spans and metrics or say why it needs none, as the part "New code" of the page decisions/telemetry asks
   tasks:
     - End each task with a check that starts with "Make sure that"
     - Name the test for each spec scenario, or say that review alone covers it
@@ -66,6 +80,8 @@ operations:
   apply:
     guidance:
       - When the work starts, set the Project status of the change's issue to In progress, and give the issue the milestone of its phase. Do not start a change that an open issue blocks
+      - The issue of the change has the label `kind:change` and is a sub-issue of the plan issue of its phase, as the page contributing/openspec states
+      - If a user can see the change, add a change note with `changie new`, as the page contributing/changelog states
       - Write `Closes #<issue>` in the body of the pull request of the change
       - Before the final task group, run /sb:openspec-review <change> implementation and treat changes-requested as a blocker
       - After the implementation review passes and before you open a pull request, run /sb:suite-review on the branch, and fix or triage each blocker and major finding

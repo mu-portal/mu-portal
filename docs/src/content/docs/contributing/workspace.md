@@ -67,6 +67,7 @@ New code follows these rules.
 
 | Rule | What enforces it | Where the code does not follow it yet |
 |---|---|---|
+| A seam gets a trait only if two or more implementations of it ship in `mu`. A fake for a test does not count. Each other layer is a concrete type. | The plan review, through the design rule for seams in `openspec/config.yaml` | The trait `PasswordStore` of `mu-server`, which has one implementation that ships |
 | A trait at a seam has contract tests that take any implementation of the trait. A change that adds an implementation runs them against it. | The plan review, through a design rule in `openspec/config.yaml` | None |
 | `mu-cli` only composes. It reads the arguments and the files, and it connects the parts. A rule about a world, the server or a client is in the crate that owns it. | Review, and the source rule test `crates/mu-cli/tests/source_rules.rs`, which fails when the source of `mu-cli` names a part of the recipe of a world or of the engine | The client rules that `mu-cli` takes from `mu-tui` |
 | A write through the API takes the context of the caller from the request. The server does not put its own kind or OS in its place. | Review, and the spec scenarios of the call | The layout writes, and the compare of the revision |

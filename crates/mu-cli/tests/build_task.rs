@@ -2,15 +2,13 @@
 //! and `codesign`. No test builds `mu`, reads a keychain or uses a signing key.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::Output;
-
-use tempfile::TempDir;
+use std::time::SystemTime;
 
 mod support;
 
-use support::{run_script, stderr, task_script};
+use support::{StandIns, stderr, task_script};
 
 /// The code identity of `mu`, in a local build and in a released build. Another value takes the
 /// access from each Keychain item that a signed build made.
@@ -34,12 +32,12 @@ const CODESIGN: &str = r#"for file; do :; done; printf ' signed' >> "$file""#;
 
 /// A workspace with an older `mu` in place, and the stand-ins on its `PATH`. By default, the host
 /// is a Mac with one identity.
-struct Workspace(TempDir);
+struct Workspace(StandIns);
 
 impl Workspace {
     fn new() -> Self {
-        let workspace = Self(tempfile::tempdir().expect("a directory"));
-        for dir in ["bin", "target/local", "target/debug"] {
+        let workspace = Self(StandIns::new());
+        for dir in ["target/local", "target/debug"] {
             fs::create_dir_all(workspace.path().join(dir)).expect("a directory");
         }
         fs::write(workspace.path().join("target/local/mu"), "old").expect("the older mu");
@@ -56,10 +54,7 @@ impl Workspace {
 
     /// Puts a stand-in for a tool in place. It writes its name and its arguments to `calls`.
     fn tool(self, name: &str, script: &str) -> Self {
-        let path = self.path().join("bin").join(name);
-        let log = r#"{ printf '%s' "${0##*/}"; printf '|%s' "$@"; echo; } >> "$CALLS""#;
-        fs::write(&path, format!("#!/bin/sh\n{log}\n{script}\n")).expect("a stand-in");
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("a mode");
+        self.0.file(&format!("bin/{name}"), script);
         self
     }
 
@@ -71,11 +66,7 @@ impl Workspace {
             !script.contains("/bin/") && !script.contains("xcrun"),
             "the script calls each tool by its name"
         );
-        let path = format!("{}:/usr/bin:/bin", self.path().join("bin").display());
-        let calls = self.path().join("calls").display().to_string();
-        let mut all = vec![("PATH", path.as_str()), ("CALLS", calls.as_str())];
-        all.extend_from_slice(env);
-        run_script(&script, self.path(), &all)
+        self.0.run(&script, env)
     }
 
     /// The text of `target/local/mu`.
@@ -83,15 +74,16 @@ impl Workspace {
         fs::read_to_string(self.path().join("target/local/mu")).expect("a mu in place")
     }
 
+    /// The modification time of `target/local/mu`.
+    fn placed_at(&self) -> SystemTime {
+        fs::metadata(self.path().join("target/local/mu"))
+            .and_then(|meta| meta.modified())
+            .expect("a time")
+    }
+
     /// The arguments of each call of a stand-in.
     fn calls(&self, name: &str) -> Vec<Vec<String>> {
-        fs::read_to_string(self.path().join("calls"))
-            .unwrap_or_default()
-            .lines()
-            .map(|line| line.split('|').map(str::to_owned).collect::<Vec<_>>())
-            .filter(|call| call[0] == name)
-            .map(|call| call[1..].to_vec())
-            .collect()
+        self.0.calls(name)
     }
 
     /// The names of the files in `target/local`.
@@ -206,4 +198,100 @@ fn build_task_places_the_mu_that_cargo_built() {
         assert!(output.status.success(), "{output:?}");
         assert_eq!(workspace.placed(), "new signed", "{variable}");
     }
+}
+
+#[test]
+fn build_task_leaves_an_unchanged_build() {
+    let workspace = Workspace::new();
+    assert!(workspace.build(&[]).status.success());
+    let first = workspace.placed_at();
+
+    let output = workspace.build(&[]);
+
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(workspace.calls("codesign").len(), 1, "no second signature");
+    assert_eq!(workspace.placed(), "new signed");
+    assert_eq!(workspace.placed_at(), first);
+    assert_eq!(workspace.local_files(), ["mu"]);
+    assert!(stderr(&output).contains("target/local/mu is up to date"));
+}
+
+#[test]
+fn build_task_places_a_changed_build() {
+    type Step = fn(Workspace) -> Workspace;
+    let same: Step = |workspace| workspace;
+    let other_build: Step =
+        |workspace| workspace.tool("cargo", &CARGO.replace("printf new", "printf other"));
+    let no_identity: Step = |workspace| workspace.tool("security", NO_IDENTITY);
+    let one_identity: Step = |workspace| workspace.tool("security", ONE_IDENTITY);
+    let edited: Step = |workspace| {
+        fs::write(workspace.path().join("target/local/mu"), "edited").expect("an edit");
+        workspace
+    };
+    let removed: Step = |workspace| {
+        fs::remove_file(workspace.path().join("target/local/mu")).expect("a removal");
+        workspace
+    };
+    // Each case: a step before the first run, a change after it, the identity of the second run
+    // and the file that it places.
+    for (case, before, change, identity, placed) in [
+        ("another build", same, other_build, "", "other signed"),
+        ("another identity", same, same, "AB12", "new signed"),
+        (
+            "an identity found later",
+            no_identity,
+            one_identity,
+            "",
+            "new signed",
+        ),
+        ("an edited file", same, edited, "", "new signed"),
+        ("a removed file", same, removed, "", "new signed"),
+    ] {
+        let workspace = before(Workspace::new());
+        let first = workspace.build(&[]);
+        assert!(first.status.success(), "{case}: {first:?}");
+        let signed = workspace.calls("codesign").len();
+
+        let workspace = change(workspace);
+        let output = workspace.build(&[("MU_SIGN_IDENTITY", identity)]);
+
+        assert!(output.status.success(), "{case}: {output:?}");
+        assert_eq!(workspace.calls("codesign").len(), signed + 1, "{case}");
+        assert_eq!(workspace.placed(), placed, "{case}");
+    }
+}
+
+#[test]
+fn build_task_stops_on_a_failed_checksum() {
+    let workspace = Workspace::new();
+    assert!(workspace.build(&[]).status.success());
+
+    let workspace = workspace
+        .tool("cargo", &CARGO.replace("printf new", "printf other"))
+        .tool("cksum", "exit 1");
+    let output = workspace.build(&[]);
+
+    assert!(!output.status.success(), "{output:?}");
+    assert_eq!(workspace.placed(), "new signed");
+    assert_eq!(workspace.local_files(), ["mu"]);
+}
+
+#[test]
+fn build_task_warns_on_a_failed_stamp() {
+    let workspace = Workspace::new();
+    fs::create_dir_all(workspace.path().join("target/local-mu.stamp"))
+        .expect("a directory in the way");
+
+    let output = workspace.build(&[]);
+
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(workspace.placed(), "new signed");
+    assert!(stderr(&output).contains("stamp of this build cannot be written"));
+    let again = workspace.build(&[]);
+    assert!(again.status.success(), "{again:?}");
+    assert_eq!(
+        workspace.calls("codesign").len(),
+        2,
+        "the next run builds again"
+    );
 }

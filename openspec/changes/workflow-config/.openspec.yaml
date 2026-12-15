@@ -1,0 +1,34 @@
+schema: spec-driven-reviewed
+created: 2026-12-14
+goal: |
+  openspec/config.yaml: 1. A design rule for migrations. If a change alters the format of stored
+  data, the design names the migration, the library, the copy of the journal and a test with old
+  data. Stored data is the event journal, the configuration files and the secret items that the
+  server makes. Downgrade support is not required. This starts with version 0.1.0. 2. Context
+  about the direction. One server serves several surfaces. A native Mac app and a shared client
+  core with no terminal are planned, not built. 3. Context about safety. Only the server writes
+  configuration files and secrets. No password goes into a file. The repository is public, so
+  examples and fixtures use made-up names. 4. Apply guidance. If a user can see the change, add a
+  change note with `changie new`. The issue of a change has the label `kind:change` and is a
+  sub-issue of the phase plan. 5. A design rule. If a change builds a planned part of the target
+  architecture, it updates the model and the diagrams.
+  Do not copy a rule that a Contributing page owns. State the rule in the correct page, and let
+  the configuration point to it. The migration rule needs a Contributing page too, if no page
+  states it.
+  In contributing/workspace.md, under Seams: a seam gets a trait only if two or more
+  implementations ship. Each other layer is a concrete type.
+  Hooks and mise.toml: 1. A step that runs `openspec validate --specs`, with the OpenSpec CLI
+  pinned in mise.toml. 2. `mise run docs:check` before a push that changes docs/ or
+  architecture/. 3. A secret scan before each commit, such as gitleaks. 4. The tests of the
+  tracking audit run in a task, a hook and CI. 5. A new task, for example `mise run client`. It
+  builds mu only if that is necessary, and then starts the signed client from target/local/mu.
+  Examine how `mise run build` signs, and how a server from an older build acts with a new
+  client. Document the task.
+  Later decision of the owner (issue 256): `mu doctor` finds the migration state of stored data
+  and runs pending migrations in its fix mode, and the migrations also have their own verb or
+  verbs. The names are open.
+  Later decision of the owner (comment on issue 577): a change with a new entry point, exit point
+  or seam names its spans and metrics, or says why it needs none. A hot path, such as work for
+  each game line, gets metrics and no span. The rules of the telemetry decision page about line
+  text and passwords stay. The configuration points to that page. This change adds no
+  instrumentation.

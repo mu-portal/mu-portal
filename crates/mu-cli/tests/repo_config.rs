@@ -473,6 +473,31 @@ fn hook_gaps(hk_pkl: &str) -> Vec<&'static str> {
     if !steps.contains("check = \"mise run lint:changes\"") {
         gaps.push("no changelog step that calls the lint:changes task");
     }
+    let specs = hook_block(steps, "specs");
+    if !(specs.contains("check = \"mise run lint:specs\"") && specs.contains("\"openspec/**\"")) {
+        gaps.push("no step on openspec/ that calls the lint:specs task");
+    }
+    let audit = hook_block(steps, "audit");
+    if !(audit.contains("check = \"mise run test:audit\"")
+        && audit.contains("\".agents/skills/tracking-audit/**\""))
+    {
+        gaps.push("no step on the audit skill that calls the test:audit task");
+    }
+    // Nothing is staged in `hk check`, so a scan of the staged content there scans nothing.
+    let commit = hook_block(hk_pkl, "pre-commit");
+    if steps.contains("Builtins.gitleaks")
+        || !(commit.contains("Builtins.gitleaks") && commit.contains("scan = \"staged\""))
+    {
+        gaps.push("no secret scan of the staged content in the pre-commit hook alone");
+    }
+    let push = hook_block(hk_pkl, "pre-push");
+    if steps.contains("mise run docs:check")
+        || !(push.contains("check = \"mise run docs:check\"")
+            && push.contains("\"docs/**\"")
+            && push.contains("\"architecture/**\""))
+    {
+        gaps.push("no docs check on docs/ and architecture/ in the pre-push hook alone");
+    }
     if !hook_block(hk_pkl, "commit-msg").contains("Builtins.check_conventional_commit") {
         gaps.push("no commit-msg hook with the conventional commit check");
     }
@@ -1002,23 +1027,38 @@ fn hooks_call_the_tasks() {
     let none: Vec<&str> = Vec::new();
     assert_eq!(hook_gaps(&repo_file("hk.pkl")), none);
 
-    let steps = "steps {\n    [\"fmt\"] {\n        check = \"mise run fmt\"\n    }\n    [\"actions\"] {\n        check = \"mise run lint:actions\"\n    }\n    [\"changes\"] {\n        check = \"mise run lint:changes\"\n    }\n}\n";
+    let steps = concat!(
+        "steps {\n",
+        "    [\"fmt\"] {\n        check = \"mise run fmt\"\n    }\n",
+        "    [\"actions\"] {\n        check = \"mise run lint:actions\"\n    }\n",
+        "    [\"changes\"] {\n        check = \"mise run lint:changes\"\n    }\n",
+        "    [\"specs\"] {\n        glob = \"openspec/**\"\n        check = \"mise run lint:specs\"\n    }\n",
+        "    [\"audit\"] {\n        glob = \".agents/skills/tracking-audit/**\"\n        check = \"mise run test:audit\"\n    }\n",
+        "}\n",
+    );
+    let scan = "    [\"pre-commit\"] {\n        steps {\n            [\"secrets\"] = (Builtins.gitleaks) { scan = \"staged\" }\n        }\n    }\n";
     let commit = "    [\"commit-msg\"] {\n        steps {\n            [\"conventional\"] = Builtins.check_conventional_commit\n        }\n    }\n";
-    let push = "    [\"pre-push\"] {\n        steps {\n            [\"check\"] {\n                check = \"mise run check\"\n            }\n        }\n    }\n";
-    let pkl = |steps: &str, hooks: &str| format!("{steps}\nhooks {{\n{hooks}}}\n");
-    assert_eq!(hook_gaps(&pkl(steps, &format!("{commit}{push}"))), none);
+    let push = concat!(
+        "    [\"pre-push\"] {\n        steps {\n",
+        "            [\"check\"] {\n                check = \"mise run check\"\n            }\n",
+        "            [\"docs\"] {\n                glob = List(\"docs/**\", \"architecture/**\")\n                check = \"mise run docs:check\"\n            }\n",
+        "        }\n    }\n",
+    );
+    let pkl = |steps: &str, hooks: &[&str]| format!("{steps}\nhooks {{\n{}}}\n", hooks.concat());
+    assert_eq!(hook_gaps(&pkl(steps, &[scan, commit, push])), none);
     assert_eq!(
-        hook_gaps(&pkl(steps, push)),
+        hook_gaps(&pkl(steps, &[scan, push])),
         ["no commit-msg hook with the conventional commit check"]
     );
+    let no_check = push.replace("check = \"mise run check\"", "check = \"true\"");
     assert_eq!(
-        hook_gaps(&pkl(steps, commit)),
+        hook_gaps(&pkl(steps, &[scan, commit, &no_check])),
         ["no pre-push hook that calls the check task"]
     );
     // A raw command in a step is not a call of the task.
     let raw = steps.replace("mise run fmt", "cargo fmt --check");
     assert_eq!(
-        hook_gaps(&pkl(&raw, &format!("{commit}{push}"))),
+        hook_gaps(&pkl(&raw, &[scan, commit, push])),
         ["no format step that calls the fmt task"]
     );
     // The check task in the wrong hook does not count for the pre-push hook.
@@ -1026,7 +1066,67 @@ fn hooks_call_the_tasks() {
         "Builtins.check_conventional_commit",
         "check = \"mise run check\"",
     );
-    assert_eq!(hook_gaps(&pkl(steps, &wrong_hook)).len(), 2);
+    assert_eq!(hook_gaps(&pkl(steps, &[scan, &wrong_hook])).len(), 3);
+
+    for (case, steps, hooks, gap) in [
+        (
+            "the spec step on every file",
+            steps.replace("glob = \"openspec/**\"\n        ", ""),
+            vec![scan, commit, push],
+            "no step on openspec/ that calls the lint:specs task",
+        ),
+        (
+            "no audit step",
+            steps.replace("mise run test:audit", "python -m unittest"),
+            vec![scan, commit, push],
+            "no step on the audit skill that calls the test:audit task",
+        ),
+        (
+            "the scan as a top-level step",
+            steps.replace(
+                "steps {\n",
+                "steps {\n    [\"secrets\"] = Builtins.gitleaks\n",
+            ),
+            vec![commit, push],
+            "no secret scan of the staged content in the pre-commit hook alone",
+        ),
+        (
+            "the scan in both places",
+            steps.replace(
+                "steps {\n",
+                "steps {\n    [\"secrets\"] = Builtins.gitleaks\n",
+            ),
+            vec![scan, commit, push],
+            "no secret scan of the staged content in the pre-commit hook alone",
+        ),
+        (
+            "the scan of the working tree",
+            steps.to_owned(),
+            vec![
+                "    [\"pre-commit\"] {\n        steps {\n            [\"secrets\"] = Builtins.gitleaks\n        }\n    }\n",
+                commit,
+                push,
+            ],
+            "no secret scan of the staged content in the pre-commit hook alone",
+        ),
+        (
+            "the docs check before each commit",
+            steps.replace(
+                "steps {\n",
+                "steps {\n    [\"docs\"] {\n        check = \"mise run docs:check\"\n    }\n",
+            ),
+            vec![scan, commit, push],
+            "no docs check on docs/ and architecture/ in the pre-push hook alone",
+        ),
+        (
+            "the docs check with no architecture",
+            steps.to_owned(),
+            vec![scan, commit, &push.replace(", \"architecture/**\"", "")],
+            "no docs check on docs/ and architecture/ in the pre-push hook alone",
+        ),
+    ] {
+        assert_eq!(hook_gaps(&pkl(&steps, &hooks)), [gap], "{case}");
+    }
 }
 
 #[test]
@@ -1184,6 +1284,99 @@ fn ci_ok_covers_every_job() {
         none
     );
     assert_eq!(aggregate_gaps("jobs:\n  rust: {}\n"), ["no ci-ok job"]);
+}
+
+/// True if `[tools]` of a `mise.toml` pins `tool` to a release.
+fn pins_tool(mise: &str, tool: &str) -> bool {
+    toml(mise)
+        .get("tools")
+        .and_then(|tools| tools.get(tool))
+        .and_then(toml::Value::as_str)
+        .is_some_and(|release| release.chars().next().is_some_and(|c| c.is_ascii_digit()))
+}
+
+/// True if `task` has one command, it starts with `start`, and each of `words` is one of its words.
+fn task_runs(mise: &str, task: &str, start: &str, words: &[&str]) -> bool {
+    let commands = commands_of(mise, task);
+    commands.len() == 1
+        && commands[0].starts_with(start)
+        && words
+            .iter()
+            .all(|word| commands[0].split_whitespace().any(|part| part == *word))
+}
+
+/// True if the `lint:specs` task validates the specs alone, in strict mode, with a pinned CLI.
+fn specs_task_holds(mise: &str) -> bool {
+    pins_tool(mise, "npm:@fission-ai/openspec")
+        && task_runs(
+            mise,
+            "lint:specs",
+            "openspec validate ",
+            &["--specs", "--strict", "--no-interactive"],
+        )
+        && !commands_of(mise, "lint:specs")
+            .iter()
+            .any(|command| command.contains("--all") || command.contains("--changes"))
+}
+
+/// True if the `test:audit` task runs the tests of the audit skill with a pinned Python.
+fn audit_task_holds(mise: &str) -> bool {
+    pins_tool(mise, "python")
+        && task_runs(
+            mise,
+            "test:audit",
+            "python -m unittest ",
+            &[".agents/skills/tracking-audit"],
+        )
+}
+
+#[test]
+fn specs_task_validates_the_specs() {
+    let mise = repo_file("mise.toml");
+    assert!(specs_task_holds(&mise));
+    let task = "openspec validate --specs --strict --no-interactive";
+    for (case, broken) in [
+        (
+            "no pin",
+            mise.replace("\"npm:@fission-ai/openspec\"", "\"npm:other\""),
+        ),
+        (
+            "no strict mode",
+            mise.replace(task, "openspec validate --specs --no-interactive"),
+        ),
+        (
+            "the drafts too",
+            mise.replace(task, "openspec validate --all --strict --no-interactive"),
+        ),
+    ] {
+        assert!(!specs_task_holds(&broken), "{case} breaks the rule");
+    }
+}
+
+#[test]
+fn audit_task_runs_the_tests() {
+    let mise = repo_file("mise.toml");
+    assert!(audit_task_holds(&mise));
+    for (case, broken) in [
+        ("no pin", mise.replace("\npython = ", "\nother = ")),
+        (
+            "another directory",
+            mise.replace("-s .agents/skills/tracking-audit", "-s .agents/skills"),
+        ),
+    ] {
+        assert!(!audit_task_holds(&broken), "{case} breaks the rule");
+    }
+}
+
+#[test]
+fn gitleaks_is_pinned() {
+    let mise = repo_file("mise.toml");
+    assert!(pins_tool(&mise, "gitleaks"));
+    assert!(!pins_tool(
+        &mise.replace("\ngitleaks = ", "\nother = "),
+        "gitleaks"
+    ));
+    assert!(!pins_tool("[tools]\ngitleaks = \"latest\"\n", "gitleaks"));
 }
 
 /// True if one rule of `rules.design` names both a change that builds on a spike and the part

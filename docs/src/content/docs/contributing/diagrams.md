@@ -20,6 +20,7 @@ This page is the only place that states the diagram rules. The [decision](/decis
 The model is in `architecture/`. The documentation site loads it through the LikeC4 Vite plugin. A page embeds a view with the `LikeC4View` component, so that page is an MDX file.
 
 - If a change alters the architecture, update the model in the same change.
+- If a change builds a planned part of the [target architecture](/architecture/target/), it updates the model and the diagrams in the same change. The part then has the state built, and the overview picture shows it as built.
 - To make sure that the model has no error, run `pnpm model:check` in `docs/`. CI runs the same command.
 
 ## Archify

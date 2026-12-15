@@ -49,6 +49,12 @@ An API span has `mu.world` only for a call that names a world. The span of a com
 
 A field of a span or a metric event holds only ids, names, numbers and states. It never holds the text of a line, a template or a password. `mu.command` is the name of the variant of the command, not its text.
 
+### New code
+
+A change can add an entry point, an exit point or a seam. Its design then names its spans and its metrics, or it says why it needs none. An entry point is a place where a request, a command or game text enters the server or a client. An exit point is a place where data leaves it, such as a send to a game or a write to a file.
+
+A hot path gets metrics and no span. A hot path is work that runs many times a second, such as the work for each line of a game. The rules of this page for the fields of a span and of a metric event apply to new code too.
+
 ## Reason
 
 One seam keeps the engine free of the OpenTelemetry crates. The tests of the engine run the real layers with the in-memory exporters of the SDK.

@@ -23,9 +23,24 @@ steps {
         check = "yq eval '.' {{files}} > /dev/null"
     }
     ["merge-conflict"] = Builtins.check_merge_conflict
+    ["specs"] {
+        glob = "openspec/**"
+        check = "mise run lint:specs"
+    }
+    ["audit"] {
+        glob = ".agents/skills/tracking-audit/**"
+        check = "mise run test:audit"
+    }
 }
 
 hooks {
+    // An explicit hook keeps the top-level steps beside its own. The scan reads the index, not
+    // the files that `hk check` selects, so it is in this hook only.
+    ["pre-commit"] {
+        steps {
+            ["secrets"] = (Builtins.gitleaks) { scan = "staged" }
+        }
+    }
     // The message of each commit follows the Conventional Commits format.
     ["commit-msg"] {
         steps {
@@ -36,6 +51,12 @@ hooks {
         steps {
             ["check"] {
                 check = "mise run check"
+            }
+            // hk matches the glob against the files of the pushed commits, so this step runs
+            // only for a push that changes the docs or the model.
+            ["docs"] {
+                glob = List("docs/**", "architecture/**")
+                check = "mise run docs:check"
             }
         }
     }
