@@ -368,7 +368,7 @@ A server that opens a journal file SHALL keep each event that the file holds, wi
 - **THEN** the read gives `a1` and no event of `beta/bryn`
 
 ### Requirement: Each journal has a journal id
-Each journal SHALL have a journal id, a ULID. At the creation of a journal file, the server SHALL make the id and store it in the file. A server that opens the same file again SHALL report the same id. A memory journal SHALL get a new id at each start of the server.
+Each journal SHALL have a journal id, a ULID. At the creation of a journal file, the server SHALL make the id and store it in the file. A server that opens the same file again SHALL report the same id. A restore SHALL give a journal file the journal id of the backup, and the file SHALL keep that id. A memory journal SHALL get a new id at each start of the server.
 
 #### Scenario: The journal id of a file outlives a restart
 - **GIVEN** a server with `--journal-file <dir>/j.db` served, and a client read the journal id from the first message of a stream
@@ -385,6 +385,11 @@ Each journal SHALL have a journal id, a ULID. At the creation of a journal file,
 - **GIVEN** a server with `--journal-kind memory` served, and a client read its journal id
 - **WHEN** the server restarts with `--journal-kind memory`, and the client subscribes again
 - **THEN** the first message carries a different journal id
+
+#### Scenario: A restored file keeps the journal id of the backup
+- **GIVEN** a backup of a journal with the journal id `<id>`, restored into a server with `--journal-file <dir>/new.db`
+- **WHEN** the server restarts with `--journal-file <dir>/new.db`, and a client subscribes
+- **THEN** the first message carries `<id>`
 
 ### Requirement: The first message carries the journal id
 The first message of each stream SHALL carry the journal id, beside the id of the server instance.
