@@ -1,0 +1,5 @@
+schema: spec-driven-reviewed
+created: 2026-12-15
+goal: |
+  It asks for `mu world rename <old> <new>`. The world keeps its scripts, its stored password
+  and its stored history.
