@@ -2585,22 +2585,25 @@ dependencies = [
 
 [[package]]
 name = "mu-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "backon",
  "buffa",
  "connectrpc",
  "futures",
  "http",
+ "hyper-util",
  "mu-proto",
  "thiserror 2.0.21",
  "tokio",
+ "tower-service",
+ "tracing",
  "ulid",
 ]
 
 [[package]]
 name = "mu-config"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "toml",
@@ -2612,7 +2615,7 @@ dependencies = [
 
 [[package]]
 name = "mu-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fancy-regex 0.21.0",
  "fastrand",
@@ -2643,7 +2646,7 @@ dependencies = [
 
 [[package]]
 name = "mu-proto"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "buffa",
  "connectrpc",
