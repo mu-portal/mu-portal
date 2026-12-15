@@ -48,7 +48,7 @@ Alternative: the server writes into the open file. Rejected, because a failed re
 
 The live channel of the journal is a `broadcast::Sender` under the lock. The swap puts a new sender in its place and drops the old one. Each open receiver then gets `Closed`, and the stream of each subscriber ends. A client subscribes again, and the first message carries the new journal id.
 
-The task `run_server_handlers` in `crates/mu-core/src/portal.rs` also holds a subscription. Today it stops for good when its channel closes. It changes to subscribe again from the new `last` plus 1 after a restore, so the server handlers go on.
+The task `run_server_handlers` in `crates/mu-core/src/portal.rs` also holds a subscription. Today a closed channel stops it for good. It changes to subscribe again from the new `last` plus 1 after a restore, so the server handlers go on.
 
 Alternative: a flag that each stream reads. Rejected, because a closed channel already ends a stream.
 
