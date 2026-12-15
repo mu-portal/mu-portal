@@ -94,6 +94,8 @@ An older mu wrote backups of the version 1, with no `world_key`. `mu journal res
 
 A backup of the restored journal has the version 2. An older mu does not read a backup of the version 2.
 
+Make a backup with the `mu` of the same build as the server. An older `mu` writes the events of a newer server as a backup of the version 1, and `mu journal restore` refuses that file.
+
 ## After an upgrade of mu
 
 A new build of mu can change the format of the journal file. The server then moves the file to the new format at its next start. You do not run a command for this.

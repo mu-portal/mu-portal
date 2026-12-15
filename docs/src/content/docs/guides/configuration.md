@@ -709,7 +709,7 @@ The command prints `alpha/aria: renamed to beta/bryn`. The world keeps these par
 - The character file. The server writes `characters/beta/bryn.toml` with the same text, and deletes `characters/alpha/aria.toml`.
 - The scripts of the character. The server moves `scripts/characters/alpha/aria` to `scripts/characters/beta/bryn`.
 - The password that the server stored. The server stores a new item for the new id, writes its reference into the character file, and deletes the old item. A reference to a secret that you keep stays as it is.
-- The layout entries. In each client layer file, the entry of `alpha/aria` in `[world-layouts]` gets the key `beta/bryn`. An older entry of `beta/bryn` is replaced. An entry of a game stays.
+- The layout entries. In each client layer file, the entry of `alpha/aria` in `[world-layouts]` gets the key `beta/bryn`. The entry replaces an older entry of `beta/bryn`. An entry of a game stays.
 - The history. The journal gives each stored event of the world under the new id.
 
 If the game of the new id has no game file, the server copies the game file of the old game. It also copies the directory `scripts/games/alpha` to `scripts/games/beta`. The command then prints the path of the new game file first. The old game file and its scripts stay.
