@@ -13,6 +13,8 @@ workspace = true
 
 [dependencies]
 clap = { workspace = true }
+futures = { workspace = true }
+hex = { workspace = true }
 http = { workspace = true }
 mu-client = { path = "../mu-client" }
 mu-config = { path = "../mu-config" }
@@ -31,6 +33,7 @@ rustls = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 signal-hook = { workspace = true }
+tempfile = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 toml = { workspace = true }
@@ -51,8 +54,7 @@ axum = { workspace = true }
 axum-server = { workspace = true }
 cargo_metadata = { workspace = true }
 connectrpc = { workspace = true }
-futures = { workspace = true }
-hex = { workspace = true }
+jsonschema = { workspace = true }
 opentelemetry-proto = { workspace = true }
 opentelemetry_sdk = { workspace = true, features = ["testing"] }
 portable-pty = { workspace = true }
@@ -65,7 +67,6 @@ rusqlite = { workspace = true }
 serde-saphyr = { workspace = true }
 sha3 = { workspace = true }
 syn = { workspace = true }
-tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tonic = { workspace = true, features = ["router", "server"] }
 ulid = { workspace = true }

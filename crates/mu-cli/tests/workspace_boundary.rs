@@ -169,6 +169,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "futures",
             "hex",
             "http",
+            "jsonschema",
             "opentelemetry",
             "opentelemetry-otlp",
             "opentelemetry-proto",

@@ -123,7 +123,7 @@ Alternative: write the schema by hand with no check. Rejected, because the schem
 - I5: The backup verb never replaces a file, and never leaves a partial one. Enforced: `crates/mu-cli/src/journal_verb.rs`. Test: `a_failed_stream_leaves_no_file` in `crates/mu-cli/src/journal_verb.rs`.
 - I6: While the server waits for a restore, no world connects. Enforced: `crates/mu-core/src/portal.rs`. Test: `an_autoconnect_world_waits` in `crates/mu-cli/tests/journal_backup.rs`.
 - I8: A held journal records no event until the release. Enforced: `crates/mu-core/src/session.rs`. Test: `a_held_world_with_a_bad_script_records_nothing` in `crates/mu-cli/tests/journal_backup.rs`.
-- I9: The server handlers go on after a restore. Enforced: `crates/mu-core/src/portal.rs`. Test: `server_handlers_go_on_after_a_restore` in `crates/mu-core/src/portal.rs`.
+- I9: The server handlers go on after a restore. Enforced: `crates/mu-core/src/portal.rs`. Test: `server_handlers_go_on_after_a_restore` in `crates/mu-core/tests/restore_hold.rs`.
 - I7: Each line of a backup matches the schema file. Enforced: `crates/mu-cli/src/backup_format.rs`. Test: `a_backup_matches_its_schema` in `crates/mu-cli/tests/journal_backup.rs`, and `edge_lines_match_the_schema` in `crates/mu-cli/src/backup_format.rs`.
 
 ## Not covered
