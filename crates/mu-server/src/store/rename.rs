@@ -390,11 +390,18 @@ impl Rename<'_> {
             undo.push(Undo::File(game.path.clone()));
         }
         if let Some(dirs) = &plan.game_scripts {
-            // A copy that fails can leave a part of the directory, so its undo is there first.
-            undo.push(Undo::Copy(dirs.to.clone()));
             let (from, to, shown) = (root.join(&dirs.from), root.join(&dirs.to), dirs.to.clone());
+            let (made, named) = (to.clone(), shown.clone());
             on_disk(Step::Game, move || {
-                copy_dir(&from, &to).map_err(|error| format!("{shown}: {error}"))
+                fs::create_dir(&made).map_err(|error| format!("{named}: {error}"))
+            })
+            .await?;
+            // The undo removes the whole directory, so it is on the list only after the rename
+            // made the directory. A copy that fails can leave a part of it, so the undo is
+            // there before the copy.
+            undo.push(Undo::Copy(dirs.to.clone()));
+            on_disk(Step::Game, move || {
+                copy_into(&from, &to).map_err(|error| format!("{shown}: {error}"))
             })
             .await?;
         }
@@ -638,15 +645,14 @@ async fn undone(
     }
 }
 
-/// Copies the directory `from` to the new directory `to`, with each file and each directory in
-/// it.
-fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
-    fs::create_dir(to)?;
+/// Copies each file and each directory of the directory `from` into the directory `to`.
+fn copy_into(from: &Path, to: &Path) -> io::Result<()> {
     for entry in fs::read_dir(from)? {
         let entry = entry?;
         let target = to.join(entry.file_name());
         if entry.file_type()?.is_dir() {
-            copy_dir(&entry.path(), &target)?;
+            fs::create_dir(&target)?;
+            copy_into(&entry.path(), &target)?;
         } else {
             fs::copy(entry.path(), target)?;
         }
