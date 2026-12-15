@@ -5059,3 +5059,79 @@ fn a_new_pane_of_all_worlds_names_the_owner_of_a_notice() {
         "{notice}"
     );
 }
+
+/// The kept error notices of `model` that name a loss of the server.
+fn losses(model: &Model) -> Vec<&str> {
+    model
+        .notices_of(Level::Error)
+        .into_iter()
+        .filter(|text| text.starts_with("the client lost the server: "))
+        .collect()
+}
+
+fn lost_with(cause: mu_client::LostCause) -> Msg {
+    Msg::Client(ClientEvent::Lost(cause))
+}
+
+#[test]
+fn a_clean_end_names_the_closed_stream() {
+    let mut model = model();
+    update(&mut model, lost_with(mu_client::LostCause::Ended));
+    assert_eq!(
+        losses(&model),
+        ["the client lost the server: the server closed the stream"]
+    );
+}
+
+#[test]
+fn an_error_of_the_stream_names_its_text() {
+    let mut model = model();
+    let error = mu_client::ClientError::Failed {
+        code: mu_client::Code::Unavailable,
+        message: "connection reset".to_owned(),
+    };
+    update(&mut model, lost_with(mu_client::LostCause::Failed(error)));
+    assert_eq!(
+        losses(&model),
+        ["the client lost the server: unavailable: connection reset"]
+    );
+}
+
+#[test]
+fn a_second_loss_adds_no_notice() {
+    let mut model = model();
+    update(&mut model, lost_with(mu_client::LostCause::Ended));
+    update(&mut model, lost_with(mu_client::LostCause::Ended));
+    assert_eq!(losses(&model).len(), 1);
+}
+
+#[test]
+fn a_loss_after_a_resume_adds_a_notice() {
+    let mut model = model();
+    update(&mut model, lost_with(mu_client::LostCause::Ended));
+    update(
+        &mut model,
+        Msg::Client(ClientEvent::Resumed { last_seq: 0 }),
+    );
+    update(&mut model, lost_with(mu_client::LostCause::Ended));
+    assert_eq!(losses(&model).len(), 2);
+}
+
+#[test]
+fn the_notice_of_a_loss_stays_after_a_reset() {
+    let mut model = model();
+    update(&mut model, lost_with(mu_client::LostCause::Ended));
+    update(&mut model, Msg::Client(reset_to(1, 3)));
+    replay(&mut model, 1..=3);
+    let rows = block_rows(&mut model, "main");
+    assert_eq!(
+        (
+            losses(&model).len(),
+            rows.iter()
+                .filter(|row| row.contains("the client lost the server: "))
+                .count()
+        ),
+        (1, 1),
+        "{rows:?}"
+    );
+}

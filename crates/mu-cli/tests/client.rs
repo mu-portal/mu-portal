@@ -201,9 +201,13 @@ async fn lost_stream_resumes_through_relay() {
         })
         .await;
     let rows = client.rows();
+    let losses = rows
+        .iter()
+        .filter(|row| row.contains("the client lost the server: "))
+        .count();
     assert_eq!(
-        rows.iter().filter(|row| row.trim() == line).count(),
-        1,
+        (rows.iter().filter(|row| row.trim() == line).count(), losses),
+        (1, 1),
         "{}",
         client.contents()
     );

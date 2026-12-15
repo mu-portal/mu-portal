@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use mu_client::ClientEvent;
+use mu_client::{ClientEvent, LostCause};
 use mu_config::KeyContext;
 use mu_config::stream::{StreamName, Streams};
 use mu_proto::{EventKind, Source, World as ProtoWorld};
@@ -2170,7 +2170,16 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
                 Vec::new()
             }
         }
-        ClientEvent::Lost(_) => {
+        ClientEvent::Lost(cause) => {
+            // One loss gives one notice, until the stream resumes or starts again.
+            if !model.lost {
+                let cause = match cause {
+                    LostCause::Ended => "the server closed the stream".to_owned(),
+                    LostCause::Failed(error) => error.to_string(),
+                };
+                let text = format!("the client lost the server: {cause}");
+                model.keep_notice(Owner::Client, Level::Error, &text);
+            }
             model.lost = true;
             return_waiting(model, "the client lost the server");
             Vec::new()

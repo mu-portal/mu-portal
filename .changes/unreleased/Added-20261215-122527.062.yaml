@@ -1,0 +1,3 @@
+kind: Added
+body: 'When the terminal client loses the event stream, a notice names the cause: the server closed the stream, or the text of the error. One loss gives one notice, and the notice stays after the client starts again from the journal.'
+time: 2026-12-15T12:25:27.06207-05:00
