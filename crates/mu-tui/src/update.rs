@@ -264,8 +264,7 @@ pub enum Action {
 /// What the loop must do after an update.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
-    /// Make the send, a text of the pose editor or one line of it to the world that had the
-    /// focus at the key, and give the answer back as a [`Msg::Reply`].
+    /// Make the send to its world, and give the answer back as a [`Msg::Reply`].
     Send(Send),
     /// Leave the client.
     Quit,

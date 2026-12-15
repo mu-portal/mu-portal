@@ -54,7 +54,7 @@ const ENGINE_NAMES: [&str; 8] = [
 ];
 
 /// The parts of `mu-tui` that the source of `mu-cli` names: the run of the terminal client, its
-/// clock and the writer of a layout file. The client rules are in `mu-client`.
+/// clock and the writer of a layout file.
 const TUI_PARTS: [&str; 3] = ["run", "system_ms", "layout_file"];
 
 /// The rules that a scan applies.

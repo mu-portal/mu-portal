@@ -36,8 +36,7 @@ pub enum ClientError {
 
 impl ClientError {
     /// The text that a person reads: the message of the server alone for a refusal with a
-    /// message, and else the whole text of the error, so the text names enough to find the
-    /// cause.
+    /// message, and else the whole text of the error.
     #[must_use]
     pub fn reason(&self) -> String {
         match self {

@@ -289,7 +289,7 @@ mod tests {
     }
 
     proptest! {
-        /// I6 and I13: at most one wait runs, no wait is over 5 seconds, and while the
+        /// At most one wait runs, no wait is over 5 seconds, and while the
         /// configuration stays stale at most one failure is reported.
         #[test]
         fn at_most_one_wait_runs(steps in prop::collection::vec(step(), 0..80)) {

@@ -4,9 +4,9 @@ use std::time::Duration;
 
 use crate::ClientError;
 
-/// The default time limit of a call that gives one answer. A send waits on the server for at
-/// most two writes to the game, of 10 s each. The limit is above that, so the server's own answer
-/// comes first when the game is slow.
+/// The default time limit of a call that gives one answer. It must stay above the longest send
+/// of the server, two writes to the game at the write timeout of `mu-core`, so that the answer of
+/// the server comes first when the game is slow.
 pub const CALL_LIMIT: Duration = Duration::from_secs(30);
 
 /// The output of `future`, or [`ClientError::NoAnswer`] if `limit` ends first. A caller puts

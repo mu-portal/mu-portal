@@ -100,8 +100,8 @@ impl Sends {
         released
     }
 
-    /// Takes the answer `answer` to the send `id`. An answer for a send that the queue did not
-    /// release, or holds no longer, changes nothing.
+    /// Takes the answer `answer` to the send `id`. An answer to a send that is not the released
+    /// send of its world changes nothing.
     pub fn answered(&mut self, id: SendId, answer: &SendAnswer) -> Answered {
         let Some((world, queue)) = self
             .worlds
@@ -402,7 +402,7 @@ mod tests {
         left: HashMap<String, Vec<SendId>>,
         /// The texts of each add of each world, in order.
         added: HashMap<String, Vec<String>>,
-        /// For each step, whether a world had two released sends with no answer.
+        /// Whether, at any step, a world had two released sends with no answer.
         two_released: bool,
     }
 
@@ -523,13 +523,13 @@ mod tests {
     }
 
     proptest! {
-        /// I1: at most one send of a world is released and not answered.
+        /// At most one send of a world is released and not answered.
         #[test]
         fn one_send_of_a_world_is_released(steps in prop::collection::vec(step(), 0..80)) {
             prop_assert!(!run(&steps).two_released);
         }
 
-        /// I2: each send ends one time: the server took it, or the queue gave it back.
+        /// Each send ends one time: the server took it, or the queue gave it back.
         #[test]
         fn each_send_ends_one_time(steps in prop::collection::vec(step(), 0..80)) {
             let trace = run(&steps);
@@ -538,7 +538,7 @@ mod tests {
             prop_assert_eq!((trace.ended.len(), ended.len()), (added, added));
         }
 
-        /// I3: the sends of one world leave the queue in the order of the adds.
+        /// The sends of one world leave the queue in the order of the adds.
         #[test]
         fn sends_of_a_world_keep_their_order(steps in prop::collection::vec(step(), 0..80)) {
             let trace = run(&steps);
@@ -551,7 +551,7 @@ mod tests {
             }
         }
 
-        /// I4: no two sends of one queue have the same identity.
+        /// No two sends of one queue have the same identity.
         #[test]
         fn identities_do_not_repeat(steps in prop::collection::vec(step(), 0..80)) {
             let trace = run(&steps);

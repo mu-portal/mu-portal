@@ -35,7 +35,7 @@ pub(crate) type Backups = ServerStream<
     proto::__buffa::view::BackupJournalResponseView<'static>,
 >;
 
-/// The client of one server, on its Unix socket.
+/// The client of one server, over an [`ApiTransport`].
 #[derive(Clone)]
 pub struct PortalClient {
     pub(crate) inner: proto::PortalServiceClient<Transport>,
@@ -99,7 +99,7 @@ impl PortalClient {
         call: impl Future<Output = Result<T, ConnectError>>,
     ) -> Result<T, ClientError> {
         let span = call_span(method, world);
-        // The future of a call is large, so each caller holds a box of it.
+        // The future of a call is large, so it goes in a box.
         let call = Box::pin(call.instrument(span.clone()));
         let result = match self.limit {
             Some(limit) => within(limit, call)
@@ -315,8 +315,7 @@ impl PortalClient {
     }
 
     /// Asks the server to delete the character file of `world` with the scripts of its
-    /// character, and to remove the world from the
-    /// engine.
+    /// character, and to remove the world from the engine.
     ///
     /// # Errors
     ///
@@ -506,8 +505,8 @@ impl PortalClient {
             .into_owned())
     }
 
-    /// Writes the layout file `name` with `lines`. With `device`, the layer of that device then
-    /// names the layout.
+    /// Writes the layout file `name` with `plan`. With `device`, the layer of that device then
+    /// names the layout, for the entry `key` if one is given.
     ///
     /// # Errors
     ///

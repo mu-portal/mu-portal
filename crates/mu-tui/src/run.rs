@@ -588,7 +588,7 @@ where
     screen::finish(drawn, ended)
 }
 
-/// The [`ControlError`] of a connect or a disconnect that gave `error`: a refusal of what the
+/// The [`ControlError`] of a control call, such as a connect, that gave `error`: a refusal of what the
 /// user asked, else a failed call. The reason is [`ClientError::reason`].
 #[must_use]
 pub fn control_error(error: &ClientError) -> ControlError {

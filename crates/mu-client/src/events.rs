@@ -359,9 +359,10 @@ impl Cursor {
     /// other journal resets the client. An id that is not a ULID, such as the empty id of an
     /// older server, matches no journal, so it always resets.
     ///
-    /// A stream that the client opened from a number past 1 gives no answer for another journal:
-    /// none means that the client subscribes again, from 1, and the `Hello` of that stream resets
-    /// it. So a reset always names the journal of the events that follow it.
+    /// A stream that the client opened from a number past 1 gives no answer for a `Hello` that
+    /// does not resume, of another journal or past the end of this one: none means that the
+    /// client subscribes again, from 1, and the `Hello` of that stream resets it. A reset always
+    /// names the journal of the events that follow it.
     fn hello(
         &mut self,
         journal_id: JournalId,
@@ -564,7 +565,7 @@ mod tests {
     }
 
     proptest! {
-        /// I7: since the last reset, the stream gives no event with a number at or below the last
+        /// Since the last reset, the stream gives no event with a number at or below the last
         /// one. A stream gives its `Hello` before its events, so an event before the first `Hello`
         /// of a stream, or after a `Hello` that ends the stream, never reaches the cursor.
         #[test]

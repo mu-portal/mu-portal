@@ -65,8 +65,7 @@ pub(crate) async fn answered<T>(
     timed(call, wait, || no_answer(url, wait)).await
 }
 
-/// The answer of `call`, or the text of `late` when `wait` ends first. A verb bounds its own
-/// steps with its wait, so its client has no time limit of its own.
+/// The answer of `call`, or the text of `late` when `wait` ends first.
 ///
 /// # Errors
 ///
