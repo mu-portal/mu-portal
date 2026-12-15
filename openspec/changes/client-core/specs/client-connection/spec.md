@@ -115,6 +115,10 @@ IF a call gets no answer within its time limit, THEN `mu-client` SHALL end the c
 - **THEN** the call ends with the error of the limit, and the error holds 200 ms
 - **AND** the text of the error is `the server gave no answer in 200 ms`
 
+#### Scenario: The text of a limit
+- **WHEN** a test reads the text of the error for the limits 30 s, 1 s, 1500 ms and 999 ms
+- **THEN** the texts end with `30 s`, `1 s`, `1500 ms` and `999 ms`
+
 #### Scenario: A send with no answer
 - **GIVEN** a client with a limit of 200 ms that reaches a server through a relay, and the relay forwards no byte
 - **WHEN** the client sends `one` to `alpha/aria`
@@ -151,7 +155,7 @@ The reason that a person reads SHALL be the message of the server alone for a re
 - **THEN** the reason is `unavailable: connection refused`
 
 ### Requirement: The configuration fetch tries again
-The configuration is stale WHILE the newest store hash differs from the hash of the applied configuration. IF a fetch fails WHILE the configuration is stale, THEN `mu-client` SHALL ask for one fetch after a wait. It SHALL report only the first failure since the last apply. The first wait SHALL be 100 milliseconds, and each next wait SHALL be twice the wait before it, to at most 5 seconds. A failure WHILE a wait runs SHALL NOT change the next wait.
+The configuration is stale WHILE the newest store hash differs from the hash of the applied configuration. IF a fetch fails WHILE the configuration is stale, THEN `mu-client` SHALL ask for one fetch after a wait. WHILE the configuration stays stale, it SHALL report only the first failure. The first wait SHALL be 100 milliseconds, and each next wait SHALL be twice the wait before it, to at most 5 seconds. A failure WHILE a wait runs SHALL NOT change the next wait.
 
 #### Scenario: A new hash asks for a fetch
 - **GIVEN** the applied configuration has the store hash `h1`
@@ -196,6 +200,11 @@ The configuration is stale WHILE the newest store hash differs from the hash of 
 - **WHEN** the wait ends, and the next fetch fails
 - **THEN** `mu-client` asks for a wait of 200 milliseconds
 
+#### Scenario: A failure during a wait after an apply
+- **GIVEN** a fetch of `h2` failed, its wait runs, and the client then applied the configuration of the store hash `h3`
+- **WHEN** the store hash `h4` comes, its fetch fails before the wait ends, the wait ends, and the next fetch fails
+- **THEN** `mu-client` reports one failure since the apply
+
 ### Requirement: The event stream starts from a position
 A position is the journal and the number of the last event that a client read. WHERE a client gives a position, the event stream SHALL give the events after that number. IF the server has another journal, THEN the stream SHALL start again from the first event, and it SHALL say so. A journal that holds fewer events than that number SHALL do the same. With no position, the stream SHALL start from the first event.
 
@@ -212,6 +221,12 @@ A position is the journal and the number of the last event that a client read. W
 
 #### Scenario: A position past the end of the journal
 - **GIVEN** a server whose journal holds the events 1 to 5, and a client with a position of event 9 of that journal
+- **WHEN** the client opens the event stream from that position
+- **THEN** the stream says that it starts again, and its first event has the number 1
+
+#### Scenario: A position at the largest number
+- **GIVEN** a server whose journal holds the events 1 to 5
+- **AND** a client with a position of that journal at the largest number of 64 bits
 - **WHEN** the client opens the event stream from that position
 - **THEN** the stream says that it starts again, and its first event has the number 1
 
@@ -266,6 +281,11 @@ WHEN the event stream ends, `mu-client` SHALL report the loss one time, with its
 - **WHEN** a test opens a stream
 - **THEN** the open fails with an error
 
+#### Scenario: The text of a failed connect
+- **GIVEN** a client over a socket path with no file
+- **WHEN** the client lists the worlds
+- **THEN** the text of the error is the text that the client of today gives for that path, which names the path
+
 #### Scenario: A client over a transport of the caller
 - **GIVEN** a server on a Unix socket, and a transport that a test defines, which opens that socket and counts its opens
 - **WHEN** a client over that transport lists the worlds
@@ -314,6 +334,11 @@ The source of `mu-cli` SHALL name only these parts of `mu-tui`: the run of the t
 - **GIVEN** a source text of `mu-cli` with the line `use mu_tui as tui;`
 - **WHEN** the source rule check reads the text
 - **THEN** it reports the line
+
+#### Scenario: Another name inside a group
+- **GIVEN** a source text of `mu-cli` with the line `use mu_tui::{self as tui};`, and a second text with the line `extern crate mu_tui as tui;`
+- **WHEN** the source rule check reads each text
+- **THEN** it reports each line
 
 #### Scenario: A part that the verbs can name
 - **GIVEN** a source text of `mu-cli` that names `mu_tui::run`, `mu_tui::system_ms` and `mu_tui::layout_file`
@@ -366,6 +391,11 @@ The source of `mu-cli` SHALL name only these parts of `mu-tui`: the run of the t
 - **GIVEN** a test that reads the metrics of a client, and the client reads the event stream through a relay
 - **WHEN** the relay cuts the connection
 - **THEN** the sum `mu.client.stream.losses` is 1, with `mu.stream.end` equal to `failed`
+
+#### Scenario: The count of a stream that the server ends
+- **GIVEN** a test that reads the metrics of a client that reads the event stream of a server
+- **WHEN** the server stops in order, and the stream ends with no error
+- **THEN** the sum `mu.client.stream.losses` is 1, with `mu.stream.end` equal to `ended`
 
 #### Scenario: The count of a call with no answer
 - **GIVEN** a test that reads the metrics of a client with a limit of 200 ms, and a relay that forwards no byte

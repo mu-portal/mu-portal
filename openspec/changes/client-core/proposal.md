@@ -36,14 +36,12 @@ The changes in `mu-client`:
 - The transport is a trait in `mu-client`. It opens a stream of bytes, and `mu-client` runs HTTP/2 over that stream. The Unix socket is its one implementation in this change. Contract tests take each implementation of the trait.
 - `mu-client` names no crate of a network transport. A later network transport is a crate of its own.
 - `mu-client` makes a span for each call and for each open of a transport. It counts the lost streams and the calls with no answer. It uses `tracing`, as `mu-core` does. The export from the process of a client and the trace context to the server stay with #579.
-- The messages of a reply stay the types of `mu-proto`. The layer of the screen rules makes its own types for the binding, so a second set here converts each message twice.
 - The client stays a concrete type with no trait over it. The model takes messages and returns effects, so its tests need no client.
 
 The changes in the other crates:
 
 - The model of `mu-tui` holds the queue type and the retry type of `mu-client`. It keeps what it shows of a send that waits. It takes the order, the time limit and the refusals from `mu-client`.
 - `mu-cli` imports no client rule from `mu-tui`. A source rule test enforces this with a list of the parts of `mu-tui` that `mu-cli` can name.
-- A new decision page, "Client layers", holds the table and the rules above.
 
 What you notice:
 
@@ -58,6 +56,7 @@ Not tested: no new case needs a live game. No test covers a network transport, b
 
 Not in this change:
 
+- Message types of `mu-client`. The messages of a reply stay the types of `mu-proto`. The layer of the screen rules makes its own types for the binding, so a second set here converts each message twice.
 - The screen rules with no terminal, and the binding for a native app. #570 holds them.
 - The split of the model, #294.
 - A transport over a network, the caller of a request and its scope. #296 holds them.
@@ -85,7 +84,7 @@ The open points of the draft, and where each answer is:
 - `crates/mu-client`: the transport trait, the error type, the identity of a send, the send order, the time limit and the retry. The one file `lib.rs` becomes modules.
 - `crates/mu-tui`: `run.rs` loses the time limit and the refusal codes. The model loses the rules of the queue of the sends and of the configuration retry, and holds the types of `mu-client`. `config.rs` keeps the fetch for the crate alone.
 - `crates/mu-cli`: `client.rs` and `reached.rs` take the time limit and the fetch from `mu-client`. The test `source_rules.rs` gets one rule.
-- The Contributing page for the workspace: the part "Seams" loses two entries of its last column. They are the client rules that `mu-cli` takes from `mu-tui`, and the sends of the terminal client.
-- A new decision page for the client layers, and the architecture page of the terminal client.
+- The Contributing page for the workspace: the part "Seams" loses three entries of its last column. They are the client rules that `mu-cli` takes from `mu-tui`, the sends of the terminal client and the store hash.
+- A new decision page, "Client layers", which holds the layer table and the rules of the layers. The architecture page of the terminal client also changes.
 - A change note, because the notice of a lost stream is new.
 - No change to the API. `mu-client` gets three direct dependencies that are in the lock file already: `hyper-util`, `tower-service` and `tracing`.

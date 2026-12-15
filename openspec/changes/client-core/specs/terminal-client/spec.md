@@ -36,6 +36,13 @@ WHEN the event stream ends, the client SHALL add one notice of the level error, 
 - **WHEN** the client reads the events of the new journal
 - **THEN** the notices still hold the line of the loss
 
+### Requirement: The terminal client limits each call
+The terminal client SHALL run each call to the server under the default time limit of `mu-client`, which is 30 seconds.
+
+#### Scenario: The limit of the terminal client
+- **WHEN** a test reads the limit of the client that the verb `mu client` gives to the terminal client
+- **THEN** the limit is 30 seconds
+
 ## MODIFIED Requirements
 
 ### Requirement: The sends to a world go in order

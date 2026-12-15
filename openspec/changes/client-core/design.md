@@ -52,11 +52,11 @@ Alternative: a tool that reads the source and checks the layers, in the style of
 
 ### D2: The transport is a trait that opens a stream of bytes
 
-The trait `ApiTransport` in the new file `crates/mu-client/src/transport.rs` has two methods. `open` gives a future of one stream of bytes, or an IO error. `name` gives a fixed name of the kind of the transport, such as `unix`, for the telemetry of D12. The stream is a boxed value that reads and writes as the Tokio traits state. So the trait works behind `dyn`, and no caller needs a type parameter.
+The trait `ApiTransport` in the new file `crates/mu-client/src/transport.rs` has two methods. `open` gives a future of one stream of bytes, or an `OpenError`. An `OpenError` holds the IO error and a text of the transport that says what failed, such as `unix socket connect to <path> failed`. `name` gives a fixed name of the kind of the transport, such as `unix`, for the telemetry of D12. The stream is a boxed value that reads and writes as the Tokio traits state. So the trait works behind `dyn`, and no caller needs a type parameter.
 
 `mu-core` has the traits `Transport` and `ByteStream` in `crates/mu-core/src/transport.rs`, for the connection to a game. The new trait has the same form and another name, because it carries the API and not a game. `mu-client` cannot use the traits of `mu-core`. `ALLOWED_EDGES` gives `mu-client` no edge to `mu-core`, so that a client does not carry the engine. A shared crate for one trait of two lines is not worth a new edge.
 
-`mu-client` runs HTTP/2 over the stream. It gives `connectrpc` a connector that calls `open`, through `Http2Connection::lazy_with_connector`. The authority of each request stays `http://localhost`.
+`mu-client` runs HTTP/2 over the stream. It gives `connectrpc` a connector that calls `open`, through `Http2Connection::lazy_with_connector`. The connector makes an `OpenError` into the error that `lazy_unix` makes today, with `ConnectError::unavailable_from_transport`. So the text of a failed connect stays the same, and a test fixes that text before the connector changes. The authority of each request stays `http://localhost`.
 
 This needs two crates that are in the lock file already, through `connectrpc`: `tower-service` for the trait of the connector, and `hyper-util` for the adapter from a Tokio stream. Both enter `[workspace.dependencies]` and the list of `mu-client` in `ALLOWED_CRATES`. The adapter of `hyper-util` is not checked against its documentation yet, so a task reads it first.
 
@@ -102,7 +102,7 @@ Alternative: one struct with a code enum and a method `is_refusal`. A caller can
 
 `PortalClient` holds a limit, and each call that gives one answer runs under it. The default is `CALL_LIMIT`, 30 seconds, which moves from `crates/mu-tui/src/run.rs` to the new file `crates/mu-client/src/limit.rs`. `with_limit` sets another limit, and `without_limit` sets none.
 
-The function `within` puts one future under a limit. If the limit ends first, it gives `ClientError::NoAnswer`. The future can have any output, so a step of a verb with an error of its own type also fits. A caller uses it for several calls under one limit. `crates/mu-cli/src/client.rs` and `crates/mu-cli/src/reached.rs` do that with `connect_wait`, on a client with no limit of its own. They keep their own texts for a wait that ended.
+The function `within` puts one future under a limit. If the limit ends first, it gives `ClientError::NoAnswer`. The future can have any output, so a step of a verb with an error of its own type also fits. A caller uses it for several calls under one limit. `crates/mu-cli/src/client.rs` and `crates/mu-cli/src/reached.rs` do that with `connect_wait`. For those steps they use `without_limit`, which gives a copy of the client with no limit. The client that `crates/mu-cli/src/client.rs` gives to `mu_tui::run` keeps the default limit. The method `limit` gives the limit of a client, and a test asserts it for that client. They keep their own texts for a wait that ended.
 
 The open of a stream is not under the limit of a call. The connection of `connectrpc` has its own limit for the start of a connection, and the resume tries again by itself.
 
@@ -141,10 +141,12 @@ The later crate of the screen rules holds a `Sends` in the same way. If a client
 | `applied(hash)` | Nothing. It records the hash of the applied configuration |
 | `hash(hash)` | If the configuration is stale, a fetch |
 | `fetched(hash)` | Whether the reply is of the newest hash, so the client applies it |
-| `failed()` | Whether to report the failure. If no wait runs, also the wait before the next fetch |
+| `failed()` | Whether to report the failure. If no wait runs, also the wait before the next fetch. It reports only the first failure while the configuration stays stale |
 | `wait_ended()` | If the configuration is still stale, a fetch |
 
 The waits come from `backoff`, which is in `mu-client` already.
+
+`ConfigFollow` holds whether it reported a failure apart from the count of the failures. An apply, and a hash that goes back to the applied one, clear both.
 
 A failure while a wait runs does not count. Today `config_failed` counts it, so the wait after it skips one step: 400 milliseconds after 100. With the new type, that wait is 200 milliseconds. This is the one change of a wait.
 
@@ -162,6 +164,8 @@ Alternative: a stream in `mu-client` that watches the hash, fetches and tries ag
 
 The resume drops an event with a number at or below the last one. This guard moves into a method of the resume with no IO. So a unit test can give it such an event.
 
+The resume asks the server for the events after the last number. A position at the largest number has no next number. The resume then starts from the first event, as for a position past the end of the journal.
+
 The terminal client still passes no position. The position is for a client that keeps its lines across a restart.
 
 ### D9: The terminal client shows the cause in a kept notice
@@ -178,7 +182,7 @@ The branch of `ClientEvent::Lost` is in `crates/mu-tui/src/update.rs`. If `model
 
 - The new decision page `docs/src/content/docs/decisions/client-layers.md` holds D1 to D3 and the alternatives.
 - `docs/src/content/docs/decisions/terminal-client-architecture.md` and `docs/src/content/docs/architecture/terminal-client.mdx` say where the queue and the retry are.
-- `docs/src/content/docs/contributing/workspace.md` loses two entries of the last column of the part "Seams".
+- `docs/src/content/docs/contributing/workspace.md` loses three entries of the last column of the part "Seams": the client rules that `mu-cli` takes from `mu-tui`, the sends of the terminal client and the store hash.
 - `architecture/target.c4` marks the transport layer as built, and the description of the connection loses "the full form is planned".
 - A change note names the new notice.
 - The table of names in `docs/src/content/docs/decisions/telemetry.md` gets the names of D12.
@@ -202,7 +206,9 @@ One private function in `crates/mu-client/src/client.rs` runs each call. It appl
 
 The span of a call has the name and the attributes of the span of the server for the same call. A failed call sets the status `ERROR` and the name of its code, and the message stays out. A call with no answer sets the code `deadline_exceeded`. The span of `Subscribe` and of `WatchConfig` ends at the open of the stream, as the span of the server does.
 
-The counts are `tracing` events in the form that the metrics layer of the server reads. The two types with no IO, `Sends` and `ConfigFollow`, make no telemetry. Their callers do the IO, and the span of the call covers it.
+The span layer of `crates/mu-cli/src/telemetry/pipeline.rs` takes only the crates of its list `CRATES`. So `mu_client` enters that list. The test `crate_with_a_longer_name_makes_no_span` uses `mu_client` as its example of a crate outside the list, so it takes another name.
+
+The counts are `tracing` events in the form that the metrics layer of the server reads. That layer takes only the target `mu::metrics`, which `mu-core` holds as `METRICS_TARGET`. `mu-client` has no edge to `mu-core`, so it holds the same text as a constant of its own. A test in `mu-cli` asserts that the two constants are equal. The two types with no IO, `Sends` and `ConfigFollow`, make no telemetry. Their callers do the IO, and the span of the call covers it.
 
 These parts stay with #579:
 
@@ -240,6 +246,7 @@ Alternative: leave all telemetry of the client to #579. That change then opens e
 | The client library reports the opens and the losses | D12 |
 | The verbs take the client rules from the client library | D10 |
 | A lost stream gives a notice with its cause | D9 |
+| The terminal client limits each call | D5 |
 | The sends to a world go in order | D6 |
 
 ## Reuse
@@ -253,7 +260,7 @@ Alternative: leave all telemetry of the client to #579. That change then opens e
 - The resume and the watch move from `crates/mu-client/src/lib.rs` to `crates/mu-client/src/events.rs` (new). The client moves to `crates/mu-client/src/client.rs` (new). The only new logic is the position and the cause.
 - The new source rule follows the rules of `crates/mu-cli/tests/source_rules.rs`, which scan tokens and keep an allowlist.
 - The new boundary test follows `tui_to_connectrpc_fails` in `crates/mu-cli/tests/workspace_boundary.rs`. The new link test follows `mu_links_no_ring` in the same file.
-- The span of a call follows `call_span` in `crates/mu-server/src/service.rs`. The tests of the spans and the counts follow the test subscriber of `crates/mu-cli/tests/telemetry_engine.rs`.
+- The span of a call follows `call_span` in `crates/mu-server/src/service.rs`. The tests of the spans and the counts use the layers of `crates/mu-cli/src/telemetry/pipeline.rs` with a memory exporter, as `crates/mu-cli/tests/telemetry_engine.rs` does.
 - The tests against a server use the relay and the rig of `crates/mu-cli/tests/resume.rs` and `crates/mu-cli/tests/support/process.rs`. New file: `crates/mu-cli/tests/client_library.rs` (new).
 - The decision page follows the form of `docs/src/content/docs/decisions/terminal-client-architecture.md`. New file: `docs/src/content/docs/decisions/client-layers.md` (new).
 
@@ -265,12 +272,14 @@ Alternative: leave all telemetry of the client to #579. That change then opens e
 - I4: No two sends of one queue have the same identity. Enforced: `crates/mu-client/src/sends.rs` (new). Test: `identities_do_not_repeat`, a property test.
 - I5: No wait of the configuration retry is longer than 5 seconds. Enforced: `crates/mu-client/src/config.rs` (new). Test: `each_failure_waits_longer`.
 - I6: At most one wait of the configuration retry runs. Enforced: `crates/mu-client/src/config.rs` (new). Test: `at_most_one_wait_runs`, a property test.
-- I7: Since the last reset, the event stream gives no event with a number at or below the last one. Enforced: `crates/mu-client/src/events.rs` (new). Test: `an_event_at_or_below_the_last_one_is_dropped`.
+- I7: Since the last reset, the event stream gives no event with a number at or below the last one. Enforced: `crates/mu-client/src/events.rs` (new). Test: `events_rise_between_resets`, a property test.
 - I8: `mu-client` depends on no crate outside its list in `ALLOWED_CRATES`. Enforced: `crates/mu-cli/tests/workspace_boundary.rs`. Test: `real_workspace_has_no_violation`.
 - I9: The source of `mu-cli` names only the three allowed parts of `mu-tui`. Enforced: `crates/mu-cli/tests/source_rules.rs`. Test: `source_of_mu_cli_keeps_its_rules`.
 - I10: `mu-client` links no library of a network transport, also through another crate. Enforced: `crates/mu-cli/tests/workspace_boundary.rs`. Test: `mu_client_links_no_network_transport`.
 - I11: A failure while a wait runs does not make the next wait longer. Enforced: `crates/mu-client/src/config.rs` (new). Test: `a_failure_during_a_wait_does_not_count`.
 - I12: No field of a span or a count of `mu-client` holds the text of a send or the message of an error. Enforced: `crates/mu-client/src/client.rs` (new). Test: `a_span_holds_no_text`.
+- I13: While the configuration stays stale, `mu-client` reports at most one failure. Enforced: `crates/mu-client/src/config.rs` (new). Test: `at_most_one_wait_runs`, a property test.
+- I14: The terminal client runs each call under the default limit. Enforced: `crates/mu-cli/src/client.rs`. Test: `the_terminal_client_has_the_default_limit`.
 
 ## Not covered
 
@@ -283,3 +292,4 @@ Alternative: leave all telemetry of the client to #579. That change then opens e
 - A log line of the client. The terminal client owns the screen, so `mu-client` writes no log line. The notice of D9 is the record for the user.
 - The export of the telemetry from the process of a client, and the trace context to the server. Issue #579 holds both.
 - A transport library that the link test does not name. The test has a fixed list, and a new library needs a new entry.
+- A TLS feature of `connectrpc` that another crate of the workspace turns on. The link test reads the features of the whole workspace, so it then fails for `mu-client` too. The change of the API listener must then read the graph of `mu-client` alone.
