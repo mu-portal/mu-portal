@@ -878,12 +878,19 @@ async fn span_of_a_migration() {
     let run = on_journal(&collector, &path).one_send().await;
     assert!(run.status.success(), "{:?}", run.stderr);
     let span = one_span(&collector, "journal.migration");
+    // Each format is a number, not its text.
+    let number = |key: &str| {
+        span.attributes
+            .iter()
+            .find(|attribute| attribute.key == key)
+            .and_then(|attribute| attribute.value.as_ref()?.value.clone())
+    };
     assert_eq!(
         (
-            attribute(&span, "mu.journal.format.from").as_deref(),
-            attribute(&span, "mu.journal.format.to").as_deref()
+            number("mu.journal.format.from"),
+            number("mu.journal.format.to")
         ),
-        (Some("1"), Some("2"))
+        (Some(Value::IntValue(1)), Some(Value::IntValue(2)))
     );
     // The span names no path and no text of an event, in its attributes and in its events.
     let shown = format!("{:?} {:?}", span.attributes, span.events);
