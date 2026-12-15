@@ -582,6 +582,39 @@ async fn a_password_that_the_server_cannot_read_is_refused() {
     );
 }
 
+#[tokio::test]
+async fn an_item_that_the_server_cannot_check_is_refused() {
+    let bin = tempfile::tempdir().unwrap();
+    let (server, dir) = with_op(bin.path(), r#"{"next_id": "abc123"}"#, &[]).await;
+    add_with_password(&server, "alpha/aria", ARIA_LOGIN, "made-up-pass").await;
+    let character = read(dir.path(), "characters/alpha/aria.toml");
+    let before = op_runs(bin.path()).len();
+    // The server cannot ask whether it made the item, so it does not know whether to move it.
+    op_state(bin.path(), |state| {
+        state["fail_commands"] = json!(["item get"]);
+    });
+    let output = rename(&server, "alpha/aria", "alpha/bryn").await;
+    exits_naming(&output, 1, &["op://MUSH/abc123/password"]);
+    let runs = op_runs(bin.path());
+    let commands: Vec<&str> = runs[before..]
+        .iter()
+        .map(|run| run["args"][0].as_str().unwrap())
+        .collect();
+    assert!(
+        op_run(&runs[before..], "get", |_| true).is_some()
+            && !commands.contains(&"read")
+            && op_run(&runs[before..], "create", |_| true).is_none(),
+        "{runs:?}"
+    );
+    assert_eq!(
+        (
+            read(dir.path(), "characters/alpha/aria.toml"),
+            exists(dir.path(), "characters/alpha/bryn.toml")
+        ),
+        (character, false)
+    );
+}
+
 /// Whether `mu world list` reads the files of `dir` with no error.
 fn lists(dir: &Path) -> bool {
     let output = mu_with(&["world", "list", "--config", dir.to_str().unwrap()], &[]);
