@@ -1,13 +1,19 @@
 //! The client of one server.
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::task::{Context, Poll};
 
+use connectrpc::ConnectError;
 use connectrpc::client::{ClientConfig, Http2Connection, ServerStream, SharedHttp2Connection};
 use futures::Stream;
+use futures::future::BoxFuture;
+use hyper_util::rt::TokioIo;
 use mu_proto as proto;
 
 use crate::ClientError;
 use crate::events::HashItems;
+use crate::transport::{ApiStream, ApiTransport, UnixTransport};
 
 pub(crate) type Transport = SharedHttp2Connection;
 pub(crate) type Events = ServerStream<
@@ -31,11 +37,21 @@ pub struct PortalClient {
 }
 
 impl PortalClient {
-    /// A client of the server at `socket`. It connects at the first call.
+    /// A client of the server at `socket`, over a [`UnixTransport`]. It connects at the first
+    /// call.
     #[must_use]
     pub fn unix(socket: impl Into<PathBuf>) -> Self {
+        Self::over(UnixTransport::new(socket))
+    }
+
+    /// A client of the server that `transport` reaches. It opens a stream at the first call, and
+    /// again after the stream ends.
+    #[must_use]
+    pub fn over(transport: impl ApiTransport) -> Self {
         let authority = http::Uri::from_static("http://localhost");
-        let connection = Http2Connection::lazy_unix(socket, authority.clone()).shared(1024);
+        let connector = Connector(Arc::new(transport));
+        let connection =
+            Http2Connection::lazy_with_connector(connector, authority.clone()).shared(1024);
         Self {
             inner: proto::PortalServiceClient::new(connection, ClientConfig::new(authority)),
         }
@@ -523,5 +539,51 @@ impl HashStream {
                 Err(error) => Some((Err(error), None)),
             }
         }))
+    }
+}
+
+/// The connector that `connectrpc` calls for each new connection: one open of the transport.
+#[derive(Clone)]
+struct Connector(Arc<dyn ApiTransport>);
+
+impl tower_service::Service<http::Uri> for Connector {
+    type Response = TokioIo<Box<dyn ApiStream>>;
+    type Error = ConnectError;
+    type Future = BoxFuture<'static, Result<Self::Response, ConnectError>>;
+
+    fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<Result<(), ConnectError>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, _: http::Uri) -> Self::Future {
+        let open = self.0.open();
+        Box::pin(async move {
+            match open.await {
+                Ok(stream) => Ok(TokioIo::new(stream)),
+                Err(error) => {
+                    let (context, source) = error.into_parts();
+                    Err(ConnectError::unavailable_from_transport(context, source))
+                }
+            }
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_failed_connect_names_the_socket_path() {
+        let dir = std::env::temp_dir().join("mu-client-no-socket");
+        let path = dir.join("missing.sock");
+        let error = PortalClient::unix(&path).list_worlds().await.unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "unavailable: unix socket connect to {} failed: No such file or directory (os error 2)",
+                path.display()
+            )
+        );
     }
 }

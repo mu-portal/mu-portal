@@ -11,6 +11,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The contract tests of `ApiTransport`, for a crate that implements the trait.
+contract = []
+
 [dependencies]
 backon = { workspace = true }
 buffa = { workspace = true }
