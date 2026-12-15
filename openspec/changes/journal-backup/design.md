@@ -38,7 +38,7 @@ Alternative: the server opens a second connection to the file. Rejected, because
 
 If `last` or the anchor is above 0, `FileJournal::restore` refuses at once. It makes `<file>.new` with the mode 0600, the schema, the format and the `meta` rows of the header. It uses the steps of `create`, which removes a stale `<file>.new` with its `-journal` and `-wal` files first. `write_schema` takes the journal id and the creation time as arguments, so `create` and the restore write the `meta` rows in one place. It inserts each event in one transaction. For each event, it computes the hash from the hash before it. It refuses at the first hash that does not equal the hash of the backup. `finish` refuses a chain that does not end at `last_seq` with `last_hash`, then commits. Then it runs `check` on `<file>.new`, the same check that the open runs: the genesis at anchor 0, numbers with no gap, readable rows and the whole chain. Only a file that passes `check` goes on to the swap, so the reopen after the rename cannot fail on the content.
 
-Then, under the lock of `append`, it checks again that the journal holds no event. It closes the connection of the journal, renames `<file>.new` to the file and syncs the directory, with one helper that `create` also calls. Then it opens the file again with the open pragmas and the check of the chain. If the rename or the open fails, it opens the old file again, and the error says what failed. A refused or dropped restore deletes `<file>.new` and its side files. A crash leaves a `<file>.new`, which the next open or restore deletes first.
+Then, under the lock of `append`, it checks again that the journal holds no event. It closes the connection of the journal, renames `<file>.new` to the file and syncs the directory, with one helper that `create` also calls. Then it opens the file again with the open pragmas and the check of the chain. If the close or the rename fails, it opens the old file again, and the error says what failed. The rename is the point of no return: if the open after it fails, the error says that the restored file is in place and that the server must start again. A refused or dropped restore deletes `<file>.new` and its side files. A crash leaves a `<file>.new`, which the next open deletes first.
 
 The journal id moves from a plain field into the state under the lock, because a restore changes it. The doc comment of `Journal::journal_id` changes to say that a restore can change it.
 
@@ -58,7 +58,7 @@ Alternative: a flag that each stream reads. Rejected, because a closed channel a
 
 While the hold is on, a session also records no event. It keeps the notes of each load of its scripts and records them at the release. So a script that fails to load records its error after the release. A reload while the hold is on changes the settings of a session with no `settings changed, applied` line. So a held journal stays empty, whatever the worlds hold. `release` connects each world with `autoconnect` that the portal has at that time, as `connect_at_start` does.
 
-`serve` takes the flag. With it, `serve` refuses a journal whose `last` is above 0 before the API serves, holds the portal and does not call `connect_at_start`. The restore call calls `release` after a restore that passes. When the journal holds no event, a restore into a server with no hold also works.
+`serve` takes the flag. With it, `serve` refuses a journal whose `last` is above 0 before the API serves, holds the portal and does not call `connect_at_start`. `mu server restart` keeps the flags of the process. So a restart drops the flag when the journal holds events, because only a restore or a released server put them there. A held server also skips the record of its restart, which says that each world is down, so a restart while it waits keeps the `autoconnect` of each world. The restore call calls `release` after a restore that passes. When the journal holds no event, a restore into a server with no hold also works.
 
 Alternative: a server that starts with no world. Rejected, because the user then must restart the server after the restore.
 
@@ -97,6 +97,7 @@ Alternative: write the schema by hand with no check. Rejected, because the schem
 | A server can wait for a restore | D5 |
 | The worlds connect after a restore | D5 |
 | A wait for a restore needs a journal with no events | D5 |
+| A restart keeps the wait only while the journal is empty | D5 |
 | A restore ends each open stream | D4 |
 | Each journal has a journal id | D3 |
 

@@ -422,8 +422,11 @@ fn load_worlds(
         .wait_for_restore(wait_for_restore)
         .open()
         .map_err(|error| error.to_string())?;
-    // The record of a restart says which worlds connect at this start.
-    host.autoconnect(restart_record(std::env::var_os(RESTART_ENV)));
+    // The record of a restart says which worlds connect at this start. A server that waits for
+    // a restore connected no world, so its record would turn each autoconnect off.
+    if !wait_for_restore {
+        host.autoconnect(restart_record(std::env::var_os(RESTART_ENV)));
+    }
     let line_break = LineBreak::new("%r").map_err(|error| error.to_string())?;
     // A fake game has no list of its players, so no connect asks a fake world for one.
     let names = built_in_names("tinymux")

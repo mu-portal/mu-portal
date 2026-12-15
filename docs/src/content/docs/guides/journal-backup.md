@@ -7,7 +7,7 @@ sidebar:
 
 This guide tells how to make a backup of the journal, and how to restore it. The journal is the file where the server records each event of each world. A backup is a copy of that file as text. A restore puts a backup in the place of an empty journal.
 
-The verbs talk to the server through its API. If the server runs on another machine, the verbs work the same way. You do not need to stop the server for a backup.
+The verbs talk to the server through its API, on the socket of the server. You do not need to stop the server for a backup.
 
 ## Make a backup
 
@@ -70,7 +70,9 @@ A server that waits for a restore serves the API, but connects no world and reco
 
 When the restore ends, the server connects each world with `autoconnect`. The events that the server records then follow the events of the backup, in the same journal. Each client that reads the journal sees the restored journal from its start.
 
-The flag holds only until the restore. After the restore, `mu server restart` starts the server again with the same flag, but the server does not wait again. Remove the flag before the next start by hand, because a server with the flag refuses a journal with events.
+The flag holds only until the restore. After a restore, `mu server restart` starts the server again with the same flag. If the journal holds events, the new server does not wait. If the journal is still empty, the new server waits again. Remove the flag before the next start by hand, because a server with the flag refuses a journal with events.
+
+A `mu server restart` before the restore keeps the wait, and keeps the worlds with `autoconnect`.
 
 ## What a backup holds
 
@@ -78,6 +80,8 @@ A backup is a JSON Lines file: one JSON object on each line. The first line is t
 
 The header holds the journal id and the creation time of the journal. It holds the first number, the last number and the hashes at both ends of the chain. It also holds `format`, `version` and the version of mu that made the backup.
 
-Each event line holds each field of the event: its number, its id, its world, its kind, its source, its text, its time and its streams. It also holds the hash of the event in the chain. The time is a string of nanoseconds since 1970, so a reader that reads numbers as floating point does not round it.
+Each event line holds each field of the event. These are its number, its id, its world, its kind, its source, its text, its time and its streams. It also holds the hash of the event in the chain. The time is a string of nanoseconds since 1970, so a reader that reads numbers as floating point does not round it.
 
 The restored journal has the same journal id, the same numbers and the same hashes as the journal of the backup. So a client that read the old journal reads on from the next number. The file `crates/mu-cli/schemas/journal-backup-v1.schema.json` in the repository is the JSON Schema of the lines.
+
+A backup has no signature. The hashes show that the events agree with each other, but anyone who can write the file can make a new chain that also checks. Keep a backup where only you can write it, and restore only a backup that you made.

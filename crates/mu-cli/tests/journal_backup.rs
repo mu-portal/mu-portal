@@ -181,10 +181,13 @@ fn fails_with(output: &Output, text: &str) {
 }
 
 /// A server that waits for a restore still waits, with an empty journal.
+/// The server refuses a connect of [`WORLD`] and holds no event. The session of the world
+/// answers the connect only after it handled the notes of its start, so the count of the
+/// events comes after them.
 async fn still_waits(server: &ServerProcess) {
-    assert_eq!(hello(server).await.last_seq, 0);
     let refused = server.client().connect(WORLD).await.unwrap_err();
     assert_eq!(refused.code, "failed_precondition");
+    assert_eq!(hello(server).await.last_seq, 0);
 }
 
 // mu journal backup writes the journal to a file
@@ -573,7 +576,7 @@ async fn a_held_world_with_a_bad_script_records_nothing() {
         .arg(config.path())
         .start()
         .await;
-    assert_eq!(hello(&server).await.last_seq, 0);
+    still_waits(&server).await;
     let output = restore(&server, &file).await;
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     wait_until(BOUND, "the script error", async {
@@ -613,4 +616,54 @@ async fn a_wait_on_a_journal_with_events_fails() {
         "{}",
         stderr(&output)
     );
+}
+
+// A restart keeps --wait-for-restore
+
+/// Runs `mu server restart` on `server` with `flags`, and waits until a server with another
+/// instance id answers on its socket.
+async fn restart(server: &ServerProcess, flags: &[&str]) {
+    let before = hello(server).await.instance_id;
+    let url = server_url(server.socket());
+    let mut args = vec!["server", "restart", "--server", &url];
+    args.extend_from_slice(flags);
+    let output = mu_async(&args, &[]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    wait_until(BOUND, "the restarted server", async {
+        loop {
+            if let Ok(mut stream) = server.client().subscribe(1).await
+                && let Ok(Some(message)) = stream.next().await
+                && let Some(Message::Hello(hello)) = message.message
+                && hello.instance_id != before
+            {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_restart_after_a_restore_does_not_wait() {
+    let dir = shared_dir();
+    let (file, _) = backup_of_five(&dir).await;
+    let server = waiting(&dir, "new.db").fake_worlds(&[WORLD]).start().await;
+    let output = restore(&server, &file).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    server.up(WORLD).await;
+    restart(&server, &["--force"]).await;
+    server.up(WORLD).await;
+}
+
+#[tokio::test]
+async fn a_restart_while_waiting_keeps_the_autoconnect() {
+    let dir = shared_dir();
+    let (file, _) = backup_of_empty(&dir).await;
+    let server = waiting(&dir, "new.db").fake_worlds(&[WORLD]).start().await;
+    restart(&server, &[]).await;
+    still_waits(&server).await;
+    let output = restore(&server, &file).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    server.up(WORLD).await;
 }

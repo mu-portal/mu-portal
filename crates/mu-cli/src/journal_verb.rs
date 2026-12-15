@@ -4,7 +4,7 @@
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use clap::{Args, Subcommand};
 use futures::{Stream, StreamExt as _};
@@ -64,8 +64,10 @@ pub fn run(args: &JournalVerbArgs) -> ExitCode {
 /// Writes the backup of the server of `bootstrap` to `file`, and gives the line to print.
 fn backup(file: &Path, bootstrap: &BootstrapArgs) -> Result<String, String> {
     let shown = file.display();
-    if file.symlink_metadata().is_ok() {
-        return Err(format!("{shown}: something is at the path"));
+    match file.symlink_metadata() {
+        Ok(_) => return Err(format!("{shown}: something is at the path")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("{shown}: {error}")),
     }
     let (reached, stream) =
         Reached::first(bootstrap, async |client| client.backup_journal().await)?;
@@ -121,7 +123,7 @@ async fn write_backup(
     else {
         return Err("the server sent no header".to_owned());
     };
-    writeln!(out, "{}", backup_format::header_line(&header)).map_err(|error| failed(&error))?;
+    writeln!(out, "{}", backup_format::header_line(&header)?).map_err(|error| failed(&error))?;
     let mut last = header.anchor_seq;
     let mut count = 0_u64;
     while let Some(message) = messages.next().await.transpose()? {
@@ -129,7 +131,13 @@ async fn write_backup(
             return Err("the server sent a second header".to_owned());
         };
         for event in &events.events {
-            writeln!(out, "{}", backup_format::event_line(event))
+            if event.seq != last + 1 {
+                return Err(format!(
+                    "the server sent event {} after event {last}",
+                    event.seq
+                ));
+            }
+            writeln!(out, "{}", backup_format::event_line(event)?)
                 .map_err(|error| failed(&error))?;
             last = event.seq;
             count += 1;
@@ -177,8 +185,8 @@ fn restore(file: &Path, bootstrap: &BootstrapArgs) -> Result<String, String> {
         let _entered = runtime.enter();
         PortalClient::unix(&server.socket)
     };
-    let refused = Arc::new(Mutex::new(None::<String>));
-    let answer = runtime.block_on(async {
+    let refused = Arc::new(Mutex::new(None::<LineError>));
+    let (answer, reader) = runtime.block_on(async {
         let no_server = || {
             format!(
                 "no server answers on {}: start one with mu server --wait-for-restore",
@@ -187,21 +195,35 @@ fn restore(file: &Path, bootstrap: &BootstrapArgs) -> Result<String, String> {
         };
         match listener(&server.socket).await {
             Ok(Found::Listener) => {}
-            Ok(Found::Nothing) => return Err(no_server()),
-            Err(error) => return Err(format!("{}: {error}", server.url)),
+            Ok(Found::Nothing) => return (Err(no_server()), None),
+            Err(error) => return (Err(format!("{}: {error}", server.url)), None),
         }
-        let requests = requests(header, lines, Arc::clone(&refused));
-        client
+        let (requests, reader) = requests(header, lines, Arc::clone(&refused));
+        let answer = client
             .restore_journal(requests)
             .await
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string());
+        (answer, Some(reader))
     });
-    // A line that the verb cannot read ends the stream with a message that the server refuses.
-    // The verb's own reason names the line better than the refusal of the server.
-    if let Some(reason) = refused.lock().ok().and_then(|mut slot| slot.take()) {
-        return Err(format!("{shown}: {reason}"));
+    if let Some(Err(error)) = reader.map(|reader| runtime.block_on(reader))
+        && error.is_panic()
+    {
+        return Err(format!("{shown}: the read of the backup failed: {error}"));
     }
-    let answer = answer.map_err(|error| format!("{shown}: {error}"))?;
+    let answer = answer.map_err(|error| {
+        // A line that the verb cannot read ends the stream with a message that holds no event,
+        // which the server refuses. That refusal gets the reason of the verb. The server can
+        // also refuse an earlier line or the header first: its own reason then stands.
+        let unread = refused
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+            .filter(|line| error.contains(&format!("line {}: the line holds no event", line.line)));
+        match unread {
+            Some(line) => format!("{shown}: {line}"),
+            None => format!("{shown}: {error}"),
+        }
+    })?;
     Ok(format!(
         "{shown}: {} events restored to the journal {}",
         answer.events, answer.journal_id
@@ -211,14 +233,17 @@ fn restore(file: &Path, bootstrap: &BootstrapArgs) -> Result<String, String> {
 /// The messages of a restore: the header, then each event line of `lines`, from line 2. The
 /// file is read on a blocking thread as the server takes the messages. If a line does not
 /// read, its reason goes to `refused`, and the last message has no part, which the server
-/// refuses, so the journal stays as it was.
+/// refuses, so the journal stays as it was. The task of the read comes with the stream.
 fn requests(
     header: proto::JournalHeader,
     lines: std::io::Lines<BufReader<std::fs::File>>,
-    refused: Arc<Mutex<Option<String>>>,
-) -> impl Stream<Item = proto::RestoreJournalRequest> + Send + 'static {
+    refused: Arc<Mutex<Option<LineError>>>,
+) -> (
+    impl Stream<Item = proto::RestoreJournalRequest> + Send + 'static,
+    tokio::task::JoinHandle<()>,
+) {
     let (send, receive) = tokio::sync::mpsc::channel(256);
-    tokio::task::spawn_blocking(move || {
+    let reader = tokio::task::spawn_blocking(move || {
         for (number, line) in (2_u64..).zip(lines) {
             let event = line
                 .map_err(|error| LineError {
@@ -233,9 +258,7 @@ fn requests(
                     ..Default::default()
                 },
                 Err(error) => {
-                    if let Ok(mut slot) = refused.lock() {
-                        *slot = Some(error.to_string());
-                    }
+                    *refused.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
                     proto::RestoreJournalRequest {
                         line: number,
                         ..Default::default()
@@ -254,10 +277,11 @@ fn requests(
         line: 1,
         ..Default::default()
     };
-    futures::stream::once(async { first })
+    let stream = futures::stream::once(async { first })
         .chain(futures::stream::unfold(receive, |mut receive| async move {
             receive.recv().await.map(|message| (message, receive))
-        }))
+        }));
+    (stream, reader)
 }
 
 #[cfg(test)]
@@ -325,6 +349,16 @@ mod tests {
         let messages = futures::stream::iter([Ok(header(5)), Ok(events(&[1, 2]))]);
         let error = write_backup(&file, messages).await.unwrap_err();
         assert!(error.contains("before event 5"), "{error}");
+        assert_eq!(names_in(dir.path()), Vec::<String>::new());
+    }
+
+    #[tokio::test]
+    async fn a_gap_in_the_stream_leaves_no_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("b.jsonl");
+        let messages = futures::stream::iter([Ok(header(3)), Ok(events(&[1, 3]))]);
+        let error = write_backup(&file, messages).await.unwrap_err();
+        assert!(error.contains("event 3 after event 1"), "{error}");
         assert_eq!(names_in(dir.path()), Vec::<String>::new());
     }
 

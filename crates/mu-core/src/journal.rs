@@ -113,7 +113,8 @@ pub struct StoredEvent {
     pub hash: file::Hash,
 }
 
-/// A restore that the journal refuses or that fails. The journal stays as it was.
+/// A restore that the journal refuses or that fails. The journal stays as it was, except after
+/// [`RestoreError::Swapped`].
 #[derive(Debug, Error)]
 pub enum RestoreError {
     /// The journal is in memory, so it has no file to back up or to restore.
@@ -122,7 +123,10 @@ pub enum RestoreError {
     /// The journal holds events, or held events before.
     #[error("the journal holds events")]
     HoldsEvents,
-    /// The header of the backup does not check.
+    /// Another restore of the journal runs.
+    #[error("another restore of the journal runs")]
+    Busy,
+    /// The header of the backup does not check, or the end of the chain does not match it.
     #[error("{0}")]
     BadHead(String),
     /// An event of the backup does not check.
@@ -139,11 +143,18 @@ pub enum RestoreError {
     /// The journal failed.
     #[error("{}", .0.cause())]
     Journal(#[from] JournalError),
+    /// The restored file took the place of the journal file, but the journal cannot open it.
+    /// The journal records nothing until the server starts again on the restored file.
+    #[error(
+        "the restored journal is in place, but the server cannot open it, so start the server again: {0}"
+    )]
+    Swapped(String),
 }
 
 /// A restore that takes the events of a backup, one at a time, after its header.
 pub trait Restore: Send {
-    /// Checks the next event of the backup against the chain and keeps it.
+    /// Checks the next event of the backup against the chain and keeps it. After an error, the
+    /// caller only drops the restore.
     ///
     /// # Errors
     ///
@@ -155,7 +166,7 @@ pub trait Restore: Send {
     ///
     /// # Errors
     ///
-    /// A [`RestoreError`]. The journal stays as it was.
+    /// A [`RestoreError`]. The journal stays as it was, except after [`RestoreError::Swapped`].
     fn finish(self: Box<Self>) -> Result<Head, RestoreError>;
 }
 
@@ -212,10 +223,10 @@ pub trait Journal: Send + Sync + 'static {
         None
     }
 
-    /// The last number that the latest restore put in the journal, or 0 with no restore. A
+    /// The last number that the latest restore put in the journal, or none with no restore. A
     /// subscriber whose stream a restore ended goes on after it.
-    fn restored_last(&self) -> Seq {
-        Seq(0)
+    fn restored_last(&self) -> Option<Seq> {
+        None
     }
 
     /// The header of a backup of the journal file.

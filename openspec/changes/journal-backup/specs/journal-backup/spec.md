@@ -186,6 +186,19 @@ IF the journal file holds events, THEN a start with `--wait-for-restore` SHALL e
 - **WHEN** the user runs `mu server --journal-file <dir>/j.db --wait-for-restore`
 - **THEN** stderr says that the journal holds events, and the exit status is 1
 
+### Requirement: A restart keeps the wait only while the journal is empty
+`mu server restart` SHALL keep `--wait-for-restore`. IF the journal holds events at the restart, THEN the new server SHALL not wait. A restart while the server waits SHALL keep the `autoconnect` of each world.
+
+#### Scenario: A restart after a restore does not wait
+- **GIVEN** a server with `--wait-for-restore` and the world `alpha/aria` with `autoconnect = true`, after a restore of a backup with events 1 to 5
+- **WHEN** the user runs `mu server restart --force`
+- **THEN** the game of `alpha/aria` gets a connection from the new server
+
+#### Scenario: A restart while the server waits keeps the autoconnect
+- **GIVEN** a server with `--wait-for-restore` and the world `alpha/aria` with `autoconnect = true`
+- **WHEN** the user runs `mu server restart`, then restores a backup into the new server
+- **THEN** the new server waits until the restore, and then the game of `alpha/aria` gets a connection
+
 ### Requirement: A restore ends each open stream
 After a restore, the server SHALL end each stream that was open before it. A client that subscribes again SHALL get the journal id of the backup in the first message.
 

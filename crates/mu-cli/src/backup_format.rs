@@ -74,8 +74,11 @@ fn from_decimal<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i64, D::Er
 }
 
 /// The line of the header `header`, with no line end.
-#[must_use]
-pub fn header_line(header: &proto::JournalHeader) -> String {
+///
+/// # Errors
+///
+/// The reason of a header that does not serialize.
+pub fn header_line(header: &proto::JournalHeader) -> Result<String, String> {
     line(&HeaderLine {
         format: FORMAT.to_owned(),
         version: VERSION,
@@ -89,10 +92,19 @@ pub fn header_line(header: &proto::JournalHeader) -> String {
     })
 }
 
-/// The line of the stored event `event`, with no line end. A depth above 255 is written as
-/// 255, but the journal holds no such depth.
-#[must_use]
-pub fn event_line(event: &proto::StoredEvent) -> String {
+/// The line of the stored event `event`, with no line end.
+///
+/// # Errors
+///
+/// The reason of an event with a depth above 255, which the journal never holds, or of an
+/// event that does not serialize.
+pub fn event_line(event: &proto::StoredEvent) -> Result<String, String> {
+    let depth = u8::try_from(event.depth).map_err(|_| {
+        format!(
+            "event {} has the depth {}, past 255",
+            event.seq, event.depth
+        )
+    })?;
     line(&EventLine {
         seq: event.seq,
         id: event.id.clone(),
@@ -103,15 +115,14 @@ pub fn event_line(event: &proto::StoredEvent) -> String {
         source: event.source.clone(),
         text: event.text.clone(),
         time_ns: event.time_ns,
-        depth: u8::try_from(event.depth).unwrap_or(u8::MAX),
+        depth,
         streams: event.streams.clone(),
         hash: hex::encode(&event.hash),
     })
 }
 
-fn line(value: &impl Serialize) -> String {
-    // A line holds only strings and numbers, which always serialize.
-    serde_json::to_string(value).unwrap_or_default()
+fn line(value: &impl Serialize) -> Result<String, String> {
+    serde_json::to_string(value).map_err(|error| error.to_string())
 }
 
 /// The reason of a line that `serde_json` refuses.
@@ -241,20 +252,28 @@ mod tests {
 
     #[test]
     fn the_time_is_a_string() {
-        let line = event_line(&event("one", 1_765_000_000_123_456_789, 0));
+        let line = event_line(&event("one", 1_765_000_000_123_456_789, 0)).unwrap();
         let value: serde_json::Value = serde_json::from_str(&line).unwrap();
         assert_eq!(value["time_ns"], "1765000000123456789");
     }
 
     #[test]
+    fn a_depth_past_255_is_refused() {
+        let error = event_line(&event("one", 0, 256)).unwrap_err();
+        assert!(error.contains("256"), "{error}");
+    }
+
+    #[test]
     fn a_header_round_trips() {
-        let line = header_line(&header());
+        let line = header_line(&header()).unwrap();
         assert_eq!(read_header(1, &line), Ok(header()));
     }
 
     #[test]
     fn a_later_version_is_refused() {
-        let line = header_line(&header()).replace("\"version\":1", "\"version\":2");
+        let line = header_line(&header())
+            .unwrap()
+            .replace("\"version\":1", "\"version\":2");
         let error = read_header(1, &line).unwrap_err();
         assert_eq!(error.line, 1);
         assert!(error.to_string().contains("version is 2"), "{error}");
@@ -262,7 +281,9 @@ mod tests {
 
     #[test]
     fn another_format_names_line_1() {
-        let line = header_line(&header()).replace(FORMAT, "mu-journal-export");
+        let line = header_line(&header())
+            .unwrap()
+            .replace(FORMAT, "mu-journal-export");
         let error = read_header(1, &line).unwrap_err();
         assert_eq!(error.line, 1);
         assert!(error.to_string().contains("mu-journal-export"), "{error}");
@@ -271,7 +292,7 @@ mod tests {
     #[test]
     fn a_line_without_its_hash_names_its_line() {
         let mut value: serde_json::Value =
-            serde_json::from_str(&event_line(&event("one", 0, 0))).unwrap();
+            serde_json::from_str(&event_line(&event("one", 0, 0)).unwrap()).unwrap();
         value.as_object_mut().unwrap().remove("hash");
         let error = read_event(3, &value.to_string()).unwrap_err();
         assert_eq!(error.line, 3);
@@ -287,19 +308,21 @@ mod tests {
 
     #[test]
     fn an_uppercase_hash_is_refused() {
-        let line = event_line(&event("one", 0, 0)).replace(&"0c".repeat(64), &"0C".repeat(64));
+        let line = event_line(&event("one", 0, 0))
+            .unwrap()
+            .replace(&"0c".repeat(64), &"0C".repeat(64));
         assert_eq!(read_event(2, &line).unwrap_err().line, 2);
     }
 
     #[test]
     fn edge_lines_match_the_schema() {
         let schema = schema();
-        let header = serde_json::from_str(&header_line(&header())).unwrap();
+        let header = serde_json::from_str(&header_line(&header()).unwrap()).unwrap();
         assert!(schema.is_valid(&header));
         for time_ns in [i64::MIN, -1, 0, i64::MAX] {
             for depth in [0, 255] {
                 for text in ["", "a \"quoted\"\nline\r\twith a break", "é"] {
-                    let line = event_line(&event(text, time_ns, depth));
+                    let line = event_line(&event(text, time_ns, depth)).unwrap();
                     assert!(!line.contains('\n'));
                     let value = serde_json::from_str(&line).unwrap();
                     let errors: Vec<String> = schema
@@ -316,7 +339,7 @@ mod tests {
     #[test]
     fn the_schema_refuses_a_line_without_its_hash() {
         let mut value: serde_json::Value =
-            serde_json::from_str(&event_line(&event("one", 0, 0))).unwrap();
+            serde_json::from_str(&event_line(&event("one", 0, 0)).unwrap()).unwrap();
         value.as_object_mut().unwrap().remove("hash");
         assert!(!schema().is_valid(&value));
     }
@@ -331,7 +354,7 @@ mod tests {
         ) {
             let mut stored = event(&text, time_ns, depth);
             stored.streams = streams;
-            let line = event_line(&stored);
+            let line = event_line(&stored).unwrap();
             prop_assert!(!line.contains('\n'));
             prop_assert_eq!(read_event(2, &line), Ok(stored));
         }

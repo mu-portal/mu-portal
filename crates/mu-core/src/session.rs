@@ -809,9 +809,15 @@ impl Session {
     }
 
     /// Like [`Session::record`], with one try and no wait. A world that goes down uses it, so the
-    /// end of a connection never waits for the journal.
+    /// end of a connection never waits for the journal. While the server waits for a restore, it
+    /// records nothing: the world never connected, so the event has no place in the journal.
     fn record_once(&self, kind: EventKind, origin: Origin, text: &str, depth: u8) {
         if self.is_held() {
+            tracing::debug!(
+                mu.world = %self.parts.world,
+                "the server waits for a restore, so the engine skipped the {} event",
+                kind.name(),
+            );
             return;
         }
         let event = self.new_event(kind, origin, text, depth, Streams::main());
@@ -968,7 +974,8 @@ impl Session {
         Ok(())
     }
 
-    /// Records the notes of a load of the hooks.
+    /// Records the notes of a load of the hooks. While the server waits for a restore, it keeps
+    /// them until the release. Only a load or a reload adds notes, so the kept list stays small.
     async fn load_notes(&mut self, notes: Vec<Note>) {
         if self.is_held() {
             self.held_notes.extend(notes);

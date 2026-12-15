@@ -707,8 +707,13 @@ async fn run_server_handlers(
         };
         match current.next().await {
             None => {
-                // A restore put a new journal in place. The handlers go on after its last event.
-                let last = journal.restored_last();
+                // Only a restore ends the live stream of an open journal. The handlers go on
+                // after the last event of the restore.
+                let Some(last) = journal.restored_last() else {
+                    tracing::error!("the journal closed, so the server handlers stop");
+                    return;
+                };
+                tracing::info!("the server handlers go on after event {last} of a restore");
                 next = last.next();
                 progress.send_replace(last);
                 subscription = None;

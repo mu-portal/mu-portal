@@ -117,13 +117,16 @@ pub(crate) fn status(error: &RestoreError, line: Option<u64>) -> ConnectError {
             ConnectError::invalid_argument(at(error.to_string()))
         }
         RestoreError::EndsEarly(_) => ConnectError::invalid_argument(error.to_string()),
+        RestoreError::Busy => ConnectError::aborted(error.to_string()),
         RestoreError::Journal(_) => ConnectError::unavailable(error.to_string()),
+        RestoreError::Swapped(_) => ConnectError::internal(error.to_string()),
     }
 }
 
 /// The stream of a backup of `journal` with the header `head`: the header, then the stored
 /// events up to the last event of `head`, `page` events in each message. The pages are read
-/// as the stream is read, so an event that the journal records later is never in it.
+/// as the stream is read. The stream stops at the last event of `head`, so an event that the
+/// journal records later is never in it.
 pub(crate) fn backup_stream(
     journal: Arc<dyn Journal>,
     head: &Head,
@@ -166,7 +169,7 @@ pub(crate) fn backup_stream(
 }
 
 /// Feeds each message of `requests` to a restore of `journal`. The first message is the
-/// header. Each error names the line of the backup that it is about. Gives the head of the
+/// header. Each error about a header or an event names its line. Gives the head of the
 /// restored journal and the count of its events.
 pub(crate) async fn restore(
     journal: &Arc<dyn Journal>,
@@ -193,8 +196,10 @@ pub(crate) async fn restore(
     while let Some(message) = requests.next().await {
         let message = message?.to_owned_message();
         let line = message.line;
-        let Some(RestorePart::Event(event)) = message.part else {
-            return Err(bad(line, "a second header".to_owned()));
+        let event = match message.part {
+            Some(RestorePart::Event(event)) => event,
+            Some(RestorePart::Header(_)) => return Err(bad(line, "a second header".to_owned())),
+            None => return Err(bad(line, "the line holds no event".to_owned())),
         };
         let stored = event_of(&event).map_err(|text| bad(line, text))?;
         restore
