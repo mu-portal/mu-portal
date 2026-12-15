@@ -248,7 +248,9 @@ The change updates these pages:
 - `contributing/stored-data.md`: the part "How a migration runs" names the library, the list of migrations and the functions of D5.
 - `decisions/telemetry.md` and `decisions/configuration-ownership.md`: the new span and the new call.
 
-The architecture model stays as it is. The change adds no container and builds no planned part of the target model.
+- `guides/secrets.md` and `architecture/server-and-clients.mdx`: the item that moves on a rename, and the call `RenameWorld` in the table of the calls.
+
+The architecture model keeps its containers. The change adds no container and builds no planned part of the target model. The labels of four relations in `architecture/model.c4` name the rename and the call `RenameWorld`.
 
 ### D16: What enforces each rule
 
@@ -299,6 +301,7 @@ The architecture model stays as it is. The change adds no container and builds n
 | A failed step undoes the steps before it | D8 |
 | A rename that the server cannot finish exits with status 1 | D8, D13 |
 | A rename applies only its own world | D8 |
+| Only a reload or a world write applies the worlds | D8 |
 | The rename verb follows the rules of the world verbs | D13 |
 | An attached client follows a rename | D8 |
 | The server moves an older journal file to the current format | D3, D4 |

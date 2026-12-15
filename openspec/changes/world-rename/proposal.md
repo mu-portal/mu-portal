@@ -85,6 +85,7 @@ The rename refuses each of these cases:
 - `event-journal`: each event of the file carries a world key, and the hash covers the key. The genesis text is `mu-journal-v2`. The journal gives the history of a world a new id. The check of a restart accepts an older format.
 - `journal-backup`: a backup has the version 2, with the world key of each event. The schema file of the version 2 exists. A restore reads the versions 1 and 2.
 - `telemetry`: the server makes a span for a migration of the journal.
+- `config-store`: the requirement for the writes that apply a world names `RenameWorld` beside `AddWorld` and `RemoveWorld`.
 
 ## Impact
 
@@ -94,6 +95,7 @@ The rename refuses each of these cases:
 - Code in `mu-cli`: the verb, the backup format and the schema file of the version 2.
 - Dependencies: the new crate `rusqlite_migration` in `mu-core`. `rusqlite` goes back from 0.44 to 0.43, because `rusqlite_migration` 2.9.0 needs `rusqlite` 0.43. A Renovate rule holds it there. The allowlist of the boundary test changes.
 - Stored data: the journal file and the backup file. The configuration files and the secret items keep their format.
-- Guides: the configuration guide and the guide for the journal backup.
+- Guides: the configuration guide, the guide for the journal backup and the guide for the secrets.
 - Decision pages: the journal storage, the telemetry and the configuration ownership.
+- Architecture: the page for the server and the clients, and the labels of four relations in the model.
 - Contributing pages: the page for stored data.
