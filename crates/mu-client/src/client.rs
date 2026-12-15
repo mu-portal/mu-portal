@@ -17,7 +17,7 @@ use crate::ClientError;
 use crate::SendAnswer;
 use crate::events::HashItems;
 use crate::limit::{CALL_LIMIT, within};
-use crate::telemetry::{call_span, ended, opened};
+use crate::telemetry::{call_span, ended, no_answer, open_span, opened};
 use crate::transport::{ApiStream, ApiTransport, UnixTransport};
 
 pub(crate) type Transport = SharedHttp2Connection;
@@ -107,6 +107,9 @@ impl PortalClient {
                 .and_then(|answer| answer.map_err(ClientError::from)),
             None => call.await.map_err(ClientError::from),
         };
+        if matches!(result, Err(ClientError::NoAnswer { .. })) {
+            no_answer(method);
+        }
         ended(&span, result)
     }
 
@@ -703,11 +706,13 @@ impl tower_service::Service<http::Uri> for Connector {
     }
 
     fn call(&mut self, _: http::Uri) -> Self::Future {
-        let open = self.0.open();
+        let span = open_span(self.0.name());
+        let open = self.0.open().instrument(span.clone());
         Box::pin(async move {
             match open.await {
                 Ok(stream) => Ok(TokioIo::new(stream)),
                 Err(error) => {
+                    span.record("otel.status_code", "ERROR");
                     let (context, source) = error.into_parts();
                     Err(ConnectError::unavailable_from_transport(context, source))
                 }

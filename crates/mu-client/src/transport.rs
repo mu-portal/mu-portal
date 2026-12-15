@@ -17,6 +17,9 @@ impl<T: AsyncRead + AsyncWrite + Send + Unpin> ApiStream for T {}
 
 /// A way to reach one server. Each open gives a new stream of bytes to that server.
 pub trait ApiTransport: Send + Sync + 'static {
+    /// The name of the kind of the transport, such as `unix`. The span of an open holds it.
+    fn name(&self) -> &'static str;
+
     /// Opens one stream to the server.
     fn open(&self) -> BoxFuture<'static, Result<Box<dyn ApiStream>, OpenError>>;
 }
@@ -74,6 +77,10 @@ impl UnixTransport {
 }
 
 impl ApiTransport for UnixTransport {
+    fn name(&self) -> &'static str {
+        "unix"
+    }
+
     fn open(&self) -> BoxFuture<'static, Result<Box<dyn ApiStream>, OpenError>> {
         let path = self.path.clone();
         Box::pin(async move {

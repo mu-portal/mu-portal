@@ -296,6 +296,10 @@ impl Resume {
 
     /// The loss of the open stream: the next open waits.
     fn lost(&mut self, cause: LostCause) -> ClientEvent {
+        crate::telemetry::stream_lost(match cause {
+            LostCause::Ended => "ended",
+            LostCause::Failed(_) => "failed",
+        });
         self.stream = None;
         self.reopen.failed();
         ClientEvent::Lost(cause)

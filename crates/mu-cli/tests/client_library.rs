@@ -6,18 +6,26 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use futures::StreamExt as _;
 use futures::future::BoxFuture;
 use mu_cli::telemetry::Providers;
-use mu_client::{ApiStream, ApiTransport, ClientError, OpenError, PortalClient, SendAnswer, Sends};
-
+use mu_client::{
+    ApiStream, ApiTransport, ClientError, ClientEvent, LostCause, OpenError, PortalClient,
+    SendAnswer, Sends, UnixTransport,
+};
+use opentelemetry::KeyValue;
 use opentelemetry::trace::{SpanKind, Status};
 use opentelemetry_sdk::metrics::InMemoryMetricExporter;
+use opentelemetry_sdk::metrics::data::{
+    AggregatedMetrics, MetricData, ResourceMetrics, ScopeMetrics, SumDataPoint,
+};
 use opentelemetry_sdk::trace::{InMemorySpanExporter, SpanData};
+use rustix::process::Signal;
 use tokio::runtime::Builder;
 use tracing::Dispatch;
 use tracing_subscriber::layer::SubscriberExt as _;
 
-use support::process::{Relay, ServerBuilder, ServerProcess};
+use support::process::{BOUND, Relay, ServerBuilder, ServerProcess, wait_until};
 
 mod support;
 
@@ -28,6 +36,10 @@ struct Counted {
 }
 
 impl ApiTransport for Counted {
+    fn name(&self) -> &'static str {
+        "counted"
+    }
+
     fn open(&self) -> BoxFuture<'static, Result<Box<dyn ApiStream>, OpenError>> {
         self.opens.fetch_add(1, Ordering::SeqCst);
         let socket = self.socket.clone();
@@ -109,6 +121,7 @@ static SERIAL: Mutex<()> = Mutex::new(());
 struct Memory {
     providers: Providers,
     spans: InMemorySpanExporter,
+    metrics: InMemoryMetricExporter,
 }
 
 impl Memory {
@@ -118,8 +131,9 @@ impl Memory {
         let spans = InMemorySpanExporter::default();
         let metrics = InMemoryMetricExporter::default();
         let memory = Self {
-            providers: Providers::with_exporters(Some(spans.clone()), Some(metrics), "mu"),
+            providers: Providers::with_exporters(Some(spans.clone()), Some(metrics.clone()), "mu"),
             spans,
+            metrics,
         };
         let result = {
             let _lock = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
@@ -136,6 +150,26 @@ impl Memory {
     fn spans(&self) -> Vec<SpanData> {
         self.providers.force_flush().unwrap();
         self.spans.get_finished_spans().unwrap()
+    }
+
+    /// The value of the point of the sum `name` whose attributes hold `attribute`, in its last
+    /// export.
+    fn sum(&self, name: &str, attribute: (&str, &str)) -> Option<u64> {
+        self.providers.force_flush().unwrap();
+        let wanted = KeyValue::new(attribute.0.to_owned(), attribute.1.to_owned());
+        let exports = self.metrics.get_finished_metrics().unwrap();
+        let metric = exports
+            .iter()
+            .flat_map(ResourceMetrics::scope_metrics)
+            .flat_map(ScopeMetrics::metrics)
+            .filter(|metric| metric.name() == name)
+            .last()?;
+        let AggregatedMetrics::U64(MetricData::Sum(sum)) = metric.data() else {
+            panic!("{name} is not a sum of u64: {:?}", metric.data());
+        };
+        sum.data_points()
+            .find(|point| point.attributes().any(|pair| *pair == wanted))
+            .map(SumDataPoint::value)
     }
 
     /// The one span named `name`.
@@ -252,4 +286,117 @@ fn a_span_holds_no_text() {
         .filter(|text| text.contains("secret words") || text.contains(&message))
         .collect();
     assert_eq!((spans.is_empty(), leaks), (false, Vec::<&String>::new()));
+}
+
+#[test]
+fn an_open_makes_a_span() {
+    let (memory, worlds) = Memory::run(async {
+        let server = server().await;
+        PortalClient::unix(server.socket())
+            .list_worlds()
+            .await
+            .unwrap()
+    });
+    assert_eq!(worlds.len(), 1);
+    let span = memory.span("transport.open");
+    assert_eq!(
+        (attribute(&span, "mu.transport"), &span.status),
+        (Some("unix".to_owned()), &Status::Unset)
+    );
+}
+
+#[test]
+fn a_failed_open_marks_its_span() {
+    let (memory, ()) = Memory::run(async {
+        let socket = std::env::temp_dir().join("mu-client-no-socket/missing.sock");
+        PortalClient::over(UnixTransport::new(socket))
+            .list_worlds()
+            .await
+            .unwrap_err();
+    });
+    let span = memory.span("transport.open");
+    assert!(matches!(span.status, Status::Error { .. }), "{span:?}");
+}
+
+/// Reads `events` to the first item that `check` accepts.
+async fn read_to(
+    events: &mut (impl futures::Stream<Item = ClientEvent> + Unpin),
+    what: &str,
+    check: impl Fn(&ClientEvent) -> bool,
+) -> ClientEvent {
+    wait_until(BOUND, what, async {
+        loop {
+            let item = events.next().await.expect("the stream has no end");
+            if check(&item) {
+                return item;
+            }
+        }
+    })
+    .await
+}
+
+fn reset(item: &ClientEvent) -> bool {
+    matches!(item, ClientEvent::Reset { .. })
+}
+
+fn lost(item: &ClientEvent) -> bool {
+    matches!(item, ClientEvent::Lost(_))
+}
+
+#[test]
+fn a_lost_stream_is_counted() {
+    let (memory, lost_item) = Memory::run(async {
+        let server = server().await;
+        let relay = Relay::start(&server.dir().path().join("relay.sock"), server.socket());
+        let mut events = Box::pin(PortalClient::unix(relay.socket()).events(None));
+        read_to(&mut events, "the first reset", reset).await;
+        assert!(relay.cut() >= 1, "no connection to cut");
+        read_to(&mut events, "the loss", lost).await
+    });
+    assert!(
+        matches!(lost_item, ClientEvent::Lost(LostCause::Failed(_))),
+        "{lost_item:?}"
+    );
+    assert_eq!(
+        memory.sum("mu.client.stream.losses", ("mu.stream.end", "failed")),
+        Some(1)
+    );
+}
+
+#[test]
+fn a_clean_end_is_counted() {
+    let (memory, lost_item) = Memory::run(async {
+        let mut server = server().await;
+        let mut events = Box::pin(server.client().events(None));
+        read_to(&mut events, "the first reset", reset).await;
+        server.signal(Signal::TERM);
+        let item = read_to(&mut events, "the loss", lost).await;
+        server.wait_exit().await;
+        item
+    });
+    assert_eq!(lost_item, ClientEvent::Lost(LostCause::Ended));
+    assert_eq!(
+        memory.sum("mu.client.stream.losses", ("mu.stream.end", "ended")),
+        Some(1)
+    );
+}
+
+#[test]
+fn a_call_with_no_answer_is_counted() {
+    let (memory, error) = Memory::run(async {
+        let server = server().await;
+        let relay = stalled_relay(&server);
+        let client = PortalClient::unix(relay.socket()).with_limit(SHORT_LIMIT);
+        client.list_worlds().await.unwrap_err()
+    });
+    assert_eq!(error, ClientError::NoAnswer { limit: SHORT_LIMIT });
+    assert_eq!(
+        memory.sum("mu.client.calls.no_answer", ("rpc.method", "ListWorlds")),
+        Some(1)
+    );
+}
+
+#[test]
+fn the_metrics_target_of_the_client_is_the_target_of_the_engine() {
+    assert_eq!(mu_client::METRICS_TARGET, mu_core::METRICS_TARGET);
 }

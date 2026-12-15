@@ -28,6 +28,39 @@ pub(crate) fn call_span(method: &'static str, world: Option<&str>) -> Span {
     span
 }
 
+/// The target of the counts, which the metrics layer of the binary reads. It is the text of
+/// `METRICS_TARGET` of `mu-core`, which `mu-client` does not depend on.
+pub const METRICS_TARGET: &str = "mu::metrics";
+
+/// The span of one open of the transport `transport`. The open records the status of a failure.
+pub(crate) fn open_span(transport: &'static str) -> Span {
+    tracing::info_span!(
+        "transport.open",
+        mu.transport = transport,
+        otel.status_code = tracing::field::Empty,
+    )
+}
+
+/// Counts one call of `method` with no answer in time.
+pub(crate) fn no_answer(method: &'static str) {
+    tracing::event!(
+        target: METRICS_TARGET,
+        tracing::Level::INFO,
+        "monotonic_counter.mu.client.calls.no_answer" = 1_u64,
+        rpc.method = method,
+    );
+}
+
+/// Counts one end of the event stream: `ended` with no error, else `failed`.
+pub(crate) fn stream_lost(end: &'static str) {
+    tracing::event!(
+        target: METRICS_TARGET,
+        tracing::Level::INFO,
+        "monotonic_counter.mu.client.stream.losses" = 1_u64,
+        mu.stream.end = end,
+    );
+}
+
 /// Marks `span` as failed if `result` is an error: the status and the name of the code, never
 /// the message.
 pub(crate) fn ended<T>(span: &Span, result: Result<T, ClientError>) -> Result<T, ClientError> {

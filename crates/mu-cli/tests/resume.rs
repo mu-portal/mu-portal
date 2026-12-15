@@ -377,6 +377,10 @@ struct Counted {
 }
 
 impl ApiTransport for Counted {
+    fn name(&self) -> &'static str {
+        "counted"
+    }
+
     fn open(&self) -> BoxFuture<'static, Result<Box<dyn ApiStream>, OpenError>> {
         self.opens.send_modify(|opens| *opens += 1);
         UnixTransport::new(&self.socket).open()
