@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-15T01:32:33+00:00
-head: 7ad120a194a81181ae08ca46299a9d48f4832921
-round: 3
+reviewed_at: 2026-12-15T01:36:46+00:00
+head: e3b8a542700d1b11490a1626b792086b2f55d849
+round: 4
 next_id: 20
 lenses:
   spec-lint: not-applicable
@@ -19,9 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-17 | verify | blocker | in-change | ver-1.1: Task 5.3 is not done in apply.json. It is a check of the workspace, not this review or the archive, so the exception does not apply. The run of mise run check at head exited 0 in verification-runs.txt.; ver-2.1: Task 5.3 is not done in tasks.md. It is a check of the workspace, not the review or the archive, so it does not stay open while the review runs. | tasks.md > 5. Documentation and checks — "- [ ] 5.3 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none" | ver-1.1: Tick task 5.3 in tasks.md: its verification command mise run check exited 0 at this head.; ver-2.1: Run `mise run check` (the controller's run exited 0), and tick task 5.3. |  | severity? should-fix 0.69 | unmet-requirement |
-| R-18 | verify | blocker | in-change | I6 names crates/mu-core/src/portal.rs as its Enforced path, but the check that refuses a connect while held lives in the connect of the session in crates/mu-core/src/session.rs. portal.rs only carries the flag (start_held, release) and turns the error into a skip in connect_as_server; serve.rs skips connect_at_start. D5 itself places the hold in session.rs. | design.md > Invariants — "I6: While the server waits for a restore, no world connects. Enforced: `crates/mu-core/src/portal.rs`." | Change the Enforced path of I6 in design.md to crates/mu-core/src/session.rs (the connect of the session), with crates/mu-core/src/portal.rs for the flag that start_held sets and release clears. |  |  | wrong-behaviour |
-| R-19 | verify | blocker | in-change | the requirement 'The repository defines the lines of a backup with a JSON Schema' is PARTIAL: Scenario 'A backup matches its schema' gives a backup with events of each kind and each source, and D7 says a test writes one. The schema test backs up only five events of a fake connect, and edge_lines_match_the_schema uses only kind line and source game. Removing prompt, message, custom, script_error or disconnected from the kind enum, or script from the source enum, fails no test. Add a backup, or event_line calls, with each EventKind and each Source, and check each line against the schema. | review > requirement — "The repository defines the lines of a backup with a JSON Schema" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -38,10 +35,11 @@ None.
 | 1 | plan | pass | b0ed3dcb913b8704f2e654ce608bd0315553c2cf | dfef211b1c639b4dd336533f143a5c59e5a9e973d28898ed23a9164f0c594d7f | 72d96f770538 | changes-requested | 16 | 0 | 0 | 0 |  |
 | 2 | plan | check | bd737f9c47c65f5488d558718cdfd96eb9fa6a56 | 7adc95b56c31f3b143e0b8bc7f2e7f43750ff09de957dff3c9ac063c2eb4c2c2 | 72d96f770538 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 7ad120a194a81181ae08ca46299a9d48f4832921 | 991c4cfc43ddbc0f8174c49fd2bf87d6243c9840a56a1e3599891e118d93c6d4 | ed6ac523d8f5 | changes-requested | 3 | 0 | 0 | 16 |  |
+| 4 | implementation | retry | e3b8a542700d1b11490a1626b792086b2f55d849 | 694e845cb54caff75b759017a2a285de626cb6679a24ea8f370a6a58e2ae5810 | ed6ac523d8f5 | approve | 0 | 0 | 0 | 3 |  |
 
 ## Judge
 
-judge: 4 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -52,7 +50,7 @@ judge: 4 questions, 0.000 USD
 | A backup holds the events up to its start | MET | crates/mu-server/src/service.rs:775 — "match journal.head() {"; crates/mu-server/src/backup.rs:151 — ".take_while(\|row\| row.event.seq <= last)"; crates/mu-server/src/backup.rs:259 — "append(&*journal, "6");"; crates/mu-server/src/backup.rs:264 — "assert_eq!(all, [1, 2, 3, 4, 5]);" |  | 3 |
 | The header of a backup names the journal | MET | crates/mu-cli/src/backup_format.rs:89 — "anchor_hash: hex::encode(&header.anchor_hash),"; crates/mu-core/src/journal/file.rs:1020 — "last_seq: inner.last.max(Seq("; crates/mu-cli/tests/journal_backup.rs:263 — "Some("mu-journal-backup"),"; crates/mu-core/src/journal/file.rs:1925 — "genesis(id),"; crates/mu-core/src/journal/file.rs:1891 — "assert_eq!(stored[2].hash, head.last_hash);"; crates/mu-cli/src/backup_format.rs:269 — "assert_eq!(read_header(1, &line), Ok(header()));" |  | 3 |
 | An event line holds each field of the event | MET | crates/mu-cli/src/backup_format.rs:52 — "#[serde(serialize_with = "decimal", deserialize_with = "from_decimal")]"; crates/mu-cli/src/backup_format.rs:120 — "hash: hex::encode(&event.hash),"; crates/mu-cli/src/backup_format.rs:257 — "assert_eq!(value["time_ns"], "1765000000123456789");"; crates/mu-cli/tests/journal_backup.rs:292 — "assert_eq!(errors, Vec::<String>::new());" |  | 3 |
-| The repository defines the lines of a backup with a JSON Schema | PARTIAL | crates/mu-cli/schemas/journal-backup-v1.schema.json:85 — ""enum": ["; crates/mu-cli/tests/journal_backup.rs:277 — "let (file, _) = backup_of_five(&dir).await;"; crates/mu-cli/src/backup_format.rs:237 — "kind: "line".to_owned(),"; design.md > D7: The schema file lives beside the code that writes the lines — "A test of `mu-cli` writes a backup with each kind and each source." | Scenario 'A backup matches its schema' gives a backup with events of each kind and each source, and D7 says a test writes one. The schema test backs up only five events of a fake connect, and edge_lines_match_the_schema uses only kind line and source game. Removing prompt, message, custom, script_error or disconnected from the kind enum, or script from the source enum, fails no test. Add a backup, or event_line calls, with each EventKind and each Source, and check each line against the schema. | 3 |
+| The repository defines the lines of a backup with a JSON Schema | MET | crates/mu-cli/schemas/journal-backup-v1.schema.json:5 — ""oneOf": ["; crates/mu-cli/src/journal_verb.rs:140 — "writeln!(out, "{}", backup_format::event_line(event)?)"; crates/mu-cli/src/backup_format.rs:342 — "for kind in mu_core::EventKind::ALL {"; crates/mu-cli/src/backup_format.rs:351 — "assert!(schema.is_valid(&value), "{line}");"; crates/mu-cli/tests/journal_backup.rs:292 — "assert_eq!(errors, Vec::<String>::new());"; crates/mu-cli/src/backup_format.rs:321 — "assert!(schema.is_valid(&header));" |  | 4 |
 | A backup refuses what it cannot write | MET | crates/mu-cli/src/journal_verb.rs:68 — "Ok(_) => return Err(format!("{shown}: something is at the path")),"; crates/mu-core/src/journal.rs:239 — "Err(RestoreError::InMemory)"; crates/mu-cli/src/journal_verb.rs:157 — "temporary.persist_noclobber(file).map_err(\|error\| {"; crates/mu-cli/tests/journal_backup.rs:305 — "assert_eq!(std::fs::read_to_string(&file).unwrap(), "keep");"; crates/mu-cli/tests/journal_backup.rs:317 — "fails_with(&output, "the server keeps its journal in memory");"; crates/mu-cli/src/journal_verb.rs:341 — "("the stream ended", Vec::new())" |  | 3 |
 | mu journal restore puts a backup in the place of an empty journal | MET | crates/mu-core/src/journal/file.rs:1219 — "self.journal.swap(&self.new)?;"; crates/mu-cli/src/journal_verb.rs:228 — ""{shown}: {} events restored to the journal {}","; crates/mu-cli/tests/journal_backup.rs:338 — "assert_eq!(hello(&server).await.journal_id, id);"; crates/mu-cli/tests/journal_backup.rs:355 — "assert_eq!(without_mu(&again), without_mu(&file));" |  | 3 |
 | A restored journal keeps the identity of the backup | MET | crates/mu-core/src/journal/file.rs:1092 — "let started = make_new(&new, head.journal_id, head.created_ms).and_then(\|conn\| {"; crates/mu-core/src/journal/file.rs:1216 — "check(&conn, &self.new).map_err(opened)?;"; crates/mu-core/src/journal/file.rs:1950 — "assert_eq!(backup_of(&path), (head, stored));"; crates/mu-core/src/journal/file.rs:1962 — "assert_eq!(event.seq, Seq(6));"; crates/mu-cli/tests/journal_backup.rs:371 — "assert_eq!((hello.journal_id, hello.last_seq >= 8), (id, true));" |  | 3 |
@@ -79,7 +77,7 @@ judge: 4 questions, 0.000 USD
 | Events during a backup | crates/mu-server/src/backup.rs: a_backup_stops_at_its_head | covered | pass | 3 |
 | The header of a backup | crates/mu-cli/tests/journal_backup.rs: the_header_names_the_journal; crates/mu-core/src/journal/file.rs: head_names_the_journal, stored_rows_hold_origin_and_hash; crates/mu-cli/src/backup_format.rs: a_header_round_trips; crates/mu-cli/tests/journal_backup.rs: restore_into_a_new_journal | covered | pass | 3 |
 | The time of an event | crates/mu-cli/src/backup_format.rs: the_time_is_a_string | covered | pass | 3 |
-| A backup matches its schema | crates/mu-cli/tests/journal_backup.rs: a_backup_matches_its_schema; crates/mu-cli/src/backup_format.rs: edge_lines_match_the_schema | partial | pass | 3 |
+| A backup matches its schema | crates/mu-cli/src/backup_format.rs: each_kind_and_source_matches_the_schema; crates/mu-cli/tests/journal_backup.rs: a_backup_matches_its_schema | covered | pass | 4 |
 | A file that exists | crates/mu-cli/tests/journal_backup.rs: a_file_that_exists_is_kept | covered | pass | 3 |
 | A memory journal | crates/mu-cli/tests/journal_backup.rs: a_backup_of_a_memory_journal_fails | covered | pass | 3 |
 | A stream that ends early | crates/mu-cli/src/journal_verb.rs: a_failed_stream_leaves_no_file | covered | pass | 3 |
@@ -160,6 +158,7 @@ None.
 - exit 0: `cargo nextest run -p mu-cli --locked -E 'test(a_restart_after_a_restore_does_not_wait)'`
 - exit 0: `cargo nextest run -p mu-cli --locked -E 'test(a_restart_while_waiting_keeps_the_autoconnect)'`
 - exit 0: `cargo nextest run -p mu-server --locked -E 'test(a_restore_ends_the_streams)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(each_kind_and_source_matches_the_schema)'`
 
 ## Dropped
 
@@ -167,20 +166,10 @@ None.
 
 ## Lens notes
 
-- verify: Task 5.2 is open, and its only step is this review, so it gets no open-task finding.
-- verify: The three scenarios that the change did not alter are covered by tests in crates/mu-cli/tests/journal.rs, which ran in cargo nextest run --workspace through mise run check (exit 0).
-- verify: The scenario of a restored file: the_journal_goes_on_after_a_restore restarts the server on new.db and asserts the journal id of the Hello equals the id of the backup, which is the THEN as written. a_restored_file_keeps_its_journal_id reads the meta row of the file after the stop, and a_restore_copies_the_identity checks the id in memory and after a reopen.
-- verify: Waits checked for this batch: ServerBuilder::start waits for the serving line, the restore verb returns only after finish and the swap, holds() polls last_seq of a new Hello, and stop() waits for the exit of the process before the test opens the file. Each proves the state the next step reads.
-- verify: event_stream in crates/mu-server/src/service.rs reads journal.journal_id() after the subscription opens. A restore between the two gives one Hello with the new id and the first and last of the old empty journal. The stream then ends at once, and the client subscribes again, so no wrong state persists.
-- verify: unlisted-edge: mu journal restore reads the file and its header before it looks for a server, so with no server and a missing file or a bad header the error names the file and not --wait-for-restore.
-- verify: D8 says the backup reaches the server with an empty first call. At head the first call of Reached::first is client.backup_journal(), which only opens the stream inside the bound; the events still run outside it with a bound on each message, so the intent of D8 holds.
-- verify: Prior row R-13: FileJournal::swap calls fs::rename inline and the shared sync_dir, not swap_in, because a failed directory sync after the rename is only a warning there. make_new and sync_dir are shared with create, so no finding.
-- verify: The prior rows R-4 to R-12, R-14 and R-15 are fixed at head: per-message bound in journal_verb.rs, check() before the swap, tests for a chain past its head, a missing field, another format, an empty backup, the paged stop at the head, schema edge lines and a proptest round trip, and the .new side file.
-- verify: a_restore_into_a_journal_with_events_fails restores a backup of src.db into src.db itself, so the journal id of the backup and the journal are the same; the unit test a_restore_into_a_journal_with_events_is_refused covers that the journal stays as it was with another id.
-- verify: Task 5.3 (line 34 of tasks.md, `mise run check`) is open in apply.json; task 5.2 is this review and is exempt. The open-task finding is change-wide and is left to batch 1, which owns rows of no requirement.
-- verify: unlisted-edge: RestoreJournal answers before the spawned Portal::release swaps the hold off (crates/mu-server/src/service.rs:798), so a Connect sent in that window after a passing restore is still refused with failed_precondition. No scenario covers a Connect right after the answer.
-- verify: Wait check: a_restore_ends_the_streams waits for the end of the stream under BOUND and then opens a new stream; a_restart_* wait for a new instance id before acting, and server.up polls ListWorlds for CONNECTED. Each wait proves the state that the next step needs in the server.
-- verify: The reload path of the hold: store.rs:1010 awaits connect_as_server, so a_held_server_skips_an_autoconnect_reload sees Connecting, not Disconnected, if the hold in session.rs:1308 is removed; the ListWorlds assertion is not masked.
+- verify: R-17 closed at head: task 5.3 is done in apply.json and tasks.md, and the only open task is 5.2, the review itself.
+- verify: R-18 closed at head: I6 now names the connect of the session in crates/mu-core/src/session.rs, and session.rs line 1308 refuses a held connect with PortalError::WaitsForRestore.
+- verify: R-19 closed at head: each_kind_and_source_matches_the_schema writes a line through event_line for each EventKind::ALL and Source::ALL and checks it with the schema validator, so a kind or source removed from the schema enums fails it. The verb writes its lines with the same event_line (journal_verb.rs line 140).
+- verify: EventKind::ALL and Source::ALL predate the change and back from_name, so a kind missing from ALL would also break the reads of the journal.
 
 ## Ledger
 
@@ -202,9 +191,9 @@ None.
 | R-14 | 1 | 3 | suggestion | in-change |  | ["artifact",["tasks.md","4. The client and the verb"],"Add the unit tests `the_time_is_a_string`, `a_line_round_trips`, `a_later_version_is_refused` and `a_line_that_is_not_json_names_its_line`."] | resolved | resolved in round 3 from fixed 0277fe97206e0fba8d3801bd61133926e2c802b5 | 1 |  |  | `a_line_round_trips` is an example test of a round trip over an unbounded domain: any text, any i64 time, any depth and any list of streams. |
 | R-15 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","D3: A restore writes a new file beside the journal and swaps it under the lock"],"A crash leaves a `<file>.restore`, which the next restore deletes first."] | resolved | resolved in round 3 from fixed 0277fe97206e0fba8d3801bd61133926e2c802b5 | 1 |  | severity? should-fix 0.73 | D3 names `<file>.restore` for the side file, but `create` uses `<path>.new` with a stale-file cleanup. The design gives no reason for a second name and a second stale rule. |
 | R-16 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","Reuse"],"the crate `tempfile`, which `crates/mu-cli/Cargo.toml` already names for tests"] | resolved | resolved in round 3 from fixed 0277fe97206e0fba8d3801bd61133926e2c802b5 | 1 |  |  | D6 and the Reuse list say `tempfile` is already named in mu-cli for tests, and `jsonschema` is a new crate. Neither row says how the crates enter the workspace manifest. |
-| R-17 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","5. Documentation and checks"],"- [ ] 5.3 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none"] | fixed | decdd66bfeebfa3d318ccfb3aceee757cab0448c | 3 |  | severity? should-fix 0.69 | ver-1.1: Task 5.3 is not done in apply.json. It is a check of the workspace, not this review or the archive, so the exception does not apply. The run of mise run check at head exited 0 in verification-runs.txt.; ver-2.1: Task 5.3 is not done in tasks.md. It is a check of the workspace, not the review or the archive, so it does not stay open while the review runs. |
-| R-18 | 3 | 3 | blocker | in-change | wrong-behaviour | ["artifact",["design.md","Invariants"],"I6: While the server waits for a restore, no world connects. Enforced: `crates/mu-core/src/portal.rs`."] | fixed | decdd66bfeebfa3d318ccfb3aceee757cab0448c | 3 |  |  | I6 names crates/mu-core/src/portal.rs as its Enforced path, but the check that refuses a connect while held lives in the connect of the session in crates/mu-core/src/session.rs. portal.rs only carries the flag (start_held, release) and turns the error into a skip in connect_as_server; serve.rs skips connect_at_start. D5 itself places the hold in session.rs. |
-| R-19 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The repository defines the lines of a backup with a JSON Schema"] | fixed | decdd66bfeebfa3d318ccfb3aceee757cab0448c | 3 |  |  | the requirement 'The repository defines the lines of a backup with a JSON Schema' is PARTIAL: Scenario 'A backup matches its schema' gives a backup with events of each kind and each source, and D7 says a test writes one. The schema test backs up only five events of a fake connect, and edge_lines_match_the_schema uses only kind line and source game. Removing prompt, message, custom, script_error or disconnected from the kind enum, or script from the source enum, fails no test. Add a backup, or event_line calls, with each EventKind and each Source, and check each line against the schema. |
+| R-17 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","5. Documentation and checks"],"- [ ] 5.3 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none"] | resolved | resolved in round 4 from fixed decdd66bfeebfa3d318ccfb3aceee757cab0448c | 3 |  | severity? should-fix 0.69 | ver-1.1: Task 5.3 is not done in apply.json. It is a check of the workspace, not this review or the archive, so the exception does not apply. The run of mise run check at head exited 0 in verification-runs.txt.; ver-2.1: Task 5.3 is not done in tasks.md. It is a check of the workspace, not the review or the archive, so it does not stay open while the review runs. |
+| R-18 | 3 | 4 | blocker | in-change | wrong-behaviour | ["artifact",["design.md","Invariants"],"I6: While the server waits for a restore, no world connects. Enforced: `crates/mu-core/src/portal.rs`."] | resolved | resolved in round 4 from fixed decdd66bfeebfa3d318ccfb3aceee757cab0448c | 3 |  |  | I6 names crates/mu-core/src/portal.rs as its Enforced path, but the check that refuses a connect while held lives in the connect of the session in crates/mu-core/src/session.rs. portal.rs only carries the flag (start_held, release) and turns the error into a skip in connect_as_server; serve.rs skips connect_at_start. D5 itself places the hold in session.rs. |
+| R-19 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The repository defines the lines of a backup with a JSON Schema"] | resolved | resolved in round 4 from fixed decdd66bfeebfa3d318ccfb3aceee757cab0448c | 3 |  |  | the requirement 'The repository defines the lines of a backup with a JSON Schema' is PARTIAL: Scenario 'A backup matches its schema' gives a backup with events of each kind and each source, and D7 says a test writes one. The schema test backs up only five events of a fake connect, and edge_lines_match_the_schema uses only kind line and source game. Removing prompt, message, custom, script_error or disconnected from the kind enum, or script from the source enum, fails no test. Add a backup, or event_line calls, with each EventKind and each Source, and check each line against the schema. |
 
 ## Reviewed files
 
@@ -215,7 +204,7 @@ None.
 | Cargo.toml | c6fbe1c2495d9799ca5c1d98edcdb1ab40d6828e | sha256:00904055c2eed3728777b500b458cf8953ad43d547e1af2c331a64f2fd5f3043 |
 | crates/mu-cli/Cargo.toml | ab23607b309cbfa187917d636582ee400e3a6144 | sha256:ea38aa85749235e07f07781e13bee1d31eebcb0db80fddf79643f777fe279fb7 |
 | crates/mu-cli/schemas/journal-backup-v1.schema.json | 639d77cd0b35be29b97752fcd4e70c840d2fcee9 | sha256:776bebd6a912b453e51174a038b24d59814688ce436c7eeb4d9ed252ae7b799f |
-| crates/mu-cli/src/backup_format.rs | 3ce47fb029315574639c1eafd6823f0551c898d4 | sha256:95e3070356d5dff8c6f41d7b355d7ed826667ac9b5183f5a497ae4ce0891c0a9 |
+| crates/mu-cli/src/backup_format.rs | ecf6dea28f2f2fce714a7063a81ccf3c75ef5ff2 | sha256:878b844c42acf105bb66be21f27d4317ea0f6ed3abd83c90dd09c6e6571238a8 |
 | crates/mu-cli/src/journal_verb.rs | 6ed14f8ee442e8897f152f036b56e9f1dfec7da2 | sha256:5151f216591203d9d59aed4e249cd2c520804bb677348bfdfe86f6c4a8c58c1a |
 | crates/mu-cli/src/lib.rs | eab55796b4a1b748af1adf215bdbde8b630fbf94 | sha256:3b7d44ef99ce29dd361bca0d83c5926f2158484fed314fb3ea3b07f82fed0449 |
 | crates/mu-cli/src/reached.rs | d250e31c45f3b3dd88cfea82f3df308c5bbabfe7 | sha256:da830d84453ffc491faba5f431aabeb5ee4ef47828e087040be56b5b71651b61 |
@@ -244,11 +233,11 @@ None.
 | docs/src/content/docs/guides/server.md | 69372b3c943157eeaf57f13677edd7d77d4a441b | sha256:0cb8be3a6223f1ccdc4b3680d49dfd67d1bc9d1cf98135b338f385556130d706 |
 | openspec/changes/journal-backup/.openspec.yaml | 78a74d0926c280c9ffb243be0371b9ee05a1cbe2 |  |
 | openspec/changes/journal-backup/clarify.md | a75cdb37aff2cc4040be7764e0b714994e040e13 |  |
-| openspec/changes/journal-backup/design.md | fdee2113426d189bf460413b449f4cc108e9c04c |  |
+| openspec/changes/journal-backup/design.md | 39fe825caf813067556e84d77b778116138198f1 |  |
 | openspec/changes/journal-backup/proposal.md | 3b6bcc0b44444978c3563d5ca4a3181efd8f40f7 |  |
 | openspec/changes/journal-backup/specs/event-journal/spec.md | b15c97ee424b3eb6e87aa40c8c9c0188f69973f4 |  |
 | openspec/changes/journal-backup/specs/journal-backup/spec.md | 8db96aa72a1dc122fd83dbdaec48a9a9f8af2a38 |  |
-| openspec/changes/journal-backup/tasks.md | sha256:73ad88f6a5fe96d9bc009b6bd823e048235a1d697e6b506546b9db97ba70ef24 |  |
+| openspec/changes/journal-backup/tasks.md | sha256:04998020dfbb68643a5fe58c5016df9129ebc545934f9c296ee65675985feaab |  |
 | openspec/review.json | absent |  |
 
 ## Plan review (2026-12-15)
