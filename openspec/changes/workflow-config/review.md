@@ -1,9 +1,9 @@
 ---
 verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-15T01:38:53+00:00
-head: eabeccddb9955567b93a2d36fd0aa63c61d5218b
-round: 3
+reviewed_at: 2026-12-15T01:49:59+00:00
+head: bd243b1909f403d80f4786c4010d9ce3175d6659
+round: 4
 next_id: 26
 lenses:
   spec-lint: not-applicable
@@ -19,16 +19,16 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-20 | verify | blocker | in-change | Task 4.2 is not done in tasks.md. It is not the review or the archive, so it does not stay open while the review runs. | tasks.md > 4. Review and checks — "4.2 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none" | Run `mise run check`, and tick task 4.2 when it exits 0. The controller's run of it at this head exited 0. |  |  | unmet-requirement |
-| R-22 | verify | blocker | in-change | the requirement 'Hooks call the tasks' is PARTIAL: The hook file holds every step the sentence names, and hooks_call_the_tasks proves the first three scenarios. The scenario 'The explicit hook keeps the top-level steps' has no test and no recorded run: verification-runs.txt holds no `hk run pre-commit --all --plan`, and a ticked task 1.1 is no evidence. A recorded run of that command whose plan shows fmt, specs and audit beside secrets would cover it. | review > requirement — "Hooks call the tasks" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-23 | verify | blocker | in-change | the requirement 'The OpenSpec rules point to the pages that own them' is PARTIAL: The code holds: rules.design holds the stored-data, diagrams and telemetry rules and the seam rule asks for two shipped implementations, and the five pages exist. Neither scenario has a test. repo_config.rs already reads rules.design in design_rules_name_spikes_page, so a test of the same kind could cover both scenarios. | review > requirement — "The OpenSpec rules point to the pages that own them" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-24 | verify | blocker | in-change | the requirement 'The OpenSpec context and apply guidance point to the pages' is PARTIAL: The code holds: the context names surfaces, the client core, architecture/target, made-up names and contributing/stored-data, and the apply guidance names changie new, kind:change, sub-issue and contributing/openspec. Neither scenario has a test; the design assigns both to review alone. | review > requirement — "The OpenSpec context and apply guidance point to the pages" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-25 | verify | blocker | in-change | the requirement 'The pages state the agreed rules' is PARTIAL: The pages hold every rule the sentence names: stored-data.md, diagrams.md:23, workspace.md:70, build.md:88-102 and telemetry.md:52-56. Neither scenario has a test, and the project context forbids a test that reads the prose of a page. So the fix is a decision on the spec, not code. The operator decides whether a scenario that the design assigns to review alone can be MET. | review > requirement — "The pages state the agreed rules" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-21 | verify | should-fix | in-change | covered row 'The specs of the repository pass' has no verification run | review > not-run — "The specs of the repository pass" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-22 | verify | blocker | in-change | the requirement 'Hooks call the tasks' is PARTIAL: The code meets the whole sentence, and hooks_call_the_tasks covers the first three scenarios. For 'The explicit hook keeps the top-level steps', the only evidence is the exit code 0 of 'hk run pre-commit --all --plan'. A plan that has lost fmt, specs and audit also exits 0, so no recorded run fails when that behavior is gone. Recording the plan output, or a check that fails when fmt, specs or audit is missing from the plan, would cover it. | review > requirement — "Hooks call the tasks" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
+| R-21 | verify | should-fix | in-change | covered row 'The specs of the repository pass' has no verification run | review > not-run — "The specs of the repository pass" | run the covering test and record it in verification-runs.txt | regression |  | unmet-requirement |
 
 ## Repeats
 
-None.
+| id | lens | severity | claim | evidence |
+|---|---|---|---|---|
+| R-23 | verify | blocker | the requirement 'The OpenSpec rules point to the pages that own them' is PARTIAL: The code holds the sentence and both scenarios: rules.design holds each of the named texts, and all five pages exist. No test of either scenario exists. A test would fail when one of these texts goes. design.md assigns both scenarios to review alone. The operator decides if that stands. | review > requirement — "The OpenSpec rules point to the pages that own them" |
+| R-24 | verify | blocker | the requirement 'The OpenSpec context and apply guidance point to the pages' is PARTIAL: The code holds the sentence and both scenarios. The context names surfaces, client core, architecture/target, made-up names and contributing/stored-data, and the guidance names changie new, kind:change, sub-issue and contributing/openspec. No test of either scenario exists. design.md assigns them to review alone. The operator decides if that stands. | review > requirement — "The OpenSpec context and apply guidance point to the pages" |
+| R-25 | verify | blocker | the requirement 'The pages state the agreed rules' is PARTIAL: The pages state each rule that the sentence and the two scenarios name. That includes the four items of a migration design, no downgrade, and the planned run through mu doctor with no verb names. Neither scenario has a test, and the project context forbids a test that reads the prose of a page. The operator decides on the spec: can a scenario that the design gives to review alone be MET? | review > requirement — "The pages state the agreed rules" |
 
 ## Accepted
 
@@ -45,33 +45,34 @@ None.
 | 1 | plan | pass | 07c8702b22db705f338c5e114d46b6d35ac7f756 | 8248be87cfd364079da506839601ceb4e7cb7d194b50528699afdec7d01a7946 | 3ec929c128a1 | changes-requested | 19 | 0 | 0 | 0 |  |
 | 2 | plan | check | 2a8b8ad8d2004b5c83afc020e4beed40d1879faf | 87331bf7e3b856d320b182f6b1666e87e0338d107cb59c7a2de827923e856cd0 | 09d2fba4cef8 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | eabeccddb9955567b93a2d36fd0aa63c61d5218b | 2d7c2d4f465e4fd026b97106e34a9708f2e98cfbdb7271a223bc947b86522e0c | d6e37d46ad34 | changes-requested | 6 | 0 | 0 | 19 |  |
+| 4 | implementation | retry | bd243b1909f403d80f4786c4010d9ce3175d6659 | b338087a6f132d35ee16775c80f61c6dab73b221661a2af656f36139b4ba654d | d6e37d46ad34 | changes-requested | 0 | 3 | 2 | 1 |  |
 
 ## Judge
 
-judge: 2 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| Hooks call the tasks | PARTIAL | hk.pkl:41 — "["secrets"] = (Builtins.gitleaks) { scan = "staged" }"; hk.pkl:28 — "check = "mise run lint:specs""; crates/mu-cli/tests/repo_config.rs:1028 — "assert_eq!(hook_gaps(&repo_file("hk.pkl")), none);"; design.md > What enforces each rule — "The run of task 1.1, because hk owns the merge" | The hook file holds every step the sentence names, and hooks_call_the_tasks proves the first three scenarios. The scenario 'The explicit hook keeps the top-level steps' has no test and no recorded run: verification-runs.txt holds no `hk run pre-commit --all --plan`, and a ticked task 1.1 is no evidence. A recorded run of that command whose plan shows fmt, specs and audit beside secrets would cover it. | 3 |
+| Hooks call the tasks | PARTIAL | hk.pkl:26 — "["specs"] {"; hk.pkl:41 — "["secrets"] = (Builtins.gitleaks) { scan = "staged" }"; hk.pkl:58 — "check = "mise run docs:check""; crates/mu-cli/tests/repo_config.rs:1028 — "assert_eq!(hook_gaps(&repo_file("hk.pkl")), none);"; crates/mu-cli/tests/repo_config.rs:1094 — ""the scan in both places","; specs/developer-workflow/spec.md > Scenario: The explicit hook keeps the top-level steps — "the plan holds the top-level steps `fmt`, `specs` and `audit` beside the secret scan" | The code meets the whole sentence, and hooks_call_the_tasks covers the first three scenarios. For 'The explicit hook keeps the top-level steps', the only evidence is the exit code 0 of 'hk run pre-commit --all --plan'. A plan that has lost fmt, specs and audit also exits 0, so no recorded run fails when that behavior is gone. Recording the plan output, or a check that fails when fmt, specs or audit is missing from the plan, would cover it. | 4 |
 | One task builds mu for use | MET | mise.toml:59 — "if [ -n "$placed" ] && [ "$last" = "$stamp $placed" ]; then"; mise.toml:75 — "if [ -z "$placed" ] \|\| ! printf '%s\\n' "$stamp $placed" > target/local-mu.stamp; then"; crates/mu-cli/tests/build_task.rs:214 — "assert_eq!(workspace.placed_at(), first);"; crates/mu-cli/tests/build_task.rs:259 — "assert_eq!(workspace.calls("codesign").len(), signed + 1, "{case}");"; crates/mu-cli/tests/build_task.rs:275 — "assert_eq!(workspace.placed(), "new signed");" |  | 3 |
 | The specs are validated | MET | mise.toml:176 — "run = "openspec validate --specs --strict --no-interactive""; mise.toml:17 — ""npm:@fission-ai/openspec" = "2.4.1""; crates/mu-cli/tests/repo_config.rs:1327 — "assert!(specs_task_holds(&mise));"; hk.pkl:27 — "glob = "openspec/**"" |  | 3 |
 | The tests of the tracking audit run | MET | mise.toml:180 — "run = "python -m unittest discover -s .agents/skills/tracking-audit""; mise.toml:20 — "python = "3.14.11""; crates/mu-cli/tests/repo_config.rs:1350 — "assert!(audit_task_holds(&mise));" |  | 3 |
 | Secrets are scanned before a commit | MET | mise.toml:14 — "gitleaks = "8.30.1""; hk.pkl:41 — "["secrets"] = (Builtins.gitleaks) { scan = "staged" }"; crates/mu-cli/tests/repo_config.rs:1365 — "assert!(pins_tool(&mise, "gitleaks"));" |  | 3 |
 | One task starts the client | MET | mise.toml:83 — "depends = ["build"]"; mise.toml:87 — "if printf '%s\\n' "$status" \| grep -Eq '^build: +different$'; then"; crates/mu-cli/tests/client_task.rs:70 — "assert_eq!(calls, [vec!["server", "status"], vec!["client"]]);"; crates/mu-cli/tests/client_task.rs:88 — "assert_eq!(all_stderr(&outputs), "", "{status}");" |  | 3 |
-| The OpenSpec rules point to the pages that own them | PARTIAL | openspec/config.yaml:71 — "If the change alters the format of stored data, name the migration, the library, the copy of the journal and the test wi"; design.md > What enforces each rule — "Review alone. The configuration is prose for agents, and a test of its words would test wording, not behavior" | The code holds: rules.design holds the stored-data, diagrams and telemetry rules and the seam rule asks for two shipped implementations, and the five pages exist. Neither scenario has a test. repo_config.rs already reads rules.design in design_rules_name_spikes_page, so a test of the same kind could cover both scenarios. | 3 |
-| The OpenSpec context and apply guidance point to the pages | PARTIAL | openspec/config.yaml:83 — "The issue of the change has the label `kind:change` and is a sub-issue of the plan issue of its phase, as the page contr"; openspec/config.yaml:17 — "Safety: the page `docs/src/content/docs/contributing/stored-data.md` owns" | The code holds: the context names surfaces, the client core, architecture/target, made-up names and contributing/stored-data, and the apply guidance names changie new, kind:change, sub-issue and contributing/openspec. Neither scenario has a test; the design assigns both to review alone. | 3 |
-| The pages state the agreed rules | PARTIAL | docs/src/content/docs/contributing/stored-data.md:35 — "`mu doctor` finds the migration state of each kind of stored data. In its fix mode, it runs the migrations that are not "; docs/src/content/docs/contributing/diagrams.md:23 — "If a change builds a planned part of the [target architecture](/architecture/target/), it updates the model and the diag"; design.md > What enforces each rule — "Review alone, because no test reads the prose of a page" | The pages hold every rule the sentence names: stored-data.md, diagrams.md:23, workspace.md:70, build.md:88-102 and telemetry.md:52-56. Neither scenario has a test, and the project context forbids a test that reads the prose of a page. So the fix is a decision on the spec, not code. The operator decides whether a scenario that the design assigns to review alone can be MET. | 3 |
+| The OpenSpec rules point to the pages that own them | PARTIAL | openspec/config.yaml:70 — "name its contract tests and its two shipped implementations"; openspec/config.yaml:71 — "as the part "Migrations" of the page contributing/stored-data asks"; openspec/config.yaml:72 — "If the change builds a planned part of the target architecture, update the model and the diagrams, as the page contribut"; openspec/config.yaml:73 — "as the part "New code" of the page decisions/telemetry asks"; design.md > What enforces each rule — "\| Config rules point to pages \| Review alone." | The code holds the sentence and both scenarios: rules.design holds each of the named texts, and all five pages exist. No test of either scenario exists. A test would fail when one of these texts goes. design.md assigns both scenarios to review alone. The operator decides if that stands. | 4 |
+| The OpenSpec context and apply guidance point to the pages | PARTIAL | openspec/config.yaml:11 — "Direction: one server serves several surfaces."; openspec/config.yaml:17 — "Safety: the page `docs/src/content/docs/contributing/stored-data.md` owns"; openspec/config.yaml:83 — "has the label `kind:change` and is a sub-issue of the plan issue of its phase, as the page contributing/openspec states"; openspec/config.yaml:84 — "If a user can see the change, add a change note with `changie new`"; design.md > What enforces each rule — "\| Config rules point to pages \| Review alone." | The code holds the sentence and both scenarios. The context names surfaces, client core, architecture/target, made-up names and contributing/stored-data, and the guidance names changie new, kind:change, sub-issue and contributing/openspec. No test of either scenario exists. design.md assigns them to review alone. The operator decides if that stands. | 4 |
+| The pages state the agreed rules | PARTIAL | docs/src/content/docs/contributing/stored-data.md:22 — "A downgrade is not supported: an older build does not have to open the data of a newer one."; docs/src/content/docs/contributing/stored-data.md:35 — "The names of these verbs and of the fix mode are not decided yet."; docs/src/content/docs/contributing/diagrams.md:23 — "If a change builds a planned part of the [target architecture](/architecture/target/), it updates the model and the diag"; docs/src/content/docs/contributing/workspace.md:70 — "\| A seam gets a trait only if two or more implementations of it ship in `mu`."; docs/src/content/docs/contributing/build.md:99 — "target/local/mu server restart"; docs/src/content/docs/decisions/telemetry.md:56 — "A hot path gets metrics and no span."; design.md > What enforces each rule — "\| The pages state the agreed rules \| Review alone, because no test reads the prose of a page \|" | The pages state each rule that the sentence and the two scenarios name. That includes the four items of a migration design, no downgrade, and the planned run through mu doctor with no verb names. Neither scenario has a test, and the project context forbids a test that reads the prose of a page. The operator decides on the spec: can a scenario that the design gives to review alone be MET? | 4 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| The hook file wires the tasks | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 3 |
-| The hook file wires the new checks | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 3 |
-| A scan or a docs check in the wrong place fails | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks (cases of the scan and the docs check) | covered | pass | 3 |
-| The explicit hook keeps the top-level steps |  | missing | not-run | 3 |
+| The hook file wires the tasks | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 4 |
+| The hook file wires the new checks | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 4 |
+| A scan or a docs check in the wrong place fails | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks (the scan as a top-level step, the scan in both places, the scan of the working tree, the docs check before each commit) | covered | pass | 4 |
+| The explicit hook keeps the top-level steps | verification-runs.txt: hk run pre-commit --all --plan (exit 0) | partial | pass | 4 |
 | The build task builds and places the binary | crates/mu-cli/tests/build_task.rs: build_task_builds_signs_and_places_mu, build_task_places_the_mu_that_cargo_built | covered | pass | 3 |
 | A failed step keeps the older file | crates/mu-cli/tests/build_task.rs: build_task_keeps_the_older_mu_after_a_failure | covered | pass | 3 |
 | CI runs the build task | crates/mu-cli/tests/repo_config.rs: ci_runs_the_build_task | covered | pass | 3 |
@@ -87,23 +88,22 @@ judge: 2 questions, 0.000 USD
 | A server of an older build | crates/mu-cli/tests/client_task.rs: client_task_warns_about_an_older_server | covered | pass | 3 |
 | A server of the same build, or no server | crates/mu-cli/tests/client_task.rs: client_task_is_quiet_otherwise | covered | pass | 3 |
 | The arguments reach the client | crates/mu-cli/tests/client_task.rs: client_task_passes_the_arguments | covered | pass | 3 |
-| The design rules name the pages |  | missing | not-run | 3 |
-| The pages exist |  | missing | not-run | 3 |
-| The context names the direction and the safety page |  | missing | not-run | 3 |
-| The apply guidance names the note and the plan |  | missing | not-run | 3 |
-| A reader finds the migration rule |  | missing | not-run | 3 |
-| A reader finds the other rules |  | missing | not-run | 3 |
+| The design rules name the pages | none: design.md assigns it to review alone | missing | not-run | 4 |
+| The pages exist | none: design.md assigns it to review alone | missing | not-run | 4 |
+| The context names the direction and the safety page | none: design.md assigns it to review alone | missing | not-run | 4 |
+| The apply guidance names the note and the plan | none: design.md assigns it to review alone | missing | not-run | 4 |
+| A reader finds the migration rule | none: the project context forbids a test that reads the prose of a page | missing | not-run | 4 |
+| A reader finds the other rules | none: the project context forbids a test that reads the prose of a page | missing | not-run | 4 |
 
 ### Not run
 
-- The explicit hook keeps the top-level steps: No test, and verification-runs.txt records no run of `hk run pre-commit --all --plan`. The design assigns it to the run of task 1.1, which has no record.
 - The specs of the repository pass: no verification run names step specs
-- The design rules name the pages: No test reads rules.design of openspec/config.yaml for these texts. The design assigns it to review alone.
-- The pages exist: No test asserts that the five pages exist. The design assigns it to review alone.
-- The context names the direction and the safety page: No test reads the context of openspec/config.yaml. The design assigns it to review alone.
-- The apply guidance names the note and the plan: No test reads operations.apply.guidance of openspec/config.yaml. The design assigns it to review alone.
-- A reader finds the migration rule: Review alone, by the design and the project rule that no test reads the prose of a page.
-- A reader finds the other rules: Review alone, by the design and the project rule that no test reads the prose of a page.
+- The design rules name the pages: No test reads rules.design for these texts. At head, openspec/config.yaml lines 70 to 73 hold all four texts.
+- The pages exist: No test checks the five files. All five exist at head under docs/src/content/docs/.
+- The context names the direction and the safety page: No test reads the context. At head, openspec/config.yaml lines 11 to 20 hold the five texts.
+- The apply guidance names the note and the plan: No test reads operations.apply.guidance. At head, openspec/config.yaml lines 83 and 84 hold the four texts.
+- A reader finds the migration rule: stored-data.md lines 22 to 35 state each part of the THEN at head, and review alone checks it.
+- A reader finds the other rules: diagrams.md:23, workspace.md:70, build.md:88-102 and telemetry.md:52-56 state the rules at head, and review alone checks them.
 
 ## Verification runs
 
@@ -112,7 +112,6 @@ judge: 2 questions, 0.000 USD
 - exit 0: `cargo nextest run -p mu-cli --test build_task --locked`
 - exit 0: `cargo nextest run -p mu-cli --test client_task --test build_task --locked`
 - exit 0: `mise run docs:check`
-- exit 0: `mise run check`
 - exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_builds_signs_and_places_mu)'`
 - exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_places_the_mu_that_cargo_built)'`
 - exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_keeps_the_older_mu_after_a_failure)'`
@@ -130,6 +129,8 @@ judge: 2 questions, 0.000 USD
 - exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=hooks_call_the_tasks)'`
 - exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=specs_task_validates_the_specs)'`
 - exit 0: `hk run pre-commit --all --plan`
+- exit 0: `mise run lint:specs`
+- exit 0: `mise run check`
 
 ## Dropped
 
@@ -137,10 +138,10 @@ None.
 
 ## Lens notes
 
-- verify: The check `steps.contains("Builtins.gitleaks")` in hook_gaps (repo_config.rs:488) has no case that only it refuses: the case 'the scan as a top-level step' also drops the pre-commit hook, so the older condition reports the same gap. The scenario's GIVEN ('only in the top-level steps') still holds, so this is no finding. A case with the scan in both places would pin the check.
-- verify: unlisted-edge: a placed target/local/mu with the same content and a new modification time (touch, or cp -p of the same file) counts as up to date for the build task, while mu server status compares size and modification time and then reports different.
-- verify: Four grades are PARTIAL only because a scenario has no test or recorded run: the design assigns these scenarios to review alone or to the run of task 1.1. Read at head, the content of each holds: hk.pkl, openspec/config.yaml, the five pages and the Contributing pages state what the scenarios ask.
-- verify: verification-runs.txt records 6 runs, all exit 0, including `mise run hooks:check`, the three cargo nextest runs, `mise run docs:check` and `mise run check`.
+- verify: R-20 is gone: task 4.2 is ticked at head, and the run 'mise run check' exited 0. Task 4.1 is still open, but its only step is this review, so it raises no open-task.
+- verify: R-21 is gone: verification-runs.txt records 'mise run lint:specs' with exit 0. Its requirement 'The specs are validated' is not one of the requirements of this retry, so it gets no grade here.
+- verify: R-22 is still there in part: the record now holds 'hk run pre-commit --all --plan', but with its exit code only. 'Hooks call the tasks' therefore stays PARTIAL, and no separate finding is written. Either of two fixes would cover the scenario: record the output of the plan with the run, or have a check fail when the plan lacks fmt, specs or audit.
+- verify: Each of the three review-alone requirements holds in full at head. They are PARTIAL only because they have no test. design.md 'What enforces each rule' and the project context (no test reads the prose of a page) assign them to review alone. The operator decides whether that design choice can stand (R-23, R-24 and R-25 were accepted), or whether config.yaml gets a test of the kind design_rules_cover_spikes already is.
 
 ## Ledger
 
@@ -165,12 +166,12 @@ None.
 | R-17 | 1 | 3 | should-fix | in-change | drift | ["artifact",["design.md","Reuse"],"`Workspace` and its stand-ins in `crates/mu-cli/tests/build_task.rs`, and `task_script` and"] | resolved | resolved in round 3 from fixed 1b50eaf8a8d2cddadbba531b2af8490904303622 | 1 |  |  | The Reuse row says the tests of the client task reuse Workspace, but Workspace is private to build_task.rs, a separate test crate. client_task.rs can only copy it, and no task moves it. |
 | R-18 | 1 | 3 | suggestion | in-change |  | ["path","crates/mu-cli/src/server_control.rs",287] | resolved | resolved in round 3 from fixed 1b50eaf8a8d2cddadbba531b2af8490904303622 | 1 |  |  | mu server status also prints 'build:   unknown' when a binary mark cannot be read. D6 warns only for different. No scenario and no Not covered item says what the client task does for unknown. |
 | R-19 | 1 | 3 | suggestion | in-change |  | ["artifact",["specs/developer-workflow/spec.md","Requirement: One task starts the client"],"starts `target/local/mu client` with the arguments of the task"] | resolved | resolved in round 3 from fixed 1b50eaf8a8d2cddadbba531b2af8490904303622 | 1 |  | severity? should-fix 0.83 | The requirement passes the arguments of the task to the client, but no scenario tests an argument. The static scenario reads only the text of the last command, so an argument with a space or a leading dash is not covered. |
-| R-20 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","4. Review and checks"],"4.2 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none"] | fixed | b63a8799b0421ea9a2e26b90bbb69b223fb4089b | 3 |  |  | Task 4.2 is not done in tasks.md. It is not the review or the archive, so it does not stay open while the review runs. |
-| R-21 | 3 | 3 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"The specs of the repository pass"] | fixed | be08c6b0baead5e14642064e52b96c3f177492e9 | 3 |  |  | covered row 'The specs of the repository pass' has no verification run |
-| R-22 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Hooks call the tasks"] | fixed | be08c6b0baead5e14642064e52b96c3f177492e9 | 3 |  |  | the requirement 'Hooks call the tasks' is PARTIAL: The hook file holds every step the sentence names, and hooks_call_the_tasks proves the first three scenarios. The scenario 'The explicit hook keeps the top-level steps' has no test and no recorded run: verification-runs.txt holds no `hk run pre-commit --all --plan`, and a ticked task 1.1 is no evidence. A recorded run of that command whose plan shows fmt, specs and audit beside secrets would cover it. |
-| R-23 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The OpenSpec rules point to the pages that own them"] | accepted | ticket: none; reason: The operator chose review alone for the configuration rules and the pages, because a test of their words checks wording, not behavior, and the project context forbids tests of page prose. |  | operator override |  | the requirement 'The OpenSpec rules point to the pages that own them' is PARTIAL: The code holds: rules.design holds the stored-data, diagrams and telemetry rules and the seam rule asks for two shipped implementations, and the five pages exist. Neither scenario has a test. repo_config.rs already reads rules.design in design_rules_name_spikes_page, so a test of the same kind could cover both scenarios. |
-| R-24 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The OpenSpec context and apply guidance point to the pages"] | accepted | ticket: none; reason: The operator chose review alone for the configuration rules and the pages, because a test of their words checks wording, not behavior, and the project context forbids tests of page prose. |  | operator override |  | the requirement 'The OpenSpec context and apply guidance point to the pages' is PARTIAL: The code holds: the context names surfaces, the client core, architecture/target, made-up names and contributing/stored-data, and the apply guidance names changie new, kind:change, sub-issue and contributing/openspec. Neither scenario has a test; the design assigns both to review alone. |
-| R-25 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The pages state the agreed rules"] | accepted | ticket: none; reason: The operator chose review alone for the configuration rules and the pages, because a test of their words checks wording, not behavior, and the project context forbids tests of page prose. |  | operator override |  | the requirement 'The pages state the agreed rules' is PARTIAL: The pages hold every rule the sentence names: stored-data.md, diagrams.md:23, workspace.md:70, build.md:88-102 and telemetry.md:52-56. Neither scenario has a test, and the project context forbids a test that reads the prose of a page. So the fix is a decision on the spec, not code. The operator decides whether a scenario that the design assigns to review alone can be MET. |
+| R-20 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","4. Review and checks"],"4.2 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none"] | resolved | resolved in round 4 from fixed b63a8799b0421ea9a2e26b90bbb69b223fb4089b | 3 |  |  | Task 4.2 is not done in tasks.md. It is not the review or the archive, so it does not stay open while the review runs. |
+| R-21 | 3 | 4 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"The specs of the repository pass"] |  | regressed from fixed be08c6b0baead5e14642064e52b96c3f177492e9 | 3 |  |  | covered row 'The specs of the repository pass' has no verification run |
+| R-22 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Hooks call the tasks"] |  | regressed from fixed be08c6b0baead5e14642064e52b96c3f177492e9 | 3 |  |  | the requirement 'Hooks call the tasks' is PARTIAL: The hook file holds every step the sentence names, and hooks_call_the_tasks proves the first three scenarios. The scenario 'The explicit hook keeps the top-level steps' has no test and no recorded run: verification-runs.txt holds no `hk run pre-commit --all --plan`, and a ticked task 1.1 is no evidence. A recorded run of that command whose plan shows fmt, specs and audit beside secrets would cover it. |
+| R-23 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The OpenSpec rules point to the pages that own them"] | accepted | ticket: none; reason: The operator chose review alone for the configuration rules and the pages, because a test of their words checks wording, not behavior, and the project context forbids tests of page prose. |  | operator override |  | the requirement 'The OpenSpec rules point to the pages that own them' is PARTIAL: The code holds: rules.design holds the stored-data, diagrams and telemetry rules and the seam rule asks for two shipped implementations, and the five pages exist. Neither scenario has a test. repo_config.rs already reads rules.design in design_rules_name_spikes_page, so a test of the same kind could cover both scenarios. |
+| R-24 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The OpenSpec context and apply guidance point to the pages"] | accepted | ticket: none; reason: The operator chose review alone for the configuration rules and the pages, because a test of their words checks wording, not behavior, and the project context forbids tests of page prose. |  | operator override |  | the requirement 'The OpenSpec context and apply guidance point to the pages' is PARTIAL: The code holds: the context names surfaces, the client core, architecture/target, made-up names and contributing/stored-data, and the apply guidance names changie new, kind:change, sub-issue and contributing/openspec. Neither scenario has a test; the design assigns both to review alone. |
+| R-25 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The pages state the agreed rules"] | accepted | ticket: none; reason: The operator chose review alone for the configuration rules and the pages, because a test of their words checks wording, not behavior, and the project context forbids tests of page prose. |  | operator override |  | the requirement 'The pages state the agreed rules' is PARTIAL: The pages hold every rule the sentence names: stored-data.md, diagrams.md:23, workspace.md:70, build.md:88-102 and telemetry.md:52-56. Neither scenario has a test, and the project context forbids a test that reads the prose of a page. So the fix is a decision on the spec, not code. The operator decides whether a scenario that the design assigns to review alone can be MET. |
 
 ## Reviewed files
 
@@ -179,7 +180,7 @@ None.
 | CONTRIBUTING.md | e353e92cbdc2042f977af1cffbaa729eb548a76d | sha256:955743869f7d4d16d0573cffad11db305ce9fca5789ca467ee2a4382a9245c2d |
 | crates/mu-cli/tests/build_task.rs | a794a3196412b5b7880bc324af13cdc3a2cd6cad | sha256:b147711dfb4272a95e7a38276c381410d219d0b11701c372cc0e61f4e05c93b3 |
 | crates/mu-cli/tests/client_task.rs | f5cac7f7b86f1c1a0204f7a82862f3b8c4687f7e | sha256:7de2b41c67b0659b2445eebdbe97b669d4091a03a3ae6c24cb92950d92183d47 |
-| crates/mu-cli/tests/repo_config.rs | e02d0b08d50e5e49718bd922a1c7f194fc615cab | sha256:26553504459d7c5252ec12b8150120b5ee5c4e5d654f31f78273b8ae41adf3b5 |
+| crates/mu-cli/tests/repo_config.rs | 5d0a0d6c58997fc7f242aad4629c79e79a43b650 | sha256:7d0e73d0d96fca4cf9514b18b7a62be602762d946ac98bb3dc60bde4caf4199b |
 | crates/mu-cli/tests/support/mod.rs | ae2447ebc29514328e37c10de17bc2d6218e716f | sha256:f32a51b1602987895876e49ce11614e946f6525c17fc67b40f72eb373a73e02b |
 | docs/src/content/docs/contributing/build.md | a6a2f8afcb166b5af068e5c316400e9df08dae0a | sha256:a7aec8146bb67bd202fad8b26c97bb3e56346a15e70dc38835d00331e479e3b8 |
 | docs/src/content/docs/contributing/diagrams.md | fa7c63eb1886a20aa0f0f91620a08b1647762c5a | sha256:9f26e80c115c39f3599fe23c41dcdbf977aa8734ebd6f13f50e4fb671feb5ce8 |
