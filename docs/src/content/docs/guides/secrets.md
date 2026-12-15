@@ -115,6 +115,8 @@ The command asks for the password as an add asks. The server writes it over the 
 
 The command works only for a world whose secret is an item that the server made. In the Keychain, that is the item `keychain:mu/<game>/<character>` of the same world. In 1Password, that is an item with the tag `mu` whose field `world` holds the id of the world. For another world, the command names the reference on stderr, asks nothing and exits with status 1. To change a password that you keep, change it in its own place.
 
+`mu world rename` moves the item that the server made for the world. The server stores a new item for the new id with the same password, and then deletes the old item. A reference to an item that you made stays as it is.
+
 `mu world remove` also deletes the item that the server made for the world. It keeps each item that you made. If the delete fails, the command prints the line of the remove, writes the error to stderr and exits with status 1.
 
 ## A new build of mu and the Keychain

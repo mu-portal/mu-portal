@@ -44,7 +44,9 @@ A bad world or a bad `server.toml` stops the start of the server. A bad client l
 
 `mu world add` and `mu world remove` are the first writes of a world through the API, with the calls `AddWorld` and `RemoveWorld`. The server checks a new world with the same checks as the files before it writes, and a refused call writes nothing. Each call applies only its own world. It never applies another hand edit. A user can still write each file by hand and run `mu config reload`.
 
-`AddWorld` chooses the host of a game and the environment variable whose value the server sends at login. So `AddWorld` and `RemoveWorld` must stay behind a transport that only the owner of the server can reach. Today that transport is the private Unix socket. A remote transport needs a check of the caller before it serves these calls.
+`mu world rename` is the third write of a world, with the call `RenameWorld`. It gives one world a new id. The server moves the character file, the scripts of the character, the item of the password that it made, the layout entries and the history. A refused call writes nothing. If a step fails, the server undoes each step before it. The guide [World configuration](/guides/configuration/) names the steps and the repair after a crash.
+
+`AddWorld` chooses the host of a game and the environment variable whose value the server sends at login. So `AddWorld`, `RemoveWorld` and `RenameWorld` must stay behind a transport that only the owner of the server can reach. Today that transport is the private Unix socket. A remote transport needs a check of the caller before it serves these calls.
 
 ## Reason
 
