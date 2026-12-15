@@ -47,4 +47,4 @@
 
 ## 9. Checks
 
-- [ ] 9.1 Make sure that every check of the workspace passes on Linux and on macOS. Verify with `mise run check`. Covers: none
+- [x] 9.1 Make sure that every check of the workspace passes on Linux and on macOS. Verify with `mise run check`. Covers: none
