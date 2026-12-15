@@ -814,7 +814,7 @@ pub(super) fn swap_in(new: &Path, path: &Path) -> Result<(), OpenError> {
 }
 
 /// Syncs the directory of `path`, so a rename into it survives a crash.
-fn sync_dir(path: &Path) -> Result<(), OpenError> {
+pub(super) fn sync_dir(path: &Path) -> Result<(), OpenError> {
     let dir = path.parent().unwrap_or_else(|| Path::new("/"));
     File::open(dir)
         .and_then(|dir| dir.sync_all())

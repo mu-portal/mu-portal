@@ -19,7 +19,7 @@ use ulid::Ulid;
 use super::Chain;
 use super::file::{
     self, APPLICATION_ID, FORMAT, Hash, OpenError, Origin, beside, genesis, hash_of, leftover,
-    link, link_v1, open_flags, plain_file, pragma, private, remove, remove_new, swap_in,
+    link, link_v1, open_flags, plain_file, pragma, private, remove, remove_new, sync_dir,
 };
 use crate::event::{Event, Seq};
 use crate::id::WorldId;
@@ -197,7 +197,7 @@ pub fn run(path: &Path, _lock: &FileLock) -> Result<Option<Migrated>, OpenError>
     );
     let new = beside(path, ".new");
     let part = beside(path, ".format-1.part");
-    span.in_scope(|| {
+    let not_synced = span.in_scope(|| {
         let moved = migrate(path, &new, &part);
         if moved.is_err() {
             span.record("otel.status_code", "ERROR");
@@ -207,18 +207,22 @@ pub fn run(path: &Path, _lock: &FileLock) -> Result<Option<Migrated>, OpenError>
         }
         moved
     })?;
-    // The notice names the path, so it is outside the span: an event inside a span goes to
+    // Each notice names a path, so it is outside the span: an event inside a span goes to
     // the collector with that span.
     tracing::warn!(
         "the journal {} moved from format {from} to format {to}, and the copy of the old file is {}",
         path.display(),
         beside(path, COPY_SUFFIX).display()
     );
+    if let Some(error) = not_synced {
+        tracing::warn!("the moved journal is in place, but its directory did not sync: {error}");
+    }
     Ok(Some(Migrated { from, to }))
 }
 
-/// The steps of [`run`] for a file of the format 1.
-fn migrate(path: &Path, new: &Path, part: &Path) -> Result<(), OpenError> {
+/// The steps of [`run`] for a file of the format 1. After the new file is in the place of the
+/// journal file, an error of the sync of the directory is a value, not a failure.
+fn migrate(path: &Path, new: &Path, part: &Path) -> Result<Option<OpenError>, OpenError> {
     let sqlite = |at: &Path| {
         let at = at.to_owned();
         move |source| OpenError::Sqlite {
@@ -302,7 +306,10 @@ fn migrate(path: &Path, new: &Path, part: &Path) -> Result<(), OpenError> {
             .map_err(io(part))?;
         fs::rename(part, &copy).map_err(io(&copy))?;
     }
-    swap_in(new, path)
+    fs::rename(new, path).map_err(io(path))?;
+    // The journal file has the new format from here on, so a directory that does not sync is
+    // no failure of the migration.
+    Ok(sync_dir(path).err())
 }
 
 /// Whether the plain files `one` and `other` hold the same bytes. A thing at `other` that is

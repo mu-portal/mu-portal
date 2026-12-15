@@ -1,10 +1,10 @@
 //! The scenarios of the journal-migration capability, run on the built binary.
 //!
 //! The files `journal-format-1.db`, `journal-format-1-empty.db` and `journal-backup-v1.jsonl`
-//! of `tests/fixtures` are old data. The build of the commit 63493076, the last one that wrote
-//! the journal format 1, made them in a worktree of its own:
+//! of `tests/fixtures` are old data. A build that writes the journal format 1 made them, in a
+//! worktree of its own:
 //!
-//! 1. `git worktree add --detach <dir> 63493076`, and in `<dir>` `cargo build -p mu-cli --locked`.
+//! 1. `git worktree add --detach <dir> <commit>`, and in `<dir>` `cargo build -p mu-cli --locked`.
 //! 2. A test of that worktree opened a new file with `FileJournal::open`, and closed it. That
 //!    file is `journal-format-1-empty.db`.
 //! 3. The test opened a second file and appended five events with `Journal::append`: the lines
@@ -467,6 +467,37 @@ async fn a_directory_that_takes_no_new_file() {
 }
 
 // The server reports a migration
+
+#[tokio::test]
+async fn a_directory_that_does_not_sync_keeps_the_line() {
+    if rustix::process::geteuid().is_root() {
+        // The user root opens a directory of the mode 0300.
+        return;
+    }
+    let (dir, path) = format_1();
+    let sockets = Arc::new(private_tempdir());
+    // The server writes each file of the migration by its name, and it cannot open the
+    // directory for the sync after the new file is in its place.
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o300)).unwrap();
+    let mut server = ServerBuilder::new()
+        .in_dir(&sockets)
+        .journal_file(&path)
+        .start()
+        .await;
+    server.signal(Signal::TERM);
+    server.wait_exit().await;
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let lines = server.stderr();
+    let moved: Vec<&String> = lines
+        .iter()
+        .filter(|line| line.contains("format 1") && line.contains("format 2"))
+        .collect();
+    assert_eq!(moved.len(), 1, "{lines:?}");
+    assert!(
+        lines.iter().any(|line| line.contains("did not sync")),
+        "{lines:?}"
+    );
+}
 
 #[tokio::test]
 async fn the_line_of_a_migration() {
