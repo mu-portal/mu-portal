@@ -1272,8 +1272,8 @@ impl Store {
 
     /// Reads the directory again. A new client part replaces the current one if its store hash
     /// differs. A change to `server.toml` is listed, and applies at the next start. The worlds
-    /// of the engine do not change: [`Store::apply`], [`Store::add_world`] and
-    /// [`Store::remove_world`] change them.
+    /// of the engine do not change: [`Store::apply`], [`Store::add_world`],
+    /// [`Store::remove_world`] and [`Store::rename_world`] change them.
     pub async fn reload(&self) -> Reloaded {
         let _one = self.reload.lock().await;
         self.reload_locked(WorldNotices::Keep).await.0

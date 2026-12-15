@@ -729,10 +729,11 @@ A refused rename changes nothing. The command names the id or the path on stderr
 - The new id equals the old id, or a world has the new id.
 - A file or a directory is at a path that the rename writes, such as `characters/beta/bryn.toml` or `scripts/characters/beta/bryn`.
 - A path that the rename moves or copies is a symbolic link. These paths are the character file, its scripts directory, the game file and the scripts directory of the game.
-- The game of the new id gives another host, another port or another TLS value.
+- The game of the new id gives another host, another port or another TLS value. The TLS value is `tls.enabled` and `tls.pin`.
 - A client layer file does not read as TOML.
 - The journal holds the history of an earlier world with the new id. That history stays with the earlier world.
 - The server must move an item of a password, and it has no store for passwords or cannot read the password.
+- The secret is a 1Password reference, and the server cannot ask 1Password whether it made the item. The server asks with `op item get`.
 - The server waits for a restore of the journal.
 
 ### A rename that does not finish
