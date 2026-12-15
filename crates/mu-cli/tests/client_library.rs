@@ -2,12 +2,20 @@
 //! time limit, the sends and the telemetry of the client.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use futures::future::BoxFuture;
+use mu_cli::telemetry::Providers;
 use mu_client::{ApiStream, ApiTransport, ClientError, OpenError, PortalClient, SendAnswer, Sends};
+
+use opentelemetry::trace::{SpanKind, Status};
+use opentelemetry_sdk::metrics::InMemoryMetricExporter;
+use opentelemetry_sdk::trace::{InMemorySpanExporter, SpanData};
+use tokio::runtime::Builder;
+use tracing::Dispatch;
+use tracing_subscriber::layer::SubscriberExt as _;
 
 use support::process::{Relay, ServerBuilder, ServerProcess};
 
@@ -91,4 +99,157 @@ async fn a_client_over_a_transport_of_the_caller() {
     let worlds = client.list_worlds().await.unwrap();
     let ids: Vec<&str> = worlds.iter().map(|world| world.id.as_str()).collect();
     assert_eq!((ids, opens.load(Ordering::SeqCst)), (vec!["alpha/aria"], 1));
+}
+
+/// The lock that runs the tests of the telemetry one at a time. tracing builds the interest of
+/// each callsite for the whole process from each subscriber that is alive.
+static SERIAL: Mutex<()> = Mutex::new(());
+
+/// The providers of the in-memory exporters under the layers of `mu`, and the exporters.
+struct Memory {
+    providers: Providers,
+    spans: InMemorySpanExporter,
+}
+
+impl Memory {
+    /// Runs `body` on a runtime of its own, with the layers of the export as the default
+    /// subscriber of this thread, and gives the memory with its result.
+    fn run<T>(body: impl Future<Output = T>) -> (Self, T) {
+        let spans = InMemorySpanExporter::default();
+        let metrics = InMemoryMetricExporter::default();
+        let memory = Self {
+            providers: Providers::with_exporters(Some(spans.clone()), Some(metrics), "mu"),
+            spans,
+        };
+        let result = {
+            let _lock = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+            let dispatch =
+                Dispatch::new(tracing_subscriber::registry().with(memory.providers.layers()));
+            let _default = tracing::dispatcher::set_default(&dispatch);
+            let runtime = Builder::new_current_thread().enable_all().build().unwrap();
+            runtime.block_on(body)
+        };
+        (memory, result)
+    }
+
+    /// Each span that ended.
+    fn spans(&self) -> Vec<SpanData> {
+        self.providers.force_flush().unwrap();
+        self.spans.get_finished_spans().unwrap()
+    }
+
+    /// The one span named `name`.
+    fn span(&self, name: &str) -> SpanData {
+        let spans: Vec<SpanData> = self
+            .spans()
+            .into_iter()
+            .filter(|span| span.name == name)
+            .collect();
+        assert_eq!(spans.len(), 1, "{name}: {spans:?}");
+        spans.into_iter().next().unwrap()
+    }
+}
+
+/// The value of the attribute `key` of `span`, as text.
+fn attribute(span: &SpanData, key: &str) -> Option<String> {
+    span.attributes
+        .iter()
+        .find(|pair| pair.key.as_str() == key)
+        .map(|pair| pair.value.to_string())
+}
+
+/// The status of `span` and its error code, for a failed call.
+fn failure_of(span: &SpanData) -> (bool, Option<String>) {
+    (
+        matches!(span.status, Status::Error { .. }),
+        attribute(span, "rpc.connect_rpc.error_code"),
+    )
+}
+
+#[test]
+fn a_send_makes_a_client_span() {
+    let (memory, answer) = Memory::run(async {
+        let server = server().await;
+        let send = Sends::new().add("alpha/aria", ["one".to_owned()]).unwrap();
+        server.client().send(&send).await
+    });
+    assert!(matches!(answer, SendAnswer::Taken(_)), "{answer:?}");
+    let span = memory.span("mu.v1.PortalService/Send");
+    let fields =
+        ["mu.world", "rpc.system", "rpc.service", "rpc.method"].map(|key| attribute(&span, key));
+    assert_eq!(
+        (span.span_kind, fields),
+        (
+            SpanKind::Client,
+            [
+                Some("alpha/aria".to_owned()),
+                Some("connect_rpc".to_owned()),
+                Some("mu.v1.PortalService".to_owned()),
+                Some("Send".to_owned())
+            ]
+        )
+    );
+}
+
+#[test]
+fn a_refused_call_marks_its_span() {
+    let (memory, error) = Memory::run(async {
+        let server = server().await;
+        server.client().connect("zeta/zed").await.unwrap_err()
+    });
+    assert_eq!(error.code_name(), "not_found", "{error}");
+    let span = memory.span("mu.v1.PortalService/Connect");
+    assert_eq!(failure_of(&span), (true, Some("not_found".to_owned())));
+}
+
+#[test]
+fn a_call_with_no_answer_marks_its_span() {
+    let (memory, error) = Memory::run(async {
+        let server = server().await;
+        let relay = stalled_relay(&server);
+        let client = PortalClient::unix(relay.socket()).with_limit(SHORT_LIMIT);
+        client.list_worlds().await.unwrap_err()
+    });
+    assert_eq!(error, ClientError::NoAnswer { limit: SHORT_LIMIT });
+    let span = memory.span("mu.v1.PortalService/ListWorlds");
+    assert_eq!(
+        failure_of(&span),
+        (true, Some("deadline_exceeded".to_owned()))
+    );
+}
+
+#[test]
+fn a_span_holds_no_text() {
+    let (memory, answer) = Memory::run(async {
+        let server = server().await;
+        let send = Sends::new()
+            .add("zeta/zed", ["secret words".to_owned()])
+            .unwrap();
+        server.client().send(&send).await
+    });
+    let SendAnswer::Refused(error) = answer else {
+        panic!("the server took the send: {answer:?}");
+    };
+    let message = error.message().to_owned();
+    assert!(!message.is_empty(), "{error:?}");
+    let spans = memory.spans();
+    let texts: Vec<String> = spans
+        .iter()
+        .flat_map(|span| {
+            let status = match &span.status {
+                Status::Error { description } => description.to_string(),
+                _ => String::new(),
+            };
+            span.attributes
+                .iter()
+                .map(|pair| pair.value.to_string())
+                .chain(span.events.iter().map(|event| format!("{event:?}")))
+                .chain([span.name.to_string(), status])
+        })
+        .collect();
+    let leaks: Vec<&String> = texts
+        .iter()
+        .filter(|text| text.contains("secret words") || text.contains(&message))
+        .collect();
+    assert_eq!((spans.is_empty(), leaks), (false, Vec::<&String>::new()));
 }

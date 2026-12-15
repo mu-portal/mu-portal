@@ -6,6 +6,7 @@ mod error;
 mod events;
 mod limit;
 mod sends;
+mod telemetry;
 pub mod transport;
 
 pub use client::{BackupStream, EventStream, HashStream, PortalClient};

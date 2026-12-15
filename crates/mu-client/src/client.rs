@@ -11,11 +11,13 @@ use futures::Stream;
 use futures::future::BoxFuture;
 use hyper_util::rt::TokioIo;
 use mu_proto as proto;
+use tracing::Instrument as _;
 
 use crate::ClientError;
 use crate::SendAnswer;
 use crate::events::HashItems;
 use crate::limit::{CALL_LIMIT, within};
+use crate::telemetry::{call_span, ended, opened};
 use crate::transport::{ApiStream, ApiTransport, UnixTransport};
 
 pub(crate) type Transport = SharedHttp2Connection;
@@ -96,13 +98,16 @@ impl PortalClient {
         world: Option<&str>,
         call: impl Future<Output = Result<T, ConnectError>>,
     ) -> Result<T, ClientError> {
-        let _ = (method, world);
+        let span = call_span(method, world);
         // The future of a call is large, so each caller holds a box of it.
-        let call = Box::pin(call);
-        match self.limit {
-            Some(limit) => Ok(within(limit, call).await??),
-            None => Ok(call.await?),
-        }
+        let call = Box::pin(call.instrument(span.clone()));
+        let result = match self.limit {
+            Some(limit) => within(limit, call)
+                .await
+                .and_then(|answer| answer.map_err(ClientError::from)),
+            None => call.await.map_err(ClientError::from),
+        };
+        ended(&span, result)
     }
 
     /// Each world with its state.
@@ -569,7 +574,8 @@ impl PortalClient {
     /// A [`ClientError`] if the call fails.
     pub async fn watch_config(&self) -> Result<HashStream, ClientError> {
         let request = proto::WatchConfigRequest::default();
-        Ok(HashStream(self.inner.watch_config(request).await?))
+        let open = self.inner.watch_config(request);
+        Ok(HashStream(opened("WatchConfig", open).await?))
     }
 
     /// The stream of a backup of the journal file: the header, then the stored events.
@@ -580,7 +586,8 @@ impl PortalClient {
     /// memory.
     pub async fn backup_journal(&self) -> Result<BackupStream, ClientError> {
         let request = proto::BackupJournalRequest::default();
-        Ok(BackupStream(self.inner.backup_journal(request).await?))
+        let open = self.inner.backup_journal(request);
+        Ok(BackupStream(opened("BackupJournal", open).await?))
     }
 
     /// Sends a backup to the server, which puts it in the place of its journal. `requests`
@@ -610,7 +617,8 @@ impl PortalClient {
             from_seq,
             ..Default::default()
         };
-        Ok(EventStream(self.inner.subscribe(request).await?))
+        let open = self.inner.subscribe(request);
+        Ok(EventStream(opened("Subscribe", open).await?))
     }
 }
 

@@ -210,7 +210,7 @@ fn metric_field_under_another_target_makes_no_metric() {
 fn crate_with_a_longer_name_makes_no_span() {
     let memory = Memory::new();
     run(memory.subscriber(), async {
-        tracing::info_span!(target: "mu_client", "call").in_scope(|| {});
+        tracing::info_span!(target: "mu_clipboard", "call").in_scope(|| {});
         tracing::info_span!(target: "mu_cli::server", "run").in_scope(|| {});
     });
     let names: Vec<_> = memory

@@ -137,6 +137,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "thiserror",
             "tokio",
             "tower-service",
+            "tracing",
             "ulid",
         ],
     ),

@@ -309,7 +309,7 @@ impl Resume {
             from_seq: from,
             ..Default::default()
         };
-        match self.client.subscribe(request).await {
+        match crate::telemetry::opened("Subscribe", self.client.subscribe(request)).await {
             Ok(stream) => self.stream = Some(stream),
             Err(_) => self.reopen.failed(),
         }

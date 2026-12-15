@@ -35,7 +35,7 @@ const EXPORT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The crates whose spans and events reach the span layer. A target matches a crate when it is
 /// the crate name or starts with the crate name and `::`.
-pub const CRATES: [&str; 3] = ["mu_core", "mu_server", "mu_cli"];
+pub const CRATES: [&str; 4] = ["mu_core", "mu_server", "mu_cli", "mu_client"];
 
 /// The stop of one provider.
 type Stop = Box<dyn FnOnce() -> OTelSdkResult + Send>;
