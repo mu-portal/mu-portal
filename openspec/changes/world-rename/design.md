@@ -87,7 +87,7 @@ The new module `crates/mu-core/src/journal/migrate.rs` holds the steps. The help
 5. Copy the old file to `<file>.new` and run the migrations of D3 on the copy.
 6. Check the chain of `<file>.new` with `check`, and compare its event count and last sequence number with the old file. Then close it.
 7. If no copy exists, copy the old file to `<file>.format-1.part` with the mode 0600, sync it, and rename it to `<file>.format-1`.
-8. Rename `<file>.new` over `<file>` and sync the directory, with the helper `swap_in` of today.
+8. Rename `<file>.new` over `<file>` and sync the directory, with the helper `sync_dir` of today. After the rename, the journal file has the new format. So a directory that does not sync gives a warning, and the open goes on. The server still writes the line of the migration. The helper `swap_in` fails the open in that case, so the migration does not use it.
 9. Write one line to stderr through `tracing::warn!`, as the open does for other notices.
 
 The rename of step 8 is the only step that changes the journal file. A failure or a crash before it leaves the old file as it was, and the next open runs the steps again. A crash after step 7 leaves a copy with equal bytes, which step 4 accepts. A crash after step 8 leaves a file of the format 2 and its copy.
@@ -185,11 +185,11 @@ A refusal comes from one of these checks, in this order. Each is one item of the
 6. The status of `<old>` is disconnected.
 7. No path of `<old>` that the rename moves or copies is a symbolic link. `fs::symlink_metadata` reads each one.
 8. No file and no directory is at a path that the rename writes. A lookup with another letter case counts on a file system that ignores case.
-9. If the game of `<new>` has a game file, the world resolves on that file. Its host, its port and its TLS value equal those of `<old>`.
+9. If the game of `<new>` has a game file, the world resolves on that file. Its host, its port and its TLS value equal those of `<old>`. The TLS value is `tls.enabled` and `tls.pin`.
 10. The world `<new>` resolves on a copy of the snapshot that holds the planned files.
 11. Each client layer file reads as TOML.
 12. The journal holds no event under `<new>`. The store asks with `read_world` and a limit of 1.
-13. If the server made the secret item, the server has a store for passwords, and the store reads the password now.
+13. The server learns whether it made the secret item. If it made the item, the server has a store for passwords, and the store reads the password now.
 
 The CLI parses both ids with `WorldId`, so a bad id is a usage error with status 2. The API refuses a bad id with `invalid_argument`.
 
@@ -198,6 +198,8 @@ The CLI parses both ids with `WorldId`, so a bad id is a usage error with status
 The trait `PasswordStore` keeps its four methods. The rename calls `owns` for the reference of `<old>`. For an item that the server made, it reads the password through `SecretStore::get`. S2 calls `store` with the `ItemInfo` of `<new>`, and S10 calls `delete` for the old reference. The new item goes to the store that `[secrets].store` names, as for `mu world add`. So an old Keychain item moves to 1Password on a server that now uses 1Password. The character file of `<new>` gets the reference that `store` returned.
 
 For a reference that the server did not make, S2 and S10 do nothing, and the character file of `<new>` holds the same reference.
+
+The call `owns` needs no store for an `env:` reference and for a Keychain reference. For an `op://` reference it reads the item with `op item get`, as `mu world remove` does. If that call fails, the server does not know whether it must move the item, and the rename is refused before the first write. The other choice is to keep the reference and go on. An item that the server made then keeps the id of `<old>` in its fields. A later `mu world remove` of `<new>` does not delete such an item, so it stays in the vault. `mu world remove` goes on after the same error, because a remove has no later step that needs the answer.
 
 Alternative: a new trait method that renames an item in place. The Keychain has no rename of an account. A new item and a delete also keep the old item until the rename is safe.
 
@@ -297,6 +299,7 @@ The architecture model keeps its containers. The change adds no container and bu
 | A rename refuses a world that it cannot move | D9 |
 | A rename refuses an id that it cannot take | D9, D13 |
 | A rename refuses an id that the journal knows | D6, D9 |
+| A rename refuses an item that it cannot check | D9, D10 |
 | A rename refuses a server that cannot do it | D9 |
 | A failed step undoes the steps before it | D8 |
 | A rename that the server cannot finish exits with status 1 | D8, D13 |
@@ -330,7 +333,7 @@ The architecture model keeps its containers. The change adds no container and bu
 - The paths come from `crates/mu-core/src/world/new_files.rs`, and the file writes from `crates/mu-server/src/write.rs`.
 - The secret item uses the trait `PasswordStore` of `crates/mu-server/src/secrets.rs` as it is.
 - The layout keys use `toml_edit`, as `crates/mu-server/src/write.rs` does.
-- The migration steps are in `crates/mu-core/src/journal/migrate.rs` (new). They reuse `swap_in`, `sync_dir`, `remove_new`, `leftover` and `check` of `crates/mu-core/src/journal/file.rs`.
+- The migration steps are in `crates/mu-core/src/journal/migrate.rs` (new). They reuse `sync_dir`, `remove_new`, `leftover` and `check` of `crates/mu-core/src/journal/file.rs`.
 - The migration library is `rusqlite_migration`, declared in `Cargo.toml` and allowed in `crates/mu-cli/tests/workspace_boundary.rs`.
 - The contract tests extend `crates/mu-core/src/journal/contract.rs`.
 - The backup lines extend `crates/mu-cli/src/backup_format.rs` and `crates/mu-server/src/backup.rs`. The schema file `crates/mu-cli/schemas/journal-backup-v2.schema.json` (new) follows `crates/mu-cli/schemas/journal-backup-v1.schema.json`.

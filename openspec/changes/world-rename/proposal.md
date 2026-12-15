@@ -64,6 +64,7 @@ The rename refuses each of these cases:
 - A file or a directory that the rename copies is a symbolic link.
 - The server waits for a restore, or it has no configuration directory.
 - The server cannot read the stored password of an item that it must move.
+- The secret is a 1Password reference, and the server cannot learn whether it made the item.
 
 ### Differences from the convention of the field
 

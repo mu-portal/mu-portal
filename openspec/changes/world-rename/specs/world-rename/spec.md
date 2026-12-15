@@ -47,12 +47,19 @@ WHEN the game part of `<new>` has no game file, the server SHALL write `games/<n
 - **THEN** `games/alpha.toml` holds what it held, and `mu world list --config <dir>` exits with status 0
 
 ### Requirement: A rename into a game that exists keeps the connection
-WHEN the game part of `<new>` has a game file, the server SHALL write no game file and copy no game scripts. IF the renamed world gets another host, another port or another TLS value from that game, THEN the rename SHALL fail and change nothing. Its error SHALL name the value that differs.
+WHEN the game part of `<new>` has a game file, the server SHALL write no game file and copy no game scripts. IF the renamed world gets another host, another port or another TLS value from that game, THEN the rename SHALL fail and change nothing. The TLS value is `tls.enabled` and `tls.pin`. Its error SHALL name the value that differs.
 
 #### Scenario: A game with the same host
 - **GIVEN** the games `alpha` and `beta` have game files with the same host, port and TLS value, and the disconnected world `alpha/aria`
 - **WHEN** the user runs `mu world rename alpha/aria beta/aria`
 - **THEN** stdout is `alpha/aria: renamed to beta/aria` and a line end, and `games/beta.toml` holds what it held
+
+#### Scenario: A game with another pin
+- **GIVEN** the games `alpha` and `beta` have game files with the same host, the same port and `tls.enabled = true`
+- **AND** only `games/beta.toml` holds a `tls.pin`, and the world `alpha/aria` is disconnected
+- **WHEN** the user runs `mu world rename alpha/aria beta/aria`
+- **THEN** stderr names `tls.pin`, and the exit status is 1
+- **AND** `characters/alpha/aria.toml` exists, and `characters/beta/aria.toml` does not exist
 
 #### Scenario: A game with another host
 - **GIVEN** `games/alpha.toml` holds `host = "a.example.org"`, `games/beta.toml` holds `host = "b.example.org"`, and the world `alpha/aria` is disconnected
@@ -88,7 +95,7 @@ WHEN the server made the secret item of `<old>`, the server SHALL store a new it
 - **AND** the secret of `characters/beta/bryn.toml` names the new item
 
 ### Requirement: A rename keeps a reference that the server did not make
-WHEN the server did not make the secret item of `<old>`, the character file of `<new>` SHALL hold the same reference. It SHALL NOT read, write or delete the secret.
+WHEN the server did not make the secret item of `<old>`, the character file of `<new>` SHALL hold the same reference. The server SHALL NOT write or delete the secret. For a 1Password reference, the server SHALL read the item one time, to learn whether it made the item. It SHALL read no other secret.
 
 #### Scenario: An env reference
 - **GIVEN** the disconnected world `alpha/aria` has `login.secret = "env:ARIA_PW"`, and the variable is not set
@@ -258,10 +265,21 @@ WHILE the server waits for a restore, a `RenameWorld` call SHALL fail with `fail
 - **AND** `characters/alpha/aria.toml` exists, and `characters/alpha/bryn.toml` does not exist
 
 #### Scenario: A password that the server cannot read
-- **GIVEN** a service account, a fake `op` that fails each `item get`, and the disconnected world `alpha/aria` whose secret is an `op://` reference
+- **GIVEN** a service account, and the disconnected world `alpha/aria` whose secret is a 1Password item that the server made
+- **AND** a fake `op` that then fails each `read`
 - **WHEN** the user runs `mu world rename alpha/aria alpha/bryn`
-- **THEN** stderr names the reference, the exit status is 1, and the fake `op` got no `item create`
+- **THEN** stderr names the reference, the exit status is 1, and the fake `op` got one `read` and no `item create`
 - **AND** `characters/alpha/aria.toml` holds what it held
+
+### Requirement: A rename refuses an item that it cannot check
+IF the secret of `<old>` is a 1Password reference, and the server cannot learn whether it made the item, THEN the rename SHALL fail. Its error SHALL name the reference. The failure SHALL change nothing and exit with status 1.
+
+#### Scenario: An item that the server cannot check
+- **GIVEN** a service account, and the disconnected world `alpha/aria` whose secret is an `op://` reference
+- **AND** a fake `op` that fails each `item get`
+- **WHEN** the user runs `mu world rename alpha/aria alpha/bryn`
+- **THEN** stderr names the reference, the exit status is 1, and the fake `op` got no `read` and no `item create`
+- **AND** `characters/alpha/aria.toml` holds what it held, and `characters/alpha/bryn.toml` does not exist
 
 ### Requirement: A failed step undoes the steps before it
 IF a step of a rename fails after another step made a change, THEN the server SHALL undo each finished step, in the reverse order. The error SHALL name the step that failed. After the undo, the world `<old>` SHALL be as before the rename. IF an undo fails, THEN the error SHALL also name each path and each reference that the rename left.
