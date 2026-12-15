@@ -183,7 +183,7 @@ fn regular_file_at_socket_path_is_kept() {
 
 async fn stops_on(signal: Signal) {
     let mut server = ServerBuilder::new().start().await;
-    let mut events = Box::pin(server.client().events());
+    let mut events = Box::pin(server.client().events(None));
     let first = wait_until(
         BOUND,
         "first stream item",

@@ -4,7 +4,7 @@
 use std::pin::Pin;
 
 use futures::{Stream, StreamExt as _};
-use mu_client::{ClientEvent, PortalClient};
+use mu_client::{ClientEvent, JournalId, PortalClient, Position};
 use rustix::process::Signal;
 
 use support::process::{
@@ -40,7 +40,7 @@ impl Rig {
     async fn start_with(builder: ServerBuilder) -> Self {
         let server = builder.start().await;
         let relay = Relay::start(&server.dir().path().join("relay.sock"), server.socket());
-        let events = Box::pin(PortalClient::unix(relay.socket()).events());
+        let events = Box::pin(PortalClient::unix(relay.socket()).events(None));
         Self {
             server,
             relay,
@@ -80,7 +80,7 @@ impl Rig {
     /// Waits until the server recorded the line `text`, and returns its number. It reads the
     /// events on a direct client, not through the relay.
     async fn recorded(&self, text: &str) -> u64 {
-        let events = Box::pin(self.server.client().events()).filter_map(|item| async {
+        let events = Box::pin(self.server.client().events(None)).filter_map(|item| async {
             match item {
                 ClientEvent::Event(event) => Some(event),
                 _ => None,
@@ -103,7 +103,7 @@ impl Rig {
     }
 }
 
-fn journal_of(item: &ClientEvent) -> String {
+fn journal_of(item: &ClientEvent) -> JournalId {
     match item {
         ClientEvent::Reset { journal_id, .. } => journal_id.clone(),
         other => panic!("not a reset: {other:?}"),
@@ -250,4 +250,84 @@ async fn resume_after_restart_with_a_journal_file() {
         .filter(|item| matches!(item, ClientEvent::Event(event) if event.text == "after"))
         .count();
     assert_eq!(after, 1);
+}
+
+/// A server whose journal holds the events 1 to 5, and the id of its journal.
+async fn five_events() -> (ServerProcess, JournalId) {
+    let mut rig = Rig::start().await;
+    let first = rig
+        .until("the first hello", |item| {
+            matches!(item, ClientEvent::Reset { .. })
+        })
+        .await;
+    rig.send("before").await;
+    rig.line("You say, \"before\"").await;
+    assert_eq!(Rig::seqs(&rig.seen), [1, 2, 3, 4, 5]);
+    (rig.server, journal_of(&first))
+}
+
+/// The first item of a new stream of `server` from `from`, and the number of its first event.
+async fn opened_from(server: &ServerProcess, from: Option<Position>) -> (ClientEvent, u64) {
+    let mut events = Box::pin(server.client().events(from));
+    wait_until(BOUND, "the first event", async {
+        let first = events.next().await.expect("the stream has no end");
+        loop {
+            if let ClientEvent::Event(event) = events.next().await.expect("the stream has no end") {
+                return (first, event.seq);
+            }
+        }
+    })
+    .await
+}
+
+/// Whether `item` is a reset to the journal `journal`.
+fn resets_to(item: &ClientEvent, journal: &JournalId) -> bool {
+    matches!(item, ClientEvent::Reset { journal_id, .. } if journal_id == journal)
+}
+
+#[tokio::test]
+async fn a_stream_from_a_position_resumes() {
+    let (server, journal) = five_events().await;
+    let (first, seq) = opened_from(&server, Some(Position { journal, last: 3 })).await;
+    assert_eq!((first, seq), (ClientEvent::Resumed { last_seq: 5 }, 4));
+}
+
+#[tokio::test]
+async fn a_position_of_another_journal_starts_again() {
+    let (server, journal) = five_events().await;
+    let older = Position {
+        journal: "01BX5ZZKBKACTAV9WEVGEMMVRZ".to_owned().into(),
+        last: 3,
+    };
+    let (first, seq) = opened_from(&server, Some(older)).await;
+    assert_eq!((resets_to(&first, &journal), seq), (true, 1), "{first:?}");
+}
+
+#[tokio::test]
+async fn a_position_past_the_end_starts_again() {
+    let (server, journal) = five_events().await;
+    let past = Position {
+        journal: journal.clone(),
+        last: 9,
+    };
+    let (first, seq) = opened_from(&server, Some(past)).await;
+    assert_eq!((resets_to(&first, &journal), seq), (true, 1), "{first:?}");
+}
+
+#[tokio::test]
+async fn a_position_at_the_largest_number_starts_again() {
+    let (server, journal) = five_events().await;
+    let largest = Position {
+        journal: journal.clone(),
+        last: u64::MAX,
+    };
+    let (first, seq) = opened_from(&server, Some(largest)).await;
+    assert_eq!((resets_to(&first, &journal), seq), (true, 1), "{first:?}");
+}
+
+#[tokio::test]
+async fn a_stream_with_no_position_starts_from_the_first_event() {
+    let (server, journal) = five_events().await;
+    let (first, seq) = opened_from(&server, None).await;
+    assert_eq!((resets_to(&first, &journal), seq), (true, 1), "{first:?}");
 }

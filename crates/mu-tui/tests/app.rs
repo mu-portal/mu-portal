@@ -296,7 +296,7 @@ fn notice_shows_once_after_a_reset_that_follows_the_first_world_event() {
     on_event(
         &mut app,
         ClientEvent::Reset {
-            journal_id: "i".to_owned(),
+            journal_id: "i".to_owned().into(),
             first_seq: 0,
             last_seq: 0,
         },
@@ -752,7 +752,7 @@ fn reset_clears_each_pane() {
     on_event(
         &mut app,
         ClientEvent::Reset {
-            journal_id: "i".to_owned(),
+            journal_id: "i".to_owned().into(),
             first_seq: 0,
             last_seq: 0,
         },
@@ -975,7 +975,7 @@ proptest! {
                 Step::Previous => { press(&mut app, ctrl('p')); }
                 Step::Enter => { press(&mut app, key(KeyCode::Enter)); }
                 Step::Line(n) => on_event(&mut app, game(IDS[n], "line")),
-                Step::Reset => on_event(&mut app, ClientEvent::Reset { journal_id: "i".to_owned(), first_seq: 0, last_seq: 0 }),
+                Step::Reset => on_event(&mut app, ClientEvent::Reset { journal_id: "i".to_owned().into(), first_seq: 0, last_seq: 0 }),
                 Step::Lost => on_event(&mut app, ClientEvent::Lost),
             }
             let ids = app.world_ids();
@@ -1247,7 +1247,7 @@ fn the_sends_stay_apart() {
 fn hint_does_not_come_back_after_a_reset() {
     let mut app = listed();
     let reset = ClientEvent::Reset {
-        journal_id: "i".to_owned(),
+        journal_id: "i".to_owned().into(),
         first_seq: 0,
         last_seq: 0,
     };
@@ -1366,7 +1366,7 @@ fn the_server_resets_while_lines_wait() {
     on_event(
         &mut app,
         ClientEvent::Reset {
-            journal_id: "i".to_owned(),
+            journal_id: "i".to_owned().into(),
             first_seq: 0,
             last_seq: 0,
         },
@@ -1761,7 +1761,7 @@ fn one_list_at_a_time() {
 fn reset_asks_for_the_list() {
     let mut app = listed();
     let reset = ClientEvent::Reset {
-        journal_id: "i".to_owned(),
+        journal_id: "i".to_owned().into(),
         first_seq: 0,
         last_seq: 0,
     };
@@ -1836,7 +1836,7 @@ fn notice_of_the_returned_lines_does_not_come_back_after_a_reset() {
     support::dismiss(&mut app);
     assert!(has_line(&mut app, support::ERROR, "lines that waited"));
     let reset = ClientEvent::Reset {
-        journal_id: "i".to_owned(),
+        journal_id: "i".to_owned().into(),
         first_seq: 0,
         last_seq: 0,
     };
@@ -1851,7 +1851,7 @@ fn reset_during_a_list_asks_again_after_its_reply() {
     // The new world asked for a list, and its reply did not come yet.
     let mut app = unlisted_world();
     let reset = ClientEvent::Reset {
-        journal_id: "i".to_owned(),
+        journal_id: "i".to_owned().into(),
         first_seq: 0,
         last_seq: 0,
     };
@@ -3002,7 +3002,7 @@ fn the_first_list_fails() {
 fn a_reset_during_the_first_list() {
     let mut app = starting();
     let reset = ClientEvent::Reset {
-        journal_id: "i".to_owned(),
+        journal_id: "i".to_owned().into(),
         first_seq: 0,
         last_seq: 0,
     };
@@ -4419,7 +4419,7 @@ fn the_first_reset_keeps_a_warning_of_no_world() {
     on_event(
         &mut app,
         ClientEvent::Reset {
-            journal_id: "i".to_owned(),
+            journal_id: "i".to_owned().into(),
             first_seq: 0,
             last_seq: 0,
         },
@@ -7073,7 +7073,7 @@ fn a_reset_forgets_the_names() {
     on_event(
         &mut app,
         ClientEvent::Reset {
-            journal_id: "other".to_owned(),
+            journal_id: "other".to_owned().into(),
             first_seq: 0,
             last_seq: 0,
         },
@@ -7335,7 +7335,7 @@ fn a_reload_changes_the_tabs() {
         let asked = update(
             app,
             Msg::Client(ClientEvent::ListChanges {
-                instance_id: "i".to_owned(),
+                instance_id: "i".to_owned().into(),
                 count,
             }),
         );

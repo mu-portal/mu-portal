@@ -340,7 +340,7 @@ fn probe(model: &mut Model, outcome: &Outcome) {
 
 fn reset() -> Msg {
     Msg::Client(ClientEvent::Reset {
-        journal_id: "i".to_owned(),
+        journal_id: "i".to_owned().into(),
         first_seq: 0,
         last_seq: 0,
     })
@@ -1097,7 +1097,7 @@ fn a_reset_clears_the_times() {
     update(
         &mut model,
         Msg::Client(ClientEvent::Reset {
-            journal_id: "i".to_owned(),
+            journal_id: "i".to_owned().into(),
             first_seq: 0,
             last_seq: 0,
         }),
@@ -3953,7 +3953,7 @@ fn changes_of(model: &mut Model, instance: &str, count: u64) -> Vec<Effect> {
     update(
         model,
         Msg::Client(ClientEvent::ListChanges {
-            instance_id: instance.to_owned(),
+            instance_id: instance.to_owned().into(),
             count,
         }),
     )

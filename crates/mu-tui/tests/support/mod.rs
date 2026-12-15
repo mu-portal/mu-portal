@@ -236,7 +236,7 @@ pub fn numbered(world: &str, seq: u64) -> ClientEvent {
 /// A Reset to a journal with the events `first` to `last`.
 pub fn reset_to(first: u64, last: u64) -> ClientEvent {
     ClientEvent::Reset {
-        journal_id: "i".to_owned(),
+        journal_id: "i".to_owned().into(),
         first_seq: first,
         last_seq: last,
     }

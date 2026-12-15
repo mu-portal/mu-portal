@@ -123,7 +123,7 @@ async fn event_loop(
     restore: &Restore,
 ) -> io::Result<()> {
     let mut terminal_events = EventStream::new(reader, |_| true);
-    let mut events = Box::pin(client.events());
+    let mut events = Box::pin(client.events(None));
     let mut hashes = Box::pin(client.config_hashes());
     let (replies, mut answers) = reply_channel();
     // The model takes the time of the clock before the first frame.

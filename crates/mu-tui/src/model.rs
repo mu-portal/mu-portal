@@ -356,7 +356,7 @@ pub struct Model {
     pub(crate) worlds: Vec<World>,
     /// The server instance and its count of the changes of the list of the worlds that the
     /// watch gave last, or none before the first message and after a failed list.
-    pub(crate) list_changes: Option<(String, u64)>,
+    pub(crate) list_changes: Option<(mu_client::InstanceId, u64)>,
     /// An index into `worlds`. After the first list, None if and only if there is no world that
     /// is not gone.
     pub(crate) focus: Option<usize>,

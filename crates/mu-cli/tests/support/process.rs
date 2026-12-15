@@ -665,7 +665,7 @@ impl Session {
     /// A new stream from the first event on the running `server`.
     pub fn on(server: ServerProcess) -> Self {
         let client = server.client();
-        let events = Box::pin(client.events());
+        let events = Box::pin(client.events(None));
         Self {
             server,
             client,
