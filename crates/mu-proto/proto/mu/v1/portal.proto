@@ -633,7 +633,8 @@ message RenameWorldRequest {
 }
 
 message RenameWorldResponse {
-  // Each file that the call wrote for a new game, relative to the configuration directory.
+  // The game file that the call wrote for a new game, relative to the configuration directory.
+  // The copied scripts of the game are not listed.
   repeated string written = 1;
   // The change, which names the new id and has the kind `renamed`.
   optional WorldChange world = 2;

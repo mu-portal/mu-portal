@@ -1466,8 +1466,8 @@ enum WorldNotices<'a> {
     /// The notices that the client part has, for a read that applies no world or only the world
     /// of an add. The notices of the other world files stay until `mu config reload`.
     Keep,
-    /// The notices that the client part has, but none of the file at this path, which a remove
-    /// deleted.
+    /// The notices that the client part has, but none of the file at this path: the character
+    /// file of a remove, or the old character file of a rename.
     KeepBut(&'a str),
 }
 

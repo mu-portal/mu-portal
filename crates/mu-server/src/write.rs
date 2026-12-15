@@ -157,7 +157,8 @@ pub fn has_field(text: &str, path: &[&str]) -> Result<bool, String> {
 ///
 /// # Errors
 ///
-/// The text of the error for a text that is no TOML, and for a `table` that is a value.
+/// The text of the error for a text that is no TOML, and for a `table` that is neither a table
+/// nor an inline table.
 pub fn move_key(text: &str, table: &str, old: &str, new: &str) -> Result<Option<String>, String> {
     let mut file: DocumentMut = text.parse().map_err(|error| not_toml(text, &error))?;
     let Some(entry) = file.get_mut(table) else {
