@@ -61,7 +61,32 @@ pub(crate) async fn answered<T>(
     call: impl Future<Output = Result<T, ClientError>>,
 ) -> Result<T, String> {
     let call = async { call.await.map_err(|error| format!("{url}: {error}")) };
-    mu_tui::timed(call, wait, || no_answer(url, wait)).await
+    timed(call, wait, || no_answer(url, wait)).await
+}
+
+/// The answer of `call`, or the text of `late` when `wait` ends first. A verb bounds its own
+/// steps with its wait, so its client has no time limit of its own.
+///
+/// # Errors
+///
+/// The error of `call`, or the text of `late`.
+pub(crate) async fn timed<T>(
+    call: impl Future<Output = Result<T, String>>,
+    wait: Duration,
+    late: impl FnOnce() -> String,
+) -> Result<T, String> {
+    mu_client::within(wait, call)
+        .await
+        .unwrap_or_else(|_| Err(late()))
+}
+
+/// The clients of the terminal client on `socket`: the first one runs the terminal client with
+/// the default time limit of each call. The second one makes the steps before the screen opens,
+/// with no time limit of its own, because the wait of the server bounds them.
+fn terminal_clients(socket: &Path) -> (PortalClient, PortalClient) {
+    let client = PortalClient::unix(socket);
+    let steps = client.without_limit();
+    (client, steps)
 }
 
 /// What answered on the socket before the first list.
@@ -116,14 +141,14 @@ pub fn run(args: &ClientArgs) -> ExitCode {
         Err(error) => return fail(&error),
     };
     runtime.block_on(async {
-        let client = PortalClient::unix(&socket);
+        let (client, steps) = terminal_clients(&socket);
         let name = socket.display().to_string();
         let failed = |error: ClientError| format!("{name}: {error}");
-        let list = reach.list(&client);
+        let list = reach.list(&steps);
         // Opens the watch once to make sure that the server serves it; the event loop opens its
         // own watch, whose first hash covers any reload in between.
         let hash = async {
-            let mut hashes = client.watch_config().await.map_err(failed)?;
+            let mut hashes = steps.watch_config().await.map_err(failed)?;
             hashes
                 .next()
                 .await
@@ -131,7 +156,7 @@ pub fn run(args: &ClientArgs) -> ExitCode {
                 .ok_or_else(|| format!("{name}: the watch of the configuration ended"))
         };
         let config = async {
-            mu_tui::config::fetch(&client, device.as_str())
+            mu_tui::config::fetch(&steps, device.as_str())
                 .await
                 .map_err(failed)
         };
@@ -237,7 +262,7 @@ async fn in_one_wait<A, B, C>(
         hash.await?;
         config.await
     };
-    mu_tui::timed(steps, wait, late).await
+    timed(steps, wait, late).await
 }
 
 /// Starts `mu server` for `socket` in its own process group, with stdout and stderr appended to
@@ -287,6 +312,15 @@ async fn answers(client: &PortalClient, last: &RefCell<Option<ClientError>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn the_terminal_client_has_the_default_limit() {
+        let (client, steps) = terminal_clients(Path::new("/nonexistent/s.sock"));
+        assert_eq!(
+            (client.limit(), steps.limit()),
+            (Some(mu_client::CALL_LIMIT), None)
+        );
+    }
 
     #[test]
     fn a_wait_beyond_the_longest_duration_is_the_longest() {

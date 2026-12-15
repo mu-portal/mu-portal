@@ -77,7 +77,7 @@ fn backup(file: &Path, bootstrap: &BootstrapArgs) -> Result<String, String> {
         let messages = futures::stream::unfold(stream, move |mut stream| {
             let late = late.clone();
             async move {
-                let next = mu_tui::timed(
+                let next = crate::client::timed(
                     async { stream.next().await.map_err(|error| error.to_string()) },
                     wait,
                     || late,
@@ -183,7 +183,7 @@ fn restore(file: &Path, bootstrap: &BootstrapArgs) -> Result<String, String> {
     let runtime = Runtime::new().map_err(|error| error.to_string())?;
     let client = {
         let _entered = runtime.enter();
-        PortalClient::unix(&server.socket)
+        PortalClient::unix(&server.socket).without_limit()
     };
     let refused = Arc::new(Mutex::new(None::<LineError>));
     let (answer, reader) = runtime.block_on(async {

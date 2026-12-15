@@ -179,13 +179,8 @@ async fn event_loop(
                 Effect::Send { world, text } => {
                     let client = client.clone();
                     spawn_reply(&replies, Call::Send, async move {
-                        let call = async {
-                            client
-                                .send(&world, &text)
-                                .await
-                                .map_err(|error| error.reason())
-                        };
-                        let answer = reply_of(call, world.clone(), text.clone(), CALL_LIMIT).await;
+                        let call = client.send(&world, &text);
+                        let answer = reply_of(call, world.clone(), text.clone()).await;
                         Msg::Reply(answer)
                     });
                 }
@@ -250,9 +245,9 @@ fn layout_call(replies: &Replies, client: &PortalClient, effect: Effect) {
                         key_of(&choice),
                     )
                     .await
-                    .map_err(|error| error.to_string())
+                    .map_err(|error| text_of(&error, UNKNOWN_RESULT))
             };
-            Msg::LayoutSaved(within(call, CALL_LIMIT, UNKNOWN_RESULT).await)
+            Msg::LayoutSaved(call.await)
         }),
         Effect::ListLayouts { next } => spawn_reply(replies, Call::Layout, async move {
             let call = async {
@@ -264,7 +259,7 @@ fn layout_call(replies: &Replies, client: &PortalClient, effect: Effect) {
             };
             Msg::Layouts {
                 next,
-                names: within(call, CALL_LIMIT, "").await,
+                names: call.await,
             }
         }),
         _ => {}
@@ -289,9 +284,9 @@ async fn save_layout(
         client
             .save_layout(&name, plan, device, key)
             .await
-            .map_err(|error| error.to_string())
+            .map_err(|error| text_of(&error, UNKNOWN_RESULT))
     };
-    Msg::LayoutSaved(within(call, CALL_LIMIT, UNKNOWN_RESULT).await)
+    Msg::LayoutSaved(call.await)
 }
 
 /// The end of the text of a save or a choice of a layout that got no answer in time. The
@@ -366,37 +361,34 @@ pub fn take(
     Ok(step(model, clock, msg))
 }
 
-/// The longest time that the client waits for the reply of a send or a list of the worlds. A
-/// send waits on the server for at most two writes to the game, of `WRITE_TIMEOUT` (10 s) each
-/// in `mu_core::session`. The limit is above that, so the server's own answer comes first when
-/// the game is slow.
-pub const CALL_LIMIT: Duration = Duration::from_secs(30);
+/// The text of `error`. For a call with no answer, `late` ends the text, so it can say what
+/// the server can still do.
+fn text_of(error: &ClientError, late: &str) -> String {
+    match error {
+        ClientError::NoAnswer { .. } => format!("{error}{late}"),
+        ClientError::Refused { .. } | ClientError::Failed { .. } => error.to_string(),
+    }
+}
 
-/// The [`Msg::Control`] of a connect of `world` if `connect` is true, else of a disconnect,
-/// within [`CALL_LIMIT`].
+/// The [`Msg::Control`] of a connect of `world` if `connect` is true, else of a disconnect.
 async fn control(client: PortalClient, world: String, connect: bool) -> Msg {
-    let call = async {
-        let result = if connect {
-            client.connect(&world).await
-        } else {
-            client.disconnect(&world).await
-        };
-        result.map_err(|error| control_error(&error))
+    let result = if connect {
+        client.connect(&world).await
+    } else {
+        client.disconnect(&world).await
     };
-    control_of(call, world.clone(), CALL_LIMIT).await
+    let result = result.map_err(|error| control_error(&error));
+    Msg::Control { world, result }
 }
 
-/// The [`Msg::Control`] of a request for the list of the players of `world`, within
-/// [`CALL_LIMIT`].
+/// The [`Msg::Control`] of a request for the list of the players of `world`.
 async fn refresh_player_names(client: PortalClient, world: String) -> Msg {
-    let call = async {
-        let result = client.refresh_player_names(&world).await;
-        result.map_err(|error| control_error(&error))
-    };
-    control_of(call, world.clone(), CALL_LIMIT).await
+    let result = client.refresh_player_names(&world).await;
+    let result = result.map_err(|error| control_error(&error));
+    Msg::Control { world, result }
 }
 
-/// The list of the worlds of `client`, within [`CALL_LIMIT`].
+/// The list of the worlds of `client`.
 async fn listed_of(client: PortalClient) -> Msg {
     let call = async {
         client
@@ -404,11 +396,10 @@ async fn listed_of(client: PortalClient) -> Msg {
             .await
             .map_err(|error| error.to_string())
     };
-    Msg::Listed(within(call, CALL_LIMIT, "").await)
+    Msg::Listed(call.await)
 }
 
-/// The client configuration of the kind `tui`, the OS of the machine and `device`, within
-/// [`CALL_LIMIT`].
+/// The client configuration of the kind `tui`, the OS of the machine and `device`.
 async fn config_of(client: PortalClient, device: String) -> Msg {
     let call = async {
         crate::config::fetch(&client, &device)
@@ -416,7 +407,7 @@ async fn config_of(client: PortalClient, device: String) -> Msg {
             .map(Box::new)
             .map_err(|error| error.to_string())
     };
-    Msg::Config(within(call, CALL_LIMIT, "").await)
+    Msg::Config(call.await)
 }
 
 /// The kind of a task of the client: a call to the server, or a timer of the client.
@@ -595,52 +586,25 @@ where
     screen::finish(drawn, ended)
 }
 
-/// The result of `call`, or a reason if it gives no answer within `limit`.
-///
-/// # Errors
-///
-/// The error of `call`, or `the server gave no answer in <seconds> s` followed by `late`.
-pub async fn within<T>(
-    call: impl Future<Output = Result<T, String>>,
-    limit: Duration,
-    late: &str,
-) -> Result<T, String> {
-    timed(call, limit, || {
-        format!("the server gave no answer in {} s{late}", limit.as_secs())
-    })
-    .await
-}
-
-/// The answer of `call`, or the text of `late` when `limit` ends first.
-///
-/// # Errors
-///
-/// The error of `call`, or the text of `late`.
-pub async fn timed<T>(
-    call: impl Future<Output = Result<T, String>>,
-    limit: Duration,
-    late: impl FnOnce() -> String,
-) -> Result<T, String> {
-    tokio::time::timeout(limit, call)
-        .await
-        .unwrap_or_else(|_| Err(late()))
-}
-
 /// The reply to a send of `text` to `world` that `call` makes. A call that fails is a refusal
-/// with its reason. A call with no answer within `limit` is a refusal too, because a send that
-/// waits stops each later send of its world.
+/// with its reason. A call with no answer in time is a refusal too, because a send that waits
+/// stops each later send of its world.
 pub async fn reply_of<T>(
-    call: impl Future<Output = Result<T, String>>,
+    call: impl Future<Output = Result<T, ClientError>>,
     world: String,
     text: String,
-    limit: Duration,
 ) -> Reply {
-    match within(call, limit, ", so the game can have the line or not").await {
+    match call.await {
         Ok(_) => Reply::Sent { world, text },
-        Err(reason) => Reply::Refused {
+        Err(error @ ClientError::NoAnswer { .. }) => Reply::Refused {
             world,
             text,
-            reason,
+            reason: text_of(&error, ", so the game can have the line or not"),
+        },
+        Err(error) => Reply::Refused {
+            world,
+            text,
+            reason: error.reason(),
         },
     }
 }
@@ -654,20 +618,4 @@ pub fn control_error(error: &ClientError) -> ControlError {
         ClientError::Refused { .. } => ControlError::Refused(reason),
         ClientError::Failed { .. } | ClientError::NoAnswer { .. } => ControlError::Failed(reason),
     }
-}
-
-/// The [`Msg::Control`] of a connect or a disconnect of `world` that `call` makes. A call with
-/// no answer within `limit` failed, and gives that as its reason.
-pub async fn control_of(
-    call: impl Future<Output = Result<(), ControlError>>,
-    world: String,
-    limit: Duration,
-) -> Msg {
-    let result = tokio::time::timeout(limit, call).await.unwrap_or_else(|_| {
-        Err(ControlError::Failed(format!(
-            "the server gave no answer in {} s",
-            limit.as_secs()
-        )))
-    });
-    Msg::Control { world, result }
 }

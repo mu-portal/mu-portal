@@ -3,11 +3,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use mu_client::CALL_LIMIT;
 use mu_client::{ClientError, Code, Refusal};
 use mu_tui::screen::Restore;
 use mu_tui::{
-    CALL_LIMIT, Call, ControlError, Msg, Reply, control_error, control_of, draw_frame, next_reply,
-    reply_channel, reply_of, spawn_reply, start, take, within,
+    Call, ControlError, Msg, Reply, control_error, draw_frame, next_reply, reply_channel, reply_of,
+    spawn_reply, start, take,
 };
 use ratatui::Terminal;
 use ratatui::buffer::Buffer;
@@ -19,21 +20,30 @@ mod support;
 
 const LIMIT: Duration = Duration::from_secs(3);
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn send_with_no_answer_is_refused() {
-    let call = std::future::pending::<Result<(), String>>();
-    let reply = reply_of(call, "alpha/aria".to_owned(), "one".to_owned(), CALL_LIMIT).await;
-    let Reply::Refused { reason, text, .. } = reply else {
-        panic!("not refused: {reply:?}");
-    };
-    assert_eq!(text, "one");
-    assert!(reason.contains("no answer in 30 s"), "{reason}");
+    let call = async { Err::<(), _>(ClientError::NoAnswer { limit: CALL_LIMIT }) };
+    let reply = reply_of(call, "alpha/aria".to_owned(), "one".to_owned()).await;
+    assert_eq!(
+        reply,
+        Reply::Refused {
+            world: "alpha/aria".to_owned(),
+            text: "one".to_owned(),
+            reason: "the server gave no answer in 30 s, so the game can have the line or not"
+                .to_owned(),
+        }
+    );
 }
 
 #[tokio::test]
 async fn failed_send_is_refused_with_its_reason() {
-    let call = async { Err::<(), _>("not connected".to_owned()) };
-    let reply = reply_of(call, "alpha/aria".to_owned(), "one".to_owned(), LIMIT).await;
+    let call = async {
+        Err::<(), _>(ClientError::Refused {
+            refusal: Refusal::FailedPrecondition,
+            message: "not connected".to_owned(),
+        })
+    };
+    let reply = reply_of(call, "alpha/aria".to_owned(), "one".to_owned()).await;
     assert_eq!(
         reply,
         Reply::Refused {
@@ -47,10 +57,9 @@ async fn failed_send_is_refused_with_its_reason() {
 #[tokio::test]
 async fn answered_send_is_sent() {
     let reply = reply_of(
-        async { Ok(()) },
+        async { Ok::<_, ClientError>(()) },
         "alpha/aria".to_owned(),
         "one".to_owned(),
-        LIMIT,
     )
     .await;
     assert_eq!(
@@ -60,33 +69,6 @@ async fn answered_send_is_sent() {
             text: "one".to_owned(),
         }
     );
-}
-
-/// A call that answers `Ok` after `delay` on the clock of the runtime.
-async fn answer_after(delay: Duration) -> Result<(), String> {
-    tokio::time::sleep(delay).await;
-    Ok(())
-}
-
-#[tokio::test(start_paused = true)]
-async fn answer_just_inside_the_limit_is_sent() {
-    let call = answer_after(CALL_LIMIT.saturating_sub(Duration::from_millis(1)));
-    let reply = reply_of(call, "alpha/aria".to_owned(), "one".to_owned(), CALL_LIMIT).await;
-    assert!(matches!(reply, Reply::Sent { .. }), "{reply:?}");
-}
-
-#[tokio::test(start_paused = true)]
-async fn answer_just_past_the_limit_is_refused() {
-    let call = answer_after(CALL_LIMIT + Duration::from_millis(1));
-    let reply = reply_of(call, "alpha/aria".to_owned(), "one".to_owned(), CALL_LIMIT).await;
-    assert!(matches!(reply, Reply::Refused { .. }), "{reply:?}");
-}
-
-#[tokio::test(start_paused = true)]
-async fn list_with_no_answer_fails() {
-    let call = std::future::pending::<Result<(), String>>();
-    let listed = within(call, CALL_LIMIT, "").await;
-    assert_eq!(listed, Err("the server gave no answer in 30 s".to_owned()));
 }
 
 /// A notice takes the time of the clock at its own message, not the time of the last tick. The
@@ -111,21 +93,6 @@ async fn a_notice_takes_the_time_of_its_message() {
     tokio::time::advance(Duration::from_millis(1)).await;
     mu_tui::step(&mut model, &clock, mu_tui::Msg::Tick(clock()));
     assert_eq!((before, model.shows_an_alert()), (true, false));
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_control_with_no_answer_failed() {
-    let call = std::future::pending::<Result<(), ControlError>>();
-    let Msg::Control { result, .. } = control_of(call, "alpha/aria".to_owned(), CALL_LIMIT).await
-    else {
-        panic!("not a control");
-    };
-    assert_eq!(
-        result,
-        Err(ControlError::Failed(
-            "the server gave no answer in 30 s".to_owned()
-        ))
-    );
 }
 
 #[test]
