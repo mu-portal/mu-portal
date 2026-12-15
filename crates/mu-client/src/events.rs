@@ -125,8 +125,8 @@ pub struct Position {
 
 /// The shortest wait between two subscribes.
 const FIRST_WAIT: Duration = Duration::from_millis(100);
-/// The longest wait between two subscribes.
-const LONGEST_WAIT: Duration = Duration::from_secs(5);
+/// The longest wait of [`backoff`].
+pub(crate) const LONGEST_WAIT: Duration = Duration::from_secs(5);
 
 /// The waits between two tries: from 100 milliseconds, twice as long each time, to at most
 /// 5 seconds, with no end.

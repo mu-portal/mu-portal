@@ -5,9 +5,10 @@
 use std::time::Duration;
 
 use crate::backoff;
+use crate::events::LONGEST_WAIT;
 
 /// The store hash of the server: it changes with each change of the configuration store.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct StoreHash(String);
 
 impl StoreHash {
@@ -130,9 +131,6 @@ impl ConfigFollow {
         self.reported = false;
     }
 }
-
-/// The longest wait of [`backoff`].
-const LONGEST_WAIT: Duration = Duration::from_secs(5);
 
 #[cfg(test)]
 mod tests {
