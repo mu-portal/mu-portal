@@ -317,10 +317,10 @@ async fn a_changed_event_stops_the_migration() {
         .execute("UPDATE events SET text = 'changed' WHERE seq = 3", [])
         .unwrap();
     let text = refused(on(&dir, &path), &path).await;
-    assert!(
-        text.contains(&path.display().to_string()) && text.contains("event 3"),
-        "{text}"
-    );
+    // The check of the old file gives this text. A failure inside the migration has the name of
+    // the migration library between the path and the reason.
+    let chain = format!("{}: the hash chain breaks at event 3", path.display());
+    assert!(text.contains(&chain), "{text}");
     assert!(!beside(&path, ".format-1").exists());
 }
 
