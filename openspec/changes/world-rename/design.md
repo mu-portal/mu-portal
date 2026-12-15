@@ -346,7 +346,7 @@ The architecture model keeps its containers. The change adds no container and bu
 - I1: Each hash of a journal file of the format 2 equals the hash that `link` computes from the row before it and its world key. Enforced: crates/mu-core/src/journal/file.rs. Test: a_test_recomputes_the_chain.
 - I2: A rename of a world changes no row of `events` and no hash. Enforced: crates/mu-core/src/journal/file.rs. Test: a_rename_changes_no_hash.
 - I3: No two rows of `worlds` have the same name. Enforced: crates/mu-core/src/journal/file.rs. Test: an_id_with_events_is_refused.
-- I4: A migration changes the journal file only by the last rename, after the new chain passed its check. Enforced: crates/mu-core/src/journal/migrate.rs. Test: a_migration_that_fails_on_the_new_file_keeps_the_old_file.
+- I4: A migration changes the journal file only by the last rename, after the new chain passed its check. Enforced: crates/mu-core/src/journal/migrate.rs. Test: a_journal_of_the_format_1_opens, a_directory_that_takes_no_new_file, a_migration_that_fails_on_the_new_file_keeps_the_old_file.
 - I5: A migration never replaces and never deletes a file `<file>.format-1`. Enforced: crates/mu-core/src/journal/migrate.rs. Test: a_copy_of_another_journal_stops_the_start.
 - I6: A new journal file and a migrated journal file have the same schema. Enforced: crates/mu-core/src/journal/migrate.rs. Test: a_new_file_and_a_migrated_file_have_one_schema.
 - I7: A rename writes nothing before each check of D9 passed. Enforced: crates/mu-server/src/store/rename.rs. Test: a_refused_rename_changes_nothing.
