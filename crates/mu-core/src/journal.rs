@@ -212,6 +212,12 @@ pub trait Journal: Send + Sync + 'static {
         None
     }
 
+    /// The last number that the latest restore put in the journal, or 0 with no restore. A
+    /// subscriber whose stream a restore ended goes on after it.
+    fn restored_last(&self) -> Seq {
+        Seq(0)
+    }
+
     /// The header of a backup of the journal file.
     ///
     /// # Errors

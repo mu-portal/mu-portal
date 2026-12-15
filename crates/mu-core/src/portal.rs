@@ -164,6 +164,8 @@ pub struct Portal {
     router: Router,
     journal: Arc<dyn Journal>,
     stopped: Arc<AtomicBool>,
+    /// Set while the server waits for a restore of its journal.
+    held: Arc<AtomicBool>,
     /// The last event that the server handlers handled. None with no server handlers.
     handled: Option<watch::Receiver<Seq>>,
     /// The worlds that connect at the start, in the order of the ids.
@@ -180,6 +182,29 @@ impl Portal {
         worlds: Vec<WorldSetup>,
         server_handlers: Vec<Arc<dyn Handler>>,
     ) -> Self {
+        Self::start_with(journal, worlds, server_handlers, false)
+    }
+
+    /// Starts as [`Portal::start`] does, with a hold: until [`Portal::release`], each connect
+    /// fails with [`PortalError::WaitsForRestore`], and no session records an event. A session
+    /// keeps the notes of its loads, and records them at the release.
+    ///
+    /// Must run inside a tokio runtime.
+    #[must_use]
+    pub fn start_held(
+        journal: Arc<dyn Journal>,
+        worlds: Vec<WorldSetup>,
+        server_handlers: Vec<Arc<dyn Handler>>,
+    ) -> Self {
+        Self::start_with(journal, worlds, server_handlers, true)
+    }
+
+    fn start_with(
+        journal: Arc<dyn Journal>,
+        worlds: Vec<WorldSetup>,
+        server_handlers: Vec<Arc<dyn Handler>>,
+        held: bool,
+    ) -> Self {
         let mut at_start: Vec<WorldId> = worlds
             .iter()
             .filter(|setup| setup.world.autoconnect)
@@ -190,6 +215,7 @@ impl Portal {
             router: Router::default(),
             journal,
             stopped: Arc::new(AtomicBool::new(false)),
+            held: Arc::new(AtomicBool::new(held)),
             handled: None,
             at_start: Arc::new(at_start),
         };
@@ -246,6 +272,7 @@ impl Portal {
                 published: publish,
                 requests: queue,
                 stopped: Arc::clone(&self.stopped),
+                held: Arc::clone(&self.held),
             },
             settings,
         ));
@@ -532,7 +559,9 @@ impl Portal {
     }
 
     /// Connects `world`, as the server. A connect that the world refuses goes to the log at
-    /// `WARN`. A connect that fails later records a disconnect event in its session.
+    /// `WARN`. A connect that fails later records a disconnect event in its session. While the
+    /// server waits for a restore, it skips the connect with no error: the release connects the
+    /// world.
     ///
     /// # Errors
     ///
@@ -546,10 +575,47 @@ impl Portal {
                 Request::command(Envelope::system(command), Some(reply))
             })
             .await;
+        if let Err(PortalError::WaitsForRestore) = connected {
+            return Ok(());
+        }
         if let Err(error) = &connected {
             tracing::warn!(mu.world = %world, "the connect by the server failed: {error}");
         }
         connected.map(|_| ())
+    }
+
+    /// Whether the server waits for a restore of its journal.
+    #[must_use]
+    pub fn is_held(&self) -> bool {
+        self.held.load(Ordering::Acquire)
+    }
+
+    /// Ends the hold of [`Portal::start_held`]. Each session records the notes that it kept,
+    /// and each world with `autoconnect` then connects, as the server. Without a hold, it does
+    /// nothing.
+    pub async fn release(&self) {
+        if !self.held.swap(false, Ordering::AcqRel) {
+            return;
+        }
+        let worlds: Vec<WorldId> = self.router.read().keys().cloned().collect();
+        let mut autoconnect = Vec::new();
+        for world in worlds {
+            let Some(sender) = self.router.sender(&world) else {
+                continue;
+            };
+            let (reply, answer) = oneshot::channel();
+            // A session that left drops the request.
+            if sender.send(Request::Release(reply)).is_ok() && answer.await == Ok(true) {
+                autoconnect.push(world);
+            }
+        }
+        // The log holds a refusal.
+        futures::future::join_all(
+            autoconnect
+                .iter()
+                .map(|world| self.connect_as_server(world)),
+        )
+        .await;
     }
 
     /// Waits until the engine has no work left: the server handlers handled each event, each
@@ -641,8 +707,11 @@ async fn run_server_handlers(
         };
         match current.next().await {
             None => {
-                tracing::error!("the journal closed, so the server handlers stop");
-                return;
+                // A restore put a new journal in place. The handlers go on after its last event.
+                let last = journal.restored_last();
+                next = last.next();
+                progress.send_replace(last);
+                subscription = None;
             }
             Some(Ok(event)) => {
                 failures = 0;

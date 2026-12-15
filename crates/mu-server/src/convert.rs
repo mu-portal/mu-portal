@@ -18,7 +18,8 @@ pub fn status(error: &PortalError) -> ConnectError {
         PortalError::NotConnected(_)
         | PortalError::NoTransport(_)
         | PortalError::NoSecret(..)
-        | PortalError::NoPlayerList(_) => ConnectError::failed_precondition(message),
+        | PortalError::NoPlayerList(_)
+        | PortalError::WaitsForRestore => ConnectError::failed_precondition(message),
         PortalError::LineBreak(_) => ConnectError::invalid_argument(message),
         PortalError::PastEnd { .. } => ConnectError::out_of_range(message),
         PortalError::Stopped | PortalError::Journal(_) => ConnectError::unavailable(message),

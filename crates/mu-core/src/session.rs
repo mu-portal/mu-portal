@@ -130,6 +130,9 @@ pub(crate) enum Request {
     /// The world left the configuration. The answer tells whether the world is still listed:
     /// it is connected, or a replace ended the retire.
     Retire(oneshot::Sender<bool>),
+    /// The hold of a restore ended. The session records the notes that it kept, and the answer
+    /// tells whether the world has `autoconnect`.
+    Release(oneshot::Sender<bool>),
 }
 
 impl Request {
@@ -359,6 +362,9 @@ pub(crate) struct SessionParts {
     pub(crate) requests: mpsc::UnboundedReceiver<Request>,
     /// Set by [`crate::Portal::stop`]. After it, the session refuses each connect.
     pub(crate) stopped: Arc<AtomicBool>,
+    /// Set while the server waits for a restore. The session then refuses each connect,
+    /// records nothing and keeps the notes of its loads.
+    pub(crate) held: Arc<AtomicBool>,
 }
 
 /// A request for new hooks.
@@ -572,6 +578,8 @@ struct Session {
     /// Why the journal failed for too long. The step that sets it ends, and then the world
     /// disconnects.
     halted: Option<Halt>,
+    /// The notes of the loads during a hold, which the session records at the release.
+    held_notes: Vec<Note>,
 }
 
 /// Runs the session of one world until it leaves the registry or the `Portal` drops its
@@ -589,6 +597,7 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
         attempt: false,
         route: RuleState::default(),
         halted: None,
+        held_notes: Vec::new(),
     };
     let start = session.parts.state.borrow().state;
     state_gauge(&session.parts.world, start, 1);
@@ -634,6 +643,11 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
             Step::Request(Some(Request::Frame(frame))) => session.on_frame(frame).await,
             Step::Request(Some(Request::Replace(settings))) => session.on_replace(settings).await,
             Step::Request(Some(Request::Hooks(new))) => session.on_hooks(new).await,
+            Step::Request(Some(Request::Release(reply))) => {
+                let notes = std::mem::take(&mut session.held_notes);
+                session.load_notes(notes).await;
+                let _ = reply.send(session.settings.world.autoconnect);
+            }
             Step::Request(Some(Request::Retire(reply))) => {
                 session.on_retire();
                 // The world leaves the list before the answer.
@@ -699,6 +713,11 @@ async fn progress(
 impl Session {
     fn world(&self) -> &WorldId {
         &self.parts.world
+    }
+
+    /// Whether the server waits for a restore.
+    fn is_held(&self) -> bool {
+        self.parts.held.load(Ordering::Acquire)
     }
 
     /// With no connection and no wait, a retired session leaves the registry, which gives true,
@@ -792,6 +811,9 @@ impl Session {
     /// Like [`Session::record`], with one try and no wait. A world that goes down uses it, so the
     /// end of a connection never waits for the journal.
     fn record_once(&self, kind: EventKind, origin: Origin, text: &str, depth: u8) {
+        if self.is_held() {
+            return;
+        }
         let event = self.new_event(kind, origin, text, depth, Streams::main());
         match self.parts.journal.append(&event) {
             Ok(event) => self.recorded(kind, &event),
@@ -829,6 +851,9 @@ impl Session {
     /// Appends `event`. A failed append waits by [`RETRY`] and tries again, until the next wait
     /// would pass [`RETRY_TOTAL`] in all. Then the session halts after the step.
     async fn append(&mut self, event: &NewEvent) -> Result<Event, PortalError> {
+        if self.is_held() {
+            return Err(PortalError::WaitsForRestore);
+        }
         let mut waited = Duration::ZERO;
         let mut failures = 0_u32;
         loop {
@@ -945,6 +970,10 @@ impl Session {
 
     /// Records the notes of a load of the hooks.
     async fn load_notes(&mut self, notes: Vec<Note>) {
+        if self.is_held() {
+            self.held_notes.extend(notes);
+            return;
+        }
         // A journal that failed for too long set the halt, which the loop of `run` reads.
         let _ = self.notes(notes, 0).await;
     }
@@ -967,7 +996,7 @@ impl Session {
             }
         }
         self.load_notes(notes).await;
-        if applied && self.halted.is_none() {
+        if applied && self.halted.is_none() && !self.is_held() {
             // A journal that failed for too long set the halt, which the loop of `run` reads.
             let _ = self
                 .record(EventKind::Echo, Origin::System, SETTINGS_APPLIED, 0)
@@ -1025,7 +1054,7 @@ impl Session {
             self.settings.hooks = hooks;
         }
         self.load_notes(notes).await;
-        if applied && swapped && self.halted.is_none() {
+        if applied && swapped && self.halted.is_none() && !self.is_held() {
             // A journal that failed for too long set the halt, which the loop of `run` reads.
             let _ = self
                 .record(EventKind::Echo, Origin::System, SCRIPTS_APPLIED, 0)
@@ -1268,6 +1297,9 @@ impl Session {
     async fn connect(&mut self, depth: u8, attempt: bool) -> Result<(), PortalError> {
         if self.parts.stopped.load(Ordering::Acquire) {
             return Err(PortalError::Stopped);
+        }
+        if self.is_held() {
+            return Err(PortalError::WaitsForRestore);
         }
         if self.parts.router.is_retired(self.world()) {
             return Err(PortalError::UnknownWorld(self.world().clone()));

@@ -48,15 +48,15 @@ Alternative: the server writes into the open file. Rejected, because a failed re
 
 The live channel of the journal is a `broadcast::Sender` under the lock. The swap puts a new sender in its place and drops the old one. Each open receiver then gets `Closed`, and the stream of each subscriber ends. A client subscribes again, and the first message carries the new journal id.
 
-The task `run_server_handlers` in `crates/mu-core/src/portal.rs` also holds a subscription. Today a closed channel stops it for good. It changes to subscribe again from the new `last` plus 1 after a restore, so the server handlers go on.
+The task `run_server_handlers` in `crates/mu-core/src/portal.rs` also holds a subscription. Today a closed channel stops it for good. It changes to subscribe again after a restore, so the server handlers go on. The journal keeps the last number of the latest restore in `Journal::restored_last`, and the task goes on from that number plus 1. So an event that the journal records before the task wakes still reaches the handlers.
 
 Alternative: a flag that each stream reads. Rejected, because a closed channel already ends a stream.
 
 ### D5: The portal holds each connect while the server waits for a restore
 
-`Portal` gets a hold: `Portal::hold()` at the start, and `Portal::release()` after a restore. The hold sits in the connect of the session in `crates/mu-core/src/session.rs`, beside its `stopped` flag. So each path to a connect passes it: `Portal::connect`, `Portal::connect_as_server` at the start, an add and a reload. A held connect fails with a new `PortalError::WaitsForRestore`, which the API maps to `failed_precondition`. The start, an add and a reload treat that error as a skip, with no notice.
+`Portal` gets a hold: `Portal::start_held` sets it before the sessions start, and `Portal::release()` ends it after a restore. The hold sits in the connect of the session in `crates/mu-core/src/session.rs`, beside its `stopped` flag. So each path to a connect passes it: `Portal::connect`, `Portal::connect_as_server` at the start, an add and a reload. A held connect fails with a new `PortalError::WaitsForRestore`, which the API maps to `failed_precondition`. The start, an add and a reload treat that error as a skip, with no notice.
 
-While the hold is on, a session also records no event. It loads its scripts at release and not at its start, so a script that fails to load records its error after the release. A reload while the hold is on changes the settings of a session with no `settings changed, applied` line. So a held journal stays empty, whatever the worlds hold. `release` connects each world with `autoconnect` that the portal has at that time, as `connect_at_start` does.
+While the hold is on, a session also records no event. It keeps the notes of each load of its scripts and records them at the release, so a script that fails to load records its error after the release. A reload while the hold is on changes the settings of a session with no `settings changed, applied` line. So a held journal stays empty, whatever the worlds hold. `release` connects each world with `autoconnect` that the portal has at that time, as `connect_at_start` does.
 
 `serve` takes the flag. With it, `serve` refuses a journal whose `last` is above 0 before the API serves, holds the portal and does not call `connect_at_start`. The restore call calls `release` after a restore that passes. When the journal holds no event, a restore into a server with no hold also works.
 

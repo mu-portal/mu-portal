@@ -329,6 +329,8 @@ struct Inner {
     last: Seq,
     last_hash: Hash,
     last_id: Option<Ulid>,
+    /// The last number of the latest restore, or 0 with no restore.
+    restored_last: Seq,
 }
 
 impl Inner {
@@ -490,6 +492,7 @@ impl FileJournal {
                 last: checked.last,
                 last_hash: checked.last_hash,
                 last_id: checked.last_id,
+                restored_last: Seq(0),
             }),
             path: path.to_owned(),
             restoring: AtomicBool::new(false),
@@ -959,6 +962,10 @@ impl Journal for FileJournal {
         Some(&self.path)
     }
 
+    fn restored_last(&self) -> Seq {
+        self.lock().restored_last
+    }
+
     fn head(&self) -> Result<Head, RestoreError> {
         let inner = self.lock();
         let failed =
@@ -1231,6 +1238,7 @@ impl FileJournal {
         inner.last = checked.last;
         inner.last_hash = checked.last_hash;
         inner.last_id = checked.last_id;
+        inner.restored_last = checked.last;
         // The old sender drops, so each open receiver ends.
         inner.live = broadcast::channel(DEFAULT_CAPACITY).0;
         Ok(())
