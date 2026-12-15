@@ -205,7 +205,7 @@ Alternative: a new trait method that renames an item in place. The Keychain has 
 
 ### D11: The layout keys move in each client layer file
 
-The store lists the layer files under `clients/` as the layout code does. For each file that holds the key `<old>` in `[world-layouts]`, it builds the new text with `toml_edit`: the entry of `<old>` gets the key `<new>`, and an entry of `<new>` is removed. For a file that holds only the key `<new>`, it removes that entry. It writes each changed file with `write_whole` of `crates/mu-server/src/write.rs`. The undo of S6 holds the old bytes of each file.
+The store lists the layer files under `clients/` as the layout code does. For each file that holds the key `<old>` in `[world-layouts]`, it builds the new text with `toml_edit`: the entry of `<old>` gets the key `<new>`, and an entry of `<new>` is removed. The comment lines above a removed entry stay in their place. For a file that holds only the key `<new>`, it removes that entry. It writes each changed file with `write_whole` of `crates/mu-server/src/write.rs`. The undo of S6 holds the old bytes of each file.
 
 A key of a game is never changed. A rename into a new game therefore does not copy the layout of the old game.
 

@@ -6,7 +6,7 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-use toml_edit::{DocumentMut, Item, Key, Table, Value, value};
+use toml_edit::{DocumentMut, Item, Key, RawString, Table, Value, value};
 
 /// Why a directory of the store is not there for a write.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -151,8 +151,8 @@ pub fn has_field(text: &str, path: &[&str]) -> Result<bool, String> {
 }
 
 /// The text of a layer after the entry `old` of the table `table` gets the key `new`. An entry
-/// of `new` that the text holds is removed. The entry keeps its value and the comment lines
-/// above it, and goes to the end of the table. Each other line of `text` stays, also the header
+/// of `new` that the text holds is removed, and the comment lines above it stay. The entry of
+/// `old` keeps its value and the comment lines above it, and goes to the end of the table. Each other line of `text` stays, also the header
 /// of a table that holds no entry after the change. None when the text holds neither key.
 ///
 /// # Errors
@@ -167,7 +167,7 @@ pub fn move_key(text: &str, table: &str, old: &str, new: &str) -> Result<Option<
     let renamed = |key: &Key| Key::new(new).with_leaf_decor(key.leaf_decor().clone());
     let changed = match entry {
         Item::Table(entries) => {
-            let had_new = entries.contains_key(new) && entries.remove(new).is_some();
+            let had_new = remove_line(entries, new, old);
             match entries.remove_entry(old) {
                 Some((key, item)) => {
                     entries.insert_formatted(&renamed(&key), item);
@@ -192,6 +192,42 @@ pub fn move_key(text: &str, table: &str, old: &str, new: &str) -> Result<Option<
         _ => return Err(format!("{table} is not a table")),
     };
     Ok(changed.then(|| file.to_string()))
+}
+
+/// Removes the entry `key` of `entries`. The comment lines and the empty lines above the entry
+/// stay in their place: they go behind the entry before it, or behind the header of the table.
+/// The entry `moves` does not count as the entry before it, because it goes to the end of the
+/// table. Whether the table held the entry.
+fn remove_line(entries: &mut Table, key: &str, moves: &str) -> bool {
+    let before = entries
+        .iter()
+        .take_while(|(name, _)| *name != key)
+        .filter(|(name, item)| *name != moves && item.is_value())
+        .last()
+        .map(|(name, _)| name.to_owned());
+    let Some((removed, _)) = entries.remove_entry(key) else {
+        return false;
+    };
+    let above = removed
+        .leaf_decor()
+        .prefix()
+        .and_then(RawString::as_str)
+        .unwrap_or_default()
+        .trim_end_matches([' ', '\t']);
+    // Each line above the entry ends with a line end, and the line that takes them has its own.
+    let Some(above) = above.strip_suffix('\n') else {
+        return true;
+    };
+    let decor = match before.and_then(|name| entries.get_mut(&name)) {
+        Some(Item::Value(value)) => value.decor_mut(),
+        _ => entries.decor_mut(),
+    };
+    let held = decor
+        .suffix()
+        .and_then(RawString::as_str)
+        .unwrap_or_default();
+    decor.set_suffix(format!("{held}\n{above}"));
+    true
 }
 
 /// The text of a character file with the secret reference `reference` in the place of the

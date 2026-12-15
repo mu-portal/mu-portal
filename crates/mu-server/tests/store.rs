@@ -1741,23 +1741,36 @@ fn a_moved_key_keeps_its_value_and_the_other_lines() {
 
 #[test]
 fn a_moved_key_replaces_an_entry_of_the_new_key() {
-    let text = "[world-layouts]\n\"alpha/aria\" = \"bare\"\n\"alpha/bryn\" = \"side\"\n";
+    let text =
+        "[world-layouts]\n\"alpha/aria\" = \"bare\"\n# the laptop\n\"alpha/bryn\" = \"side\"\n";
     assert_eq!(
         move_key(text, "world-layouts", "alpha/aria", "alpha/bryn")
             .unwrap()
             .as_deref(),
-        Some("[world-layouts]\n\"alpha/bryn\" = \"bare\"\n")
+        Some("[world-layouts]\n# the laptop\n\"alpha/bryn\" = \"bare\"\n")
+    );
+}
+
+#[test]
+fn a_removed_entry_leaves_the_comment_lines_above_it() {
+    let text = "[world-layouts]\nalpha = \"side\" # one\n\n# the laptop\n\"alpha/bryn\" = \"wide\"\nbeta = \"low\"\n\n[keys]\n";
+    assert_eq!(
+        move_key(text, "world-layouts", "alpha/aria", "alpha/bryn")
+            .unwrap()
+            .as_deref(),
+        Some("[world-layouts]\nalpha = \"side\" # one\n\n# the laptop\nbeta = \"low\"\n\n[keys]\n")
     );
 }
 
 #[test]
 fn an_entry_of_the_new_key_alone_is_removed_and_its_table_stays() {
-    let text = "echo = \"on\"\n# my layouts\n[world-layouts]\n\"alpha/bryn\" = \"wide\"\n";
+    let text =
+        "echo = \"on\"\n# my layouts\n[world-layouts]\n# the laptop\n\"alpha/bryn\" = \"wide\"\n";
     assert_eq!(
         move_key(text, "world-layouts", "alpha/aria", "alpha/bryn")
             .unwrap()
             .as_deref(),
-        Some("echo = \"on\"\n# my layouts\n[world-layouts]\n")
+        Some("echo = \"on\"\n# my layouts\n[world-layouts]\n# the laptop\n")
     );
 }
 
