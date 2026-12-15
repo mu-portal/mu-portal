@@ -80,7 +80,9 @@ None.
 
 ## Accepted
 
-None.
+| id | severity | disposition | reason | ticket |
+|---|---|---|---|---|
+| R-19 | should-fix | accepted | The owner accepted the two gaps on 2026-12-15. The author checked both facts in the session: the rusqlite limits of refinery and rusqlite_migration on crates.io and in the library repository, and the history of the pin with git show fbf5ed88. |  |
 
 ## Rounds
 
@@ -159,7 +161,7 @@ None.
 | R-16 | 1 | 1 | suggestion | in-change |  | ["artifact",["design.md","Risks / Trade-offs"],"A full disk gives an error with the path. The old file stays, and the guide states the need."] | fixed | e960774b85738f7a0f54892453cfa5b5a249c134 | 1 |  | severity? should-fix 0.84 | The mitigation of the disk-space risk says the guide states the need, but no task or part of D15 names the disk space. |
 | R-17 | 1 | 1 | suggestion | in-change |  | ["artifact",["design.md","Risks / Trade-offs"],"The guide says that a new backup is due after the migration."] | fixed | e960774b85738f7a0f54892453cfa5b5a249c134 | 1 |  | severity? should-fix 0.85 | The mitigation of the risk of old backup hashes says the guide asks for a new backup after the migration, but task 4.4 does not name it. |
 | R-18 | 1 | 1 | suggestion | in-change |  | ["artifact",["design.md","D10: The secret item moves by a read, a store and a delete"],"S2 calls `store` with the `ItemInfo` of `<new>`, and S10 calls `delete` for the old reference."] | fixed | e960774b85738f7a0f54892453cfa5b5a249c134 | 1 |  | severity? should-fix 0.68 | S2 stores the new item in the store of `[secrets].store`, not in the store of the old item. A server with no store fails at S2, after S1, and undoes. A server whose store is now 1Password moves a Keychain item to 1Password. No check of D9 covers this, and Not covered does not list it. |
-| R-19 | 1 | 1 | should-fix | in-change | unmet-requirement | ["artifact",["review","lens-status"],"plan-approach partial"] |  |  |  |  |  | lens plan-approach reported partial, gaps: 2 |
+| R-19 | 1 | 1 | should-fix | in-change | unmet-requirement | ["artifact",["review","lens-status"],"plan-approach partial"] | accepted | ticket: none; reason: The owner accepted the two gaps on 2026-12-15. The author checked both facts in the session: the rusqlite limits of refinery and rusqlite_migration on crates.io and in the library repository, and the history of the pin with git show fbf5ed88. |  |  |  | lens plan-approach reported partial, gaps: 2 |
 
 ## Reviewed files
 
