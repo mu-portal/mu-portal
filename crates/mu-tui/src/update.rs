@@ -5,7 +5,9 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use mu_client::{Answered, ClientError, ClientEvent, LostCause, Send, SendAnswer, SendId};
+use mu_client::{
+    Answered, ClientError, ClientEvent, LostCause, Send, SendAnswer, SendId, StoreHash,
+};
 use mu_config::KeyContext;
 use mu_config::stream::{StreamName, Streams};
 use mu_proto::{EventKind, Source, World as ProtoWorld};
@@ -28,8 +30,8 @@ use crate::history_search::Search;
 use crate::keymap::{Chord, Next, Wheel};
 use crate::modal::Modal;
 use crate::model::{
-    ConfigRetry, Drag, HintForm, JournalLines, Late, Level, Listing, Model, Owner, PaneKey,
-    QuitArm, TickWait, World, WorldStatus, line_count,
+    Drag, HintForm, JournalLines, Late, Level, Listing, Model, Owner, PaneKey, QuitArm, TickWait,
+    World, WorldStatus, line_count,
 };
 use crate::pane::{Caps, PaneState};
 use crate::probe::{self, Outcome};
@@ -429,22 +431,15 @@ fn step(model: &mut Model, msg: Msg) -> Vec<Effect> {
         Msg::Run { entry, arg } => run_entry(model, entry, arg),
         Msg::Client(item) => on_client(model, item),
         Msg::Config(Ok(reply)) => {
-            if model.latest_hash.as_ref() == Some(&reply.store_hash) {
+            let hash = StoreHash::from(reply.store_hash.clone());
+            if model.config_follow.fetched(&hash) {
                 model.apply_config(*reply);
-                model.config_failures = 0;
             }
             Vec::new()
         }
         Msg::Config(Err(reason)) => config_failed(model, &reason),
         Msg::Ghost(generation) => on_ghost(model, generation),
-        Msg::RetryConfig => {
-            model.config_retry = ConfigRetry::Idle;
-            if config_stale(model) {
-                vec![Effect::FetchConfig]
-            } else {
-                Vec::new()
-            }
-        }
+        Msg::RetryConfig => fetch_if(model.config_follow.wait_ended()),
         Msg::Listed(listed) => {
             let again = model.listing == Listing::AskedBeforeChange;
             model.listing = Listing::Idle;
@@ -2015,38 +2010,34 @@ fn join_lines(model: &mut Model) -> Option<Effect> {
     None
 }
 
-/// True if the latest store hash is not the store hash of the applied configuration.
-fn config_stale(model: &Model) -> bool {
-    model.latest_hash.is_some()
-        && model.latest_hash.as_ref() != model.config.as_ref().map(|config| &config.store_hash)
+/// A fetch of the configuration if `stale`.
+fn fetch_if(stale: bool) -> Vec<Effect> {
+    if stale {
+        vec![Effect::FetchConfig]
+    } else {
+        Vec::new()
+    }
 }
 
-/// The effects of a failed fetch of the configuration. A failure while the configuration is not
-/// stale changes nothing. Otherwise: a notice at the first failure since the last apply, and a
-/// fetch again after a wait by [`mu_client::backoff`] while no other wait runs.
+/// The effects of a failed fetch of the configuration, for `reason`: a notice of the first
+/// failure while the configuration stays stale, and a fetch again after a wait if no other wait
+/// runs.
 fn config_failed(model: &mut Model, reason: &str) -> Vec<Effect> {
-    if !config_stale(model) {
-        return Vec::new();
-    }
-    if model.config_failures == 0 {
+    let failure = model.config_follow.failed();
+    if failure.report {
         model.notice(
             Level::Error,
             &format!("could not get the client configuration: {reason}"),
         );
     }
-    let failures = model.config_failures;
-    model.config_failures = failures.saturating_add(1);
-    if model.config_retry == ConfigRetry::Waiting {
-        return Vec::new();
-    }
-    model.config_retry = ConfigRetry::Waiting;
-    let after = mu_client::backoff()
-        .nth(failures)
-        .unwrap_or(Duration::from_secs(5));
-    vec![Effect::Wait {
-        after,
-        then: Timer::RetryConfig,
-    }]
+    failure
+        .wait
+        .map(|after| Effect::Wait {
+            after,
+            then: Timer::RetryConfig,
+        })
+        .into_iter()
+        .collect()
 }
 
 /// A list of the worlds, unless one is with the server already.
@@ -2134,15 +2125,7 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
             move_catch_up(model, |run| run.resume(last_seq));
             Vec::new()
         }
-        ClientEvent::StoreHash(hash) => {
-            model.latest_hash = Some(hash.to_string());
-            if config_stale(model) {
-                vec![Effect::FetchConfig]
-            } else {
-                model.config_failures = 0;
-                Vec::new()
-            }
-        }
+        ClientEvent::StoreHash(hash) => fetch_if(model.config_follow.hash(hash)),
         ClientEvent::Lost(cause) => {
             // One loss gives one notice, until the stream resumes or starts again.
             if !model.lost {

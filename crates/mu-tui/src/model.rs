@@ -427,11 +427,8 @@ pub struct Model {
     pub(crate) list_failure: Option<String>,
     /// The client configuration that the model applied last.
     pub(crate) config: Option<mu_proto::GetClientConfigResponse>,
-    /// The latest store hash of the watch of the configuration.
-    pub(crate) latest_hash: Option<String>,
-    /// The count of the fetches of the configuration that failed since the last apply.
-    pub(crate) config_failures: usize,
-    pub(crate) config_retry: ConfigRetry,
+    /// The store hashes of the configuration, and the retry of its fetch.
+    pub(crate) config_follow: mu_client::ConfigFollow,
     /// The time of the last tick of the clock, in milliseconds since the Unix epoch.
     pub(crate) now_ms: i64,
     pub(crate) tick: TickWait,
@@ -490,19 +487,6 @@ pub(crate) struct Drag {
     pub(crate) moved: bool,
     /// The reason that the layout rules refused the last report of the drag.
     pub(crate) refused: Option<String>,
-}
-
-/// Whether an [`Effect::Wait`](crate::update::Effect::Wait) for
-/// [`Timer::RetryConfig`](crate::update::Timer::RetryConfig) waits, so a second
-/// one does not start.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum ConfigRetry {
-    /// No retry waits.
-    #[default]
-    Idle,
-    /// A retry waits, and its [`Msg::RetryConfig`](crate::update::Msg::RetryConfig) did not
-    /// come yet.
-    Waiting,
 }
 
 /// Whether a list of the worlds is with the server, so a second one does not go.
@@ -593,9 +577,7 @@ impl Model {
             first_list: false,
             echo: Echo::default(),
             config: None,
-            latest_hash: None,
-            config_failures: 0,
-            config_retry: ConfigRetry::Idle,
+            config_follow: mu_client::ConfigFollow::new(),
             now_ms: 0,
             tick: TickWait::Idle,
             journal: JournalLines::None,

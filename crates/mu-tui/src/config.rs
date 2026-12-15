@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use mu_client::{ClientError, PortalClient};
+use mu_client::{ClientError, PortalClient, StoreHash};
 pub use mu_config::Echo;
 use mu_config::layout::{DEFAULT_LAYOUT, Layout};
 use mu_config::theme::Theme;
@@ -17,7 +17,7 @@ use crate::model::{Level, Model, Served};
 /// # Errors
 ///
 /// The [`ClientError`] of the call.
-pub async fn fetch(
+pub(crate) async fn fetch(
     client: &PortalClient,
     device: &str,
 ) -> Result<GetClientConfigResponse, ClientError> {
@@ -56,6 +56,8 @@ impl Model {
     ///   are of the old reply.
     /// - Each of its notices that the last applied reply did not hold becomes a notice line.
     pub fn apply_config(&mut self, reply: GetClientConfigResponse) {
+        self.config_follow
+            .applied(StoreHash::from(reply.store_hash.clone()));
         let last = self.config.take();
         if let Some(last) = last.as_ref()
             && last.revision == reply.revision

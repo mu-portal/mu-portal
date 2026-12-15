@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use clap::Args;
 use mu_client::{ClientError, PortalClient};
+use mu_config::{Kind, Os};
 use tokio::net::UnixStream;
 
 use crate::bootstrap::{BootstrapArgs, Server};
@@ -156,7 +157,8 @@ pub fn run(args: &ClientArgs) -> ExitCode {
                 .ok_or_else(|| format!("{name}: the watch of the configuration ended"))
         };
         let config = async {
-            mu_tui::config::fetch(&steps, device.as_str())
+            steps
+                .client_config(Kind::Tui.name(), Os::current().name(), device.as_str())
                 .await
                 .map_err(failed)
         };
