@@ -30,15 +30,15 @@ Alternative: the server streams the JSON text. Rejected, because the API then ca
 
 `Journal` gets two methods with a default that refuses: `stored(from, limit)` gives the rows with origin and hash, and `restore()` gives a `Restore` that takes the header, then each event, then `finish`. `MemoryJournal` keeps the defaults, so a memory journal refuses both with one error text. `FileJournal` implements both.
 
-`stored` reads under the lock of `append`, a page at a time. The backup call reads `last` first, and pages up to that number only, so events of a later append do not enter the backup.
+`stored` reads under the lock of `append`, a page at a time. A third method, `head()`, gives the header fields: the journal id, `created_ms`, the anchor, `last` and the last hash, all read under one lock. The backup call reads `last` first, and pages up to that number only, so events of a later append do not enter the backup.
 
 Alternative: the server opens a second connection to the file. Rejected, because the journal uses the exclusive locking mode.
 
 ### D3: A restore writes a new file beside the journal and swaps it under the lock
 
-If `last` or the anchor is above 0, `FileJournal::restore` refuses at once. It makes `<file>.restore` with the mode 0600, the schema, the format and the `meta` rows of the header, in the same steps as `create`. It inserts each event in one transaction. For each event, it computes the hash from the hash before it. It refuses at the first hash that does not equal the hash of the backup. `finish` refuses a chain that does not end at `last_seq` with `last_hash`, then commits and closes the file.
+If `last` or the anchor is above 0, `FileJournal::restore` refuses at once. It makes `<file>.new` with the mode 0600, the schema, the format and the `meta` rows of the header. It uses the steps of `create`, which removes a stale `<file>.new` with its `-journal` and `-wal` files first. `write_schema` takes the journal id and the creation time as arguments, so `create` and the restore write the `meta` rows in one place. It inserts each event in one transaction. For each event, it computes the hash from the hash before it. It refuses at the first hash that does not equal the hash of the backup. `finish` refuses a chain that does not end at `last_seq` with `last_hash`, then commits. Then it runs `check` on `<file>.new`, the same check that the open runs: the genesis at anchor 0, numbers with no gap, readable rows and the whole chain. Only a file that passes `check` goes on to the swap, so the reopen after the rename cannot fail on the content.
 
-Then, under the lock of `append`, it checks again that the journal holds no event. It closes the connection of the journal, renames `<file>.restore` to the file and syncs the directory. Then it opens the file again with the open pragmas and the check of the chain. If the rename or the open fails, it opens the old file again, and the error says what failed. A refused or dropped restore deletes `<file>.restore`. A crash leaves a `<file>.restore`, which the next restore deletes first.
+Then, under the lock of `append`, it checks again that the journal holds no event. It closes the connection of the journal, renames `<file>.new` to the file and syncs the directory, with one helper that `create` also calls. Then it opens the file again with the open pragmas and the check of the chain. If the rename or the open fails, it opens the old file again, and the error says what failed. A refused or dropped restore deletes `<file>.new` and its side files. A crash leaves a `<file>.new`, which the next open or restore deletes first.
 
 The journal id moves from a plain field into the state under the lock, because a restore changes it. The doc comment of `Journal::journal_id` changes to say that a restore can change it.
 
@@ -48,11 +48,15 @@ Alternative: the server writes into the open file. Rejected, because a failed re
 
 The live channel of the journal is a `broadcast::Sender` under the lock. The swap puts a new sender in its place and drops the old one. Each open receiver then gets `Closed`, and the stream of each subscriber ends. A client subscribes again, and the first message carries the new journal id.
 
+The task `run_server_handlers` in `crates/mu-core/src/portal.rs` also holds a subscription. Today it stops for good when its channel closes. It changes to subscribe again from the new `last` plus 1 after a restore, so the server handlers go on.
+
 Alternative: a flag that each stream reads. Rejected, because a closed channel already ends a stream.
 
 ### D5: The portal holds each connect while the server waits for a restore
 
-`Portal` gets a hold: `Portal::hold()` at the start, and `Portal::release()` after a restore. While the hold is on, `Portal::connect` fails with a new `PortalError::WaitsForRestore`, which the API maps to `failed_precondition`. An add or a reload with `autoconnect` does not connect. `release` connects each world with `autoconnect` that the portal has at that time, as `connect_at_start` does.
+`Portal` gets a hold: `Portal::hold()` at the start, and `Portal::release()` after a restore. The hold sits in the connect of the session in `crates/mu-core/src/session.rs`, beside its `stopped` flag. So each path to a connect passes it: `Portal::connect`, `Portal::connect_as_server` at the start, an add and a reload. A held connect fails with a new `PortalError::WaitsForRestore`, which the API maps to `failed_precondition`. The start, an add and a reload treat that error as a skip, with no notice.
+
+While the hold is on, a session also records no event. It loads its scripts at release and not at its start, so a script that fails to load records its error after the release. A reload while the hold is on changes the settings of a session with no `settings changed, applied` line. So a held journal stays empty, whatever the worlds hold. `release` connects each world with `autoconnect` that the portal has at that time, as `connect_at_start` does.
 
 `serve` takes the flag. With it, `serve` refuses a journal whose `last` is above 0 before the API serves, holds the portal and does not call `connect_at_start`. The restore call calls `release` after a restore that passes. When the journal holds no event, a restore into a server with no hold also works.
 
@@ -60,7 +64,7 @@ Alternative: a server that starts with no world. Rejected, because the user then
 
 ### D6: The backup file is written beside its target and kept only when it is whole
 
-The CLI writes into a `tempfile::NamedTempFile` in the directory of `<file>`, with the mode 0600, and keeps it with `persist_noclobber` after the last message. So a file that exists is never replaced, a failed backup leaves no file, and the target appears whole. The CLI also refuses an existing `<file>` before it calls the server.
+The CLI writes into a `tempfile::NamedTempFile` in the directory of `<file>`, with the mode 0600, and keeps it with `persist_noclobber` after the last message. This is the pattern of `write_new` in `crates/mu-server/src/write.rs`. So a file that exists is never replaced, a failed backup leaves no file, and the target appears whole. The CLI also refuses an existing `<file>` before it calls the server.
 
 Alternative: write to `<file>` at once. Rejected, because a failed stream then leaves a partial backup that looks whole.
 
@@ -72,7 +76,7 @@ Alternative: write the schema by hand with no check. Rejected, because the schem
 
 ### D8: The restore verb never starts a server, and the backup verb does
 
-`mu journal backup` reaches the server with `reached`, which starts one, as each verb that reads the server does. `mu journal restore` calls the server of `--server` or the default socket, and on no answer fails with a text that names `--wait-for-restore`. A started server connects its autoconnect worlds and records events. So it can never take the restore.
+`mu journal backup` reaches the server with `Reached::first` and an empty first call, which starts a server as the other verbs do. The stream then runs outside the bound of the server wait, because a large journal takes longer than 5 seconds. Instead, each message of the stream has the bound of the server wait, so a server that stops answering still fails the backup. `mu journal restore` calls the server of `--server` or the default socket, and on no answer fails with a text that names `--wait-for-restore`. A started server connects its autoconnect worlds and records events. So it can never take the restore.
 
 ## Requirement map
 
@@ -105,7 +109,9 @@ Alternative: write the schema by hand with no check. Rejected, because the schem
 - The JSON Lines module lives in `crates/mu-cli/src/backup_format.rs` (new), with `serde` and `serde_json` as `crates/mu-cli/src/world_import.rs` uses them.
 - The schema file is `crates/mu-cli/schemas/journal-backup-v1.schema.json` (new).
 - The flag follows the other flags of `crates/mu-cli/src/server.rs`, and the hold lives in `crates/mu-core/src/portal.rs`.
-- The temporary file uses the crate `tempfile`, which `crates/mu-cli/Cargo.toml` already names for tests.
+- The temporary file uses the crate `tempfile`, as `crates/mu-server/src/write.rs` does. `crates/mu-cli/Cargo.toml` names it only under `[dev-dependencies]` now, so the change also adds it to `[dependencies]`.
+- The crate `jsonschema` enters `[workspace.dependencies]` of `Cargo.toml`, and `crates/mu-cli/Cargo.toml` names it under `[dev-dependencies]`. `crates/mu-cli/tests/workspace_boundary.rs` gets it in the allowed crates of mu-cli.
+- The round-trip property test follows the `proptest!` tests of `crates/mu-cli/src/restart.rs`.
 - The guide page is `docs/src/content/docs/guides/journal-backup.md` (new), beside the other guides in `docs/src/content/docs/guides/`.
 
 ## Invariants
@@ -116,13 +122,16 @@ Alternative: write the schema by hand with no check. Rejected, because the schem
 - I4: A backup never holds an event past the `last_seq` of its header. Enforced: `crates/mu-server/src/service.rs`. Test: `a_backup_stops_at_its_head` in `crates/mu-server/tests/journal_backup.rs`.
 - I5: The backup verb never replaces a file, and never leaves a partial one. Enforced: `crates/mu-cli/src/journal_verb.rs`. Test: `a_failed_stream_leaves_no_file` in `crates/mu-cli/src/journal_verb.rs`.
 - I6: While the server waits for a restore, no world connects. Enforced: `crates/mu-core/src/portal.rs`. Test: `an_autoconnect_world_waits` in `crates/mu-cli/tests/journal_backup.rs`.
-- I7: Each line of a backup matches the schema file. Enforced: `crates/mu-cli/src/backup_format.rs`. Test: `a_backup_matches_its_schema` in `crates/mu-cli/tests/journal_backup.rs`.
+- I8: A held journal records no event until the release. Enforced: `crates/mu-core/src/session.rs`. Test: `a_held_world_with_a_bad_script_records_nothing` in `crates/mu-cli/tests/journal_backup.rs`.
+- I9: The server handlers go on after a restore. Enforced: `crates/mu-core/src/portal.rs`. Test: `server_handlers_go_on_after_a_restore` in `crates/mu-core/src/portal.rs`.
+- I7: Each line of a backup matches the schema file. Enforced: `crates/mu-cli/src/backup_format.rs`. Test: `a_backup_matches_its_schema` in `crates/mu-cli/tests/journal_backup.rs`, and `edge_lines_match_the_schema` in `crates/mu-cli/src/backup_format.rs`.
 
 ## Not covered
 
 - A crash of the system during the rename of a restore. The rename is atomic, and the next start checks the chain, so the file is the old one or the new one.
 - A backup file that another program changes and that still checks: the chain proves only that the events match each other and the journal id. A signature is later work.
-- A restore that the user stops with Ctrl+C: the server drops the restore and deletes `<file>.restore`. No test sends the signal.
+- A restore that the user stops with Ctrl+C: the server drops the restore and deletes `<file>.new`. No test sends the signal.
+- A `WatchConfig` stream does not end at a restore, because it carries no journal data.
 - A very large backup in one transaction. SQLite keeps it in its WAL, so the cost is disk space, not memory.
 
 ## Risks / Trade-offs

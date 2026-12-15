@@ -14,7 +14,6 @@ The event journal holds the whole history of each world, and `mu` has no way to 
 - New flag `mu server --wait-for-restore`. The server starts and serves the API, but connects no world until a restore ends. Until then it refuses each connect. A start with the flag refuses a journal that holds events.
 - After a restore, the server ends each open stream, and connects each world with `autoconnect`. A client that subscribes again sees the journal id of the backup.
 - A JSON Schema file in the repository defines the lines of format 1 of the backup.
-- The user documentation gets a page about the backup and the restore.
 
 ## Capabilities
 
@@ -60,4 +59,4 @@ The event journal holds the whole history of each world, and `mu` has no way to 
 - `crates/mu-client`: the two calls.
 - `crates/mu-cli`: the verb `mu journal` and the flag `--wait-for-restore`.
 - A new JSON Schema file, and a new dev-dependency to check the backup against it.
-- `docs/`: a guide page, and a line about the backup in the decision page for the journal storage.
+- `docs/`: a new guide page about the backup and the restore, and a changed row about the backup in the decision page for the journal storage.
