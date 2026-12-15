@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 use connectrpc::ConnectError;
 use connectrpc::client::{ClientConfig, Http2Connection, ServerStream, SharedHttp2Connection};
@@ -13,6 +14,7 @@ use mu_proto as proto;
 
 use crate::ClientError;
 use crate::events::HashItems;
+use crate::limit::{CALL_LIMIT, within};
 use crate::transport::{ApiStream, ApiTransport, UnixTransport};
 
 pub(crate) type Transport = SharedHttp2Connection;
@@ -34,6 +36,8 @@ pub(crate) type Backups = ServerStream<
 #[derive(Clone)]
 pub struct PortalClient {
     pub(crate) inner: proto::PortalServiceClient<Transport>,
+    /// The time limit of each call that gives one answer, or none.
+    limit: Option<Duration>,
 }
 
 impl PortalClient {
@@ -54,6 +58,49 @@ impl PortalClient {
             Http2Connection::lazy_with_connector(connector, authority.clone()).shared(1024);
         Self {
             inner: proto::PortalServiceClient::new(connection, ClientConfig::new(authority)),
+            limit: Some(CALL_LIMIT),
+        }
+    }
+
+    /// A copy of this client whose calls have the time limit `limit`. The copy shares the
+    /// connection.
+    #[must_use]
+    pub fn with_limit(&self, limit: Duration) -> Self {
+        Self {
+            limit: Some(limit),
+            ..self.clone()
+        }
+    }
+
+    /// A copy of this client whose calls have no time limit, for a caller that bounds its own
+    /// steps with [`within`](crate::within). The copy shares the connection.
+    #[must_use]
+    pub fn without_limit(&self) -> Self {
+        Self {
+            limit: None,
+            ..self.clone()
+        }
+    }
+
+    /// The time limit of each call that gives one answer, or none.
+    #[must_use]
+    pub const fn limit(&self) -> Option<Duration> {
+        self.limit
+    }
+
+    /// Runs one call that gives one answer, under the limit of the client.
+    async fn call<T>(
+        &self,
+        method: &'static str,
+        world: Option<&str>,
+        call: impl Future<Output = Result<T, ConnectError>>,
+    ) -> Result<T, ClientError> {
+        let _ = (method, world);
+        // The future of a call is large, so each caller holds a box of it.
+        let call = Box::pin(call);
+        match self.limit {
+            Some(limit) => Ok(within(limit, call).await??),
+            None => Ok(call.await?),
         }
     }
 
@@ -73,7 +120,14 @@ impl PortalClient {
     /// A [`ClientError`] if the call fails.
     pub async fn server_status(&self) -> Result<proto::GetServerStatusResponse, ClientError> {
         let request = proto::GetServerStatusRequest::default();
-        Ok(self.inner.get_server_status(request).await?.into_owned())
+        Ok(self
+            .call(
+                "GetServerStatus",
+                None,
+                self.inner.get_server_status(request),
+            )
+            .await?
+            .into_owned())
     }
 
     /// Asks the server to stop. The reply names the worlds that made it refuse.
@@ -86,7 +140,10 @@ impl PortalClient {
             force,
             ..Default::default()
         };
-        Ok(self.inner.stop_server(request).await?.into_owned())
+        Ok(self
+            .call("StopServer", None, self.inner.stop_server(request))
+            .await?
+            .into_owned())
     }
 
     /// Asks the server to restart. The reply names why the server refused.
@@ -102,7 +159,10 @@ impl PortalClient {
             force,
             ..Default::default()
         };
-        Ok(self.inner.restart_server(request).await?.into_owned())
+        Ok(self
+            .call("RestartServer", None, self.inner.restart_server(request))
+            .await?
+            .into_owned())
     }
 
     /// The configuration directory that the server read its worlds from, or `None` for a
@@ -117,9 +177,9 @@ impl PortalClient {
 
     /// The reply of one `ListWorlds` call.
     async fn list(&self) -> Result<proto::ListWorldsResponse, ClientError> {
+        let request = proto::ListWorldsRequest::default();
         let reply = self
-            .inner
-            .list_worlds(proto::ListWorldsRequest::default())
+            .call("ListWorlds", None, self.inner.list_worlds(request))
             .await?;
         Ok(reply.into_owned())
     }
@@ -135,7 +195,11 @@ impl PortalClient {
             text: text.to_owned(),
             ..Default::default()
         };
-        Ok(self.inner.send(request).await?.into_owned().seq)
+        Ok(self
+            .call("Send", Some(world), self.inner.send(request))
+            .await?
+            .into_owned()
+            .seq)
     }
 
     /// Connects `world`.
@@ -148,7 +212,8 @@ impl PortalClient {
             world: world.to_owned(),
             ..Default::default()
         };
-        self.inner.connect(request).await?;
+        self.call("Connect", Some(world), self.inner.connect(request))
+            .await?;
         Ok(())
     }
 
@@ -162,7 +227,12 @@ impl PortalClient {
             world: world.to_owned(),
             ..Default::default()
         };
-        self.inner.refresh_player_names(request).await?;
+        self.call(
+            "RefreshPlayerNames",
+            Some(world),
+            self.inner.refresh_player_names(request),
+        )
+        .await?;
         Ok(())
     }
 
@@ -176,7 +246,8 @@ impl PortalClient {
             world: world.to_owned(),
             ..Default::default()
         };
-        self.inner.disconnect(request).await?;
+        self.call("Disconnect", Some(world), self.inner.disconnect(request))
+            .await?;
         Ok(())
     }
 
@@ -197,7 +268,14 @@ impl PortalClient {
             device: device.to_owned(),
             ..Default::default()
         };
-        Ok(self.inner.get_client_config(request).await?.into_owned())
+        Ok(self
+            .call(
+                "GetClientConfig",
+                None,
+                self.inner.get_client_config(request),
+            )
+            .await?
+            .into_owned())
     }
 
     /// Asks the server to read its configuration directory again.
@@ -207,7 +285,10 @@ impl PortalClient {
     /// A [`ClientError`] if the call fails.
     pub async fn reload_config(&self) -> Result<proto::ReloadConfigResponse, ClientError> {
         let request = proto::ReloadConfigRequest::default();
-        Ok(self.inner.reload_config(request).await?.into_owned())
+        Ok(self
+            .call("ReloadConfig", None, self.inner.reload_config(request))
+            .await?
+            .into_owned())
     }
 
     /// Adds a world with the fields of `request`.
@@ -219,7 +300,10 @@ impl PortalClient {
         &self,
         request: proto::AddWorldRequest,
     ) -> Result<proto::AddWorldResponse, ClientError> {
-        Ok(self.inner.add_world(request).await?.into_owned())
+        Ok(self
+            .call("AddWorld", None, self.inner.add_world(request))
+            .await?
+            .into_owned())
     }
 
     /// Asks the server to delete the character file of `world` with the scripts of its
@@ -237,7 +321,10 @@ impl PortalClient {
             world: world.to_owned(),
             ..Default::default()
         };
-        Ok(self.inner.remove_world(request).await?.into_owned())
+        Ok(self
+            .call("RemoveWorld", Some(world), self.inner.remove_world(request))
+            .await?
+            .into_owned())
     }
 
     /// The store of the passwords that the server gets, or the reason that it has none. With
@@ -254,7 +341,14 @@ impl PortalClient {
             world: world.map(str::to_owned),
             ..Default::default()
         };
-        Ok(self.inner.get_secret_store(request).await?.into_owned())
+        Ok(self
+            .call(
+                "GetSecretStore",
+                world,
+                self.inner.get_secret_store(request),
+            )
+            .await?
+            .into_owned())
     }
 
     /// Writes `password` over the item that the server made for `world`.
@@ -272,7 +366,14 @@ impl PortalClient {
             password,
             ..Default::default()
         };
-        Ok(self.inner.set_world_password(request).await?.into_owned())
+        Ok(self
+            .call(
+                "SetWorldPassword",
+                Some(world),
+                self.inner.set_world_password(request),
+            )
+            .await?
+            .into_owned())
     }
 
     /// Stores `value` as the secret `name` of the server.
@@ -290,7 +391,14 @@ impl PortalClient {
             value,
             ..Default::default()
         };
-        Ok(self.inner.set_server_secret(request).await?.into_owned())
+        Ok(self
+            .call(
+                "SetServerSecret",
+                None,
+                self.inner.set_server_secret(request),
+            )
+            .await?
+            .into_owned())
     }
 
     /// The names of the secrets of the server.
@@ -302,7 +410,14 @@ impl PortalClient {
         &self,
     ) -> Result<proto::ListServerSecretsResponse, ClientError> {
         let request = proto::ListServerSecretsRequest::default();
-        Ok(self.inner.list_server_secrets(request).await?.into_owned())
+        Ok(self
+            .call(
+                "ListServerSecrets",
+                None,
+                self.inner.list_server_secrets(request),
+            )
+            .await?
+            .into_owned())
     }
 
     /// Deletes the secret `name` of the server.
@@ -318,7 +433,14 @@ impl PortalClient {
             name: name.to_owned(),
             ..Default::default()
         };
-        Ok(self.inner.remove_server_secret(request).await?.into_owned())
+        Ok(self
+            .call(
+                "RemoveServerSecret",
+                None,
+                self.inner.remove_server_secret(request),
+            )
+            .await?
+            .into_owned())
     }
 
     /// Asks the server to read `reference` as a connect reads it.
@@ -334,7 +456,10 @@ impl PortalClient {
             reference: reference.to_owned(),
             ..Default::default()
         };
-        Ok(self.inner.check_secret(request).await?.into_owned())
+        Ok(self
+            .call("CheckSecret", None, self.inner.check_secret(request))
+            .await?
+            .into_owned())
     }
 
     /// Each layout that the server has, and the notice of each bad layout file.
@@ -344,7 +469,10 @@ impl PortalClient {
     /// A [`ClientError`] if the call fails.
     pub async fn list_layouts(&self) -> Result<proto::ListLayoutsResponse, ClientError> {
         let request = proto::ListLayoutsRequest::default();
-        Ok(self.inner.list_layouts(request).await?.into_owned())
+        Ok(self
+            .call("ListLayouts", None, self.inner.list_layouts(request))
+            .await?
+            .into_owned())
     }
 
     /// Each block of the layout `name` on a screen of `width` columns and `height` rows.
@@ -364,7 +492,10 @@ impl PortalClient {
             height,
             ..Default::default()
         };
-        Ok(self.inner.describe_layout(request).await?.into_owned())
+        Ok(self
+            .call("DescribeLayout", None, self.inner.describe_layout(request))
+            .await?
+            .into_owned())
     }
 
     /// Writes the layout file `name` with `lines`. With `device`, the layer of that device then
@@ -387,7 +518,8 @@ impl PortalClient {
             key: key.unwrap_or_default().to_owned(),
             ..Default::default()
         };
-        self.inner.save_layout(request).await?;
+        self.call("SaveLayout", None, self.inner.save_layout(request))
+            .await?;
         Ok(())
     }
 
@@ -409,7 +541,8 @@ impl PortalClient {
             key: key.unwrap_or_default().to_owned(),
             ..Default::default()
         };
-        self.inner.use_layout(request).await?;
+        self.call("UseLayout", None, self.inner.use_layout(request))
+            .await?;
         Ok(())
     }
 
@@ -422,7 +555,10 @@ impl PortalClient {
         &self,
         request: proto::EditLayoutRequest,
     ) -> Result<proto::EditLayoutResponse, ClientError> {
-        Ok(self.inner.edit_layout(request).await?.into_owned())
+        Ok(self
+            .call("EditLayout", None, self.inner.edit_layout(request))
+            .await?
+            .into_owned())
     }
 
     /// One watch of the configuration, with no resume: the current store hash and count of the
@@ -458,7 +594,10 @@ impl PortalClient {
         &self,
         requests: impl Stream<Item = proto::RestoreJournalRequest> + Send + 'static,
     ) -> Result<proto::RestoreJournalResponse, ClientError> {
-        Ok(self.inner.restore_journal(requests).await?.into_owned())
+        Ok(self
+            .call("RestoreJournal", None, self.inner.restore_journal(requests))
+            .await?
+            .into_owned())
     }
 
     /// One stream from `from_seq`, with no resume: the `Hello`, then each event.

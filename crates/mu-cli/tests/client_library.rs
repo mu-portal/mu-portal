@@ -4,11 +4,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use futures::future::BoxFuture;
-use mu_client::{ApiStream, ApiTransport, OpenError, PortalClient};
+use mu_client::{ApiStream, ApiTransport, ClientError, OpenError, PortalClient};
 
-use support::process::ServerBuilder;
+use support::process::{Relay, ServerBuilder, ServerProcess};
 
 mod support;
 
@@ -29,6 +30,39 @@ impl ApiTransport for Counted {
             Ok(Box::new(stream) as Box<dyn ApiStream>)
         })
     }
+}
+
+/// The limit of a client through a relay that forwards no byte.
+const SHORT_LIMIT: Duration = Duration::from_millis(200);
+
+/// A server with the fake world `alpha/aria`.
+async fn server() -> ServerProcess {
+    ServerBuilder::new()
+        .fake_worlds(&["alpha/aria"])
+        .start()
+        .await
+}
+
+/// A relay in front of `server` that forwards no byte.
+fn stalled_relay(server: &ServerProcess) -> Relay {
+    let relay = Relay::start(&server.dir().path().join("relay.sock"), server.socket());
+    relay.stall();
+    relay
+}
+
+#[tokio::test]
+async fn a_call_through_a_stalled_relay_gets_no_answer() {
+    let server = server().await;
+    let relay = stalled_relay(&server);
+    let client = PortalClient::unix(relay.socket()).with_limit(SHORT_LIMIT);
+    let error = client.list_worlds().await.unwrap_err();
+    assert_eq!(
+        (error.to_string(), error),
+        (
+            "the server gave no answer in 200 ms".to_owned(),
+            ClientError::NoAnswer { limit: SHORT_LIMIT }
+        )
+    );
 }
 
 #[tokio::test]

@@ -3,9 +3,11 @@
 mod client;
 mod error;
 mod events;
+mod limit;
 pub mod transport;
 
 pub use client::{BackupStream, EventStream, HashStream, PortalClient};
 pub use error::{ClientError, Code, Refusal};
 pub use events::{ClientEvent, backoff};
+pub use limit::{CALL_LIMIT, within};
 pub use transport::{ApiStream, ApiTransport, OpenError, UnixTransport};
