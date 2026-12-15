@@ -105,6 +105,43 @@ Checked against current documentation: the hk 2.16.0 `gitleaks` builtin and its 
 explicit hooks beside top-level steps, the file selection of `pre-push`, and mise argument
 passing and `sources`. Task 1.1 runs the hooks once to confirm them.
 
+## Requirement map
+
+| Requirement | Decision |
+|---|---|
+| Hooks call the tasks | D2, D3, D4 |
+| One task builds mu for use | D5 |
+| The specs are validated | D2 |
+| The tests of the tracking audit run | D2 |
+| Secrets are scanned before a commit | D3 |
+| One task starts the client | D6 |
+| The OpenSpec rules point to the pages that own them | D1 |
+
+## Reuse
+
+- The hk builtins `gitleaks` and `check_conventional_commit`, and the `Builtins` import of `hk.pkl`.
+- `hook_gaps`, `hook_block`, `task_of` and `commands_of` in `crates/mu-cli/tests/repo_config.rs`.
+- `Workspace` and its stand-ins in `crates/mu-cli/tests/build_task.rs`, and `task_script` and
+  `run_script` in `crates/mu-cli/tests/support/mod.rs`, for the client task tests too.
+- `mu server status` and its line `build`, for the warning of D6.
+
+## Invariants
+
+- I1: A failed build keeps the older `target/local/mu` and leaves no other file in
+  `target/local` (D5). Enforced: the order of the `build` script, with the stamp written last.
+  Test: `build_task_keeps_the_older_mu_after_a_failure`.
+- I2: The `client` task never restarts or stops a server (D6). Enforced: the `client` script.
+  Test: the scenario "A server of an older build" in `client_task.rs`.
+- I3: No check task signs or runs `mise` (the existing rule). Enforced: the new tasks are not
+  dependencies of `check`. Test: `checks_sign_nothing`.
+
+## Not covered
+
+- A secret scan in CI, and a scan of the commits of a push.
+- A test that hk runs a step as wired, or that gitleaks finds a secret. hk and gitleaks own that.
+- A server that `mu server status` cannot reach in time. The task then says nothing and starts
+  the client, which reports the error of the connection.
+
 ## Risks / Trade-offs
 
 - `docs:check` before a push takes minutes. It runs only for a push that changes its files.
