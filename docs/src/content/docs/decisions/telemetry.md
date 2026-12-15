@@ -9,7 +9,7 @@ sidebar:
 
 The engine makes its spans and metric events with `tracing` alone. `mu-core` and `mu-server` take no OpenTelemetry crate. `mu server` adds the layers of `tracing-opentelemetry`, which turn the spans and the events into OpenTelemetry data.
 
-A filter on the two OpenTelemetry layers passes only the targets `mu_core`, `mu_server`, `mu_cli` and `mu::metrics`. Thus the events of the libraries, for example `h2`, `hyper` and `reqwest`, never become span events or metrics. The metric events use the target `mu::metrics`.
+A filter on the two OpenTelemetry layers passes only the targets `mu_core`, `mu_server`, `mu_cli`, `mu_client` and `mu::metrics`. Thus the events of the libraries, for example `h2`, `hyper` and `reqwest`, never become span events or metrics. The metric events use the target `mu::metrics`.
 
 ### Transports and TLS
 

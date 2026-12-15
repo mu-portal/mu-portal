@@ -40,7 +40,7 @@ The transport and the connection are two layers in the one crate `mu-client`, so
 
 The trait `ApiTransport` of `mu-client` opens one stream of bytes to a server, or it gives an `OpenError`. An `OpenError` holds the error of the system and a text of the transport that says what failed. The stream is a boxed value with the read and write traits of Tokio. So the trait works behind `dyn`, and no caller needs a type parameter.
 
-`mu-client` runs HTTP/2 over the stream. It gives `connectrpc` a connector that opens the transport, and the connector makes an `OpenError` into the error of a connect that `connectrpc` gives for a Unix socket. So the text of a failed connect stays the same for each transport.
+`mu-client` runs HTTP/2 over the stream. It gives `connectrpc` a connector that opens the transport. The connector makes an `OpenError` into the error that `connectrpc` gives for a failed connect to a Unix socket. So the text of a failed connect stays the same for each transport.
 
 The Unix socket is the one implementation that ships, `UnixTransport`. The contract tests of the trait are behind the feature `contract` of `mu-client`. A crate of a later transport turns the feature on as a dev-dependency and runs the macro `api_transport_contract!` on its own setup.
 
