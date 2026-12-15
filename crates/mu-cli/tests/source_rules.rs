@@ -62,8 +62,9 @@ const TUI_PARTS: [&str; 3] = ["run", "system_ms", "layout_file"];
 struct Rules {
     telnet: bool,
     sleep: bool,
-    engine: bool,
-    tui: bool,
+    /// The rules of `mu-cli`: no part of the recipe or the engine, and only the parts of
+    /// `mu-tui` in `TUI_PARTS`.
+    mu_cli: bool,
 }
 
 impl Rules {
@@ -72,8 +73,7 @@ impl Rules {
         Self {
             telnet,
             sleep: true,
-            engine: false,
-            tui: false,
+            mu_cli: false,
         }
     }
 
@@ -81,8 +81,7 @@ impl Rules {
     const MU_CLI: Self = Self {
         telnet: false,
         sleep: false,
-        engine: true,
-        tui: true,
+        mu_cli: true,
     };
 }
 
@@ -237,7 +236,7 @@ fn scan_tokens(file: &str, tokens: TokenStream, rules: Rules, hits: &mut Vec<Hit
                 let name = ident.to_string();
                 let line = ident.span().start().line;
                 let after = &trees[index + 1..];
-                if rules.tui && name == "mu_tui" {
+                if rules.mu_cli && name == "mu_tui" {
                     for text in tui_hits(after) {
                         hits.push(Hit {
                             file: file.to_owned(),
@@ -249,7 +248,7 @@ fn scan_tokens(file: &str, tokens: TokenStream, rules: Rules, hits: &mut Vec<Hit
                     None
                 } else if rules.sleep && SLEEPS.contains(&name.as_str()) {
                     Some((Rule::Sleep, line, name))
-                } else if rules.engine && ENGINE_NAMES.contains(&name.as_str()) {
+                } else if rules.mu_cli && ENGINE_NAMES.contains(&name.as_str()) {
                     Some((Rule::EngineName, line, name))
                 } else if telnet_rule && name == "u8" && is_u8_max(after) {
                     Some((Rule::TelnetCode, line, "u8::MAX".to_owned()))
