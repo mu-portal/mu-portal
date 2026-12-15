@@ -1471,7 +1471,8 @@ fn engine_on(journal: Arc<dyn mu_core::Journal>) -> (mu_core::Portal, Arc<mu_ser
     (portal, Arc::new(mu_server::WorldRecipe::offline()))
 }
 
-/// Renames `old` to `new` in the store of `root`, on an engine with `journal`.
+/// Renames `old` to `new` in `store`, on an engine with `journal` and the passwords of
+/// `secrets`.
 async fn renamed(
     store: &Arc<Store>,
     journal: Arc<dyn mu_core::Journal>,

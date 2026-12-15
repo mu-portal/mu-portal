@@ -158,6 +158,7 @@ async fn connected(character: &str) -> (ServerProcess, ScriptedGame, (Listening,
     );
     let server = serving(dir.path()).start().await;
     server.up("alpha/aria").await;
+    support::connected(&game, 1).await;
     (server, game, (listening, dir))
 }
 
@@ -313,8 +314,8 @@ async fn a_fake_world_is_refused() {
     assert_eq!(ids(&server).await, ["alpha/aria"]);
 }
 
-/// A directory `conf` under `root` with the game `alpha`, and with a link at `path` to `target`
-/// under `root`. The target is a directory with the file `a.lua`, or the file `text`.
+/// A directory `conf` under `root` with a link at `path` to `target` under `root`. The target
+/// is a directory with the file `a.lua`, or the file `text`. The caller adds the game.
 fn linked(root: &Path, path: &str, target: &str, text: Option<&str>) -> ConfigDir {
     let shared = root.join(target);
     if let Some(text) = text {
@@ -743,8 +744,8 @@ async fn records(session: &mut Session, world: &str, text: &str) -> mu_proto::Ev
 /// A fake game, its listener and the directory of the server, which a test keeps.
 type Game = (ScriptedGame, Listening, ConfigDir);
 
-/// A session on `builder` with the worlds `alpha/aria` and `alpha/bryn` of `files` on a fake
-/// game that reads and says nothing.
+/// A session on `builder` with the world `alpha/aria`, and one world `alpha/<name>` for each
+/// name of `characters`, on a fake game that reads and says nothing.
 async fn on_game(
     builder: impl FnOnce(ServerBuilder) -> ServerBuilder,
     characters: &[&str],
@@ -874,8 +875,8 @@ async fn a_rename_changes_no_hash() {
     assert_eq!(after[..before.len()], before[..]);
 }
 
-/// Asserts that the server of `session` reads the secret of `world` as `value`: the world logs
-/// in to `game`, which answers only the login line that holds the value.
+/// Asserts that the server of `session` reads the secret of `world`: the world connects, and
+/// the fake game of the caller sends `welcome` only after the login line with the password.
 async fn logs_in_with(session: &mut Session, world: &str) {
     session.client.connect(world).await.unwrap();
     session.line(world, "welcome").await;
