@@ -337,6 +337,24 @@ mod tests {
     }
 
     #[test]
+    fn each_kind_and_source_matches_the_schema() {
+        let schema = schema();
+        for kind in mu_core::EventKind::ALL {
+            for source in mu_core::Source::ALL {
+                let stored = proto::StoredEvent {
+                    kind: kind.name().to_owned(),
+                    source: source.name().to_owned(),
+                    ..event("one", 0, 0)
+                };
+                let line = event_line(&stored).unwrap();
+                let value = serde_json::from_str(&line).unwrap();
+                assert!(schema.is_valid(&value), "{line}");
+                assert_eq!(read_event(2, &line), Ok(stored));
+            }
+        }
+    }
+
+    #[test]
     fn the_schema_refuses_a_line_without_its_hash() {
         let mut value: serde_json::Value =
             serde_json::from_str(&event_line(&event("one", 0, 0)).unwrap()).unwrap();

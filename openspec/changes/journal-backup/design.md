@@ -122,10 +122,10 @@ Alternative: write the schema by hand with no check. Rejected, because the schem
 - I3: A restore never replaces a journal that holds an event. This holds also for an event that arrives during the upload. Enforced: the second check under the lock in `crates/mu-core/src/journal/file.rs`. Test: `an_append_during_a_restore_refuses_it` in `crates/mu-core/src/journal/file.rs`.
 - I4: A backup never holds an event past the `last_seq` of its header. Enforced: `crates/mu-server/src/backup.rs`. Test: `a_backup_stops_at_its_head` in `crates/mu-server/src/backup.rs`.
 - I5: The backup verb never replaces a file, and never leaves a partial one. Enforced: `crates/mu-cli/src/journal_verb.rs`. Test: `a_failed_stream_leaves_no_file` in `crates/mu-cli/src/journal_verb.rs`.
-- I6: While the server waits for a restore, no world connects. Enforced: `crates/mu-core/src/portal.rs`. Test: `an_autoconnect_world_waits` in `crates/mu-cli/tests/journal_backup.rs`.
+- I6: While the server waits for a restore, no world connects. Enforced: the connect of the session in `crates/mu-core/src/session.rs`, with the hold that `crates/mu-core/src/portal.rs` sets and releases. Test: `an_autoconnect_world_waits` in `crates/mu-cli/tests/journal_backup.rs`.
 - I8: A held journal records no event until the release. Enforced: `crates/mu-core/src/session.rs`. Test: `a_held_world_with_a_bad_script_records_nothing` in `crates/mu-cli/tests/journal_backup.rs`.
 - I9: The server handlers go on after a restore. Enforced: `crates/mu-core/src/portal.rs`. Test: `server_handlers_go_on_after_a_restore` in `crates/mu-core/tests/restore_hold.rs`.
-- I7: Each line of a backup matches the schema file. Enforced: `crates/mu-cli/src/backup_format.rs`. Test: `a_backup_matches_its_schema` in `crates/mu-cli/tests/journal_backup.rs`, and `edge_lines_match_the_schema` in `crates/mu-cli/src/backup_format.rs`.
+- I7: Each line of a backup matches the schema file. Enforced: `crates/mu-cli/src/backup_format.rs`. Test: `a_backup_matches_its_schema` in `crates/mu-cli/tests/journal_backup.rs`, and `edge_lines_match_the_schema` and `each_kind_and_source_matches_the_schema` in `crates/mu-cli/src/backup_format.rs`.
 
 ## Not covered
 
