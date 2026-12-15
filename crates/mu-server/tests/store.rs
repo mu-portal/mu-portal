@@ -1750,13 +1750,13 @@ fn a_moved_key_replaces_an_entry_of_the_new_key() {
 }
 
 #[test]
-fn an_entry_of_the_new_key_alone_is_removed_with_its_empty_table() {
-    let text = "echo = \"on\"\n[world-layouts]\n\"alpha/bryn\" = \"wide\"\n";
+fn an_entry_of_the_new_key_alone_is_removed_and_its_table_stays() {
+    let text = "echo = \"on\"\n# my layouts\n[world-layouts]\n\"alpha/bryn\" = \"wide\"\n";
     assert_eq!(
         move_key(text, "world-layouts", "alpha/aria", "alpha/bryn")
             .unwrap()
             .as_deref(),
-        Some("echo = \"on\"\n")
+        Some("echo = \"on\"\n# my layouts\n[world-layouts]\n")
     );
 }
 

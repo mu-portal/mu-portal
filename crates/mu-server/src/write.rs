@@ -6,7 +6,7 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-use toml_edit::{DocumentMut, Item, Key, Table, TableLike, Value, value};
+use toml_edit::{DocumentMut, Item, Key, Table, Value, value};
 
 /// Why a directory of the store is not there for a write.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -152,8 +152,8 @@ pub fn has_field(text: &str, path: &[&str]) -> Result<bool, String> {
 
 /// The text of a layer after the entry `old` of the table `table` gets the key `new`. An entry
 /// of `new` that the text holds is removed. The entry keeps its value and the comment lines
-/// above it, and goes to the end of the table. Each other line of `text` stays. None when the
-/// text holds neither key.
+/// above it, and goes to the end of the table. Each other line of `text` stays, also the header
+/// of a table that holds no entry after the change. None when the text holds neither key.
 ///
 /// # Errors
 ///
@@ -190,17 +190,7 @@ pub fn move_key(text: &str, table: &str, old: &str, new: &str) -> Result<Option<
         }
         _ => return Err(format!("{table} is not a table")),
     };
-    if !changed {
-        return Ok(None);
-    }
-    let empty = file
-        .get(table)
-        .and_then(Item::as_table_like)
-        .is_some_and(TableLike::is_empty);
-    if empty {
-        file.remove(table);
-    }
-    Ok(Some(file.to_string()))
+    Ok(changed.then(|| file.to_string()))
 }
 
 /// The text of a character file with the secret reference `reference` in the place of the
