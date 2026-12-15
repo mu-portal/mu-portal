@@ -9,7 +9,7 @@ use proto::__buffa::oneof::subscribe_response::Message;
 use ulid::Ulid;
 
 use crate::client::{Events, Transport};
-use crate::{ClientError, PortalClient};
+use crate::{ClientError, PortalClient, StoreHash};
 
 /// One item of [`PortalClient::events`].
 #[derive(Clone, Debug, PartialEq)]
@@ -39,7 +39,7 @@ pub enum ClientEvent {
     Lost(LostCause),
     /// The store hash of the client layers, from each message of the watch of the
     /// configuration. A hash can repeat.
-    StoreHash(String),
+    StoreHash(StoreHash),
     /// The number of changes of the list of the worlds, from each message of the watch of the
     /// configuration. A number can repeat. It starts at 0 with each start of the server, so it
     /// names a list only together with the instance id of the server.
@@ -179,7 +179,7 @@ impl PortalClient {
 /// The events of one message of the watch of the configuration.
 fn watch_events(message: proto::WatchConfigResponse) -> [ClientEvent; 2] {
     [
-        ClientEvent::StoreHash(message.store_hash),
+        ClientEvent::StoreHash(message.store_hash.into()),
         ClientEvent::ListChanges {
             instance_id: message.instance_id.into(),
             count: message.list_changes,
@@ -424,7 +424,7 @@ mod tests {
         assert_eq!(
             events,
             [
-                ClientEvent::StoreHash("h".to_owned()),
+                ClientEvent::StoreHash("h".to_owned().into()),
                 ClientEvent::ListChanges {
                     instance_id: "instance-a".to_owned().into(),
                     count: 3
@@ -644,11 +644,11 @@ mod tests {
                 }
             }
         });
-        messages.map(|message| ClientEvent::StoreHash(message.store_hash))
+        messages.map(|message| ClientEvent::StoreHash(message.store_hash.into()))
     }
 
     fn hash(text: &str) -> ClientEvent {
-        ClientEvent::StoreHash(text.to_owned())
+        ClientEvent::StoreHash(text.to_owned().into())
     }
 
     #[tokio::test(start_paused = true)]

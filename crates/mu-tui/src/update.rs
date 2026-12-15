@@ -2135,7 +2135,7 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
             Vec::new()
         }
         ClientEvent::StoreHash(hash) => {
-            model.latest_hash = Some(hash);
+            model.latest_hash = Some(hash.to_string());
             if config_stale(model) {
                 vec![Effect::FetchConfig]
             } else {

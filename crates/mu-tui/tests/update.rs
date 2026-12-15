@@ -654,7 +654,10 @@ fn configured(first: mu_proto::GetClientConfigResponse) -> Model {
 }
 
 fn store_hash(model: &mut Model, hash: &str) -> Vec<Effect> {
-    update(model, Msg::Client(ClientEvent::StoreHash(hash.to_owned())))
+    update(
+        model,
+        Msg::Client(ClientEvent::StoreHash(hash.to_owned().into())),
+    )
 }
 
 /// Sends the store hash of `reply`, then `reply`.

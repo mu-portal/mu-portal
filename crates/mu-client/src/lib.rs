@@ -1,6 +1,7 @@
 //! API client of `mu`, with the resume of the event stream.
 
 mod client;
+mod config;
 mod error;
 mod events;
 mod limit;
@@ -8,6 +9,7 @@ mod sends;
 pub mod transport;
 
 pub use client::{BackupStream, EventStream, HashStream, PortalClient};
+pub use config::{ConfigFollow, Failure, StoreHash};
 pub use error::{ClientError, Code, Refusal};
 pub use events::{ClientEvent, InstanceId, JournalId, LostCause, Position, backoff};
 pub use limit::{CALL_LIMIT, within};
