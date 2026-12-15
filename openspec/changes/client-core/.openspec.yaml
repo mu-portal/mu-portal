@@ -1,2 +1,6 @@
 schema: spec-driven-reviewed
 created: 2026-12-14
+goal: |
+  isn't 291 really pretty pivotal though. Shouldn't we do that early in phase 2 to build
+  everything else around? Let's make sure we are specing the separation properly, traits vs
+  concrete layers, well defined apis, proper isolation.
