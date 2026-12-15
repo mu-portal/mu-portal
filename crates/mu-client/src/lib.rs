@@ -98,6 +98,10 @@ type Hashes = ServerStream<
     <Transport as connectrpc::client::ClientTransport>::ResponseBody,
     proto::__buffa::view::WatchConfigResponseView<'static>,
 >;
+type Backups = ServerStream<
+    <Transport as connectrpc::client::ClientTransport>::ResponseBody,
+    proto::__buffa::view::BackupJournalResponseView<'static>,
+>;
 
 /// The client of one server, on its Unix socket.
 #[derive(Clone)]
@@ -495,6 +499,31 @@ impl PortalClient {
         Ok(HashStream(self.inner.watch_config(request).await?))
     }
 
+    /// The stream of a backup of the journal file: the header, then the stored events.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails, for example `failed_precondition` for a journal in
+    /// memory.
+    pub async fn backup_journal(&self) -> Result<BackupStream, ClientError> {
+        let request = proto::BackupJournalRequest::default();
+        Ok(BackupStream(self.inner.backup_journal(request).await?))
+    }
+
+    /// Sends a backup to the server, which puts it in the place of its journal. `requests`
+    /// gives the header first, then each event. The answer holds the count of the events and
+    /// the journal id.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the server refuses the backup or the call fails.
+    pub async fn restore_journal(
+        &self,
+        requests: impl Stream<Item = proto::RestoreJournalRequest> + Send + 'static,
+    ) -> Result<proto::RestoreJournalResponse, ClientError> {
+        Ok(self.inner.restore_journal(requests).await?.into_owned())
+    }
+
     /// One stream from `from_seq`, with no resume: the `Hello`, then each event.
     ///
     /// # Errors
@@ -628,6 +657,24 @@ impl EventStream {
     ///
     /// A [`ClientError`] if the stream ends with an error.
     pub async fn next(&mut self) -> Result<Option<proto::SubscribeResponse>, ClientError> {
+        Ok(self
+            .0
+            .message()
+            .await?
+            .map(|message| message.to_owned_message()))
+    }
+}
+
+/// One stream of [`PortalClient::backup_journal`].
+pub struct BackupStream(Backups);
+
+impl BackupStream {
+    /// The next message. None means a clean end.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the stream ends with an error.
+    pub async fn next(&mut self) -> Result<Option<proto::BackupJournalResponse>, ClientError> {
         Ok(self
             .0
             .message()

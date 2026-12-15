@@ -168,3 +168,10 @@ proptest! {
         prop_assert!(names_verb(&stderr(&output), &verb));
     }
 }
+
+#[test]
+fn server_help_names_wait_for_restore() {
+    let output = mu(&["server", "--help"]);
+    assert_eq!(output.status.code(), Some(0));
+    assert!(stdout(&output).contains("--wait-for-restore"));
+}

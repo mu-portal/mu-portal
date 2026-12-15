@@ -51,6 +51,11 @@ pub struct ServerArgs {
     #[arg(long, env = SCRIPT_WATCH_ENV, value_enum, default_value_t)]
     script_watch: ScriptWatch,
 
+    /// Serve the API, but connect no world and record nothing until `mu journal restore` puts
+    /// a backup in the place of the journal. The journal file must hold no event.
+    #[arg(long)]
+    wait_for_restore: bool,
+
     /// A fake world for tests: `<id>=env:<NAME>`. The flag can repeat.
     #[arg(long = "fake-world", hide = true, value_name = "ID=env:NAME", value_parser = parse_fake_world)]
     fake_worlds: Vec<FakeWorld>,
@@ -389,6 +394,9 @@ fn load_worlds(
         .notices(Box::new(|notice| crate::warn("server", notice)))
         .fake_ids(args.fake_worlds.iter().map(|fake| fake.id.clone()))
         .script_watch(args.script_watch == ScriptWatch::On);
+    // A restart after a restore keeps the flag, and its journal then holds events: the wait
+    // was for the restore that already happened.
+    let mut wait_for_restore = args.wait_for_restore;
     if let Some(shown) = dir.map(shown_dir) {
         builder = builder.shown_dir(shown);
     }
@@ -402,11 +410,18 @@ fn load_worlds(
                 .private_socket()
                 .map_err(|error| error.to_string())?;
             drop(mu_server::serve::lock(&socket).map_err(|error| error.to_string())?);
-            builder = builder.journal(open_journal(&path)?);
+            let journal = open_journal(&path)?;
+            if std::env::var_os(RESTART_ENV).is_some() && journal.last() > mu_core::Seq(0) {
+                wait_for_restore = false;
+            }
+            builder = builder.journal(journal);
         }
         None => {}
     }
-    let mut host = builder.open().map_err(|error| error.to_string())?;
+    let mut host = builder
+        .wait_for_restore(wait_for_restore)
+        .open()
+        .map_err(|error| error.to_string())?;
     // The record of a restart says which worlds connect at this start.
     host.autoconnect(restart_record(std::env::var_os(RESTART_ENV)));
     let line_break = LineBreak::new("%r").map_err(|error| error.to_string())?;
