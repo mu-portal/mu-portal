@@ -17,5 +17,5 @@
 
 ## 4. Review and checks
 
-- [ ] 4.1 Run the implementation review and the suite review, and fix or triage each finding. Make sure that the verdict is not changes-requested. Verify with `review.md`. Covers: none
+- [x] 4.1 Run the implementation review and the suite review, and fix or triage each finding. Make sure that the verdict is not changes-requested. Verify with `review.md`. Covers: none
 - [x] 4.2 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none
