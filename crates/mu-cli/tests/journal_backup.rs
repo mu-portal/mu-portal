@@ -819,3 +819,42 @@ async fn a_restart_while_waiting_keeps_the_autoconnect() {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     server.up(WORLD).await;
 }
+
+#[tokio::test]
+async fn the_world_of_an_event_after_a_rename() {
+    let dir = shared_dir();
+    let (_game, listening) = game().await;
+    let conf = ConfigDir::tcp_world(listening.addr().port(), "");
+    let server = on_file(&dir, "src.db")
+        .arg("--config")
+        .arg(conf.path())
+        .start()
+        .await;
+    let client = server.client();
+    client.connect(WORLD).await.unwrap();
+    server.up(WORLD).await;
+    client.send(WORLD, "one").await.unwrap();
+    client.disconnect(WORLD).await.unwrap();
+    wait_until(BOUND, "the disconnect", async {
+        while client.list_worlds().await.unwrap()[0].state != WorldState::WORLD_STATE_DISCONNECTED {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    let url = server_url(server.socket());
+    let rename = ["world", "rename", WORLD, "beta/bryn", "--server", &url];
+    let output = mu_async(&rename, &[]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let file = dir.path().join("b.jsonl");
+    let output = backup(&server, &file).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = lines(&file);
+    let events = &lines[1..];
+    assert!(events.len() >= 3, "{events:?}");
+    for event in events {
+        assert_eq!(
+            (&event["world"], &event["world_key"]),
+            (&serde_json::json!("beta/bryn"), &events[0]["world_key"])
+        );
+    }
+}

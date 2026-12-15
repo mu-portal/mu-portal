@@ -6,7 +6,7 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-use toml_edit::{DocumentMut, Item, Table, value};
+use toml_edit::{DocumentMut, Item, Key, Table, TableLike, Value, value};
 
 /// Why a directory of the store is not there for a write.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -148,6 +148,92 @@ pub fn has_field(text: &str, path: &[&str]) -> Result<bool, String> {
             .is_some_and(|entries| entries.contains_key(key)),
         _ => false,
     })
+}
+
+/// The text of a layer after the entry `old` of the table `table` gets the key `new`. An entry
+/// of `new` that the text holds is removed. The entry keeps its value and the comment lines
+/// above it, and goes to the end of the table. Each other line of `text` stays. None when the
+/// text holds neither key.
+///
+/// # Errors
+///
+/// The text of the error for a text that is no TOML, and for a `table` that is a value.
+pub fn move_key(text: &str, table: &str, old: &str, new: &str) -> Result<Option<String>, String> {
+    let mut file: DocumentMut = text.parse().map_err(|error| not_toml(text, &error))?;
+    let Some(entry) = file.get_mut(table) else {
+        return Ok(None);
+    };
+    let renamed = |key: &Key| Key::new(new).with_leaf_decor(key.leaf_decor().clone());
+    let changed = match entry {
+        Item::Table(entries) => {
+            let had_new = entries.contains_key(new) && entries.remove(new).is_some();
+            match entries.remove_entry(old) {
+                Some((key, item)) => {
+                    entries.insert_formatted(&renamed(&key), item);
+                    true
+                }
+                None => had_new,
+            }
+        }
+        Item::Value(Value::InlineTable(entries)) => {
+            let had_new = entries.remove(new).is_some();
+            let moved = entries.remove_entry(old).map(|(key, item)| {
+                entries.insert_formatted(&renamed(&key), item);
+            });
+            let changed = had_new || moved.is_some();
+            if changed {
+                // The spaces of a moved entry are those of its old place, so the table gets
+                // the standard spaces of one line.
+                entries.fmt();
+            }
+            changed
+        }
+        _ => return Err(format!("{table} is not a table")),
+    };
+    if !changed {
+        return Ok(None);
+    }
+    let empty = file
+        .get(table)
+        .and_then(Item::as_table_like)
+        .is_some_and(TableLike::is_empty);
+    if empty {
+        file.remove(table);
+    }
+    Ok(Some(file.to_string()))
+}
+
+/// The text of a character file with the secret reference `reference` in the place of the
+/// value of `login.secret`. Each other part of `text` stays.
+///
+/// # Errors
+///
+/// The text of the error for a text that is no TOML, and for a text with no `login.secret`.
+pub fn with_secret(text: &str, reference: &str) -> Result<String, String> {
+    let mut file: DocumentMut = text.parse().map_err(|error| not_toml(text, &error))?;
+    let held = file
+        .get_mut("login")
+        .and_then(|login| login.get_mut("secret"))
+        .and_then(Item::as_value_mut)
+        .ok_or_else(|| "login.secret is not set".to_owned())?;
+    let decor = held.decor().clone();
+    *held = Value::from(reference);
+    *held.decor_mut() = decor;
+    Ok(file.to_string())
+}
+
+/// The value of `login.secret` of the character file `text`, if it is a string.
+///
+/// # Errors
+///
+/// The text of the error for a text that is no TOML.
+pub fn secret_of(text: &str) -> Result<Option<String>, String> {
+    let file: DocumentMut = text.parse().map_err(|error| not_toml(text, &error))?;
+    Ok(file
+        .get("login")
+        .and_then(|login| login.get("secret"))
+        .and_then(Item::as_str)
+        .map(str::to_owned))
 }
 
 /// One change of a device layer.

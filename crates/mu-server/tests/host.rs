@@ -764,3 +764,19 @@ async fn a_wait_on_a_memory_journal_fails() {
         .unwrap_err();
     assert!(error.to_string().contains("memory"), "{error}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rename_during_the_wait_is_failed_precondition() {
+    let (_listener, port) = game().await;
+    let dir = config(port, "");
+    let journal_dir = tempfile::tempdir().unwrap();
+    let serving = Serving::start(waiting(dir.path(), journal_dir.path())).await;
+    let request = proto::RenameWorldRequest {
+        world: "alpha/aria".to_owned(),
+        new_world: "alpha/bryn".to_owned(),
+        ..Default::default()
+    };
+    let error = serving.client().rename_world(request).await.unwrap_err();
+    assert_eq!(error.code, connectrpc::ErrorCode::FailedPrecondition);
+    assert!(dir.path().join("characters/alpha/aria.toml").exists());
+}

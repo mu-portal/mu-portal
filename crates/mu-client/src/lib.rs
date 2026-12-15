@@ -303,6 +303,24 @@ impl PortalClient {
         Ok(self.inner.remove_world(request).await?.into_owned())
     }
 
+    /// Asks the server to give the world `world` the id `new_world`.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails, also when the server refuses the rename.
+    pub async fn rename_world(
+        &self,
+        world: &str,
+        new_world: &str,
+    ) -> Result<proto::RenameWorldResponse, ClientError> {
+        let request = proto::RenameWorldRequest {
+            world: world.to_owned(),
+            new_world: new_world.to_owned(),
+            ..Default::default()
+        };
+        Ok(self.inner.rename_world(request).await?.into_owned())
+    }
+
     /// The store of the passwords that the server gets, or the reason that it has none. With
     /// `world`, the store of the item that the server made for that world.
     ///

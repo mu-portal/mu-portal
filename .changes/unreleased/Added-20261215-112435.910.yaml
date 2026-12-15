@@ -1,0 +1,3 @@
+kind: Added
+body: mu world rename <old> <new> gives a disconnected world a new id. The world keeps its character file, the scripts of its character, the password that the server stored, its layout entries and its history. A new game gets a copy of the game file and of the scripts of the old game.
+time: 2026-12-15T11:24:35.910272-05:00

@@ -65,6 +65,10 @@ service PortalService {
   // removal of that world alone. It also deletes the item of the password that the server
   // made for the world.
   rpc RemoveWorld(RemoveWorldRequest) returns (RemoveWorldResponse);
+  // Gives a disconnected world a new id. The world keeps its character file, the scripts of
+  // its character, the item of its password that the server made, its layout entries and its
+  // history. A new game gets a copy of the game file and of the scripts of the old game.
+  rpc RenameWorld(RenameWorldRequest) returns (RenameWorldResponse);
 
   // Names the store of the passwords that the server gets, or the reason that it has none. A
   // client asks before it asks the user for a password.
@@ -493,6 +497,8 @@ enum WorldChangeKind {
   WORLD_CHANGE_KIND_REMOVED_AFTER_DISCONNECT = 4;
   // The changed scripts of the world run from its next line on.
   WORLD_CHANGE_KIND_SCRIPTS_APPLIED = 5;
+  // The world has this id from a rename. Only `RenameWorld` gives it.
+  WORLD_CHANGE_KIND_RENAMED = 6;
 }
 
 message WorldChange {
@@ -617,6 +623,24 @@ message RemoveWorldResponse {
   // One notice for each change that the engine could not make, and for a directory that the
   // server could not read again after the delete.
   repeated Notice failures = 2;
+}
+
+message RenameWorldRequest {
+  // The id of the world, `<game>/<character>`.
+  string world = 1;
+  // The new id of the world.
+  string new_world = 2;
+}
+
+message RenameWorldResponse {
+  // Each file that the call wrote for a new game, relative to the configuration directory.
+  repeated string written = 1;
+  // The change, which names the new id and has the kind `renamed`.
+  optional WorldChange world = 2;
+  // One notice for each last step that the server could not do after the rename: the delete
+  // of the old character file, the apply of the world, the read of the configuration
+  // directory and the delete of the old item of the password. The rename stays.
+  repeated Notice failures = 3;
 }
 
 message GetSecretStoreRequest {

@@ -29,8 +29,10 @@ use tokio::sync::{Mutex, watch};
 use crate::host::WorldRecipe;
 use crate::write;
 
+mod rename;
 mod worlds;
 
+pub use rename::WorldRenamed;
 pub use worlds::{AddChange, AddWorld, RemoveChange, WorldAdded, WorldRemoved};
 
 /// The check of `server.toml` that the start of `mu-cli` also runs. It takes the entry of the
@@ -804,6 +806,8 @@ pub enum WorldChange {
     RemovedAfterDisconnect,
     /// The changed scripts of the world run from its next line on.
     ScriptsApplied,
+    /// The world has this id from a rename.
+    Renamed,
 }
 
 /// `changes` with no waiting setting when the world `id` has no connection and no connect, so
