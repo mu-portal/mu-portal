@@ -569,8 +569,12 @@ async fn a_password_that_the_server_cannot_read_is_refused() {
         .iter()
         .map(|run| run["args"][0].as_str().unwrap())
         .collect();
+    let reads = commands
+        .iter()
+        .filter(|command| **command == "read")
+        .count();
     assert!(
-        commands.contains(&"read") && op_run(&runs[before..], "create", |_| true).is_none(),
+        reads == 1 && op_run(&runs[before..], "create", |_| true).is_none(),
         "{runs:?}"
     );
     assert_eq!(
