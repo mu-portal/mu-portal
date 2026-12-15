@@ -1,0 +1,111 @@
+# Design
+
+## Context
+
+`hk.pkl` has top-level steps, which hk uses for the `pre-commit` and `check` hooks, and the hooks
+`commit-msg` and `pre-push`. CI runs `hk check --all` in the job `hooks`, so a top-level step
+also runs in CI. `mise.toml` holds each tool and each task. The `build` task runs `cargo build`,
+copies the binary, signs the copy on macOS and moves it to `target/local/mu` on each run. So each
+run changes the file, and a running server then reports `build: different`.
+
+`mu server status` reports `build: same`, `different` or `unknown`, from the size and the
+modification time of the server's binary and of the caller's. A client of a newer build connects
+to a server of an older build with no check of the version. A call that the older server does
+not have fails with an error of the API. If no server runs, `mu client` starts one from its own
+binary.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Put each agreed rule in the Contributing page that owns it, and point to it from
+  `openspec/config.yaml`.
+- Run the spec check, the secret scan, the audit tests and the docs check before the work leaves
+  the machine.
+- One command that starts the newest signed client.
+
+**Non-Goals:**
+
+- A migration for the draft change `output-worlds`, and the migration verbs of `mu doctor`.
+- A secret scan in CI.
+
+## Decisions
+
+### D1: The rules live in Contributing pages, and the configuration points to them
+
+A new page, `contributing/stored-data.md`, owns the rules for stored data: the server alone
+writes the configuration files and the secret items it makes, no password goes into a file, the
+public repository uses made-up names, and the migration rule. The migration part states what a
+design names (the migration, the library, the copy of the journal before the migration, and a test
+with data of an older build), that no downgrade is supported, and the planned run through
+`mu doctor` and a verb of its own, with no names. The diagram page owns the rule for the target
+architecture. The workspace page owns the rule for traits at a seam. `openspec/config.yaml` gets
+short context and rules that name these pages. Its existing seam rule also asks for the two
+shipped implementations.
+
+Alternative: write the rules into `openspec/config.yaml`. Rejected, because the owner asked for
+one owner of each rule.
+
+### D2: Top-level steps for the spec check and the audit tests
+
+Each is a top-level step with a glob, so it runs before a commit that touches its files and in
+CI through `hk check --all`. The spec check uses `--specs --strict`: it reads only the specs, so
+the draft changes do not fail it. The OpenSpec CLI is pinned as `npm:@fission-ai/openspec`, and
+Python as `python`, so Renovate reads both pins.
+
+### D3: The secret scan is in an explicit `pre-commit` hook
+
+The hk builtin `gitleaks` with `scan = "staged"` reads only the staged content. A top-level step
+would also run in `hk check --all`, where nothing is staged, so it would pass with no scan. An
+explicit `pre-commit` hook keeps the top-level steps for every other name, as the hk
+documentation states. `mise.toml` pins `gitleaks`.
+
+### D4: The docs check runs before a push that changes its files
+
+A `pre-push` step with globs `docs/**` and `architecture/**` calls `mise run docs:check`. hk
+selects the files that the pushed commits change, and skips a step whose glob matches none.
+
+### D5: The build task skips an unchanged build
+
+The task still runs `cargo build`, so cargo decides what changed, also the commit of the version
+stamp. Then it compares a stamp with the last placement: the checksum of the built binary, the
+identity, and the checksum of `target/local/mu`. If all are the same, it says on stderr that
+`target/local/mu` is up to date and exits with status 0. Else it places the build as before and
+writes the stamp last, to `target/local-mu.stamp`, outside `target/local`. A failure before that
+write leaves the older stamp, so the next run builds again.
+
+Alternative: `sources` and `outputs` of mise. Rejected, because a new commit changes no source
+file, so mise would keep a binary with the older version stamp.
+
+### D6: The client task warns about an older server
+
+`client` depends on `build`. Its run list has two commands, and mise passes the arguments of the
+task only to the last one, `target/local/mu client`. The first command runs
+`target/local/mu server status` and, for the line `build: different`, prints that the server runs
+an older build and that `target/local/mu server restart` runs the new one. The task does not
+restart the server itself, because a restart refuses live worlds and a player can be in a game.
+
+### What enforces each rule
+
+| Rule | Enforcement |
+|---|---|
+| Hook wiring | Test `hooks_call_the_tasks` in `repo_config.rs` |
+| Spec task and pin | Test `specs_task_validates_the_specs` in `repo_config.rs`, and the task in CI |
+| Audit task and pin | Test `audit_task_runs_the_tests` in `repo_config.rs`, and the task in CI |
+| Scanner pin | Test `gitleaks_is_pinned` in `repo_config.rs` |
+| Up-to-date build | Tests in `build_task.rs` |
+| Client task | Tests in a new file `client_task.rs` |
+| Config rules point to pages | Test `openspec_rules_point_to_pages` in `repo_config.rs` |
+| Content of the Contributing pages | Review alone |
+| The hooks run as wired, and gitleaks finds a secret | Review alone, because hk and gitleaks own that behavior |
+
+### Facts about third-party tools
+
+Checked against current documentation: the hk 2.16.0 `gitleaks` builtin and its `scan` values,
+explicit hooks beside top-level steps, the file selection of `pre-push`, and mise argument
+passing and `sources`. Task 1.1 runs the hooks once to confirm them.
+
+## Risks / Trade-offs
+
+- `docs:check` before a push takes minutes. It runs only for a push that changes its files.
+- Python, gitleaks and the OpenSpec CLI add to `mise install` in each CI job.
