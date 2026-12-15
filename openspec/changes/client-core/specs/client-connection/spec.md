@@ -92,7 +92,7 @@ WHEN the client reports that the event stream ended, the queue SHALL give back e
 - **THEN** the queue gives back nothing
 
 ### Requirement: A call has a time limit
-IF a call gets no answer within its time limit, THEN `mu-client` SHALL end the call with an error that holds the limit. The default limit SHALL be 30 seconds. A client SHALL be able to set another limit, or no limit, and to put several calls under one limit. A send with no answer within the limit SHALL count as a refused send.
+IF a call gets no answer within its time limit, THEN `mu-client` SHALL end the call with an error that holds the limit. The default limit SHALL be 30 seconds. A client SHALL be able to set another limit, or no limit, and to put several calls under one limit. A send with no answer within the limit SHALL count as a refused send. The text of the error SHALL give the limit in seconds, or in milliseconds for a limit that is not whole seconds.
 
 #### Scenario: A call that never ends
 - **GIVEN** a call with the default limit that never ends
@@ -113,11 +113,12 @@ IF a call gets no answer within its time limit, THEN `mu-client` SHALL end the c
 - **GIVEN** a client with a limit of 200 ms that reaches a server through a relay, and the relay forwards no byte
 - **WHEN** the client lists the worlds
 - **THEN** the call ends with the error of the limit, and the error holds 200 ms
+- **AND** the text of the error is `the server gave no answer in 200 ms`
 
 #### Scenario: A send with no answer
-- **GIVEN** a send of `one` that the server does not answer within the limit
-- **WHEN** the limit ends
-- **THEN** the answer of the send is a refusal, and its cause is the error of the limit
+- **GIVEN** a client with a limit of 200 ms that reaches a server through a relay, and the relay forwards no byte
+- **WHEN** the client sends `one` to `alpha/aria`
+- **THEN** the answer of the send is a refusal, and its cause is the error of the limit with 200 ms
 
 ### Requirement: An error names its kind
 The error of a call SHALL have one of three kinds: a refusal of what the user asked, a failed call, or no answer in time. The server codes `not_found`, `failed_precondition`, `invalid_argument`, `out_of_range` and `already_exists` SHALL be refusals, and each other code SHALL be a failed call. The text of a refusal and of a failed call SHALL be `<code>: <message>`.
@@ -150,7 +151,7 @@ The reason that a person reads SHALL be the message of the server alone for a re
 - **THEN** the reason is `unavailable: connection refused`
 
 ### Requirement: The configuration fetch tries again
-The configuration is stale WHILE the newest store hash differs from the hash of the applied configuration. IF a fetch fails WHILE the configuration is stale, THEN `mu-client` SHALL ask for one fetch after a wait. It SHALL report only the first failure since the last apply. The first wait SHALL be 100 milliseconds, and each next wait SHALL be twice the wait before it. No wait SHALL be longer than 5 seconds.
+The configuration is stale WHILE the newest store hash differs from the hash of the applied configuration. IF a fetch fails WHILE the configuration is stale, THEN `mu-client` SHALL ask for one fetch after a wait. It SHALL report only the first failure since the last apply. The first wait SHALL be 100 milliseconds, and each next wait SHALL be twice the wait before it, to at most 5 seconds. A failure WHILE a wait runs SHALL NOT change the next wait.
 
 #### Scenario: A new hash asks for a fetch
 - **GIVEN** the applied configuration has the store hash `h1`
@@ -189,6 +190,11 @@ The configuration is stale WHILE the newest store hash differs from the hash of 
 - **GIVEN** a fetch failed, and its wait runs
 - **WHEN** a second fetch fails before the wait ends
 - **THEN** `mu-client` asks for no second wait
+
+#### Scenario: A failure during a wait does not count
+- **GIVEN** a fetch failed, its wait of 100 milliseconds runs, and a second fetch failed before the wait ended
+- **WHEN** the wait ends, and the next fetch fails
+- **THEN** `mu-client` asks for a wait of 200 milliseconds
 
 ### Requirement: The event stream starts from a position
 A position is the journal and the number of the last event that a client read. WHERE a client gives a position, the event stream SHALL give the events after that number. IF the server has another journal, THEN the stream SHALL start again from the first event, and it SHALL say so. A journal that holds fewer events than that number SHALL do the same. With no position, the stream SHALL start from the first event.
@@ -266,7 +272,7 @@ WHEN the event stream ends, `mu-client` SHALL report the loss one time, with its
 - **THEN** the call gives the worlds of the server, and the count of the opens is 1
 
 ### Requirement: The client library names no network transport
-The crate `mu-client` SHALL depend on no crate of a network transport, such as a TLS library, a tailnet library or iroh. A network transport SHALL be a crate of its own that implements the transport of `mu-client`.
+The crate `mu-client` SHALL depend on no crate of a network transport, such as a TLS library, a tailnet library or iroh. This SHALL hold for a crate that `mu-client` names and for a crate that comes through another crate. A network transport SHALL be a crate of its own that implements the transport of `mu-client`.
 
 #### Scenario: A TLS library in the client library
 - **GIVEN** a copy of the workspace in which `mu-client` depends on `rustls`
@@ -277,6 +283,15 @@ The crate `mu-client` SHALL depend on no crate of a network transport, such as a
 - **WHEN** the boundary check reads the workspace
 - **THEN** it reports no violation
 
+#### Scenario: A TLS library through another crate
+- **GIVEN** a graph of crates in which `mu-client` depends on `connectrpc`, and `connectrpc` depends on `rustls`
+- **WHEN** the link check reads the graph
+- **THEN** it reports that `mu-client` links `rustls`
+
+#### Scenario: The client library links no transport library
+- **WHEN** the link check reads the resolved graph of the workspace
+- **THEN** `mu-client` links none of `rustls`, `tokio-rustls`, `hyper-rustls`, `native-tls` and `iroh`
+
 ### Requirement: The verbs take the client rules from the client library
 The source of `mu-cli` SHALL name only these parts of `mu-tui`: the run of the terminal client, its clock and the writer of a layout file. `mu-cli` SHALL take the time limit of a call, the errors of a call and the configuration fetch from `mu-client`.
 
@@ -284,6 +299,21 @@ The source of `mu-cli` SHALL name only these parts of `mu-tui`: the run of the t
 - **GIVEN** a source text of `mu-cli` that names `mu_tui::timed`
 - **WHEN** the source rule check reads the text
 - **THEN** it reports the name
+
+#### Scenario: A client rule in a group of imports
+- **GIVEN** a source text of `mu-cli` with the line `use mu_tui::{run, timed};`
+- **WHEN** the source rule check reads the text
+- **THEN** it reports `timed`, and it does not report `run`
+
+#### Scenario: An import of each name
+- **GIVEN** a source text of `mu-cli` with the line `use mu_tui::*;`
+- **WHEN** the source rule check reads the text
+- **THEN** it reports the line
+
+#### Scenario: Another name for the terminal client
+- **GIVEN** a source text of `mu-cli` with the line `use mu_tui as tui;`
+- **WHEN** the source rule check reads the text
+- **THEN** it reports the line
 
 #### Scenario: A part that the verbs can name
 - **GIVEN** a source text of `mu-cli` that names `mu_tui::run`, `mu_tui::system_ms` and `mu_tui::layout_file`
@@ -293,3 +323,51 @@ The source of `mu-cli` SHALL name only these parts of `mu-tui`: the run of the t
 #### Scenario: The source as it is
 - **WHEN** the source rule check reads the source of `mu-cli`
 - **THEN** it reports nothing
+
+### Requirement: The client library makes a span for each call
+`mu-client` SHALL make one span of the kind client for each call of the API, named `mu.v1.PortalService/<method>`. The span SHALL carry `rpc.system` (`connect_rpc`), `rpc.service` and `rpc.method`. A call that names a world SHALL carry `mu.world`. A call that fails SHALL have the status `error` and SHALL carry `rpc.connect_rpc.error_code`. No field SHALL hold the text of a send or the message of an error.
+
+#### Scenario: The span of a send
+- **GIVEN** a test that reads the spans of a client, and a server with the fake world `alpha/aria`
+- **WHEN** the client sends `one` to `alpha/aria`
+- **THEN** the test reads one span named `mu.v1.PortalService/Send` of the kind client, with `mu.world` equal to `alpha/aria`
+- **AND** that span has `rpc.system` equal to `connect_rpc`, `rpc.service` equal to `mu.v1.PortalService` and `rpc.method` equal to `Send`
+
+#### Scenario: The span of a refused call
+- **GIVEN** a test that reads the spans of a client
+- **WHEN** the client calls `Connect` for the unknown world `zeta/zed`
+- **THEN** the span named `mu.v1.PortalService/Connect` has the status `error`, and `rpc.connect_rpc.error_code` equal to `not_found`
+
+#### Scenario: The span of a call with no answer
+- **GIVEN** a test that reads the spans of a client with a limit of 200 ms, and a relay that forwards no byte
+- **WHEN** the client lists the worlds
+- **THEN** the span named `mu.v1.PortalService/ListWorlds` has the status `error`, and `rpc.connect_rpc.error_code` equal to `deadline_exceeded`
+
+#### Scenario: No text in a field
+- **GIVEN** a test that reads the spans of a client
+- **WHEN** the client sends `secret words` to the unknown world `zeta/zed`, and the server refuses the send
+- **THEN** no field of a span holds `secret words`
+- **AND** no field of a span holds the message of the refusal
+
+### Requirement: The client library reports the opens and the losses
+`mu-client` SHALL make one span named `transport.open` for each open of a transport, with `mu.transport` equal to the name of the transport. A failed open SHALL have the status `error`. WHEN the event stream ends, `mu-client` SHALL add 1 to the sum `mu.client.stream.losses`, with `mu.stream.end` equal to `ended` or `failed`. WHEN a call gets no answer in time, `mu-client` SHALL add 1 to the sum `mu.client.calls.no_answer`, with `rpc.method`.
+
+#### Scenario: The span of an open
+- **GIVEN** a test that reads the spans of a client over the Unix socket of a server
+- **WHEN** the client lists the worlds
+- **THEN** the test reads one span named `transport.open` with `mu.transport` equal to `unix`
+
+#### Scenario: The span of a failed open
+- **GIVEN** a test that reads the spans of a client over a socket path with no file
+- **WHEN** the client lists the worlds
+- **THEN** the span named `transport.open` has the status `error`
+
+#### Scenario: The count of a lost stream
+- **GIVEN** a test that reads the metrics of a client, and the client reads the event stream through a relay
+- **WHEN** the relay cuts the connection
+- **THEN** the sum `mu.client.stream.losses` is 1, with `mu.stream.end` equal to `failed`
+
+#### Scenario: The count of a call with no answer
+- **GIVEN** a test that reads the metrics of a client with a limit of 200 ms, and a relay that forwards no byte
+- **WHEN** the client lists the worlds
+- **THEN** the sum `mu.client.calls.no_answer` is 1, with `rpc.method` equal to `ListWorlds`

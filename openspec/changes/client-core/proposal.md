@@ -20,7 +20,7 @@ The layers of a client, from the wire to the screen:
 
 This change makes the transport layer and the connection layer. The rules of the layers:
 
-- A crate is the unit of a layer. The table `ALLOWED_EDGES` holds each edge between two crates.
+- A crate holds one or more whole layers. The table `ALLOWED_EDGES` holds each edge between two crates.
 - A trait is only at a seam where more than one implementation ships. Each other layer is a concrete type.
 - A layer gives the layer above it types of its own for each error and each identity. It does not give strings to compare.
 - A layer does not call the layer above it. It gives events to a caller that asks for them.
@@ -35,6 +35,7 @@ The changes in `mu-client`:
 - `Lost` holds its cause.
 - The transport is a trait in `mu-client`. It opens a stream of bytes, and `mu-client` runs HTTP/2 over that stream. The Unix socket is its one implementation in this change. Contract tests take each implementation of the trait.
 - `mu-client` names no crate of a network transport. A later network transport is a crate of its own.
+- `mu-client` makes a span for each call and for each open of a transport. It counts the lost streams and the calls with no answer. It uses `tracing`, as `mu-core` does. The export from the process of a client and the trace context to the server stay with #579.
 - The messages of a reply stay the types of `mu-proto`. The layer of the screen rules makes its own types for the binding, so a second set here converts each message twice.
 - The client stays a concrete type with no trait over it. The model takes messages and returns effects, so its tests need no client.
 
@@ -49,7 +50,7 @@ What you notice:
 - When the event stream ends, a notice line names the cause, one time for each loss: `the client lost the server: <cause>`. The line stays in the notices. The top row still shows `disconnected`.
 - Each other text of the terminal client and of the verbs stays the same. A late call still reads `the server gave no answer in 30 s`.
 - The time limit of a call stays 30 seconds, and `connect_wait` does not change.
-- The waits between two tries stay the same: from 100 milliseconds, twice as long each time, to at most 5 seconds.
+- The waits between two tries stay the same: from 100 milliseconds, twice as long each time, to at most 5 seconds. One case changes: a failure while a wait runs no longer makes the next wait longer.
 
 Differs from the convention of the field: a generated client of an RPC service is thin, and each program holds its own order and retry rules. Here one crate holds them for each client.
 
@@ -87,4 +88,4 @@ The open points of the draft, and where each answer is:
 - The Contributing page for the workspace: the part "Seams" loses two entries of its last column. They are the client rules that `mu-cli` takes from `mu-tui`, and the sends of the terminal client.
 - A new decision page for the client layers, and the architecture page of the terminal client.
 - A change note, because the notice of a lost stream is new.
-- No change to the API. `mu-client` gets two direct dependencies that are in the lock file already, `hyper-util` and `tower-service`.
+- No change to the API. `mu-client` gets three direct dependencies that are in the lock file already: `hyper-util`, `tower-service` and `tracing`.
