@@ -192,7 +192,7 @@
     },
     {
       "id": "transport",
-      "type": "database",
+      "type": "backend",
       "icon": "backend",
       "label": "Transport",
       "sublabel": "one trait, four kinds",

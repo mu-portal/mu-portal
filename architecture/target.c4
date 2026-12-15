@@ -62,8 +62,7 @@ model {
       }
 
       transport = part 'Transport' {
-        #planned
-        description 'Planned. Layer 2, in mu-client. It is a trait, because more than one transport ships. A transport only carries bytes.'
+        description 'Layer 2, in mu-client. It is a trait, because more than one transport ships. A transport only carries bytes.'
 
         unix = part 'Unix socket transport' {
           description 'For a surface on the machine of the server.'
