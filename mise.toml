@@ -22,19 +22,20 @@ taplo = "0.10.0"
 yq = "4.54.3"
 
 [tasks.build]
-description = "Build mu, sign it on macOS and put it at target/local/mu"
-# The rename to target/local/mu stays last, and each command before it can end the task. So a
-# failure keeps the older file.
+description = "Build mu, sign it on macOS and put it at target/local/mu, unless that file is up to date"
+# The rename to target/local/mu comes after each command that can end the task. So a failure
+# keeps the older file. The stamp of a placement is the sum of the built file, the identity and
+# the sum of the placed file. Each sum is a command of its own, so a failed sum ends the task.
 run = '''
 set -eu
 unset CARGO_BUILD_TARGET
 cargo build -p mu-cli --locked --target-dir "${CARGO_TARGET_DIR:-target}"
+built="${CARGO_TARGET_DIR:-target}/debug/mu"
 mkdir -p target/local
-new="$(mktemp -d target/local/new.XXXXXX)"
-trap 'rm -rf "$new"' EXIT
-cp "${CARGO_TARGET_DIR:-target}/debug/mu" "$new/mu"
+unsigned=
 if [ "$(uname)" != Darwin ]; then
-  echo "mu is not signed, because this task signs on macOS only" >&2
+  identity=-
+  unsigned="because this task signs on macOS only"
 else
   identity="${MU_SIGN_IDENTITY:-}"
   if [ -z "$identity" ]; then
@@ -45,14 +46,50 @@ else
     esac
   fi
   if [ "$identity" = - ]; then
-    echo "mu is not signed, because there is no signing identity. It cannot read the Keychain items of another build" >&2
-  else
-    echo "mu gets a signature, so it can read the Keychain items of each signed build" >&2
-    codesign --force --sign "$identity" --identifier io.github.mu-portal.mu-portal --options runtime --timestamp=none "$new/mu"
+    unsigned="because there is no signing identity. It cannot read the Keychain items of another build"
   fi
 fi
+sum="$(cksum < "$built")"
+stamp="$sum $identity"
+placed=
+if [ -f target/local/mu ]; then
+  placed="$(cksum < target/local/mu)"
+fi
+last="$(cat target/local-mu.stamp 2> /dev/null)" || last=
+if [ -n "$placed" ] && [ "$last" = "$stamp $placed" ]; then
+  echo "target/local/mu is up to date, so this task leaves it as it is" >&2
+  exit 0
+fi
+new="$(mktemp -d target/local/new.XXXXXX)"
+trap 'rm -rf "$new"' EXIT
+cp "$built" "$new/mu"
+if [ -n "$unsigned" ]; then
+  echo "mu is not signed, $unsigned" >&2
+else
+  echo "mu gets a signature, so it can read the Keychain items of each signed build" >&2
+  codesign --force --sign "$identity" --identifier io.github.mu-portal.mu-portal --options runtime --timestamp=none "$new/mu"
+fi
 mv -f "$new/mu" target/local/mu
+# The new file is in place now. With no stamp, the next run only builds again.
+placed="$(cksum < target/local/mu)" || placed=
+if [ -z "$placed" ] || ! printf '%s\n' "$stamp $placed" > target/local-mu.stamp; then
+  echo "the stamp of this build cannot be written, so the next run of this task builds again" >&2
+fi
 '''
+
+[tasks.client]
+description = "Build mu if it changed, and start the client from target/local/mu"
+# mise gives the arguments of the task to the last command only.
+depends = ["build"]
+run = [
+  '''
+status="$(target/local/mu server status 2> /dev/null)" || true
+if printf '%s\n' "$status" | grep -Eq '^build: +different$'; then
+  echo "The server runs an older build of mu. To run the new build, run: target/local/mu server restart" >&2
+fi
+''',
+  "target/local/mu client",
+]
 
 [tasks.fmt]
 description = "Check the Rust formatting"

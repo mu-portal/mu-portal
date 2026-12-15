@@ -300,6 +300,69 @@ pub fn task_script(task: &str) -> String {
         .to_owned()
 }
 
+/// Each command of the run list of a task in `mise.toml`, or its one script.
+pub fn task_run_list(task: &str) -> Vec<String> {
+    let mise: toml::Table = repo_file("mise.toml").parse().expect("mise.toml is TOML");
+    match &mise["tasks"][task]["run"] {
+        toml::Value::String(script) => vec![script.clone()],
+        toml::Value::Array(list) => list
+            .iter()
+            .map(|command| command.as_str().expect("a command is a string").to_owned())
+            .collect(),
+        other => panic!("the run of {task} is a string or a list, not {other}"),
+    }
+}
+
+/// A word quoted for a POSIX shell, as mise quotes an argument of a task.
+pub fn shell_quoted(word: &str) -> String {
+    format!("'{}'", word.replace('\'', r"'\''"))
+}
+
+/// A temporary directory with stand-ins for tools in `bin`. Each stand-in writes its name and
+/// its arguments, joined by `|`, as one line of the file `calls`.
+pub struct StandIns(TempDir);
+
+impl StandIns {
+    pub fn new() -> Self {
+        let stand_ins = Self(tempfile::tempdir().expect("a directory"));
+        fs::create_dir_all(stand_ins.path().join("bin")).expect("a directory");
+        stand_ins
+    }
+
+    pub fn path(&self) -> &Path {
+        self.0.path()
+    }
+
+    /// Puts a stand-in at `relative`, such as `bin/cargo`, that logs its call and runs `script`.
+    pub fn file(&self, relative: &str, script: &str) {
+        let path = self.path().join(relative);
+        fs::create_dir_all(path.parent().expect("a parent")).expect("a directory");
+        let log = r#"{ printf '%s' "${0##*/}"; printf '|%s' "$@"; echo; } >> "$CALLS""#;
+        fs::write(&path, format!("#!/bin/sh\n{log}\n{script}\n")).expect("a stand-in");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("a mode");
+    }
+
+    /// Runs `script` in the directory, with the stand-ins first on `PATH`, and `env`.
+    pub fn run(&self, script: &str, env: &[(&str, &str)]) -> Output {
+        let path = format!("{}:/usr/bin:/bin", self.path().join("bin").display());
+        let calls = self.path().join("calls").display().to_string();
+        let mut all = vec![("PATH", path.as_str()), ("CALLS", calls.as_str())];
+        all.extend_from_slice(env);
+        run_script(script, self.path(), &all)
+    }
+
+    /// The arguments of each call of the stand-in `name`.
+    pub fn calls(&self, name: &str) -> Vec<Vec<String>> {
+        fs::read_to_string(self.path().join("calls"))
+            .unwrap_or_default()
+            .lines()
+            .map(|line| line.split('|').map(str::to_owned).collect::<Vec<_>>())
+            .filter(|call| call[0] == name)
+            .map(|call| call[1..].to_vec())
+            .collect()
+    }
+}
+
 /// Runs `script` in `dir` with no environment but `env`. The shell gets no `errexit`, because
 /// the settings of a user can take it away.
 pub fn run_script<K: AsRef<OsStr>, V: AsRef<OsStr>>(
