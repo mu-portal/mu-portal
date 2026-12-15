@@ -58,7 +58,9 @@ The trait `ApiTransport` in the new file `crates/mu-client/src/transport.rs` has
 
 `mu-client` runs HTTP/2 over the stream. It gives `connectrpc` a connector that calls `open`, through `Http2Connection::lazy_with_connector`. The connector makes an `OpenError` into the error that `lazy_unix` makes today, with `ConnectError::unavailable_from_transport`. So the text of a failed connect stays the same, and a test fixes that text before the connector changes. The authority of each request stays `http://localhost`.
 
-This needs two crates that are in the lock file already, through `connectrpc`: `tower-service` for the trait of the connector, and `hyper-util` for the adapter from a Tokio stream. Both enter `[workspace.dependencies]` and the list of `mu-client` in `ALLOWED_CRATES`. The adapter of `hyper-util` is not checked against its documentation yet, so a task reads it first.
+This needs two crates that are in the lock file already, through `connectrpc`: `tower-service` for the trait of the connector, and `hyper-util` for the adapter from a Tokio stream. Both enter `[workspace.dependencies]` and the list of `mu-client` in `ALLOWED_CRATES`.
+
+Task 1.1 read the source of the pinned versions. `lazy_with_connector` takes a `tower::Service<Uri>`, which is the trait of `tower-service` under another path. The stream of the connector must implement the IO traits of `hyper`. The adapter `hyper_util::rt::TokioIo` gives these traits to each value with the Tokio traits, and a boxed stream that is `Unpin` has them. The adapter is behind the feature `tokio` of `hyper-util`. Today only `connectrpc` turns that feature on, so `mu-client` names the feature itself. A `ConnectError` from the connector reaches the caller with no change, and `lazy_unix` is `lazy_with_connector` with a connector of `connectrpc`. So the text and the limit of a failed connect stay the same.
 
 The Unix socket is the one implementation, `UnixTransport`, in the same file.
 
