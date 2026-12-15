@@ -183,7 +183,7 @@ async fn event_loop(
                             client
                                 .send(&world, &text)
                                 .await
-                                .map_err(|error| reason_of(&error))
+                                .map_err(|error| error.reason())
                         };
                         let answer = reply_of(call, world.clone(), text.clone(), CALL_LIMIT).await;
                         Msg::Reply(answer)
@@ -645,37 +645,14 @@ pub async fn reply_of<T>(
     }
 }
 
-/// The codes of a call that the server refused for what the user asked. Each other code is a
-/// failed call.
-const REFUSALS: [&str; 5] = [
-    "not_found",
-    "failed_precondition",
-    "invalid_argument",
-    "out_of_range",
-    "already_exists",
-];
-
-/// The text that the user reads for `error`. A refusal, a code of `REFUSALS`, gives the message
-/// of the server alone. A failed call, or a refusal with no message, gives the code and the
-/// message, so the text names enough to find the cause.
-#[must_use]
-pub fn reason_of(error: &ClientError) -> String {
-    if REFUSALS.contains(&error.code) && !error.message.is_empty() {
-        error.message.clone()
-    } else {
-        error.to_string()
-    }
-}
-
-/// The [`ControlError`] of a connect or a disconnect that gave `error`: a refusal for a code
-/// of `REFUSALS`, else a failed call. The reason is [`reason_of`] `error`.
+/// The [`ControlError`] of a connect or a disconnect that gave `error`: a refusal of what the
+/// user asked, else a failed call. The reason is [`ClientError::reason`].
 #[must_use]
 pub fn control_error(error: &ClientError) -> ControlError {
-    let reason = reason_of(error);
-    if REFUSALS.contains(&error.code) {
-        ControlError::Refused(reason)
-    } else {
-        ControlError::Failed(reason)
+    let reason = error.reason();
+    match error {
+        ClientError::Refused { .. } => ControlError::Refused(reason),
+        ClientError::Failed { .. } | ClientError::NoAnswer { .. } => ControlError::Failed(reason),
     }
 }
 

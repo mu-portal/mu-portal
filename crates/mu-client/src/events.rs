@@ -427,8 +427,8 @@ mod tests {
                             })
                         }),
                     )) as HashItems),
-                    Some(None) => Err(ClientError {
-                        code: "unavailable",
+                    Some(None) => Err(ClientError::Failed {
+                        code: crate::Code::Unavailable,
                         message: String::new(),
                     }),
                     None => Ok(Box::pin(futures::stream::pending()) as HashItems),

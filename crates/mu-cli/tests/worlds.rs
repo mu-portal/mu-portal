@@ -120,7 +120,7 @@ async fn send_to_unknown_world() {
         .send("nowhere/nobody", "hello")
         .await
         .unwrap_err();
-    assert_eq!(error.code, "not_found");
+    assert_eq!(error.code_name(), "not_found");
     no_event_since(&mut session, "alpha/aria", after).await;
 }
 
@@ -136,7 +136,7 @@ async fn send_to_disconnected_world() {
         .send("alpha/aria", "hello")
         .await
         .unwrap_err();
-    assert_eq!(error.code, "failed_precondition");
+    assert_eq!(error.code_name(), "failed_precondition");
     session.client.connect("alpha/aria").await.unwrap();
     let back = session
         .kind("alpha/aria", EventKind::EVENT_KIND_CONNECTED, gone.seq)
@@ -152,7 +152,7 @@ async fn line_break_is_refused(text: &str) {
     let mut session = Session::with_worlds(&["alpha/aria"]).await;
     let after = last(&session);
     let error = session.client.send("alpha/aria", text).await.unwrap_err();
-    assert_eq!(error.code, "invalid_argument");
+    assert_eq!(error.code_name(), "invalid_argument");
     no_event_since(&mut session, "alpha/aria", after).await;
     let echo = session.line("alpha/aria", "You say, \"mark\"").await;
     let lines: Vec<&str> = session

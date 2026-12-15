@@ -3,11 +3,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use mu_client::ClientError;
+use mu_client::{ClientError, Code, Refusal};
 use mu_tui::screen::Restore;
 use mu_tui::{
     CALL_LIMIT, Call, ControlError, Msg, Reply, control_error, control_of, draw_frame, next_reply,
-    reason_of, reply_channel, reply_of, spawn_reply, start, take, within,
+    reply_channel, reply_of, spawn_reply, start, take, within,
 };
 use ratatui::Terminal;
 use ratatui::buffer::Buffer;
@@ -130,38 +130,34 @@ async fn a_control_with_no_answer_failed() {
 
 #[test]
 fn the_code_of_a_control_error_names_a_refusal_or_a_failure() {
-    let of = |code| {
-        control_error(&ClientError {
+    for &refusal in Refusal::ALL {
+        let error = ClientError::Refused {
+            refusal,
+            message: "m".to_owned(),
+        };
+        assert_eq!(control_error(&error), ControlError::Refused("m".to_owned()));
+    }
+    for &code in Code::ALL {
+        let error = ClientError::Failed {
             code,
             message: "m".to_owned(),
-        })
-    };
-    let refusals = [
-        "not_found",
-        "failed_precondition",
-        "invalid_argument",
-        "out_of_range",
-        "already_exists",
-    ];
-    for code in refusals {
-        assert_eq!(of(code), ControlError::Refused("m".to_owned()));
-    }
-    for code in ["unavailable", "internal", "unknown", "deadline_exceeded"] {
-        assert_eq!(of(code), ControlError::Failed(format!("{code}: m")));
+        };
+        assert_eq!(
+            control_error(&error),
+            ControlError::Failed(format!("{code}: m"))
+        );
     }
 }
 
 #[test]
-fn a_refusal_reads_as_the_message_and_a_failure_keeps_its_code() {
-    let of = |code: &'static str, message: &str| {
-        reason_of(&ClientError {
-            code,
-            message: message.to_owned(),
-        })
+fn a_control_error_with_no_answer_is_a_failure() {
+    let error = ClientError::NoAnswer {
+        limit: Duration::from_secs(30),
     };
-    assert_eq!(of("failed_precondition", "not connected"), "not connected");
-    assert_eq!(of("unavailable", "down"), "unavailable: down");
-    assert_eq!(of("not_found", ""), "not_found: ");
+    assert_eq!(
+        control_error(&error),
+        ControlError::Failed("the server gave no answer in 30 s".to_owned())
+    );
 }
 
 #[test]

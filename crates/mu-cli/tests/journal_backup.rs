@@ -186,7 +186,7 @@ fn fails_with(output: &Output, text: &str) {
 /// events comes after them.
 async fn still_waits(server: &ServerProcess) {
     let refused = server.client().connect(WORLD).await.unwrap_err();
-    assert_eq!(refused.code, "failed_precondition");
+    assert_eq!(refused.code_name(), "failed_precondition");
     assert_eq!(hello(server).await.last_seq, 0);
 }
 
@@ -560,8 +560,11 @@ async fn an_autoconnect_world_waits() {
         )]
     );
     let refused = server.client().connect(WORLD).await.unwrap_err();
-    assert_eq!(refused.code, "failed_precondition");
-    assert!(refused.message.contains("waits for a restore"), "{refused}");
+    assert_eq!(refused.code_name(), "failed_precondition");
+    assert!(
+        refused.message().contains("waits for a restore"),
+        "{refused}"
+    );
 }
 
 #[tokio::test]

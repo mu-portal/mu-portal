@@ -382,10 +382,10 @@ async fn a_missing_keychain_item() {
     );
     let session = Session::start(ServerBuilder::new().arg("--config").arg(conf.path())).await;
     let error = session.client.connect("alpha/aria").await.unwrap_err();
-    assert_eq!(error.code, "failed_precondition");
+    assert_eq!(error.code_name(), "failed_precondition");
     assert!(
-        error.message.contains("keychain:mu/alpha/aria"),
+        error.message().contains("keychain:mu/alpha/aria"),
         "{}",
-        error.message
+        error.message()
     );
 }

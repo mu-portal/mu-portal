@@ -1016,7 +1016,7 @@ async fn failed_command_span_is_error() {
         .send("alpha/aria", "hello")
         .await
         .unwrap_err();
-    assert_eq!(error.code, "failed_precondition");
+    assert_eq!(error.code_name(), "failed_precondition");
     stop(session.server).await;
     let sends: Vec<_> = spans_named(&collector, "command")
         .into_iter()

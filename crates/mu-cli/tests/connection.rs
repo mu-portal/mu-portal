@@ -131,8 +131,12 @@ async fn missing_secret_variable_at_connect() {
     let conf = ConfigDir::tcp_world(listening.addr().port(), ARIA_LOGIN);
     let mut session = start(&conf, &[("ARIA_PW", None)]).await;
     let error = session.client.connect("alpha/aria").await.unwrap_err();
-    assert_eq!(error.code, "failed_precondition");
-    assert!(error.message.contains("env:ARIA_PW"), "{}", error.message);
+    assert_eq!(error.code_name(), "failed_precondition");
+    assert!(
+        error.message().contains("env:ARIA_PW"),
+        "{}",
+        error.message()
+    );
     no_event_since_start(&mut session).await;
     assert_eq!(game.connects(), 0);
 }
@@ -166,11 +170,11 @@ async fn a_missing_1password_field() {
         ConfigDir::tcp_world(listening.addr().port(), character).file("server.toml", &server);
     let mut session = start(&conf, &[("OP_TOKEN", Some("tok"))]).await;
     let error = session.client.connect("alpha/aria").await.unwrap_err();
-    assert_eq!(error.code, "failed_precondition");
+    assert_eq!(error.code_name(), "failed_precondition");
     assert!(
-        error.message.contains("op://MUSH/aria/password"),
+        error.message().contains("op://MUSH/aria/password"),
         "{}",
-        error.message
+        error.message()
     );
     no_event_since_start(&mut session).await;
     assert_eq!(game.connects(), 0);

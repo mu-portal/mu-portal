@@ -953,8 +953,8 @@ async fn the_api_refuses_a_remove_of_a_bad_id() {
     let dir = ConfigDir::base();
     let session = Session::start(serving(dir.path())).await;
     let error = session.client.remove_world("Alpha/Aria").await.unwrap_err();
-    assert_eq!(error.code, "invalid_argument", "{error}");
-    assert!(error.message.starts_with("\"Alpha/Aria\": "), "{error}");
+    assert_eq!(error.code_name(), "invalid_argument", "{error}");
+    assert!(error.message().starts_with("\"Alpha/Aria\": "), "{error}");
 }
 
 #[tokio::test]
@@ -1117,7 +1117,7 @@ async fn reads(session: &mut Session, game: &str, reference: &str, value: &str) 
 /// Asserts that the server cannot read `reference`.
 async fn reads_nothing(server: &ServerProcess, reference: &str) {
     let error = server.client().check_secret(reference).await.unwrap_err();
-    assert!(error.message.contains(reference), "{}", error.message);
+    assert!(error.message().contains(reference), "{}", error.message());
 }
 
 #[tokio::test]

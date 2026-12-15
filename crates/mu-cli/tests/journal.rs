@@ -231,7 +231,7 @@ async fn stream_past_the_end() {
     let (instance, first, last) = hello(stream.next().await.unwrap());
     assert_ne!(instance, "");
     assert_eq!((first, last), (1, 6));
-    assert_eq!(stream.next().await.unwrap_err().code, "out_of_range");
+    assert_eq!(stream.next().await.unwrap_err().code_name(), "out_of_range");
 }
 
 // The ids and the streams of the events.
@@ -615,7 +615,7 @@ async fn hello_of(server: &ServerProcess, from_seq: u64) -> (Hello, Option<Strin
         other => panic!("not a Hello: {other:?}"),
     };
     let ended = if from_seq > hello.last_seq + 1 {
-        Some(stream.next().await.unwrap_err().code.to_owned())
+        Some(stream.next().await.unwrap_err().code_name().to_owned())
     } else {
         None
     };
