@@ -125,6 +125,13 @@
         "ratatui-termina",
         "ratatui-textarea"
       ]
+    },
+    {
+      "description": "rusqlite_migration 2.9.0 needs rusqlite 0.43, so rusqlite stays below 0.44 until issue 587 lifts the pin",
+      "matchPackageNames": [
+        "rusqlite"
+      ],
+      "allowedVersions": "<0.44.0"
     }
   ]
 }

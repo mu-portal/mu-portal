@@ -1,19 +1,25 @@
 //! The backup and the restore of the journal file through the API: the messages of
 //! `BackupJournal` and `RestoreJournal`, and the stream of a backup.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use connectrpc::{ConnectError, InboundStream, ServiceStream};
 use futures::StreamExt as _;
 use mu_config::stream::{StreamName, Streams};
 use mu_core::journal::file::{Hash, time_ns, time_of};
-use mu_core::{Event, EventKind, Head, Journal, RestoreError, Seq, Source, StoredEvent, Ulid};
+use mu_core::{
+    Chain, Event, EventKind, Head, Journal, RestoreError, Seq, Source, StoredEvent, Ulid, WorldId,
+};
 use mu_proto as proto;
 use proto::__buffa::oneof::backup_journal_response::Part as BackupPart;
 use proto::__buffa::oneof::restore_journal_request::Part as RestorePart;
 
 /// The number of events in one message of a backup.
 pub(crate) const PAGE: usize = 256;
+
+/// The version of the backup that this server writes.
+const VERSION: u32 = 2;
 
 /// The header message of `head`, made by the server of version `mu`.
 fn header(head: &Head, mu: &str) -> proto::JournalHeader {
@@ -25,19 +31,25 @@ fn header(head: &Head, mu: &str) -> proto::JournalHeader {
         last_seq: head.last_seq.0,
         last_hash: head.last_hash.to_vec(),
         mu_version: mu.to_owned(),
+        version: VERSION,
         ..Default::default()
     }
 }
 
-/// The message of the stored event `row`.
-fn stored_event(row: &StoredEvent) -> proto::StoredEvent {
+/// The message of the stored event `row`. The id of its world comes from `worlds`, the ids
+/// at the start of the backup, so a rename during the backup changes no line.
+fn stored_event(row: &StoredEvent, worlds: &BTreeMap<Ulid, WorldId>) -> proto::StoredEvent {
     let event = &row.event;
+    let world = row
+        .world_key
+        .and_then(|key| worlds.get(&key))
+        .unwrap_or(&event.world);
     proto::StoredEvent {
         seq: event.seq.0,
         id: event.id.to_string(),
         origin_journal: row.origin_journal.to_string(),
         origin_seq: row.origin_seq.0,
-        world: event.world.to_string(),
+        world: world.to_string(),
         kind: event.kind.name().to_owned(),
         source: event.source.name().to_owned(),
         text: event.text.clone(),
@@ -45,6 +57,9 @@ fn stored_event(row: &StoredEvent) -> proto::StoredEvent {
         depth: u32::from(event.depth),
         streams: event.streams.to_wire(),
         hash: row.hash.to_vec(),
+        world_key: row
+            .world_key
+            .map_or_else(Vec::new, |key| key.to_bytes().to_vec()),
         ..Default::default()
     }
 }
@@ -59,6 +74,17 @@ fn hash(field: &str, bytes: &[u8]) -> Result<Hash, String> {
         .map_err(|_| format!("{field} has {} bytes, and a hash has 64", bytes.len()))
 }
 
+/// The encoding of the hashes of a backup with the header message `header`.
+fn chain_of(header: &proto::JournalHeader) -> Result<Chain, String> {
+    match header.version {
+        0 | 1 => Ok(Chain::V1),
+        VERSION => Ok(Chain::V2),
+        other => Err(format!(
+            "the backup has the version {other}, and this server reads the versions 1 and {VERSION}"
+        )),
+    }
+}
+
 /// The head of the header message `header`.
 fn head_of(header: &proto::JournalHeader) -> Result<Head, String> {
     Ok(Head {
@@ -68,6 +94,7 @@ fn head_of(header: &proto::JournalHeader) -> Result<Head, String> {
         anchor_hash: hash("anchor_hash", &header.anchor_hash)?,
         last_seq: Seq(header.last_seq),
         last_hash: hash("last_hash", &header.last_hash)?,
+        worlds: BTreeMap::new(),
     })
 }
 
@@ -99,6 +126,12 @@ fn event_of(event: &proto::StoredEvent) -> Result<StoredEvent, String> {
         origin_journal: ulid("origin_journal", &event.origin_journal)?,
         origin_seq: Seq(event.origin_seq),
         hash: hash("hash", &event.hash)?,
+        world_key: match event.world_key.as_slice() {
+            [] => None,
+            bytes => Some(Ulid::from_bytes(bytes.try_into().map_err(|_| {
+                format!("world_key has {} bytes, and a key has 16", bytes.len())
+            })?)),
+        },
     })
 }
 
@@ -138,8 +171,10 @@ pub(crate) fn backup_stream(
         ..Default::default()
     };
     let last = head.last_seq;
+    let worlds = Arc::new(head.worlds.clone());
     let events = futures::stream::unfold(Some(head.anchor_seq.next()), move |next| {
         let journal = Arc::clone(&journal);
+        let worlds = Arc::clone(&worlds);
         async move {
             let from = next.filter(|from| *from <= last)?;
             let rows = match journal.stored(from, page) {
@@ -149,7 +184,7 @@ pub(crate) fn backup_stream(
             let rows: Vec<_> = rows
                 .iter()
                 .take_while(|row| row.event.seq <= last)
-                .map(stored_event)
+                .map(|row| stored_event(row, &worlds))
                 .collect();
             let Some(end) = rows.last().map(|row| Seq(row.seq)) else {
                 let gap = ConnectError::internal(format!("the journal holds no event {from}"));
@@ -188,9 +223,10 @@ pub(crate) async fn restore(
             "the first line is not a header".to_owned(),
         ));
     };
+    let chain = chain_of(&header).map_err(|text| bad(header_line, text))?;
     let head = head_of(&header).map_err(|text| bad(header_line, text))?;
     let mut restore = journal
-        .restore(&head)
+        .restore(&head, chain)
         .map_err(|error| status(&error, Some(header_line)))?;
     let mut count = 0_u64;
     while let Some(message) = requests.next().await {
@@ -270,8 +306,64 @@ mod tests {
         let journal = FileJournal::open(&dir.path().join("j.db")).unwrap();
         append(&journal, "one");
         let row = journal.stored(Seq(1), 1).unwrap().remove(0);
-        assert_eq!(event_of(&stored_event(&row)).unwrap(), row);
         let head = journal.head().unwrap();
-        assert_eq!(head_of(&header(&head, "test")).unwrap(), head);
+        assert_eq!(event_of(&stored_event(&row, &head.worlds)).unwrap(), row);
+        let message = header(&head, "test");
+        assert_eq!(chain_of(&message), Ok(Chain::V2));
+        // The header of a backup names no world: its events do.
+        let named = Head {
+            worlds: BTreeMap::new(),
+            ..head
+        };
+        assert_eq!(head_of(&message).unwrap(), named);
+    }
+
+    #[test]
+    fn the_version_names_the_chain() {
+        let of = |version| {
+            chain_of(&proto::JournalHeader {
+                version,
+                ..Default::default()
+            })
+        };
+        assert_eq!(
+            (of(0), of(1), of(2)),
+            (Ok(Chain::V1), Ok(Chain::V1), Ok(Chain::V2))
+        );
+        assert!(of(3).unwrap_err().contains("version 3"));
+    }
+
+    #[tokio::test]
+    async fn a_rename_between_two_pages_keeps_the_first_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let journal: Arc<dyn Journal> =
+            Arc::new(FileJournal::open(&dir.path().join("j.db")).unwrap());
+        for n in 1..=4 {
+            append(&*journal, &n.to_string());
+        }
+        let head = journal.head().unwrap();
+        let mut stream = backup_stream(Arc::clone(&journal), &head, "test", 2);
+        let mut worlds = Vec::new();
+        let mut keys = Vec::new();
+        let mut renamed = false;
+        while let Some(message) = stream.next().await {
+            if let Some(BackupPart::Events(events)) = message.unwrap().part {
+                worlds.extend(events.events.iter().map(|event| event.world.clone()));
+                keys.extend(events.events.iter().map(|event| event.world_key.clone()));
+                if !renamed {
+                    journal
+                        .rename_world(
+                            &"alpha/aria".parse().unwrap(),
+                            &"gamma/gil".parse().unwrap(),
+                        )
+                        .unwrap();
+                    renamed = true;
+                }
+            }
+        }
+        assert_eq!(worlds, ["alpha/aria"; 4]);
+        assert_eq!(keys.len(), 4);
+        assert_eq!(keys[0].len(), 16);
+        assert!(keys.iter().all(|key| *key == keys[0]));
     }
 }

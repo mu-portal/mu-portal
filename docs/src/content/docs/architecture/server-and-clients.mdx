@@ -39,6 +39,7 @@ The API has these calls for the configuration:
 | `UseLayout` | Sets the layout of a device, or the layout of one world or one game on that device |
 | `AddWorld` | Checks a new world, writes its game file and its character file, and applies that world alone |
 | `RemoveWorld` | Deletes the character file of a world and the scripts of its character, and takes that world out of the engine |
+| `RenameWorld` | Gives a disconnected world a new id. The world keeps its files, its scripts, its stored password, its layout entries and its history |
 
 The revision is a hash of the layer files of one client and of the notices of the bad world files. Only a change to a layer of that client or to those notices changes it. So the revision of a client with good files stays the same across a restart of the server. The store hash is a hash of every file under `clients/` and of the same notices. The server keeps no state about a client. Each client compares the store hash with the hash of its configuration. If the two differ, the client calls `GetClientConfig`.
 
@@ -54,7 +55,7 @@ Before the screen opens, `mu client` lists the worlds, opens `WatchConfig`, wait
 
 The store also holds the worlds that the engine has from the directory. It compares them with the worlds of the files, and the engine adds, changes or retires each world that differs. A session with a connection takes each new setting at once, except the address, the TLS and the login, which its next connect takes. If the list of the worlds changed, the number on `WatchConfig` is new, and each client calls `ListWorlds` again. A change to `server.toml` applies only at the restart of the server.
 
-`AddWorld` and `RemoveWorld` apply only their own world. A change of another world waits for the next reload.
+`AddWorld`, `RemoveWorld` and `RenameWorld` apply only their own world. A change of another world waits for the next reload.
 
 <LikeC4View viewId="configReload" />
 

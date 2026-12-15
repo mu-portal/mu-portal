@@ -1,0 +1,730 @@
+//! The migrations of a journal file, and the move of a file of an older format to the format
+//! that this build reads.
+//!
+//! The list of the migrations is the only source of the schema: a new journal file runs each
+//! migration on an empty file. The crate `rusqlite_migration` keeps the count of the applied
+//! migrations in `user_version`, so the format of a journal file is that count.
+
+use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::{self, Read as _};
+use std::os::unix::fs::OpenOptionsExt as _;
+use std::path::Path;
+
+use rusqlite::config::DbConfig;
+use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
+use rusqlite_migration::{HookError, HookResult, M, Migrations};
+use ulid::Ulid;
+
+use super::Chain;
+use super::file::{
+    self, APPLICATION_ID, FORMAT, Hash, OpenError, Origin, beside, genesis, hash_of, leftover,
+    link, link_v1, open_flags, plain_file, pragma, private, remove, remove_new, sync_dir,
+};
+use crate::event::{Event, Seq};
+use crate::id::WorldId;
+use crate::lock::FileLock;
+
+/// The first 16 bytes of each SQLite database file.
+const SQLITE_MAGIC: &[u8; 16] = b"SQLite format 3\0";
+
+/// The schema of the format 1.
+const FORMAT_1: &str = "
+CREATE TABLE meta (key TEXT PRIMARY KEY, value ANY NOT NULL) STRICT;
+CREATE TABLE events (
+    seq INTEGER PRIMARY KEY,
+    id BLOB NOT NULL UNIQUE,
+    origin_journal BLOB NOT NULL,
+    origin_seq INTEGER NOT NULL,
+    world TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    source TEXT NOT NULL,
+    text TEXT NOT NULL,
+    time_ns INTEGER NOT NULL,
+    depth INTEGER NOT NULL,
+    streams TEXT NOT NULL,
+    hash BLOB NOT NULL
+) STRICT;
+CREATE INDEX events_world ON events (world, seq);
+";
+
+/// The tables of the format 2, before the hook moves the rows: the worlds, and the events with
+/// the key of their world in the place of its id.
+const FORMAT_2: &str = "
+CREATE TABLE worlds (
+    key BLOB PRIMARY KEY NOT NULL CHECK (length(key) = 16),
+    name TEXT NOT NULL UNIQUE
+) STRICT, WITHOUT ROWID;
+CREATE TABLE events_2 (
+    seq INTEGER PRIMARY KEY,
+    id BLOB NOT NULL UNIQUE,
+    origin_journal BLOB NOT NULL,
+    origin_seq INTEGER NOT NULL,
+    world_key BLOB NOT NULL,
+    kind TEXT NOT NULL,
+    source TEXT NOT NULL,
+    text TEXT NOT NULL,
+    time_ns INTEGER NOT NULL,
+    depth INTEGER NOT NULL,
+    streams TEXT NOT NULL,
+    hash BLOB NOT NULL
+) STRICT;
+";
+
+/// The end of the move to the format 2, after the hook moved the rows.
+const FORMAT_2_END: &str = "
+DROP TABLE events;
+ALTER TABLE events_2 RENAME TO events;
+CREATE INDEX events_world ON events (world_key, seq);
+";
+
+/// The suffix of the copy that a migration keeps of a file of the format 1.
+const COPY_SUFFIX: &str = ".format-1";
+
+/// The migrations of a journal file, one for each format.
+pub(super) fn migrations() -> Migrations<'static> {
+    Migrations::new(vec![M::up(FORMAT_1), M::up_with_hook(FORMAT_2, rekey_rows)])
+}
+
+/// Runs each migration that the file of `conn` lacks. An error names the journal file `path`.
+pub(super) fn to_latest(conn: &mut Connection, path: &Path) -> Result<(), OpenError> {
+    migrations()
+        .to_latest(conn)
+        .map_err(|error| OpenError::Migration {
+            path: path.to_owned(),
+            // The text of this variant holds the whole SQL of the migration.
+            reason: match error {
+                rusqlite_migration::Error::RusqliteError { err, .. } => err.to_string(),
+                other => other.to_string(),
+            },
+        })
+}
+
+/// The migration state of a journal file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    /// No file is at the path, or a file of zero bytes. The open sets up a new journal.
+    Missing,
+    /// The file has the format that this build reads.
+    Current,
+    /// The file has an older format, and the open moves it to the format of this build.
+    Pending {
+        /// The format of the file.
+        from: i64,
+        /// The format of this build.
+        to: i64,
+    },
+    /// The file has a later format than this build reads.
+    TooNew {
+        /// The format of the file.
+        found: i64,
+        /// The format of this build.
+        supported: i64,
+    },
+    /// The file is not a journal of mu.
+    NotAJournal,
+}
+
+/// Reads the migration state of the journal file at `path` from its header, with no lock and
+/// no write. The running server can hold the lock of the file.
+///
+/// # Errors
+///
+/// An [`OpenError`] that names the file, for a path that is not a plain file or does not read.
+pub fn state(path: &Path) -> Result<State, OpenError> {
+    if plain_file(path)?.is_none_or(|metadata| metadata.len() == 0) {
+        return Ok(State::Missing);
+    }
+    let mut header = Vec::with_capacity(100);
+    File::open(path)
+        .and_then(|file| file.take(100).read_to_end(&mut header))
+        .map_err(|source| OpenError::Io {
+            path: path.to_owned(),
+            source,
+        })?;
+    let field = |at: usize| {
+        header
+            .get(at..at + 4)
+            .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
+            .map(|bytes| i64::from(i32::from_be_bytes(bytes)))
+    };
+    // The header keeps `user_version` at byte 60 and `application_id` at byte 68.
+    if !header.starts_with(SQLITE_MAGIC) || field(68) != Some(APPLICATION_ID) {
+        return Ok(State::NotAJournal);
+    }
+    Ok(match field(60) {
+        // No build writes a file with data and the format 0.
+        None | Some(..=0) => State::NotAJournal,
+        Some(FORMAT) => State::Current,
+        Some(found) if found > FORMAT => State::TooNew {
+            found,
+            supported: FORMAT,
+        },
+        Some(from) => State::Pending { from, to: FORMAT },
+    })
+}
+
+/// A migration that ran.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Migrated {
+    /// The format of the file before the run.
+    pub from: i64,
+    /// The format of the file after the run.
+    pub to: i64,
+}
+
+/// Moves the journal file at `path` to the format of this build, if it has an older format.
+/// The caller holds the lock of the file, and `_lock` proves it.
+///
+/// The run checks the hash chain of the old file with no write. It then writes the new journal
+/// to `<path>.new`, checks its chain, keeps a copy of the old file as `<path>.format-1`, and
+/// last puts the new file in the place of the journal file with one rename. A failure before
+/// that rename leaves the journal file as it was.
+///
+/// # Errors
+///
+/// An [`OpenError`] that names the file.
+pub fn run(path: &Path, _lock: &FileLock) -> Result<Option<Migrated>, OpenError> {
+    let State::Pending { from, to } = state(path)? else {
+        // The open of the file refuses each other state that it cannot read.
+        return Ok(None);
+    };
+    let span = tracing::info_span!(
+        "journal.migration",
+        mu.journal.format.from = from,
+        mu.journal.format.to = to,
+        otel.status_code = tracing::field::Empty,
+    );
+    let new = beside(path, ".new");
+    let part = beside(path, ".format-1.part");
+    let not_synced = span.in_scope(|| {
+        let moved = migrate(path, &new, &part);
+        if moved.is_err() {
+            span.record("otel.status_code", "ERROR");
+            // The next open removes what these calls leave.
+            let _ = remove_new(&new);
+            let _ = remove(&part);
+        }
+        moved
+    })?;
+    // Each notice names a path, so it is outside the span: an event inside a span goes to
+    // the collector with that span.
+    tracing::warn!(
+        "the journal {} moved from format {from} to format {to}, and the copy of the old file is {}",
+        path.display(),
+        beside(path, COPY_SUFFIX).display()
+    );
+    if let Some(error) = not_synced {
+        tracing::warn!("the moved journal is in place, but its directory did not sync: {error}");
+    }
+    Ok(Some(Migrated { from, to }))
+}
+
+/// The steps of [`run`] for a file of the format 1. After the new file is in the place of the
+/// journal file, an error of the sync of the directory is a value, not a failure.
+fn migrate(path: &Path, new: &Path, part: &Path) -> Result<Option<OpenError>, OpenError> {
+    let sqlite = |at: &Path| {
+        let at = at.to_owned();
+        move |source| OpenError::Sqlite {
+            path: at.clone(),
+            source,
+        }
+    };
+    let io = |at: &Path| {
+        let at = at.to_owned();
+        move |source: io::Error| OpenError::Io {
+            path: at.clone(),
+            source,
+        }
+    };
+    // The WAL that SQLite makes takes the permissions of the file.
+    private(path)?;
+    let old = Connection::open_with_flags(path, open_flags()).map_err(sqlite(path))?;
+    pragma(&old, path, "locking_mode", "EXCLUSIVE", "exclusive")?;
+    // A refused file keeps its bytes: its close copies no WAL into it.
+    old.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
+        .map_err(sqlite(path))?;
+    let before = file::walk(&old, path, Chain::V1)?;
+    // The file must hold each page before its copy, so this close copies the WAL into it.
+    old.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, false)
+        .map_err(sqlite(path))?;
+    let busy: i64 = old
+        .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
+        .map_err(sqlite(path))?;
+    if busy != 0 {
+        return Err(OpenError::Leftover {
+            path: path.to_owned(),
+            file: beside(path, "-wal"),
+        });
+    }
+    old.close().map_err(|(_, source)| sqlite(path)(source))?;
+    leftover(path, "-wal")?;
+
+    remove_new(new)?;
+    remove(part)?;
+    let copy = beside(path, COPY_SUFFIX);
+    let kept = match fs::symlink_metadata(&copy) {
+        Ok(_) if same_bytes(path, &copy)? => true,
+        Ok(_) => {
+            return Err(OpenError::Copy {
+                path: path.to_owned(),
+                copy,
+            });
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+        Err(source) => return Err(io(&copy)(source)),
+    };
+
+    fs::copy(path, new).map_err(io(new))?;
+    let mut conn = Connection::open_with_flags(new, open_flags()).map_err(sqlite(new))?;
+    pragma(&conn, new, "locking_mode", "EXCLUSIVE", "exclusive")?;
+    to_latest(&mut conn, path)?;
+    let after = file::walk(&conn, new, Chain::V2)?;
+    if (after.id, after.first, after.last) != (before.id, before.first, before.last) {
+        return Err(OpenError::Migrated {
+            path: new.to_owned(),
+            reason: format!(
+                "it holds the events {} to {} of the journal {}, and the old file holds {} to {} of {}",
+                after.first, after.last, after.id, before.first, before.last, before.id
+            ),
+        });
+    }
+    // The close copies the WAL into the file and removes the WAL.
+    conn.close().map_err(|(_, source)| sqlite(new)(source))?;
+    leftover(new, "-wal")?;
+
+    if !kept {
+        let mut from = File::open(path).map_err(io(path))?;
+        let mut to = File::options()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(part)
+            .map_err(io(part))?;
+        io::copy(&mut from, &mut to)
+            .and_then(|_| to.sync_all())
+            .map_err(io(part))?;
+        fs::rename(part, &copy).map_err(io(&copy))?;
+    }
+    fs::rename(new, path).map_err(io(path))?;
+    // The journal file has the new format from here on, so a directory that does not sync is
+    // no failure of the migration.
+    Ok(sync_dir(path).err())
+}
+
+/// Whether the plain files `one` and `other` hold the same bytes. A thing at `other` that is
+/// not a plain file does not.
+fn same_bytes(one: &Path, other: &Path) -> Result<bool, OpenError> {
+    let io = |at: &Path| {
+        let at = at.to_owned();
+        move |source| OpenError::Io {
+            path: at.clone(),
+            source,
+        }
+    };
+    let metadata = fs::symlink_metadata(other).map_err(io(other))?;
+    let size = fs::metadata(one).map_err(io(one))?.len();
+    if !metadata.is_file() || metadata.len() != size {
+        return Ok(false);
+    }
+    let mut one_file = io::BufReader::new(File::open(one).map_err(io(one))?);
+    let mut other_file = io::BufReader::new(File::open(other).map_err(io(other))?);
+    let mut one_block = [0_u8; 8192];
+    let mut other_block = [0_u8; 8192];
+    loop {
+        let read = one_file.read(&mut one_block).map_err(io(one))?;
+        if read == 0 {
+            return Ok(true);
+        }
+        other_file
+            .read_exact(&mut other_block[..read])
+            .map_err(io(other))?;
+        if one_block[..read] != other_block[..read] {
+            return Ok(false);
+        }
+    }
+}
+
+/// The hook of the migration to the format 2. It gives each world a key, writes each event
+/// with the hash of the format 2, and puts the new table in the place of the old one.
+fn rekey_rows(tx: &Transaction<'_>) -> HookResult {
+    let bad = |reason: String| HookError::Hook(reason);
+    let meta = |key: &str| {
+        tx.query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| {
+            row.get::<_, rusqlite::types::Value>(0)
+        })
+        .optional()
+    };
+    // A new journal file has no `meta` row yet, and no event.
+    if let Some(rusqlite::types::Value::Text(id)) = meta("journal_id")? {
+        let id = Ulid::from_string(&id).map_err(|error| bad(format!("the journal id: {error}")))?;
+        let Some(rusqlite::types::Value::Integer(anchor_seq)) = meta("anchor_seq")? else {
+            return Err(bad("the meta row anchor_seq does not read".to_owned()));
+        };
+        let Some(rusqlite::types::Value::Blob(anchor_hash)) = meta("anchor_hash")? else {
+            return Err(bad("the meta row anchor_hash does not read".to_owned()));
+        };
+        let anchor_seq = u64::try_from(anchor_seq)
+            .map_err(|_| bad(format!("the anchor number {anchor_seq}")))?;
+        let mut rekey = Rekey::new(id, Seq(anchor_seq), hash_of(&anchor_hash).map_err(bad)?);
+        tx.execute(
+            "UPDATE meta SET value = ?1 WHERE key = 'anchor_hash'",
+            params![&rekey.hash()[..]],
+        )?;
+        let mut select = tx.prepare(file::SELECT_V1)?;
+        let mut world = tx.prepare("INSERT INTO worlds (key, name) VALUES (?1, ?2)")?;
+        let mut insert = tx.prepare(&file::insert_sql("events_2"))?;
+        let mut rows = select.query([])?;
+        while let Some(row) = rows.next()? {
+            let (event, origin, stored) = file::stored_of(row)?.map_err(bad)?;
+            let rekeyed = rekey
+                .next(&event, origin, &stored)
+                .ok_or_else(|| bad(format!("the hash chain breaks at event {}", event.seq)))?;
+            if rekeyed.fresh {
+                world.execute(params![
+                    &rekeyed.key.to_bytes()[..],
+                    event.world.to_string()
+                ])?;
+            }
+            file::insert_event(&mut insert, &event, rekeyed.key, origin, &rekeyed.hash)?;
+        }
+        tx.execute(
+            "UPDATE meta SET value = ?1 WHERE key = 'last_hash'",
+            params![&rekey.hash()[..]],
+        )?;
+    }
+    tx.execute_batch(FORMAT_2_END)?;
+    Ok(())
+}
+
+/// The move of a chain of the format 1 to the format 2, one event at a time. It checks each
+/// event against the old chain, gives each world one new key, and computes the new chain. The
+/// migration of a journal file and the restore of a backup of the version 1 both use it.
+pub(super) struct Rekey {
+    keys: HashMap<WorldId, Ulid>,
+    old: Hash,
+    new: Hash,
+}
+
+/// What [`Rekey::next`] gives for one event.
+pub(super) struct Rekeyed {
+    /// The key of the world of the event.
+    pub key: Ulid,
+    /// Whether this event is the first of its world.
+    pub fresh: bool,
+    /// The hash of the event in the chain of the format 2.
+    pub hash: Hash,
+}
+
+impl Rekey {
+    /// The move of the chain of the journal `journal`, which starts after `anchor_seq` with the
+    /// hash `anchor_hash` of the format 1. An anchor above 0 keeps its hash.
+    pub(super) fn new(journal: Ulid, anchor_seq: Seq, anchor_hash: Hash) -> Self {
+        Self {
+            keys: HashMap::new(),
+            old: anchor_hash,
+            new: if anchor_seq == Seq(0) {
+                genesis(journal)
+            } else {
+                anchor_hash
+            },
+        }
+    }
+
+    /// The hash of the format 2 at the last event, or at the anchor before the first.
+    pub(super) const fn hash(&self) -> Hash {
+        self.new
+    }
+
+    /// The hash of the format 1 at the last event, or at the anchor before the first.
+    pub(super) const fn old_hash(&self) -> Hash {
+        self.old
+    }
+
+    /// The key and the new hash of `event`, or none if `stored` is not its hash in the chain of
+    /// the format 1.
+    pub(super) fn next(&mut self, event: &Event, origin: Origin, stored: &Hash) -> Option<Rekeyed> {
+        let old = link_v1(&self.old, event, origin);
+        if old != *stored {
+            return None;
+        }
+        let known = self.keys.get(&event.world).copied();
+        let key = known.unwrap_or_else(Ulid::generate);
+        if known.is_none() {
+            self.keys.insert(event.world.clone(), key);
+        }
+        let hash = link(&self.new, event, key, origin);
+        self.old = old;
+        self.new = hash;
+        Some(Rekeyed {
+            key,
+            fresh: known.is_none(),
+            hash,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::time::{Duration, SystemTime};
+
+    use tempfile::TempDir;
+
+    use super::*;
+    use crate::event::{EventKind, Source};
+    use crate::journal::contract::new_event;
+    use crate::journal::file::{genesis_v1, time_ns};
+    use crate::journal::{FileJournal, Journal};
+
+    /// What [`format_1`] wrote.
+    struct Old {
+        _dir: TempDir,
+        path: PathBuf,
+        id: Ulid,
+        events: Vec<Event>,
+    }
+
+    /// A journal file of the format 1 with one event for each world and text of `events`,
+    /// after the anchor `anchor_seq`. The file comes from the first migration alone and from
+    /// the hash of the format 1. The events from the index `in_wal` on stay in the `-wal` file.
+    fn format_1(anchor_seq: u64, events: &[(&str, &str)], in_wal: usize) -> Old {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("j.db");
+        let mut conn = Connection::open(&path).unwrap();
+        conn.pragma_update(None, "application_id", APPLICATION_ID)
+            .unwrap();
+        Migrations::new(vec![M::up(FORMAT_1)])
+            .to_latest(&mut conn)
+            .unwrap();
+        let id = Ulid::generate();
+        let anchor_hash = if anchor_seq == 0 {
+            genesis_v1(id)
+        } else {
+            [7; 64]
+        };
+        let anchor = i64::try_from(anchor_seq).unwrap();
+        for (key, value) in [
+            ("journal_id", rusqlite::types::Value::Text(id.to_string())),
+            ("created_ms", rusqlite::types::Value::Integer(1)),
+            ("anchor_seq", rusqlite::types::Value::Integer(anchor)),
+            (
+                "anchor_hash",
+                rusqlite::types::Value::Blob(anchor_hash.to_vec()),
+            ),
+            ("last_seq", rusqlite::types::Value::Integer(anchor)),
+            (
+                "last_hash",
+                rusqlite::types::Value::Blob(anchor_hash.to_vec()),
+            ),
+        ] {
+            conn.execute(
+                "INSERT INTO meta (key, value) VALUES (?1, ?2)",
+                params![key, value],
+            )
+            .unwrap();
+        }
+        conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+        let mut hash = anchor_hash;
+        let mut written = Vec::new();
+        for (index, (world, text)) in events.iter().enumerate() {
+            if index == in_wal {
+                conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+                    .unwrap();
+                conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
+                    .unwrap();
+            }
+            let new = new_event(world, text);
+            let seq = Seq(anchor_seq + 1 + index as u64);
+            let event = Event {
+                seq,
+                id: Ulid::generate(),
+                world: new.world,
+                kind: EventKind::Line,
+                source: Source::Game,
+                text: new.text,
+                time: SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000 + seq.0),
+                depth: 0,
+                streams: new.streams,
+            };
+            let origin = Origin { journal: id, seq };
+            hash = link_v1(&hash, &event, origin);
+            conn.execute(
+                "INSERT INTO events (seq, id, origin_journal, origin_seq, world, kind, source, \
+                 text, time_ns, depth, streams, hash) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                params![
+                    i64::try_from(seq.0).unwrap(),
+                    &event.id.to_bytes()[..],
+                    &id.to_bytes()[..],
+                    i64::try_from(seq.0).unwrap(),
+                    event.world.to_string(),
+                    event.kind.name(),
+                    event.source.name(),
+                    event.text,
+                    time_ns(event.time),
+                    0_i64,
+                    event.streams.to_wire().join(" "),
+                    &hash[..],
+                ],
+            )
+            .unwrap();
+            conn.execute(
+                "UPDATE meta SET value = ?1 WHERE key = 'last_seq'",
+                [i64::try_from(seq.0).unwrap()],
+            )
+            .unwrap();
+            conn.execute(
+                "UPDATE meta SET value = ?1 WHERE key = 'last_hash'",
+                params![&hash[..]],
+            )
+            .unwrap();
+            written.push(event);
+        }
+        conn.close().unwrap();
+        Old {
+            _dir: dir,
+            path,
+            id,
+            events: written,
+        }
+    }
+
+    const EVENTS: &[(&str, &str)] = &[
+        ("alpha/aria", "a1"),
+        ("beta/bryn", "b1"),
+        ("alpha/aria", "a2"),
+        ("beta/bryn", "b2"),
+        ("alpha/aria", "a3"),
+    ];
+
+    /// The schema of the file at `path`, as SQLite keeps it.
+    fn schema(path: &Path) -> Vec<(String, String, Option<String>)> {
+        let conn = Connection::open(path).unwrap();
+        let mut statement = conn
+            .prepare("SELECT type, name, sql FROM sqlite_schema ORDER BY type, name")
+            .unwrap();
+        statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+
+    fn format_of(path: &Path) -> i64 {
+        Connection::open(path)
+            .unwrap()
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn a_new_file_and_a_migrated_file_have_one_schema() {
+        let old = format_1(0, EVENTS, EVENTS.len());
+        drop(FileJournal::open(&old.path).unwrap());
+        let dir = tempfile::tempdir().unwrap();
+        let new = dir.path().join("j.db");
+        drop(FileJournal::open(&new).unwrap());
+        assert_eq!(schema(&old.path), schema(&new));
+        assert_eq!((format_of(&old.path), format_of(&new)), (FORMAT, FORMAT));
+    }
+
+    #[test]
+    fn a_migrated_chain_passes_the_check() {
+        let old = format_1(0, EVENTS, EVENTS.len());
+        let before = fs::read(&old.path).unwrap();
+        assert_eq!(
+            state(&old.path).unwrap(),
+            State::Pending {
+                from: 1,
+                to: FORMAT
+            }
+        );
+        let journal = FileJournal::open(&old.path).unwrap();
+        assert_eq!(journal.journal_id(), old.id);
+        assert_eq!(journal.read(Seq(1), 100).unwrap().events, old.events);
+        let alpha = journal
+            .read_world(&"alpha/aria".parse().unwrap(), Seq(1), 100)
+            .unwrap();
+        assert_eq!(
+            alpha.iter().map(|event| event.seq.0).collect::<Vec<_>>(),
+            [1, 3, 5]
+        );
+        assert_eq!(journal.head().unwrap().worlds.len(), 2);
+        drop(journal);
+        assert_eq!(state(&old.path).unwrap(), State::Current);
+        assert_eq!(fs::read(beside(&old.path, COPY_SUFFIX)).unwrap(), before);
+        // The second open checks the chain of the format 2 again, and migrates nothing.
+        assert_eq!(FileJournal::open(&old.path).unwrap().last(), Seq(5));
+    }
+
+    #[test]
+    fn an_anchor_above_zero_keeps_its_hash() {
+        let old = format_1(3, EVENTS, EVENTS.len());
+        let journal = FileJournal::open(&old.path).unwrap();
+        let head = journal.head().unwrap();
+        assert_eq!((head.anchor_seq, head.anchor_hash), (Seq(3), [7; 64]));
+        assert_eq!(journal.read(Seq(1), 100).unwrap().events, old.events);
+        assert_eq!((head.last_seq, journal.last()), (Seq(8), Seq(8)));
+    }
+
+    #[test]
+    fn a_format_1_file_with_a_wal_migrates_each_event() {
+        let old = format_1(0, EVENTS, 2);
+        let wal = beside(&old.path, "-wal");
+        assert!(fs::metadata(&wal).unwrap().len() > 0);
+        let journal = FileJournal::open(&old.path).unwrap();
+        assert_eq!(journal.read(Seq(1), 100).unwrap().events, old.events);
+        drop(journal);
+        let copy = Connection::open(beside(&old.path, COPY_SUFFIX)).unwrap();
+        let kept: i64 = copy
+            .query_row("SELECT count(*) FROM events", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(kept, 5);
+    }
+
+    #[test]
+    fn a_migration_of_a_changed_event_writes_nothing() {
+        let old = format_1(0, EVENTS, EVENTS.len());
+        Connection::open(&old.path)
+            .unwrap()
+            .execute("UPDATE events SET text = 'changed' WHERE seq = 3", [])
+            .unwrap();
+        let before = fs::read(&old.path).unwrap();
+        let error = FileJournal::open(&old.path)
+            .err()
+            .expect("the open is refused");
+        assert!(matches!(error, OpenError::Chain { seq: 3, .. }), "{error}");
+        assert_eq!(fs::read(&old.path).unwrap(), before);
+        assert!(!beside(&old.path, COPY_SUFFIX).exists());
+        assert!(!beside(&old.path, ".new").exists());
+    }
+
+    #[test]
+    fn the_state_of_each_file() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(state(&dir.path().join("none.db")).unwrap(), State::Missing);
+        let text = dir.path().join("text.db");
+        fs::write(&text, b"not a database").unwrap();
+        assert_eq!(state(&text).unwrap(), State::NotAJournal);
+        let current = dir.path().join("j.db");
+        drop(FileJournal::open(&current).unwrap());
+        assert_eq!(state(&current).unwrap(), State::Current);
+        let set = |version: i64| {
+            Connection::open(&current)
+                .unwrap()
+                .pragma_update(None, "user_version", version)
+                .unwrap();
+        };
+        set(3);
+        assert_eq!(
+            state(&current).unwrap(),
+            State::TooNew {
+                found: 3,
+                supported: FORMAT
+            }
+        );
+        set(0);
+        assert_eq!(state(&current).unwrap(), State::NotAJournal);
+    }
+}

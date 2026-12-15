@@ -43,7 +43,13 @@ macro_rules! journal_contract {
             subscribe_from_the_next_number,
             subscribe_past_end,
             streams_never_skip,
-            journal_id_is_stable
+            journal_id_is_stable,
+            a_read_under_the_new_id,
+            the_old_id_starts_again,
+            an_id_with_events_is_refused,
+            a_world_with_no_event_into_an_id_with_events_is_refused,
+            an_append_under_the_new_id_after_a_rename,
+            a_world_with_no_event_renames
         );
     };
     (@each $make:expr, $($name:ident),+) => {
@@ -188,6 +194,119 @@ pub fn a_read_of_one_world_in_pages(make: Make<'_>) {
     let next = first.last().unwrap().seq.next();
     let second = journal.read_world(&alpha(), next, 2).unwrap();
     assert_eq!(seqs(&second), [5, 7]);
+}
+
+/// The world and the text of each event.
+fn texts(events: &[Event]) -> Vec<(String, &str)> {
+    events
+        .iter()
+        .map(|event| (event.world.to_string(), event.text.as_str()))
+        .collect()
+}
+
+/// The world and the text of each event of `world` in `journal`.
+fn texts_of(journal: &dyn Journal, world: &str) -> Vec<(String, String)> {
+    let events = journal
+        .read_world(&world.parse().unwrap(), Seq(1), 10)
+        .unwrap();
+    texts(&events)
+        .into_iter()
+        .map(|(world, text)| (world, text.to_owned()))
+        .collect()
+}
+
+fn pair(world: &str, text: &str) -> (String, String) {
+    (world.to_owned(), text.to_owned())
+}
+
+fn rename(journal: &dyn Journal, old: &str, new: &str) -> Result<(), super::JournalError> {
+    journal.rename_world(&old.parse().unwrap(), &new.parse().unwrap())
+}
+
+/// After a rename, a read under the new id gives the events with their numbers, and a read
+/// under the old id gives none.
+pub fn a_read_under_the_new_id(make: Make<'_>) {
+    let journal = make();
+    journal.append(&new_event("alpha/aria", "a1")).unwrap();
+    journal.append(&new_event("beta/bryn", "b1")).unwrap();
+    rename(&*journal, "alpha/aria", "gamma/gil").unwrap();
+    let renamed = journal
+        .read_world(&"gamma/gil".parse().unwrap(), Seq(1), 10)
+        .unwrap();
+    assert_eq!(seqs(&renamed), [1]);
+    assert_eq!(texts(&renamed), [("gamma/gil".to_owned(), "a1")]);
+    assert_eq!(texts_of(&*journal, "alpha/aria"), []);
+    assert_eq!(
+        texts(&journal.read(Seq(1), 10).unwrap().events),
+        [
+            ("gamma/gil".to_owned(), "a1"),
+            ("beta/bryn".to_owned(), "b1")
+        ]
+    );
+}
+
+/// An event that the journal records for the old id after a rename belongs to another world.
+pub fn the_old_id_starts_again(make: Make<'_>) {
+    let journal = make();
+    journal.append(&new_event("alpha/aria", "a1")).unwrap();
+    rename(&*journal, "alpha/aria", "gamma/gil").unwrap();
+    journal.append(&new_event("alpha/aria", "a2")).unwrap();
+    assert_eq!(
+        texts_of(&*journal, "alpha/aria"),
+        [pair("alpha/aria", "a2")]
+    );
+    assert_eq!(texts_of(&*journal, "gamma/gil"), [pair("gamma/gil", "a1")]);
+}
+
+/// A rename to an id with events fails and changes nothing.
+pub fn an_id_with_events_is_refused(make: Make<'_>) {
+    let journal = make();
+    journal.append(&new_event("alpha/aria", "a1")).unwrap();
+    journal.append(&new_event("beta/bryn", "b1")).unwrap();
+    let error = rename(&*journal, "alpha/aria", "beta/bryn").unwrap_err();
+    assert!(
+        matches!(error, super::JournalError::WorldHasEvents(_)),
+        "{error}"
+    );
+    assert_eq!(
+        texts_of(&*journal, "alpha/aria"),
+        [pair("alpha/aria", "a1")]
+    );
+}
+
+/// A rename of a world with no event to an id with events fails too.
+pub fn a_world_with_no_event_into_an_id_with_events_is_refused(make: Make<'_>) {
+    let journal = make();
+    journal.append(&new_event("beta/bryn", "b1")).unwrap();
+    let error = rename(&*journal, "alpha/aria", "beta/bryn").unwrap_err();
+    assert!(
+        matches!(error, super::JournalError::WorldHasEvents(_)),
+        "{error}"
+    );
+    assert_eq!(texts_of(&*journal, "beta/bryn"), [pair("beta/bryn", "b1")]);
+}
+
+/// An event that the journal records for the new id after a rename joins the renamed events.
+pub fn an_append_under_the_new_id_after_a_rename(make: Make<'_>) {
+    let journal = make();
+    journal.append(&new_event("alpha/aria", "a1")).unwrap();
+    rename(&*journal, "alpha/aria", "gamma/gil").unwrap();
+    journal.append(&new_event("gamma/gil", "a2")).unwrap();
+    assert_eq!(
+        texts_of(&*journal, "gamma/gil"),
+        [pair("gamma/gil", "a1"), pair("gamma/gil", "a2")]
+    );
+}
+
+/// A rename of a world with no event succeeds and changes nothing.
+pub fn a_world_with_no_event_renames(make: Make<'_>) {
+    let journal = make();
+    journal.append(&new_event("beta/bryn", "b1")).unwrap();
+    rename(&*journal, "alpha/aria", "gamma/gil").unwrap();
+    assert_eq!(
+        texts(&journal.read(Seq(1), 10).unwrap().events),
+        [("beta/bryn".to_owned(), "b1")]
+    );
 }
 
 /// A read past the last number gives no event.

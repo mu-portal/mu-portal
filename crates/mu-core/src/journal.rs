@@ -1,6 +1,6 @@
 //! The journal: one sequence of events for all worlds, and its subscribers.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::error::Error;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -17,6 +17,7 @@ use ulid::Ulid;
 #[cfg(any(test, feature = "contract"))]
 pub mod contract;
 pub mod file;
+pub mod migrate;
 mod subscription;
 
 pub use file::FileJournal;
@@ -46,6 +47,9 @@ pub enum JournalError {
     /// A write or a read failed. The cause is the error of the store behind the journal.
     #[error("the journal failed")]
     Failed(#[source] Box<dyn Error + Send + Sync>),
+    /// A rename names a new id that the journal already holds events under.
+    #[error("the journal holds events of the world {0}")]
+    WorldHasEvents(WorldId),
 }
 
 impl JournalError {
@@ -54,6 +58,7 @@ impl JournalError {
     pub fn cause(&self) -> String {
         match self {
             Self::Failed(source) => source.to_string(),
+            Self::WorldHasEvents(_) => self.to_string(),
         }
     }
 }
@@ -83,6 +88,17 @@ pub struct Opened {
     pub events: Vec<Event>,
 }
 
+/// The encoding of a hash chain.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Chain {
+    /// The chain of the journal format 1 and of a backup of the version 1. Each hash covers
+    /// the id of the world of its event.
+    V1,
+    /// The chain of the journal format 2 and of a backup of the version 2. Each hash covers
+    /// the key of the world of its event.
+    V2,
+}
+
 /// What names a journal file and its hash chain.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Head {
@@ -98,6 +114,9 @@ pub struct Head {
     pub last_seq: Seq,
     /// The hash of the last event, or the hash of the anchor with no event.
     pub last_hash: file::Hash,
+    /// The id of each world of the journal by its key, at the read of the head. A restore
+    /// does not read it: the events of a backup name their worlds.
+    pub worlds: BTreeMap<Ulid, WorldId>,
 }
 
 /// An event as a journal file stores it, with its origin and its hash.
@@ -111,6 +130,9 @@ pub struct StoredEvent {
     pub origin_seq: Seq,
     /// The hash of the chain at this event.
     pub hash: file::Hash,
+    /// The key of the world of the event, which the hash covers. An event of a backup of the
+    /// version 1 has none.
+    pub world_key: Option<Ulid>,
 }
 
 /// A restore that the journal refuses or that fails. The journal stays as it was, except after
@@ -201,6 +223,15 @@ pub trait Journal: Send + Sync + 'static {
         limit: usize,
     ) -> Result<Vec<Event>, JournalError>;
 
+    /// Gives the events of the world `old` to the id `new`, so a read of `new` gives them and
+    /// a read of `old` gives none. A world with no event is a success. No event is recorded.
+    ///
+    /// # Errors
+    ///
+    /// [`JournalError::WorldHasEvents`] when the journal holds an event of `new`, and
+    /// [`JournalError::Failed`] when the journal cannot write.
+    fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), JournalError>;
+
     /// The bounds, a live receiver and the first page from `from`, taken under the lock of
     /// `append`. So no event falls between the page and the receiver, and no drop falls between
     /// the bounds and the page.
@@ -251,14 +282,14 @@ pub trait Journal: Send + Sync + 'static {
     }
 
     /// Starts a restore of a backup with the header `head` into this journal, which must hold
-    /// no event.
+    /// no event. The hashes of the backup have the encoding `chain`.
     ///
     /// # Errors
     ///
     /// [`RestoreError::InMemory`], [`RestoreError::HoldsEvents`], [`RestoreError::BadHead`],
     /// or [`RestoreError::Journal`] when the new file cannot be made.
-    fn restore(&self, head: &Head) -> Result<Box<dyn Restore + '_>, RestoreError> {
-        let _ = head;
+    fn restore(&self, head: &Head, chain: Chain) -> Result<Box<dyn Restore + '_>, RestoreError> {
+        let _ = (head, chain);
         Err(RestoreError::InMemory)
     }
 }
@@ -399,6 +430,17 @@ impl Journal for MemoryJournal {
         Ok(self.lock().from(from, limit, |event| event.world == *world))
     }
 
+    fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), JournalError> {
+        let mut inner = self.lock();
+        if inner.events.iter().any(|event| event.world == *new) {
+            return Err(JournalError::WorldHasEvents(new.clone()));
+        }
+        for event in inner.events.iter_mut().filter(|event| event.world == *old) {
+            event.world = new.clone();
+        }
+        Ok(())
+    }
+
     fn open(&self, from: Seq, limit: usize) -> Result<Opened, JournalError> {
         let inner = self.lock();
         Ok(Opened {
@@ -448,9 +490,10 @@ mod tests {
             anchor_hash: [0; 64],
             last_seq: Seq(0),
             last_hash: [0; 64],
+            worlds: BTreeMap::new(),
         };
         assert!(matches!(
-            journal.restore(&head),
+            journal.restore(&head, Chain::V2),
             Err(RestoreError::InMemory)
         ));
     }

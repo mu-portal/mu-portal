@@ -89,8 +89,8 @@ model {
       api -> sessions 'sends input'
       sessions -> journal 'records events'
       journal -> api 'feeds the event stream'
-      store -> sessions 'the worlds of the start, each change of a reload, and the world of an add or a remove'
-      api -> store 'resolves one client, asks for a reload, writes a layout or a layout choice, and adds or removes a world'
+      store -> sessions 'the worlds of the start, each change of a reload, and the world of an add, a remove or a rename'
+      api -> store 'resolves one client, asks for a reload, writes a layout or a layout choice, and adds, removes or renames a world'
       store -> api 'each new store hash'
     }
 
@@ -98,14 +98,14 @@ model {
     configVerb -> server.api 'GetClientConfig and ReloadConfig'
     layoutVerb -> server.api 'ListLayouts, DescribeLayout, UseLayout and EditLayout'
     serverVerbs -> server.api 'GetServerStatus, ListWorlds, StopServer and RestartServer'
-    worldVerbs -> server.api 'ListWorlds, GetSecretStore, AddWorld and RemoveWorld'
+    worldVerbs -> server.api 'ListWorlds, GetSecretStore, AddWorld, RemoveWorld and RenameWorld'
     devices -> server.api 'commands and event stream'
   }
 
   player -> mu.terminal 'plays in'
   player -> mu.devices 'plays on'
   player -> mu.configVerb 'shows and reloads the configuration'
-  player -> mu.worldVerbs 'adds and removes worlds'
+  player -> mu.worldVerbs 'adds, removes and renames worlds'
   player -> mu.layoutVerb 'shows, chooses and changes the layouts'
   player -> mu.serverVerbs 'starts, stops and restarts the server'
   mu.server.sessions -> games 'telnet'

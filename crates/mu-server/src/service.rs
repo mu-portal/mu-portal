@@ -378,6 +378,7 @@ fn world_change(world: &WorldId, change: WorldChange) -> proto::WorldChange {
             proto::WorldChangeKind::WORLD_CHANGE_KIND_REMOVED_AFTER_DISCONNECT
         }
         WorldChange::ScriptsApplied => proto::WorldChangeKind::WORLD_CHANGE_KIND_SCRIPTS_APPLIED,
+        WorldChange::Renamed => proto::WorldChangeKind::WORLD_CHANGE_KIND_RENAMED,
     };
     let changes = match change {
         WorldChange::Changed(changes) => changes,
@@ -1107,6 +1108,40 @@ impl proto::PortalService for PortalApi {
         .await
     }
 
+    async fn rename_world(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, proto::RenameWorldRequest>,
+    ) -> ServiceResult<proto::RenameWorldResponse> {
+        traced("RenameWorld", async {
+            let id = |text: &str| {
+                text.parse::<WorldId>().map_err(|error| {
+                    ConnectError::invalid_argument(format!("{}: {error}", shown(text)))
+                })
+            };
+            let old = id(request.world)?;
+            Span::current().record("mu.world", tracing::field::display(&old));
+            let new = id(request.new_world)?;
+            if self.portal.is_held() {
+                return Err(convert::status(&PortalError::WaitsForRestore));
+            }
+            let recipe = Arc::clone(&self.recipe);
+            let secrets = Arc::clone(&self.secrets);
+            let done = self
+                .store
+                .rename_world(self.portal.clone(), recipe, secrets, old, new.clone())
+                .await
+                .map_err(|error| write_status(&error))?;
+            Response::ok(proto::RenameWorldResponse {
+                written: done.written,
+                world: Some(world_change(&new, WorldChange::Renamed)).into(),
+                failures: done.failures.iter().map(notice).collect(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
     async fn disconnect(
         &self,
         _ctx: RequestContext,
@@ -1497,6 +1532,10 @@ mod tests {
             _: usize,
         ) -> Result<Vec<mu_core::Event>, mu_core::JournalError> {
             Err(disk_full())
+        }
+
+        fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), mu_core::JournalError> {
+            self.0.rename_world(old, new)
         }
 
         fn open(&self, from: Seq, limit: usize) -> Result<mu_core::Opened, mu_core::JournalError> {

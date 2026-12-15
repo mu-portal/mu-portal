@@ -862,6 +862,77 @@ async fn certificate_that_does_not_parse() {
     }
 }
 
+/// A server that exports to `collector`, with the journal file `path`.
+fn on_journal(collector: &Collector, path: &std::path::Path) -> Setup {
+    let mut setup = Setup::endpoint(&collector.url());
+    setup.builder = setup.builder.journal_file(path);
+    setup
+}
+
+#[tokio::test]
+async fn span_of_a_migration() {
+    let collector = Collector::start(Mode::Http).await;
+    let dir = support::process::private_tempdir();
+    let path = dir.path().join("j.db");
+    support::write_journal_fixture("journal-format-1.db", &path);
+    let run = on_journal(&collector, &path).one_send().await;
+    assert!(run.status.success(), "{:?}", run.stderr);
+    let span = one_span(&collector, "journal.migration");
+    // Each format is a number, not its text.
+    let number = |key: &str| {
+        span.attributes
+            .iter()
+            .find(|attribute| attribute.key == key)
+            .and_then(|attribute| attribute.value.as_ref()?.value.clone())
+    };
+    assert_eq!(
+        (
+            number("mu.journal.format.from"),
+            number("mu.journal.format.to")
+        ),
+        (Some(Value::IntValue(1)), Some(Value::IntValue(2)))
+    );
+    // The span names no path and no text of an event, in its attributes and in its events.
+    let shown = format!("{:?} {:?}", span.attributes, span.events);
+    assert!(
+        !shown.contains("j.db") && !shown.contains("Welcome"),
+        "{shown}"
+    );
+}
+
+#[tokio::test]
+async fn span_of_a_migration_that_fails() {
+    let collector = Collector::start(Mode::Http).await;
+    let dir = support::process::private_tempdir();
+    let path = dir.path().join("j.db");
+    support::write_journal_fixture("journal-format-1.db", &path);
+    std::fs::write(dir.path().join("j.db.format-1"), "keep").unwrap();
+    let output = on_journal(&collector, &path).output().await;
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{}",
+        support::stderr(&output)
+    );
+    let span = one_span(&collector, "journal.migration");
+    let status = span.status.as_ref().expect("the span has a status");
+    assert_eq!(status.code, StatusCode::Error as i32);
+}
+
+#[tokio::test]
+async fn no_migration_span_for_a_current_file() {
+    let collector = Collector::start(Mode::Http).await;
+    let dir = support::process::private_tempdir();
+    let path = dir.path().join("j.db");
+    let first = on_journal(&collector, &path).one_send().await;
+    assert!(first.status.success(), "{:?}", first.stderr);
+    let second = on_journal(&collector, &path).one_send().await;
+    assert!(second.status.success(), "{:?}", second.stderr);
+    // The collector got the spans of both servers, so a migration span would be there.
+    assert_eq!(spans_named(&collector, "mu.v1.PortalService/Send").len(), 2);
+    assert_eq!(spans_named(&collector, "journal.migration").len(), 0);
+}
+
 #[tokio::test]
 async fn span_of_a_send() {
     let collector = Collector::start(Mode::Http).await;

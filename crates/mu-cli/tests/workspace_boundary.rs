@@ -63,6 +63,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "rand_core",
             "rcgen",
             "rusqlite",
+            "rusqlite_migration",
             "rustls",
             "rustls-platform-verifier",
             "rustls-webpki",

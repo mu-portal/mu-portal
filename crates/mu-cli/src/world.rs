@@ -90,6 +90,16 @@ enum WorldCommand {
         #[command(flatten)]
         bootstrap: BootstrapArgs,
     },
+    /// Ask the server to give a disconnected world a new id. The world keeps its scripts, the
+    /// item of its password that the server made, its layout entries and its history
+    Rename {
+        /// The id of the world, `<game>/<character>`
+        old: WorldId,
+        /// The new id of the world, `<game>/<character>`
+        new: WorldId,
+        #[command(flatten)]
+        bootstrap: BootstrapArgs,
+    },
 }
 
 /// Arguments of `mu world add`.
@@ -165,6 +175,11 @@ pub fn run(args: &WorldArgs) -> ExitCode {
         WorldCommand::Import(args) => world_import::run(args),
         WorldCommand::Password { id, bootstrap } => password(id, bootstrap),
         WorldCommand::Remove { id, bootstrap } => remove(id, bootstrap),
+        WorldCommand::Rename {
+            old,
+            new,
+            bootstrap,
+        } => rename(old, new, bootstrap),
     }
 }
 
@@ -314,6 +329,27 @@ fn remove(id: &WorldId, bootstrap: &BootstrapArgs) -> ExitCode {
                 ),
                 &reply.failures,
             )
+        }
+        Err(error) => fail(&error),
+    }
+}
+
+fn rename(old: &WorldId, new: &WorldId, bootstrap: &BootstrapArgs) -> ExitCode {
+    let (world, new_world) = (old.to_string(), new.to_string());
+    let reply = store_reached(bootstrap, async |client| {
+        client.rename_world(&world, &new_world).await
+    });
+    match reply {
+        Ok(reply) => {
+            warn_failures(&reply.failures);
+            let mut lines = reply.written.iter().fold(String::new(), |mut text, path| {
+                let _ = writeln!(text, "{}", filter(path, &STORE));
+                text
+            });
+            if let Some(change) = reply.world.as_option() {
+                let _ = writeln!(lines, "{old}: renamed to {}", filter(&change.world, &STORE));
+            }
+            finished(crate::print("world", &lines), &reply.failures)
         }
         Err(error) => fail(&error),
     }

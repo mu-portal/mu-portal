@@ -29,8 +29,10 @@ use tokio::sync::{Mutex, watch};
 use crate::host::WorldRecipe;
 use crate::write;
 
+mod rename;
 mod worlds;
 
+pub use rename::WorldRenamed;
 pub use worlds::{AddChange, AddWorld, RemoveChange, WorldAdded, WorldRemoved};
 
 /// The check of `server.toml` that the start of `mu-cli` also runs. It takes the entry of the
@@ -804,6 +806,8 @@ pub enum WorldChange {
     RemovedAfterDisconnect,
     /// The changed scripts of the world run from its next line on.
     ScriptsApplied,
+    /// The world has this id from a rename.
+    Renamed,
 }
 
 /// `changes` with no waiting setting when the world `id` has no connection and no connect, so
@@ -1268,8 +1272,8 @@ impl Store {
 
     /// Reads the directory again. A new client part replaces the current one if its store hash
     /// differs. A change to `server.toml` is listed, and applies at the next start. The worlds
-    /// of the engine do not change: [`Store::apply`], [`Store::add_world`] and
-    /// [`Store::remove_world`] change them.
+    /// of the engine do not change: [`Store::apply`], [`Store::add_world`],
+    /// [`Store::remove_world`] and [`Store::rename_world`] change them.
     pub async fn reload(&self) -> Reloaded {
         let _one = self.reload.lock().await;
         self.reload_locked(WorldNotices::Keep).await.0
@@ -1462,8 +1466,8 @@ enum WorldNotices<'a> {
     /// The notices that the client part has, for a read that applies no world or only the world
     /// of an add. The notices of the other world files stay until `mu config reload`.
     Keep,
-    /// The notices that the client part has, but none of the file at this path, which a remove
-    /// deleted.
+    /// The notices that the client part has, but none of the file at this path: the character
+    /// file of a remove, or the old character file of a rename.
     KeepBut(&'a str),
 }
 
