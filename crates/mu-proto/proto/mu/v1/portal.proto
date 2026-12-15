@@ -84,6 +84,15 @@ service PortalService {
 
   // Reads a secret reference as a connect reads it. The answer holds no value.
   rpc CheckSecret(CheckSecretRequest) returns (CheckSecretResponse);
+
+  // Sends the journal file: first its header, then each stored event up to the last event at
+  // the start of the call. A memory journal refuses it with `failed_precondition`.
+  rpc BackupJournal(BackupJournalRequest) returns (stream BackupJournalResponse);
+
+  // Takes a backup: first its header, then each event. The server checks it and puts it in
+  // the place of a journal file that holds no events. The restored journal keeps the journal
+  // id, the numbers, the origins and the hashes of the backup.
+  rpc RestoreJournal(stream RestoreJournalRequest) returns (RestoreJournalResponse);
 }
 
 // `from_seq` is the first sequence number that the client wants. 0 and 1
@@ -663,3 +672,68 @@ message CheckSecretRequest {
 }
 
 message CheckSecretResponse {}
+
+message BackupJournalRequest {}
+
+message BackupJournalResponse {
+  oneof part {
+    JournalHeader header = 1;
+    StoredEvents events = 2;
+  }
+}
+
+// What names a journal and its chain. A hash is the 64 bytes of a SHA3-512 hash.
+message JournalHeader {
+  // The id of the journal, a ULID.
+  string journal_id = 1;
+  // The time of the creation of the journal, in milliseconds since the Unix epoch.
+  int64 created_ms = 2;
+  // The number before the first kept event, and the hash at that number.
+  uint64 anchor_seq = 3;
+  bytes anchor_hash = 4;
+  // The number and the hash of the last event, or the anchor with no event.
+  uint64 last_seq = 5;
+  bytes last_hash = 6;
+  // The version of `mu` that made the backup. A restore does not read it.
+  string mu_version = 7;
+}
+
+message StoredEvents {
+  repeated StoredEvent events = 1;
+}
+
+// An event as the journal file stores it, with its origin and its hash.
+message StoredEvent {
+  uint64 seq = 1;
+  // The ULID of the event.
+  string id = 2;
+  // The journal id and the number under which a journal first recorded the event.
+  string origin_journal = 3;
+  uint64 origin_seq = 4;
+  string world = 5;
+  // The snake-case names that the journal file stores.
+  string kind = 6;
+  string source = 7;
+  string text = 8;
+  // Nanoseconds since the Unix epoch, negative before it.
+  int64 time_ns = 9;
+  uint32 depth = 10;
+  repeated string streams = 11;
+  bytes hash = 12;
+}
+
+message RestoreJournalRequest {
+  oneof part {
+    JournalHeader header = 1;
+    StoredEvent event = 2;
+  }
+  // The line of the backup file that holds this part, which an error names.
+  uint64 line = 3;
+}
+
+message RestoreJournalResponse {
+  // The count of the restored events.
+  uint64 events = 1;
+  // The journal id of the restored journal.
+  string journal_id = 2;
+}

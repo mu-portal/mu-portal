@@ -1,0 +1,7 @@
+schema: spec-driven-reviewed
+created: 2026-12-14
+goal: |
+  we probably need to proceed with a db backup/restore functionality. jsonl with a schema is
+  probably right? I'm trying to figure out the right UX where the server may not be local, or
+  have an easily reachable filesystem. should 573 really be 'backup / restore' or
+  'checkpoint / restore'? 1 - but --wait-for-restore ?

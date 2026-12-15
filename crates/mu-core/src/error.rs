@@ -57,4 +57,7 @@ pub enum PortalError {
     /// The engine stopped.
     #[error("the server is stopping")]
     Stopped,
+    /// The server waits for a restore of its journal, so no world connects or records yet.
+    #[error("the server waits for a restore of its journal")]
+    WaitsForRestore,
 }

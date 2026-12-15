@@ -122,7 +122,7 @@ Later changes build these readers. Each one reads data that the file already hol
 
 | Reader | What it reads | Why the file is enough |
 |---|---|---|
-| Backup | The whole file, with the online backup of SQLite | The copy holds `meta` and the chain. A restore is an open, which checks the chain |
+| Backup | Through the API: the header with the journal id and the anchor, then each event with its hash, as JSON Lines | A restore writes each row again and checks the chain from the anchor. The [backup guide](/guides/journal-backup/) tells how |
 | Export | The events in order, the journal id and the anchor | Each row holds every field of an event and its hash. A reader computes the chain again |
 | Import | An export | The ULID of each event finds a duplicate. An import gives each event a new number in the chain of the target, and keeps its origin |
 | Archive by age | The events from the anchor to a number k | The archive is an export of that range. The file then sets `anchor_seq` to k and `anchor_hash` to the hash of k, and deletes the rows. The check already starts at the anchor |

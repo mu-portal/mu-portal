@@ -109,6 +109,25 @@ impl Reached {
         Ok((reached, answer))
     }
 
+    /// The answer of `call`, a call with no bound of its own: `call` gets the wait of the
+    /// server, and bounds each step with it.
+    ///
+    /// # Errors
+    ///
+    /// The text of a failed call.
+    pub fn unbounded<T>(
+        &self,
+        call: impl AsyncFnOnce(&PortalClient, Duration) -> Result<T, String>,
+    ) -> Result<T, String> {
+        self.runtime.block_on(call(&self.client, self.wait))
+    }
+
+    /// The text of a wait for an answer that ended.
+    #[must_use]
+    pub fn late(&self) -> String {
+        self.reach.late()
+    }
+
     /// The answer of `call`, a call that reaches a store. It waits for the time limit of a
     /// store and the wait of the server.
     ///

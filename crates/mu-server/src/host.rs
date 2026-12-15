@@ -126,6 +126,7 @@ pub struct HostBuilder {
     shown_dir: Option<String>,
     fake_ids: Vec<WorldId>,
     script_watch: bool,
+    wait_for_restore: bool,
 }
 
 impl HostBuilder {
@@ -143,6 +144,7 @@ impl HostBuilder {
             shown_dir: None,
             fake_ids: Vec::new(),
             script_watch: false,
+            wait_for_restore: false,
         }
     }
 
@@ -208,6 +210,14 @@ impl HostBuilder {
         self
     }
 
+    /// Whether the server waits for a restore of its journal before any world connects or
+    /// records. The serve then refuses a journal that holds events. The default is no wait.
+    #[must_use]
+    pub fn wait_for_restore(mut self, on: bool) -> Self {
+        self.wait_for_restore = on;
+        self
+    }
+
     /// Opens the store and resolves the configured worlds.
     ///
     /// # Errors
@@ -253,6 +263,7 @@ impl HostBuilder {
             shown_dir: self.shown_dir,
             record: BTreeMap::new(),
             script_watch: self.script_watch,
+            wait_for_restore: self.wait_for_restore,
         })
     }
 }
@@ -297,6 +308,7 @@ pub struct Host {
     shown_dir: Option<String>,
     record: BTreeMap<WorldId, bool>,
     script_watch: bool,
+    wait_for_restore: bool,
 }
 
 impl Host {
@@ -406,6 +418,7 @@ impl Host {
             },
             script_watch: self.script_watch,
             secrets: self.secrets,
+            wait_for_restore: self.wait_for_restore,
         };
         serve::serve(socket, parts, Arc::new(control), shutdown).await
     }

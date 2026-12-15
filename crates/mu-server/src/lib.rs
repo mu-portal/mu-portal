@@ -1,5 +1,6 @@
 //! API server of `mu`: the adapter between the engine and the schema.
 
+mod backup;
 pub mod control;
 pub mod convert;
 pub mod host;

@@ -45,7 +45,7 @@ fn help_lists_verbs() {
     assert_eq!(
         names,
         [
-            "client", "config", "layout", "secret", "server", "version", "world"
+            "client", "config", "journal", "layout", "secret", "server", "version", "world"
         ]
     );
     for (verb, description) in &listed {
@@ -55,7 +55,7 @@ fn help_lists_verbs() {
 
 #[test]
 fn help_for_one_verb() {
-    for verb in ["config", "layout", "secret", "server", "world"] {
+    for verb in ["config", "journal", "layout", "secret", "server", "world"] {
         let description = listed_verbs(&stdout(&mu(&["--help"])))
             .remove(verb)
             .expect("the help lists the verb");
@@ -167,4 +167,11 @@ proptest! {
         prop_assert!(output.stdout.is_empty());
         prop_assert!(names_verb(&stderr(&output), &verb));
     }
+}
+
+#[test]
+fn server_help_names_wait_for_restore() {
+    let output = mu(&["server", "--help"]);
+    assert_eq!(output.status.code(), Some(0));
+    assert!(stdout(&output).contains("--wait-for-restore"));
 }

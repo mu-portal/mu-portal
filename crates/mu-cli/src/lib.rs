@@ -1,5 +1,6 @@
 //! Command grammar of the `mu` binary.
 
+pub mod backup_format;
 pub mod bootstrap;
 pub mod build_info;
 pub mod client;
@@ -8,6 +9,7 @@ pub mod config_file;
 pub mod config_verb;
 pub mod env_path;
 pub mod journal;
+pub mod journal_verb;
 pub mod layout_verb;
 pub mod password;
 pub mod reached;
@@ -102,6 +104,8 @@ pub enum Verb {
     Client(ClientArgs),
     /// Show the configuration of one client, or reload the directory, on a running server
     Config(config_verb::ConfigVerbArgs),
+    /// Back up the journal of a running server to a file, or restore a backup
+    Journal(journal_verb::JournalVerbArgs),
     /// List, show, choose and change the layouts of a running server
     Layout(layout_verb::LayoutArgs),
     /// Set, list, remove and check the secrets of a running server
@@ -138,6 +142,7 @@ pub fn run(cli: Cli) -> ExitCode {
         None => client::run(&cli.client),
         Some(Verb::Client(args)) => client::run(&args),
         Some(Verb::Config(args)) => config_verb::run(&args),
+        Some(Verb::Journal(args)) => journal_verb::run(&args),
         Some(Verb::Layout(args)) => layout_verb::run(&args),
         Some(Verb::Secret(args)) => secret_verb::run(&args),
         Some(Verb::Server(args)) => server::run(&args),
