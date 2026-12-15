@@ -69,8 +69,8 @@ New code follows these rules.
 |---|---|---|
 | A seam gets a trait only if two or more implementations of it ship in `mu`. A fake for a test does not count. Each other layer is a concrete type. | The plan review, through the design rule for seams in `openspec/config.yaml` | The trait `PasswordStore` of `mu-server`, which has one implementation that ships |
 | A trait at a seam has contract tests that take any implementation of the trait. A change that adds an implementation runs them against it. | The plan review, through a design rule in `openspec/config.yaml` | None |
-| `mu-cli` only composes. It reads the arguments and the files, and it connects the parts. A rule about a world, the server or a client is in the crate that owns it. | Review, and the source rule test `crates/mu-cli/tests/source_rules.rs`, which fails when the source of `mu-cli` names a part of the recipe of a world or of the engine | The client rules that `mu-cli` takes from `mu-tui` |
+| `mu-cli` only composes. It reads the arguments and the files, and it connects the parts. A rule about a world, the server or a client is in the crate that owns it. | Review, and the source rule test `crates/mu-cli/tests/source_rules.rs`, which fails when the source of `mu-cli` names a part of the recipe of a world or of the engine | None |
 | A write through the API takes the context of the caller from the request. The server does not put its own kind or OS in its place. | Review, and the spec scenarios of the call | The layout writes, and the compare of the revision |
-| An identity is a type. A string or a position in a list does not identify an entry, a send or a revision. | Review | The entry names, the sends of the terminal client, and the store hash and the revision |
+| An identity is a type. A string or a position in a list does not identify an entry, a send or a revision. | Review | The entry names and the revision |
 
 The change that makes the code follow a rule removes that entry from the last column. If a test can enforce a rule, the change that makes the rule true adds that test.

@@ -180,7 +180,7 @@
       "type": "backend",
       "icon": "backend",
       "label": "Connection",
-      "sublabel": "thin now, full planned",
+      "sublabel": "send order, retries",
       "pos": [
         664,
         50

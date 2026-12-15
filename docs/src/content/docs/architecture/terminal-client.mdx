@@ -55,6 +55,8 @@ If the stream is lost during a catch-up, the client resumes it after the last ev
 
 ## One key press
 
-When the player presses Enter, the keymap gives the entry `send`. `update` clears the pose editor, returns the pane to the bottom and returns the effect Send. The event loop sends the line to the API and draws a frame.
+When the player presses Enter, the keymap gives the entry `send`. `update` clears the pose editor, returns the pane to the bottom and adds the line to the queue of the sends of `mu-client`. If no line of the world waits for an answer, the queue releases the line, and `update` returns the effect Send. The event loop sends the line to the API and draws a frame. The answer names the send by its identity, and the queue then releases the next line of that world, or gives back the refused line and the lines behind it.
+
+The retry of the configuration fetch is in `mu-client` too. A new store hash asks for a fetch, and a failed fetch asks for one wait before the next fetch.
 
 <LikeC4View viewId="keyPress" />
