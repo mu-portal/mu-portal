@@ -34,6 +34,9 @@ pub enum ServeError {
     /// A file that is not a socket is at the socket path.
     #[error("{} exists and is not a socket, so the server keeps it and does not start", .0.display())]
     NotASocket(PathBuf),
+    /// The server is to wait for a restore, and its journal cannot take one.
+    #[error("the server cannot wait for a restore: {0}")]
+    NoRestore(mu_core::RestoreError),
     /// An I/O error on a path.
     #[error("{}: {source}", path.display())]
     Io {
@@ -111,6 +114,8 @@ pub(crate) struct Parts {
     pub script_watch: bool,
     /// The stores of the secrets.
     pub secrets: Arc<SecretRouter>,
+    /// Whether the server waits for a restore before any world connects or records.
+    pub wait_for_restore: bool,
 }
 
 /// Runs steps 3 to 7 of the server: lock, clear, bind with mode 0600, write the line on
@@ -135,6 +140,12 @@ pub(crate) async fn serve(
     control: Arc<Control>,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<Ending, ServeError> {
+    if parts.wait_for_restore {
+        let head = parts.journal.head().map_err(ServeError::NoRestore)?;
+        if head.last_seq > mu_core::Seq(0) {
+            return Err(ServeError::NoRestore(mu_core::RestoreError::HoldsEvents));
+        }
+    }
     let _lock = lock(socket)?;
     clear(socket)?;
     let listener = UnixListener::bind(socket).map_err(at(socket))?;
@@ -157,13 +168,20 @@ pub(crate) async fn serve(
         shown,
         script_watch,
         secrets,
+        wait_for_restore,
     } = parts;
-    let portal = Portal::start(journal, worlds, handlers);
-    // The API serves while the worlds of the start read their secrets and connect.
-    tokio::spawn({
-        let portal = portal.clone();
-        async move { portal.connect_at_start().await }
-    });
+    let portal = if wait_for_restore {
+        // The release after a restore connects the worlds of the start.
+        Portal::start_held(journal, worlds, handlers)
+    } else {
+        let portal = Portal::start(journal, worlds, handlers);
+        // The API serves while the worlds of the start read their secrets and connect.
+        tokio::spawn({
+            let portal = portal.clone();
+            async move { portal.connect_at_start().await }
+        });
+        portal
+    };
 
     let (stopping, stop_receiver) = watch::channel(false);
     // The warning of a watcher that cannot start goes out before the socket serves.

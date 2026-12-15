@@ -587,3 +587,178 @@ async fn a_check_of_a_secret_holds_no_value() {
     assert_eq!(bad.code, connectrpc::ErrorCode::InvalidArgument);
     assert!(!bad.message.unwrap_or_default().contains("hunter2"));
 }
+
+/// The messages of a restore of a backup of a new journal file with `count` events, and the
+/// journal id of the backup.
+fn backup_of(count: u64) -> (Vec<proto::RestoreJournalRequest>, String) {
+    use mu_core::{FileJournal, NewEvent, Source};
+    use proto::__buffa::oneof::restore_journal_request::Part;
+    let dir = tempfile::tempdir().unwrap();
+    let journal = FileJournal::open(&dir.path().join("j.db")).unwrap();
+    for n in 1..=count {
+        journal
+            .append(&NewEvent {
+                world: "alpha/aria".parse().unwrap(),
+                kind: EventKind::Line,
+                source: Source::Game,
+                text: n.to_string(),
+                depth: 0,
+                streams: mu_config::stream::Streams::main(),
+            })
+            .unwrap();
+    }
+    let head = journal.head().unwrap();
+    let header = proto::JournalHeader {
+        journal_id: head.journal_id.to_string(),
+        created_ms: head.created_ms,
+        anchor_seq: head.anchor_seq.0,
+        anchor_hash: head.anchor_hash.to_vec(),
+        last_seq: head.last_seq.0,
+        last_hash: head.last_hash.to_vec(),
+        ..Default::default()
+    };
+    let mut requests = vec![proto::RestoreJournalRequest {
+        part: Some(Part::from(header)),
+        line: 1,
+        ..Default::default()
+    }];
+    for (line, row) in (2..).zip(journal.stored(Seq(1), 1000).unwrap()) {
+        let event = proto::StoredEvent {
+            seq: row.event.seq.0,
+            id: row.event.id.to_string(),
+            origin_journal: row.origin_journal.to_string(),
+            origin_seq: row.origin_seq.0,
+            world: row.event.world.to_string(),
+            kind: row.event.kind.name().to_owned(),
+            source: row.event.source.name().to_owned(),
+            text: row.event.text.clone(),
+            time_ns: mu_core::journal::file::time_ns(row.event.time),
+            depth: u32::from(row.event.depth),
+            streams: row.event.streams.to_wire(),
+            hash: row.hash.to_vec(),
+            ..Default::default()
+        };
+        requests.push(proto::RestoreJournalRequest {
+            part: Some(Part::Event(Box::new(event))),
+            line,
+            ..Default::default()
+        });
+    }
+    (requests, head.journal_id.to_string())
+}
+
+/// A builder over `dir` with an empty journal file in `journal_dir`, which waits for a restore.
+fn waiting(dir: &Path, journal_dir: &Path) -> HostBuilder {
+    let journal = mu_core::FileJournal::open(&journal_dir.join("j.db")).unwrap();
+    builder(dir)
+        .journal(Arc::new(journal))
+        .wait_for_restore(true)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restore_ends_the_streams() {
+    let (_listener, port) = game().await;
+    let dir = config(port, "");
+    let journal_dir = tempfile::tempdir().unwrap();
+    let serving = Serving::start(waiting(dir.path(), journal_dir.path())).await;
+    let client = serving.client();
+    let mut stream = client
+        .subscribe(proto::SubscribeRequest::default())
+        .await
+        .unwrap();
+    let first = stream.message().await.unwrap().unwrap().to_owned_message();
+    assert!(matches!(
+        first.message,
+        Some(proto::__buffa::oneof::subscribe_response::Message::Hello(_))
+    ));
+    let (requests, id) = backup_of(3);
+    let answer = client
+        .restore_journal(connectrpc::stream_iter(requests))
+        .await
+        .unwrap()
+        .into_owned();
+    assert_eq!(
+        (answer.events, answer.journal_id.as_str()),
+        (3, id.as_str())
+    );
+    tokio::time::timeout(BOUND, async {
+        while let Ok(Some(_)) = stream.message().await {}
+    })
+    .await
+    .expect("the stream ends");
+    let (hello, _) = hello_from(&serving, 1).await;
+    assert_eq!((hello.journal_id, hello.last_seq), (id, 3));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_held_server_skips_an_autoconnect_reload() {
+    let (listener, port) = game().await;
+    let dir = config(port, "");
+    let journal_dir = tempfile::tempdir().unwrap();
+    let serving = Serving::start(waiting(dir.path(), journal_dir.path())).await;
+    let client = serving.client();
+    write(
+        dir.path(),
+        "characters/alpha/aria.toml",
+        "autoconnect = true\n",
+    );
+    client
+        .reload_config(proto::ReloadConfigRequest::default())
+        .await
+        .unwrap();
+    let worlds = client
+        .list_worlds(proto::ListWorldsRequest::default())
+        .await
+        .unwrap()
+        .into_owned();
+    let states: Vec<_> = worlds
+        .worlds
+        .iter()
+        .map(|world| (world.id.as_str(), world.state))
+        .collect();
+    assert_eq!(
+        states,
+        [(
+            "alpha/aria",
+            proto::WorldState::WORLD_STATE_DISCONNECTED.into()
+        )]
+    );
+    let refused = client
+        .connect(proto::ConnectRequest {
+            world: "alpha/aria".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, connectrpc::ErrorCode::FailedPrecondition);
+    let (requests, _) = backup_of(0);
+    client
+        .restore_journal(connectrpc::stream_iter(requests))
+        .await
+        .unwrap();
+    let _game = accepted(&listener).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wait_on_a_memory_journal_fails() {
+    let (_listener, port) = game().await;
+    let dir = config(port, "");
+    let journal = Arc::new(MemoryJournal::new(64).unwrap());
+    let host = builder(dir.path())
+        .journal(journal)
+        .wait_for_restore(true)
+        .open()
+        .unwrap();
+    let socket_dir = tempfile::tempdir().unwrap();
+    let identity = Identity {
+        version: "test".to_owned(),
+        binary_size: 0,
+        binary_modified_ns: 0,
+    };
+    let control = Control::new(identity, Box::new(|| Box::pin(async { Ok(()) })));
+    let error = host
+        .serve(&socket_dir.path().join("s.sock"), control, async {})
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("memory"), "{error}");
+}

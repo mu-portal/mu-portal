@@ -233,14 +233,17 @@ fn link(previous: &Hash, event: &Event, origin: Origin) -> Hash {
 }
 
 /// Nanoseconds since the Unix epoch, negative before it, saturated at the bounds of `i64`.
-fn time_ns(time: SystemTime) -> i64 {
+#[must_use]
+pub fn time_ns(time: SystemTime) -> i64 {
     match time.duration_since(SystemTime::UNIX_EPOCH) {
         Ok(after) => i64::try_from(after.as_nanos()).unwrap_or(i64::MAX),
         Err(before) => i64::try_from(before.duration().as_nanos()).map_or(i64::MIN, |ns| -ns),
     }
 }
 
-fn time_of(ns: i64) -> SystemTime {
+/// The time `ns` nanoseconds after the Unix epoch, before it for a negative `ns`.
+#[must_use]
+pub fn time_of(ns: i64) -> SystemTime {
     let span = Duration::from_nanos(ns.unsigned_abs());
     if ns >= 0 {
         SystemTime::UNIX_EPOCH + span

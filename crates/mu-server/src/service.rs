@@ -17,6 +17,7 @@ use proto::PortalServiceExt as _;
 use tokio::sync::watch;
 use tracing::{Instrument as _, Span};
 
+use crate::backup;
 use crate::control::{Answer, Busy, Control, up_worlds};
 use crate::convert;
 use crate::host::WorldRecipe;
@@ -759,6 +760,47 @@ impl proto::PortalService for PortalApi {
                 Err(error) => Err(convert::status(&error)),
             },
         ))
+    }
+
+    fn backup_journal(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, proto::BackupJournalRequest>,
+    ) -> Ready<ServiceResult<ServiceStream<proto::BackupJournalResponse>>> {
+        let span = call_span("BackupJournal");
+        let _entered = span.enter();
+        let journal = Arc::clone(self.portal.journal());
+        ready(ended(
+            &span,
+            match journal.head() {
+                Ok(head) => Response::stream_ok(backup::backup_stream(
+                    journal,
+                    &head,
+                    &self.control.identity().version,
+                    backup::PAGE,
+                )),
+                Err(error) => Err(backup::status(&error, None)),
+            },
+        ))
+    }
+
+    async fn restore_journal(
+        &self,
+        _ctx: RequestContext,
+        requests: connectrpc::InboundStream<proto::RestoreJournalRequest>,
+    ) -> ServiceResult<proto::RestoreJournalResponse> {
+        traced("RestoreJournal", async {
+            let (head, events) = backup::restore(self.portal.journal(), requests).await?;
+            // The worlds connect while the answer goes out.
+            let portal = self.portal.clone();
+            tokio::spawn(async move { portal.release().await });
+            Response::ok(proto::RestoreJournalResponse {
+                events,
+                journal_id: head.journal_id.to_string(),
+                ..Default::default()
+            })
+        })
+        .await
     }
 
     fn list_worlds(
