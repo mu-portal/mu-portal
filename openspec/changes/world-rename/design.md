@@ -146,7 +146,7 @@ Both paths end in the `check` and the swap that the restore uses today. A line w
 
 ### D8: A rename is one store operation with ordered steps
 
-`Store::rename_world` in `crates/mu-server/src/store/worlds.rs` runs under `store.reload.lock()`, as `add_world` and `remove_world` do. It first runs every check of D9 and writes nothing. It then runs these steps:
+`Store::rename_world` in `crates/mu-server/src/store/rename.rs` runs under `store.reload.lock()`, as `add_world` and `remove_world` do. It first runs every check of D9 and writes nothing. It then runs these steps:
 
 | Step | Action | Undo |
 |---|---|---|
@@ -346,11 +346,11 @@ The architecture model stays as it is. The change adds no container and builds n
 - I4: A migration changes the journal file only by the last rename, after the new chain passed its check. Enforced: crates/mu-core/src/journal/migrate.rs. Test: a_migration_that_fails_on_the_new_file_keeps_the_old_file.
 - I5: A migration never replaces and never deletes a file `<file>.format-1`. Enforced: crates/mu-core/src/journal/migrate.rs. Test: a_copy_of_another_journal_stops_the_start.
 - I6: A new journal file and a migrated journal file have the same schema. Enforced: crates/mu-core/src/journal/migrate.rs. Test: a_new_file_and_a_migrated_file_have_one_schema.
-- I7: A rename writes nothing before each check of D9 passed. Enforced: crates/mu-server/src/store/worlds.rs. Test: a_refused_rename_changes_nothing.
-- I8: A failed step from S1 to S7 leaves the world `<old>` as it was, or the error names each leftover. Enforced: crates/mu-server/src/store/worlds.rs. Test: a_failed_layer_write_undoes_the_rename.
-- I9: The journal rename is the last step that can fail with an undo. Enforced: crates/mu-server/src/store/worlds.rs. Test: a_journal_that_refuses_the_rename_undoes_the_files.
-- I10: A rename never deletes a secret item that the server did not make. Enforced: crates/mu-server/src/store/worlds.rs. Test: a_keychain_item_of_the_user_stays.
-- I11: The span `journal.migration` carries no path and no event text. Enforced: crates/mu-core/src/journal/migrate.rs. Test: none: the telemetry test reads the two attributes, and review reads the one call that makes the span.
+- I7: A rename writes nothing before each check of D9 passed. Enforced: crates/mu-server/src/store/rename.rs. Test: a_refused_rename_changes_nothing.
+- I8: A failed step from S1 to S7 leaves the world `<old>` as it was, or the error names each leftover. Enforced: crates/mu-server/src/store/rename.rs. Test: a_failed_layer_write_undoes_the_rename.
+- I9: The journal rename is the last step that can fail with an undo. Enforced: crates/mu-server/src/store/rename.rs. Test: a_journal_that_refuses_the_rename_undoes_the_files.
+- I10: A rename never deletes a secret item that the server did not make. Enforced: crates/mu-server/src/store/rename.rs, and the check of the owner in `delete_item` of crates/mu-server/src/secrets.rs. Test: a_keychain_item_of_the_user_stays.
+- I11: The span `journal.migration` carries no path and no event text. Enforced: crates/mu-core/src/journal/migrate.rs. Test: span_of_a_migration, which reads the attributes and the events of the span.
 
 ## Not covered
 
