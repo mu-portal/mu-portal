@@ -389,6 +389,19 @@ pub fn fixture_path(name: &str) -> PathBuf {
     repo_root().join("crates/mu-cli/tests/fixtures").join(name)
 }
 
+/// The bytes of the journal fixture `name`. The repository holds them as the text file
+/// `<name>.hex`, with two hexadecimal digits for each byte.
+pub fn journal_fixture(name: &str) -> Vec<u8> {
+    let text = fs::read_to_string(fixture_path(&format!("{name}.hex"))).unwrap();
+    let digits: String = text.split_whitespace().collect();
+    hex::decode(digits).unwrap()
+}
+
+/// Writes the journal fixture `name` to the new file `path`.
+pub fn write_journal_fixture(name: &str, path: &Path) {
+    fs::write(path, journal_fixture(name)).unwrap();
+}
+
 /// The text of a file of the repository, by its path from the repository root.
 pub fn repo_file(relative: &str) -> String {
     let path = repo_root().join(relative);

@@ -97,7 +97,7 @@ The four items that the page `contributing/stored-data` asks for are:
 1. The migration: the format 1 to the format 2. Each value of the format 1 has a place in the format 2. Only the hashes change.
 2. The library: `rusqlite_migration`.
 3. The copy: `<file>.format-1`, beside the journal file, made in step 7. The server never deletes it and never replaces it.
-4. The test with old data: the file `crates/mu-cli/tests/fixtures/journal-format-1.db`, which the build of `main` before this change made. The tests of task group 3 open copies of it with the new build.
+4. The test with old data: the file `crates/mu-cli/tests/fixtures/journal-format-1.db.hex`. It holds, as hexadecimal text, the bytes of a journal file that the build of `main` before this change made. The tests of task group 3 write those bytes to a new file, and open that file with the new build.
 
 The way back for a player is in the guide: stop the server, and put the copy in the place of the journal file with the older build. A second way is a version 1 backup, which the new build restores (D7).
 
@@ -340,7 +340,7 @@ The architecture model keeps its containers. The change adds no container and bu
 - The verb follows `remove()` in `crates/mu-cli/src/world.rs`, and the call follows `RemoveWorld` in `crates/mu-proto/proto/mu/v1/portal.proto` and `crates/mu-server/src/service.rs`.
 - The tests of the verb are in `crates/mu-cli/tests/world_rename.rs` (new), after `crates/mu-cli/tests/world_edit.rs`.
 - The tests of the migration are in `crates/mu-cli/tests/journal_migration.rs` (new), after `crates/mu-cli/tests/journal.rs`.
-- The old data are `crates/mu-cli/tests/fixtures/journal-format-1.db` (new), `crates/mu-cli/tests/fixtures/journal-format-1-empty.db` (new) and `crates/mu-cli/tests/fixtures/journal-backup-v1.jsonl` (new).
+- The old data are `crates/mu-cli/tests/fixtures/journal-format-1.db.hex` (new), `crates/mu-cli/tests/fixtures/journal-format-1-empty.db.hex` (new) and `crates/mu-cli/tests/fixtures/journal-backup-v1.jsonl` (new).
 - The fake `op` of the tests is `crates/mu-server/tests/support/fake_op.py`, and the fake collector is `crates/mu-cli/tests/support/collector.rs`.
 - The Renovate hold follows the package rules of `renovate.json`.
 

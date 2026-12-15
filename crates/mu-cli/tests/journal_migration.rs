@@ -1,8 +1,8 @@
 //! The scenarios of the journal-migration capability, run on the built binary.
 //!
-//! The files `journal-format-1.db`, `journal-format-1-empty.db` and `journal-backup-v1.jsonl`
-//! of `tests/fixtures` are old data. A build that writes the journal format 1 made them, in a
-//! worktree of its own:
+//! The files `journal-format-1.db.hex`, `journal-format-1-empty.db.hex` and
+//! `journal-backup-v1.jsonl` of `tests/fixtures` are old data. A build that writes the journal
+//! format 1 made them, in a worktree of its own:
 //!
 //! 1. `git worktree add --detach <dir> <commit>`, and in `<dir>` `cargo build -p mu-cli --locked`.
 //! 2. A test of that worktree opened a new file with `FileJournal::open`, and closed it. That
@@ -13,6 +13,9 @@
 //!    `journal-format-1.db`.
 //! 4. The test started `mu server --journal-file <second file>` of that build, and ran
 //!    `mu journal backup journal-backup-v1.jsonl --server <its socket>`.
+//!
+//! 5. `xxd -p -c 32 <file>` wrote each journal file as hexadecimal text, to the file
+//!    `<name>.hex`. The repository holds text only, so that a review can read each file.
 //!
 //! The worlds and each text are made up. Each test works on a copy in a temporary directory.
 
@@ -30,7 +33,7 @@ use tempfile::TempDir;
 use ulid::Ulid;
 
 use support::process::{BOUND, ServerBuilder, ServerProcess, private_tempdir, wait_until};
-use support::{fixture_path, mode, stderr};
+use support::{journal_fixture, mode, stderr, write_journal_fixture};
 
 mod support;
 
@@ -40,7 +43,7 @@ const WORLD: &str = "alpha/aria";
 fn copy_of(name: &str) -> (Arc<TempDir>, PathBuf) {
     let dir = Arc::new(private_tempdir());
     let path = dir.path().join("j.db");
-    fs::copy(fixture_path(name), &path).unwrap();
+    write_journal_fixture(name, &path);
     (dir, path)
 }
 
@@ -231,13 +234,28 @@ async fn refused(builder: ServerBuilder, path: &Path) -> String {
     text
 }
 
+// The old data
+
+#[test]
+fn the_old_data_hold_the_format_1() {
+    for (name, count) in [("journal-format-1.db", 5), ("journal-format-1-empty.db", 0)] {
+        let (_dir, path) = copy_of(name);
+        let events: i64 = Connection::open(&path)
+            .unwrap()
+            .query_row("SELECT count(*) FROM events", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!((format_of(&path), events), (1, count), "{name}");
+    }
+}
+
 // The server moves an older journal file to the current format
 
 #[tokio::test]
 async fn a_journal_of_the_format_1_opens() {
     let (dir, path) = format_1();
-    let id = journal_id(&fixture_copy_for_read(&dir));
-    let old = old_rows(&fixture_path("journal-format-1.db"));
+    let read = fixture_copy_for_read(&dir);
+    let id = journal_id(&read);
+    let old = old_rows(&read);
     let inode = fs::metadata(&path).unwrap().ino();
     let server = on(&dir, &path).start().await;
     assert_eq!(hello(&server).await.journal_id, id);
@@ -277,7 +295,7 @@ async fn a_journal_of_the_format_1_opens() {
 /// A copy of the format 1 fixture in `dir` that a test reads with SQLite.
 fn fixture_copy_for_read(dir: &TempDir) -> PathBuf {
     let copy = dir.path().join("read.db");
-    fs::copy(fixture_path("journal-format-1.db"), &copy).unwrap();
+    write_journal_fixture("journal-format-1.db", &copy);
     copy
 }
 
@@ -359,10 +377,7 @@ async fn the_copy_outlives_a_restart() {
     stop(server).await;
     let copy = beside(&path, ".format-1");
     let before = fs::read(&copy).unwrap();
-    assert_eq!(
-        before,
-        fs::read(fixture_path("journal-format-1.db")).unwrap()
-    );
+    assert_eq!(before, journal_fixture("journal-format-1.db"));
     let server = on(&dir, &path).start().await;
     stop(server).await;
     assert_eq!(fs::read(&copy).unwrap(), before);

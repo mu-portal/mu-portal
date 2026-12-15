@@ -1123,7 +1123,7 @@ async fn the_check_of_a_restart_reads_the_file() {
 /// A copy of the journal fixture `name` as `<dir>/j.db`.
 fn fixture(dir: &TempDir, name: &str) -> PathBuf {
     let path = dir.path().join("j.db");
-    fs::copy(support::fixture_path(name), &path).unwrap();
+    support::write_journal_fixture(name, &path);
     path
 }
 

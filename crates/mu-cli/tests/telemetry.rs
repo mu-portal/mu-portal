@@ -874,7 +874,7 @@ async fn span_of_a_migration() {
     let collector = Collector::start(Mode::Http).await;
     let dir = support::process::private_tempdir();
     let path = dir.path().join("j.db");
-    std::fs::copy(support::fixture_path("journal-format-1.db"), &path).unwrap();
+    support::write_journal_fixture("journal-format-1.db", &path);
     let run = on_journal(&collector, &path).one_send().await;
     assert!(run.status.success(), "{:?}", run.stderr);
     let span = one_span(&collector, "journal.migration");
@@ -905,7 +905,7 @@ async fn span_of_a_migration_that_fails() {
     let collector = Collector::start(Mode::Http).await;
     let dir = support::process::private_tempdir();
     let path = dir.path().join("j.db");
-    std::fs::copy(support::fixture_path("journal-format-1.db"), &path).unwrap();
+    support::write_journal_fixture("journal-format-1.db", &path);
     std::fs::write(dir.path().join("j.db.format-1"), "keep").unwrap();
     let output = on_journal(&collector, &path).output().await;
     assert_eq!(
