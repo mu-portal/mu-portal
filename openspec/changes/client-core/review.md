@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-15T20:42:52+00:00
-head: 9a9a9972fa2981769314537f3290480d4b87085e
-round: 6
+reviewed_at: 2026-12-15T20:57:38+00:00
+head: 952e54cdda10777104fea95a708b550c1d9bab8b
+round: 7
 next_id: 33
 lenses:
   spec-lint: not-applicable
@@ -19,11 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-28 | verify | blocker | in-change | the requirement 'The client library makes a span for each call' is PARTIAL: The sentence says "A call that names a world SHALL carry `mu.world`." A call of use_layout with the key alpha/aria, a world id, gives a UseLayout span with no mu.world, because client.rs:552 passes None (ver-1). The same holds for save_layout with that key at client.rs:529 (ver-2). AddWorld and EditLayout now record the world, and the four scenarios hold with tests that assert them. | review > requirement — "The client library makes a span for each call" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
-| R-29 | verify | blocker | in-change | UseLayoutRequest.key can name a world: the proto says it is a world id or the name of a game. The terminal client sends it from Choice::Entry. PortalClient::use_layout always passes None, so a call of use_layout("laptop", "default", Some("alpha/aria")) gives a UseLayout span with no mu.world. The sentence says a call that names a world SHALL carry mu.world. This is the same fault as R-26, at another call. | crates/mu-client/src/client.rs:552 — "self.call("UseLayout", None, self.inner.use_layout(request))" | In use_layout, pass the key as the world when it is a world id (`<game>/<character>`, so a key with a slash), else None. Add a test in crates/mu-cli/tests/client_library.rs that calls use_layout with the key alpha/aria and asserts mu.world, and one with a game name that asserts no mu.world. |  | severity? should-fix 0.69 | unmet-requirement |
-| R-30 | verify | blocker | in-change | SaveLayoutRequest.key can name a world: the proto says it is a world id or the name of a game. The terminal client sends it when a save also sets the entry of a world. PortalClient::save_layout always passes None, so save_layout with the key alpha/aria gives a SaveLayout span with no mu.world, which the requirement sentence forbids. | crates/mu-client/src/client.rs:529 — "self.call("SaveLayout", None, self.inner.save_layout(request))" | In save_layout, pass the key as the world when it is a world id, as for use_layout. Add a test in crates/mu-cli/tests/client_library.rs that saves a layout with the key alpha/aria and asserts mu.world on the SaveLayout span. |  | severity? should-fix 0.67 | unmet-requirement |
-| R-31 | verify | blocker | in-change | a verification run failed and matches no matrix row: exit 100 | review > unmatched-failure — "cargo nextest run -p mu-tui -p mu-cli --locked" | map the run to a scenario or fix it |  |  | unmet-requirement |
-| R-32 | verify | blocker | in-change | a verification run failed and matches no matrix row: exit 100 | review > unmatched-failure — "cargo nextest run -p mu-tui --locked && cargo nextest run -p mu-cli --test client --locked" | map the run to a scenario or fix it |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -43,10 +38,11 @@ None.
 | 4 | plan | check | 476b57acd9dccc6570cd06d09318a1ff86fa5b20 | 171bab120beb4f55d5e504c2a0e318cf701af883c408b68e19054b9f06f9fa88 | 19fc2b64a72b | approve | 0 | 0 | 0 | 0 |  |
 | 5 | implementation | pass | 1ebb7252f625a0069a8f90141740f672e73938d9 | 9b697da98d4eed24e42bcb1c7521f8639b773c4bb3d4bd11d89fb310f5187b33 | 19fc2b64a72b | changes-requested | 4 | 0 | 0 | 13 |  |
 | 6 | implementation | retry | 9a9a9972fa2981769314537f3290480d4b87085e | 9b697da98d4eed24e42bcb1c7521f8639b773c4bb3d4bd11d89fb310f5187b33 | 19fc2b64a72b | changes-requested | 4 | 0 | 1 | 3 |  |
+| 7 | implementation | retry | 952e54cdda10777104fea95a708b550c1d9bab8b | 9b697da98d4eed24e42bcb1c7521f8639b773c4bb3d4bd11d89fb310f5187b33 | 19fc2b64a72b | approve | 0 | 0 | 0 | 5 |  |
 
 ## Judge
 
-judge: 4 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -65,7 +61,7 @@ judge: 4 questions, 0.000 USD
 | A transport opens a stream of bytes | MET | crates/mu-client/src/transport.rs:87 — "match tokio::net::UnixStream::connect(&path).await {"; crates/mu-client/src/client.rs:61 — "Http2Connection::lazy_with_connector(connector, authority.clone()).shared(1024);"; crates/mu-client/src/client.rs:716 — "Err(ConnectError::unavailable_from_transport(context, source))"; crates/mu-client/src/transport/contract.rs:101 — "let open = tokio::time::timeout(OPEN_LIMIT, transport.open()).await;"; crates/mu-client/src/transport/contract.rs:137 — "assert_eq!((got_one, got_two), (*b"a", *b"b"));"; crates/mu-client/src/client.rs:735 — ""unavailable: unix socket connect to {} failed: No such file or directory (os error 2)","; crates/mu-cli/tests/client_library.rs:113 — "assert_eq!((ids, opens.load(Ordering::SeqCst)), (vec!["alpha/aria"], 1));" |  | 5 |
 | The client library names no network transport | MET | crates/mu-cli/tests/workspace_boundary.rs:128 — ""mu-client","; crates/mu-cli/tests/workspace_boundary.rs:1295 — ".filter(\|library\| links(&graph, "mu-client", library))"; crates/mu-cli/tests/workspace_boundary.rs:835 — "forbidden_crate("mu-client", "rustls")"; crates/mu-cli/tests/workspace_boundary.rs:1307 — "assert!(links(&graph, "mu-client", "rustls"));"; crates/mu-cli/tests/workspace_boundary.rs:641 — "assert_eq!(violations(support::repo_root()), vec![]);" |  | 5 |
 | The verbs take the client rules from the client library | MET | crates/mu-cli/tests/source_rules.rs:58 — "const TUI_PARTS: [&str; 3] = ["run", "system_ms", "layout_file"];"; crates/mu-cli/tests/source_rules.rs:314 — "] if name == "self" && word == "as" => Some(format!("mu_tui::{{self as {new}}}")),"; crates/mu-cli/src/client.rs:78 — "mu_client::within(wait, call)"; crates/mu-cli/src/client.rs:160 — ".client_config(Kind::Tui.name(), Os::current().name(), device.as_str())"; crates/mu-cli/tests/source_rules.rs:729 — "[tui_hit(1, "mu_tui::timed")]"; crates/mu-cli/tests/source_rules.rs:447 — "assert_eq!(hits, Vec::<String>::new());" |  | 5 |
-| The client library makes a span for each call | PARTIAL | crates/mu-client/src/telemetry.rs:25 — "if let Some(world) = world {"; crates/mu-client/src/telemetry.rs:69 — "span.record("rpc.connect_rpc.error_code", error.code_name());"; crates/mu-client/src/client.rs:313 — ".call("AddWorld", Some(&world), self.inner.add_world(request))"; crates/mu-cli/tests/client_library.rs:417 — "assert_eq!(attribute(&span, "mu.world"), Some("beta/bryn".to_owned()));"; crates/mu-cli/tests/client_library.rs:236 — "assert_eq!(failure_of(&span), (true, Some("not_found".to_owned())));" | The sentence says "A call that names a world SHALL carry `mu.world`." A call of use_layout with the key alpha/aria, a world id, gives a UseLayout span with no mu.world, because client.rs:552 passes None (ver-1). The same holds for save_layout with that key at client.rs:529 (ver-2). AddWorld and EditLayout now record the world, and the four scenarios hold with tests that assert them. | 6 |
+| The client library makes a span for each call | MET | crates/mu-client/src/client.rs:101 — "let span = call_span(method, world);"; crates/mu-client/src/telemetry.rs:25 — "if let Some(world) = world {"; crates/mu-client/src/telemetry.rs:69 — "span.record("rpc.connect_rpc.error_code", error.code_name());"; crates/mu-client/src/client.rs:313 — ".call("AddWorld", Some(&world), self.inner.add_world(request))"; crates/mu-client/src/client.rs:552 — "self.call("UseLayout", world_of(key), self.inner.use_layout(request))"; crates/mu-cli/tests/client_library.rs:223 — "assert_eq!("; crates/mu-cli/tests/client_library.rs:245 — "assert_eq!(failure_of(&span), (true, Some("not_found".to_owned())));"; crates/mu-cli/tests/client_library.rs:297 — "assert_eq!((spans.is_empty(), leaks), (false, Vec::<&String>::new()));"; crates/mu-cli/tests/client_library.rs:426 — "assert_eq!(attribute(&span, "mu.world"), Some("beta/bryn".to_owned()));" |  | 7 |
 | The client library reports the opens and the losses | MET | crates/mu-client/src/client.rs:708 — "let span = open_span(self.0.name());"; crates/mu-client/src/client.rs:714 — "span.record("otel.status_code", "ERROR");"; crates/mu-client/src/events.rs:299 — "crate::telemetry::stream_lost(match cause {"; crates/mu-client/src/client.rs:111 — "no_answer(method);"; crates/mu-cli/tests/client_library.rs:304 — "(Some("unix".to_owned()), &Status::Unset)"; crates/mu-cli/tests/client_library.rs:318 — "assert!(matches!(span.status, Status::Error { .. }), "{span:?}");"; crates/mu-cli/tests/client_library.rs:361 — "memory.sum("mu.client.stream.losses", ("mu.stream.end", "failed")),"; crates/mu-cli/tests/client_library.rs:379 — "memory.sum("mu.client.stream.losses", ("mu.stream.end", "ended")),"; crates/mu-cli/tests/client_library.rs:394 — "memory.sum("mu.client.calls.no_answer", ("rpc.method", "ListWorlds"))," |  | 5 |
 | A lost stream gives a notice with its cause | MET | crates/mu-tui/src/update.rs:2130 — "if !model.lost {"; crates/mu-tui/src/update.rs:2132 — "LostCause::Ended => "the server closed the stream".to_owned(),"; crates/mu-tui/src/update.rs:2136 — "model.keep_notice(Owner::Client, Level::Error, &text);"; crates/mu-tui/src/view.rs:903 — "if model.lost {"; crates/mu-tui/tests/update.rs:5094 — "["the client lost the server: unavailable: connection reset"]"; crates/mu-tui/tests/update.rs:5132 — "(1, 1),"; crates/mu-cli/tests/client.rs:208 — ".filter(\|row\| row.contains("the client lost the server: "))" |  | 5 |
 | The terminal client limits each call | MET | crates/mu-cli/src/client.rs:87 — "let client = PortalClient::unix(socket);"; crates/mu-cli/src/client.rs:169 — "match mu_tui::run("; crates/mu-client/src/client.rs:105 — "Some(limit) => within(limit, call)"; crates/mu-client/src/limit.rs:10 — "pub const CALL_LIMIT: Duration = Duration::from_secs(30);"; crates/mu-cli/src/client.rs:322 — "(Some(mu_client::CALL_LIMIT), None)"; crates/mu-client/src/limit.rs:39 — "Err("the server gave no answer in 30 s".to_owned())" |  | 5 |
@@ -135,10 +131,10 @@ judge: 4 questions, 0.000 USD
 | Another name inside a group | crates/mu-cli/tests/source_rules.rs: a_self_rename_in_a_group_is_reported | covered | pass | 5 |
 | A part that the verbs can name | crates/mu-cli/tests/source_rules.rs: the_allowed_parts_of_mu_tui_pass | covered | pass | 5 |
 | The source as it is | crates/mu-cli/tests/source_rules.rs: source_of_mu_cli_keeps_its_rules | covered | pass | 5 |
-| The span of a send | crates/mu-cli/tests/client_library.rs: a_send_makes_a_client_span | covered | pass | 6 |
-| The span of a refused call | crates/mu-cli/tests/client_library.rs: a_refused_call_marks_its_span | covered | pass | 6 |
-| The span of a call with no answer | crates/mu-cli/tests/client_library.rs: a_call_with_no_answer_marks_its_span | covered | pass | 6 |
-| No text in a field | crates/mu-cli/tests/client_library.rs: a_span_holds_no_text | covered | pass | 6 |
+| The span of a send | crates/mu-cli/tests/client_library.rs: a_send_makes_a_client_span | covered | pass | 7 |
+| The span of a refused call | crates/mu-cli/tests/client_library.rs: a_refused_call_marks_its_span | covered | pass | 7 |
+| The span of a call with no answer | crates/mu-cli/tests/client_library.rs: a_call_with_no_answer_marks_its_span | covered | pass | 7 |
+| No text in a field | crates/mu-cli/tests/client_library.rs: a_span_holds_no_text | covered | pass | 7 |
 | The span of an open | crates/mu-cli/tests/client_library.rs: an_open_makes_a_span | covered | pass | 5 |
 | The span of a failed open | crates/mu-cli/tests/client_library.rs: a_failed_open_marks_its_span | covered | pass | 5 |
 | The count of a lost stream | crates/mu-cli/tests/client_library.rs: a_lost_stream_is_counted | covered | pass | 5 |
@@ -171,12 +167,12 @@ None.
 - exit 0: `mise run docs:check`
 - exit 0: `cargo nextest run -p mu-client -p mu-tui --locked -E 'test(code) | test(refusal) | test(failed_call) | test(control) | test(no_answer)'`
 - exit 0: `cargo nextest run -p mu-client --locked -E 'test(limit)' && cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_call_through_a_stalled_relay_gets_no_answer)'`
-- exit 100: `cargo nextest run -p mu-tui -p mu-cli --locked`
+- exit 0: `cargo nextest run -p mu-tui -p mu-cli --locked`
 - exit 0: `cargo nextest run -p mu-client --locked -E 'test(events::)' && cargo nextest run -p mu-cli --test resume --locked -E 'test(position)'`
 - exit 0: `cargo nextest run -p mu-cli --test resume --locked`
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(loss) | test(closed_stream) | test(error_of_the_stream)' && cargo nextest run -p mu-cli --test client --locked -E 'test(=lost_stream_resumes_through_relay)' && mise run lint:changes`
 - exit 0: `cargo nextest run -p mu-client --locked -E 'test(sends::)' && cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_send_through_a_stalled_relay_is_refused)'`
-- exit 100: `cargo nextest run -p mu-tui --locked && cargo nextest run -p mu-cli --test client --locked`
+- exit 0: `cargo nextest run -p mu-tui --locked && cargo nextest run -p mu-cli --test client --locked`
 - exit 0: `cargo nextest run -p mu-client --locked -E 'test(config::)'`
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(hash) | test(fetch) | test(config)'`
 - exit 0: `mise run docs:check`
@@ -269,8 +265,8 @@ None.
 - exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=an_added_world_marks_its_span)'`
 - exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=an_edit_of_a_layout_with_a_world_marks_its_span)'`
 - exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=an_edit_of_a_layout_with_no_world_has_no_world_in_its_span)'`
-- exit 0: `cargo nextest run -p mu-tui -p mu-cli --locked`
-- exit 0: `cargo nextest run -p mu-tui --locked && cargo nextest run -p mu-cli --test client --locked`
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_layout_entry_of_a_world_marks_its_span)'`
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_layout_entry_of_a_game_has_no_world_in_its_span)'`
 
 ## Dropped
 
@@ -278,11 +274,11 @@ None.
 
 ## Lens notes
 
-- verify: R-25 is fixed: add_world passes Some(&world) at client.rs:313, and an_added_world_marks_its_span asserts mu.world beta/bryn on the AddWorld span. The server runs in another process, so the span read is the client span.
-- verify: R-26 is fixed: edit_layout passes the world when the field is not empty (client.rs:566-569). an_edit_of_a_layout_with_a_world_marks_its_span asserts alpha/aria, and an_edit_of_a_layout_with_no_world_has_no_world_in_its_span asserts None, which fails if the empty field is recorded.
-- verify: R-27 is fixed: an_answer_names_its_send now asserts app.sends().released("alpha/aria") equals the second send after the duplicate answer (app.rs:1203). A queue that took the duplicate as the answer of the second send would pop it, and the assertion would fail.
-- verify: verification-runs.txt: runs 9 and 14 (the whole suites of mu-tui and mu-cli) exited 100, and runs 107 and 108, the same commands, exited 0. The record names no failed test, so I cannot tell which test failed or whether it is flaky.
-- verify: The four scenarios of the requirement hold at head and their tests assert the THEN of each. The grade is PARTIAL only because of ver-1 and ver-2.
+- verify: R-28: the requirement now holds for each call that names a world. add_world passes the world of its request (client.rs:313), edit_layout passes a non-empty world (client.rs:566-569), and the tests an_added_world_marks_its_span, an_edit_of_a_layout_with_a_world_marks_its_span and an_edit_of_a_layout_with_no_world_has_no_world_in_its_span assert mu.world.
+- verify: R-29 and R-30: use_layout and save_layout pass world_of(key) (client.rs:529, 552), which keeps a key with a slash, the form of a world id. a_layout_entry_of_a_world_marks_its_span asserts alpha/aria on both spans, and a_layout_entry_of_a_game_has_no_world_in_its_span asserts none for the game key alpha.
+- verify: R-31 and R-32: verification-runs.txt records exit 0 for both commands (lines 9 and 14), after commit cbee60c9 gave the span tests that write a configuration directory of their own.
+- verify: Each request of portal.proto with a world field or a world key now reaches call_span with that world: Send, Connect, Disconnect, RefreshPlayerNames, AddWorld, RemoveWorld, GetSecretStore, SetWorldPassword, SaveLayout, UseLayout and EditLayout.
+- verify: The spans of UseLayout, SaveLayout and EditLayout now carry mu.world where the span of the server may not. The requirement sentence asks for it, so this is no drift that the change must fix.
 
 ## Ledger
 
@@ -315,11 +311,11 @@ None.
 | R-25 | 5 | 6 | blocker | in-change | unmet-requirement | ["path","crates/mu-client/src/client.rs",312] | resolved | resolved in round 6 from fixed 79fc9471ef239e76315226b997eb4303151e48f5 | 5 |  | severity? should-fix 0.93 | The AddWorld call names a world in its request field world (`<game>/<character>`), but PortalClient::add_world passes None to the call function, so its client span carries no mu.world. The server span of the same call records mu.world, so this also departs from D12 (the client span has the attributes of the server span). |
 | R-26 | 5 | 6 | blocker | in-change | unmet-requirement | ["path","crates/mu-client/src/client.rs",566] | resolved | resolved in round 6 from fixed 79fc9471ef239e76315226b997eb4303151e48f5 | 5 |  | severity? should-fix 0.86 | EditLayoutRequest can name a world, in its field world (a world id, or empty for none). PortalClient::edit_layout passes None to the call function, so an EditLayout call with a world gives a span with no mu.world. The server does not record it either, so the code matches the server but does not meet the requirement sentence. |
 | R-27 | 5 | 6 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/app.rs",1202] | resolved | resolved in round 6 from fixed 36f02b00cdd34071b6b2af00ed572fef7601ed3b | 5 |  | severity? should-fix 0.63 | The last assertion of an_answer_names_its_send cannot fail for its scenario. After the first answer, only the second send is in the queue and nothing waits behind it. A queue that took the duplicate answer as the answer of the second send, by world or by text and not by SendId, also gives no effect. So the assertion passes with the id check of Sends::answered removed. Only the unit test a_second_answer_changes_nothing of sends.rs, which asserts the released send after a duplicate answer, proves the rule. |
-| R-28 | 5 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The client library makes a span for each call"] | fixed | 2794bd708eb8c4df5cb84f4d6fb36352a080f229 | 6 |  |  | the requirement 'The client library makes a span for each call' is PARTIAL: The sentence says "A call that names a world SHALL carry `mu.world`." A call of PortalClient::add_world with the request field world set to alpha/aria gives a span named mu.v1.PortalService/AddWorld with no mu.world, because client.rs:312 passes None (ver-1). The same holds for edit_layout with a world (ver-2). The four scenarios hold and their tests assert them. |
-| R-29 | 6 | 6 | blocker | in-change | unmet-requirement | ["path","crates/mu-client/src/client.rs",552] | fixed | 2794bd708eb8c4df5cb84f4d6fb36352a080f229 | 6 |  | severity? should-fix 0.69 | UseLayoutRequest.key can name a world: the proto says it is a world id or the name of a game. The terminal client sends it from Choice::Entry. PortalClient::use_layout always passes None, so a call of use_layout("laptop", "default", Some("alpha/aria")) gives a UseLayout span with no mu.world. The sentence says a call that names a world SHALL carry mu.world. This is the same fault as R-26, at another call. |
-| R-30 | 6 | 6 | blocker | in-change | unmet-requirement | ["path","crates/mu-client/src/client.rs",529] | fixed | 2794bd708eb8c4df5cb84f4d6fb36352a080f229 | 6 |  | severity? should-fix 0.67 | SaveLayoutRequest.key can name a world: the proto says it is a world id or the name of a game. The terminal client sends it when a save also sets the entry of a world. PortalClient::save_layout always passes None, so save_layout with the key alpha/aria gives a SaveLayout span with no mu.world, which the requirement sentence forbids. |
-| R-31 | 6 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","unmatched-failure"],"cargo nextest run -p mu-tui -p mu-cli --locked"] | fixed | cbee60c96f55a3861c0e1bf631e323c6ed120a06 | 6 |  |  | a verification run failed and matches no matrix row: exit 100 |
-| R-32 | 6 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","unmatched-failure"],"cargo nextest run -p mu-tui --locked && cargo nextest run -p mu-cli --test client --locked"] | fixed | cbee60c96f55a3861c0e1bf631e323c6ed120a06 | 6 |  |  | a verification run failed and matches no matrix row: exit 100 |
+| R-28 | 5 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The client library makes a span for each call"] | resolved | resolved in round 7 from fixed 2794bd708eb8c4df5cb84f4d6fb36352a080f229 | 6 |  |  | the requirement 'The client library makes a span for each call' is PARTIAL: The sentence says "A call that names a world SHALL carry `mu.world`." A call of PortalClient::add_world with the request field world set to alpha/aria gives a span named mu.v1.PortalService/AddWorld with no mu.world, because client.rs:312 passes None (ver-1). The same holds for edit_layout with a world (ver-2). The four scenarios hold and their tests assert them. |
+| R-29 | 6 | 7 | blocker | in-change | unmet-requirement | ["path","crates/mu-client/src/client.rs",552] | resolved | resolved in round 7 from fixed 2794bd708eb8c4df5cb84f4d6fb36352a080f229 | 6 |  | severity? should-fix 0.69 | UseLayoutRequest.key can name a world: the proto says it is a world id or the name of a game. The terminal client sends it from Choice::Entry. PortalClient::use_layout always passes None, so a call of use_layout("laptop", "default", Some("alpha/aria")) gives a UseLayout span with no mu.world. The sentence says a call that names a world SHALL carry mu.world. This is the same fault as R-26, at another call. |
+| R-30 | 6 | 7 | blocker | in-change | unmet-requirement | ["path","crates/mu-client/src/client.rs",529] | resolved | resolved in round 7 from fixed 2794bd708eb8c4df5cb84f4d6fb36352a080f229 | 6 |  | severity? should-fix 0.67 | SaveLayoutRequest.key can name a world: the proto says it is a world id or the name of a game. The terminal client sends it when a save also sets the entry of a world. PortalClient::save_layout always passes None, so save_layout with the key alpha/aria gives a SaveLayout span with no mu.world, which the requirement sentence forbids. |
+| R-31 | 6 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","unmatched-failure"],"cargo nextest run -p mu-tui -p mu-cli --locked"] | resolved | resolved in round 7 from fixed cbee60c96f55a3861c0e1bf631e323c6ed120a06 | 6 |  |  | a verification run failed and matches no matrix row: exit 100 |
+| R-32 | 6 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","unmatched-failure"],"cargo nextest run -p mu-tui --locked && cargo nextest run -p mu-cli --test client --locked"] | resolved | resolved in round 7 from fixed cbee60c96f55a3861c0e1bf631e323c6ed120a06 | 6 |  |  | a verification run failed and matches no matrix row: exit 100 |
 
 ## Reviewed files
 
@@ -336,7 +332,7 @@ None.
 | crates/mu-cli/src/server_control.rs | 6b4bfc47f36b9cbbcad918d98ae254640ee729bf | sha256:d3924613be13ed7769da59ae84566f7159481bf8374b3647546112a2206babd0 |
 | crates/mu-cli/src/telemetry/pipeline.rs | 3f67d84e2c06c423614e0da21fcaa3109d2609bb | sha256:9a16e62fd85cead67b10adf2e5b017d724e87fd04605d222797049c8fb91b9e6 |
 | crates/mu-cli/tests/client.rs | 70fb0a4d94f60b63820bfa8ea7468c96c99f28ab | sha256:f5d2c1e9980459bbdf9d9724b35b314fbb74377ec410339f374fef197f72a16c |
-| crates/mu-cli/tests/client_library.rs | 27d4b08854eddf48cd04258f6340bdda26c4f4de | sha256:6aedb4b7d854213629425094c0caabf99fcb0f39411757ca9c0f082a37af8ac5 |
+| crates/mu-cli/tests/client_library.rs | 2860562399ebb2412491572549ba539e55d628e8 | sha256:7bd32a6a7aa539b1cb69b8bd578f5f97a18e83356bbac8b5c4c45a267a0d193d |
 | crates/mu-cli/tests/connection.rs | 4162af1c65434aa3d9c1263631cb5e3f161ac906 | sha256:ff50e371c69561ee0bf7aa432866eceb261805e8a10c3983d39661157192024f |
 | crates/mu-cli/tests/journal.rs | aac1f199f0d4bffe72e72cac7d763ec5ee720b63 | sha256:6b2f18b2c0002480b16568e2130798dbf850a217c609c64a0126fcc96157d7d7 |
 | crates/mu-cli/tests/journal_backup.rs | 2c839d97fe5bfd490482cf4129cadc8e4a83f123 | sha256:094d277770686347e6fe487b65f5f02c313949f632bba27f134e86c6da4d81ee |
@@ -357,7 +353,7 @@ None.
 | crates/mu-client/Cargo.toml | 3c81ac6dc7a74476d3790aff68904d0e296c7038 | sha256:839e8ecf1119af7913bde340555895fe917a520349c9b1bae88b4828d260fb34 |
 | crates/mu-client/proptest-regressions/config.txt | 275fb2f607ed894465a11b080b80d338817c224f | sha256:aa14bb1abcddb2a9f0974b80cd213343c5abe2d744c64f3d62794546fc0ed1a5 |
 | crates/mu-client/proptest-regressions/sends.txt | ae6153c4be8bce06987d493ed23df1b939da5a8b | sha256:fcf5fc2ec8983fc589a43faa41cfef84b07f3572703f7a8b1531fca5076fbe9f |
-| crates/mu-client/src/client.rs | 648974b73477e95c6b538ee9cbb4bb548fe40b46 | sha256:b0f228faa987262c701834be8ec8bea040a7a13b7ec9af9e336b94ae8d3d89f2 |
+| crates/mu-client/src/client.rs | 10606ba45c81fab7acc1fefde471d0b5ab5f0d2c | sha256:f8b8b432e17dd9c707cd75de28ac1a7b917155156f51ea55a01bdde3ec5f0a18 |
 | crates/mu-client/src/config.rs | 04f74a2f1e1b79d5ac4939261387a9d657d2e613 | sha256:ac064dd9c86da3803fe39e3a114a6f1ed794c3a7b654aa155b35118c2a4d9a0f |
 | crates/mu-client/src/error.rs | f958ceab5f0057c310cc7848b54bf1d335329323 | sha256:3869d51af23e67e8466afb1ee868a823ec760832d8873d011712dcfd75e7b507 |
 | crates/mu-client/src/events.rs | 11c70b85f082ee43dd47a41ecc79038bcf9528ea | sha256:158456e84361fe97be658b8d29f317025ea54cfa03e1e03c5aefc57fdf84d87a |
