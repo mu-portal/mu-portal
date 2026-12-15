@@ -1200,6 +1200,7 @@ fn an_answer_names_its_send() {
     let second = support::send_of(&update(&mut app, Msg::Reply(taken(&first))));
     assert_eq!((second.text(), second.id() == first.id()), ("one", false));
     assert_eq!(update(&mut app, Msg::Reply(taken(&first))), []);
+    assert_eq!(app.sends().released("alpha/aria"), Some(&second));
 }
 
 #[test]
