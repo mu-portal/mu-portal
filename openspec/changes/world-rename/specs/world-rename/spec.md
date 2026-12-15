@@ -60,8 +60,20 @@ WHEN the game part of `<new>` has a game file, the server SHALL write no game fi
 - **THEN** stderr names `host`, and the exit status is 1
 - **AND** `characters/alpha/aria.toml` exists, and `characters/beta/aria.toml` does not exist
 
+#### Scenario: A game with another port
+- **GIVEN** the game files of `alpha` and `beta` hold the same host and TLS value, with the ports 4000 and 4001
+- **AND** the world `alpha/aria` is disconnected
+- **WHEN** the user runs `mu world rename alpha/aria beta/aria`
+- **THEN** stderr names `port`, the exit status is 1, and `characters/beta/aria.toml` does not exist
+
+#### Scenario: A game with another TLS value
+- **GIVEN** the game files of `alpha` and `beta` hold the same host and port, and only `beta` turns on TLS
+- **AND** the world `alpha/aria` is disconnected
+- **WHEN** the user runs `mu world rename alpha/aria beta/aria`
+- **THEN** stderr names `tls`, the exit status is 1, and `characters/beta/aria.toml` does not exist
+
 ### Requirement: A rename moves the item that the server made
-WHEN the server made the secret item of `<old>`, the server SHALL store a new item for `<new>` with the same password. It SHALL write the reference of the new item into the character file of `<new>`, and delete the old item. The password SHALL NOT be in a file, an error or a line of the command.
+WHEN the server made the secret item of `<old>`, the server SHALL store a new item for `<new>` with the same password. The new item SHALL go to the store that `[secrets].store` names. It SHALL write the reference of the new item into the character file of `<new>`, and delete the old item. The password SHALL NOT be in a file, an error or a line of the command.
 
 #### Scenario: A Keychain item moves
 - **GIVEN** a server with the Keychain in memory, and the disconnected world `alpha/aria` that an add gave the password `made-up-pass`
@@ -148,6 +160,11 @@ IF the world `<old>` is connecting, connected or reconnecting, THEN the rename S
 - **THEN** stderr names `alpha/aria` and contains `disconnect`, stdout is empty, and the exit status is 1
 - **AND** `characters/alpha/aria.toml` exists, `characters/alpha/bryn.toml` does not exist, and the game still holds its connection
 
+#### Scenario: A world that waits for its disconnect
+- **GIVEN** the world `alpha/aria` is connected, and the user ran `mu world remove alpha/aria`
+- **WHEN** the user runs `mu world rename alpha/aria alpha/bryn`
+- **THEN** stderr names `alpha/aria` and contains `disconnect`, and the exit status is 1
+
 #### Scenario: A world that reconnects
 - **GIVEN** `alpha/aria` waits to connect again to a game that does not listen
 - **WHEN** the user runs `mu world rename alpha/aria alpha/bryn`
@@ -171,6 +188,18 @@ IF the server applied no character file for `<old>`, or `<old>` is a fake world,
 - **WHEN** the user runs `mu world rename alpha/aria alpha/bryn`
 - **THEN** stderr names `characters/alpha/aria.toml` and `symbolic link`, and the exit status is 1
 - **AND** the link exists, and `<dir>/shared/aria.toml` holds what it held
+
+#### Scenario: A linked game file
+- **GIVEN** the disconnected world `alpha/aria`, and `games/alpha.toml` is a symbolic link to another file
+- **WHEN** the user runs `mu world rename alpha/aria beta/bryn`
+- **THEN** stderr names `games/alpha.toml` and contains `symbolic link`, and the exit status is 1
+- **AND** no file `games/beta.toml` exists
+
+#### Scenario: A linked scripts directory of the game
+- **GIVEN** the disconnected world `alpha/aria`, and `scripts/games/alpha` is a symbolic link to another directory
+- **WHEN** the user runs `mu world rename alpha/aria beta/bryn`
+- **THEN** stderr names `scripts/games/alpha` and contains `symbolic link`, and the exit status is 1
+- **AND** no file `games/beta.toml` exists
 
 #### Scenario: A linked scripts directory
 - **GIVEN** `scripts/characters/alpha/aria` is a symbolic link to `<dir>/shared/aria`, and the world `alpha/aria` is disconnected
@@ -214,12 +243,19 @@ IF the journal holds an event under the id `<new>`, THEN the rename SHALL fail a
 - **AND** `characters/alpha/aria.toml` exists, and a read of the events of `alpha/bryn` gives the event of the removed world
 
 ### Requirement: A rename refuses a server that cannot do it
-WHILE the server waits for a restore, a `RenameWorld` call SHALL fail with `failed_precondition`. IF the server has no configuration directory, THEN the rename SHALL fail with an error that says so. IF the server must move an item and cannot read its password, THEN the rename SHALL fail, and its error SHALL name the reference. Each failure SHALL change nothing and exit with status 1.
+WHILE the server waits for a restore, a `RenameWorld` call SHALL fail with `failed_precondition`. IF the server has no configuration directory, THEN the rename SHALL fail with an error that says so. IF the server must move an item, and it has no store for passwords or cannot read the password, THEN the rename SHALL fail. Its error SHALL name the store or the reference. Each failure SHALL change nothing and exit with status 1.
 
 #### Scenario: A server that waits for a restore
 - **GIVEN** a server with `--journal-file <dir>/new.db --wait-for-restore` and the world `alpha/aria`
 - **WHEN** the user runs `mu world rename alpha/aria alpha/bryn`
 - **THEN** stderr says that the server waits for a restore, the exit status is 1, and `characters/alpha/aria.toml` exists
+
+#### Scenario: A server with no store for passwords
+- **GIVEN** a server whose `[secrets].store` names no store
+- **AND** the secret of the disconnected world `alpha/aria` is a Keychain item that the server made
+- **WHEN** the user runs `mu world rename alpha/aria alpha/bryn`
+- **THEN** stderr says that the server has no store for passwords, and the exit status is 1
+- **AND** `characters/alpha/aria.toml` exists, and `characters/alpha/bryn.toml` does not exist
 
 #### Scenario: A password that the server cannot read
 - **GIVEN** a service account, a fake `op` that fails each `item get`, and the disconnected world `alpha/aria` whose secret is an `op://` reference

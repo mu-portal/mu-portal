@@ -35,6 +35,16 @@ WHEN a caller renames the world `<old>` to `<new>`, the journal SHALL give each 
 - **WHEN** a caller renames `alpha/aria` to `beta/bryn`
 - **THEN** the rename fails, and a read of the events of `alpha/aria` gives `a1`
 
+#### Scenario: An id with events is refused for a world with no event
+- **GIVEN** a journal that recorded `b1` for `beta/bryn`
+- **WHEN** a caller renames `alpha/aria` to `beta/bryn`
+- **THEN** the rename fails, and a read of the events of `beta/bryn` gives only `b1`
+
+#### Scenario: An append under the new id
+- **GIVEN** a journal that recorded `a1` for `alpha/aria`, and a caller renamed `alpha/aria` to `gamma/gil`
+- **WHEN** the journal records `a2` for `gamma/gil`
+- **THEN** a read of the events of `gamma/gil` gives `a1` and `a2` in that order
+
 #### Scenario: A world with no event
 - **GIVEN** a journal that recorded `b1` for `beta/bryn`
 - **WHEN** a caller renames `alpha/aria` to `gamma/gil`

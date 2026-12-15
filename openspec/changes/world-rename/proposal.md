@@ -21,7 +21,6 @@ The id of a world is also in the event journal, under a hash chain. So a rename 
 - The migration runs through the crate `rusqlite_migration`. It checks the old chain first, and it writes the new file beside the old one. Then it checks the new chain and keeps a copy of the old file as `<file>.format-1`. Last, it puts the new file in place.
 - A backup gets the version 2, with the world key of each event. `mu journal restore` reads the versions 1 and 2.
 - A restore of a version 1 backup checks the old chain and then computes the new one.
-- `rusqlite` goes back from 0.44 to 0.43, because `rusqlite_migration` 2.9.0 needs `rusqlite` 0.43. A Renovate rule holds it there.
 
 ### What is not in the change
 
@@ -39,6 +38,7 @@ The id of a world is also in the event journal, under a hash chain. So a rename 
 - A refused rename changes nothing and exits with status 1. The list below gives each refusal.
 - The old game file and the scripts of the old game stay. They also stay after the last character of that game left. `mu world remove` keeps a game file in the same way.
 - The server stores a new secret item and deletes the old one. So a 1Password item that the server made gets a new item id. A hand edit of the old item is not copied.
+- The new item goes to the store that `[secrets].store` names now. So an old Keychain item moves to 1Password on a server that now uses 1Password.
 - A secret reference that the server did not make stays as it is. Examples are an `env:` reference and an item of the player.
 - An entry of `[world-layouts]` with the key of a game is not rewritten.
 - A layer file can already hold an entry with the key `<new>`. The entry of `<old>` in that file replaces it. If the file has no entry of `<old>`, the rename deletes it.
@@ -92,7 +92,7 @@ The rename refuses each of these cases:
 - Code in `mu-server`: the store, the service and the backup.
 - Code in `mu-proto`: the call `RenameWorld`, the field `world_key` and the version of a backup header.
 - Code in `mu-cli`: the verb, the backup format and the schema file of the version 2.
-- Dependencies: the new crate `rusqlite_migration` in `mu-core`, and `rusqlite` at 0.43. The allowlist of the boundary test and `renovate.json` change.
+- Dependencies: the new crate `rusqlite_migration` in `mu-core`. `rusqlite` goes back from 0.44 to 0.43, because `rusqlite_migration` 2.9.0 needs `rusqlite` 0.43. A Renovate rule holds it there. The allowlist of the boundary test changes.
 - Stored data: the journal file and the backup file. The configuration files and the secret items keep their format.
 - Guides: the configuration guide and the guide for the journal backup.
 - Decision pages: the journal storage, the telemetry and the configuration ownership.

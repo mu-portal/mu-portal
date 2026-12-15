@@ -62,6 +62,11 @@ Each event line SHALL hold these fields:
 - **WHEN** a test reads the line of event 1
 - **THEN** `time_ns` is the string `"1765000000123456789"`
 
+#### Scenario: A rename during a backup
+- **GIVEN** a journal with events of `alpha/aria`, and a backup that read its head and its first page
+- **WHEN** a caller renames `alpha/aria` to `beta/bryn`, and the backup reads its next page
+- **THEN** each event of the next page has the `world` `alpha/aria`
+
 #### Scenario: The world of an event after a rename
 - **GIVEN** a journal file with events 1 to 5 of `alpha/aria`, and the user renamed `alpha/aria` to `beta/bryn`
 - **WHEN** the user makes a backup, and a test reads its event lines
@@ -118,6 +123,16 @@ IF one of these conditions is true, THEN the server SHALL refuse the backup and 
 - **GIVEN** a backup whose third line is `{"seq":`
 - **WHEN** the user runs `mu journal restore` with it
 - **THEN** stderr names line 3, and the exit status is 1
+
+#### Scenario: A version 2 line with no world key
+- **GIVEN** a version 2 backup of events 1 to 5 in which the user removed `world_key` from event 3
+- **WHEN** the user runs `mu journal restore` with it on a server that waits for a restore
+- **THEN** stderr names line 4, and the exit status is 1
+
+#### Scenario: A version 1 line with a world key
+- **GIVEN** a version 1 backup of events 1 to 5 in which the user added a `world_key` to event 3
+- **WHEN** the user runs `mu journal restore` with it on a server that waits for a restore
+- **THEN** stderr names line 4, and the exit status is 1
 
 #### Scenario: A key with two world ids
 - **GIVEN** a version 2 backup of events 1 to 5 of `alpha/aria`, in which the user changed the `world` of event 3 to `beta/bryn`

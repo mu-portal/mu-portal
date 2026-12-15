@@ -73,6 +73,13 @@ The server SHALL write the migrated journal to another path beside the journal f
 - **WHEN** the user runs `mu server --socket <dir>/s.sock --journal-file <dir>/j.db`, and a client reads the stream from sequence 1
 - **THEN** the stream gives events 1 to 5, and no file `<dir>/j.db.new` exists
 
+#### Scenario: A migration that fails on the new file
+- **GIVEN** `<dir>/j.db` is a journal file of the format 1 with events 1 to 5
+- **AND** a test added a table with the name `worlds` to it, so the migration of the copy fails
+- **WHEN** the user runs `mu server --socket <dir>/s.sock --journal-file <dir>/j.db`
+- **THEN** the exit status is 1, and `<dir>/j.db` holds the same bytes as before the run
+- **AND** no file `<dir>/j.db.format-1` and no file `<dir>/j.db.new` exists
+
 #### Scenario: A directory that takes no new file
 - **GIVEN** the test runs as a user that is not root, and `<dir>/j.db` is a journal file of the format 1
 - **AND** the file `<dir>/j.db.lock` exists, and `<dir>` has the mode 0500

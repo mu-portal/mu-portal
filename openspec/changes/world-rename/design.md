@@ -68,6 +68,8 @@ The module holds one list of migrations, and the list is the only source of the 
 - M1 is the SQL of the format 1, as `write_schema` writes it today.
 - M2 is the SQL of D1 and a Rust hook. The hook gives each distinct world name a new key and writes each row with the hash of D2.
 
+The type `Rekey` in `migrate.rs` does this work for one row at a time. It keeps the map from name to new key and the last hash of both chains. It checks the row with `link_v1` and gives the key and the hash of D2. The hook of M2 and the restore of a version 1 backup (D7) both call it, so the conversion has one implementation.
+
 The library keeps the count of applied migrations in `user_version`. The format number of the journal is that count, so a file of the format 1 already has the right value. A new journal file runs both migrations on an empty file and then writes its `meta` rows. So a new file and a migrated file have the same schema.
 
 The library runs every pending migration in one transaction. A hook that fails rolls back M2, and the file keeps the format 1.
@@ -76,7 +78,7 @@ Alternative: a migration runner of our own. The rule for stored data forbids it.
 
 ### D4: A migration writes beside the journal file and swaps last
 
-The new module `crates/mu-core/src/journal/migrate.rs` holds the steps. `FileJournal::open` calls it under the lock `<file>.lock`, after it refused links and leftover files, and before `connect`. The steps for a file of the format 1 are:
+The new module `crates/mu-core/src/journal/migrate.rs` holds the steps. The helpers of `file.rs` that it calls become `pub(super)`. `FileJournal::open` calls it under the lock `<file>.lock`, after it refused links and leftover files, and before `connect`. The steps for a file of the format 1 are:
 
 1. Open the old file with `NO_CKPT_ON_CLOSE` and check its chain with `link_v1`. A bad chain ends the open with the error of today, and nothing is written.
 2. Close the old file with a checkpoint, so the file holds each page and no `-wal` file stays.
@@ -110,17 +112,17 @@ Alternative: change the file in place inside one transaction. SQLite makes this 
 
 Both have a caller in this change. `FileJournal::check_header` calls `state`, and `FileJournal::open` calls `run`. The later doctor verb calls `state` to report, and its fix mode takes the lock and calls `run`. A later verb that only reports needs no new code in `mu-core`.
 
-`check_header` passes `Missing`, `Current` and `Pending`, and it fails the two other answers. So `mu server --check` and the check before a restart accept a file that the next start migrates.
+A file with data and the format 0 is `NotAJournal`, because no build writes one. `check_header` passes `Missing`, `Current` and `Pending`, and it fails the two other answers. So `mu server --check` and the check before a restart accept a file that the next start migrates.
 
 ### D6: The Journal trait renames the history of a world
 
 The trait `Journal` gets `rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), JournalError>`. The trait is a seam with two shipped implementations, `FileJournal` and `MemoryJournal`.
 
-- `FileJournal` updates one row of `worlds` in a transaction and then its name map. The constraint `UNIQUE` on `name` refuses a name that has a row.
+- `FileJournal` first refuses a new id that has a row in `worlds`, also for an old id with no event. It then updates one row in a transaction. Last, it moves the entry of its name map, so the next append for the new id uses the same key.
 - `MemoryJournal` rewrites `event.world` in its queue under its lock, and refuses a new id that an event holds.
 - Both give the new error `JournalError::WorldHasEvents` for a new id with events. A world with no event is a success with no write.
 
-The contract tests in `crates/mu-core/src/journal/contract.rs` get four functions, one for each of the first four scenarios of the requirement. The macro `journal_contract!` runs them for both implementations. The scenario of the reopen is a unit test of the file journal.
+The contract tests in `crates/mu-core/src/journal/contract.rs` get six functions, one for each scenario of the requirement that needs no file. The macro `journal_contract!` runs them for both implementations. The scenario of the reopen is a unit test of the file journal.
 
 No event is appended for a rename. The live stream therefore needs no new message.
 
@@ -133,12 +135,14 @@ The API changes are additive:
 - `StoredEvent` gets `bytes world_key = 13`.
 - `JournalHeader` gets `uint32 version = 8`. A value of 0 means the version 1, which is what an older client sends.
 
-`Journal::stored` gives the key with each row. The restore of `FileJournal` gets the version with the header:
+`Journal::stored` gives the key with each row. `Journal::head` gives the map from key to name with the head, under the same lock. A backup writes `world` of each line from that map, and not from the row. So a rename during a backup changes no line, and each line has the id at the start of the backup.
+
+The restore of `FileJournal` gets the version with the header:
 
 - For the version 2, it checks each line with `link` and writes the rows and the `worlds` table as they are.
 - For the version 1, it checks each line with `link_v1`. It then gives each world name a new key and writes each row with the hash of D2. The header check of the end compares `last_hash` in the version 1 encoding.
 
-Both paths end in the `check` and the swap that the restore uses today. A line with a key of two names, or a name of two keys, is a bad line.
+Both paths end in the `check` and the swap that the restore uses today. A line with a key of two names, or a name of two keys, is a bad line. The reader of a line gets the version of the header. A version 2 line with no `world_key` is a bad line, and so is a version 1 line with one.
 
 ### D8: A rename is one store operation with ordered steps
 
@@ -173,23 +177,25 @@ Alternative: write an intent file first and resume after a crash. It adds a new 
 
 A refusal comes from one of these checks, in this order. Each is one item of the refusal list of the proposal.
 
-1. The configuration directory exists, and the server does not wait for a restore.
-2. `<old>` is in the map `applied` with a character file, and it is no fake world.
-3. `<new>` differs from `<old>`. No world `<new>` is in the engine, in `applied` or in the files.
-4. The status of `<old>` is disconnected, and the world is not in the map `leaving`.
-5. No path of `<old>` that the rename moves or copies is a symbolic link. `fs::symlink_metadata` reads each one.
-6. No file and no directory is at a path that the rename writes. A lookup with another letter case counts on a file system that ignores case.
-7. If the game of `<new>` has a game file, the world resolves on that file. Its host, its port and its TLS value equal those of `<old>`.
-8. The world `<new>` resolves on a copy of the snapshot that holds the planned files.
-9. Each client layer file reads as TOML.
-10. The journal holds no event under `<new>`. The store asks with `read_world` and a limit of 1.
-11. If the server made the secret item, the store reads the password now.
+1. The server does not wait for a restore. The handler asks the engine before it calls the store. It answers with `PortalError::WaitsForRestore`, which `crates/mu-server/src/convert.rs` maps to `failed_precondition`.
+2. The configuration directory exists.
+3. `<old>` is not in the map `leaving`. A world there gets the refusal of a world that is not disconnected.
+4. `<old>` is in the map `applied` with a character file, and it is no fake world.
+5. `<new>` differs from `<old>`. No world `<new>` is in the engine, in `applied` or in the files.
+6. The status of `<old>` is disconnected.
+7. No path of `<old>` that the rename moves or copies is a symbolic link. `fs::symlink_metadata` reads each one.
+8. No file and no directory is at a path that the rename writes. A lookup with another letter case counts on a file system that ignores case.
+9. If the game of `<new>` has a game file, the world resolves on that file. Its host, its port and its TLS value equal those of `<old>`.
+10. The world `<new>` resolves on a copy of the snapshot that holds the planned files.
+11. Each client layer file reads as TOML.
+12. The journal holds no event under `<new>`. The store asks with `read_world` and a limit of 1.
+13. If the server made the secret item, the server has a store for passwords, and the store reads the password now.
 
 The CLI parses both ids with `WorldId`, so a bad id is a usage error with status 2. The API refuses a bad id with `invalid_argument`.
 
 ### D10: The secret item moves by a read, a store and a delete
 
-The trait `PasswordStore` keeps its four methods. The rename calls `owns` for the reference of `<old>`. For an item that the server made, it reads the password through `SecretStore::get`. S2 calls `store` with the `ItemInfo` of `<new>`, and S10 calls `delete` for the old reference. The character file of `<new>` gets the reference that `store` returned.
+The trait `PasswordStore` keeps its four methods. The rename calls `owns` for the reference of `<old>`. For an item that the server made, it reads the password through `SecretStore::get`. S2 calls `store` with the `ItemInfo` of `<new>`, and S10 calls `delete` for the old reference. The new item goes to the store that `[secrets].store` names, as for `mu world add`. So an old Keychain item moves to 1Password on a server that now uses 1Password. The character file of `<new>` gets the reference that `store` returned.
 
 For a reference that the server did not make, S2 and S10 do nothing, and the character file of `<new>` holds the same reference.
 
@@ -218,7 +224,7 @@ In the row for S5 or S6, the player must move the scripts first. `mu world remov
 
 ### D13: The API and the verb
 
-`PortalService` gets `RenameWorld`. The request holds `world` and `new_world`. The response follows `AddWorldResponse`: `written` for the copied game file, `world` with the new value `renamed` of `WorldChange`, and `failures`.
+`PortalService` gets `RenameWorld`. The request holds `world` and `new_world`. The response follows `AddWorldResponse`: `written` for the copied game file, `world` and `failures`. The `WorldChange` names `<new>` and has the new kind `WORLD_CHANGE_KIND_RENAMED` of `WorldChangeKind`. The verb prints `<old>` from its arguments.
 
 `WorldCommand` gets `Rename { old, new }`. Its function follows `remove()` in `crates/mu-cli/src/world.rs`: `store_reached`, the lines, `warn_failures` and `finished`. The stdout is the line `<old>: renamed to <new>`. For a new game, the path of the copied game file comes first.
 
@@ -337,7 +343,7 @@ The architecture model stays as it is. The change adds no container and builds n
 - I1: Each hash of a journal file of the format 2 equals the hash that `link` computes from the row before it and its world key. Enforced: crates/mu-core/src/journal/file.rs. Test: a_test_recomputes_the_chain.
 - I2: A rename of a world changes no row of `events` and no hash. Enforced: crates/mu-core/src/journal/file.rs. Test: a_rename_changes_no_hash.
 - I3: No two rows of `worlds` have the same name. Enforced: crates/mu-core/src/journal/file.rs. Test: an_id_with_events_is_refused.
-- I4: A migration changes the journal file only by the last rename, after the new chain passed its check. Enforced: crates/mu-core/src/journal/migrate.rs. Test: a_failed_migration_keeps_the_old_file.
+- I4: A migration changes the journal file only by the last rename, after the new chain passed its check. Enforced: crates/mu-core/src/journal/migrate.rs. Test: a_migration_that_fails_on_the_new_file_keeps_the_old_file.
 - I5: A migration never replaces and never deletes a file `<file>.format-1`. Enforced: crates/mu-core/src/journal/migrate.rs. Test: a_copy_of_another_journal_stops_the_start.
 - I6: A new journal file and a migrated journal file have the same schema. Enforced: crates/mu-core/src/journal/migrate.rs. Test: a_new_file_and_a_migrated_file_have_one_schema.
 - I7: A rename writes nothing before each check of D9 passed. Enforced: crates/mu-server/src/store/worlds.rs. Test: a_refused_rename_changes_nothing.
