@@ -1,0 +1,9 @@
+# The secret scan of the pre-commit hook reads this file. The keys under the test fixtures are
+# made for the tests and protect nothing, and a lockfile holds checksums, so the scan does not
+# report them.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Keys made for the tests, and the checksums of lockfiles"
+paths = ['''^crates/[^/]+/tests/fixtures/''', '''(^|/)Cargo\.lock$''']

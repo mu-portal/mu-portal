@@ -76,7 +76,8 @@ fn client_task_is_quiet_otherwise() {
         "printf 'running\\nbuild:   same\\n'",
         "printf 'running\\nbuild:   unknown\\n'",
         "exit 3",
-        // The word in another line is no build line.
+        "printf 'build:   different-ish\n'",
+        // `build:   different` inside another line does not count: only the line `build` does.
         "printf 'config:  /home/build:   different\\nbuild:   same\\n'",
     ] {
         let (stand_ins, outputs) = run_client(status, &[]);
@@ -109,4 +110,18 @@ fn client_task_passes_the_arguments() {
             vec!["client", "a b", "--flag", "it's"]
         ]
     );
+}
+
+#[test]
+fn client_task_reports_a_failed_status() {
+    let (stand_ins, outputs) = run_client("echo boom >&2; exit 1", &[]);
+
+    assert!(
+        outputs.iter().all(|output| output.status.success()),
+        "{outputs:?}"
+    );
+    let message = all_stderr(&outputs);
+    assert!(message.contains("failed with status 1"), "{message}");
+    assert!(message.contains("boom"), "{message}");
+    assert_eq!(stand_ins.calls("mu").len(), 2, "the client starts");
 }

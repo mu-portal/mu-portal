@@ -313,13 +313,14 @@ pub fn task_run_list(task: &str) -> Vec<String> {
     }
 }
 
-/// A word quoted for a POSIX shell, as mise quotes an argument of a task.
+/// A word quoted for a POSIX shell. mise quotes the arguments of a task in an equivalent way.
 pub fn shell_quoted(word: &str) -> String {
     format!("'{}'", word.replace('\'', r"'\''"))
 }
 
-/// A temporary directory with stand-ins for tools in `bin`. Each stand-in writes its name and
-/// its arguments, joined by `|`, as one line of the file `calls`.
+/// A temporary directory with stand-ins for tools, and `bin` first on `PATH`. Each stand-in writes
+/// the base name of its file and its arguments, joined by `|`, as one line of the file `calls`.
+/// So an argument holds no `|` and no line break, and two stand-ins have two base names.
 pub struct StandIns(TempDir);
 
 impl StandIns {
@@ -337,7 +338,8 @@ impl StandIns {
     pub fn file(&self, relative: &str, script: &str) {
         let path = self.path().join(relative);
         fs::create_dir_all(path.parent().expect("a parent")).expect("a directory");
-        let log = r#"{ printf '%s' "${0##*/}"; printf '|%s' "$@"; echo; } >> "$CALLS""#;
+        // A stand-in that cannot log its call fails, so no call goes unseen.
+        let log = r#"{ printf '%s' "${0##*/}"; printf '|%s' "$@"; echo; } >> "$CALLS" || exit 97"#;
         fs::write(&path, format!("#!/bin/sh\n{log}\n{script}\n")).expect("a stand-in");
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("a mode");
     }
@@ -353,9 +355,12 @@ impl StandIns {
 
     /// The arguments of each call of the stand-in `name`.
     pub fn calls(&self, name: &str) -> Vec<Vec<String>> {
-        fs::read_to_string(self.path().join("calls"))
-            .unwrap_or_default()
-            .lines()
+        let text = match fs::read_to_string(self.path().join("calls")) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => panic!("the calls are readable: {error}"),
+        };
+        text.lines()
             .map(|line| line.split('|').map(str::to_owned).collect::<Vec<_>>())
             .filter(|call| call[0] == name)
             .map(|call| call[1..].to_vec())

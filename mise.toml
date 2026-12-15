@@ -25,7 +25,8 @@ yq = "4.54.3"
 description = "Build mu, sign it on macOS and put it at target/local/mu, unless that file is up to date"
 # The rename to target/local/mu comes after each command that can end the task. So a failure
 # keeps the older file. The stamp of a placement is the sum of the built file, the identity and
-# the sum of the placed file. Each sum is a command of its own, so a failed sum ends the task.
+# the sum of the placed file. Each sum before the rename is a command of its own, so a failed sum
+# there ends the task.
 run = '''
 set -eu
 unset CARGO_BUILD_TARGET
@@ -58,6 +59,9 @@ fi
 last="$(cat target/local-mu.stamp 2> /dev/null)" || last=
 if [ -n "$placed" ] && [ "$last" = "$stamp $placed" ]; then
   echo "target/local/mu is up to date, so this task leaves it as it is" >&2
+  if [ -n "$unsigned" ]; then
+    echo "mu is not signed, $unsigned" >&2
+  fi
   exit 0
 fi
 new="$(mktemp -d target/local/new.XXXXXX)"
@@ -70,7 +74,8 @@ else
   codesign --force --sign "$identity" --identifier io.github.mu-portal.mu-portal --options runtime --timestamp=none "$new/mu"
 fi
 mv -f "$new/mu" target/local/mu
-# The new file is in place now. With no stamp, the next run only builds again.
+# The new file is in place now. If the stamp is not written, no stamp matches this file, so the
+# next run only builds again.
 placed="$(cksum < target/local/mu)" || placed=
 if [ -z "$placed" ] || ! printf '%s\n' "$stamp $placed" > target/local-mu.stamp; then
   echo "the stamp of this build cannot be written, so the next run of this task builds again" >&2
@@ -83,10 +88,20 @@ description = "Build mu if it changed, and start the client from target/local/mu
 depends = ["build"]
 run = [
   '''
-status="$(target/local/mu server status 2> /dev/null)" || true
-if printf '%s\n' "$status" | grep -Eq '^build: +different$'; then
-  echo "The server runs an older build of mu. To run the new build, run: target/local/mu server restart" >&2
-fi
+# Status 3 means that no server runs, so the client starts one from the new build.
+code=0
+status="$(target/local/mu server status 2>&1)" || code=$?
+case "$code" in
+  0) ;;
+  3) exit 0 ;;
+  *)
+    echo "mu server status failed with status $code, so this task cannot tell the build of the server: $status" >&2
+    exit 0
+    ;;
+esac
+case "$(printf '%s\n' "$status" | sed -n 's/^build: *//p')" in
+  different) echo "The server runs a different build of mu. To run this build, run: target/local/mu server restart" >&2 ;;
+esac
 ''',
   "target/local/mu client",
 ]
@@ -173,6 +188,7 @@ exit 1
 
 [tasks."lint:specs"]
 description = "Validate the specs of OpenSpec. The draft changes are not specs, so they do not count"
+env = { OPENSPEC_TELEMETRY = "0" }
 run = "openspec validate --specs --strict --no-interactive"
 
 [tasks."test:audit"]

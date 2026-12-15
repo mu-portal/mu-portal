@@ -1295,7 +1295,7 @@ fn pins_tool(mise: &str, tool: &str) -> bool {
         .is_some_and(|release| release.chars().next().is_some_and(|c| c.is_ascii_digit()))
 }
 
-/// True if the one command of `task` has these words, in any order after the first `start`.
+/// True if `task` has one command, it starts with `start`, and each of `words` is one of its words.
 fn task_runs(mise: &str, task: &str, start: &str, words: &[&str]) -> bool {
     let commands = commands_of(mise, task);
     commands.len() == 1

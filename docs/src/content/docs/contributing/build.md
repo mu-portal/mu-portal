@@ -31,7 +31,7 @@ hk install --mise
 
 The task `lint:specs` validates the specs in `openspec/specs/` in strict mode. It does not read the changes, because a draft change is not valid until its work starts. The task `test:audit` runs the tests of the tracking audit skill. CI runs both through the hook checks.
 
-If the secret scan finds a secret in the staged content, the commit stops. Remove the secret from the file and stage the file again.
+If the secret scan finds a secret in the staged content, the commit stops. Remove the secret from the file and stage the file again. The file `.gitleaks.toml` lists the paths that the scan does not report: the test fixtures, whose keys are made for the tests, and the lockfiles. A key for a test goes under `tests/fixtures/` of its crate.
 
 ## Commit messages
 
@@ -93,13 +93,13 @@ mise run client
 
 This task runs `mise run build` first, so it builds `mu` only if the source changed. Then it starts the client from `target/local/mu`. The arguments after the task name go to the client, for example `mise run client --server unix:///tmp/mu/s.sock`.
 
-If no server runs, the client starts one from `target/local/mu`, so the server runs the new build too. If a server runs, the client attaches to it, whatever its build is. A server of an older build keeps running its older code. A call that the older server does not know fails with an error of the API. So, before it starts the client, the task asks `mu server status` for the build of the server. If the build is different, the task says so and prints the command that runs the new build:
+If no server runs, the client starts one from `target/local/mu`, so the server runs the new build too. If a server runs, the client attaches to it, whatever its build is. A server of an older build keeps running its older code. A call that the older server does not know fails with an error of the API. So, before it starts the client, the task asks `mu server status` for the build of the server. The status compares the size and the time of the two files, so it cannot tell which build is newer. If the build is different, the task says so and prints the command that runs this build:
 
 ```sh
 target/local/mu server restart
 ```
 
-The task does not restart the server itself. A restart refuses to run while a world is live, and you can be in a game. The guide [The server process](/guides/server/#what-a-restart-does) tells what a restart keeps.
+If `mu server status` fails for a reason other than no server, the task prints the error and starts the client anyway. The task does not restart the server itself. A restart refuses to run while a world is live, and you can be in a game. The guide [The server process](/guides/server/#what-a-restart-does) tells what a restart keeps.
 
 ## Check the documentation site
 

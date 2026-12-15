@@ -32,4 +32,4 @@ A plan review checks the design for the four items. The design rule in `openspec
 
 ### How a migration runs
 
-This part is planned and is not built. `mu doctor` finds the migration state of each kind of stored data. In its fix mode, it runs the migrations that are not done. The migrations also get a verb or verbs of their own, so a player can run them with no `doctor`. The names of these verbs and of the fix mode are not decided yet.
+The project plans this part, and mu does not do it yet. `mu doctor` finds the migration state of each kind of stored data. In its fix mode, it runs the migrations that are not done. The migrations also get a verb or verbs of their own, so a player can run them with no `doctor`. The names of these verbs and of the fix mode are still open.

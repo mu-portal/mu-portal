@@ -34,8 +34,8 @@ steps {
 }
 
 hooks {
-    // An explicit hook keeps the top-level steps beside its own. The scan reads the staged
-    // content, which `hk check` does not have, so it is in this hook only.
+    // An explicit hook keeps the top-level steps beside its own. The scan reads the index, not
+    // the files that `hk check` selects, so it is in this hook only.
     ["pre-commit"] {
         steps {
             ["secrets"] = (Builtins.gitleaks) { scan = "staged" }
@@ -52,7 +52,8 @@ hooks {
             ["check"] {
                 check = "mise run check"
             }
-            // hk gives a pre-push step the files of the pushed commits.
+            // hk matches the glob against the files of the pushed commits, so this step runs
+            // only for a push that changes the docs or the model.
             ["docs"] {
                 glob = List("docs/**", "architecture/**")
                 check = "mise run docs:check"
