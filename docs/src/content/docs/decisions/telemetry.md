@@ -40,8 +40,14 @@ At the stop, each provider shuts down on a helper thread of its own, so a slow t
 | `mu.keepalive.sent` | sum | `mu.world` |
 | `mu.anti_idle.sent` | sum | `mu.world` |
 | `mu.world.state` | gauge | `mu.world`, `mu.world.state.name` |
+| `mu.v1.PortalService/<method>` of a client | span of the kind client | `rpc.system`, `rpc.service`, `rpc.method`, `mu.world`, `rpc.connect_rpc.error_code` |
+| `transport.open` | span | `mu.transport` |
+| `mu.client.stream.losses` | sum | `mu.stream.end` |
+| `mu.client.calls.no_answer` | sum | `rpc.method` |
 
 `mu.script.error.kind` is the kind of a script error. A line rule gives `bad-name`, `too-many-streams`, `slow-match`, `slow-rule`, `engine-error` or `panicked`. A hidden list of players with no last line gives `list-cut`. A command that the engine dropped gives `depth`, `rate` or `line-break`. A Lua script gives `lua-error`, `lua-limit`, `lua-slow`, `lua-load` or `lua-log`.
+
+`mu-client` makes the last four names. The span of a call of a client has the name and the attributes of the span of the server for the same call. A call with no answer in time sets `rpc.connect_rpc.error_code` to `deadline_exceeded`. `mu.transport` is the name of the transport, such as `unix`. `mu.stream.end` is `ended` for an event stream that the server ended with no error, and else `failed`. Only the server starts the export today, so no process of a client exports these names yet.
 
 An API span has `mu.world` only for a call that names a world. The span of a command is a child of the span of its caller. A request to a world carries the span of its caller across the queue of the world. A failed API call sets the status `ERROR` on its span, and `rpc.connect_rpc.error_code` to the name of its Connect error code. The message of the error stays out.
 
