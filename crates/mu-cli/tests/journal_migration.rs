@@ -17,7 +17,7 @@
 //! The worlds and each text are made up. Each test works on a copy in a temporary directory.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -238,8 +238,12 @@ async fn a_journal_of_the_format_1_opens() {
     let (dir, path) = format_1();
     let id = journal_id(&fixture_copy_for_read(&dir));
     let old = old_rows(&fixture_path("journal-format-1.db"));
+    let inode = fs::metadata(&path).unwrap().ino();
     let server = on(&dir, &path).start().await;
     assert_eq!(hello(&server).await.journal_id, id);
+    // The server wrote the new journal beside the file: only the rename of another file into
+    // the place of the journal file gives that path another inode.
+    assert_ne!(fs::metadata(&path).unwrap().ino(), inode);
     let seen = events(&server).await;
     assert_eq!(seen.len(), 5);
     for (row, event) in old.iter().zip(&seen) {
@@ -441,6 +445,8 @@ async fn a_directory_that_takes_no_new_file() {
     }
     let (dir, path) = format_1();
     fs::write(beside(&path, ".lock"), "").unwrap();
+    // SQLite makes no file for the read of the old journal, so the run reaches the new file.
+    fs::write(beside(&path, "-wal"), "").unwrap();
     let sockets = Arc::new(private_tempdir());
     fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o500)).unwrap();
     let before = fs::read(&path).unwrap();
@@ -453,7 +459,10 @@ async fn a_directory_that_takes_no_new_file() {
     fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let text = stderr(&output);
     assert_eq!(output.status.code(), Some(1), "{text}");
-    assert!(text.contains(&dir.path().display().to_string()), "{text}");
+    assert!(
+        text.contains(&beside(&path, ".new").display().to_string()),
+        "{text}"
+    );
     assert_eq!(after, before);
 }
 

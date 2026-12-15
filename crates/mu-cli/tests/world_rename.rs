@@ -189,7 +189,7 @@ async fn a_renamed_world_with_autoconnect_connects() {
     in_state(&server, "alpha/aria", WorldState::WORLD_STATE_DISCONNECTED).await;
     ok(&rename(&server, "alpha/aria", "alpha/bryn").await);
     server.up("alpha/bryn").await;
-    assert_eq!(game.connects(), 2);
+    support::connected(&game, 2).await;
 }
 
 #[tokio::test]
@@ -555,21 +555,29 @@ fn aria_layout() -> [(&'static str, String); 2] {
 #[tokio::test]
 async fn a_password_that_the_server_cannot_read_is_refused() {
     let bin = tempfile::tempdir().unwrap();
-    let character = login_with("op://MUSH/abc123/password");
-    let files = [
-        ("games/alpha.toml", BASE_GAME),
-        ("characters/alpha/aria.toml", character.as_str()),
-    ];
-    let state = r#"{"fail_commands": ["item get"]}"#;
-    let (server, dir) = with_op(bin.path(), state, &files).await;
+    let (server, dir) = with_op(bin.path(), r#"{"next_id": "abc123"}"#, &[]).await;
+    add_with_password(&server, "alpha/aria", ARIA_LOGIN, "made-up-pass").await;
+    let character = read(dir.path(), "characters/alpha/aria.toml");
+    let before = op_runs(bin.path()).len();
+    // The server made the item, so the check of the owner passes and the read fails.
+    op_state(bin.path(), |state| state["fail_commands"] = json!(["read"]));
     let output = rename(&server, "alpha/aria", "alpha/bryn").await;
     exits_naming(&output, 1, &["op://MUSH/abc123/password"]);
+    let runs = op_runs(bin.path());
+    let commands: Vec<&str> = runs[before..]
+        .iter()
+        .map(|run| run["args"][0].as_str().unwrap())
+        .collect();
+    assert!(
+        commands.contains(&"read") && op_run(&runs[before..], "create", |_| true).is_none(),
+        "{runs:?}"
+    );
     assert_eq!(
         (
-            op_run(&op_runs(bin.path()), "create", |_| true),
-            read(dir.path(), "characters/alpha/aria.toml")
+            read(dir.path(), "characters/alpha/aria.toml"),
+            exists(dir.path(), "characters/alpha/bryn.toml")
         ),
-        (None, character)
+        (character, false)
     );
 }
 
