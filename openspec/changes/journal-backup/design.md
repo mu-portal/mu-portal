@@ -79,15 +79,20 @@ Alternative: write the schema by hand with no check. Rejected, because the schem
 | Requirement | Decision |
 |---|---|
 | mu journal backup writes the journal to a file | D1, D2, D6, D8 |
+| A backup holds the events up to its start | D2 |
 | The header of a backup names the journal | D1 |
 | An event line holds each field of the event | D1 |
 | The repository defines the lines of a backup with a JSON Schema | D7 |
 | A backup refuses what it cannot write | D2, D6 |
 | mu journal restore puts a backup in the place of an empty journal | D1, D3 |
+| A restored journal keeps the identity of the backup | D3 |
 | A restore refuses a journal that holds events | D2, D3 |
 | A restore refuses a backup that does not check | D1, D3 |
+| A refused backup names its first bad line | D1, D3 |
 | mu journal restore starts no server | D8 |
 | A server can wait for a restore | D5 |
+| The worlds connect after a restore | D5 |
+| A wait for a restore needs a journal with no events | D5 |
 | A restore ends each open stream | D4 |
 | Each journal has a journal id | D3 |
 

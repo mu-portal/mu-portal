@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: mu journal backup writes the journal to a file
-`mu journal backup <file>` SHALL ask the server for its journal file and write it to `<file>` as JSON Lines, with one JSON object on each line. The first line SHALL be the header, and each other line SHALL be one event, in the order of the sequence numbers. The backup SHALL hold each event from the first kept event up to the last event at the start of the call. The verb SHALL make `<file>` with the mode 0600, print `<file>: <n> events of the journal <journal id>` and exit with status 0. If no server runs, the verb SHALL start one, as the other verbs do.
+`mu journal backup <file>` SHALL ask the server for its journal file and write it to `<file>` as JSON Lines, with one JSON object on each line. The first line SHALL be the header, and each other line SHALL be one event, in the order of the sequence numbers. The verb SHALL make `<file>` with the mode 0600, print `<file>: <n> events of the journal <journal id>` and exit with status 0. If no server runs, the verb SHALL start one, as the other verbs do.
 
 #### Scenario: A backup of five events
 - **GIVEN** a server with `--journal-file <dir>/j.db` and the fake world `alpha/aria` recorded events 1 to 5
@@ -14,6 +14,9 @@
 - **GIVEN** a server with `--journal-file <dir>/j.db` and no world
 - **WHEN** the user runs `mu journal backup <dir>/b.jsonl`
 - **THEN** `<dir>/b.jsonl` holds only the header line, and the exit status is 0
+
+### Requirement: A backup holds the events up to its start
+A backup SHALL hold each event from the first kept event up to the last event at the start of the call. An event that the journal records later SHALL NOT be in it.
 
 #### Scenario: Events during a backup
 - **GIVEN** a journal file with events 1 to 5
@@ -81,7 +84,7 @@ IF `<file>` exists, THEN `mu journal backup` SHALL fail with an error that names
 - **THEN** the verb fails, and no file `<dir>/b.jsonl` exists
 
 ### Requirement: mu journal restore puts a backup in the place of an empty journal
-`mu journal restore <file>` SHALL send the backup in `<file>` to the server. The server SHALL check the backup, and put a journal file with its events in the place of its journal. The restored journal SHALL have the journal id, the creation time, the anchor, the sequence numbers, the origins and the hashes of the backup. The verb SHALL print `<file>: <n> events restored to the journal <journal id>` and exit with status 0. The next start of the server on that file SHALL pass the check of the chain.
+`mu journal restore <file>` SHALL send the backup in `<file>` to the server. The server SHALL check the backup, and put a journal file with its events in the place of its journal. The verb SHALL print `<file>: <n> events restored to the journal <journal id>` and exit with status 0.
 
 #### Scenario: A restore into a new journal
 - **GIVEN** a backup `<dir>/b.jsonl` of a journal with events 1 to 5, and a server with `--journal-file <dir>/new.db --wait-for-restore`
@@ -89,6 +92,9 @@ IF `<file>` exists, THEN `mu journal backup` SHALL fail with an error that names
 - **THEN** stdout is `<dir>/b.jsonl: 5 events restored to the journal <id>` and a line end, where `<id>` is the journal id of the backup
 - **AND** the first message of a new stream carries `<id>`, and the stream from sequence 1 gives the 5 events of the backup
 - **AND** after the server restarts with `--journal-file <dir>/new.db`, a backup of it holds the same lines as `<dir>/b.jsonl` but the `mu` field of the header
+
+### Requirement: A restored journal keeps the identity of the backup
+The restored journal SHALL have the journal id, the creation time, the anchor, the sequence numbers, the origins and the hashes of the backup. The next start of the server on that file SHALL pass the check of the chain.
 
 #### Scenario: The journal goes on after a restore
 - **GIVEN** a journal restored from a backup of events 1 to 5
@@ -117,7 +123,7 @@ IF one of these conditions is true, THEN the server SHALL refuse the backup and 
 - The header names another `format`, or a `version` that the server does not read.
 - A hash does not match the chain from the anchor.
 - The last event does not equal `last_seq` and `last_hash` of the header.
- The error SHALL name the line number of the first bad line, or say that the backup ends before `last_seq`. The verb SHALL exit with status 1.
+ The verb SHALL exit with status 1.
 
 #### Scenario: A changed text
 - **GIVEN** a backup of events 1 to 5 in which the user changed the text of event 3
@@ -139,6 +145,14 @@ IF one of these conditions is true, THEN the server SHALL refuse the backup and 
 - **WHEN** the user runs `mu journal restore` with it
 - **THEN** stderr names line 3, and the exit status is 1
 
+### Requirement: A refused backup names its first bad line
+The error of a refused backup SHALL name the line number of the first bad line. For a backup that ends before `last_seq`, it SHALL say so.
+
+#### Scenario: The line of a bad hash
+- **GIVEN** a backup of events 1 to 5 in which the hash of event 2 is changed
+- **WHEN** the user runs `mu journal restore` with it
+- **THEN** stderr names line 3
+
 ### Requirement: mu journal restore starts no server
 IF no server answers, THEN `mu journal restore` SHALL fail and SHALL start no server. Its error SHALL say to start the server with `--wait-for-restore`, and the exit status SHALL be 1.
 
@@ -148,7 +162,7 @@ IF no server answers, THEN `mu journal restore` SHALL fail and SHALL start no se
 - **THEN** stderr names `--wait-for-restore`, the exit status is 1, and no server listens on the socket
 
 ### Requirement: A server can wait for a restore
-`mu server --wait-for-restore` SHALL serve the API and connect no world until a restore ends. Until then, the server SHALL refuse each connect with the code `failed_precondition` and a message that says that the server waits for a restore. This SHALL hold for a connect at the start, a `Connect` call, and a world that an add or a reload brings with `autoconnect`. When a restore ends, the server SHALL connect each world with `autoconnect`. A failed restore SHALL leave the server waiting. IF the journal file holds events, THEN a start with `--wait-for-restore` SHALL exit with status 1. Its error SHALL say that the journal holds events.
+`mu server --wait-for-restore` SHALL serve the API and connect no world until a restore ends. Until then, the server SHALL refuse each connect with the code `failed_precondition` and a message that says that the server waits for a restore. This SHALL hold for a connect at the start, a `Connect` call, and a world that an add or a reload brings with `autoconnect`.
 
 #### Scenario: An autoconnect world waits
 - **GIVEN** the world `alpha/aria` has `autoconnect = true` and its fake game listens
@@ -156,10 +170,16 @@ IF no server answers, THEN `mu journal restore` SHALL fail and SHALL start no se
 - **THEN** the game gets no connection, and `ListWorlds` holds `alpha/aria` as disconnected
 - **AND** a `Connect` call for `alpha/aria` fails with `failed_precondition`
 
+### Requirement: The worlds connect after a restore
+When a restore ends, a server that waits for it SHALL connect each world with `autoconnect`. A failed restore SHALL leave the server waiting.
+
 #### Scenario: The worlds connect after a restore
 - **GIVEN** a server with `--wait-for-restore`, and the world `alpha/aria` with `autoconnect = true`
 - **WHEN** the user restores a backup into it
 - **THEN** the game of `alpha/aria` gets a connection
+
+### Requirement: A wait for a restore needs a journal with no events
+IF the journal file holds events, THEN a start with `--wait-for-restore` SHALL exit with status 1. Its error SHALL say that the journal holds events.
 
 #### Scenario: A wait on a journal with events
 - **GIVEN** `<dir>/j.db` is a journal file with events 1 to 3
