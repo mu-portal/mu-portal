@@ -145,6 +145,18 @@ impl Sends {
             .map_or(0, |queue| queue.len().saturating_sub(1))
     }
 
+    /// The count of the sends of all the worlds: the released ones and the ones that wait.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.worlds.values().map(VecDeque::len).sum()
+    }
+
+    /// Whether the queue holds no send.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.worlds.is_empty()
+    }
+
     /// The released send of `world`, which has no answer yet.
     #[must_use]
     pub fn released(&self, world: &str) -> Option<&Send> {

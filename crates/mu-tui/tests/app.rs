@@ -1,7 +1,9 @@
 //! The scenarios of the terminal-client capability on `update` and `view`, drawn on a
 //! `TestBackend`.
 
-use mu_client::ClientEvent;
+use std::time::Duration;
+
+use mu_client::{ClientError, ClientEvent, Send, SendAnswer};
 use mu_proto::{Event, EventKind, Source, World};
 use mu_tui::convert::convert;
 use mu_tui::history::HISTORY_LIMIT;
@@ -18,7 +20,7 @@ use termina::Event as TermEvent;
 use termina::event::{KeyCode, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseEventKind};
 
 use support::{
-    block, block_rows, game_event, rect_of, refused, reset_to, run_command, sidebar_lines,
+    block, block_rows, game_event, rect_of, refused, reset_to, run_command, sidebar_lines, taken,
     type_lines, type_text, world_of, xterm,
 };
 
@@ -331,10 +333,8 @@ fn control_characters_are_replaced() {
         &mut app,
         game("alpha/aria", "\u{1b}[2Jhi\tthere\u{7}\u{7f}\u{9b}~\u{a0}."),
     );
-    on_reply(
-        &mut app,
-        refused("alpha/aria", "", "bad\u{1b}]0;title\u{7}"),
-    );
+    let reason = "bad\u{1b}]0;title\u{7}";
+    assert_eq!(support::refuse_a_line(&mut app, "alpha/aria", reason), []);
     support::dismiss(&mut app);
     assert_eq!(
         rows(&mut app),
@@ -370,13 +370,7 @@ fn a_line_goes_to_the_world_in_focus() {
     press(&mut app, ctrl('n'));
     type_text(&mut app, "hi");
     let action = press(&mut app, key(KeyCode::Enter));
-    assert_eq!(
-        action,
-        [Effect::Send {
-            world: "beta/bryn".to_owned(),
-            text: "hi".to_owned()
-        }]
-    );
+    assert_eq!(support::sends_of(&action), [("beta/bryn", "hi")]);
     assert_eq!(app.input(), "");
 }
 
@@ -384,13 +378,7 @@ fn a_line_goes_to_the_world_in_focus() {
 fn an_empty_line() {
     let mut app = two_worlds();
     let action = press(&mut app, key(KeyCode::Enter));
-    assert_eq!(
-        action,
-        [Effect::Send {
-            world: "alpha/aria".to_owned(),
-            text: String::new()
-        }]
-    );
+    assert_eq!(support::sends_of(&action), [("alpha/aria", "")]);
 }
 
 #[test]
@@ -412,7 +400,7 @@ fn a_refused_line() {
     let mut app = two_worlds();
     type_text(&mut app, "hi");
     assert_ne!(press(&mut app, key(KeyCode::Enter)), [] as [Effect; 0]);
-    on_reply(&mut app, not_connected("alpha/aria", "hi"));
+    not_connected(&mut app, "alpha/aria", "hi");
     assert_eq!(
         rows(&mut app).last().unwrap(),
         "🔶 alpha/aria is not connected"
@@ -426,11 +414,11 @@ fn a_refused_line_after_more_text() {
     let mut app = two_worlds();
     type_text(&mut app, "hi");
     assert_eq!(
-        press(&mut app, key(KeyCode::Enter)),
-        [send("alpha/aria", "hi")]
+        support::sends_of(&press(&mut app, key(KeyCode::Enter))),
+        [("alpha/aria", "hi")]
     );
     type_text(&mut app, "next");
-    on_reply(&mut app, not_connected("alpha/aria", "hi"));
+    not_connected(&mut app, "alpha/aria", "hi");
     assert_eq!(app.input(), "hi");
     up(&mut app);
     assert_eq!(app.input(), "next");
@@ -835,11 +823,8 @@ fn enter_returns_to_the_bottom() {
     press(&mut app, key(KeyCode::PageUp));
     type_text(&mut app, "hi");
     assert_eq!(
-        press(&mut app, key(KeyCode::Enter)),
-        [Effect::Send {
-            world: "alpha/aria".to_owned(),
-            text: "hi".to_owned()
-        }]
+        support::sends_of(&press(&mut app, key(KeyCode::Enter))),
+        [("alpha/aria", "hi")]
     );
     on_event(&mut app, event("alpha/aria", Source::SOURCE_PLAYER, "hi"));
     on_event(&mut app, game("alpha/aria", "You say, \"hi\""));
@@ -989,15 +974,23 @@ proptest! {
 
 // Ctrl+M, a send of each line, and a join in place.
 
-fn send(world: &str, text: &str) -> Effect {
-    Effect::Send {
-        world: world.to_owned(),
-        text: text.to_owned(),
-    }
+/// The server refuses the released send of `world`, which holds `text`, because the world is
+/// not connected.
+fn not_connected(app: &mut Model, world: &str, text: &str) {
+    let reason = format!("{world} is not connected");
+    let reply = refused(&released(app, world, text), &reason);
+    on_reply(app, reply);
 }
 
-fn not_connected(world: &str, text: &str) -> Reply {
-    refused(world, text, &format!("{world} is not connected"))
+/// The released send of `world`, which holds `text`.
+fn released(app: &Model, world: &str, text: &str) -> Send {
+    let send = app
+        .sends()
+        .released(world)
+        .expect("a released send")
+        .clone();
+    assert_eq!(send.text(), text);
+    send
 }
 
 #[test]
@@ -1005,16 +998,17 @@ fn ctrl_m_sends() {
     let mut app = two_worlds();
     press(&mut app, ctrl('n'));
     type_text(&mut app, "hi");
-    assert_eq!(press(&mut app, ctrl('m')), [send("beta/bryn", "hi")]);
+    assert_eq!(
+        support::sends_of(&press(&mut app, ctrl('m'))),
+        [("beta/bryn", "hi")]
+    );
     assert_eq!(app.input(), "");
 }
 
-/// The reply that the server took `text` in `world`, and the effects of it.
+/// The answer that the server took the released send of `world`, which holds `text`, and the
+/// effects of it.
 fn sent(app: &mut Model, world: &str, text: &str) -> Vec<Effect> {
-    let reply = Reply::Sent {
-        world: world.to_owned(),
-        text: text.to_owned(),
-    };
+    let reply = taken(&released(app, world, text));
     update(app, Msg::Reply(reply))
 }
 
@@ -1057,15 +1051,18 @@ fn each_line_is_a_command() {
         let mut app = two_worlds();
         type_lines(&mut app, &["one", "", "two"]);
         let enter = KeyEvent::new(KeyCode::Enter, modifiers);
-        assert_eq!(press(&mut app, enter), [send("alpha/aria", "one")]);
+        assert_eq!(
+            support::sends_of(&press(&mut app, enter)),
+            [("alpha/aria", "one")]
+        );
         assert_eq!(app.input(), "");
         assert_eq!(
-            sent(&mut app, "alpha/aria", "one"),
-            [send("alpha/aria", "")]
+            support::sends_of(&sent(&mut app, "alpha/aria", "one")),
+            [("alpha/aria", "")]
         );
         assert_eq!(
-            sent(&mut app, "alpha/aria", ""),
-            [send("alpha/aria", "two")]
+            support::sends_of(&sent(&mut app, "alpha/aria", "")),
+            [("alpha/aria", "two")]
         );
         assert_eq!(sent(&mut app, "alpha/aria", "two"), []);
     }
@@ -1075,11 +1072,14 @@ fn each_line_is_a_command() {
 fn focus_moves_between_two_lines() {
     let mut app = two_worlds();
     type_lines(&mut app, &["one", "two"]);
-    assert_eq!(press(&mut app, alt_enter()), [send("alpha/aria", "one")]);
+    assert_eq!(
+        support::sends_of(&press(&mut app, alt_enter())),
+        [("alpha/aria", "one")]
+    );
     press(&mut app, ctrl('n'));
     assert_eq!(
-        sent(&mut app, "alpha/aria", "one"),
-        [send("alpha/aria", "two")]
+        support::sends_of(&sent(&mut app, "alpha/aria", "one")),
+        [("alpha/aria", "two")]
     );
 }
 
@@ -1087,14 +1087,18 @@ fn focus_moves_between_two_lines() {
 fn a_line_that_the_server_refuses() {
     let mut app = two_worlds();
     type_lines(&mut app, &["one", "two", "three"]);
-    assert_eq!(press(&mut app, alt_enter()), [send("alpha/aria", "one")]);
     assert_eq!(
-        sent(&mut app, "alpha/aria", "one"),
-        [send("alpha/aria", "two")]
+        support::sends_of(&press(&mut app, alt_enter())),
+        [("alpha/aria", "one")]
     );
-    on_reply(&mut app, not_connected("alpha/aria", "two"));
+    assert_eq!(
+        support::sends_of(&sent(&mut app, "alpha/aria", "one")),
+        [("alpha/aria", "two")]
+    );
+    let two = released(&app, "alpha/aria", "two");
+    not_connected(&mut app, "alpha/aria", "two");
     assert_eq!(app.input(), "two");
-    assert_eq!(sent(&mut app, "alpha/aria", "two"), []);
+    assert_eq!(update(&mut app, Msg::Reply(taken(&two))), []);
     assert!(has_notice(&mut app, "not connected (1 in history)"));
     up(&mut app);
     assert_eq!(app.input(), "three");
@@ -1106,13 +1110,16 @@ fn a_line_that_the_server_refuses() {
 fn the_last_line_is_refused() {
     let mut app = two_worlds();
     type_lines(&mut app, &["one", "two"]);
-    assert_eq!(press(&mut app, alt_enter()), [send("alpha/aria", "one")]);
     assert_eq!(
-        sent(&mut app, "alpha/aria", "one"),
-        [send("alpha/aria", "two")]
+        support::sends_of(&press(&mut app, alt_enter())),
+        [("alpha/aria", "one")]
+    );
+    assert_eq!(
+        support::sends_of(&sent(&mut app, "alpha/aria", "one")),
+        [("alpha/aria", "two")]
     );
     type_text(&mut app, "later");
-    on_reply(&mut app, not_connected("alpha/aria", "two"));
+    not_connected(&mut app, "alpha/aria", "two");
     assert_eq!(app.input(), "two");
     up(&mut app);
     assert_eq!(app.input(), "later");
@@ -1123,16 +1130,16 @@ fn sends_to_a_world_go_one_at_a_time() {
     let mut app = two_worlds();
     type_text(&mut app, "one");
     assert_eq!(
-        press(&mut app, key(KeyCode::Enter)),
-        [send("alpha/aria", "one")]
+        support::sends_of(&press(&mut app, key(KeyCode::Enter))),
+        [("alpha/aria", "one")]
     );
     // The second send waits for the reply of the first one, and the editor is empty.
     type_text(&mut app, "two");
     assert_eq!(press(&mut app, key(KeyCode::Enter)), []);
     assert_eq!(app.input(), "");
     assert_eq!(
-        sent(&mut app, "alpha/aria", "one"),
-        [send("alpha/aria", "two")]
+        support::sends_of(&sent(&mut app, "alpha/aria", "one")),
+        [("alpha/aria", "two")]
     );
     assert_eq!(sent(&mut app, "alpha/aria", "two"), []);
 }
@@ -1142,17 +1149,20 @@ fn send_goes_after_the_lines_that_wait() {
     for second in [key(KeyCode::Enter), alt_enter()] {
         let mut app = two_worlds();
         type_lines(&mut app, &["one", "two"]);
-        assert_eq!(press(&mut app, alt_enter()), [send("alpha/aria", "one")]);
+        assert_eq!(
+            support::sends_of(&press(&mut app, alt_enter())),
+            [("alpha/aria", "one")]
+        );
         type_text(&mut app, "next");
         assert_eq!(press(&mut app, second), []);
         assert_eq!(app.input(), "");
         assert_eq!(
-            sent(&mut app, "alpha/aria", "one"),
-            [send("alpha/aria", "two")]
+            support::sends_of(&sent(&mut app, "alpha/aria", "one")),
+            [("alpha/aria", "two")]
         );
         assert_eq!(
-            sent(&mut app, "alpha/aria", "two"),
-            [send("alpha/aria", "next")]
+            support::sends_of(&sent(&mut app, "alpha/aria", "two")),
+            [("alpha/aria", "next")]
         );
         assert_eq!(sent(&mut app, "alpha/aria", "next"), []);
     }
@@ -1163,21 +1173,33 @@ fn lines_go_after_a_send_with_the_same_text() {
     let mut app = two_worlds();
     type_text(&mut app, "one");
     assert_eq!(
-        press(&mut app, key(KeyCode::Enter)),
-        [send("alpha/aria", "one")]
+        support::sends_of(&press(&mut app, key(KeyCode::Enter))),
+        [("alpha/aria", "one")]
     );
     type_lines(&mut app, &["one", "two"]);
     assert_eq!(press(&mut app, alt_enter()), []);
     // Each reply moves the sends on by one, also if two sends hold the same text.
     assert_eq!(
-        sent(&mut app, "alpha/aria", "one"),
-        [send("alpha/aria", "one")]
+        support::sends_of(&sent(&mut app, "alpha/aria", "one")),
+        [("alpha/aria", "one")]
     );
     assert_eq!(
-        sent(&mut app, "alpha/aria", "one"),
-        [send("alpha/aria", "two")]
+        support::sends_of(&sent(&mut app, "alpha/aria", "one")),
+        [("alpha/aria", "two")]
     );
     assert_eq!(sent(&mut app, "alpha/aria", "two"), []);
+}
+
+#[test]
+fn an_answer_names_its_send() {
+    let mut app = two_worlds();
+    type_text(&mut app, "one");
+    let first = support::send_of(&press(&mut app, key(KeyCode::Enter)));
+    type_text(&mut app, "one");
+    assert_eq!(press(&mut app, key(KeyCode::Enter)), []);
+    let second = support::send_of(&update(&mut app, Msg::Reply(taken(&first))));
+    assert_eq!((second.text(), second.id() == first.id()), ("one", false));
+    assert_eq!(update(&mut app, Msg::Reply(taken(&first))), []);
 }
 
 #[test]
@@ -1185,17 +1207,20 @@ fn send_to_another_world_does_not_wait() {
     let mut app = two_worlds();
     type_text(&mut app, "before");
     assert_eq!(
-        press(&mut app, key(KeyCode::Enter)),
-        [send("alpha/aria", "before")]
+        support::sends_of(&press(&mut app, key(KeyCode::Enter))),
+        [("alpha/aria", "before")]
     );
     press(&mut app, ctrl('n'));
     type_lines(&mut app, &["one", "two"]);
-    assert_eq!(press(&mut app, alt_enter()), [send("beta/bryn", "one")]);
+    assert_eq!(
+        support::sends_of(&press(&mut app, alt_enter())),
+        [("beta/bryn", "one")]
+    );
     // The reply of one world does not move the sends of the other.
     assert_eq!(sent(&mut app, "alpha/aria", "before"), []);
     assert_eq!(
-        sent(&mut app, "beta/bryn", "one"),
-        [send("beta/bryn", "two")]
+        support::sends_of(&sent(&mut app, "beta/bryn", "one")),
+        [("beta/bryn", "two")]
     );
 }
 
@@ -1204,13 +1229,13 @@ fn a_refused_send_of_enter_with_a_send_after_it() {
     let mut app = two_worlds();
     type_text(&mut app, "one");
     assert_eq!(
-        press(&mut app, key(KeyCode::Enter)),
-        [send("alpha/aria", "one")]
+        support::sends_of(&press(&mut app, key(KeyCode::Enter))),
+        [("alpha/aria", "one")]
     );
     type_text(&mut app, "two");
     assert_eq!(press(&mut app, key(KeyCode::Enter)), []);
     type_text(&mut app, "later");
-    on_reply(&mut app, not_connected("alpha/aria", "one"));
+    not_connected(&mut app, "alpha/aria", "one");
     assert_eq!(app.input(), "one");
     assert!(has_notice(&mut app, "not connected (2 in history)"));
     up(&mut app);
@@ -1219,8 +1244,8 @@ fn a_refused_send_of_enter_with_a_send_after_it() {
     assert_eq!(app.input(), "later");
     // No send of the world waits now, so a new send goes at once.
     assert_eq!(
-        press(&mut app, key(KeyCode::Enter)),
-        [send("alpha/aria", "later")]
+        support::sends_of(&press(&mut app, key(KeyCode::Enter))),
+        [("alpha/aria", "later")]
     );
 }
 
@@ -1229,12 +1254,12 @@ fn the_sends_stay_apart() {
     let mut app = two_worlds();
     type_lines(&mut app, &["a", "b"]);
     assert_eq!(
-        press(&mut app, key(KeyCode::Enter)),
-        [send("alpha/aria", "a\nb")]
+        support::sends_of(&press(&mut app, key(KeyCode::Enter))),
+        [("alpha/aria", "a\nb")]
     );
     type_text(&mut app, "c");
     assert_eq!(press(&mut app, key(KeyCode::Enter)), []);
-    on_reply(&mut app, not_connected("alpha/aria", "a\nb"));
+    not_connected(&mut app, "alpha/aria", "a\nb");
     assert_eq!(app.input(), "a\nb");
     // The returned `c` equals the newest entry, so the history keeps no new entry.
     assert!(has_notice(&mut app, "not connected"));
@@ -1326,7 +1351,10 @@ fn join_with_no_line_break() {
 fn three_lines_sent() -> Model {
     let mut app = two_worlds();
     type_lines(&mut app, &["one", "two", "three"]);
-    assert_eq!(press(&mut app, alt_enter()), [send("alpha/aria", "one")]);
+    assert_eq!(
+        support::sends_of(&press(&mut app, alt_enter())),
+        [("alpha/aria", "one")]
+    );
     app
 }
 
@@ -1385,7 +1413,7 @@ fn the_server_resets_while_lines_wait() {
 fn a_refusal_after_the_stream_ended() {
     let mut app = three_lines_sent();
     on_event(&mut app, ClientEvent::Lost(mu_client::LostCause::Ended));
-    on_reply(&mut app, not_connected("alpha/aria", "one"));
+    not_connected(&mut app, "alpha/aria", "one");
     assert_eq!(app.input(), "one");
     up(&mut app);
     assert_eq!(app.input(), "two");
@@ -1463,8 +1491,8 @@ fn one_line_waits() -> Model {
     let mut app = two_worlds();
     type_text(&mut app, "one");
     assert_eq!(
-        press(&mut app, key(KeyCode::Enter)),
-        [send("alpha/aria", "one")]
+        support::sends_of(&press(&mut app, key(KeyCode::Enter))),
+        [("alpha/aria", "one")]
     );
     app
 }
@@ -1794,8 +1822,8 @@ fn quit_with_only_the_line_with_the_server_asks_again() {
     let mut app = two_worlds();
     type_text(&mut app, "one");
     assert_eq!(
-        press(&mut app, key(KeyCode::Enter)),
-        [send("alpha/aria", "one")]
+        support::sends_of(&press(&mut app, key(KeyCode::Enter))),
+        [("alpha/aria", "one")]
     );
     assert_eq!(press(&mut app, ctrl('c')), []);
     // Esc would end the wait for the second Ctrl+C, so the check reads the alert bar.
@@ -1815,10 +1843,16 @@ fn lines_of_two_worlds_wait() {
         let mut app = two_worlds();
         press(&mut app, ctrl('n'));
         type_lines(&mut app, &["b1", "b2"]);
-        assert_eq!(press(&mut app, alt_enter()), [send("beta/bryn", "b1")]);
+        assert_eq!(
+            support::sends_of(&press(&mut app, alt_enter())),
+            [("beta/bryn", "b1")]
+        );
         press(&mut app, ctrl('p'));
         type_lines(&mut app, &["a1", "a2"]);
-        assert_eq!(press(&mut app, alt_enter()), [send("alpha/aria", "a1")]);
+        assert_eq!(
+            support::sends_of(&press(&mut app, alt_enter())),
+            [("alpha/aria", "a1")]
+        );
         on_event(&mut app, ClientEvent::Lost(mu_client::LostCause::Ended));
         assert_eq!(app.input(), "a2");
         assert!(shows(&mut app, "1 line of alpha/aria, 1 line of beta/bryn"));
@@ -1943,10 +1977,13 @@ fn a_command_does_not_reach_the_game() {
 fn several_lines_are_not_a_command() {
     let mut app = two_worlds();
     type_lines(&mut app, &["/quit", "two"]);
-    assert_eq!(press(&mut app, alt_enter()), [send("alpha/aria", "/quit")]);
     assert_eq!(
-        sent(&mut app, "alpha/aria", "/quit"),
-        [send("alpha/aria", "two")]
+        support::sends_of(&press(&mut app, alt_enter())),
+        [("alpha/aria", "/quit")]
+    );
+    assert_eq!(
+        support::sends_of(&sent(&mut app, "alpha/aria", "/quit")),
+        [("alpha/aria", "two")]
     );
 }
 
@@ -1954,8 +1991,8 @@ fn several_lines_are_not_a_command() {
 fn an_escaped_slash() {
     let mut app = two_worlds();
     assert_eq!(
-        run_command(&mut app, "//me waves"),
-        [send("alpha/aria", "/me waves")]
+        support::sends_of(&run_command(&mut app, "//me waves")),
+        [("alpha/aria", "/me waves")]
     );
 }
 
@@ -2177,8 +2214,9 @@ fn a_key_runs_connect_on_the_world_in_focus() {
 fn send_and_take(app: &mut Model, world: &str, text: &str) {
     type_text(app, text);
     let effects = press(app, key(KeyCode::Enter));
-    assert_eq!(effects, [send(world, &text.replace("//", "/"))]);
-    assert_eq!(sent(app, world, &text.replace("//", "/")), []);
+    let text = text.replace("//", "/");
+    assert_eq!(support::sends_of(&effects), [(world, text.as_str())]);
+    assert_eq!(sent(app, world, &text), []);
 }
 
 #[test]
@@ -2193,7 +2231,10 @@ fn a_send_enters_the_history() {
 fn a_pose_is_one_entry() {
     let mut app = two_worlds();
     type_lines(&mut app, &["a", "b"]);
-    assert_eq!(press(&mut app, alt_enter()), [send("alpha/aria", "a")]);
+    assert_eq!(
+        support::sends_of(&press(&mut app, alt_enter())),
+        [("alpha/aria", "a")]
+    );
     up(&mut app);
     assert_eq!(app.input(), "a\nb");
 }
@@ -2236,8 +2277,8 @@ fn an_escaped_slash_in_the_history() {
     send_and_take(&mut app, "alpha/aria", "//me waves");
     up(&mut app);
     assert_eq!(
-        press(&mut app, key(KeyCode::Enter)),
-        [send("alpha/aria", "/me waves")]
+        support::sends_of(&press(&mut app, key(KeyCode::Enter))),
+        [("alpha/aria", "/me waves")]
     );
 }
 
@@ -2333,8 +2374,8 @@ fn a_send_during_a_walk() {
     type_text(&mut app, "draft");
     up(&mut app);
     assert_eq!(
-        press(&mut app, key(KeyCode::Enter)),
-        [send("alpha/aria", "one")]
+        support::sends_of(&press(&mut app, key(KeyCode::Enter))),
+        [("alpha/aria", "one")]
     );
     up(&mut app);
     up(&mut app);
@@ -2349,8 +2390,8 @@ fn a_world_added_during_a_walk() {
     up(&mut app);
     on_event(&mut app, game("alpha/aria", "Welcome, aria."));
     assert_eq!(
-        press(&mut app, key(KeyCode::Enter)),
-        [send("beta/bryn", "one")]
+        support::sends_of(&press(&mut app, key(KeyCode::Enter))),
+        [("beta/bryn", "one")]
     );
     assert_eq!(app.history("beta/bryn").unwrap(), ["one", "draft", "one"]);
     assert_eq!(app.history("alpha/aria").unwrap(), [] as [&str; 0]);
@@ -2364,7 +2405,7 @@ fn a_refusal_during_a_walk_of_the_history() {
     press(&mut app, key(KeyCode::Enter));
     type_text(&mut app, "draft");
     up(&mut app);
-    on_reply(&mut app, not_connected("alpha/aria", "one"));
+    not_connected(&mut app, "alpha/aria", "one");
     assert_eq!(app.input(), "one");
     assert!(has_notice(&mut app, "(1 in history)"));
     let history = app.history("alpha/aria").unwrap();
@@ -2378,10 +2419,13 @@ fn a_refusal_out_of_focus() {
     let mut app = two_worlds();
     press(&mut app, ctrl('n'));
     type_lines(&mut app, &["b1", "b2"]);
-    assert_eq!(press(&mut app, alt_enter()), [send("beta/bryn", "b1")]);
+    assert_eq!(
+        support::sends_of(&press(&mut app, alt_enter())),
+        [("beta/bryn", "b1")]
+    );
     press(&mut app, ctrl('p'));
     type_text(&mut app, "typed");
-    on_reply(&mut app, not_connected("beta/bryn", "b1"));
+    not_connected(&mut app, "beta/bryn", "b1");
     assert_eq!(app.input(), "typed");
     assert_eq!(app.history("alpha/aria").unwrap(), [] as [&str; 0]);
     assert_eq!(top(&mut app), "[alpha/aria] beta/bryn*");
@@ -2401,7 +2445,7 @@ fn a_refusal_out_of_focus_during_a_walk() {
     type_text(&mut app, "draft");
     up(&mut app);
     press(&mut app, ctrl('n'));
-    on_reply(&mut app, not_connected("alpha/aria", "one"));
+    not_connected(&mut app, "alpha/aria", "one");
     assert_eq!(app.input(), "");
     press(&mut app, ctrl('p'));
     assert_eq!(app.input(), "one");
@@ -2440,9 +2484,9 @@ proptest! {
         let mut app = two_worlds();
         let lines: Vec<&str> = texts.iter().map(String::as_str).collect();
         type_lines(&mut app, &lines);
-        assert_eq!(press(&mut app, alt_enter()), [send("alpha/aria", &texts[0])]);
+        assert_eq!(support::sends_of(&press(&mut app, alt_enter())), [("alpha/aria", texts[0].as_str())]);
         type_text(&mut app, &held);
-        on_reply(&mut app, not_connected("alpha/aria", &texts[0]));
+        not_connected(&mut app, "alpha/aria", &texts[0]);
         prop_assert_eq!(app.input(), texts[0].clone());
         let in_history = format!("({} in history)", texts.len());
         prop_assert!(has_notice(&mut app, &in_history));
@@ -2460,11 +2504,11 @@ fn returned_texts_past_the_limit_keep_the_draft() {
     let lines: Vec<&str> = texts.iter().map(String::as_str).collect();
     type_lines(&mut app, &lines);
     assert_eq!(
-        press(&mut app, alt_enter()),
-        [send("alpha/aria", &texts[0])]
+        support::sends_of(&press(&mut app, alt_enter())),
+        [("alpha/aria", texts[0].as_str())]
     );
     type_text(&mut app, "DRAFT");
-    on_reply(&mut app, not_connected("alpha/aria", &texts[0]));
+    not_connected(&mut app, "alpha/aria", &texts[0]);
     assert_eq!(app.input(), texts[0]);
     assert!(has_notice(
         &mut app,
@@ -2549,7 +2593,7 @@ fn sends_of(effects: Vec<Effect>) -> Vec<(String, String)> {
     effects
         .into_iter()
         .filter_map(|effect| match effect {
-            Effect::Send { world, text } => Some((world, text)),
+            Effect::Send(send) => Some((send.world().to_owned(), send.into_text())),
             _ => None,
         })
         .collect()
@@ -2584,7 +2628,7 @@ proptest! {
                 }
                 HistoryStep::Refuse(pick) if !with_server.is_empty() => {
                     let (world, text) = with_server.remove(pick % with_server.len());
-                    on_reply(&mut app, not_connected(&world, &text));
+                    not_connected(&mut app, &world, &text);
                     put_back = Some(world);
                 }
                 HistoryStep::Search(moves) => {
@@ -2924,11 +2968,8 @@ fn text_typed_before_the_first_list() {
     list_ends(&mut app, Ok(vec![world_of("alpha/aria")]));
     assert_eq!(app.input(), "hi");
     assert_eq!(
-        press(&mut app, key(KeyCode::Enter)),
-        [Effect::Send {
-            world: "alpha/aria".to_owned(),
-            text: "hi".to_owned()
-        }]
+        support::sends_of(&press(&mut app, key(KeyCode::Enter))),
+        [("alpha/aria", "hi")]
     );
 }
 
@@ -3047,7 +3088,10 @@ fn an_entry_that_needs_a_world_runs_with_none() {
 fn the_hint_of_returned_lines_counts_what_history_kept() {
     let mut app = two_worlds();
     type_lines(&mut app, &["x", "y", "y"]);
-    assert_eq!(press(&mut app, alt_enter()), [send("alpha/aria", "x")]);
+    assert_eq!(
+        support::sends_of(&press(&mut app, alt_enter())),
+        [("alpha/aria", "x")]
+    );
     type_text(&mut app, "y");
     on_event(&mut app, ClientEvent::Lost(mu_client::LostCause::Ended));
     // The held `y` goes into history, and the second returned `y` equals it, so Up has one.
@@ -3400,11 +3444,8 @@ fn enter_sends_the_editor_with_the_input_focus() {
     press(&mut app, alt(KeyCode::Char('e')));
     type_text(&mut app, "two");
     assert_eq!(
-        press(&mut app, key(KeyCode::Enter)),
-        [Effect::Send {
-            world: "alpha/aria".to_owned(),
-            text: "two".to_owned()
-        }]
+        support::sends_of(&press(&mut app, key(KeyCode::Enter))),
+        [("alpha/aria", "two")]
     );
     assert_eq!(text_of(&app, "alpha/aria", "editor"), "one");
     assert_eq!(text_of(&app, "alpha/aria", "scratch"), "");
@@ -4167,7 +4208,8 @@ fn a_refused_line_goes_to_the_notices_block() {
     let mut app = laptop_with(sidebar_lines());
     type_text(&mut app, "hi");
     assert_ne!(press(&mut app, key(KeyCode::Enter)), [] as [Effect; 0]);
-    on_reply(&mut app, refused("alpha/aria", "hi", "down"));
+    let reply = refused(&released(&app, "alpha/aria", "hi"), "down");
+    on_reply(&mut app, reply);
     support::dismiss(&mut app);
     assert_eq!(block_rows(&mut app, "notices").last().unwrap(), "🔶 down");
     assert!(!has_a_notice_row(&mut app, "main"));
@@ -4179,7 +4221,8 @@ fn a_refused_line_of_another_world_waits_in_its_notices() {
     type_text(&mut app, "hi");
     assert_ne!(press(&mut app, key(KeyCode::Enter)), [] as [Effect; 0]);
     run_command(&mut app, "/focus beta/bryn");
-    on_reply(&mut app, refused("alpha/aria", "hi", "down"));
+    let reply = refused(&released(&app, "alpha/aria", "hi"), "down");
+    on_reply(&mut app, reply);
     support::dismiss(&mut app);
     // The world in focus shows nothing of it.
     assert!(!has_a_notice_row(&mut app, "notices"));
@@ -4761,7 +4804,8 @@ fn a_refused_line_of_a_world_that_lost_the_focus() {
     type_text(&mut app, "hi");
     assert_ne!(press(&mut app, key(KeyCode::Enter)), [] as [Effect; 0]);
     run_command(&mut app, "/focus beta/bryn");
-    on_reply(&mut app, refused("alpha/aria", "hi", "down"));
+    let reply = refused(&released(&app, "alpha/aria", "hi"), "down");
+    on_reply(&mut app, reply);
     let on_beta = alert_row(&mut app);
     run_command(&mut app, "/focus alpha/aria");
     assert_eq!(
@@ -4777,7 +4821,8 @@ fn esc_keeps_the_alert_of_a_world_without_the_focus() {
     type_text(&mut app, "hi");
     assert_ne!(press(&mut app, key(KeyCode::Enter)), [] as [Effect; 0]);
     run_command(&mut app, "/focus beta/bryn");
-    on_reply(&mut app, refused("alpha/aria", "hi", "down"));
+    let reply = refused(&released(&app, "alpha/aria", "hi"), "down");
+    on_reply(&mut app, reply);
     press(&mut app, key(KeyCode::Escape));
     run_command(&mut app, "/focus alpha/aria");
     assert_eq!(alert_row(&mut app), Some(support::warning("down")));
@@ -4803,7 +4848,7 @@ fn a_notice_of_no_world() {
 fn a_warning_of_another_world_keeps_an_error() {
     let mut app = two_worlds();
     an_error(&mut app);
-    on_reply(&mut app, refused("beta/bryn", "hi", "down"));
+    assert_eq!(support::refuse_a_line(&mut app, "beta/bryn", "down"), []);
     let on_alpha = alert_row(&mut app);
     run_command(&mut app, "/focus beta/bryn");
     assert_eq!(
@@ -4988,9 +5033,15 @@ fn a_send_with_no_reply_is_a_warning() {
     let mut app = two_worlds();
     type_text(&mut app, "hi");
     assert_ne!(press(&mut app, key(KeyCode::Enter)), [] as [Effect; 0]);
+    let reply = Reply {
+        send: released(&app, "alpha/aria", "hi").id(),
+        answer: SendAnswer::Refused(ClientError::NoAnswer {
+            limit: Duration::from_secs(30),
+        }),
+    };
+    on_reply(&mut app, reply);
     let reason = "the server gave no answer in 30 s, so the game can have the line or not";
-    on_reply(&mut app, refused("alpha/aria", "hi", reason));
-    assert!(has_line(&mut app, support::WARNING, "no answer"));
+    assert!(has_line(&mut app, support::WARNING, reason));
 }
 
 // The modal over the panes: its place, its size, its frame, its scroll and the backdrop.
@@ -6091,7 +6142,7 @@ proptest! {
         let texts: Vec<String> = sent
             .iter()
             .filter_map(|effect| match effect {
-                Effect::Send { text, .. } => Some(text.clone()),
+                Effect::Send(send) => Some(send.text().to_owned()),
                 _ => None,
             })
             .collect();
@@ -7748,8 +7799,8 @@ fn a_quit_warning_on_a_small_screen() {
     let mut app = two_worlds();
     type_text(&mut app, "one");
     assert_eq!(
-        press(&mut app, key(KeyCode::Enter)),
-        [send("alpha/aria", "one")]
+        support::sends_of(&press(&mut app, key(KeyCode::Enter))),
+        [("alpha/aria", "one")]
     );
     rows_sized(&mut app, 30, 24);
     assert_eq!(press(&mut app, ctrl('c')), []);
@@ -8178,7 +8229,10 @@ fn the_box_shows_the_hint_of_a_quit() {
 #[test]
 fn the_box_counts_the_texts_that_wait() {
     let mut app = two_worlds();
-    assert_eq!(run_command(&mut app, "one"), [send("alpha/aria", "one")]);
+    assert_eq!(
+        support::sends_of(&run_command(&mut app, "one")),
+        [("alpha/aria", "one")]
+    );
     stream(&mut app, [reset_to(1, 200)]);
     press(&mut app, ctrl('c'));
     let rows = screen(&mut app);

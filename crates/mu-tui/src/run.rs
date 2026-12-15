@@ -176,18 +176,14 @@ async fn event_loop(
                     write!(out, "{}", Osc::SetSelection(Selection::CLIPBOARD, &text))?;
                     out.flush()?;
                 }
-                Effect::Send { world, text } => {
+                Effect::Send(send) => {
                     let client = client.clone();
                     spawn_reply(&replies, Call::Send, async move {
-                        let send = mu_client::Sends::new().add(&world, [text.clone()]).unwrap();
-                        let call = async {
-                            match client.send(&send).await {
-                                mu_client::SendAnswer::Taken(_) => Ok(()),
-                                mu_client::SendAnswer::Refused(e) => Err(e),
-                            }
-                        };
-                        let answer = reply_of(call, world.clone(), text.clone()).await;
-                        Msg::Reply(answer)
+                        let answer = client.send(&send).await;
+                        Msg::Reply(Reply {
+                            send: send.id(),
+                            answer,
+                        })
                     });
                 }
                 Effect::Connect { world } => {
@@ -590,29 +586,6 @@ where
     });
     let ended = screen::synchronize(terminal.backend_mut(), false);
     screen::finish(drawn, ended)
-}
-
-/// The reply to a send of `text` to `world` that `call` makes. A call that fails is a refusal
-/// with its reason. A call with no answer in time is a refusal too, because a send that waits
-/// stops each later send of its world.
-pub async fn reply_of<T>(
-    call: impl Future<Output = Result<T, ClientError>>,
-    world: String,
-    text: String,
-) -> Reply {
-    match call.await {
-        Ok(_) => Reply::Sent { world, text },
-        Err(error @ ClientError::NoAnswer { .. }) => Reply::Refused {
-            world,
-            text,
-            reason: text_of(&error, ", so the game can have the line or not"),
-        },
-        Err(error) => Reply::Refused {
-            world,
-            text,
-            reason: error.reason(),
-        },
-    }
 }
 
 /// The [`ControlError`] of a connect or a disconnect that gave `error`: a refusal of what the

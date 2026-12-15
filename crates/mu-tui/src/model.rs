@@ -375,9 +375,7 @@ pub struct Model {
     /// The block in front of each stack, by the id of the first block of its pane.
     pub(crate) fronts: HashMap<BlockId, BlockId>,
     /// The sends of each world that the server did not answer yet, in the order of the keys.
-    /// The first one is with the server. The client sends the next one after that reply. So
-    /// the lines of a world reach the game in order. A world with no such send has no entry.
-    pub(crate) sends: HashMap<String, VecDeque<String>>,
+    pub(crate) sends: mu_client::Sends,
     pub(crate) lost: bool,
     pub(crate) keymap: Keymap,
     /// The keymap of the modal context, which applies while a modal is open.
@@ -563,7 +561,7 @@ impl Model {
             editors: HashMap::new(),
             input: BlockId::of(BlockKind::Editor),
             fronts: HashMap::new(),
-            sends: HashMap::new(),
+            sends: mu_client::Sends::new(),
             caps,
             theme: Theme::builtin(),
             lost: false,
@@ -746,12 +744,15 @@ impl Model {
         matches!(self.screen, Some((columns, rows)) if columns < MIN_COLUMNS || rows < MIN_ROWS)
     }
 
+    /// The sends of each world that the server did not answer yet.
+    #[must_use]
+    pub const fn sends(&self) -> &mu_client::Sends {
+        &self.sends
+    }
+
     /// The count of the lines that wait to be sent, in all the worlds.
     pub(crate) fn waiting_lines(&self) -> usize {
-        self.sends
-            .values()
-            .map(std::collections::VecDeque::len)
-            .sum()
+        self.sends.len()
     }
 
     /// The screen of the last frame, as a rectangle at the origin.

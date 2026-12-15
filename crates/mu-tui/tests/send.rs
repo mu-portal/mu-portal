@@ -1,4 +1,4 @@
-//! The reply of one send: a refusal when the call fails or gives no answer in time.
+//! The replies of the calls of the terminal client, and the time of a notice.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -7,8 +7,8 @@ use mu_client::CALL_LIMIT;
 use mu_client::{ClientError, Code, Refusal};
 use mu_tui::screen::Restore;
 use mu_tui::{
-    Call, ControlError, Msg, Reply, control_error, draw_frame, next_reply, reply_channel, reply_of,
-    spawn_reply, start, take,
+    Call, ControlError, Msg, control_error, draw_frame, next_reply, reply_channel, spawn_reply,
+    start, take,
 };
 use ratatui::Terminal;
 use ratatui::buffer::Buffer;
@@ -20,57 +20,6 @@ mod support;
 
 const LIMIT: Duration = Duration::from_secs(3);
 
-#[tokio::test]
-async fn send_with_no_answer_is_refused() {
-    let call = async { Err::<(), _>(ClientError::NoAnswer { limit: CALL_LIMIT }) };
-    let reply = reply_of(call, "alpha/aria".to_owned(), "one".to_owned()).await;
-    assert_eq!(
-        reply,
-        Reply::Refused {
-            world: "alpha/aria".to_owned(),
-            text: "one".to_owned(),
-            reason: "the server gave no answer in 30 s, so the game can have the line or not"
-                .to_owned(),
-        }
-    );
-}
-
-#[tokio::test]
-async fn failed_send_is_refused_with_its_reason() {
-    let call = async {
-        Err::<(), _>(ClientError::Refused {
-            refusal: Refusal::FailedPrecondition,
-            message: "not connected".to_owned(),
-        })
-    };
-    let reply = reply_of(call, "alpha/aria".to_owned(), "one".to_owned()).await;
-    assert_eq!(
-        reply,
-        Reply::Refused {
-            world: "alpha/aria".to_owned(),
-            text: "one".to_owned(),
-            reason: "not connected".to_owned(),
-        }
-    );
-}
-
-#[tokio::test]
-async fn answered_send_is_sent() {
-    let reply = reply_of(
-        async { Ok::<_, ClientError>(()) },
-        "alpha/aria".to_owned(),
-        "one".to_owned(),
-    )
-    .await;
-    assert_eq!(
-        reply,
-        Reply::Sent {
-            world: "alpha/aria".to_owned(),
-            text: "one".to_owned(),
-        }
-    );
-}
-
 /// A notice takes the time of the clock at its own message, not the time of the last tick. The
 /// clock is the virtual time of tokio, so the test does not wait.
 #[tokio::test(start_paused = true)]
@@ -81,11 +30,9 @@ async fn a_notice_takes_the_time_of_its_message() {
     mu_tui::step(&mut model, &clock, mu_tui::Msg::Clock(clock()));
     // A quiet minute with no message.
     tokio::time::advance(Duration::from_secs(60)).await;
-    let refused = Reply::Refused {
-        world: "alpha/aria".to_owned(),
-        text: "hi".to_owned(),
-        reason: "down".to_owned(),
-    };
+    support::type_text(&mut model, "hi");
+    let send = support::send_of(&support::press(&mut model, KeyCode::Enter, Modifiers::NONE));
+    let refused = support::refused(&send, "down");
     mu_tui::step(&mut model, &clock, mu_tui::Msg::Reply(refused));
     tokio::time::advance(Duration::from_millis(9_999)).await;
     mu_tui::step(&mut model, &clock, mu_tui::Msg::Tick(clock()));

@@ -35,8 +35,7 @@ fn timeless() -> Model {
 }
 
 use support::{
-    block, block_rows, game_line, numbered, press, refused, reset_to, run_command, type_text,
-    world_of,
+    block, block_rows, game_line, numbered, press, reset_to, run_command, type_text, world_of,
 };
 
 mod support;
@@ -120,13 +119,7 @@ fn enter_returns_send_and_clears_the_input_line() {
     let mut model = model();
     type_text(&mut model, "look");
     let effects = press(&mut model, KeyCode::Enter, Modifiers::NONE);
-    assert_eq!(
-        effects,
-        [Effect::Send {
-            world: "alpha/aria".to_owned(),
-            text: "look".to_owned()
-        }]
-    );
+    assert_eq!(support::sends_of(&effects), [("alpha/aria", "look")]);
     assert_eq!(model.input(), "");
 }
 
@@ -1817,7 +1810,7 @@ fn an_event_with_no_streams_goes_to_main() {
 fn a_refused_line_notice_belongs_to_its_world() {
     let mut model = model();
     with_layouts(&mut model, NOTICES_BESIDE, &[]);
-    update(&mut model, Msg::Reply(refused("beta/bryn", "hi", "down")));
+    support::refuse_a_line(&mut model, "beta/bryn", "down");
     let before = notices(&rows_of(&mut model, "notices"));
     focus_next(&mut model);
     let after = rows_of(&mut model, "notices");
@@ -1832,7 +1825,7 @@ fn a_refused_line_notice_belongs_to_its_world() {
 fn a_refused_line_notice_comes_back_after_a_reset() {
     let mut model = model();
     with_layouts(&mut model, NOTICES_BESIDE, &[]);
-    update(&mut model, Msg::Reply(refused("alpha/aria", "hi", "down")));
+    support::refuse_a_line(&mut model, "alpha/aria", "down");
     update(&mut model, reset());
     let rows = rows_of(&mut model, "notices");
     assert_eq!(count(&rows, |row| row == "🔶 down"), 1, "{rows:?}");
@@ -1842,7 +1835,7 @@ fn a_refused_line_notice_comes_back_after_a_reset() {
 fn a_kept_notice_of_all_worlds_comes_back_once_after_a_reset() {
     let mut model = model();
     with_layouts(&mut model, NOTICES_OF_ALL, &[]);
-    update(&mut model, Msg::Reply(refused("alpha/aria", "hi", "down")));
+    support::refuse_a_line(&mut model, "alpha/aria", "down");
     update(&mut model, reset());
     let rows = rows_of(&mut model, "notices");
     assert_eq!(count(&rows, |row| row.ends_with("🔶 down")), 1, "{rows:?}");
@@ -2583,7 +2576,7 @@ fn the_list_of_the_layouts() {
 #[test]
 fn a_reset_after_a_dismiss() {
     let mut model = model();
-    update(&mut model, Msg::Reply(refused("alpha/aria", "hi", "down")));
+    support::refuse_a_line(&mut model, "alpha/aria", "down");
     press(&mut model, KeyCode::Escape, Modifiers::NONE);
     update(&mut model, reset());
     let rows = rows_of(&mut model, "main");
@@ -2615,7 +2608,7 @@ fn a_reset_while_lines_wait() {
 #[test]
 fn a_reset_shows_no_alert() {
     let mut model = model();
-    update(&mut model, Msg::Reply(refused("alpha/aria", "hi", "down")));
+    support::refuse_a_line(&mut model, "alpha/aria", "down");
     update(&mut model, Msg::Tick(10_000));
     let before = model.shows_an_alert();
     update(&mut model, reset());
@@ -2889,7 +2882,7 @@ fn esc_closes_the_modal_and_keeps_the_alert_bar() {
 #[test]
 fn esc_with_no_modal_still_dismisses_the_alert_bar() {
     let mut model = model();
-    update(&mut model, Msg::Reply(refused("alpha/aria", "hi", "down")));
+    support::refuse_a_line(&mut model, "alpha/aria", "down");
     press(&mut model, KeyCode::Escape, Modifiers::NONE);
     assert!(!model.shows_an_alert());
 }
@@ -4463,13 +4456,6 @@ fn enter(model: &mut Model) -> Vec<Effect> {
     press(model, KeyCode::Enter, Modifiers::NONE)
 }
 
-fn send_of(text: &str) -> [Effect; 1] {
-    [Effect::Send {
-        world: "alpha/aria".to_owned(),
-        text: text.to_owned(),
-    }]
-}
-
 #[test]
 fn a_line_typed_across_the_live_point() {
     let mut model = cut_line();
@@ -4512,7 +4498,10 @@ fn keys_that_type_no_text_drop_none() {
     replay(&mut model, [1]);
     assert!(!says_dropped(&mut model));
     type_text(&mut model, "look");
-    assert_eq!(enter(&mut model), send_of("look"));
+    assert_eq!(
+        support::sends_of(&enter(&mut model)),
+        [("alpha/aria", "look")]
+    );
 }
 
 #[test]
@@ -4526,7 +4515,10 @@ fn the_first_send_after_dropped_text_is_held() {
             .any(|row| row.contains("not sent") && row.contains("press enter again")),
         "{rows:#?}"
     );
-    assert_eq!(enter(&mut model), send_of("secret"));
+    assert_eq!(
+        support::sends_of(&enter(&mut model)),
+        [("alpha/aria", "secret")]
+    );
 }
 
 #[test]
@@ -4538,7 +4530,7 @@ fn a_held_send_of_lines_keeps_the_lines() {
     let entry = mu_tui::EntryId::named("send-lines").unwrap();
     let effects = update(&mut model, Msg::Run { entry, arg: None });
     assert!(
-        !effects.iter().any(|e| matches!(e, Effect::Send { .. })),
+        !effects.iter().any(|e| matches!(e, Effect::Send(_))),
         "{effects:?}"
     );
     assert_eq!(model.input(), "one\ntwo");
@@ -4554,7 +4546,7 @@ fn a_command_leaves_the_held_send() {
     let effects = run_command(&mut model, "look");
     assert_eq!(model.input(), "look");
     assert!(
-        !effects.iter().any(|e| matches!(e, Effect::Send { .. })),
+        !effects.iter().any(|e| matches!(e, Effect::Send(_))),
         "{effects:?}"
     );
 }
@@ -4564,15 +4556,15 @@ fn a_send_in_another_world_leaves_the_held_send() {
     let mut model = cut_line();
     press(&mut model, KeyCode::Char('n'), Modifiers::CONTROL);
     assert_eq!(
-        run_command(&mut model, "hi"),
-        [Effect::Send {
-            world: "beta/bryn".to_owned(),
-            text: "hi".to_owned()
-        }]
+        support::sends_of(&run_command(&mut model, "hi")),
+        [("beta/bryn", "hi")]
     );
     press(&mut model, KeyCode::Char('p'), Modifiers::CONTROL);
     assert_eq!(enter(&mut model), []);
-    assert_eq!(enter(&mut model), send_of("secret"));
+    assert_eq!(
+        support::sends_of(&enter(&mut model)),
+        [("alpha/aria", "secret")]
+    );
 }
 
 #[test]
@@ -4586,7 +4578,10 @@ fn a_load_with_no_world_in_focus_holds_the_first_send() {
     update(&mut model, listed());
     type_text(&mut model, "look");
     assert_eq!(enter(&mut model), []);
-    assert_eq!(enter(&mut model), send_of("look"));
+    assert_eq!(
+        support::sends_of(&enter(&mut model)),
+        [("alpha/aria", "look")]
+    );
 }
 
 #[test]
