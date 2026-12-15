@@ -526,7 +526,7 @@ impl PortalClient {
             key: key.unwrap_or_default().to_owned(),
             ..Default::default()
         };
-        self.call("SaveLayout", None, self.inner.save_layout(request))
+        self.call("SaveLayout", world_of(key), self.inner.save_layout(request))
             .await?;
         Ok(())
     }
@@ -549,7 +549,7 @@ impl PortalClient {
             key: key.unwrap_or_default().to_owned(),
             ..Default::default()
         };
-        self.call("UseLayout", None, self.inner.use_layout(request))
+        self.call("UseLayout", world_of(key), self.inner.use_layout(request))
             .await?;
         Ok(())
     }
@@ -692,6 +692,12 @@ impl HashStream {
             }
         }))
     }
+}
+
+/// The world that the key of a layout entry names: a key with a `/` is a world id, and another
+/// key is the name of a game.
+fn world_of(key: Option<&str>) -> Option<&str> {
+    key.filter(|key| key.contains('/'))
 }
 
 /// The connector that `connectrpc` calls for each new connection: one open of the transport.

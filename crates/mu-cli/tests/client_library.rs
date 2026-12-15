@@ -445,3 +445,45 @@ fn an_edit_of_a_layout_with_no_world_has_no_world_in_its_span() {
     let span = memory.span("mu.v1.PortalService/EditLayout");
     assert_eq!(attribute(&span, "mu.world"), None);
 }
+
+#[test]
+fn a_layout_entry_of_a_world_marks_its_span() {
+    let (memory, ()) = Memory::run(async {
+        let server = server().await;
+        let client = server.client();
+        let _ = client
+            .use_layout("laptop", "default", Some("alpha/aria"))
+            .await;
+        let _ = client
+            .save_layout(
+                "mine",
+                mu_proto::Plan::default(),
+                Some("laptop"),
+                Some("alpha/aria"),
+            )
+            .await;
+    });
+    let worlds = ["UseLayout", "SaveLayout"].map(|method| {
+        attribute(
+            &memory.span(&format!("mu.v1.PortalService/{method}")),
+            "mu.world",
+        )
+    });
+    assert_eq!(
+        worlds,
+        [Some("alpha/aria".to_owned()), Some("alpha/aria".to_owned())]
+    );
+}
+
+#[test]
+fn a_layout_entry_of_a_game_has_no_world_in_its_span() {
+    let (memory, ()) = Memory::run(async {
+        let server = server().await;
+        let _ = server
+            .client()
+            .use_layout("laptop", "default", Some("alpha"))
+            .await;
+    });
+    let span = memory.span("mu.v1.PortalService/UseLayout");
+    assert_eq!(attribute(&span, "mu.world"), None);
+}
