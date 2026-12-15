@@ -123,26 +123,26 @@ The repository SHALL provide a task, `client`, that runs the `build` task and th
 The `design` rules in `openspec/config.yaml` SHALL hold one rule for a change to the format of stored data, which names the page on stored data, one for a planned part of the target architecture, which names the diagram page, and one for telemetry, which names the telemetry decision page. The seam rule SHALL ask for two shipped implementations.
 
 #### Scenario: The design rules name the pages
-- **WHEN** a reader reads the `rules.design` list in `openspec/config.yaml`
+- **WHEN** a reviewer reads the `rules.design` list in `openspec/config.yaml`
 - **THEN** one rule holds the text `stored data` and the text `contributing/stored-data`
 - **AND** one rule holds the text `target architecture` and the text `contributing/diagrams`
 - **AND** one rule holds the text `entry point` and the text `decisions/telemetry`
 - **AND** the rule that holds `contract tests` also holds `two shipped implementations`
 
 #### Scenario: The pages exist
-- **WHEN** a reader lists the documentation pages
+- **WHEN** a reviewer lists the documentation pages
 - **THEN** `contributing/stored-data.md`, `contributing/diagrams.md`, `contributing/openspec.md`, `decisions/telemetry.md` and `architecture/target.mdx` exist under `docs/src/content/docs/`
 
 ### Requirement: The OpenSpec context and apply guidance point to the pages
 The `context` of `openspec/config.yaml` SHALL say that one server serves several surfaces and that the Mac app and the client core are planned, and name the target architecture page. It SHALL name the page on stored data for safety. The `apply` guidance SHALL name `changie new`, the label `kind:change`, the sub-issue of the phase plan and the OpenSpec page.
 
 #### Scenario: The context names the direction and the safety page
-- **WHEN** a reader reads the `context` of `openspec/config.yaml`
+- **WHEN** a reviewer reads the `context` of `openspec/config.yaml`
 - **THEN** it holds the texts `surfaces`, `client core` and `architecture/target`
 - **AND** it holds the texts `made-up names` and `contributing/stored-data`
 
 #### Scenario: The apply guidance names the note and the plan
-- **WHEN** a reader reads the `operations.apply.guidance` list in `openspec/config.yaml`
+- **WHEN** a reviewer reads the `operations.apply.guidance` list in `openspec/config.yaml`
 - **THEN** it holds `changie new`, `kind:change`, `sub-issue` and `contributing/openspec`
 
 ### Requirement: The pages state the agreed rules

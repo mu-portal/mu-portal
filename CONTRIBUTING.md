@@ -21,6 +21,7 @@ mise run check
 - [Diagram policy](docs/src/content/docs/contributing/diagrams.md)
 - [OpenSpec and the GitHub Project](docs/src/content/docs/contributing/openspec.md)
 - [Changelog and versions](docs/src/content/docs/contributing/changelog.md)
+- [Stored data and safety](docs/src/content/docs/contributing/stored-data.md)
 
 ## Conduct and security
 

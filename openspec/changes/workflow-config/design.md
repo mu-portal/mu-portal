@@ -111,7 +111,7 @@ stand-in for `target/local/mu`.
 | Scanner pin | Test `gitleaks_is_pinned` in `repo_config.rs` |
 | Up-to-date build | Tests in `build_task.rs` |
 | Client task | Tests in a new file `client_task.rs` |
-| Config rules point to pages | Tests `openspec_rules_point_to_pages` and `openspec_context_points_to_pages` in `repo_config.rs` |
+| Config rules point to pages | Review alone. The configuration is prose for agents, and a test of its words would test wording, not behavior |
 | The pages state the agreed rules | Review alone, because no test reads the prose of a page |
 | The explicit hook keeps the top-level steps | The run of task 1.1, because hk owns the merge |
 | The hooks run as wired, and gitleaks finds a secret | Review alone, because hk and gitleaks own that behavior |

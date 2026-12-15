@@ -12,8 +12,8 @@
 
 ## 3. Rules and pages
 
-- [ ] 3.1 Write `contributing/stored-data.md`, the rule of the target architecture in `contributing/diagrams.md`, the trait rule in `contributing/workspace.md`, the rule for new code in `decisions/telemetry.md`, the tasks, the hooks and the up-to-date build in `contributing/build.md`, and the link in `CONTRIBUTING.md`. Make sure that no page names an issue. Verify with `mise run docs:check`. Covers: The pages state the agreed rules
-- [ ] 3.2 Add the context, the design rules and the apply guidance of D1 to `openspec/config.yaml`, with the tests `openspec_rules_point_to_pages` (it also asserts that each named page is a file) and `openspec_context_points_to_pages` in `repo_config.rs`. Make sure that the tests pass. Verify with `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(openspec_)'`. Covers: The OpenSpec rules point to the pages that own them; The OpenSpec context and apply guidance point to the pages
+- [x] 3.1 Write `contributing/stored-data.md`, the rule of the target architecture in `contributing/diagrams.md`, the trait rule in `contributing/workspace.md`, the rule for new code in `decisions/telemetry.md`, the tasks, the hooks and the up-to-date build in `contributing/build.md`, and the link in `CONTRIBUTING.md`. Make sure that no page names an issue. Verify with `mise run docs:check`. Covers: The pages state the agreed rules
+- [x] 3.2 Add the context, the design rules and the apply guidance of D1 to `openspec/config.yaml`. Review alone covers them, as the design states. Make sure that the file is valid YAML and the existing rules still pass. Verify with `cargo nextest run -p mu-cli --test repo_config --locked`. Covers: The OpenSpec rules point to the pages that own them; The OpenSpec context and apply guidance point to the pages
 
 ## 4. Review and checks
 

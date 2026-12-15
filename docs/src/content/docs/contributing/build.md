@@ -23,6 +23,16 @@ To run the checks before each commit and each push, install the git hooks once:
 hk install --mise
 ```
 
+| Hook | Checks |
+|---|---|
+| Before a commit | The formatting, the workflows, the change notes, the TOML and YAML files and merge marks. The specs of OpenSpec, if a file under `openspec/` changed. The tests of the tracking audit, if a file of that skill changed. A scan of the staged content for secrets, with `gitleaks` |
+| The commit message | The Conventional Commits format |
+| Before a push | `mise run check`. Also `mise run docs:check`, if a pushed commit changes a file under `docs/` or `architecture/` |
+
+The task `lint:specs` validates the specs in `openspec/specs/` in strict mode. It does not read the changes, because a draft change is not valid until its work starts. The task `test:audit` runs the tests of the tracking audit skill. CI runs both through the hook checks.
+
+If the secret scan finds a secret in the staged content, the commit stops. Remove the secret from the file and stage the file again.
+
 ## Commit messages
 
 A commit message follows the [Conventional Commits](https://www.conventionalcommits.org) format, for example `fix: handle the empty verb`. The `commit-msg` hook refuses another message. CI checks the title of each pull request in the same way, because the title becomes the commit message on `main`.
@@ -47,6 +57,12 @@ This task builds `mu` and puts a copy at `target/local/mu`. Run your server and 
 
 If a step fails, the older file stays at `target/local/mu`. A server that runs from the older file continues to run it. To run the new file, use `mu server restart`.
 
+### A build that did not change
+
+The task always runs `cargo build`. Then it compares the new binary, the signing identity and the file at `target/local/mu` with the last copy that it put there. If all three are the same, it says that `target/local/mu` is up to date, and it does not copy or sign again. So the file keeps its time, and a running server still reports the same build.
+
+To make the task copy and sign again, delete `target/local/mu`, or set `MU_SIGN_IDENTITY` to another identity. The task keeps its record in `target/local-mu.stamp`. If it cannot write that file, it says so, and the next run copies and signs again.
+
 ## Sign your builds on macOS
 
 On macOS, `mise run build` also signs the copy. A signed build can read the Keychain items that an earlier signed build made. The guide [Secrets and passwords](/guides/secrets/#a-new-build-of-mu-and-the-keychain) tells why. On Linux, the task signs nothing and says so.
@@ -68,6 +84,22 @@ With no identity, the task says on stderr that `mu` is not signed, and puts the 
 Each build that you sign can read all Keychain items of mu, also a build of a branch from another person. Read the code of such a branch before you run `mise run build` on it. To build a branch that you did not read, run `MU_SIGN_IDENTITY=- mise run build`. The build is then unsigned.
 
 The [decision about the code signature](/decisions/code-signature/) gives the identifier and the kind of the certificate.
+
+## Start the client
+
+```sh
+mise run client
+```
+
+This task runs `mise run build` first, so it builds `mu` only if the source changed. Then it starts the client from `target/local/mu`. The arguments after the task name go to the client, for example `mise run client --server unix:///tmp/mu/s.sock`.
+
+If no server runs, the client starts one from `target/local/mu`, so the server runs the new build too. If a server runs, the client attaches to it, whatever its build is. A server of an older build keeps running its older code. A call that the older server does not know fails with an error of the API. So, before it starts the client, the task asks `mu server status` for the build of the server. If the build is different, the task says so and prints the command that runs the new build:
+
+```sh
+target/local/mu server restart
+```
+
+The task does not restart the server itself. A restart refuses to run while a world is live, and you can be in a game. The guide [The server process](/guides/server/#what-a-restart-does) tells what a restart keeps.
 
 ## Check the documentation site
 
