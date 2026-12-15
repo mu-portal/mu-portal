@@ -195,17 +195,20 @@ pub fn run(path: &Path, _lock: &FileLock) -> Result<Option<Migrated>, OpenError>
         mu.journal.format.to = to,
         otel.status_code = tracing::field::Empty,
     );
-    let _entered = span.enter();
     let new = beside(path, ".new");
     let part = beside(path, ".format-1.part");
-    let moved = migrate(path, &new, &part);
-    if moved.is_err() {
-        span.record("otel.status_code", "ERROR");
-        // The next open removes what these calls leave.
-        let _ = remove_new(&new);
-        let _ = remove(&part);
-    }
-    moved?;
+    span.in_scope(|| {
+        let moved = migrate(path, &new, &part);
+        if moved.is_err() {
+            span.record("otel.status_code", "ERROR");
+            // The next open removes what these calls leave.
+            let _ = remove_new(&new);
+            let _ = remove(&part);
+        }
+        moved
+    })?;
+    // The notice names the path, so it is outside the span: an event inside a span goes to
+    // the collector with that span.
     tracing::warn!(
         "the journal {} moved from format {from} to format {to}, and the copy of the old file is {}",
         path.display(),

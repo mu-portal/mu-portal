@@ -885,8 +885,8 @@ async fn span_of_a_migration() {
         ),
         (Some("1"), Some("2"))
     );
-    // The span names no path and no text of an event.
-    let shown = format!("{:?}", span.attributes);
+    // The span names no path and no text of an event, in its attributes and in its events.
+    let shown = format!("{:?} {:?}", span.attributes, span.events);
     assert!(
         !shown.contains("j.db") && !shown.contains("Welcome"),
         "{shown}"
