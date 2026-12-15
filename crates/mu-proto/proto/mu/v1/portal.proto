@@ -696,6 +696,9 @@ message JournalHeader {
   bytes last_hash = 6;
   // The version of `mu` that made the backup. A restore does not read it.
   string mu_version = 7;
+  // The version of the backup, which names the encoding of its hashes: 1 or 2. The value 0
+  // means the version 1, which a client from before the version 2 sends.
+  uint32 version = 8;
 }
 
 message StoredEvents {
@@ -720,6 +723,9 @@ message StoredEvent {
   uint32 depth = 10;
   repeated string streams = 11;
   bytes hash = 12;
+  // The 16 bytes of the key of the world, which the hash covers. An event of a backup of
+  // the version 1 has none.
+  bytes world_key = 13;
 }
 
 message RestoreJournalRequest {

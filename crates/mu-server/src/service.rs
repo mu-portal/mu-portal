@@ -1499,6 +1499,10 @@ mod tests {
             Err(disk_full())
         }
 
+        fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), mu_core::JournalError> {
+            self.0.rename_world(old, new)
+        }
+
         fn open(&self, from: Seq, limit: usize) -> Result<mu_core::Opened, mu_core::JournalError> {
             self.0.open(from, limit)
         }

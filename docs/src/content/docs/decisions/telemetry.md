@@ -30,6 +30,7 @@ At the stop, each provider shuts down on a helper thread of its own, so a slow t
 | `mu.v1.PortalService/<method>` | span | `rpc.system`, `rpc.service`, `rpc.method`, `mu.world`, `rpc.connect_rpc.error_code` |
 | `command` | span | `mu.world`, `mu.command`, `mu.origin`, `mu.depth` |
 | `world.connection` | span | `mu.world`, `mu.connection.end` |
+| `journal.migration` | span | `mu.journal.format.from`, `mu.journal.format.to` |
 | `mu.journal.events` | sum | `mu.world`, `mu.event.kind` |
 | `mu.journal.failures` | sum | `mu.world` |
 | `mu.journal.halts` | sum | `mu.world` |
@@ -42,6 +43,8 @@ At the stop, each provider shuts down on a helper thread of its own, so a slow t
 | `mu.world.state` | gauge | `mu.world`, `mu.world.state.name` |
 
 `mu.script.error.kind` is the kind of a script error. A line rule gives `bad-name`, `too-many-streams`, `slow-match`, `slow-rule`, `engine-error` or `panicked`. A hidden list of players with no last line gives `list-cut`. A command that the engine dropped gives `depth`, `rate` or `line-break`. A Lua script gives `lua-error`, `lua-limit`, `lua-slow`, `lua-load` or `lua-log`.
+
+For each move of a journal file to a new format, the server makes one `journal.migration` span. The two attributes are the format numbers. The span holds no path and no text of an event, and a move that fails sets the status `ERROR`.
 
 An API span has `mu.world` only for a call that names a world. The span of a command is a child of the span of its caller. A request to a world carries the span of its caller across the queue of the world. A failed API call sets the status `ERROR` on its span, and `rpc.connect_rpc.error_code` to the name of its Connect error code. The message of the error stays out.
 

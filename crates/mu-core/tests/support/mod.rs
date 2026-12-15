@@ -545,6 +545,10 @@ impl Journal for FlakyJournal {
         self.inner.read_world(world, from, limit)
     }
 
+    fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), JournalError> {
+        self.inner.rename_world(old, new)
+    }
+
     fn open(&self, from: Seq, limit: usize) -> Result<Opened, JournalError> {
         self.opens.fetch_add(1, Ordering::SeqCst);
         self.read_fails()?;

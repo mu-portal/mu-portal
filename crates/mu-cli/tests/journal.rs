@@ -861,7 +861,9 @@ fn encode(row: &rusqlite::Row<'_>) -> Vec<u8> {
     out.extend(blob("id"));
     out.extend(blob("origin_journal"));
     out.extend(be(integer("origin_seq")));
-    for name in ["world", "kind", "source", "text"] {
+    // The 16 bytes of the key of the world, with no length before them.
+    out.extend(blob("world_key"));
+    for name in ["kind", "source", "text"] {
         out.extend(with_length(text(name).as_bytes()));
     }
     out.extend(be(integer("time_ns")));
@@ -879,7 +881,7 @@ fn encode(row: &rusqlite::Row<'_>) -> Vec<u8> {
 async fn a_test_recomputes_the_chain() {
     let dir = shared_dir();
     let path = five_events(&dir).await;
-    let mut genesis = b"mu-journal-v1\0".to_vec();
+    let mut genesis = b"mu-journal-v2\0".to_vec();
     genesis.extend(journal_id_bytes(&path));
     let mut previous = Sha3_512::digest(&genesis).to_vec();
     let conn = Connection::open(&path).unwrap();
@@ -896,6 +898,85 @@ async fn a_test_recomputes_the_chain() {
         previous = stored;
     }
     assert_eq!(count, RECORDED);
+}
+
+// Each world of the file has a world key
+
+/// The key and the id of each world in the journal file at `path`, in the order of the ids.
+fn world_keys(path: &Path) -> Vec<(Vec<u8>, String)> {
+    let conn = Connection::open(path).unwrap();
+    let mut statement = conn
+        .prepare("SELECT key, name FROM worlds ORDER BY name")
+        .unwrap();
+    statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+/// The key of the world of the event `seq` in the journal file at `path`.
+fn key_of_event(path: &Path, seq: i64) -> Vec<u8> {
+    Connection::open(path)
+        .unwrap()
+        .query_row(
+            "SELECT world_key FROM events WHERE seq = ?1",
+            [seq],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+#[tokio::test]
+async fn the_keys_of_two_worlds() {
+    let dir = shared_dir();
+    let path = dir.path().join("j.db");
+    let mut session = Session::start(
+        ServerBuilder::new()
+            .in_dir(&dir)
+            .journal_file(&path)
+            .fake_worlds(TWO_WORLDS),
+    )
+    .await;
+    for world in TWO_WORLDS {
+        session.welcome(world).await;
+    }
+    let seen = session.seen().to_vec();
+    stop(session.server).await;
+    let keys = world_keys(&path);
+    let names: Vec<&str> = keys.iter().map(|(_, name)| name.as_str()).collect();
+    assert_eq!(names, ["alpha/aria", "beta/bryn"]);
+    assert_eq!((keys[0].0.len(), keys[1].0.len()), (16, 16));
+    assert_ne!(keys[0].0, keys[1].0);
+    for event in seen {
+        let key = &keys[usize::from(event.world == "beta/bryn")].0;
+        assert_eq!(
+            &key_of_event(&path, i64::try_from(event.seq).unwrap()),
+            key,
+            "event {} of {}",
+            event.seq,
+            event.world
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_key_outlives_a_restart() {
+    let dir = shared_dir();
+    let path = five_events(&dir).await;
+    // The stop of the first server recorded the disconnect as event 6.
+    let mut session = Session::start(on_file(&dir, "j.db")).await;
+    let again = session
+        .until("the second greeting", |event| {
+            event.seq > RECORDED.cast_unsigned() && event.text == "Welcome, aria."
+        })
+        .await;
+    stop(session.server).await;
+    assert_eq!(
+        key_of_event(&path, i64::try_from(again.seq).unwrap()),
+        key_of_event(&path, 1)
+    );
+    assert_eq!(world_keys(&path).len(), 1);
 }
 
 #[tokio::test]
@@ -1037,6 +1118,53 @@ async fn the_check_of_a_restart_reads_the_file() {
     assert_eq!(output.status.code(), Some(1), "{text}");
     assert!(text.contains(&path.display().to_string()), "{text}");
     assert_eq!(fs::read_to_string(&path).unwrap(), "not a journal");
+}
+
+/// A copy of the journal fixture `name` as `<dir>/j.db`.
+fn fixture(dir: &TempDir, name: &str) -> PathBuf {
+    let path = dir.path().join("j.db");
+    fs::copy(support::fixture_path(name), &path).unwrap();
+    path
+}
+
+#[tokio::test]
+async fn an_older_format_passes_the_check() {
+    let dir = shared_dir();
+    let path = fixture(&dir, "journal-format-1.db");
+    let before = fs::read(&path).unwrap();
+    let output = ServerBuilder::new()
+        .in_dir(&dir)
+        .journal_file(&path)
+        .arg("--check")
+        .output()
+        .await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(fs::read(&path).unwrap(), before);
+    assert!(!dir.path().join("j.db.format-1").exists());
+}
+
+#[tokio::test]
+async fn a_later_format_fails_the_check() {
+    let dir = shared_dir();
+    let path = five_events(&dir).await;
+    Connection::open(&path)
+        .unwrap()
+        .pragma_update(None, "user_version", 3)
+        .unwrap();
+    let before = fs::read(&path).unwrap();
+    let output = ServerBuilder::new()
+        .in_dir(&dir)
+        .journal_file(&path)
+        .arg("--check")
+        .output()
+        .await;
+    let text = stderr(&output);
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert!(
+        text.contains(&path.display().to_string()) && text.contains("format 3"),
+        "{text}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), before);
 }
 
 #[tokio::test]

@@ -615,6 +615,7 @@ fn backup_of(count: u64) -> (Vec<proto::RestoreJournalRequest>, String) {
         anchor_hash: head.anchor_hash.to_vec(),
         last_seq: head.last_seq.0,
         last_hash: head.last_hash.to_vec(),
+        version: 2,
         ..Default::default()
     };
     let mut requests = vec![proto::RestoreJournalRequest {
@@ -636,6 +637,7 @@ fn backup_of(count: u64) -> (Vec<proto::RestoreJournalRequest>, String) {
             depth: u32::from(row.event.depth),
             streams: row.event.streams.to_wire(),
             hash: row.hash.to_vec(),
+            world_key: row.world_key.unwrap().to_bytes().to_vec(),
             ..Default::default()
         };
         requests.push(proto::RestoreJournalRequest {

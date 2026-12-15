@@ -384,6 +384,11 @@ pub fn run_script<K: AsRef<OsStr>, V: AsRef<OsStr>>(
         .expect("the script runs")
 }
 
+/// The path of the file `name` of `crates/mu-cli/tests/fixtures`.
+pub fn fixture_path(name: &str) -> PathBuf {
+    repo_root().join("crates/mu-cli/tests/fixtures").join(name)
+}
+
 /// The text of a file of the repository, by its path from the repository root.
 pub fn repo_file(relative: &str) -> String {
     let path = repo_root().join(relative);

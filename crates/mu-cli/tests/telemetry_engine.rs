@@ -288,6 +288,10 @@ impl Journal for Counted {
         self.journal.read_world(world, from, limit)
     }
 
+    fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), JournalError> {
+        self.journal.rename_world(old, new)
+    }
+
     fn open(&self, from: Seq, limit: usize) -> Result<Opened, JournalError> {
         self.journal.open(from, limit)
     }

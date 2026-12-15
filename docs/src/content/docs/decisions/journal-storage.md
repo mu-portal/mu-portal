@@ -17,7 +17,9 @@ Each journal has a journal id, a ULID. A ULID is an id of 26 characters, and ULI
 
 ## The file
 
-The file is a SQLite database. Its `application_id` is `0x6d756a6c`, the bytes `mujl`, and its `user_version` is 1, the format. The server refuses a database with another application id or another format.
+The file is a SQLite database. Its `application_id` is `0x6d756a6c`, the bytes `mujl`, and its `user_version` is 2, the format. The server refuses a database with another application id or a later format. It moves a file of the format 1 to the format 2 before it serves, as [The move of an older format](#the-move-of-an-older-format) tells.
+
+The format is the count of the schema migrations that the file holds. The crate `rusqlite_migration` runs the migrations and keeps that count in `user_version`. A new file runs each migration on an empty database, so a new file and a moved file have the same schema.
 
 The table `meta` holds one row for each key:
 
@@ -30,6 +32,13 @@ The table `meta` holds one row for each key:
 | `last_seq` | The number of the last event, or `anchor_seq` with no event |
 | `last_hash` | The hash of the last event, or `anchor_hash` with no event |
 
+The table `worlds` holds one row for each world that has an event:
+
+| Column | Holds |
+|---|---|
+| `key` | The world key, a ULID of 16 bytes. The journal makes it at the first event of the world |
+| `name` | The current world id, as `game/character`. No two rows have the same id |
+
 The table `events` holds one row for each event:
 
 | Column | Holds |
@@ -38,7 +47,7 @@ The table `events` holds one row for each event:
 | `id` | The ULID of the event, 16 bytes |
 | `origin_journal` | The journal id of the journal that first recorded the event, 16 bytes |
 | `origin_seq` | The sequence number of the event in that journal |
-| `world` | The world id, as `game/character` |
+| `world_key` | The world key of the world of the event, 16 bytes |
 | `kind` | The snake-case name of the kind of event |
 | `source` | The snake-case name of the source |
 | `text` | The text, with the configured login password of the world masked |
@@ -47,7 +56,9 @@ The table `events` holds one row for each event:
 | `streams` | The stream names, joined by one space |
 | `hash` | The SHA3-512 hash of the chain, 64 bytes |
 
-Both tables are `STRICT`, and no column can be empty. The index `events_world` on `world` and `seq` serves the read of one world.
+The three tables are `STRICT`, and no column can be empty. The index `events_world` on `world_key` and `seq` serves the read of one world.
+
+An event stores the world key, and not the world id. So a rename of a world changes one row of `worlds`, and no event and no hash. The world key never changes. A new world can later take the old id. Its first event then gets a new key, so the new world does not get the old history. Each read joins `worlds`, so an event always shows the current id of its world.
 
 The file stores the kind and the source by name, and not by number. So a new order of the kinds does not change the meaning of a file.
 
@@ -60,7 +71,7 @@ Each append writes the event, `last_seq` and `last_hash` in one transaction. So 
 The genesis hash is the hash before the first event:
 
 ```text
-genesis = SHA3-512("mu-journal-v1" || 0x00 || journal id)
+genesis = SHA3-512("mu-journal-v2" || 0x00 || journal id)
 ```
 
 The journal id here is the 16 bytes of the ULID.
@@ -78,7 +89,7 @@ The encoding writes these fields in this order. A number is a signed 64-bit inte
 2. `id`, 16 bytes
 3. `origin_journal`, 16 bytes
 4. `origin_seq`, a number
-5. `world`, a text
+5. `world_key`, 16 bytes
 6. `kind`, a text
 7. `source`, a text
 8. `text`, a text
@@ -88,6 +99,10 @@ The encoding writes these fields in this order. A number is a signed 64-bit inte
 12. each stream name, a text
 
 The hash covers `seq`, so a deleted, added or moved row breaks the chain. The genesis covers the journal id, so the chain of one journal does not pass the check as the chain of another.
+
+The hash covers the world key, and not the world id, so a rename breaks no hash. The check of the chain also refuses an event whose key has no row in `worlds`.
+
+The format 1 had another chain. Its genesis text was `mu-journal-v1`, and its field 5 was the world id as a text. The server keeps that encoding only to check a file of the format 1 and a backup of the version 1.
 
 The owner chose SHA-3 over SHA-512. Speed does not matter at the rate of play. The later signatures with ML-DSA and the later encryption with ML-KEM use the Keccak family inside. SHA-3 also resists length extension.
 
@@ -101,7 +116,7 @@ The server opens the file in these steps. Each failure stops the start with stat
 2. The server takes the lock `<file>.lock`. If another server holds it, the error says that another server uses the journal.
 3. The server refuses a symbolic link at the path of the file. A link can point the journal at a file that the user did not name. It also refuses a directory or another thing that is not a plain file, and changes nothing there.
 4. The server refuses a `<file>-journal` that holds data. A journal file is always in WAL mode, so a rollback journal next to it is not part of the journal, and SQLite copies its pages into the file at the open.
-5. If no file exists, or the file has zero bytes, the server refuses a `<file>-wal` that holds data, for the same reason. Then it sets up the new journal in `<file>.new` with the mode 0600, writes the schema in one transaction, and renames `<file>.new` to the file. So a crash leaves no half-made journal, only a `<file>.new` that the next open makes again.
+5. If no file exists, or the file has zero bytes, the server refuses a `<file>-wal` that holds data, for the same reason. Then it sets up the new journal in `<file>.new` with the mode 0600. It runs each schema migration, writes the rows of `meta`, and renames `<file>.new` to the file. So a crash leaves no half-made journal, only a `<file>.new` that the next open makes again. If the file has an older format, the server moves it to the current format first.
 6. The server gives the file the mode 0600 before SQLite opens it, so the WAL that SQLite makes gets the same mode.
 7. The server sets `locking_mode = EXCLUSIVE`, and makes sure that SQLite kept it.
 8. The server reads the application id, the format and the rows of `meta`. It refuses a file that is not a journal, and a row that is missing or does not read. The error names the row.
@@ -110,11 +125,31 @@ The server opens the file in these steps. Each failure stops the start with stat
 
 The steps 8 and 9 write nothing. When the server refuses a file, SQLite does not copy the WAL into the file at the close. So a refused file and its WAL keep their bytes, also after a crash.
 
-The check of a restart runs before the old server stops, so it cannot take the lock. It checks the directories, and it reads the first 100 bytes of the file: the mark of SQLite, the application id and the format. It does not compute the chain. A file that goes bad after the check stops the new start.
+The check of a restart runs before the old server stops, so it cannot take the lock. It checks the directories, and it reads the first 100 bytes of the file: the mark of SQLite, the application id and the format. It does not compute the chain. A file of an older format passes, and the check does not move it. A file of a later format fails. A file that goes bad after the check stops the new start.
 
 The server sets `locking_mode = EXCLUSIVE` before the first read. So SQLite keeps the WAL index in memory and makes no `-shm` file, and no other process can write the file while the server runs.
 
 The server writes in WAL mode with `synchronous = NORMAL`. A crash of the process loses no recorded event. A crash of the system or a power loss can lose the last events since the last checkpoint, and does not damage the file.
+
+## The move of an older format
+
+The server moves a file of the format 1 to the format 2 at its open, with no flag and no question. It holds the lock of the file for the whole move. The move has these steps:
+
+1. The server checks the chain of the old file by the rules of the format 1. A chain that does not check stops the start, and the server writes nothing.
+2. The server copies the WAL of the old file into the file, and closes it.
+3. The server removes a `<file>.new` and a `<file>.format-1.part` that an earlier try left.
+4. If a `<file>.format-1` exists, the server compares its bytes with the old file. If they differ, the start stops, and the error says to move the copy away. The server never replaces a copy.
+5. The server copies the old file to `<file>.new`, and runs the migrations there in one transaction. The migration gives each world id a new world key, and writes each event with its new hash. The journal id, the creation time, each number, each event id and each origin stay.
+6. The server checks the chain of `<file>.new`. It makes sure that the new file holds the same journal id and the same first and last number as the old file.
+7. If no copy exists, the server copies the old file to `<file>.format-1.part` with the mode 0600, and renames it to `<file>.format-1`.
+8. The server renames `<file>.new` to the file. This rename is the only step that changes the journal file.
+9. The server writes one line to stderr. The line names the file, the two formats and the copy.
+
+A failure before step 8 leaves the journal file with the bytes of the old file, and the next start runs the move again. The move needs free space for three files of the size of the journal: the old file, the new file and the copy.
+
+The server never deletes `<file>.format-1`. An older build of mu reads that copy, but it does not read the moved file.
+
+An anchor above 0 keeps its hash, because the events before it are not in the file. The server cannot compute that hash again in the new encoding.
 
 ## What reads the file later
 
@@ -154,4 +189,4 @@ The check of the chain reads the whole file at each start. SHA3-512 hashes hundr
 
 ## Source
 
-The OpenSpec change `journal-on-disk` recorded it.
+The OpenSpec change `journal-on-disk` recorded it. The OpenSpec change `world-rename` recorded the format 2, the world keys and the move of an older format.

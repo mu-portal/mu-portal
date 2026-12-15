@@ -9,6 +9,7 @@ use mu_proto::{EventKind, Hello, WorldState};
 use rusqlite::Connection;
 use rustix::process::Signal;
 use serde_json::Value;
+use sha3::{Digest as _, Sha3_512};
 use tempfile::TempDir;
 
 use support::process::{
@@ -261,12 +262,19 @@ async fn the_header_names_the_journal() {
         ),
         (
             Some("mu-journal-backup"),
-            Some(1),
+            Some(2),
             Some(id.as_str()),
             Some(0),
             Some(5)
         )
     );
+    let mut genesis = b"mu-journal-v2\0".to_vec();
+    genesis.extend(ulid::Ulid::from_string(&id).unwrap().to_bytes());
+    assert_eq!(
+        header["anchor_hash"].as_str(),
+        Some(hex::encode(Sha3_512::digest(&genesis)).as_str())
+    );
+    assert_eq!(header["last_hash"], lines(&file)[5]["hash"]);
 }
 
 // The repository defines the lines of a backup with a JSON Schema
@@ -276,7 +284,7 @@ async fn a_backup_matches_its_schema() {
     let dir = shared_dir();
     let (file, _) = backup_of_five(&dir).await;
     let schema: Value = serde_json::from_str(&support::repo_file(
-        "crates/mu-cli/schemas/journal-backup-v1.schema.json",
+        "crates/mu-cli/schemas/journal-backup-v2.schema.json",
     ))
     .unwrap();
     let validator = jsonschema::validator_for(&schema).unwrap();
@@ -390,6 +398,131 @@ async fn a_restored_file_keeps_its_journal_id() {
     assert_eq!(stored, id);
 }
 
+#[tokio::test]
+async fn a_restored_world_keeps_its_key() {
+    let dir = shared_dir();
+    let (file, _) = backup_of_five(&dir).await;
+    let key = lines(&file)[1]["world_key"].clone();
+    assert_eq!(key.as_str().map(str::len), Some(26));
+    let server = waiting(&dir, "new.db").fake_worlds(&[WORLD]).start().await;
+    let output = restore(&server, &file).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    holds(&server, 6).await;
+    let again = dir.path().join("again.jsonl");
+    let output = backup(&server, &again).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let new = &lines(&again)[6];
+    assert_eq!((new["seq"].as_u64(), &new["world_key"]), (Some(6), &key));
+}
+
+// A restore reads a backup of the version 1
+
+/// A copy of the version 1 backup of the fixtures as `b1.jsonl` in `dir`. It holds the
+/// events 1 to 5 of `alpha/aria` and `beta/bryn`.
+fn version_1(dir: &TempDir) -> PathBuf {
+    let file = dir.path().join("b1.jsonl");
+    std::fs::copy(support::fixture_path("journal-backup-v1.jsonl"), &file).unwrap();
+    file
+}
+
+#[tokio::test]
+async fn a_restore_of_a_version_1_backup() {
+    let dir = shared_dir();
+    let file = version_1(&dir);
+    let values = lines(&file);
+    let id = values[0]["journal_id"].as_str().unwrap().to_owned();
+    assert_eq!(values[0]["version"].as_u64(), Some(1));
+    let server = waiting(&dir, "new.db").start().await;
+    let output = restore(&server, &file).await;
+    assert_eq!(
+        stdout(&output),
+        format!(
+            "{}: 5 events restored to the journal {id}\n",
+            file.display()
+        ),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(hello(&server).await.journal_id, id);
+    let seen = events(&server).await;
+    assert_eq!(seen.len(), 5);
+    for (value, event) in values[1..].iter().zip(&seen) {
+        let time_ns: i64 = value["time_ns"].as_str().unwrap().parse().unwrap();
+        assert_eq!(
+            (
+                value["seq"].as_u64(),
+                value["id"].as_str(),
+                value["world"].as_str(),
+                value["text"].as_str(),
+                time_ns.div_euclid(1_000_000),
+            ),
+            (
+                Some(event.seq),
+                Some(event.id.as_str()),
+                Some(event.world.as_str()),
+                Some(event.text.as_str()),
+                event.time_ms,
+            )
+        );
+    }
+    stop(server).await;
+    // The start checks the chain of the restored file.
+    let server = on_file(&dir, "new.db").start().await;
+    assert_eq!(hello(&server).await.last_seq, 5);
+}
+
+#[tokio::test]
+async fn a_backup_of_the_restored_journal_has_the_version_2() {
+    let dir = shared_dir();
+    let file = version_1(&dir);
+    let server = waiting(&dir, "new.db").start().await;
+    let output = restore(&server, &file).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let again = dir.path().join("b2.jsonl");
+    let output = backup(&server, &again).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let values = lines(&again);
+    assert_eq!(values[0]["version"].as_u64(), Some(2));
+    let keys_of = |world: &str| -> Vec<&str> {
+        values[1..]
+            .iter()
+            .filter(|value| value["world"] == world)
+            .map(|value| value["world_key"].as_str().expect("a world key"))
+            .collect()
+    };
+    let (alpha, beta) = (keys_of("alpha/aria"), keys_of("beta/bryn"));
+    assert_eq!((alpha.len(), beta.len()), (2, 3));
+    assert_eq!(alpha[0], alpha[1]);
+    assert_ne!(alpha[0], beta[0]);
+}
+
+/// Restores the version 1 backup of the fixtures, changed by `change`, into a server that
+/// waits, and gives the output. The server still waits after the refusal.
+async fn refused_version_1(name: &str, change: impl FnOnce(&mut Vec<Value>)) -> Output {
+    let dir = shared_dir();
+    let bad = changed(&version_1(&dir), name, change);
+    let server = waiting(&dir, "new.db").fake_worlds(&[WORLD]).start().await;
+    let output = restore(&server, &bad).await;
+    still_waits(&server).await;
+    output
+}
+
+#[tokio::test]
+async fn a_changed_text_in_a_version_1_backup() {
+    let output =
+        refused_version_1("text.jsonl", |values| values[3]["text"] = "changed".into()).await;
+    fails_with(&output, "line 4");
+}
+
+#[tokio::test]
+async fn a_version_1_line_with_a_world_key_is_refused() {
+    let output = refused_version_1("key.jsonl", |values| {
+        values[3]["world_key"] = "01KCA6WZ4S8N7Q5Y3B2X1V0T9T".into();
+    })
+    .await;
+    fails_with(&output, "line 4");
+}
+
 // A restore refuses a journal that holds events
 
 #[tokio::test]
@@ -436,6 +569,25 @@ async fn a_changed_text_names_its_line() {
 }
 
 #[tokio::test]
+async fn a_version_2_line_without_a_world_key_is_refused() {
+    let output = refused("nokey.jsonl", |values| {
+        values[3].as_object_mut().unwrap().remove("world_key");
+    })
+    .await;
+    fails_with(&output, "line 4");
+}
+
+#[tokio::test]
+async fn a_key_with_two_world_ids_is_refused() {
+    // The hash covers the key and not the id, so only the check of the keys finds this line.
+    let output = refused("twoids.jsonl", |values| {
+        values[3]["world"] = "beta/bryn".into();
+    })
+    .await;
+    fails_with(&output, "line 4");
+}
+
+#[tokio::test]
 async fn a_backup_that_ends_early_fails() {
     let output = refused("short.jsonl", |values| {
         values.pop();
@@ -446,10 +598,10 @@ async fn a_backup_that_ends_early_fails() {
 
 #[tokio::test]
 async fn a_later_version_names_line_1() {
-    let output = refused("later.jsonl", |values| values[0]["version"] = 2.into()).await;
+    let output = refused("later.jsonl", |values| values[0]["version"] = 3.into()).await;
     fails_with(&output, "line 1");
     assert!(
-        stderr(&output).contains("version is 2"),
+        stderr(&output).contains("version is 3"),
         "{}",
         stderr(&output)
     );
