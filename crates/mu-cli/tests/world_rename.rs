@@ -652,6 +652,12 @@ async fn the_old_game_stays() {
 /// `a.example.org:4000`, and whose game `beta` has the file `beta`.
 async fn into_game(beta: &str) -> (Output, ConfigDir) {
     let alpha = "extends = \"tinymux\"\nhost = \"a.example.org\"\nport = 4000\n";
+    from_game_into(alpha, beta).await
+}
+
+/// Runs the rename of `alpha/aria` to `beta/aria` on a server whose games have the files
+/// `alpha` and `beta`.
+async fn from_game_into(alpha: &str, beta: &str) -> (Output, ConfigDir) {
     let dir = ConfigDir::empty()
         .file("games/alpha.toml", alpha)
         .file("games/beta.toml", beta)
@@ -698,6 +704,15 @@ async fn a_game_with_another_tls_is_refused() {
     let beta = "extends = \"tinymux\"\nhost = \"a.example.org\"\nport = 4000\n\
                 [tls]\nenabled = true\n";
     kept_out(&into_game(beta).await, "tls");
+}
+
+#[tokio::test]
+async fn a_game_with_another_pin_is_refused() {
+    let alpha = "extends = \"tinymux\"\nhost = \"a.example.org\"\nport = 4000\n\
+                 [tls]\nenabled = true\n";
+    let pin = ["AB"; 32].join(":");
+    let beta = format!("{alpha}pin = \"{pin}\"\n");
+    kept_out(&from_game_into(alpha, &beta).await, "tls.pin");
 }
 
 /// The events of `server` from the first, up to its last at the call.

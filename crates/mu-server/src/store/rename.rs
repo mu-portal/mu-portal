@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 
 use mu_core::secret::SecretRef;
+use mu_core::tls::Fingerprint;
 use mu_core::world::{DirSnapshot, SCRIPTS_DIR, character_path, character_scripts_path, game_path};
 use mu_core::{Portal, ResolvedWorld, Secret, Seq, WorldId, WorldState, load_password};
 
@@ -789,6 +790,12 @@ fn same_connection(game: &str, old: &ResolvedWorld, new: &ResolvedWorld) -> Resu
     }
     if new.tls.enabled != old.tls.enabled {
         return Err(differs("tls.enabled", &new.tls.enabled, &old.tls.enabled));
+    }
+    if new.tls.pin != old.tls.pin {
+        let shown = |pin: Option<Fingerprint>| {
+            pin.map_or_else(|| "not set".to_owned(), |pin| pin.to_string())
+        };
+        return Err(differs("tls.pin", &shown(new.tls.pin), &shown(old.tls.pin)));
     }
     Ok(())
 }
