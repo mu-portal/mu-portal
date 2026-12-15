@@ -13,4 +13,6 @@ specification {
   element client
   element part
   element crate
+  tag planned
+  tag proposed
 }

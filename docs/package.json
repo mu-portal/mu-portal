@@ -9,7 +9,8 @@
     "model:check": "likec4 validate ../architecture",
     "brand:build": "node brand/build.mjs",
     "brand:check": "node brand/check.mjs",
-    "brand:test": "node --test brand/test/"
+    "brand:test": "node --test brand/test/",
+    "diagrams:test": "node --test diagrams/test/"
   },
   "dependencies": {
     "@astrojs/react": "^7.1.9",
