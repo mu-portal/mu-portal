@@ -1091,6 +1091,15 @@ fn hooks_call_the_tasks() {
             "no secret scan of the staged content in the pre-commit hook alone",
         ),
         (
+            "the scan in both places",
+            steps.replace(
+                "steps {\n",
+                "steps {\n    [\"secrets\"] = Builtins.gitleaks\n",
+            ),
+            vec![scan, commit, push],
+            "no secret scan of the staged content in the pre-commit hook alone",
+        ),
+        (
             "the scan of the working tree",
             steps.to_owned(),
             vec![
