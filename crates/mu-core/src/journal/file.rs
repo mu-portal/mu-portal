@@ -5,18 +5,21 @@ use std::fs::{self, File, Permissions};
 use std::io::{self, Read as _};
 use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use mu_config::stream::{StreamName, Streams};
 use rusqlite::config::DbConfig;
-use rusqlite::{Connection, OpenFlags, Row, Transaction, params};
+use rusqlite::{Connection, OpenFlags, Row, params};
 use sha3::{Digest as _, Sha3_512};
 use thiserror::Error;
 use tokio::sync::broadcast;
 use ulid::Ulid;
 
-use super::{DEFAULT_CAPACITY, Journal, JournalError, Opened, Page};
+use super::{
+    DEFAULT_CAPACITY, Head, Journal, JournalError, Opened, Page, Restore, RestoreError, StoredEvent,
+};
 use crate::event::{Event, EventKind, NewEvent, Seq, Source};
 use crate::id::WorldId;
 use crate::lock::{FileLock, LockError, lock_file};
@@ -317,6 +320,8 @@ fn build(
 
 struct Inner {
     conn: Connection,
+    /// The id of the journal. A restore changes it.
+    id: Ulid,
     live: broadcast::Sender<Event>,
     ids: ulid::Generator,
     /// The oldest number in the file, or 0 with no event.
@@ -375,12 +380,7 @@ impl Inner {
         )
     }
 
-    fn insert(
-        tx: &Transaction<'_>,
-        event: &Event,
-        origin: Origin,
-        hash: &Hash,
-    ) -> rusqlite::Result<()> {
+    fn insert(tx: &Connection, event: &Event, origin: Origin, hash: &Hash) -> rusqlite::Result<()> {
         tx.execute(
             "INSERT INTO events (seq, id, origin_journal, origin_seq, world, kind, source, text, \
              time_ns, depth, streams, hash) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
@@ -419,8 +419,9 @@ fn limit_of(limit: usize) -> i64 {
 /// restart of the server keeps it.
 pub struct FileJournal {
     inner: Mutex<Inner>,
-    id: Ulid,
     path: PathBuf,
+    /// Set while a restore makes its file, so a second restore waits for no file of the first.
+    restoring: AtomicBool,
     // The connection in `inner` must close before the lock goes, so a second server cannot
     // open the file while this one still writes it. Fields drop in order: keep this one last.
     _lock: FileLock,
@@ -452,10 +453,6 @@ impl FileJournal {
     ///
     /// An [`OpenError`] that names the file.
     pub fn open(path: &Path) -> Result<Self, OpenError> {
-        let sqlite = |source| OpenError::Sqlite {
-            path: path.to_owned(),
-            source,
-        };
         let lock_path = beside(path, ".lock");
         let lock = lock_file(&lock_path).map_err(|error| match error {
             LockError::Held => OpenError::Held(path.to_owned()),
@@ -470,30 +467,23 @@ impl FileJournal {
         leftover(path, "-journal")?;
         if fresh {
             leftover(path, "-wal")?;
-            create(path)?;
+            let id = Ulid::generate();
+            let created_ms = i64::try_from(id.timestamp_ms()).unwrap_or(i64::MAX);
+            let new = beside(path, ".new");
+            let conn = make_new(&new, id, created_ms)?;
+            // The close copies the WAL into the file and removes the WAL.
+            conn.close().map_err(|(_, source)| OpenError::Sqlite {
+                path: new.clone(),
+                source,
+            })?;
+            swap_in(&new, path)?;
         }
-        // The WAL that SQLite makes takes the permissions of the file.
-        private(path)?;
-        let conn = Connection::open_with_flags(path, open_flags()).map_err(sqlite)?;
-        // Before the first read, so SQLite keeps the WAL index in memory and makes no `-shm`.
-        pragma(&conn, path, "locking_mode", "EXCLUSIVE", "exclusive")?;
-        // A refused file keeps its bytes: its close copies no WAL into it.
-        conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
-            .map_err(sqlite)?;
-        let checked = check(&conn, path)?;
-        pragma(&conn, path, "journal_mode", "WAL", "wal")?;
-        conn.pragma_update(None, "synchronous", "NORMAL")
-            .map_err(sqlite)?;
-        conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, false)
-            .map_err(sqlite)?;
-        let wal = beside(path, "-wal");
-        if plain_file(&wal)?.is_some() {
-            private(&wal)?;
-        }
+        let (conn, checked) = connect(path)?;
         let (live, _) = broadcast::channel(DEFAULT_CAPACITY);
         Ok(Self {
             inner: Mutex::new(Inner {
                 conn,
+                id: checked.id,
                 live,
                 ids: ulid::Generator::new(),
                 first: checked.first,
@@ -501,8 +491,8 @@ impl FileJournal {
                 last_hash: checked.last_hash,
                 last_id: checked.last_id,
             }),
-            id: checked.id,
             path: path.to_owned(),
+            restoring: AtomicBool::new(false),
             _lock: lock,
         })
     }
@@ -626,34 +616,71 @@ fn remove(path: &Path) -> Result<(), OpenError> {
     }
 }
 
-/// Sets up a new journal in `<path>.new` and renames it to `path`. So a crash leaves no half
-/// made journal at `path`, only a `<path>.new` that the next open makes again. The caller holds
-/// the lock of `path`.
-fn create(path: &Path) -> Result<(), OpenError> {
-    let new = beside(path, ".new");
+/// Opens the journal file at `path` with the pragmas of the journal, and checks it. The
+/// caller holds the lock of `path`.
+fn connect(path: &Path) -> Result<(Connection, Checked), OpenError> {
     let sqlite = |source| OpenError::Sqlite {
-        path: new.clone(),
+        path: path.to_owned(),
         source,
     };
-    for stale in [&new, &beside(&new, "-journal"), &beside(&new, "-wal")] {
+    // The WAL that SQLite makes takes the permissions of the file.
+    private(path)?;
+    let conn = Connection::open_with_flags(path, open_flags()).map_err(sqlite)?;
+    // Before the first read, so SQLite keeps the WAL index in memory and makes no `-shm`.
+    pragma(&conn, path, "locking_mode", "EXCLUSIVE", "exclusive")?;
+    // A refused file keeps its bytes: its close copies no WAL into it.
+    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
+        .map_err(sqlite)?;
+    let checked = check(&conn, path)?;
+    pragma(&conn, path, "journal_mode", "WAL", "wal")?;
+    conn.pragma_update(None, "synchronous", "NORMAL")
+        .map_err(sqlite)?;
+    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, false)
+        .map_err(sqlite)?;
+    let wal = beside(path, "-wal");
+    if plain_file(&wal)?.is_some() {
+        private(&wal)?;
+    }
+    Ok((conn, checked))
+}
+
+/// Removes the file `new` with its `-journal` and `-wal` files.
+fn remove_new(new: &Path) -> Result<(), OpenError> {
+    for stale in [new, &beside(new, "-journal"), &beside(new, "-wal")] {
         remove(stale)?;
     }
+    Ok(())
+}
+
+/// Makes a new journal at `new` with the id `id` and the creation time `created_ms`, and gives
+/// its connection in WAL mode. It first removes a stale file at `new` with its side files. The
+/// caller holds the lock of the journal file that `new` replaces.
+fn make_new(new: &Path, id: Ulid, created_ms: i64) -> Result<Connection, OpenError> {
+    let sqlite = |source| OpenError::Sqlite {
+        path: new.to_owned(),
+        source,
+    };
+    remove_new(new)?;
     File::options()
         .create_new(true)
         .write(true)
         .mode(0o600)
-        .open(&new)
+        .open(new)
         .map_err(|source| OpenError::Io {
-            path: new.clone(),
+            path: new.to_owned(),
             source,
         })?;
-    let mut conn = Connection::open_with_flags(&new, open_flags()).map_err(sqlite)?;
-    pragma(&conn, &new, "locking_mode", "EXCLUSIVE", "exclusive")?;
-    write_schema(&mut conn).map_err(sqlite)?;
-    pragma(&conn, &new, "journal_mode", "WAL", "wal")?;
-    // The close copies the WAL into the file and removes the WAL.
-    conn.close().map_err(|(_, source)| sqlite(source))?;
-    fs::rename(&new, path).map_err(|source| OpenError::Io {
+    let mut conn = Connection::open_with_flags(new, open_flags()).map_err(sqlite)?;
+    pragma(&conn, new, "locking_mode", "EXCLUSIVE", "exclusive")?;
+    write_schema(&mut conn, id, created_ms).map_err(sqlite)?;
+    pragma(&conn, new, "journal_mode", "WAL", "wal")?;
+    Ok(conn)
+}
+
+/// Renames the closed file `new` to `path` and syncs the directory. So a crash leaves no half
+/// made journal at `path`, only a `new` file that the next open or restore removes.
+fn swap_in(new: &Path, path: &Path) -> Result<(), OpenError> {
+    fs::rename(new, path).map_err(|source| OpenError::Io {
         path: path.to_owned(),
         source,
     })?;
@@ -666,11 +693,10 @@ fn create(path: &Path) -> Result<(), OpenError> {
         })
 }
 
-/// Writes the format, the schema and the `meta` rows of a new journal in one transaction.
-fn write_schema(conn: &mut Connection) -> rusqlite::Result<()> {
-    let id = Ulid::generate();
+/// Writes the format, the schema and the `meta` rows of a new journal with the id `id` in one
+/// transaction.
+fn write_schema(conn: &mut Connection, id: Ulid, created_ms: i64) -> rusqlite::Result<()> {
     let genesis = genesis(id);
-    let created_ms = i64::try_from(id.timestamp_ms()).unwrap_or(i64::MAX);
     let tx = conn.transaction()?;
     tx.pragma_update(None, "application_id", APPLICATION_ID)?;
     tx.pragma_update(None, "user_version", FORMAT)?;
@@ -860,7 +886,7 @@ impl Journal for FileJournal {
             streams: event.streams.clone(),
         };
         let origin = Origin {
-            journal: self.id,
+            journal: inner.id,
             seq: event.seq,
         };
         let hash = link(&inner.last_hash, &event, origin);
@@ -926,11 +952,288 @@ impl Journal for FileJournal {
     }
 
     fn journal_id(&self) -> Ulid {
-        self.id
+        self.lock().id
     }
 
     fn file(&self) -> Option<&Path> {
         Some(&self.path)
+    }
+
+    fn head(&self) -> Result<Head, RestoreError> {
+        let inner = self.lock();
+        let failed =
+            |error: rusqlite::Error| RestoreError::Journal(at_file(&self.path)(error.into()));
+        let meta = |key: &str| -> Result<rusqlite::types::Value, RestoreError> {
+            inner
+                .conn
+                .query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| {
+                    row.get(0)
+                })
+                .map_err(failed)
+        };
+        let bad = |key: &str| {
+            RestoreError::Journal(at_file(&self.path)(
+                format!("the meta row {key} does not read").into(),
+            ))
+        };
+        let rusqlite::types::Value::Integer(created_ms) = meta("created_ms")? else {
+            return Err(bad("created_ms"));
+        };
+        let rusqlite::types::Value::Integer(anchor_seq) = meta("anchor_seq")? else {
+            return Err(bad("anchor_seq"));
+        };
+        let rusqlite::types::Value::Blob(anchor_hash) = meta("anchor_hash")? else {
+            return Err(bad("anchor_hash"));
+        };
+        Ok(Head {
+            journal_id: inner.id,
+            created_ms,
+            anchor_seq: Seq(u64::try_from(anchor_seq).map_err(|_| bad("anchor_seq"))?),
+            anchor_hash: hash_of(&anchor_hash).map_err(|_| bad("anchor_hash"))?,
+            last_seq: inner.last.max(Seq(
+                u64::try_from(anchor_seq).map_err(|_| bad("anchor_seq"))?
+            )),
+            last_hash: inner.last_hash,
+        })
+    }
+
+    fn stored(&self, from: Seq, limit: usize) -> Result<Vec<StoredEvent>, RestoreError> {
+        let inner = self.lock();
+        let failed =
+            |error: Box<dyn Error + Send + Sync>| RestoreError::Journal(at_file(&self.path)(error));
+        let sql = format!(
+            "SELECT {COLUMNS}, origin_journal, origin_seq, hash FROM events WHERE seq >= ?1 \
+             ORDER BY seq LIMIT ?2"
+        );
+        let mut statement = inner
+            .conn
+            .prepare_cached(&sql)
+            .map_err(|error| failed(error.into()))?;
+        let mut rows = statement
+            .query(params![sql_seq(from.max(inner.first)), limit_of(limit)])
+            .map_err(|error| failed(error.into()))?;
+        let mut stored = Vec::new();
+        while let Some(row) = rows.next().map_err(|error| failed(error.into()))? {
+            let event = event_of(row)
+                .map_err(|error| failed(error.into()))?
+                .map_err(|error| failed(error.into()))?;
+            let origin_journal: Vec<u8> = row.get(9).map_err(|error| failed(error.into()))?;
+            let origin_seq: i64 = row.get(10).map_err(|error| failed(error.into()))?;
+            let hash: Vec<u8> = row.get(11).map_err(|error| failed(error.into()))?;
+            stored.push(StoredEvent {
+                event,
+                origin_journal: ulid_of(&origin_journal).map_err(|error| failed(error.into()))?,
+                origin_seq: Seq(u64::try_from(origin_seq)
+                    .map_err(|_| failed(format!("the origin number {origin_seq}").into()))?),
+                hash: hash_of(&hash).map_err(|error| failed(error.into()))?,
+            });
+        }
+        Ok(stored)
+    }
+
+    fn restore(&self, head: &Head) -> Result<Box<dyn Restore + '_>, RestoreError> {
+        if head.anchor_seq == Seq(0) && head.anchor_hash != genesis(head.journal_id) {
+            return Err(RestoreError::BadHead(
+                "the anchor hash is not the genesis hash of the journal id".to_owned(),
+            ));
+        }
+        if head.last_seq < head.anchor_seq {
+            return Err(RestoreError::BadHead(format!(
+                "the last event {} is before the anchor {}",
+                head.last_seq, head.anchor_seq
+            )));
+        }
+        if self.lock().last > Seq(0) {
+            return Err(RestoreError::HoldsEvents);
+        }
+        if self.restoring.swap(true, Ordering::AcqRel) {
+            return Err(RestoreError::BadHead("another restore runs".to_owned()));
+        }
+        let new = beside(&self.path, ".new");
+        let started = make_new(&new, head.journal_id, head.created_ms).and_then(|conn| {
+            let sqlite = |source| OpenError::Sqlite {
+                path: new.clone(),
+                source,
+            };
+            conn.execute(
+                "UPDATE meta SET value = ?1 WHERE key = 'anchor_seq'",
+                params![sql_seq(head.anchor_seq)],
+            )
+            .map_err(sqlite)?;
+            conn.execute(
+                "UPDATE meta SET value = ?1 WHERE key = 'anchor_hash'",
+                params![&head.anchor_hash[..]],
+            )
+            .map_err(sqlite)?;
+            conn.execute(
+                "UPDATE meta SET value = ?1 WHERE key = 'last_seq'",
+                params![sql_seq(head.anchor_seq)],
+            )
+            .map_err(sqlite)?;
+            conn.execute(
+                "UPDATE meta SET value = ?1 WHERE key = 'last_hash'",
+                params![&head.anchor_hash[..]],
+            )
+            .map_err(sqlite)?;
+            conn.execute_batch("BEGIN").map_err(sqlite)?;
+            Ok(conn)
+        });
+        let conn = match started {
+            Ok(conn) => conn,
+            Err(error) => {
+                let _ = remove_new(&new);
+                self.restoring.store(false, Ordering::Release);
+                return Err(opened(error));
+            }
+        };
+        Ok(Box::new(FileRestore {
+            journal: self,
+            conn: Some(conn),
+            new,
+            head: head.clone(),
+            seq: head.anchor_seq,
+            hash: head.anchor_hash,
+        }))
+    }
+}
+
+/// An [`OpenError`] of a restore as a [`RestoreError`].
+fn opened(error: OpenError) -> RestoreError {
+    RestoreError::Journal(JournalError::Failed(Box::new(error)))
+}
+
+/// A restore into a [`FileJournal`]: a new file beside the journal file, in one transaction.
+struct FileRestore<'a> {
+    journal: &'a FileJournal,
+    /// The connection to `new`, none after `finish` closed it.
+    conn: Option<Connection>,
+    new: PathBuf,
+    head: Head,
+    /// The number and the hash of the last event that the restore took.
+    seq: Seq,
+    hash: Hash,
+}
+
+impl FileRestore<'_> {
+    fn sqlite(&self) -> impl Fn(rusqlite::Error) -> RestoreError + '_ {
+        |source| {
+            opened(OpenError::Sqlite {
+                path: self.new.clone(),
+                source,
+            })
+        }
+    }
+}
+
+impl Restore for FileRestore<'_> {
+    fn event(&mut self, stored: &StoredEvent) -> Result<(), RestoreError> {
+        let expected = self.seq.next();
+        let bad = |reason: String| RestoreError::BadEvent {
+            seq: stored.event.seq,
+            reason,
+        };
+        if stored.event.seq != expected {
+            return Err(bad(format!(
+                "the event has the number {}, and the chain needs {expected}",
+                stored.event.seq
+            )));
+        }
+        if expected > self.head.last_seq {
+            return Err(bad(format!(
+                "event {expected} is past the last event {} of the header",
+                self.head.last_seq
+            )));
+        }
+        let origin = Origin {
+            journal: stored.origin_journal,
+            seq: stored.origin_seq,
+        };
+        let computed = link(&self.hash, &stored.event, origin);
+        if computed != stored.hash {
+            return Err(bad(format!(
+                "the hash of event {expected} does not match the chain"
+            )));
+        }
+        let Some(conn) = &self.conn else {
+            return Err(bad("the restore ended".to_owned()));
+        };
+        Inner::insert(conn, &stored.event, origin, &computed).map_err(self.sqlite())?;
+        self.seq = expected;
+        self.hash = computed;
+        Ok(())
+    }
+
+    fn finish(mut self: Box<Self>) -> Result<Head, RestoreError> {
+        if self.seq < self.head.last_seq {
+            return Err(RestoreError::EndsEarly(self.head.last_seq));
+        }
+        if self.hash != self.head.last_hash {
+            return Err(RestoreError::BadHead(format!(
+                "the last hash of the header is not the hash of event {}",
+                self.seq
+            )));
+        }
+        let Some(conn) = self.conn.take() else {
+            return Err(RestoreError::BadHead("the restore ended".to_owned()));
+        };
+        conn.execute_batch("COMMIT").map_err(self.sqlite())?;
+        // The check of the open, so the reopen after the rename cannot fail on the content.
+        check(&conn, &self.new).map_err(opened)?;
+        // The close copies the WAL into the file and removes the WAL.
+        conn.close().map_err(|(_, source)| self.sqlite()(source))?;
+        self.journal.swap(&self.new)?;
+        Ok(self.head.clone())
+    }
+}
+
+impl Drop for FileRestore<'_> {
+    fn drop(&mut self) {
+        drop(self.conn.take());
+        // A swap renamed the file away, so only a refused or dropped restore removes one.
+        let _ = remove_new(&self.new);
+        self.journal.restoring.store(false, Ordering::Release);
+    }
+}
+
+impl FileJournal {
+    /// Puts the checked file `new` in the place of the journal file under the lock of `append`,
+    /// opens it, and ends each live receiver. A failed rename opens the old file again.
+    fn swap(&self, new: &Path) -> Result<(), RestoreError> {
+        let mut inner = self.lock();
+        if inner.last > Seq(0) {
+            return Err(RestoreError::HoldsEvents);
+        }
+        let memory = Connection::open_in_memory().map_err(|source| {
+            opened(OpenError::Sqlite {
+                path: self.path.clone(),
+                source,
+            })
+        })?;
+        let old = std::mem::replace(&mut inner.conn, memory);
+        old.close().map_err(|(_, source)| {
+            opened(OpenError::Sqlite {
+                path: self.path.clone(),
+                source,
+            })
+        })?;
+        let swapped = swap_in(new, &self.path);
+        let (conn, checked) = match (swapped, connect(&self.path)) {
+            (Ok(()), Ok(opened)) => opened,
+            (Err(error), Ok((conn, _))) => {
+                inner.conn = conn;
+                return Err(opened(error));
+            }
+            (_, Err(error)) => return Err(opened(error)),
+        };
+        inner.conn = conn;
+        inner.id = checked.id;
+        inner.first = checked.first;
+        inner.last = checked.last;
+        inner.last_hash = checked.last_hash;
+        inner.last_id = checked.last_id;
+        // The old sender drops, so each open receiver ends.
+        inner.live = broadcast::channel(DEFAULT_CAPACITY).0;
+        Ok(())
     }
 }
 
@@ -1498,6 +1801,228 @@ mod tests {
                 })
             });
         prop::collection::vec(event, 1..12)
+    }
+
+    /// The header and the stored events of the journal file at `path`.
+    fn backup_of(path: &Path) -> (Head, Vec<StoredEvent>) {
+        let journal = FileJournal::open(path).unwrap();
+        (
+            journal.head().unwrap(),
+            journal.stored(Seq(1), 1000).unwrap(),
+        )
+    }
+
+    fn restore_all(
+        journal: &dyn Journal,
+        head: &Head,
+        events: &[StoredEvent],
+    ) -> Result<Head, RestoreError> {
+        let mut restore = journal.restore(head)?;
+        for stored in events {
+            restore.event(stored)?;
+        }
+        restore.finish()
+    }
+
+    #[test]
+    fn stored_rows_hold_origin_and_hash() {
+        let (_dir, path) = file_of(3);
+        let (head, stored) = backup_of(&path);
+        assert_eq!(stored.len(), 3);
+        for (i, row) in stored.iter().enumerate() {
+            assert_eq!(row.event.seq, Seq(i as u64 + 1));
+            assert_eq!(
+                (row.origin_journal, row.origin_seq),
+                (head.journal_id, row.event.seq)
+            );
+        }
+        assert_eq!(stored[2].hash, head.last_hash);
+    }
+
+    #[test]
+    fn stored_rows_start_at_from() {
+        let (_dir, path) = file_of(5);
+        let journal = FileJournal::open(&path).unwrap();
+        let seqs: Vec<Seq> = journal
+            .stored(Seq(4), 10)
+            .unwrap()
+            .iter()
+            .map(|row| row.event.seq)
+            .collect();
+        assert_eq!(seqs, [Seq(4), Seq(5)]);
+    }
+
+    #[test]
+    fn head_names_the_journal() {
+        let (_dir, path) = file_of(2);
+        let journal = FileJournal::open(&path).unwrap();
+        let id = journal.journal_id();
+        let head = journal.head().unwrap();
+        assert_eq!(
+            (
+                head.journal_id,
+                head.created_ms,
+                head.anchor_seq,
+                head.anchor_hash,
+                head.last_seq
+            ),
+            (
+                id,
+                i64::try_from(id.timestamp_ms()).unwrap(),
+                Seq(0),
+                genesis(id),
+                Seq(2)
+            )
+        );
+    }
+
+    #[test]
+    fn an_empty_head_names_the_anchor() {
+        let (_dir, path) = file_of(0);
+        let head = FileJournal::open(&path).unwrap().head().unwrap();
+        assert_eq!((head.last_seq, head.last_hash), (Seq(0), head.anchor_hash));
+    }
+
+    #[test]
+    fn a_restore_copies_the_identity() {
+        for count in [5, 0] {
+            let (_source, from) = file_of(count);
+            let (head, stored) = backup_of(&from);
+            let (_dir, path) = file_of(0);
+            let journal = FileJournal::open(&path).unwrap();
+            assert_eq!(restore_all(&journal, &head, &stored).unwrap(), head);
+            assert_eq!(journal.journal_id(), head.journal_id);
+            assert_eq!(journal.head().unwrap(), head);
+            assert_eq!(journal.stored(Seq(1), 1000).unwrap(), stored);
+            drop(journal);
+            assert_eq!(backup_of(&path), (head, stored));
+        }
+    }
+
+    #[test]
+    fn the_journal_goes_on_after_a_restore() {
+        let (_source, from) = file_of(5);
+        let (head, stored) = backup_of(&from);
+        let (_dir, path) = file_of(0);
+        let journal = FileJournal::open(&path).unwrap();
+        restore_all(&journal, &head, &stored).unwrap();
+        let event = journal.append(&new_event("alpha/aria", "6")).unwrap();
+        assert_eq!(event.seq, Seq(6));
+        drop(journal);
+        assert_eq!(FileJournal::open(&path).unwrap().last(), Seq(6));
+    }
+
+    #[test]
+    fn a_refused_restore_keeps_the_journal() {
+        let (_source, from) = file_of(5);
+        let (head, stored) = backup_of(&from);
+        let mut bad_hash = stored.clone();
+        bad_hash[1].hash[0] ^= 1;
+        let mut changed_text = stored.clone();
+        changed_text[2].event.text = "changed".to_owned();
+        let past = Head {
+            last_seq: Seq(4),
+            last_hash: stored[3].hash,
+            ..head
+        };
+        let changed_last = Head {
+            last_hash: stored[3].hash,
+            ..head
+        };
+        let other_id = Head {
+            journal_id: Ulid::generate(),
+            ..head
+        };
+        let cases: [(&str, &Head, &[StoredEvent]); 6] = [
+            ("a bad hash", &head, &bad_hash),
+            ("a changed text", &head, &changed_text),
+            ("a short chain", &head, &stored[..4]),
+            ("a chain past its head", &past, &stored),
+            ("a changed last hash", &changed_last, &stored),
+            ("another journal id", &other_id, &stored),
+        ];
+        for (case, head, events) in cases {
+            let (_dir, path) = file_of(0);
+            let journal = FileJournal::open(&path).unwrap();
+            let id = journal.journal_id();
+            assert!(restore_all(&journal, head, events).is_err(), "{case}");
+            assert_eq!(
+                (journal.journal_id(), journal.last()),
+                (id, Seq(0)),
+                "{case}"
+            );
+            assert!(!beside(&path, ".new").exists(), "{case}");
+            drop(journal);
+            assert_eq!(FileJournal::open(&path).unwrap().journal_id(), id, "{case}");
+        }
+    }
+
+    #[test]
+    fn a_restore_into_a_journal_with_events_is_refused() {
+        let (_source, from) = file_of(5);
+        let (head, stored) = backup_of(&from);
+        let (_dir, path) = file_of(3);
+        let journal = FileJournal::open(&path).unwrap();
+        let id = journal.journal_id();
+        let error = restore_all(&journal, &head, &stored).unwrap_err();
+        assert!(matches!(error, RestoreError::HoldsEvents), "{error}");
+        assert_eq!((journal.journal_id(), journal.last()), (id, Seq(3)));
+    }
+
+    #[test]
+    fn an_append_during_a_restore_refuses_it() {
+        let (_source, from) = file_of(5);
+        let (head, stored) = backup_of(&from);
+        let (_dir, path) = file_of(0);
+        let journal = FileJournal::open(&path).unwrap();
+        let id = journal.journal_id();
+        let mut restore = journal.restore(&head).unwrap();
+        for row in &stored {
+            restore.event(row).unwrap();
+        }
+        journal.append(&new_event("alpha/aria", "late")).unwrap();
+        let error = restore.finish().unwrap_err();
+        assert!(matches!(error, RestoreError::HoldsEvents), "{error}");
+        assert_eq!((journal.journal_id(), journal.last()), (id, Seq(1)));
+    }
+
+    #[tokio::test]
+    async fn a_restore_closes_the_live_receivers() {
+        let (_source, from) = file_of(5);
+        let (head, stored) = backup_of(&from);
+        let (_dir, path) = file_of(0);
+        let journal = FileJournal::open(&path).unwrap();
+        let mut live = journal.open(Seq(1), 10).unwrap().live;
+        restore_all(&journal, &head, &stored).unwrap();
+        assert!(matches!(
+            live.recv().await,
+            Err(broadcast::error::RecvError::Closed)
+        ));
+    }
+
+    #[test]
+    fn a_stale_restore_file_is_deleted() {
+        let (_source, from) = file_of(2);
+        let (head, stored) = backup_of(&from);
+        let (_dir, path) = file_of(0);
+        fs::write(beside(&path, ".new"), "stale").unwrap();
+        fs::write(beside(&path, ".new-wal"), "stale").unwrap();
+        let journal = FileJournal::open(&path).unwrap();
+        restore_all(&journal, &head, &stored).unwrap();
+        assert_eq!(journal.last(), Seq(2));
+        assert!(!beside(&path, ".new-wal").exists());
+    }
+
+    #[test]
+    fn a_second_restore_waits_for_the_first() {
+        let (_source, from) = file_of(2);
+        let (head, _) = backup_of(&from);
+        let (_dir, path) = file_of(0);
+        let journal = FileJournal::open(&path).unwrap();
+        let first = journal.restore(&head).unwrap();
+        assert!(journal.restore(&head).is_err());
+        drop(first);
+        assert!(journal.restore(&head).is_ok());
     }
 
     proptest! {

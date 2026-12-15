@@ -83,6 +83,82 @@ pub struct Opened {
     pub events: Vec<Event>,
 }
 
+/// What names a journal file and its hash chain.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Head {
+    /// The id of the journal.
+    pub journal_id: Ulid,
+    /// The time of the creation of the journal, in milliseconds since the Unix epoch.
+    pub created_ms: i64,
+    /// The number before the first kept event.
+    pub anchor_seq: Seq,
+    /// The hash at the anchor: the genesis hash for the anchor 0.
+    pub anchor_hash: file::Hash,
+    /// The last number, or the anchor with no event.
+    pub last_seq: Seq,
+    /// The hash of the last event, or the hash of the anchor with no event.
+    pub last_hash: file::Hash,
+}
+
+/// An event as a journal file stores it, with its origin and its hash.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StoredEvent {
+    /// The event.
+    pub event: Event,
+    /// The journal that first recorded the event.
+    pub origin_journal: Ulid,
+    /// The number of the event in that journal.
+    pub origin_seq: Seq,
+    /// The hash of the chain at this event.
+    pub hash: file::Hash,
+}
+
+/// A restore that the journal refuses or that fails. The journal stays as it was.
+#[derive(Debug, Error)]
+pub enum RestoreError {
+    /// The journal is in memory, so it has no file to back up or to restore.
+    #[error("the server keeps its journal in memory")]
+    InMemory,
+    /// The journal holds events, or held events before.
+    #[error("the journal holds events")]
+    HoldsEvents,
+    /// The header of the backup does not check.
+    #[error("{0}")]
+    BadHead(String),
+    /// An event of the backup does not check.
+    #[error("{reason}")]
+    BadEvent {
+        /// The number that the event has in the backup.
+        seq: Seq,
+        /// What is wrong.
+        reason: String,
+    },
+    /// The backup ends before the last event of its header.
+    #[error("the backup ends before event {0}")]
+    EndsEarly(Seq),
+    /// The journal failed.
+    #[error("{}", .0.cause())]
+    Journal(#[from] JournalError),
+}
+
+/// A restore that takes the events of a backup, one at a time, after its header.
+pub trait Restore: Send {
+    /// Checks the next event of the backup against the chain and keeps it.
+    ///
+    /// # Errors
+    ///
+    /// [`RestoreError::BadEvent`] for an event that does not check.
+    fn event(&mut self, stored: &StoredEvent) -> Result<(), RestoreError>;
+
+    /// Checks the end of the chain, and puts the restored journal in the place of the journal.
+    /// Each open live receiver then ends.
+    ///
+    /// # Errors
+    ///
+    /// A [`RestoreError`]. The journal stays as it was.
+    fn finish(self: Box<Self>) -> Result<Head, RestoreError>;
+}
+
 /// The record of every event of the server, in order.
 pub trait Journal: Send + Sync + 'static {
     /// Numbers the event, records it and sends it to each live subscriber.
@@ -126,14 +202,47 @@ pub trait Journal: Send + Sync + 'static {
     /// The last sequence number, or 0 for an empty journal.
     fn last(&self) -> Seq;
 
-    /// The id of this journal. It never changes for one journal, and a journal file keeps it
-    /// across a reopen. The id names the journal, not its history: a copy of a journal file
-    /// keeps the id, but the two copies can then record different events.
+    /// The id of this journal. A journal file keeps it across a reopen, and only a restore
+    /// changes it, to the id of the backup. The id names the journal, not its history: a copy of
+    /// a journal file keeps the id, but the two copies can then record different events.
     fn journal_id(&self) -> Ulid;
 
     /// The file that keeps this journal, or none for a journal in memory.
     fn file(&self) -> Option<&Path> {
         None
+    }
+
+    /// The header of a backup of the journal file.
+    ///
+    /// # Errors
+    ///
+    /// [`RestoreError::InMemory`] for a journal with no file, and [`RestoreError::Journal`]
+    /// when the file cannot read.
+    fn head(&self) -> Result<Head, RestoreError> {
+        Err(RestoreError::InMemory)
+    }
+
+    /// At most `limit` stored events from `max(from, first)`, in order, with their origins
+    /// and their hashes.
+    ///
+    /// # Errors
+    ///
+    /// As for [`Journal::head`].
+    fn stored(&self, from: Seq, limit: usize) -> Result<Vec<StoredEvent>, RestoreError> {
+        let _ = (from, limit);
+        Err(RestoreError::InMemory)
+    }
+
+    /// Starts a restore of a backup with the header `head` into this journal, which must hold
+    /// no event.
+    ///
+    /// # Errors
+    ///
+    /// [`RestoreError::InMemory`], [`RestoreError::HoldsEvents`], [`RestoreError::BadHead`],
+    /// or [`RestoreError::Journal`] when the new file cannot be made.
+    fn restore(&self, head: &Head) -> Result<Box<dyn Restore + '_>, RestoreError> {
+        let _ = head;
+        Err(RestoreError::InMemory)
     }
 }
 
@@ -300,6 +409,34 @@ mod tests {
 
     use super::contract::new_event;
     use super::*;
+
+    #[test]
+    fn a_memory_journal_refuses_stored() {
+        let journal = MemoryJournal::new(16).unwrap();
+        journal.append(&new_event("alpha/aria", "one")).unwrap();
+        assert!(matches!(
+            journal.stored(Seq(1), 10),
+            Err(RestoreError::InMemory)
+        ));
+        assert!(matches!(journal.head(), Err(RestoreError::InMemory)));
+    }
+
+    #[test]
+    fn a_memory_journal_refuses_a_restore() {
+        let journal = MemoryJournal::new(16).unwrap();
+        let head = Head {
+            journal_id: Ulid::generate(),
+            created_ms: 0,
+            anchor_seq: Seq(0),
+            anchor_hash: [0; 64],
+            last_seq: Seq(0),
+            last_hash: [0; 64],
+        };
+        assert!(matches!(
+            journal.restore(&head),
+            Err(RestoreError::InMemory)
+        ));
+    }
 
     /// A source of random bits that gives only one bits.
     struct Ones;
