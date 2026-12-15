@@ -63,6 +63,15 @@ async fn server() -> ServerProcess {
         .await
 }
 
+/// A server like [`server`] with a configuration directory of its own, for a call that writes a
+/// file of the configuration.
+async fn server_with_config() -> ServerProcess {
+    let builder = ServerBuilder::new().fake_worlds(&["alpha/aria"]);
+    let config = builder.dir().join("config");
+    std::fs::create_dir(&config).unwrap();
+    builder.env("MU_CONFIG", Some(config)).start().await
+}
+
 /// A relay in front of `server` that forwards no byte.
 fn stalled_relay(server: &ServerProcess) -> Relay {
     let relay = Relay::start(&server.dir().path().join("relay.sock"), server.socket());
@@ -404,7 +413,7 @@ fn the_metrics_target_of_the_client_is_the_target_of_the_engine() {
 #[test]
 fn an_added_world_marks_its_span() {
     let (memory, ()) = Memory::run(async {
-        let server = server().await;
+        let server = server_with_config().await;
         let request = mu_proto::AddWorldRequest {
             world: "beta/bryn".to_owned(),
             host: Some("localhost".to_owned()),
@@ -420,7 +429,7 @@ fn an_added_world_marks_its_span() {
 #[test]
 fn an_edit_of_a_layout_with_a_world_marks_its_span() {
     let (memory, ()) = Memory::run(async {
-        let server = server().await;
+        let server = server_with_config().await;
         let request = mu_proto::EditLayoutRequest {
             name: "none".to_owned(),
             world: "alpha/aria".to_owned(),
@@ -435,7 +444,7 @@ fn an_edit_of_a_layout_with_a_world_marks_its_span() {
 #[test]
 fn an_edit_of_a_layout_with_no_world_has_no_world_in_its_span() {
     let (memory, ()) = Memory::run(async {
-        let server = server().await;
+        let server = server_with_config().await;
         let request = mu_proto::EditLayoutRequest {
             name: "none".to_owned(),
             ..Default::default()
@@ -449,7 +458,7 @@ fn an_edit_of_a_layout_with_no_world_has_no_world_in_its_span() {
 #[test]
 fn a_layout_entry_of_a_world_marks_its_span() {
     let (memory, ()) = Memory::run(async {
-        let server = server().await;
+        let server = server_with_config().await;
         let client = server.client();
         let _ = client
             .use_layout("laptop", "default", Some("alpha/aria"))
@@ -478,7 +487,7 @@ fn a_layout_entry_of_a_world_marks_its_span() {
 #[test]
 fn a_layout_entry_of_a_game_has_no_world_in_its_span() {
     let (memory, ()) = Memory::run(async {
-        let server = server().await;
+        let server = server_with_config().await;
         let _ = server
             .client()
             .use_layout("laptop", "default", Some("alpha"))
