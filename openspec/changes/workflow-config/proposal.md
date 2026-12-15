@@ -19,6 +19,9 @@ tracks the change.
   migration rule from version 0.1.0. It states the planned way a migration runs: `mu doctor`
   finds the state and runs the pending migrations in its fix mode, and the migrations also get a
   verb of their own. It names no verb, because the names are open.
+- The telemetry decision page states a rule for new code: a change with a new entry point, exit
+  point or seam names its spans and metrics, or says why it needs none, and a hot path gets
+  metrics and no span. A design rule of `openspec/config.yaml` points to it.
 - The diagram page states that a change that builds a planned part of the target architecture
   updates the model and the diagrams.
 - The workspace page gets a rule under Seams: a seam gets a trait only if two or more
@@ -49,6 +52,8 @@ Choices that the owner notices in use:
 | A server of an older build | The task does not restart it. It prints the command that does |
 | An unchanged build | `mise run build` prints that `target/local/mu` is up to date, and does not copy or sign |
 | A forced build | Delete `target/local/mu`, or change `MU_SIGN_IDENTITY` |
+| A failed write of the build stamp | A warning on stderr. The new build stays, and the next run builds again |
+| `build:   unknown` from the server | No warning, as for `same` |
 | Untested | The hooks themselves, which hk runs. The secret scan, which gitleaks does |
 
 Where the change differs from the convention of the field: most projects scan for secrets in CI
@@ -58,6 +63,7 @@ Not in the change:
 
 - A migration for the draft change `output-worlds`, which removes `all_worlds`. The owner did not
   decide it, and this change does not edit that draft.
+- Instrumentation of the code. Issue #579 holds the gap in the code of today.
 - The verbs of the migrations and of `mu doctor`. Another change builds them.
 - The change note check before a push. It needs the title of the pull request, so it stays in CI.
 - A full `openspec validate`, which fails on the draft changes.
@@ -79,5 +85,5 @@ None.
 - `crates/mu-cli/tests/repo_config.rs`, `crates/mu-cli/tests/build_task.rs` and a new test file
   for the `client` task.
 - Docs: the Contributing pages for build, workspace, diagrams and the new page on stored data,
-  and `CONTRIBUTING.md`.
+  the telemetry decision page, and `CONTRIBUTING.md`.
 - No new crate.

@@ -27,3 +27,8 @@ goal: |
   Later decision of the owner (issue 256): `mu doctor` finds the migration state of stored data
   and runs pending migrations in its fix mode, and the migrations also have their own verb or
   verbs. The names are open.
+  Later decision of the owner (comment on issue 577): a change with a new entry point, exit point
+  or seam names its spans and metrics, or says why it needs none. A hot path, such as work for
+  each game line, gets metrics and no span. The rules of the telemetry decision page about line
+  text and passwords stay. The configuration points to that page. This change adds no
+  instrumentation.

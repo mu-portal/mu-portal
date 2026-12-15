@@ -16,8 +16,17 @@ The repository SHALL provide git hooks through `hk`. The steps before a commit S
 - **AND** the `pre-commit` hook holds the `gitleaks` builtin with the scan `staged`
 - **AND** a step of the `pre-push` hook with globs under `docs/` and `architecture/` calls `mise run docs:check`
 
+#### Scenario: A scan or a docs check in the wrong place fails
+- **GIVEN** a `hk.pkl` with the `gitleaks` builtin only in the top-level steps, or in the `pre-commit` hook with no scan `staged`, or with the `docs:check` step outside the `pre-push` hook
+- **WHEN** the test of the repository configuration reads it
+- **THEN** the test reports the gap
+
+#### Scenario: The explicit hook keeps the top-level steps
+- **WHEN** a contributor runs `hk run pre-commit --all --plan`
+- **THEN** the plan holds the top-level steps `fmt`, `specs` and `audit` beside the secret scan
+
 ### Requirement: One task builds mu for use
-The repository SHALL provide one task, `build`, that builds the `mu` binary and puts a copy at `target/local/mu`, on Linux and on macOS. IF a step of the task fails, THEN the task SHALL fail and SHALL keep the older file at that path. IF the binary that cargo built and the signing identity are the same as at the last placement, and `target/local/mu` is the file of that placement, THEN the task SHALL leave the file as it is and say so.
+The repository SHALL provide one task, `build`, that builds the `mu` binary and puts a copy at `target/local/mu`, on Linux and on macOS. IF a step of the task fails, THEN the task SHALL fail and SHALL keep the older file at that path. IF the binary that cargo built, the resolved signing identity and `target/local/mu` are the same as at the last placement, THEN the task SHALL leave the file as it is and say so.
 
 #### Scenario: The build task builds and places the binary
 - **GIVEN** the script of the `build` task in `mise.toml`, with stand-ins for `cargo`, `uname`, `security` and `codesign`
@@ -43,8 +52,19 @@ The repository SHALL provide one task, `build`, that builds the `mu` binary and 
 
 #### Scenario: A change places a new build
 - **GIVEN** the same script and stand-ins, after one run of the script
-- **WHEN** the script runs again and `cargo` builds another file, or `MU_SIGN_IDENTITY` names another identity, or `target/local/mu` was changed or deleted
+- **WHEN** the script runs again and `cargo` builds another file, or `MU_SIGN_IDENTITY` names another identity, or `security` now finds an identity where it found none, or `target/local/mu` was changed or deleted
 - **THEN** it copies, signs and places the build again
+
+#### Scenario: A checksum that fails stops the task
+- **GIVEN** the same script and stand-ins, after one run of the script
+- **WHEN** the checksum command fails on the next run
+- **THEN** the script fails and `target/local/mu` keeps the file of the first run
+
+#### Scenario: A failed write of the stamp
+- **GIVEN** the same script and stand-ins, with a stamp path that cannot be written
+- **WHEN** the script runs
+- **THEN** it places the new build, warns on stderr and exits with status 0
+- **AND** the next run places the build again
 
 ## ADDED Requirements
 
@@ -76,7 +96,7 @@ The hook before a commit SHALL scan the staged content for secrets with `gitleak
 - **THEN** it pins `gitleaks`
 
 ### Requirement: One task starts the client
-The repository SHALL provide a task, `client`, that runs the `build` task and then starts `target/local/mu client` with the arguments of the task. IF a server runs and `mu server status` reports a different build, THEN the task SHALL say on stderr that the server runs an older build and name the command that restarts it, and SHALL still start the client. The task SHALL NOT restart or stop a server.
+The repository SHALL provide a task, `client`, that runs the `build` task and then starts `target/local/mu client` with the arguments of the task. IF a server runs and `mu server status` reports the build `different`, THEN the task SHALL say on stderr that the server runs an older build and name the command that restarts it, and SHALL still start the client. The task SHALL NOT restart or stop a server.
 
 #### Scenario: The task builds and starts the client
 - **WHEN** a reader reads the `client` task in `mise.toml`
@@ -90,19 +110,49 @@ The repository SHALL provide a task, `client`, that runs the `build` task and th
 - **AND** the stand-in gets no `server restart` and no `server stop`
 
 #### Scenario: A server of the same build, or no server
-- **GIVEN** the same script, with a stand-in whose `server status` prints `build:   same`, or exits with status 3
+- **GIVEN** the same script, with a stand-in whose `server status` prints `build:   same` or `build:   unknown`, or exits with status 3
 - **WHEN** the script runs
 - **THEN** it succeeds and says nothing on stderr
 
-### Requirement: The OpenSpec rules point to the pages that own them
-The `design` rules in `openspec/config.yaml` SHALL hold one rule for a change to the format of stored data, which names the page on stored data, and one rule for a change that builds a planned part of the target architecture, which names the diagram page. The `apply` guidance SHALL name `changie new` and the label `kind:change`.
+#### Scenario: The arguments reach the client
+- **GIVEN** the same script and a stand-in
+- **WHEN** the script runs with the arguments `a b` and `--flag`
+- **THEN** the stand-in gets `client`, `a b` and `--flag` as three arguments, after `server status`
 
-#### Scenario: The rules name the pages
-- **WHEN** a reader reads `openspec/config.yaml`
-- **THEN** one `rules.design` rule holds the text `stored data` and the text `contributing/stored-data`
-- **AND** one `rules.design` rule holds the text `target architecture` and the text `contributing/diagrams`
-- **AND** the `operations.apply.guidance` list holds `changie new` and `kind:change`
+### Requirement: The OpenSpec rules point to the pages that own them
+The `design` rules in `openspec/config.yaml` SHALL hold one rule for a change to the format of stored data, which names the page on stored data, one for a planned part of the target architecture, which names the diagram page, and one for telemetry, which names the telemetry decision page. The seam rule SHALL ask for two shipped implementations.
+
+#### Scenario: The design rules name the pages
+- **WHEN** a reader reads the `rules.design` list in `openspec/config.yaml`
+- **THEN** one rule holds the text `stored data` and the text `contributing/stored-data`
+- **AND** one rule holds the text `target architecture` and the text `contributing/diagrams`
+- **AND** one rule holds the text `entry point` and the text `decisions/telemetry`
+- **AND** the rule that holds `contract tests` also holds `two shipped implementations`
 
 #### Scenario: The pages exist
-- **WHEN** a reader lists `docs/src/content/docs/contributing/`
-- **THEN** the files `stored-data.md` and `diagrams.md` exist
+- **WHEN** a reader lists the documentation pages
+- **THEN** `contributing/stored-data.md`, `contributing/diagrams.md`, `contributing/openspec.md`, `decisions/telemetry.md` and `architecture/target.mdx` exist under `docs/src/content/docs/`
+
+### Requirement: The OpenSpec context and apply guidance point to the pages
+The `context` of `openspec/config.yaml` SHALL say that one server serves several surfaces and that the Mac app and the client core are planned, and name the target architecture page. It SHALL name the page on stored data for safety. The `apply` guidance SHALL name `changie new`, the label `kind:change`, the sub-issue of the phase plan and the OpenSpec page.
+
+#### Scenario: The context names the direction and the safety page
+- **WHEN** a reader reads the `context` of `openspec/config.yaml`
+- **THEN** it holds the texts `surfaces`, `client core` and `architecture/target`
+- **AND** it holds the texts `made-up names` and `contributing/stored-data`
+
+#### Scenario: The apply guidance names the note and the plan
+- **WHEN** a reader reads the `operations.apply.guidance` list in `openspec/config.yaml`
+- **THEN** it holds `changie new`, `kind:change`, `sub-issue` and `contributing/openspec`
+
+### Requirement: The pages state the agreed rules
+The page on stored data SHALL state who writes stored data, that no password goes into a file, the made-up names, the migration rule and the planned run of a migration, with no verb names. The diagram page SHALL state the rule for planned parts. The workspace page SHALL state the trait rule. The build page SHALL document the `client` task. The telemetry decision page SHALL state the rule for new code.
+
+#### Scenario: A reader finds the migration rule
+- **WHEN** a reader opens the page on stored data
+- **THEN** it says that a change to the format of stored data from version 0.1.0 names the migration, the library, the copy of the journal and a test with old data, and that no downgrade is supported
+- **AND** it says that `mu doctor` is planned to find the state and run the pending migrations in its fix mode, and that the migrations get a verb of their own, and names no verb
+
+#### Scenario: A reader finds the other rules
+- **WHEN** a reader opens the diagram page, the workspace page, the build page and the telemetry decision page
+- **THEN** they state the rule for planned parts, the trait rule, the `client` task with its warning about an older server, and the rule for spans and metrics of new code
