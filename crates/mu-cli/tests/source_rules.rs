@@ -11,8 +11,9 @@
 //! the engine's telnet cannot pass on both sides. Only the sleep rule holds there.
 //!
 //! `mu-cli` only composes: no file of its `src` names a part of the recipe of a world or of the
-//! engine that the server host builds. Only that rule holds there, because the binary waits for
-//! time in its own source.
+//! engine that the server host builds. The files of its `src` name only the parts of `mu-tui` in
+//! `TUI_PARTS`, and no glob or other name of `mu-tui`. Only these rules hold there, because the
+//! binary waits for time in its own source.
 //!
 //! `ALLOWED` names each accepted hit with its crate, its count and a reason.
 
@@ -52,12 +53,17 @@ const ENGINE_NAMES: [&str; 8] = [
     "Portal",
 ];
 
+/// The parts of `mu-tui` that the source of `mu-cli` names: the run of the terminal client, its
+/// clock and the writer of a layout file. The client rules are in `mu-client`.
+const TUI_PARTS: [&str; 3] = ["run", "system_ms", "layout_file"];
+
 /// The rules that a scan applies.
 #[derive(Clone, Copy)]
 struct Rules {
     telnet: bool,
     sleep: bool,
     engine: bool,
+    tui: bool,
 }
 
 impl Rules {
@@ -67,6 +73,7 @@ impl Rules {
             telnet,
             sleep: true,
             engine: false,
+            tui: false,
         }
     }
 
@@ -75,6 +82,7 @@ impl Rules {
         telnet: false,
         sleep: false,
         engine: true,
+        tui: true,
     };
 }
 
@@ -151,6 +159,7 @@ enum Rule {
     OptionCode,
     Sleep,
     EngineName,
+    TuiPart,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -169,6 +178,7 @@ impl fmt::Display for Hit {
             Rule::OptionCode => "an option code that is not a constant of telnet::opt",
             Rule::Sleep => "a sleep",
             Rule::EngineName => "a part of the recipe or the engine",
+            Rule::TuiPart => "a part of mu-tui that mu-cli does not take",
         };
         write!(f, "{}:{}: {what}: {}", self.file, self.line, self.text)
     }
@@ -227,7 +237,17 @@ fn scan_tokens(file: &str, tokens: TokenStream, rules: Rules, hits: &mut Vec<Hit
                 let name = ident.to_string();
                 let line = ident.span().start().line;
                 let after = &trees[index + 1..];
-                if rules.sleep && SLEEPS.contains(&name.as_str()) {
+                if rules.tui && name == "mu_tui" {
+                    for text in tui_hits(after) {
+                        hits.push(Hit {
+                            file: file.to_owned(),
+                            line,
+                            rule: Rule::TuiPart,
+                            text,
+                        });
+                    }
+                    None
+                } else if rules.sleep && SLEEPS.contains(&name.as_str()) {
                     Some((Rule::Sleep, line, name))
                 } else if rules.engine && ENGINE_NAMES.contains(&name.as_str()) {
                     Some((Rule::EngineName, line, name))
@@ -252,6 +272,60 @@ fn scan_tokens(file: &str, tokens: TokenStream, rules: Rules, hits: &mut Vec<Hit
                 text,
             });
         }
+    }
+}
+
+/// The texts of the parts of `mu-tui` that `after`, the tokens after the name `mu_tui`, names
+/// and `mu-cli` does not take: a name outside `TUI_PARTS`, a glob, or another name of the crate.
+fn tui_hits(after: &[TokenTree]) -> Vec<String> {
+    match after {
+        [TokenTree::Ident(word), TokenTree::Ident(name), ..] if word == "as" => {
+            vec![format!("mu_tui as {name}")]
+        }
+        [TokenTree::Punct(first), TokenTree::Punct(second), next, ..]
+            if first.as_char() == ':' && second.as_char() == ':' =>
+        {
+            match next {
+                TokenTree::Group(group) => {
+                    let items: Vec<TokenTree> = group.stream().into_iter().collect();
+                    items
+                        .split(|tree| matches!(tree, TokenTree::Punct(comma) if comma.as_char() == ','))
+                        .filter_map(tui_item_hit)
+                        .collect()
+                }
+                other => tui_item_hit(std::slice::from_ref(other))
+                    .into_iter()
+                    .collect(),
+            }
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// The text of `item`, one item of a path or a group after `mu_tui::`, if `mu-cli` does not take
+/// it. A part of `TUI_PARTS` passes, also under another name, and so does `self` with no new
+/// name.
+fn tui_item_hit(item: &[TokenTree]) -> Option<String> {
+    match item {
+        [] => None,
+        [
+            TokenTree::Ident(name),
+            TokenTree::Ident(word),
+            TokenTree::Ident(new),
+        ] if name == "self" && word == "as" => Some(format!("mu_tui::{{self as {new}}}")),
+        [TokenTree::Ident(name)] if name == "self" => None,
+        [TokenTree::Ident(name), rest @ ..]
+            if TUI_PARTS.contains(&name.to_string().as_str())
+                && matches!(rest, [] | [TokenTree::Ident(_), TokenTree::Ident(_)]) =>
+        {
+            None
+        }
+        [TokenTree::Ident(name), ..] => Some(format!("mu_tui::{name}")),
+        [TokenTree::Punct(star), ..] if star.as_char() == '*' => Some("mu_tui::*".to_owned()),
+        other => Some(format!(
+            "mu_tui::{}",
+            other.iter().map(ToString::to_string).collect::<String>()
+        )),
     }
 }
 
@@ -624,6 +698,70 @@ fn each_engine_name_is_found() {
             "{name}"
         );
     }
+}
+
+fn tui_hit(line: usize, text: &str) -> Hit {
+    Hit {
+        file: "src/probe.rs".to_owned(),
+        line,
+        rule: Rule::TuiPart,
+        text: text.to_owned(),
+    }
+}
+
+#[test]
+fn a_client_rule_from_mu_tui_is_reported() {
+    assert_eq!(
+        probe_mu_cli("fn f() {\n    let _ = mu_tui::timed(call, wait, late);\n}"),
+        [tui_hit(2, "mu_tui::timed")]
+    );
+}
+
+#[test]
+fn the_allowed_parts_of_mu_tui_pass() {
+    let text = "use mu_tui::{self, run as go};\nfn f() {\n    mu_tui::run(c, d, e, mu_tui::system_ms);\n    let _ = mu_tui::layout_file(&l);\n}";
+    assert_eq!(probe_mu_cli(text), []);
+}
+
+#[test]
+fn a_grouped_use_of_a_client_rule_is_reported() {
+    assert_eq!(
+        probe_mu_cli("use mu_tui::{run, timed};"),
+        [tui_hit(1, "mu_tui::timed")]
+    );
+}
+
+#[test]
+fn a_glob_of_mu_tui_is_reported() {
+    assert_eq!(
+        (
+            probe_mu_cli("use mu_tui::*;"),
+            probe_mu_cli("use mu_tui::{run, *};")
+        ),
+        (vec![tui_hit(1, "mu_tui::*")], vec![tui_hit(1, "mu_tui::*")])
+    );
+}
+
+#[test]
+fn a_rename_of_mu_tui_is_reported() {
+    assert_eq!(
+        probe_mu_cli("use mu_tui as tui;"),
+        [tui_hit(1, "mu_tui as tui")]
+    );
+}
+
+#[test]
+fn a_self_rename_in_a_group_is_reported() {
+    assert_eq!(
+        (
+            probe_mu_cli("use mu_tui::{self as tui};"),
+            probe_mu_cli("extern crate mu_tui as tui;")
+        ),
+        (
+            vec![tui_hit(1, "mu_tui::{self as tui}")],
+            vec![tui_hit(1, "mu_tui as tui")]
+        )
+    );
 }
 
 #[test]

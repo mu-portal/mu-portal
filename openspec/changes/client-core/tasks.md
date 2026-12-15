@@ -37,7 +37,7 @@
 
 ## 7. The source rule
 
-- [ ] 7.1 Add the rule of D10 to `crates/mu-cli/tests/source_rules.rs`, with the tests `a_client_rule_from_mu_tui_is_reported` and `the_allowed_parts_of_mu_tui_pass`. Add `a_grouped_use_of_a_client_rule_is_reported`, `a_glob_of_mu_tui_is_reported`, `a_rename_of_mu_tui_is_reported` and `a_self_rename_in_a_group_is_reported`. The test `source_of_mu_cli_keeps_its_rules` covers the scenario "The source as it is". Make sure that the seven tests pass. Verify with `cargo nextest run -p mu-cli --test source_rules --locked`. Covers: The verbs take the client rules from the client library
+- [x] 7.1 Add the rule of D10 to `crates/mu-cli/tests/source_rules.rs`, with the tests `a_client_rule_from_mu_tui_is_reported` and `the_allowed_parts_of_mu_tui_pass`. Add `a_grouped_use_of_a_client_rule_is_reported`, `a_glob_of_mu_tui_is_reported`, `a_rename_of_mu_tui_is_reported` and `a_self_rename_in_a_group_is_reported`. The test `source_of_mu_cli_keeps_its_rules` covers the scenario "The source as it is". Make sure that the seven tests pass. Verify with `cargo nextest run -p mu-cli --test source_rules --locked`. Covers: The verbs take the client rules from the client library
 
 ## 8. The telemetry of the client library
 
