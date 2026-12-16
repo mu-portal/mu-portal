@@ -1008,6 +1008,8 @@ impl Sealed {
         let output = journal_stdin(server.socket(), &args, input).await;
         fails_with(&output, text);
         still_waits(&server).await;
+        // The next server of the test can take the same socket and journal file.
+        stop(server).await;
         output
     }
 
@@ -1171,7 +1173,9 @@ async fn two_backup_passphrases_that_differ() {
     verb.answer("b.age: ", PASSPHRASE).await;
     verb.answer("passphrase again: ", "another phrase").await;
     assert_eq!(verb.exit_code().await, 1);
-    assert!(!file.exists());
+    let shown = String::from_utf8_lossy(&verb.output()).into_owned();
+    assert!(shown.contains("the two answers differ"), "{shown}");
+    assert_eq!((file.exists(), socket.exists()), (false, false));
 }
 
 #[tokio::test]
@@ -1458,17 +1462,30 @@ async fn a_secret_key_in_the_place_of_a_file_is_not_shown() {
     let sealed = Sealed::new().await;
     let file = sealed.seal(&sealed.text(), |_| {});
     let upper = secret(&sealed.key);
-    for key in [upper.to_lowercase(), upper] {
+    let lower = upper.to_lowercase();
+    let whole_file = format!("# created: today\n# public key: none\n{upper}");
+    for (value, key) in [(&lower, &lower), (&upper, &upper), (&whole_file, &upper)] {
         let restore = sealed
-            .refuses(&file, &["--identity", &key], "", "--identity")
+            .refuses(&file, &["--identity", value], "", "--identity")
             .await;
         std::fs::remove_file(sealed.dir.path().join("new.db")).unwrap();
         let dir = shared_dir();
-        let backup = refused_key(&dir, "--recipients-file", &key, &["--recipients-file"]).await;
+        let backup = refused_key(&dir, "--recipients-file", value, &["--recipients-file"]).await;
         for output in [restore, backup] {
-            assert!(!stderr(&output).contains(&key), "{}", stderr(&output));
+            assert!(!stderr(&output).contains(key), "{}", stderr(&output));
         }
     }
+}
+
+#[tokio::test]
+async fn an_identity_file_with_the_name_of_a_secret_key() {
+    let sealed = Sealed::new().await;
+    let file = sealed.seal(&sealed.text(), |_| {});
+    let named = sealed.dir.path().join("age-secret-key-mu.txt");
+    std::fs::copy(&sealed.identity, &named).unwrap();
+    sealed
+        .restores(&file, &["--identity", path(&named)], "")
+        .await;
 }
 
 // A restore refuses a damaged encrypted backup

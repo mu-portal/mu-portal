@@ -1,6 +1,7 @@
 //! The age encryption of a journal backup: the keys of a new backup, and the read of an encrypted
 //! one.
 
+use std::fs::File;
 use std::io::{self, BufRead, BufReader, Cursor, Read};
 use std::path::{Path, PathBuf};
 
@@ -88,9 +89,8 @@ fn public_key(text: &str) -> Result<pq::Recipient, &'static str> {
 
 /// The keys of the recipients file `path`.
 fn recipients_of(path: &Path) -> Result<Vec<pq::Recipient>, String> {
-    no_secret_key("--recipients-file", path)?;
-    let shown = path.display();
-    let text = std::fs::read_to_string(path).map_err(|error| format!("{shown}: {error}"))?;
+    let (shown, file) = key_file("--recipients-file", path)?;
+    let text = io::read_to_string(file).map_err(|error| format!("{shown}: {error}"))?;
     let recipients = (1_u64..)
         .zip(text.lines())
         .filter(|(_, line)| !line.is_empty() && !line.starts_with('#'))
@@ -104,19 +104,26 @@ fn recipients_of(path: &Path) -> Result<Vec<pq::Recipient>, String> {
     Ok(recipients)
 }
 
-/// Refuses a secret key that the user gave to `option` in the place of the path of a file, so
-/// that no later error shows it as a path.
-fn no_secret_key(option: &str, path: &Path) -> Result<(), String> {
-    let start = path
+/// Opens the key file `path` of `option`. The name for the errors comes with it: the path, or
+/// only `option` if the path holds a secret key, which a user can give in the place of a file.
+fn key_file(option: &str, path: &Path) -> Result<(String, File), String> {
+    let secret = path
         .as_os_str()
         .as_encoded_bytes()
-        .get(..SECRET_KEY_START.len());
-    if start.is_some_and(|start| start.eq_ignore_ascii_case(SECRET_KEY_START.as_bytes())) {
-        return Err(format!(
-            "{option}: the value is a secret key, and the option takes a file"
-        ));
+        .windows(SECRET_KEY_START.len())
+        .any(|part| part.eq_ignore_ascii_case(SECRET_KEY_START.as_bytes()));
+    let shown = if secret {
+        option.to_owned()
+    } else {
+        path.display().to_string()
+    };
+    match File::open(path) {
+        Ok(file) => Ok((shown, file)),
+        Err(_) if secret => Err(format!(
+            "{option}: the value holds a secret key, and the option takes a file"
+        )),
+        Err(error) => Err(format!("{shown}: {error}")),
     }
-    Ok(())
 }
 
 /// The text of a backup, plain or decrypted.
@@ -237,9 +244,7 @@ impl Backup {
 
 /// The secret keys of the identity file `path`.
 fn identities_of(path: &Path) -> Result<Vec<Identity>, String> {
-    no_secret_key("--identity", path)?;
-    let shown = path.display();
-    let file = std::fs::File::open(path).map_err(|error| format!("{shown}: {error}"))?;
+    let (shown, file) = key_file("--identity", path)?;
     // The error of a bad line names its number and not its text.
     let identities = IdentityFile::from_buffer(BufReader::new(file))
         .map_err(|error| {
