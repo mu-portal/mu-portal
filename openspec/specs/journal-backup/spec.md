@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the backup of the journal to a JSON Lines file through the server API. It also defines the restore of a backup into the empty journal of a waiting server.
+Defines the backup of the journal through the server API, to a JSON Lines file or to an age file that holds the same lines. It also defines the restore of a backup into the empty journal of a waiting server.
 
 ## Requirements
 
