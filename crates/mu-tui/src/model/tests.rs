@@ -8,7 +8,9 @@ use termina::Event as TermEvent;
 use termina::event::{KeyCode, KeyEvent, Modifiers};
 
 use super::Model;
+use super::late_replies::{LateReplies, Taken};
 use super::layout_set::{LayoutSet, WorldLayouts};
+use crate::probe::PENDING_MAX;
 use crate::registry::EntryId;
 use crate::update::{Effect, Msg, update};
 
@@ -165,7 +167,47 @@ fn in_use(layouts: &LayoutSet) -> Vec<(String, Layout)> {
         .collect()
 }
 
+fn text_key(c: char) -> KeyEvent {
+    KeyEvent::new(KeyCode::Char(c), Modifiers::NONE)
+}
+
+#[test]
+fn a_graphics_answer_takes_256_keys() {
+    let mut late = LateReplies::default();
+    late.wait();
+    let start = KeyEvent::new(KeyCode::Char('_'), Modifiers::ALT);
+    assert_eq!(late.take(start), Taken::Part);
+    let text: Vec<Taken> = std::iter::once('G')
+        .chain(std::iter::repeat_n('x', 255))
+        .map(|c| late.take(text_key(c)))
+        .collect();
+    assert_eq!(text, vec![Taken::Part; 256]);
+    let next = text_key('y');
+    assert_eq!(late.take(next), Taken::Keys(vec![start, next]));
+}
+
 proptest! {
+    #[test]
+    fn the_held_bytes_stay_in_their_limit(
+        length in prop_oneof![1..=PENDING_MAX, PENDING_MAX - 16..=PENDING_MAX],
+        keys in prop::collection::vec(
+            prop_oneof![8 => prop::char::range('0', '?'), 1 => any::<char>()],
+            0..32,
+        ),
+    ) {
+        let mut late = LateReplies::default();
+        late.wait();
+        let mut bytes = b"\x1b[".to_vec();
+        bytes.resize(length.max(2), b'1');
+        bytes.truncate(length);
+        late.hold(bytes);
+        prop_assert_eq!(late.held(), length);
+        for c in keys {
+            late.take(text_key(c));
+            prop_assert!(late.held() <= PENDING_MAX, "{} bytes are held", late.held());
+        }
+    }
+
     #[test]
     fn a_restore_gives_the_served_layouts(
         steps in prop::collection::vec(layout_step(), 0..16),

@@ -35,7 +35,7 @@ The order of the groups is the order of the commits. After each group, `cargo ne
 
 ## 7. The late answers of the probe
 
-- [ ] 7.1 Add `crates/mu-tui/src/model/late_replies.rs` with `LateReplies` and its method `take`, as D8 says. Remove the state machine from `on_key` and `on_cut_reply_key` in `update.rs`. Add the property test `the_held_bytes_stay_in_their_limit` of I6 to `crates/mu-tui/src/model/tests.rs`. It gives random keys to `take` after a cut answer of a random length up to `PENDING_MAX`. Add the test `a_graphics_answer_takes_256_keys` of I9 there. It gives Alt+`_`, then `G` and 255 more text keys, and asserts that each one is part of the answer. One more key then comes back as a key of the player. Make sure that the tests of the crate pass. Verify with `cargo nextest run -p mu-tui --locked`. Covers: The sub-models of the terminal client keep their fields private
+- [x] 7.1 Add `crates/mu-tui/src/model/late_replies.rs` with `LateReplies` and its method `take`, as D8 says. Remove the state machine from `on_key` and `on_cut_reply_key` in `update.rs`. Add the property test `the_held_bytes_stay_in_their_limit` of I6 to `crates/mu-tui/src/model/tests.rs`. It gives random keys to `take` after a cut answer of a random length up to `PENDING_MAX`. Add the test `a_graphics_answer_takes_256_keys` of I9 there. It gives Alt+`_`, then `G` and 255 more text keys, and asserts that each one is part of the answer. One more key then comes back as a key of the player. Make sure that the tests of the crate pass. Verify with `cargo nextest run -p mu-tui --locked`. Covers: The sub-models of the terminal client keep their fields private
 
 ## 8. The keys
 

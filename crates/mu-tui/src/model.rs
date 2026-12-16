@@ -21,6 +21,7 @@ use crate::pane::{Caps, PaneState};
 use crate::text::Kind;
 
 mod editors;
+mod late_replies;
 mod layout_set;
 mod notices;
 mod panes;
@@ -29,6 +30,8 @@ mod session;
 mod tests;
 
 use editors::Editors;
+use late_replies::LateReplies;
+pub(crate) use late_replies::Taken;
 pub use layout_set::FALLBACK_LAYOUT;
 use layout_set::LayoutSet;
 pub(crate) use layout_set::WorldLayouts;
@@ -211,11 +214,10 @@ pub struct Model {
     pub(crate) label: Label,
     /// The segments of the statusline from the left edge, and to the right edge.
     pub(crate) segments: (Vec<Segment>, Vec<Segment>),
-    pub(crate) late: Late,
+    /// The answers of the terminal after the probe.
+    pub(crate) late: LateReplies,
     /// The notices of the client.
     pub(crate) notices: Notices,
-    /// True if a late answer gave mode 2027 as set before the probe.
-    pub(crate) keeps_grapheme_mode: bool,
     /// The armed quit, if any. [`QuitArm`] says what sets and what ends each kind.
     pub(crate) quit_arm: Option<QuitArm>,
     /// The name of the key, the key sequence or the wheel step that the client handles now, or
@@ -266,25 +268,6 @@ pub(crate) struct Drag {
     pub(crate) refused: Option<String>,
 }
 
-/// The wait for the probe answers that came after the probe stopped reading. Termina gives the
-/// kitty graphics answer as keys: Alt+`_`, the keys of its text, then Alt+`\`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Late {
-    /// Every answer came, or the probe did not stop early.
-    #[default]
-    None,
-    /// The answers after the probe end with DA1.
-    Waiting,
-    /// A graphics answer started with Alt+`_`, and `keys` of its text came.
-    Graphics { keys: usize },
-    /// A graphics answer started with Alt+`_`, and the key Escape came. A `\` key ends the answer.
-    GraphicsEscape,
-    /// The probe stopped inside a CSI answer, or after the ESC of one. The held bytes start with
-    /// ESC, and the keys of the rest of the answer add to them until the final byte. At most
-    /// [`PENDING_MAX`](crate::probe::PENDING_MAX) bytes.
-    Csi(Vec<u8>),
-}
-
 impl Model {
     /// A model with these worlds, the default keymap and the default layout. The worlds are in
     /// order by game and then by character, and the first world in that order has the focus.
@@ -310,9 +293,8 @@ impl Model {
                 Segment::LEFT_DEFAULT.to_vec(),
                 Segment::RIGHT_DEFAULT.to_vec(),
             ),
-            late: Late::None,
+            late: LateReplies::default(),
             notices: Notices::default(),
-            keeps_grapheme_mode: false,
             quit_arm: None,
             press: None,
             echo: Echo::default(),
@@ -406,26 +388,7 @@ impl Model {
     /// mode on at exit.
     #[must_use]
     pub const fn keeps_grapheme_mode(&self) -> bool {
-        self.keeps_grapheme_mode
-    }
-
-    /// Waits for the late answers of the probe until DA1 comes. It drops the keys of a kitty
-    /// graphics answer.
-    pub(crate) fn await_late_replies(&mut self) {
-        self.late = Late::Waiting;
-    }
-
-    /// Holds `bytes`, the start of a CSI answer that the probe cut, and rebuilds the answer from
-    /// the keys after it. `bytes` start with ESC, and have `[` second if they hold more than one
-    /// byte. They hold at most [`PENDING_MAX`](crate::probe::PENDING_MAX) bytes.
-    pub(crate) fn hold_cut_reply(&mut self, bytes: Vec<u8>) {
-        debug_assert!(
-            bytes.first() == Some(&0x1b)
-                && bytes.len() <= crate::probe::PENDING_MAX
-                && (bytes.len() == 1 || bytes[1] == b'['),
-            "a cut answer starts with ESC, and a longer one with ESC [: {bytes:?}"
-        );
-        self.late = Late::Csi(bytes);
+        self.late.keeps_grapheme_mode()
     }
 
     /// This model with `keymap` in place of the keymap of the modal context.
