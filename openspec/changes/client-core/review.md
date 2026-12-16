@@ -1,10 +1,10 @@
 ---
-verdict: approve
+verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-15T20:57:38+00:00
-head: 952e54cdda10777104fea95a708b550c1d9bab8b
-round: 7
-next_id: 33
+reviewed_at: 2026-12-16T13:43:04+00:00
+head: 72bafa75ba75a292d7e97b0c81f541103d0d8ee1
+round: 8
+next_id: 36
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,6 +19,9 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
+| R-33 | verify | blocker | in-change | The notice of a loss goes to the owner `Client`, also while a world has the focus. Its line then goes into the pane `main` of no world, and the screen draws only the panes of the world in focus. So with the layout `default` and `alpha/aria` in focus, no output shows the line. Only the alert bar shows it. After Esc, or after a second loss replaces the alert, the cause of the first loss is nowhere on the screen. The answer in clarify.md says that the line stays in the notices. The specs of the client say that a notice is a line for the world in focus, and that the outputs still show an error after Esc. | crates/mu-tui/src/update.rs:2136 — "model.keep_notice(Owner::Client, Level::Error, &text);" | Add the notice with `model.notice(Level::Error, &text)`, which takes the world in focus as the owner and keeps the line. The alert bar and the output then both show the text. So change the scenario "A lost stream through a relay" and the test `lost_stream_resumes_through_relay` to count the line in the output, for example after Esc removes the alert bar. |  | severity? should-fix 0.80 | unmet-requirement |
+| R-35 | verify | blocker | in-change | the requirement 'A lost stream gives a notice with its cause' is PARTIAL: The sentence says "the client SHALL add one notice of the level error", and a scenario says "the notices still hold the line of the loss". Input: the layout `default`, `alpha/aria` in focus, and the event stream ends. The line goes into the pane of no world, so no output on the screen holds it. After Esc, or after the next loss, the cause is gone from the screen (ver-1). The text, the level, the cause and the rule of one notice for each loss hold. | review > requirement — "A lost stream gives a notice with its cause" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-34 | verify | should-fix | in-change | `the_notice_of_a_loss_stays_after_a_reset` counts the rows of `main` that hold the loss, and expects 1. That one row is the alert bar, which a Reset does not remove and which covers the top row of `main`. The lines of a pane start at its bottom, so a line of the loss in the output would be a second row. The test passes while no output holds the line after the Reset. Its other value reads the list of kept notices in the model, which is not what a person sees. | crates/mu-tui/tests/update.rs:5129 — ".filter(\|row\| row.contains("the client lost the server: "))" | Call `support::dismiss(&mut model)` before the rows are read, and keep the expected count of 1. Do the same in `a_loss_after_a_resume_adds_a_notice` with the rows of `main` and the count 2. |  |  | false-test |
 
 ## Repeats
 
@@ -39,119 +42,120 @@ None.
 | 5 | implementation | pass | 1ebb7252f625a0069a8f90141740f672e73938d9 | 9b697da98d4eed24e42bcb1c7521f8639b773c4bb3d4bd11d89fb310f5187b33 | 19fc2b64a72b | changes-requested | 4 | 0 | 0 | 13 |  |
 | 6 | implementation | retry | 9a9a9972fa2981769314537f3290480d4b87085e | 9b697da98d4eed24e42bcb1c7521f8639b773c4bb3d4bd11d89fb310f5187b33 | 19fc2b64a72b | changes-requested | 4 | 0 | 1 | 3 |  |
 | 7 | implementation | retry | 952e54cdda10777104fea95a708b550c1d9bab8b | 9b697da98d4eed24e42bcb1c7521f8639b773c4bb3d4bd11d89fb310f5187b33 | 19fc2b64a72b | approve | 0 | 0 | 0 | 5 |  |
+| 8 | implementation | pass | 72bafa75ba75a292d7e97b0c81f541103d0d8ee1 | 9b697da98d4eed24e42bcb1c7521f8639b773c4bb3d4bd11d89fb310f5187b33 | 19fc2b64a72b | changes-requested | 3 | 0 | 0 | 0 | The merge of main into the branch changed four reviewed files after round 7 approved, so the archive gate refused |
 
 ## Judge
 
-judge: 0 questions, 0.000 USD
+judge: 4 questions, 0.000 USD
 
 ## Requirements
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| The sends of one world go in order | MET | crates/mu-client/src/sends.rs:96 — "let released = queue.front().cloned().filter(\|_\| idle);"; crates/mu-client/src/sends.rs:145 — ".map_or(0, \|queue\| queue.len().saturating_sub(1))"; crates/mu-client/src/sends.rs:221 — "fn two_sends_of_one_world() {"; crates/mu-client/src/sends.rs:543 — "fn sends_of_a_world_keep_their_order(steps in prop::collection::vec(step(), 0..80)) {" |  | 5 |
-| A send has an identity | MET | crates/mu-client/src/sends.rs:109 — ".find(\|(_, queue)\| queue.front().is_some_and(\|send\| send.id == id))"; crates/mu-tui/src/run.rs:184 — "send: send.id(),"; crates/mu-client/src/sends.rs:279 — "fn an_answer_for_a_send_that_waits_changes_nothing() {"; crates/mu-client/src/sends.rs:556 — "fn identities_do_not_repeat(steps in prop::collection::vec(step(), 0..80)) {" |  | 5 |
-| A refused send returns the sends behind it | MET | crates/mu-client/src/sends.rs:122 — "SendAnswer::Refused(_) => Answered::GiveBack(queue.drain(..).collect()),"; crates/mu-client/src/sends.rs:306 — "fn a_refused_send_gives_back_the_sends_behind_it() {"; crates/mu-client/src/sends.rs:315 — "fn a_refusal_leaves_another_world() {" |  | 5 |
-| A lost stream returns the sends that wait | MET | crates/mu-client/src/sends.rs:136 — ".map(\|(world, queue)\| (world.clone(), queue.drain(1..).collect()))"; crates/mu-tui/src/update.rs:2108 — "return_waiting(model, "the server started again");"; crates/mu-client/src/sends.rs:338 — "fn a_lost_stream_gives_back_the_sends_that_wait() {"; crates/mu-tui/tests/app.rs:1392 — "fn the_server_resets_while_lines_wait() {" |  | 5 |
-| A call has a time limit | MET | crates/mu-client/src/limit.rs:21 — ".map_err(\|_\| ClientError::NoAnswer { limit })"; crates/mu-client/src/client.rs:64 — "limit: Some(CALL_LIMIT),"; crates/mu-client/src/client.rs:209 — "Err(error) => SendAnswer::Refused(error),"; crates/mu-client/src/error.rs:87 — "if self.0.subsec_nanos() == 0 {"; crates/mu-client/src/limit.rs:55 — "async fn several_calls_under_one_limit() {"; crates/mu-cli/tests/client_library.rs:89 — "async fn a_send_through_a_stalled_relay_is_refused() {"; crates/mu-cli/src/client.rs:322 — "(Some(mu_client::CALL_LIMIT), None)" |  | 5 |
-| An error names its kind | MET | crates/mu-client/src/error.rs:72 — "match Refusal::from_name(name) {"; crates/mu-client/src/error.rs:22 — "#[error("{code}: {message}")]"; crates/mu-client/src/error.rs:232 — "fn each_other_code_is_a_failed_call() {"; crates/mu-client/src/error.rs:248 — "assert_eq!(error.to_string(), "not_found: no world alpha/zed");" |  | 5 |
-| A refusal shows the message of the server | MET | crates/mu-client/src/error.rs:43 — "Self::Refused { message, .. } if !message.is_empty() => message.clone(),"; crates/mu-client/src/error.rs:262 — "assert_eq!(error.reason(), "not_found: ");"; crates/mu-client/src/error.rs:268 — "assert_eq!(error.reason(), "unavailable: connection refused");" |  | 5 |
-| The configuration fetch tries again | MET | crates/mu-client/src/config.rs:97 — "let report = !std::mem::replace(&mut self.reported, true);"; crates/mu-client/src/config.rs:101 — "let wait = backoff().nth(self.failures).unwrap_or(LONGEST_WAIT);"; crates/mu-tui/src/update.rs:2025 — "let failure = model.config_follow.failed();"; crates/mu-client/src/config.rs:188 — "want.extend([200, 400, 800, 1600, 3200, 5000, 5000].map(\|wait\| (false, Some(wait))));"; crates/mu-client/src/config.rs:249 — "assert_eq!(millis(follow.failed()), (false, Some(200)));" |  | 5 |
-| The event stream starts from a position | MET | crates/mu-client/src/events.rs:348 — "let from = self.last.checked_add(1).unwrap_or_else(\|\| {"; crates/mu-client/src/events.rs:373 — "if id.is_some() && self.journal == id && last_seq >= self.last {"; crates/mu-cli/tests/resume.rs:305 — "assert_eq!((first, seq), (ClientEvent::Resumed { last_seq: 5 }, 4));"; crates/mu-cli/tests/resume.rs:327 — "assert_eq!((resets_to(&first, &journal), seq), (true, 1), "{first:?}");" |  | 5 |
-| A lost stream names its cause | MET | crates/mu-client/src/events.rs:273 — "Ok(None) => return self.lost(LostCause::Ended),"; crates/mu-client/src/events.rs:274 — "Err(error) => return self.lost(LostCause::Failed(error.into())),"; crates/mu-client/src/events.rs:318 — "Err(_) => self.reopen.failed(),"; crates/mu-cli/tests/resume.rs:357 — "matches!(lost, ClientEvent::Lost(LostCause::Failed(_))),"; crates/mu-cli/tests/resume.rs:370 — "assert_eq!(lost, ClientEvent::Lost(LostCause::Ended));"; crates/mu-cli/tests/resume.rs:456 — "assert_eq!(losses, 1, "{seen:?}");" |  | 5 |
-| A transport opens a stream of bytes | MET | crates/mu-client/src/transport.rs:87 — "match tokio::net::UnixStream::connect(&path).await {"; crates/mu-client/src/client.rs:61 — "Http2Connection::lazy_with_connector(connector, authority.clone()).shared(1024);"; crates/mu-client/src/client.rs:716 — "Err(ConnectError::unavailable_from_transport(context, source))"; crates/mu-client/src/transport/contract.rs:101 — "let open = tokio::time::timeout(OPEN_LIMIT, transport.open()).await;"; crates/mu-client/src/transport/contract.rs:137 — "assert_eq!((got_one, got_two), (*b"a", *b"b"));"; crates/mu-client/src/client.rs:735 — ""unavailable: unix socket connect to {} failed: No such file or directory (os error 2)","; crates/mu-cli/tests/client_library.rs:113 — "assert_eq!((ids, opens.load(Ordering::SeqCst)), (vec!["alpha/aria"], 1));" |  | 5 |
-| The client library names no network transport | MET | crates/mu-cli/tests/workspace_boundary.rs:128 — ""mu-client","; crates/mu-cli/tests/workspace_boundary.rs:1295 — ".filter(\|library\| links(&graph, "mu-client", library))"; crates/mu-cli/tests/workspace_boundary.rs:835 — "forbidden_crate("mu-client", "rustls")"; crates/mu-cli/tests/workspace_boundary.rs:1307 — "assert!(links(&graph, "mu-client", "rustls"));"; crates/mu-cli/tests/workspace_boundary.rs:641 — "assert_eq!(violations(support::repo_root()), vec![]);" |  | 5 |
-| The verbs take the client rules from the client library | MET | crates/mu-cli/tests/source_rules.rs:58 — "const TUI_PARTS: [&str; 3] = ["run", "system_ms", "layout_file"];"; crates/mu-cli/tests/source_rules.rs:314 — "] if name == "self" && word == "as" => Some(format!("mu_tui::{{self as {new}}}")),"; crates/mu-cli/src/client.rs:78 — "mu_client::within(wait, call)"; crates/mu-cli/src/client.rs:160 — ".client_config(Kind::Tui.name(), Os::current().name(), device.as_str())"; crates/mu-cli/tests/source_rules.rs:729 — "[tui_hit(1, "mu_tui::timed")]"; crates/mu-cli/tests/source_rules.rs:447 — "assert_eq!(hits, Vec::<String>::new());" |  | 5 |
-| The client library makes a span for each call | MET | crates/mu-client/src/client.rs:101 — "let span = call_span(method, world);"; crates/mu-client/src/telemetry.rs:25 — "if let Some(world) = world {"; crates/mu-client/src/telemetry.rs:69 — "span.record("rpc.connect_rpc.error_code", error.code_name());"; crates/mu-client/src/client.rs:313 — ".call("AddWorld", Some(&world), self.inner.add_world(request))"; crates/mu-client/src/client.rs:552 — "self.call("UseLayout", world_of(key), self.inner.use_layout(request))"; crates/mu-cli/tests/client_library.rs:223 — "assert_eq!("; crates/mu-cli/tests/client_library.rs:245 — "assert_eq!(failure_of(&span), (true, Some("not_found".to_owned())));"; crates/mu-cli/tests/client_library.rs:297 — "assert_eq!((spans.is_empty(), leaks), (false, Vec::<&String>::new()));"; crates/mu-cli/tests/client_library.rs:426 — "assert_eq!(attribute(&span, "mu.world"), Some("beta/bryn".to_owned()));" |  | 7 |
-| The client library reports the opens and the losses | MET | crates/mu-client/src/client.rs:708 — "let span = open_span(self.0.name());"; crates/mu-client/src/client.rs:714 — "span.record("otel.status_code", "ERROR");"; crates/mu-client/src/events.rs:299 — "crate::telemetry::stream_lost(match cause {"; crates/mu-client/src/client.rs:111 — "no_answer(method);"; crates/mu-cli/tests/client_library.rs:304 — "(Some("unix".to_owned()), &Status::Unset)"; crates/mu-cli/tests/client_library.rs:318 — "assert!(matches!(span.status, Status::Error { .. }), "{span:?}");"; crates/mu-cli/tests/client_library.rs:361 — "memory.sum("mu.client.stream.losses", ("mu.stream.end", "failed")),"; crates/mu-cli/tests/client_library.rs:379 — "memory.sum("mu.client.stream.losses", ("mu.stream.end", "ended")),"; crates/mu-cli/tests/client_library.rs:394 — "memory.sum("mu.client.calls.no_answer", ("rpc.method", "ListWorlds"))," |  | 5 |
-| A lost stream gives a notice with its cause | MET | crates/mu-tui/src/update.rs:2130 — "if !model.lost {"; crates/mu-tui/src/update.rs:2132 — "LostCause::Ended => "the server closed the stream".to_owned(),"; crates/mu-tui/src/update.rs:2136 — "model.keep_notice(Owner::Client, Level::Error, &text);"; crates/mu-tui/src/view.rs:903 — "if model.lost {"; crates/mu-tui/tests/update.rs:5094 — "["the client lost the server: unavailable: connection reset"]"; crates/mu-tui/tests/update.rs:5132 — "(1, 1),"; crates/mu-cli/tests/client.rs:208 — ".filter(\|row\| row.contains("the client lost the server: "))" |  | 5 |
-| The terminal client limits each call | MET | crates/mu-cli/src/client.rs:87 — "let client = PortalClient::unix(socket);"; crates/mu-cli/src/client.rs:169 — "match mu_tui::run("; crates/mu-client/src/client.rs:105 — "Some(limit) => within(limit, call)"; crates/mu-client/src/limit.rs:10 — "pub const CALL_LIMIT: Duration = Duration::from_secs(30);"; crates/mu-cli/src/client.rs:322 — "(Some(mu_client::CALL_LIMIT), None)"; crates/mu-client/src/limit.rs:39 — "Err("the server gave no answer in 30 s".to_owned())" |  | 5 |
-| The sends to a world go in order | MET | crates/mu-tui/src/update.rs:1968 — "model.sends.add(&world, [text]).map(Effect::Send)"; crates/mu-tui/src/update.rs:2296 — "let back = match model.sends.answered(reply.send, &reply.answer) {"; crates/mu-client/src/sends.rs:96 — "let released = queue.front().cloned().filter(\|_\| idle);"; crates/mu-tui/tests/app.rs:1138 — "assert_eq!(press(&mut app, key(KeyCode::Enter)), []);"; crates/mu-tui/tests/app.rs:1217 — "[("beta/bryn", "one")]"; crates/mu-client/src/sends.rs:302 — "assert_eq!(sends.released(A), Some(&two));" |  | 5 |
+| The sends of one world go in order | MET | crates/mu-client/src/sends.rs:96 — "let released = queue.front().cloned().filter(\|_\| idle);"; crates/mu-client/src/sends.rs:116 — "queue.pop_front();"; crates/mu-client/src/sends.rs:226 — "assert_eq!(text_of(take(&mut sends, A)), "two");"; crates/mu-client/src/sends.rs:264 — "assert_eq!((before, sends.waiting(A), sends.released(A)), (2, 0, None));" |  | 8 |
+| A send has an identity | MET | crates/mu-client/src/sends.rs:109 — ".find(\|(_, queue)\| queue.front().is_some_and(\|send\| send.id == id))"; crates/mu-client/src/sends.rs:275 — "assert_ne!(first.id(), second.id());"; crates/mu-client/src/sends.rs:288 — "assert_eq!(sends.released(A), Some(&one));"; crates/mu-client/src/sends.rs:302 — "assert_eq!(sends.released(A), Some(&two));" |  | 8 |
+| A refused send returns the sends behind it | MET | crates/mu-client/src/sends.rs:122 — "SendAnswer::Refused(_) => Answered::GiveBack(queue.drain(..).collect()),"; crates/mu-client/src/sends.rs:310 — "assert_eq!(given_back(refuse(&mut sends, A)), ["two", "three"]);"; crates/mu-client/src/sends.rs:320 — "assert_eq!(text_of(take(&mut sends, B)), "b2");" |  | 8 |
+| A lost stream returns the sends that wait | MET | crates/mu-client/src/sends.rs:136 — ".map(\|(world, queue)\| (world.clone(), queue.drain(1..).collect()))"; crates/mu-tui/src/update.rs:2108 — "return_waiting(model, "the server started again");"; crates/mu-client/src/sends.rs:347 — "assert_eq!(lost, [(A.to_owned(), texts(&["two", "three"]))]);"; crates/mu-client/src/sends.rs:357 — "assert_eq!(given_back(refuse(&mut sends, A)), ["one"]);" |  | 8 |
+| A call has a time limit | MET | crates/mu-client/src/limit.rs:21 — ".map_err(\|_\| ClientError::NoAnswer { limit })"; crates/mu-client/src/client.rs:105 — "Some(limit) => within(limit, call)"; crates/mu-client/src/error.rs:87 — "if self.0.subsec_nanos() == 0 {"; crates/mu-cli/tests/client_library.rs:91 — ""the server gave no answer in 200 ms".to_owned(),"; crates/mu-cli/tests/client_library.rs:105 — "SendAnswer::Refused(ClientError::NoAnswer { limit: SHORT_LIMIT })" |  | 8 |
+| An error names its kind | MET | crates/mu-client/src/error.rs:72 — "match Refusal::from_name(name) {"; crates/mu-client/src/error.rs:228 — "assert_eq!(refusals, expected);"; crates/mu-client/src/error.rs:248 — "assert_eq!(error.to_string(), "not_found: no world alpha/zed");" |  | 8 |
+| A refusal shows the message of the server | MET | crates/mu-client/src/error.rs:43 — "Self::Refused { message, .. } if !message.is_empty() => message.clone(),"; crates/mu-client/src/error.rs:254 — "assert_eq!(error.reason(), "alpha/aria is not connected");"; crates/mu-client/src/error.rs:262 — "assert_eq!(error.reason(), "not_found: ");"; crates/mu-client/src/error.rs:268 — "assert_eq!(error.reason(), "unavailable: connection refused");" |  | 8 |
+| The configuration fetch tries again | MET | crates/mu-client/src/config.rs:101 — "let wait = backoff().nth(self.failures).unwrap_or(LONGEST_WAIT);"; crates/mu-client/src/config.rs:97 — "let report = !std::mem::replace(&mut self.reported, true);"; crates/mu-client/src/config.rs:189 — "assert_eq!(failures, want);"; crates/mu-client/src/config.rs:249 — "assert_eq!(millis(follow.failed()), (false, Some(200)));"; crates/mu-client/src/config.rs:263 — "assert_eq!((during.report, after.report), (true, false));" |  | 8 |
+| The event stream starts from a position | MET | crates/mu-client/src/events.rs:348 — "let from = self.last.checked_add(1).unwrap_or_else(\|\| {"; crates/mu-client/src/events.rs:373 — "if id.is_some() && self.journal == id && last_seq >= self.last {"; crates/mu-cli/tests/resume.rs:305 — "assert_eq!((first, seq), (ClientEvent::Resumed { last_seq: 5 }, 4));"; crates/mu-cli/tests/resume.rs:316 — "assert_eq!((resets_to(&first, &journal), seq), (true, 1), "{first:?}");"; crates/mu-cli/tests/resume.rs:338 — "assert_eq!((resets_to(&first, &journal), seq), (true, 1), "{first:?}");" |  | 8 |
+| A lost stream names its cause | MET | crates/mu-client/src/events.rs:273 — "Ok(None) => return self.lost(LostCause::Ended),"; crates/mu-client/src/events.rs:274 — "Err(error) => return self.lost(LostCause::Failed(error.into())),"; crates/mu-client/src/events.rs:318 — "Err(_) => self.reopen.failed(),"; crates/mu-cli/tests/resume.rs:357 — "matches!(lost, ClientEvent::Lost(LostCause::Failed(_))),"; crates/mu-cli/tests/resume.rs:370 — "assert_eq!(lost, ClientEvent::Lost(LostCause::Ended));"; crates/mu-cli/tests/resume.rs:456 — "assert_eq!(losses, 1, "{seen:?}");" |  | 8 |
+| A transport opens a stream of bytes | MET | crates/mu-client/src/transport.rs:24 — "fn open(&self) -> BoxFuture<'static, Result<Box<dyn ApiStream>, OpenError>>;"; crates/mu-client/src/transport.rs:87 — "match tokio::net::UnixStream::connect(&path).await {"; crates/mu-client/src/client.rs:61 — "Http2Connection::lazy_with_connector(connector, authority.clone()).shared(1024);"; crates/mu-client/src/transport.rs:158 — "crate::api_transport_contract!(Unix);"; crates/mu-client/src/transport/contract.rs:137 — "assert_eq!((got_one, got_two), (*b"a", *b"b"));"; crates/mu-client/src/client.rs:765 — ""unavailable: unix socket connect to {} failed: No such file or directory (os error 2)","; crates/mu-cli/tests/client_library.rs:122 — "assert_eq!((ids, opens.load(Ordering::SeqCst)), (vec!["alpha/aria"], 1));" |  | 8 |
+| The client library names no network transport | MET | crates/mu-client/Cargo.toml:21 — "connectrpc = { workspace = true }"; crates/mu-cli/tests/workspace_boundary.rs:354 — "} else if !allowed_crates(&member).contains(&to.as_str()) {"; crates/mu-cli/tests/workspace_boundary.rs:836 — "forbidden_crate("mu-client", "rustls")"; crates/mu-cli/tests/workspace_boundary.rs:1298 — "assert_eq!(linked, Vec::<&str>::new());"; crates/mu-cli/tests/workspace_boundary.rs:1308 — "assert!(links(&graph, "mu-client", "rustls"));" |  | 8 |
+| The verbs take the client rules from the client library | MET | crates/mu-cli/src/client.rs:78 — "mu_client::within(wait, call)"; crates/mu-cli/src/client.rs:12 — "use mu_client::{ClientError, PortalClient};"; crates/mu-cli/src/client.rs:160 — ".client_config(Kind::Tui.name(), Os::current().name(), device.as_str())"; crates/mu-cli/tests/source_rules.rs:58 — "const TUI_PARTS: [&str; 3] = ["run", "system_ms", "layout_file"];"; crates/mu-cli/tests/source_rules.rs:715 — "[tui_hit(2, "mu_tui::timed")]"; crates/mu-cli/tests/source_rules.rs:444 — ".flat_map(\|(name, text)\| scan(&format!("crates/mu-cli/{name}"), text, Rules::MU_CLI))" |  | 8 |
+| The client library makes a span for each call | MET | crates/mu-client/src/client.rs:101 — "let span = call_span(method, world);"; crates/mu-client/src/client.rs:354 — ".call("RenameWorld", Some(world), self.inner.rename_world(request))"; crates/mu-client/src/telemetry.rs:17 — "otel.kind = "client","; crates/mu-client/src/telemetry.rs:69 — "span.record("rpc.connect_rpc.error_code", error.code_name());"; crates/mu-cli/tests/client_library.rs:226 — "SpanKind::Client,"; crates/mu-cli/tests/client_library.rs:245 — "assert_eq!(failure_of(&span), (true, Some("not_found".to_owned())));"; crates/mu-cli/tests/client_library.rs:260 — "(true, Some("deadline_exceeded".to_owned()))"; crates/mu-cli/tests/client_library.rs:297 — "assert_eq!((spans.is_empty(), leaks), (false, Vec::<&String>::new()));"; crates/mu-cli/tests/client_library.rs:439 — "assert_eq!(attribute(&span, "mu.world"), Some("alpha/aria".to_owned()));" |  | 8 |
+| The client library reports the opens and the losses | MET | crates/mu-client/src/client.rs:738 — "let span = open_span(self.0.name());"; crates/mu-client/src/client.rs:744 — "span.record("otel.status_code", "ERROR");"; crates/mu-client/src/client.rs:111 — "no_answer(method);"; crates/mu-client/src/events.rs:299 — "crate::telemetry::stream_lost(match cause {"; crates/mu-cli/tests/client_library.rs:313 — "(Some("unix".to_owned()), &Status::Unset)"; crates/mu-cli/tests/client_library.rs:327 — "assert!(matches!(span.status, Status::Error { .. }), "{span:?}");"; crates/mu-cli/tests/client_library.rs:370 — "memory.sum("mu.client.stream.losses", ("mu.stream.end", "failed")),"; crates/mu-cli/tests/client_library.rs:388 — "memory.sum("mu.client.stream.losses", ("mu.stream.end", "ended")),"; crates/mu-cli/tests/client_library.rs:403 — "memory.sum("mu.client.calls.no_answer", ("rpc.method", "ListWorlds"))," |  | 8 |
+| A lost stream gives a notice with its cause | PARTIAL | crates/mu-tui/src/update.rs:2130 — "if !model.lost {"; crates/mu-tui/src/update.rs:2136 — "model.keep_notice(Owner::Client, Level::Error, &text);"; crates/mu-tui/tests/update.rs:5080 — "["the client lost the server: the server closed the stream"]"; crates/mu-cli/tests/client.rs:208 — ".filter(\|row\| row.contains("the client lost the server: "))" | The sentence says "the client SHALL add one notice of the level error", and a scenario says "the notices still hold the line of the loss". Input: the layout `default`, `alpha/aria` in focus, and the event stream ends. The line goes into the pane of no world, so no output on the screen holds it. After Esc, or after the next loss, the cause is gone from the screen (ver-1). The text, the level, the cause and the rule of one notice for each loss hold. | 8 |
+| The terminal client limits each call | MET | crates/mu-cli/src/client.rs:87 — "let client = PortalClient::unix(socket);"; crates/mu-client/src/client.rs:64 — "limit: Some(CALL_LIMIT),"; crates/mu-client/src/client.rs:105 — "Some(limit) => within(limit, call)"; crates/mu-cli/src/client.rs:322 — "(Some(mu_client::CALL_LIMIT), None)"; crates/mu-client/src/limit.rs:39 — "Err("the server gave no answer in 30 s".to_owned())" |  | 8 |
+| The sends to a world go in order | MET | crates/mu-tui/src/update.rs:1968 — "model.sends.add(&world, [text]).map(Effect::Send)"; crates/mu-tui/src/update.rs:2297 — "Answered::Release(next) => return vec![Effect::Send(next)],"; crates/mu-client/src/sends.rs:109 — ".find(\|(_, queue)\| queue.front().is_some_and(\|send\| send.id == id))"; crates/mu-tui/tests/app.rs:1138 — "assert_eq!(press(&mut app, key(KeyCode::Enter)), []);"; crates/mu-tui/tests/app.rs:1165 — "[("alpha/aria", "next")]"; crates/mu-tui/tests/app.rs:1188 — "[("alpha/aria", "two")]"; crates/mu-tui/tests/app.rs:1218 — "[("beta/bryn", "one")]"; crates/mu-tui/tests/app.rs:1203 — "assert_eq!(app.sends().released("alpha/aria"), Some(&second));" |  | 8 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| Two sends of one world | crates/mu-client/src/sends.rs: two_sends_of_one_world | covered | pass | 5 |
-| Several texts in one add | crates/mu-client/src/sends.rs: several_texts_in_one_add | covered | pass | 5 |
-| A send to another world | crates/mu-client/src/sends.rs: a_send_to_another_world_goes_at_once | covered | pass | 5 |
-| The count of the sends that wait | crates/mu-client/src/sends.rs: the_count_of_the_sends_that_wait | covered | pass | 5 |
-| Two sends with the same text | crates/mu-client/src/sends.rs: two_sends_with_the_same_text_differ | covered | pass | 5 |
-| An answer for a send that waits | crates/mu-client/src/sends.rs: an_answer_for_a_send_that_waits_changes_nothing | covered | pass | 5 |
-| A second answer for one send | crates/mu-client/src/sends.rs: a_second_answer_changes_nothing | covered | pass | 5 |
-| A send that the server refuses | crates/mu-client/src/sends.rs: a_refused_send_gives_back_the_sends_behind_it | covered | pass | 5 |
-| A refusal leaves another world | crates/mu-client/src/sends.rs: a_refusal_leaves_another_world | covered | pass | 5 |
-| A send after a refusal | crates/mu-client/src/sends.rs: a_send_after_a_refusal_goes_at_once | covered | pass | 5 |
-| The stream ends while sends wait | crates/mu-client/src/sends.rs: a_lost_stream_gives_back_the_sends_that_wait | covered | pass | 5 |
-| A refusal after the stream ended | crates/mu-client/src/sends.rs: a_refusal_after_the_stream_ended | covered | pass | 5 |
-| The stream ends with no send that waits | crates/mu-client/src/sends.rs: a_lost_stream_with_no_send_that_waits | covered | pass | 5 |
-| A call that never ends | crates/mu-client/src/limit.rs: a_call_that_never_ends_gets_no_answer | covered | pass | 5 |
-| An answer near the limit | crates/mu-client/src/limit.rs: an_answer_near_the_limit | covered | pass | 5 |
-| Several calls under one limit | crates/mu-client/src/limit.rs: several_calls_under_one_limit | covered | pass | 5 |
-| A relay that forwards no byte | crates/mu-cli/tests/client_library.rs: a_call_through_a_stalled_relay_gets_no_answer | covered | pass | 5 |
-| The text of a limit | crates/mu-client/src/error.rs: the_text_of_no_answer_names_the_limit | covered | pass | 5 |
-| A send with no answer | crates/mu-cli/tests/client_library.rs: a_send_through_a_stalled_relay_is_refused | covered | pass | 5 |
-| A code of a refusal | crates/mu-client/src/error.rs: each_refusal_code_is_a_refusal | covered | pass | 5 |
-| A code of a failed call | crates/mu-client/src/error.rs: each_other_code_is_a_failed_call | covered | pass | 5 |
-| The text of an error | crates/mu-client/src/error.rs: the_text_of_an_error_is_code_and_message | covered | pass | 5 |
-| A refusal with a message | crates/mu-client/src/error.rs: a_refusal_with_a_message_shows_the_message | covered | pass | 5 |
-| A refusal with no message | crates/mu-client/src/error.rs: a_refusal_with_no_message_shows_the_whole_text | covered | pass | 5 |
-| A failed call | crates/mu-client/src/error.rs: a_failed_call_shows_the_whole_text | covered | pass | 5 |
-| A new hash asks for a fetch | crates/mu-client/src/config.rs: a_new_hash_asks_for_a_fetch | covered | pass | 5 |
-| Each failure waits longer | crates/mu-client/src/config.rs: each_failure_waits_longer | covered | pass | 5 |
-| An apply starts the waits again | crates/mu-client/src/config.rs: an_apply_starts_the_waits_again | covered | pass | 5 |
-| A failure of an applied hash | crates/mu-client/src/config.rs: a_failure_of_an_applied_hash_changes_nothing | covered | pass | 5 |
-| The hash goes back to the applied one | crates/mu-client/src/config.rs: a_hash_back_to_the_applied_one_stops_the_fetch | covered | pass | 5 |
-| A reply of an older hash | crates/mu-client/src/config.rs: a_reply_of_an_older_hash_is_not_applied | covered | pass | 5 |
-| One wait at a time | crates/mu-client/src/config.rs: one_wait_at_a_time | covered | pass | 5 |
-| A failure during a wait does not count | crates/mu-client/src/config.rs: a_failure_during_a_wait_does_not_count | covered | pass | 5 |
-| A failure during a wait after an apply | crates/mu-client/src/config.rs: a_failure_during_a_wait_after_an_apply_is_reported_once | covered | pass | 5 |
-| A position in the journal of the server | crates/mu-cli/tests/resume.rs: a_stream_from_a_position_resumes | covered | pass | 5 |
-| A position of another journal | crates/mu-cli/tests/resume.rs: a_position_of_another_journal_starts_again | covered | pass | 5 |
-| A position past the end of the journal | crates/mu-cli/tests/resume.rs: a_position_past_the_end_starts_again | covered | pass | 5 |
-| A position at the largest number | crates/mu-cli/tests/resume.rs: a_position_at_the_largest_number_starts_again | covered | pass | 5 |
-| No position | crates/mu-cli/tests/resume.rs: a_stream_with_no_position_starts_from_the_first_event | covered | pass | 5 |
-| The connection is cut | crates/mu-cli/tests/resume.rs: a_cut_connection_names_an_error | covered | pass | 5 |
-| The server ends the stream | crates/mu-cli/tests/resume.rs: a_clean_end_names_no_error | covered | pass | 5 |
-| The server stays away | crates/mu-cli/tests/resume.rs: a_server_that_stays_away_reports_one_loss | covered | pass | 5 |
-| Bytes in both directions | crates/mu-client/src/transport/contract.rs: bytes_arrive_in_order (run for UnixTransport in transport.rs) | covered | pass | 5 |
-| Nothing listens | crates/mu-client/src/transport/contract.rs: nothing_listens_fails | covered | pass | 5 |
-| An open after a close | crates/mu-client/src/transport/contract.rs: opens_again_after_a_close | covered | pass | 5 |
-| Two streams of one transport | crates/mu-client/src/transport/contract.rs: two_streams_stay_apart | covered | pass | 5 |
-| A socket path with no file | crates/mu-client/src/transport.rs: a_socket_path_with_no_file_fails | covered | pass | 5 |
-| The text of a failed connect | crates/mu-client/src/client.rs: a_failed_connect_names_the_socket_path | covered | pass | 5 |
-| A client over a transport of the caller | crates/mu-cli/tests/client_library.rs: a_client_over_a_transport_of_the_caller | covered | pass | 5 |
-| A TLS library in the client library | crates/mu-cli/tests/workspace_boundary.rs: client_to_rustls_fails | covered | pass | 5 |
-| The workspace as it is | crates/mu-cli/tests/workspace_boundary.rs: real_workspace_has_no_violation | covered | pass | 5 |
-| A TLS library through another crate | crates/mu-cli/tests/workspace_boundary.rs: tls_through_another_crate_is_a_link | covered | pass | 5 |
-| The client library links no transport library | crates/mu-cli/tests/workspace_boundary.rs: mu_client_links_no_network_transport | covered | pass | 5 |
-| A client rule from the terminal client | crates/mu-cli/tests/source_rules.rs: a_client_rule_from_mu_tui_is_reported | covered | pass | 5 |
-| A client rule in a group of imports | crates/mu-cli/tests/source_rules.rs: a_grouped_use_of_a_client_rule_is_reported | covered | pass | 5 |
-| An import of each name | crates/mu-cli/tests/source_rules.rs: a_glob_of_mu_tui_is_reported | covered | pass | 5 |
-| Another name for the terminal client | crates/mu-cli/tests/source_rules.rs: a_rename_of_mu_tui_is_reported | covered | pass | 5 |
-| Another name inside a group | crates/mu-cli/tests/source_rules.rs: a_self_rename_in_a_group_is_reported | covered | pass | 5 |
-| A part that the verbs can name | crates/mu-cli/tests/source_rules.rs: the_allowed_parts_of_mu_tui_pass | covered | pass | 5 |
-| The source as it is | crates/mu-cli/tests/source_rules.rs: source_of_mu_cli_keeps_its_rules | covered | pass | 5 |
-| The span of a send | crates/mu-cli/tests/client_library.rs: a_send_makes_a_client_span | covered | pass | 7 |
-| The span of a refused call | crates/mu-cli/tests/client_library.rs: a_refused_call_marks_its_span | covered | pass | 7 |
-| The span of a call with no answer | crates/mu-cli/tests/client_library.rs: a_call_with_no_answer_marks_its_span | covered | pass | 7 |
-| No text in a field | crates/mu-cli/tests/client_library.rs: a_span_holds_no_text | covered | pass | 7 |
-| The span of an open | crates/mu-cli/tests/client_library.rs: an_open_makes_a_span | covered | pass | 5 |
-| The span of a failed open | crates/mu-cli/tests/client_library.rs: a_failed_open_marks_its_span | covered | pass | 5 |
-| The count of a lost stream | crates/mu-cli/tests/client_library.rs: a_lost_stream_is_counted | covered | pass | 5 |
-| The count of a stream that the server ends | crates/mu-cli/tests/client_library.rs: a_clean_end_is_counted | covered | pass | 5 |
-| The count of a call with no answer | crates/mu-cli/tests/client_library.rs: a_call_with_no_answer_is_counted | covered | pass | 5 |
-| A lost stream through a relay | crates/mu-cli/tests/client.rs: lost_stream_resumes_through_relay | covered | pass | 5 |
-| The cause of an end with no error | crates/mu-tui/tests/update.rs: a_clean_end_names_the_closed_stream | covered | pass | 5 |
-| The cause of an error | crates/mu-tui/tests/update.rs: an_error_of_the_stream_names_its_text | covered | pass | 5 |
-| A second loss before the stream is back | crates/mu-tui/tests/update.rs: a_second_loss_adds_no_notice | covered | pass | 5 |
-| A loss after a resume | crates/mu-tui/tests/update.rs: a_loss_after_a_resume_adds_a_notice | covered | pass | 5 |
-| The notice stays after the server starts again | crates/mu-tui/tests/update.rs: the_notice_of_a_loss_stays_after_a_reset | covered | pass | 5 |
-| The limit of the terminal client | crates/mu-cli/src/client.rs: the_terminal_client_has_the_default_limit | covered | pass | 5 |
-| Two sends of Enter | crates/mu-tui/tests/app.rs: sends_to_a_world_go_one_at_a_time | covered | pass | 5 |
-| A send while lines wait | crates/mu-tui/tests/app.rs: send_goes_after_the_lines_that_wait | covered | pass | 5 |
-| A send of each line while a send waits | crates/mu-tui/tests/app.rs: lines_go_after_a_send_with_the_same_text | covered | pass | 5 |
-| A send to another world | crates/mu-tui/tests/app.rs: send_to_another_world_does_not_wait | covered | pass | 5 |
-| An answer names its send | crates/mu-tui/tests/app.rs: an_answer_names_its_send; crates/mu-client/src/sends.rs: a_second_answer_changes_nothing | covered | pass | 5 |
+| Two sends of one world | crates/mu-client/src/sends.rs: two_sends_of_one_world | covered | pass | 8 |
+| Several texts in one add | crates/mu-client/src/sends.rs: several_texts_in_one_add | covered | pass | 8 |
+| A send to another world | crates/mu-client/src/sends.rs: a_send_to_another_world_goes_at_once | covered | pass | 8 |
+| The count of the sends that wait | crates/mu-client/src/sends.rs: the_count_of_the_sends_that_wait | covered | pass | 8 |
+| Two sends with the same text | crates/mu-client/src/sends.rs: two_sends_with_the_same_text_differ | covered | pass | 8 |
+| An answer for a send that waits | crates/mu-client/src/sends.rs: an_answer_for_a_send_that_waits_changes_nothing | covered | pass | 8 |
+| A second answer for one send | crates/mu-client/src/sends.rs: a_second_answer_changes_nothing | covered | pass | 8 |
+| A send that the server refuses | crates/mu-client/src/sends.rs: a_refused_send_gives_back_the_sends_behind_it | covered | pass | 8 |
+| A refusal leaves another world | crates/mu-client/src/sends.rs: a_refusal_leaves_another_world | covered | pass | 8 |
+| A send after a refusal | crates/mu-client/src/sends.rs: a_send_after_a_refusal_goes_at_once | covered | pass | 8 |
+| The stream ends while sends wait | crates/mu-client/src/sends.rs: a_lost_stream_gives_back_the_sends_that_wait | covered | pass | 8 |
+| A refusal after the stream ended | crates/mu-client/src/sends.rs: a_refusal_after_the_stream_ended | covered | pass | 8 |
+| The stream ends with no send that waits | crates/mu-client/src/sends.rs: a_lost_stream_with_no_send_that_waits | covered | pass | 8 |
+| A call that never ends | crates/mu-client/src/limit.rs: a_call_that_never_ends_gets_no_answer | covered | pass | 8 |
+| An answer near the limit | crates/mu-client/src/limit.rs: an_answer_near_the_limit | covered | pass | 8 |
+| Several calls under one limit | crates/mu-client/src/limit.rs: several_calls_under_one_limit | covered | pass | 8 |
+| A relay that forwards no byte | crates/mu-cli/tests/client_library.rs: a_call_through_a_stalled_relay_gets_no_answer | covered | pass | 8 |
+| The text of a limit | crates/mu-client/src/error.rs: the_text_of_no_answer_names_the_limit | covered | pass | 8 |
+| A send with no answer | crates/mu-cli/tests/client_library.rs: a_send_through_a_stalled_relay_is_refused | covered | pass | 8 |
+| A code of a refusal | crates/mu-client/src/error.rs: each_refusal_code_is_a_refusal | covered | pass | 8 |
+| A code of a failed call | crates/mu-client/src/error.rs: each_other_code_is_a_failed_call | covered | pass | 8 |
+| The text of an error | crates/mu-client/src/error.rs: the_text_of_an_error_is_code_and_message | covered | pass | 8 |
+| A refusal with a message | crates/mu-client/src/error.rs: a_refusal_with_a_message_shows_the_message | covered | pass | 8 |
+| A refusal with no message | crates/mu-client/src/error.rs: a_refusal_with_no_message_shows_the_whole_text | covered | pass | 8 |
+| A failed call | crates/mu-client/src/error.rs: a_failed_call_shows_the_whole_text | covered | pass | 8 |
+| A new hash asks for a fetch | crates/mu-client/src/config.rs: a_new_hash_asks_for_a_fetch | covered | pass | 8 |
+| Each failure waits longer | crates/mu-client/src/config.rs: each_failure_waits_longer | covered | pass | 8 |
+| An apply starts the waits again | crates/mu-client/src/config.rs: an_apply_starts_the_waits_again | covered | pass | 8 |
+| A failure of an applied hash | crates/mu-client/src/config.rs: a_failure_of_an_applied_hash_changes_nothing | covered | pass | 8 |
+| The hash goes back to the applied one | crates/mu-client/src/config.rs: a_hash_back_to_the_applied_one_stops_the_fetch | covered | pass | 8 |
+| A reply of an older hash | crates/mu-client/src/config.rs: a_reply_of_an_older_hash_is_not_applied | covered | pass | 8 |
+| One wait at a time | crates/mu-client/src/config.rs: one_wait_at_a_time | covered | pass | 8 |
+| A failure during a wait does not count | crates/mu-client/src/config.rs: a_failure_during_a_wait_does_not_count | covered | pass | 8 |
+| A failure during a wait after an apply | crates/mu-client/src/config.rs: a_failure_during_a_wait_after_an_apply_is_reported_once | covered | pass | 8 |
+| A position in the journal of the server | crates/mu-cli/tests/resume.rs: a_stream_from_a_position_resumes | covered | pass | 8 |
+| A position of another journal | crates/mu-cli/tests/resume.rs: a_position_of_another_journal_starts_again | covered | pass | 8 |
+| A position past the end of the journal | crates/mu-cli/tests/resume.rs: a_position_past_the_end_starts_again | covered | pass | 8 |
+| A position at the largest number | crates/mu-cli/tests/resume.rs: a_position_at_the_largest_number_starts_again | covered | pass | 8 |
+| No position | crates/mu-cli/tests/resume.rs: a_stream_with_no_position_starts_from_the_first_event | covered | pass | 8 |
+| The connection is cut | crates/mu-cli/tests/resume.rs: a_cut_connection_names_an_error | covered | pass | 8 |
+| The server ends the stream | crates/mu-cli/tests/resume.rs: a_clean_end_names_no_error | covered | pass | 8 |
+| The server stays away | crates/mu-cli/tests/resume.rs: a_server_that_stays_away_reports_one_loss | covered | pass | 8 |
+| Bytes in both directions | crates/mu-client/src/transport/contract.rs: bytes_arrive_in_order | covered | pass | 8 |
+| Nothing listens | crates/mu-client/src/transport/contract.rs: nothing_listens_fails | covered | pass | 8 |
+| An open after a close | crates/mu-client/src/transport/contract.rs: opens_again_after_a_close | covered | pass | 8 |
+| Two streams of one transport | crates/mu-client/src/transport/contract.rs: two_streams_stay_apart | covered | pass | 8 |
+| A socket path with no file | crates/mu-client/src/transport.rs: a_socket_path_with_no_file_fails | covered | pass | 8 |
+| The text of a failed connect | crates/mu-client/src/client.rs: a_failed_connect_names_the_socket_path | covered | pass | 8 |
+| A client over a transport of the caller | crates/mu-cli/tests/client_library.rs: a_client_over_a_transport_of_the_caller | covered | pass | 8 |
+| A TLS library in the client library | crates/mu-cli/tests/workspace_boundary.rs: client_to_rustls_fails | covered | pass | 8 |
+| The workspace as it is | crates/mu-cli/tests/workspace_boundary.rs: real_workspace_has_no_violation | covered | pass | 8 |
+| A TLS library through another crate | crates/mu-cli/tests/workspace_boundary.rs: tls_through_another_crate_is_a_link | covered | pass | 8 |
+| The client library links no transport library | crates/mu-cli/tests/workspace_boundary.rs: mu_client_links_no_network_transport | covered | pass | 8 |
+| A client rule from the terminal client | crates/mu-cli/tests/source_rules.rs: a_client_rule_from_mu_tui_is_reported | covered | pass | 8 |
+| A client rule in a group of imports | crates/mu-cli/tests/source_rules.rs: a_grouped_use_of_a_client_rule_is_reported | covered | pass | 8 |
+| An import of each name | crates/mu-cli/tests/source_rules.rs: a_glob_of_mu_tui_is_reported | covered | pass | 8 |
+| Another name for the terminal client | crates/mu-cli/tests/source_rules.rs: a_rename_of_mu_tui_is_reported | covered | pass | 8 |
+| Another name inside a group | crates/mu-cli/tests/source_rules.rs: a_self_rename_in_a_group_is_reported | covered | pass | 8 |
+| A part that the verbs can name | crates/mu-cli/tests/source_rules.rs: the_allowed_parts_of_mu_tui_pass | covered | pass | 8 |
+| The source as it is | crates/mu-cli/tests/source_rules.rs: source_of_mu_cli_keeps_its_rules | covered | pass | 8 |
+| The span of a send | crates/mu-cli/tests/client_library.rs: a_send_makes_a_client_span | covered | pass | 8 |
+| The span of a refused call | crates/mu-cli/tests/client_library.rs: a_refused_call_marks_its_span | covered | pass | 8 |
+| The span of a call with no answer | crates/mu-cli/tests/client_library.rs: a_call_with_no_answer_marks_its_span | covered | pass | 8 |
+| No text in a field | crates/mu-cli/tests/client_library.rs: a_span_holds_no_text | covered | pass | 8 |
+| The span of an open | crates/mu-cli/tests/client_library.rs: an_open_makes_a_span | covered | pass | 8 |
+| The span of a failed open | crates/mu-cli/tests/client_library.rs: a_failed_open_marks_its_span | covered | pass | 8 |
+| The count of a lost stream | crates/mu-cli/tests/client_library.rs: a_lost_stream_is_counted | covered | pass | 8 |
+| The count of a stream that the server ends | crates/mu-cli/tests/client_library.rs: a_clean_end_is_counted | covered | pass | 8 |
+| The count of a call with no answer | crates/mu-cli/tests/client_library.rs: a_call_with_no_answer_is_counted | covered | pass | 8 |
+| A lost stream through a relay | crates/mu-cli/tests/client.rs: lost_stream_resumes_through_relay | covered | pass | 8 |
+| The cause of an end with no error | crates/mu-tui/tests/update.rs: a_clean_end_names_the_closed_stream | covered | pass | 8 |
+| The cause of an error | crates/mu-tui/tests/update.rs: an_error_of_the_stream_names_its_text | covered | pass | 8 |
+| A second loss before the stream is back | crates/mu-tui/tests/update.rs: a_second_loss_adds_no_notice | covered | pass | 8 |
+| A loss after a resume | crates/mu-tui/tests/update.rs: a_loss_after_a_resume_adds_a_notice | partial | pass | 8 |
+| The notice stays after the server starts again | crates/mu-tui/tests/update.rs: the_notice_of_a_loss_stays_after_a_reset | partial | pass | 8 |
+| The limit of the terminal client | crates/mu-cli/src/client.rs: the_terminal_client_has_the_default_limit | covered | pass | 8 |
+| Two sends of Enter | crates/mu-tui/tests/app.rs: sends_to_a_world_go_one_at_a_time | covered | pass | 8 |
+| A send while lines wait | crates/mu-tui/tests/app.rs: send_goes_after_the_lines_that_wait | covered | pass | 8 |
+| A send of each line while a send waits | crates/mu-tui/tests/app.rs: lines_go_after_a_send_with_the_same_text | covered | pass | 8 |
+| A send to another world | crates/mu-tui/tests/app.rs: send_to_another_world_does_not_wait | covered | pass | 8 |
+| An answer names its send | crates/mu-tui/tests/app.rs: an_answer_names_its_send | covered | pass | 8 |
 
 ### Not run
 
@@ -267,6 +271,7 @@ None.
 - exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=an_edit_of_a_layout_with_no_world_has_no_world_in_its_span)'`
 - exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_layout_entry_of_a_world_marks_its_span)'`
 - exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_layout_entry_of_a_game_has_no_world_in_its_span)'`
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_renamed_world_marks_its_span_with_the_old_id)'`
 
 ## Dropped
 
@@ -274,11 +279,19 @@ None.
 
 ## Lens notes
 
-- verify: R-28: the requirement now holds for each call that names a world. add_world passes the world of its request (client.rs:313), edit_layout passes a non-empty world (client.rs:566-569), and the tests an_added_world_marks_its_span, an_edit_of_a_layout_with_a_world_marks_its_span and an_edit_of_a_layout_with_no_world_has_no_world_in_its_span assert mu.world.
-- verify: R-29 and R-30: use_layout and save_layout pass world_of(key) (client.rs:529, 552), which keeps a key with a slash, the form of a world id. a_layout_entry_of_a_world_marks_its_span asserts alpha/aria on both spans, and a_layout_entry_of_a_game_has_no_world_in_its_span asserts none for the game key alpha.
-- verify: R-31 and R-32: verification-runs.txt records exit 0 for both commands (lines 9 and 14), after commit cbee60c9 gave the span tests that write a configuration directory of their own.
-- verify: Each request of portal.proto with a world field or a world key now reaches call_span with that world: Send, Connect, Disconnect, RefreshPlayerNames, AddWorld, RemoveWorld, GetSecretStore, SetWorldPassword, SaveLayout, UseLayout and EditLayout.
-- verify: The spans of UseLayout, SaveLayout and EditLayout now carry mu.world where the span of the server may not. The requirement sentence asks for it, so this is no drift that the change must fix.
+- verify: tasks.md holds no read check: no task has a sentence of the form 'Verify by a read of'. apply.json lists all 22 tasks as done.
+- verify: The rename_world call that came with the merge of main runs through PortalClient::call with the old id, as the server span of RenameWorld records it. The test a_renamed_world_marks_its_span_with_the_old_id asserts it.
+- verify: unlisted-edge: a limit that is not whole milliseconds, such as 1500 microseconds, prints its milliseconds rounded down (1 ms), and a limit under 1 ms prints 0 ms. No caller in the repository sets such a limit.
+- verify: unlisted-edge: the open of the backup stream has no limit of mu-client. D5 says that the open of a stream is not under the limit of a call, but Not covered names only the event stream and the watch. The backup verb bounds that open with the wait of the server.
+- verify: The merge of main added PortalClient::rename_world. It runs through the function call, so it has the limit and the span, and it passes the old id as mu.world, as the server does. The test a_renamed_world_marks_its_span_with_the_old_id asserts it.
+- verify: Each request of portal.proto with a field that names a world (world, or a key with a slash) now reaches call_span with that world.
+- verify: I12 names crates/mu-client/src/client.rs as its Enforced path. client.rs holds the call sites, which give the span only the method and the world. The list of the fields and the rule that only the code of an error is recorded are in crates/mu-client/src/telemetry.rs (call_span, ended). The behaviour holds and a_span_holds_no_text asserts it, so this is a remark on the path and no finding.
+- verify: unlisted-edge: a server that answers Subscribe with a journal error gives an open stream whose first message is the error. The client then reports one Lost for each such stream, as D8 states for each stream that ends. The terminal client still shows one notice.
+- verify: unlisted-edge: a verb bounds its steps with within on a client with no limit. A step that this wait ends drops the call, so its span has no error status and mu.client.calls.no_answer does not count it. D5 and D12 tie the count to the limit of the client.
+- verify: This batch read the tests of its own requirements and the changed helpers of crates/mu-cli/tests/support. The tests of mu-tui, of the sends, of the limit and of the configuration retry belong to the requirements of batch 1.
+- verify: the_terminal_client_has_the_default_limit compares with the constant CALL_LIMIT. The value of 30 seconds is fixed by a_call_that_never_ends_gets_no_answer in crates/mu-client/src/limit.rs, which asserts the text with 30 s.
+- verify: The relay test counts one row with the loss on the whole screen. That passed run also shows that no output holds the line, because the alert bar is the one row.
+- verify: The waits of lost_stream_resumes_through_relay read the screen of the client under test, and the relay holds before it cuts. No order of events was found in which the test fails with correct code.
 
 ## Ledger
 
@@ -316,48 +329,52 @@ None.
 | R-30 | 6 | 7 | blocker | in-change | unmet-requirement | ["path","crates/mu-client/src/client.rs",529] | resolved | resolved in round 7 from fixed 2794bd708eb8c4df5cb84f4d6fb36352a080f229 | 6 |  | severity? should-fix 0.67 | SaveLayoutRequest.key can name a world: the proto says it is a world id or the name of a game. The terminal client sends it when a save also sets the entry of a world. PortalClient::save_layout always passes None, so save_layout with the key alpha/aria gives a SaveLayout span with no mu.world, which the requirement sentence forbids. |
 | R-31 | 6 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","unmatched-failure"],"cargo nextest run -p mu-tui -p mu-cli --locked"] | resolved | resolved in round 7 from fixed cbee60c96f55a3861c0e1bf631e323c6ed120a06 | 6 |  |  | a verification run failed and matches no matrix row: exit 100 |
 | R-32 | 6 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","unmatched-failure"],"cargo nextest run -p mu-tui --locked && cargo nextest run -p mu-cli --test client --locked"] | resolved | resolved in round 7 from fixed cbee60c96f55a3861c0e1bf631e323c6ed120a06 | 6 |  |  | a verification run failed and matches no matrix row: exit 100 |
+| R-33 | 8 | 8 | blocker | in-change | unmet-requirement | ["path","crates/mu-tui/src/update.rs",2136] |  |  |  |  | severity? should-fix 0.80 | The notice of a loss goes to the owner `Client`, also while a world has the focus. Its line then goes into the pane `main` of no world, and the screen draws only the panes of the world in focus. So with the layout `default` and `alpha/aria` in focus, no output shows the line. Only the alert bar shows it. After Esc, or after a second loss replaces the alert, the cause of the first loss is nowhere on the screen. The answer in clarify.md says that the line stays in the notices. The specs of the client say that a notice is a line for the world in focus, and that the outputs still show an error after Esc. |
+| R-34 | 8 | 8 | should-fix | in-change | false-test | ["path","crates/mu-tui/tests/update.rs",5129] |  |  |  |  |  | `the_notice_of_a_loss_stays_after_a_reset` counts the rows of `main` that hold the loss, and expects 1. That one row is the alert bar, which a Reset does not remove and which covers the top row of `main`. The lines of a pane start at its bottom, so a line of the loss in the output would be a second row. The test passes while no output holds the line after the Reset. Its other value reads the list of kept notices in the model, which is not what a person sees. |
+| R-35 | 8 | 8 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A lost stream gives a notice with its cause"] |  |  |  |  |  | the requirement 'A lost stream gives a notice with its cause' is PARTIAL: The sentence says "the client SHALL add one notice of the level error", and a scenario says "the notices still hold the line of the loss". Input: the layout `default`, `alpha/aria` in focus, and the event stream ends. The line goes into the pane of no world, so no output on the screen holds it. After Esc, or after the next loss, the cause is gone from the screen (ver-1). The text, the level, the cause and the rule of one notice for each loss hold. |
 
 ## Reviewed files
 
 | path | content | patch |
 |---|---|---|
 | .changes/unreleased/Added-20261215-122527.062.yaml | af3404e1b362d887b62d0ecbe5277e708342547c | sha256:6492022dd7148428aaa7c4e8b1f9f63b64f112571fafd1bd3b1ea43b339c9913 |
-| Cargo.lock | 98641e756e9d9c27b8bc8723fddc98ba73dadc37 | sha256:e2b7fa3ccc8deccf7cae53b48201fbd74d253b42ea49017c20c78b94c1a82352 |
-| Cargo.toml | da3da8b5660449dac3598cb0e69efc8b39716f75 | sha256:0b57c20a8e6076b390fa5c79905db02220e0660cef65c5e6e7829ba6fa8b28f3 |
+| Cargo.lock | 5925469f51de7857eccb84c5b10371fbb00389d8 | sha256:e2b7fa3ccc8deccf7cae53b48201fbd74d253b42ea49017c20c78b94c1a82352 |
+| Cargo.toml | 7e1f101222c137120acf24cd6e4ee2074ec99566 | sha256:0b57c20a8e6076b390fa5c79905db02220e0660cef65c5e6e7829ba6fa8b28f3 |
 | architecture/target.c4 | 9155a83add3b97cd303bf4fb383f8b9a5fe7583a | sha256:c1267c84d634dfbab2742cb28411d916205e0a331328acbdefb2ba9db6adc712 |
 | crates/mu-cli/src/client.rs | 319e097a2be26958312860ccae70d77ba4afc955 | sha256:6b39a771fd5b27b3c8cc5c21944dffe7b1ea99bec05bd1b81457f64ba568ce0d |
-| crates/mu-cli/src/journal_verb.rs | b4f92dafe18c30a4672ac89d1443585f224ca59b | sha256:5727952d7283378687613ca9dcf05050b3c2ab13e4ae3f8c8eab37e3c2f5414d |
+| crates/mu-cli/src/journal_verb.rs | c64f3d693c55e1a5bb22907390168f4e678f1537 | sha256:5727952d7283378687613ca9dcf05050b3c2ab13e4ae3f8c8eab37e3c2f5414d |
 | crates/mu-cli/src/reached.rs | 5fbef5291fa3440172753346b1ea1e3f5b240e33 | sha256:440cd97729acffa8845403443ef548b7f00ce06b5722435c98951a0a94ccc689 |
 | crates/mu-cli/src/remote.rs | 56fb513c116cebb4e85f3c7c53e145d7981f49d4 | sha256:83fe17846777d35261051a22f24e493606ed446e685e0aa4eee65681a3154060 |
 | crates/mu-cli/src/server_control.rs | 6b4bfc47f36b9cbbcad918d98ae254640ee729bf | sha256:d3924613be13ed7769da59ae84566f7159481bf8374b3647546112a2206babd0 |
 | crates/mu-cli/src/telemetry/pipeline.rs | 3f67d84e2c06c423614e0da21fcaa3109d2609bb | sha256:9a16e62fd85cead67b10adf2e5b017d724e87fd04605d222797049c8fb91b9e6 |
-| crates/mu-cli/tests/client.rs | 70fb0a4d94f60b63820bfa8ea7468c96c99f28ab | sha256:f5d2c1e9980459bbdf9d9724b35b314fbb74377ec410339f374fef197f72a16c |
-| crates/mu-cli/tests/client_library.rs | 2860562399ebb2412491572549ba539e55d628e8 | sha256:7bd32a6a7aa539b1cb69b8bd578f5f97a18e83356bbac8b5c4c45a267a0d193d |
+| crates/mu-cli/tests/client.rs | d91d03f1940e42d8f08936e88cc81fb6c00bd6cd | sha256:f5d2c1e9980459bbdf9d9724b35b314fbb74377ec410339f374fef197f72a16c |
+| crates/mu-cli/tests/client_library.rs | f3d9033ad21a65ed6ff7db234e2fd00e1a2849f3 | sha256:401d55ea90a06776a27bade31cceb9dddee30dbe14796f285274d1fd32aaa50a |
 | crates/mu-cli/tests/connection.rs | 4162af1c65434aa3d9c1263631cb5e3f161ac906 | sha256:ff50e371c69561ee0bf7aa432866eceb261805e8a10c3983d39661157192024f |
-| crates/mu-cli/tests/journal.rs | aac1f199f0d4bffe72e72cac7d763ec5ee720b63 | sha256:6b2f18b2c0002480b16568e2130798dbf850a217c609c64a0126fcc96157d7d7 |
-| crates/mu-cli/tests/journal_backup.rs | 2c839d97fe5bfd490482cf4129cadc8e4a83f123 | sha256:094d277770686347e6fe487b65f5f02c313949f632bba27f134e86c6da4d81ee |
+| crates/mu-cli/tests/journal.rs | 9757bcd342a25029073445c48667ff35a5273d9a | sha256:6b2f18b2c0002480b16568e2130798dbf850a217c609c64a0126fcc96157d7d7 |
+| crates/mu-cli/tests/journal_backup.rs | b2c1b03ef4b393c332ac437cffb1003bb82c69d5 | sha256:7dba191a6ea04bd85087b862403ff123728fa316e5599dd459c6e670a1eee900 |
 | crates/mu-cli/tests/live_settings.rs | 5bd4462ed882b03c7e50fc7d4a9884394176855b | sha256:5fce898818a904290b603db4835e1a322deaca64c72f6bde46320244e374aef6 |
 | crates/mu-cli/tests/resume.rs | e85c503be6d88df555c4fccf738e35a42c6a33b0 | sha256:d704befec56c8734fbc2e421247b44eaceac0fac747eb1ef233bc77ed0d62ffc |
 | crates/mu-cli/tests/script_watch.rs | 593bbff42dc9c8b67ea523de2bec2aacc72cce29 | sha256:220c4b8ddd5de914b518a247857dabd2579cf5e59e67fdb3f20254c7f56d6565 |
 | crates/mu-cli/tests/server.rs | 2272ddda3cadadca24d9c61546ee04a09f4afdc7 | sha256:227b2ba3d486a8ca4f4ce1b28cd774c09c43df83ef51f826d71f513f73a0f1d2 |
 | crates/mu-cli/tests/source_rules.rs | ebdd5fd13a7581f1a28eefac57c0afd6f7ff06ac | sha256:e2ba0c4eef0858fe85e2d96d49b20991ffb8a6a1bb67880f9bb28b557a4598a4 |
-| crates/mu-cli/tests/support/mod.rs | 83505d61a006002f9f4640c81d17cc0c5595bd7e | sha256:c1edbcd2369b5fb55e3ab0a9b670dc654e7a3e6a8a6a09eb2cc3f7bc4c18a7d8 |
+| crates/mu-cli/tests/support/mod.rs | f3a6c249545420e7737a6d17a951202768cc8249 | sha256:c1edbcd2369b5fb55e3ab0a9b670dc654e7a3e6a8a6a09eb2cc3f7bc4c18a7d8 |
 | crates/mu-cli/tests/support/process.rs | 48d80823fddb29d402d8574ddc517ca43ad68700 | sha256:9e6ea82e26ac6a58682fb07a5ff3ad284307ee511309b7ffc6b9139aae5e911f |
-| crates/mu-cli/tests/telemetry.rs | a4c948f7cad16fdc15776833f86d534c1bf41f62 | sha256:f327949193ee8b54ce0aa54596eb2870c41b0af5eb053e0d7cc3f7e58d5facf3 |
-| crates/mu-cli/tests/telemetry_engine.rs | 2b504d41e37079d02a6ca7a96fb257aa10f6d02d | sha256:07e771503a0026f4fa6be90e7b47a22ecc14fba636ff8a59f32e39117d9d7fb7 |
+| crates/mu-cli/tests/telemetry.rs | 8bb4cec87e5a7c4f50acd7106f4e7166b639594a | sha256:f327949193ee8b54ce0aa54596eb2870c41b0af5eb053e0d7cc3f7e58d5facf3 |
+| crates/mu-cli/tests/telemetry_engine.rs | a7950a1a786b9594ebf47d1a45f274e5fadd859f | sha256:07e771503a0026f4fa6be90e7b47a22ecc14fba636ff8a59f32e39117d9d7fb7 |
 | crates/mu-cli/tests/tls.rs | 29e7c2b60b624edc8cb56594d04e4439e219ca58 | sha256:491f884a0af0dd215718a24eb90687f3028d5e965e073d41609dcd4561afab09 |
-| crates/mu-cli/tests/workspace_boundary.rs | eecd3e795e7bded85ce2f0242a2bf836600a6887 | sha256:5c69e835a0f12722577e4b73e8f0164c19a49eb29fb7ef573a47cc92d391304d |
+| crates/mu-cli/tests/workspace_boundary.rs | 2b12408f8122d7e5828998ac55cda554cf87b92f | sha256:5c69e835a0f12722577e4b73e8f0164c19a49eb29fb7ef573a47cc92d391304d |
 | crates/mu-cli/tests/world_edit.rs | c97d3d70adffbc620274ff35e14039d9e806df01 | sha256:925bc3990da360a2d217ee846c76eabd9245d2e21095d74f0d573e2b5b6538d1 |
 | crates/mu-cli/tests/world_reload.rs | b04554559c60df5f4d09e45ae377d77b5953f173 | sha256:28dcbaca5ce09e18cd5e31198909e492af1daf00f002f83d456a739a6d686a6b |
-| crates/mu-cli/tests/worlds.rs | 9488d12765e4a205a7046724bc0ae0a8962666c0 | sha256:4b159f24d1578c50acf55e3b7076d26fc03abbc16a47a2d6caa580997e3e997c |
+| crates/mu-cli/tests/world_rename.rs | 4af57af5056958c27322f6b8140cdbbba5bde64a | sha256:58413150c947b11a6f832a7641c481c41731d47862d34da529dcb0adb29c5976 |
+| crates/mu-cli/tests/worlds.rs | cb2bd361500db4855b54227af1f915b23ca34fe0 | sha256:4b159f24d1578c50acf55e3b7076d26fc03abbc16a47a2d6caa580997e3e997c |
 | crates/mu-client/Cargo.toml | 3c81ac6dc7a74476d3790aff68904d0e296c7038 | sha256:839e8ecf1119af7913bde340555895fe917a520349c9b1bae88b4828d260fb34 |
 | crates/mu-client/proptest-regressions/config.txt | 275fb2f607ed894465a11b080b80d338817c224f | sha256:aa14bb1abcddb2a9f0974b80cd213343c5abe2d744c64f3d62794546fc0ed1a5 |
 | crates/mu-client/proptest-regressions/sends.txt | ae6153c4be8bce06987d493ed23df1b939da5a8b | sha256:fcf5fc2ec8983fc589a43faa41cfef84b07f3572703f7a8b1531fca5076fbe9f |
-| crates/mu-client/src/client.rs | 10606ba45c81fab7acc1fefde471d0b5ab5f0d2c | sha256:f8b8b432e17dd9c707cd75de28ac1a7b917155156f51ea55a01bdde3ec5f0a18 |
+| crates/mu-client/src/client.rs | 4f625fc8119c93839775c97430e3588782eddfcb | sha256:1e8d5e0cd82183c9ad70f0a69184f26c9d60adc9549aa1148843cabc52bcf5d2 |
 | crates/mu-client/src/config.rs | 04f74a2f1e1b79d5ac4939261387a9d657d2e613 | sha256:ac064dd9c86da3803fe39e3a114a6f1ed794c3a7b654aa155b35118c2a4d9a0f |
 | crates/mu-client/src/error.rs | f958ceab5f0057c310cc7848b54bf1d335329323 | sha256:3869d51af23e67e8466afb1ee868a823ec760832d8873d011712dcfd75e7b507 |
 | crates/mu-client/src/events.rs | 11c70b85f082ee43dd47a41ecc79038bcf9528ea | sha256:158456e84361fe97be658b8d29f317025ea54cfa03e1e03c5aefc57fdf84d87a |
-| crates/mu-client/src/lib.rs | 661affa494e4bde5dc3f6da04e920feab991d32c | sha256:e43e5df71b7ad2b8dd3f93b3ea39b04a75a4f1ff4ef3eac37c4f47ec00d3fede |
+| crates/mu-client/src/lib.rs | 661affa494e4bde5dc3f6da04e920feab991d32c | sha256:cab7de96690a4f8bb1a97b8f49e4e93a34840e693e893ac51cff0466c7744b5a |
 | crates/mu-client/src/limit.rs | 19f7ae4faa6d92a08b5134396444fc94770ecf85 | sha256:fbbbbe20775a46a02adb7586ffda53119cd25320a5bfbde42b2b64ce84a42b49 |
 | crates/mu-client/src/sends.rs | fc39d204911507fd29351540a2a2f10f64efa700 | sha256:cb41aa83769c6db93b98e068dd20f1e4e7ca0f3a5e0b1ba8fd57b1e469a9ddcf |
 | crates/mu-client/src/telemetry.rs | fd93772f85cc718e544d7dbbe6d5700236ca338e | sha256:c2788ed790e5de3c0bf7e6cb6d2dd398dbcaf3baf1cada98934467fde79a83f3 |
@@ -381,7 +398,7 @@ None.
 | docs/src/content/docs/architecture/terminal-client.mdx | cd2245eba4dadc06fa9f9f46ee43e8156ff4fe05 | sha256:d34d2297b123d5493c244cdeae122696bd55af4f159ccb802c9a4477a7600ac2 |
 | docs/src/content/docs/contributing/workspace.md | c8bff26de79c9e062acc166af64c656d3e63ad78 | sha256:7a5c625582e87590e66078e233242b799f0ab3c04383d94851f8235d253a8a00 |
 | docs/src/content/docs/decisions/client-layers.md | c37d98be17f277b79552eb35eb18683e62a30cc9 | sha256:e56f2bbd1ce7621bc96865afc2210cb95084251780fc07571869f136c94680b1 |
-| docs/src/content/docs/decisions/telemetry.md | 023cd7e70deb19b63a297d40d32cf45b8ebfd83a | sha256:a3e183db98fee016d46b709016a688e39133b07419af9ccce3afbe5cc647f7c5 |
+| docs/src/content/docs/decisions/telemetry.md | 2b432d3d7857de1b37fa467efa08d56f08b856f5 | sha256:a3e183db98fee016d46b709016a688e39133b07419af9ccce3afbe5cc647f7c5 |
 | docs/src/content/docs/decisions/terminal-client-architecture.md | f62d328974cb6aa50fca8ec03a60d3c7927058c0 | sha256:2dafa057af930c7749e6f1e6d7701ace0ff21a47d1644c5b701c6b1ff8b4c881 |
 | openspec/changes/client-core/.openspec.yaml | ddb68da65042b87b5ee2e2af19eed79033bc66e7 |  |
 | openspec/changes/client-core/clarify.md | 80d5550a8eade88d53545fcc790726c695d4ad97 |  |
@@ -391,7 +408,7 @@ None.
 | openspec/changes/client-core/specs/terminal-client/spec.md | cd92cae3b23aceb0e94a6858ee5d50ea09bd6582 |  |
 | openspec/changes/client-core/tasks.md | sha256:b7f009e07de6c618e0628b116be55c0fddc9d4cabdf55a6f23a5f9cc5811ebe7 |  |
 | openspec/review.json | absent |  |
-| spikes/Cargo.lock | 7af1d2c0e770c9c63897a253d4247ea5cefc7932 | sha256:275638fead7f5d905efcc98d4d9b06ad3b9d2176012dbab40cb24e794f4f69b4 |
+| spikes/Cargo.lock | 2991f2c27ffbd881d581678faf9c00d7a2960506 | sha256:2aeff0130dc09b2b0d5fd9781d20f3936b925a020792487a0630987ee96b996a |
 | spikes/native-log/src/bin/nlog.rs | 8a85fd90a24954bf3430bb8c0557a8173869aed2 | sha256:35c4aa2150cfba9d4ad6d3d90bf8a1e1ceffdbce2e8424b306bf87311a1eb634 |
 | spikes/native-log/src/lib.rs | 010451760572ecc559c1e179d95f1950d954aa9a | sha256:e49bba76d7a4254a1c0a4d9602117e5785e6c19b37a42720d22825df5e5e4a1a |
 
