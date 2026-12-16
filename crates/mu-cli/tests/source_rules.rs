@@ -1,6 +1,6 @@
-//! Rules of the Rust source of `mu-core`, `mu-fake-server` and `mu-cli` that a later change can
-//! break without a failing build. The test reads each Rust file of a crate as tokens, so a
-//! comment or a string never counts. A hit names the file and the line.
+//! Rules of the Rust source of `mu-core`, `mu-fake-server`, `mu-cli` and `mu-tui` that a later
+//! change can break without a failing build. The test reads each Rust file of a crate as tokens,
+//! so a comment or a string never counts. A hit names the file and the line.
 //!
 //! - In `mu-core`, the codes of telnet live only in `src/telnet.rs`.
 //! - In `mu-core`, an option code after `WILL`, `WONT`, `DO`, `DONT` or `SB` is a constant of
@@ -14,6 +14,9 @@
 //! engine that the server host builds. The files of its `src` name only the parts of `mu-tui` in
 //! `TUI_PARTS`, and no glob or other name of `mu-tui`. Only these rules hold there, because the
 //! binary waits for time in its own source.
+//!
+//! In `mu-tui`, only the files of `VIEW_USERS` name the module `view`, so `update` works without
+//! it. Only this rule holds there.
 //!
 //! `ALLOWED` names each accepted hit with its crate, its count and a reason.
 
@@ -57,14 +60,35 @@ const ENGINE_NAMES: [&str; 8] = [
 /// clock and the writer of a layout file.
 const TUI_PARTS: [&str; 3] = ["run", "system_ms", "layout_file"];
 
+/// The files of `mu-tui` that name its module `view`: the event loop, which draws each frame, and
+/// the root of the crate, which exports it.
+const VIEW_USERS: [&str; 2] = ["src/run.rs", "src/lib.rs"];
+
+/// The parts after a root that a rule lists.
+#[derive(Clone, Copy)]
+enum Parts {
+    /// Each part outside the list is a hit, and so is a glob or another name of the root.
+    Allowed(&'static [&'static str]),
+    /// Only a part of the list is a hit, whatever follows it.
+    Forbidden(&'static [&'static str]),
+}
+
+/// A rule of the part that a path names right after a root, such as `crate` or the name of a
+/// crate.
+struct PathRule {
+    rule: Rule,
+    root: &'static str,
+    parts: Parts,
+}
+
 /// The rules that a scan applies.
 #[derive(Clone, Copy)]
 struct Rules {
     telnet: bool,
     sleep: bool,
-    /// The rules of `mu-cli`: no part of the recipe or the engine, and only the parts of
-    /// `mu-tui` in `TUI_PARTS`.
-    mu_cli: bool,
+    /// The names that are a hit at each place, and their rule.
+    names: Option<(Rule, &'static [&'static str])>,
+    paths: &'static [PathRule],
 }
 
 impl Rules {
@@ -73,15 +97,44 @@ impl Rules {
         Self {
             telnet,
             sleep: true,
-            mu_cli: false,
+            ..Self::NONE
         }
     }
 
-    /// The rule of the source of `mu-cli`.
-    const MU_CLI: Self = Self {
+    const NONE: Self = Self {
         telnet: false,
         sleep: false,
-        mu_cli: true,
+        names: None,
+        paths: &[],
+    };
+
+    /// The rules of the source of `mu-cli`: no part of the recipe or the engine, and only the
+    /// parts of `mu-tui` in `TUI_PARTS`.
+    const MU_CLI: Self = Self {
+        names: Some((Rule::EngineName, &ENGINE_NAMES)),
+        paths: &[PathRule {
+            rule: Rule::TuiPart,
+            root: "mu_tui",
+            parts: Parts::Allowed(&TUI_PARTS),
+        }],
+        ..Self::NONE
+    };
+
+    /// The rule of each file of `mu-tui` outside `VIEW_USERS`.
+    const NO_VIEW: Self = Self {
+        paths: &[
+            PathRule {
+                rule: Rule::View,
+                root: "crate",
+                parts: Parts::Forbidden(&["view"]),
+            },
+            PathRule {
+                rule: Rule::View,
+                root: "super",
+                parts: Parts::Forbidden(&["view"]),
+            },
+        ],
+        ..Self::NONE
     };
 }
 
@@ -152,13 +205,14 @@ const ALLOWED: &[Allowed] = &[
     },
 ];
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Rule {
     TelnetCode,
     OptionCode,
     Sleep,
     EngineName,
     TuiPart,
+    View,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -178,6 +232,7 @@ impl fmt::Display for Hit {
             Rule::Sleep => "a sleep",
             Rule::EngineName => "a part of the recipe or the engine",
             Rule::TuiPart => "a part of mu-tui that mu-cli does not take",
+            Rule::View => "the view of mu-tui outside the event loop",
         };
         write!(f, "{}:{}: {what}: {}", self.file, self.line, self.text)
     }
@@ -236,20 +291,23 @@ fn scan_tokens(file: &str, tokens: TokenStream, rules: Rules, hits: &mut Vec<Hit
                 let name = ident.to_string();
                 let line = ident.span().start().line;
                 let after = &trees[index + 1..];
-                if rules.mu_cli && name == "mu_tui" {
-                    for text in tui_hits(after) {
+                for path in rules.paths.iter().filter(|path| name == path.root) {
+                    for text in part_hits(after, path.root, path.parts) {
                         hits.push(Hit {
                             file: file.to_owned(),
                             line,
-                            rule: Rule::TuiPart,
+                            rule: path.rule,
                             text,
                         });
                     }
-                    None
-                } else if rules.sleep && SLEEPS.contains(&name.as_str()) {
+                }
+                if rules.sleep && SLEEPS.contains(&name.as_str()) {
                     Some((Rule::Sleep, line, name))
-                } else if rules.mu_cli && ENGINE_NAMES.contains(&name.as_str()) {
-                    Some((Rule::EngineName, line, name))
+                } else if let Some((rule, _)) = rules
+                    .names
+                    .filter(|(_, names)| names.contains(&name.as_str()))
+                {
+                    Some((rule, line, name))
                 } else if telnet_rule && name == "u8" && is_u8_max(after) {
                     Some((Rule::TelnetCode, line, "u8::MAX".to_owned()))
                 } else if telnet_rule && name == "u8" && is_assigned_six(after) {
@@ -274,55 +332,71 @@ fn scan_tokens(file: &str, tokens: TokenStream, rules: Rules, hits: &mut Vec<Hit
     }
 }
 
-/// The texts of the parts of `mu-tui` that `after`, the tokens after the name `mu_tui`, names
-/// and `mu-cli` does not take: a name outside `TUI_PARTS`, a glob, or another name of the crate.
-fn tui_hits(after: &[TokenTree]) -> Vec<String> {
+/// The texts of the hits of `parts` in `after`, the tokens after the name `root`. With an allowed
+/// list, a name outside the list, a glob and another name of the root are hits. With a forbidden
+/// list, only a name of the list is one.
+fn part_hits(after: &[TokenTree], root: &str, parts: Parts) -> Vec<String> {
     match after {
-        [TokenTree::Ident(word), TokenTree::Ident(name), ..] if word == "as" => {
-            vec![format!("mu_tui as {name}")]
-        }
+        [TokenTree::Ident(word), TokenTree::Ident(name), ..] if word == "as" => match parts {
+            Parts::Allowed(_) => vec![format!("{root} as {name}")],
+            Parts::Forbidden(_) => Vec::new(),
+        },
         [TokenTree::Punct(first), TokenTree::Punct(second), next, ..]
             if first.as_char() == ':' && second.as_char() == ':' =>
         {
+            let item_hit = |item: &[TokenTree]| match parts {
+                Parts::Allowed(allowed) => outside_hit(item, root, allowed),
+                Parts::Forbidden(forbidden) => inside_hit(item, root, forbidden),
+            };
             match next {
                 TokenTree::Group(group) => {
                     let items: Vec<TokenTree> = group.stream().into_iter().collect();
                     items
                         .split(|tree| matches!(tree, TokenTree::Punct(comma) if comma.as_char() == ','))
-                        .filter_map(tui_item_hit)
+                        .filter_map(item_hit)
                         .collect()
                 }
-                other => tui_item_hit(std::slice::from_ref(other))
-                    .into_iter()
-                    .collect(),
+                other => item_hit(std::slice::from_ref(other)).into_iter().collect(),
             }
         }
         _ => Vec::new(),
     }
 }
 
-/// The text of `item`, one item of a path or a group after `mu_tui::`, if `mu-cli` does not take
-/// it. A part of `TUI_PARTS` passes, also under another name, and so does `self` with no new
-/// name.
-fn tui_item_hit(item: &[TokenTree]) -> Option<String> {
+/// The text of `item`, one item of a path or a group after `root`, if `forbidden` holds its name.
+fn inside_hit(item: &[TokenTree], root: &str, forbidden: &[&str]) -> Option<String> {
+    match item {
+        [TokenTree::Ident(name), ..] if forbidden.contains(&name.to_string().as_str()) => {
+            Some(format!("{root}::{name}"))
+        }
+        _ => None,
+    }
+}
+
+/// The text of `item`, one item of a path or a group after `root`, if `allowed` does not take
+/// it. A part of `allowed` passes, also under another name, and so does `self` with no new name.
+/// In a group, a part with a longer path after it does not pass. A further `super` passes here,
+/// because the scan takes it as a root of its own.
+fn outside_hit(item: &[TokenTree], root: &str, allowed: &[&str]) -> Option<String> {
     match item {
         [] => None,
         [
             TokenTree::Ident(name),
             TokenTree::Ident(word),
             TokenTree::Ident(new),
-        ] if name == "self" && word == "as" => Some(format!("mu_tui::{{self as {new}}}")),
+        ] if name == "self" && word == "as" => Some(format!("{root}::{{self as {new}}}")),
         [TokenTree::Ident(name)] if name == "self" => None,
+        [TokenTree::Ident(name), ..] if name == "super" => None,
         [TokenTree::Ident(name), rest @ ..]
-            if TUI_PARTS.contains(&name.to_string().as_str())
+            if allowed.contains(&name.to_string().as_str())
                 && matches!(rest, [] | [TokenTree::Ident(_), TokenTree::Ident(_)]) =>
         {
             None
         }
-        [TokenTree::Ident(name), ..] => Some(format!("mu_tui::{name}")),
-        [TokenTree::Punct(star), ..] if star.as_char() == '*' => Some("mu_tui::*".to_owned()),
+        [TokenTree::Ident(name), ..] => Some(format!("{root}::{name}")),
+        [TokenTree::Punct(star), ..] if star.as_char() == '*' => Some(format!("{root}::*")),
         other => Some(format!(
-            "mu_tui::{}",
+            "{root}::{}",
             other.iter().map(ToString::to_string).collect::<String>()
         )),
     }
@@ -785,4 +859,89 @@ fn the_engine_names_are_the_parts_of_the_host() {
 #[test]
 fn engine_rule_ignores_a_sleep() {
     assert_eq!(probe_mu_cli("fn f() { tokio::time::sleep(d).await; }"), []);
+}
+
+/// The hits of the rule of the view on `text` as `file` of `mu-tui`.
+fn view_hits(file: &str, text: &str) -> Vec<Hit> {
+    if VIEW_USERS.contains(&file) {
+        Vec::new()
+    } else {
+        scan(file, text, Rules::NO_VIEW)
+    }
+}
+
+/// The hit of the rule of the view on line 1 of `file`.
+fn view_hit(file: &str, text: &str) -> Hit {
+    Hit {
+        file: file.to_owned(),
+        line: 1,
+        rule: Rule::View,
+        text: text.to_owned(),
+    }
+}
+
+/// Each Rust file of `src` of `mu-tui`, with its path from the crate root.
+fn mu_tui_sources() -> impl Iterator<Item = (String, String)> {
+    rust_files("mu-tui")
+        .into_iter()
+        .filter(|(name, _)| name.starts_with("src/"))
+}
+
+#[test]
+fn source_of_mu_tui_names_no_view() {
+    let hits: Vec<Hit> = mu_tui_sources()
+        .flat_map(|(name, text)| view_hits(&name, &text))
+        .collect();
+    assert_eq!(hits, []);
+}
+
+#[test]
+fn a_path_to_the_view_is_reported() {
+    assert_eq!(
+        view_hits(
+            "src/update.rs",
+            "fn f() { crate::view::solved_now(model); }"
+        ),
+        [view_hit("src/update.rs", "crate::view")]
+    );
+}
+
+#[test]
+fn the_view_in_a_group_is_reported() {
+    assert_eq!(
+        view_hits("src/update.rs", "use crate::{model::Model, view::front};"),
+        [view_hit("src/update.rs", "crate::view")]
+    );
+}
+
+#[test]
+fn a_super_path_to_the_view_is_reported() {
+    assert_eq!(
+        view_hits(
+            "src/model/session.rs",
+            "fn f() { super::super::view::front(m); }"
+        ),
+        [view_hit("src/model/session.rs", "super::view")]
+    );
+}
+
+#[test]
+fn another_name_for_the_view_is_reported() {
+    assert_eq!(
+        view_hits("src/update.rs", "use crate::{view as v};"),
+        [view_hit("src/update.rs", "crate::view")]
+    );
+}
+
+#[test]
+fn the_event_loop_names_the_view() {
+    assert_eq!(view_hits("src/run.rs", "use crate::view::view;"), []);
+}
+
+#[test]
+fn a_variable_named_view_passes() {
+    assert_eq!(
+        view_hits("src/update.rs", "fn f() { let view = open.view(); }"),
+        []
+    );
 }
