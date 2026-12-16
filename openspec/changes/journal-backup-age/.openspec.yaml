@@ -1,0 +1,6 @@
+schema: spec-driven-reviewed
+created: 2026-12-16
+goal: |
+  A backup can be written as an age encrypted file, and a restore can read one. age is a small,
+  open file encryption format with public keys and passphrases. The plain text of the backup
+  never reaches the disk.
