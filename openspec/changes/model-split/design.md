@@ -25,7 +25,7 @@ See proposal.md for the motivation. These facts of the code shape the approach:
 
 ### D1: A sub-model is a child module of `model` with private fields
 
-`model.rs` stays the file of the module `model`. Each sub-model is a file in `crates/mu-tui/src/model/`. A private field of a child module is closed for its parent too. So `model.rs`, `update.rs` and each other file can only call the methods, and the compiler enforces that.
+`model.rs` stays the file of the module `model`. Each sub-model is a file in `crates/mu-tui/src/model/`. A private field of a child module is closed for its parent too. So `model.rs`, `update.rs` and each other file can only call the methods, and the compiler enforces that. A later change can still open a field with `pub(crate)`, so a source rule of D11 reports such a field.
 
 `Model` holds each sub-model as one `pub(crate)` field. A method of `Model` that needs two sub-models borrows two fields, which a getter does not allow. An example is `panes.at(key, &caps)`.
 
@@ -97,7 +97,7 @@ A replay takes the kept notices out, and puts them back with their panes. The me
 
 ### D6: `Editors` owns the input focus and the completion
 
-A change of the input focus makes the matches of the completion wrong. Two functions of `update.rs` reset the completion by hand today. The method `focus_on(now, next)` does both. `now` is the editor that has the input focus in the layout on the screen.
+A change of the input focus makes the matches of the completion wrong. Two functions of `update.rs` reset the completion by hand today. The method `focus_on(now, next)` does both. `now` is the editor that has the input focus in the layout on the screen. If `next` is `now`, the matches stay. Two new tests fix both sides through `update`, because today only a click into another editor has a test.
 
 The fields of `Completion` become private to `completion.rs`. Its methods are `forget`, `edited`, `undo_steps`, `redo_steps`, `show` and `next`. The functions that read the model, such as `matches`, stay functions of `&Model`.
 
@@ -113,7 +113,7 @@ The text of the quit hint needs the count of the lines that wait, so it takes th
 
 The state machine of `on_key` and `on_cut_reply_key` becomes the method `take(key)`. It gives one of three results: the key is part of an answer, the keys that the player pressed, or the events of a rebuilt answer. `update` then handles the keys and the events as it does today.
 
-The method is pure, so it needs no model. The existing tests cover it through `update`.
+The method is pure, so it needs no model. The existing tests cover it through `update`, but none reaches the limit of 256 keys of a graphics answer. A new test fixes that limit.
 
 ### D9: `Edits` owns arrange mode and the mouse
 
@@ -125,30 +125,33 @@ The fields of `Arrange` become private to `arrange.rs`. The steps of the mode be
 
 The new file `geometry.rs` takes these functions from `view.rs`, with no change of their code: `solved`, `solved_now`, `front`, `title_cells`, `menu_anchor`, `anchor_in` and `model_input`. `lib.rs` exports `solved` and `solved_now` from there, so their public names stay.
 
-`view` still writes the size of the frame, through the method `Model::resize`. So the size comes into `update` as a field, as the issue asks. The rectangles stay a function of the model.
+The constant `TITLE_GAP` moves with `title_cells`, because `title_row` of `view.rs` can read it there.
+
+`view` still writes the size of the frame, through the method `Model::resize`. The event loop starts that draw, so the size comes into `update` as a field. The rectangles stay a function of the model.
 
 Alternative: the event loop stores the rectangles after each frame. A message that changes the layout then leaves old rectangles until the next frame. The tests send several messages with no frame between them, so they then get old rectangles. This alternative can change the behavior.
 
-### D11: Two source rules hold the boundaries
+### D11: Three source rules hold the boundaries
 
-`crates/mu-cli/tests/source_rules.rs` gets two rules for `mu-tui`. Both look at the part of a path after a root, in the form that `tui_hits` has for the root `mu_tui` today. That function gets the root and the listed parts as arguments.
+`crates/mu-cli/tests/source_rules.rs` gets three rules for `mu-tui`. Two of them look at the part of a path after a root, in the form that `tui_hits` has for the root `mu_tui` today. That function gets two arguments more: the root, and a list that is either allowed or forbidden. With an allowed list, each other part is a hit. With a forbidden list, only a listed part is a hit, whatever follows it. After `super`, the scan takes each further `super` as a root too.
 
 | Rule | Files | What it lists |
 |---|---|---|
-| No view | Each file of `src` but `run.rs` and `lib.rs` | `view` is the one forbidden part, after `crate` and `super` |
+| Private fields | Each file of `src/model` | No list. A `pub` inside the fields of a struct is a hit |
+| No view | Each file of `src` but `run.rs` and `lib.rs` | The forbidden part `view`, after `crate` and `super` |
 | No terminal | `session.rs` | `crate::history`, `crate::names`, `ratatui::style`, and the parts `Level`, `Owner` and `PaneKey` of `super` |
 | No terminal | `layout_set.rs` | No part of `crate` and no part of `super` |
 | No terminal | `notices.rs` | The parts `Level`, `Owner` and `PaneKey` of `super` |
 
-In the files of the second rule, the names `termina` and `ratatui_textarea` are hits at each place. The unit tests of the sub-models go into `crates/mu-tui/src/model/tests.rs`, so no test module of a sub-model needs `use super::*`.
+For the rule "No terminal", each list is an allowed list, and the names `termina` and `ratatui_textarea` are hits at each place. The rule names its files, so its test first asserts that each one exists. A renamed file then fails the test. The unit tests of the sub-models go into `crates/mu-tui/src/model/tests.rs`, so no test module of a sub-model needs `use super::*`.
 
-`mu-tui` gets these two rules only. The sleep rule and the telnet rules do not apply to it.
+`mu-tui` gets these three rules only. The sleep rule and the telnet rules do not apply to it.
 
 ### D12: One commit group for each sub-model, and no edit of a test
 
 Each task group leaves the workspace green. The order follows the fields: the geometry first, because it removes the calls from `update` to `view`, and then the sub-models that the others use.
 
-No file under `crates/mu-tui/tests` changes, and `crates/mu-cli/tests/client.rs` does not change. The last task checks this with a diff to the merge base. If a test must change, the code changed its behavior.
+No existing test under `crates/mu-tui/tests` changes, and `crates/mu-cli/tests/client.rs` does not change. The change can add a test there. Task 10.2 makes sure that the diff to the merge base removes no line of these files. If a test must change, the code changed its behavior.
 
 ### D13: No telemetry and no trait
 
@@ -170,6 +173,7 @@ The change adds no entry point, no exit point and no seam. So it adds no span an
 
 | Requirement | Decision |
 |---|---|
+| The sub-models of the terminal client keep their fields private | D1, D2, D11 |
 | The terminal client changes its model without the view | D10, D11 |
 | The screen rules of the terminal client name no terminal | D2, D3, D4, D5, D11 |
 
@@ -182,20 +186,23 @@ The change adds no entry point, no exit point and no seam. So it adds no span an
 - `crates/mu-tui/src/model/editors.rs` (new), `crates/mu-tui/src/model/keys.rs` (new), `crates/mu-tui/src/model/late_replies.rs` (new) and `crates/mu-tui/src/model/edits.rs` (new) take the rules that `crates/mu-tui/src/update.rs` holds today.
 - `crates/mu-tui/src/geometry.rs` (new) takes functions of `crates/mu-tui/src/view.rs`.
 - `crates/mu-tui/src/model/tests.rs` (new) uses `proptest`, a dev-dependency of `mu-tui`, in the form of `the_latest_hash_wins` in `crates/mu-tui/tests/update.rs`.
-- The two source rules use the scanner of `crates/mu-cli/tests/source_rules.rs`.
+- The three source rules use the scanner of `crates/mu-cli/tests/source_rules.rs`.
 
 ## Invariants
 
 - I1: After the first list ends, the focus names a world that is not gone. With no such world, it names none. Enforced: `crates/mu-tui/src/model/session.rs`. Test: `the_focus_names_a_shown_world`.
 - I2: At most one list of the worlds is with the server. Enforced: `crates/mu-tui/src/model/session.rs`. Test: `one_list_is_with_the_server`.
-- I3: After a save that the server refused, the layouts are the ones that the last configuration gave. Enforced: `crates/mu-tui/src/model/layout_set.rs`. Test: `a_restore_gives_the_served_layouts`.
+- I3: After a save that the server refused, the layouts are the ones that were in use right after the last configuration came. Enforced: `crates/mu-tui/src/model/layout_set.rs`. Test: `a_restore_gives_the_served_layouts`.
 - I4: Outside of one input, no name of a pressed key stays. Enforced: `crates/mu-tui/src/model/keys.rs`. Test: `no_press_stays_after_a_message`.
 - I5: The memory of the streams with no output holds at most 256 pairs. Enforced: `crates/mu-tui/src/model/notices.rs`. Test: `the_notice_comes_back_after_256_newer_pairs`.
 - I6: The held bytes of a cut answer are at most `PENDING_MAX`. Enforced: `crates/mu-tui/src/model/late_replies.rs`. Test: `the_held_bytes_stay_in_their_limit`.
-- I7: A change of the input focus forgets the matches of the completion. Enforced: `crates/mu-tui/src/model/editors.rs`. Test: `a_click_into_another_editor_forgets_the_completion`.
+- I7: A click into another editor and the entry `editor-next` forget the matches of the completion. Enforced: `crates/mu-tui/src/model/editors.rs`. Test: `a_click_into_another_editor_forgets_the_completion`, `editor_next_forgets_the_completion`.
+- I8: A click into the editor with the input focus keeps the matches of the completion. Enforced: `crates/mu-tui/src/model/editors.rs`. Test: `a_click_into_the_same_editor_keeps_the_completion`.
+- I9: A graphics answer takes at most 256 keys after its start. Enforced: `crates/mu-tui/src/model/late_replies.rs`. Test: `a_graphics_answer_takes_256_keys`.
 
 ## Not covered
 
+- A change of the layout that removes the editor with the input focus. The first editor then takes the focus, and the matches of the completion stay, as today. A reset there changes the behavior.
 - A function that replaces a whole sub-model, such as `model.session = Session::new()`. The field of `Model` is open in the crate. Review alone covers it.
 - A path that reaches `view` through another name, such as an alias in `lib.rs`. The rule reads the tokens of one file, and it does not resolve a name.
 - A type of a terminal crate that a listed module gives. `names` and `history` name no terminal today, and no rule scans them.

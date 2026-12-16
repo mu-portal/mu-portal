@@ -19,15 +19,15 @@ The change is tracked by issue #294. It is finding 7 of the architecture review 
   - `Edits`: arrange mode, the drag of a border and the mouse
 - The first three sub-models name no terminal. They are on the side of the cut that #570 moves.
 - The geometry of the screen moves from `view` into a module of its own. `update` and arrange mode call that module, and they name no function of `view`.
-- Two new source rule tests hold these two boundaries.
+- Three new source rules hold the private fields and these two boundaries.
 
-What you notice: nothing. No key, text, default, limit or refusal changes. No existing test of the terminal client changes, and that is the proof.
+What you notice: nothing. No key, text, default, limit or refusal changes. No existing test of the terminal client changes, and that is the proof. The change only adds tests.
 
 Differs from the issue:
 
 - The issue asks for one pull request for each sub-model. The owner chose one pull request on 2026-12-16, because the implementation review reads the diff between the branch and `main`.
 - The issue names five sub-models. Two of them, `layouts` and `input`, hold a part with a terminal and a part with none, so each is split. `Keys` is new, because its state is the one that most functions write.
-- The issue asks that the geometry comes in as a message or as a field. The size of the screen stays such a field. The rectangles are a function of that size, the layout and the editors. A stored copy of them can be older than the model.
+- The issue asks that the geometry comes in as a message or as a field. The size of the screen stays such a field. `view` writes it, inside the draw that the event loop starts. It must first read the old size, to see whether the screen got too small or big enough again. The rectangles are a function of that size, the layout and the editors. A stored copy of them can be older than the model.
 
 Not in this change:
 
@@ -46,12 +46,12 @@ None.
 
 ### Modified Capabilities
 
-- `developer-workflow`: two new requirements for the source rules of `mu-tui`. `update` works without `view`, and the screen rules of the model name no terminal.
+- `developer-workflow`: three new requirements for the source rules of `mu-tui`. The sub-models keep their fields private, `update` works without `view`, and the screen rules of the model name no terminal.
 
 ## Impact
 
 - `crates/mu-tui/src`: `model.rs` becomes the module `model` with one file for each sub-model. `update.rs`, `view.rs`, `config.rs`, `layouts.rs`, `arrange.rs`, `completion.rs`, `statusline.rs` and `run.rs` call methods in place of fields. The new file `geometry.rs` holds the functions of the geometry.
-- `crates/mu-cli/tests/source_rules.rs`: two new rules.
+- `crates/mu-cli/tests/source_rules.rs`: three new rules.
 - The public names of `mu-tui` stay the same. `mu-cli` does not change.
 - The decision page of the terminal client architecture, and the description of the model in `architecture/model.c4`.
 - No change note, because a user sees no change. The pull request says so.
