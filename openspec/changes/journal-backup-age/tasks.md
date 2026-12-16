@@ -24,7 +24,7 @@
 
 ## 4. Review and the checks of the workspace
 
-- [ ] 4.1 Run the implementation review with `/sb-agent-skills:openspec-review journal-backup-age implementation`, and fix each finding that requests a change. Make sure that the verdict is not changes-requested. Verify with `rg -n '^verdict: approve' openspec/changes/journal-backup-age/review.md`. Covers: none
+- [x] 4.1 Run the implementation review with `/sb-agent-skills:openspec-review journal-backup-age implementation`, and fix each finding that requests a change. Make sure that the verdict is not changes-requested. Verify with `rg -n '^verdict: approve' openspec/changes/journal-backup-age/review.md`. Covers: none
 - [x] 4.2 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none
 
 ## Workflow follow-up
