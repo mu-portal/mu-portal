@@ -1,5 +1,6 @@
 //! Command grammar of the `mu` binary.
 
+pub mod backup_age;
 pub mod backup_format;
 pub mod bootstrap;
 pub mod build_info;

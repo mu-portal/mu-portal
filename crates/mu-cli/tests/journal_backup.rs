@@ -1,9 +1,13 @@
 //! The scenarios of the journal-backup capability, run on the built binary.
 
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::sync::Arc;
 
+use age::armor::{ArmoredReader, ArmoredWriter, Format};
+use age::secrecy::{ExposeSecret as _, SecretString};
+use age::{Decryptor, Encryptor, pq, scrypt};
 use mu_proto::__buffa::oneof::subscribe_response::Message;
 use mu_proto::{EventKind, Hello, WorldState};
 use rusqlite::Connection;
@@ -13,9 +17,9 @@ use sha3::{Digest as _, Sha3_512};
 use tempfile::TempDir;
 
 use support::process::{
-    BOUND, ServerBuilder, ServerProcess, private_tempdir, server_url, wait_until,
+    BOUND, PtyVerb, ServerBuilder, ServerProcess, private_tempdir, server_url, wait_until,
 };
-use support::{ConfigDir, game, mode, mu_async, stderr, stdout};
+use support::{ConfigDir, game, mode, mu_async, mu_stdin, stderr, stdout};
 
 mod support;
 
@@ -862,4 +866,656 @@ async fn the_world_of_an_event_after_a_rename() {
             (&serde_json::json!("beta/bryn"), &events[0]["world_key"])
         );
     }
+}
+
+// The encryption of a backup
+
+const PASSPHRASE: &str = "made-up phrase";
+
+/// The size of one encrypted part of an age file, without its tag.
+const PART: usize = 64 * 1024;
+
+/// Runs `mu journal <args>` on the server of `socket` with `input` on stdin, off the runtime of
+/// the test.
+async fn journal_stdin(socket: &Path, args: &[&str], input: &str) -> Output {
+    let mut all = vec!["journal".to_owned()];
+    all.extend(args.iter().map(|&arg| arg.to_owned()));
+    all.extend(["--server".to_owned(), server_url(socket)]);
+    let input = input.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let args: Vec<&str> = all.iter().map(String::as_str).collect();
+        mu_stdin(&args, &[], input.as_bytes())
+    })
+    .await
+    .unwrap()
+}
+
+/// Runs `mu journal <args>` on the server of `socket` with an empty stdin.
+async fn journal(socket: &Path, args: &[&str]) -> Output {
+    journal_stdin(socket, args, "").await
+}
+
+/// Starts `mu journal <args>` on the server of `socket` on a terminal.
+fn journal_on_a_terminal(socket: &Path, args: &[&str]) -> PtyVerb {
+    let url = server_url(socket);
+    PtyVerb::start(&[&["journal"], args, &["--server", &url]].concat())
+}
+
+fn path(file: &Path) -> &str {
+    file.to_str().unwrap()
+}
+
+/// The text of the secret key `key`, as an identity file holds it.
+fn secret(key: &pq::Identity) -> String {
+    key.to_string().expose_secret().to_owned()
+}
+
+/// The file `name` in `dir` with `text`.
+fn file_with(dir: &TempDir, name: &str, text: &str) -> PathBuf {
+    let file = dir.path().join(name);
+    std::fs::write(&file, text).unwrap();
+    file
+}
+
+/// The text that `identity` decrypts from the age file `file`.
+fn decrypted(file: &Path, identity: &dyn age::Identity) -> String {
+    let bytes = std::fs::read(file).unwrap();
+    let mut text = String::new();
+    Decryptor::new_buffered(ArmoredReader::new(bytes.as_slice()))
+        .unwrap()
+        .decrypt(std::iter::once(identity))
+        .unwrap()
+        .read_to_string(&mut text)
+        .unwrap();
+    text
+}
+
+/// `text` as an age file for `recipient`.
+fn encrypted(text: &[u8], recipient: &dyn age::Recipient) -> Vec<u8> {
+    let encryptor = Encryptor::with_recipients(std::iter::once(recipient)).unwrap();
+    let mut out = encryptor.wrap_output(Vec::new()).unwrap();
+    out.write_all(text).unwrap();
+    out.finish().unwrap()
+}
+
+/// `text` with spaces before its last line end, so that it is `length` bytes long.
+fn padded(text: &str, length: usize) -> String {
+    let body = text.strip_suffix('\n').unwrap();
+    format!("{body}{}\n", " ".repeat(length - text.len()))
+}
+
+/// A backup of five events, and a key to encrypt it to.
+struct Sealed {
+    dir: Arc<TempDir>,
+    plain: PathBuf,
+    journal_id: String,
+    key: pq::Identity,
+    /// The identity file of `key`.
+    identity: PathBuf,
+}
+
+impl Sealed {
+    /// A plain backup of five events and a new key.
+    async fn new() -> Self {
+        let dir = shared_dir();
+        let (plain, journal_id) = backup_of_five(&dir).await;
+        let key = pq::Identity::generate();
+        let identity = file_with(&dir, "key.txt", &format!("# a key\n\n{}\n", secret(&key)));
+        Self {
+            dir,
+            plain,
+            journal_id,
+            key,
+            identity,
+        }
+    }
+
+    fn text(&self) -> String {
+        std::fs::read_to_string(&self.plain).unwrap()
+    }
+
+    /// `text` encrypted to the key, with `change` applied to the bytes, as the file `b.age`.
+    fn seal(&self, text: &str, change: impl FnOnce(&mut Vec<u8>)) -> PathBuf {
+        let mut bytes = encrypted(text.as_bytes(), &self.key.to_public());
+        change(&mut bytes);
+        let file = self.dir.path().join("b.age");
+        std::fs::write(&file, bytes).unwrap();
+        file
+    }
+
+    /// The backup encrypted with [`PASSPHRASE`], as the file `p.age`.
+    fn with_passphrase(&self) -> PathBuf {
+        let mut recipient = scrypt::Recipient::new(SecretString::from(PASSPHRASE));
+        // A low cost keeps the test fast.
+        recipient.set_work_factor(2);
+        let file = self.dir.path().join("p.age");
+        std::fs::write(&file, encrypted(self.text().as_bytes(), &recipient)).unwrap();
+        file
+    }
+
+    async fn waiting(&self) -> ServerProcess {
+        waiting(&self.dir, "new.db")
+            .fake_worlds(&[WORLD])
+            .start()
+            .await
+    }
+
+    /// Restores `file` with `args` and `input` into a server that waits. The restore must fail
+    /// with `text`, and the server still waits.
+    async fn refuses(&self, file: &Path, args: &[&str], input: &str, text: &str) -> Output {
+        let server = self.waiting().await;
+        let args = [&["restore", path(file)], args].concat();
+        let output = journal_stdin(server.socket(), &args, input).await;
+        fails_with(&output, text);
+        still_waits(&server).await;
+        output
+    }
+
+    /// [`Self::refuses`] with the identity file of the key.
+    async fn refuses_with_key(&self, file: &Path, text: &str) {
+        self.refuses(file, &["--identity", path(&self.identity)], "", text)
+            .await;
+    }
+
+    /// Restores `file` with `args` and `input`, which must restore five events.
+    async fn restores(&self, file: &Path, args: &[&str], input: &str) -> ServerProcess {
+        let server = waiting(&self.dir, "new.db").start().await;
+        let args = [&["restore", path(file)], args].concat();
+        let output = journal_stdin(server.socket(), &args, input).await;
+        assert_eq!(
+            stdout(&output),
+            format!(
+                "{}: 5 events restored to the journal {}\n",
+                file.display(),
+                self.journal_id
+            ),
+            "{}",
+            stderr(&output)
+        );
+        assert_eq!(output.status.code(), Some(0));
+        server
+    }
+}
+
+const DAMAGED: &str = "the backup is damaged or ends early";
+
+/// The two backups hold the same lines.
+fn same_lines(one: &str, other: &str) {
+    let values = |text: &str| -> Vec<Value> {
+        text.lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    };
+    assert_eq!(values(one), values(other));
+}
+
+// A backup can be encrypted to public keys
+
+#[tokio::test]
+async fn a_backup_for_a_recipients_file() {
+    let sealed = Sealed::new().await;
+    let keys = file_with(
+        &sealed.dir,
+        "keys.txt",
+        &format!("# a comment\n\n{}\n", sealed.key.to_public()),
+    );
+    let server = on_file(&sealed.dir, "src.db").start().await;
+    let file = sealed.dir.path().join("b.age");
+    let args = ["backup", path(&file), "--recipients-file", path(&keys)];
+    let output = journal(server.socket(), &args).await;
+    assert_eq!(
+        stdout(&output),
+        format!(
+            "{}: 5 events of the journal {}\n",
+            file.display(),
+            sealed.journal_id
+        ),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(mode(&file), 0o600);
+    same_lines(&decrypted(&file, &sealed.key), &sealed.text());
+}
+
+#[tokio::test]
+async fn a_backup_for_two_recipients() {
+    let sealed = Sealed::new().await;
+    let other = pq::Identity::generate();
+    let keys = file_with(&sealed.dir, "keys.txt", &other.to_public().to_string());
+    let server = on_file(&sealed.dir, "src.db").start().await;
+    let file = sealed.dir.path().join("b.age");
+    let key = sealed.key.to_public().to_string();
+    let args = [
+        "backup",
+        path(&file),
+        "--recipient",
+        &key,
+        "--recipients-file",
+        path(&keys),
+    ];
+    let output = journal(server.socket(), &args).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    for identity in [&sealed.key, &other] {
+        same_lines(&decrypted(&file, identity), &sealed.text());
+    }
+}
+
+// An encrypted backup is an age file with the lines of a plain backup
+
+#[tokio::test]
+async fn an_empty_journal_for_a_recipient() {
+    let dir = shared_dir();
+    let server = on_file(&dir, "j.db").start().await;
+    let key = pq::Identity::generate();
+    let file = dir.path().join("b.age");
+    let public = key.to_public().to_string();
+    let args = ["backup", path(&file), "--recipient", &public];
+    let output = journal(server.socket(), &args).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = decrypted(&file, &key);
+    let header: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        (text.lines().count(), header["version"].as_u64()),
+        (1, Some(2))
+    );
+}
+
+#[tokio::test]
+async fn a_file_that_exists_asks_for_no_backup_passphrase() {
+    let dir = shared_dir();
+    let file = file_with(&dir, "b.age", "keep");
+    let socket = dir.path().join("none.sock");
+    let mut verb = journal_on_a_terminal(&socket, &["backup", path(&file), "--passphrase"]);
+    assert_eq!(verb.exit_code().await, 1);
+    let shown = String::from_utf8_lossy(&verb.output()).into_owned();
+    assert!(shown.contains("something is at the path"), "{shown}");
+    assert!(!shown.contains("passphrase for"), "{shown}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "keep");
+}
+
+// A backup can be encrypted with a passphrase
+
+#[tokio::test]
+async fn a_backup_passphrase_on_stdin() {
+    let sealed = Sealed::new().await;
+    let server = on_file(&sealed.dir, "src.db").start().await;
+    let file = sealed.dir.path().join("b.age");
+    let args = ["backup", path(&file), "--passphrase"];
+    let output = journal_stdin(server.socket(), &args, &format!("{PASSPHRASE}\n")).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let identity = scrypt::Identity::new(SecretString::from(PASSPHRASE));
+    same_lines(&decrypted(&file, &identity), &sealed.text());
+}
+
+#[tokio::test]
+async fn a_backup_passphrase_on_a_terminal() {
+    let dir = shared_dir();
+    let server = on_file(&dir, "j.db").start().await;
+    let file = dir.path().join("b.age");
+    let args = ["backup", path(&file), "--passphrase"];
+    let mut verb = journal_on_a_terminal(server.socket(), &args);
+    verb.answer("b.age: ", PASSPHRASE).await;
+    verb.answer("passphrase again: ", PASSPHRASE).await;
+    assert_eq!(verb.exit_code().await, 0);
+    let shown = String::from_utf8_lossy(&verb.output()).into_owned();
+    assert!(!shown.contains(PASSPHRASE), "{shown}");
+    assert!(file.exists());
+}
+
+#[tokio::test]
+async fn two_backup_passphrases_that_differ() {
+    let dir = shared_dir();
+    let file = dir.path().join("b.age");
+    let socket = dir.path().join("none.sock");
+    let mut verb = journal_on_a_terminal(&socket, &["backup", path(&file), "--passphrase"]);
+    verb.answer("b.age: ", PASSPHRASE).await;
+    verb.answer("passphrase again: ", "another phrase").await;
+    assert_eq!(verb.exit_code().await, 1);
+    assert!(!file.exists());
+}
+
+#[tokio::test]
+async fn an_empty_backup_passphrase() {
+    let dir = shared_dir();
+    let file = dir.path().join("b.age");
+    let socket = dir.path().join("none.sock");
+    let output = journal(&socket, &["backup", path(&file), "--passphrase"]).await;
+    fails_with(&output, "stdin gave no passphrase");
+    assert!(!file.exists());
+}
+
+#[tokio::test]
+async fn a_backup_passphrase_with_a_key() {
+    let dir = shared_dir();
+    let file = dir.path().join("b.age");
+    let socket = dir.path().join("none.sock");
+    for option in ["--recipient", "--recipients-file"] {
+        let args = ["backup", path(&file), "--passphrase", option, "value"];
+        let output = journal(&socket, &args).await;
+        assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+        for name in ["--passphrase", option] {
+            assert!(stderr(&output).contains(name), "{}", stderr(&output));
+        }
+    }
+}
+
+// A backup refuses a key that it cannot use
+
+/// Runs a backup with `option` and `value` and no server. It must fail with each of `texts`, and
+/// make no file and no server.
+async fn refused_key(dir: &TempDir, option: &str, value: &str, texts: &[&str]) -> Output {
+    let file = dir.path().join("b.age");
+    let socket = dir.path().join("none.sock");
+    let output = journal(&socket, &["backup", path(&file), option, value]).await;
+    for text in texts {
+        fails_with(&output, text);
+    }
+    assert_eq!((file.exists(), socket.exists()), (false, false));
+    output
+}
+
+#[tokio::test]
+async fn a_secret_key_as_a_recipient_is_not_shown() {
+    let dir = shared_dir();
+    let secret = secret(&pq::Identity::generate());
+    let output = refused_key(&dir, "--recipient", &secret, &["--recipient", "age1pq1"]).await;
+    assert!(!stderr(&output).contains(&secret), "{}", stderr(&output));
+}
+
+#[tokio::test]
+async fn a_bad_line_in_a_recipients_file() {
+    // The public key of the example in the age documentation, which is a classic key.
+    const CLASSIC: &str = "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p";
+    let dir = shared_dir();
+    let key = pq::Identity::generate().to_public();
+    let keys = file_with(&dir, "keys.txt", &format!("{key}\n{CLASSIC}\n"));
+    let texts = [path(&keys), "line 2"];
+    let output = refused_key(&dir, "--recipients-file", path(&keys), &texts).await;
+    assert!(!stderr(&output).contains(CLASSIC), "{}", stderr(&output));
+}
+
+#[tokio::test]
+async fn a_missing_recipients_file() {
+    let dir = shared_dir();
+    let keys = dir.path().join("none.txt");
+    refused_key(&dir, "--recipients-file", path(&keys), &[path(&keys)]).await;
+}
+
+#[tokio::test]
+async fn a_recipients_file_with_no_key() {
+    let dir = shared_dir();
+    let keys = file_with(&dir, "keys.txt", "# a comment\n");
+    let texts = [path(&keys), "holds no public key"];
+    refused_key(&dir, "--recipients-file", path(&keys), &texts).await;
+}
+
+// A restore reads the secret key from a file
+
+#[tokio::test]
+async fn a_restore_with_an_identity_file() {
+    let sealed = Sealed::new().await;
+    let file = sealed.seal(&sealed.text(), |_| {});
+    let server = sealed
+        .restores(&file, &["--identity", path(&sealed.identity)], "")
+        .await;
+    stop(server).await;
+    let server = on_file(&sealed.dir, "new.db").start().await;
+    let again = sealed.dir.path().join("again.jsonl");
+    let output = backup(&server, &again).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    same_lines(&std::fs::read_to_string(&again).unwrap(), &sealed.text());
+}
+
+#[tokio::test]
+async fn a_restore_with_the_second_identity_file() {
+    let sealed = Sealed::new().await;
+    let file = sealed.seal(&sealed.text(), |_| {});
+    let other = secret(&pq::Identity::generate());
+    let other = file_with(&sealed.dir, "other.txt", &other);
+    let args = [
+        "--identity",
+        path(&other),
+        "--identity",
+        path(&sealed.identity),
+    ];
+    sealed.restores(&file, &args, "").await;
+}
+
+#[tokio::test]
+async fn a_restore_with_a_secret_key_from_a_pipe() {
+    let sealed = Sealed::new().await;
+    let file = sealed.seal(&sealed.text(), |_| {});
+    sealed
+        .restores(&file, &["--identity", "/dev/stdin"], &secret(&sealed.key))
+        .await;
+}
+
+// A restore detects an encrypted backup
+
+#[tokio::test]
+async fn a_restore_of_the_text_form() {
+    let sealed = Sealed::new().await;
+    let file = sealed.seal(&sealed.text(), |bytes| {
+        let mut out = ArmoredWriter::wrap_output(Vec::new(), Format::AsciiArmor).unwrap();
+        out.write_all(bytes).unwrap();
+        *bytes = out.finish().unwrap();
+    });
+    sealed
+        .restores(&file, &["--identity", path(&sealed.identity)], "")
+        .await;
+}
+
+#[tokio::test]
+async fn a_restore_of_an_encrypted_version_1_backup() {
+    let sealed = Sealed::new().await;
+    let old = std::fs::read_to_string(version_1(&sealed.dir)).unwrap();
+    let file = sealed.seal(&old, |_| {});
+    let server = waiting(&sealed.dir, "new.db").start().await;
+    let args = ["restore", path(&file), "--identity", path(&sealed.identity)];
+    let output = journal(server.socket(), &args).await;
+    assert!(
+        stdout(&output).contains("5 events restored"),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[tokio::test]
+async fn a_changed_text_inside_an_encrypted_backup() {
+    let sealed = Sealed::new().await;
+    let bad = changed(&sealed.plain, "text.jsonl", |values| {
+        values[3]["text"] = "changed".into();
+    });
+    let file = sealed.seal(&std::fs::read_to_string(bad).unwrap(), |_| {});
+    sealed.refuses_with_key(&file, "line 4").await;
+}
+
+// A restore asks for the passphrase of a backup
+
+#[tokio::test]
+async fn a_restore_passphrase_on_stdin() {
+    let sealed = Sealed::new().await;
+    let file = sealed.with_passphrase();
+    sealed
+        .restores(&file, &[], &format!("{PASSPHRASE}\n"))
+        .await;
+}
+
+#[tokio::test]
+async fn a_restore_passphrase_on_a_terminal() {
+    let sealed = Sealed::new().await;
+    let file = sealed.with_passphrase();
+    let server = waiting(&sealed.dir, "new.db").start().await;
+    let mut verb = journal_on_a_terminal(server.socket(), &["restore", path(&file)]);
+    verb.answer("p.age: ", PASSPHRASE).await;
+    assert_eq!(verb.exit_code().await, 0);
+    let shown = String::from_utf8_lossy(&verb.output()).into_owned();
+    assert!(!shown.contains(PASSPHRASE), "{shown}");
+    assert_eq!(hello(&server).await.last_seq, 5);
+}
+
+#[tokio::test]
+async fn an_empty_restore_passphrase() {
+    let sealed = Sealed::new().await;
+    let file = sealed.with_passphrase();
+    sealed
+        .refuses(&file, &[], "", "stdin gave no passphrase")
+        .await;
+}
+
+#[tokio::test]
+async fn no_server_asks_for_no_restore_passphrase() {
+    let sealed = Sealed::new().await;
+    let file = sealed.with_passphrase();
+    let socket = sealed.dir.path().join("none.sock");
+    let mut verb = journal_on_a_terminal(&socket, &["restore", path(&file)]);
+    assert_eq!(verb.exit_code().await, 1);
+    let shown = String::from_utf8_lossy(&verb.output()).into_owned();
+    assert!(shown.contains("--wait-for-restore"), "{shown}");
+    assert!(!shown.contains("passphrase for"), "{shown}");
+}
+
+// A restore says why it cannot open a backup
+
+#[tokio::test]
+async fn no_identity_is_refused() {
+    let sealed = Sealed::new().await;
+    let file = sealed.seal(&sealed.text(), |_| {});
+    sealed.refuses(&file, &[], "", "--identity").await;
+}
+
+#[tokio::test]
+async fn another_identity_is_refused() {
+    let sealed = Sealed::new().await;
+    let file = sealed.seal(&sealed.text(), |_| {});
+    let other = secret(&pq::Identity::generate());
+    let other = file_with(&sealed.dir, "other.txt", &other);
+    let args = ["--identity", path(&other)];
+    sealed
+        .refuses(&file, &args, "", "no identity opens the backup")
+        .await;
+}
+
+#[tokio::test]
+async fn a_wrong_passphrase_is_refused() {
+    let sealed = Sealed::new().await;
+    let file = sealed.with_passphrase();
+    let text = "the passphrase is wrong or the backup is damaged";
+    sealed.refuses(&file, &[], "another phrase\n", text).await;
+}
+
+#[tokio::test]
+async fn an_identity_for_a_plain_backup_is_refused() {
+    let sealed = Sealed::new().await;
+    sealed
+        .refuses_with_key(&sealed.plain, "the backup is not encrypted")
+        .await;
+}
+
+#[tokio::test]
+async fn an_identity_for_a_passphrase_backup_is_refused() {
+    let sealed = Sealed::new().await;
+    let file = sealed.with_passphrase();
+    sealed
+        .refuses_with_key(&file, "the backup has a passphrase")
+        .await;
+}
+
+#[tokio::test]
+async fn a_bad_identity_file() {
+    let sealed = Sealed::new().await;
+    let file = sealed.seal(&sealed.text(), |_| {});
+    let bad = file_with(&sealed.dir, "bad.txt", "# a key\nnot-a-key\n");
+    let args = ["--identity", path(&bad)];
+    let output = sealed.refuses(&file, &args, "", path(&bad)).await;
+    let shown = stderr(&output);
+    assert!(shown.contains("line 2"), "{shown}");
+    assert!(!shown.contains("not-a-key"), "{shown}");
+}
+
+#[tokio::test]
+async fn a_missing_identity_file() {
+    let sealed = Sealed::new().await;
+    let file = sealed.seal(&sealed.text(), |_| {});
+    let missing = sealed.dir.path().join("missing.txt");
+    let args = ["--identity", path(&missing)];
+    sealed.refuses(&file, &args, "", path(&missing)).await;
+}
+
+#[tokio::test]
+async fn an_identity_file_with_no_key() {
+    let sealed = Sealed::new().await;
+    let file = sealed.seal(&sealed.text(), |_| {});
+    let none = file_with(&sealed.dir, "none.txt", "# a comment\n");
+    let args = ["--identity", path(&none)];
+    let output = sealed.refuses(&file, &args, "", path(&none)).await;
+    fails_with(&output, "holds no identity");
+}
+
+#[tokio::test]
+async fn a_secret_key_in_the_place_of_a_file_is_not_shown() {
+    let sealed = Sealed::new().await;
+    let file = sealed.seal(&sealed.text(), |_| {});
+    let upper = secret(&sealed.key);
+    for key in [upper.to_lowercase(), upper] {
+        let restore = sealed
+            .refuses(&file, &["--identity", &key], "", "--identity")
+            .await;
+        std::fs::remove_file(sealed.dir.path().join("new.db")).unwrap();
+        let dir = shared_dir();
+        let backup = refused_key(&dir, "--recipients-file", &key, &["--recipients-file"]).await;
+        for output in [restore, backup] {
+            assert!(!stderr(&output).contains(&key), "{}", stderr(&output));
+        }
+    }
+}
+
+// A restore refuses a damaged encrypted backup
+
+fn flip_near_the_end(bytes: &mut [u8]) {
+    let at = bytes.len() - 50;
+    bytes[at] ^= 1;
+}
+
+#[tokio::test]
+async fn a_changed_byte_in_an_encrypted_backup() {
+    let sealed = Sealed::new().await;
+    let file = sealed.seal(&sealed.text(), |bytes| flip_near_the_end(bytes));
+    sealed.refuses_with_key(&file, DAMAGED).await;
+}
+
+#[tokio::test]
+async fn damage_after_good_lines() {
+    let sealed = Sealed::new().await;
+    let text = padded(&sealed.text(), PART + 1000);
+    let file = sealed.seal(&text, |bytes| flip_near_the_end(bytes));
+    sealed.refuses_with_key(&file, DAMAGED).await;
+}
+
+#[tokio::test]
+async fn damage_after_the_last_event() {
+    let sealed = Sealed::new().await;
+    let text = padded(&sealed.text(), PART);
+    let file = sealed.seal(&text, |bytes| bytes.push(0));
+    sealed.refuses_with_key(&file, DAMAGED).await;
+}
+
+#[tokio::test]
+async fn an_encrypted_backup_that_ends_early() {
+    let sealed = Sealed::new().await;
+    let file = sealed.seal(&sealed.text(), |bytes| bytes.truncate(bytes.len() - 20));
+    sealed.refuses_with_key(&file, DAMAGED).await;
+    std::fs::remove_file(sealed.dir.path().join("new.db")).unwrap();
+    // The last part holds 1000 bytes of text and a tag of 16 bytes.
+    let text = padded(&sealed.text(), PART + 1000);
+    let file = sealed.seal(&text, |bytes| bytes.truncate(bytes.len() - 1016));
+    sealed.refuses_with_key(&file, DAMAGED).await;
+}
+
+#[tokio::test]
+async fn an_encrypted_backup_cut_in_its_header() {
+    let sealed = Sealed::new().await;
+    let file = sealed.seal(&sealed.text(), |bytes| bytes.truncate(100));
+    sealed.refuses_with_key(&file, DAMAGED).await;
 }

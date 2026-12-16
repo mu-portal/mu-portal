@@ -165,6 +165,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
     (
         "mu-cli",
         &[
+            "age",
             "axum",
             "axum-server",
             "buffa",

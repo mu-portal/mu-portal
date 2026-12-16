@@ -1,0 +1,3 @@
+kind: Added
+body: 'mu journal backup can encrypt a backup in the age format, so the plain text never reaches the disk: --recipient and --recipients-file take post-quantum age public keys, and --passphrase asks for a passphrase. mu journal restore finds out that a backup is encrypted. It reads the secret key from the file of --identity, or asks for the passphrase.'
+time: 2026-12-16T10:58:11.375812-05:00

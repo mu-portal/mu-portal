@@ -12,6 +12,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+age = { workspace = true }
 clap = { workspace = true }
 futures = { workspace = true }
 hex = { workspace = true }
