@@ -222,7 +222,7 @@
     },
     {
       "id": "tls",
-      "type": "cloud",
+      "type": "database",
       "icon": "security",
       "label": "Direct TLS",
       "sublabel": "pinned keys, any network",
@@ -252,7 +252,7 @@
     },
     {
       "id": "iroh",
-      "type": "cloud",
+      "type": "database",
       "icon": "cloud",
       "label": "iroh by key",
       "sublabel": "no VPN, no open port",
@@ -300,7 +300,7 @@
       "type": "database",
       "icon": "security",
       "label": "Caller and scope",
-      "sublabel": "owner, play, read-only",
+      "sublabel": "read, play, owner",
       "pos": [
         1408,
         144
@@ -430,7 +430,7 @@
     },
     {
       "id": "relay",
-      "type": "cloud",
+      "type": "database",
       "icon": "external",
       "label": "Relay",
       "sublabel": "sees keys, not content",
@@ -484,7 +484,7 @@
     },
     {
       "kind": "security-group",
-      "label": "Device key: proof on every path",
+      "label": "Ways to reach the server",
       "wraps": [
         "sock",
         "tls",
@@ -705,7 +705,7 @@
       "dot": "amber",
       "title": "Reach",
       "items": [
-        "The device key is the proof on every path.",
+        "The device key is the proof on every path from another machine.",
         "A transport only carries bytes.",
         "The relay carries bytes when no direct path exists.",
         "Planned: the server takes each listener as a value."
@@ -715,10 +715,10 @@
       "dot": "emerald",
       "title": "Mixed states",
       "items": [
-        "Connection: a thin one is built, the full one is planned.",
+        "Connection: built in mu-client, behind the planned screen rules.",
         "Tailnet: built as a spike, planned in the server.",
-        "Pairing: the direction is planned, the design is proposed.",
-        "The scopes owner, play and read-only are proposed.",
+        "Pairing: decided, with one post-quantum key per device.",
+        "Direct TLS comes first, and iroh comes after it.",
         "The verbs mu pair and mu presence are planned."
       ]
     }

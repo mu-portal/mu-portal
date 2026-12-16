@@ -42,7 +42,7 @@ views {
 
   view targetReach {
     title 'Target reach'
-    description 'The four ways from the client core of a surface to the server. A transport only carries bytes. The caller and scope layer checks the device key on every path. Blue and gray mean built. Green means planned. Amber means proposed.'
+    description 'The four ways from the client core of a surface to the server. A transport only carries bytes. The caller and scope layer checks the device key on every path from another machine. Blue and gray mean built. Green means planned.'
     include mu.core, mu.core.transport, mu.core.transport.*
     include relay, tailnet
     include mu.server, mu.server.listeners, mu.server.listeners.*, mu.server.scope, mu.server.pairing, mu.server.api
@@ -80,10 +80,10 @@ views {
     player -> mu.pairVerb 'runs mu pair on the server host'
     mu.pairVerb -> mu.server.api 'starts a pairing over the Unix socket'
     mu.server.api -> mu.server.pairing 'makes a one-time token'
-    mu.pairVerb <- mu.server.api 'the server key, the ways to reach the server and the token'
+    mu.pairVerb <- mu.server.api 'the hash of the server key, the ways to reach the server and the token'
     player <- mu.pairVerb 'shows a QR code'
     player -> mu.iphoneApp 'scans the QR code'
-    mu.iphoneApp -> mu.server.api 'makes a key pair, connects and checks the server key'
+    mu.iphoneApp -> mu.server.api 'makes a key pair, connects and compares the server key with the hash'
     mu.iphoneApp -> mu.server.api 'sends the token and its public key'
     mu.server.api -> mu.server.pairing 'checks the token'
     parallel {
