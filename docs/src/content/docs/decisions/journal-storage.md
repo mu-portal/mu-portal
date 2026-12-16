@@ -179,7 +179,7 @@ The verb encrypts the lines before it writes them to the temporary file. It hold
 
 A backup uses public keys or a passphrase. A public key lets a script make backups on a machine that holds no secret. A passphrase serves a player with no key file. The format does not allow both in one file.
 
-The keys are post-quantum only. A copy of a backup can lie in a place that others read for many years, so a key that a later quantum computer breaks is not enough. The `age` tool makes this kind by default, and the crate plans to turn off the encryption to the older kind. Support for the older keys can come later, and no file changes for it.
+The keys are post-quantum only. A copy of a backup can lie for many years in a place that others read. So a key that a later quantum computer breaks is not enough. The `age` tool makes this kind by default, and the crate plans to turn off the encryption to the older kind. Support for the older keys can come later, and no file changes for it.
 
 No option takes a secret as its value, because the process list shows the options. No environment variable gives one, because each child process inherits it.
 

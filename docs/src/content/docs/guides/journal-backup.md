@@ -36,7 +36,7 @@ The command writes the backup to a temporary file in the same directory. After t
 
 A backup is plain text if you give no option for the encryption. The mode 0600 protects the file only on your machine. So encrypt a backup that goes to a shared disk, a cloud folder or another machine.
 
-An encrypted backup is one file in the format of [age](https://age-encryption.org), a tool for file encryption. The whole file is encrypted, so it is not JSON Lines until you decrypt it. The command encrypts the lines before it writes them, so the plain text never reaches the disk. The name of the file changes nothing: without an option, `b.jsonl.age` is plain text.
+An encrypted backup is one file in the format of [age](https://age-encryption.org), a tool for file encryption. The command encrypts the whole file, so it is not JSON Lines until you decrypt it. It does this before it writes the lines, so the plain text never reaches the disk. The name of the file changes nothing: without an option, `b.jsonl.age` is plain text.
 
 A backup uses either keys or a passphrase, and not both. Use a key if you can. Nobody can guess a key, and a script that makes backups then needs no secret. Use a passphrase if you have no safe place for a key file. Make it long, because a person with a copy of the file can try many passphrases.
 
@@ -65,7 +65,9 @@ mu takes only post-quantum keys. Their public keys start with `age1pq1`, and the
 mu journal backup ~/mu-backup.jsonl.age --passphrase
 ```
 
-The command asks for the passphrase two times and does not show it. If stdin is not a terminal, the command reads the passphrase as one line of stdin. A backup with a passphrase uses 256 MiB of memory for a short time, which makes each guess expensive. A restore uses the same.
+The command asks for the passphrase two times and does not show it. If stdin is not a terminal, the command reads the passphrase as one line of stdin. `--passphrase` takes no value: a passphrase on the command line shows in the process list and in the error.
+
+A backup with a passphrase uses 256 MiB of memory for a short time, which makes each guess expensive. A restore of that backup uses the same. A file of another tool can ask for more, up to 4 GiB.
 
 ### Keep the key safe
 
@@ -123,7 +125,7 @@ The file can also be a pipe, so the secret key does not have to be on the disk. 
 age -d mu-key.txt.age | mu journal restore ~/mu-backup.jsonl.age --identity /dev/stdin
 ```
 
-For a backup with a passphrase, give no option. After a server answers, the command asks for the passphrase one time. If stdin is not a terminal, the command reads one line of stdin.
+For a backup with a passphrase, give no option. After a server answers, the command asks for the passphrase one time. If stdin is not a terminal, the command reads one line of stdin. A plain file needs no passphrase. So if the command restores your encrypted backup and asks for nothing on a terminal, another file took its place.
 
 If the command cannot open the backup, it exits with status 1. The server then keeps its empty journal and still waits. These are the errors:
 
@@ -132,13 +134,13 @@ If the command cannot open the backup, it exits with status 1. The server then k
 | `the backup is encrypted to a key: name the file of the secret key with --identity` | The backup needs a key, and you gave none |
 | `no identity opens the backup, or the backup is damaged` | You gave another key, or the start of the file changed |
 | `the passphrase is wrong or the backup is damaged` | You gave another passphrase, or the start of the file changed |
-| `the backup is not encrypted, so it takes no --identity` | The file is a plain backup |
+| `the backup is not encrypted, or its first bytes are damaged: a plain backup takes no --identity` | The file is a plain backup, it is empty, or its first bytes changed |
 | `the backup has a passphrase, so it takes no --identity` | The backup needs a passphrase and not a key |
 | `the backup is damaged or ends early` | The file changed after the backup, or a part of it is missing |
 | `the backup is damaged, or a later version of age made it` | The first lines of the file changed, or mu does not know the format |
 | `the passphrase of the backup has the work factor <n>, and mu accepts at most 22` | Another tool made the file with a very high cost for the passphrase |
 
-If the first bytes of the file changed, the command takes the file for a plain backup, and the error names line 1.
+If the first bytes of the file changed, the command takes the file for a plain backup. With no `--identity`, the error then names line 1.
 
 You can also open an encrypted backup without mu. The `age` tool decrypts it to the lines of a plain backup:
 
