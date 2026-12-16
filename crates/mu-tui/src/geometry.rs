@@ -36,7 +36,7 @@ pub fn solved_now(model: &Model) -> Solved {
 
 /// The block of `pane` that shows: the one in front of its stack.
 pub(crate) fn front<'a>(model: &Model, pane: &'a Placed) -> Option<&'a Block> {
-    model.front_of(&pane.blocks)
+    model.layouts.front_of(&pane.blocks)
 }
 
 /// The text between two names of a title row.

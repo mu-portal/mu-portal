@@ -9,7 +9,7 @@ use mu_config::stream::Patterns;
 use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target};
 use mu_proto as proto;
 
-use crate::model::{Level, Model};
+use crate::model::{Level, Model, World};
 use crate::update::Effect;
 
 /// The content of a layout file that the API message `plan` holds. An empty `show` is the
@@ -78,31 +78,14 @@ fn table_change(field: &str, value: &str) -> Result<TableChange, String> {
 }
 
 impl Model {
-    /// The key of the entry that gives the layout on the screen, or none for the field `layout`.
-    fn choice_key(&self) -> Option<String> {
-        match self.choice() {
-            Choice::Entry(key) => Some(key.as_str().to_owned()),
-            Choice::Default => None,
-        }
-    }
-
-    /// Puts `layout` on the screen under the name `name`, in place of the layout of the choice
-    /// in use.
-    fn set_chosen(&mut self, name: String, layout: Layout) {
-        if let Some(key) = self.choice_key() {
-            self.world_layouts.insert(key, (name, layout));
-        } else {
-            self.layout_name = name;
-            self.layout = layout;
-        }
-    }
-
     /// Puts `layout` on the screen under the new name `name`, and returns the effect that
     /// saves it. The choice in use then names it.
     fn save_as(&mut self, name: &LayoutName, layout: Layout) -> Vec<Effect> {
         let plan = layout.file();
         let then = Some(self.choice());
-        self.set_chosen(name.as_str().to_owned(), layout);
+        let world = self.session.focused().map(World::id);
+        self.layouts
+            .show_as(world, name.as_str().to_owned(), layout);
         vec![Effect::SaveLayout {
             name: name.as_str().to_owned(),
             plan,
@@ -113,8 +96,8 @@ impl Model {
 
     /// Puts `layout` on the screen and saves nothing: a step of a drag, or of arrange mode.
     pub(crate) fn show_layout(&mut self, layout: Layout) {
-        let name = self.layout_name().to_owned();
-        self.set_chosen(name, layout);
+        let world = self.session.focused().map(World::id);
+        self.layouts.show(world, layout);
     }
 
     /// The effect that saves the layout on the screen. A player layout keeps its name, and each
@@ -126,14 +109,7 @@ impl Model {
         let file = layout.file();
         match save_target(&self.choice(), &name, Some(&self.device)) {
             Ok(SaveTarget::Same(name)) => {
-                if self.layout_name == name.as_str() {
-                    self.layout = layout.clone();
-                }
-                for (held, kept) in self.world_layouts.values_mut() {
-                    if held.as_str() == name.as_str() {
-                        *kept = layout.clone();
-                    }
-                }
+                self.layouts.show_saved(name.as_str(), &layout);
                 vec![Effect::SaveLayout {
                     name: name.as_str().to_owned(),
                     plan: file,
@@ -225,13 +201,16 @@ impl Model {
             return;
         };
         let first = stack[0].id.clone();
-        let front = self.front_of(stack).map_or(&first, |block| &block.id);
+        let front = self
+            .layouts
+            .front_of(stack)
+            .map_or(&first, |block| &block.id);
         let place = stack
             .iter()
             .position(|block| &block.id == front)
             .unwrap_or(0);
         let next = stack[(place + 1) % stack.len()].id.clone();
-        self.fronts.insert(first, next);
+        self.layouts.bring_to_front(first, next);
     }
 
     /// The replies of `/layout plan`: each line with its number, then the quiet streams and
@@ -407,17 +386,14 @@ impl Model {
         }
     }
 
-    /// The effect of the next layout after the one on the screen, in the order of `names`.
-    pub(crate) fn layout_after(&mut self, names: &[String]) -> Vec<Effect> {
-        if names.is_empty() {
+    /// The effect of the next layout after the one on the screen, in the order of the server.
+    pub(crate) fn layout_after(&self) -> Vec<Effect> {
+        let Some(name) = self.layouts.name_after(self.focused()) else {
             return Vec::new();
-        }
-        let now = self.layout_name();
-        let place = names.iter().position(|name| name == now);
-        let next = place.map_or(0, |place| (place + 1) % names.len());
+        };
         vec![Effect::UseLayout {
             device: self.device.clone(),
-            name: Some(names[next].clone()),
+            name: Some(name.to_owned()),
             choice: self.choice(),
         }]
     }

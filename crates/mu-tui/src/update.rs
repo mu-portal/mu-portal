@@ -1152,11 +1152,12 @@ fn on_layouts(model: &mut Model, next: bool, names: Result<Vec<String>, String>)
             Vec::new()
         }
         Ok(names) => {
-            model.layout_names.clone_from(&names);
+            model.layouts.learn_names(names);
             if next {
-                model.layout_after(&names)
+                model.layout_after()
             } else {
-                model.reply(&format!("layouts: {}", names.join(", ")));
+                let names = model.layouts.names().join(", ");
+                model.reply(&format!("layouts: {names}"));
                 Vec::new()
             }
         }
@@ -1311,7 +1312,7 @@ fn click_title(model: &mut Model, column: u16, row: u16) {
         .find(|(_, _, columns)| columns.contains(&column))
         .map(|(block, _, _)| block.id.clone());
     if let (Some(picked), Some(first)) = (picked, pane.blocks.first()) {
-        model.fronts.insert(first.id.clone(), picked);
+        model.layouts.bring_to_front(first.id.clone(), picked);
     }
 }
 

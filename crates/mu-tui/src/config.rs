@@ -4,13 +4,13 @@ use std::collections::BTreeMap;
 
 use mu_client::{ClientError, PortalClient, StoreHash};
 pub use mu_config::Echo;
-use mu_config::layout::{DEFAULT_LAYOUT, Layout};
+use mu_config::layout::Layout;
 use mu_config::theme::Theme;
 use mu_config::{KeyContext, Kind, Label, Os, Segment};
 use mu_proto::GetClientConfigResponse;
 
 use crate::keymap::Keymap;
-use crate::model::{Level, Model, Served};
+use crate::model::{Level, Model, WorldLayouts};
 
 /// The client configuration of the terminal client on this machine with the name `device`.
 ///
@@ -226,15 +226,7 @@ impl Model {
     /// world.
     pub(crate) fn restore_layouts(&mut self) {
         self.end_edits("the server did not take the change", false);
-        if let Some(served) = self.served.clone() {
-            self.layout_name = served.name;
-            self.layout = served.layout;
-            self.world_layouts = served.worlds;
-        } else {
-            self.layout = crate::model::default_layout();
-            DEFAULT_LAYOUT.clone_into(&mut self.layout_name);
-            self.world_layouts.clear();
-        }
+        self.layouts.restore();
     }
 
     /// Takes the layouts, the label and the segments of `reply`. A reply with no line of a
@@ -242,10 +234,7 @@ impl Model {
     fn apply_layouts(&mut self, reply: &GetClientConfigResponse) {
         if !reply.layout.lines.is_empty() {
             match Layout::from_file(&crate::layout_file(&reply.layout)) {
-                Ok(layout) => {
-                    self.layout = layout;
-                    self.layout_name.clone_from(&reply.layout_name);
-                }
+                Ok(layout) => self.layouts.serve_default(&reply.layout_name, layout),
                 Err(error) => self.notice(
                     Level::Error,
                     &format!(
@@ -255,7 +244,7 @@ impl Model {
                 ),
             }
         }
-        let mut worlds = BTreeMap::new();
+        let mut worlds = WorldLayouts::new();
         for entry in &reply.world_layouts {
             match Layout::from_file(&crate::layout_file(&entry.plan)) {
                 Ok(layout) => {
@@ -270,12 +259,7 @@ impl Model {
                 ),
             }
         }
-        self.world_layouts = worlds;
-        self.served = Some(Served {
-            name: self.layout_name.clone(),
-            layout: self.layout.clone(),
-            worlds: self.world_layouts.clone(),
-        });
+        self.layouts.serve(worlds);
         if !reply.tab_label.is_empty() {
             match Label::parse(&reply.tab_label) {
                 Ok(label) => self.label = label,

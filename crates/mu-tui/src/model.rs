@@ -5,14 +5,12 @@
 //! frame that is big enough again says what ended.
 
 use mu_config::theme::{Part, Theme};
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
-use mu_config::layout::{
-    BUILT_IN, Block, BlockId, BlockKind, BuiltIn, DEFAULT_LAYOUT, Layout, LayoutFile,
-};
+use mu_config::layout::{BlockId, BlockKind, Layout};
 use mu_config::stream::StreamName;
-use mu_config::{Choice, Label, Segment, WorldId, layout_for};
+use mu_config::{Choice, Label, Segment};
 use mu_proto::World as ProtoWorld;
 use ratatui::style::{Modifier, Style};
 
@@ -22,10 +20,14 @@ use crate::keymap::Keymap;
 use crate::pane::{Caps, PaneState};
 use crate::text::Kind;
 
+mod layout_set;
 mod session;
 #[cfg(test)]
 mod tests;
 
+pub use layout_set::FALLBACK_LAYOUT;
+use layout_set::LayoutSet;
+pub(crate) use layout_set::WorldLayouts;
 use session::Session;
 pub(crate) use session::{Inserted, World};
 
@@ -304,8 +306,8 @@ pub struct Model {
     /// The editor with the input focus. [`Model::input_id`] gives the editor of the layout on
     /// the screen that it stands for.
     pub(crate) input: BlockId,
-    /// The block in front of each stack, by the id of the first block of its pane.
-    pub(crate) fronts: HashMap<BlockId, BlockId>,
+    /// The layouts, and the block in front of each stack.
+    pub(crate) layouts: LayoutSet,
     pub(crate) keymap: Keymap,
     /// The keymap of the modal context, which applies while a modal is open.
     pub(crate) modal_keymap: Keymap,
@@ -322,13 +324,6 @@ pub struct Model {
     pub(crate) modal: Option<crate::modal::Modal>,
     /// The ghost text and the undo steps of completion.
     pub(crate) completion: crate::completion::Completion,
-    /// The layout of the field `layout`, and its name.
-    pub(crate) layout: Layout,
-    pub(crate) layout_name: String,
-    /// The layout and its name for each entry of `[world-layouts]`, by the key of the entry.
-    pub(crate) world_layouts: BTreeMap<String, (String, Layout)>,
-    /// The layouts that the last configuration gave, which a save that failed puts back.
-    pub(crate) served: Option<Served>,
     /// The label of a world tab.
     pub(crate) label: Label,
     /// The segments of the statusline from the left edge, and to the right edge.
@@ -372,8 +367,6 @@ pub struct Model {
     pub(crate) screen: Option<(u16, u16)>,
     /// The name of this device, which a save of the layout needs.
     pub(crate) device: String,
-    /// The names of the layouts of the last list of the layouts.
-    pub(crate) layout_names: Vec<String>,
     /// The drag of a border, from its press to its release.
     pub(crate) drag: Option<Drag>,
     /// The cell of the last report of the mouse, as column and row.
@@ -382,17 +375,6 @@ pub struct Model {
     pub(crate) pressed_pane: Option<PaneId>,
     /// The state of arrange mode, while the mode is on.
     pub(crate) arrange: Option<crate::arrange::Arrange>,
-}
-
-/// The layouts of one configuration of the server.
-#[derive(Clone, Debug)]
-pub(crate) struct Served {
-    /// The name of the layout of the field `layout`.
-    pub(crate) name: String,
-    /// The layout of the field `layout`.
-    pub(crate) layout: Layout,
-    /// The layout of each entry of `[world-layouts]`, by its key.
-    pub(crate) worlds: BTreeMap<String, (String, Layout)>,
 }
 
 /// The drag of a border between two panes.
@@ -442,7 +424,7 @@ impl Model {
             panes: Panes::new(),
             editors: HashMap::new(),
             input: BlockId::of(BlockKind::Editor),
-            fronts: HashMap::new(),
+            layouts: LayoutSet::new(),
             caps,
             theme: Theme::builtin(),
             keymap: Keymap::default(),
@@ -453,10 +435,6 @@ impl Model {
             ended_small: crate::config::Ended::Nothing,
             modal: None,
             completion: crate::completion::Completion::default(),
-            layout: default_layout(),
-            layout_name: DEFAULT_LAYOUT.to_owned(),
-            world_layouts: BTreeMap::new(),
-            served: None,
             label: Label::default(),
             segments: (
                 Segment::LEFT_DEFAULT.to_vec(),
@@ -480,7 +458,6 @@ impl Model {
             alerts: HashMap::new(),
             screen: None,
             device: String::new(),
-            layout_names: BUILT_IN.iter().map(|each| each.name.to_owned()).collect(),
             drag: None,
             hover: None,
             pressed_pane: None,
@@ -550,7 +527,7 @@ impl Model {
     /// are the names of the built-in layouts.
     #[must_use]
     pub fn layout_names(&self) -> &[String] {
-        &self.layout_names
+        self.layouts.names()
     }
 
     /// The model with `echo` as the style of the echo line of a send.
@@ -699,24 +676,10 @@ impl Model {
         }
     }
 
-    /// The layout of `world`: the layout of its entry of `[world-layouts]`, then of the entry
-    /// of its game, then of the field `layout`.
-    pub(crate) fn layout_of(&self, world: Option<&str>) -> &Layout {
-        let world = world.and_then(|id| id.parse::<WorldId>().ok());
-        match layout_for(world.as_ref(), &self.world_layouts) {
-            Choice::Entry(key) => self
-                .world_layouts
-                .get(key.as_str())
-                .map_or(&self.layout, |(_, layout)| layout),
-            Choice::Default => &self.layout,
-        }
-    }
-
     /// The entry or the field that gives the layout on the screen.
     #[must_use]
     pub fn choice(&self) -> Choice {
-        let world = self.focused().and_then(|id| id.parse::<WorldId>().ok());
-        layout_for(world.as_ref(), &self.world_layouts)
+        self.layouts.choice(self.focused())
     }
 
     /// Whether the screen changes with the clock: the layout on the screen shows a time, a
@@ -861,25 +824,19 @@ impl Model {
     /// The layout on the screen: the layout of the world in focus.
     #[must_use]
     pub fn layout(&self) -> &Layout {
-        self.layout_of(self.focused())
+        self.layouts.of(self.focused())
     }
 
     /// The name of the layout on the screen.
     #[must_use]
     pub fn layout_name(&self) -> &str {
-        match self.choice() {
-            Choice::Entry(key) => self
-                .world_layouts
-                .get(key.as_str())
-                .map_or(self.layout_name.as_str(), |(name, _)| name),
-            Choice::Default => &self.layout_name,
-        }
+        self.layouts.name_of(self.focused())
     }
 
     /// The editor of the layout of `world` that has the input focus: the stored one if that
     /// layout holds it, and the first editor of the plan if not.
     pub(crate) fn input_id_of(&self, world: Option<&str>) -> BlockId {
-        let layout = self.layout_of(world);
+        let layout = self.layouts.of(world);
         if layout.holds(BlockKind::Editor, &self.input) {
             return self.input.clone();
         }
@@ -1051,19 +1008,9 @@ impl Model {
         self.notices = kept;
     }
 
-    /// The block of `blocks`, the blocks of one pane, that shows: the one in front of the stack.
-    pub(crate) fn front_of<'a>(&self, blocks: &'a [Block]) -> Option<&'a Block> {
-        let first = blocks.first()?;
-        let wanted = self.fronts.get(&first.id);
-        blocks
-            .iter()
-            .find(|block| Some(&block.id) == wanted)
-            .or(Some(first))
-    }
-
     /// The key of the `output` `id` in the layout of `world`, by [`Owner::of_output`].
     pub(crate) fn key_of(&self, world: Option<&str>, id: &BlockId) -> PaneKey {
-        let all_worlds = self.layout_of(world).table(id).all_worlds;
+        let all_worlds = self.layouts.of(world).table(id).all_worlds;
         PaneKey::new(Owner::of_output(all_worlds, world), id.clone())
     }
 
@@ -1086,7 +1033,7 @@ impl Model {
         world: Option<&str>,
         names: &[StreamName],
     ) -> (Vec<PaneKey>, Vec<StreamName>) {
-        let layout = self.layout_of(world);
+        let layout = self.layouts.of(world);
         let keys: Vec<PaneKey> = layout
             .showing(names)
             .map(|id| self.key_of(world, id))
@@ -1298,21 +1245,4 @@ fn prefixed(owner: &str, text: &str, spans: &[(usize, Style)]) -> (String, Vec<(
     }
     moved.extend(spans.iter().map(|(offset, style)| (offset + start, *style)));
     (prefix + text, moved)
-}
-
-/// The plan of the default layout if the built-in default does not build. Its quiet stream is
-/// `sent`.
-pub const FALLBACK_LAYOUT: &[&str] = &["output", "editor below main"];
-
-/// The layout of a client whose configuration names none.
-pub(crate) fn default_layout() -> Layout {
-    let fallback = || LayoutFile {
-        place: FALLBACK_LAYOUT.iter().map(ToString::to_string).collect(),
-        quiet: vec!["sent".to_owned()],
-        ..LayoutFile::default()
-    };
-    BuiltIn::named(DEFAULT_LAYOUT)
-        .and_then(|each| each.layout().ok())
-        .map_or_else(|| Layout::from_file(&fallback()), Ok)
-        .unwrap_or_else(|error| unreachable!("the fallback plan is good: {error}"))
 }
