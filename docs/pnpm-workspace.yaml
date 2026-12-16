@@ -1,2 +1,5 @@
 allowBuilds:
   esbuild: true
+# One day, in minutes. pnpm 11 and later use this age by default, but older releases have no
+# default. Renovate can run an older pnpm when it writes the lock file, so this file states the age.
+minimumReleaseAge: 1440
