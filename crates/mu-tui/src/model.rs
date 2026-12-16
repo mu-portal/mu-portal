@@ -726,6 +726,19 @@ impl Model {
         matches!(self.screen, Some((columns, rows)) if columns < MIN_COLUMNS || rows < MIN_ROWS)
     }
 
+    /// Takes the size of a new frame. The first frame under the minimum ends what that frame
+    /// cannot show, through [`Self::shrink`]. The first frame that is big enough again says what
+    /// ended, through [`Self::grow`].
+    pub(crate) fn resize(&mut self, columns: u16, rows: u16) {
+        let was_small = self.too_small();
+        self.screen = Some((columns, rows));
+        match (was_small, self.too_small()) {
+            (false, true) => self.shrink(),
+            (true, false) => self.grow(),
+            (true, true) | (false, false) => {}
+        }
+    }
+
     /// The sends of each world that the server did not answer yet.
     #[must_use]
     pub const fn sends(&self) -> &mu_client::Sends {

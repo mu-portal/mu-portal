@@ -422,7 +422,7 @@ impl Model {
         else {
             return;
         };
-        let solved = crate::view::solved_now(self);
+        let solved = crate::geometry::solved_now(self);
         let Some(border) = solved.borders.iter().find(|border| border.owner == id) else {
             if let Some(mode) = &mut self.arrange {
                 mode.message = Some(format!("{id} takes no size"));
@@ -545,13 +545,13 @@ impl Model {
 
     /// A mouse event in arrange mode: a drag from one block onto another moves the first.
     pub(crate) fn arrange_mouse(&mut self, mouse: MouseEvent) {
-        let solved = crate::view::solved_now(self);
+        let solved = crate::geometry::solved_now(self);
         let (column, row) = (mouse.column, mouse.row);
         match mouse.kind {
             MouseEventKind::Down(MouseButton::Left) => {
                 let from = solved
                     .pane_at(column, row)
-                    .and_then(|pane| crate::view::front(self, pane))
+                    .and_then(|pane| crate::geometry::front(self, pane))
                     .map(|block| block.id.clone());
                 if let (Some(mode), Some(from)) = (&mut self.arrange, from) {
                     mode.drag = Some((from, column, row));
@@ -573,7 +573,8 @@ impl Model {
                 let Some((pane, drop)) = drop_target(&solved, &from, column, row) else {
                     return;
                 };
-                let Some(target) = crate::view::front(self, &pane).map(|block| block.id.clone())
+                let Some(target) =
+                    crate::geometry::front(self, &pane).map(|block| block.id.clone())
                 else {
                     return;
                 };

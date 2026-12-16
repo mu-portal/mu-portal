@@ -943,7 +943,7 @@ fn open_menu(model: &mut Model) {
     if model.arrange.is_some() || model.modal.is_some() {
         return;
     }
-    let anchor = crate::view::menu_anchor(model);
+    let anchor = crate::geometry::menu_anchor(model);
     let Some(menu) = crate::completion::open_menu(model, anchor).map(Modal::completion) else {
         return;
     };
@@ -970,7 +970,7 @@ fn open_history_search(model: &mut Model) {
     if filter.contains('\n') {
         filter.clear();
     }
-    let anchor = crate::view::menu_anchor(model);
+    let anchor = crate::geometry::menu_anchor(model);
     let search = Modal::history(Search::new(&model.worlds[index].history, &filter, anchor));
     if !search.has_room(model.screen_rect()) {
         return;
@@ -1182,7 +1182,7 @@ fn on_layouts(model: &mut Model, next: bool, names: Result<Vec<String>, String>)
 fn press_left(model: &mut Model, column: u16, row: u16) {
     model.drag = None;
     model.pressed_pane = None;
-    let solved = crate::view::solved_now(model);
+    let solved = crate::geometry::solved_now(model);
     let pane = solved.pane_at(column, row).cloned();
     let on_title = pane
         .as_ref()
@@ -1212,7 +1212,7 @@ fn press_left(model: &mut Model, column: u16, row: u16) {
     let Some(pane) = pane else {
         return;
     };
-    let Some(block) = crate::view::front(model, &pane).cloned() else {
+    let Some(block) = crate::geometry::front(model, &pane).cloned() else {
         return;
     };
     match block.kind {
@@ -1312,14 +1312,14 @@ fn release_left(model: &mut Model) -> Vec<Effect> {
 
 /// A click on the title row at this cell: the block of the name under it shows.
 fn click_title(model: &mut Model, column: u16, row: u16) {
-    let solved = crate::view::solved_now(model);
+    let solved = crate::geometry::solved_now(model);
     let Some(pane) = solved
         .pane_at(column, row)
         .filter(|pane| pane.title && pane.area.y == row)
     else {
         return;
     };
-    let picked = crate::view::title_cells(model, pane)
+    let picked = crate::geometry::title_cells(model, pane)
         .into_iter()
         .find(|(_, _, columns)| columns.contains(&column))
         .map(|(block, _, _)| block.id.clone());

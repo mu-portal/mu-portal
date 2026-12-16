@@ -14,6 +14,7 @@ pub mod convert;
 mod diacritics;
 mod editor;
 pub mod entry_view;
+mod geometry;
 pub mod history;
 pub mod history_search;
 mod keymap;
@@ -39,6 +40,7 @@ pub mod wrap;
 pub use catch_up::LOADING_FRAME;
 pub use config::Echo;
 pub use editor::{Editor, EditorState};
+pub use geometry::{solved, solved_now};
 pub use keymap::{Chord, Hint, Keymap, Next, Wheel};
 pub use layouts::{layout_file, plan_message};
 pub use model::{
@@ -52,4 +54,4 @@ pub use run::{
 };
 pub use text::echo_rows;
 pub use update::{Action, ControlError, Effect, Msg, Reply, TICK, Timer, update, update_at};
-pub use view::{catalog_blocks, drawn_blocks, solved, solved_now, view};
+pub use view::{catalog_blocks, drawn_blocks, view};

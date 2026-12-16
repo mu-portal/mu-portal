@@ -2,9 +2,7 @@
 //! layout, and one function draws each kind of block.
 
 use mu_config::WorldId;
-use mu_config::layout::{
-    Area, BLOCKS, Block, BlockId, BlockKind, Border, Dir, Placed, Solved, solve,
-};
+use mu_config::layout::{Area, BLOCKS, BlockId, BlockKind, Border, Dir, Placed, Solved};
 use mu_config::theme::Part;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -13,9 +11,9 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block as Boxed, BorderType, Clear, LineGauge, Paragraph};
 
 use crate::catch_up::CatchUp;
-use crate::completion::Anchor;
 use crate::editor::Editor;
 use crate::entry_view::filter_line;
+use crate::geometry::{TITLE_GAP, anchor_in, front, model_input, solved_now, title_cells};
 use crate::history_search::{self, Search};
 use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model, QuitArm};
 use crate::pane::{OutputPane, draw_text};
@@ -107,37 +105,17 @@ fn movable(model: &Model, border: &Border) -> bool {
         .is_ok()
 }
 
-/// The rectangle of each pane of the layout on the screen, in an area of `width` columns and
-/// `height` rows.
-#[must_use]
-pub fn solved(model: &Model, width: u16, height: u16) -> Solved {
-    let rows_of = |id: &BlockId, columns: u16| {
-        model.editor(id).map_or(1, |state| {
-            u16::try_from(state.rows(columns)).unwrap_or(u16::MAX)
-        })
-    };
-    solve(model.layout(), Area::new(width, height), &rows_of)
-}
-
 /// Draws `model` on `frame`. A pane render can store what it drew in its state. The terminal
 /// cursor goes to the insertion point of the editor with the input focus. On a screen under the
 /// minimum, the frame holds only one row and no cursor. While a catch-up runs, a bigger screen
-/// holds only its box. The first frame under the minimum ends what that row cannot show, through
-/// `Model::shrink`, and the first frame that is big enough again says what ended, through
-/// `Model::grow`.
+/// holds only its box. `Model::resize` takes the size of the frame first. On the first frame under
+/// the minimum, it ends what that row cannot show.
 pub fn view(model: &mut Model, frame: &mut Frame) {
     let area = frame.area();
-    let was_small = model.too_small();
-    model.screen = Some((area.width, area.height));
+    model.resize(area.width, area.height);
     if model.too_small() {
-        if !was_small {
-            model.shrink();
-        }
         draw_too_small(model, frame);
         return;
-    }
-    if was_small {
-        model.grow();
     }
     if let Some(run) = model.catch_up {
         draw_catch_up(model, &run, frame);
@@ -234,57 +212,6 @@ fn draw_catch_up(model: &Model, run: &CatchUp, frame: &mut Frame) {
         let text = Paragraph::new(hint).style(model.part(Part::NoticeWarning));
         frame.render_widget(text, state);
     }
-}
-
-/// The area of the pane whose first block is `id` in `solved`.
-fn model_input(solved: &Solved, id: &BlockId) -> Option<Area> {
-    solved
-        .panes
-        .iter()
-        .find(|pane| pane.blocks.first().is_some_and(|block| block.id == *id))
-        .map(|pane| pane.area)
-}
-
-/// The anchor of a modal next to the editor pane `editor` of `solved` on a screen of `screen`: the
-/// column of the editor, the row of the rule above it or else the first row of the editor, and the
-/// row under the editor, or under the rule under it if a rule is there. With no editor, the bottom
-/// left of the screen.
-fn anchor_in(editor: Option<Area>, solved: &Solved, screen: Rect) -> Anchor {
-    let Some(editor) = editor else {
-        return Anchor {
-            x: 0,
-            above: screen.height,
-            below: screen.height,
-        };
-    };
-    let rules = mu_config::layout::rule_cells(solved, Area::new(screen.width, screen.height));
-    let rule_at = |row: u16| {
-        rules
-            .iter()
-            .any(|cell| cell.y == row && cell.x >= editor.x && cell.x < editor.x + editor.width)
-    };
-    let under = editor.y.saturating_add(editor.height);
-    Anchor {
-        x: editor.x,
-        above: editor
-            .y
-            .checked_sub(1)
-            .filter(|&row| rule_at(row))
-            .unwrap_or(editor.y),
-        below: if rule_at(under) {
-            under.saturating_add(1)
-        } else {
-            under
-        },
-    }
-}
-
-/// The anchor of a modal next to the editor with the input focus, on the screen of the last
-/// draw.
-pub(crate) fn menu_anchor(model: &Model) -> Anchor {
-    let screen = model.screen_rect();
-    let solved = solved(model, screen.width, screen.height);
-    anchor_in(model_input(&solved, &model.input_id()), &solved, screen)
 }
 
 /// The styles of the parts of the entry view, from the theme of `model`.
@@ -643,19 +570,6 @@ fn draw_alert_bar(model: &Model, solved: &Solved, frame: &mut Frame) {
     frame.render_widget(Paragraph::new(text.to_owned()).style(style), rect(row));
 }
 
-/// The rectangle of each pane of the layout on the screen, in the area of the last frame. In
-/// arrange mode, the last row is for the keys of the mode.
-#[must_use]
-pub fn solved_now(model: &Model) -> Solved {
-    let (width, height) = model.screen.unwrap_or_default();
-    let rows = if model.arrange.is_some() {
-        height.saturating_sub(1)
-    } else {
-        height
-    };
-    solved(model, width, rows)
-}
-
 /// The marks of arrange mode: the mark of each block on the first cells of its pane, the part
 /// where a dragged block lands, and the keys of the mode on the last row.
 fn draw_arrange(model: &Model, solved: &Solved, frame: &mut Frame) {
@@ -684,39 +598,6 @@ fn draw_arrange(model: &Model, solved: &Solved, frame: &mut Frame) {
         let last = Rect::new(0, height - 1, width, 1);
         frame.render_widget(Paragraph::new(model.arrange_row()), last);
     }
-}
-
-/// The block of `pane` that shows: the one in front of its stack.
-pub(crate) fn front<'a>(model: &Model, pane: &'a Placed) -> Option<&'a Block> {
-    model.front_of(&pane.blocks)
-}
-
-/// The text between two names of a title row.
-const TITLE_GAP: &str = " ";
-
-/// Each block of the title row of `pane`, with its text and its columns on the screen. The
-/// block that shows has its id in square brackets.
-pub(crate) fn title_cells<'a>(
-    model: &Model,
-    pane: &'a Placed,
-) -> Vec<(&'a Block, String, std::ops::Range<u16>)> {
-    let shown = front(model, pane).map(|block| &block.id);
-    let gap = u16::try_from(TITLE_GAP.len()).unwrap_or(u16::MAX);
-    let mut start = pane.area.x;
-    pane.blocks
-        .iter()
-        .map(|block| {
-            let text = if Some(&block.id) == shown {
-                format!("[{}]", block.id)
-            } else {
-                block.id.to_string()
-            };
-            let end = start.saturating_add(u16::try_from(text.len()).unwrap_or(u16::MAX));
-            let cell = (block, text, start..end);
-            start = end.saturating_add(gap);
-            cell
-        })
-        .collect()
 }
 
 /// The title row of `pane`: the id of each block, with the one that shows in square brackets
