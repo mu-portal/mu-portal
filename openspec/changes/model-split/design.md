@@ -64,7 +64,7 @@ These 14 fields stay in `Model`:
 |---|---|
 | `insert(id)` | If the world is new, adds it in its order, and moves the index of the focus with it. It says whether the world is new |
 | `learn(list)` | Takes a list of the worlds, and marks each world that the list does not hold as gone |
-| `focus_on(index)` | Gives the focus, and clears the unseen mark. Until the first list ends, it does nothing and says so |
+| `focus_on(index)` | Gives the focus, and clears the unseen mark. For a world that cannot take it, it does nothing. `takes_focus(index)` says whether a world can: the first list ended, and the world is not gone |
 | `next_shown()` | The world that takes the focus after the world in focus left the list |
 | `ask()`, `ask_again()`, `listed()` | The state of the list that is with the server. The first two say whether a call must go |
 | `reset()` | Clears the state of each world for a replay of the journal |
@@ -190,10 +190,10 @@ The change adds no entry point, no exit point and no seam. So it adds no span an
 
 ## Invariants
 
-- I1: After the first list ends, the focus names a world that is not gone. With no such world, it names none. Enforced: `crates/mu-tui/src/model/session.rs`. Test: `the_focus_names_a_shown_world`.
+- I1: After the first list ends, the focus names a world that is not gone. With no such world, it names none. Enforced: `crates/mu-tui/src/model/session.rs`, and `crates/mu-tui/src/model.rs`, which moves the focus after a list. Test: `the_focus_names_a_shown_world`.
 - I2: At most one list of the worlds is with the server. Enforced: `crates/mu-tui/src/model/session.rs`. Test: `one_list_is_with_the_server`.
 - I3: After a save that the server refused, the layouts are the ones that were in use right after the last configuration came. Enforced: `crates/mu-tui/src/model/layout_set.rs`. Test: `a_restore_gives_the_served_layouts`.
-- I4: Outside of one input, no name of a pressed key stays. Enforced: `crates/mu-tui/src/model/keys.rs`. Test: `no_press_stays_after_a_message`.
+- I4: Outside of one input, no name of a pressed key stays. Enforced: `crates/mu-tui/src/model/keys.rs`, and `crates/mu-tui/src/update.rs`, which begins and ends each input. Test: `no_press_stays_after_a_message`.
 - I5: The memory of the streams with no output holds at most 256 pairs. Enforced: `crates/mu-tui/src/model/notices.rs`. Test: `the_notice_comes_back_after_256_newer_pairs`.
 - I6: The held bytes of a cut answer are at most `PENDING_MAX`. Enforced: `crates/mu-tui/src/model/late_replies.rs`. Test: `the_held_bytes_stay_in_their_limit`.
 - I7: A click into another editor and the entry `editor-next` forget the matches and the undo steps of the completion. Enforced: `crates/mu-tui/src/model/editors.rs`. Test: `a_click_into_an_editor_with_the_same_text_forgets_the_completion`, `editor_next_forgets_the_completion`.

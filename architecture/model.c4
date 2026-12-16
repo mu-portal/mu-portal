@@ -30,10 +30,10 @@ model {
         description 'Changes the model for a Msg and returns the effects. It parses a client command and builds the Action of an entry. It does no I/O.'
       }
       state = part 'Model' {
-        description 'The state of the client, in eight sub-models that each own their rules: the session, the layouts and the notices, which know no terminal, and the panes, the editors, the keys, the late replies and the edits.'
+        description 'The state of the client, most of it in eight sub-models that each own their rules: the session, the layouts and the notices, which know no terminal, and the panes, the editors, the keys, the late replies and the edits.'
       }
       geometry = part 'Geometry' {
-        description 'Asks the solver of mu-config for the rectangle of each block, and gives the place of a modal. It draws nothing.'
+        description 'Asks the solver of mu-config for the rectangle of each block, and gives the anchor of a modal next to the editor. It draws nothing.'
       }
       render = part 'view' {
         description 'Renders each block with its state in the rectangle that the geometry gives.'
