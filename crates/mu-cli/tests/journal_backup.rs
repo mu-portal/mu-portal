@@ -1481,11 +1481,11 @@ async fn a_secret_key_in_the_place_of_a_file_is_not_shown() {
 async fn an_identity_file_with_the_name_of_a_secret_key() {
     let sealed = Sealed::new().await;
     let file = sealed.seal(&sealed.text(), |_| {});
-    let named = sealed.dir.path().join("age-secret-key-mu.txt");
+    let named = sealed.dir.path().join("age-secret-key-pq-1-mu.txt");
+    let args = ["--identity", path(&named)];
+    sealed.refuses(&file, &args, "", path(&named)).await;
     std::fs::copy(&sealed.identity, &named).unwrap();
-    sealed
-        .restores(&file, &["--identity", path(&named)], "")
-        .await;
+    sealed.restores(&file, &args, "").await;
 }
 
 // A restore refuses a damaged encrypted backup

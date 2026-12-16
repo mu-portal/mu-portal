@@ -104,14 +104,27 @@ fn recipients_of(path: &Path) -> Result<Vec<pq::Recipient>, String> {
     Ok(recipients)
 }
 
+/// If `text` holds a secret key of age at any place: the start of a key, `PQ-` for a post-quantum
+/// key, the digit 1, and the data. The name of a file can hold the start, and not such data.
+fn holds_secret_key(text: &[u8]) -> bool {
+    /// Shorter than the data of each kind of key.
+    const DATA: usize = 32;
+    let start = SECRET_KEY_START.as_bytes();
+    let text = text.to_ascii_uppercase();
+    (0..text.len())
+        .filter_map(|at| text[at..].strip_prefix(start))
+        .map(|rest| rest.strip_prefix(b"PQ-").unwrap_or(rest))
+        .filter_map(|rest| rest.strip_prefix(b"1"))
+        .any(|data| {
+            let length = data.iter().take_while(|byte| byte.is_ascii_alphanumeric());
+            length.count() >= DATA
+        })
+}
+
 /// Opens the key file `path` of `option`. The name for the errors comes with it: the path, or
 /// only `option` if the path holds a secret key, which a user can give in the place of a file.
 fn key_file(option: &str, path: &Path) -> Result<(String, File), String> {
-    let secret = path
-        .as_os_str()
-        .as_encoded_bytes()
-        .windows(SECRET_KEY_START.len())
-        .any(|part| part.eq_ignore_ascii_case(SECRET_KEY_START.as_bytes()));
+    let secret = holds_secret_key(path.as_os_str().as_encoded_bytes());
     let shown = if secret {
         option.to_owned()
     } else {
