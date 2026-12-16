@@ -1,0 +1,8 @@
+schema: spec-driven-reviewed
+created: 2026-12-16
+goal: |
+  Sub-models with private fields and methods, one pull request each: session (the worlds, their
+  states and the send queues), layouts (the layout, the panes and arrange mode), input (the
+  editor, the history and the completion), probe (the terminal probe and its results), notices
+  (the alert bar and the notices). The geometry of the screen comes into `update` as a message or
+  as a field that the event loop sets. `update` does not import `view`. No change of behavior.
