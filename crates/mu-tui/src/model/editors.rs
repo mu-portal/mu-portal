@@ -121,7 +121,7 @@ impl Editors {
     }
 
     /// Takes the holds that a send of `editor` answers: its own, and the one of any editor.
-    /// `true` if there was one, so the send does not go.
+    /// `true` if there was one, so the send does not go. Both go, so one send answers both.
     #[must_use]
     pub(crate) fn take_hold(&mut self, editor: PaneKey) -> bool {
         self.holds.remove(&Some(editor)) | self.holds.remove(&None)

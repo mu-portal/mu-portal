@@ -65,7 +65,8 @@ impl World {
         &self.id
     }
 
-    /// Whether the world got a line of a game while it did not have the focus.
+    /// Whether the world has news that the player did not see: an event that counts as activity, or
+    /// a send that came back, while the world did not have the focus.
     pub(crate) const fn unseen(&self) -> bool {
         self.unseen
     }
@@ -143,7 +144,7 @@ impl World {
     /// Adds `held`, the text that the editor held, and then `rest`, the texts of sends that did
     /// not go, so that each Up gives the next one of `rest` and then `held`. It keeps `held` and
     /// at most [`HISTORY_LIMIT`] less one of the others, the first ones, so no push of this call
-    /// drops `held`. Returns the count of the entries that the history kept.
+    /// drops `held`. The caller ends a walk of the history first, because a push drops its draft. Returns the count of the entries that the history kept.
     pub(crate) fn take_back(&mut self, held: &str, rest: &[String]) -> usize {
         let rest = &rest[..rest.len().min(HISTORY_LIMIT - 1)];
         let mut kept = usize::from(self.history.push(held));
@@ -197,8 +198,9 @@ impl World {
         self.names.take_listed(&event.listed_names);
     }
 
-    /// Forgets what the events gave, before a replay of the journal gives it again. The history
-    /// and the facts of the list of the worlds stay.
+    /// Forgets what the events gave, before a replay of the journal gives it again. The history, the
+    /// line break, the name commands and whether the world is gone stay. The next list gives the
+    /// state again.
     fn reset(&mut self) {
         self.unseen = false;
         self.style = Style::default();
@@ -295,7 +297,8 @@ pub(crate) struct Session {
     /// The worlds in their order. No world goes away: one that left the list is only gone.
     worlds: Vec<World>,
     /// An index into `worlds`. After the first list, None if and only if there is no world that
-    /// is not gone.
+    /// is not gone. [`Self::insert`] and [`Self::learn`] can break that rule, and the model then
+    /// moves the focus.
     focus: Option<usize>,
     /// The sends of each world that the server did not answer yet, in the order of the keys.
     sends: Sends,
@@ -328,7 +331,8 @@ impl Session {
     }
 
     /// The world at `index`, an index that this session gave. No world goes away, so such an
-    /// index names a world.
+    /// index names a world. After [`Self::insert`] adds a world, an older index can name another
+    /// one.
     pub(crate) fn at(&self, index: usize) -> &World {
         &self.worlds[index]
     }
@@ -388,19 +392,19 @@ impl Session {
         self.worlds.get_mut(self.focus?)
     }
 
-    /// Gives the focus to the world at `index` and clears its unseen mark. Until the first list
-    /// ends, and for a world that is gone, it does nothing and returns `false`.
-    #[must_use]
-    pub(crate) fn focus_on(&mut self, index: usize) -> bool {
-        if self.first_list {
-            return false;
+    /// Whether the world at `index` can take the focus: the first list ended, and the world is not
+    /// gone.
+    pub(crate) fn takes_focus(&self, index: usize) -> bool {
+        !self.first_list && self.worlds.get(index).is_some_and(|world| !world.gone)
+    }
+
+    /// Gives the focus to the world at `index` and clears its unseen mark. For a world that cannot
+    /// take the focus, as [`Self::takes_focus`] says, it does nothing.
+    pub(crate) fn focus_on(&mut self, index: usize) {
+        if self.takes_focus(index) {
+            self.worlds[index].unseen = false;
+            self.focus = Some(index);
         }
-        let Some(world) = self.worlds.get_mut(index).filter(|world| !world.gone) else {
-            return false;
-        };
-        world.unseen = false;
-        self.focus = Some(index);
-        true
     }
 
     /// Takes the focus from a gone world after which no world shows.
@@ -501,7 +505,7 @@ impl Session {
 
     /// Takes the end of the list that was with the server, with the reason `failure` if it
     /// failed. `true` if the reply can be older than a change of the server: the client then asks
-    /// once more, and the reply does not end the first list. After a failed list, the next
+    /// once more, and the caller does not call [`Self::end_first_list`]. After a failed list, the next
     /// message of the watch asks again.
     #[must_use]
     pub(crate) fn listed(&mut self, failure: Option<&str>) -> bool {

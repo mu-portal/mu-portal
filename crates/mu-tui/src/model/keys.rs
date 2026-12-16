@@ -92,7 +92,8 @@ impl Keys {
         }
     }
 
-    /// Takes `keymap` as the keymap of `context`.
+    /// Takes `keymap` as the keymap of `context`. A new keymap of the panes ends the wait of a key
+    /// sequence, because the steps that wait belong to the old one.
     pub(crate) fn set_keymap(&mut self, context: KeyContext, keymap: Keymap) {
         let held = match context {
             KeyContext::Panes => &mut self.panes,
@@ -101,6 +102,9 @@ impl Keys {
             KeyContext::Arrange => &mut self.arrange,
         };
         *held = keymap;
+        if context == KeyContext::Panes {
+            self.end_sequence();
+        }
     }
 
     /// Starts to handle the key or the wheel step `name`, or an input with no name. [`Self::end`]

@@ -1,6 +1,6 @@
 //! The notices of the client: the kept notices, what the statusline and the alert bar show, and
-//! the memory of the streams with no output. It names no terminal. The methods take the time and
-//! the world in focus as arguments. The model finds the panes of a notice and draws its line.
+//! the memory of the streams with no output. It names no terminal. It knows
+//! neither the clock nor the focus, so a method that needs one takes it as an argument. The model finds the panes of a notice and draws its line.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 

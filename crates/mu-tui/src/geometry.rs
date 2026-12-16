@@ -1,7 +1,6 @@
 //! The geometry of the screen: the rectangle of each pane, the block that shows in it, the cells
-//! of its title row and the place of a modal next to the editor. Each function works out its
-//! answer from the model at each call and draws nothing, so the answer is never older than the
-//! model.
+//! of its title row and the anchor of a modal next to the editor. No function keeps an answer or
+//! draws.
 
 use mu_config::layout::{Area, Block, BlockId, Placed, Solved, solve};
 use ratatui::layout::Rect;

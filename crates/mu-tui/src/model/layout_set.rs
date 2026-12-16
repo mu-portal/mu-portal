@@ -1,6 +1,7 @@
 //! The layouts of the client: the layout of the configuration, the layout of each entry of
-//! `[world-layouts]`, and the blocks in front of the stacks. It names no terminal. Each method
-//! takes the world as an argument, because the focus belongs to the session.
+//! `[world-layouts]`, and the blocks in front of the stacks. It names no terminal and
+//! does not know the focus, so a method about the layout of one world takes that world as an
+//! argument.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -139,7 +140,8 @@ impl LayoutSet {
     }
 
     /// Takes the layout of the field `layout` of a configuration. [`Self::serve`] then ends the
-    /// same configuration.
+    /// same configuration. A notice about a bad layout of a world comes between the two, and goes
+    /// to the panes of the new layout.
     pub(crate) fn serve_default(&mut self, name: &str, layout: Layout) {
         self.used.layout = layout;
         name.clone_into(&mut self.used.name);

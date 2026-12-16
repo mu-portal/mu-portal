@@ -243,9 +243,10 @@ fn place_change(layout: &Layout, pick: &Pick, place: Place) -> Option<Change> {
     Some(Change::Place(step))
 }
 
-/// Each step that changes the layout takes `layout`, the layout on the screen, and gives the
-/// layout that goes on the screen in its place. It gives none for a step that does nothing, and
-/// for a change that the layout rules refuse. The last row then shows the reason.
+/// Each step that changes the layout gives the layout that goes on the screen, and each one but
+/// `undo` takes `layout`, the layout on the screen now. It gives none for a step that does nothing,
+/// and for a change that the layout rules refuse. After a refused change, the last row shows the
+/// reason.
 impl Arrange {
     /// The state at the start of the mode on `before`, the layout on the screen.
     pub(crate) const fn new(before: Layout) -> Self {

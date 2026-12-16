@@ -2,7 +2,8 @@
 //! changes it for each message. [`view`](crate::view) records what each pane drew, and returns
 //! a scrolled pane to the bottom when the newest row shows. It also records the size of the
 //! screen: the first frame under the minimum ends what that frame cannot show, and the first
-//! frame that is big enough again says what ended.
+//! frame that is big enough again says what ended. It also gives an open modal its place, and
+//! closes one that has no room. The first draw of an editor makes its state.
 
 use mu_config::theme::{Part, Theme};
 use std::collections::HashSet;
@@ -165,7 +166,7 @@ pub const MIN_ROWS: u16 = 8;
 pub struct Model {
     /// The worlds, the focus, the sends and the list of the worlds.
     pub(crate) session: Session,
-    /// Each pane that a line or a draw made.
+    /// The output panes and their states.
     pub(crate) panes: Panes,
     /// What the terminal can draw, which every pane shares.
     pub(crate) caps: Arc<Caps>,
@@ -606,9 +607,9 @@ impl Model {
     /// Gives the focus to the world at `index` and clears its unseen mark. If no world had the
     /// focus, the text of each loose editor moves into the editor of that world, and each kept
     /// notice of no world becomes a notice of that world and goes into its panes. Until the
-    /// first list ends, it does nothing.
+    /// first list ends, and for a world that is gone, it does nothing.
     pub(crate) fn set_focus(&mut self, index: usize) {
-        if self.session.first_list() {
+        if !self.session.takes_focus(index) {
             return;
         }
         let focus = self.session.focus();
@@ -621,8 +622,7 @@ impl Model {
             self.end_world_modal();
             ended
         };
-        let given = self.session.focus_on(index);
-        debug_assert!(given, "the focus goes to a world that is gone");
+        self.session.focus_on(index);
         if focus.is_none() {
             let id = self.session.at(index).id().to_owned();
             self.editors.give_to(&id, &self.caps);
@@ -660,7 +660,7 @@ impl Model {
         key_of(self.layouts.of(world), world, id)
     }
 
-    /// The pane of the `output` `id` of `world`, or none for a block that holds no line yet.
+    /// The pane of the `output` `id` of `world`, or none for a pane that does not exist yet.
     /// This is the one rule of which pane an `output` shows.
     pub(crate) fn pane_of(&self, world: Option<&str>, id: &BlockId) -> Option<PaneId> {
         self.panes.id(&self.key_of(world, id))

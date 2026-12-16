@@ -13,8 +13,9 @@ pub struct PaneId(usize);
 /// The handle of the pane of `main` of no world, which the model makes at its start.
 pub(crate) const CLIENT_MAIN: PaneId = PaneId(0);
 
-/// The output panes: the state of each pane, and the handle of each pane by its key. A handle
-/// comes only from [`Panes::at`], and no pane goes away, so each handle names a state.
+/// The output panes: the state of each pane, and the handle of each pane by its key. A new
+/// handle comes only from [`Panes::make`], and [`CLIENT_MAIN`] is the handle of the first pane. No
+/// pane goes away, so each handle names a state.
 #[derive(Debug)]
 pub(crate) struct Panes {
     /// The state of each pane, at the index of its handle.
@@ -31,7 +32,7 @@ impl Panes {
         }
     }
 
-    /// The handle of the pane of `key`, or none for a pane that holds no line yet.
+    /// The handle of the pane of `key`, or none for a pane that does not exist yet.
     pub(crate) fn id(&self, key: &PaneKey) -> Option<PaneId> {
         self.keys.get(key).copied()
     }

@@ -29,7 +29,7 @@ pub(crate) struct Drag {
     border: Option<Border>,
     /// The column and the row of the press.
     pressed: (u16, u16),
-    /// Whether the mouse moved the border since the press.
+    /// Whether the mouse left the line of the press, also if the layout rules refused the move.
     moved: bool,
     /// The reason that the layout rules refused the last report of the drag.
     refused: Option<String>,
@@ -149,8 +149,8 @@ impl Edits {
         self.pressed_pane = None;
     }
 
-    /// Starts a drag of `border` on `layout` by a press at the cell. With no border, the press can
-    /// only be a click.
+    /// Starts a drag of `border` on `layout` by a press at the cell, so the press is on no pane.
+    /// With no border, the press can only be a click.
     pub(crate) fn start_drag(
         &mut self,
         layout: Layout,
@@ -158,6 +158,7 @@ impl Edits {
         column: u16,
         row: u16,
     ) {
+        self.pressed_pane = None;
         self.drag = Some(Drag {
             from: layout,
             border,
@@ -190,8 +191,9 @@ impl Edits {
         })
     }
 
-    /// Takes `pane` as the pane of the press.
-    pub(crate) const fn press_pane(&mut self, pane: PaneId) {
+    /// Takes `pane` as the pane of the press, so the press is on no border.
+    pub(crate) fn press_pane(&mut self, pane: PaneId) {
+        self.drag = None;
         self.pressed_pane = Some(pane);
     }
 
