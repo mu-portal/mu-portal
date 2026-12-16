@@ -19,6 +19,8 @@
 //!
 //! - Only the files of `VIEW_USERS` name the module `view`, so `update` works without it.
 //! - No struct in a file of `src/model` has a field that other code can reach.
+//! - The files of `SCREEN_RULES` name no terminal, and only the parts of the crate that their
+//!   entry lists.
 //!
 //! `ALLOWED` names each accepted hit with its crate, its count and a reason.
 
@@ -66,6 +68,20 @@ const TUI_PARTS: [&str; 3] = ["run", "system_ms", "layout_file"];
 /// the root of the crate, which exports it.
 const VIEW_USERS: [&str; 2] = ["src/run.rs", "src/lib.rs"];
 
+/// The crates of the terminal, which no file of the screen rules names at any place.
+const TERMINAL_CRATES: [&str; 2] = ["termina", "ratatui_textarea"];
+
+/// The files of `mu-tui` that hold its screen rules, each with the parts that it can name of the
+/// crate, of `ratatui` and of the module `model`.
+const SCREEN_RULES: [(&str, Rules); 1] = [(
+    "src/model/session.rs",
+    Rules::no_terminal(&[
+        PathRule::no_terminal("crate", &["history", "names"]),
+        PathRule::no_terminal("ratatui", &["style"]),
+        PathRule::no_terminal("super", &["Level", "Owner", "PaneKey"]),
+    ]),
+)];
+
 /// The parts after a root that a rule lists.
 #[derive(Clone, Copy)]
 enum Parts {
@@ -81,6 +97,18 @@ struct PathRule {
     rule: Rule,
     root: &'static str,
     parts: Parts,
+}
+
+impl PathRule {
+    /// The rule of a file of the screen rules: after `root`, it names only the parts of
+    /// `allowed`.
+    const fn no_terminal(root: &'static str, allowed: &'static [&'static str]) -> Self {
+        Self {
+            rule: Rule::Terminal,
+            root,
+            parts: Parts::Allowed(allowed),
+        }
+    }
 }
 
 /// The rules that a scan applies.
@@ -141,6 +169,15 @@ impl Rules {
         ],
         ..Self::NONE
     };
+
+    /// The rules of a file of the screen rules of `mu-tui`, with a path rule for each root.
+    const fn no_terminal(paths: &'static [PathRule]) -> Self {
+        Self {
+            names: Some((Rule::Terminal, &TERMINAL_CRATES)),
+            paths,
+            ..Self::NONE
+        }
+    }
 
     /// The rule of each file of a sub-model of `mu-tui`.
     const PRIVATE_FIELDS: Self = Self {
@@ -225,6 +262,7 @@ enum Rule {
     TuiPart,
     View,
     OpenField,
+    Terminal,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -246,6 +284,7 @@ impl fmt::Display for Hit {
             Rule::TuiPart => "a part of mu-tui that mu-cli does not take",
             Rule::View => "the view of mu-tui outside the event loop",
             Rule::OpenField => "an open field of a sub-model",
+            Rule::Terminal => "a part that the screen rules of mu-tui do not take",
         };
         write!(f, "{}:{}: {what}: {}", self.file, self.line, self.text)
     }
@@ -1066,5 +1105,62 @@ fn an_open_method_passes() {
             "struct Keys { waiting: Vec<Step> } impl Keys { pub(crate) fn disarm(&mut self) {} }"
         ),
         []
+    );
+}
+
+/// The hits of the screen rules on `text` as `file` of `mu-tui`, a file of `SCREEN_RULES`.
+fn screen_hits(file: &str, text: &str) -> Vec<Hit> {
+    let (_, rules) = SCREEN_RULES
+        .iter()
+        .find(|(name, _)| *name == file)
+        .unwrap_or_else(|| panic!("{file} is no file of the screen rules"));
+    scan(file, text, *rules)
+}
+
+/// The hit of the screen rules on line 1 of `file`.
+fn screen_hit(file: &str, text: &str) -> Hit {
+    Hit {
+        file: file.to_owned(),
+        line: 1,
+        rule: Rule::Terminal,
+        text: text.to_owned(),
+    }
+}
+
+#[test]
+fn screen_rules_of_mu_tui_name_no_terminal() {
+    let root = crate_root("mu-tui");
+    for (file, _) in SCREEN_RULES {
+        assert!(root.join(file).is_file(), "{file} does not exist");
+    }
+    let hits: Vec<Hit> = SCREEN_RULES
+        .iter()
+        .flat_map(|(file, _)| screen_hits(file, &fs::read_to_string(root.join(file)).unwrap()))
+        .collect();
+    assert_eq!(hits, []);
+}
+
+#[test]
+fn a_terminal_crate_is_reported() {
+    let file = "src/model/session.rs";
+    let found = [
+        screen_hits(file, "use termina::event::KeyEvent;"),
+        screen_hits(file, "fn f(e: ratatui_textarea::TextArea) {}"),
+    ];
+    assert_eq!(
+        found,
+        [
+            [screen_hit(file, "termina")],
+            [screen_hit(file, "ratatui_textarea")]
+        ]
+    );
+}
+
+#[test]
+fn another_part_of_ratatui_is_reported() {
+    let file = "src/model/session.rs";
+    assert_eq!(
+        screen_hits(file, "use ratatui::layout::Rect;"),
+        [screen_hit(file, "ratatui::layout")]
     );
 }
