@@ -5126,7 +5126,9 @@ fn a_loss_after_a_resume_adds_a_notice() {
 
 #[test]
 fn the_notice_of_a_loss_stays_after_a_reset() {
-    let mut model = model();
+    // Only a Reset after a first journal clears the panes.
+    let mut model = catching_up(3);
+    replay(&mut model, 1..=3);
     update(&mut model, lost_with(mu_client::LostCause::Ended));
     update(&mut model, Msg::Client(reset_to(1, 3)));
     replay(&mut model, 1..=3);
