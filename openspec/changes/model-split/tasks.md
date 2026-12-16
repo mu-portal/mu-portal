@@ -48,5 +48,5 @@ The order of the groups is the order of the commits. After each group, `cargo ne
 ## 10. The documentation and the proof
 
 - [x] 10.1 Change the pages and the model of D14. Make sure that the LikeC4 model is valid. Verify with `mise run docs:check`. Verify by a read of `docs/src/content/docs/decisions/terminal-client-architecture.md`: the reader learns which sub-model owns each rule, which ones have no terminal, and what `view` changes in the model. Covers: none
-- [ ] 10.2 Make sure that `Model` holds only the eight sub-models and the 14 fields of D2. Make sure that the branch removes no line of an existing test. Verify with `test -z "$(git diff --numstat origin/main...HEAD -- crates/mu-tui/tests crates/mu-cli/tests/client.rs | awk '$2 != 0')"`. Covers: none
-- [ ] 10.3 Make sure that every check of the workspace passes on Linux and on macOS. Verify with `mise run check`. Covers: none
+- [x] 10.2 Make sure that `Model` holds only the eight sub-models and the 14 fields of D2. Make sure that the branch removes no line of an existing test. Verify with `test -z "$(git diff --numstat origin/main...HEAD -- crates/mu-tui/tests crates/mu-cli/tests/client.rs | awk '$2 != 0')"`. Covers: none
+- [x] 10.3 Make sure that every check of the workspace passes on Linux and on macOS. Verify with `mise run check`. Covers: none
