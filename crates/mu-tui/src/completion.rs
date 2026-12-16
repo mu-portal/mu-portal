@@ -178,8 +178,8 @@ pub fn matches(model: &Model, text: &str, cursor: usize) -> Option<Matches> {
 /// a name with a space is no match after another name, or before two or more names. The rest of the
 /// word after the cursor counts as a name.
 fn players(model: &Model, text: &str, cursor: usize) -> Option<Matches> {
-    let focused = model.worlds.get(model.focus?)?;
-    let list = NameList::parse(text, &focused.name_commands)?;
+    let focused = model.session.focused()?;
+    let list = NameList::parse(text, focused.name_commands())?;
     let range = list.range();
     if text.contains('\n') || list.has_quote() || !(range.start..=range.end).contains(&cursor) {
         return None;
@@ -209,7 +209,7 @@ fn players(model: &Model, text: &str, cursor: usize) -> Option<Matches> {
     }
     let joins = splits && (earlier > 0 || later > 1);
     let texts = focused
-        .names
+        .names()
         .starting_with(word)
         .filter(|(name, key)| !(held.contains(*key) || joins && name.contains(' ')))
         .map(|(name, _)| name.to_owned())

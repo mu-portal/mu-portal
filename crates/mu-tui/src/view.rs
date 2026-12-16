@@ -207,7 +207,7 @@ fn draw_catch_up(model: &Model, run: &CatchUp, frame: &mut Frame) {
     frame.render_widget(text, count);
     let hint = model
         .quit_hint(HintForm::Row)
-        .or_else(|| model.lost.then(|| "disconnected".to_owned()));
+        .or_else(|| model.session.lost().then(|| "disconnected".to_owned()));
     if let Some(hint) = hint {
         let text = Paragraph::new(hint).style(model.part(Part::NoticeWarning));
         frame.render_widget(text, state);
@@ -646,9 +646,9 @@ fn draw_output(model: &mut Model, pane: &Placed, frame: &mut Frame) {
     };
     let mut area = content(pane);
     if id == BlockId::of(BlockKind::Output)
-        && model.shown().next().is_none()
-        && !model.first_list
-        && model.list_failure.is_none()
+        && model.session.shown().next().is_none()
+        && !model.session.first_list()
+        && model.session.list_failure().is_none()
     {
         let rows = hint_rows(area.width);
         let height = u16::try_from(rows.len())
@@ -767,13 +767,13 @@ fn draw_statusline(model: &mut Model, pane: &Placed, frame: &mut Frame) {
 /// unseen lines in `tab-unseen`.
 fn top_row(model: &Model) -> Line<'static> {
     let tab = model.part(Part::Tab);
-    let mut spans = if model.first_list {
+    let mut spans = if model.session.first_list() {
         vec![Span::styled("listing worlds", tab)]
-    } else if model.shown().next().is_none() {
+    } else if model.session.shown().next().is_none() {
         vec![Span::styled("no worlds", tab)]
     } else {
         let mut spans = Vec::new();
-        for (place, (index, world)) in model.shown().enumerate() {
+        for (place, (index, world)) in model.session.shown().enumerate() {
             if place > 0 {
                 spans.push(Span::raw(" "));
             }
@@ -781,7 +781,7 @@ fn top_row(model: &Model) -> Line<'static> {
         }
         spans
     };
-    if model.lost {
+    if model.session.lost() {
         spans.push(Span::styled("  disconnected", tab));
     }
     Line::from(spans)
@@ -794,20 +794,20 @@ fn tab_spans(
     place: usize,
     world: &crate::model::World,
 ) -> Vec<Span<'static>> {
-    let mark = if world.unseen { "*" } else { "" };
+    let mark = if world.unseen() { "*" } else { "" };
     // An id that is no world id has no game and no character, so it shows as it is.
-    let label = world.id.parse::<WorldId>().map_or_else(
-        |_| clean(&world.id),
+    let label = world.id().parse::<WorldId>().map_or_else(
+        |_| clean(world.id()),
         |id| clean(&model.label.render(&id, place)),
     );
     // The first send is with the server. The ones after it wait for its reply.
-    let waiting = model.sends.waiting(&world.id);
+    let waiting = model.sends().waiting(world.id());
     let waiting = if waiting == 0 {
         String::new()
     } else {
         format!(" ({waiting} waiting)")
     };
-    let (text, part) = if model.focus == Some(index) {
+    let (text, part) = if model.session.focus() == Some(index) {
         (format!("[{label}]"), Part::TabFocus)
     } else {
         (label, Part::Tab)

@@ -18,11 +18,16 @@ use ratatui::style::{Modifier, Style};
 
 use crate::config::Echo;
 use crate::editor::EditorState;
-use crate::history::History;
 use crate::keymap::Keymap;
-use crate::names::KnownNames;
 use crate::pane::{Caps, PaneState};
 use crate::text::Kind;
+
+mod session;
+#[cfg(test)]
+mod tests;
+
+use session::Session;
+pub(crate) use session::{Inserted, World};
 
 /// The handle of an output pane. A [`PaneKey`] names the pane that it stands for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -250,65 +255,6 @@ impl Panes {
     }
 }
 
-#[derive(Debug)]
-pub(crate) struct World {
-    pub(crate) id: String,
-    pub(crate) unseen: bool,
-    /// The SGR style at the end of the last game line, which the next game line starts with.
-    pub(crate) style: Style,
-    /// The text that the game reads as a line break inside one command, from the list of the
-    /// worlds. None for a world that has none, or that no list held yet, and for a text that is
-    /// empty or holds a control character.
-    pub(crate) line_break: Option<String>,
-    /// True once a list of the worlds held this world, so `line_break` is known.
-    pub(crate) listed: bool,
-    /// True while the last list of the worlds did not hold this world. The tabs, the moves of
-    /// the focus and the world arguments skip it, and its panes, editors and history stay.
-    pub(crate) gone: bool,
-    /// The texts that the player sent to this world, and the walk of Up and Down through them.
-    pub(crate) history: History,
-    /// Whether the world is connected, from the last list of the worlds and the events since.
-    pub(crate) state: WorldStatus,
-    /// The time of the event of the last connect, in milliseconds since the Unix epoch, while
-    /// the world is connected.
-    pub(crate) connected_ms: Option<i64>,
-    /// The time of the last send to the world from any client.
-    pub(crate) sent_ms: Option<i64>,
-    /// The command words of the game that take a list of players, from the list of the worlds.
-    pub(crate) name_commands: Vec<String>,
-    /// The names of the players that the events of the world gave.
-    pub(crate) names: KnownNames,
-}
-
-/// Whether a world is connected.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum WorldStatus {
-    /// No list of the worlds and no event gave the state yet.
-    #[default]
-    Unknown,
-    /// The server opens the connection.
-    Connecting,
-    /// The world is connected.
-    Connected,
-    /// The world is not connected.
-    Disconnected,
-    /// The server waits for its next attempt.
-    Reconnecting,
-}
-
-impl WorldStatus {
-    /// The state as the statusline shows it, or none for a state that is not known.
-    pub(crate) const fn name(self) -> Option<&'static str> {
-        match self {
-            Self::Unknown => None,
-            Self::Connecting => Some("connecting"),
-            Self::Connected => Some("connected"),
-            Self::Disconnected => Some("disconnected"),
-            Self::Reconnecting => Some("reconnecting"),
-        }
-    }
-}
-
 /// Whether the wait of a tick of the clock, or of a frame of the box of a catch-up, runs, so a
 /// second one does not start.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -319,15 +265,6 @@ pub(crate) enum TickWait {
     /// A wait runs, and its [`Msg::Tick`](crate::update::Msg::Tick) or
     /// [`Msg::Loading`](crate::update::Msg::Loading) did not come yet.
     Waiting,
-}
-
-/// The order of the worlds: the order of [`WorldId`], by the game part and then by the
-/// character part. A text that is no world id comes first, in the order of its text.
-fn order(id: &str) -> (Option<WorldId>, &str) {
-    match id.parse::<WorldId>() {
-        Ok(world) => (Some(world), ""),
-        Err(_) => (None, id),
-    }
 }
 
 /// The fewest columns on which the client draws its layout.
@@ -353,13 +290,8 @@ pub(crate) enum QuitArm {
 /// The state of the terminal client.
 #[derive(Debug)]
 pub struct Model {
-    pub(crate) worlds: Vec<World>,
-    /// The server instance and its count of the changes of the list of the worlds that the
-    /// watch gave last, or none before the first message and after a failed list.
-    pub(crate) list_changes: Option<(mu_client::InstanceId, u64)>,
-    /// An index into `worlds`. After the first list, None if and only if there is no world that
-    /// is not gone.
-    pub(crate) focus: Option<usize>,
+    /// The worlds, the focus, the sends and the list of the worlds.
+    pub(crate) session: Session,
     /// Each pane that a line or a draw made.
     pub(crate) panes: Panes,
     /// What the terminal can draw, which every pane shares.
@@ -374,9 +306,6 @@ pub struct Model {
     pub(crate) input: BlockId,
     /// The block in front of each stack, by the id of the first block of its pane.
     pub(crate) fronts: HashMap<BlockId, BlockId>,
-    /// The sends of each world that the server did not answer yet, in the order of the keys.
-    pub(crate) sends: mu_client::Sends,
-    pub(crate) lost: bool,
     pub(crate) keymap: Keymap,
     /// The keymap of the modal context, which applies while a modal is open.
     pub(crate) modal_keymap: Keymap,
@@ -418,13 +347,8 @@ pub struct Model {
     /// none outside of one. The first `run_entry` of the input takes it, so an entry that a modal
     /// runs, such as `quit` from the list of commands, runs with no key.
     pub(crate) press: Option<String>,
-    pub(crate) listing: Listing,
-    /// True until the first list of the worlds ends. While it is set, no world gets the focus.
-    pub(crate) first_list: bool,
     /// How the echo line of a send shows.
     pub(crate) echo: Echo,
-    /// The reason of the last list of the worlds, if it failed.
-    pub(crate) list_failure: Option<String>,
     /// The client configuration that the model applied last.
     pub(crate) config: Option<mu_proto::GetClientConfigResponse>,
     /// The store hashes of the configuration, and the retry of its fetch.
@@ -432,7 +356,6 @@ pub struct Model {
     /// The time of the last tick of the clock, in milliseconds since the Unix epoch.
     pub(crate) now_ms: i64,
     pub(crate) tick: TickWait,
-    pub(crate) journal: JournalLines,
     /// The catch-up that runs, if any.
     pub(crate) catch_up: Option<crate::catch_up::CatchUp>,
     /// The editors whose next send does not go, because a catch-up dropped text. None is for
@@ -489,29 +412,6 @@ pub(crate) struct Drag {
     pub(crate) refused: Option<String>,
 }
 
-/// Whether a list of the worlds is with the server, so a second one does not go.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Listing {
-    /// No list is with the server.
-    #[default]
-    Idle,
-    /// A list is with the server, and its reply did not come yet.
-    Asked,
-    /// A list is with the server, and after the client asked for it, the server reset or its
-    /// list changed. The reply can be older than that change, so the client asks again after
-    /// it.
-    AskedBeforeChange,
-}
-
-/// Whether the panes can hold lines of a journal.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum JournalLines {
-    /// The client got no Reset and no event yet.
-    None,
-    /// The client got a Reset or an event.
-    Possible,
-}
-
 /// The wait for the probe answers that came after the probe stopped reading. Termina gives the
 /// kitty graphics answer as keys: Alt+`_`, the keys of its text, then Alt+`\`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -538,17 +438,13 @@ impl Model {
     pub fn new(worlds: impl IntoIterator<Item = String>) -> Self {
         let caps = Arc::default();
         let mut model = Self {
-            worlds: Vec::new(),
-            list_changes: None,
-            focus: None,
+            session: Session::new(),
             panes: Panes::new(),
             editors: HashMap::new(),
             input: BlockId::of(BlockKind::Editor),
             fronts: HashMap::new(),
-            sends: mu_client::Sends::new(),
             caps,
             theme: Theme::builtin(),
-            lost: false,
             keymap: Keymap::default(),
             modal_keymap: Keymap::modal(),
             completion_keymap: Keymap::completion(),
@@ -572,15 +468,11 @@ impl Model {
             keeps_grapheme_mode: false,
             quit_arm: None,
             press: None,
-            listing: Listing::Idle,
-            list_failure: None,
-            first_list: false,
             echo: Echo::default(),
             config: None,
             config_follow: mu_client::ConfigFollow::new(),
             now_ms: 0,
             tick: TickWait::Idle,
-            journal: JournalLines::None,
             catch_up: None,
             send_holds: HashSet::new(),
             loading: TickWait::Idle,
@@ -599,8 +491,10 @@ impl Model {
         for id in worlds {
             model.world(&id);
         }
-        if !model.worlds.is_empty() {
-            model.set_focus(0);
+        // The first world that came in took the focus, and a later one can go before it.
+        let first = model.session.shown().map(|(index, _)| index).next();
+        if let Some(first) = first {
+            model.set_focus(first);
         }
         model
     }
@@ -611,16 +505,14 @@ impl Model {
     #[must_use]
     pub fn starting() -> Self {
         let mut model = Self::new([]);
-        model.listing = Listing::Asked;
-        model.first_list = true;
+        model.session = Session::starting();
         model
     }
 
-    /// Ends the first list of the worlds: the first world, if there is one, gets the focus.
+    /// Ends the first list of the worlds, if it did not end yet: the first world, if there is
+    /// one, gets the focus.
     pub(crate) fn end_first_list(&mut self) {
-        self.first_list = false;
-        let first = self.shown().map(|(index, _)| index).next();
-        if let Some(first) = first {
+        if let Some(first) = self.session.end_first_list() {
             self.set_focus(first);
         }
     }
@@ -742,12 +634,12 @@ impl Model {
     /// The sends of each world that the server did not answer yet.
     #[must_use]
     pub const fn sends(&self) -> &mu_client::Sends {
-        &self.sends
+        self.session.sends()
     }
 
     /// The count of the lines that wait to be sent, in all the worlds.
     pub(crate) fn waiting_lines(&self) -> usize {
-        self.sends.len()
+        self.sends().len()
     }
 
     /// The screen of the last frame, as a rectangle at the origin.
@@ -766,49 +658,33 @@ impl Model {
         self
     }
 
-    /// The world in focus.
-    pub(crate) fn focused_world(&self) -> Option<&World> {
-        self.focus.and_then(|index| self.worlds.get(index))
-    }
-
     /// The id of the world in focus.
     #[must_use]
     pub fn focused(&self) -> Option<&str> {
-        self.focused_world().map(|world| world.id.as_str())
-    }
-
-    /// Each world that is not gone, with its index in `worlds`, in their order.
-    pub(crate) fn shown(&self) -> impl Iterator<Item = (usize, &World)> {
-        self.worlds
-            .iter()
-            .enumerate()
-            .filter(|(_, world)| !world.gone)
+        self.session.focused().map(World::id)
     }
 
     /// The ids of the worlds that are not gone, in their order.
     #[must_use]
     pub fn world_ids(&self) -> Vec<&str> {
-        self.shown().map(|(_, world)| world.id.as_str()).collect()
+        self.session.shown().map(|(_, world)| world.id()).collect()
     }
 
     /// Moves the focus from a gone world to the next world, with a notice that names both, or to
     /// no world. With no focus, the first world takes it.
     fn follow_shown(&mut self) {
-        let focus = self.focus;
-        if focus.is_some_and(|focus| !self.worlds[focus].gone) {
+        if self.session.focused().is_some_and(|world| !world.gone()) {
             return;
         }
-        let after = focus.and_then(|focus| self.shown().find(|(index, _)| *index > focus));
-        let next = after
-            .or_else(|| self.shown().next())
-            .map(|(index, _)| index);
-        match next {
+        let focus = self.session.focus();
+        match self.session.next_shown() {
             Some(next) => {
                 self.set_focus(next);
                 if let Some(focus) = focus {
                     let text = format!(
                         "{} left the list, so {} has the focus",
-                        self.worlds[focus].id, self.worlds[next].id
+                        self.session.at(focus).id(),
+                        self.session.at(next).id()
                     );
                     self.notice(Level::Warning, &text);
                 }
@@ -816,7 +692,7 @@ impl Model {
             None if focus.is_some() => {
                 let ended = self.take_edits(true);
                 self.end_world_modal();
-                self.focus = None;
+                self.session.leave_focus();
                 self.say_ended("the world left the list", ended);
             }
             None => {}
@@ -1062,7 +938,7 @@ impl Model {
     /// or `None` for a world that the model does not hold.
     #[must_use]
     pub fn input_of(&self, world: &str) -> Option<String> {
-        self.find(world)?;
+        self.session.find(world)?;
         let key = PaneKey::new(Owner::of(Some(world)), self.input_id_of(Some(world)));
         self.editors.get(&key).map(EditorState::text)
     }
@@ -1079,18 +955,15 @@ impl Model {
     /// does not hold.
     #[must_use]
     pub fn history(&self, world: &str) -> Option<Vec<&str>> {
-        self.find(world)
-            .map(|index| self.worlds[index].history.iter().collect())
+        let world = self.session.at(self.session.find(world)?);
+        Some(world.history().iter().collect())
     }
 
     /// The place of the open walk of `world` in its history, and the length of that history.
     #[must_use]
     pub fn walk(&self, world: &str) -> Option<(usize, usize)> {
-        let world = &self.worlds[self.find(world)?];
-        world
-            .history
-            .walk_place()
-            .map(|place| (place, world.history.len()))
+        let history = self.session.at(self.session.find(world)?).history();
+        history.walk_place().map(|place| (place, history.len()))
     }
 
     /// Forgets the matches, and closes the completion menu or the history search. Each of them
@@ -1111,25 +984,23 @@ impl Model {
     /// notice of no world becomes a notice of that world and goes into its panes. Until the
     /// first list ends, it does nothing.
     pub(crate) fn set_focus(&mut self, index: usize) {
-        if self.first_list {
+        if self.session.first_list() {
             return;
         }
+        let focus = self.session.focus();
         // A drag and arrange mode belong to the layout of the world in focus. So a move of the
         // focus ends them, and puts their first layout back under that world.
-        let ended = if self.focus == Some(index) {
+        let ended = if focus == Some(index) {
             crate::config::Ended::Nothing
         } else {
-            self.take_edits(true)
-        };
-        let had_focus = self.focus.is_some();
-        if self.focus != Some(index) {
+            let ended = self.take_edits(true);
             self.end_world_modal();
-        }
-        self.focus = Some(index);
-        let world = &mut self.worlds[index];
-        world.unseen = false;
-        if !had_focus {
-            let id = world.id.clone();
+            ended
+        };
+        let given = self.session.focus_on(index);
+        debug_assert!(given, "the focus goes to a world that is gone");
+        if focus.is_none() {
+            let id = self.session.at(index).id().to_owned();
             // Each text of no world moves into the editor with the same id of this world.
             let loose: Vec<BlockId> = self
                 .editors
@@ -1258,85 +1129,31 @@ impl Model {
         self.pane_of(self.focused(), id)
     }
 
-    /// Takes the line break and the name commands of each world of a list of the worlds. A listed world that the
-    /// model does not hold yet comes in, and a world that the list does not hold is gone until
-    /// a later list holds it.
+    /// Takes the line break and the name commands of each world of a list of the worlds. A listed
+    /// world that the model does not hold yet comes in, and a world that the list does not hold
+    /// is gone until a later list holds it.
     pub(crate) fn learn(&mut self, worlds: Vec<ProtoWorld>) {
-        let held: HashSet<&str> = worlds.iter().map(|world| world.id.as_str()).collect();
-        for world in &mut self.worlds {
-            world.gone = !held.contains(world.id.as_str());
-        }
+        self.session.learn(&worlds);
         for listed in worlds {
-            let index = self.world(&listed.id);
-            let world = &mut self.worlds[index];
-            // The editor holds no control character, and an empty text joins nothing.
-            world.line_break = listed
-                .line_break
-                .filter(|text| !text.is_empty() && !text.chars().any(char::is_control));
-            world.listed = true;
-            world.name_commands = listed.name_commands;
-            world.state = match listed.state.as_known() {
-                Some(mu_proto::WorldState::WORLD_STATE_CONNECTING) => WorldStatus::Connecting,
-                Some(mu_proto::WorldState::WORLD_STATE_CONNECTED) => WorldStatus::Connected,
-                Some(mu_proto::WorldState::WORLD_STATE_DISCONNECTED) => WorldStatus::Disconnected,
-                Some(mu_proto::WorldState::WORLD_STATE_RECONNECTING) => WorldStatus::Reconnecting,
-                Some(mu_proto::WorldState::WORLD_STATE_UNSPECIFIED) | None => WorldStatus::Unknown,
-            };
-            // The time of the connect is a fact of a connected world only.
-            if world.state != WorldStatus::Connected {
-                world.connected_ms = None;
-            }
+            let index = self.world(&listed.id).index();
+            self.session.at_mut(index).learn(listed);
         }
         self.follow_shown();
-    }
-
-    /// The index of `id`, or `None` if the model does not hold that world.
-    pub(crate) fn find(&self, id: &str) -> Option<usize> {
-        self.search(id)
-            .ok()
-            .filter(|&index| self.worlds[index].id == id)
-    }
-
-    /// The index of `id` in the sorted worlds, or the index where it goes.
-    fn search(&self, id: &str) -> Result<usize, usize> {
-        self.worlds
-            .binary_search_by(|world| order(&world.id).cmp(&order(id)))
     }
 
     /// The index of `id`, which this adds in its order, with the pane of its `main`, if it is
     /// new. A new world takes the focus when no world has it, with the notices in its panes,
     /// and the focus stays on its world.
-    pub(crate) fn world(&mut self, id: &str) -> usize {
-        match self.search(id) {
-            Ok(index) => index,
-            Err(index) => {
-                self.pane_at(&PaneKey::main(Some(id)));
-                self.worlds.insert(
-                    index,
-                    World {
-                        id: id.to_owned(),
-                        unseen: false,
-                        style: Style::default(),
-                        line_break: None,
-                        listed: false,
-                        gone: false,
-                        history: History::default(),
-                        state: WorldStatus::Unknown,
-                        connected_ms: None,
-                        sent_ms: None,
-                        name_commands: Vec::new(),
-                        names: KnownNames::default(),
-                    },
-                );
-                self.pose_of(id);
-                match self.focus {
-                    Some(focus) if focus >= index => self.focus = Some(focus + 1),
-                    None => self.set_focus(index),
-                    Some(_) => {}
-                }
-                index
+    pub(crate) fn world(&mut self, id: &str) -> Inserted {
+        let inserted = self.session.insert(id);
+        if let Inserted::New(index) = inserted {
+            self.pane_at(&PaneKey::main(Some(id)));
+            self.pose_of(id);
+            if self.session.focus().is_none() {
+                self.set_focus(index);
             }
         }
+        inserted
     }
 
     /// The theme of the chrome.

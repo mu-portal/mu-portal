@@ -2,7 +2,6 @@
 //! the render of [`view`](crate::view) also changes the model, as the module doc of
 //! [`model`](crate::model) says.
 
-use std::collections::HashMap;
 use std::time::Duration;
 
 use mu_client::{
@@ -25,13 +24,11 @@ use crate::completion::Anchor;
 use crate::config::{Echo, Ended};
 use crate::convert::convert;
 use crate::entry_view::{EntryView, Layout, Run};
-use crate::history::HISTORY_LIMIT;
 use crate::history_search::Search;
 use crate::keymap::{Chord, Next, Wheel};
 use crate::modal::Modal;
 use crate::model::{
-    Drag, HintForm, JournalLines, Late, Level, Listing, Model, Owner, PaneKey, QuitArm, TickWait,
-    World, WorldStatus, line_count,
+    Drag, HintForm, Inserted, Late, Level, Model, Owner, PaneKey, QuitArm, TickWait, line_count,
 };
 use crate::pane::{Caps, PaneState};
 use crate::probe::{self, Outcome};
@@ -439,39 +436,7 @@ fn step(model: &mut Model, msg: Msg) -> Vec<Effect> {
         Msg::Config(Err(reason)) => config_failed(model, &reason),
         Msg::Ghost(generation) => on_ghost(model, generation),
         Msg::RetryConfig => fetch_if(model.config_follow.wait_ended()),
-        Msg::Listed(listed) => {
-            let again = model.listing == Listing::AskedBeforeChange;
-            model.listing = Listing::Idle;
-            // A failed list keeps its reason for Alt+R. A later new world, a reset, or Alt+R on
-            // a world that no list held asks again.
-            match listed {
-                Ok(worlds) => {
-                    model.list_failure = None;
-                    model.learn(worlds);
-                }
-                Err(reason) => {
-                    if model.first_list && !again {
-                        model.notice(
-                            Level::Error,
-                            &format!("could not list the worlds: {reason}"),
-                        );
-                    }
-                    model.list_failure = Some(reason);
-                    // The next message of the watch asks again.
-                    model.list_changes = None;
-                }
-            }
-            if again {
-                // The reply can be of the server before the change, so it does not end the first
-                // list.
-                list_worlds(model).into_iter().collect()
-            } else {
-                if model.first_list {
-                    model.end_first_list();
-                }
-                Vec::new()
-            }
-        }
+        Msg::Listed(listed) => on_listed(model, listed),
         Msg::Probe(outcome) => {
             on_probe(model, &outcome);
             Vec::new()
@@ -490,6 +455,28 @@ fn step(model: &mut Model, msg: Msg) -> Vec<Effect> {
             Vec::new()
         }
     }
+}
+
+/// The end of a list of the worlds. A failed list keeps its reason for Alt+R. A later new world, a
+/// reset, or Alt+R on a world that no list held asks again.
+fn on_listed(model: &mut Model, listed: Result<Vec<ProtoWorld>, String>) -> Vec<Effect> {
+    let again = model
+        .session
+        .listed(listed.as_ref().err().map(String::as_str));
+    match listed {
+        Ok(worlds) => model.learn(worlds),
+        Err(reason) if model.session.first_list() && !again => model.notice(
+            Level::Error,
+            &format!("could not list the worlds: {reason}"),
+        ),
+        Err(_) => {}
+    }
+    if again {
+        // The reply can be of the server before the change, so it does not end the first list.
+        return list_worlds(model).into_iter().collect();
+    }
+    model.end_first_list();
+    Vec::new()
 }
 
 /// The notice of a call on `world` that did not happen: a warning for a
@@ -963,7 +950,7 @@ fn open_history_search(model: &mut Model) {
     if model.arrange.is_some() || model.modal.is_some() {
         return;
     }
-    let Some(index) = model.focus else {
+    let Some(world) = model.session.focused() else {
         return;
     };
     let mut filter = model.input();
@@ -971,7 +958,7 @@ fn open_history_search(model: &mut Model) {
         filter.clear();
     }
     let anchor = crate::geometry::menu_anchor(model);
-    let search = Modal::history(Search::new(&model.worlds[index].history, &filter, anchor));
+    let search = Modal::history(Search::new(world.history(), &filter, anchor));
     if !search.has_room(model.screen_rect()) {
         return;
     }
@@ -1458,7 +1445,9 @@ fn run_command(model: &mut Model, text: &str, parse: &Parse<'_>) -> Vec<Effect> 
             Vec::new()
         }
         Ok((entry, arg)) => {
-            record(model, text);
+            if let Some(world) = model.session.focused_mut() {
+                world.record(text);
+            }
             model.set_input("");
             run_entry(model, entry, arg)
         }
@@ -1640,13 +1629,14 @@ fn modal_run(model: &mut Model) -> Vec<Effect> {
 /// entry, with the text of the editor as its draft. An open walk keeps its draft. With no
 /// `place`, nothing changes.
 fn search_run(model: &mut Model, place: Option<usize>) -> Vec<Effect> {
-    let (Some(place), Some(index)) = (place, model.focus) else {
+    let Some(place) = place else {
         return Vec::new();
     };
     let draft = model.input();
-    let Some(text) = model.worlds[index]
-        .history
-        .walk_to(place, || draft)
+    let Some(text) = model
+        .session
+        .focused_mut()
+        .and_then(|world| world.history_mut().walk_to(place, || draft))
         .map(str::to_owned)
     else {
         return Vec::new();
@@ -1753,7 +1743,7 @@ fn act(model: &mut Model, action: &Action, press: Option<&str>) -> Vec<Effect> {
         Action::FocusIndex(place) => {
             let index = usize::from(place)
                 .checked_sub(1)
-                .and_then(|place| model.shown().nth(place))
+                .and_then(|place| model.session.shown().nth(place))
                 .map(|(index, _)| index);
             if let Some(index) = index {
                 model.set_focus(index);
@@ -1766,7 +1756,7 @@ fn act(model: &mut Model, action: &Action, press: Option<&str>) -> Vec<Effect> {
             world_call(model, action)
         }
         Action::Focus(ref world) => {
-            if model.first_list {
+            if model.session.first_list() {
                 model.hint(
                     Level::Warning,
                     "the worlds are not listed yet, so the focus does not move",
@@ -1775,7 +1765,7 @@ fn act(model: &mut Model, action: &Action, press: Option<&str>) -> Vec<Effect> {
             }
             match world_arg(model, Some(world.clone()), "/focus") {
                 Ok(world) => {
-                    if let Some(index) = model.find(&world) {
+                    if let Some(index) = model.session.find(&world) {
                         model.set_focus(index);
                     }
                 }
@@ -1808,13 +1798,11 @@ fn history_prev(model: &mut Model) {
         textarea.move_cursor(CursorMove::Up);
         return;
     }
-    let Some(index) = model.focus else {
-        return;
-    };
     let draft = model.input();
-    let Some(text) = model.worlds[index]
-        .history
-        .older(|| draft)
+    let Some(text) = model
+        .session
+        .focused_mut()
+        .and_then(|world| world.history_mut().older(|| draft))
         .map(str::to_owned)
     else {
         return;
@@ -1830,26 +1818,14 @@ fn history_next(model: &mut Model) {
         textarea.move_cursor(CursorMove::Down);
         return;
     }
-    let Some(index) = model.focus else {
-        return;
-    };
-    let Some(text) = model.worlds[index].history.newer() else {
+    let Some(text) = model
+        .session
+        .focused_mut()
+        .and_then(|world| world.history_mut().newer())
+    else {
         return;
     };
     model.pose().set_text(&text);
-}
-
-/// Adds `text` to the history of the world in focus. An open walk ends first, and its draft goes
-/// into the history before `text`.
-fn record(model: &mut Model, text: &str) {
-    let Some(index) = model.focus else {
-        return;
-    };
-    let history = &mut model.worlds[index].history;
-    if let Some(draft) = history.end_walk() {
-        history.push(&draft);
-    }
-    history.push(text);
 }
 
 /// Runs `change` on the state of the pane in focus.
@@ -1953,21 +1929,22 @@ fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> Vec<Effect> {
         );
         return Vec::new();
     }
-    record(model, &text);
+    if let Some(world) = model.session.focused_mut() {
+        world.record(&text);
+    }
     model.set_input("");
     let text = match text.strip_prefix('/') {
         Some(rest) if rest.starts_with('/') && !text.contains('\n') => rest.to_owned(),
         _ => text,
     };
-    let effect = if lines {
+    let released = if lines {
         model
-            .sends
-            .add(&world, text.split('\n').map(str::to_owned))
-            .map(Effect::Send)
+            .session
+            .send(&world, text.split('\n').map(str::to_owned))
     } else {
-        model.sends.add(&world, [text]).map(Effect::Send)
+        model.session.send(&world, [text])
     };
-    effect.into_iter().collect()
+    released.map(Effect::Send).into_iter().collect()
 }
 
 /// Replaces each line break of the pose editor with the line break of the world in focus. The
@@ -1975,13 +1952,13 @@ fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> Vec<Effect> {
 /// and one for the lines. If no list held the world in focus yet, the editor stays as it is, and
 /// the client asks for the list of the worlds.
 fn join_lines(model: &mut Model) -> Option<Effect> {
-    let Some(world) = model.focused_world() else {
+    let Some(world) = model.session.focused() else {
         model.hint(Level::Warning, &no_world("no line break joins the lines"));
         return None;
     };
-    let (listed, line_break) = (world.listed, world.line_break.clone());
+    let (listed, line_break) = (world.listed(), world.line_break().map(str::to_owned));
     if !listed {
-        let hint = match &model.list_failure {
+        let hint = match model.session.list_failure() {
             Some(reason) => format!(
                 "the client does not know the line break of the world in focus: the last list of \
                  the worlds failed ({reason}), so it asks again"
@@ -2039,33 +2016,25 @@ fn config_failed(model: &mut Model, reason: &str) -> Vec<Effect> {
         .collect()
 }
 
+/// A list of the worlds if the call `goes`.
+fn list_if(goes: bool) -> Vec<Effect> {
+    if goes {
+        vec![Effect::ListWorlds]
+    } else {
+        Vec::new()
+    }
+}
+
 /// A list of the worlds, unless one is with the server already.
 fn list_worlds(model: &mut Model) -> Option<Effect> {
-    (model.listing == Listing::Idle).then(|| {
-        model.listing = Listing::Asked;
-        Effect::ListWorlds
-    })
+    model.session.ask().then_some(Effect::ListWorlds)
 }
 
-/// A list of the worlds after a change of the server. A list that is with the server can be
-/// older than the change, so the client asks once more after its reply.
-fn list_again(model: &mut Model) -> Option<Effect> {
-    if model.listing == Listing::Asked {
-        model.listing = Listing::AskedBeforeChange;
-    }
-    list_worlds(model)
-}
-
+/// Gives the focus to the next world that is not gone, or to the previous one.
 fn move_focus(model: &mut Model, forward: bool) {
-    let shown: Vec<usize> = model.shown().map(|(index, _)| index).collect();
-    let Some(place) = model
-        .focus
-        .and_then(|focus| shown.iter().position(|&index| index == focus))
-    else {
-        return;
-    };
-    let step = if forward { 1 } else { shown.len() - 1 };
-    model.set_focus(shown[(place + step) % shown.len()]);
+    if let Some(index) = model.session.beside(forward) {
+        model.set_focus(index);
+    }
 }
 
 /// The effects of an item of the event stream: a list of the worlds after a Reset, or after
@@ -2078,21 +2047,10 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
             last_seq,
             ..
         } => {
-            model.lost = false;
-            for world in &mut model.worlds {
-                world.unseen = false;
-                world.style = Style::default();
-                world.state = WorldStatus::Unknown;
-                world.connected_ms = None;
-                world.sent_ms = None;
-                world.names.clear();
-            }
             // The replay of the journal fills the panes of the worlds again. The panes of no
             // world keep their lines, so their notices are still there. Before the first Reset
             // no pane holds a line of a journal, and a key can come before that Reset.
-            if std::mem::replace(&mut model.journal, JournalLines::Possible)
-                == JournalLines::Possible
-            {
+            if model.session.reset() {
                 model.panes.clear_where(|key| key.owner != Owner::Client);
                 for kept in &mut model.notices {
                     kept.panes.retain(|key| key.owner == Owner::Client);
@@ -2107,27 +2065,20 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
             model.no_output.clear();
             return_waiting(model, "the server started again");
             // The worlds lost their state, so the list gives it again.
-            list_again(model).into_iter().collect()
+            list_if(model.session.ask_again())
         }
         ClientEvent::ListChanges { instance_id, count } => {
-            // A count names a list only on its own instance: a new instance counts from 0, and
-            // its configuration can differ with the same count.
-            let mark = Some((instance_id, count));
-            if mark == model.list_changes {
-                return Vec::new();
-            }
-            model.list_changes = mark;
-            list_again(model).into_iter().collect()
+            list_if(model.session.list_changed(instance_id, count))
         }
         ClientEvent::Resumed { last_seq } => {
-            model.lost = false;
+            model.session.resume();
             move_catch_up(model, |run| run.resume(last_seq));
             Vec::new()
         }
         ClientEvent::StoreHash(hash) => fetch_if(model.config_follow.hash(hash)),
         ClientEvent::Lost(cause) => {
             // One loss gives one notice, until the stream resumes or starts again.
-            if !model.lost {
+            if model.session.lose() {
                 let cause = match cause {
                     LostCause::Ended => "the server closed the stream".to_owned(),
                     LostCause::Failed(error) => error.to_string(),
@@ -2135,12 +2086,11 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
                 let text = format!("the client lost the server: {cause}");
                 model.notice(Level::Error, &text);
             }
-            model.lost = true;
             return_waiting(model, "the client lost the server");
             Vec::new()
         }
         ClientEvent::Event(event) => {
-            model.journal = JournalLines::Possible;
+            model.session.event_came();
             let effects = on_event(model, &event);
             move_catch_up(model, |run| run.read(event.seq));
             effects
@@ -2160,60 +2110,30 @@ fn is_anti_idle(event: &mu_proto::Event) -> bool {
         && event.kind.as_known() == Some(EventKind::EVENT_KIND_INPUT)
 }
 
-/// Takes the state, the times and the names of players from an event of `world`.
-fn note(world: &mut World, event: &mu_proto::Event) {
-    match event.kind.as_known() {
-        Some(EventKind::EVENT_KIND_CONNECTED) => {
-            world.state = WorldStatus::Connected;
-            world.connected_ms = Some(event.time_ms);
-        }
-        Some(EventKind::EVENT_KIND_DISCONNECTED) => {
-            world.state = WorldStatus::Disconnected;
-            world.connected_ms = None;
-        }
-        _ => {}
-    }
-    if event.source.as_known() == Some(Source::SOURCE_PLAYER) {
-        world.sent_ms = Some(event.time_ms);
-    }
-    let typed = event.source.as_known() != Some(Source::SOURCE_GAME);
-    let typed = typed.then_some(event.text.as_str());
-    world.names.take(&event.player_names, typed);
-    world.names.take_listed(&event.listed_names);
-}
-
 /// One event of a world: its state, its times and its names, and its line in the pane of the world.
 fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
-    model.lost = false;
-    let count = model.worlds.len();
-    let index = model.world(&event.world);
-    let effects = if model.worlds.len() > count {
-        list_worlds(model).into_iter().collect()
-    } else {
-        Vec::new()
-    };
-    let mut effects: Vec<Effect> = effects;
+    let inserted = model.world(&event.world);
+    let index = inserted.index();
+    let mut effects = list_if(matches!(inserted, Inserted::New(_)) && model.session.ask());
     // An anti-idle line and a line of a stream of mu are no activity.
     let internal = !event.streams.is_empty()
         && Streams::from_wire(&event.streams)
             .names()
             .iter()
             .all(StreamName::is_internal);
-    let unseen = model.focus != Some(index) && !is_anti_idle(event) && !internal;
-    let world = &mut model.worlds[index];
-    world.unseen |= unseen;
-    note(world, event);
+    if !is_anti_idle(event) && !internal {
+        model.session.mark_unseen(index);
+    }
+    model.session.at_mut(index).note(event);
     // The list gives the state after a connect or a disconnect, such as the wait for
     // the next attempt.
     if matches!(
         event.kind.as_known(),
         Some(EventKind::EVENT_KIND_CONNECTED | EventKind::EVENT_KIND_DISCONNECTED)
-    ) && model.listing == Listing::Idle
-    {
-        model.listing = Listing::Asked;
-        effects.push(Effect::ListWorlds);
+    ) {
+        effects.extend(list_worlds(model));
     }
-    let id = model.worlds[index].id.clone();
+    let id = model.session.at(index).id().to_owned();
     let echo = is_echo(event);
     let streams = if echo {
         Streams::sent()
@@ -2222,7 +2142,7 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
     };
     let (keys, missing) = model.route(Some(&id), streams.names());
     let system = model.part(Kind::System.part());
-    let world = &mut model.worlds[index];
+    let world = model.session.at_mut(index);
     let prompt = event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT);
     let rows: Vec<(String, Vec<(usize, Style)>)> = match event.source.as_known() {
         Some(Source::SOURCE_PLAYER) => {
@@ -2231,14 +2151,14 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
                 Echo::Dim => vec![(0, Style::default().add_modifier(Modifier::DIM))],
                 Echo::Hide => return effects,
             };
-            echo_rows(&event.text, world.line_break.as_deref())
+            echo_rows(&event.text, world.line_break())
                 .into_iter()
                 .map(|row| (row, spans.clone()))
                 .collect()
         }
         // The setting `model.echo` is about the lines of the user, so `Echo::Hide` does not hide
         // this one.
-        Some(Source::SOURCE_SYSTEM) if echo => echo_rows(&event.text, world.line_break.as_deref())
+        Some(Source::SOURCE_SYSTEM) if echo => echo_rows(&event.text, world.line_break())
             .into_iter()
             .map(|row| (row, vec![(0, system)]))
             .collect(),
@@ -2248,7 +2168,7 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
         _ if prompt => {
             // A prompt is the unfinished line of each pane of its world that shows one of its
             // streams. A pane of all worlds is shared, so it shows no prompt.
-            let mut style = world.style;
+            let mut style = world.style();
             let converted = convert(&event.text, &mut style);
             for key in keys.iter().filter(|key| key.owner != Owner::All) {
                 model
@@ -2259,7 +2179,9 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
             Vec::new()
         }
         _ => {
-            let converted = convert(&event.text, &mut world.style);
+            let mut style = world.style();
+            let converted = convert(&event.text, &mut style);
+            world.end_line(style);
             vec![(converted.text, converted.spans)]
         }
     };
@@ -2293,7 +2215,7 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
 /// text and each send after it go back to the editor, before the text that the player typed
 /// since. An answer for a send that the queue does not hold changes nothing.
 fn on_reply(model: &mut Model, reply: &Reply) -> Vec<Effect> {
-    let back = match model.sends.answered(reply.send, &reply.answer) {
+    let back = match model.session.answered(reply.send, &reply.answer) {
         Answered::Release(next) => return vec![Effect::Send(next)],
         Answered::Nothing => return Vec::new(),
         Answered::GiveBack(back) => back,
@@ -2304,11 +2226,8 @@ fn on_reply(model: &mut Model, reply: &Reply) -> Vec<Effect> {
     let Some(world) = back.first().map(|send| send.world().to_owned()) else {
         return Vec::new();
     };
-    let kept = put_back(
-        model,
-        &world,
-        back.into_iter().map(Send::into_text).collect(),
-    );
+    let texts: Vec<String> = back.into_iter().map(Send::into_text).collect();
+    let kept = put_back(model, &world, &texts);
     let notice = format!("{}{}", refusal_reason(error), in_history(kept));
     // The notice is about a line of `world`, so it goes to the notices of that world.
     model.keep_notice(Owner::World(world), Level::Warning, &notice);
@@ -2328,55 +2247,37 @@ fn refusal_reason(error: &ClientError) -> String {
 
 /// Gives `texts` back to `world`. The first goes alone into the editor of that world, with the
 /// cursor at its start. The others, and then the text that the editor held, go into the history
-/// of that world, so each Up gives the next one. During a walk, the held text is the draft of
-/// the walk. A world out of focus gets its unseen mark. The history keeps the held text and at
-/// most [`HISTORY_LIMIT`] less one of the others, the first ones, so no push of this call drops
-/// the held text. An open history search of that world lists the new history. Returns the count of
-/// entries that the history kept.
-fn put_back(model: &mut Model, world: &str, texts: Vec<String>) -> usize {
-    let Some(index) = model.find(world) else {
+/// of that world, as [`World::take_back`](crate::model::World::take_back) says. During a walk, the
+/// held text is the draft of the walk. A world out of focus gets its unseen mark. An open history
+/// search of that world lists the new history. Returns the count of entries that the history
+/// kept.
+fn put_back(model: &mut Model, world: &str, texts: &[String]) -> usize {
+    let Some(index) = model.session.find(world) else {
         return 0;
     };
-    let mut texts = texts.into_iter();
-    let Some(first) = texts.next() else {
+    let [first, rest @ ..] = texts else {
         return 0;
     };
-    let held = match model.worlds[index].history.end_walk() {
+    let held = match model.session.at_mut(index).history_mut().end_walk() {
         Some(draft) => draft,
         None => model.pose_of(world).text(),
     };
-    model.pose_of(world).set_text_at_start(&first);
-    let rest: Vec<String> = texts.take(HISTORY_LIMIT - 1).collect();
-    let entry = &mut model.worlds[index];
-    let mut kept = usize::from(entry.history.push(&held));
-    for text in rest.iter().rev() {
-        kept += usize::from(entry.history.push(text));
-    }
-    if model.focus != Some(index) {
-        entry.unseen = true;
-    } else if let Some(search) = model.modal.as_mut().and_then(Modal::search_mut) {
-        search.set_history(&entry.history);
+    model.pose_of(world).set_text_at_start(first);
+    let kept = model.session.at_mut(index).take_back(&held, rest);
+    model.session.mark_unseen(index);
+    if model.session.focus() == Some(index)
+        && let Some(search) = model.modal.as_mut().and_then(Modal::search_mut)
+    {
+        search.set_history(model.session.at(index).history());
     }
     kept
 }
 
 /// Gives the sends that wait behind the send with the server back to their worlds, in the
 /// order of the worlds, with a hint that names `why`, the count of each world, and the count of
-/// the entries that the histories kept. The send with
-/// the server stays, so its reply still moves on or puts back only that send.
+/// the entries that the histories kept.
 fn return_waiting(model: &mut Model, why: &str) {
-    let mut lost: HashMap<String, Vec<Send>> = model.sends.lost().into_iter().collect();
-    let returned: Vec<(String, Vec<String>)> = model
-        .worlds
-        .iter()
-        .filter_map(|world| {
-            let back = lost.remove(&world.id)?;
-            Some((
-                world.id.clone(),
-                back.into_iter().map(Send::into_text).collect(),
-            ))
-        })
-        .collect();
+    let returned = model.session.take_waiting();
     if returned.is_empty() {
         return;
     }
@@ -2386,8 +2287,8 @@ fn return_waiting(model: &mut Model, why: &str) {
         .map(|(world, texts)| format!("{} of {world}", line_count(texts.len())))
         .collect();
     let kept: usize = returned
-        .into_iter()
-        .map(|(world, texts)| put_back(model, &world, texts))
+        .iter()
+        .map(|(world, texts)| put_back(model, world, texts))
         .sum();
     model.hint(
         Level::Error,

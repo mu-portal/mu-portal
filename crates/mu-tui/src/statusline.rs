@@ -35,12 +35,12 @@ fn value(model: &Model, segment: Segment) -> Option<String> {
             .status_notice()
             .map(|shown| model.line_of(Kind::Info, &shown.text).0);
     }
-    let world = model.focused_world()?;
+    let world = model.session.focused()?;
     match segment {
-        Segment::World => Some(clean(&world.id)),
-        Segment::State => world.state.name().map(str::to_owned),
-        Segment::Connected => world.connected_ms.map(|since| time(model.now_ms - since)),
-        Segment::Idle => world.sent_ms.map(|since| time(model.now_ms - since)),
+        Segment::World => Some(clean(world.id())),
+        Segment::State => world.state().name().map(str::to_owned),
+        Segment::Connected => world.connected_ms().map(|since| time(model.now_ms - since)),
+        Segment::Idle => world.sent_ms().map(|since| time(model.now_ms - since)),
         Segment::Typed => Some(model.input().chars().count().to_string()),
         Segment::Notice => None,
     }
@@ -83,7 +83,7 @@ pub(crate) fn cells(model: &Model, width: u16) -> (String, Vec<Range<usize>>) {
         let cut = profile.cut(&text, width, false).0.len();
         return (text[..cut].to_owned(), Vec::new());
     }
-    if model.focused_world().is_none() {
+    if model.session.focused().is_none() {
         let (left, right) = &model.segments;
         let notice = (left.contains(&Segment::Notice) || right.contains(&Segment::Notice))
             .then(|| value(model, Segment::Notice))
