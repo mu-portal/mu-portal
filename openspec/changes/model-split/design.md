@@ -97,7 +97,7 @@ A replay takes the kept notices out, and puts them back with their panes. The me
 
 ### D6: `Editors` owns the input focus and the completion
 
-A change of the input focus makes the matches of the completion wrong. Two functions of `update.rs` reset the completion by hand today. The method `focus_on(now, next)` does both. `now` is the editor that has the input focus in the layout on the screen. If `next` is `now`, the matches stay. Two new tests fix both sides through `update`, because today only a click into another editor has a test.
+A change of the input focus makes the matches of the completion wrong. Two functions of `update.rs` reset the completion by hand today. The method `focus_on(now, next)` does both. `now` is the editor that has the input focus in the layout on the screen. If `next` is `now`, the matches stay. Three new tests fix both sides through `update`. The test `a_click_into_another_editor_forgets_the_completion` of today passes with no reset too, because the matches of one text do not fit the other text. So the new tests of a change give both editors the same text.
 
 The fields of `Completion` become private to `completion.rs`. Its methods are `forget`, `edited`, `undo_steps`, `redo_steps`, `show` and `next`. The functions that read the model, such as `matches`, stay functions of `&Model`.
 
@@ -196,7 +196,7 @@ The change adds no entry point, no exit point and no seam. So it adds no span an
 - I4: Outside of one input, no name of a pressed key stays. Enforced: `crates/mu-tui/src/model/keys.rs`. Test: `no_press_stays_after_a_message`.
 - I5: The memory of the streams with no output holds at most 256 pairs. Enforced: `crates/mu-tui/src/model/notices.rs`. Test: `the_notice_comes_back_after_256_newer_pairs`.
 - I6: The held bytes of a cut answer are at most `PENDING_MAX`. Enforced: `crates/mu-tui/src/model/late_replies.rs`. Test: `the_held_bytes_stay_in_their_limit`.
-- I7: A click into another editor and the entry `editor-next` forget the matches of the completion. Enforced: `crates/mu-tui/src/model/editors.rs`. Test: `a_click_into_another_editor_forgets_the_completion`, `editor_next_forgets_the_completion`.
+- I7: A click into another editor and the entry `editor-next` forget the matches and the undo steps of the completion. Enforced: `crates/mu-tui/src/model/editors.rs`. Test: `a_click_into_an_editor_with_the_same_text_forgets_the_completion`, `editor_next_forgets_the_completion`.
 - I8: A click into the editor with the input focus keeps the matches of the completion. Enforced: `crates/mu-tui/src/model/editors.rs`. Test: `a_click_into_the_same_editor_keeps_the_completion`.
 - I9: A graphics answer takes at most 256 keys after its start. Enforced: `crates/mu-tui/src/model/late_replies.rs`. Test: `a_graphics_answer_takes_256_keys`.
 
