@@ -2,7 +2,7 @@
 
 ## Why
 
-The type `Model` of the terminal client has 52 fields, and each function of `update.rs` can read and write each one. So no rule of the model has an owner, and a change of one field can break a rule that another file holds. The next change, `client-model` (#570), moves the screen rules into a crate with no terminal. It needs whole parts to move, not single fields.
+The type `Model` of the terminal client has 52 fields, and each function of `update.rs` can read and write each one. So no rule of the model has an owner, and a change of one field can break a rule that another file holds. The next change, `client-model`, moves the screen rules into a crate with no terminal. It needs whole parts to move, not single fields.
 
 The change is tracked by issue #294. It is finding 7 of the architecture review of 2026-12-02.
 
