@@ -9,12 +9,12 @@ sidebar:
 
 The terminal client uses the Elm architecture (TEA) at the top level, on the Termina backend of ratatui.
 
-- One model holds the focus, the worlds, the input line, the layout tree and the state of each pane by pane id.
+- One model holds the whole state of the client. Most of it is in eight parts, the sub-models, and each one owns the rules of its state.
 - Every input becomes a `Msg`: a terminal event, an event of the server, a reply to a call or a reply to a terminal query.
 - A keymap is a table from a key with its modifiers to an entry of the registry. The registry is one table of the entries that the player can run, and a client command chooses an entry too. `update` builds the `Action` of the entry. The client builds the default keymap in code. The client layers of the server can change it, and the client gets them with `GetClientConfig`. The [configuration ownership decision](/decisions/configuration-ownership/) gives the reason.
 - One `update` function changes the model and returns a list of effects. It does no I/O. The event loop performs each effect: a call of `mu-client`, a write to the terminal, or the end of the loop.
 - The model holds two state machines of `mu-client`, which do no I/O either. The queue of the sends, `Sends`, gives the order of the lines of each world and their identities. The retry of the configuration fetch, `ConfigFollow`, says when to fetch the configuration and when to try again. The model maps each answer of these types to its effects and its notices. The decision [Client layers](/decisions/client-layers/) gives the reason.
-- Only `update` changes the model, with one exception. `view` records what each pane drew. When the newest row shows, it returns a scrolled pane to the bottom.
+- `update` changes the model. `view` changes only the things that the section [What view changes](#what-view-changes) names.
 - The result of the startup probe is a `Msg` too. The event loop sends it before the first input event, and it draws no frame until `update` handled it. So the first frame already has the widths and the graphics flag that the probe learned.
 - One `view` function walks the layout tree and renders each widget. Each widget is a ratatui `StatefulWidget`, and its state knows nothing of the app.
 - The layout is a tree of data with three node kinds: a split, tabs and a leaf.
@@ -22,6 +22,35 @@ The terminal client uses the Elm architecture (TEA) at the top level, on the Ter
 The [terminal client architecture page](/architecture/terminal-client/) shows the parts and the path of one key press.
 
 The backend is Termina, through the `termina` feature of ratatui. The client does not ask the terminal for its name with XTVERSION, because Termina drops the reply.
+
+### The sub-models
+
+Each sub-model is a file in `crates/mu-tui/src/model/`. Its fields are private, so the rest of the client can only call its methods, and each rule has one place. A sub-model does not know another sub-model, and it returns no effect. The methods of `Model` join the sub-models. `Model` also holds the state that is in no sub-model, such as the theme, the open modal, the catch-up and the size of the last frame.
+
+| Sub-model | The rules that it owns | Knows the terminal |
+|---|---|---|
+| `Session` | Which worlds exist and in which order, which world has the focus, the queue of the sends, and when the client asks for the list of the worlds | No |
+| `LayoutSet` | Which layout each world uses, which layouts come back after a refused save, and which block is in front of each stack | No |
+| `Notices` | Which notices the statusline and the alert bar show, when a notice ends, and where a notice of no world goes | No |
+| `Panes` | Which output pane a world and a block have, and the state of each pane | Yes |
+| `Editors` | The editor of each world and block, the input focus, the completion, and the send that the client holds after a catch-up dropped text | Yes |
+| `Keys` | The keymap of each key context, the key sequence that waits, the name of the key that runs, and the armed quit | Yes |
+| `LateReplies` | Which keys are part of a late answer of the terminal, and whether one can still come | Yes |
+| `Edits` | Arrange mode, the drag of a border, the press and the cell of the mouse, and which layout comes back when an edit ends | Yes |
+
+`Session`, `LayoutSet` and `Notices` read no event of the terminal and draw nothing. `Session` uses the text styles of ratatui, because a line of a world carries them. A test reads the three files and fails if one of them names another part of a terminal library. Another test fails if a field of a sub-model is not private.
+
+The functions that work out the place of each pane, and the cell of the editor that a modal sits next to, are in the module `geometry`. They read the model and draw nothing. Both `update` and `view` call them, so a click reaches the pane that the player sees. A test fails if `update` names `view`.
+
+### What view changes
+
+A draw knows things that no message brings, so `view` changes these parts of the model:
+
+- The size of the frame. The next `update` works out the rectangles from it.
+- The edits that a small screen ends. The first frame under the smallest size closes the modal and ends arrange mode, a drag, a selection and a key sequence that waits. If arrange mode or a drag ended, the first frame that is big enough again says so.
+- The place of an open modal. If a modal next to the editor has no room, `view` closes it.
+- The state of an editor that `view` draws for the first time.
+- What each pane drew. When the newest row shows, `view` returns a scrolled pane to the bottom.
 
 ### The ratatui fork
 

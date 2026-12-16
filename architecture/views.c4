@@ -21,7 +21,7 @@ views {
 
   view terminalClient of mu.terminal {
     title 'Terminal client'
-    description 'The parts of mu-tui: the event loop, the keymap, the registry, update, the model, view and the output pane.'
+    description 'The parts of mu-tui: the event loop, the keymap, the registry, update, the model, the geometry, view and the output pane.'
     include *
   }
 

@@ -1,0 +1,118 @@
+//! The geometry of the screen: the rectangle of each pane, the block that shows in it, the cells
+//! of its title row and the anchor of a modal next to the editor. No function keeps an answer or
+//! draws.
+
+use mu_config::layout::{Area, Block, BlockId, Placed, Solved, solve};
+use ratatui::layout::Rect;
+
+use crate::completion::Anchor;
+use crate::model::Model;
+
+/// The rectangle of each pane of the layout on the screen, in an area of `width` columns and
+/// `height` rows.
+#[must_use]
+pub fn solved(model: &Model, width: u16, height: u16) -> Solved {
+    let rows_of = |id: &BlockId, columns: u16| {
+        model.editor(id).map_or(1, |state| {
+            u16::try_from(state.rows(columns)).unwrap_or(u16::MAX)
+        })
+    };
+    solve(model.layout(), Area::new(width, height), &rows_of)
+}
+
+/// The rectangle of each pane of the layout on the screen, in the area of the last frame. In
+/// arrange mode, the last row is for the keys of the mode.
+#[must_use]
+pub fn solved_now(model: &Model) -> Solved {
+    let (width, height) = model.screen.unwrap_or_default();
+    let rows = if model.arranges() {
+        height.saturating_sub(1)
+    } else {
+        height
+    };
+    solved(model, width, rows)
+}
+
+/// The block of `pane` that shows: the one in front of its stack.
+pub(crate) fn front<'a>(model: &Model, pane: &'a Placed) -> Option<&'a Block> {
+    model.layouts.front_of(&pane.blocks)
+}
+
+/// The text between two names of a title row.
+pub(crate) const TITLE_GAP: &str = " ";
+
+/// Each block of the title row of `pane`, with its text and its columns on the screen. The
+/// block that shows has its id in square brackets.
+pub(crate) fn title_cells<'a>(
+    model: &Model,
+    pane: &'a Placed,
+) -> Vec<(&'a Block, String, std::ops::Range<u16>)> {
+    let shown = front(model, pane).map(|block| &block.id);
+    let gap = u16::try_from(TITLE_GAP.len()).unwrap_or(u16::MAX);
+    let mut start = pane.area.x;
+    pane.blocks
+        .iter()
+        .map(|block| {
+            let text = if Some(&block.id) == shown {
+                format!("[{}]", block.id)
+            } else {
+                block.id.to_string()
+            };
+            let end = start.saturating_add(u16::try_from(text.len()).unwrap_or(u16::MAX));
+            let cell = (block, text, start..end);
+            start = end.saturating_add(gap);
+            cell
+        })
+        .collect()
+}
+
+/// The area of the pane whose first block is `id` in `solved`.
+pub(crate) fn model_input(solved: &Solved, id: &BlockId) -> Option<Area> {
+    solved
+        .panes
+        .iter()
+        .find(|pane| pane.blocks.first().is_some_and(|block| block.id == *id))
+        .map(|pane| pane.area)
+}
+
+/// The anchor of a modal next to the editor pane `editor` of `solved` on a screen of `screen`: the
+/// column of the editor, the row of the rule above it or else the first row of the editor, and the
+/// row under the editor, or under the rule under it if a rule is there. With no editor, the bottom
+/// left of the screen.
+pub(crate) fn anchor_in(editor: Option<Area>, solved: &Solved, screen: Rect) -> Anchor {
+    let Some(editor) = editor else {
+        return Anchor {
+            x: 0,
+            above: screen.height,
+            below: screen.height,
+        };
+    };
+    let rules = mu_config::layout::rule_cells(solved, Area::new(screen.width, screen.height));
+    let rule_at = |row: u16| {
+        rules
+            .iter()
+            .any(|cell| cell.y == row && cell.x >= editor.x && cell.x < editor.x + editor.width)
+    };
+    let under = editor.y.saturating_add(editor.height);
+    Anchor {
+        x: editor.x,
+        above: editor
+            .y
+            .checked_sub(1)
+            .filter(|&row| rule_at(row))
+            .unwrap_or(editor.y),
+        below: if rule_at(under) {
+            under.saturating_add(1)
+        } else {
+            under
+        },
+    }
+}
+
+/// The anchor of a modal next to the editor with the input focus, on the screen of the last
+/// draw.
+pub(crate) fn menu_anchor(model: &Model) -> Anchor {
+    let screen = model.screen_rect();
+    let solved = solved(model, screen.width, screen.height);
+    anchor_in(model_input(&solved, &model.input_id()), &solved, screen)
+}

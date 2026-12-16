@@ -3938,6 +3938,87 @@ fn a_click_into_another_editor_forgets_the_completion() {
     assert_eq!(after_tab(true), after_tab(false));
 }
 
+/// A model whose editor `scratch` holds `text`, with the input focus on its other editor, which is
+/// empty.
+fn two_editors(text: &str) -> Model {
+    let two = &[
+        "output",
+        "editor below main",
+        "editor as scratch right of editor",
+    ];
+    let mut model = model();
+    configure(&mut model, layout_config(two, &[], &["world"], &[]));
+    editor_next(&mut model);
+    type_text(&mut model, text);
+    editor_next(&mut model);
+    model
+}
+
+/// Presses Alt+E, the key of `editor-next`.
+fn editor_next(model: &mut Model) {
+    press(model, KeyCode::Char('e'), Modifiers::ALT);
+}
+
+#[test]
+fn editor_next_forgets_the_completion() {
+    // The completion takes two steps of the history of its editor, and one undo takes both back.
+    let after_undo = |typed: &str, completes: bool| {
+        let mut model = two_editors("/focus-next");
+        type_text(&mut model, typed);
+        if completes {
+            press(&mut model, KeyCode::Tab, Modifiers::NONE);
+        }
+        assert_eq!(model.input(), "/focus-next");
+        editor_next(&mut model);
+        assert_eq!(model.input_id().to_string(), "scratch");
+        press(&mut model, KeyCode::Char('z'), Modifiers::CONTROL);
+        model.input()
+    };
+    assert_eq!(after_undo("/fon", true), after_undo("/focus-next", false));
+}
+
+#[test]
+fn a_click_into_an_editor_with_the_same_text_forgets_the_completion() {
+    let after_click = |shown: bool| {
+        let mut model = two_editors("/focus be");
+        type_text(&mut model, "/focus be");
+        if shown {
+            for generation in 0..64 {
+                update(&mut model, Msg::Ghost(generation));
+            }
+            assert_ne!(block_rows(&mut model, "editor"), ["/focus be"]);
+        }
+        draw_at(&mut model, 80, 24);
+        let (left, _, top, _) = support::rect_of(&model, "scratch");
+        let down = MouseEventKind::Down(MouseButton::Left);
+        mouse(&mut model, down, left - 1, top - 1);
+        assert_eq!(model.input_id().to_string(), "scratch");
+        block_rows(&mut model, "scratch")
+    };
+    assert_eq!(after_click(true), after_click(false));
+}
+
+#[test]
+fn a_click_into_the_same_editor_keeps_the_completion() {
+    let mut model = model();
+    let text = "/focus-";
+    type_text(&mut model, text);
+    let matches = mu_tui::completion::matches(&model, text, text.len()).unwrap();
+    let third = format!("/{}", matches.texts()[2]);
+    press(&mut model, KeyCode::BackTab, Modifiers::SHIFT);
+    draw_at(&mut model, 80, 24);
+    let editor = model.input_id().to_string();
+    let (left, _, top, _) = support::rect_of(&model, &editor);
+    mouse(
+        &mut model,
+        MouseEventKind::Down(MouseButton::Left),
+        left - 1,
+        top - 1,
+    );
+    press(&mut model, KeyCode::BackTab, Modifiers::SHIFT);
+    assert_eq!(block_rows(&mut model, &editor), [third]);
+}
+
 // A list of the worlds that changes while the client runs.
 
 fn listed(worlds: &[&str]) -> Msg {

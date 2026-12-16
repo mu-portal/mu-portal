@@ -2,7 +2,6 @@
 //! the render of [`view`](crate::view) also changes the model, as the module doc of
 //! [`model`](crate::model) says.
 
-use std::collections::HashMap;
 use std::time::Duration;
 
 use mu_client::{
@@ -22,16 +21,15 @@ use termina::event::{
 use crate::catch_up::{CatchUp, LOADING_FRAME};
 use crate::command::{self, Parse};
 use crate::completion::Anchor;
-use crate::config::{Echo, Ended};
+use crate::config::Echo;
 use crate::convert::convert;
 use crate::entry_view::{EntryView, Layout, Run};
-use crate::history::HISTORY_LIMIT;
 use crate::history_search::Search;
-use crate::keymap::{Chord, Next, Wheel};
+use crate::keymap::{Chord, Wheel};
 use crate::modal::Modal;
 use crate::model::{
-    Drag, HintForm, JournalLines, Late, Level, Listing, Model, Owner, PaneKey, QuitArm, TickWait,
-    World, WorldStatus, line_count,
+    Ended, HintForm, Inserted, Level, Model, Owner, PaneKey, Release, Stepped, Taken, TickWait,
+    World, line_count,
 };
 use crate::pane::{Caps, PaneState};
 use crate::probe::{self, Outcome};
@@ -412,17 +410,14 @@ fn step(model: &mut Model, msg: Msg) -> Vec<Effect> {
         Msg::Terminal(TermEvent::Mouse(mouse)) => on_mouse(model, mouse),
         Msg::Terminal(TermEvent::Paste(text)) => on_paste(model, &text),
         Msg::Terminal(TermEvent::Csi(Csi::Device(Device::DeviceAttributes(())))) => {
-            model.late = Late::None;
+            model.late.end();
             Vec::new()
         }
         Msg::Terminal(TermEvent::Csi(Csi::Mode(Mode::ReportDecPrivateMode {
             mode: DecPrivateMode::Code(DecPrivateModeCode::GraphemeClustering),
             setting,
         }))) => {
-            // Only the probe asks for the mode, and its reply comes before DA1.
-            if model.late != Late::None {
-                model.keeps_grapheme_mode = probe::is_set(setting);
-            }
+            model.late.grapheme_mode(probe::is_set(setting));
             Vec::new()
         }
         // A save that is done needs nothing: the watch of the store brings the new configuration.
@@ -439,47 +434,13 @@ fn step(model: &mut Model, msg: Msg) -> Vec<Effect> {
         Msg::Config(Err(reason)) => config_failed(model, &reason),
         Msg::Ghost(generation) => on_ghost(model, generation),
         Msg::RetryConfig => fetch_if(model.config_follow.wait_ended()),
-        Msg::Listed(listed) => {
-            let again = model.listing == Listing::AskedBeforeChange;
-            model.listing = Listing::Idle;
-            // A failed list keeps its reason for Alt+R. A later new world, a reset, or Alt+R on
-            // a world that no list held asks again.
-            match listed {
-                Ok(worlds) => {
-                    model.list_failure = None;
-                    model.learn(worlds);
-                }
-                Err(reason) => {
-                    if model.first_list && !again {
-                        model.notice(
-                            Level::Error,
-                            &format!("could not list the worlds: {reason}"),
-                        );
-                    }
-                    model.list_failure = Some(reason);
-                    // The next message of the watch asks again.
-                    model.list_changes = None;
-                }
-            }
-            if again {
-                // The reply can be of the server before the change, so it does not end the first
-                // list.
-                list_worlds(model).into_iter().collect()
-            } else {
-                if model.first_list {
-                    model.end_first_list();
-                }
-                Vec::new()
-            }
-        }
+        Msg::Listed(listed) => on_listed(model, listed),
         Msg::Probe(outcome) => {
             on_probe(model, &outcome);
             Vec::new()
         }
         Msg::CutReply(bytes) => {
-            if model.late == Late::Waiting && !bytes.is_empty() {
-                model.hold_cut_reply(bytes);
-            }
+            model.late.hold(bytes);
             Vec::new()
         }
         Msg::Reply(reply) => on_reply(model, &reply),
@@ -490,6 +451,28 @@ fn step(model: &mut Model, msg: Msg) -> Vec<Effect> {
             Vec::new()
         }
     }
+}
+
+/// The end of a list of the worlds. A failed list keeps its reason for Alt+R. A later new world, a
+/// reset, or Alt+R on a world that no list held asks again.
+fn on_listed(model: &mut Model, listed: Result<Vec<ProtoWorld>, String>) -> Vec<Effect> {
+    let again = model
+        .session
+        .listed(listed.as_ref().err().map(String::as_str));
+    match listed {
+        Ok(worlds) => model.learn(worlds),
+        Err(reason) if model.session.first_list() && !again => model.notice(
+            Level::Error,
+            &format!("could not list the worlds: {reason}"),
+        ),
+        Err(_) => {}
+    }
+    if again {
+        // The reply can be of the server before the change, so it does not end the first list.
+        return list_worlds(model).into_iter().collect();
+    }
+    model.end_first_list();
+    Vec::new()
 }
 
 /// The notice of a call on `world` that did not happen: a warning for a
@@ -509,110 +492,30 @@ const WIDTH_NOTICE: &str =
 fn on_probe(model: &mut Model, outcome: &Outcome) {
     model.set_caps(Caps::from(outcome));
     if !outcome.complete {
-        model.await_late_replies();
+        model.late.wait();
     }
     if !outcome.measured {
         model.notice(Level::Warning, WIDTH_NOTICE);
     }
 }
 
-/// The most keys of a late graphics reply. A reply that is longer ends here.
-const GRAPHICS_KEYS: usize = 256;
-
-/// The character of a key that is text: no modifier but Shift.
-fn text(key: KeyEvent) -> Option<char> {
-    match key.code {
-        KeyCode::Char(c) if (key.modifiers - Modifiers::SHIFT).is_empty() => Some(c),
-        _ => None,
-    }
-}
-
+/// Handles a press of `key`, unless it is a part of a late answer of the terminal. The events of
+/// an answer that the key ends act as terminal events.
 fn on_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     if key.kind == KeyEventKind::Release {
         return Vec::new();
     }
-    let alt = |c: char| key.code == KeyCode::Char(c) && key.modifiers == Modifiers::ALT;
-    match model.late {
-        Late::None => {}
-        Late::Waiting => {
-            if alt('_') {
-                model.late = Late::Graphics { keys: 0 };
-                return Vec::new();
-            }
-        }
-        Late::Graphics { keys } => {
-            if alt('\\') {
-                model.late = Late::Waiting;
-                return Vec::new();
-            }
-            if key.code == KeyCode::Escape && key.modifiers.is_empty() {
-                model.late = Late::GraphicsEscape;
-                return Vec::new();
-            }
-            // A graphics reply starts with `G`. Any other key after Alt+`_` is the user's.
-            if text(key).is_some()
-                && (keys > 0 || key.code == KeyCode::Char('G'))
-                && keys < GRAPHICS_KEYS
-            {
-                model.late = Late::Graphics { keys: keys + 1 };
-                return Vec::new();
-            }
-            return not_a_graphics_reply(model, key);
-        }
-        Late::GraphicsEscape => {
-            if text(key) == Some('\\') {
-                model.late = Late::Waiting;
-                return Vec::new();
-            }
-            return not_a_graphics_reply(model, key);
-        }
-        Late::Csi(ref mut bytes) => {
-            let bytes = std::mem::take(bytes);
-            return on_cut_reply_key(model, bytes, key);
-        }
+    match model.late.take(key) {
+        Taken::Part => Vec::new(),
+        Taken::Keys(keys) => keys
+            .into_iter()
+            .flat_map(|key| on_input_key(model, key))
+            .collect(),
+        Taken::Events(events) => events
+            .into_iter()
+            .flat_map(|event| update(model, Msg::Terminal(event)))
+            .collect(),
     }
-    on_input_key(model, key)
-}
-
-/// `key` after the start of a graphics answer that did not go on. The model waits for late
-/// answers again, and the Alt+`_` that started the answer and `key` are the user's.
-fn not_a_graphics_reply(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
-    model.late = Late::Waiting;
-    let mut effects = on_input_key(model, KeyEvent::new(KeyCode::Char('_'), Modifiers::ALT));
-    effects.extend(on_input_key(model, key));
-    effects
-}
-
-/// A key while the model holds `bytes` of an answer that the probe cut. A key that is a CSI byte
-/// as text adds its byte. At the final byte, the bytes go to the decoder of the probe, and each
-/// event is handled as a terminal event. After a lone ESC, `[` continues the CSI, and `_` starts
-/// a graphics answer. Any other key, or a byte past [`probe::PENDING_MAX`], drops the held bytes,
-/// and the key acts as it does while the model waits for late answers.
-fn on_cut_reply_key(model: &mut Model, mut bytes: Vec<u8>, key: KeyEvent) -> Vec<Effect> {
-    let byte = text(key)
-        .and_then(|c| u8::try_from(c).ok())
-        .filter(|&b| probe::is_csi_body(b) || probe::is_csi_final(b));
-    match byte {
-        Some(b'_') if bytes.len() == 1 => {
-            model.late = Late::Graphics { keys: 0 };
-            return Vec::new();
-        }
-        Some(byte) if bytes.len() < probe::PENDING_MAX && (bytes.len() > 1 || byte == b'[') => {
-            bytes.push(byte);
-            if bytes.len() > 2 && probe::is_csi_final(byte) {
-                model.late = Late::Waiting;
-                return probe::decode_csi(&bytes)
-                    .into_iter()
-                    .flat_map(|event| update(model, Msg::Terminal(event)))
-                    .collect();
-            }
-            model.late = Late::Csi(bytes);
-            return Vec::new();
-        }
-        _ => {}
-    }
-    model.late = Late::Waiting;
-    on_key(model, key)
 }
 
 /// A paste replaces a selection of the pose editor, and one undo removes its text. With the
@@ -626,7 +529,7 @@ fn on_paste(model: &mut Model, text: &str) -> Vec<Effect> {
     if model.too_small() || model.catch_up.is_some() {
         return Vec::new();
     }
-    model.waiting.clear();
+    model.keys.end_sequence();
     let clean = clean_paste(text);
     if model
         .modal
@@ -657,12 +560,13 @@ fn on_layout_refused(model: &mut Model, reason: &str) -> Vec<Effect> {
 /// themselves, so a key or a wheel step runs them with no snapshot of the editor.
 const UNTRACKED: [&str; 3] = ["complete-next", "undo", "redo"];
 
-/// Handles `key` as [`dispatch_key`] does, with the name of the key in `Model::press` while it
+/// Handles `key` as [`dispatch_key`] does, with the name of the key in `Keys` while it
 /// runs.
 fn on_input_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
-    model.press = Chord::of_key(&key).name().map(|name| name.to_string());
+    let name = Chord::of_key(&key).name().map(|name| name.to_string());
+    model.keys.begin(name);
     let effects = dispatch_key(model, key);
-    model.press = None;
+    model.keys.end();
     effects
 }
 
@@ -676,13 +580,13 @@ fn on_input_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
 /// with only Shift goes to the filter, and any other key does nothing.
 fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     if model.too_small() {
-        return match model.keymap.get(&key) {
+        return match model.keymap().get(&key) {
             Some(entry) if entry == EntryId::of("quit") => run_key_entry(model, entry, Some(key)),
             entry => {
                 if entry.is_none() && printable(&key).is_some() {
                     drop_text(model);
                 }
-                model.quit_arm = None;
+                model.keys.disarm();
                 Vec::new()
             }
         };
@@ -690,7 +594,7 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     if model.catch_up.is_some() {
         return on_catch_up_key(model, key);
     }
-    if model.arrange.is_some() {
+    if model.arranges() {
         return model.arrange_key(key);
     }
     if model
@@ -701,38 +605,27 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
         return on_menu_key(model, key);
     }
     if model.modal.is_none() {
-        match model.keymap.next(&model.waiting, &key) {
+        match model.keys.step(&key) {
             // A quit that a key armed stays, so a second press of a sequence of `quit` quits.
-            Next::Wait(step) => {
-                model.waiting.push(step);
-                return Vec::new();
-            }
-            Next::Run(entry) => {
-                model.press = model
-                    .keymap
-                    .run_by(&model.waiting, &key)
-                    .map(ToString::to_string);
-                model.waiting.clear();
-                return run_key_entry(model, entry, None);
-            }
+            Stepped::Waits => return Vec::new(),
+            Stepped::Runs(entry) => return run_key_entry(model, entry, None),
             // A key that is not a next key ends the wait and does nothing else.
-            Next::Stop if !model.waiting.is_empty() => {
-                model.waiting.clear();
-                model.disarm_quit();
+            Stepped::Ended => {
+                model.keys.disarm_key();
                 return Vec::new();
             }
-            Next::Stop => {}
+            Stepped::Single => {}
         }
     }
     let entry = if model.modal.is_some() {
         modal_entry(model, &key)
     } else {
-        model.keymap.get(&key)
+        model.keymap().get(&key)
     };
     if let Some(entry) = entry {
         return run_key_entry(model, entry, Some(key));
     }
-    model.disarm_quit();
+    model.keys.disarm_key();
     match model.modal.as_mut() {
         None => {
             let before = snapshot(model);
@@ -755,34 +648,24 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
 /// a single key of `quit`. A printable key that runs no entry and is no step of a sequence counts
 /// as dropped text, see [`drop_text`]. A key that ends a waiting sequence does not count.
 fn on_catch_up_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
-    let (entry, single) = match model.keymap.next(&model.waiting, &key) {
-        Next::Wait(step) => {
-            model.waiting.push(step);
-            return Vec::new();
-        }
-        Next::Run(entry) => {
-            model.press = model
-                .keymap
-                .run_by(&model.waiting, &key)
-                .map(ToString::to_string);
-            (Some(entry), None)
-        }
-        Next::Stop if !model.waiting.is_empty() => (None, None),
-        Next::Stop => {
-            let entry = model.keymap.get(&key);
+    let (entry, single) = match model.keys.step(&key) {
+        Stepped::Waits => return Vec::new(),
+        Stepped::Runs(entry) => (Some(entry), None),
+        Stepped::Ended => (None, None),
+        Stepped::Single => {
+            let entry = model.keymap().get(&key);
             if entry.is_none() && printable(&key).is_some() {
                 drop_text(model);
             }
             (entry, Some(key))
         }
     };
-    model.waiting.clear();
     match entry {
         Some(entry) if [EntryId::of("quit"), EntryId::of("leader")].contains(&entry) => {
             run_key_entry(model, entry, single)
         }
         _ => {
-            model.quit_arm = None;
+            model.keys.disarm();
             Vec::new()
         }
     }
@@ -811,7 +694,7 @@ fn start_catch_up(model: &mut Model, first: u64, last: u64) {
         Ended::Nothing => before,
         ended => ended,
     };
-    model.quit_arm = None;
+    model.keys.disarm();
     model.catch_up = Some(run);
 }
 
@@ -821,14 +704,14 @@ fn start_catch_up(model: &mut Model, first: u64, last: u64) {
 /// to a world at the first send.
 fn end_catch_up(model: &mut Model) {
     if let Some(run) = model.catch_up.take() {
-        model.waiting.clear();
-        model.quit_arm = None;
+        model.keys.end_sequence();
+        model.keys.disarm();
         model.say_ended("the journal loaded again", run.ended);
         if run.dropped {
             let editor = model
                 .focused()
                 .map(|world| PaneKey::new(Owner::of(Some(world)), model.input_id()));
-            model.send_holds.insert(editor);
+            model.editors.hold(editor);
             model.notice(
                 Level::Warning,
                 "typed text was dropped during the load, check the line before you send it",
@@ -856,11 +739,17 @@ fn modal_entry(model: &Model, key: &KeyEvent) -> Option<EntryId> {
         .as_ref()
         .is_some_and(|open| open.search().is_some())
         && printable(key).is_none()
-        && model.keymap.get_exact(key) == Some(EntryId::of("history-search"));
-    if search_key && model.modal_keymap.get_exact(key).is_none() {
+        && model.keymap().get_exact(key) == Some(EntryId::of("history-search"));
+    if search_key
+        && model
+            .keys
+            .keymap(KeyContext::Modal)
+            .get_exact(key)
+            .is_none()
+    {
         return Some(EntryId::of("modal-up"));
     }
-    model.modal_keymap.get(key)
+    model.keys.keymap(KeyContext::Modal).get(key)
 }
 
 /// Runs `entry`, which the single key `key` runs, or the last key of a sequence with `None`. In
@@ -873,7 +762,7 @@ fn run_key_entry(model: &mut Model, entry: EntryId, key: Option<KeyEvent>) -> Ve
         return run_entry(model, entry, None);
     }
     if name == "complete" {
-        model.disarm_quit();
+        model.keys.disarm_key();
         if crate::completion::complete(model) {
             return Vec::new();
         }
@@ -905,7 +794,7 @@ fn printable(key: &KeyEvent) -> Option<char> {
 /// that the panes bind to `send` or `send-lines` does no more. Each other key then goes to the
 /// keymap of the panes. So a key that closes the menu never sends the command that is half typed.
 fn on_menu_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
-    if let Some(entry) = model.completion_keymap.get_exact(&key) {
+    if let Some(entry) = model.keys.keymap(KeyContext::Completion).get_exact(&key) {
         return run_entry(model, entry, None);
     }
     if printable(&key).is_some() {
@@ -914,7 +803,7 @@ fn on_menu_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     }
     model.modal = None;
     let sends = model
-        .keymap
+        .keymap()
         .get(&key)
         .is_some_and(|entry| ["send", "send-lines"].contains(&entry.entry().name));
     if sends {
@@ -940,17 +829,17 @@ fn menu_edited(model: &mut Model) -> Vec<Effect> {
 /// input focus. With no command and no list of names, an empty name of a command, or no room for the
 /// frame and one row next to the editor, it does nothing.
 fn open_menu(model: &mut Model) {
-    if model.arrange.is_some() || model.modal.is_some() {
+    if model.arranges() || model.modal.is_some() {
         return;
     }
-    let anchor = crate::view::menu_anchor(model);
+    let anchor = crate::geometry::menu_anchor(model);
     let Some(menu) = crate::completion::open_menu(model, anchor).map(Modal::completion) else {
         return;
     };
     if !menu.has_room(model.screen_rect()) {
         return;
     }
-    forget_ghost(model);
+    model.editors.completion_mut().forget();
     model.modal = Some(menu);
     fit_modal(model);
 }
@@ -960,40 +849,36 @@ fn open_menu(model: &mut Model) {
 /// focus, or no room for the frame, the search row and one row next to the editor, it does
 /// nothing.
 fn open_history_search(model: &mut Model) {
-    if model.arrange.is_some() || model.modal.is_some() {
+    if model.arranges() || model.modal.is_some() {
         return;
     }
-    let Some(index) = model.focus else {
+    let Some(world) = model.session.focused() else {
         return;
     };
     let mut filter = model.input();
     if filter.contains('\n') {
         filter.clear();
     }
-    let anchor = crate::view::menu_anchor(model);
-    let search = Modal::history(Search::new(&model.worlds[index].history, &filter, anchor));
+    let anchor = crate::geometry::menu_anchor(model);
+    let search = Modal::history(Search::new(world.history(), &filter, anchor));
     if !search.has_room(model.screen_rect()) {
         return;
     }
-    forget_ghost(model);
+    model.editors.completion_mut().forget();
     model.modal = Some(search);
     fit_modal(model);
 }
 
-/// Records a change of the text or the cursor of the editor: hides the ghost text, ends a cycle
-/// of `complete-next`, and forgets the undo steps of the last completion. Asks for the pause
-/// before the ghost text if a match can show.
+/// Records a change of the text or the cursor of the editor, and asks for the pause before the
+/// ghost text if a match can show.
 pub(crate) fn edited(model: &mut Model) -> Vec<Effect> {
-    model.completion.steps = 0;
-    model.completion.redo = 0;
+    model.editors.completion_mut().edited();
     ghost_wait(model)
 }
 
-/// Hides the ghost text and ends a cycle, and keeps the undo steps. Asks for the pause before the
-/// ghost text if a match can show.
+/// Asks for the pause before the ghost text if a match can show.
 fn ghost_wait(model: &mut Model) -> Vec<Effect> {
-    forget_ghost(model);
-    let generation = model.completion.generation;
+    let generation = model.editors.completion().generation();
     if crate::completion::wants_ghost(model) {
         vec![Effect::Wait {
             after: crate::completion::GHOST_DELAY,
@@ -1015,19 +900,15 @@ fn on_ghost(model: &mut Model, generation: u64) -> Vec<Effect> {
 fn act_completion(model: &mut Model, action: &Action) -> Vec<Effect> {
     match action {
         Action::Undo => {
-            let steps = std::mem::take(&mut model.completion.steps);
-            for _ in 0..steps.max(1) {
+            for _ in 0..model.editors.completion_mut().undo_steps() {
                 model.pose().textarea().undo();
             }
-            model.completion.redo = steps;
             ghost_wait(model)
         }
         Action::Redo => {
-            let steps = std::mem::take(&mut model.completion.redo);
-            for _ in 0..steps.max(1) {
+            for _ in 0..model.editors.completion_mut().redo_steps() {
                 model.pose().textarea().redo();
             }
-            model.completion.steps = steps;
             ghost_wait(model)
         }
         Action::Complete => {
@@ -1057,18 +938,11 @@ fn snapshot(model: &mut Model) -> (String, (usize, usize)) {
 /// `before`. Otherwise the key still hides the ghost text and ends a cycle.
 fn edited_since(model: &mut Model, before: &(String, (usize, usize))) -> Vec<Effect> {
     if snapshot(model) == *before {
-        forget_ghost(model);
+        model.editors.completion_mut().forget();
         Vec::new()
     } else {
         edited(model)
     }
-}
-
-/// Hides the ghost text and ends a cycle, and keeps the undo steps.
-fn forget_ghost(model: &mut Model) {
-    model.completion.generation += 1;
-    model.completion.matches = None;
-    model.completion.shown = 0;
 }
 
 /// Brings the selected row of the open modal into view.
@@ -1089,15 +963,16 @@ fn fit_modal(model: &mut Model) {
 /// completion menu or of the modal, and any other report does nothing, so no rule lights and no
 /// pane takes a press. In arrange mode, a step of the wheel runs its entry in the arrange keymap
 /// and records no cell, and each other report goes to the mode. On a screen under the minimum,
-/// or while a catch-up runs, each report does nothing. A wheel step runs with its name in `Model::press`.
+/// or while a catch-up runs, each report does nothing. A wheel step runs with its name in `Keys`.
 fn on_mouse(model: &mut Model, mouse: MouseEvent) -> Vec<Effect> {
-    model.press = match mouse.kind {
+    let name = match mouse.kind {
         MouseEventKind::ScrollUp => Some(Wheel::Up.name().to_owned()),
         MouseEventKind::ScrollDown => Some(Wheel::Down.name().to_owned()),
         _ => None,
     };
+    model.keys.begin(name);
     let effects = mouse_event(model, mouse);
-    model.press = None;
+    model.keys.end();
     effects
 }
 
@@ -1113,31 +988,31 @@ fn mouse_event(model: &mut Model, mouse: MouseEvent) -> Vec<Effect> {
     };
     // The terminal reports each move of the mouse, so only a press or a wheel step ends a wait.
     if step.is_some() || matches!(mouse.kind, MouseEventKind::Down(_)) {
-        model.waiting.clear();
+        model.keys.end_sequence();
     }
     if let Some(open) = &model.modal {
         let keymap = if open.menu().is_some() {
-            &model.completion_keymap
+            model.keys.keymap(KeyContext::Completion)
         } else {
-            &model.modal_keymap
+            model.keys.keymap(KeyContext::Modal)
         };
         return match step.and_then(|step| keymap.wheel(step)) {
             Some(entry) => run_entry(model, entry, None),
             None => Vec::new(),
         };
     }
-    if model.arrange.is_some() {
+    if model.arranges() {
         if let Some(step) = step {
-            return match model.arrange_keymap.wheel(step) {
+            return match model.keys.keymap(KeyContext::Arrange).wheel(step) {
                 Some(entry) => model.arrange_entry(entry),
                 None => Vec::new(),
             };
         }
-        model.hover = Some((mouse.column, mouse.row));
+        model.edits.hover_at(mouse.column, mouse.row);
         model.arrange_mouse(mouse);
         return Vec::new();
     }
-    model.hover = Some((mouse.column, mouse.row));
+    model.edits.hover_at(mouse.column, mouse.row);
     match mouse.kind {
         MouseEventKind::ScrollUp => wheel(model, Wheel::Up),
         MouseEventKind::ScrollDown => wheel(model, Wheel::Down),
@@ -1165,11 +1040,12 @@ fn on_layouts(model: &mut Model, next: bool, names: Result<Vec<String>, String>)
             Vec::new()
         }
         Ok(names) => {
-            model.layout_names.clone_from(&names);
+            model.layouts.learn_names(names);
             if next {
-                model.layout_after(&names)
+                model.layout_after()
             } else {
-                model.reply(&format!("layouts: {}", names.join(", ")));
+                let names = model.layouts.names().join(", ");
+                model.reply(&format!("layouts: {names}"));
                 Vec::new()
             }
         }
@@ -1180,9 +1056,8 @@ fn on_layouts(model: &mut Model, next: bool, names: Result<Vec<String>, String>)
 /// another, it starts the drag of that border. On another title row, it starts a click. In an editor, it
 /// gives the input focus. In a pane of output, it starts a selection.
 fn press_left(model: &mut Model, column: u16, row: u16) {
-    model.drag = None;
-    model.pressed_pane = None;
-    let solved = crate::view::solved_now(model);
+    model.edits.forget_press();
+    let solved = crate::geometry::solved_now(model);
     let pane = solved.pane_at(column, row).cloned();
     let on_title = pane
         .as_ref()
@@ -1200,33 +1075,26 @@ fn press_left(model: &mut Model, column: u16, row: u16) {
         })
         .cloned();
     if border.is_some() || on_title {
-        model.drag = Some(Drag {
-            from: model.layout().clone(),
-            border,
-            pressed: (column, row),
-            moved: false,
-            refused: None,
-        });
+        let layout = model.layout().clone();
+        model.edits.start_drag(layout, border, column, row);
         return;
     }
     let Some(pane) = pane else {
         return;
     };
-    let Some(block) = crate::view::front(model, &pane).cloned() else {
+    let Some(block) = crate::geometry::front(model, &pane).cloned() else {
         return;
     };
     match block.kind {
         BlockKind::Editor => {
-            if model.input_id() != block.id {
-                model.completion.reset();
-            }
-            model.input = block.id;
+            let now = model.input_id();
+            model.editors.focus_on(&now, block.id);
         }
         BlockKind::Output => {
             let Some(id) = model.pane_of_block(&block.id) else {
                 return;
             };
-            model.pressed_pane = Some(id);
+            model.edits.press_pane(id);
             if let Some(state) = model.panes.get_mut(id) {
                 match state.position(column, row) {
                     Some(position) => state.press(position),
@@ -1241,40 +1109,15 @@ fn press_left(model: &mut Model, column: u16, row: u16) {
 /// A move of the mouse with the left button down: the border follows it, or the selection of
 /// the pane of the press grows.
 fn drag_left(model: &mut Model, column: u16, row: u16) {
-    if let Some(drag) = model.drag.clone() {
-        let Some(border) = &drag.border else {
-            return;
-        };
-        let (at, from, line) = match border.dir {
-            mu_config::layout::Dir::Columns => (column, drag.pressed.0, border.line.x),
-            mu_config::layout::Dir::Rows => (row, drag.pressed.1, border.line.y),
-        };
-        if at == from && !drag.moved {
-            return;
-        }
-        // The rule keeps its offset from the cell of the press.
-        let at = (i32::from(line) + i32::from(at) - i32::from(from)).max(0);
-        let at = u16::try_from(at).unwrap_or(u16::MAX);
-        // Each report resizes the layout of the press, so the result does not drift.
-        let resized = drag
-            .from
-            .resize_border(&border.owner, border.cells_at(at), border.total);
-        // A resize changes one line of the plan, so mu never writes the plan again here.
-        let refused = match resized {
-            Ok(changed) => {
-                model.show_layout(changed.layout);
-                None
-            }
-            Err(error) => Some(error.to_string()),
-        };
-        if let Some(drag) = &mut model.drag {
-            drag.moved = true;
-            drag.refused = refused;
+    if let Some(drag) = model.edits.drag_mut() {
+        if let Some(layout) = drag.move_to(column, row) {
+            model.show_layout(layout);
         }
         return;
     }
     if let Some(state) = model
-        .pressed_pane
+        .edits
+        .pressed_pane()
         .and_then(|pane| model.panes.get_mut(pane))
         && let Some(position) = state.position(column, row)
     {
@@ -1285,24 +1128,25 @@ fn drag_left(model: &mut Model, column: u16, row: u16) {
 /// The release of the left button: a moved border saves the layout, a press on a title with no
 /// move is a click on its name, and a selection goes to the clipboard.
 fn release_left(model: &mut Model) -> Vec<Effect> {
-    if let Some(drag) = model.drag.take() {
-        if drag.moved {
-            // A drag that ends on the plan of its start changed nothing, so it saves nothing.
-            if model.layout() == &drag.from {
-                // A border that the rules do not let move says why.
-                if let Some(reason) = &drag.refused {
-                    model.hint(Level::Warning, reason);
-                }
-                return Vec::new();
+    let layout = model.layouts.of(model.session.focused().map(World::id));
+    match model.edits.release(layout) {
+        Some(Release::Changed) => return model.save_shown(),
+        // A drag that ends on the plan of its start changed nothing, so it saves nothing.
+        Some(Release::Same(refused)) => {
+            if let Some(reason) = refused {
+                model.hint(Level::Warning, &reason);
             }
-            return model.save_shown();
+            return Vec::new();
         }
-        click_title(model, drag.pressed.0, drag.pressed.1);
-        return Vec::new();
+        Some(Release::Click(column, row)) => {
+            click_title(model, column, row);
+            return Vec::new();
+        }
+        None => {}
     }
     model
-        .pressed_pane
-        .take()
+        .edits
+        .take_pressed_pane()
         .and_then(|pane| model.panes.get_mut(pane))
         .and_then(PaneState::release)
         .map(Effect::ClipboardWrite)
@@ -1312,24 +1156,24 @@ fn release_left(model: &mut Model) -> Vec<Effect> {
 
 /// A click on the title row at this cell: the block of the name under it shows.
 fn click_title(model: &mut Model, column: u16, row: u16) {
-    let solved = crate::view::solved_now(model);
+    let solved = crate::geometry::solved_now(model);
     let Some(pane) = solved
         .pane_at(column, row)
         .filter(|pane| pane.title && pane.area.y == row)
     else {
         return;
     };
-    let picked = crate::view::title_cells(model, pane)
+    let picked = crate::geometry::title_cells(model, pane)
         .into_iter()
         .find(|(_, _, columns)| columns.contains(&column))
         .map(|(block, _, _)| block.id.clone());
     if let (Some(picked), Some(first)) = (picked, pane.blocks.first()) {
-        model.fronts.insert(first.id.clone(), picked);
+        model.layouts.bring_to_front(first.id.clone(), picked);
     }
 }
 
 fn wheel(model: &mut Model, step: Wheel) -> Vec<Effect> {
-    let Some(entry) = model.keymap.wheel(step) else {
+    let Some(entry) = model.keymap().wheel(step) else {
         return Vec::new();
     };
     if UNTRACKED.contains(&entry.entry().name) {
@@ -1343,16 +1187,16 @@ fn wheel(model: &mut Model, step: Wheel) -> Vec<Effect> {
 
 /// Builds the action of `entry` with `arg` and runs it. An entry that needs an argument and has
 /// none, or that takes none and has one, runs nothing and gives a hint. A quit while
-/// `Model::press` holds a name runs [`quit_key`] with that name. A quit with no name runs
+/// `Keys` holds the name of an input runs [`quit_key`] with that name. A quit with no name runs
 /// [`quit_command`]. Every action but a quit and `leader` cancels a quit that a key armed, and
 /// so does an entry that runs nothing. While the hint shows, `alert-dismiss` only cancels it.
 pub(crate) fn run_entry(model: &mut Model, entry: EntryId, arg: Option<String>) -> Vec<Effect> {
-    let press = model.press.take();
+    let press = model.keys.take_press();
     let name = entry.entry().name;
     let arg = match arity(entry, arg, name) {
         Ok(arg) => arg,
         Err(reason) => {
-            model.disarm_quit();
+            model.keys.disarm_key();
             model.hint(Level::Warning, &reason);
             return Vec::new();
         }
@@ -1367,26 +1211,22 @@ pub(crate) fn run_entry(model: &mut Model, entry: EntryId, arg: Option<String>) 
         }
         Action::Leader => {}
         Action::AlertDismiss if model.quit_hint(HintForm::Bar).is_some() => {
-            model.disarm_quit();
+            model.keys.disarm_key();
             return Vec::new();
         }
-        _ => model.disarm_quit(),
+        _ => model.keys.disarm_key(),
     }
     act(model, &action, press.as_deref())
 }
 
 /// A press of a key of `quit`, by the name `key` of the key, the key sequence or the wheel step.
-/// It quits if a quit is armed. Else it arms the quit for
-/// [`QUIT_WINDOW_MS`](crate::model::QUIT_WINDOW_MS) and closes an open modal, so the alert bar
-/// shows the hint.
+/// It quits if a quit is armed. Else it arms the quit for a short time and closes an open modal, so
+/// the alert bar shows the hint.
 pub(crate) fn quit_key(model: &mut Model, key: String) -> Vec<Effect> {
-    if model.quit_armed() {
+    if model.keys.armed(model.now_ms) {
         return vec![Effect::Quit];
     }
-    model.quit_arm = Some(QuitArm::Key {
-        since_ms: model.now_ms,
-        key,
-    });
+    model.keys.arm_key(model.now_ms, key);
     model.modal = None;
     Vec::new()
 }
@@ -1395,10 +1235,10 @@ pub(crate) fn quit_key(model: &mut Model, key: String) -> Vec<Effect> {
 /// at once, unless lines wait to be sent and no quit is armed. Then it arms the quit and warns of
 /// the lines.
 fn quit_command(model: &mut Model) -> Vec<Effect> {
-    if model.waiting_lines() == 0 || model.quit_armed() {
+    if model.waiting_lines() == 0 || model.keys.armed(model.now_ms) {
         return vec![Effect::Quit];
     }
-    model.quit_arm = Some(QuitArm::Command);
+    model.keys.arm_command();
     // The warning shows in the alert bar, which a modal covers.
     model.modal = None;
     let text = format!(
@@ -1450,7 +1290,7 @@ fn run_command(model: &mut Model, text: &str, parse: &Parse<'_>) -> Vec<Effect> 
     };
     let quit = EntryId::of("quit");
     if entry != Some(quit) {
-        model.quit_arm = None;
+        model.keys.disarm();
     }
     match checked {
         Err(reason) => {
@@ -1458,7 +1298,9 @@ fn run_command(model: &mut Model, text: &str, parse: &Parse<'_>) -> Vec<Effect> 
             Vec::new()
         }
         Ok((entry, arg)) => {
-            record(model, text);
+            if let Some(world) = model.session.focused_mut() {
+                world.record(text);
+            }
             model.set_input("");
             run_entry(model, entry, arg)
         }
@@ -1531,10 +1373,7 @@ fn editor_next(model: &mut Model) {
     let place = editors.iter().position(|id| **id == now).unwrap_or(0);
     if let Some(next) = editors.get((place + 1) % editors.len().max(1)) {
         let next = (*next).clone();
-        if next != now {
-            model.completion.reset();
-        }
-        model.input = next;
+        model.editors.focus_on(&now, next);
     }
 }
 
@@ -1640,13 +1479,14 @@ fn modal_run(model: &mut Model) -> Vec<Effect> {
 /// entry, with the text of the editor as its draft. An open walk keeps its draft. With no
 /// `place`, nothing changes.
 fn search_run(model: &mut Model, place: Option<usize>) -> Vec<Effect> {
-    let (Some(place), Some(index)) = (place, model.focus) else {
+    let Some(place) = place else {
         return Vec::new();
     };
     let draft = model.input();
-    let Some(text) = model.worlds[index]
-        .history
-        .walk_to(place, || draft)
+    let Some(text) = model
+        .session
+        .focused_mut()
+        .and_then(|world| world.history_mut().walk_to(place, || draft))
         .map(str::to_owned)
     else {
         return Vec::new();
@@ -1707,7 +1547,7 @@ fn act(model: &mut Model, action: &Action, press: Option<&str>) -> Vec<Effect> {
         Action::Quit => quit_command(model),
         Action::AlertDismiss => dismissed(model),
         Action::Leader => {
-            model.waiting = vec![mu_config::Step::Leader];
+            model.keys.lead();
             Vec::new()
         }
         Action::FocusNext => {
@@ -1753,7 +1593,7 @@ fn act(model: &mut Model, action: &Action, press: Option<&str>) -> Vec<Effect> {
         Action::FocusIndex(place) => {
             let index = usize::from(place)
                 .checked_sub(1)
-                .and_then(|place| model.shown().nth(place))
+                .and_then(|place| model.session.shown().nth(place))
                 .map(|(index, _)| index);
             if let Some(index) = index {
                 model.set_focus(index);
@@ -1766,7 +1606,7 @@ fn act(model: &mut Model, action: &Action, press: Option<&str>) -> Vec<Effect> {
             world_call(model, action)
         }
         Action::Focus(ref world) => {
-            if model.first_list {
+            if model.session.first_list() {
                 model.hint(
                     Level::Warning,
                     "the worlds are not listed yet, so the focus does not move",
@@ -1775,7 +1615,7 @@ fn act(model: &mut Model, action: &Action, press: Option<&str>) -> Vec<Effect> {
             }
             match world_arg(model, Some(world.clone()), "/focus") {
                 Ok(world) => {
-                    if let Some(index) = model.find(&world) {
+                    if let Some(index) = model.session.find(&world) {
                         model.set_focus(index);
                     }
                 }
@@ -1808,13 +1648,11 @@ fn history_prev(model: &mut Model) {
         textarea.move_cursor(CursorMove::Up);
         return;
     }
-    let Some(index) = model.focus else {
-        return;
-    };
     let draft = model.input();
-    let Some(text) = model.worlds[index]
-        .history
-        .older(|| draft)
+    let Some(text) = model
+        .session
+        .focused_mut()
+        .and_then(|world| world.history_mut().older(|| draft))
         .map(str::to_owned)
     else {
         return;
@@ -1830,26 +1668,14 @@ fn history_next(model: &mut Model) {
         textarea.move_cursor(CursorMove::Down);
         return;
     }
-    let Some(index) = model.focus else {
-        return;
-    };
-    let Some(text) = model.worlds[index].history.newer() else {
+    let Some(text) = model
+        .session
+        .focused_mut()
+        .and_then(|world| world.history_mut().newer())
+    else {
         return;
     };
     model.pose().set_text(&text);
-}
-
-/// Adds `text` to the history of the world in focus. An open walk ends first, and its draft goes
-/// into the history before `text`.
-fn record(model: &mut Model, text: &str) {
-    let Some(index) = model.focus else {
-        return;
-    };
-    let history = &mut model.worlds[index].history;
-    if let Some(draft) = history.end_walk() {
-        history.push(&draft);
-    }
-    history.push(text);
 }
 
 /// Runs `change` on the state of the pane in focus.
@@ -1885,7 +1711,7 @@ fn world_call(model: &mut Model, action: &Action) -> Vec<Effect> {
 /// filter. In the argument step, help switches to the help and palette closes the view. Arrange
 /// mode keeps its keys, so this does nothing while it is on.
 fn open_view(model: &mut Model, layout: Layout) {
-    if model.arrange.is_some() {
+    if model.arranges() {
         return;
     }
     match model.modal.as_mut() {
@@ -1908,9 +1734,9 @@ fn open_view(model: &mut Model, layout: Layout) {
         _ => {
             let view = EntryView::new(
                 layout,
-                &model.keymap,
-                &model.modal_keymap,
-                &model.arrange_keymap,
+                model.keymap(),
+                model.keys.keymap(KeyContext::Modal),
+                model.keys.keymap(KeyContext::Arrange),
             );
             model.modal = Some(Modal::new(view));
         }
@@ -1938,14 +1764,12 @@ fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> Vec<Effect> {
     if let Some(parse) = command::parse(&text, text.len()) {
         return run_command(model, &text, &parse);
     }
-    model.quit_arm = None;
+    model.keys.disarm();
     let Some(world) = world_to_send_to(model) else {
         return Vec::new();
     };
     let editor = PaneKey::new(Owner::of(Some(&world)), model.input_id());
-    // Both go, so one send answers both holds.
-    let held = model.send_holds.remove(&Some(editor)) | model.send_holds.remove(&None);
-    if held {
+    if model.editors.take_hold(editor) {
         let again = press.map_or_else(|| "send it".to_owned(), |key| format!("press {key}"));
         model.hint(
             Level::Warning,
@@ -1953,21 +1777,22 @@ fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> Vec<Effect> {
         );
         return Vec::new();
     }
-    record(model, &text);
+    if let Some(world) = model.session.focused_mut() {
+        world.record(&text);
+    }
     model.set_input("");
     let text = match text.strip_prefix('/') {
         Some(rest) if rest.starts_with('/') && !text.contains('\n') => rest.to_owned(),
         _ => text,
     };
-    let effect = if lines {
+    let released = if lines {
         model
-            .sends
-            .add(&world, text.split('\n').map(str::to_owned))
-            .map(Effect::Send)
+            .session
+            .send(&world, text.split('\n').map(str::to_owned))
     } else {
-        model.sends.add(&world, [text]).map(Effect::Send)
+        model.session.send(&world, [text])
     };
-    effect.into_iter().collect()
+    released.map(Effect::Send).into_iter().collect()
 }
 
 /// Replaces each line break of the pose editor with the line break of the world in focus. The
@@ -1975,13 +1800,13 @@ fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> Vec<Effect> {
 /// and one for the lines. If no list held the world in focus yet, the editor stays as it is, and
 /// the client asks for the list of the worlds.
 fn join_lines(model: &mut Model) -> Option<Effect> {
-    let Some(world) = model.focused_world() else {
+    let Some(world) = model.session.focused() else {
         model.hint(Level::Warning, &no_world("no line break joins the lines"));
         return None;
     };
-    let (listed, line_break) = (world.listed, world.line_break.clone());
+    let (listed, line_break) = (world.listed(), world.line_break().map(str::to_owned));
     if !listed {
-        let hint = match &model.list_failure {
+        let hint = match model.session.list_failure() {
             Some(reason) => format!(
                 "the client does not know the line break of the world in focus: the last list of \
                  the worlds failed ({reason}), so it asks again"
@@ -2039,33 +1864,25 @@ fn config_failed(model: &mut Model, reason: &str) -> Vec<Effect> {
         .collect()
 }
 
+/// A list of the worlds if the call `goes`.
+fn list_if(goes: bool) -> Vec<Effect> {
+    if goes {
+        vec![Effect::ListWorlds]
+    } else {
+        Vec::new()
+    }
+}
+
 /// A list of the worlds, unless one is with the server already.
 fn list_worlds(model: &mut Model) -> Option<Effect> {
-    (model.listing == Listing::Idle).then(|| {
-        model.listing = Listing::Asked;
-        Effect::ListWorlds
-    })
+    model.session.ask().then_some(Effect::ListWorlds)
 }
 
-/// A list of the worlds after a change of the server. A list that is with the server can be
-/// older than the change, so the client asks once more after its reply.
-fn list_again(model: &mut Model) -> Option<Effect> {
-    if model.listing == Listing::Asked {
-        model.listing = Listing::AskedBeforeChange;
-    }
-    list_worlds(model)
-}
-
+/// Gives the focus to the next world that is not gone, or to the previous one.
 fn move_focus(model: &mut Model, forward: bool) {
-    let shown: Vec<usize> = model.shown().map(|(index, _)| index).collect();
-    let Some(place) = model
-        .focus
-        .and_then(|focus| shown.iter().position(|&index| index == focus))
-    else {
-        return;
-    };
-    let step = if forward { 1 } else { shown.len() - 1 };
-    model.set_focus(shown[(place + step) % shown.len()]);
+    if let Some(index) = model.session.beside(forward) {
+        model.set_focus(index);
+    }
 }
 
 /// The effects of an item of the event stream: a list of the worlds after a Reset, or after
@@ -2078,25 +1895,12 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
             last_seq,
             ..
         } => {
-            model.lost = false;
-            for world in &mut model.worlds {
-                world.unseen = false;
-                world.style = Style::default();
-                world.state = WorldStatus::Unknown;
-                world.connected_ms = None;
-                world.sent_ms = None;
-                world.names.clear();
-            }
             // The replay of the journal fills the panes of the worlds again. The panes of no
             // world keep their lines, so their notices are still there. Before the first Reset
             // no pane holds a line of a journal, and a key can come before that Reset.
-            if std::mem::replace(&mut model.journal, JournalLines::Possible)
-                == JournalLines::Possible
-            {
+            if model.session.reset() {
                 model.panes.clear_where(|key| key.owner != Owner::Client);
-                for kept in &mut model.notices {
-                    kept.panes.retain(|key| key.owner == Owner::Client);
-                }
+                model.notices.clear_worlds();
                 model.replay_notices();
             }
             // With no event to replay, this writes the notice of an ended edit, so it comes after
@@ -2104,30 +1908,23 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
             start_catch_up(model, first_seq, last_seq);
             // The replay of the journal sends the lines of each stream with no output again,
             // and their hints with them.
-            model.no_output.clear();
+            model.notices.forget_no_output();
             return_waiting(model, "the server started again");
             // The worlds lost their state, so the list gives it again.
-            list_again(model).into_iter().collect()
+            list_if(model.session.ask_again())
         }
         ClientEvent::ListChanges { instance_id, count } => {
-            // A count names a list only on its own instance: a new instance counts from 0, and
-            // its configuration can differ with the same count.
-            let mark = Some((instance_id, count));
-            if mark == model.list_changes {
-                return Vec::new();
-            }
-            model.list_changes = mark;
-            list_again(model).into_iter().collect()
+            list_if(model.session.list_changed(instance_id, count))
         }
         ClientEvent::Resumed { last_seq } => {
-            model.lost = false;
+            model.session.resume();
             move_catch_up(model, |run| run.resume(last_seq));
             Vec::new()
         }
         ClientEvent::StoreHash(hash) => fetch_if(model.config_follow.hash(hash)),
         ClientEvent::Lost(cause) => {
             // One loss gives one notice, until the stream resumes or starts again.
-            if !model.lost {
+            if model.session.lose() {
                 let cause = match cause {
                     LostCause::Ended => "the server closed the stream".to_owned(),
                     LostCause::Failed(error) => error.to_string(),
@@ -2135,12 +1932,11 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
                 let text = format!("the client lost the server: {cause}");
                 model.notice(Level::Error, &text);
             }
-            model.lost = true;
             return_waiting(model, "the client lost the server");
             Vec::new()
         }
         ClientEvent::Event(event) => {
-            model.journal = JournalLines::Possible;
+            model.session.event_came();
             let effects = on_event(model, &event);
             move_catch_up(model, |run| run.read(event.seq));
             effects
@@ -2160,60 +1956,30 @@ fn is_anti_idle(event: &mu_proto::Event) -> bool {
         && event.kind.as_known() == Some(EventKind::EVENT_KIND_INPUT)
 }
 
-/// Takes the state, the times and the names of players from an event of `world`.
-fn note(world: &mut World, event: &mu_proto::Event) {
-    match event.kind.as_known() {
-        Some(EventKind::EVENT_KIND_CONNECTED) => {
-            world.state = WorldStatus::Connected;
-            world.connected_ms = Some(event.time_ms);
-        }
-        Some(EventKind::EVENT_KIND_DISCONNECTED) => {
-            world.state = WorldStatus::Disconnected;
-            world.connected_ms = None;
-        }
-        _ => {}
-    }
-    if event.source.as_known() == Some(Source::SOURCE_PLAYER) {
-        world.sent_ms = Some(event.time_ms);
-    }
-    let typed = event.source.as_known() != Some(Source::SOURCE_GAME);
-    let typed = typed.then_some(event.text.as_str());
-    world.names.take(&event.player_names, typed);
-    world.names.take_listed(&event.listed_names);
-}
-
 /// One event of a world: its state, its times and its names, and its line in the pane of the world.
 fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
-    model.lost = false;
-    let count = model.worlds.len();
-    let index = model.world(&event.world);
-    let effects = if model.worlds.len() > count {
-        list_worlds(model).into_iter().collect()
-    } else {
-        Vec::new()
-    };
-    let mut effects: Vec<Effect> = effects;
+    let inserted = model.world(&event.world);
+    let index = inserted.index();
+    let mut effects = list_if(matches!(inserted, Inserted::New(_)) && model.session.ask());
     // An anti-idle line and a line of a stream of mu are no activity.
     let internal = !event.streams.is_empty()
         && Streams::from_wire(&event.streams)
             .names()
             .iter()
             .all(StreamName::is_internal);
-    let unseen = model.focus != Some(index) && !is_anti_idle(event) && !internal;
-    let world = &mut model.worlds[index];
-    world.unseen |= unseen;
-    note(world, event);
+    if !is_anti_idle(event) && !internal {
+        model.session.mark_unseen(index);
+    }
+    model.session.at_mut(index).note(event);
     // The list gives the state after a connect or a disconnect, such as the wait for
     // the next attempt.
     if matches!(
         event.kind.as_known(),
         Some(EventKind::EVENT_KIND_CONNECTED | EventKind::EVENT_KIND_DISCONNECTED)
-    ) && model.listing == Listing::Idle
-    {
-        model.listing = Listing::Asked;
-        effects.push(Effect::ListWorlds);
+    ) {
+        effects.extend(list_worlds(model));
     }
-    let id = model.worlds[index].id.clone();
+    let id = model.session.at(index).id().to_owned();
     let echo = is_echo(event);
     let streams = if echo {
         Streams::sent()
@@ -2222,7 +1988,7 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
     };
     let (keys, missing) = model.route(Some(&id), streams.names());
     let system = model.part(Kind::System.part());
-    let world = &mut model.worlds[index];
+    let world = model.session.at_mut(index);
     let prompt = event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT);
     let rows: Vec<(String, Vec<(usize, Style)>)> = match event.source.as_known() {
         Some(Source::SOURCE_PLAYER) => {
@@ -2231,14 +1997,14 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
                 Echo::Dim => vec![(0, Style::default().add_modifier(Modifier::DIM))],
                 Echo::Hide => return effects,
             };
-            echo_rows(&event.text, world.line_break.as_deref())
+            echo_rows(&event.text, world.line_break())
                 .into_iter()
                 .map(|row| (row, spans.clone()))
                 .collect()
         }
         // The setting `model.echo` is about the lines of the user, so `Echo::Hide` does not hide
         // this one.
-        Some(Source::SOURCE_SYSTEM) if echo => echo_rows(&event.text, world.line_break.as_deref())
+        Some(Source::SOURCE_SYSTEM) if echo => echo_rows(&event.text, world.line_break())
             .into_iter()
             .map(|row| (row, vec![(0, system)]))
             .collect(),
@@ -2248,7 +2014,7 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
         _ if prompt => {
             // A prompt is the unfinished line of each pane of its world that shows one of its
             // streams. A pane of all worlds is shared, so it shows no prompt.
-            let mut style = world.style;
+            let mut style = world.style();
             let converted = convert(&event.text, &mut style);
             for key in keys.iter().filter(|key| key.owner != Owner::All) {
                 model
@@ -2259,7 +2025,9 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
             Vec::new()
         }
         _ => {
-            let converted = convert(&event.text, &mut world.style);
+            let mut style = world.style();
+            let converted = convert(&event.text, &mut style);
+            world.end_line(style);
             vec![(converted.text, converted.spans)]
         }
     };
@@ -2275,7 +2043,7 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
     for stream in missing.into_iter().filter(|stream| !stream.is_internal()) {
         // Not a kept notice, so a game that makes many stream names cannot grow the kept
         // notices.
-        if model.first_no_output(stream.as_str(), &id) {
+        if model.notices.first_no_output(stream.as_str(), &id) {
             model.show_notice(
                 &owner,
                 Level::Warning,
@@ -2293,7 +2061,7 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
 /// text and each send after it go back to the editor, before the text that the player typed
 /// since. An answer for a send that the queue does not hold changes nothing.
 fn on_reply(model: &mut Model, reply: &Reply) -> Vec<Effect> {
-    let back = match model.sends.answered(reply.send, &reply.answer) {
+    let back = match model.session.answered(reply.send, &reply.answer) {
         Answered::Release(next) => return vec![Effect::Send(next)],
         Answered::Nothing => return Vec::new(),
         Answered::GiveBack(back) => back,
@@ -2304,11 +2072,8 @@ fn on_reply(model: &mut Model, reply: &Reply) -> Vec<Effect> {
     let Some(world) = back.first().map(|send| send.world().to_owned()) else {
         return Vec::new();
     };
-    let kept = put_back(
-        model,
-        &world,
-        back.into_iter().map(Send::into_text).collect(),
-    );
+    let texts: Vec<String> = back.into_iter().map(Send::into_text).collect();
+    let kept = put_back(model, &world, &texts);
     let notice = format!("{}{}", refusal_reason(error), in_history(kept));
     // The notice is about a line of `world`, so it goes to the notices of that world.
     model.keep_notice(Owner::World(world), Level::Warning, &notice);
@@ -2328,55 +2093,37 @@ fn refusal_reason(error: &ClientError) -> String {
 
 /// Gives `texts` back to `world`. The first goes alone into the editor of that world, with the
 /// cursor at its start. The others, and then the text that the editor held, go into the history
-/// of that world, so each Up gives the next one. During a walk, the held text is the draft of
-/// the walk. A world out of focus gets its unseen mark. The history keeps the held text and at
-/// most [`HISTORY_LIMIT`] less one of the others, the first ones, so no push of this call drops
-/// the held text. An open history search of that world lists the new history. Returns the count of
-/// entries that the history kept.
-fn put_back(model: &mut Model, world: &str, texts: Vec<String>) -> usize {
-    let Some(index) = model.find(world) else {
+/// of that world, as [`World::take_back`](crate::model::World::take_back) says. During a walk, the
+/// held text is the draft of the walk. A world out of focus gets its unseen mark. An open history
+/// search of that world lists the new history. Returns the count of entries that the history
+/// kept.
+fn put_back(model: &mut Model, world: &str, texts: &[String]) -> usize {
+    let Some(index) = model.session.find(world) else {
         return 0;
     };
-    let mut texts = texts.into_iter();
-    let Some(first) = texts.next() else {
+    let [first, rest @ ..] = texts else {
         return 0;
     };
-    let held = match model.worlds[index].history.end_walk() {
+    let held = match model.session.at_mut(index).history_mut().end_walk() {
         Some(draft) => draft,
         None => model.pose_of(world).text(),
     };
-    model.pose_of(world).set_text_at_start(&first);
-    let rest: Vec<String> = texts.take(HISTORY_LIMIT - 1).collect();
-    let entry = &mut model.worlds[index];
-    let mut kept = usize::from(entry.history.push(&held));
-    for text in rest.iter().rev() {
-        kept += usize::from(entry.history.push(text));
-    }
-    if model.focus != Some(index) {
-        entry.unseen = true;
-    } else if let Some(search) = model.modal.as_mut().and_then(Modal::search_mut) {
-        search.set_history(&entry.history);
+    model.pose_of(world).set_text_at_start(first);
+    let kept = model.session.at_mut(index).take_back(&held, rest);
+    model.session.mark_unseen(index);
+    if model.session.focus() == Some(index)
+        && let Some(search) = model.modal.as_mut().and_then(Modal::search_mut)
+    {
+        search.set_history(model.session.at(index).history());
     }
     kept
 }
 
 /// Gives the sends that wait behind the send with the server back to their worlds, in the
 /// order of the worlds, with a hint that names `why`, the count of each world, and the count of
-/// the entries that the histories kept. The send with
-/// the server stays, so its reply still moves on or puts back only that send.
+/// the entries that the histories kept.
 fn return_waiting(model: &mut Model, why: &str) {
-    let mut lost: HashMap<String, Vec<Send>> = model.sends.lost().into_iter().collect();
-    let returned: Vec<(String, Vec<String>)> = model
-        .worlds
-        .iter()
-        .filter_map(|world| {
-            let back = lost.remove(&world.id)?;
-            Some((
-                world.id.clone(),
-                back.into_iter().map(Send::into_text).collect(),
-            ))
-        })
-        .collect();
+    let returned = model.session.take_waiting();
     if returned.is_empty() {
         return;
     }
@@ -2386,8 +2133,8 @@ fn return_waiting(model: &mut Model, why: &str) {
         .map(|(world, texts)| format!("{} of {world}", line_count(texts.len())))
         .collect();
     let kept: usize = returned
-        .into_iter()
-        .map(|(world, texts)| put_back(model, &world, texts))
+        .iter()
+        .map(|(world, texts)| put_back(model, world, texts))
         .sum();
     model.hint(
         Level::Error,

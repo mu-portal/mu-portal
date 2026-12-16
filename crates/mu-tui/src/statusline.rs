@@ -33,14 +33,14 @@ fn value(model: &Model, segment: Segment) -> Option<String> {
     if segment == Segment::Notice {
         return model
             .status_notice()
-            .map(|shown| model.line_of(Kind::Info, &shown.text).0);
+            .map(|shown| model.line_of(Kind::Info, shown.text()).0);
     }
-    let world = model.focused_world()?;
+    let world = model.session.focused()?;
     match segment {
-        Segment::World => Some(clean(&world.id)),
-        Segment::State => world.state.name().map(str::to_owned),
-        Segment::Connected => world.connected_ms.map(|since| time(model.now_ms - since)),
-        Segment::Idle => world.sent_ms.map(|since| time(model.now_ms - since)),
+        Segment::World => Some(clean(world.id())),
+        Segment::State => world.state().name().map(str::to_owned),
+        Segment::Connected => world.connected_ms().map(|since| time(model.now_ms - since)),
+        Segment::Idle => world.sent_ms().map(|since| time(model.now_ms - since)),
         Segment::Typed => Some(model.input().chars().count().to_string()),
         Segment::Notice => None,
     }
@@ -78,12 +78,12 @@ pub fn row(model: &Model, width: u16) -> String {
 pub(crate) fn cells(model: &Model, width: u16) -> (String, Vec<Range<usize>>) {
     let width = usize::from(width);
     let profile = &model.caps.profile;
-    if !model.waiting.is_empty() {
+    if !model.waiting().is_empty() {
         let text = hint(model);
         let cut = profile.cut(&text, width, false).0.len();
         return (text[..cut].to_owned(), Vec::new());
     }
-    if model.focused_world().is_none() {
+    if model.session.focused().is_none() {
         let (left, right) = &model.segments;
         let notice = (left.contains(&Segment::Notice) || right.contains(&Segment::Notice))
             .then(|| value(model, Segment::Notice))
@@ -124,10 +124,10 @@ pub(crate) fn cells(model: &Model, width: u16) -> (String, Vec<Range<usize>>) {
 /// spaces between them. A step that ends a sequence shows the name of its entry. A step that goes
 /// on shows the group of the entries under it, or `more` if they are in more than one group.
 fn hint(model: &Model) -> String {
-    let words: Vec<String> = model.waiting.iter().map(ToString::to_string).collect();
+    let words: Vec<String> = model.waiting().iter().map(ToString::to_string).collect();
     let next: Vec<String> = model
-        .keymap
-        .hint(&model.waiting)
+        .keymap()
+        .hint(model.waiting())
         .into_iter()
         .map(|(step, leads)| {
             let what = match leads {

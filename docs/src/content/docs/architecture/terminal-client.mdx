@@ -25,7 +25,7 @@ The layout of the screen is a plan: an ordered list of lines, each of which plac
 
 The model holds one checked layout for the field `layout`, and one for each entry of `[world-layouts]`. The layout on the screen is the layout of the world in focus. So a change of the focus can change the screen with no other code.
 
-`view` asks the solver of `mu-config` for the rectangle of each pane, and calls one draw function for each kind of block. A test fails if the catalog has a block with no draw function. The mouse hit test, the pictures of `mu layout` and arrange mode use the same solver.
+`view` asks the geometry for the rectangle of each pane, and the geometry asks the solver of `mu-config`. `view` then calls one draw function for each kind of block. A test fails if the catalog has a block with no draw function. The mouse hit test, the pictures of `mu layout` and arrange mode use the same solver.
 
 The solver also gives the rule between each two panes. `view` draws each rule with the style `rule` of the theme, and the rule under the mouse or of a drag with the style `rule-active`. The model keeps the theme of the last good configuration and the cell of the last report of the mouse. The decision [The chrome of the client](/decisions/client-chrome/) gives the reason for the rules and the theme.
 

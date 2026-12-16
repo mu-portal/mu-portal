@@ -1,11 +1,9 @@
 //! [`view`]: draws the model. The solver of `mu-config` gives the rectangle of each pane of the
 //! layout, and one function draws each kind of block.
 
-use mu_config::WorldId;
-use mu_config::layout::{
-    Area, BLOCKS, Block, BlockId, BlockKind, Border, Dir, Placed, Solved, solve,
-};
+use mu_config::layout::{Area, BLOCKS, BlockId, BlockKind, Border, Dir, Placed, Solved};
 use mu_config::theme::Part;
+use mu_config::{KeyContext, WorldId};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
@@ -13,11 +11,11 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block as Boxed, BorderType, Clear, LineGauge, Paragraph};
 
 use crate::catch_up::CatchUp;
-use crate::completion::Anchor;
 use crate::editor::Editor;
 use crate::entry_view::filter_line;
+use crate::geometry::{TITLE_GAP, anchor_in, front, model_input, solved_now, title_cells};
 use crate::history_search::{self, Search};
-use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model, QuitArm};
+use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model};
 use crate::pane::{OutputPane, draw_text};
 use crate::text::clean;
 use crate::width::Profile;
@@ -70,13 +68,13 @@ fn draw_rules(model: &Model, solved: &Solved, frame: &mut Frame) {
 /// in this solve. Else it is the border under the mouse, if a drag can move it. In arrange mode,
 /// no border is active.
 fn active_line(model: &Model, solved: &Solved) -> Option<Area> {
-    if model.arrange.is_some() {
+    if model.arranges() {
         return None;
     }
-    if let Some(drag) = &model.drag {
+    if let Some(drag) = model.edits.drag() {
         // The border of the drag keeps the line of the press, so its line in this solve is
         // found by its direction, its owner and the side of its owner.
-        let dragged = drag.border.as_ref()?;
+        let dragged = drag.border()?;
         return solved
             .borders
             .iter()
@@ -87,7 +85,7 @@ fn active_line(model: &Model, solved: &Solved) -> Option<Area> {
             })
             .map(|border| border.line);
     }
-    let (column, row) = model.hover?;
+    let (column, row) = model.edits.hover()?;
     solved
         .borders
         .iter()
@@ -107,37 +105,17 @@ fn movable(model: &Model, border: &Border) -> bool {
         .is_ok()
 }
 
-/// The rectangle of each pane of the layout on the screen, in an area of `width` columns and
-/// `height` rows.
-#[must_use]
-pub fn solved(model: &Model, width: u16, height: u16) -> Solved {
-    let rows_of = |id: &BlockId, columns: u16| {
-        model.editor(id).map_or(1, |state| {
-            u16::try_from(state.rows(columns)).unwrap_or(u16::MAX)
-        })
-    };
-    solve(model.layout(), Area::new(width, height), &rows_of)
-}
-
 /// Draws `model` on `frame`. A pane render can store what it drew in its state. The terminal
 /// cursor goes to the insertion point of the editor with the input focus. On a screen under the
 /// minimum, the frame holds only one row and no cursor. While a catch-up runs, a bigger screen
-/// holds only its box. The first frame under the minimum ends what that row cannot show, through
-/// `Model::shrink`, and the first frame that is big enough again says what ended, through
-/// `Model::grow`.
+/// holds only its box. `Model::resize` takes the size of the frame first. On the first frame under
+/// the minimum, it ends what that row cannot show.
 pub fn view(model: &mut Model, frame: &mut Frame) {
     let area = frame.area();
-    let was_small = model.too_small();
-    model.screen = Some((area.width, area.height));
+    model.resize(area.width, area.height);
     if model.too_small() {
-        if !was_small {
-            model.shrink();
-        }
         draw_too_small(model, frame);
         return;
-    }
-    if was_small {
-        model.grow();
     }
     if let Some(run) = model.catch_up {
         draw_catch_up(model, &run, frame);
@@ -154,7 +132,7 @@ pub fn view(model: &mut Model, frame: &mut Frame) {
         }
     }
     draw_alert_bar(model, &solved, frame);
-    if model.arrange.is_some() {
+    if model.arranges() {
         draw_arrange(model, &solved, frame);
     }
     let anchor = anchor_in(model_input(&solved, &model.input_id()), &solved, area);
@@ -181,7 +159,7 @@ fn draw_too_small(model: &Model, frame: &mut Frame) {
     let waiting = model.waiting_lines();
     let text = if let Some(hint) = model.quit_hint(HintForm::Row) {
         hint
-    } else if model.quit_arm == Some(QuitArm::Command) && waiting > 0 {
+    } else if model.keys.armed_by_command() && waiting > 0 {
         format!("{waiting} unsent; quit again drops them")
     } else {
         format!(
@@ -229,62 +207,11 @@ fn draw_catch_up(model: &Model, run: &CatchUp, frame: &mut Frame) {
     frame.render_widget(text, count);
     let hint = model
         .quit_hint(HintForm::Row)
-        .or_else(|| model.lost.then(|| "disconnected".to_owned()));
+        .or_else(|| model.session.lost().then(|| "disconnected".to_owned()));
     if let Some(hint) = hint {
         let text = Paragraph::new(hint).style(model.part(Part::NoticeWarning));
         frame.render_widget(text, state);
     }
-}
-
-/// The area of the pane whose first block is `id` in `solved`.
-fn model_input(solved: &Solved, id: &BlockId) -> Option<Area> {
-    solved
-        .panes
-        .iter()
-        .find(|pane| pane.blocks.first().is_some_and(|block| block.id == *id))
-        .map(|pane| pane.area)
-}
-
-/// The anchor of a modal next to the editor pane `editor` of `solved` on a screen of `screen`: the
-/// column of the editor, the row of the rule above it or else the first row of the editor, and the
-/// row under the editor, or under the rule under it if a rule is there. With no editor, the bottom
-/// left of the screen.
-fn anchor_in(editor: Option<Area>, solved: &Solved, screen: Rect) -> Anchor {
-    let Some(editor) = editor else {
-        return Anchor {
-            x: 0,
-            above: screen.height,
-            below: screen.height,
-        };
-    };
-    let rules = mu_config::layout::rule_cells(solved, Area::new(screen.width, screen.height));
-    let rule_at = |row: u16| {
-        rules
-            .iter()
-            .any(|cell| cell.y == row && cell.x >= editor.x && cell.x < editor.x + editor.width)
-    };
-    let under = editor.y.saturating_add(editor.height);
-    Anchor {
-        x: editor.x,
-        above: editor
-            .y
-            .checked_sub(1)
-            .filter(|&row| rule_at(row))
-            .unwrap_or(editor.y),
-        below: if rule_at(under) {
-            under.saturating_add(1)
-        } else {
-            under
-        },
-    }
-}
-
-/// The anchor of a modal next to the editor with the input focus, on the screen of the last
-/// draw.
-pub(crate) fn menu_anchor(model: &Model) -> Anchor {
-    let screen = model.screen_rect();
-    let solved = solved(model, screen.width, screen.height);
-    anchor_in(model_input(&solved, &model.input_id()), &solved, screen)
 }
 
 /// The styles of the parts of the entry view, from the theme of `model`.
@@ -643,25 +570,13 @@ fn draw_alert_bar(model: &Model, solved: &Solved, frame: &mut Frame) {
     frame.render_widget(Paragraph::new(text.to_owned()).style(style), rect(row));
 }
 
-/// The rectangle of each pane of the layout on the screen, in the area of the last frame. In
-/// arrange mode, the last row is for the keys of the mode.
-#[must_use]
-pub fn solved_now(model: &Model) -> Solved {
-    let (width, height) = model.screen.unwrap_or_default();
-    let rows = if model.arrange.is_some() {
-        height.saturating_sub(1)
-    } else {
-        height
-    };
-    solved(model, width, rows)
-}
-
 /// The marks of arrange mode: the mark of each block on the first cells of its pane, the part
 /// where a dragged block lands, and the keys of the mode on the last row.
 fn draw_arrange(model: &Model, solved: &Solved, frame: &mut Frame) {
     let reversed = Style::default().add_modifier(Modifier::REVERSED);
     for pane in &solved.panes {
-        let letters = crate::arrange::marks(model.layout(), pane, &model.arrange_keymap);
+        let letters =
+            crate::arrange::marks(model.layout(), pane, model.keys.keymap(KeyContext::Arrange));
         let row = Area {
             height: 1,
             width: pane
@@ -672,10 +587,8 @@ fn draw_arrange(model: &Model, solved: &Solved, frame: &mut Frame) {
         };
         frame.render_widget(Paragraph::new(letters).style(reversed), rect(row));
     }
-    let drag = model.arrange.as_ref().and_then(|mode| mode.drag.as_ref());
-    if let Some((from, column, row)) = drag
-        && let Some((pane, drop)) = crate::arrange::drop_target(solved, from, *column, *row)
-    {
+    let landing = model.edits.arrange().and_then(|mode| mode.landing(solved));
+    if let Some((pane, drop)) = landing {
         let part = rect(crate::arrange::drop_area(pane.area, drop));
         frame.buffer_mut().set_style(part, reversed);
     }
@@ -684,39 +597,6 @@ fn draw_arrange(model: &Model, solved: &Solved, frame: &mut Frame) {
         let last = Rect::new(0, height - 1, width, 1);
         frame.render_widget(Paragraph::new(model.arrange_row()), last);
     }
-}
-
-/// The block of `pane` that shows: the one in front of its stack.
-pub(crate) fn front<'a>(model: &Model, pane: &'a Placed) -> Option<&'a Block> {
-    model.front_of(&pane.blocks)
-}
-
-/// The text between two names of a title row.
-const TITLE_GAP: &str = " ";
-
-/// Each block of the title row of `pane`, with its text and its columns on the screen. The
-/// block that shows has its id in square brackets.
-pub(crate) fn title_cells<'a>(
-    model: &Model,
-    pane: &'a Placed,
-) -> Vec<(&'a Block, String, std::ops::Range<u16>)> {
-    let shown = front(model, pane).map(|block| &block.id);
-    let gap = u16::try_from(TITLE_GAP.len()).unwrap_or(u16::MAX);
-    let mut start = pane.area.x;
-    pane.blocks
-        .iter()
-        .map(|block| {
-            let text = if Some(&block.id) == shown {
-                format!("[{}]", block.id)
-            } else {
-                block.id.to_string()
-            };
-            let end = start.saturating_add(u16::try_from(text.len()).unwrap_or(u16::MAX));
-            let cell = (block, text, start..end);
-            start = end.saturating_add(gap);
-            cell
-        })
-        .collect()
 }
 
 /// The title row of `pane`: the id of each block, with the one that shows in square brackets
@@ -765,9 +645,9 @@ fn draw_output(model: &mut Model, pane: &Placed, frame: &mut Frame) {
     };
     let mut area = content(pane);
     if id == BlockId::of(BlockKind::Output)
-        && model.shown().next().is_none()
-        && !model.first_list
-        && model.list_failure.is_none()
+        && model.session.shown().next().is_none()
+        && !model.session.first_list()
+        && model.session.list_failure().is_none()
     {
         let rows = hint_rows(area.width);
         let height = u16::try_from(rows.len())
@@ -844,7 +724,7 @@ fn draw_editor(model: &mut Model, pane: &Placed, frame: &mut Frame) {
 /// cursor where it starts.
 fn ghost_text(model: &mut Model) -> Option<(usize, String)> {
     let (text, cursor) = crate::completion::command_text(model)?;
-    if let Some(ghost) = model.completion.ghost(&text, cursor) {
+    if let Some(ghost) = model.editors.completion().ghost(&text, cursor) {
         return Some((0, ghost));
     }
     let (after_name, hint) = crate::completion::hint(&text, cursor)?;
@@ -886,13 +766,13 @@ fn draw_statusline(model: &mut Model, pane: &Placed, frame: &mut Frame) {
 /// unseen lines in `tab-unseen`.
 fn top_row(model: &Model) -> Line<'static> {
     let tab = model.part(Part::Tab);
-    let mut spans = if model.first_list {
+    let mut spans = if model.session.first_list() {
         vec![Span::styled("listing worlds", tab)]
-    } else if model.shown().next().is_none() {
+    } else if model.session.shown().next().is_none() {
         vec![Span::styled("no worlds", tab)]
     } else {
         let mut spans = Vec::new();
-        for (place, (index, world)) in model.shown().enumerate() {
+        for (place, (index, world)) in model.session.shown().enumerate() {
             if place > 0 {
                 spans.push(Span::raw(" "));
             }
@@ -900,7 +780,7 @@ fn top_row(model: &Model) -> Line<'static> {
         }
         spans
     };
-    if model.lost {
+    if model.session.lost() {
         spans.push(Span::styled("  disconnected", tab));
     }
     Line::from(spans)
@@ -913,20 +793,20 @@ fn tab_spans(
     place: usize,
     world: &crate::model::World,
 ) -> Vec<Span<'static>> {
-    let mark = if world.unseen { "*" } else { "" };
+    let mark = if world.unseen() { "*" } else { "" };
     // An id that is no world id has no game and no character, so it shows as it is.
-    let label = world.id.parse::<WorldId>().map_or_else(
-        |_| clean(&world.id),
+    let label = world.id().parse::<WorldId>().map_or_else(
+        |_| clean(world.id()),
         |id| clean(&model.label.render(&id, place)),
     );
     // The first send is with the server. The ones after it wait for its reply.
-    let waiting = model.sends.waiting(&world.id);
+    let waiting = model.sends().waiting(world.id());
     let waiting = if waiting == 0 {
         String::new()
     } else {
         format!(" ({waiting} waiting)")
     };
-    let (text, part) = if model.focus == Some(index) {
+    let (text, part) = if model.session.focus() == Some(index) {
         (format!("[{label}]"), Part::TabFocus)
     } else {
         (label, Part::Tab)

@@ -4,13 +4,13 @@ use std::collections::BTreeMap;
 
 use mu_client::{ClientError, PortalClient, StoreHash};
 pub use mu_config::Echo;
-use mu_config::layout::{DEFAULT_LAYOUT, Layout};
+use mu_config::layout::Layout;
 use mu_config::theme::Theme;
 use mu_config::{KeyContext, Kind, Label, Os, Segment};
 use mu_proto::GetClientConfigResponse;
 
 use crate::keymap::Keymap;
-use crate::model::{Level, Model, Served};
+use crate::model::{Ended, Level, Model, WorldLayouts};
 
 /// The client configuration of the terminal client on this machine with the name `device`.
 ///
@@ -24,17 +24,6 @@ pub(crate) async fn fetch(
     client
         .client_config(Kind::Tui.name(), Os::current().name(), device)
         .await
-}
-
-/// An edit of the layout that ended with no save.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Ended {
-    /// No edit was on.
-    Nothing,
-    /// A drag of a border that had moved.
-    Drag,
-    /// Arrange mode.
-    Arrange,
 }
 
 impl Model {
@@ -65,7 +54,7 @@ impl Model {
             self.config = Some(reply);
             return;
         }
-        self.waiting.clear();
+        self.keys.end_sequence();
         let mut shadowed = Vec::new();
         for key in &reply.shadowed_keys {
             match mu_config::KeySequence::parse(key) {
@@ -97,12 +86,7 @@ impl Model {
                         &[]
                     };
                     let keymap = Keymap::with_bindings(context, shadowed, &bindings);
-                    match context {
-                        KeyContext::Panes => self.keymap = keymap,
-                        KeyContext::Modal => self.modal_keymap = keymap,
-                        KeyContext::Completion => self.completion_keymap = keymap,
-                        KeyContext::Arrange => self.arrange_keymap = keymap,
-                    }
+                    self.keys.set_keymap(context, keymap);
                 }
                 Err(error) => self.notice(
                     Level::Error,
@@ -159,28 +143,18 @@ impl Model {
     /// Ends the edits as [`Self::end_edits`] does, and says nothing yet. The result is what
     /// ended, for [`Self::say_ended`].
     pub(crate) fn take_edits(&mut self, put_back: bool) -> Ended {
-        let drag = self.drag.take().filter(|drag| drag.moved);
-        let mode = self.arrange.take();
-        if put_back {
-            let before = mode
-                .as_ref()
-                .map(|mode| mode.before.clone())
-                .or_else(|| drag.as_ref().map(|drag| drag.from.clone()));
-            if let Some(before) = before {
-                self.show_layout(before);
-            }
+        let (ended, before) = self.edits.end();
+        if put_back && let Some(before) = before {
+            self.show_layout(before);
         }
-        match (mode, drag) {
-            (Some(_), _) => Ended::Arrange,
-            (None, Some(_)) => Ended::Drag,
-            (None, None) => Ended::Nothing,
-        }
+        ended
     }
 
     /// Leaves what a screen under the minimum cannot show, as [`Self::leave_edits`] says.
     /// [`Model::grow`] says what ended.
     pub(crate) fn shrink(&mut self) {
-        self.ended_small = self.leave_edits();
+        let ended = self.leave_edits();
+        self.edits.keep_ended_small(ended);
     }
 
     /// Leaves each edit on the screen: the modal, arrange mode, a drag, a selection under way and
@@ -190,19 +164,19 @@ impl Model {
         self.modal = None;
         let ended = self.take_edits(true);
         if let Some(state) = self
-            .pressed_pane
-            .take()
+            .edits
+            .take_pressed_pane()
             .and_then(|pane| self.panes.get_mut(pane))
         {
             state.clear_selection();
         }
-        self.waiting.clear();
+        self.keys.end_sequence();
         ended
     }
 
     /// At the first frame that is big enough again, says which edit the small screen ended.
     pub(crate) fn grow(&mut self) {
-        let ended = std::mem::replace(&mut self.ended_small, Ended::Nothing);
+        let ended = self.edits.take_ended_small();
         self.say_ended("the screen was too small", ended);
     }
 
@@ -226,15 +200,7 @@ impl Model {
     /// world.
     pub(crate) fn restore_layouts(&mut self) {
         self.end_edits("the server did not take the change", false);
-        if let Some(served) = self.served.clone() {
-            self.layout_name = served.name;
-            self.layout = served.layout;
-            self.world_layouts = served.worlds;
-        } else {
-            self.layout = crate::model::default_layout();
-            DEFAULT_LAYOUT.clone_into(&mut self.layout_name);
-            self.world_layouts.clear();
-        }
+        self.layouts.restore();
     }
 
     /// Takes the layouts, the label and the segments of `reply`. A reply with no line of a
@@ -242,10 +208,7 @@ impl Model {
     fn apply_layouts(&mut self, reply: &GetClientConfigResponse) {
         if !reply.layout.lines.is_empty() {
             match Layout::from_file(&crate::layout_file(&reply.layout)) {
-                Ok(layout) => {
-                    self.layout = layout;
-                    self.layout_name.clone_from(&reply.layout_name);
-                }
+                Ok(layout) => self.layouts.serve_default(&reply.layout_name, layout),
                 Err(error) => self.notice(
                     Level::Error,
                     &format!(
@@ -255,7 +218,7 @@ impl Model {
                 ),
             }
         }
-        let mut worlds = BTreeMap::new();
+        let mut worlds = WorldLayouts::new();
         for entry in &reply.world_layouts {
             match Layout::from_file(&crate::layout_file(&entry.plan)) {
                 Ok(layout) => {
@@ -270,12 +233,7 @@ impl Model {
                 ),
             }
         }
-        self.world_layouts = worlds;
-        self.served = Some(Served {
-            name: self.layout_name.clone(),
-            layout: self.layout.clone(),
-            worlds: self.world_layouts.clone(),
-        });
+        self.layouts.serve(worlds);
         if !reply.tab_label.is_empty() {
             match Label::parse(&reply.tab_label) {
                 Ok(label) => self.label = label,

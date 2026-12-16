@@ -2,34 +2,52 @@
 //! changes it for each message. [`view`](crate::view) records what each pane drew, and returns
 //! a scrolled pane to the bottom when the newest row shows. It also records the size of the
 //! screen: the first frame under the minimum ends what that frame cannot show, and the first
-//! frame that is big enough again says what ended.
+//! frame that is big enough again says what ended. It also gives an open modal its place, and
+//! closes one that has no room. The first draw of an editor makes its state.
 
 use mu_config::theme::{Part, Theme};
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::HashSet;
 use std::sync::Arc;
 
-use mu_config::layout::{
-    BUILT_IN, Block, BlockId, BlockKind, BuiltIn, DEFAULT_LAYOUT, Layout, LayoutFile,
-};
+use mu_config::layout::{BlockId, BlockKind, Layout};
 use mu_config::stream::StreamName;
-use mu_config::{Choice, Label, Segment, WorldId, layout_for};
+use mu_config::{Choice, KeyContext, Label, Segment};
 use mu_proto::World as ProtoWorld;
 use ratatui::style::{Modifier, Style};
 
 use crate::config::Echo;
 use crate::editor::EditorState;
-use crate::history::History;
 use crate::keymap::Keymap;
-use crate::names::KnownNames;
 use crate::pane::{Caps, PaneState};
 use crate::text::Kind;
 
-/// The handle of an output pane. A [`PaneKey`] names the pane that it stands for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct PaneId(usize);
+mod editors;
+mod edits;
+mod keys;
+mod late_replies;
+mod layout_set;
+mod notices;
+mod panes;
+mod session;
+#[cfg(test)]
+mod tests;
 
-/// The handle of the pane of `main` of no world, which the model makes at its start.
-const CLIENT_MAIN: PaneId = PaneId(0);
+use editors::Editors;
+use edits::Edits;
+pub(crate) use edits::{Ended, Release};
+use keys::Keys;
+pub(crate) use keys::{HintForm, Stepped};
+use late_replies::LateReplies;
+pub(crate) use late_replies::Taken;
+pub use layout_set::FALLBACK_LAYOUT;
+use layout_set::LayoutSet;
+pub(crate) use layout_set::WorldLayouts;
+pub use notices::NO_OUTPUT_MAX;
+use notices::{Kept, Notices, Shown};
+pub use panes::PaneId;
+use panes::{CLIENT_MAIN, Panes};
+use session::Session;
+pub(crate) use session::{Inserted, World};
 
 /// Who a pane, an editor or a line belongs to.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -116,196 +134,12 @@ impl Level {
     }
 }
 
-/// How long an info notice shows in the statusline, in milliseconds.
-pub const STATUS_NOTICE_MS: i64 = 5_000;
-
-/// How long a warning shows in the alert bar, in milliseconds. An error shows until a dismiss.
-pub const ALERT_WARNING_MS: i64 = 10_000;
-
-/// How long a quit that a key armed stays armed, in milliseconds. A second press of a key of
-/// `quit` in this time quits.
-pub const QUIT_WINDOW_MS: i64 = 2_000;
-
-/// The form of the hint of a quit that a key armed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum HintForm {
-    /// The text of the alert bar.
-    Bar,
-    /// The short text of the one row of a screen under the minimum.
-    Row,
-}
-
 /// The text `1 line` or `<count> lines`.
 pub(crate) fn line_count(count: usize) -> String {
     if count == 1 {
         "1 line".to_owned()
     } else {
         format!("{count} lines")
-    }
-}
-
-/// A notice that shows in one place for a time. It knows nothing of the place.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Shown {
-    /// The level of the notice.
-    pub(crate) level: Level,
-    /// The full text of the notice, with no leader. A draw function cuts it.
-    pub(crate) text: String,
-    /// The world of the notice, or `Client` for none. The notice shows while that world has
-    /// the focus. A notice of no world shows with each focus.
-    pub(crate) owner: Owner,
-    /// The time of the clock when the notice came, in milliseconds.
-    pub(crate) since: i64,
-    /// How long the notice shows, in milliseconds, or none to show until a dismiss.
-    pub(crate) lasts: Option<i64>,
-}
-
-impl Shown {
-    /// Whether the notice shows at the clock time `now`.
-    pub(crate) fn shows_at(&self, now: i64) -> bool {
-        self.lasts.is_none_or(|lasts| now - self.since < lasts)
-    }
-
-    /// Whether the notice shows at `now` and goes at a later time of the clock.
-    fn ends_after(&self, now: i64) -> bool {
-        self.lasts.is_some() && self.shows_at(now)
-    }
-}
-
-/// A notice of the client, which a reset of the panes keeps.
-#[derive(Clone, Debug)]
-pub(crate) struct Kept {
-    /// The level of the notice.
-    pub(crate) level: Level,
-    /// The text of the notice, with no leader. A replay draws it with the theme of that time.
-    pub(crate) text: String,
-    /// The world that the notice belongs to, or `Client` for none.
-    pub(crate) owner: Owner,
-    /// The panes that hold the line.
-    pub(crate) panes: HashSet<PaneKey>,
-}
-
-/// The output panes: the state of each pane, and the handle of each pane by its key. A handle
-/// comes only from [`Panes::at`], and no pane goes away, so each handle names a state.
-#[derive(Debug)]
-pub(crate) struct Panes {
-    /// The state of each pane, at the index of its handle.
-    states: Vec<PaneState>,
-    keys: HashMap<PaneKey, PaneId>,
-}
-
-impl Panes {
-    /// The pane of `main` of no world alone.
-    fn new() -> Self {
-        Self {
-            states: vec![PaneState::default()],
-            keys: HashMap::from([(PaneKey::main(None), CLIENT_MAIN)]),
-        }
-    }
-
-    /// The handle of the pane of `key`, or none for a pane that holds no line yet.
-    pub(crate) fn id(&self, key: &PaneKey) -> Option<PaneId> {
-        self.keys.get(key).copied()
-    }
-
-    /// The handle of the pane of `key`, made with `caps` if it does not exist yet.
-    pub(crate) fn make(&mut self, key: &PaneKey, caps: &Arc<Caps>) -> PaneId {
-        if let Some(pane) = self.keys.get(key) {
-            return *pane;
-        }
-        let pane = PaneId(self.states.len());
-        self.states.push(PaneState::with_caps(Arc::clone(caps)));
-        self.keys.insert(key.clone(), pane);
-        pane
-    }
-
-    /// The state of the pane of `key`, made with `caps` if it does not exist yet.
-    pub(crate) fn at(&mut self, key: &PaneKey, caps: &Arc<Caps>) -> &mut PaneState {
-        let pane = self.make(key, caps);
-        &mut self.states[pane.0]
-    }
-
-    /// The state of the pane `id`.
-    pub(crate) fn get(&self, id: PaneId) -> Option<&PaneState> {
-        self.states.get(id.0)
-    }
-
-    /// The state of the pane `id`, to change.
-    pub(crate) fn get_mut(&mut self, id: PaneId) -> Option<&mut PaneState> {
-        self.states.get_mut(id.0)
-    }
-
-    /// The state of each pane, to change.
-    pub(crate) fn states_mut(&mut self) -> impl Iterator<Item = &mut PaneState> {
-        self.states.iter_mut()
-    }
-
-    /// Clears each pane whose key `wanted` takes.
-    pub(crate) fn clear_where(&mut self, wanted: impl Fn(&PaneKey) -> bool) {
-        for (key, pane) in &self.keys {
-            if wanted(key) {
-                self.states[pane.0].clear();
-            }
-        }
-    }
-}
-
-#[derive(Debug)]
-pub(crate) struct World {
-    pub(crate) id: String,
-    pub(crate) unseen: bool,
-    /// The SGR style at the end of the last game line, which the next game line starts with.
-    pub(crate) style: Style,
-    /// The text that the game reads as a line break inside one command, from the list of the
-    /// worlds. None for a world that has none, or that no list held yet, and for a text that is
-    /// empty or holds a control character.
-    pub(crate) line_break: Option<String>,
-    /// True once a list of the worlds held this world, so `line_break` is known.
-    pub(crate) listed: bool,
-    /// True while the last list of the worlds did not hold this world. The tabs, the moves of
-    /// the focus and the world arguments skip it, and its panes, editors and history stay.
-    pub(crate) gone: bool,
-    /// The texts that the player sent to this world, and the walk of Up and Down through them.
-    pub(crate) history: History,
-    /// Whether the world is connected, from the last list of the worlds and the events since.
-    pub(crate) state: WorldStatus,
-    /// The time of the event of the last connect, in milliseconds since the Unix epoch, while
-    /// the world is connected.
-    pub(crate) connected_ms: Option<i64>,
-    /// The time of the last send to the world from any client.
-    pub(crate) sent_ms: Option<i64>,
-    /// The command words of the game that take a list of players, from the list of the worlds.
-    pub(crate) name_commands: Vec<String>,
-    /// The names of the players that the events of the world gave.
-    pub(crate) names: KnownNames,
-}
-
-/// Whether a world is connected.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum WorldStatus {
-    /// No list of the worlds and no event gave the state yet.
-    #[default]
-    Unknown,
-    /// The server opens the connection.
-    Connecting,
-    /// The world is connected.
-    Connected,
-    /// The world is not connected.
-    Disconnected,
-    /// The server waits for its next attempt.
-    Reconnecting,
-}
-
-impl WorldStatus {
-    /// The state as the statusline shows it, or none for a state that is not known.
-    pub(crate) const fn name(self) -> Option<&'static str> {
-        match self {
-            Self::Unknown => None,
-            Self::Connecting => Some("connecting"),
-            Self::Connected => Some("connected"),
-            Self::Disconnected => Some("disconnected"),
-            Self::Reconnecting => Some("reconnecting"),
-        }
     }
 }
 
@@ -321,110 +155,41 @@ pub(crate) enum TickWait {
     Waiting,
 }
 
-/// The order of the worlds: the order of [`WorldId`], by the game part and then by the
-/// character part. A text that is no world id comes first, in the order of its text.
-fn order(id: &str) -> (Option<WorldId>, &str) {
-    match id.parse::<WorldId>() {
-        Ok(world) => (Some(world), ""),
-        Err(_) => (None, id),
-    }
-}
-
 /// The fewest columns on which the client draws its layout.
 pub const MIN_COLUMNS: u16 = 40;
 
 /// The fewest rows on which the client draws its layout.
 pub const MIN_ROWS: u16 = 8;
 
-/// What set the arm of a quit, which decides what cancels it. The start and the end of a catch-up
-/// cancel each kind.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum QuitArm {
-    /// A press of a key of `quit` at the time `since_ms`, by the name `key` of the key, the key
-    /// sequence or the wheel step. It runs out after [`QUIT_WINDOW_MS`]. The next key or action
-    /// that is not a quit cancels it, except `leader` and a key that a sequence waits for.
-    Key { since_ms: i64, key: String },
-    /// A run of `quit` with no key, by `/quit` or the list of commands, while lines wait to be
-    /// sent. A second quit of any kind leaves. Any other submitted text or command cancels it,
-    /// and another key does not, except on a screen under the minimum or during a catch-up.
-    Command,
-}
-
 /// The state of the terminal client.
 #[derive(Debug)]
 pub struct Model {
-    pub(crate) worlds: Vec<World>,
-    /// The server instance and its count of the changes of the list of the worlds that the
-    /// watch gave last, or none before the first message and after a failed list.
-    pub(crate) list_changes: Option<(mu_client::InstanceId, u64)>,
-    /// An index into `worlds`. After the first list, None if and only if there is no world that
-    /// is not gone.
-    pub(crate) focus: Option<usize>,
-    /// Each pane that a line or a draw made.
+    /// The worlds, the focus, the sends and the list of the worlds.
+    pub(crate) session: Session,
+    /// The output panes and their states.
     pub(crate) panes: Panes,
     /// What the terminal can draw, which every pane shares.
     pub(crate) caps: Arc<Caps>,
     /// The style of each part of the chrome.
     pub(crate) theme: Theme,
-    /// The state of each editor, by its key. The owner `Client` holds the editors while no
-    /// world has the focus.
-    pub(crate) editors: HashMap<PaneKey, EditorState>,
-    /// The editor with the input focus. [`Model::input_id`] gives the editor of the layout on
-    /// the screen that it stands for.
-    pub(crate) input: BlockId,
-    /// The block in front of each stack, by the id of the first block of its pane.
-    pub(crate) fronts: HashMap<BlockId, BlockId>,
-    /// The sends of each world that the server did not answer yet, in the order of the keys.
-    pub(crate) sends: mu_client::Sends,
-    pub(crate) lost: bool,
-    pub(crate) keymap: Keymap,
-    /// The keymap of the modal context, which applies while a modal is open.
-    pub(crate) modal_keymap: Keymap,
-    /// The keymap of the completion context, which applies while the completion menu is open.
-    pub(crate) completion_keymap: Keymap,
-    /// The keymap of the arrange context, which applies while arrange mode is on.
-    pub(crate) arrange_keymap: Keymap,
-    /// The steps of the key sequence that waits for its next key, empty with no wait.
-    pub(crate) waiting: Vec<mu_config::Step>,
-    /// The edit that a screen under the minimum ended, to say at the next frame that is big
-    /// enough.
-    pub(crate) ended_small: crate::config::Ended,
+    /// The editors, the input focus and the completion.
+    pub(crate) editors: Editors,
+    /// The layouts, and the block in front of each stack.
+    pub(crate) layouts: LayoutSet,
+    /// The keymaps, the key sequence that waits, and the armed quit.
+    pub(crate) keys: Keys,
     /// The open modal.
     pub(crate) modal: Option<crate::modal::Modal>,
-    /// The ghost text and the undo steps of completion.
-    pub(crate) completion: crate::completion::Completion,
-    /// The layout of the field `layout`, and its name.
-    pub(crate) layout: Layout,
-    pub(crate) layout_name: String,
-    /// The layout and its name for each entry of `[world-layouts]`, by the key of the entry.
-    pub(crate) world_layouts: BTreeMap<String, (String, Layout)>,
-    /// The layouts that the last configuration gave, which a save that failed puts back.
-    pub(crate) served: Option<Served>,
     /// The label of a world tab.
     pub(crate) label: Label,
     /// The segments of the statusline from the left edge, and to the right edge.
     pub(crate) segments: (Vec<Segment>, Vec<Segment>),
-    pub(crate) late: Late,
-    /// The notices of the client, which a reset of the panes keeps.
-    pub(crate) notices: Vec<Kept>,
-    /// The newest pairs of a stream and a world that got the hint of a stream with no output,
-    /// at most [`NO_OUTPUT_MAX`], oldest first.
-    pub(crate) no_output: VecDeque<(String, String)>,
-    /// True if a late answer gave mode 2027 as set before the probe.
-    pub(crate) keeps_grapheme_mode: bool,
-    /// The armed quit, if any. [`QuitArm`] says what sets and what ends each kind.
-    pub(crate) quit_arm: Option<QuitArm>,
-    /// The name of the key, the key sequence or the wheel step that the client handles now, or
-    /// none outside of one. The first `run_entry` of the input takes it, so an entry that a modal
-    /// runs, such as `quit` from the list of commands, runs with no key.
-    pub(crate) press: Option<String>,
-    pub(crate) listing: Listing,
-    /// True until the first list of the worlds ends. While it is set, no world gets the focus.
-    pub(crate) first_list: bool,
+    /// The answers of the terminal after the probe.
+    pub(crate) late: LateReplies,
+    /// The notices of the client.
+    pub(crate) notices: Notices,
     /// How the echo line of a send shows.
     pub(crate) echo: Echo,
-    /// The reason of the last list of the worlds, if it failed.
-    pub(crate) list_failure: Option<String>,
     /// The client configuration that the model applied last.
     pub(crate) config: Option<mu_proto::GetClientConfigResponse>,
     /// The store hashes of the configuration, and the retry of its fetch.
@@ -432,103 +197,16 @@ pub struct Model {
     /// The time of the last tick of the clock, in milliseconds since the Unix epoch.
     pub(crate) now_ms: i64,
     pub(crate) tick: TickWait,
-    pub(crate) journal: JournalLines,
     /// The catch-up that runs, if any.
     pub(crate) catch_up: Option<crate::catch_up::CatchUp>,
-    /// The editors whose next send does not go, because a catch-up dropped text. None is for
-    /// a catch-up that ended with no world in focus, and holds the next send of any editor.
-    pub(crate) send_holds: HashSet<Option<PaneKey>>,
     /// The wait of the next frame of the box of a catch-up.
     pub(crate) loading: TickWait,
-    /// The info notice of the segment `notice` of the statusline.
-    pub(crate) status_notice: Option<Shown>,
-    /// The warnings and errors of the alert bar over the top row of `main`: the newest one of
-    /// each world, and of no world.
-    pub(crate) alerts: HashMap<Owner, Shown>,
     /// The columns and the rows of the last frame, or `None` before the first frame.
     pub(crate) screen: Option<(u16, u16)>,
     /// The name of this device, which a save of the layout needs.
     pub(crate) device: String,
-    /// The names of the layouts of the last list of the layouts.
-    pub(crate) layout_names: Vec<String>,
-    /// The drag of a border, from its press to its release.
-    pub(crate) drag: Option<Drag>,
-    /// The cell of the last report of the mouse, as column and row.
-    pub(crate) hover: Option<(u16, u16)>,
-    /// The pane that took the last press of the mouse, for its drag and its release.
-    pub(crate) pressed_pane: Option<PaneId>,
-    /// The state of arrange mode, while the mode is on.
-    pub(crate) arrange: Option<crate::arrange::Arrange>,
-}
-
-/// The layouts of one configuration of the server.
-#[derive(Clone, Debug)]
-pub(crate) struct Served {
-    /// The name of the layout of the field `layout`.
-    pub(crate) name: String,
-    /// The layout of the field `layout`.
-    pub(crate) layout: Layout,
-    /// The layout of each entry of `[world-layouts]`, by its key.
-    pub(crate) worlds: BTreeMap<String, (String, Layout)>,
-}
-
-/// The drag of a border between two panes.
-#[derive(Clone, Debug)]
-pub(crate) struct Drag {
-    /// The layout at the press. Each report of the mouse resizes this layout, so the result
-    /// does not drift.
-    pub(crate) from: Layout,
-    /// The border. A press on a title row with no border above it has none, and can only be a
-    /// click.
-    pub(crate) border: Option<mu_config::layout::Border>,
-    /// The column and the row of the press.
-    pub(crate) pressed: (u16, u16),
-    /// Whether the mouse moved the border since the press.
-    pub(crate) moved: bool,
-    /// The reason that the layout rules refused the last report of the drag.
-    pub(crate) refused: Option<String>,
-}
-
-/// Whether a list of the worlds is with the server, so a second one does not go.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Listing {
-    /// No list is with the server.
-    #[default]
-    Idle,
-    /// A list is with the server, and its reply did not come yet.
-    Asked,
-    /// A list is with the server, and after the client asked for it, the server reset or its
-    /// list changed. The reply can be older than that change, so the client asks again after
-    /// it.
-    AskedBeforeChange,
-}
-
-/// Whether the panes can hold lines of a journal.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum JournalLines {
-    /// The client got no Reset and no event yet.
-    None,
-    /// The client got a Reset or an event.
-    Possible,
-}
-
-/// The wait for the probe answers that came after the probe stopped reading. Termina gives the
-/// kitty graphics answer as keys: Alt+`_`, the keys of its text, then Alt+`\`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Late {
-    /// Every answer came, or the probe did not stop early.
-    #[default]
-    None,
-    /// The answers after the probe end with DA1.
-    Waiting,
-    /// A graphics answer started with Alt+`_`, and `keys` of its text came.
-    Graphics { keys: usize },
-    /// A graphics answer started with Alt+`_`, and the key Escape came. A `\` key ends the answer.
-    GraphicsEscape,
-    /// The probe stopped inside a CSI answer, or after the ESC of one. The held bytes start with
-    /// ESC, and the keys of the rest of the answer add to them until the final byte. At most
-    /// [`PENDING_MAX`](crate::probe::PENDING_MAX) bytes.
-    Csi(Vec<u8>),
+    /// The edits of the layout, and the state of the mouse.
+    pub(crate) edits: Edits,
 }
 
 impl Model {
@@ -538,69 +216,39 @@ impl Model {
     pub fn new(worlds: impl IntoIterator<Item = String>) -> Self {
         let caps = Arc::default();
         let mut model = Self {
-            worlds: Vec::new(),
-            list_changes: None,
-            focus: None,
+            session: Session::new(),
             panes: Panes::new(),
-            editors: HashMap::new(),
-            input: BlockId::of(BlockKind::Editor),
-            fronts: HashMap::new(),
-            sends: mu_client::Sends::new(),
+            editors: Editors::new(&caps),
+            layouts: LayoutSet::new(),
             caps,
             theme: Theme::builtin(),
-            lost: false,
-            keymap: Keymap::default(),
-            modal_keymap: Keymap::modal(),
-            completion_keymap: Keymap::completion(),
-            arrange_keymap: Keymap::arrange(),
-            waiting: Vec::new(),
-            ended_small: crate::config::Ended::Nothing,
+            keys: Keys::new(),
             modal: None,
-            completion: crate::completion::Completion::default(),
-            layout: default_layout(),
-            layout_name: DEFAULT_LAYOUT.to_owned(),
-            world_layouts: BTreeMap::new(),
-            served: None,
             label: Label::default(),
             segments: (
                 Segment::LEFT_DEFAULT.to_vec(),
                 Segment::RIGHT_DEFAULT.to_vec(),
             ),
-            late: Late::None,
-            notices: Vec::new(),
-            no_output: VecDeque::new(),
-            keeps_grapheme_mode: false,
-            quit_arm: None,
-            press: None,
-            listing: Listing::Idle,
-            list_failure: None,
-            first_list: false,
+            late: LateReplies::default(),
+            notices: Notices::default(),
             echo: Echo::default(),
             config: None,
             config_follow: mu_client::ConfigFollow::new(),
             now_ms: 0,
             tick: TickWait::Idle,
-            journal: JournalLines::None,
             catch_up: None,
-            send_holds: HashSet::new(),
             loading: TickWait::Idle,
-            status_notice: None,
-            alerts: HashMap::new(),
             screen: None,
             device: String::new(),
-            layout_names: BUILT_IN.iter().map(|each| each.name.to_owned()).collect(),
-            drag: None,
-            hover: None,
-            pressed_pane: None,
-            arrange: None,
+            edits: Edits::default(),
         };
-        let input = model.input.clone();
-        model.editor_of(None, &input);
         for id in worlds {
             model.world(&id);
         }
-        if !model.worlds.is_empty() {
-            model.set_focus(0);
+        // The first world that came in took the focus, and a later one can go before it.
+        let first = model.session.shown().map(|(index, _)| index).next();
+        if let Some(first) = first {
+            model.set_focus(first);
         }
         model
     }
@@ -611,16 +259,14 @@ impl Model {
     #[must_use]
     pub fn starting() -> Self {
         let mut model = Self::new([]);
-        model.listing = Listing::Asked;
-        model.first_list = true;
+        model.session = Session::starting();
         model
     }
 
-    /// Ends the first list of the worlds: the first world, if there is one, gets the focus.
+    /// Ends the first list of the worlds, if it did not end yet: the first world, if there is
+    /// one, gets the focus.
     pub(crate) fn end_first_list(&mut self) {
-        self.first_list = false;
-        let first = self.shown().map(|(index, _)| index).next();
-        if let Some(first) = first {
+        if let Some(first) = self.session.end_first_list() {
             self.set_focus(first);
         }
     }
@@ -634,16 +280,17 @@ impl Model {
     /// The texts of the notices of the client, which a reset of the panes keeps.
     #[must_use]
     pub fn notices(&self) -> Vec<&str> {
-        self.notices.iter().map(|kept| kept.text.as_str()).collect()
+        self.notices.kept().iter().map(Kept::text).collect()
     }
 
     /// The text of each kept notice of the level `level`, oldest first.
     #[must_use]
     pub fn notices_of(&self, level: Level) -> Vec<&str> {
         self.notices
+            .kept()
             .iter()
-            .filter(|kept| kept.level == level)
-            .map(|kept| kept.text.as_str())
+            .filter(|kept| kept.level() == level)
+            .map(Kept::text)
             .collect()
     }
 
@@ -658,7 +305,7 @@ impl Model {
     /// are the names of the built-in layouts.
     #[must_use]
     pub fn layout_names(&self) -> &[String] {
-        &self.layout_names
+        self.layouts.names()
     }
 
     /// The model with `echo` as the style of the echo line of a send.
@@ -672,45 +319,26 @@ impl Model {
     /// mode on at exit.
     #[must_use]
     pub const fn keeps_grapheme_mode(&self) -> bool {
-        self.keeps_grapheme_mode
-    }
-
-    /// Waits for the late answers of the probe until DA1 comes. It drops the keys of a kitty
-    /// graphics answer.
-    pub(crate) fn await_late_replies(&mut self) {
-        self.late = Late::Waiting;
-    }
-
-    /// Holds `bytes`, the start of a CSI answer that the probe cut, and rebuilds the answer from
-    /// the keys after it. `bytes` start with ESC, and have `[` second if they hold more than one
-    /// byte. They hold at most [`PENDING_MAX`](crate::probe::PENDING_MAX) bytes.
-    pub(crate) fn hold_cut_reply(&mut self, bytes: Vec<u8>) {
-        debug_assert!(
-            bytes.first() == Some(&0x1b)
-                && bytes.len() <= crate::probe::PENDING_MAX
-                && (bytes.len() == 1 || bytes[1] == b'['),
-            "a cut answer starts with ESC, and a longer one with ESC [: {bytes:?}"
-        );
-        self.late = Late::Csi(bytes);
+        self.late.keeps_grapheme_mode()
     }
 
     /// This model with `keymap` in place of the keymap of the modal context.
     #[must_use]
     pub fn with_modal_keymap(mut self, keymap: Keymap) -> Self {
-        self.modal_keymap = keymap;
+        self.keys.set_keymap(KeyContext::Modal, keymap);
         self
     }
 
     /// The steps of the key sequence that waits for its next key, empty with no wait.
     #[must_use]
     pub fn waiting(&self) -> &[mu_config::Step] {
-        &self.waiting
+        self.keys.waiting()
     }
 
     /// The keymap of the panes.
     #[must_use]
     pub const fn keymap(&self) -> &Keymap {
-        &self.keymap
+        self.keys.keymap(KeyContext::Panes)
     }
 
     /// The open modal.
@@ -726,15 +354,28 @@ impl Model {
         matches!(self.screen, Some((columns, rows)) if columns < MIN_COLUMNS || rows < MIN_ROWS)
     }
 
+    /// Takes the size of a new frame. The first frame under the minimum ends what that frame
+    /// cannot show, through [`Self::shrink`]. The first frame that is big enough again says what
+    /// ended, through [`Self::grow`].
+    pub(crate) fn resize(&mut self, columns: u16, rows: u16) {
+        let was_small = self.too_small();
+        self.screen = Some((columns, rows));
+        match (was_small, self.too_small()) {
+            (false, true) => self.shrink(),
+            (true, false) => self.grow(),
+            (true, true) | (false, false) => {}
+        }
+    }
+
     /// The sends of each world that the server did not answer yet.
     #[must_use]
     pub const fn sends(&self) -> &mu_client::Sends {
-        &self.sends
+        self.session.sends()
     }
 
     /// The count of the lines that wait to be sent, in all the worlds.
     pub(crate) fn waiting_lines(&self) -> usize {
-        self.sends.len()
+        self.sends().len()
     }
 
     /// The screen of the last frame, as a rectangle at the origin.
@@ -749,53 +390,37 @@ impl Model {
     /// This model with `keymap` in place of its keymap.
     #[must_use]
     pub fn with_keymap(mut self, keymap: Keymap) -> Self {
-        self.keymap = keymap;
+        self.keys.set_keymap(KeyContext::Panes, keymap);
         self
-    }
-
-    /// The world in focus.
-    pub(crate) fn focused_world(&self) -> Option<&World> {
-        self.focus.and_then(|index| self.worlds.get(index))
     }
 
     /// The id of the world in focus.
     #[must_use]
     pub fn focused(&self) -> Option<&str> {
-        self.focused_world().map(|world| world.id.as_str())
-    }
-
-    /// Each world that is not gone, with its index in `worlds`, in their order.
-    pub(crate) fn shown(&self) -> impl Iterator<Item = (usize, &World)> {
-        self.worlds
-            .iter()
-            .enumerate()
-            .filter(|(_, world)| !world.gone)
+        self.session.focused().map(World::id)
     }
 
     /// The ids of the worlds that are not gone, in their order.
     #[must_use]
     pub fn world_ids(&self) -> Vec<&str> {
-        self.shown().map(|(_, world)| world.id.as_str()).collect()
+        self.session.shown().map(|(_, world)| world.id()).collect()
     }
 
     /// Moves the focus from a gone world to the next world, with a notice that names both, or to
     /// no world. With no focus, the first world takes it.
     fn follow_shown(&mut self) {
-        let focus = self.focus;
-        if focus.is_some_and(|focus| !self.worlds[focus].gone) {
+        if self.session.focused().is_some_and(|world| !world.gone()) {
             return;
         }
-        let after = focus.and_then(|focus| self.shown().find(|(index, _)| *index > focus));
-        let next = after
-            .or_else(|| self.shown().next())
-            .map(|(index, _)| index);
-        match next {
+        let focus = self.session.focus();
+        match self.session.next_shown() {
             Some(next) => {
                 self.set_focus(next);
                 if let Some(focus) = focus {
                     let text = format!(
                         "{} left the list, so {} has the focus",
-                        self.worlds[focus].id, self.worlds[next].id
+                        self.session.at(focus).id(),
+                        self.session.at(next).id()
                     );
                     self.notice(Level::Warning, &text);
                 }
@@ -803,31 +428,17 @@ impl Model {
             None if focus.is_some() => {
                 let ended = self.take_edits(true);
                 self.end_world_modal();
-                self.focus = None;
+                self.session.leave_focus();
                 self.say_ended("the world left the list", ended);
             }
             None => {}
         }
     }
 
-    /// The layout of `world`: the layout of its entry of `[world-layouts]`, then of the entry
-    /// of its game, then of the field `layout`.
-    pub(crate) fn layout_of(&self, world: Option<&str>) -> &Layout {
-        let world = world.and_then(|id| id.parse::<WorldId>().ok());
-        match layout_for(world.as_ref(), &self.world_layouts) {
-            Choice::Entry(key) => self
-                .world_layouts
-                .get(key.as_str())
-                .map_or(&self.layout, |(_, layout)| layout),
-            Choice::Default => &self.layout,
-        }
-    }
-
     /// The entry or the field that gives the layout on the screen.
     #[must_use]
     pub fn choice(&self) -> Choice {
-        let world = self.focused().and_then(|id| id.parse::<WorldId>().ok());
-        layout_for(world.as_ref(), &self.world_layouts)
+        self.layouts.choice(self.focused())
     }
 
     /// Whether the screen changes with the clock: the layout on the screen shows a time, a
@@ -835,37 +446,18 @@ impl Model {
     /// without the focus counts too.
     pub(crate) fn needs_tick(&self) -> bool {
         self.shows_a_time()
-            || self.armed_key().is_some()
-            || self
-                .status_notice
-                .iter()
-                .chain(self.alerts.values())
-                .any(|shown| shown.ends_after(self.now_ms))
+            || self.keys.armed_by_key(self.now_ms)
+            || self.notices.ends_later(self.now_ms)
     }
 
     /// The info notice that the segment `notice` shows now.
     pub(crate) fn status_notice(&self) -> Option<&Shown> {
-        self.status_notice
-            .as_ref()
-            .filter(|shown| self.shows(shown))
+        self.notices.status(self.focused(), self.now_ms)
     }
 
-    /// The warning or the error that the alert bar shows now: the newer of the notice of the
-    /// world in focus and the notice of no world, of the ones whose time did not end. Of two
-    /// notices of the same time, the notice of the world shows.
+    /// The warning or the error that the alert bar shows now, by [`Notices::alert`].
     pub(crate) fn alert(&self) -> Option<&Shown> {
-        [Owner::of(self.focused()), Owner::Client]
-            .iter()
-            .filter_map(|owner| self.alerts.get(owner))
-            .filter(|shown| self.shows(shown))
-            .max_by_key(|shown| (shown.since, shown.owner != Owner::Client))
-    }
-
-    /// Whether `shown` shows now: its time did not end, and its owner is the world in focus or
-    /// no world.
-    fn shows(&self, shown: &Shown) -> bool {
-        shown.shows_at(self.now_ms)
-            && (shown.owner == Owner::Client || shown.owner == Owner::of(self.focused()))
+        self.notices.alert(self.focused(), self.now_ms)
     }
 
     /// Whether the alert bar shows now.
@@ -881,80 +473,19 @@ impl Model {
             return Some((Level::Warning, hint.into()));
         }
         self.alert()
-            .map(|shown| (shown.level, shown.text.as_str().into()))
-    }
-
-    /// Whether the next quit leaves at once: a run of `quit` with no key armed the quit, or a
-    /// key armed it less than [`QUIT_WINDOW_MS`] ago.
-    pub(crate) fn quit_armed(&self) -> bool {
-        match &self.quit_arm {
-            Some(QuitArm::Command) => true,
-            Some(QuitArm::Key { .. }) => self.armed_key().is_some(),
-            None => false,
-        }
-    }
-
-    /// The name of the key of a quit that a key armed, while it is armed.
-    fn armed_key(&self) -> Option<&str> {
-        match &self.quit_arm {
-            Some(QuitArm::Key { since_ms, key }) if self.now_ms - since_ms < QUIT_WINDOW_MS => {
-                Some(key)
-            }
-            _ => None,
-        }
+            .map(|shown| (shown.level(), shown.text().into()))
     }
 
     /// The hint of a quit that a key armed, in `form`, while it is armed. It counts the lines
     /// that wait now.
     pub(crate) fn quit_hint(&self, form: HintForm) -> Option<String> {
-        let key = self.armed_key()?;
-        Some(match (self.waiting_lines(), form) {
-            (0, _) => format!("press {key} again to quit"),
-            (count, HintForm::Bar) => format!(
-                "{} not sent yet; press {key} again to quit and drop them",
-                line_count(count)
-            ),
-            (count, HintForm::Row) => format!("{count} unsent; {key} again quits"),
-        })
+        self.keys.hint(form, self.now_ms, self.waiting_lines())
     }
 
-    /// Ends a quit that a key armed. A quit that a run with no key armed stays.
-    pub(crate) fn disarm_quit(&mut self) {
-        if matches!(self.quit_arm, Some(QuitArm::Key { .. })) {
-            self.quit_arm = None;
-        }
-    }
-
-    /// Removes the notice that the alert bar shows, if one shows. An older notice that it hid
-    /// then shows, if its time did not end. An alert of a world without the focus stays until
-    /// that world has the focus again.
+    /// Removes the notice that the alert bar shows, if one shows.
     pub(crate) fn dismiss_alert(&mut self) {
-        if let Some(owner) = self.alert().map(|shown| shown.owner.clone()) {
-            self.alerts.remove(&owner);
-        }
-    }
-
-    /// Shows the new notice `text` of `level` in its place: an info notice in the statusline,
-    /// and a warning or an error in the alert slot of `owner`. A newer info notice replaces the
-    /// one of the statusline. A newer warning or error replaces only the one of its owner.
-    fn place_notice(&mut self, owner: &Owner, level: Level, text: &str) {
-        let lasts = match level {
-            Level::Info => Some(STATUS_NOTICE_MS),
-            Level::Warning => Some(ALERT_WARNING_MS),
-            Level::Error => None,
-        };
-        let shown = Shown {
-            level,
-            text: text.to_owned(),
-            owner: owner.clone(),
-            since: self.now_ms,
-            lasts,
-        };
-        if level == Level::Info {
-            self.status_notice = Some(shown);
-        } else {
-            self.alerts.insert(owner.clone(), shown);
-        }
+        let focused = self.session.focused().map(World::id);
+        self.notices.dismiss(focused, self.now_ms);
     }
 
     /// Whether the layout on the screen shows a time, so that the screen changes with the
@@ -972,33 +503,18 @@ impl Model {
     /// The layout on the screen: the layout of the world in focus.
     #[must_use]
     pub fn layout(&self) -> &Layout {
-        self.layout_of(self.focused())
+        self.layouts.of(self.focused())
     }
 
     /// The name of the layout on the screen.
     #[must_use]
     pub fn layout_name(&self) -> &str {
-        match self.choice() {
-            Choice::Entry(key) => self
-                .world_layouts
-                .get(key.as_str())
-                .map_or(self.layout_name.as_str(), |(name, _)| name),
-            Choice::Default => &self.layout_name,
-        }
+        self.layouts.name_of(self.focused())
     }
 
-    /// The editor of the layout of `world` that has the input focus: the stored one if that
-    /// layout holds it, and the first editor of the plan if not.
+    /// The editor of the layout of `world` that has the input focus.
     pub(crate) fn input_id_of(&self, world: Option<&str>) -> BlockId {
-        let layout = self.layout_of(world);
-        if layout.holds(BlockKind::Editor, &self.input) {
-            return self.input.clone();
-        }
-        layout
-            .ids_of(BlockKind::Editor)
-            .next()
-            .cloned()
-            .unwrap_or_else(|| self.input.clone())
+        self.editors.input_in(self.layouts.of(world))
     }
 
     /// The id of the editor with the input focus.
@@ -1024,10 +540,8 @@ impl Model {
 
     /// The editor `id` of `world`, made if it does not exist yet.
     pub(crate) fn editor_of(&mut self, world: Option<&str>, id: &BlockId) -> &mut EditorState {
-        let caps = &self.caps;
         self.editors
-            .entry(PaneKey::new(Owner::of(world), id.clone()))
-            .or_insert_with(|| EditorState::with_caps(Arc::clone(caps)))
+            .at(PaneKey::new(Owner::of(world), id.clone()), &self.caps)
     }
 
     /// The editor with the input focus: of the world in focus, or of no world when no world
@@ -1049,7 +563,7 @@ impl Model {
     /// or `None` for a world that the model does not hold.
     #[must_use]
     pub fn input_of(&self, world: &str) -> Option<String> {
-        self.find(world)?;
+        self.session.find(world)?;
         let key = PaneKey::new(Owner::of(Some(world)), self.input_id_of(Some(world)));
         self.editors.get(&key).map(EditorState::text)
     }
@@ -1066,24 +580,21 @@ impl Model {
     /// does not hold.
     #[must_use]
     pub fn history(&self, world: &str) -> Option<Vec<&str>> {
-        self.find(world)
-            .map(|index| self.worlds[index].history.iter().collect())
+        let world = self.session.at(self.session.find(world)?);
+        Some(world.history().iter().collect())
     }
 
     /// The place of the open walk of `world` in its history, and the length of that history.
     #[must_use]
     pub fn walk(&self, world: &str) -> Option<(usize, usize)> {
-        let world = &self.worlds[self.find(world)?];
-        world
-            .history
-            .walk_place()
-            .map(|place| (place, world.history.len()))
+        let history = self.session.at(self.session.find(world)?).history();
+        history.walk_place().map(|place| (place, history.len()))
     }
 
     /// Forgets the matches, and closes the completion menu or the history search. Each of them
     /// belongs to the world in focus and to its editor.
     fn end_world_modal(&mut self) {
-        self.completion.reset();
+        self.editors.completion_mut().edited();
         if self
             .modal
             .as_ref()
@@ -1096,55 +607,26 @@ impl Model {
     /// Gives the focus to the world at `index` and clears its unseen mark. If no world had the
     /// focus, the text of each loose editor moves into the editor of that world, and each kept
     /// notice of no world becomes a notice of that world and goes into its panes. Until the
-    /// first list ends, it does nothing.
+    /// first list ends, and for a world that is gone, it does nothing.
     pub(crate) fn set_focus(&mut self, index: usize) {
-        if self.first_list {
+        if !self.session.takes_focus(index) {
             return;
         }
+        let focus = self.session.focus();
         // A drag and arrange mode belong to the layout of the world in focus. So a move of the
         // focus ends them, and puts their first layout back under that world.
-        let ended = if self.focus == Some(index) {
-            crate::config::Ended::Nothing
+        let ended = if focus == Some(index) {
+            Ended::Nothing
         } else {
-            self.take_edits(true)
-        };
-        let had_focus = self.focus.is_some();
-        if self.focus != Some(index) {
+            let ended = self.take_edits(true);
             self.end_world_modal();
-        }
-        self.focus = Some(index);
-        let world = &mut self.worlds[index];
-        world.unseen = false;
-        if !had_focus {
-            let id = world.id.clone();
-            // Each text of no world moves into the editor with the same id of this world.
-            let loose: Vec<BlockId> = self
-                .editors
-                .keys()
-                .filter(|key| key.owner == Owner::Client)
-                .map(|key| key.id.clone())
-                .collect();
-            for editor in loose {
-                let state = self.editor_of(None, &editor);
-                let text = state.text();
-                state.set_text("");
-                if !text.is_empty() {
-                    // The new focus can already hold text in this editor. The loose text goes
-                    // below it.
-                    let own = self.editor_of(Some(&id), &editor);
-                    let kept = own.text();
-                    if kept.is_empty() {
-                        own.set_text(&text);
-                    } else {
-                        own.set_text(&format!("{kept}\n{text}"));
-                    }
-                }
-            }
-            for kept in &mut self.notices {
-                if kept.owner == Owner::Client {
-                    kept.owner = Owner::World(id.clone());
-                }
-            }
+            ended
+        };
+        self.session.focus_on(index);
+        if focus.is_none() {
+            let id = self.session.at(index).id().to_owned();
+            self.editors.give_to(&id, &self.caps);
+            self.notices.give_to(&id);
             self.replay_notices();
         }
         // The player now reads the notices of this world, so the line goes there.
@@ -1154,36 +636,31 @@ impl Model {
     /// Routes each kept notice through the layout of its owner, and adds it at the bottom of
     /// each pane that shows it and does not hold it yet.
     pub(crate) fn replay_notices(&mut self) {
-        let mut kept = std::mem::take(&mut self.notices);
-        for notice in &mut kept {
-            let (keys, _) = self.route(notice.owner.world(), &notices_stream());
-            let (line, spans) = self.line_of(notice.level.kind(), &notice.text);
-            for key in keys {
-                if notice.panes.insert(key.clone()) {
-                    self.push_to(&key, &notice.owner, &line, &spans);
-                }
+        let Self {
+            notices,
+            layouts,
+            panes,
+            theme,
+            caps,
+            ..
+        } = self;
+        notices.replay(|kept| {
+            let owner = kept.owner();
+            let (keys, _) = route(layouts, owner.world(), &notices_stream());
+            let (line, spans) = line_of(theme, caps, kept.level().kind(), kept.text());
+            for key in keys.iter().filter(|key| !kept.is_in(key)) {
+                push_to(panes, caps, key, owner, &line, &spans);
             }
-        }
-        self.notices = kept;
-    }
-
-    /// The block of `blocks`, the blocks of one pane, that shows: the one in front of the stack.
-    pub(crate) fn front_of<'a>(&self, blocks: &'a [Block]) -> Option<&'a Block> {
-        let first = blocks.first()?;
-        let wanted = self.fronts.get(&first.id);
-        blocks
-            .iter()
-            .find(|block| Some(&block.id) == wanted)
-            .or(Some(first))
+            keys
+        });
     }
 
     /// The key of the `output` `id` in the layout of `world`, by [`Owner::of_output`].
     pub(crate) fn key_of(&self, world: Option<&str>, id: &BlockId) -> PaneKey {
-        let all_worlds = self.layout_of(world).table(id).all_worlds;
-        PaneKey::new(Owner::of_output(all_worlds, world), id.clone())
+        key_of(self.layouts.of(world), world, id)
     }
 
-    /// The pane of the `output` `id` of `world`, or none for a block that holds no line yet.
+    /// The pane of the `output` `id` of `world`, or none for a pane that does not exist yet.
     /// This is the one rule of which pane an `output` shows.
     pub(crate) fn pane_of(&self, world: Option<&str>, id: &BlockId) -> Option<PaneId> {
         self.panes.id(&self.key_of(world, id))
@@ -1194,30 +671,16 @@ impl Model {
         self.panes.make(key, &self.caps)
     }
 
-    /// The keys of the panes that show a line of the streams `names` of `world`, in the order
-    /// of the plan, and, when no output of the layout of `world` shows it, the streams that its
-    /// notice names. This is the one rule of where a line goes.
+    /// Where a line of the streams `names` of `world` goes, as the function `route` says.
     pub(crate) fn route(
         &self,
         world: Option<&str>,
         names: &[StreamName],
     ) -> (Vec<PaneKey>, Vec<StreamName>) {
-        let layout = self.layout_of(world);
-        let keys: Vec<PaneKey> = layout
-            .showing(names)
-            .map(|id| self.key_of(world, id))
-            .collect();
-        let missing = if keys.is_empty() {
-            layout.unshown(names).into_iter().cloned().collect()
-        } else {
-            Vec::new()
-        };
-        (keys, missing)
+        route(&self.layouts, world, names)
     }
 
-    /// Adds the line `text` of `owner`, a world or `Client`, with `spans` at the bottom of the
-    /// pane of `key`. The owner of `key` is `owner` or `All`. A pane of all worlds puts the dim
-    /// name of the owner in front of the line.
+    /// Adds the line `text` of `owner` to the pane of `key`, as the function `push_to` says.
     pub(crate) fn push_to(
         &mut self,
         key: &PaneKey,
@@ -1225,18 +688,7 @@ impl Model {
         text: &str,
         spans: &[(usize, Style)],
     ) {
-        debug_assert!(
-            key.owner == Owner::All || key.owner == *owner,
-            "a line of {owner:?} in a pane of {:?}",
-            key.owner
-        );
-        let state = self.panes.at(key, &self.caps);
-        if key.owner == Owner::All {
-            let (text, spans) = prefixed(owner.world().unwrap_or("client"), text, spans);
-            state.push_styled(&text, &spans);
-        } else {
-            state.push_styled(text, spans);
-        }
+        push_to(&mut self.panes, &self.caps, key, owner, text, spans);
     }
 
     /// The pane of the `output` `id` of the world in focus.
@@ -1245,85 +697,31 @@ impl Model {
         self.pane_of(self.focused(), id)
     }
 
-    /// Takes the line break and the name commands of each world of a list of the worlds. A listed world that the
-    /// model does not hold yet comes in, and a world that the list does not hold is gone until
-    /// a later list holds it.
+    /// Takes the line break and the name commands of each world of a list of the worlds. A listed
+    /// world that the model does not hold yet comes in, and a world that the list does not hold
+    /// is gone until a later list holds it.
     pub(crate) fn learn(&mut self, worlds: Vec<ProtoWorld>) {
-        let held: HashSet<&str> = worlds.iter().map(|world| world.id.as_str()).collect();
-        for world in &mut self.worlds {
-            world.gone = !held.contains(world.id.as_str());
-        }
+        self.session.learn(&worlds);
         for listed in worlds {
-            let index = self.world(&listed.id);
-            let world = &mut self.worlds[index];
-            // The editor holds no control character, and an empty text joins nothing.
-            world.line_break = listed
-                .line_break
-                .filter(|text| !text.is_empty() && !text.chars().any(char::is_control));
-            world.listed = true;
-            world.name_commands = listed.name_commands;
-            world.state = match listed.state.as_known() {
-                Some(mu_proto::WorldState::WORLD_STATE_CONNECTING) => WorldStatus::Connecting,
-                Some(mu_proto::WorldState::WORLD_STATE_CONNECTED) => WorldStatus::Connected,
-                Some(mu_proto::WorldState::WORLD_STATE_DISCONNECTED) => WorldStatus::Disconnected,
-                Some(mu_proto::WorldState::WORLD_STATE_RECONNECTING) => WorldStatus::Reconnecting,
-                Some(mu_proto::WorldState::WORLD_STATE_UNSPECIFIED) | None => WorldStatus::Unknown,
-            };
-            // The time of the connect is a fact of a connected world only.
-            if world.state != WorldStatus::Connected {
-                world.connected_ms = None;
-            }
+            let index = self.world(&listed.id).index();
+            self.session.at_mut(index).learn(listed);
         }
         self.follow_shown();
-    }
-
-    /// The index of `id`, or `None` if the model does not hold that world.
-    pub(crate) fn find(&self, id: &str) -> Option<usize> {
-        self.search(id)
-            .ok()
-            .filter(|&index| self.worlds[index].id == id)
-    }
-
-    /// The index of `id` in the sorted worlds, or the index where it goes.
-    fn search(&self, id: &str) -> Result<usize, usize> {
-        self.worlds
-            .binary_search_by(|world| order(&world.id).cmp(&order(id)))
     }
 
     /// The index of `id`, which this adds in its order, with the pane of its `main`, if it is
     /// new. A new world takes the focus when no world has it, with the notices in its panes,
     /// and the focus stays on its world.
-    pub(crate) fn world(&mut self, id: &str) -> usize {
-        match self.search(id) {
-            Ok(index) => index,
-            Err(index) => {
-                self.pane_at(&PaneKey::main(Some(id)));
-                self.worlds.insert(
-                    index,
-                    World {
-                        id: id.to_owned(),
-                        unseen: false,
-                        style: Style::default(),
-                        line_break: None,
-                        listed: false,
-                        gone: false,
-                        history: History::default(),
-                        state: WorldStatus::Unknown,
-                        connected_ms: None,
-                        sent_ms: None,
-                        name_commands: Vec::new(),
-                        names: KnownNames::default(),
-                    },
-                );
-                self.pose_of(id);
-                match self.focus {
-                    Some(focus) if focus >= index => self.focus = Some(focus + 1),
-                    None => self.set_focus(index),
-                    Some(_) => {}
-                }
-                index
+    pub(crate) fn world(&mut self, id: &str) -> Inserted {
+        let inserted = self.session.insert(id);
+        if let Inserted::New(index) = inserted {
+            self.pane_at(&PaneKey::main(Some(id)));
+            self.pose_of(id);
+            if self.session.focus().is_none() {
+                self.set_focus(index);
             }
         }
+        inserted
     }
 
     /// The theme of the chrome.
@@ -1339,8 +737,7 @@ impl Model {
 
     /// The line of `text` of `kind`, with the leader and the style of its part.
     pub(crate) fn line_of(&self, kind: Kind, text: &str) -> (String, Vec<(usize, Style)>) {
-        let leader = self.theme.style(kind.part()).leader.as_deref();
-        crate::text::of_kind(leader, self.part(kind.part()), text)
+        line_of(&self.theme, &self.caps, kind, text)
     }
 
     /// Wraps and draws every pane for a terminal with `caps`.
@@ -1349,9 +746,7 @@ impl Model {
         for pane in self.panes.states_mut() {
             pane.set_caps(Arc::clone(&self.caps));
         }
-        for editor in self.editors.values_mut() {
-            editor.set_caps(Arc::clone(&self.caps));
-        }
+        self.editors.set_caps(&self.caps);
     }
 
     /// The state of the pane `id`.
@@ -1368,21 +763,6 @@ impl Model {
             .unwrap_or(CLIENT_MAIN)
     }
 
-    /// Whether the stream `stream` of `world` gets the hint of a stream with no output: true the
-    /// first time, and again after [`NO_OUTPUT_MAX`] newer pairs pushed the pair out. A game
-    /// can make a new stream name for each line, so the memory of the pairs has a limit.
-    pub(crate) fn first_no_output(&mut self, stream: &str, world: &str) -> bool {
-        let pair = (stream.to_owned(), world.to_owned());
-        if self.no_output.contains(&pair) {
-            return false;
-        }
-        if self.no_output.len() == NO_OUTPUT_MAX {
-            self.no_output.pop_front();
-        }
-        self.no_output.push_back(pair);
-        true
-    }
-
     /// Adds the notice `text` of `level` of the world in focus, or of no world, as a line of
     /// the stream `notices`. After a Reset clears the panes of the worlds, the line comes back
     /// in each pane that shows it then.
@@ -1395,12 +775,7 @@ impl Model {
     /// Reset clears the panes of the worlds, the line comes back in each pane that shows it then.
     pub(crate) fn keep_notice(&mut self, owner: Owner, level: Level, text: &str) {
         let panes = self.show_notice(&owner, level, text);
-        self.notices.push(Kept {
-            level,
-            text: text.to_owned(),
-            owner,
-            panes,
-        });
+        self.notices.keep(owner, level, text, panes);
     }
 
     /// Adds the notice `text` of `level` of the world in focus, or of no world, as a line of
@@ -1427,7 +802,7 @@ impl Model {
         level: Level,
         text: &str,
     ) -> HashSet<PaneKey> {
-        self.place_notice(owner, level, text);
+        self.notices.place(owner, level, text, self.now_ms);
         self.add_line(owner, level.kind(), text)
     }
 
@@ -1449,13 +824,68 @@ impl Model {
     }
 }
 
-/// The most pairs of a stream and a world that the client remembers for the hint of a stream
-/// with no output.
-pub const NO_OUTPUT_MAX: usize = 256;
-
 /// The stream `notices` alone.
 fn notices_stream() -> Vec<StreamName> {
     vec![StreamName::notices()]
+}
+
+/// The key of the `output` `id` in `layout`, the layout of `world`, by [`Owner::of_output`].
+fn key_of(layout: &Layout, world: Option<&str>, id: &BlockId) -> PaneKey {
+    let all_worlds = layout.table(id).all_worlds;
+    PaneKey::new(Owner::of_output(all_worlds, world), id.clone())
+}
+
+/// The keys of the panes that show a line of the streams `names` of `world`, in the order of
+/// the plan, and, when no output of the layout of `world` shows it, the streams that its notice
+/// names. This is the one rule of where a line goes.
+fn route(
+    layouts: &LayoutSet,
+    world: Option<&str>,
+    names: &[StreamName],
+) -> (Vec<PaneKey>, Vec<StreamName>) {
+    let layout = layouts.of(world);
+    let keys: Vec<PaneKey> = layout
+        .showing(names)
+        .map(|id| key_of(layout, world, id))
+        .collect();
+    let missing = if keys.is_empty() {
+        layout.unshown(names).into_iter().cloned().collect()
+    } else {
+        Vec::new()
+    };
+    (keys, missing)
+}
+
+/// The line of `text` of `kind`, with the leader and the style of its part.
+fn line_of(theme: &Theme, caps: &Caps, kind: Kind, text: &str) -> (String, Vec<(usize, Style)>) {
+    let style = theme.style(kind.part());
+    let drawn = crate::theme::style(style, caps.truecolor);
+    crate::text::of_kind(style.leader.as_deref(), drawn, text)
+}
+
+/// Adds the line `text` of `owner`, a world or `Client`, with `spans` at the bottom of the pane
+/// of `key`. The owner of `key` is `owner` or `All`. A pane of all worlds puts the dim name of
+/// the owner in front of the line.
+fn push_to(
+    panes: &mut Panes,
+    caps: &Arc<Caps>,
+    key: &PaneKey,
+    owner: &Owner,
+    text: &str,
+    spans: &[(usize, Style)],
+) {
+    debug_assert!(
+        key.owner == Owner::All || key.owner == *owner,
+        "a line of {owner:?} in a pane of {:?}",
+        key.owner
+    );
+    let state = panes.at(key, caps);
+    if key.owner == Owner::All {
+        let (text, spans) = prefixed(owner.world().unwrap_or("client"), text, spans);
+        state.push_styled(&text, &spans);
+    } else {
+        state.push_styled(text, spans);
+    }
 }
 
 /// The line `text` with the dim prefix `<owner>: ` in front, and `spans` moved past it.
@@ -1468,21 +898,4 @@ fn prefixed(owner: &str, text: &str, spans: &[(usize, Style)]) -> (String, Vec<(
     }
     moved.extend(spans.iter().map(|(offset, style)| (offset + start, *style)));
     (prefix + text, moved)
-}
-
-/// The plan of the default layout if the built-in default does not build. Its quiet stream is
-/// `sent`.
-pub const FALLBACK_LAYOUT: &[&str] = &["output", "editor below main"];
-
-/// The layout of a client whose configuration names none.
-pub(crate) fn default_layout() -> Layout {
-    let fallback = || LayoutFile {
-        place: FALLBACK_LAYOUT.iter().map(ToString::to_string).collect(),
-        quiet: vec!["sent".to_owned()],
-        ..LayoutFile::default()
-    };
-    BuiltIn::named(DEFAULT_LAYOUT)
-        .and_then(|each| each.layout().ok())
-        .map_or_else(|| Layout::from_file(&fallback()), Ok)
-        .unwrap_or_else(|error| unreachable!("the fallback plan is good: {error}"))
 }
