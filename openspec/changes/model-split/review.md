@@ -1,5 +1,5 @@
 ---
-verdict: approve-with-notes
+verdict: approve
 phase: implementation
 reviewed_at: 2026-12-16T17:26:50+00:00
 head: 100da88e7e9e720b85db3ec3a0cefb06dc586ce6
@@ -30,6 +30,7 @@ None.
 | id | severity | disposition | reason | ticket |
 |---|---|---|---|---|
 | R-4 | blocker | accepted | The existing specs of the terminal client and their tests hold the behavior, and task 10.2 proves that no test line goes away. A delta requirement for it is a test of the tests, which openspec/config.yaml forbids. The owner accepted this on 2026-12-16. |  |
+| R-18 | should-fix | deferred | The code is correct and stricter than D11 says: the rule of the view also reports a glob of crate, because the glob brings view into scope. Only one sentence of design.md is out of date, and the change is merged. | https://github.com/seanb4t/mu-portal/issues/607 |
 
 ## Rounds
 
@@ -141,7 +142,7 @@ None.
 | R-15 | 2 | 4 | suggestion | in-change |  | ["artifact",["design.md","Invariants"],"I3: After a save that the server refused, the layouts are the ones that the last configuration gave."] | resolved | resolved in round 4 from fixed d136c727c7cafb4ab3ef7a9840a9ed1e5e2b51d4 | 2 |  |  | I3 says a restore gives the layouts of the last configuration. But a configuration with no layout line keeps the layout in use, and serve stores that, so after a show the restore gives the shown layout. The planned property serves once, before any show, so it never passes this input. |
 | R-16 | 2 | 4 | suggestion | in-change |  | ["artifact",["design.md","D11: Two source rules hold the boundaries"],"\| No terminal \| `layout_set.rs` \| No part of `crate` and no part of `super` \|"] | resolved | resolved in round 4 from fixed d136c727c7cafb4ab3ef7a9840a9ed1e5e2b51d4 | 2 |  | severity? should-fix 0.71 | The rule No terminal is keyed by three file names. If session.rs, layout_set.rs or notices.rs is renamed or moved, it scans nothing and passes. Neither a scenario nor Not covered names that input. |
 | R-17 | 2 | 4 | suggestion | in-change |  | ["artifact",["design.md","Invariants"],"I7: A change of the input focus forgets the matches of the completion."] | resolved | resolved in round 4 from fixed d136c727c7cafb4ab3ef7a9840a9ed1e5e2b51d4 | 2 |  |  | I7 claims each change of the input focus, but a configuration or layout command whose layout lacks the stored editor moves the input focus to the first editor, and nothing forgets the completion there. |
-| R-18 | 4 | 4 | should-fix | in-change | drift | ["artifact",["design.md","D11: Three source rules hold the boundaries"],"With a forbidden list, only a listed part is a hit, whatever follows it."] |  |  |  |  | scope? deviates-design 0.61 | D11 says that with a forbidden list only a listed part is a hit. The scanner also reports a glob of `crate`, and a test asserts that. design.md records no such deviation, so the design and the rule give different answers for `use crate::*;`. |
+| R-18 | 4 | 4 | should-fix | in-change | drift | ["artifact",["design.md","D11: Three source rules hold the boundaries"],"With a forbidden list, only a listed part is a hit, whatever follows it."] | deferred | ticket: https://github.com/seanb4t/mu-portal/issues/607; reason: The code is correct and stricter than D11 says: the rule of the view also reports a glob of crate, because the glob brings view into scope. Only one sentence of design.md is out of date, and the change is merged. |  |  | scope? deviates-design 0.61 | D11 says that with a forbidden list only a listed part is a hit. The scanner also reports a glob of `crate`, and a test asserts that. design.md records no such deviation, so the design and the rule give different answers for `use crate::*;`. |
 
 ## Reviewed files
 
