@@ -2,7 +2,8 @@
 
 use mu_config::layout::LayoutFile;
 use mu_proto::__buffa::oneof::new_login::Password;
-use mu_server::secrets::{PasswordStore, SecretRouter};
+use mu_server::secrets::keychain::{Keychain, MemoryKeychain, NewItem};
+use mu_server::secrets::{OnePasswordSettings, PasswordStore, SecretRouter, StoreKind};
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
@@ -1437,4 +1438,400 @@ async fn a_remove_drops_the_notice_of_its_file() {
         .await
         .unwrap();
     assert_eq!(paths(&store), ["characters/alpha/odd.toml"]);
+}
+
+/// A router with no Keychain and no store, as on a server with no `[secrets]`.
+fn no_secrets() -> Arc<SecretRouter> {
+    Arc::new(SecretRouter::env_only())
+}
+
+/// The path of each entry under `root`, with the bytes of each file.
+fn tree(root: &Path) -> Vec<(String, Option<Vec<u8>>)> {
+    fn walk(root: &Path, dir: &Path, entries: &mut Vec<(String, Option<Vec<u8>>)>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.strip_prefix(root).unwrap().display().to_string();
+            if path.is_dir() {
+                entries.push((name, None));
+                walk(root, &path, entries);
+            } else {
+                entries.push((name, Some(fs::read(&path).unwrap())));
+            }
+        }
+    }
+    let mut entries = Vec::new();
+    walk(root, root, &mut entries);
+    entries.sort();
+    entries
+}
+
+/// An engine on `journal`, with no world.
+fn engine_on(journal: Arc<dyn mu_core::Journal>) -> (mu_core::Portal, Arc<mu_server::WorldRecipe>) {
+    let portal = mu_core::Portal::start(journal, Vec::new(), Vec::new());
+    (portal, Arc::new(mu_server::WorldRecipe::offline()))
+}
+
+/// Renames `old` to `new` in `store`, on an engine with `journal` and the passwords of
+/// `secrets`.
+async fn renamed(
+    store: &Arc<Store>,
+    journal: Arc<dyn mu_core::Journal>,
+    secrets: Arc<SecretRouter>,
+    (old, new): (&str, &str),
+) -> Result<mu_server::store::WorldRenamed, WriteError> {
+    let (portal, recipe) = engine_on(journal);
+    store
+        .rename_world(
+            portal,
+            recipe,
+            secrets,
+            old.parse().unwrap(),
+            new.parse().unwrap(),
+        )
+        .await
+}
+
+/// An event of `world`.
+fn event_of(world: &str) -> mu_core::NewEvent {
+    mu_core::NewEvent {
+        world: world.parse().unwrap(),
+        kind: mu_core::EventKind::Line,
+        source: mu_core::Source::Game,
+        text: "earlier".to_owned(),
+        depth: 0,
+        streams: mu_config::stream::Streams::main(),
+    }
+}
+
+/// One rename that the store refuses.
+struct Refusal {
+    /// The files that the store opens, after the files of [`world_dir`].
+    opened: &'static [(&'static str, &'static str)],
+    /// The files that the user writes after the open.
+    late: &'static [(&'static str, &'static str)],
+    ids: (&'static str, &'static str),
+    /// A part of the error.
+    names: &'static str,
+}
+
+const MADE_ITEM: &str = "[login]\nname = \"Aria\"\nsecret = \"keychain:mu/alpha/aria\"\n";
+
+const REFUSALS: &[Refusal] = &[
+    Refusal {
+        opened: &[],
+        late: &[],
+        ids: ("alpha/nobody", "alpha/bryn"),
+        names: "alpha/nobody",
+    },
+    Refusal {
+        opened: &[],
+        late: &[],
+        ids: ("alpha/aria", "alpha/aria"),
+        names: "has this id already",
+    },
+    Refusal {
+        opened: &[("characters/alpha/ann.toml", "")],
+        late: &[],
+        ids: ("alpha/aria", "alpha/ann"),
+        names: "alpha/ann: the world exists",
+    },
+    Refusal {
+        opened: &[],
+        late: &[("characters/alpha/bryn.toml", "")],
+        ids: ("alpha/aria", "alpha/bryn"),
+        names: "characters/alpha/bryn.toml",
+    },
+    Refusal {
+        opened: &[],
+        late: &[("scripts/characters/alpha/bryn/a.lua", "")],
+        ids: ("alpha/aria", "alpha/bryn"),
+        names: "scripts/characters/alpha/bryn",
+    },
+    Refusal {
+        opened: &[(
+            "games/beta.toml",
+            "extends = \"tinymux\"\nhost = \"b.example.org\"\nport = 4201\n",
+        )],
+        late: &[],
+        ids: ("alpha/aria", "beta/aria"),
+        names: "host",
+    },
+    Refusal {
+        opened: &[],
+        late: &[("clients/global.toml", "[world-layouts")],
+        ids: ("alpha/aria", "alpha/bryn"),
+        names: "clients/global.toml",
+    },
+    Refusal {
+        opened: &[("characters/alpha/aria.toml", MADE_ITEM)],
+        late: &[],
+        ids: ("alpha/aria", "alpha/bryn"),
+        names: "no store for passwords",
+    },
+    Refusal {
+        opened: &[],
+        late: &[],
+        ids: ("alpha/aria", "alpha/gil"),
+        names: "history",
+    },
+];
+
+#[tokio::test]
+async fn a_refused_rename_changes_nothing() {
+    for refusal in REFUSALS {
+        let dir = world_dir();
+        for (path, text) in refusal.opened {
+            write(dir.path(), path, text);
+        }
+        let store = open(dir.path());
+        for (path, text) in refusal.late {
+            write(dir.path(), path, text);
+        }
+        // The journal holds the history of an earlier world `alpha/gil`.
+        let journal = Arc::new(mu_core::MemoryJournal::new(64).unwrap());
+        mu_core::Journal::append(&*journal, &event_of("alpha/gil")).unwrap();
+        let before = tree(dir.path());
+        let error = renamed(&store, journal, no_secrets(), refusal.ids)
+            .await
+            .unwrap_err();
+        let WriteError::Refused(text) = &error else {
+            panic!("{:?}: {error:?}", refusal.ids);
+        };
+        assert!(text.contains(refusal.names), "{:?}: {text}", refusal.ids);
+        assert_eq!(tree(dir.path()), before, "{:?}", refusal.ids);
+    }
+}
+
+/// A journal in memory that fails each rename.
+struct NoRename(mu_core::MemoryJournal);
+
+impl mu_core::Journal for NoRename {
+    fn append(&self, event: &mu_core::NewEvent) -> Result<mu_core::Event, mu_core::JournalError> {
+        self.0.append(event)
+    }
+
+    fn read(
+        &self,
+        from: mu_core::Seq,
+        limit: usize,
+    ) -> Result<mu_core::Page, mu_core::JournalError> {
+        self.0.read(from, limit)
+    }
+
+    fn read_world(
+        &self,
+        world: &mu_core::WorldId,
+        from: mu_core::Seq,
+        limit: usize,
+    ) -> Result<Vec<mu_core::Event>, mu_core::JournalError> {
+        self.0.read_world(world, from, limit)
+    }
+
+    fn rename_world(
+        &self,
+        _old: &mu_core::WorldId,
+        _new: &mu_core::WorldId,
+    ) -> Result<(), mu_core::JournalError> {
+        Err(mu_core::JournalError::Failed(Box::new(
+            std::io::Error::other("the disk is full"),
+        )))
+    }
+
+    fn open(
+        &self,
+        from: mu_core::Seq,
+        limit: usize,
+    ) -> Result<mu_core::Opened, mu_core::JournalError> {
+        self.0.open(from, limit)
+    }
+
+    fn last(&self) -> mu_core::Seq {
+        self.0.last()
+    }
+
+    fn journal_id(&self) -> mu_core::Ulid {
+        self.0.journal_id()
+    }
+}
+
+#[tokio::test]
+async fn a_journal_that_refuses_the_rename_undoes_the_files() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    write(
+        dir.path(),
+        "scripts/characters/alpha/aria/a.lua",
+        "-- of aria\n",
+    );
+    write(
+        dir.path(),
+        "clients/global.toml",
+        "[world-layouts]\n\"alpha/aria\" = \"default\"\n",
+    );
+    let before = tree(dir.path());
+    let journal = Arc::new(NoRename(mu_core::MemoryJournal::new(64).unwrap()));
+    let error = renamed(&store, journal, no_secrets(), ("alpha/aria", "beta/bryn"))
+        .await
+        .unwrap_err();
+    let WriteError::Failed(text) = &error else {
+        panic!("{error:?}");
+    };
+    assert!(
+        text.contains("the journal failed: the disk is full")
+            && text.contains("the server undid each step before it"),
+        "{text}"
+    );
+    assert_eq!(tree(dir.path()), before);
+}
+
+#[tokio::test]
+async fn a_rename_keeps_a_keychain_item_of_the_user() {
+    let dir = world_dir();
+    write(
+        dir.path(),
+        "characters/alpha/aria.toml",
+        "[login]\nname = \"Aria\"\nsecret = \"keychain:games/aria\"\n",
+    );
+    let store = open(dir.path());
+    let keychain = Arc::new(MemoryKeychain::new());
+    let item = NewItem {
+        password: "made-up-pass",
+        label: "aria",
+        comment: "",
+    };
+    keychain.set("games", "aria", &item).unwrap();
+    let held: Arc<dyn Keychain> = keychain.clone();
+    let secrets = SecretRouter::new(Some(held), OnePasswordSettings::default())
+        .unwrap()
+        .with_store(Some(StoreKind::Keychain));
+    let journal = Arc::new(mu_core::MemoryJournal::new(64).unwrap());
+    renamed(
+        &store,
+        journal,
+        Arc::new(secrets),
+        ("alpha/aria", "alpha/bryn"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        (
+            keychain
+                .get("games", "aria")
+                .map(|secret| secret.expose().to_owned()),
+            keychain.get("mu", "alpha/aria").is_err(),
+            keychain.get("mu", "alpha/bryn").is_err(),
+        ),
+        (Ok("made-up-pass".to_owned()), true, true)
+    );
+}
+
+use mu_server::write::{move_key, secret_of, with_secret};
+
+#[test]
+fn a_moved_key_keeps_its_value_and_the_other_lines() {
+    let text = "echo = \"on\"\n\n[world-layouts]\n# the first world\n\"alpha/aria\" = \"bare\" # wide\nalpha = \"side\"\n";
+    let moved = move_key(text, "world-layouts", "alpha/aria", "beta/bryn").unwrap();
+    assert_eq!(
+        moved.as_deref(),
+        Some(
+            "echo = \"on\"\n\n[world-layouts]\nalpha = \"side\"\n# the first world\n\"beta/bryn\" = \"bare\" # wide\n"
+        )
+    );
+}
+
+#[test]
+fn a_moved_key_replaces_an_entry_of_the_new_key() {
+    let text =
+        "[world-layouts]\n\"alpha/aria\" = \"bare\"\n# the laptop\n\"alpha/bryn\" = \"side\"\n";
+    assert_eq!(
+        move_key(text, "world-layouts", "alpha/aria", "alpha/bryn")
+            .unwrap()
+            .as_deref(),
+        Some("[world-layouts]\n# the laptop\n\"alpha/bryn\" = \"bare\"\n")
+    );
+}
+
+#[test]
+fn a_removed_entry_leaves_the_comment_lines_above_it() {
+    let text = "[world-layouts]\nalpha = \"side\" # one\n\n# the laptop\n\"alpha/bryn\" = \"wide\"\nbeta = \"low\"\n\n[keys]\n";
+    assert_eq!(
+        move_key(text, "world-layouts", "alpha/aria", "alpha/bryn")
+            .unwrap()
+            .as_deref(),
+        Some("[world-layouts]\nalpha = \"side\" # one\n\n# the laptop\nbeta = \"low\"\n\n[keys]\n")
+    );
+}
+
+#[test]
+fn an_entry_of_the_new_key_alone_is_removed_and_its_table_stays() {
+    let text =
+        "echo = \"on\"\n# my layouts\n[world-layouts]\n# the laptop\n\"alpha/bryn\" = \"wide\"\n";
+    assert_eq!(
+        move_key(text, "world-layouts", "alpha/aria", "alpha/bryn")
+            .unwrap()
+            .as_deref(),
+        Some("echo = \"on\"\n# my layouts\n[world-layouts]\n# the laptop\n")
+    );
+}
+
+#[test]
+fn a_moved_key_of_an_inline_table() {
+    let text = "world-layouts = { \"alpha/aria\" = \"bare\", alpha = \"side\" }\n";
+    let moved = move_key(text, "world-layouts", "alpha/aria", "beta/bryn")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        moved,
+        "world-layouts = { alpha = \"side\", \"beta/bryn\" = \"bare\" }\n"
+    );
+}
+
+#[test]
+fn a_text_with_neither_key_is_not_moved() {
+    for text in [
+        "",
+        "[world-layouts]\nalpha = \"side\"\n",
+        "[keys]\n\"alpha/aria\" = \"x\"\n",
+    ] {
+        assert_eq!(
+            move_key(text, "world-layouts", "alpha/aria", "beta/bryn"),
+            Ok(None),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_moved_key_refuses_a_text_that_is_no_toml() {
+    assert!(move_key("[world-layouts", "world-layouts", "alpha/aria", "beta/bryn").is_err());
+    let value = move_key(
+        "world-layouts = 3\n",
+        "world-layouts",
+        "alpha/aria",
+        "beta/bryn",
+    );
+    assert_eq!(value, Err("world-layouts is not a table".to_owned()));
+}
+
+#[test]
+fn a_new_secret_keeps_the_other_lines() {
+    let text =
+        "columns = 72\n[login]\nname = \"Aria\"\nsecret = \"keychain:mu/alpha/aria\" # made\n";
+    assert_eq!(
+        secret_of(text),
+        Ok(Some("keychain:mu/alpha/aria".to_owned()))
+    );
+    assert_eq!(
+        with_secret(text, "keychain:mu/beta/bryn").as_deref(),
+        Ok("columns = 72\n[login]\nname = \"Aria\"\nsecret = \"keychain:mu/beta/bryn\" # made\n")
+    );
+}
+
+#[test]
+fn a_file_with_no_secret_gets_none() {
+    assert_eq!(secret_of("columns = 72\n"), Ok(None));
+    assert_eq!(
+        with_secret("columns = 72\n", "keychain:mu/beta/bryn"),
+        Err("login.secret is not set".to_owned())
+    );
 }

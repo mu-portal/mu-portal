@@ -1,6 +1,8 @@
 //! The file of a backup of the journal: JSON Lines, a header line and then one line for each
-//! event. `crates/mu-cli/schemas/journal-backup-v1.schema.json` defines the lines of format 1.
+//! event. `crates/mu-cli/schemas/journal-backup-v2.schema.json` defines the lines of the version 2,
+//! and `journal-backup-v1.schema.json` the lines of the version 1, which a restore still reads.
 
+use mu_core::Ulid;
 use mu_proto as proto;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::error::Category;
@@ -9,8 +11,11 @@ use thiserror::Error;
 /// The `format` text of the header.
 pub const FORMAT: &str = "mu-journal-backup";
 
-/// The format version that this build writes and reads.
-pub const VERSION: u64 = 1;
+/// The format version that this build writes. Its event lines hold the key of their world.
+pub const VERSION: u64 = 2;
+
+/// The oldest format version that this build reads.
+pub const OLDEST_VERSION: u64 = 1;
 
 /// A line of a backup that does not read. The text names the line.
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -46,6 +51,9 @@ struct EventLine {
     origin_journal: String,
     origin_seq: u64,
     world: String,
+    /// The key of the world, a ULID. A line of the version 1 has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    world_key: Option<String>,
     kind: String,
     source: String,
     text: String,
@@ -73,7 +81,8 @@ fn from_decimal<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i64, D::Er
     })
 }
 
-/// The line of the header `header`, with no line end.
+/// The line of the header `header`, with no line end. A header with no version is a header
+/// of the version 1.
 ///
 /// # Errors
 ///
@@ -81,7 +90,7 @@ fn from_decimal<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i64, D::Er
 pub fn header_line(header: &proto::JournalHeader) -> Result<String, String> {
     line(&HeaderLine {
         format: FORMAT.to_owned(),
-        version: VERSION,
+        version: u64::from(header.version).max(OLDEST_VERSION),
         mu: header.mu_version.clone(),
         journal_id: header.journal_id.clone(),
         created_ms: header.created_ms,
@@ -96,8 +105,8 @@ pub fn header_line(header: &proto::JournalHeader) -> Result<String, String> {
 ///
 /// # Errors
 ///
-/// The reason of an event with a depth above 255, which the journal never holds, or of an
-/// event that does not serialize.
+/// The reason of an event with a depth above 255 or with a key that is not 16 bytes, which
+/// the journal never holds, or of an event that does not serialize.
 pub fn event_line(event: &proto::StoredEvent) -> Result<String, String> {
     let depth = u8::try_from(event.depth).map_err(|_| {
         format!(
@@ -105,12 +114,27 @@ pub fn event_line(event: &proto::StoredEvent) -> Result<String, String> {
             event.seq, event.depth
         )
     })?;
+    let world_key = match event.world_key.as_slice() {
+        [] => None,
+        bytes => Some(
+            <[u8; 16]>::try_from(bytes)
+                .map(|bytes| Ulid::from_bytes(bytes).to_string())
+                .map_err(|_| {
+                    format!(
+                        "event {} has a world key of {} bytes, and a key has 16",
+                        event.seq,
+                        bytes.len()
+                    )
+                })?,
+        ),
+    };
     line(&EventLine {
         seq: event.seq,
         id: event.id.clone(),
         origin_journal: event.origin_journal.clone(),
         origin_seq: event.origin_seq,
         world: event.world.clone(),
+        world_key,
         kind: event.kind.clone(),
         source: event.source.clone(),
         text: event.text.clone(),
@@ -145,7 +169,7 @@ fn hash_of(field: &str, text: &str) -> Result<Vec<u8>, String> {
 /// # Errors
 ///
 /// A [`LineError`] for a line that is not JSON, another format or version, or a line that does
-/// not have the fields of format 1.
+/// not have the fields of a header.
 pub fn read_header(number: u64, text: &str) -> Result<proto::JournalHeader, LineError> {
     let bad = |reason: String| LineError {
         line: number,
@@ -158,15 +182,15 @@ pub fn read_header(number: u64, text: &str) -> Result<proto::JournalHeader, Line
         Some(other) => return Err(bad(format!("the format is {other:?}, not {FORMAT:?}"))),
         None => return Err(bad(format!("the line has no format {FORMAT:?}"))),
     }
-    match value.get("version").and_then(serde_json::Value::as_u64) {
-        Some(VERSION) => {}
+    let version = match value.get("version").and_then(serde_json::Value::as_u64) {
+        Some(version @ OLDEST_VERSION..=VERSION) => version,
         Some(other) => {
             return Err(bad(format!(
-                "the version is {other}, and this mu reads version {VERSION}"
+                "the version is {other}, and this mu reads the versions {OLDEST_VERSION} and {VERSION}"
             )));
         }
         None => return Err(bad("the line has no version".to_owned())),
-    }
+    };
     let header: HeaderLine = serde_json::from_value(value).map_err(|error| bad(reason(&error)))?;
     Ok(proto::JournalHeader {
         journal_id: header.journal_id,
@@ -176,21 +200,41 @@ pub fn read_header(number: u64, text: &str) -> Result<proto::JournalHeader, Line
         last_seq: header.last_seq,
         last_hash: hash_of("last_hash", &header.last_hash).map_err(bad)?,
         mu_version: header.mu,
+        version: u32::try_from(version).unwrap_or(u32::MAX),
         ..Default::default()
     })
 }
 
-/// Reads the event at line `number`.
+/// Reads the event at line `number` of a backup whose header has the version `version`.
 ///
 /// # Errors
 ///
-/// A [`LineError`] for a line that is not JSON or does not have the fields of format 1.
-pub fn read_event(number: u64, text: &str) -> Result<proto::StoredEvent, LineError> {
+/// A [`LineError`] for a line that is not JSON or does not have the fields of its version: a
+/// line of the version 2 holds the key of its world, and a line of the version 1 holds none.
+pub fn read_event(number: u64, text: &str, version: u32) -> Result<proto::StoredEvent, LineError> {
     let bad = |reason: String| LineError {
         line: number,
         reason,
     };
     let event: EventLine = serde_json::from_str(text).map_err(|error| bad(reason(&error)))?;
+    let world_key = match (&event.world_key, u64::from(version) > OLDEST_VERSION) {
+        (None, false) => Vec::new(),
+        (Some(_), false) => {
+            return Err(bad(
+                "a line of the version 1 has a world_key, which only the version 2 holds"
+                    .to_owned(),
+            ));
+        }
+        (None, true) => {
+            return Err(bad(
+                "the line has no world_key, which each line of the version 2 holds".to_owned(),
+            ));
+        }
+        (Some(key), true) => Ulid::from_string(key)
+            .map_err(|_| bad(format!("world_key is not a ULID: {key:?}")))?
+            .to_bytes()
+            .to_vec(),
+    };
     Ok(proto::StoredEvent {
         seq: event.seq,
         id: event.id,
@@ -204,6 +248,7 @@ pub fn read_event(number: u64, text: &str) -> Result<proto::StoredEvent, LineErr
         depth: u32::from(event.depth),
         streams: event.streams,
         hash: hash_of("hash", &event.hash).map_err(bad)?,
+        world_key,
         ..Default::default()
     })
 }
@@ -223,9 +268,13 @@ mod tests {
             last_seq: 1,
             last_hash: vec![0x0c; 64],
             mu_version: "0.2.0".to_owned(),
+            version: 2,
             ..Default::default()
         }
     }
+
+    /// The key of the world of [`event`].
+    const KEY: &str = "01KCA6WZ4S8N7Q5Y3B2X1V0T9T";
 
     fn event(text: &str, time_ns: i64, depth: u32) -> proto::StoredEvent {
         proto::StoredEvent {
@@ -241,12 +290,13 @@ mod tests {
             depth,
             streams: vec!["main".to_owned()],
             hash: vec![0x0c; 64],
+            world_key: Ulid::from_string(KEY).unwrap().to_bytes().to_vec(),
             ..Default::default()
         }
     }
 
     fn schema() -> jsonschema::Validator {
-        let text = include_str!("../schemas/journal-backup-v1.schema.json");
+        let text = include_str!("../schemas/journal-backup-v2.schema.json");
         jsonschema::validator_for(&serde_json::from_str(text).unwrap()).unwrap()
     }
 
@@ -273,10 +323,58 @@ mod tests {
     fn a_later_version_is_refused() {
         let line = header_line(&header())
             .unwrap()
-            .replace("\"version\":1", "\"version\":2");
+            .replace("\"version\":2", "\"version\":3");
         let error = read_header(1, &line).unwrap_err();
         assert_eq!(error.line, 1);
-        assert!(error.to_string().contains("version is 2"), "{error}");
+        assert!(error.to_string().contains("version is 3"), "{error}");
+    }
+
+    #[test]
+    fn a_version_1_header_reads() {
+        let line = header_line(&header())
+            .unwrap()
+            .replace("\"version\":2", "\"version\":1");
+        let old = proto::JournalHeader {
+            version: 1,
+            ..header()
+        };
+        assert_eq!(read_header(1, &line), Ok(old.clone()));
+        // A header from a server before the version 2 names no version.
+        let unnamed = proto::JournalHeader {
+            version: 0,
+            ..header()
+        };
+        assert_eq!(header_line(&unnamed), header_line(&old));
+    }
+
+    #[test]
+    fn a_version_2_line_without_a_world_key_is_refused() {
+        let mut value: serde_json::Value =
+            serde_json::from_str(&event_line(&event("one", 0, 0)).unwrap()).unwrap();
+        value.as_object_mut().unwrap().remove("world_key");
+        let error = read_event(3, &value.to_string(), 2).unwrap_err();
+        assert_eq!(error.line, 3);
+        assert!(error.reason.contains("no world_key"), "{error}");
+    }
+
+    #[test]
+    fn a_version_1_line_with_a_world_key_is_refused() {
+        let line = event_line(&event("one", 0, 0)).unwrap();
+        let error = read_event(3, &line, 1).unwrap_err();
+        assert_eq!(error.line, 3);
+        assert!(error.reason.contains("version 1"), "{error}");
+    }
+
+    #[test]
+    fn a_version_1_line_reads() {
+        let mut value: serde_json::Value =
+            serde_json::from_str(&event_line(&event("one", 0, 0)).unwrap()).unwrap();
+        value.as_object_mut().unwrap().remove("world_key");
+        let old = proto::StoredEvent {
+            world_key: Vec::new(),
+            ..event("one", 0, 0)
+        };
+        assert_eq!(read_event(2, &value.to_string(), 1), Ok(old));
     }
 
     #[test]
@@ -294,14 +392,14 @@ mod tests {
         let mut value: serde_json::Value =
             serde_json::from_str(&event_line(&event("one", 0, 0)).unwrap()).unwrap();
         value.as_object_mut().unwrap().remove("hash");
-        let error = read_event(3, &value.to_string()).unwrap_err();
+        let error = read_event(3, &value.to_string(), 2).unwrap_err();
         assert_eq!(error.line, 3);
         assert!(error.reason.contains("fields of its format"), "{error}");
     }
 
     #[test]
     fn a_line_that_is_not_json_names_its_line() {
-        let error = read_event(3, "{\"seq\":").unwrap_err();
+        let error = read_event(3, "{\"seq\":", 2).unwrap_err();
         assert_eq!(error.line, 3);
         assert!(error.reason.contains("not JSON"), "{error}");
     }
@@ -311,7 +409,7 @@ mod tests {
         let line = event_line(&event("one", 0, 0))
             .unwrap()
             .replace(&"0c".repeat(64), &"0C".repeat(64));
-        assert_eq!(read_event(2, &line).unwrap_err().line, 2);
+        assert_eq!(read_event(2, &line, 2).unwrap_err().line, 2);
     }
 
     #[test]
@@ -330,7 +428,7 @@ mod tests {
                         .map(|error| error.to_string())
                         .collect();
                     assert_eq!(errors, Vec::<String>::new(), "{line}");
-                    assert_eq!(read_event(2, &line), Ok(event(text, time_ns, depth)));
+                    assert_eq!(read_event(2, &line, 2), Ok(event(text, time_ns, depth)));
                 }
             }
         }
@@ -349,7 +447,7 @@ mod tests {
                 let line = event_line(&stored).unwrap();
                 let value = serde_json::from_str(&line).unwrap();
                 assert!(schema.is_valid(&value), "{line}");
-                assert_eq!(read_event(2, &line), Ok(stored));
+                assert_eq!(read_event(2, &line, 2), Ok(stored));
             }
         }
     }
@@ -374,7 +472,7 @@ mod tests {
             stored.streams = streams;
             let line = event_line(&stored).unwrap();
             prop_assert!(!line.contains('\n'));
-            prop_assert_eq!(read_event(2, &line), Ok(stored));
+            prop_assert_eq!(read_event(2, &line, 2), Ok(stored));
         }
     }
 }

@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A line of a mu journal backup, format 2",
+  "description": "A backup is JSON Lines. The first line is a header, and each other line is one event of the journal file, in the order of the sequence numbers.",
+  "oneOf": [
+    { "$ref": "#/$defs/header" },
+    { "$ref": "#/$defs/event" }
+  ],
+  "$defs": {
+    "hash": {
+      "description": "A SHA3-512 hash as 128 lowercase hexadecimal digits.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{128}$"
+    },
+    "ulid": {
+      "description": "A ULID as 26 characters of Crockford base 32.",
+      "type": "string",
+      "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615
+    },
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "version",
+        "mu",
+        "journal_id",
+        "created_ms",
+        "anchor_seq",
+        "anchor_hash",
+        "last_seq",
+        "last_hash"
+      ],
+      "properties": {
+        "format": { "const": "mu-journal-backup" },
+        "version": { "const": 2 },
+        "mu": {
+          "description": "The version of the server that made the backup.",
+          "type": "string"
+        },
+        "journal_id": { "$ref": "#/$defs/ulid" },
+        "created_ms": {
+          "description": "The creation time of the journal, in milliseconds since the Unix epoch.",
+          "type": "integer"
+        },
+        "anchor_seq": { "$ref": "#/$defs/seq" },
+        "anchor_hash": { "$ref": "#/$defs/hash" },
+        "last_seq": { "$ref": "#/$defs/seq" },
+        "last_hash": { "$ref": "#/$defs/hash" }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seq",
+        "id",
+        "origin_journal",
+        "origin_seq",
+        "world",
+        "world_key",
+        "kind",
+        "source",
+        "text",
+        "time_ns",
+        "depth",
+        "streams",
+        "hash"
+      ],
+      "properties": {
+        "seq": { "$ref": "#/$defs/seq" },
+        "id": { "$ref": "#/$defs/ulid" },
+        "origin_journal": { "$ref": "#/$defs/ulid" },
+        "origin_seq": { "$ref": "#/$defs/seq" },
+        "world": {
+          "description": "The world id at the start of the backup: the game and the character.",
+          "type": "string",
+          "pattern": "^[^/]+/[^/]+$"
+        },
+        "world_key": {
+          "description": "The key of the world, a ULID. The hash of the event covers the key, and a rename of the world keeps it.",
+          "type": "string",
+          "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "kind": {
+          "enum": [
+            "connected",
+            "disconnected",
+            "line",
+            "prompt",
+            "message",
+            "input",
+            "echo",
+            "login",
+            "custom",
+            "script_error"
+          ]
+        },
+        "source": {
+          "enum": ["game", "player", "script", "system", "credential"]
+        },
+        "text": { "type": "string" },
+        "time_ns": {
+          "description": "Nanoseconds since the Unix epoch, negative before it, as a decimal string so that a reader does not round it.",
+          "type": "string",
+          "pattern": "^-?(0|[1-9][0-9]{0,18})$"
+        },
+        "depth": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "streams": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "hash": { "$ref": "#/$defs/hash" }
+      }
+    }
+  }
+}

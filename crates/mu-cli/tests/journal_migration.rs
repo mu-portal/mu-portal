@@ -1,0 +1,576 @@
+//! The scenarios of the journal-migration capability, run on the built binary.
+//!
+//! The files `journal-format-1.db.hex`, `journal-format-1-empty.db.hex` and
+//! `journal-backup-v1.jsonl` of `tests/fixtures` are old data. A build that writes the journal
+//! format 1 made them, in a worktree of its own:
+//!
+//! 1. `git worktree add --detach <dir> <commit>`, and in `<dir>` `cargo build -p mu-cli --locked`.
+//! 2. A test of that worktree opened a new file with `FileJournal::open`, and closed it. That
+//!    file is `journal-format-1-empty.db`.
+//! 3. The test opened a second file and appended five events with `Journal::append`: the lines
+//!    `Welcome, aria.` and `Welcome, bryn.` of `alpha/aria` and `beta/bryn`, the inputs `look`
+//!    and `say hello`, and the line `You say, "hello"` of `beta/bryn`. That file is
+//!    `journal-format-1.db`.
+//! 4. The test started `mu server --journal-file <second file>` of that build, and ran
+//!    `mu journal backup journal-backup-v1.jsonl --server <its socket>`.
+//!
+//! 5. `xxd -p -c 32 <file>` wrote each journal file as hexadecimal text, to the file
+//!    `<name>.hex`. The repository holds text only, so that a review can read each file.
+//!
+//! The worlds and each text are made up. Each test works on a copy in a temporary directory.
+
+use std::fs;
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use mu_proto::__buffa::oneof::subscribe_response::Message;
+use mu_proto::{EventKind, Hello, Source};
+use rusqlite::Connection;
+use rustix::process::Signal;
+use sha3::{Digest as _, Sha3_512};
+use tempfile::TempDir;
+use ulid::Ulid;
+
+use support::process::{BOUND, ServerBuilder, ServerProcess, private_tempdir, wait_until};
+use support::{journal_fixture, mode, stderr, write_journal_fixture};
+
+mod support;
+
+const WORLD: &str = "alpha/aria";
+
+/// A new private directory with a copy of the fixture `name` as `j.db`.
+fn copy_of(name: &str) -> (Arc<TempDir>, PathBuf) {
+    let dir = Arc::new(private_tempdir());
+    let path = dir.path().join("j.db");
+    write_journal_fixture(name, &path);
+    (dir, path)
+}
+
+/// A new private directory with the format 1 journal of five events as `j.db`.
+fn format_1() -> (Arc<TempDir>, PathBuf) {
+    copy_of("journal-format-1.db")
+}
+
+/// The path `<path><suffix>`.
+fn beside(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    name.into()
+}
+
+/// A server in `dir` on the journal file `path`.
+fn on(dir: &Arc<TempDir>, path: &Path) -> ServerBuilder {
+    ServerBuilder::new().in_dir(dir).journal_file(path)
+}
+
+async fn stop(mut server: ServerProcess) {
+    server.signal(Signal::TERM);
+    server.wait_exit().await;
+}
+
+/// The `Hello` of a new stream of `server`.
+async fn hello(server: &ServerProcess) -> Hello {
+    let mut stream = server.client().subscribe(1).await.unwrap();
+    match stream
+        .next()
+        .await
+        .unwrap()
+        .and_then(|message| message.message)
+    {
+        Some(Message::Hello(hello)) => *hello,
+        other => panic!("not a Hello: {other:?}"),
+    }
+}
+
+/// The events of `server` from the first, up to its last at the call.
+async fn events(server: &ServerProcess) -> Vec<mu_proto::Event> {
+    let mut stream = server.client().subscribe(1).await.unwrap();
+    let Some(Message::Hello(hello)) = stream.next().await.unwrap().and_then(|m| m.message) else {
+        panic!("no Hello");
+    };
+    let mut events = Vec::new();
+    while events.len() < usize::try_from(hello.last_seq).unwrap() {
+        match stream.next().await.unwrap().and_then(|m| m.message) {
+            Some(Message::Event(event)) => events.push(*event),
+            other => panic!("not an event: {other:?}"),
+        }
+    }
+    events
+}
+
+/// Waits until the journal of `server` holds `last` events.
+async fn holds(server: &ServerProcess, last: u64) {
+    wait_until(BOUND, format_args!("event {last}"), async {
+        while hello(server).await.last_seq < last {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+}
+
+/// The journal id that the file at `path` stores.
+fn journal_id(path: &Path) -> String {
+    Connection::open(path)
+        .unwrap()
+        .query_row(
+            "SELECT value FROM meta WHERE key = 'journal_id'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+fn format_of(path: &Path) -> i64 {
+    Connection::open(path)
+        .unwrap()
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap()
+}
+
+/// A row of the table `events` of a format 1 file.
+struct OldRow {
+    seq: i64,
+    id: Vec<u8>,
+    origin_journal: Vec<u8>,
+    origin_seq: i64,
+    world: String,
+    kind: String,
+    source: String,
+    text: String,
+    time_ns: i64,
+    depth: i64,
+    streams: String,
+    hash: Vec<u8>,
+}
+
+/// The rows of the format 1 file at `path`, in order. The read works on a copy, so the file
+/// keeps its bytes.
+fn old_rows(path: &Path) -> Vec<OldRow> {
+    let dir = private_tempdir();
+    let copy = dir.path().join("read.db");
+    fs::copy(path, &copy).unwrap();
+    let conn = Connection::open(&copy).unwrap();
+    let mut statement = conn
+        .prepare(
+            "SELECT seq, id, origin_journal, origin_seq, world, kind, source, text, time_ns, \
+             depth, streams, hash FROM events ORDER BY seq",
+        )
+        .unwrap();
+    statement
+        .query_map([], |row| {
+            Ok(OldRow {
+                seq: row.get(0)?,
+                id: row.get(1)?,
+                origin_journal: row.get(2)?,
+                origin_seq: row.get(3)?,
+                world: row.get(4)?,
+                kind: row.get(5)?,
+                source: row.get(6)?,
+                text: row.get(7)?,
+                time_ns: row.get(8)?,
+                depth: row.get(9)?,
+                streams: row.get(10)?,
+                hash: row.get(11)?,
+            })
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+/// The hash of `row` after `previous`, by the byte layout of the journal format 1: the hash
+/// covers the id of the world as a text with its length.
+fn hash_of_format_1(previous: &[u8], row: &OldRow) -> Vec<u8> {
+    fn be(value: i64) -> [u8; 8] {
+        value.to_be_bytes()
+    }
+    fn with_length(out: &mut Vec<u8>, value: &[u8]) {
+        out.extend(be(i64::try_from(value.len()).unwrap()));
+        out.extend(value);
+    }
+    let mut message = previous.to_vec();
+    message.extend(be(row.seq));
+    message.extend(&row.id);
+    message.extend(&row.origin_journal);
+    message.extend(be(row.origin_seq));
+    for text in [&row.world, &row.kind, &row.source, &row.text] {
+        with_length(&mut message, text.as_bytes());
+    }
+    message.extend(be(row.time_ns));
+    message.extend(be(row.depth));
+    let names: Vec<&str> = row.streams.split(' ').collect();
+    message.extend(be(i64::try_from(names.len()).unwrap()));
+    for name in names {
+        with_length(&mut message, name.as_bytes());
+    }
+    Sha3_512::digest(&message).to_vec()
+}
+
+fn kind_name(kind: EventKind) -> &'static str {
+    match kind {
+        EventKind::EVENT_KIND_LINE => "line",
+        EventKind::EVENT_KIND_INPUT => "input",
+        other => panic!("the fixture holds no {other:?}"),
+    }
+}
+
+fn source_name(source: Source) -> &'static str {
+    match source {
+        Source::SOURCE_GAME => "game",
+        Source::SOURCE_PLAYER => "player",
+        other => panic!("the fixture holds no {other:?}"),
+    }
+}
+
+/// Runs a server on `path` to its exit, and checks that it exits with 1 and that `path` keeps
+/// its bytes. It returns stderr.
+async fn refused(builder: ServerBuilder, path: &Path) -> String {
+    let before = fs::read(path).unwrap();
+    let output = builder.output().await;
+    let text = stderr(&output);
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert_eq!(fs::read(path).unwrap(), before, "{text}");
+    text
+}
+
+// The old data
+
+#[test]
+fn the_old_data_hold_the_format_1() {
+    for (name, count) in [("journal-format-1.db", 5), ("journal-format-1-empty.db", 0)] {
+        let (_dir, path) = copy_of(name);
+        let events: i64 = Connection::open(&path)
+            .unwrap()
+            .query_row("SELECT count(*) FROM events", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!((format_of(&path), events), (1, count), "{name}");
+    }
+}
+
+// The server moves an older journal file to the current format
+
+#[tokio::test]
+async fn a_journal_of_the_format_1_opens() {
+    let (dir, path) = format_1();
+    let read = fixture_copy_for_read(&dir);
+    let id = journal_id(&read);
+    let old = old_rows(&read);
+    let inode = fs::metadata(&path).unwrap().ino();
+    let server = on(&dir, &path).start().await;
+    assert_eq!(hello(&server).await.journal_id, id);
+    // The server wrote the new journal beside the file: only the rename of another file into
+    // the place of the journal file gives that path another inode.
+    assert_ne!(fs::metadata(&path).unwrap().ino(), inode);
+    let seen = events(&server).await;
+    assert_eq!(seen.len(), 5);
+    for (row, event) in old.iter().zip(&seen) {
+        assert_eq!(
+            (
+                u64::try_from(row.seq).unwrap(),
+                Ulid::from_bytes(row.id.clone().try_into().unwrap()).to_string(),
+                row.world.as_str(),
+                row.kind.as_str(),
+                row.source.as_str(),
+                row.text.as_str(),
+                row.time_ns.div_euclid(1_000_000),
+            ),
+            (
+                event.seq,
+                event.id.clone(),
+                event.world.as_str(),
+                kind_name(event.kind.as_known().unwrap()),
+                source_name(event.source.as_known().unwrap()),
+                event.text.as_str(),
+                event.time_ms,
+            ),
+            "event {}",
+            row.seq
+        );
+    }
+    stop(server).await;
+    assert_eq!(format_of(&path), 2);
+}
+
+/// A copy of the format 1 fixture in `dir` that a test reads with SQLite.
+fn fixture_copy_for_read(dir: &TempDir) -> PathBuf {
+    let copy = dir.path().join("read.db");
+    write_journal_fixture("journal-format-1.db", &copy);
+    copy
+}
+
+#[tokio::test]
+async fn the_journal_goes_on_after_a_migration() {
+    let (dir, path) = format_1();
+    let server = on(&dir, &path).fake_worlds(&[WORLD]).start().await;
+    holds(&server, 6).await;
+    let sixth = events(&server).await.remove(5);
+    assert_eq!((sixth.seq, sixth.world.as_str()), (6, WORLD));
+    stop(server).await;
+    // The start checks the chain of the file.
+    let server = on(&dir, &path).start().await;
+    assert!(hello(&server).await.last_seq >= 6);
+}
+
+#[tokio::test]
+async fn an_empty_journal_of_the_format_1_opens() {
+    let (dir, path) = copy_of("journal-format-1-empty.db");
+    let read = dir.path().join("read.db");
+    fs::copy(&path, &read).unwrap();
+    let id = journal_id(&read);
+    let server = on(&dir, &path).start().await;
+    let hello = hello(&server).await;
+    assert_eq!((hello.journal_id, hello.last_seq), (id, 0));
+    stop(server).await;
+    assert_eq!(format_of(&path), 2);
+}
+
+// A migration checks the old chain first
+
+#[tokio::test]
+async fn a_changed_event_stops_the_migration() {
+    let (dir, path) = format_1();
+    Connection::open(&path)
+        .unwrap()
+        .execute("UPDATE events SET text = 'changed' WHERE seq = 3", [])
+        .unwrap();
+    let text = refused(on(&dir, &path), &path).await;
+    // The check of the old file gives this text. A failure inside the migration has the name of
+    // the migration library between the path and the reason.
+    let chain = format!("{}: the hash chain breaks at event 3", path.display());
+    assert!(text.contains(&chain), "{text}");
+    assert!(!beside(&path, ".format-1").exists());
+}
+
+// A migration keeps a copy of the old file
+
+#[tokio::test]
+async fn the_copy_of_a_migration() {
+    let (dir, path) = format_1();
+    let server = on(&dir, &path).start().await;
+    stop(server).await;
+    let copy = beside(&path, ".format-1");
+    assert_eq!(mode(&copy), 0o600);
+    let rows = old_rows(&copy);
+    let read = dir.path().join("read.db");
+    fs::copy(&copy, &read).unwrap();
+    assert_eq!(format_of(&read), 1);
+    assert_eq!(
+        rows.iter().map(|row| row.seq).collect::<Vec<_>>(),
+        [1, 2, 3, 4, 5]
+    );
+    let mut genesis = b"mu-journal-v1\0".to_vec();
+    genesis.extend(Ulid::from_string(&journal_id(&read)).unwrap().to_bytes());
+    let mut previous = Sha3_512::digest(&genesis).to_vec();
+    for row in &rows {
+        let computed = hash_of_format_1(&previous, row);
+        assert_eq!(computed, row.hash, "event {}", row.seq);
+        previous = computed;
+    }
+}
+
+#[tokio::test]
+async fn the_copy_outlives_a_restart() {
+    let (dir, path) = format_1();
+    let server = on(&dir, &path).fake_worlds(&[WORLD]).start().await;
+    holds(&server, 6).await;
+    stop(server).await;
+    let copy = beside(&path, ".format-1");
+    let before = fs::read(&copy).unwrap();
+    assert_eq!(before, journal_fixture("journal-format-1.db"));
+    let server = on(&dir, &path).start().await;
+    stop(server).await;
+    assert_eq!(fs::read(&copy).unwrap(), before);
+}
+
+// A migration never replaces a copy
+
+#[tokio::test]
+async fn a_copy_of_another_journal_stops_the_start() {
+    let (dir, path) = format_1();
+    let copy = beside(&path, ".format-1");
+    fs::write(&copy, "keep").unwrap();
+    let text = refused(on(&dir, &path), &path).await;
+    assert!(text.contains(&copy.display().to_string()), "{text}");
+    assert_eq!(fs::read_to_string(&copy).unwrap(), "keep");
+}
+
+#[tokio::test]
+async fn an_equal_copy_of_an_earlier_try() {
+    let (dir, path) = format_1();
+    let copy = beside(&path, ".format-1");
+    fs::copy(&path, &copy).unwrap();
+    let before = fs::read(&copy).unwrap();
+    let server = on(&dir, &path).start().await;
+    let seqs: Vec<u64> = events(&server)
+        .await
+        .iter()
+        .map(|event| event.seq)
+        .collect();
+    assert_eq!(seqs, [1, 2, 3, 4, 5]);
+    assert_eq!(fs::read(&copy).unwrap(), before);
+}
+
+// The new file takes the place of the journal only when it is complete
+
+#[tokio::test]
+async fn a_file_of_an_earlier_try_is_removed() {
+    let (dir, path) = format_1();
+    let new = beside(&path, ".new");
+    fs::write(&new, "half").unwrap();
+    let server = on(&dir, &path).start().await;
+    let seqs: Vec<u64> = events(&server)
+        .await
+        .iter()
+        .map(|event| event.seq)
+        .collect();
+    assert_eq!(seqs, [1, 2, 3, 4, 5]);
+    assert!(!new.exists());
+}
+
+#[tokio::test]
+async fn a_migration_that_fails_on_the_new_file_keeps_the_old_file() {
+    let (dir, path) = format_1();
+    // The second migration makes the table `worlds`, so it fails on the copy of this file.
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch("CREATE TABLE worlds (x INTEGER)")
+        .unwrap();
+    let text = refused(on(&dir, &path), &path).await;
+    assert!(
+        text.contains(&format!("{}: ", path.display())) && text.contains("format 2"),
+        "{text}"
+    );
+    assert!(!beside(&path, ".format-1").exists());
+    assert!(!beside(&path, ".new").exists());
+    let mut left: Vec<String> = fs::read_dir(dir.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with("j.db"))
+        .collect();
+    left.sort();
+    assert_eq!(left, ["j.db", "j.db.lock"], "{text}");
+}
+
+#[tokio::test]
+async fn a_directory_that_takes_no_new_file() {
+    if rustix::process::geteuid().is_root() {
+        // The user root writes into a directory of the mode 0500.
+        return;
+    }
+    let (dir, path) = format_1();
+    fs::write(beside(&path, ".lock"), "").unwrap();
+    // SQLite makes no file for the read of the old journal, so the run reaches the new file.
+    fs::write(beside(&path, "-wal"), "").unwrap();
+    let sockets = Arc::new(private_tempdir());
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o500)).unwrap();
+    let before = fs::read(&path).unwrap();
+    let output = ServerBuilder::new()
+        .in_dir(&sockets)
+        .journal_file(&path)
+        .output()
+        .await;
+    let after = fs::read(&path).unwrap();
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let text = stderr(&output);
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert!(
+        text.contains(&beside(&path, ".new").display().to_string()),
+        "{text}"
+    );
+    assert_eq!(after, before);
+}
+
+// The server reports a migration
+
+#[tokio::test]
+async fn a_directory_that_does_not_sync_keeps_the_line() {
+    if rustix::process::geteuid().is_root() {
+        // The user root opens a directory of the mode 0300.
+        return;
+    }
+    let (dir, path) = format_1();
+    let sockets = Arc::new(private_tempdir());
+    // The server writes each file of the migration by its name, and it cannot open the
+    // directory for the sync after the new file is in its place.
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o300)).unwrap();
+    let mut server = ServerBuilder::new()
+        .in_dir(&sockets)
+        .journal_file(&path)
+        .start()
+        .await;
+    server.signal(Signal::TERM);
+    server.wait_exit().await;
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let lines = server.stderr();
+    let moved: Vec<&String> = lines
+        .iter()
+        .filter(|line| line.contains("format 1") && line.contains("format 2"))
+        .collect();
+    assert_eq!(moved.len(), 1, "{lines:?}");
+    assert!(
+        lines.iter().any(|line| line.contains("did not sync")),
+        "{lines:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_line_of_a_migration() {
+    let (dir, path) = format_1();
+    let mut server = on(&dir, &path).start().await;
+    server.signal(Signal::TERM);
+    server.wait_exit().await;
+    let copy = beside(&path, ".format-1");
+    let lines: Vec<String> = server
+        .stderr()
+        .into_iter()
+        .filter(|line| line.contains("format 1"))
+        .collect();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    let line = &lines[0];
+    assert!(
+        line.contains(&path.display().to_string())
+            && line.contains("format 2")
+            && line.contains(&copy.display().to_string()),
+        "{line}"
+    );
+}
+
+#[tokio::test]
+async fn no_line_for_a_current_file() {
+    let dir = Arc::new(private_tempdir());
+    let path = dir.path().join("j.db");
+    let server = on(&dir, &path).start().await;
+    stop(server).await;
+    let mut server = on(&dir, &path).start().await;
+    server.signal(Signal::TERM);
+    server.wait_exit().await;
+    let lines: Vec<String> = server
+        .stderr()
+        .into_iter()
+        .filter(|line| line.contains("format 1"))
+        .collect();
+    assert_eq!(lines, Vec::<String>::new());
+    assert!(!beside(&path, ".format-1").exists());
+}
+
+// A journal file of a later format stops the start
+
+#[tokio::test]
+async fn a_journal_of_a_later_format_stops_the_start() {
+    let dir = Arc::new(private_tempdir());
+    let path = dir.path().join("j.db");
+    let server = on(&dir, &path).start().await;
+    stop(server).await;
+    Connection::open(&path)
+        .unwrap()
+        .pragma_update(None, "user_version", 3)
+        .unwrap();
+    let text = refused(on(&dir, &path), &path).await;
+    assert!(
+        text.contains(&path.display().to_string())
+            && text.contains("format 3")
+            && text.contains("format 2"),
+        "{text}"
+    );
+}

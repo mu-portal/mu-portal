@@ -4948,3 +4948,37 @@ fn the_test_terminal_shows_a_held_frame_when_the_client_ends() {
         (String::new(), "new".to_owned())
     );
 }
+
+#[tokio::test]
+async fn a_client_sees_the_new_id() {
+    let dir = ConfigDir::empty()
+        .with_base()
+        .file("characters/alpha/ann.toml", "");
+    let server = ServerBuilder::new()
+        .arg("--config")
+        .arg(dir.path())
+        .start()
+        .await;
+    let client = PtyClient::start(server.socket(), server.dir().path());
+    client
+        .wait_top("both worlds", |top| {
+            top.contains("alpha/ann") && top.contains("alpha/aria")
+        })
+        .await;
+    let url = server_url(server.socket());
+    let rename = [
+        "world",
+        "rename",
+        "alpha/aria",
+        "beta/bryn",
+        "--server",
+        &url,
+    ];
+    let output = mu_async(&rename, &[]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    client
+        .wait_top("the new id", |top| {
+            top.contains("alpha/ann") && top.contains("beta/bryn") && !top.contains("alpha/aria")
+        })
+        .await;
+}

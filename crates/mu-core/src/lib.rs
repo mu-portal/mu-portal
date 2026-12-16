@@ -37,8 +37,8 @@ pub use framer::{
 };
 pub use id::{BadWorldId, WorldId};
 pub use journal::{
-    BadJournal, FileJournal, Head, Journal, JournalError, MemoryJournal, Opened, Page, Restore,
-    RestoreError, StoredEvent, StreamError, Subscription,
+    BadJournal, Chain, FileJournal, Head, Journal, JournalError, MemoryJournal, Opened, Page,
+    Restore, RestoreError, StoredEvent, StreamError, Subscription,
 };
 pub use lua::LuaHost;
 pub use player_names::{Found, NameFinder, NameSettings};

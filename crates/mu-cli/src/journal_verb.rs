@@ -243,6 +243,8 @@ fn requests(
     tokio::task::JoinHandle<()>,
 ) {
     let (send, receive) = tokio::sync::mpsc::channel(256);
+    // The version of the header says which fields each event line holds.
+    let version = header.version;
     let reader = tokio::task::spawn_blocking(move || {
         for (number, line) in (2_u64..).zip(lines) {
             let event = line
@@ -250,7 +252,7 @@ fn requests(
                     line: number,
                     reason: error.to_string(),
                 })
-                .and_then(|text| backup_format::read_event(number, &text));
+                .and_then(|text| backup_format::read_event(number, &text, version));
             let message = match event {
                 Ok(event) => proto::RestoreJournalRequest {
                     part: Some(RestorePart::Event(Box::new(event))),

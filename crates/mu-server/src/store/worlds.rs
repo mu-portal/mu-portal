@@ -244,7 +244,9 @@ impl Store {
                     });
                 }
             };
-            let (change, failures) = store.apply_added(&mut applied, &portal, &recipe, &id).await;
+            let (change, failures) = store
+                .apply_added(&mut applied, &portal, &recipe, &id, WorldNotices::Keep)
+                .await;
             Ok(WorldAdded {
                 written,
                 change,
@@ -327,7 +329,8 @@ impl Store {
                         WorldChange::RemovedAfterDisconnect => RemoveChange::RemovedAfterDisconnect,
                         WorldChange::Added
                         | WorldChange::Changed(_)
-                        | WorldChange::ScriptsApplied => {
+                        | WorldChange::ScriptsApplied
+                        | WorldChange::Renamed => {
                             unreachable!("a remove of {id} gave {change:?}")
                         }
                     })
@@ -377,14 +380,16 @@ impl Store {
 
     /// Reads the directory again, as a write does, and applies the added world `id` alone. The
     /// applied set changes only for `id`. It gives the change, and a notice for each failure.
-    async fn apply_added(
+    /// `kept` says which notices of bad world files the client part has after the read.
+    pub(super) async fn apply_added(
         &self,
         applied: &mut BTreeMap<WorldId, ResolvedWorld>,
         portal: &Portal,
         recipe: &WorldRecipe,
         id: &WorldId,
+        kept: WorldNotices<'_>,
     ) -> (Option<AddChange>, Vec<Notice>) {
-        let (reloaded, snapshot) = self.reload_locked(WorldNotices::Keep).await;
+        let (reloaded, snapshot) = self.reload_locked(kept).await;
         let Some(snapshot) = snapshot else {
             // The files stay, and the world waits for the next reload.
             let notice = Notice::whole(
@@ -570,7 +575,7 @@ fn reasons(reloaded: &super::Reloaded) -> String {
 
 /// The error of an add or a remove of `id` whose task failed, such as by a panic. The files can
 /// already hold the change, so the text says how to apply it.
-fn task_failed(id: &WorldId, verb: &str, error: &tokio::task::JoinError) -> WriteError {
+pub(super) fn task_failed(id: &WorldId, verb: &str, error: &tokio::task::JoinError) -> WriteError {
     tracing::error!(mu.world = %id, "the {verb} failed: {error}");
     WriteError::Failed(format!(
         "{id}: the {verb} failed: {error}; the configuration directory can hold the change, and mu config reload applies it"
@@ -578,7 +583,7 @@ fn task_failed(id: &WorldId, verb: &str, error: &tokio::task::JoinError) -> Writ
 }
 
 /// Runs `work` on a thread for blocking work. A panic of `work` is a [`WriteError::Failed`].
-async fn blocking<T: Send + 'static>(
+pub(super) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, WriteError> + Send + 'static,
 ) -> Result<T, WriteError> {
     tokio::task::spawn_blocking(work)
@@ -668,7 +673,7 @@ fn plan_add(root: &Path, snapshot: &DirSnapshot, request: &AddWorld) -> Result<P
 
 /// The world `id` of `snapshot`, or the errors that hold it back: each error of a file in
 /// `paths`, of `global.toml`, or that names the world, and else each error.
-fn resolved(
+pub(super) fn resolved(
     snapshot: &DirSnapshot,
     id: &WorldId,
     paths: &[&str],

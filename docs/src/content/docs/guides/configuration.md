@@ -20,7 +20,7 @@ This guide shows how to configure your worlds. A world is one character on one g
 
 If the directory does not exist, there are no configured worlds.
 
-If `mu client`, `mu world add`, `mu world remove` or `mu world import` starts a server, that server finds the directory by the same rule, from the environment of the command. These `mu world` commands take no `--config`: they write the directory of the server.
+If `mu client`, `mu world add`, `mu world remove`, `mu world rename` or `mu world import` starts a server, that server finds the directory by the same rule, from the environment of the command. These `mu world` commands take no `--config`: they write the directory of the server.
 
 The directory can also hold `server.toml`, the configuration of the server, and the directory `clients/`, the configuration of the clients. Neither makes a world. The directory `scripts/` holds the Lua scripts of the worlds, and the section [Lua scripts](#lua-scripts) describes it. The guide [The server file and telemetry](/guides/telemetry/) describes `server.toml`. The guide [The client configuration](/guides/client/) describes the layers in `clients/`. Those layers hold the fields `layout`, `[tabs]`, `[statusline]` and `[world-layouts]`, and the guide [The layout of the client](/guides/layouts/) describes the layout files in `clients/layouts/`.
 
@@ -696,6 +696,74 @@ The server deletes `characters/alpha/aria.toml`, and keeps the game file. It als
 
 If nothing listens on the socket, both commands start a server, as `mu client` does. An add or a remove applies only its own world. A change of another file waits for `mu config reload`. Neither command can add or remove a fake world. If the files changed but the server cannot apply the world, the command writes the notice to stderr and exits with status 1.
 
+## Rename a world
+
+To give a world a new id, disconnect it and run:
+
+```bash
+mu world rename alpha/aria beta/bryn
+```
+
+The command prints `alpha/aria: renamed to beta/bryn`. The world keeps these parts:
+
+- The character file. The server writes `characters/beta/bryn.toml` with the same text, and deletes `characters/alpha/aria.toml`.
+- The scripts of the character. The server moves `scripts/characters/alpha/aria` to `scripts/characters/beta/bryn`.
+- The password that the server stored. The server stores a new item for the new id, writes its reference into the character file, and deletes the old item. A reference to a secret that you keep stays as it is.
+- The layout entries. In each client layer file, the entry of `alpha/aria` in `[world-layouts]` gets the key `beta/bryn`. The entry replaces an older entry of `beta/bryn`. An entry of a game stays.
+- The history. The journal gives each stored event of the world under the new id.
+
+If the game of the new id has no game file, the server copies the game file of the old game. It also copies the directory `scripts/games/alpha` to `scripts/games/beta`. The command then prints the path of the new game file first. The old game file and its scripts stay.
+
+If the game of the new id has a game file, the server writes no game file and copies no script. The world must then get the same host, the same port and the same TLS value as before.
+
+The renamed world enters the engine as an added world does, so a world with `autoconnect` connects. A world that you add later with the old id starts with no history.
+
+If nothing listens on the socket, the command starts a server, as `mu world add` does. A rename applies only its own world. A change of another file waits for `mu config reload`.
+
+### What a rename refuses
+
+A refused rename changes nothing. The command names the id or the path on stderr and exits with status 1. The server refuses a rename in each of these cases:
+
+- The world is connecting or connected, or it waits to connect again. Disconnect it first.
+- The old id is no world of a character file, or it is a fake world.
+- The new id equals the old id, or a world has the new id.
+- A file or a directory is at a path that the rename writes, such as `characters/beta/bryn.toml` or `scripts/characters/beta/bryn`.
+- A path that the rename moves or copies is a symbolic link. These paths are the character file, its scripts directory, the game file and the scripts directory of the game.
+- The game of the new id gives another host, another port or another TLS value. The TLS value is `tls.enabled` and `tls.pin`.
+- A client layer file does not read as TOML.
+- The journal holds the history of an earlier world with the new id. That history stays with the earlier world.
+- The server must move an item of a password, and it has no store for passwords or cannot read the password.
+- The secret is a 1Password reference, and the server cannot ask 1Password whether it made the item. The server asks with `op item get`.
+- The server waits for a restore of the journal.
+
+### A rename that does not finish
+
+The rename runs its steps in this order:
+
+1. It stores the new item of the password.
+2. It copies the game file and the scripts of the game, for a new game.
+3. It writes the new character file.
+4. It moves the scripts of the character.
+5. It writes the layout entries.
+6. It gives the journal the new id.
+7. It deletes the old character file, applies the new world, and deletes the old item of the password.
+
+If one of the steps 1 to 6 fails, the server undoes each step before it. The error names the step that failed. If an undo also fails, the error names each path and each reference that the server left.
+
+After step 6, the rename stays. If a part of step 7 fails, the command prints the line of the rename, writes a notice to stderr and exits with status 1. The notice names what the server left: the old character file or the old item. Delete it by hand. If the old character file stays, `mu config reload` adds the old world again.
+
+A crash of the server or of the machine runs no undo. This table gives the repair, where `<old>` and `<new>` are the two ids:
+
+| The server stopped after | What you find | Repair |
+|---|---|---|
+| Step 1 | An extra item of `<new>` in the secret store | Delete the item in the secret store |
+| Step 2 or step 3 | Both character files, and the scripts at `<old>` | Run `mu world remove <new>` |
+| Step 4 or step 5 | Both character files, and the scripts at `<new>` | Move the scripts directory back to `<old>`, then run `mu world remove <new>` |
+| Step 6 | Both character files, and the history at `<new>` | Run `mu world remove <old>` |
+| Step 7 | Only `<new>`, and the old item of the password | Delete the old item in the secret store |
+
+In the row for step 4 or step 5, move the scripts first, because `mu world remove` deletes the scripts directory of the world that it removes.
+
 ## Import the worlds of BeipMU
 
 `mu world import beipmu` reads the configuration file of BeipMU and adds one world for each character. The file of BeipMU is `Config.txt`, in the folder of BeipMU. The command runs on the machine of the server.
@@ -785,6 +853,6 @@ If a file of a world is bad, the world keeps its last good values. The server ad
 
 A reload does not change a fake world. If a new world has the id of a fake world, the server ignores it, and the command says so.
 
-A save of a layout does not apply a change of a world. Only `mu config reload`, `mu world add` and `mu world remove` do, and the last two apply only their own world.
+A save of a layout does not apply a change of a world. Only `mu config reload`, `mu world add`, `mu world remove` and `mu world rename` do, and the last three apply only their own world.
 
 The server reads `server.toml` once, at its start. If that file changed, `mu config reload` prints a line that says that the change applies at the restart of the server. To apply it, run `mu server restart`. A restart does not apply a changed `autoconnect`, as [The server process](/guides/server/) tells.

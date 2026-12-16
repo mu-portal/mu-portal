@@ -13,6 +13,8 @@ environment, it reads only `OP_SERVICE_ACCOUNT_TOKEN`.
 - `values`: the value of each reference that `op read` knows.
 - `items`: each item that the fake knows, by id: from the test, or made by `op item create`.
 - `next_id`: the id of the next item that `op item create` makes, instead of `item<n>`.
+- `fail_commands`: each `op` command that fails in the mode `answer`, such as `item delete` or
+  `read`.
 
 The fake ends when the process that started it ends, so a test that is killed leaves no fake
 behind, also in the modes `hang` and `wait`.
@@ -137,13 +139,15 @@ def answer(state, args, stdin):
     if not os.environ.get("OP_SERVICE_ACCOUNT_TOKEN"):
         return fail("no service account token")
     items = state.setdefault("items", {})
-    if args[:1] == ["read"]:
+    command = args[:1] if args[:1] == ["read"] else args[:2]
+    if " ".join(command) in state.get("fail_commands", []):
+        return fail(f"the test fails each {' '.join(command)}")
+    if command == ["read"]:
         value = read(state, args[1])
         if value is None:
             return fail(f'could not read secret "{args[1]}": item not found')
         sys.stdout.write(value + "\n")
         return 0
-    command = args[:2]
     if command == ["item", "create"]:
         item = json.loads(stdin)
         item["id"] = state.pop("next_id", f"item{len(items) + 1}")

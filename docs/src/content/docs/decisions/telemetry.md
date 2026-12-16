@@ -30,6 +30,7 @@ At the stop, each provider shuts down on a helper thread of its own, so a slow t
 | `mu.v1.PortalService/<method>` | span | `rpc.system`, `rpc.service`, `rpc.method`, `mu.world`, `rpc.connect_rpc.error_code` |
 | `command` | span | `mu.world`, `mu.command`, `mu.origin`, `mu.depth` |
 | `world.connection` | span | `mu.world`, `mu.connection.end` |
+| `journal.migration` | span | `mu.journal.format.from`, `mu.journal.format.to` |
 | `mu.journal.events` | sum | `mu.world`, `mu.event.kind` |
 | `mu.journal.failures` | sum | `mu.world` |
 | `mu.journal.halts` | sum | `mu.world` |
@@ -46,6 +47,8 @@ At the stop, each provider shuts down on a helper thread of its own, so a slow t
 | `mu.client.calls.no_answer` | sum | `rpc.method` |
 
 `mu.script.error.kind` is the kind of a script error. A line rule gives `bad-name`, `too-many-streams`, `slow-match`, `slow-rule`, `engine-error` or `panicked`. A hidden list of players with no last line gives `list-cut`. A command that the engine dropped gives `depth`, `rate` or `line-break`. A Lua script gives `lua-error`, `lua-limit`, `lua-slow`, `lua-load` or `lua-log`.
+
+For each move of a journal file to a new format, the server makes one `journal.migration` span. The two attributes are the format numbers. The span holds no path and no text of an event, and a move that fails sets the status `ERROR`.
 
 `mu-client` makes the last four names. The span of a call of a client has the name and the attributes of the span of the server for the same call. A call with no answer in time sets `rpc.connect_rpc.error_code` to `deadline_exceeded`. `mu.transport` is the name of the transport, such as `unix`. `mu.stream.end` is `ended` for an event stream that the server ended with no error, and else `failed`. Only the server starts the export today, so no process of a client exports these names yet.
 

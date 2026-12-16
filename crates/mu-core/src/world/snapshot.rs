@@ -129,6 +129,35 @@ impl DirSnapshot {
         copy
     }
 
+    /// A copy with no entry at `path`.
+    #[must_use]
+    pub fn without(&self, path: &str) -> Self {
+        let mut copy = self.clone();
+        copy.entries.remove(path);
+        copy
+    }
+
+    /// A copy where each entry under the directory `from` is also under the directory `to`,
+    /// at the same path below it. With `moved`, the copy has no entry under `from`.
+    #[must_use]
+    pub fn with_dir(&self, from: &str, to: &str, moved: bool) -> Self {
+        let mut copy = self.clone();
+        let below = |path: &str| {
+            path.strip_prefix(from)
+                .filter(|rest| rest.starts_with('/'))
+                .map(str::to_owned)
+        };
+        for (path, entry) in &self.entries {
+            if let Some(rest) = below(path) {
+                if moved {
+                    copy.entries.remove(path);
+                }
+                copy.entries.insert(format!("{to}{rest}"), entry.clone());
+            }
+        }
+        copy
+    }
+
     /// Each entry of the directory of the client layers, the directory itself included.
     pub fn clients(&self) -> impl Iterator<Item = (&str, &SnapEntry)> {
         self.entries().filter(|(path, _)| is_under_clients(path))
@@ -399,6 +428,52 @@ mod tests {
             .entries()
             .map(|(path, _)| path.to_owned())
             .collect()
+    }
+
+    /// A snapshot of a directory with one empty file at each of `files`.
+    fn of(files: &[&str]) -> DirSnapshot {
+        let dir = tempfile::tempdir().expect("a directory");
+        for file in files {
+            let path = dir.path().join(file);
+            fs::create_dir_all(path.parent().expect("a parent")).expect("the directories");
+            fs::write(path, "").expect("the file");
+        }
+        DirSnapshot::take(dir.path()).expect("the snapshot")
+    }
+
+    fn paths(snapshot: &DirSnapshot) -> Vec<&str> {
+        snapshot.entries().map(|(path, _)| path).collect()
+    }
+
+    #[test]
+    fn without_drops_one_entry() {
+        let snapshot = of(&["characters/alpha/aria.toml", "characters/alpha/ann.toml"]);
+        assert_eq!(
+            paths(&snapshot.without("characters/alpha/aria.toml")),
+            ["characters/alpha/ann.toml"]
+        );
+    }
+
+    #[test]
+    fn with_dir_copies_the_entries_of_a_directory() {
+        let snapshot = of(&["scripts/games/alpha/g.lua", "scripts/games/alphabet/h.lua"]);
+        assert_eq!(
+            paths(&snapshot.with_dir("scripts/games/alpha", "scripts/games/beta", false)),
+            [
+                "scripts/games/alpha/g.lua",
+                "scripts/games/alphabet/h.lua",
+                "scripts/games/beta/g.lua"
+            ]
+        );
+    }
+
+    #[test]
+    fn with_dir_moves_the_entries_of_a_directory() {
+        let snapshot = of(&["scripts/games/alpha/g.lua", "scripts/games/alphabet/h.lua"]);
+        assert_eq!(
+            paths(&snapshot.with_dir("scripts/games/alpha", "scripts/games/beta", true)),
+            ["scripts/games/alphabet/h.lua", "scripts/games/beta/g.lua"]
+        );
     }
 
     #[test]

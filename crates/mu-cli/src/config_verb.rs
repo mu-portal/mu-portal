@@ -113,6 +113,7 @@ pub(crate) fn world_lines(worlds: &[proto::WorldChange]) -> String {
             Some(proto::WorldChangeKind::WORLD_CHANGE_KIND_SCRIPTS_APPLIED) => {
                 mu_core::SCRIPTS_APPLIED.into()
             }
+            Some(proto::WorldChangeKind::WORLD_CHANGE_KIND_RENAMED) => "renamed".into(),
             Some(proto::WorldChangeKind::WORLD_CHANGE_KIND_UNSPECIFIED) | None => {
                 "changed in a way that this mu does not know".into()
             }

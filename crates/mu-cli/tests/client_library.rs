@@ -427,6 +427,19 @@ fn an_added_world_marks_its_span() {
 }
 
 #[test]
+fn a_renamed_world_marks_its_span_with_the_old_id() {
+    let (memory, ()) = Memory::run(async {
+        let server = server_with_config().await;
+        let _ = server
+            .client()
+            .rename_world("alpha/aria", "alpha/bryn")
+            .await;
+    });
+    let span = memory.span("mu.v1.PortalService/RenameWorld");
+    assert_eq!(attribute(&span, "mu.world"), Some("alpha/aria".to_owned()));
+}
+
+#[test]
 fn an_edit_of_a_layout_with_a_world_marks_its_span() {
     let (memory, ()) = Memory::run(async {
         let server = server_with_config().await;

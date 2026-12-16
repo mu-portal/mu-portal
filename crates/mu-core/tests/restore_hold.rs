@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use mu_core::{
-    EventKind, FileJournal, Journal, NewEvent, Note, NoteKind, Portal, PortalError,
+    Chain, EventKind, FileJournal, Journal, NewEvent, Note, NoteKind, Portal, PortalError,
     SCRIPTS_APPLIED, Seq, Source, WorldState,
 };
 
@@ -126,7 +126,7 @@ async fn server_handlers_go_on_after_a_restore() {
     });
     let portal = Portal::start(Arc::clone(&target), Vec::new(), vec![handler]);
     {
-        let mut restore = target.restore(&head).unwrap();
+        let mut restore = target.restore(&head, Chain::V2).unwrap();
         for row in &stored {
             restore.event(row).unwrap();
         }

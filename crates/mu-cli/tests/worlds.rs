@@ -349,6 +349,7 @@ async fn autoconnect_world_connects_at_start() {
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_CONNECTED, 0)
         .await;
+    support::connected(&game, 1).await;
     assert_eq!(game.connects(), 1);
 }
 
