@@ -35,8 +35,7 @@ fn timeless() -> Model {
 }
 
 use support::{
-    block, block_rows, game_line, numbered, press, refused, reset_to, run_command, type_text,
-    world_of,
+    block, block_rows, game_line, numbered, press, reset_to, run_command, type_text, world_of,
 };
 
 mod support;
@@ -120,13 +119,7 @@ fn enter_returns_send_and_clears_the_input_line() {
     let mut model = model();
     type_text(&mut model, "look");
     let effects = press(&mut model, KeyCode::Enter, Modifiers::NONE);
-    assert_eq!(
-        effects,
-        [Effect::Send {
-            world: "alpha/aria".to_owned(),
-            text: "look".to_owned()
-        }]
-    );
+    assert_eq!(support::sends_of(&effects), [("alpha/aria", "look")]);
     assert_eq!(model.input(), "");
 }
 
@@ -340,7 +333,7 @@ fn probe(model: &mut Model, outcome: &Outcome) {
 
 fn reset() -> Msg {
     Msg::Client(ClientEvent::Reset {
-        journal_id: "i".to_owned(),
+        journal_id: "i".to_owned().into(),
         first_seq: 0,
         last_seq: 0,
     })
@@ -661,7 +654,10 @@ fn configured(first: mu_proto::GetClientConfigResponse) -> Model {
 }
 
 fn store_hash(model: &mut Model, hash: &str) -> Vec<Effect> {
-    update(model, Msg::Client(ClientEvent::StoreHash(hash.to_owned())))
+    update(
+        model,
+        Msg::Client(ClientEvent::StoreHash(hash.to_owned().into())),
+    )
 }
 
 /// Sends the store hash of `reply`, then `reply`.
@@ -1097,7 +1093,7 @@ fn a_reset_clears_the_times() {
     update(
         &mut model,
         Msg::Client(ClientEvent::Reset {
-            journal_id: "i".to_owned(),
+            journal_id: "i".to_owned().into(),
             first_seq: 0,
             last_seq: 0,
         }),
@@ -1817,7 +1813,7 @@ fn an_event_with_no_streams_goes_to_main() {
 fn a_refused_line_notice_belongs_to_its_world() {
     let mut model = model();
     with_layouts(&mut model, NOTICES_BESIDE, &[]);
-    update(&mut model, Msg::Reply(refused("beta/bryn", "hi", "down")));
+    support::refuse_a_line(&mut model, "beta/bryn", "down");
     let before = notices(&rows_of(&mut model, "notices"));
     focus_next(&mut model);
     let after = rows_of(&mut model, "notices");
@@ -1832,7 +1828,7 @@ fn a_refused_line_notice_belongs_to_its_world() {
 fn a_refused_line_notice_comes_back_after_a_reset() {
     let mut model = model();
     with_layouts(&mut model, NOTICES_BESIDE, &[]);
-    update(&mut model, Msg::Reply(refused("alpha/aria", "hi", "down")));
+    support::refuse_a_line(&mut model, "alpha/aria", "down");
     update(&mut model, reset());
     let rows = rows_of(&mut model, "notices");
     assert_eq!(count(&rows, |row| row == "🔶 down"), 1, "{rows:?}");
@@ -1842,7 +1838,7 @@ fn a_refused_line_notice_comes_back_after_a_reset() {
 fn a_kept_notice_of_all_worlds_comes_back_once_after_a_reset() {
     let mut model = model();
     with_layouts(&mut model, NOTICES_OF_ALL, &[]);
-    update(&mut model, Msg::Reply(refused("alpha/aria", "hi", "down")));
+    support::refuse_a_line(&mut model, "alpha/aria", "down");
     update(&mut model, reset());
     let rows = rows_of(&mut model, "notices");
     assert_eq!(count(&rows, |row| row.ends_with("🔶 down")), 1, "{rows:?}");
@@ -2583,7 +2579,7 @@ fn the_list_of_the_layouts() {
 #[test]
 fn a_reset_after_a_dismiss() {
     let mut model = model();
-    update(&mut model, Msg::Reply(refused("alpha/aria", "hi", "down")));
+    support::refuse_a_line(&mut model, "alpha/aria", "down");
     press(&mut model, KeyCode::Escape, Modifiers::NONE);
     update(&mut model, reset());
     let rows = rows_of(&mut model, "main");
@@ -2615,7 +2611,7 @@ fn a_reset_while_lines_wait() {
 #[test]
 fn a_reset_shows_no_alert() {
     let mut model = model();
-    update(&mut model, Msg::Reply(refused("alpha/aria", "hi", "down")));
+    support::refuse_a_line(&mut model, "alpha/aria", "down");
     update(&mut model, Msg::Tick(10_000));
     let before = model.shows_an_alert();
     update(&mut model, reset());
@@ -2889,7 +2885,7 @@ fn esc_closes_the_modal_and_keeps_the_alert_bar() {
 #[test]
 fn esc_with_no_modal_still_dismisses_the_alert_bar() {
     let mut model = model();
-    update(&mut model, Msg::Reply(refused("alpha/aria", "hi", "down")));
+    support::refuse_a_line(&mut model, "alpha/aria", "down");
     press(&mut model, KeyCode::Escape, Modifiers::NONE);
     assert!(!model.shows_an_alert());
 }
@@ -3953,7 +3949,7 @@ fn changes_of(model: &mut Model, instance: &str, count: u64) -> Vec<Effect> {
     update(
         model,
         Msg::Client(ClientEvent::ListChanges {
-            instance_id: instance.to_owned(),
+            instance_id: instance.to_owned().into(),
             count,
         }),
     )
@@ -4250,7 +4246,10 @@ fn a_reset_to_an_empty_journal_ends_the_catch_up() {
 fn a_resume_moves_the_end_of_the_catch_up() {
     let mut model = catching_up(6);
     replay(&mut model, [1, 2]);
-    assert!(!stream(&mut model, ClientEvent::Lost));
+    assert!(!stream(
+        &mut model,
+        ClientEvent::Lost(mu_client::LostCause::Ended)
+    ));
     assert!(!stream(&mut model, ClientEvent::Resumed { last_seq: 8 }));
     assert_eq!(
         replay(&mut model, 3..=8),
@@ -4262,7 +4261,7 @@ fn a_resume_moves_the_end_of_the_catch_up() {
 fn a_resume_with_nothing_to_read_ends_the_catch_up() {
     let mut model = catching_up(6);
     replay(&mut model, 1..=4);
-    stream(&mut model, ClientEvent::Lost);
+    stream(&mut model, ClientEvent::Lost(mu_client::LostCause::Ended));
     assert!(stream(&mut model, ClientEvent::Resumed { last_seq: 4 }));
 }
 
@@ -4270,7 +4269,7 @@ fn a_resume_with_nothing_to_read_ends_the_catch_up() {
 fn a_resume_after_dropped_events() {
     let mut model = catching_up(6);
     replay(&mut model, [1, 2]);
-    stream(&mut model, ClientEvent::Lost);
+    stream(&mut model, ClientEvent::Lost(mu_client::LostCause::Ended));
     stream(&mut model, ClientEvent::Resumed { last_seq: 9 });
     assert_eq!(
         replay(&mut model, 5..=9),
@@ -4335,7 +4334,7 @@ fn a_reply_during_a_catch_up_draws_nothing() {
 fn a_gap_after_a_lost_stream_draws_each_event() {
     let mut model = catching_up(6);
     replay(&mut model, 1..=6);
-    stream(&mut model, ClientEvent::Lost);
+    stream(&mut model, ClientEvent::Lost(mu_client::LostCause::Ended));
     assert!(stream(&mut model, ClientEvent::Resumed { last_seq: 9 }));
     assert_eq!(replay(&mut model, [7]), [true]);
     type_text(&mut model, "x");
@@ -4460,13 +4459,6 @@ fn enter(model: &mut Model) -> Vec<Effect> {
     press(model, KeyCode::Enter, Modifiers::NONE)
 }
 
-fn send_of(text: &str) -> [Effect; 1] {
-    [Effect::Send {
-        world: "alpha/aria".to_owned(),
-        text: text.to_owned(),
-    }]
-}
-
 #[test]
 fn a_line_typed_across_the_live_point() {
     let mut model = cut_line();
@@ -4509,7 +4501,10 @@ fn keys_that_type_no_text_drop_none() {
     replay(&mut model, [1]);
     assert!(!says_dropped(&mut model));
     type_text(&mut model, "look");
-    assert_eq!(enter(&mut model), send_of("look"));
+    assert_eq!(
+        support::sends_of(&enter(&mut model)),
+        [("alpha/aria", "look")]
+    );
 }
 
 #[test]
@@ -4523,7 +4518,10 @@ fn the_first_send_after_dropped_text_is_held() {
             .any(|row| row.contains("not sent") && row.contains("press enter again")),
         "{rows:#?}"
     );
-    assert_eq!(enter(&mut model), send_of("secret"));
+    assert_eq!(
+        support::sends_of(&enter(&mut model)),
+        [("alpha/aria", "secret")]
+    );
 }
 
 #[test]
@@ -4535,7 +4533,7 @@ fn a_held_send_of_lines_keeps_the_lines() {
     let entry = mu_tui::EntryId::named("send-lines").unwrap();
     let effects = update(&mut model, Msg::Run { entry, arg: None });
     assert!(
-        !effects.iter().any(|e| matches!(e, Effect::Send { .. })),
+        !effects.iter().any(|e| matches!(e, Effect::Send(_))),
         "{effects:?}"
     );
     assert_eq!(model.input(), "one\ntwo");
@@ -4551,7 +4549,7 @@ fn a_command_leaves_the_held_send() {
     let effects = run_command(&mut model, "look");
     assert_eq!(model.input(), "look");
     assert!(
-        !effects.iter().any(|e| matches!(e, Effect::Send { .. })),
+        !effects.iter().any(|e| matches!(e, Effect::Send(_))),
         "{effects:?}"
     );
 }
@@ -4561,15 +4559,15 @@ fn a_send_in_another_world_leaves_the_held_send() {
     let mut model = cut_line();
     press(&mut model, KeyCode::Char('n'), Modifiers::CONTROL);
     assert_eq!(
-        run_command(&mut model, "hi"),
-        [Effect::Send {
-            world: "beta/bryn".to_owned(),
-            text: "hi".to_owned()
-        }]
+        support::sends_of(&run_command(&mut model, "hi")),
+        [("beta/bryn", "hi")]
     );
     press(&mut model, KeyCode::Char('p'), Modifiers::CONTROL);
     assert_eq!(enter(&mut model), []);
-    assert_eq!(enter(&mut model), send_of("secret"));
+    assert_eq!(
+        support::sends_of(&enter(&mut model)),
+        [("alpha/aria", "secret")]
+    );
 }
 
 #[test]
@@ -4583,7 +4581,10 @@ fn a_load_with_no_world_in_focus_holds_the_first_send() {
     update(&mut model, listed());
     type_text(&mut model, "look");
     assert_eq!(enter(&mut model), []);
-    assert_eq!(enter(&mut model), send_of("look"));
+    assert_eq!(
+        support::sends_of(&enter(&mut model)),
+        [("alpha/aria", "look")]
+    );
 }
 
 #[test]
@@ -4696,7 +4697,7 @@ proptest::proptest! {
                     target = Some(last);
                     reset_to(1, last)
                 }
-                Change::Lost => ClientEvent::Lost,
+                Change::Lost => ClientEvent::Lost(mu_client::LostCause::Ended),
                 Change::Resumed(more) => {
                     target = target.map(|_| read + more);
                     ClientEvent::Resumed { last_seq: read + more }
@@ -5054,5 +5055,81 @@ fn a_new_pane_of_all_worlds_names_the_owner_of_a_notice() {
     assert!(
         notice.starts_with("alpha/aria: 🔶 ") && notice.contains("nowhere/nobody"),
         "{notice}"
+    );
+}
+
+/// The kept error notices of `model` that name a loss of the server.
+fn losses(model: &Model) -> Vec<&str> {
+    model
+        .notices_of(Level::Error)
+        .into_iter()
+        .filter(|text| text.starts_with("the client lost the server: "))
+        .collect()
+}
+
+fn lost_with(cause: mu_client::LostCause) -> Msg {
+    Msg::Client(ClientEvent::Lost(cause))
+}
+
+#[test]
+fn a_clean_end_names_the_closed_stream() {
+    let mut model = model();
+    update(&mut model, lost_with(mu_client::LostCause::Ended));
+    assert_eq!(
+        losses(&model),
+        ["the client lost the server: the server closed the stream"]
+    );
+}
+
+#[test]
+fn an_error_of_the_stream_names_its_text() {
+    let mut model = model();
+    let error = mu_client::ClientError::Failed {
+        code: mu_client::Code::Unavailable,
+        message: "connection reset".to_owned(),
+    };
+    update(&mut model, lost_with(mu_client::LostCause::Failed(error)));
+    assert_eq!(
+        losses(&model),
+        ["the client lost the server: unavailable: connection reset"]
+    );
+}
+
+#[test]
+fn a_second_loss_adds_no_notice() {
+    let mut model = model();
+    update(&mut model, lost_with(mu_client::LostCause::Ended));
+    update(&mut model, lost_with(mu_client::LostCause::Ended));
+    assert_eq!(losses(&model).len(), 1);
+}
+
+#[test]
+fn a_loss_after_a_resume_adds_a_notice() {
+    let mut model = model();
+    update(&mut model, lost_with(mu_client::LostCause::Ended));
+    update(
+        &mut model,
+        Msg::Client(ClientEvent::Resumed { last_seq: 0 }),
+    );
+    update(&mut model, lost_with(mu_client::LostCause::Ended));
+    assert_eq!(losses(&model).len(), 2);
+}
+
+#[test]
+fn the_notice_of_a_loss_stays_after_a_reset() {
+    let mut model = model();
+    update(&mut model, lost_with(mu_client::LostCause::Ended));
+    update(&mut model, Msg::Client(reset_to(1, 3)));
+    replay(&mut model, 1..=3);
+    let rows = block_rows(&mut model, "main");
+    assert_eq!(
+        (
+            losses(&model).len(),
+            rows.iter()
+                .filter(|row| row.contains("the client lost the server: "))
+                .count()
+        ),
+        (1, 1),
+        "{rows:?}"
     );
 }

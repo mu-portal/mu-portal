@@ -16,6 +16,8 @@ use support::{BARE, ConfigDir, layout_file, mode, mu_async, place_of, reload, ru
 
 mod support;
 
+use support::SendText as _;
+
 #[tokio::test]
 async fn a_client_with_no_server_starts_one() {
     let dir = private_tempdir();
@@ -191,7 +193,7 @@ async fn lost_stream_resumes_through_relay() {
     relay.release();
     server
         .client()
-        .send("alpha/aria", "after the cut")
+        .send_text("alpha/aria", "after the cut")
         .await
         .unwrap();
     let line = "You say, \"after the cut\"";
@@ -201,9 +203,13 @@ async fn lost_stream_resumes_through_relay() {
         })
         .await;
     let rows = client.rows();
+    let losses = rows
+        .iter()
+        .filter(|row| row.contains("the client lost the server: "))
+        .count();
     assert_eq!(
-        rows.iter().filter(|row| row.trim() == line).count(),
-        1,
+        (rows.iter().filter(|row| row.trim() == line).count(), losses),
+        (1, 1),
         "{}",
         client.contents()
     );
@@ -4037,7 +4043,7 @@ async fn events_still_show_under_the_modal() {
     session
         .server
         .client()
-        .send("alpha/aria", "later")
+        .send_text("alpha/aria", "later")
         .await
         .unwrap();
     client
@@ -4687,7 +4693,7 @@ async fn the_players_of_two_worlds() {
     let (session, mut client) = attached().await;
     session
         .client
-        .send("beta/bryn", "@line Bob pages: hi")
+        .send_text("beta/bryn", "@line Bob pages: hi")
         .await
         .unwrap();
     game_says(&mut client, "done").await;

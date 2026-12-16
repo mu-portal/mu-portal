@@ -11,6 +11,8 @@ use support::{ConfigDir, connected, game, game_file, game_gets, reload};
 
 mod support;
 
+use support::SendText as _;
+
 const ARIA: &str = "alpha/aria";
 const CHARACTER: &str = "characters/alpha/aria.toml";
 const ON: &str = "autoconnect = true\n";
@@ -64,7 +66,7 @@ fn is_applied(event: &Event) -> bool {
 /// The count of the system lines of the settings before the input line `barrier`, which this
 /// sends.
 async fn applied_before(session: &mut Session, barrier: &str) -> usize {
-    session.client.send(ARIA, barrier).await.unwrap();
+    session.client.send_text(ARIA, barrier).await.unwrap();
     session.until(barrier, |event| event.text == barrier).await;
     session
         .seen()
@@ -142,7 +144,7 @@ async fn an_automatic_reconnect_takes_the_new_port() {
         &game_file("127.0.0.1", b.addr().port(), ""),
     );
     reload(session.server.socket()).await;
-    session.client.send(ARIA, "bye").await.unwrap();
+    session.client.send_text(ARIA, "bye").await.unwrap();
     connected(&game_b, 1).await;
     drop(dir);
 }
@@ -195,10 +197,10 @@ async fn captured_line_after(character: &str) -> Vec<String> {
         .wait_for(b"more")
         .send(b"Alice\r\n");
     let (_game, _listening, dir, mut session) = aria_on(script, CAPTURE).await;
-    session.client.send(ARIA, "go").await.unwrap();
+    session.client.send_text(ARIA, "go").await.unwrap();
     assert_eq!(streams(&mut session, "WHO").await, ["who"]);
     let dir = change(dir, &session, character).await;
-    session.client.send(ARIA, "more").await.unwrap();
+    session.client.send_text(ARIA, "more").await.unwrap();
     let streams = streams(&mut session, "Alice").await;
     drop(dir);
     streams
@@ -232,7 +234,7 @@ async fn a_new_character_set() {
     let (game, _listening, dir, session) = aria(ON).await;
     let latin1 = "autoconnect = true\ncharset = \"iso-8859-1\"\n";
     let dir = change(dir, &session, latin1).await;
-    session.client.send(ARIA, "é").await.unwrap();
+    session.client.send_text(ARIA, "é").await.unwrap();
     game_reads(&game, b"\xe9\r\n").await;
     assert_eq!(game.connects(), 1, "{:?}", first_connection(&game));
     drop(dir);

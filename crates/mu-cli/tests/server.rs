@@ -183,7 +183,7 @@ fn regular_file_at_socket_path_is_kept() {
 
 async fn stops_on(signal: Signal) {
     let mut server = ServerBuilder::new().start().await;
-    let mut events = Box::pin(server.client().events());
+    let mut events = Box::pin(server.client().events(None));
     let first = wait_until(
         BOUND,
         "first stream item",
@@ -201,7 +201,7 @@ async fn stops_on(signal: Signal) {
         futures::StreamExt::next(&mut events),
     )
     .await;
-    assert_eq!(end, Some(ClientEvent::Lost));
+    assert_eq!(end, Some(ClientEvent::Lost(mu_client::LostCause::Ended)));
     assert!(server.wait_exit().await.success());
     assert!(!server.socket().exists());
 }
@@ -382,10 +382,10 @@ async fn a_missing_keychain_item() {
     );
     let session = Session::start(ServerBuilder::new().arg("--config").arg(conf.path())).await;
     let error = session.client.connect("alpha/aria").await.unwrap_err();
-    assert_eq!(error.code, "failed_precondition");
+    assert_eq!(error.code_name(), "failed_precondition");
     assert!(
-        error.message.contains("keychain:mu/alpha/aria"),
+        error.message().contains("keychain:mu/alpha/aria"),
         "{}",
-        error.message
+        error.message()
     );
 }

@@ -19,6 +19,8 @@ use support::{ConfigDir, game, mode, mu_async, stderr, stdout};
 
 mod support;
 
+use support::SendText as _;
+
 const WORLD: &str = "alpha/aria";
 
 /// A server in `dir` with the journal file `name` of `dir`.
@@ -123,7 +125,7 @@ async fn restore(server: &ServerProcess, file: &Path) -> Output {
 async fn five_events(dir: &Arc<TempDir>) -> PathBuf {
     let mut server = on_file(dir, "src.db").fake_worlds(&[WORLD]).start().await;
     holds(&server, 3).await;
-    server.client().send(WORLD, "one").await.unwrap();
+    server.client().send_text(WORLD, "one").await.unwrap();
     holds(&server, 5).await;
     server.signal(Signal::KILL);
     server.wait_exit().await;
@@ -187,7 +189,7 @@ fn fails_with(output: &Output, text: &str) {
 /// events comes after them.
 async fn still_waits(server: &ServerProcess) {
     let refused = server.client().connect(WORLD).await.unwrap_err();
-    assert_eq!(refused.code, "failed_precondition");
+    assert_eq!(refused.code_name(), "failed_precondition");
     assert_eq!(hello(server).await.last_seq, 0);
 }
 
@@ -712,8 +714,11 @@ async fn an_autoconnect_world_waits() {
         )]
     );
     let refused = server.client().connect(WORLD).await.unwrap_err();
-    assert_eq!(refused.code, "failed_precondition");
-    assert!(refused.message.contains("waits for a restore"), "{refused}");
+    assert_eq!(refused.code_name(), "failed_precondition");
+    assert!(
+        refused.message().contains("waits for a restore"),
+        "{refused}"
+    );
 }
 
 #[tokio::test]
@@ -833,7 +838,7 @@ async fn the_world_of_an_event_after_a_rename() {
     let client = server.client();
     client.connect(WORLD).await.unwrap();
     server.up(WORLD).await;
-    client.send(WORLD, "one").await.unwrap();
+    client.send_text(WORLD, "one").await.unwrap();
     client.disconnect(WORLD).await.unwrap();
     wait_until(BOUND, "the disconnect", async {
         while client.list_worlds().await.unwrap()[0].state != WorldState::WORLD_STATE_DISCONNECTED {

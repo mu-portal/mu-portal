@@ -12,6 +12,8 @@ use support::{
 
 mod support;
 
+use support::SendText as _;
+
 fn serving(dir: &ConfigDir) -> ServerBuilder {
     ServerBuilder::new().arg("--config").arg(dir.path())
 }
@@ -862,7 +864,7 @@ async fn a_syntax_error_beside_a_good_script() {
         .file("scripts/global/bad.lua", "mu.on_input(function(line")
         .file("scripts/global/good.lua", &adds("!"));
     let mut session = fake_session(&dir).await;
-    session.client.send(WORLD, "hi").await.unwrap();
+    session.client.send_text(WORLD, "hi").await.unwrap();
     session.line(WORLD, "You say, \"hi!\"").await;
     let errors = script_errors(session.seen());
     assert_eq!(errors.len(), 1, "{errors:?}");
@@ -876,7 +878,7 @@ async fn a_syntax_error_beside_a_good_script() {
 async fn a_fake_world_with_a_script() {
     let dir = ConfigDir::empty().file(A, &adds("!"));
     let mut session = fake_session(&dir).await;
-    session.client.send(WORLD, "hi").await.unwrap();
+    session.client.send_text(WORLD, "hi").await.unwrap();
     session.line(WORLD, "You say, \"hi!\"").await;
 }
 
@@ -936,7 +938,7 @@ async fn a_reload_that_adds_a_world_records_no_system_line() {
         .file("characters/beta/ben.toml", ON);
     reload(server.socket()).await;
     server.up("beta/ben").await;
-    server.client().send("beta/ben", "hi").await.unwrap();
+    server.client().send_text("beta/ben", "hi").await.unwrap();
     let events = events_until(server, "beta/ben", "hi!").await;
     assert_eq!(system_lines(&events, "beta/ben").len(), 0, "{events:?}");
     drop(dir);

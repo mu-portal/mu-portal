@@ -1,0 +1,770 @@
+//! The client of one server.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::task::{Context, Poll};
+use std::time::Duration;
+
+use connectrpc::ConnectError;
+use connectrpc::client::{ClientConfig, Http2Connection, ServerStream, SharedHttp2Connection};
+use futures::Stream;
+use futures::future::BoxFuture;
+use hyper_util::rt::TokioIo;
+use mu_proto as proto;
+use tracing::Instrument as _;
+
+use crate::ClientError;
+use crate::SendAnswer;
+use crate::events::HashItems;
+use crate::limit::{CALL_LIMIT, within};
+use crate::telemetry::{call_span, ended, no_answer, open_span, opened};
+use crate::transport::{ApiStream, ApiTransport, UnixTransport};
+
+pub(crate) type Transport = SharedHttp2Connection;
+pub(crate) type Events = ServerStream<
+    <Transport as connectrpc::client::ClientTransport>::ResponseBody,
+    proto::__buffa::view::SubscribeResponseView<'static>,
+>;
+
+pub(crate) type Hashes = ServerStream<
+    <Transport as connectrpc::client::ClientTransport>::ResponseBody,
+    proto::__buffa::view::WatchConfigResponseView<'static>,
+>;
+pub(crate) type Backups = ServerStream<
+    <Transport as connectrpc::client::ClientTransport>::ResponseBody,
+    proto::__buffa::view::BackupJournalResponseView<'static>,
+>;
+
+/// The client of one server, over an [`ApiTransport`].
+#[derive(Clone)]
+pub struct PortalClient {
+    pub(crate) inner: proto::PortalServiceClient<Transport>,
+    /// The time limit of each call that gives one answer, or none.
+    limit: Option<Duration>,
+}
+
+impl PortalClient {
+    /// A client of the server at `socket`, over a [`UnixTransport`]. It connects at the first
+    /// call.
+    #[must_use]
+    pub fn unix(socket: impl Into<PathBuf>) -> Self {
+        Self::over(UnixTransport::new(socket))
+    }
+
+    /// A client of the server that `transport` reaches. It opens a stream at the first call, and
+    /// again after the stream ends.
+    #[must_use]
+    pub fn over(transport: impl ApiTransport) -> Self {
+        let authority = http::Uri::from_static("http://localhost");
+        let connector = Connector(Arc::new(transport));
+        let connection =
+            Http2Connection::lazy_with_connector(connector, authority.clone()).shared(1024);
+        Self {
+            inner: proto::PortalServiceClient::new(connection, ClientConfig::new(authority)),
+            limit: Some(CALL_LIMIT),
+        }
+    }
+
+    /// A copy of this client whose calls have the time limit `limit`. The copy shares the
+    /// connection.
+    #[must_use]
+    pub fn with_limit(&self, limit: Duration) -> Self {
+        Self {
+            limit: Some(limit),
+            ..self.clone()
+        }
+    }
+
+    /// A copy of this client whose calls have no time limit, for a caller that bounds its own
+    /// steps with [`within`](crate::within). The copy shares the connection.
+    #[must_use]
+    pub fn without_limit(&self) -> Self {
+        Self {
+            limit: None,
+            ..self.clone()
+        }
+    }
+
+    /// The time limit of each call that gives one answer, or none.
+    #[must_use]
+    pub const fn limit(&self) -> Option<Duration> {
+        self.limit
+    }
+
+    /// Runs one call that gives one answer, under the limit of the client.
+    async fn call<T>(
+        &self,
+        method: &'static str,
+        world: Option<&str>,
+        call: impl Future<Output = Result<T, ConnectError>>,
+    ) -> Result<T, ClientError> {
+        let span = call_span(method, world);
+        // The future of a call is large, so it goes in a box.
+        let call = Box::pin(call.instrument(span.clone()));
+        let result = match self.limit {
+            Some(limit) => within(limit, call)
+                .await
+                .and_then(|answer| answer.map_err(ClientError::from)),
+            None => call.await.map_err(ClientError::from),
+        };
+        if matches!(result, Err(ClientError::NoAnswer { .. })) {
+            no_answer(method);
+        }
+        ended(&span, result)
+    }
+
+    /// Each world with its state.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn list_worlds(&self) -> Result<Vec<proto::World>, ClientError> {
+        Ok(self.list().await?.worlds)
+    }
+
+    /// What the server process is.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn server_status(&self) -> Result<proto::GetServerStatusResponse, ClientError> {
+        let request = proto::GetServerStatusRequest::default();
+        Ok(self
+            .call(
+                "GetServerStatus",
+                None,
+                self.inner.get_server_status(request),
+            )
+            .await?
+            .into_owned())
+    }
+
+    /// Asks the server to stop. The reply names the worlds that made it refuse.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn stop_server(&self, force: bool) -> Result<proto::StopServerResponse, ClientError> {
+        let request = proto::StopServerRequest {
+            force,
+            ..Default::default()
+        };
+        Ok(self
+            .call("StopServer", None, self.inner.stop_server(request))
+            .await?
+            .into_owned())
+    }
+
+    /// Asks the server to restart. The reply names why the server refused.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn restart_server(
+        &self,
+        force: bool,
+    ) -> Result<proto::RestartServerResponse, ClientError> {
+        let request = proto::RestartServerRequest {
+            force,
+            ..Default::default()
+        };
+        Ok(self
+            .call("RestartServer", None, self.inner.restart_server(request))
+            .await?
+            .into_owned())
+    }
+
+    /// The configuration directory that the server read its worlds from, or `None` for a
+    /// server with no directory.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn config_dir(&self) -> Result<Option<String>, ClientError> {
+        Ok(self.list().await?.config_dir)
+    }
+
+    /// The reply of one `ListWorlds` call.
+    async fn list(&self) -> Result<proto::ListWorldsResponse, ClientError> {
+        let request = proto::ListWorldsRequest::default();
+        let reply = self
+            .call("ListWorlds", None, self.inner.list_worlds(request))
+            .await?;
+        Ok(reply.into_owned())
+    }
+
+    /// Sends the text of `send` to its world. A refusal, a failed call and a call with no
+    /// answer in time all give [`SendAnswer::Refused`].
+    pub async fn send(&self, send: &crate::Send) -> SendAnswer {
+        let request = proto::SendRequest {
+            world: send.world().to_owned(),
+            text: send.text().to_owned(),
+            ..Default::default()
+        };
+        match self
+            .call("Send", Some(send.world()), self.inner.send(request))
+            .await
+        {
+            Ok(reply) => SendAnswer::Taken(reply.into_owned().seq),
+            Err(error) => SendAnswer::Refused(error),
+        }
+    }
+
+    /// Connects `world`.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn connect(&self, world: &str) -> Result<(), ClientError> {
+        let request = proto::ConnectRequest {
+            world: world.to_owned(),
+            ..Default::default()
+        };
+        self.call("Connect", Some(world), self.inner.connect(request))
+            .await?;
+        Ok(())
+    }
+
+    /// Asks the game of `world` for the list of its players, and hides the reply.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn refresh_player_names(&self, world: &str) -> Result<(), ClientError> {
+        let request = proto::RefreshPlayerNamesRequest {
+            world: world.to_owned(),
+            ..Default::default()
+        };
+        self.call(
+            "RefreshPlayerNames",
+            Some(world),
+            self.inner.refresh_player_names(request),
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Disconnects `world`.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn disconnect(&self, world: &str) -> Result<(), ClientError> {
+        let request = proto::DisconnectRequest {
+            world: world.to_owned(),
+            ..Default::default()
+        };
+        self.call("Disconnect", Some(world), self.inner.disconnect(request))
+            .await?;
+        Ok(())
+    }
+
+    /// The configuration of the client of `kind`, `os` and `device`.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails, such as `invalid_argument` for a bad name.
+    pub async fn client_config(
+        &self,
+        kind: &str,
+        os: &str,
+        device: &str,
+    ) -> Result<proto::GetClientConfigResponse, ClientError> {
+        let request = proto::GetClientConfigRequest {
+            kind: kind.to_owned(),
+            os: os.to_owned(),
+            device: device.to_owned(),
+            ..Default::default()
+        };
+        Ok(self
+            .call(
+                "GetClientConfig",
+                None,
+                self.inner.get_client_config(request),
+            )
+            .await?
+            .into_owned())
+    }
+
+    /// Asks the server to read its configuration directory again.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn reload_config(&self) -> Result<proto::ReloadConfigResponse, ClientError> {
+        let request = proto::ReloadConfigRequest::default();
+        Ok(self
+            .call("ReloadConfig", None, self.inner.reload_config(request))
+            .await?
+            .into_owned())
+    }
+
+    /// Adds a world with the fields of `request`.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails, also when the server refuses the world.
+    pub async fn add_world(
+        &self,
+        request: proto::AddWorldRequest,
+    ) -> Result<proto::AddWorldResponse, ClientError> {
+        let world = request.world.clone();
+        Ok(self
+            .call("AddWorld", Some(&world), self.inner.add_world(request))
+            .await?
+            .into_owned())
+    }
+
+    /// Asks the server to delete the character file of `world` with the scripts of its
+    /// character, and to remove the world from the engine.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails, also when the server refuses the removal.
+    pub async fn remove_world(
+        &self,
+        world: &str,
+    ) -> Result<proto::RemoveWorldResponse, ClientError> {
+        let request = proto::RemoveWorldRequest {
+            world: world.to_owned(),
+            ..Default::default()
+        };
+        Ok(self
+            .call("RemoveWorld", Some(world), self.inner.remove_world(request))
+            .await?
+            .into_owned())
+    }
+
+    /// Asks the server to give the world `world` the id `new_world`.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails, also when the server refuses the rename.
+    pub async fn rename_world(
+        &self,
+        world: &str,
+        new_world: &str,
+    ) -> Result<proto::RenameWorldResponse, ClientError> {
+        let request = proto::RenameWorldRequest {
+            world: world.to_owned(),
+            new_world: new_world.to_owned(),
+            ..Default::default()
+        };
+        Ok(self
+            .call("RenameWorld", Some(world), self.inner.rename_world(request))
+            .await?
+            .into_owned())
+    }
+
+    /// The store of the passwords that the server gets, or the reason that it has none. With
+    /// `world`, the store of the item that the server made for that world.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails, also for an unknown world or a world with no login.
+    pub async fn get_secret_store(
+        &self,
+        world: Option<&str>,
+    ) -> Result<proto::GetSecretStoreResponse, ClientError> {
+        let request = proto::GetSecretStoreRequest {
+            world: world.map(str::to_owned),
+            ..Default::default()
+        };
+        Ok(self
+            .call(
+                "GetSecretStore",
+                world,
+                self.inner.get_secret_store(request),
+            )
+            .await?
+            .into_owned())
+    }
+
+    /// Writes `password` over the item that the server made for `world`.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails, also when the server refuses the password.
+    pub async fn set_world_password(
+        &self,
+        world: &str,
+        password: String,
+    ) -> Result<proto::SetWorldPasswordResponse, ClientError> {
+        let request = proto::SetWorldPasswordRequest {
+            world: world.to_owned(),
+            password,
+            ..Default::default()
+        };
+        Ok(self
+            .call(
+                "SetWorldPassword",
+                Some(world),
+                self.inner.set_world_password(request),
+            )
+            .await?
+            .into_owned())
+    }
+
+    /// Stores `value` as the secret `name` of the server.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails, also when the server refuses the name or the value.
+    pub async fn set_server_secret(
+        &self,
+        name: &str,
+        value: String,
+    ) -> Result<proto::SetServerSecretResponse, ClientError> {
+        let request = proto::SetServerSecretRequest {
+            name: name.to_owned(),
+            value,
+            ..Default::default()
+        };
+        Ok(self
+            .call(
+                "SetServerSecret",
+                None,
+                self.inner.set_server_secret(request),
+            )
+            .await?
+            .into_owned())
+    }
+
+    /// The names of the secrets of the server.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn list_server_secrets(
+        &self,
+    ) -> Result<proto::ListServerSecretsResponse, ClientError> {
+        let request = proto::ListServerSecretsRequest::default();
+        Ok(self
+            .call(
+                "ListServerSecrets",
+                None,
+                self.inner.list_server_secrets(request),
+            )
+            .await?
+            .into_owned())
+    }
+
+    /// Deletes the secret `name` of the server.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails, also when no secret has the name.
+    pub async fn remove_server_secret(
+        &self,
+        name: &str,
+    ) -> Result<proto::RemoveServerSecretResponse, ClientError> {
+        let request = proto::RemoveServerSecretRequest {
+            name: name.to_owned(),
+            ..Default::default()
+        };
+        Ok(self
+            .call(
+                "RemoveServerSecret",
+                None,
+                self.inner.remove_server_secret(request),
+            )
+            .await?
+            .into_owned())
+    }
+
+    /// Asks the server to read `reference` as a connect reads it.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails, also when the read fails.
+    pub async fn check_secret(
+        &self,
+        reference: &str,
+    ) -> Result<proto::CheckSecretResponse, ClientError> {
+        let request = proto::CheckSecretRequest {
+            reference: reference.to_owned(),
+            ..Default::default()
+        };
+        Ok(self
+            .call("CheckSecret", None, self.inner.check_secret(request))
+            .await?
+            .into_owned())
+    }
+
+    /// Each layout that the server has, and the notice of each bad layout file.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn list_layouts(&self) -> Result<proto::ListLayoutsResponse, ClientError> {
+        let request = proto::ListLayoutsRequest::default();
+        Ok(self
+            .call("ListLayouts", None, self.inner.list_layouts(request))
+            .await?
+            .into_owned())
+    }
+
+    /// Each block of the layout `name` on a screen of `width` columns and `height` rows.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn describe_layout(
+        &self,
+        name: &str,
+        width: u32,
+        height: u32,
+    ) -> Result<proto::DescribeLayoutResponse, ClientError> {
+        let request = proto::DescribeLayoutRequest {
+            name: name.to_owned(),
+            width,
+            height,
+            ..Default::default()
+        };
+        Ok(self
+            .call("DescribeLayout", None, self.inner.describe_layout(request))
+            .await?
+            .into_owned())
+    }
+
+    /// Writes the layout file `name` with `plan`. With `device`, the layer of that device then
+    /// names the layout, for the entry `key` if one is given.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn save_layout(
+        &self,
+        name: &str,
+        plan: proto::Plan,
+        device: Option<&str>,
+        key: Option<&str>,
+    ) -> Result<(), ClientError> {
+        let request = proto::SaveLayoutRequest {
+            name: name.to_owned(),
+            plan: plan.into(),
+            device: device.unwrap_or_default().to_owned(),
+            key: key.unwrap_or_default().to_owned(),
+            ..Default::default()
+        };
+        self.call("SaveLayout", world_of(key), self.inner.save_layout(request))
+            .await?;
+        Ok(())
+    }
+
+    /// Sets the layout of `device` to `name`. With `key`, a world id or the name of a game, it
+    /// sets that entry, and an empty `name` removes the entry.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn use_layout(
+        &self,
+        device: &str,
+        name: &str,
+        key: Option<&str>,
+    ) -> Result<(), ClientError> {
+        let request = proto::UseLayoutRequest {
+            device: device.to_owned(),
+            name: name.to_owned(),
+            key: key.unwrap_or_default().to_owned(),
+            ..Default::default()
+        };
+        self.call("UseLayout", world_of(key), self.inner.use_layout(request))
+            .await?;
+        Ok(())
+    }
+
+    /// Applies one change to a layout, and saves the result.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn edit_layout(
+        &self,
+        request: proto::EditLayoutRequest,
+    ) -> Result<proto::EditLayoutResponse, ClientError> {
+        let world = request.world.clone();
+        let world = (!world.is_empty()).then_some(world.as_str());
+        Ok(self
+            .call("EditLayout", world, self.inner.edit_layout(request))
+            .await?
+            .into_owned())
+    }
+
+    /// One watch of the configuration, with no resume: the current store hash and count of the
+    /// changes of the list, then both again after a change of either.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn watch_config(&self) -> Result<HashStream, ClientError> {
+        let request = proto::WatchConfigRequest::default();
+        let open = self.inner.watch_config(request);
+        Ok(HashStream(opened("WatchConfig", open).await?))
+    }
+
+    /// The stream of a backup of the journal file: the header, then the stored events.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails, for example `failed_precondition` for a journal in
+    /// memory.
+    pub async fn backup_journal(&self) -> Result<BackupStream, ClientError> {
+        let request = proto::BackupJournalRequest::default();
+        let open = self.inner.backup_journal(request);
+        Ok(BackupStream(opened("BackupJournal", open).await?))
+    }
+
+    /// Sends a backup to the server, which puts it in the place of its journal. `requests`
+    /// gives the header first, then each event. The answer holds the count of the events and
+    /// the journal id.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the server refuses the backup or the call fails.
+    pub async fn restore_journal(
+        &self,
+        requests: impl Stream<Item = proto::RestoreJournalRequest> + Send + 'static,
+    ) -> Result<proto::RestoreJournalResponse, ClientError> {
+        Ok(self
+            .call("RestoreJournal", None, self.inner.restore_journal(requests))
+            .await?
+            .into_owned())
+    }
+
+    /// One stream from `from_seq`, with no resume: the `Hello`, then each event.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn subscribe(&self, from_seq: u64) -> Result<EventStream, ClientError> {
+        let request = proto::SubscribeRequest {
+            from_seq,
+            ..Default::default()
+        };
+        let open = self.inner.subscribe(request);
+        Ok(EventStream(opened("Subscribe", open).await?))
+    }
+}
+
+/// One stream of [`PortalClient::subscribe`].
+pub struct EventStream(Events);
+
+impl EventStream {
+    /// The next message. None means a clean end.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the stream ends with an error.
+    pub async fn next(&mut self) -> Result<Option<proto::SubscribeResponse>, ClientError> {
+        Ok(self
+            .0
+            .message()
+            .await?
+            .map(|message| message.to_owned_message()))
+    }
+}
+
+/// One stream of [`PortalClient::backup_journal`].
+pub struct BackupStream(Backups);
+
+impl BackupStream {
+    /// The next message. None means a clean end.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the stream ends with an error.
+    pub async fn next(&mut self) -> Result<Option<proto::BackupJournalResponse>, ClientError> {
+        Ok(self
+            .0
+            .message()
+            .await?
+            .map(|message| message.to_owned_message()))
+    }
+}
+
+/// One stream of [`PortalClient::watch_config`].
+pub struct HashStream(Hashes);
+
+impl HashStream {
+    /// The next message: the store hash and the count of the changes of the list of the
+    /// worlds. None means a clean end.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the stream ends with an error.
+    pub async fn next(&mut self) -> Result<Option<proto::WatchConfigResponse>, ClientError> {
+        Ok(self
+            .0
+            .message()
+            .await?
+            .map(|message| message.to_owned_message()))
+    }
+
+    /// The messages as a stream that ends after a clean end or an error.
+    pub(crate) fn into_stream(self) -> HashItems {
+        Box::pin(futures::stream::unfold(Some(self), |hashes| async move {
+            let mut hashes = hashes?;
+            match hashes.next().await {
+                Ok(Some(message)) => Some((Ok(message), Some(hashes))),
+                Ok(None) => None,
+                Err(error) => Some((Err(error), None)),
+            }
+        }))
+    }
+}
+
+/// The world that the key of a layout entry names: a key with a `/` is a world id, and another
+/// key is the name of a game.
+fn world_of(key: Option<&str>) -> Option<&str> {
+    key.filter(|key| key.contains('/'))
+}
+
+/// The connector that `connectrpc` calls for each new connection: one open of the transport.
+#[derive(Clone)]
+struct Connector(Arc<dyn ApiTransport>);
+
+impl tower_service::Service<http::Uri> for Connector {
+    type Response = TokioIo<Box<dyn ApiStream>>;
+    type Error = ConnectError;
+    type Future = BoxFuture<'static, Result<Self::Response, ConnectError>>;
+
+    fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<Result<(), ConnectError>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, _: http::Uri) -> Self::Future {
+        let span = open_span(self.0.name());
+        let open = self.0.open().instrument(span.clone());
+        Box::pin(async move {
+            match open.await {
+                Ok(stream) => Ok(TokioIo::new(stream)),
+                Err(error) => {
+                    span.record("otel.status_code", "ERROR");
+                    let (context, source) = error.into_parts();
+                    Err(ConnectError::unavailable_from_transport(context, source))
+                }
+            }
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_failed_connect_names_the_socket_path() {
+        let dir = std::env::temp_dir().join("mu-client-no-socket");
+        let path = dir.join("missing.sock");
+        let error = PortalClient::unix(&path).list_worlds().await.unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "unavailable: unix socket connect to {} failed: No such file or directory (os error 2)",
+                path.display()
+            )
+        );
+    }
+}

@@ -15,6 +15,8 @@ use support::{ConfigDir, game_file, mu_async, mu_command, mu_with, reload, stder
 
 mod support;
 
+use support::SendText as _;
+
 /// The game flags of a new game on `mux.example.org:4201` of the type `tinymux`.
 const NEW_GAME: &[&str] = &[
     "--host",
@@ -515,7 +517,7 @@ async fn remove_a_connected_world() {
         stdout(&output),
         "alpha/aria: removed, stays until it disconnects\n"
     );
-    session.client.send("alpha/aria", "bye").await.unwrap();
+    session.client.send_text("alpha/aria", "bye").await.unwrap();
     session
         .kind(
             "alpha/aria",
@@ -953,8 +955,8 @@ async fn the_api_refuses_a_remove_of_a_bad_id() {
     let dir = ConfigDir::base();
     let session = Session::start(serving(dir.path())).await;
     let error = session.client.remove_world("Alpha/Aria").await.unwrap_err();
-    assert_eq!(error.code, "invalid_argument", "{error}");
-    assert!(error.message.starts_with("\"Alpha/Aria\": "), "{error}");
+    assert_eq!(error.code_name(), "invalid_argument", "{error}");
+    assert!(error.message().starts_with("\"Alpha/Aria\": "), "{error}");
 }
 
 #[tokio::test]
@@ -1117,7 +1119,7 @@ async fn reads(session: &mut Session, game: &str, reference: &str, value: &str) 
 /// Asserts that the server cannot read `reference`.
 async fn reads_nothing(server: &ServerProcess, reference: &str) {
     let error = server.client().check_secret(reference).await.unwrap_err();
-    assert!(error.message.contains(reference), "{}", error.message);
+    assert!(error.message().contains(reference), "{}", error.message());
 }
 
 #[tokio::test]

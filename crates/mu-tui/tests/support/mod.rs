@@ -2,7 +2,7 @@
 
 #![allow(dead_code, reason = "each test binary uses a part of this module")]
 
-use mu_client::ClientEvent;
+use mu_client::{ClientError, ClientEvent, Refusal, Send, SendAnswer};
 use mu_config::KeyContext;
 use mu_config::layout::BlockId;
 use mu_config::layout::LayoutFile;
@@ -132,13 +132,63 @@ pub fn world_of(id: &str) -> World {
     }
 }
 
-/// The reply that refuses the line `text` of `world` for `reason`.
-pub fn refused(world: &str, text: &str, reason: &str) -> Reply {
-    Reply::Refused {
-        world: world.to_owned(),
-        text: text.to_owned(),
-        reason: reason.to_owned(),
+/// The sends of `effects`, as world and text.
+pub fn sends_of(effects: &[Effect]) -> Vec<(&str, &str)> {
+    effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Send(send) => Some((send.world(), send.text())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The first send of `effects`.
+pub fn send_of(effects: &[Effect]) -> Send {
+    effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Send(send) => Some(send.clone()),
+            _ => None,
+        })
+        .expect("a send")
+}
+
+/// The answer that the server took `send`.
+pub fn taken(send: &Send) -> Reply {
+    Reply {
+        send: send.id(),
+        answer: SendAnswer::Taken(None),
     }
+}
+
+/// The answer that refuses `send` for `reason`, a refusal with that message.
+pub fn refused(send: &Send, reason: &str) -> Reply {
+    Reply {
+        send: send.id(),
+        answer: SendAnswer::Refused(ClientError::Refused {
+            refusal: Refusal::FailedPrecondition,
+            message: reason.to_owned(),
+        }),
+    }
+}
+
+/// Sends the line `hi` to `world`, with the focus back where it was after the send, and gives
+/// the refusal of the server for `reason`. Gives the effects of the refusal.
+pub fn refuse_a_line(model: &mut Model, world: &str, reason: &str) -> Vec<Effect> {
+    let back = model
+        .focused()
+        .filter(|focused| *focused != world)
+        .map(str::to_owned);
+    if back.is_some() || model.focused().is_none() {
+        run_command(model, &format!("/focus {world}"));
+    }
+    type_text(model, "hi");
+    let send = send_of(&press(model, KeyCode::Enter, Modifiers::NONE));
+    if let Some(back) = back {
+        run_command(model, &format!("/focus {back}"));
+    }
+    update(model, Msg::Reply(refused(&send, reason)))
 }
 
 /// The block id `id`.
@@ -236,7 +286,7 @@ pub fn numbered(world: &str, seq: u64) -> ClientEvent {
 /// A Reset to a journal with the events `first` to `last`.
 pub fn reset_to(first: u64, last: u64) -> ClientEvent {
     ClientEvent::Reset {
-        journal_id: "i".to_owned(),
+        journal_id: "i".to_owned().into(),
         first_seq: first,
         last_seq: last,
     }

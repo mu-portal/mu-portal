@@ -2779,9 +2779,13 @@ dependencies = [
  "connectrpc",
  "futures",
  "http",
+ "hyper-util",
  "mu-proto",
+ "proptest",
  "thiserror 2.0.21",
  "tokio",
+ "tower-service",
+ "tracing",
  "ulid",
 ]
 

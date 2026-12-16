@@ -27,14 +27,14 @@ pub fn reached<T>(
     let reach = Reach::new(&server)?;
     let runtime = Runtime::new().map_err(|error| error.to_string())?;
     runtime.block_on(async {
-        let client = PortalClient::unix(&server.socket);
+        let client = PortalClient::unix(&server.socket).without_limit();
         let called = Cell::new(false);
         let steps = async {
             reach.list(&client).await?;
             called.set(true);
             call(&client).await.map_err(|error| error.to_string())
         };
-        mu_tui::timed(steps, server.wait, || late(&reach, called.get())).await
+        crate::client::timed(steps, server.wait, || late(&reach, called.get())).await
     })
 }
 
@@ -91,14 +91,14 @@ impl Reached {
         // The client starts its connection task on the runtime that it is made in.
         let client = {
             let _entered = runtime.enter();
-            PortalClient::unix(&server.socket)
+            PortalClient::unix(&server.socket).without_limit()
         };
         let answer = runtime.block_on(async {
             let steps = async {
                 reach.list(&client).await?;
                 call(&client).await.map_err(|error| error.to_string())
             };
-            mu_tui::timed(steps, server.wait, || reach.late()).await
+            crate::client::timed(steps, server.wait, || reach.late()).await
         })?;
         let reached = Self {
             runtime,
@@ -138,7 +138,7 @@ impl Reached {
         &self,
         call: impl AsyncFnOnce(&PortalClient) -> Result<T, ClientError>,
     ) -> Result<T, String> {
-        self.runtime.block_on(mu_tui::timed(
+        self.runtime.block_on(crate::client::timed(
             async { call(&self.client).await.map_err(|error| error.to_string()) },
             READ_LIMIT + self.wait,
             || late(&self.reach, true),

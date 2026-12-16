@@ -920,10 +920,7 @@ fn tab_spans(
         |id| clean(&model.label.render(&id, place)),
     );
     // The first send is with the server. The ones after it wait for its reply.
-    let waiting = model
-        .sends
-        .get(&world.id)
-        .map_or(0, |queue| queue.len().saturating_sub(1));
+    let waiting = model.sends.waiting(&world.id);
     let waiting = if waiting == 0 {
         String::new()
     } else {

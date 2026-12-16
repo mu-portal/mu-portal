@@ -62,8 +62,7 @@ model {
       }
 
       transport = part 'Transport' {
-        #planned
-        description 'Planned. Layer 2, in mu-client. It is a trait, because more than one transport ships. A transport only carries bytes.'
+        description 'Layer 2, in mu-client. It is a trait, because more than one transport ships. A transport only carries bytes.'
 
         unix = part 'Unix socket transport' {
           description 'For a surface on the machine of the server.'
@@ -83,7 +82,7 @@ model {
       }
 
       connection = part 'Connection' {
-        description 'Layer 3, in mu-client. A thin form exists today, and the full form is planned. It is one concrete type. It owns the send order of each world, the time limit of a call, the retries and the typed errors. It also owns the resume of the event stream from a sequence number, and the cause of a lost stream.'
+        description 'Layer 3, in mu-client. It is one concrete type. It owns the send order of each world, the time limit of a call, the retries and the typed errors. It also owns the resume of the event stream from a sequence number, and the cause of a lost stream.'
       }
 
       screenRules = part 'Screen rules' {

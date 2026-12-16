@@ -21,6 +21,8 @@ use support::{
 
 mod support;
 
+use support::SendText as _;
+
 /// The game flags of a new game on `mux.example.org:4201` of the type `tinymux`, with the login
 /// name `Aria`.
 const ARIA_LOGIN: &[&str] = &[
@@ -251,8 +253,8 @@ async fn the_api_refuses_a_bad_id() {
         .rename_world("alpha/aria", "Alpha/Bryn")
         .await
         .unwrap_err();
-    assert_eq!(error.code, "invalid_argument", "{error}");
-    assert!(error.message.starts_with("\"Alpha/Bryn\": "), "{error}");
+    assert_eq!(error.code_name(), "invalid_argument", "{error}");
+    assert!(error.message().starts_with("\"Alpha/Bryn\": "), "{error}");
 }
 
 #[tokio::test]
@@ -782,7 +784,7 @@ fn inputs<'a>(events: &'a [mu_proto::Event], world: &str) -> Vec<&'a str> {
 async fn records(session: &mut Session, world: &str, text: &str) -> mu_proto::Event {
     session.client.connect(world).await.unwrap();
     session.server.up(world).await;
-    session.client.send(world, text).await.unwrap();
+    session.client.send_text(world, text).await.unwrap();
     let event = session
         .until(&format!("the input {text} of {world}"), |event| {
             event.world == world && event.kind == EventKind::EVENT_KIND_INPUT && event.text == text
@@ -937,7 +939,7 @@ async fn logs_in_with(session: &mut Session, world: &str) {
 /// Asserts that the server cannot read `reference`.
 async fn reads_nothing(server: &ServerProcess, reference: &str) {
     let error = server.client().check_secret(reference).await.unwrap_err();
-    assert!(error.message.contains(reference), "{}", error.message);
+    assert!(error.message().contains(reference), "{error}");
 }
 
 #[tokio::test]

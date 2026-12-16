@@ -1638,22 +1638,22 @@ opened. The complete license is preserved in
         <text x="576" y="242" class="t-muted" font-size="9.3" text-anchor="middle">worlds, focus, panes</text>
         </g>
 
-        <g id="node-conn" data-node-id="conn" data-node-label="Connection" tabindex="0" role="button" aria-label="Focus Connection, thin now, full planned, Shared client core (Rust)" aria-pressed="false" data-node-kind="backend" data-node-sublabel="thin now, full planned" data-node-context="Shared client core (Rust)">
-          <title>Connection · thin now, full planned · Shared client core (Rust)</title>
+        <g id="node-conn" data-node-id="conn" data-node-label="Connection" tabindex="0" role="button" aria-label="Focus Connection, send order, retries, Shared client core (Rust)" aria-pressed="false" data-node-kind="backend" data-node-sublabel="send order, retries" data-node-context="Shared client core (Rust)">
+          <title>Connection · send order, retries · Shared client core (Rust)</title>
           <rect x="664" y="50" width="128" height="570" rx="8" class="c-mask"/>
           <rect x="664" y="50" width="128" height="570" rx="8" class="c-backend" data-animate="node" style="--step: 11; --flow-node-name: archify-relay-node-10;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(670 56) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
           <text data-node-label="" x="728" y="333" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Connection</text>
-        <text x="728" y="349" class="t-muted" font-size="9" text-anchor="middle">thin now, full planned</text>
+        <text x="728" y="349" class="t-muted" font-size="9" text-anchor="middle">send order, retries</text>
         </g>
 
-        <g id="node-transport" data-node-id="transport" data-node-label="Transport" tabindex="0" role="button" aria-label="Focus Transport, one trait, four kinds, Shared client core (Rust)" aria-pressed="false" data-node-kind="database" data-node-sublabel="one trait, four kinds" data-node-context="Shared client core (Rust)">
+        <g id="node-transport" data-node-id="transport" data-node-label="Transport" tabindex="0" role="button" aria-label="Focus Transport, one trait, four kinds, Shared client core (Rust)" aria-pressed="false" data-node-kind="backend" data-node-sublabel="one trait, four kinds" data-node-context="Shared client core (Rust)">
           <title>Transport · one trait, four kinds · Shared client core (Rust)</title>
           <rect x="820" y="50" width="120" height="570" rx="8" class="c-mask"/>
-          <rect x="820" y="50" width="120" height="570" rx="8" class="c-database" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-19;" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-database" transform="translate(826 56) scale(0.6875)">
+          <rect x="820" y="50" width="120" height="570" rx="8" class="c-backend" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-19;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(826 56) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
           <text data-node-label="" x="880" y="333" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Transport</text>

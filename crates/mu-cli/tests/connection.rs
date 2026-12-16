@@ -10,6 +10,8 @@ use support::process::{BOUND, PW, ServerBuilder, Session};
 
 mod support;
 
+use support::SendText as _;
+
 /// Serves `script` over TCP.
 async fn serve(script: Script) -> (ScriptedGame, Listening) {
     let game = ScriptedGame::new(script);
@@ -38,7 +40,7 @@ async fn no_event_since_start(session: &mut Session) {
     let last = session.seen().last().map_or(0, |event| event.seq);
     let seq = session
         .client
-        .send("beta/bryn", "mark")
+        .send_text("beta/bryn", "mark")
         .await
         .unwrap()
         .unwrap();
@@ -108,7 +110,11 @@ async fn latin1_game() {
     let mut session = start(&conf, &[]).await;
     session.client.connect("alpha/aria").await.unwrap();
     session.line("alpha/aria", "café").await;
-    session.client.send("alpha/aria", "café").await.unwrap();
+    session
+        .client
+        .send_text("alpha/aria", "café")
+        .await
+        .unwrap();
     game_got(&game, cafe).await;
 }
 
@@ -131,8 +137,12 @@ async fn missing_secret_variable_at_connect() {
     let conf = ConfigDir::tcp_world(listening.addr().port(), ARIA_LOGIN);
     let mut session = start(&conf, &[("ARIA_PW", None)]).await;
     let error = session.client.connect("alpha/aria").await.unwrap_err();
-    assert_eq!(error.code, "failed_precondition");
-    assert!(error.message.contains("env:ARIA_PW"), "{}", error.message);
+    assert_eq!(error.code_name(), "failed_precondition");
+    assert!(
+        error.message().contains("env:ARIA_PW"),
+        "{}",
+        error.message()
+    );
     no_event_since_start(&mut session).await;
     assert_eq!(game.connects(), 0);
 }
@@ -166,11 +176,11 @@ async fn a_missing_1password_field() {
         ConfigDir::tcp_world(listening.addr().port(), character).file("server.toml", &server);
     let mut session = start(&conf, &[("OP_TOKEN", Some("tok"))]).await;
     let error = session.client.connect("alpha/aria").await.unwrap_err();
-    assert_eq!(error.code, "failed_precondition");
+    assert_eq!(error.code_name(), "failed_precondition");
     assert!(
-        error.message.contains("op://MUSH/aria/password"),
+        error.message().contains("op://MUSH/aria/password"),
         "{}",
-        error.message
+        error.message()
     );
     no_event_since_start(&mut session).await;
     assert_eq!(game.connects(), 0);

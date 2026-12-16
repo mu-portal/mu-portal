@@ -58,7 +58,9 @@ The trait `ApiTransport` in the new file `crates/mu-client/src/transport.rs` has
 
 `mu-client` runs HTTP/2 over the stream. It gives `connectrpc` a connector that calls `open`, through `Http2Connection::lazy_with_connector`. The connector makes an `OpenError` into the error that `lazy_unix` makes today, with `ConnectError::unavailable_from_transport`. So the text of a failed connect stays the same, and a test fixes that text before the connector changes. The authority of each request stays `http://localhost`.
 
-This needs two crates that are in the lock file already, through `connectrpc`: `tower-service` for the trait of the connector, and `hyper-util` for the adapter from a Tokio stream. Both enter `[workspace.dependencies]` and the list of `mu-client` in `ALLOWED_CRATES`. The adapter of `hyper-util` is not checked against its documentation yet, so a task reads it first.
+This needs two crates that are in the lock file already, through `connectrpc`: `tower-service` for the trait of the connector, and `hyper-util` for the adapter from a Tokio stream. Both enter `[workspace.dependencies]` and the list of `mu-client` in `ALLOWED_CRATES`.
+
+Task 1.1 read the source of the pinned versions. `lazy_with_connector` takes a `tower::Service<Uri>`, which is the trait of `tower-service` under another path. The stream of the connector must implement the IO traits of `hyper`. The adapter `hyper_util::rt::TokioIo` gives these traits to each value with the Tokio traits, and a boxed stream that is `Unpin` has them. The adapter is behind the feature `tokio` of `hyper-util`. Today only `connectrpc` turns that feature on, so `mu-client` names the feature itself. A `ConnectError` from the connector reaches the caller with no change, and `lazy_unix` is `lazy_with_connector` with a connector of `connectrpc`. So the text and the limit of a failed connect stay the same.
 
 The Unix socket is the one implementation, `UnixTransport`, in the same file.
 
@@ -102,7 +104,7 @@ Alternative: one struct with a code enum and a method `is_refusal`. A caller can
 
 `PortalClient` holds a limit, and each call that gives one answer runs under it. The default is `CALL_LIMIT`, 30 seconds, which moves from `crates/mu-tui/src/run.rs` to the new file `crates/mu-client/src/limit.rs`. `with_limit` sets another limit, and `without_limit` sets none.
 
-The function `within` puts one future under a limit. If the limit ends first, it gives `ClientError::NoAnswer`. The future can have any output, so a step of a verb with an error of its own type also fits. A caller uses it for several calls under one limit. `crates/mu-cli/src/client.rs` and `crates/mu-cli/src/reached.rs` do that with `connect_wait`. For those steps they use `without_limit`, which gives a copy of the client with no limit. The client that `crates/mu-cli/src/client.rs` gives to `mu_tui::run` keeps the default limit. The method `limit` gives the limit of a client, and a test asserts it for that client. They keep their own texts for a wait that ended.
+The function `within` puts one future under a limit. If the limit ends first, it gives `ClientError::NoAnswer`. The future can have any output, so a step of a verb with an error of its own type also fits. A caller uses it for several calls under one limit. `crates/mu-cli/src/client.rs` and `crates/mu-cli/src/reached.rs` do that with `connect_wait`. For those steps they use `without_limit`, which gives a copy of the client with no limit. The other clients of the verbs, in `crates/mu-cli/src/remote.rs`, `crates/mu-cli/src/server_control.rs` and `crates/mu-cli/src/journal_verb.rs`, also use `without_limit`, because each verb bounds its own steps with its wait and had no client limit before. The client that `crates/mu-cli/src/client.rs` gives to `mu_tui::run` keeps the default limit. The method `limit` gives the limit of a client, and a test asserts it for that client. They keep their own texts for a wait that ended.
 
 The open of a stream is not under the limit of a call. The connection of `connectrpc` has its own limit for the start of a connection, and the resume tries again by itself.
 
@@ -123,7 +125,7 @@ The limit is a Tokio timeout in the client. The alternative is the deadline of t
 
 A `Send` holds its `SendId`, its world and its text. `SendId` is a number that the queue counts up. `PortalClient::send` takes a `Send` and gives a `SendAnswer`: taken, or refused with a `ClientError`. A send with no answer in time is refused with `NoAnswer`. The queue does no IO, so a test against a relay that forwards no byte proves this for `PortalClient::send`.
 
-The model of the terminal client holds one `Sends` in place of its field `sends`. `Effect::Send` holds a `Send`, and `Reply` holds the `SendId` and the `SendAnswer`. The functions `enqueue`, `next_send` and the queue parts of `on_reply` and `return_waiting` in `crates/mu-tui/src/update.rs` go. The model keeps `put_back`, the notices and the count in the top row, because they are what it shows.
+The model of the terminal client holds one `Sends` in place of its field `sends`. `Effect::Send` holds a `Send`, and `Reply` holds the `SendId` and the `SendAnswer`. The functions `enqueue`, `next_send` and the queue parts of `on_reply` and `return_waiting` in `crates/mu-tui/src/update.rs` go. The model keeps `put_back`, the notices and the count in the top row, because they are what it shows. On a loss, the model gives back the texts of each world in its list. A send of a world that is not in the list is dropped. The model adds a send only for a world of its list, and no code removes a world from the list, so the case does not occur today.
 
 Alternatives:
 

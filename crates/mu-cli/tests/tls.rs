@@ -18,6 +18,8 @@ use support::process::{ServerBuilder, Session};
 
 mod support;
 
+use support::SendText as _;
+
 /// Serves `script` over TLS with `tls`.
 async fn serve(tls: GameTls, script: Script) -> (ScriptedGame, Listening) {
     let game = ScriptedGame::new(script);
@@ -94,7 +96,11 @@ async fn tls_world_connects() {
     );
     let mut session = Session::start(server(&conf)).await;
     connected(&mut session, "alpha/aria").await;
-    session.client.send("alpha/aria", "hello").await.unwrap();
+    session
+        .client
+        .send_text("alpha/aria", "hello")
+        .await
+        .unwrap();
     session.line("alpha/aria", "You say, \"hello\"").await;
 }
 

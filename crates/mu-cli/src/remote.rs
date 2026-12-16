@@ -38,5 +38,5 @@ pub fn run<T>(
         checked_dir(dir, current_uid()).map_err(|error| error.to_string())?;
     }
     let runtime = tokio::runtime::Runtime::new().map_err(|error| error.to_string())?;
-    runtime.block_on(async { work(PortalClient::unix(&server.socket)).await })
+    runtime.block_on(async { work(PortalClient::unix(&server.socket).without_limit()).await })
 }

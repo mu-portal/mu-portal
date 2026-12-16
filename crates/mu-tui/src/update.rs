@@ -2,9 +2,12 @@
 //! the render of [`view`](crate::view) also changes the model, as the module doc of
 //! [`model`](crate::model) says.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
-use mu_client::ClientEvent;
+use mu_client::{
+    Answered, ClientError, ClientEvent, LostCause, Send, SendAnswer, SendId, StoreHash,
+};
 use mu_config::KeyContext;
 use mu_config::stream::{StreamName, Streams};
 use mu_proto::{EventKind, Source, World as ProtoWorld};
@@ -27,8 +30,8 @@ use crate::history_search::Search;
 use crate::keymap::{Chord, Next, Wheel};
 use crate::modal::Modal;
 use crate::model::{
-    ConfigRetry, Drag, HintForm, JournalLines, Late, Level, Listing, Model, Owner, PaneKey,
-    QuitArm, TickWait, World, WorldStatus, line_count,
+    Drag, HintForm, JournalLines, Late, Level, Listing, Model, Owner, PaneKey, QuitArm, TickWait,
+    World, WorldStatus, line_count,
 };
 use crate::pane::{Caps, PaneState};
 use crate::probe::{self, Outcome};
@@ -261,13 +264,8 @@ pub enum Action {
 /// What the loop must do after an update.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
-    /// Send `text` to `world`, and give the result back as a [`Msg::Reply`].
-    Send {
-        /// The world to send to: the world that had the focus at the key.
-        world: String,
-        /// The text of the pose editor, or one line of it.
-        text: String,
-    },
+    /// Make the send to its world, and give the answer back as a [`Msg::Reply`].
+    Send(Send),
     /// Leave the client.
     Quit,
     /// Ask the server for the list of the worlds, and give it back as a [`Msg::Listed`].
@@ -356,25 +354,13 @@ pub enum Timer {
 /// The wait between two ticks of the clock.
 pub const TICK: Duration = Duration::from_secs(1);
 
-/// The result of an [`Effect::Send`].
+/// The answer to an [`Effect::Send`].
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Reply {
-    /// The server took the line.
-    Sent {
-        /// The world of the line.
-        world: String,
-        /// The text of the line.
-        text: String,
-    },
-    /// The server refused the line.
-    Refused {
-        /// The world of the line.
-        world: String,
-        /// The text of the line, which goes back to the pose editor.
-        text: String,
-        /// Why the server refused it.
-        reason: String,
-    },
+pub struct Reply {
+    /// The send that the answer is for.
+    pub send: SendId,
+    /// The answer of the server.
+    pub answer: SendAnswer,
 }
 
 /// [`update`] at the clock time `now_ms`, in milliseconds. A notice of `msg` takes that time.
@@ -444,22 +430,15 @@ fn step(model: &mut Model, msg: Msg) -> Vec<Effect> {
         Msg::Run { entry, arg } => run_entry(model, entry, arg),
         Msg::Client(item) => on_client(model, item),
         Msg::Config(Ok(reply)) => {
-            if model.latest_hash.as_ref() == Some(&reply.store_hash) {
+            let hash = StoreHash::from(reply.store_hash.clone());
+            if model.config_follow.fetched(&hash) {
                 model.apply_config(*reply);
-                model.config_failures = 0;
             }
             Vec::new()
         }
         Msg::Config(Err(reason)) => config_failed(model, &reason),
         Msg::Ghost(generation) => on_ghost(model, generation),
-        Msg::RetryConfig => {
-            model.config_retry = ConfigRetry::Idle;
-            if config_stale(model) {
-                vec![Effect::FetchConfig]
-            } else {
-                Vec::new()
-            }
-        }
+        Msg::RetryConfig => fetch_if(model.config_follow.wait_ended()),
         Msg::Listed(listed) => {
             let again = model.listing == Listing::AskedBeforeChange;
             model.listing = Listing::Idle;
@@ -503,7 +482,7 @@ fn step(model: &mut Model, msg: Msg) -> Vec<Effect> {
             }
             Vec::new()
         }
-        Msg::Reply(reply) => on_reply(model, reply),
+        Msg::Reply(reply) => on_reply(model, &reply),
         Msg::Control { world, result } => {
             if let Err(error) = result {
                 on_control_error(model, &world, error);
@@ -1948,21 +1927,6 @@ fn world_to_send_to(model: &mut Model) -> Option<String> {
     world
 }
 
-/// Adds `texts` to the sends of `world`, in order. If no send of the world waits, the first
-/// one goes to the server now. If one waits, each of `texts` goes after the reply of the send
-/// before it.
-fn enqueue(
-    model: &mut Model,
-    world: String,
-    texts: impl IntoIterator<Item = String>,
-) -> Option<Effect> {
-    let queue = model.sends.entry(world.clone()).or_default();
-    let idle = queue.is_empty();
-    queue.extend(texts);
-    let text = queue.front().filter(|_| idle)?.clone();
-    Some(Effect::Send { world, text })
-}
-
 /// Runs the text of the pose editor as a command, or sends it to the world in focus: as one
 /// line, or for `lines` as one line for each line of the text. A text of one line that starts
 /// with `//` goes without its first `/`. Each line goes to the world that has the focus now,
@@ -1996,9 +1960,12 @@ fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> Vec<Effect> {
         _ => text,
     };
     let effect = if lines {
-        enqueue(model, world, text.split('\n').map(str::to_owned))
+        model
+            .sends
+            .add(&world, text.split('\n').map(str::to_owned))
+            .map(Effect::Send)
     } else {
-        enqueue(model, world, [text])
+        model.sends.add(&world, [text]).map(Effect::Send)
     };
     effect.into_iter().collect()
 }
@@ -2042,38 +2009,34 @@ fn join_lines(model: &mut Model) -> Option<Effect> {
     None
 }
 
-/// True if the latest store hash is not the store hash of the applied configuration.
-fn config_stale(model: &Model) -> bool {
-    model.latest_hash.is_some()
-        && model.latest_hash.as_ref() != model.config.as_ref().map(|config| &config.store_hash)
+/// A fetch of the configuration if `stale`.
+fn fetch_if(stale: bool) -> Vec<Effect> {
+    if stale {
+        vec![Effect::FetchConfig]
+    } else {
+        Vec::new()
+    }
 }
 
-/// The effects of a failed fetch of the configuration. A failure while the configuration is not
-/// stale changes nothing. Otherwise: a notice at the first failure since the last apply, and a
-/// fetch again after a wait by [`mu_client::backoff`] while no other wait runs.
+/// The effects of a failed fetch of the configuration, for `reason`: a notice of the first
+/// failure while the configuration stays stale, and a fetch again after a wait if no other wait
+/// runs.
 fn config_failed(model: &mut Model, reason: &str) -> Vec<Effect> {
-    if !config_stale(model) {
-        return Vec::new();
-    }
-    if model.config_failures == 0 {
+    let failure = model.config_follow.failed();
+    if failure.report {
         model.notice(
             Level::Error,
             &format!("could not get the client configuration: {reason}"),
         );
     }
-    let failures = model.config_failures;
-    model.config_failures = failures.saturating_add(1);
-    if model.config_retry == ConfigRetry::Waiting {
-        return Vec::new();
-    }
-    model.config_retry = ConfigRetry::Waiting;
-    let after = mu_client::backoff()
-        .nth(failures)
-        .unwrap_or(Duration::from_secs(5));
-    vec![Effect::Wait {
-        after,
-        then: Timer::RetryConfig,
-    }]
+    failure
+        .wait
+        .map(|after| Effect::Wait {
+            after,
+            then: Timer::RetryConfig,
+        })
+        .into_iter()
+        .collect()
 }
 
 /// A list of the worlds, unless one is with the server already.
@@ -2161,16 +2124,17 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
             move_catch_up(model, |run| run.resume(last_seq));
             Vec::new()
         }
-        ClientEvent::StoreHash(hash) => {
-            model.latest_hash = Some(hash);
-            if config_stale(model) {
-                vec![Effect::FetchConfig]
-            } else {
-                model.config_failures = 0;
-                Vec::new()
+        ClientEvent::StoreHash(hash) => fetch_if(model.config_follow.hash(hash)),
+        ClientEvent::Lost(cause) => {
+            // One loss gives one notice, until the stream resumes or starts again.
+            if !model.lost {
+                let cause = match cause {
+                    LostCause::Ended => "the server closed the stream".to_owned(),
+                    LostCause::Failed(error) => error.to_string(),
+                };
+                let text = format!("the client lost the server: {cause}");
+                model.keep_notice(Owner::Client, Level::Error, &text);
             }
-        }
-        ClientEvent::Lost => {
             model.lost = true;
             return_waiting(model, "the client lost the server");
             Vec::new()
@@ -2324,32 +2288,42 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
     effects
 }
 
-/// The reply of the server to the first send of a world. After `Sent`, the next send of the
-/// world goes. After `Refused`, no send of the world goes: the refused text and each send
-/// after it go back to the editor, before the text that the player typed since.
-fn on_reply(model: &mut Model, reply: Reply) -> Vec<Effect> {
-    let (world, text, reason) = match reply {
-        Reply::Sent { world, text } => return next_send(model, world, &text).into_iter().collect(),
-        Reply::Refused {
-            world,
-            text,
-            reason,
-        } => (world, text, reason),
+/// The answer of the server to the released send of a world. After a send that the server
+/// took, the next send of the world goes. After a refusal, no send of the world goes: the refused
+/// text and each send after it go back to the editor, before the text that the player typed
+/// since. An answer for a send that the queue does not hold changes nothing.
+fn on_reply(model: &mut Model, reply: &Reply) -> Vec<Effect> {
+    let back = match model.sends.answered(reply.send, &reply.answer) {
+        Answered::Release(next) => return vec![Effect::Send(next)],
+        Answered::Nothing => return Vec::new(),
+        Answered::GiveBack(back) => back,
     };
-    let waits = model
-        .sends
-        .get(&world)
-        .is_some_and(|queue| queue.front() == Some(&text));
-    let lines: Vec<String> = if waits {
-        model.sends.remove(&world).into_iter().flatten().collect()
-    } else {
-        vec![text]
+    let SendAnswer::Refused(error) = &reply.answer else {
+        return Vec::new();
     };
-    let kept = put_back(model, &world, lines);
-    let notice = format!("{reason}{}", in_history(kept));
+    let Some(world) = back.first().map(|send| send.world().to_owned()) else {
+        return Vec::new();
+    };
+    let kept = put_back(
+        model,
+        &world,
+        back.into_iter().map(Send::into_text).collect(),
+    );
+    let notice = format!("{}{}", refusal_reason(error), in_history(kept));
     // The notice is about a line of `world`, so it goes to the notices of that world.
     model.keep_notice(Owner::World(world), Level::Warning, &notice);
     Vec::new()
+}
+
+/// The reason of a refused send that a person reads. A send with no answer in time can still
+/// reach the game, so its reason says so.
+fn refusal_reason(error: &ClientError) -> String {
+    match error {
+        ClientError::NoAnswer { .. } => {
+            format!("{error}, so the game can have the line or not")
+        }
+        _ => error.reason(),
+    }
 }
 
 /// Gives `texts` back to `world`. The first goes alone into the editor of that world, with the
@@ -2391,15 +2365,18 @@ fn put_back(model: &mut Model, world: &str, texts: Vec<String>) -> usize {
 /// the entries that the histories kept. The send with
 /// the server stays, so its reply still moves on or puts back only that send.
 fn return_waiting(model: &mut Model, why: &str) {
-    let mut returned = Vec::new();
-    for world in &model.worlds {
-        if let Some(queue) = model.sends.get_mut(&world.id) {
-            let texts: Vec<String> = queue.drain(1..).collect();
-            if !texts.is_empty() {
-                returned.push((world.id.clone(), texts));
-            }
-        }
-    }
+    let mut lost: HashMap<String, Vec<Send>> = model.sends.lost().into_iter().collect();
+    let returned: Vec<(String, Vec<String>)> = model
+        .worlds
+        .iter()
+        .filter_map(|world| {
+            let back = lost.remove(&world.id)?;
+            Some((
+                world.id.clone(),
+                back.into_iter().map(Send::into_text).collect(),
+            ))
+        })
+        .collect();
     if returned.is_empty() {
         return;
     }
@@ -2421,21 +2398,6 @@ fn return_waiting(model: &mut Model, why: &str) {
             in_history(kept)
         ),
     );
-}
-
-/// The next send of `world`, after the server took `text`. Only the reply of the first send
-/// of the world moves its sends on.
-fn next_send(model: &mut Model, world: String, text: &str) -> Option<Effect> {
-    let queue = model.sends.get_mut(&world)?;
-    if queue.front().map(String::as_str) != Some(text) {
-        return None;
-    }
-    queue.pop_front();
-    let Some(next) = queue.front().cloned() else {
-        model.sends.remove(&world);
-        return None;
-    };
-    Some(Effect::Send { world, text: next })
 }
 
 /// `key` as the pose editor reads it. A key that the editor does not know becomes

@@ -356,7 +356,7 @@ pub struct Model {
     pub(crate) worlds: Vec<World>,
     /// The server instance and its count of the changes of the list of the worlds that the
     /// watch gave last, or none before the first message and after a failed list.
-    pub(crate) list_changes: Option<(String, u64)>,
+    pub(crate) list_changes: Option<(mu_client::InstanceId, u64)>,
     /// An index into `worlds`. After the first list, None if and only if there is no world that
     /// is not gone.
     pub(crate) focus: Option<usize>,
@@ -375,9 +375,7 @@ pub struct Model {
     /// The block in front of each stack, by the id of the first block of its pane.
     pub(crate) fronts: HashMap<BlockId, BlockId>,
     /// The sends of each world that the server did not answer yet, in the order of the keys.
-    /// The first one is with the server. The client sends the next one after that reply. So
-    /// the lines of a world reach the game in order. A world with no such send has no entry.
-    pub(crate) sends: HashMap<String, VecDeque<String>>,
+    pub(crate) sends: mu_client::Sends,
     pub(crate) lost: bool,
     pub(crate) keymap: Keymap,
     /// The keymap of the modal context, which applies while a modal is open.
@@ -429,11 +427,8 @@ pub struct Model {
     pub(crate) list_failure: Option<String>,
     /// The client configuration that the model applied last.
     pub(crate) config: Option<mu_proto::GetClientConfigResponse>,
-    /// The latest store hash of the watch of the configuration.
-    pub(crate) latest_hash: Option<String>,
-    /// The count of the fetches of the configuration that failed since the last apply.
-    pub(crate) config_failures: usize,
-    pub(crate) config_retry: ConfigRetry,
+    /// The store hashes of the configuration, and the retry of its fetch.
+    pub(crate) config_follow: mu_client::ConfigFollow,
     /// The time of the last tick of the clock, in milliseconds since the Unix epoch.
     pub(crate) now_ms: i64,
     pub(crate) tick: TickWait,
@@ -494,19 +489,6 @@ pub(crate) struct Drag {
     pub(crate) refused: Option<String>,
 }
 
-/// Whether an [`Effect::Wait`](crate::update::Effect::Wait) for
-/// [`Timer::RetryConfig`](crate::update::Timer::RetryConfig) waits, so a second
-/// one does not start.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum ConfigRetry {
-    /// No retry waits.
-    #[default]
-    Idle,
-    /// A retry waits, and its [`Msg::RetryConfig`](crate::update::Msg::RetryConfig) did not
-    /// come yet.
-    Waiting,
-}
-
 /// Whether a list of the worlds is with the server, so a second one does not go.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Listing {
@@ -563,7 +545,7 @@ impl Model {
             editors: HashMap::new(),
             input: BlockId::of(BlockKind::Editor),
             fronts: HashMap::new(),
-            sends: HashMap::new(),
+            sends: mu_client::Sends::new(),
             caps,
             theme: Theme::builtin(),
             lost: false,
@@ -595,9 +577,7 @@ impl Model {
             first_list: false,
             echo: Echo::default(),
             config: None,
-            latest_hash: None,
-            config_failures: 0,
-            config_retry: ConfigRetry::Idle,
+            config_follow: mu_client::ConfigFollow::new(),
             now_ms: 0,
             tick: TickWait::Idle,
             journal: JournalLines::None,
@@ -746,12 +726,15 @@ impl Model {
         matches!(self.screen, Some((columns, rows)) if columns < MIN_COLUMNS || rows < MIN_ROWS)
     }
 
+    /// The sends of each world that the server did not answer yet.
+    #[must_use]
+    pub const fn sends(&self) -> &mu_client::Sends {
+        &self.sends
+    }
+
     /// The count of the lines that wait to be sent, in all the worlds.
     pub(crate) fn waiting_lines(&self) -> usize {
-        self.sends
-            .values()
-            .map(std::collections::VecDeque::len)
-            .sum()
+        self.sends.len()
     }
 
     /// The screen of the last frame, as a rectangle at the origin.

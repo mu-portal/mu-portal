@@ -1,0 +1,511 @@
+//! The client library `mu-client` against a running server: the transport of the caller, the
+//! time limit, the sends and the telemetry of the client.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use futures::StreamExt as _;
+use futures::future::BoxFuture;
+use mu_cli::telemetry::Providers;
+use mu_client::{
+    ApiStream, ApiTransport, ClientError, ClientEvent, LostCause, OpenError, PortalClient,
+    SendAnswer, Sends, UnixTransport,
+};
+use opentelemetry::KeyValue;
+use opentelemetry::trace::{SpanKind, Status};
+use opentelemetry_sdk::metrics::InMemoryMetricExporter;
+use opentelemetry_sdk::metrics::data::{
+    AggregatedMetrics, MetricData, ResourceMetrics, ScopeMetrics, SumDataPoint,
+};
+use opentelemetry_sdk::trace::{InMemorySpanExporter, SpanData};
+use rustix::process::Signal;
+use tokio::runtime::Builder;
+use tracing::Dispatch;
+use tracing_subscriber::layer::SubscriberExt as _;
+
+use support::process::{BOUND, Relay, ServerBuilder, ServerProcess, wait_until};
+
+mod support;
+
+/// A transport of the test: it opens the Unix socket of a server and counts its opens.
+struct Counted {
+    socket: PathBuf,
+    opens: Arc<AtomicUsize>,
+}
+
+impl ApiTransport for Counted {
+    fn name(&self) -> &'static str {
+        "counted"
+    }
+
+    fn open(&self) -> BoxFuture<'static, Result<Box<dyn ApiStream>, OpenError>> {
+        self.opens.fetch_add(1, Ordering::SeqCst);
+        let socket = self.socket.clone();
+        Box::pin(async move {
+            let stream = tokio::net::UnixStream::connect(&socket)
+                .await
+                .map_err(|error| OpenError::new("the test socket", error))?;
+            Ok(Box::new(stream) as Box<dyn ApiStream>)
+        })
+    }
+}
+
+/// The limit of a client through a relay that forwards no byte.
+const SHORT_LIMIT: Duration = Duration::from_millis(200);
+
+/// A server with the fake world `alpha/aria`.
+async fn server() -> ServerProcess {
+    ServerBuilder::new()
+        .fake_worlds(&["alpha/aria"])
+        .start()
+        .await
+}
+
+/// A server like [`server`] with a configuration directory of its own, for a call that writes a
+/// file of the configuration.
+async fn server_with_config() -> ServerProcess {
+    let builder = ServerBuilder::new().fake_worlds(&["alpha/aria"]);
+    let config = builder.dir().join("config");
+    std::fs::create_dir(&config).unwrap();
+    builder.env("MU_CONFIG", Some(config)).start().await
+}
+
+/// A relay in front of `server` that forwards no byte.
+fn stalled_relay(server: &ServerProcess) -> Relay {
+    let relay = Relay::start(&server.dir().path().join("relay.sock"), server.socket());
+    relay.stall();
+    relay
+}
+
+#[tokio::test]
+async fn a_call_through_a_stalled_relay_gets_no_answer() {
+    let server = server().await;
+    let relay = stalled_relay(&server);
+    let client = PortalClient::unix(relay.socket()).with_limit(SHORT_LIMIT);
+    let error = client.list_worlds().await.unwrap_err();
+    assert_eq!(
+        (error.to_string(), error),
+        (
+            "the server gave no answer in 200 ms".to_owned(),
+            ClientError::NoAnswer { limit: SHORT_LIMIT }
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_send_through_a_stalled_relay_is_refused() {
+    let server = server().await;
+    let relay = stalled_relay(&server);
+    let client = PortalClient::unix(relay.socket()).with_limit(SHORT_LIMIT);
+    let send = Sends::new().add("alpha/aria", ["one".to_owned()]).unwrap();
+    assert_eq!(
+        client.send(&send).await,
+        SendAnswer::Refused(ClientError::NoAnswer { limit: SHORT_LIMIT })
+    );
+}
+
+#[tokio::test]
+async fn a_client_over_a_transport_of_the_caller() {
+    let server = ServerBuilder::new()
+        .fake_worlds(&["alpha/aria"])
+        .start()
+        .await;
+    let opens = Arc::new(AtomicUsize::new(0));
+    let client = PortalClient::over(Counted {
+        socket: server.socket().to_owned(),
+        opens: Arc::clone(&opens),
+    });
+    let worlds = client.list_worlds().await.unwrap();
+    let ids: Vec<&str> = worlds.iter().map(|world| world.id.as_str()).collect();
+    assert_eq!((ids, opens.load(Ordering::SeqCst)), (vec!["alpha/aria"], 1));
+}
+
+/// The lock that runs the tests of the telemetry one at a time. tracing builds the interest of
+/// each callsite for the whole process from each subscriber that is alive.
+static SERIAL: Mutex<()> = Mutex::new(());
+
+/// The providers of the in-memory exporters under the layers of `mu`, and the exporters.
+struct Memory {
+    providers: Providers,
+    spans: InMemorySpanExporter,
+    metrics: InMemoryMetricExporter,
+}
+
+impl Memory {
+    /// Runs `body` on a runtime of its own, with the layers of the export as the default
+    /// subscriber of this thread, and gives the memory with its result.
+    fn run<T>(body: impl Future<Output = T>) -> (Self, T) {
+        let spans = InMemorySpanExporter::default();
+        let metrics = InMemoryMetricExporter::default();
+        let memory = Self {
+            providers: Providers::with_exporters(Some(spans.clone()), Some(metrics.clone()), "mu"),
+            spans,
+            metrics,
+        };
+        let result = {
+            let _lock = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+            let dispatch =
+                Dispatch::new(tracing_subscriber::registry().with(memory.providers.layers()));
+            let _default = tracing::dispatcher::set_default(&dispatch);
+            let runtime = Builder::new_current_thread().enable_all().build().unwrap();
+            runtime.block_on(body)
+        };
+        (memory, result)
+    }
+
+    /// Each span that ended.
+    fn spans(&self) -> Vec<SpanData> {
+        self.providers.force_flush().unwrap();
+        self.spans.get_finished_spans().unwrap()
+    }
+
+    /// The value of the point of the sum `name` whose attributes hold `attribute`, in its last
+    /// export.
+    fn sum(&self, name: &str, attribute: (&str, &str)) -> Option<u64> {
+        self.providers.force_flush().unwrap();
+        let wanted = KeyValue::new(attribute.0.to_owned(), attribute.1.to_owned());
+        let exports = self.metrics.get_finished_metrics().unwrap();
+        let metric = exports
+            .iter()
+            .flat_map(ResourceMetrics::scope_metrics)
+            .flat_map(ScopeMetrics::metrics)
+            .filter(|metric| metric.name() == name)
+            .last()?;
+        let AggregatedMetrics::U64(MetricData::Sum(sum)) = metric.data() else {
+            panic!("{name} is not a sum of u64: {:?}", metric.data());
+        };
+        sum.data_points()
+            .find(|point| point.attributes().any(|pair| *pair == wanted))
+            .map(SumDataPoint::value)
+    }
+
+    /// The one span named `name`.
+    fn span(&self, name: &str) -> SpanData {
+        let spans: Vec<SpanData> = self
+            .spans()
+            .into_iter()
+            .filter(|span| span.name == name)
+            .collect();
+        assert_eq!(spans.len(), 1, "{name}: {spans:?}");
+        spans.into_iter().next().unwrap()
+    }
+}
+
+/// The value of the attribute `key` of `span`, as text.
+fn attribute(span: &SpanData, key: &str) -> Option<String> {
+    span.attributes
+        .iter()
+        .find(|pair| pair.key.as_str() == key)
+        .map(|pair| pair.value.to_string())
+}
+
+/// The status of `span` and its error code, for a failed call.
+fn failure_of(span: &SpanData) -> (bool, Option<String>) {
+    (
+        matches!(span.status, Status::Error { .. }),
+        attribute(span, "rpc.connect_rpc.error_code"),
+    )
+}
+
+#[test]
+fn a_send_makes_a_client_span() {
+    let (memory, answer) = Memory::run(async {
+        let server = server().await;
+        let send = Sends::new().add("alpha/aria", ["one".to_owned()]).unwrap();
+        server.client().send(&send).await
+    });
+    assert!(matches!(answer, SendAnswer::Taken(_)), "{answer:?}");
+    let span = memory.span("mu.v1.PortalService/Send");
+    let fields =
+        ["mu.world", "rpc.system", "rpc.service", "rpc.method"].map(|key| attribute(&span, key));
+    assert_eq!(
+        (span.span_kind, fields),
+        (
+            SpanKind::Client,
+            [
+                Some("alpha/aria".to_owned()),
+                Some("connect_rpc".to_owned()),
+                Some("mu.v1.PortalService".to_owned()),
+                Some("Send".to_owned())
+            ]
+        )
+    );
+}
+
+#[test]
+fn a_refused_call_marks_its_span() {
+    let (memory, error) = Memory::run(async {
+        let server = server().await;
+        server.client().connect("zeta/zed").await.unwrap_err()
+    });
+    assert_eq!(error.code_name(), "not_found", "{error}");
+    let span = memory.span("mu.v1.PortalService/Connect");
+    assert_eq!(failure_of(&span), (true, Some("not_found".to_owned())));
+}
+
+#[test]
+fn a_call_with_no_answer_marks_its_span() {
+    let (memory, error) = Memory::run(async {
+        let server = server().await;
+        let relay = stalled_relay(&server);
+        let client = PortalClient::unix(relay.socket()).with_limit(SHORT_LIMIT);
+        client.list_worlds().await.unwrap_err()
+    });
+    assert_eq!(error, ClientError::NoAnswer { limit: SHORT_LIMIT });
+    let span = memory.span("mu.v1.PortalService/ListWorlds");
+    assert_eq!(
+        failure_of(&span),
+        (true, Some("deadline_exceeded".to_owned()))
+    );
+}
+
+#[test]
+fn a_span_holds_no_text() {
+    let (memory, answer) = Memory::run(async {
+        let server = server().await;
+        let send = Sends::new()
+            .add("zeta/zed", ["secret words".to_owned()])
+            .unwrap();
+        server.client().send(&send).await
+    });
+    let SendAnswer::Refused(error) = answer else {
+        panic!("the server took the send: {answer:?}");
+    };
+    let message = error.message().to_owned();
+    assert!(!message.is_empty(), "{error:?}");
+    let spans = memory.spans();
+    let texts: Vec<String> = spans
+        .iter()
+        .flat_map(|span| {
+            let status = match &span.status {
+                Status::Error { description } => description.to_string(),
+                _ => String::new(),
+            };
+            span.attributes
+                .iter()
+                .map(|pair| pair.value.to_string())
+                .chain(span.events.iter().map(|event| format!("{event:?}")))
+                .chain([span.name.to_string(), status])
+        })
+        .collect();
+    let leaks: Vec<&String> = texts
+        .iter()
+        .filter(|text| text.contains("secret words") || text.contains(&message))
+        .collect();
+    assert_eq!((spans.is_empty(), leaks), (false, Vec::<&String>::new()));
+}
+
+#[test]
+fn an_open_makes_a_span() {
+    let (memory, worlds) = Memory::run(async {
+        let server = server().await;
+        PortalClient::unix(server.socket())
+            .list_worlds()
+            .await
+            .unwrap()
+    });
+    assert_eq!(worlds.len(), 1);
+    let span = memory.span("transport.open");
+    assert_eq!(
+        (attribute(&span, "mu.transport"), &span.status),
+        (Some("unix".to_owned()), &Status::Unset)
+    );
+}
+
+#[test]
+fn a_failed_open_marks_its_span() {
+    let (memory, ()) = Memory::run(async {
+        let socket = std::env::temp_dir().join("mu-client-no-socket/missing.sock");
+        PortalClient::over(UnixTransport::new(socket))
+            .list_worlds()
+            .await
+            .unwrap_err();
+    });
+    let span = memory.span("transport.open");
+    assert!(matches!(span.status, Status::Error { .. }), "{span:?}");
+}
+
+/// Reads `events` to the first item that `check` accepts.
+async fn read_to(
+    events: &mut (impl futures::Stream<Item = ClientEvent> + Unpin),
+    what: &str,
+    check: impl Fn(&ClientEvent) -> bool,
+) -> ClientEvent {
+    wait_until(BOUND, what, async {
+        loop {
+            let item = events.next().await.expect("the stream has no end");
+            if check(&item) {
+                return item;
+            }
+        }
+    })
+    .await
+}
+
+fn reset(item: &ClientEvent) -> bool {
+    matches!(item, ClientEvent::Reset { .. })
+}
+
+fn lost(item: &ClientEvent) -> bool {
+    matches!(item, ClientEvent::Lost(_))
+}
+
+#[test]
+fn a_lost_stream_is_counted() {
+    let (memory, lost_item) = Memory::run(async {
+        let server = server().await;
+        let relay = Relay::start(&server.dir().path().join("relay.sock"), server.socket());
+        let mut events = Box::pin(PortalClient::unix(relay.socket()).events(None));
+        read_to(&mut events, "the first reset", reset).await;
+        assert!(relay.cut() >= 1, "no connection to cut");
+        read_to(&mut events, "the loss", lost).await
+    });
+    assert!(
+        matches!(lost_item, ClientEvent::Lost(LostCause::Failed(_))),
+        "{lost_item:?}"
+    );
+    assert_eq!(
+        memory.sum("mu.client.stream.losses", ("mu.stream.end", "failed")),
+        Some(1)
+    );
+}
+
+#[test]
+fn a_clean_end_is_counted() {
+    let (memory, lost_item) = Memory::run(async {
+        let mut server = server().await;
+        let mut events = Box::pin(server.client().events(None));
+        read_to(&mut events, "the first reset", reset).await;
+        server.signal(Signal::TERM);
+        let item = read_to(&mut events, "the loss", lost).await;
+        server.wait_exit().await;
+        item
+    });
+    assert_eq!(lost_item, ClientEvent::Lost(LostCause::Ended));
+    assert_eq!(
+        memory.sum("mu.client.stream.losses", ("mu.stream.end", "ended")),
+        Some(1)
+    );
+}
+
+#[test]
+fn a_call_with_no_answer_is_counted() {
+    let (memory, error) = Memory::run(async {
+        let server = server().await;
+        let relay = stalled_relay(&server);
+        let client = PortalClient::unix(relay.socket()).with_limit(SHORT_LIMIT);
+        client.list_worlds().await.unwrap_err()
+    });
+    assert_eq!(error, ClientError::NoAnswer { limit: SHORT_LIMIT });
+    assert_eq!(
+        memory.sum("mu.client.calls.no_answer", ("rpc.method", "ListWorlds")),
+        Some(1)
+    );
+}
+
+#[test]
+fn the_metrics_target_of_the_client_is_the_target_of_the_engine() {
+    assert_eq!(mu_client::METRICS_TARGET, mu_core::METRICS_TARGET);
+}
+
+#[test]
+fn an_added_world_marks_its_span() {
+    let (memory, ()) = Memory::run(async {
+        let server = server_with_config().await;
+        let request = mu_proto::AddWorldRequest {
+            world: "beta/bryn".to_owned(),
+            host: Some("localhost".to_owned()),
+            port: Some(4201),
+            ..Default::default()
+        };
+        let _ = server.client().add_world(request).await;
+    });
+    let span = memory.span("mu.v1.PortalService/AddWorld");
+    assert_eq!(attribute(&span, "mu.world"), Some("beta/bryn".to_owned()));
+}
+
+#[test]
+fn a_renamed_world_marks_its_span_with_the_old_id() {
+    let (memory, ()) = Memory::run(async {
+        let server = server_with_config().await;
+        let _ = server
+            .client()
+            .rename_world("alpha/aria", "alpha/bryn")
+            .await;
+    });
+    let span = memory.span("mu.v1.PortalService/RenameWorld");
+    assert_eq!(attribute(&span, "mu.world"), Some("alpha/aria".to_owned()));
+}
+
+#[test]
+fn an_edit_of_a_layout_with_a_world_marks_its_span() {
+    let (memory, ()) = Memory::run(async {
+        let server = server_with_config().await;
+        let request = mu_proto::EditLayoutRequest {
+            name: "none".to_owned(),
+            world: "alpha/aria".to_owned(),
+            ..Default::default()
+        };
+        let _ = server.client().edit_layout(request).await;
+    });
+    let span = memory.span("mu.v1.PortalService/EditLayout");
+    assert_eq!(attribute(&span, "mu.world"), Some("alpha/aria".to_owned()));
+}
+
+#[test]
+fn an_edit_of_a_layout_with_no_world_has_no_world_in_its_span() {
+    let (memory, ()) = Memory::run(async {
+        let server = server_with_config().await;
+        let request = mu_proto::EditLayoutRequest {
+            name: "none".to_owned(),
+            ..Default::default()
+        };
+        let _ = server.client().edit_layout(request).await;
+    });
+    let span = memory.span("mu.v1.PortalService/EditLayout");
+    assert_eq!(attribute(&span, "mu.world"), None);
+}
+
+#[test]
+fn a_layout_entry_of_a_world_marks_its_span() {
+    let (memory, ()) = Memory::run(async {
+        let server = server_with_config().await;
+        let client = server.client();
+        let _ = client
+            .use_layout("laptop", "default", Some("alpha/aria"))
+            .await;
+        let _ = client
+            .save_layout(
+                "mine",
+                mu_proto::Plan::default(),
+                Some("laptop"),
+                Some("alpha/aria"),
+            )
+            .await;
+    });
+    let worlds = ["UseLayout", "SaveLayout"].map(|method| {
+        attribute(
+            &memory.span(&format!("mu.v1.PortalService/{method}")),
+            "mu.world",
+        )
+    });
+    assert_eq!(
+        worlds,
+        [Some("alpha/aria".to_owned()), Some("alpha/aria".to_owned())]
+    );
+}
+
+#[test]
+fn a_layout_entry_of_a_game_has_no_world_in_its_span() {
+    let (memory, ()) = Memory::run(async {
+        let server = server_with_config().await;
+        let _ = server
+            .client()
+            .use_layout("laptop", "default", Some("alpha"))
+            .await;
+    });
+    let span = memory.span("mu.v1.PortalService/UseLayout");
+    assert_eq!(attribute(&span, "mu.world"), None);
+}

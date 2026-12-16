@@ -136,7 +136,7 @@ fn start(bootstrap: &BootstrapArgs, config: Option<&Path>) -> Result<ExitCode, S
         let mut child = start_server(&target.socket, &log, config)?;
         let mut seen = None;
         let started = until(target.wait, async || {
-            match probe(&target, &PortalClient::unix(&target.socket)).await {
+            match probe(&target, &PortalClient::unix(&target.socket).without_limit()).await {
                 Ok(Some(status)) => return Some(Ok(status)),
                 Ok(None) => {}
                 Err(error) => seen = Some(error),
@@ -245,7 +245,7 @@ fn restart(bootstrap: &BootstrapArgs, force: bool) -> Result<ExitCode, String> {
         drop(client);
         let mut seen = "no server answers".to_owned();
         let new = until(target.wait, async || {
-            match probe(&target, &PortalClient::unix(&target.socket)).await {
+            match probe(&target, &PortalClient::unix(&target.socket).without_limit()).await {
                 Ok(Some(status)) if status.instance_id != old.instance_id => return Some(status),
                 Ok(Some(_)) => "the old run still answers".clone_into(&mut seen),
                 Ok(None) => "no server answers".clone_into(&mut seen),

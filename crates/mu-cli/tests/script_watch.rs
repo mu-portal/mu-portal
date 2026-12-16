@@ -13,6 +13,8 @@ use support::{ConfigDir, connected, game, game_gets, reload, reload_lines};
 
 mod support;
 
+use support::SendText as _;
+
 const ARIA: &str = "alpha/aria";
 const BEA: &str = "alpha/bea";
 const A: &str = "scripts/global/a.lua";
@@ -454,7 +456,7 @@ async fn a_fake_world_beside_a_configured_world() {
     up(&mut session, ARIA).await;
     save(&dir, A, &adds("?"));
     applied(&mut session, ARIA).await;
-    session.client.send(fake, "hi").await.unwrap();
+    session.client.send_text(fake, "hi").await.unwrap();
     session.line(fake, "You say, \"hi!\"").await;
 }
 

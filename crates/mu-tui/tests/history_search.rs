@@ -1,5 +1,6 @@
 //! The history search: the ranking of the texts, the list, its keys and its box.
 
+use mu_client::Send;
 use mu_config::KeyContext;
 use mu_proto::GetClientConfigResponse;
 use mu_tui::completion::Anchor;
@@ -9,7 +10,7 @@ use mu_tui::history_search::Search;
 use mu_tui::modal::{Modal, ModalMove};
 use mu_tui::probe::Outcome;
 use mu_tui::width::Profile;
-use mu_tui::{Effect, Model, Msg, Reply, update, view};
+use mu_tui::{Effect, Model, Msg, update, view};
 use proptest::prelude::*;
 use ratatui::Terminal;
 use ratatui::backend::{Backend, TestBackend};
@@ -20,7 +21,9 @@ use termina::Event as TermEvent;
 use termina::event::{KeyCode, Modifiers, MouseEvent, MouseEventKind};
 use unicode_segmentation::UnicodeSegmentation;
 
-use support::{bind_keys, press, refused, type_lines, type_text, world_of, xterm};
+use support::{
+    bind_keys, press, refused, send_of, sends_of, taken, type_lines, type_text, world_of, xterm,
+};
 
 mod support;
 
@@ -529,21 +532,13 @@ fn wheel(app: &mut Model, kind: MouseEventKind) -> Vec<Effect> {
     update(app, Msg::Terminal(TermEvent::Mouse(mouse)))
 }
 
-/// The first send of `effects`, as world and text.
-fn send_of(effects: &[Effect]) -> Option<(String, String)> {
-    effects.iter().find_map(|effect| match effect {
-        Effect::Send { world, text } => Some((world.clone(), text.clone())),
-        _ => None,
-    })
-}
-
 /// Sends `text` from the empty editor, and the server takes it.
 fn send(app: &mut Model, text: &str) {
     assert_eq!(app.input(), "");
     paste(app, text);
     let effects = press(app, KeyCode::Enter, Modifiers::NONE);
-    let (world, text) = send_of(&effects).expect("a send");
-    assert_eq!(update(app, Msg::Reply(Reply::Sent { world, text })), []);
+    let send = send_of(&effects);
+    assert_eq!(update(app, Msg::Reply(taken(&send))), []);
 }
 
 /// The open history search.
@@ -868,7 +863,7 @@ fn ctrl_c_closes_the_search() {
 /// Presses Enter in the open search. The search closes, and the key sends nothing.
 fn accept(app: &mut Model) {
     let effects = press(app, KeyCode::Enter, Modifiers::NONE);
-    assert_eq!(send_of(&effects), None);
+    assert!(sends_of(&effects).is_empty(), "{effects:?}");
     assert!(app.modal().is_none());
 }
 
@@ -1046,7 +1041,7 @@ proptest! {
                     if *up { MouseEventKind::ScrollUp } else { MouseEventKind::ScrollDown },
                 ),
             };
-            prop_assert_eq!(send_of(&effects), None);
+            prop_assert!(sends_of(&effects).is_empty(), "{effects:?}");
             prop_assert_eq!(&(app.input(), app.walk(ARIA)), &before, "{:?}", act);
         }
     }
@@ -1054,16 +1049,16 @@ proptest! {
 
 /// Types `lines` and presses Alt+Enter, so the first line is with the server and the others wait
 /// behind it. Gives the send of the first line.
-fn send_lines(app: &mut Model, lines: &[&str]) -> (String, String) {
+fn send_lines(app: &mut Model, lines: &[&str]) -> Send {
     type_lines(app, lines);
     let effects = press(app, KeyCode::Enter, Modifiers::ALT);
-    send_of(&effects).expect("a send")
+    send_of(&effects)
 }
 
 /// The server refuses `send`, because the world is not connected.
-fn refuse(app: &mut Model, (world, text): (String, String)) {
-    let reason = format!("{world} is not connected");
-    update(app, Msg::Reply(refused(&world, &text, &reason)));
+fn refuse(app: &mut Model, send: &Send) {
+    let reason = format!("{} is not connected", send.world());
+    update(app, Msg::Reply(refused(send, &reason)));
 }
 
 #[test]
@@ -1073,14 +1068,14 @@ fn a_refused_text_while_the_search_is_open() {
     ctrl(&mut app, 'r');
     key(&mut app, KeyCode::Up);
     assert_eq!(selected(&app), Some("old"));
-    refuse(&mut app, first);
+    refuse(&mut app, &first);
     assert_eq!(listed(&app), ["old", "one\ntwo", "two"]);
     assert_eq!(selected(&app), Some("old"));
 }
 
 /// The model of a world with a full history: `t1` up to the limit less 1, then a text of two
 /// lines. The first line is with the server, and the second waits. The search is open.
-fn opened_at_the_limit() -> (Model, (String, String)) {
+fn opened_at_the_limit() -> (Model, Send) {
     let texts: Vec<String> = (1..HISTORY_LIMIT).map(|at| format!("t{at}")).collect();
     let mut app = client(&texts);
     let first = send_lines(&mut app, &["one", "two"]);
@@ -1099,7 +1094,7 @@ fn a_refused_text_at_the_limit_of_the_history() {
         key(&mut app, KeyCode::Up);
     }
     assert_eq!(selected(&app), Some("t500"));
-    refuse(&mut app, first);
+    refuse(&mut app, &first);
     assert_eq!(selected(&app), Some("t500"));
     accept(&mut app);
     assert_eq!(app.input(), "t500");
@@ -1110,7 +1105,7 @@ fn a_refused_text_at_the_limit_of_the_history() {
     let (mut app, first) = opened_at_the_limit();
     key(&mut app, KeyCode::Home);
     assert_eq!(selected(&app), Some("t1"));
-    refuse(&mut app, first);
+    refuse(&mut app, &first);
     assert_eq!(selected(&app), Some("two"));
 }
 
@@ -1324,12 +1319,12 @@ fn a_refused_text_closes_the_search() {
     let mut app = client(&["one"]);
     configure(&mut app, EDITOR_MIDDLE, &[]);
     type_lines(&mut app, &["a", "b"]);
-    let sent = send_of(&press(&mut app, KeyCode::Enter, Modifiers::NONE)).expect("a send");
+    let sent = send_of(&press(&mut app, KeyCode::Enter, Modifiers::NONE));
     draw_at(&mut app, 80, 8);
     ctrl(&mut app, 'r');
     draw_at(&mut app, 80, 8);
     assert!(search(&app).is_some());
-    refuse(&mut app, sent);
+    refuse(&mut app, &sent);
     draw_at(&mut app, 80, 8);
     assert_eq!((title(&app), app.input()), (None, "a\nb".to_owned()));
 }

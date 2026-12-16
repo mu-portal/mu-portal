@@ -4,7 +4,7 @@
 use mu_tui::probe::Outcome;
 use mu_tui::width::Profile;
 use mu_tui::wrap::{self, Row};
-use mu_tui::{Effect, Model, Msg, update, view};
+use mu_tui::{Model, Msg, update, view};
 use proptest::prelude::*;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -100,13 +100,7 @@ fn line_wider_than_the_editor() {
         ]
     );
     let effects = press(&mut app, KeyCode::Enter, Modifiers::NONE);
-    assert_eq!(
-        effects,
-        [Effect::Send {
-            world: "alpha/aria".to_owned(),
-            text
-        }]
-    );
+    assert_eq!(support::sends_of(&effects), [("alpha/aria", text.as_str())]);
 }
 
 #[test]

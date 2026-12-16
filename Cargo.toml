@@ -54,6 +54,10 @@ futures = "0.3.34"
 governor = { version = "0.10.4", default-features = false, features = ["std"] }
 hex = "0.4.3"
 http = "1.5.0"
+# The adapter `TokioIo` is behind the feature `tokio`.
+hyper-util = { version = "0.1.22", default-features = false, features = [
+  "tokio",
+] }
 insta = "1.49.0"
 # No network and no file reads: a test checks the backup lines against one schema file.
 jsonschema = { version = "0.66.1", default-features = false }
@@ -124,7 +128,13 @@ rusqlite = { version = "0.43.0", default-features = false, features = [
   "cache",
 ] }
 rusqlite_migration = "2.9.0"
-rustix = { version = "1.1.6", features = ["fs", "process", "pty", "system", "termios"] }
+rustix = { version = "1.1.6", features = [
+  "fs",
+  "process",
+  "pty",
+  "system",
+  "termios",
+] }
 rustls = { version = "0.23.46", default-features = false, features = [
   "aws_lc_rs",
   "prefer-post-quantum",
@@ -177,6 +187,7 @@ tonic = { version = "0.14.9", default-features = false, features = [
   "tls-aws-lc",
   "tls-native-roots",
 ] }
+tower-service = "0.3.3"
 tracing = "0.1.44"
 tracing-opentelemetry = { version = "0.34.0", default-features = false, features = [
   "metrics",

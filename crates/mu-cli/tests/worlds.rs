@@ -10,6 +10,8 @@ use support::{BASE_GAME, ConfigDir, mu, stderr, stdout};
 
 mod support;
 
+use support::SendText as _;
+
 fn last(session: &Session) -> u64 {
     session.seen().last().map_or(0, |event| event.seq)
 }
@@ -17,7 +19,12 @@ fn last(session: &Session) -> u64 {
 /// Sends `mark` to `world` and checks that its input event comes right after `after`, so the
 /// server recorded no event in between.
 async fn no_event_since(session: &mut Session, world: &str, after: u64) {
-    let seq = session.client.send(world, "mark").await.unwrap().unwrap();
+    let seq = session
+        .client
+        .send_text(world, "mark")
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(seq, after + 1, "an event came between {after} and the mark");
 }
 
@@ -36,7 +43,11 @@ async fn fake_world_answers() {
     let mut session = Session::with_worlds(&["alpha/aria"]).await;
     let welcome = session.welcome("alpha/aria").await;
     assert_eq!(welcome.source, Source::SOURCE_GAME);
-    session.client.send("alpha/aria", "hello").await.unwrap();
+    session
+        .client
+        .send_text("alpha/aria", "hello")
+        .await
+        .unwrap();
     let answer = session.line("alpha/aria", "You say, \"hello\"").await;
     assert_eq!(answer.source, Source::SOURCE_GAME);
     assert!(answer.seq > welcome.seq);
@@ -45,7 +56,11 @@ async fn fake_world_answers() {
 #[tokio::test]
 async fn fake_world_gets_a_joined_line() {
     let mut session = Session::with_worlds(&["alpha/aria"]).await;
-    session.client.send("alpha/aria", "one\ntwo").await.unwrap();
+    session
+        .client
+        .send_text("alpha/aria", "one\ntwo")
+        .await
+        .unwrap();
     session.line("alpha/aria", "You say, \"one%rtwo\"").await;
 }
 
@@ -99,9 +114,9 @@ async fn two_worlds_connect() {
 #[tokio::test]
 async fn two_characters_on_one_game() {
     let mut session = Session::with_worlds(&["alpha/aria", "alpha/ash"]).await;
-    session.client.send("alpha/aria", "one").await.unwrap();
+    session.client.send_text("alpha/aria", "one").await.unwrap();
     session.line("alpha/aria", "You say, \"one\"").await;
-    session.client.send("alpha/ash", "two").await.unwrap();
+    session.client.send_text("alpha/ash", "two").await.unwrap();
     session.line("alpha/ash", "You say, \"two\"").await;
     let ash = session
         .seen()
@@ -117,10 +132,10 @@ async fn send_to_unknown_world() {
     let after = last(&session);
     let error = session
         .client
-        .send("nowhere/nobody", "hello")
+        .send_text("nowhere/nobody", "hello")
         .await
         .unwrap_err();
-    assert_eq!(error.code, "not_found");
+    assert_eq!(error.code_name(), "not_found");
     no_event_since(&mut session, "alpha/aria", after).await;
 }
 
@@ -133,10 +148,10 @@ async fn send_to_disconnected_world() {
         .await;
     let error = session
         .client
-        .send("alpha/aria", "hello")
+        .send_text("alpha/aria", "hello")
         .await
         .unwrap_err();
-    assert_eq!(error.code, "failed_precondition");
+    assert_eq!(error.code_name(), "failed_precondition");
     session.client.connect("alpha/aria").await.unwrap();
     let back = session
         .kind("alpha/aria", EventKind::EVENT_KIND_CONNECTED, gone.seq)
@@ -151,8 +166,12 @@ async fn send_to_disconnected_world() {
 async fn line_break_is_refused(text: &str) {
     let mut session = Session::with_worlds(&["alpha/aria"]).await;
     let after = last(&session);
-    let error = session.client.send("alpha/aria", text).await.unwrap_err();
-    assert_eq!(error.code, "invalid_argument");
+    let error = session
+        .client
+        .send_text("alpha/aria", text)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code_name(), "invalid_argument");
     no_event_since(&mut session, "alpha/aria", after).await;
     let echo = session.line("alpha/aria", "You say, \"mark\"").await;
     let lines: Vec<&str> = session
@@ -178,7 +197,7 @@ async fn empty_send_reaches_game() {
     let mut session = Session::with_worlds(&["alpha/aria"]).await;
     let seq = session
         .client
-        .send("alpha/aria", "")
+        .send_text("alpha/aria", "")
         .await
         .unwrap()
         .unwrap();
@@ -205,7 +224,7 @@ async fn one_world_drops() {
         .await;
     session
         .client
-        .send("beta/bryn", "still here")
+        .send_text("beta/bryn", "still here")
         .await
         .unwrap();
     session.line("beta/bryn", "You say, \"still here\"").await;
@@ -382,7 +401,11 @@ async fn failed_autoconnect_does_not_stop_start() {
 #[tokio::test]
 async fn fake_world_does_not_reconnect() {
     let mut session = Session::with_worlds(&["alpha/aria"]).await;
-    session.client.send("alpha/aria", "@drop").await.unwrap();
+    session
+        .client
+        .send_text("alpha/aria", "@drop")
+        .await
+        .unwrap();
     let gone = session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
@@ -487,7 +510,7 @@ async fn the_fake_world_sends_a_given_line() {
     let welcome = session.welcome("alpha/aria").await;
     let client = session.client.clone();
     client
-        .send("alpha/aria", "@line Bob pages: hi")
+        .send_text("alpha/aria", "@line Bob pages: hi")
         .await
         .unwrap();
     let next = session
@@ -501,7 +524,7 @@ async fn the_fake_world_sends_a_given_line() {
 /// The game line `text` of the fake world `alpha/aria` after the player sends `line`.
 async fn answer(line: &str, text: &str) -> mu_proto::Event {
     let mut session = Session::with_worlds(&["alpha/aria"]).await;
-    session.client.send("alpha/aria", line).await.unwrap();
+    session.client.send_text("alpha/aria", line).await.unwrap();
     session.line("alpha/aria", text).await
 }
 
@@ -510,7 +533,7 @@ async fn typed_names(lines: &[&str]) -> Vec<Vec<String>> {
     let mut session = Session::with_worlds(&["alpha/aria"]).await;
     let mut names = Vec::new();
     for line in lines {
-        session.client.send("alpha/aria", line).await.unwrap();
+        session.client.send_text("alpha/aria", line).await.unwrap();
         let event = session
             .until(&format!("the player event {line:?}"), |event| {
                 event.kind == EventKind::EVENT_KIND_INPUT && event.text == *line

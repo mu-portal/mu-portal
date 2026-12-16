@@ -47,9 +47,8 @@ pub use model::{
 pub use pane::{Caps, OutputPane, PaneState, Position};
 pub use registry::{Arg, ArgKind, ENTRIES, Entry, EntryId, Group, candidates};
 pub use run::{
-    Answers, CALL_LIMIT, Call, Panic, Replies, control_error, control_of, draw_frame, ended,
-    needs_frame, next_reply, reason_of, reply_channel, reply_of, run, spawn_reply, start, step,
-    system_ms, take, timed, within,
+    Answers, Call, Panic, Replies, control_error, draw_frame, ended, needs_frame, next_reply,
+    reply_channel, run, spawn_reply, start, step, system_ms, take,
 };
 pub use text::echo_rows;
 pub use update::{Action, ControlError, Effect, Msg, Reply, TICK, Timer, update, update_at};

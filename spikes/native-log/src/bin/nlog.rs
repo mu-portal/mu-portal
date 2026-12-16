@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use mu_client::{SendAnswer, Sends};
 use mu_core::{EventKind, FileJournal, Journal as _, NewEvent, Source, WorldId};
 use native_log::{Change, Listener, LogCore, Options, PANE, corpus};
 
@@ -88,7 +89,9 @@ fn feed(socket: &str, world: &str, rate: u32, seconds: u32) {
                 let world = world.to_owned();
                 let failed = Arc::clone(&failed);
                 tasks.spawn(async move {
-                    if client.send(&world, &text).await.is_err() {
+                    if let Some(send) = Sends::new().add(&world, [text])
+                        && let SendAnswer::Refused(_) = client.send(&send).await
+                    {
                         failed.fetch_add(1, Ordering::Relaxed);
                     }
                 });
@@ -98,7 +101,9 @@ fn feed(socket: &str, world: &str, rate: u32, seconds: u32) {
         }
         while tasks.join_next().await.is_some() {}
         let elapsed = started.elapsed().as_secs_f64();
-        let _ = client.send(world, "@line NLOG-END").await;
+        if let Some(send) = Sends::new().add(world, ["@line NLOG-END".to_owned()]) {
+            let _ = client.send(&send).await;
+        }
         eprintln!(
             "fed {sent} lines in {elapsed:.2} s ({:.0}/s), {} failed",
             sent as f64 / elapsed,

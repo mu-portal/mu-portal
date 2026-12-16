@@ -256,7 +256,9 @@ impl LogCore {
         let client = self.client.clone();
         let world = self.world.clone();
         self.runtime.spawn(async move {
-            let _ = client.send(&world, &text).await;
+            if let Some(send) = mu_client::Sends::new().add(&world, [text]) {
+                let _ = client.send(&send).await;
+            }
         });
     }
 }
