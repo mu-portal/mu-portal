@@ -51,11 +51,11 @@ Each half is a set of functions and concrete types. There is no trait, because n
 
 ### D4: The lines go through the encryption before they reach the file
 
-`write_backup` gets an `Option<age::Encryptor>`. It writes to an enum with two variants: the `BufWriter` of today, or an `age::stream::StreamWriter` around that `BufWriter`. The enum implements `Write`, and its `finish` gives the temporary file back. For the encrypted variant, `finish` first writes the last part of the age file. The rest of `write_backup` stays: the temporary file in the same directory, the mode 0600, the sync and `persist_noclobber`.
+`write_backup` gets an `Option<age::Encryptor>`. The whole backup is one age stream, and not one for each line. `write_backup` writes to an enum with two variants: the `BufWriter` of today, or an `age::stream::StreamWriter` around that `BufWriter`. The enum implements `Write`, and its `finish` gives the temporary file back. For the encrypted variant, `finish` first writes the last part of the age file. The rest of `write_backup` stays: the temporary file in the same directory, the mode 0600, the sync and `persist_noclobber`.
 
 The `StreamWriter` keeps at most 64 KiB of plain text in memory, and writes a part only after its encryption. So the temporary file never holds plain text, and the verb never holds the journal. A backup that fails drops the temporary file, as today.
 
-Alternative: write the plain file, then encrypt it. Rejected, because the plain text reaches the disk.
+Alternative: write the plain file, then encrypt it. Rejected, because the plain text reaches the disk. Alternative: a JSON Lines file whose lines are each encrypted. Rejected, because this is a file format of our own. It also shows the count and the length of the events, and repeats the key data on each line.
 
 ### D5: A restore reads the kind of the file from its start
 
@@ -80,11 +80,11 @@ Alternative: an environment variable, as some backup tools have. Rejected, becau
 | `NoMatchingKeys` | `no identity opens the backup, or the backup is damaged` |
 | `DecryptionFailed` at the open, with a passphrase | `the passphrase is wrong or the backup is damaged` |
 | `UnknownFormat` | `the backup is damaged, or a later version of age made it` |
-| `ExcessiveWork` | The text of the crate |
+| `ExcessiveWork` | `the passphrase of the backup has the work factor <n>, and mu accepts at most 22` |
 | Each other error at the open | `the backup is damaged or ends early` |
 | `InvalidData` or `UnexpectedEof` in a read of the lines | `the backup is damaged or ends early` |
 
-A damaged key part of the header gives `NoMatchingKeys`, so the first row names both causes. The crate gives `UnknownFormat` also for a header that does not parse, so the third row names both causes too. The text of the crate only tells the player to upgrade. A small reader around the `StreamReader` gives the text of the last row. The error then takes the path of a line that does not read, which is there today: the verb sends a message with no event, and the server refuses the restore. This holds also for damage after the last event line, because the verb ends the stream only after the reader comes to the end of the file with no error.
+A damaged key part of the header gives `NoMatchingKeys`, so the first row names both causes. The crate gives `UnknownFormat` also for a header that does not parse, so the third row names both causes too. The text of the crate only tells the player to upgrade. For `ExcessiveWork`, the crate computes a duration with a shift that can overflow, so `mu` writes its own text. A small reader around the `StreamReader` gives the text of the last row. The error then takes the path of a line that does not read, which is there today: the verb sends a message with no event, and the server refuses the restore. This holds also for damage after the last event line, because the verb ends the stream only after the reader comes to the end of the file with no error.
 
 The error of a bad `--recipient` names the option, and never the text. So the verb parses the key itself, and not through a clap `value_parser`, because clap shows the bad value. A player can also type a secret key in the place of the path of `--recipients-file` or `--identity`. The verb refuses a path that starts with `AGE-SECRET-KEY-`, with no regard to the case of the letters, and the error names only the option.
 
@@ -159,7 +159,7 @@ None. D8 gives the reason. A player who goes back to an older `mu` can decrypt a
 - I1: No file that an encrypted backup writes holds plain text at any time. Enforced: `crates/mu-cli/src/journal_verb.rs`. Test: `an_encrypted_backup_writes_only_age_data` in `crates/mu-cli/src/journal_verb.rs`.
 - I2: A failed encrypted backup leaves no file. Enforced: `crates/mu-cli/src/journal_verb.rs`. Test: `a_failed_encrypted_stream_leaves_no_file` in `crates/mu-cli/src/journal_verb.rs`.
 - I3: A backup that does not decrypt to its end changes no journal. Enforced: `crates/mu-cli/src/journal_verb.rs`. Test: `damage_after_good_lines` and `damage_after_the_last_event` in `crates/mu-cli/tests/journal_backup.rs`.
-- I4: No error shows a secret key, or the text that the user gave as a key. Enforced: `crates/mu-cli/src/backup_age.rs`. Test: `a_secret_key_as_a_recipient_is_not_shown`, `a_secret_key_in_the_place_of_a_file_is_not_shown` and `a_bad_identity_file` in `crates/mu-cli/tests/journal_backup.rs`.
+- I4: No error of `--recipient`, `--recipients-file` or `--identity` shows a secret key, or the text that the user gave as a key. Enforced: `crates/mu-cli/src/backup_age.rs`. Test: `a_secret_key_as_a_recipient_is_not_shown`, `a_secret_key_in_the_place_of_a_file_is_not_shown` and `a_bad_identity_file` in `crates/mu-cli/tests/journal_backup.rs`.
 
 ## Not covered
 
@@ -168,7 +168,7 @@ None. D8 gives the reason. A player who goes back to an older `mu` can decrypt a
 - The history of the shell: a secret key that a player types after `--recipient` is in it, although `mu` does not show the key.
 - A restore with the backup itself on stdin and its passphrase on stdin. Both need the same stream. The player can run it on a terminal or give a file.
 - An identity file that other users can read. `mu` gives no warning.
-- An age file of another tool with a work factor above 22. The restore refuses it with the text of the crate.
+- An age file of another tool with a work factor above 22. The restore refuses it and names both numbers.
 - Damage in the first bytes of an age file, the mark of D5. The restore then reads it as a plain backup and says that line 1 is bad. The status is 1, and the journal does not change.
 - A backup that a signal ends, such as Ctrl-C. The temporary file can stay in the directory, as for a plain backup. For an encrypted backup, it holds only age data.
 - A passphrase with a line break. The prompt and stdin both end at the line.

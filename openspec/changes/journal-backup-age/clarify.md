@@ -12,7 +12,7 @@ The author proposed each answer below, and the owner approved them on 2026-12-16
 
 ### Q2: How does a restore get its key or its passphrase, with no secret on the command line or in the process list?
 
-**Answer:** Proposed by the author: `--identity <file>` names the file with the secret key. A passphrase comes from a prompt on the terminal, or from one line of stdin when stdin is no terminal. A file descriptor needs no option of its own, because `--identity /dev/fd/3` and `--identity /dev/stdin` read one. There is no environment variable. A child process inherits it, and other programs of the same user can read it.
+**Answer:** `--identity <file>` names the file with the secret key. A passphrase comes from a prompt on the terminal, or from one line of stdin when stdin is no terminal. A file descriptor needs no option of its own, because `--identity /dev/fd/3` and `--identity /dev/stdin` read one. There is no environment variable. A child process inherits it, and other programs of the same user can read it.
 
 ### Q3: Does a restore detect an encrypted file by itself?
 
