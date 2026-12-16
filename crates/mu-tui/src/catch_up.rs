@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::config::Ended;
+use crate::model::Ended;
 
 /// The longest wait before the box of a catch-up shows, and the wait between two of its frames.
 pub const LOADING_FRAME: Duration = Duration::from_millis(100);

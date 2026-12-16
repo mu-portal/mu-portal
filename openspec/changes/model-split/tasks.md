@@ -43,7 +43,7 @@ The order of the groups is the order of the commits. After each group, `cargo ne
 
 ## 9. The edits
 
-- [ ] 9.1 Add `crates/mu-tui/src/model/edits.rs` with `Edits`, as D9 says. Make the fields of `Arrange` private to `arrange.rs`, and make the steps of the mode methods of `Arrange`. Make sure that the tests of the crate pass. Verify with `cargo nextest run -p mu-tui --locked`. Covers: The sub-models of the terminal client keep their fields private
+- [x] 9.1 Add `crates/mu-tui/src/model/edits.rs` with `Edits`, as D9 says. Make the fields of `Arrange` private to `arrange.rs`, and make the steps of the mode methods of `Arrange`. Make sure that the tests of the crate pass. Verify with `cargo nextest run -p mu-tui --locked`. Covers: The sub-models of the terminal client keep their fields private
 
 ## 10. The documentation and the proof
 

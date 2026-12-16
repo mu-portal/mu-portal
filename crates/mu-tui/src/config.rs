@@ -10,7 +10,7 @@ use mu_config::{KeyContext, Kind, Label, Os, Segment};
 use mu_proto::GetClientConfigResponse;
 
 use crate::keymap::Keymap;
-use crate::model::{Level, Model, WorldLayouts};
+use crate::model::{Ended, Level, Model, WorldLayouts};
 
 /// The client configuration of the terminal client on this machine with the name `device`.
 ///
@@ -24,17 +24,6 @@ pub(crate) async fn fetch(
     client
         .client_config(Kind::Tui.name(), Os::current().name(), device)
         .await
-}
-
-/// An edit of the layout that ended with no save.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Ended {
-    /// No edit was on.
-    Nothing,
-    /// A drag of a border that had moved.
-    Drag,
-    /// Arrange mode.
-    Arrange,
 }
 
 impl Model {
@@ -154,28 +143,18 @@ impl Model {
     /// Ends the edits as [`Self::end_edits`] does, and says nothing yet. The result is what
     /// ended, for [`Self::say_ended`].
     pub(crate) fn take_edits(&mut self, put_back: bool) -> Ended {
-        let drag = self.drag.take().filter(|drag| drag.moved);
-        let mode = self.arrange.take();
-        if put_back {
-            let before = mode
-                .as_ref()
-                .map(|mode| mode.before.clone())
-                .or_else(|| drag.as_ref().map(|drag| drag.from.clone()));
-            if let Some(before) = before {
-                self.show_layout(before);
-            }
+        let (ended, before) = self.edits.end();
+        if put_back && let Some(before) = before {
+            self.show_layout(before);
         }
-        match (mode, drag) {
-            (Some(_), _) => Ended::Arrange,
-            (None, Some(_)) => Ended::Drag,
-            (None, None) => Ended::Nothing,
-        }
+        ended
     }
 
     /// Leaves what a screen under the minimum cannot show, as [`Self::leave_edits`] says.
     /// [`Model::grow`] says what ended.
     pub(crate) fn shrink(&mut self) {
-        self.ended_small = self.leave_edits();
+        let ended = self.leave_edits();
+        self.edits.keep_ended_small(ended);
     }
 
     /// Leaves each edit on the screen: the modal, arrange mode, a drag, a selection under way and
@@ -185,8 +164,8 @@ impl Model {
         self.modal = None;
         let ended = self.take_edits(true);
         if let Some(state) = self
-            .pressed_pane
-            .take()
+            .edits
+            .take_pressed_pane()
             .and_then(|pane| self.panes.get_mut(pane))
         {
             state.clear_selection();
@@ -197,7 +176,7 @@ impl Model {
 
     /// At the first frame that is big enough again, says which edit the small screen ended.
     pub(crate) fn grow(&mut self) {
-        let ended = std::mem::replace(&mut self.ended_small, Ended::Nothing);
+        let ended = self.edits.take_ended_small();
         self.say_ended("the screen was too small", ended);
     }
 

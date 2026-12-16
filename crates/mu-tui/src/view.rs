@@ -68,13 +68,13 @@ fn draw_rules(model: &Model, solved: &Solved, frame: &mut Frame) {
 /// in this solve. Else it is the border under the mouse, if a drag can move it. In arrange mode,
 /// no border is active.
 fn active_line(model: &Model, solved: &Solved) -> Option<Area> {
-    if model.arrange.is_some() {
+    if model.arranges() {
         return None;
     }
-    if let Some(drag) = &model.drag {
+    if let Some(drag) = model.edits.drag() {
         // The border of the drag keeps the line of the press, so its line in this solve is
         // found by its direction, its owner and the side of its owner.
-        let dragged = drag.border.as_ref()?;
+        let dragged = drag.border()?;
         return solved
             .borders
             .iter()
@@ -85,7 +85,7 @@ fn active_line(model: &Model, solved: &Solved) -> Option<Area> {
             })
             .map(|border| border.line);
     }
-    let (column, row) = model.hover?;
+    let (column, row) = model.edits.hover()?;
     solved
         .borders
         .iter()
@@ -132,7 +132,7 @@ pub fn view(model: &mut Model, frame: &mut Frame) {
         }
     }
     draw_alert_bar(model, &solved, frame);
-    if model.arrange.is_some() {
+    if model.arranges() {
         draw_arrange(model, &solved, frame);
     }
     let anchor = anchor_in(model_input(&solved, &model.input_id()), &solved, area);
@@ -587,10 +587,8 @@ fn draw_arrange(model: &Model, solved: &Solved, frame: &mut Frame) {
         };
         frame.render_widget(Paragraph::new(letters).style(reversed), rect(row));
     }
-    let drag = model.arrange.as_ref().and_then(|mode| mode.drag.as_ref());
-    if let Some((from, column, row)) = drag
-        && let Some((pane, drop)) = crate::arrange::drop_target(solved, from, *column, *row)
-    {
+    let landing = model.edits.arrange().and_then(|mode| mode.landing(solved));
+    if let Some((pane, drop)) = landing {
         let part = rect(crate::arrange::drop_area(pane.area, drop));
         frame.buffer_mut().set_style(part, reversed);
     }

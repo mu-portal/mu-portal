@@ -26,7 +26,7 @@ pub fn solved(model: &Model, width: u16, height: u16) -> Solved {
 #[must_use]
 pub fn solved_now(model: &Model) -> Solved {
     let (width, height) = model.screen.unwrap_or_default();
-    let rows = if model.arrange.is_some() {
+    let rows = if model.arranges() {
         height.saturating_sub(1)
     } else {
         height

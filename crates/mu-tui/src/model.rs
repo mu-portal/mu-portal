@@ -21,6 +21,7 @@ use crate::pane::{Caps, PaneState};
 use crate::text::Kind;
 
 mod editors;
+mod edits;
 mod keys;
 mod late_replies;
 mod layout_set;
@@ -31,6 +32,8 @@ mod session;
 mod tests;
 
 use editors::Editors;
+use edits::Edits;
+pub(crate) use edits::{Ended, Release};
 use keys::Keys;
 pub(crate) use keys::{HintForm, Stepped};
 use late_replies::LateReplies;
@@ -174,9 +177,6 @@ pub struct Model {
     pub(crate) layouts: LayoutSet,
     /// The keymaps, the key sequence that waits, and the armed quit.
     pub(crate) keys: Keys,
-    /// The edit that a screen under the minimum ended, to say at the next frame that is big
-    /// enough.
-    pub(crate) ended_small: crate::config::Ended,
     /// The open modal.
     pub(crate) modal: Option<crate::modal::Modal>,
     /// The label of a world tab.
@@ -204,31 +204,8 @@ pub struct Model {
     pub(crate) screen: Option<(u16, u16)>,
     /// The name of this device, which a save of the layout needs.
     pub(crate) device: String,
-    /// The drag of a border, from its press to its release.
-    pub(crate) drag: Option<Drag>,
-    /// The cell of the last report of the mouse, as column and row.
-    pub(crate) hover: Option<(u16, u16)>,
-    /// The pane that took the last press of the mouse, for its drag and its release.
-    pub(crate) pressed_pane: Option<PaneId>,
-    /// The state of arrange mode, while the mode is on.
-    pub(crate) arrange: Option<crate::arrange::Arrange>,
-}
-
-/// The drag of a border between two panes.
-#[derive(Clone, Debug)]
-pub(crate) struct Drag {
-    /// The layout at the press. Each report of the mouse resizes this layout, so the result
-    /// does not drift.
-    pub(crate) from: Layout,
-    /// The border. A press on a title row with no border above it has none, and can only be a
-    /// click.
-    pub(crate) border: Option<mu_config::layout::Border>,
-    /// The column and the row of the press.
-    pub(crate) pressed: (u16, u16),
-    /// Whether the mouse moved the border since the press.
-    pub(crate) moved: bool,
-    /// The reason that the layout rules refused the last report of the drag.
-    pub(crate) refused: Option<String>,
+    /// The edits of the layout, and the state of the mouse.
+    pub(crate) edits: Edits,
 }
 
 impl Model {
@@ -245,7 +222,6 @@ impl Model {
             caps,
             theme: Theme::builtin(),
             keys: Keys::new(),
-            ended_small: crate::config::Ended::Nothing,
             modal: None,
             label: Label::default(),
             segments: (
@@ -263,10 +239,7 @@ impl Model {
             loading: TickWait::Idle,
             screen: None,
             device: String::new(),
-            drag: None,
-            hover: None,
-            pressed_pane: None,
-            arrange: None,
+            edits: Edits::default(),
         };
         for id in worlds {
             model.world(&id);
@@ -642,7 +615,7 @@ impl Model {
         // A drag and arrange mode belong to the layout of the world in focus. So a move of the
         // focus ends them, and puts their first layout back under that world.
         let ended = if focus == Some(index) {
-            crate::config::Ended::Nothing
+            Ended::Nothing
         } else {
             let ended = self.take_edits(true);
             self.end_world_modal();

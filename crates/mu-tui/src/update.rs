@@ -21,14 +21,15 @@ use termina::event::{
 use crate::catch_up::{CatchUp, LOADING_FRAME};
 use crate::command::{self, Parse};
 use crate::completion::Anchor;
-use crate::config::{Echo, Ended};
+use crate::config::Echo;
 use crate::convert::convert;
 use crate::entry_view::{EntryView, Layout, Run};
 use crate::history_search::Search;
 use crate::keymap::{Chord, Wheel};
 use crate::modal::Modal;
 use crate::model::{
-    Drag, HintForm, Inserted, Level, Model, Owner, PaneKey, Stepped, Taken, TickWait, line_count,
+    Ended, HintForm, Inserted, Level, Model, Owner, PaneKey, Release, Stepped, Taken, TickWait,
+    World, line_count,
 };
 use crate::pane::{Caps, PaneState};
 use crate::probe::{self, Outcome};
@@ -593,7 +594,7 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     if model.catch_up.is_some() {
         return on_catch_up_key(model, key);
     }
-    if model.arrange.is_some() {
+    if model.arranges() {
         return model.arrange_key(key);
     }
     if model
@@ -828,7 +829,7 @@ fn menu_edited(model: &mut Model) -> Vec<Effect> {
 /// input focus. With no command and no list of names, an empty name of a command, or no room for the
 /// frame and one row next to the editor, it does nothing.
 fn open_menu(model: &mut Model) {
-    if model.arrange.is_some() || model.modal.is_some() {
+    if model.arranges() || model.modal.is_some() {
         return;
     }
     let anchor = crate::geometry::menu_anchor(model);
@@ -848,7 +849,7 @@ fn open_menu(model: &mut Model) {
 /// focus, or no room for the frame, the search row and one row next to the editor, it does
 /// nothing.
 fn open_history_search(model: &mut Model) {
-    if model.arrange.is_some() || model.modal.is_some() {
+    if model.arranges() || model.modal.is_some() {
         return;
     }
     let Some(world) = model.session.focused() else {
@@ -1000,18 +1001,18 @@ fn mouse_event(model: &mut Model, mouse: MouseEvent) -> Vec<Effect> {
             None => Vec::new(),
         };
     }
-    if model.arrange.is_some() {
+    if model.arranges() {
         if let Some(step) = step {
             return match model.keys.keymap(KeyContext::Arrange).wheel(step) {
                 Some(entry) => model.arrange_entry(entry),
                 None => Vec::new(),
             };
         }
-        model.hover = Some((mouse.column, mouse.row));
+        model.edits.hover_at(mouse.column, mouse.row);
         model.arrange_mouse(mouse);
         return Vec::new();
     }
-    model.hover = Some((mouse.column, mouse.row));
+    model.edits.hover_at(mouse.column, mouse.row);
     match mouse.kind {
         MouseEventKind::ScrollUp => wheel(model, Wheel::Up),
         MouseEventKind::ScrollDown => wheel(model, Wheel::Down),
@@ -1055,8 +1056,7 @@ fn on_layouts(model: &mut Model, next: bool, names: Result<Vec<String>, String>)
 /// another, it starts the drag of that border. On another title row, it starts a click. In an editor, it
 /// gives the input focus. In a pane of output, it starts a selection.
 fn press_left(model: &mut Model, column: u16, row: u16) {
-    model.drag = None;
-    model.pressed_pane = None;
+    model.edits.forget_press();
     let solved = crate::geometry::solved_now(model);
     let pane = solved.pane_at(column, row).cloned();
     let on_title = pane
@@ -1075,13 +1075,8 @@ fn press_left(model: &mut Model, column: u16, row: u16) {
         })
         .cloned();
     if border.is_some() || on_title {
-        model.drag = Some(Drag {
-            from: model.layout().clone(),
-            border,
-            pressed: (column, row),
-            moved: false,
-            refused: None,
-        });
+        let layout = model.layout().clone();
+        model.edits.start_drag(layout, border, column, row);
         return;
     }
     let Some(pane) = pane else {
@@ -1099,7 +1094,7 @@ fn press_left(model: &mut Model, column: u16, row: u16) {
             let Some(id) = model.pane_of_block(&block.id) else {
                 return;
             };
-            model.pressed_pane = Some(id);
+            model.edits.press_pane(id);
             if let Some(state) = model.panes.get_mut(id) {
                 match state.position(column, row) {
                     Some(position) => state.press(position),
@@ -1114,40 +1109,15 @@ fn press_left(model: &mut Model, column: u16, row: u16) {
 /// A move of the mouse with the left button down: the border follows it, or the selection of
 /// the pane of the press grows.
 fn drag_left(model: &mut Model, column: u16, row: u16) {
-    if let Some(drag) = model.drag.clone() {
-        let Some(border) = &drag.border else {
-            return;
-        };
-        let (at, from, line) = match border.dir {
-            mu_config::layout::Dir::Columns => (column, drag.pressed.0, border.line.x),
-            mu_config::layout::Dir::Rows => (row, drag.pressed.1, border.line.y),
-        };
-        if at == from && !drag.moved {
-            return;
-        }
-        // The rule keeps its offset from the cell of the press.
-        let at = (i32::from(line) + i32::from(at) - i32::from(from)).max(0);
-        let at = u16::try_from(at).unwrap_or(u16::MAX);
-        // Each report resizes the layout of the press, so the result does not drift.
-        let resized = drag
-            .from
-            .resize_border(&border.owner, border.cells_at(at), border.total);
-        // A resize changes one line of the plan, so mu never writes the plan again here.
-        let refused = match resized {
-            Ok(changed) => {
-                model.show_layout(changed.layout);
-                None
-            }
-            Err(error) => Some(error.to_string()),
-        };
-        if let Some(drag) = &mut model.drag {
-            drag.moved = true;
-            drag.refused = refused;
+    if let Some(drag) = model.edits.drag_mut() {
+        if let Some(layout) = drag.move_to(column, row) {
+            model.show_layout(layout);
         }
         return;
     }
     if let Some(state) = model
-        .pressed_pane
+        .edits
+        .pressed_pane()
         .and_then(|pane| model.panes.get_mut(pane))
         && let Some(position) = state.position(column, row)
     {
@@ -1158,24 +1128,25 @@ fn drag_left(model: &mut Model, column: u16, row: u16) {
 /// The release of the left button: a moved border saves the layout, a press on a title with no
 /// move is a click on its name, and a selection goes to the clipboard.
 fn release_left(model: &mut Model) -> Vec<Effect> {
-    if let Some(drag) = model.drag.take() {
-        if drag.moved {
-            // A drag that ends on the plan of its start changed nothing, so it saves nothing.
-            if model.layout() == &drag.from {
-                // A border that the rules do not let move says why.
-                if let Some(reason) = &drag.refused {
-                    model.hint(Level::Warning, reason);
-                }
-                return Vec::new();
+    let layout = model.layouts.of(model.session.focused().map(World::id));
+    match model.edits.release(layout) {
+        Some(Release::Changed) => return model.save_shown(),
+        // A drag that ends on the plan of its start changed nothing, so it saves nothing.
+        Some(Release::Same(refused)) => {
+            if let Some(reason) = refused {
+                model.hint(Level::Warning, &reason);
             }
-            return model.save_shown();
+            return Vec::new();
         }
-        click_title(model, drag.pressed.0, drag.pressed.1);
-        return Vec::new();
+        Some(Release::Click(column, row)) => {
+            click_title(model, column, row);
+            return Vec::new();
+        }
+        None => {}
     }
     model
-        .pressed_pane
-        .take()
+        .edits
+        .take_pressed_pane()
         .and_then(|pane| model.panes.get_mut(pane))
         .and_then(PaneState::release)
         .map(Effect::ClipboardWrite)
@@ -1740,7 +1711,7 @@ fn world_call(model: &mut Model, action: &Action) -> Vec<Effect> {
 /// filter. In the argument step, help switches to the help and palette closes the view. Arrange
 /// mode keeps its keys, so this does nothing while it is on.
 fn open_view(model: &mut Model, layout: Layout) {
-    if model.arrange.is_some() {
+    if model.arranges() {
         return;
     }
     match model.modal.as_mut() {
