@@ -172,7 +172,7 @@ The terminal client still passes no position. The position is for a client that 
 
 ### D9: The terminal client shows the cause in a kept notice
 
-The branch of `ClientEvent::Lost` is in `crates/mu-tui/src/update.rs`. If `model.lost` is false, the branch adds the notice. It then sets `model.lost`. So one loss gives one notice until a resume or a reset. The notice is a kept notice of the client, of the level error, so it comes back after a reset clears the panes. The hint about the sends that went back to the editor stays as it is.
+The branch of `ClientEvent::Lost` is in `crates/mu-tui/src/update.rs`. If `model.lost` is false, the branch adds the notice. It then sets `model.lost`. So one loss gives one notice until a resume or a reset. The notice is a kept notice of the world in focus, of the level error, as each other notice is. So an output of that world shows its line, also after Esc removes the alert bar, and the line comes back after a reset clears the panes. The hint about the sends that went back to the editor stays as it is.
 
 ### D10: A source rule holds the edge from `mu-cli` to `mu-tui`
 

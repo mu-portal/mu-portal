@@ -8,8 +8,8 @@ WHEN the event stream ends, the client SHALL add one notice of the level error, 
 #### Scenario: A lost stream through a relay
 - **GIVEN** the client shows `alpha/aria`, and reads the stream through a relay
 - **WHEN** the relay cuts the connection and holds
-- **THEN** the top row shows `disconnected`
-- **AND** the screen shows exactly one line that contains `the client lost the server: `
+- **THEN** the top row shows `disconnected`, and the alert bar shows the notice of the loss
+- **AND** after the user presses Esc, the screen shows exactly one line that contains `the client lost the server: `
 
 #### Scenario: The cause of an end with no error
 - **GIVEN** the client follows a server, and the top row does not show `disconnected`
@@ -35,6 +35,7 @@ WHEN the event stream ends, the client SHALL add one notice of the level error, 
 - **GIVEN** the notices hold one line of a loss, and the server starts again with a new journal
 - **WHEN** the client reads the events of the new journal
 - **THEN** the notices still hold the line of the loss
+- **AND** after the user presses Esc, the outputs that show the stream `notices` still show the line
 
 ### Requirement: The terminal client limits each call
 The terminal client SHALL run each call to the server under the default time limit of `mu-client`, which is 30 seconds.
