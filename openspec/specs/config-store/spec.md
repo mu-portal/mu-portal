@@ -876,7 +876,7 @@ IF a world has a bad character file, or takes values from a bad `global.toml`, g
 - **THEN** the exit status is 1, and an API call still lists `alpha/aria`
 
 ### Requirement: Only a reload or a world write applies the worlds
-A write through the API other than `AddWorld` and `RemoveWorld`, such as a saved layout, SHALL NOT add, change or remove a world. `AddWorld` and `RemoveWorld` SHALL apply only the world that they name.
+A write through the API other than `AddWorld`, `RemoveWorld` and `RenameWorld`, such as a saved layout, SHALL NOT add, change or remove a world. `AddWorld` and `RemoveWorld` SHALL apply only the world that they name. `RenameWorld` SHALL apply only the world that it renames.
 
 #### Scenario: A saved layout leaves the worlds
 - **GIVEN** a server serves `<dir>` with the world `alpha/aria`, and the user then added the good files of `beta/bryn`
@@ -887,6 +887,11 @@ A write through the API other than `AddWorld` and `RemoveWorld`, such as a saved
 - **GIVEN** a server serves `<dir>` with the world `alpha/aria`, and the user then removed the character file of `alpha/aria` by hand
 - **WHEN** the user runs `mu world add beta/bryn` with `--host b.example.org --port 4000 --type tinymux`
 - **THEN** an API call lists `alpha/aria` and `beta/bryn`
+
+#### Scenario: A rename leaves the other worlds
+- **GIVEN** a server serves `<dir>` with the disconnected world `alpha/aria`, and the user then added the good files of `gamma/gil`
+- **WHEN** the user runs `mu world rename alpha/aria alpha/bryn`
+- **THEN** an API call lists `alpha/bryn`, and not `alpha/aria` and not `gamma/gil`
 
 ### Requirement: Each client gets the notice of a bad world
 WHEN a reload finds a bad world file, the server SHALL send each attached client a notice that names the file and the field. A client that attaches later SHALL get the notice too, until a reload finds the file good.
