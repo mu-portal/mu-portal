@@ -22,7 +22,7 @@ The order of the groups is the order of the commits. After each group, `cargo ne
 ## 4. The notices
 
 - [x] 4.1 Add `crates/mu-tui/src/model/notices.rs` with `Notices`, as D5 says. Keep the route and the drawn line of a notice in `Model`. Make sure that the tests of the crate pass. Verify with `cargo nextest run -p mu-tui --locked`. Covers: The sub-models of the terminal client keep their fields private
-- [ ] 4.2 Add `notices.rs` to the rule "No terminal", with the tests `the_whole_model_is_reported`, `a_listed_part_passes` and `the_style_of_ratatui_passes_in_the_session_only`. Make sure that the tests of the rule pass. Verify with `cargo nextest run -p mu-cli --test source_rules --locked`. Covers: The screen rules of the terminal client name no terminal
+- [x] 4.2 Add `notices.rs` to the rule "No terminal", with the tests `the_whole_model_is_reported`, `a_listed_part_passes` and `the_style_of_ratatui_passes_in_the_session_only`. Make sure that the tests of the rule pass. Verify with `cargo nextest run -p mu-cli --test source_rules --locked`. Covers: The screen rules of the terminal client name no terminal
 
 ## 5. The panes
 

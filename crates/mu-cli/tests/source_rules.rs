@@ -73,7 +73,7 @@ const TERMINAL_CRATES: [&str; 2] = ["termina", "ratatui_textarea"];
 
 /// The files of `mu-tui` that hold its screen rules, each with the parts that it can name of the
 /// crate, of `ratatui` and of the module `model`.
-const SCREEN_RULES: [(&str, Rules); 2] = [
+const SCREEN_RULES: [(&str, Rules); 3] = [
     (
         "src/model/session.rs",
         Rules::no_terminal(&[
@@ -88,6 +88,14 @@ const SCREEN_RULES: [(&str, Rules); 2] = [
             PathRule::no_terminal("crate", &[]),
             PathRule::no_terminal("ratatui", &[]),
             PathRule::no_terminal("super", &[]),
+        ]),
+    ),
+    (
+        "src/model/notices.rs",
+        Rules::no_terminal(&[
+            PathRule::no_terminal("crate", &[]),
+            PathRule::no_terminal("ratatui", &[]),
+            PathRule::no_terminal("super", &["Level", "Owner", "PaneKey"]),
         ]),
     ),
 ];
@@ -1152,16 +1160,17 @@ fn screen_rules_of_mu_tui_name_no_terminal() {
 
 #[test]
 fn a_terminal_crate_is_reported() {
-    let file = "src/model/session.rs";
+    let session = "src/model/session.rs";
+    let notices = "src/model/notices.rs";
     let found = [
-        screen_hits(file, "use termina::event::KeyEvent;"),
-        screen_hits(file, "fn f(e: ratatui_textarea::TextArea) {}"),
+        screen_hits(session, "use termina::event::KeyEvent;"),
+        screen_hits(notices, "fn f(e: ratatui_textarea::TextArea) {}"),
     ];
     assert_eq!(
         found,
         [
-            [screen_hit(file, "termina")],
-            [screen_hit(file, "ratatui_textarea")]
+            [screen_hit(session, "termina")],
+            [screen_hit(notices, "ratatui_textarea")]
         ]
     );
 }
@@ -1182,4 +1191,32 @@ fn a_part_that_needs_a_terminal_is_reported() {
         screen_hits(file, "use crate::editor::EditorState;"),
         [screen_hit(file, "crate::editor")]
     );
+}
+
+#[test]
+fn the_whole_model_is_reported() {
+    let file = "src/model/notices.rs";
+    assert_eq!(
+        screen_hits(file, "use super::Model;"),
+        [screen_hit(file, "super::Model")]
+    );
+}
+
+#[test]
+fn a_listed_part_passes() {
+    assert_eq!(
+        screen_hits(
+            "src/model/notices.rs",
+            "use super::{Level, Owner, PaneKey};"
+        ),
+        []
+    );
+}
+
+#[test]
+fn the_style_of_ratatui_passes_in_the_session_only() {
+    let notices = "src/model/notices.rs";
+    let text = "use ratatui::style::Style;";
+    let found = ["src/model/session.rs", notices].map(|file| screen_hits(file, text));
+    assert_eq!(found, [vec![], vec![screen_hit(notices, "ratatui::style")]]);
 }
