@@ -454,7 +454,7 @@ fn open_fields(after: &[TokenTree]) -> Vec<(usize, String)> {
 
 /// The texts of the hits of `parts` in `after`, the tokens after the name `root`. With an allowed
 /// list, a name outside the list, a glob and another name of the root are hits. With a forbidden
-/// list, only a name of the list is one.
+/// list, only a name of the list and a glob of `crate` are hits.
 fn part_hits(after: &[TokenTree], root: &str, parts: Parts) -> Vec<String> {
     match after {
         [TokenTree::Ident(word), TokenTree::Ident(name), ..] if word == "as" => match parts {
@@ -484,10 +484,14 @@ fn part_hits(after: &[TokenTree], root: &str, parts: Parts) -> Vec<String> {
 }
 
 /// The text of `item`, one item of a path or a group after `root`, if `forbidden` holds its name.
+/// A glob of `crate` brings each module of the crate into scope, so it is a hit too.
 fn inside_hit(item: &[TokenTree], root: &str, forbidden: &[&str]) -> Option<String> {
     match item {
         [TokenTree::Ident(name), ..] if forbidden.contains(&name.to_string().as_str()) => {
             Some(format!("{root}::{name}"))
+        }
+        [TokenTree::Punct(star)] if star.as_char() == '*' && root == "crate" => {
+            Some(format!("{root}::*"))
         }
         _ => None,
     }
@@ -1032,6 +1036,16 @@ fn the_view_in_a_group_is_reported() {
         view_hits("src/update.rs", "use crate::{model::Model, view::front};"),
         [view_hit("src/update.rs", "crate::view")]
     );
+}
+
+#[test]
+fn a_glob_of_the_crate_is_reported() {
+    for text in ["use crate::*;", "use crate::{model::Model, *};"] {
+        assert_eq!(
+            view_hits("src/update.rs", text),
+            [view_hit("src/update.rs", "crate::*")]
+        );
+    }
 }
 
 #[test]
