@@ -17,7 +17,7 @@ The order of the groups is the order of the commits. After each group, `cargo ne
 ## 3. The layouts
 
 - [x] 3.1 Add `crates/mu-tui/src/model/layout_set.rs` with `LayoutSet`, as D4 says. Make `layouts.rs`, `config.rs` and `model.rs` call it. Add the property test `a_restore_gives_the_served_layouts` of I3 to `crates/mu-tui/src/model/tests.rs`. It runs random orders of `show`, `show_as`, `show_saved` and `serve` for several worlds, and then `restore`. Some of the served configurations hold no line of a layout. It compares the result with the layouts right after the last `serve`. Make sure that the tests of the crate pass. Verify with `cargo nextest run -p mu-tui --locked`. Covers: The sub-models of the terminal client keep their fields private
-- [ ] 3.2 Add `layout_set.rs` to the rule "No terminal", with the test `a_part_that_needs_a_terminal_is_reported`. Make sure that the tests of the rule pass. Verify with `cargo nextest run -p mu-cli --test source_rules --locked`. Covers: The screen rules of the terminal client name no terminal
+- [x] 3.2 Add `layout_set.rs` to the rule "No terminal", with the test `a_part_that_needs_a_terminal_is_reported`. Make sure that the tests of the rule pass. Verify with `cargo nextest run -p mu-cli --test source_rules --locked`. Covers: The screen rules of the terminal client name no terminal
 
 ## 4. The notices
 

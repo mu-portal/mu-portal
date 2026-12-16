@@ -73,14 +73,24 @@ const TERMINAL_CRATES: [&str; 2] = ["termina", "ratatui_textarea"];
 
 /// The files of `mu-tui` that hold its screen rules, each with the parts that it can name of the
 /// crate, of `ratatui` and of the module `model`.
-const SCREEN_RULES: [(&str, Rules); 1] = [(
-    "src/model/session.rs",
-    Rules::no_terminal(&[
-        PathRule::no_terminal("crate", &["history", "names"]),
-        PathRule::no_terminal("ratatui", &["style"]),
-        PathRule::no_terminal("super", &["Level", "Owner", "PaneKey"]),
-    ]),
-)];
+const SCREEN_RULES: [(&str, Rules); 2] = [
+    (
+        "src/model/session.rs",
+        Rules::no_terminal(&[
+            PathRule::no_terminal("crate", &["history", "names"]),
+            PathRule::no_terminal("ratatui", &["style"]),
+            PathRule::no_terminal("super", &["Level", "Owner", "PaneKey"]),
+        ]),
+    ),
+    (
+        "src/model/layout_set.rs",
+        Rules::no_terminal(&[
+            PathRule::no_terminal("crate", &[]),
+            PathRule::no_terminal("ratatui", &[]),
+            PathRule::no_terminal("super", &[]),
+        ]),
+    ),
+];
 
 /// The parts after a root that a rule lists.
 #[derive(Clone, Copy)]
@@ -1162,5 +1172,14 @@ fn another_part_of_ratatui_is_reported() {
     assert_eq!(
         screen_hits(file, "use ratatui::layout::Rect;"),
         [screen_hit(file, "ratatui::layout")]
+    );
+}
+
+#[test]
+fn a_part_that_needs_a_terminal_is_reported() {
+    let file = "src/model/layout_set.rs";
+    assert_eq!(
+        screen_hits(file, "use crate::editor::EditorState;"),
+        [screen_hit(file, "crate::editor")]
     );
 }
