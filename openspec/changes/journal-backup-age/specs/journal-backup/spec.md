@@ -1,5 +1,22 @@
 # Spec Delta
 
+## MODIFIED Requirements
+
+### Requirement: mu journal backup writes the journal to a file
+`mu journal backup <file>` SHALL write the journal file of the server to `<file>`. With no option that encrypts it, `<file>` SHALL be JSON Lines: the header on the first line, and then one event on each line, in the order of the sequence numbers. The verb SHALL make `<file>` with the mode 0600, print `<file>: <n> events of the journal <journal id>` and exit with status 0. If no server runs, the verb SHALL start one, as the other verbs do.
+
+#### Scenario: A backup of five events
+- **GIVEN** a server with `--journal-file <dir>/j.db` and the fake world `alpha/aria` recorded events 1 to 5
+- **WHEN** the user runs `mu journal backup <dir>/b.jsonl` on its socket
+- **THEN** stdout is `<dir>/b.jsonl: 5 events of the journal <id>` and a line end, where `<id>` is the journal id of the first message of a stream
+- **AND** `<dir>/b.jsonl` has the mode 0600 and holds 6 lines
+- **AND** each event line holds the fields that the journal file holds for that event, with its hash
+
+#### Scenario: An empty journal
+- **GIVEN** a server with `--journal-file <dir>/j.db` and no world
+- **WHEN** the user runs `mu journal backup <dir>/b.jsonl`
+- **THEN** `<dir>/b.jsonl` holds only the header line, and the exit status is 0
+
 ## ADDED Requirements
 
 ### Requirement: An encrypted backup is an age file with the lines of a plain backup

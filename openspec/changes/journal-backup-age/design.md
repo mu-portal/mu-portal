@@ -81,10 +81,11 @@ Alternative: an environment variable, as some backup tools have. Rejected, becau
 | `DecryptionFailed` at the open, with a passphrase | `the passphrase is wrong or the backup is damaged` |
 | `UnknownFormat` | `the backup is damaged, or a later version of age made it` |
 | `ExcessiveWork` | `the passphrase of the backup has the work factor <n>, and mu accepts at most 22` |
+| `InvalidData` or `UnexpectedEof` in a read of the file | `the backup is damaged or ends early` |
+| Each other error of a read | The error of the system, so a fault of the disk does not look like damage |
 | Each other error at the open | `the backup is damaged or ends early` |
-| `InvalidData` or `UnexpectedEof` in a read of the lines | `the backup is damaged or ends early` |
 
-A damaged key part of the header gives `NoMatchingKeys`, so the first row names both causes. The crate gives `UnknownFormat` also for a header that does not parse, so the third row names both causes too. The text of the crate only tells the player to upgrade. For `ExcessiveWork`, the crate computes a duration with a shift that can overflow, so `mu` writes its own text. A small reader around the `StreamReader` gives the text of the last row. The error then takes the path of a line that does not read, which is there today: the verb sends a message with no event, and the server refuses the restore. This holds also for damage after the last event line, because the verb ends the stream only after the reader comes to the end of the file with no error.
+A damaged key part of the header gives `NoMatchingKeys`, so the first row names both causes. The crate gives `UnknownFormat` also for a header that does not parse, so the third row names both causes too. The text of the crate only tells the player to upgrade. For `ExcessiveWork`, the crate computes a duration with a shift that can overflow, so `mu` writes its own text. A small reader around the `StreamReader` gives the text for damage in the lines. The error then takes the path of a line that does not read, which is there today: the verb sends a message with no event, and the server refuses the restore. This holds also for damage after the last event line, because the verb ends the stream only after the reader comes to the end of the file with no error.
 
 The error of a bad `--recipient` names the option, and never the text. So the verb parses the key itself, and not through a clap `value_parser`, because clap shows the bad value. A player can also give a secret key, or the whole text of a key file, in the place of the path of `--recipients-file` or `--identity`. If the path holds a text with the shape of a secret key at any place, each error names only the option and not the path. The shape is `AGE-SECRET-KEY-`, then `PQ-` or nothing, then `1` and at least 32 letters or digits, with no regard to the case of the letters. So a file with a name such as `age-secret-key-mu.txt` opens, and its errors name it.
 
@@ -102,7 +103,7 @@ The encrypted file is a new form of an exit point that exists, the file of the b
 
 ### D10: The cost of a passphrase is the same on each machine
 
-By default, the crate picks the work factor of a passphrase from the speed of the machine, and the restore refuses a file that costs much more than its own machine would pick. So a slow machine can refuse the backup of a fast one. The change sets both numbers itself. A backup uses the work factor 18, and a restore accepts at most 22. Both are the defaults of the `age` tool. The factor 18 needs 256 MiB of memory. On the machine of the author it takes less than one second.
+By default, the crate picks the work factor of a passphrase from the speed of the machine, and the restore refuses a file that costs much more than its own machine would pick. So a slow machine can refuse the backup of a fast one. The change sets both numbers itself. A backup uses the work factor 18, and a restore accepts at most 22. Both are the defaults of the `age` tool. The factor 18 needs 256 MiB of memory, and the factor 22 needs 4 GiB. On the machine of the author it takes less than one second.
 
 In a debug build with no optimization, the factor 18 takes 20 seconds. `Cargo.toml` gets `opt-level = 3` for the crates `scrypt` and `salsa20` in the profile `dev`, as it has for `mlua`. The same step then takes less than one second, so the tests stay fast.
 
@@ -133,6 +134,7 @@ None. D8 gives the reason. A player who goes back to an older `mu` can decrypt a
 
 | Requirement | Decision |
 |---|---|
+| mu journal backup writes the journal to a file | D8 |
 | An encrypted backup is an age file with the lines of a plain backup | D1, D4, D6, D8 |
 | A backup can be encrypted to public keys | D2, D3 |
 | A backup can be encrypted with a passphrase | D2, D6 |
@@ -166,10 +168,12 @@ None. D8 gives the reason. A player who goes back to an older `mu` can decrypt a
 - Plain text in the memory of the verb, and in a swap file or a core dump of the system. The crate wipes its own buffers. The lines of `mu` and the messages of the API are normal memory.
 - The journal file on the disk of the server, which stays plain text.
 - The history of the shell: a secret key that a player types after `--recipient` is in it, although `mu` does not show the key.
+- A secret key or a passphrase in another place of the command, such as `<file>`, an extra argument or `--passphrase=<text>`. The error of the file or of clap shows it. The guide and the help say that `--passphrase` takes no value.
+- A plain file in the place of a backup with a passphrase. The restore reads it and asks for no passphrase. The guide says what that means.
 - A restore with the backup itself on stdin and its passphrase on stdin. Both need the same stream. The player can run it on a terminal or give a file.
 - An identity file that other users can read. `mu` gives no warning.
 - An age file of another tool with a work factor above 22. The restore refuses it and names both numbers.
-- Damage in the first bytes of an age file, the mark of D5. The restore then reads it as a plain backup and says that line 1 is bad. The status is 1, and the journal does not change.
+- Damage in the first bytes of an age file, the mark of D5. The restore then reads it as a plain backup and says that line 1 is bad. With `--identity`, it says that the backup is not encrypted or that its first bytes are damaged. The status is 1, and the journal does not change.
 - A backup that a signal ends, such as Ctrl-C. The temporary file can stay in the directory, as for a plain backup. For an encrypted backup, it holds only age data.
 - A passphrase with a line break. The prompt and stdin both end at the line.
 - The same key two times. The backup then holds it two times and opens as usual.
