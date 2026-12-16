@@ -1,9 +1,9 @@
 //! [`view`]: draws the model. The solver of `mu-config` gives the rectangle of each pane of the
 //! layout, and one function draws each kind of block.
 
-use mu_config::WorldId;
 use mu_config::layout::{Area, BLOCKS, BlockId, BlockKind, Border, Dir, Placed, Solved};
 use mu_config::theme::Part;
+use mu_config::{KeyContext, WorldId};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
@@ -15,7 +15,7 @@ use crate::editor::Editor;
 use crate::entry_view::filter_line;
 use crate::geometry::{TITLE_GAP, anchor_in, front, model_input, solved_now, title_cells};
 use crate::history_search::{self, Search};
-use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model, QuitArm};
+use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model};
 use crate::pane::{OutputPane, draw_text};
 use crate::text::clean;
 use crate::width::Profile;
@@ -159,7 +159,7 @@ fn draw_too_small(model: &Model, frame: &mut Frame) {
     let waiting = model.waiting_lines();
     let text = if let Some(hint) = model.quit_hint(HintForm::Row) {
         hint
-    } else if model.quit_arm == Some(QuitArm::Command) && waiting > 0 {
+    } else if model.keys.armed_by_command() && waiting > 0 {
         format!("{waiting} unsent; quit again drops them")
     } else {
         format!(
@@ -575,7 +575,8 @@ fn draw_alert_bar(model: &Model, solved: &Solved, frame: &mut Frame) {
 fn draw_arrange(model: &Model, solved: &Solved, frame: &mut Frame) {
     let reversed = Style::default().add_modifier(Modifier::REVERSED);
     for pane in &solved.panes {
-        let letters = crate::arrange::marks(model.layout(), pane, &model.arrange_keymap);
+        let letters =
+            crate::arrange::marks(model.layout(), pane, model.keys.keymap(KeyContext::Arrange));
         let row = Area {
             height: 1,
             width: pane

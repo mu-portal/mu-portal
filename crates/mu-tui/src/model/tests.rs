@@ -5,7 +5,7 @@ use mu_config::layout::Layout;
 use mu_proto::{Event, EventKind, Source, World as ProtoWorld};
 use proptest::prelude::*;
 use termina::Event as TermEvent;
-use termina::event::{KeyCode, KeyEvent, Modifiers};
+use termina::event::{KeyCode, KeyEvent, Modifiers, MouseEvent, MouseEventKind};
 
 use super::Model;
 use super::late_replies::{LateReplies, Taken};
@@ -186,7 +186,56 @@ fn a_graphics_answer_takes_256_keys() {
     assert_eq!(late.take(next), Taken::Keys(vec![start, next]));
 }
 
+/// A key or a wheel step of the player.
+fn input() -> impl Strategy<Value = Msg> {
+    let code = prop_oneof![
+        any::<char>().prop_map(KeyCode::Char),
+        prop::char::range('a', 'z').prop_map(KeyCode::Char),
+        prop::sample::select(vec![
+            KeyCode::Enter,
+            KeyCode::Escape,
+            KeyCode::Tab,
+            KeyCode::Up,
+            KeyCode::PageUp,
+            KeyCode::Function(1),
+        ]),
+    ];
+    let modifiers = prop::sample::select(vec![
+        Modifiers::NONE,
+        Modifiers::SHIFT,
+        Modifiers::CONTROL,
+        Modifiers::ALT,
+    ]);
+    let key = (code, modifiers)
+        .prop_map(|(code, modifiers)| TermEvent::Key(KeyEvent::new(code, modifiers)));
+    let wheel = prop::sample::select(vec![MouseEventKind::ScrollUp, MouseEventKind::ScrollDown])
+        .prop_map(|kind| {
+            TermEvent::Mouse(MouseEvent {
+                kind,
+                column: 0,
+                row: 0,
+                modifiers: Modifiers::NONE,
+            })
+        });
+    prop_oneof![4 => key, 1 => wheel].prop_map(Msg::Terminal)
+}
+
 proptest! {
+    #[test]
+    fn no_press_stays_after_a_message(
+        modal in prop::option::of(prop::sample::select(vec!["help", "commands", "complete-menu"])),
+        inputs in prop::collection::vec(input(), 1..16),
+    ) {
+        let mut model = Model::new([world_id(0)]);
+        if let Some(entry) = modal {
+            update(&mut model, run(entry));
+        }
+        for message in inputs {
+            update(&mut model, message);
+            prop_assert_eq!(model.keys.take_press(), None);
+        }
+    }
+
     #[test]
     fn the_held_bytes_stay_in_their_limit(
         length in prop_oneof![1..=PENDING_MAX, PENDING_MAX - 16..=PENDING_MAX],

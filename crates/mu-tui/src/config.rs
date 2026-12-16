@@ -65,7 +65,7 @@ impl Model {
             self.config = Some(reply);
             return;
         }
-        self.waiting.clear();
+        self.keys.end_sequence();
         let mut shadowed = Vec::new();
         for key in &reply.shadowed_keys {
             match mu_config::KeySequence::parse(key) {
@@ -97,12 +97,7 @@ impl Model {
                         &[]
                     };
                     let keymap = Keymap::with_bindings(context, shadowed, &bindings);
-                    match context {
-                        KeyContext::Panes => self.keymap = keymap,
-                        KeyContext::Modal => self.modal_keymap = keymap,
-                        KeyContext::Completion => self.completion_keymap = keymap,
-                        KeyContext::Arrange => self.arrange_keymap = keymap,
-                    }
+                    self.keys.set_keymap(context, keymap);
                 }
                 Err(error) => self.notice(
                     Level::Error,
@@ -196,7 +191,7 @@ impl Model {
         {
             state.clear_selection();
         }
-        self.waiting.clear();
+        self.keys.end_sequence();
         ended
     }
 

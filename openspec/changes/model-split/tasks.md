@@ -39,7 +39,7 @@ The order of the groups is the order of the commits. After each group, `cargo ne
 
 ## 8. The keys
 
-- [ ] 8.1 Add `crates/mu-tui/src/model/keys.rs` with `Keys`, as D7 says. Make `apply_config` set each keymap by its key context. Add the property test `no_press_stays_after_a_message` of I4 to `crates/mu-tui/src/model/tests.rs`. It gives random keys and wheel steps to `update`, with a modal open and with none. Make sure that the tests of the crate pass. Verify with `cargo nextest run -p mu-tui --locked`. Covers: The sub-models of the terminal client keep their fields private
+- [x] 8.1 Add `crates/mu-tui/src/model/keys.rs` with `Keys`, as D7 says. Make `apply_config` set each keymap by its key context. Add the property test `no_press_stays_after_a_message` of I4 to `crates/mu-tui/src/model/tests.rs`. It gives random keys and wheel steps to `update`, with a modal open and with none. Make sure that the tests of the crate pass. Verify with `cargo nextest run -p mu-tui --locked`. Covers: The sub-models of the terminal client keep their fields private
 
 ## 9. The edits
 

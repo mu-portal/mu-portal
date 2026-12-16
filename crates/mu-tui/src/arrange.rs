@@ -1,6 +1,7 @@
 //! Arrange mode: the player moves, stacks, adds, hides and resizes the blocks of the screen
 //! with keys or with a drag, and sees each step. Enter saves, and Esc restores.
 
+use mu_config::KeyContext;
 use mu_config::layout::{
     Area, BLOCKS, Block, BlockId, BlockKind, Change, LINES_MAX, Layout, Place, Placed, REWRITTEN,
     Side, Solved, Step,
@@ -267,7 +268,7 @@ impl Model {
         if let Some(message) = &mode.message {
             return message.clone();
         }
-        let keymap = &self.arrange_keymap;
+        let keymap = self.keys.keymap(KeyContext::Arrange);
         let count = shown(self.layout()).len();
         if mode.adding {
             let list: Vec<String> = addable(self.layout())
@@ -387,7 +388,7 @@ impl Model {
     fn arrange_pick(&mut self, slot: u8) {
         let blocks = shown(self.layout());
         let new_blocks = addable(self.layout());
-        let key = pick_key(&self.arrange_keymap, usize::from(slot))
+        let key = pick_key(self.keys.keymap(KeyContext::Arrange), usize::from(slot))
             .unwrap_or_else(|| format!("slot {slot}"));
         let Some(mode) = &mut self.arrange else {
             return;
@@ -452,10 +453,10 @@ impl Model {
     /// A key in arrange mode. The arrange keymap gives its entry, and no key reaches the editor.
     /// A key with no entry cancels a quit that a key armed.
     pub(crate) fn arrange_key(&mut self, key: KeyEvent) -> Vec<Effect> {
-        if let Some(entry) = self.arrange_keymap.get(&key) {
+        if let Some(entry) = self.keys.keymap(KeyContext::Arrange).get(&key) {
             return self.arrange_entry(entry);
         }
-        self.disarm_quit();
+        self.keys.disarm_key();
         Vec::new()
     }
 
@@ -464,7 +465,7 @@ impl Model {
     /// `undo` does it here because it does not run through `run_entry`.
     pub(crate) fn arrange_entry(&mut self, entry: EntryId) -> Vec<Effect> {
         if entry == EntryId::of("undo") {
-            self.disarm_quit();
+            self.keys.disarm_key();
             return self.arrange_act(ArrangeAct::Undo);
         }
         crate::update::run_entry(self, entry, None)

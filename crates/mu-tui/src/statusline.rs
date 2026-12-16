@@ -78,7 +78,7 @@ pub fn row(model: &Model, width: u16) -> String {
 pub(crate) fn cells(model: &Model, width: u16) -> (String, Vec<Range<usize>>) {
     let width = usize::from(width);
     let profile = &model.caps.profile;
-    if !model.waiting.is_empty() {
+    if !model.waiting().is_empty() {
         let text = hint(model);
         let cut = profile.cut(&text, width, false).0.len();
         return (text[..cut].to_owned(), Vec::new());
@@ -124,10 +124,10 @@ pub(crate) fn cells(model: &Model, width: u16) -> (String, Vec<Range<usize>>) {
 /// spaces between them. A step that ends a sequence shows the name of its entry. A step that goes
 /// on shows the group of the entries under it, or `more` if they are in more than one group.
 fn hint(model: &Model) -> String {
-    let words: Vec<String> = model.waiting.iter().map(ToString::to_string).collect();
+    let words: Vec<String> = model.waiting().iter().map(ToString::to_string).collect();
     let next: Vec<String> = model
-        .keymap
-        .hint(&model.waiting)
+        .keymap()
+        .hint(model.waiting())
         .into_iter()
         .map(|(step, leads)| {
             let what = match leads {

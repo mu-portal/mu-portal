@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use mu_config::layout::{BlockId, BlockKind, Layout};
 use mu_config::stream::StreamName;
-use mu_config::{Choice, Label, Segment};
+use mu_config::{Choice, KeyContext, Label, Segment};
 use mu_proto::World as ProtoWorld;
 use ratatui::style::{Modifier, Style};
 
@@ -21,6 +21,7 @@ use crate::pane::{Caps, PaneState};
 use crate::text::Kind;
 
 mod editors;
+mod keys;
 mod late_replies;
 mod layout_set;
 mod notices;
@@ -30,6 +31,8 @@ mod session;
 mod tests;
 
 use editors::Editors;
+use keys::Keys;
+pub(crate) use keys::{HintForm, Stepped};
 use late_replies::LateReplies;
 pub(crate) use late_replies::Taken;
 pub use layout_set::FALLBACK_LAYOUT;
@@ -127,19 +130,6 @@ impl Level {
     }
 }
 
-/// How long a quit that a key armed stays armed, in milliseconds. A second press of a key of
-/// `quit` in this time quits.
-pub const QUIT_WINDOW_MS: i64 = 2_000;
-
-/// The form of the hint of a quit that a key armed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum HintForm {
-    /// The text of the alert bar.
-    Bar,
-    /// The short text of the one row of a screen under the minimum.
-    Row,
-}
-
 /// The text `1 line` or `<count> lines`.
 pub(crate) fn line_count(count: usize) -> String {
     if count == 1 {
@@ -167,20 +157,6 @@ pub const MIN_COLUMNS: u16 = 40;
 /// The fewest rows on which the client draws its layout.
 pub const MIN_ROWS: u16 = 8;
 
-/// What set the arm of a quit, which decides what cancels it. The start and the end of a catch-up
-/// cancel each kind.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum QuitArm {
-    /// A press of a key of `quit` at the time `since_ms`, by the name `key` of the key, the key
-    /// sequence or the wheel step. It runs out after [`QUIT_WINDOW_MS`]. The next key or action
-    /// that is not a quit cancels it, except `leader` and a key that a sequence waits for.
-    Key { since_ms: i64, key: String },
-    /// A run of `quit` with no key, by `/quit` or the list of commands, while lines wait to be
-    /// sent. A second quit of any kind leaves. Any other submitted text or command cancels it,
-    /// and another key does not, except on a screen under the minimum or during a catch-up.
-    Command,
-}
-
 /// The state of the terminal client.
 #[derive(Debug)]
 pub struct Model {
@@ -196,15 +172,8 @@ pub struct Model {
     pub(crate) editors: Editors,
     /// The layouts, and the block in front of each stack.
     pub(crate) layouts: LayoutSet,
-    pub(crate) keymap: Keymap,
-    /// The keymap of the modal context, which applies while a modal is open.
-    pub(crate) modal_keymap: Keymap,
-    /// The keymap of the completion context, which applies while the completion menu is open.
-    pub(crate) completion_keymap: Keymap,
-    /// The keymap of the arrange context, which applies while arrange mode is on.
-    pub(crate) arrange_keymap: Keymap,
-    /// The steps of the key sequence that waits for its next key, empty with no wait.
-    pub(crate) waiting: Vec<mu_config::Step>,
+    /// The keymaps, the key sequence that waits, and the armed quit.
+    pub(crate) keys: Keys,
     /// The edit that a screen under the minimum ended, to say at the next frame that is big
     /// enough.
     pub(crate) ended_small: crate::config::Ended,
@@ -218,12 +187,6 @@ pub struct Model {
     pub(crate) late: LateReplies,
     /// The notices of the client.
     pub(crate) notices: Notices,
-    /// The armed quit, if any. [`QuitArm`] says what sets and what ends each kind.
-    pub(crate) quit_arm: Option<QuitArm>,
-    /// The name of the key, the key sequence or the wheel step that the client handles now, or
-    /// none outside of one. The first `run_entry` of the input takes it, so an entry that a modal
-    /// runs, such as `quit` from the list of commands, runs with no key.
-    pub(crate) press: Option<String>,
     /// How the echo line of a send shows.
     pub(crate) echo: Echo,
     /// The client configuration that the model applied last.
@@ -281,11 +244,7 @@ impl Model {
             layouts: LayoutSet::new(),
             caps,
             theme: Theme::builtin(),
-            keymap: Keymap::default(),
-            modal_keymap: Keymap::modal(),
-            completion_keymap: Keymap::completion(),
-            arrange_keymap: Keymap::arrange(),
-            waiting: Vec::new(),
+            keys: Keys::new(),
             ended_small: crate::config::Ended::Nothing,
             modal: None,
             label: Label::default(),
@@ -295,8 +254,6 @@ impl Model {
             ),
             late: LateReplies::default(),
             notices: Notices::default(),
-            quit_arm: None,
-            press: None,
             echo: Echo::default(),
             config: None,
             config_follow: mu_client::ConfigFollow::new(),
@@ -394,20 +351,20 @@ impl Model {
     /// This model with `keymap` in place of the keymap of the modal context.
     #[must_use]
     pub fn with_modal_keymap(mut self, keymap: Keymap) -> Self {
-        self.modal_keymap = keymap;
+        self.keys.set_keymap(KeyContext::Modal, keymap);
         self
     }
 
     /// The steps of the key sequence that waits for its next key, empty with no wait.
     #[must_use]
     pub fn waiting(&self) -> &[mu_config::Step] {
-        &self.waiting
+        self.keys.waiting()
     }
 
     /// The keymap of the panes.
     #[must_use]
     pub const fn keymap(&self) -> &Keymap {
-        &self.keymap
+        self.keys.keymap(KeyContext::Panes)
     }
 
     /// The open modal.
@@ -459,7 +416,7 @@ impl Model {
     /// This model with `keymap` in place of its keymap.
     #[must_use]
     pub fn with_keymap(mut self, keymap: Keymap) -> Self {
-        self.keymap = keymap;
+        self.keys.set_keymap(KeyContext::Panes, keymap);
         self
     }
 
@@ -514,7 +471,9 @@ impl Model {
     /// notice goes at a later time, or a quit that a key armed runs out. A kept notice of a world
     /// without the focus counts too.
     pub(crate) fn needs_tick(&self) -> bool {
-        self.shows_a_time() || self.armed_key().is_some() || self.notices.ends_later(self.now_ms)
+        self.shows_a_time()
+            || self.keys.armed_by_key(self.now_ms)
+            || self.notices.ends_later(self.now_ms)
     }
 
     /// The info notice that the segment `notice` shows now.
@@ -543,45 +502,10 @@ impl Model {
             .map(|shown| (shown.level(), shown.text().into()))
     }
 
-    /// Whether the next quit leaves at once: a run of `quit` with no key armed the quit, or a
-    /// key armed it less than [`QUIT_WINDOW_MS`] ago.
-    pub(crate) fn quit_armed(&self) -> bool {
-        match &self.quit_arm {
-            Some(QuitArm::Command) => true,
-            Some(QuitArm::Key { .. }) => self.armed_key().is_some(),
-            None => false,
-        }
-    }
-
-    /// The name of the key of a quit that a key armed, while it is armed.
-    fn armed_key(&self) -> Option<&str> {
-        match &self.quit_arm {
-            Some(QuitArm::Key { since_ms, key }) if self.now_ms - since_ms < QUIT_WINDOW_MS => {
-                Some(key)
-            }
-            _ => None,
-        }
-    }
-
     /// The hint of a quit that a key armed, in `form`, while it is armed. It counts the lines
     /// that wait now.
     pub(crate) fn quit_hint(&self, form: HintForm) -> Option<String> {
-        let key = self.armed_key()?;
-        Some(match (self.waiting_lines(), form) {
-            (0, _) => format!("press {key} again to quit"),
-            (count, HintForm::Bar) => format!(
-                "{} not sent yet; press {key} again to quit and drop them",
-                line_count(count)
-            ),
-            (count, HintForm::Row) => format!("{count} unsent; {key} again quits"),
-        })
-    }
-
-    /// Ends a quit that a key armed. A quit that a run with no key armed stays.
-    pub(crate) fn disarm_quit(&mut self) {
-        if matches!(self.quit_arm, Some(QuitArm::Key { .. })) {
-            self.quit_arm = None;
-        }
+        self.keys.hint(form, self.now_ms, self.waiting_lines())
     }
 
     /// Removes the notice that the alert bar shows, if one shows.
