@@ -15,8 +15,10 @@
 //! `TUI_PARTS`, and no glob or other name of `mu-tui`. Only these rules hold there, because the
 //! binary waits for time in its own source.
 //!
-//! In `mu-tui`, only the files of `VIEW_USERS` name the module `view`, so `update` works without
-//! it. Only this rule holds there.
+//! In `mu-tui`, only these rules hold:
+//!
+//! - Only the files of `VIEW_USERS` name the module `view`, so `update` works without it.
+//! - No struct in a file of `src/model` has a field that other code can reach.
 //!
 //! `ALLOWED` names each accepted hit with its crate, its count and a reason.
 
@@ -25,7 +27,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-use proc_macro2::{Literal, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Literal, TokenStream, TokenTree};
 
 mod support;
 
@@ -89,6 +91,8 @@ struct Rules {
     /// The names that are a hit at each place, and their rule.
     names: Option<(Rule, &'static [&'static str])>,
     paths: &'static [PathRule],
+    /// Whether a field of a struct with a `pub` in any form is a hit.
+    private_fields: bool,
 }
 
 impl Rules {
@@ -106,6 +110,7 @@ impl Rules {
         sleep: false,
         names: None,
         paths: &[],
+        private_fields: false,
     };
 
     /// The rules of the source of `mu-cli`: no part of the recipe or the engine, and only the
@@ -134,6 +139,12 @@ impl Rules {
                 parts: Parts::Forbidden(&["view"]),
             },
         ],
+        ..Self::NONE
+    };
+
+    /// The rule of each file of a sub-model of `mu-tui`.
+    const PRIVATE_FIELDS: Self = Self {
+        private_fields: true,
         ..Self::NONE
     };
 }
@@ -213,6 +224,7 @@ enum Rule {
     EngineName,
     TuiPart,
     View,
+    OpenField,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -233,6 +245,7 @@ impl fmt::Display for Hit {
             Rule::EngineName => "a part of the recipe or the engine",
             Rule::TuiPart => "a part of mu-tui that mu-cli does not take",
             Rule::View => "the view of mu-tui outside the event loop",
+            Rule::OpenField => "an open field of a sub-model",
         };
         write!(f, "{}:{}: {what}: {}", self.file, self.line, self.text)
     }
@@ -301,6 +314,16 @@ fn scan_tokens(file: &str, tokens: TokenStream, rules: Rules, hits: &mut Vec<Hit
                         });
                     }
                 }
+                if rules.private_fields && name == "struct" {
+                    for (line, text) in open_fields(after) {
+                        hits.push(Hit {
+                            file: file.to_owned(),
+                            line,
+                            rule: Rule::OpenField,
+                            text,
+                        });
+                    }
+                }
                 if rules.sleep && SLEEPS.contains(&name.as_str()) {
                     Some((Rule::Sleep, line, name))
                 } else if let Some((rule, _)) = rules
@@ -330,6 +353,46 @@ fn scan_tokens(file: &str, tokens: TokenStream, rules: Rules, hits: &mut Vec<Hit
             });
         }
     }
+}
+
+/// The line and the name of each field with a `pub` in `after`, the tokens after the word
+/// `struct`. A field of a tuple struct has no name, so it takes the name of the struct. A bound
+/// holds no `pub`, so a group of the generic parameters gives no hit.
+fn open_fields(after: &[TokenTree]) -> Vec<(usize, String)> {
+    let Some(TokenTree::Ident(name)) = after.first() else {
+        return Vec::new();
+    };
+    let mut fields = Vec::new();
+    for tree in &after[1..] {
+        match tree {
+            TokenTree::Punct(end) if end.as_char() == ';' => break,
+            TokenTree::Group(group) => {
+                let trees: Vec<TokenTree> = group.stream().into_iter().collect();
+                let named = group.delimiter() == Delimiter::Brace;
+                for (index, tree) in trees.iter().enumerate() {
+                    let TokenTree::Ident(word) = tree else {
+                        continue;
+                    };
+                    if word != "pub" {
+                        continue;
+                    }
+                    let field = trees[index + 1..].iter().find_map(|tree| match tree {
+                        TokenTree::Ident(field) if named => Some(field.to_string()),
+                        _ => None,
+                    });
+                    fields.push((
+                        word.span().start().line,
+                        field.unwrap_or_else(|| name.to_string()),
+                    ));
+                }
+                if named {
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    fields
 }
 
 /// The texts of the hits of `parts` in `after`, the tokens after the name `root`. With an allowed
@@ -942,6 +1005,66 @@ fn the_event_loop_names_the_view() {
 fn a_variable_named_view_passes() {
     assert_eq!(
         view_hits("src/update.rs", "fn f() { let view = open.view(); }"),
+        []
+    );
+}
+
+/// The hits of the rule of the private fields on `text` as `file` of `mu-tui`.
+fn field_hits(file: &str, text: &str) -> Vec<Hit> {
+    scan(file, text, Rules::PRIVATE_FIELDS)
+}
+
+/// The hit of the rule of the private fields on line 1 of `file`.
+fn field_hit(file: &str, name: &str) -> Hit {
+    Hit {
+        file: file.to_owned(),
+        line: 1,
+        rule: Rule::OpenField,
+        text: name.to_owned(),
+    }
+}
+
+#[test]
+fn sub_models_of_mu_tui_keep_their_fields_private() {
+    let files: Vec<(String, String)> = mu_tui_sources()
+        .filter(|(name, _)| name.starts_with("src/model/"))
+        .collect();
+    assert!(!files.is_empty(), "no file of a sub-model");
+    let hits: Vec<Hit> = files
+        .iter()
+        .flat_map(|(name, text)| field_hits(name, text))
+        .collect();
+    assert_eq!(hits, []);
+}
+
+#[test]
+fn an_open_field_is_reported() {
+    let file = "src/model/session.rs";
+    assert_eq!(
+        field_hits(
+            file,
+            "pub(crate) struct Session { pub(crate) focus: Option<usize> }"
+        ),
+        [field_hit(file, "focus")]
+    );
+}
+
+#[test]
+fn an_open_field_of_a_tuple_struct_is_reported() {
+    let file = "src/model/panes.rs";
+    assert_eq!(
+        field_hits(file, "pub struct PaneId(pub(crate) usize);"),
+        [field_hit(file, "PaneId")]
+    );
+}
+
+#[test]
+fn an_open_method_passes() {
+    assert_eq!(
+        field_hits(
+            "src/model/keys.rs",
+            "struct Keys { waiting: Vec<Step> } impl Keys { pub(crate) fn disarm(&mut self) {} }"
+        ),
         []
     );
 }
