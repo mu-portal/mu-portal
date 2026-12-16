@@ -50,7 +50,7 @@ WHERE the user gives `--passphrase`, `mu journal backup` SHALL encrypt the backu
 - **THEN** stderr says that stdin gave no passphrase, the exit status is 1, and no file `<dir>/b.age` exists
 
 #### Scenario: A passphrase and a key
-- **WHEN** the user runs the verb with `--passphrase` and `--recipients-file <dir>/keys.txt`
+- **WHEN** the user runs the verb with `--passphrase` and one of `--recipient` and `--recipients-file`
 - **THEN** stderr names the two options, and the exit status is 2
 
 ### Requirement: The plain text of an encrypted backup never reaches the disk
@@ -79,6 +79,15 @@ IF a given key is not a post-quantum age public key, or a recipients file cannot
 - **GIVEN** `<dir>/keys.txt` holds a public key on line 1 and a classic age public key on line 2
 - **WHEN** the user runs the verb with `--recipients-file <dir>/keys.txt`
 - **THEN** stderr names `<dir>/keys.txt` and line 2, and does not hold the text of line 2, and the exit status is 1
+
+#### Scenario: A recipients file that does not exist
+- **GIVEN** no file `<dir>/none.txt` exists, and no server listens on the socket
+- **WHEN** the user runs the verb with `--recipients-file <dir>/none.txt`
+- **THEN** stderr names `<dir>/none.txt`, the exit status is 1, no file `<dir>/b.age` exists, and no server listens on the socket
+
+#### Scenario: A secret key in the place of a recipients file
+- **WHEN** the user runs the verb with `--recipients-file <secret key>`
+- **THEN** stderr names `--recipients-file` and does not hold the secret key, and the exit status is 1
 
 #### Scenario: A recipients file with no key
 - **GIVEN** `<dir>/keys.txt` holds only a comment line
@@ -132,13 +141,17 @@ WHEN `<file>` is encrypted with a passphrase and a server answers, `mu journal r
 - **WHEN** the user runs the verb on a terminal and gives the passphrase at its one prompt
 - **THEN** the exit status is 0, and the terminal does not show the passphrase
 
+#### Scenario: An empty passphrase for a restore
+- **WHEN** the user runs the verb on a backup with a passphrase and an empty stdin
+- **THEN** stderr says that stdin gave no passphrase, and the exit status is 1
+
 #### Scenario: No server for a passphrase
 - **GIVEN** a backup with a passphrase, and no server listens on the socket
 - **WHEN** the user runs the verb on a terminal
 - **THEN** the terminal shows `--wait-for-restore` and no prompt, and the exit status is 1
 
 ### Requirement: A restore says why it cannot open a backup
-IF the keys of the user do not fit the backup, THEN `mu journal restore` SHALL exit with status 1 and name the cause and the file. The server SHALL keep its journal and go on waiting. The causes are a missing `--identity`, an identity that does not match, a wrong passphrase, `--identity` with a backup that needs none, and an identity file that does not read or holds no key. The error SHALL NOT show the text of an identity file.
+IF the keys of the user do not fit the backup, THEN `mu journal restore` SHALL exit with status 1 and name the cause and the file. The server SHALL keep its journal and go on waiting. The causes are a missing `--identity`, an identity that does not match, a wrong passphrase, `--identity` with a backup that needs none, and an identity file that does not read or holds no key. The error SHALL NOT show a secret key.
 
 #### Scenario: No identity
 - **GIVEN** a backup for a public key
@@ -168,13 +181,21 @@ IF the keys of the user do not fit the backup, THEN `mu journal restore` SHALL e
 - **WHEN** the user runs the verb with `--identity <dir>/bad.txt`
 - **THEN** stderr names `<dir>/bad.txt` and line 2 and does not hold `not-a-key`, and the exit status is 1
 
+#### Scenario: An identity file that does not exist
+- **WHEN** the user runs the verb with `--identity <dir>/missing.txt`, and no such file exists
+- **THEN** stderr names `<dir>/missing.txt`, and the exit status is 1
+
+#### Scenario: A secret key in the place of an identity file
+- **WHEN** the user runs the verb with `--identity <secret key>`
+- **THEN** stderr names `--identity` and does not hold the secret key, and the exit status is 1
+
 #### Scenario: An identity file with no key
 - **GIVEN** `<dir>/none.txt` holds only a comment line
 - **WHEN** the user runs the verb with `--identity <dir>/none.txt`
 - **THEN** stderr names `<dir>/none.txt` and says that it holds no identity, and the exit status is 1
 
 ### Requirement: A restore refuses a damaged encrypted backup
-IF an encrypted backup is changed or ends early, THEN `mu journal restore` SHALL exit with status 1 and say that the backup is damaged or ends early. The server SHALL keep its journal as it was and go on waiting. This SHALL hold when the damage comes after lines that the server already got.
+IF the header of an age file is damaged, or its text is changed or ends early, THEN `mu journal restore` SHALL exit with status 1. The server SHALL keep its journal as it was and go on waiting, also when it already got each event. For damage after the header, the error SHALL say that the backup is damaged or ends early.
 
 #### Scenario: A changed byte
 - **GIVEN** an encrypted backup of events 1 to 5 with one changed byte in its last 100 bytes
@@ -186,7 +207,17 @@ IF an encrypted backup is changed or ends early, THEN `mu journal restore` SHALL
 - **WHEN** the user restores it with its secret key
 - **THEN** stderr says that the backup is damaged or ends early, the exit status is 1, and the server still waits for a restore with an empty journal
 
-#### Scenario: An encrypted backup that ends early
-- **GIVEN** an encrypted backup with its last 20 bytes removed
+#### Scenario: Damage after the last event
+- **GIVEN** an encrypted backup of events 1 to 5 whose text ends at the end of a 64 KiB part, with one byte added to the age file
 - **WHEN** the user restores it with its secret key
-- **THEN** stderr says that the backup is damaged or ends early, and the exit status is 1
+- **THEN** stderr says that the backup is damaged or ends early, the exit status is 1, and the server still waits for a restore with an empty journal
+
+#### Scenario: An encrypted backup that ends early
+- **GIVEN** an encrypted backup with its last 20 bytes removed, and one of more than 64 KiB with its whole last part removed
+- **WHEN** the user restores each one with its secret key
+- **THEN** stderr says that the backup is damaged or ends early, the exit status is 1, and the server still waits for a restore with an empty journal
+
+#### Scenario: An encrypted backup cut in its header
+- **GIVEN** the first 100 bytes of an encrypted backup
+- **WHEN** the user restores it with its secret key
+- **THEN** the exit status is 1, and the server still waits for a restore with an empty journal

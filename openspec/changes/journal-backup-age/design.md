@@ -27,7 +27,7 @@ The author read the source and the change log of the crate `age` 0.13.0, and the
 `cargo deny check` with the crate in a copy of this workspace gives these results:
 
 - Licenses, sources and bans pass. The list of licenses does not change.
-- Four crates get a second copy in the tree: `nom`, `thiserror`, `thiserror-impl` and `toml`. Each older copy gets an entry in `skip`, with its reason.
+- Four crates give a new warning about two copies: `nom`, `thiserror`, `thiserror-impl` and `toml`. The tree has both copies of `thiserror` today, through other crates. Each older copy gets an entry in `skip`. Its reason names each crate that pulls it, as `cargo tree -i` lists them.
 - The advisory RUSTSEC-2026-0374 fails: `basic-toml` is unmaintained. `i18n-config` uses it, and only two macro crates of the translation of `age` use `i18n-config`. So it runs at the build and is not in the binary. `deny.toml` gets an `ignore` entry with this reason, as it has for `astral-tokio-tar`.
 
 Alternative: run the program `age`. Rejected, because the player must install it, and the verb then depends on its version and its messages. Alternative: the crates of the ciphers with a file layout of our own. Rejected by the task and by the rule to reuse open source.
@@ -61,7 +61,7 @@ Alternative: write the plain file, then encrypt it. Rejected, because the plain 
 
 The verb reads as many bytes as the longer of the two marks: `age-encryption.org/` for the binary form and `-----BEGIN AGE ENCRYPTED FILE-----` for the text form. It puts those bytes before the rest of the file again with `Read::chain`, so the file can be a pipe. Each other start is a plain backup, whose reader gives the error of today for a file that is no backup.
 
-The mark has no version number. So an age file of a later version of the format gives the error of the crate for an unknown format, and not an error about JSON.
+The mark has no version number. So an age file of a later version of the format gives the third row of D7, and not an error about JSON.
 
 ### D6: Each secret comes from a file or a prompt, and as late as possible
 
@@ -79,13 +79,14 @@ Alternative: an environment variable, as some backup tools have. Rejected, becau
 |---|---|
 | `NoMatchingKeys` | `no identity opens the backup, or the backup is damaged` |
 | `DecryptionFailed` at the open, with a passphrase | `the passphrase is wrong or the backup is damaged` |
-| `UnknownFormat` and `ExcessiveWork` | The text of the crate |
+| `UnknownFormat` | `the backup is damaged, or a later version of age made it` |
+| `ExcessiveWork` | The text of the crate |
 | Each other error at the open | `the backup is damaged or ends early` |
 | `InvalidData` or `UnexpectedEof` in a read of the lines | `the backup is damaged or ends early` |
 
-A damaged key part of the header gives `NoMatchingKeys`, so the first row names both causes. A small reader around the `StreamReader` gives the text of the last row. The error then takes the path of a line that does not read, which is there today: the verb sends a message with no event, and the server refuses the restore. This holds also for damage after the last event line, because the reader reads to the end of the file.
+A damaged key part of the header gives `NoMatchingKeys`, so the first row names both causes. The crate gives `UnknownFormat` also for a header that does not parse, so the third row names both causes too. The text of the crate only tells the player to upgrade. A small reader around the `StreamReader` gives the text of the last row. The error then takes the path of a line that does not read, which is there today: the verb sends a message with no event, and the server refuses the restore. This holds also for damage after the last event line, because the verb ends the stream only after the reader comes to the end of the file with no error.
 
-The error of a bad `--recipient` names the option, and never the text. So the verb parses the key itself, and not through a clap `value_parser`, because clap shows the bad value.
+The error of a bad `--recipient` names the option, and never the text. So the verb parses the key itself, and not through a clap `value_parser`, because clap shows the bad value. A player can also type a secret key in the place of the path of `--recipients-file` or `--identity`. The verb refuses a path that starts with `AGE-SECRET-KEY-`, with no regard to the case of the letters, and the error names only the option.
 
 ### D8: The lines, the version and the migration stay as they are
 
@@ -99,9 +100,11 @@ The page for stored data gets one part that says this about a backup, with one d
 
 The encrypted file is a new form of an exit point that exists, the file of the backup verb. The verb is a client process, and only the server exports telemetry. The calls `BackupJournal` and `RestoreJournal` have their spans on the server, and these do not change. The server does not learn that a backup is encrypted.
 
-### D10: A restore accepts a passphrase backup of a faster machine
+### D10: The cost of a passphrase is the same on each machine
 
-The crate picks the cost of a passphrase so that it takes about one second on the machine of the backup. By default, it refuses to open a file that costs more than 16 times the target of the machine that opens it. A player who restores on a much slower machine could then lose the backup. So the restore sets the limit to the work factor 22. The file is one that the player chose, so a limit on hostile files matters less. The backup keeps the default cost.
+By default, the crate picks the work factor of a passphrase from the speed of the machine, and the restore refuses a file that costs much more than its own machine would pick. So a slow machine can refuse the backup of a fast one. The change sets both numbers itself. A backup uses the work factor 18, and a restore accepts at most 22. Both are the defaults of the `age` tool. The factor 18 needs 256 MiB of memory. On the machine of the author it takes less than one second.
+
+In a debug build with no optimization, the factor 18 takes 20 seconds. `Cargo.toml` gets `opt-level = 3` for the crates `scrypt` and `salsa20` in the profile `dev`, as it has for `mlua`. The same step then takes less than one second, so the tests stay fast.
 
 ## What enforces each rule
 
@@ -111,7 +114,7 @@ The crate picks the cost of a passphrase so that it takes about one second on th
 | The crates of `mu-cli` | `crates/mu-cli/tests/workspace_boundary.rs` |
 | Only `backup_age.rs` calls the crate (D3) | Review alone |
 | No option takes a secret (D6) | Review alone |
-| The limit of the work factor (D10) | Review alone, because a test needs a file that takes minutes |
+| The two work factors (D10) | Review alone. They are two constants, and a test of them tests the crate |
 | The scenarios of the delta spec | The tests that tasks.md names |
 
 ## Risks / Trade-offs
@@ -155,8 +158,8 @@ None. D8 gives the reason. A player who goes back to an older `mu` can decrypt a
 
 - I1: No file that an encrypted backup writes holds plain text at any time. Enforced: `crates/mu-cli/src/journal_verb.rs`. Test: `an_encrypted_backup_writes_only_age_data` in `crates/mu-cli/src/journal_verb.rs`.
 - I2: A failed encrypted backup leaves no file. Enforced: `crates/mu-cli/src/journal_verb.rs`. Test: `a_failed_encrypted_stream_leaves_no_file` in `crates/mu-cli/src/journal_verb.rs`.
-- I3: A backup that does not decrypt to its end changes no journal. Enforced: `crates/mu-cli/src/journal_verb.rs`. Test: `damage_after_good_lines` in `crates/mu-cli/tests/journal_backup.rs`.
-- I4: No error shows the text that the user gave as a key. Enforced: `crates/mu-cli/src/backup_age.rs`. Test: `a_secret_key_as_a_recipient_is_not_shown` and `a_bad_identity_file` in `crates/mu-cli/tests/journal_backup.rs`.
+- I3: A backup that does not decrypt to its end changes no journal. Enforced: `crates/mu-cli/src/journal_verb.rs`. Test: `damage_after_good_lines` and `damage_after_the_last_event` in `crates/mu-cli/tests/journal_backup.rs`.
+- I4: No error shows a secret key, or the text that the user gave as a key. Enforced: `crates/mu-cli/src/backup_age.rs`. Test: `a_secret_key_as_a_recipient_is_not_shown`, `a_secret_key_in_the_place_of_a_file_is_not_shown` and `a_bad_identity_file` in `crates/mu-cli/tests/journal_backup.rs`.
 
 ## Not covered
 
@@ -165,6 +168,8 @@ None. D8 gives the reason. A player who goes back to an older `mu` can decrypt a
 - The history of the shell: a secret key that a player types after `--recipient` is in it, although `mu` does not show the key.
 - A restore with the backup itself on stdin and its passphrase on stdin. Both need the same stream. The player can run it on a terminal or give a file.
 - An identity file that other users can read. `mu` gives no warning.
-- A backup with a work factor above 22. The restore refuses it with the text of the crate.
+- An age file of another tool with a work factor above 22. The restore refuses it with the text of the crate.
+- Damage in the first bytes of an age file, the mark of D5. The restore then reads it as a plain backup and says that line 1 is bad. The status is 1, and the journal does not change.
+- A backup that a signal ends, such as Ctrl-C. The temporary file can stay in the directory, as for a plain backup. For an encrypted backup, it holds only age data.
 - A passphrase with a line break. The prompt and stdin both end at the line.
 - The same key two times. The backup then holds it two times and opens as usual.

@@ -46,8 +46,9 @@ None.
 - No environment variable gives a key or a passphrase. Each process that the verb starts, such as a server, would inherit it.
 - `--identity` can repeat. It reads any path, also `/dev/stdin` or `/dev/fd/3`, so a password manager can give the key with no file on the disk.
 - `--identity` with a plain backup fails, and `--identity` with a passphrase backup fails. The option says that the player expects another file.
-- A wrong passphrase and a damaged key part of the file look the same to age. So the error names both causes.
-- A passphrase makes a backup and a restore about one second slower, and uses some hundred megabytes of memory for that second. This is how age makes a guess of the passphrase slow.
+- A wrong key or passphrase and a damaged header of the file look the same to age. So the error names both causes.
+- If the first bytes of an encrypted backup are damaged, the restore takes it for a plain backup and says that line 1 is bad.
+- A passphrase has the scrypt work factor 18, and a restore accepts at most 22. Both are the defaults of the `age` tool. A backup or a restore with a passphrase uses 256 MiB of memory for a moment, less than one second on the machine of the author. This is how age makes a guess of the passphrase slow.
 - If no server runs, a restore of a file with a bad header now reports the missing server first.
 - `mu` gets the crate `age` and about 70 crates below it. Its authors call each release before 1.0 a beta. It also brings `basic-toml`, an unmaintained crate with no known vulnerability, which runs only at the build. `deny.toml` needs an exception for it.
 
