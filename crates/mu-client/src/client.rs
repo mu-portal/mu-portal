@@ -17,7 +17,7 @@ use crate::ClientError;
 use crate::SendAnswer;
 use crate::events::HashItems;
 use crate::limit::{CALL_LIMIT, within};
-use crate::telemetry::{call_span, ended, no_answer, open_span, opened};
+use crate::telemetry::{Opened, call_span, ended, no_answer, open_span, opened};
 use crate::transport::{ApiStream, ApiTransport, UnixTransport};
 
 pub(crate) type Transport = SharedHttp2Connection;
@@ -604,12 +604,13 @@ impl PortalClient {
         Ok(HashStream(opened("WatchConfig", open).await?))
     }
 
-    /// The stream of a backup of the journal file: the header, then the stored events.
+    /// The stream of a backup of the journal file: the header, then the stored events. A refusal
+    /// of the server, for example `failed_precondition` for a journal in memory, is the first
+    /// item of the stream.
     ///
     /// # Errors
     ///
-    /// A [`ClientError`] if the call fails, for example `failed_precondition` for a journal in
-    /// memory.
+    /// A [`ClientError`] if the stream does not open.
     pub async fn backup_journal(&self) -> Result<BackupStream, ClientError> {
         let request = proto::BackupJournalRequest::default();
         let open = self.inner.backup_journal(request);
@@ -649,7 +650,7 @@ impl PortalClient {
 }
 
 /// One stream of [`PortalClient::subscribe`].
-pub struct EventStream(Events);
+pub struct EventStream(Opened<Events>);
 
 impl EventStream {
     /// The next message. None means a clean end.
@@ -658,16 +659,16 @@ impl EventStream {
     ///
     /// A [`ClientError`] if the stream ends with an error.
     pub async fn next(&mut self) -> Result<Option<proto::SubscribeResponse>, ClientError> {
+        let message = self.0.stream.message().await;
         Ok(self
             .0
-            .message()
-            .await?
+            .read(message)?
             .map(|message| message.to_owned_message()))
     }
 }
 
 /// One stream of [`PortalClient::backup_journal`].
-pub struct BackupStream(Backups);
+pub struct BackupStream(Opened<Backups>);
 
 impl BackupStream {
     /// The next message. None means a clean end.
@@ -676,16 +677,16 @@ impl BackupStream {
     ///
     /// A [`ClientError`] if the stream ends with an error.
     pub async fn next(&mut self) -> Result<Option<proto::BackupJournalResponse>, ClientError> {
+        let message = self.0.stream.message().await;
         Ok(self
             .0
-            .message()
-            .await?
+            .read(message)?
             .map(|message| message.to_owned_message()))
     }
 }
 
 /// One stream of [`PortalClient::watch_config`].
-pub struct HashStream(Hashes);
+pub struct HashStream(Opened<Hashes>);
 
 impl HashStream {
     /// The next message: the store hash and the count of the changes of the list of the
@@ -695,10 +696,10 @@ impl HashStream {
     ///
     /// A [`ClientError`] if the stream ends with an error.
     pub async fn next(&mut self) -> Result<Option<proto::WatchConfigResponse>, ClientError> {
+        let message = self.0.stream.message().await;
         Ok(self
             .0
-            .message()
-            .await?
+            .read(message)?
             .map(|message| message.to_owned_message()))
     }
 

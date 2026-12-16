@@ -71,16 +71,38 @@ pub(crate) fn ended<T>(span: &Span, result: Result<T, ClientError>) -> Result<T,
     result
 }
 
-/// The open of the stream of `method`, in its span. The span ends at the open, as the span of
-/// the server does.
-pub(crate) async fn opened<T>(
+/// An open stream, with the span of its call until the first message. The server sends a refusal
+/// as the first message, after an open with no error.
+pub(crate) struct Opened<S> {
+    pub(crate) stream: S,
+    span: Option<Span>,
+}
+
+impl<S> Opened<S> {
+    /// Gives `message`, a message of the stream. The first one ends the span of the call, and
+    /// marks it as failed if the message is an error.
+    pub(crate) fn read<T>(&mut self, message: Result<T, ConnectError>) -> Result<T, ClientError> {
+        let message = message.map_err(ClientError::from);
+        match self.span.take() {
+            Some(span) => ended(&span, message),
+            None => message,
+        }
+    }
+}
+
+/// The open of the stream of `method`, in the span of the call.
+pub(crate) async fn opened<S>(
     method: &'static str,
-    open: impl Future<Output = Result<T, ConnectError>>,
-) -> Result<T, ClientError> {
+    open: impl Future<Output = Result<S, ConnectError>>,
+) -> Result<Opened<S>, ClientError> {
     let span = call_span(method, None);
     let result = open
         .instrument(span.clone())
         .await
         .map_err(ClientError::from);
-    ended(&span, result)
+    let stream = ended(&span, result)?;
+    Ok(Opened {
+        stream,
+        span: Some(span),
+    })
 }

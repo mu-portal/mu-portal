@@ -162,7 +162,7 @@ Alternative: a stream in `mu-client` that watches the hash, fetches and tries ag
 
 `events` takes an optional `Position`, which holds a `JournalId` and the number of the last event that the caller read. `ClientEvent::Reset` holds a `JournalId` in place of a string. `ClientEvent::ListChanges` holds an `InstanceId` in place of a string, for the same reason. The resume in `mu-client` starts with the position. So the rules of `hello` decide between a resume and a start from the first event, as today.
 
-`ClientEvent::Lost` holds a `LostCause`: `Ended` for an end with no error, or `Failed` with the `ClientError` of the stream. The resume gives one `Lost` for each stream that ends. A failed open gives none, as today.
+`ClientEvent::Lost` holds a `LostCause`: `Ended` for an end with no error, or `Failed` with the `ClientError` of the stream. The resume gives one `Lost` until a `Reset` or a `Resumed` says that the stream is back. A failed open gives none, as today. The server refuses a `Subscribe` with an error as the first message of the stream, so such a stream after a loss gives no second `Lost` either. If the server refuses the first stream of all, the resume gives one `Lost`, so the user learns the cause.
 
 The resume drops an event with a number at or below the last one. This guard moves into a method of the resume with no IO. So a unit test can give it such an event.
 
@@ -206,7 +206,7 @@ Issue #579 says that the traces of `mu` do not cover the client or most entry an
 
 One private function in `crates/mu-client/src/client.rs` runs each call. It applies the limit of D5 and makes the span. So a call cannot have one without the other. Review alone holds that a new call uses this function.
 
-The span of a call has the name and the attributes of the span of the server for the same call. A failed call sets the status `ERROR` and the name of its code, and the message stays out. A call with no answer sets the code `deadline_exceeded`. The span of `Subscribe` and of `WatchConfig` ends at the open of the stream, as the span of the server does.
+The span of a call has the name and the attributes of the span of the server for the same call. A failed call sets the status `ERROR` and the name of its code, and the message stays out. A call with no answer sets the code `deadline_exceeded`. The span of a call that gives a stream, such as `Subscribe`, ends at the first message of the stream. The server sends the refusal of such a call as the first message, after an open with no error, so only the first message shows whether the call failed.
 
 The span layer of `crates/mu-cli/src/telemetry/pipeline.rs` takes only the crates of its list `CRATES`. So `mu_client` enters that list. The test `crate_with_a_longer_name_makes_no_span` uses `mu_client` as its example of a crate outside the list, so it takes another name.
 
@@ -279,7 +279,7 @@ Alternative: leave all telemetry of the client to #579. That change then opens e
 - I9: The source of `mu-cli` names only the three allowed parts of `mu-tui`. Enforced: `crates/mu-cli/tests/source_rules.rs`. Test: `source_of_mu_cli_keeps_its_rules`.
 - I10: `mu-client` links no library of a network transport, also through another crate. Enforced: `crates/mu-cli/tests/workspace_boundary.rs`. Test: `mu_client_links_no_network_transport`.
 - I11: A failure while a wait runs does not make the next wait longer. Enforced: `crates/mu-client/src/config.rs` (new). Test: `a_failure_during_a_wait_does_not_count`.
-- I12: No field of a span or a count of `mu-client` holds the text of a send or the message of an error. Enforced: `crates/mu-client/src/client.rs` (new). Test: `a_span_holds_no_text`.
+- I12: No field of a span or a count of `mu-client` holds the text of a send or the message of an error. Enforced: `crates/mu-client/src/telemetry.rs` (new). Test: `a_span_holds_no_text`.
 - I13: While the configuration stays stale, `mu-client` reports at most one failure. Enforced: `crates/mu-client/src/config.rs` (new). Test: `at_most_one_wait_runs`, a property test.
 - I14: The terminal client runs each call under the default limit. Enforced: `crates/mu-cli/src/client.rs`. Test: `the_terminal_client_has_the_default_limit`.
 
