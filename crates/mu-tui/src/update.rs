@@ -2053,9 +2053,7 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
             // no pane holds a line of a journal, and a key can come before that Reset.
             if model.session.reset() {
                 model.panes.clear_where(|key| key.owner != Owner::Client);
-                for kept in &mut model.notices {
-                    kept.panes.retain(|key| key.owner == Owner::Client);
-                }
+                model.notices.clear_worlds();
                 model.replay_notices();
             }
             // With no event to replay, this writes the notice of an ended edit, so it comes after
@@ -2063,7 +2061,7 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
             start_catch_up(model, first_seq, last_seq);
             // The replay of the journal sends the lines of each stream with no output again,
             // and their hints with them.
-            model.no_output.clear();
+            model.notices.forget_no_output();
             return_waiting(model, "the server started again");
             // The worlds lost their state, so the list gives it again.
             list_if(model.session.ask_again())
@@ -2198,7 +2196,7 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
     for stream in missing.into_iter().filter(|stream| !stream.is_internal()) {
         // Not a kept notice, so a game that makes many stream names cannot grow the kept
         // notices.
-        if model.first_no_output(stream.as_str(), &id) {
+        if model.notices.first_no_output(stream.as_str(), &id) {
             model.show_notice(
                 &owner,
                 Level::Warning,

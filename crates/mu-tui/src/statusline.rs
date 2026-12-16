@@ -33,7 +33,7 @@ fn value(model: &Model, segment: Segment) -> Option<String> {
     if segment == Segment::Notice {
         return model
             .status_notice()
-            .map(|shown| model.line_of(Kind::Info, &shown.text).0);
+            .map(|shown| model.line_of(Kind::Info, shown.text()).0);
     }
     let world = model.session.focused()?;
     match segment {

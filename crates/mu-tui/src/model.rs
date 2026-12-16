@@ -5,7 +5,7 @@
 //! frame that is big enough again says what ended.
 
 use mu_config::theme::{Part, Theme};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use mu_config::layout::{BlockId, BlockKind, Layout};
@@ -21,6 +21,7 @@ use crate::pane::{Caps, PaneState};
 use crate::text::Kind;
 
 mod layout_set;
+mod notices;
 mod session;
 #[cfg(test)]
 mod tests;
@@ -28,6 +29,8 @@ mod tests;
 pub use layout_set::FALLBACK_LAYOUT;
 use layout_set::LayoutSet;
 pub(crate) use layout_set::WorldLayouts;
+pub use notices::NO_OUTPUT_MAX;
+use notices::{Kept, Notices, Shown};
 use session::Session;
 pub(crate) use session::{Inserted, World};
 
@@ -123,12 +126,6 @@ impl Level {
     }
 }
 
-/// How long an info notice shows in the statusline, in milliseconds.
-pub const STATUS_NOTICE_MS: i64 = 5_000;
-
-/// How long a warning shows in the alert bar, in milliseconds. An error shows until a dismiss.
-pub const ALERT_WARNING_MS: i64 = 10_000;
-
 /// How long a quit that a key armed stays armed, in milliseconds. A second press of a key of
 /// `quit` in this time quits.
 pub const QUIT_WINDOW_MS: i64 = 2_000;
@@ -149,47 +146,6 @@ pub(crate) fn line_count(count: usize) -> String {
     } else {
         format!("{count} lines")
     }
-}
-
-/// A notice that shows in one place for a time. It knows nothing of the place.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Shown {
-    /// The level of the notice.
-    pub(crate) level: Level,
-    /// The full text of the notice, with no leader. A draw function cuts it.
-    pub(crate) text: String,
-    /// The world of the notice, or `Client` for none. The notice shows while that world has
-    /// the focus. A notice of no world shows with each focus.
-    pub(crate) owner: Owner,
-    /// The time of the clock when the notice came, in milliseconds.
-    pub(crate) since: i64,
-    /// How long the notice shows, in milliseconds, or none to show until a dismiss.
-    pub(crate) lasts: Option<i64>,
-}
-
-impl Shown {
-    /// Whether the notice shows at the clock time `now`.
-    pub(crate) fn shows_at(&self, now: i64) -> bool {
-        self.lasts.is_none_or(|lasts| now - self.since < lasts)
-    }
-
-    /// Whether the notice shows at `now` and goes at a later time of the clock.
-    fn ends_after(&self, now: i64) -> bool {
-        self.lasts.is_some() && self.shows_at(now)
-    }
-}
-
-/// A notice of the client, which a reset of the panes keeps.
-#[derive(Clone, Debug)]
-pub(crate) struct Kept {
-    /// The level of the notice.
-    pub(crate) level: Level,
-    /// The text of the notice, with no leader. A replay draws it with the theme of that time.
-    pub(crate) text: String,
-    /// The world that the notice belongs to, or `Client` for none.
-    pub(crate) owner: Owner,
-    /// The panes that hold the line.
-    pub(crate) panes: HashSet<PaneKey>,
 }
 
 /// The output panes: the state of each pane, and the handle of each pane by its key. A handle
@@ -329,11 +285,8 @@ pub struct Model {
     /// The segments of the statusline from the left edge, and to the right edge.
     pub(crate) segments: (Vec<Segment>, Vec<Segment>),
     pub(crate) late: Late,
-    /// The notices of the client, which a reset of the panes keeps.
-    pub(crate) notices: Vec<Kept>,
-    /// The newest pairs of a stream and a world that got the hint of a stream with no output,
-    /// at most [`NO_OUTPUT_MAX`], oldest first.
-    pub(crate) no_output: VecDeque<(String, String)>,
+    /// The notices of the client.
+    pub(crate) notices: Notices,
     /// True if a late answer gave mode 2027 as set before the probe.
     pub(crate) keeps_grapheme_mode: bool,
     /// The armed quit, if any. [`QuitArm`] says what sets and what ends each kind.
@@ -358,11 +311,6 @@ pub struct Model {
     pub(crate) send_holds: HashSet<Option<PaneKey>>,
     /// The wait of the next frame of the box of a catch-up.
     pub(crate) loading: TickWait,
-    /// The info notice of the segment `notice` of the statusline.
-    pub(crate) status_notice: Option<Shown>,
-    /// The warnings and errors of the alert bar over the top row of `main`: the newest one of
-    /// each world, and of no world.
-    pub(crate) alerts: HashMap<Owner, Shown>,
     /// The columns and the rows of the last frame, or `None` before the first frame.
     pub(crate) screen: Option<(u16, u16)>,
     /// The name of this device, which a save of the layout needs.
@@ -441,8 +389,7 @@ impl Model {
                 Segment::RIGHT_DEFAULT.to_vec(),
             ),
             late: Late::None,
-            notices: Vec::new(),
-            no_output: VecDeque::new(),
+            notices: Notices::default(),
             keeps_grapheme_mode: false,
             quit_arm: None,
             press: None,
@@ -454,8 +401,6 @@ impl Model {
             catch_up: None,
             send_holds: HashSet::new(),
             loading: TickWait::Idle,
-            status_notice: None,
-            alerts: HashMap::new(),
             screen: None,
             device: String::new(),
             drag: None,
@@ -503,16 +448,17 @@ impl Model {
     /// The texts of the notices of the client, which a reset of the panes keeps.
     #[must_use]
     pub fn notices(&self) -> Vec<&str> {
-        self.notices.iter().map(|kept| kept.text.as_str()).collect()
+        self.notices.kept().iter().map(Kept::text).collect()
     }
 
     /// The text of each kept notice of the level `level`, oldest first.
     #[must_use]
     pub fn notices_of(&self, level: Level) -> Vec<&str> {
         self.notices
+            .kept()
             .iter()
-            .filter(|kept| kept.level == level)
-            .map(|kept| kept.text.as_str())
+            .filter(|kept| kept.level() == level)
+            .map(Kept::text)
             .collect()
     }
 
@@ -686,38 +632,17 @@ impl Model {
     /// notice goes at a later time, or a quit that a key armed runs out. A kept notice of a world
     /// without the focus counts too.
     pub(crate) fn needs_tick(&self) -> bool {
-        self.shows_a_time()
-            || self.armed_key().is_some()
-            || self
-                .status_notice
-                .iter()
-                .chain(self.alerts.values())
-                .any(|shown| shown.ends_after(self.now_ms))
+        self.shows_a_time() || self.armed_key().is_some() || self.notices.ends_later(self.now_ms)
     }
 
     /// The info notice that the segment `notice` shows now.
     pub(crate) fn status_notice(&self) -> Option<&Shown> {
-        self.status_notice
-            .as_ref()
-            .filter(|shown| self.shows(shown))
+        self.notices.status(self.focused(), self.now_ms)
     }
 
-    /// The warning or the error that the alert bar shows now: the newer of the notice of the
-    /// world in focus and the notice of no world, of the ones whose time did not end. Of two
-    /// notices of the same time, the notice of the world shows.
+    /// The warning or the error that the alert bar shows now, by [`Notices::alert`].
     pub(crate) fn alert(&self) -> Option<&Shown> {
-        [Owner::of(self.focused()), Owner::Client]
-            .iter()
-            .filter_map(|owner| self.alerts.get(owner))
-            .filter(|shown| self.shows(shown))
-            .max_by_key(|shown| (shown.since, shown.owner != Owner::Client))
-    }
-
-    /// Whether `shown` shows now: its time did not end, and its owner is the world in focus or
-    /// no world.
-    fn shows(&self, shown: &Shown) -> bool {
-        shown.shows_at(self.now_ms)
-            && (shown.owner == Owner::Client || shown.owner == Owner::of(self.focused()))
+        self.notices.alert(self.focused(), self.now_ms)
     }
 
     /// Whether the alert bar shows now.
@@ -733,7 +658,7 @@ impl Model {
             return Some((Level::Warning, hint.into()));
         }
         self.alert()
-            .map(|shown| (shown.level, shown.text.as_str().into()))
+            .map(|shown| (shown.level(), shown.text().into()))
     }
 
     /// Whether the next quit leaves at once: a run of `quit` with no key armed the quit, or a
@@ -777,36 +702,10 @@ impl Model {
         }
     }
 
-    /// Removes the notice that the alert bar shows, if one shows. An older notice that it hid
-    /// then shows, if its time did not end. An alert of a world without the focus stays until
-    /// that world has the focus again.
+    /// Removes the notice that the alert bar shows, if one shows.
     pub(crate) fn dismiss_alert(&mut self) {
-        if let Some(owner) = self.alert().map(|shown| shown.owner.clone()) {
-            self.alerts.remove(&owner);
-        }
-    }
-
-    /// Shows the new notice `text` of `level` in its place: an info notice in the statusline,
-    /// and a warning or an error in the alert slot of `owner`. A newer info notice replaces the
-    /// one of the statusline. A newer warning or error replaces only the one of its owner.
-    fn place_notice(&mut self, owner: &Owner, level: Level, text: &str) {
-        let lasts = match level {
-            Level::Info => Some(STATUS_NOTICE_MS),
-            Level::Warning => Some(ALERT_WARNING_MS),
-            Level::Error => None,
-        };
-        let shown = Shown {
-            level,
-            text: text.to_owned(),
-            owner: owner.clone(),
-            since: self.now_ms,
-            lasts,
-        };
-        if level == Level::Info {
-            self.status_notice = Some(shown);
-        } else {
-            self.alerts.insert(owner.clone(), shown);
-        }
+        let focused = self.session.focused().map(World::id);
+        self.notices.dismiss(focused, self.now_ms);
     }
 
     /// Whether the layout on the screen shows a time, so that the screen changes with the
@@ -981,11 +880,7 @@ impl Model {
                     }
                 }
             }
-            for kept in &mut self.notices {
-                if kept.owner == Owner::Client {
-                    kept.owner = Owner::World(id.clone());
-                }
-            }
+            self.notices.give_to(&id);
             self.replay_notices();
         }
         // The player now reads the notices of this world, so the line goes there.
@@ -995,23 +890,28 @@ impl Model {
     /// Routes each kept notice through the layout of its owner, and adds it at the bottom of
     /// each pane that shows it and does not hold it yet.
     pub(crate) fn replay_notices(&mut self) {
-        let mut kept = std::mem::take(&mut self.notices);
-        for notice in &mut kept {
-            let (keys, _) = self.route(notice.owner.world(), &notices_stream());
-            let (line, spans) = self.line_of(notice.level.kind(), &notice.text);
-            for key in keys {
-                if notice.panes.insert(key.clone()) {
-                    self.push_to(&key, &notice.owner, &line, &spans);
-                }
+        let Self {
+            notices,
+            layouts,
+            panes,
+            theme,
+            caps,
+            ..
+        } = self;
+        notices.replay(|kept| {
+            let owner = kept.owner();
+            let (keys, _) = route(layouts, owner.world(), &notices_stream());
+            let (line, spans) = line_of(theme, caps, kept.level().kind(), kept.text());
+            for key in keys.iter().filter(|key| !kept.is_in(key)) {
+                push_to(panes, caps, key, owner, &line, &spans);
             }
-        }
-        self.notices = kept;
+            keys
+        });
     }
 
     /// The key of the `output` `id` in the layout of `world`, by [`Owner::of_output`].
     pub(crate) fn key_of(&self, world: Option<&str>, id: &BlockId) -> PaneKey {
-        let all_worlds = self.layouts.of(world).table(id).all_worlds;
-        PaneKey::new(Owner::of_output(all_worlds, world), id.clone())
+        key_of(self.layouts.of(world), world, id)
     }
 
     /// The pane of the `output` `id` of `world`, or none for a block that holds no line yet.
@@ -1025,30 +925,16 @@ impl Model {
         self.panes.make(key, &self.caps)
     }
 
-    /// The keys of the panes that show a line of the streams `names` of `world`, in the order
-    /// of the plan, and, when no output of the layout of `world` shows it, the streams that its
-    /// notice names. This is the one rule of where a line goes.
+    /// Where a line of the streams `names` of `world` goes, as the function `route` says.
     pub(crate) fn route(
         &self,
         world: Option<&str>,
         names: &[StreamName],
     ) -> (Vec<PaneKey>, Vec<StreamName>) {
-        let layout = self.layouts.of(world);
-        let keys: Vec<PaneKey> = layout
-            .showing(names)
-            .map(|id| self.key_of(world, id))
-            .collect();
-        let missing = if keys.is_empty() {
-            layout.unshown(names).into_iter().cloned().collect()
-        } else {
-            Vec::new()
-        };
-        (keys, missing)
+        route(&self.layouts, world, names)
     }
 
-    /// Adds the line `text` of `owner`, a world or `Client`, with `spans` at the bottom of the
-    /// pane of `key`. The owner of `key` is `owner` or `All`. A pane of all worlds puts the dim
-    /// name of the owner in front of the line.
+    /// Adds the line `text` of `owner` to the pane of `key`, as the function `push_to` says.
     pub(crate) fn push_to(
         &mut self,
         key: &PaneKey,
@@ -1056,18 +942,7 @@ impl Model {
         text: &str,
         spans: &[(usize, Style)],
     ) {
-        debug_assert!(
-            key.owner == Owner::All || key.owner == *owner,
-            "a line of {owner:?} in a pane of {:?}",
-            key.owner
-        );
-        let state = self.panes.at(key, &self.caps);
-        if key.owner == Owner::All {
-            let (text, spans) = prefixed(owner.world().unwrap_or("client"), text, spans);
-            state.push_styled(&text, &spans);
-        } else {
-            state.push_styled(text, spans);
-        }
+        push_to(&mut self.panes, &self.caps, key, owner, text, spans);
     }
 
     /// The pane of the `output` `id` of the world in focus.
@@ -1116,8 +991,7 @@ impl Model {
 
     /// The line of `text` of `kind`, with the leader and the style of its part.
     pub(crate) fn line_of(&self, kind: Kind, text: &str) -> (String, Vec<(usize, Style)>) {
-        let leader = self.theme.style(kind.part()).leader.as_deref();
-        crate::text::of_kind(leader, self.part(kind.part()), text)
+        line_of(&self.theme, &self.caps, kind, text)
     }
 
     /// Wraps and draws every pane for a terminal with `caps`.
@@ -1145,21 +1019,6 @@ impl Model {
             .unwrap_or(CLIENT_MAIN)
     }
 
-    /// Whether the stream `stream` of `world` gets the hint of a stream with no output: true the
-    /// first time, and again after [`NO_OUTPUT_MAX`] newer pairs pushed the pair out. A game
-    /// can make a new stream name for each line, so the memory of the pairs has a limit.
-    pub(crate) fn first_no_output(&mut self, stream: &str, world: &str) -> bool {
-        let pair = (stream.to_owned(), world.to_owned());
-        if self.no_output.contains(&pair) {
-            return false;
-        }
-        if self.no_output.len() == NO_OUTPUT_MAX {
-            self.no_output.pop_front();
-        }
-        self.no_output.push_back(pair);
-        true
-    }
-
     /// Adds the notice `text` of `level` of the world in focus, or of no world, as a line of
     /// the stream `notices`. After a Reset clears the panes of the worlds, the line comes back
     /// in each pane that shows it then.
@@ -1172,12 +1031,7 @@ impl Model {
     /// Reset clears the panes of the worlds, the line comes back in each pane that shows it then.
     pub(crate) fn keep_notice(&mut self, owner: Owner, level: Level, text: &str) {
         let panes = self.show_notice(&owner, level, text);
-        self.notices.push(Kept {
-            level,
-            text: text.to_owned(),
-            owner,
-            panes,
-        });
+        self.notices.keep(owner, level, text, panes);
     }
 
     /// Adds the notice `text` of `level` of the world in focus, or of no world, as a line of
@@ -1204,7 +1058,7 @@ impl Model {
         level: Level,
         text: &str,
     ) -> HashSet<PaneKey> {
-        self.place_notice(owner, level, text);
+        self.notices.place(owner, level, text, self.now_ms);
         self.add_line(owner, level.kind(), text)
     }
 
@@ -1226,13 +1080,68 @@ impl Model {
     }
 }
 
-/// The most pairs of a stream and a world that the client remembers for the hint of a stream
-/// with no output.
-pub const NO_OUTPUT_MAX: usize = 256;
-
 /// The stream `notices` alone.
 fn notices_stream() -> Vec<StreamName> {
     vec![StreamName::notices()]
+}
+
+/// The key of the `output` `id` in `layout`, the layout of `world`, by [`Owner::of_output`].
+fn key_of(layout: &Layout, world: Option<&str>, id: &BlockId) -> PaneKey {
+    let all_worlds = layout.table(id).all_worlds;
+    PaneKey::new(Owner::of_output(all_worlds, world), id.clone())
+}
+
+/// The keys of the panes that show a line of the streams `names` of `world`, in the order of
+/// the plan, and, when no output of the layout of `world` shows it, the streams that its notice
+/// names. This is the one rule of where a line goes.
+fn route(
+    layouts: &LayoutSet,
+    world: Option<&str>,
+    names: &[StreamName],
+) -> (Vec<PaneKey>, Vec<StreamName>) {
+    let layout = layouts.of(world);
+    let keys: Vec<PaneKey> = layout
+        .showing(names)
+        .map(|id| key_of(layout, world, id))
+        .collect();
+    let missing = if keys.is_empty() {
+        layout.unshown(names).into_iter().cloned().collect()
+    } else {
+        Vec::new()
+    };
+    (keys, missing)
+}
+
+/// The line of `text` of `kind`, with the leader and the style of its part.
+fn line_of(theme: &Theme, caps: &Caps, kind: Kind, text: &str) -> (String, Vec<(usize, Style)>) {
+    let style = theme.style(kind.part());
+    let drawn = crate::theme::style(style, caps.truecolor);
+    crate::text::of_kind(style.leader.as_deref(), drawn, text)
+}
+
+/// Adds the line `text` of `owner`, a world or `Client`, with `spans` at the bottom of the pane
+/// of `key`. The owner of `key` is `owner` or `All`. A pane of all worlds puts the dim name of
+/// the owner in front of the line.
+fn push_to(
+    panes: &mut Panes,
+    caps: &Arc<Caps>,
+    key: &PaneKey,
+    owner: &Owner,
+    text: &str,
+    spans: &[(usize, Style)],
+) {
+    debug_assert!(
+        key.owner == Owner::All || key.owner == *owner,
+        "a line of {owner:?} in a pane of {:?}",
+        key.owner
+    );
+    let state = panes.at(key, caps);
+    if key.owner == Owner::All {
+        let (text, spans) = prefixed(owner.world().unwrap_or("client"), text, spans);
+        state.push_styled(&text, &spans);
+    } else {
+        state.push_styled(text, spans);
+    }
 }
 
 /// The line `text` with the dim prefix `<owner>: ` in front, and `spans` moved past it.
