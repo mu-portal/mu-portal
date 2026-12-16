@@ -26,7 +26,7 @@ The order of the groups is the order of the commits. After each group, `cargo ne
 
 ## 5. The panes
 
-- [ ] 5.1 Move `Panes` and `PaneId` into `crates/mu-tui/src/model/panes.rs` with no change of their code. Make sure that the tests of the crate pass. Verify with `cargo nextest run -p mu-tui --locked`. Covers: The sub-models of the terminal client keep their fields private
+- [x] 5.1 Move `Panes` and `PaneId` into `crates/mu-tui/src/model/panes.rs` with no change of their code. Make sure that the tests of the crate pass. Verify with `cargo nextest run -p mu-tui --locked`. Covers: The sub-models of the terminal client keep their fields private
 
 ## 6. The editors
 
