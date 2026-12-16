@@ -5067,6 +5067,15 @@ fn losses(model: &Model) -> Vec<&str> {
         .collect()
 }
 
+/// The count of the rows of `main` that name a loss of the server, with no alert bar over them.
+fn loss_rows(model: &mut Model) -> usize {
+    support::dismiss(model);
+    block_rows(model, "main")
+        .iter()
+        .filter(|row| row.contains("the client lost the server: "))
+        .count()
+}
+
 fn lost_with(cause: mu_client::LostCause) -> Msg {
     Msg::Client(ClientEvent::Lost(cause))
 }
@@ -5112,24 +5121,16 @@ fn a_loss_after_a_resume_adds_a_notice() {
         Msg::Client(ClientEvent::Resumed { last_seq: 0 }),
     );
     update(&mut model, lost_with(mu_client::LostCause::Ended));
-    assert_eq!(losses(&model).len(), 2);
+    assert_eq!((losses(&model).len(), loss_rows(&mut model)), (2, 2));
 }
 
 #[test]
 fn the_notice_of_a_loss_stays_after_a_reset() {
-    let mut model = model();
+    // Only a Reset after a first journal clears the panes.
+    let mut model = catching_up(3);
+    replay(&mut model, 1..=3);
     update(&mut model, lost_with(mu_client::LostCause::Ended));
     update(&mut model, Msg::Client(reset_to(1, 3)));
     replay(&mut model, 1..=3);
-    let rows = block_rows(&mut model, "main");
-    assert_eq!(
-        (
-            losses(&model).len(),
-            rows.iter()
-                .filter(|row| row.contains("the client lost the server: "))
-                .count()
-        ),
-        (1, 1),
-        "{rows:?}"
-    );
+    assert_eq!((losses(&model).len(), loss_rows(&mut model)), (1, 1));
 }

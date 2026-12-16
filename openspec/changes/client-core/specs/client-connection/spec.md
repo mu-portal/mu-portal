@@ -235,7 +235,7 @@ A position is the journal and the number of the last event that a client read. W
 - **THEN** the stream says that it starts again, and its first event has the number 1
 
 ### Requirement: A lost stream names its cause
-WHEN the event stream ends, `mu-client` SHALL report the loss one time, with its cause. The cause SHALL be an end by the server with no error, or the error of the stream. `mu-client` SHALL then open the stream again by itself, and an open that fails SHALL give no second report.
+WHEN the event stream ends, `mu-client` SHALL report the loss one time, with its cause. The cause SHALL be an end by the server with no error, or the error of the stream. `mu-client` SHALL then open the stream again by itself. An open that fails, or that the server refuses, SHALL give no second report.
 
 #### Scenario: The connection is cut
 - **GIVEN** a client that reads the event stream through a relay
@@ -252,6 +252,12 @@ WHEN the event stream ends, `mu-client` SHALL report the loss one time, with its
 - **WHEN** three opens of the stream fail
 - **THEN** the stream reports no second loss
 - **AND** after the server is back, the stream says that it resumed or that it starts again
+
+#### Scenario: The server refuses the stream
+- **GIVEN** the stream reported a loss, and the server answers each `Subscribe` with the error `unavailable`
+- **WHEN** the server refuses three opens of the stream and takes the fourth
+- **THEN** the stream reports no second loss, and the sum `mu.client.stream.losses` is 1
+- **AND** after the fourth open, the stream says that it resumed
 
 ### Requirement: A transport opens a stream of bytes
 `mu-client` SHALL reach a server only through a transport. Each open of a transport SHALL give one stream of bytes to its server. The bytes SHALL arrive in the order of the writes, in both directions. IF nothing listens, THEN the open SHALL fail with an error and SHALL NOT wait with no end. After a stream closed, a new open SHALL give a new stream. The Unix socket transport SHALL open the socket file of its path.
@@ -362,6 +368,11 @@ The source of `mu-cli` SHALL name only these parts of `mu-tui`: the run of the t
 - **GIVEN** a test that reads the spans of a client
 - **WHEN** the client calls `Connect` for the unknown world `zeta/zed`
 - **THEN** the span named `mu.v1.PortalService/Connect` has the status `error`, and `rpc.connect_rpc.error_code` equal to `not_found`
+
+#### Scenario: The span of a refused stream
+- **GIVEN** a test that reads the spans of a client, and a server that keeps its journal in memory
+- **WHEN** the client asks for a backup of the journal, and the first message of the stream is the refusal
+- **THEN** the span named `mu.v1.PortalService/BackupJournal` has the status `error`, and `rpc.connect_rpc.error_code` equal to `failed_precondition`
 
 #### Scenario: The span of a call with no answer
 - **GIVEN** a test that reads the spans of a client with a limit of 200 ms, and a relay that forwards no byte

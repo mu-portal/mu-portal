@@ -9,6 +9,7 @@ use proto::__buffa::oneof::subscribe_response::Message;
 use ulid::Ulid;
 
 use crate::client::{Events, Transport};
+use crate::telemetry::{Opened, opened, stream_lost};
 use crate::{ClientError, PortalClient, StoreHash};
 
 /// One item of [`PortalClient::events`].
@@ -142,9 +143,10 @@ pub fn backoff() -> ExponentialBackoff {
 
 impl PortalClient {
     /// The events after `from`, or from the first one with no position, with no end. After an
-    /// error or a clean end, the stream yields [`ClientEvent::Lost`], waits by [`backoff`] and
-    /// subscribes again from the next number. A position of another journal, or past the end of
-    /// the journal of the server, starts again from the first event with a
+    /// error or a clean end, the stream yields one [`ClientEvent::Lost`], waits by [`backoff`] and
+    /// subscribes again from the next number, until a [`ClientEvent::Resumed`] or a
+    /// [`ClientEvent::Reset`] says that it is back. A position of another journal,
+    /// or past the end of the journal of the server, starts again from the first event with a
     /// [`ClientEvent::Reset`].
     pub fn events(
         &self,
@@ -155,6 +157,7 @@ impl PortalClient {
             cursor: Cursor::new(from),
             stream: None,
             reopen: Reopen::new(),
+            lost: false,
         };
         futures::stream::unfold(resume, |mut resume| async move {
             let event = resume.next().await;
@@ -257,52 +260,55 @@ impl Reopen {
 struct Resume {
     client: proto::PortalServiceClient<Transport>,
     cursor: Cursor,
-    stream: Option<Events>,
+    stream: Option<Opened<Events>>,
     reopen: Reopen,
+    /// The client reported a loss, and no `Hello` resumed or reset it since then.
+    lost: bool,
 }
 
 impl Resume {
     async fn next(&mut self) -> ClientEvent {
         loop {
-            let Some(stream) = self.stream.as_mut() else {
+            let Some(opened) = self.stream.as_mut() else {
                 self.open().await;
                 continue;
             };
-            let message = match stream.message().await {
-                Ok(Some(message)) => message,
-                Ok(None) => return self.lost(LostCause::Ended),
-                Err(error) => return self.lost(LostCause::Failed(error.into())),
-            };
-            match message.to_owned_message().message {
-                Some(Message::Hello(hello)) => {
-                    self.reopen.reached();
-                    let answer =
-                        self.cursor
-                            .hello(hello.journal_id.into(), hello.first_seq, hello.last_seq);
-                    match answer {
-                        Some(event) => return event,
-                        None => self.stream = None,
-                    }
-                }
-                Some(Message::Event(event)) => {
-                    if let Some(event) = self.cursor.event(*event) {
+            let message = opened.stream.message().await;
+            let cause = match opened.read(message) {
+                Ok(Some(message)) => {
+                    if let Some(event) = self.message(message.to_owned_message()) {
                         return event;
                     }
+                    continue;
                 }
-                None => {}
+                Ok(None) => LostCause::Ended,
+                Err(error) => LostCause::Failed(error),
+            };
+            self.stream = None;
+            self.reopen.failed();
+            if !std::mem::replace(&mut self.lost, true) {
+                return lost(cause);
             }
         }
     }
 
-    /// The loss of the open stream: the next open waits.
-    fn lost(&mut self, cause: LostCause) -> ClientEvent {
-        crate::telemetry::stream_lost(match cause {
-            LostCause::Ended => "ended",
-            LostCause::Failed(_) => "failed",
-        });
-        self.stream = None;
-        self.reopen.failed();
-        ClientEvent::Lost(cause)
+    /// The answer to one message of the open stream, or none if the caller gets no event for it.
+    fn message(&mut self, message: proto::SubscribeResponse) -> Option<ClientEvent> {
+        match message.message? {
+            Message::Hello(hello) => {
+                self.reopen.reached();
+                let answer =
+                    self.cursor
+                        .hello(hello.journal_id.into(), hello.first_seq, hello.last_seq);
+                if answer.is_some() {
+                    self.lost = false;
+                } else {
+                    self.stream = None;
+                }
+                answer
+            }
+            Message::Event(event) => self.cursor.event(*event),
+        }
     }
 
     /// Subscribes from the next number. A failure waits by the backoff and tries again.
@@ -313,11 +319,20 @@ impl Resume {
             from_seq: from,
             ..Default::default()
         };
-        match crate::telemetry::opened("Subscribe", self.client.subscribe(request)).await {
+        match opened("Subscribe", self.client.subscribe(request)).await {
             Ok(stream) => self.stream = Some(stream),
             Err(_) => self.reopen.failed(),
         }
     }
+}
+
+/// Counts the loss of the event stream by `cause`, and gives its event.
+fn lost(cause: LostCause) -> ClientEvent {
+    stream_lost(match cause {
+        LostCause::Ended => "ended",
+        LostCause::Failed(_) => "failed",
+    });
+    ClientEvent::Lost(cause)
 }
 
 /// The state of a resume, with no IO: the journal and the number of the last event that the

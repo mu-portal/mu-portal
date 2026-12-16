@@ -1,18 +1,21 @@
 //! The client library `mu-client` against a running server: the transport of the caller, the
 //! time limit, the sends and the telemetry of the client.
 
-use std::path::PathBuf;
+use std::future::{IntoFuture as _, ready};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use futures::StreamExt as _;
+use connectrpc::{ConnectError, RequestContext, Response, Router, streaming_handler_fn};
 use futures::future::BoxFuture;
+use futures::{StreamExt as _, stream};
 use mu_cli::telemetry::Providers;
 use mu_client::{
     ApiStream, ApiTransport, ClientError, ClientEvent, LostCause, OpenError, PortalClient,
     SendAnswer, Sends, UnixTransport,
 };
+use mu_proto::{Hello, PORTAL_SERVICE_SERVICE_NAME, SubscribeRequest, SubscribeResponse};
 use opentelemetry::KeyValue;
 use opentelemetry::trace::{SpanKind, Status};
 use opentelemetry_sdk::metrics::InMemoryMetricExporter;
@@ -21,11 +24,13 @@ use opentelemetry_sdk::metrics::data::{
 };
 use opentelemetry_sdk::trace::{InMemorySpanExporter, SpanData};
 use rustix::process::Signal;
+use tokio::net::UnixListener;
 use tokio::runtime::Builder;
+use tokio::task::JoinHandle;
 use tracing::Dispatch;
 use tracing_subscriber::layer::SubscriberExt as _;
 
-use support::process::{BOUND, Relay, ServerBuilder, ServerProcess, wait_until};
+use support::process::{BOUND, Relay, ServerBuilder, ServerProcess, private_tempdir, wait_until};
 
 mod support;
 
@@ -213,6 +218,7 @@ fn failure_of(span: &SpanData) -> (bool, Option<String>) {
 fn a_send_makes_a_client_span() {
     let (memory, answer) = Memory::run(async {
         let server = server().await;
+        server.up("alpha/aria").await;
         let send = Sends::new().add("alpha/aria", ["one".to_owned()]).unwrap();
         server.client().send(&send).await
     });
@@ -243,6 +249,29 @@ fn a_refused_call_marks_its_span() {
     assert_eq!(error.code_name(), "not_found", "{error}");
     let span = memory.span("mu.v1.PortalService/Connect");
     assert_eq!(failure_of(&span), (true, Some("not_found".to_owned())));
+}
+
+#[test]
+fn a_refused_stream_marks_its_span() {
+    let (memory, answer) = Memory::run(async {
+        let server = ServerBuilder::new()
+            .arg("--journal-kind")
+            .arg("memory")
+            .start()
+            .await;
+        let mut backup = server.client().backup_journal().await.unwrap();
+        backup.next().await
+    });
+    assert_eq!(
+        answer.unwrap_err().code_name(),
+        "failed_precondition",
+        "the server has no journal file"
+    );
+    let span = memory.span("mu.v1.PortalService/BackupJournal");
+    assert_eq!(
+        failure_of(&span),
+        (true, Some("failed_precondition".to_owned()))
+    );
 }
 
 #[test]
@@ -365,6 +394,69 @@ fn a_lost_stream_is_counted() {
     assert!(
         matches!(lost_item, ClientEvent::Lost(LostCause::Failed(_))),
         "{lost_item:?}"
+    );
+    assert_eq!(
+        memory.sum("mu.client.stream.losses", ("mu.stream.end", "failed")),
+        Some(1)
+    );
+}
+
+/// Serves `Subscribe` alone on `socket`: the first stream gives a `Hello` and then an error, the
+/// next `refusals` calls get an error, and each later stream gives the same `Hello` and stays open.
+fn refusing_server(socket: &Path, refusals: usize) -> JoinHandle<std::io::Result<()>> {
+    let calls = AtomicUsize::new(0);
+    let handler = streaming_handler_fn(move |_: RequestContext, _: SubscribeRequest| {
+        let call = calls.fetch_add(1, Ordering::SeqCst);
+        let hello = Ok(SubscribeResponse {
+            message: Some(
+                Hello {
+                    journal_id: "01ARZ3NDEKTSV4RRFFQ69G5FAV".to_owned(),
+                    ..Default::default()
+                }
+                .into(),
+            ),
+            ..Default::default()
+        });
+        let failure = ConnectError::unavailable("the journal failed");
+        ready(match call {
+            0 => Response::stream_ok(stream::iter([hello, Err(failure)]).boxed()),
+            _ if call <= refusals => Err(failure),
+            _ => Response::stream_ok(stream::iter([hello]).chain(stream::pending()).boxed()),
+        })
+    });
+    let router =
+        Router::new().route_server_stream(PORTAL_SERVICE_SERVICE_NAME, "Subscribe", handler);
+    let listener = UnixListener::bind(socket).unwrap();
+    tokio::spawn(axum::serve(listener, router.into_axum_router()).into_future())
+}
+
+#[test]
+fn a_server_that_refuses_the_stream_reports_one_loss() {
+    let (memory, seen) = Memory::run(async {
+        let dir = private_tempdir();
+        let socket = dir.path().join("s.sock");
+        let serving = refusing_server(&socket, 3);
+        let mut events = Box::pin(PortalClient::unix(&socket).events(None));
+        let mut seen = Vec::new();
+        wait_until(BOUND, "the resume", async {
+            while !matches!(seen.last(), Some(ClientEvent::Resumed { .. })) {
+                seen.push(events.next().await.expect("the stream has no end"));
+            }
+        })
+        .await;
+        serving.abort();
+        seen
+    });
+    assert!(
+        matches!(
+            seen.as_slice(),
+            [
+                ClientEvent::Reset { .. },
+                ClientEvent::Lost(LostCause::Failed(_)),
+                ClientEvent::Resumed { .. }
+            ]
+        ),
+        "{seen:?}"
     );
     assert_eq!(
         memory.sum("mu.client.stream.losses", ("mu.stream.end", "failed")),

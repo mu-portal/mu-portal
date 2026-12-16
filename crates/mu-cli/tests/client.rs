@@ -179,16 +179,35 @@ fn no_terminal_on_stdin() {
     refused_without_terminal(PtyOn::Stdout);
 }
 
+/// The count of the rows that name a loss of the server.
+fn loss_rows(rows: &[String]) -> usize {
+    rows.iter()
+        .filter(|row| row.contains("the client lost the server: "))
+        .count()
+}
+
 #[tokio::test]
 async fn lost_stream_resumes_through_relay() {
     let server = ServerBuilder::new().fake_worlds(TWO_WORLDS).start().await;
     let relay = Relay::start(&server.dir().path().join("relay.sock"), server.socket());
-    let client = PtyClient::start(relay.socket(), server.dir().path());
+    let mut client = PtyClient::start(relay.socket(), server.dir().path());
     client.wait_greeting().await;
     relay.hold();
     assert!(relay.cut() >= 1, "no connection to cut");
     client
         .wait_top("disconnected", |top| top.contains("disconnected"))
+        .await;
+    // The alert bar and the output both show the notice. Esc removes the alert bar.
+    client
+        .wait_rows("the notice in the alert bar and in the output", |rows| {
+            loss_rows(rows) == 2
+        })
+        .await;
+    client.send(b"\x1b");
+    client
+        .wait_rows("the notice in the output alone", |rows| {
+            loss_rows(rows) == 1
+        })
         .await;
     relay.release();
     server
@@ -203,12 +222,11 @@ async fn lost_stream_resumes_through_relay() {
         })
         .await;
     let rows = client.rows();
-    let losses = rows
-        .iter()
-        .filter(|row| row.contains("the client lost the server: "))
-        .count();
     assert_eq!(
-        (rows.iter().filter(|row| row.trim() == line).count(), losses),
+        (
+            rows.iter().filter(|row| row.trim() == line).count(),
+            loss_rows(&rows)
+        ),
         (1, 1),
         "{}",
         client.contents()

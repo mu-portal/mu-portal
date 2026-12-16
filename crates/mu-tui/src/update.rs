@@ -2133,7 +2133,7 @@ fn on_client(model: &mut Model, item: ClientEvent) -> Vec<Effect> {
                     LostCause::Failed(error) => error.to_string(),
                 };
                 let text = format!("the client lost the server: {cause}");
-                model.keep_notice(Owner::Client, Level::Error, &text);
+                model.notice(Level::Error, &text);
             }
             model.lost = true;
             return_waiting(model, "the client lost the server");
