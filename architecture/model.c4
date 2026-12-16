@@ -30,10 +30,13 @@ model {
         description 'Changes the model for a Msg and returns the effects. It parses a client command and builds the Action of an entry. It does no I/O.'
       }
       state = part 'Model' {
-        description 'The focus, the worlds, the pane states by pane id, the editors by world and block id, the lines of a send of each line and the checked layouts.'
+        description 'The state of the client, in eight sub-models that each own their rules: the session, the layouts and the notices, which know no terminal, and the panes, the editors, the keys, the late replies and the edits.'
+      }
+      geometry = part 'Geometry' {
+        description 'Asks the solver of mu-config for the rectangle of each block, and gives the place of a modal. It draws nothing.'
       }
       render = part 'view' {
-        description 'Asks the solver of mu-config for the rectangle of each block, and renders each block with its state.'
+        description 'Renders each block with its state in the rectangle that the geometry gives.'
       }
       outputPane = part 'Output pane' {
         description 'A StatefulWidget over a line store. One for each world.'
@@ -44,9 +47,12 @@ model {
       update -> registry 'builds the Action of an entry'
       loop -> update 'a Msg'
       update -> state 'changes'
+      update -> geometry 'finds the block under the mouse'
+      geometry -> state 'reads'
       update -> loop 'effects'
       loop -> render 'draws a frame'
-      render -> state 'reads'
+      render -> state 'reads, and records the size of the frame'
+      render -> geometry 'asks for the rectangles'
       render -> outputPane 'renders'
     }
 
