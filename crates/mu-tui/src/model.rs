@@ -5,7 +5,7 @@
 //! frame that is big enough again says what ended.
 
 use mu_config::theme::{Part, Theme};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use mu_config::layout::{BlockId, BlockKind, Layout};
@@ -20,6 +20,7 @@ use crate::keymap::Keymap;
 use crate::pane::{Caps, PaneState};
 use crate::text::Kind;
 
+mod editors;
 mod layout_set;
 mod notices;
 mod panes;
@@ -27,6 +28,7 @@ mod session;
 #[cfg(test)]
 mod tests;
 
+use editors::Editors;
 pub use layout_set::FALLBACK_LAYOUT;
 use layout_set::LayoutSet;
 pub(crate) use layout_set::WorldLayouts;
@@ -187,12 +189,8 @@ pub struct Model {
     pub(crate) caps: Arc<Caps>,
     /// The style of each part of the chrome.
     pub(crate) theme: Theme,
-    /// The state of each editor, by its key. The owner `Client` holds the editors while no
-    /// world has the focus.
-    pub(crate) editors: HashMap<PaneKey, EditorState>,
-    /// The editor with the input focus. [`Model::input_id`] gives the editor of the layout on
-    /// the screen that it stands for.
-    pub(crate) input: BlockId,
+    /// The editors, the input focus and the completion.
+    pub(crate) editors: Editors,
     /// The layouts, and the block in front of each stack.
     pub(crate) layouts: LayoutSet,
     pub(crate) keymap: Keymap,
@@ -209,8 +207,6 @@ pub struct Model {
     pub(crate) ended_small: crate::config::Ended,
     /// The open modal.
     pub(crate) modal: Option<crate::modal::Modal>,
-    /// The ghost text and the undo steps of completion.
-    pub(crate) completion: crate::completion::Completion,
     /// The label of a world tab.
     pub(crate) label: Label,
     /// The segments of the statusline from the left edge, and to the right edge.
@@ -237,9 +233,6 @@ pub struct Model {
     pub(crate) tick: TickWait,
     /// The catch-up that runs, if any.
     pub(crate) catch_up: Option<crate::catch_up::CatchUp>,
-    /// The editors whose next send does not go, because a catch-up dropped text. None is for
-    /// a catch-up that ended with no world in focus, and holds the next send of any editor.
-    pub(crate) send_holds: HashSet<Option<PaneKey>>,
     /// The wait of the next frame of the box of a catch-up.
     pub(crate) loading: TickWait,
     /// The columns and the rows of the last frame, or `None` before the first frame.
@@ -301,8 +294,7 @@ impl Model {
         let mut model = Self {
             session: Session::new(),
             panes: Panes::new(),
-            editors: HashMap::new(),
-            input: BlockId::of(BlockKind::Editor),
+            editors: Editors::new(&caps),
             layouts: LayoutSet::new(),
             caps,
             theme: Theme::builtin(),
@@ -313,7 +305,6 @@ impl Model {
             waiting: Vec::new(),
             ended_small: crate::config::Ended::Nothing,
             modal: None,
-            completion: crate::completion::Completion::default(),
             label: Label::default(),
             segments: (
                 Segment::LEFT_DEFAULT.to_vec(),
@@ -330,7 +321,6 @@ impl Model {
             now_ms: 0,
             tick: TickWait::Idle,
             catch_up: None,
-            send_holds: HashSet::new(),
             loading: TickWait::Idle,
             screen: None,
             device: String::new(),
@@ -339,8 +329,6 @@ impl Model {
             pressed_pane: None,
             arrange: None,
         };
-        let input = model.input.clone();
-        model.editor_of(None, &input);
         for id in worlds {
             model.world(&id);
         }
@@ -663,18 +651,9 @@ impl Model {
         self.layouts.name_of(self.focused())
     }
 
-    /// The editor of the layout of `world` that has the input focus: the stored one if that
-    /// layout holds it, and the first editor of the plan if not.
+    /// The editor of the layout of `world` that has the input focus.
     pub(crate) fn input_id_of(&self, world: Option<&str>) -> BlockId {
-        let layout = self.layouts.of(world);
-        if layout.holds(BlockKind::Editor, &self.input) {
-            return self.input.clone();
-        }
-        layout
-            .ids_of(BlockKind::Editor)
-            .next()
-            .cloned()
-            .unwrap_or_else(|| self.input.clone())
+        self.editors.input_in(self.layouts.of(world))
     }
 
     /// The id of the editor with the input focus.
@@ -700,10 +679,8 @@ impl Model {
 
     /// The editor `id` of `world`, made if it does not exist yet.
     pub(crate) fn editor_of(&mut self, world: Option<&str>, id: &BlockId) -> &mut EditorState {
-        let caps = &self.caps;
         self.editors
-            .entry(PaneKey::new(Owner::of(world), id.clone()))
-            .or_insert_with(|| EditorState::with_caps(Arc::clone(caps)))
+            .at(PaneKey::new(Owner::of(world), id.clone()), &self.caps)
     }
 
     /// The editor with the input focus: of the world in focus, or of no world when no world
@@ -756,7 +733,7 @@ impl Model {
     /// Forgets the matches, and closes the completion menu or the history search. Each of them
     /// belongs to the world in focus and to its editor.
     fn end_world_modal(&mut self) {
-        self.completion.reset();
+        self.editors.completion_mut().edited();
         if self
             .modal
             .as_ref()
@@ -788,29 +765,7 @@ impl Model {
         debug_assert!(given, "the focus goes to a world that is gone");
         if focus.is_none() {
             let id = self.session.at(index).id().to_owned();
-            // Each text of no world moves into the editor with the same id of this world.
-            let loose: Vec<BlockId> = self
-                .editors
-                .keys()
-                .filter(|key| key.owner == Owner::Client)
-                .map(|key| key.id.clone())
-                .collect();
-            for editor in loose {
-                let state = self.editor_of(None, &editor);
-                let text = state.text();
-                state.set_text("");
-                if !text.is_empty() {
-                    // The new focus can already hold text in this editor. The loose text goes
-                    // below it.
-                    let own = self.editor_of(Some(&id), &editor);
-                    let kept = own.text();
-                    if kept.is_empty() {
-                        own.set_text(&text);
-                    } else {
-                        own.set_text(&format!("{kept}\n{text}"));
-                    }
-                }
-            }
+            self.editors.give_to(&id, &self.caps);
             self.notices.give_to(&id);
             self.replay_notices();
         }
@@ -931,9 +886,7 @@ impl Model {
         for pane in self.panes.states_mut() {
             pane.set_caps(Arc::clone(&self.caps));
         }
-        for editor in self.editors.values_mut() {
-            editor.set_caps(Arc::clone(&self.caps));
-        }
+        self.editors.set_caps(&self.caps);
     }
 
     /// The state of the pane `id`.

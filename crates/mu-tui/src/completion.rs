@@ -25,15 +25,15 @@ const GHOST_WORD: usize = 2;
 pub struct Completion {
     /// A count that goes up each time the ghost text resets. A ghost wait of an older count shows
     /// nothing.
-    pub(crate) generation: u64,
+    generation: u64,
     /// The ranked matches that the ghost text shows.
-    pub(crate) matches: Option<Matches>,
+    matches: Option<Matches>,
     /// The index of the match that the ghost text shows.
-    pub(crate) shown: usize,
+    shown: usize,
     /// The count of the history steps of the last completion, which one undo takes back.
-    pub(crate) steps: usize,
+    steps: usize,
     /// The count of the history steps that one redo puts back.
-    pub(crate) redo: usize,
+    redo: usize,
 }
 
 impl Completion {
@@ -57,13 +57,72 @@ impl Completion {
             .filter(|found| found.fits(text) && cursor == found.range.end)
     }
 
-    /// Forgets the matches, the cycle and the undo steps. A move of the input focus to another
-    /// editor makes them wrong.
-    pub(crate) fn reset(&mut self) {
-        *self = Self {
-            generation: self.generation + 1,
-            ..Self::default()
-        };
+    /// The count that a ghost wait which starts now gives to [`show_ghost`].
+    pub(crate) const fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// Hides the ghost text and ends a cycle, and keeps the undo steps.
+    pub(crate) fn forget(&mut self) {
+        self.generation += 1;
+        self.matches = None;
+        self.shown = 0;
+    }
+
+    /// Records a change of the text or of the cursor by the player, or a move of the input focus
+    /// to another editor: forgets the matches, the cycle and the undo steps.
+    pub(crate) fn edited(&mut self) {
+        self.completed(0);
+    }
+
+    /// Records a completion that took `steps` steps of the history of the editor. It hides the
+    /// ghost text and ends the cycle.
+    fn completed(&mut self, steps: usize) {
+        self.forget();
+        self.steps = steps;
+        self.redo = 0;
+    }
+
+    /// The count of the history steps that one undo takes back: each step of the last completion,
+    /// or one step. One redo then puts the same steps back. It hides the ghost text and ends a
+    /// cycle.
+    pub(crate) fn undo_steps(&mut self) -> usize {
+        self.forget();
+        self.redo = std::mem::take(&mut self.steps);
+        self.redo.max(1)
+    }
+
+    /// The count of the history steps that one redo puts back, as [`Self::undo_steps`] gives it.
+    pub(crate) fn redo_steps(&mut self) -> usize {
+        self.forget();
+        self.steps = std::mem::take(&mut self.redo);
+        self.steps.max(1)
+    }
+
+    /// Shows the best match of `found` as the ghost text.
+    fn show(&mut self, found: Option<Matches>) {
+        self.matches = found;
+        self.shown = 0;
+    }
+
+    /// Shows the next match, and after the last match the first. A ghost wait that started
+    /// before it shows nothing, so the cycle stays.
+    fn next(&mut self) {
+        self.generation += 1;
+        if let Some(matches) = &self.matches
+            && !matches.texts.is_empty()
+        {
+            self.shown = (self.shown + 1) % matches.texts.len();
+        }
+    }
+
+    /// Takes the matches and the index of the shown one, if they are of `text` with its cursor at
+    /// the byte `cursor`. No match shows after it.
+    fn take_held(&mut self, text: &str, cursor: usize) -> Option<(Matches, usize)> {
+        let held = self.held(text, cursor).is_some();
+        let found = self.matches.take();
+        let shown = std::mem::take(&mut self.shown);
+        found.filter(|_| held).map(|found| (found, shown))
     }
 }
 
@@ -258,29 +317,26 @@ pub(crate) fn wants_ghost(model: &mut Model) -> bool {
 /// Shows the best match as the ghost text, if the editor did not change since the wait of
 /// `generation` started.
 pub(crate) fn show_ghost(model: &mut Model, generation: u64) {
-    if model.completion.generation != generation {
+    if model.editors.completion().generation() != generation {
         return;
     }
-    model.completion.matches = matches_at_end(model, GHOST_WORD);
-    model.completion.shown = 0;
+    let found = matches_at_end(model, GHOST_WORD);
+    model.editors.completion_mut().show(found);
 }
 
 /// Shows the next match as the ghost text, at once. With no match held, ranks the word first,
 /// with no least length, so the first press shows the second match. After the last match, shows
-/// the first again. A ghost wait that started before it shows nothing, so the cycle stays.
+/// the first again.
 pub(crate) fn show_next(model: &mut Model) {
-    model.completion.generation += 1;
-    let held = command_text(model)
-        .is_some_and(|(text, cursor)| model.completion.held(&text, cursor).is_some());
+    let held = command_text(model).is_some_and(|(text, cursor)| {
+        let completion = model.editors.completion();
+        completion.held(&text, cursor).is_some()
+    });
     if !held {
-        model.completion.matches = matches_at_end(model, 0);
-        model.completion.shown = 0;
+        let found = matches_at_end(model, 0);
+        model.editors.completion_mut().show(found);
     }
-    if let Some(matches) = &model.completion.matches
-        && !matches.texts.is_empty()
-    {
-        model.completion.shown = (model.completion.shown + 1) % matches.texts.len();
-    }
+    model.editors.completion_mut().next();
 }
 
 /// Puts the shown match, or else the best match, in place of the word under the cursor. Returns
@@ -289,15 +345,11 @@ pub(crate) fn complete(model: &mut Model) -> bool {
     let Some((text, cursor)) = command_text(model) else {
         return false;
     };
-    let held = model.completion.held(&text, cursor).is_some();
-    let found = model.completion.matches.take();
-    let shown = std::mem::take(&mut model.completion.shown);
-    let (found, index) = match found.filter(|_| held) {
-        Some(found) => (found, shown),
-        None => match matches(model, &text, cursor) {
-            Some(found) => (found, 0),
-            None => return false,
-        },
+    let held = model.editors.completion_mut().take_held(&text, cursor);
+    let Some((found, index)) =
+        held.or_else(|| matches(model, &text, cursor).map(|found| (found, 0)))
+    else {
+        return false;
     };
     replace(model, &found, index, &text, cursor);
     true
@@ -331,11 +383,7 @@ pub(crate) fn replace(model: &mut Model, found: &Matches, index: usize, text: &s
             usize::from(!found.range.is_empty()) + usize::from(!replacement.is_empty())
         }
     };
-    model.completion.generation += 1;
-    model.completion.matches = None;
-    model.completion.shown = 0;
-    model.completion.steps = steps;
-    model.completion.redo = 0;
+    model.editors.completion_mut().completed(steps);
 }
 
 /// The most rows that the completion menu shows.

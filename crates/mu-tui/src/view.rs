@@ -725,7 +725,7 @@ fn draw_editor(model: &mut Model, pane: &Placed, frame: &mut Frame) {
 /// cursor where it starts.
 fn ghost_text(model: &mut Model) -> Option<(usize, String)> {
     let (text, cursor) = crate::completion::command_text(model)?;
-    if let Some(ghost) = model.completion.ghost(&text, cursor) {
+    if let Some(ghost) = model.editors.completion().ghost(&text, cursor) {
         return Some((0, ghost));
     }
     let (after_name, hint) = crate::completion::hint(&text, cursor)?;

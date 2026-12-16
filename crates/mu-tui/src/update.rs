@@ -815,7 +815,7 @@ fn end_catch_up(model: &mut Model) {
             let editor = model
                 .focused()
                 .map(|world| PaneKey::new(Owner::of(Some(world)), model.input_id()));
-            model.send_holds.insert(editor);
+            model.editors.hold(editor);
             model.notice(
                 Level::Warning,
                 "typed text was dropped during the load, check the line before you send it",
@@ -937,7 +937,7 @@ fn open_menu(model: &mut Model) {
     if !menu.has_room(model.screen_rect()) {
         return;
     }
-    forget_ghost(model);
+    model.editors.completion_mut().forget();
     model.modal = Some(menu);
     fit_modal(model);
 }
@@ -962,25 +962,21 @@ fn open_history_search(model: &mut Model) {
     if !search.has_room(model.screen_rect()) {
         return;
     }
-    forget_ghost(model);
+    model.editors.completion_mut().forget();
     model.modal = Some(search);
     fit_modal(model);
 }
 
-/// Records a change of the text or the cursor of the editor: hides the ghost text, ends a cycle
-/// of `complete-next`, and forgets the undo steps of the last completion. Asks for the pause
-/// before the ghost text if a match can show.
+/// Records a change of the text or the cursor of the editor, and asks for the pause before the
+/// ghost text if a match can show.
 pub(crate) fn edited(model: &mut Model) -> Vec<Effect> {
-    model.completion.steps = 0;
-    model.completion.redo = 0;
+    model.editors.completion_mut().edited();
     ghost_wait(model)
 }
 
-/// Hides the ghost text and ends a cycle, and keeps the undo steps. Asks for the pause before the
-/// ghost text if a match can show.
+/// Asks for the pause before the ghost text if a match can show.
 fn ghost_wait(model: &mut Model) -> Vec<Effect> {
-    forget_ghost(model);
-    let generation = model.completion.generation;
+    let generation = model.editors.completion().generation();
     if crate::completion::wants_ghost(model) {
         vec![Effect::Wait {
             after: crate::completion::GHOST_DELAY,
@@ -1002,19 +998,15 @@ fn on_ghost(model: &mut Model, generation: u64) -> Vec<Effect> {
 fn act_completion(model: &mut Model, action: &Action) -> Vec<Effect> {
     match action {
         Action::Undo => {
-            let steps = std::mem::take(&mut model.completion.steps);
-            for _ in 0..steps.max(1) {
+            for _ in 0..model.editors.completion_mut().undo_steps() {
                 model.pose().textarea().undo();
             }
-            model.completion.redo = steps;
             ghost_wait(model)
         }
         Action::Redo => {
-            let steps = std::mem::take(&mut model.completion.redo);
-            for _ in 0..steps.max(1) {
+            for _ in 0..model.editors.completion_mut().redo_steps() {
                 model.pose().textarea().redo();
             }
-            model.completion.steps = steps;
             ghost_wait(model)
         }
         Action::Complete => {
@@ -1044,18 +1036,11 @@ fn snapshot(model: &mut Model) -> (String, (usize, usize)) {
 /// `before`. Otherwise the key still hides the ghost text and ends a cycle.
 fn edited_since(model: &mut Model, before: &(String, (usize, usize))) -> Vec<Effect> {
     if snapshot(model) == *before {
-        forget_ghost(model);
+        model.editors.completion_mut().forget();
         Vec::new()
     } else {
         edited(model)
     }
-}
-
-/// Hides the ghost text and ends a cycle, and keeps the undo steps.
-fn forget_ghost(model: &mut Model) {
-    model.completion.generation += 1;
-    model.completion.matches = None;
-    model.completion.shown = 0;
 }
 
 /// Brings the selected row of the open modal into view.
@@ -1205,10 +1190,8 @@ fn press_left(model: &mut Model, column: u16, row: u16) {
     };
     match block.kind {
         BlockKind::Editor => {
-            if model.input_id() != block.id {
-                model.completion.reset();
-            }
-            model.input = block.id;
+            let now = model.input_id();
+            model.editors.focus_on(&now, block.id);
         }
         BlockKind::Output => {
             let Some(id) = model.pane_of_block(&block.id) else {
@@ -1521,10 +1504,7 @@ fn editor_next(model: &mut Model) {
     let place = editors.iter().position(|id| **id == now).unwrap_or(0);
     if let Some(next) = editors.get((place + 1) % editors.len().max(1)) {
         let next = (*next).clone();
-        if next != now {
-            model.completion.reset();
-        }
-        model.input = next;
+        model.editors.focus_on(&now, next);
     }
 }
 
@@ -1920,9 +1900,7 @@ fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> Vec<Effect> {
         return Vec::new();
     };
     let editor = PaneKey::new(Owner::of(Some(&world)), model.input_id());
-    // Both go, so one send answers both holds.
-    let held = model.send_holds.remove(&Some(editor)) | model.send_holds.remove(&None);
-    if held {
+    if model.editors.take_hold(editor) {
         let again = press.map_or_else(|| "send it".to_owned(), |key| format!("press {key}"));
         model.hint(
             Level::Warning,
