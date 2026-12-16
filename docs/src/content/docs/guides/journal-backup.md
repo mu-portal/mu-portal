@@ -5,7 +5,7 @@ sidebar:
   order: 8
 ---
 
-This guide tells how to make a backup of the journal, and how to restore it. The journal is the file where the server records each event of each world. A backup is a copy of that file as text. A restore puts a backup in the place of an empty journal.
+This guide tells how to make a backup of the journal, and how to restore it. The journal is the file where the server records each event of each world. A backup is a copy of that file as text, and you can encrypt it. A restore puts a backup in the place of an empty journal.
 
 The verbs talk to the server through its API, on the socket of the server. You do not need to stop the server for a backup.
 
@@ -32,6 +32,47 @@ The command refuses these cases, and exits with status 1:
 
 The command writes the backup to a temporary file in the same directory. After the whole journal is in the file, the file gets its name. So a backup that fails leaves no file. The file has the mode 0600, because the events can hold what you typed.
 
+## Encrypt a backup
+
+A backup is plain text if you give no option for the encryption. The mode 0600 protects the file only on your machine. So encrypt a backup that goes to a shared disk, a cloud folder or another machine.
+
+An encrypted backup is one file in the format of [age](https://age-encryption.org), a tool for file encryption. The command encrypts the whole file, so it is not JSON Lines until you decrypt it. It does this before it writes the lines, so the plain text never reaches the disk. The name of the file changes nothing: without an option, `b.jsonl.age` is plain text.
+
+A backup uses either keys or a passphrase, and not both. Use a key if you can. Nobody can guess a key, and a script that makes backups then needs no secret. Use a passphrase if you have no safe place for a key file. Make it long, because a person with a copy of the file can try many passphrases.
+
+### With a key
+
+Make a key with `age-keygen`, which comes with the `age` tool:
+
+```bash
+age-keygen -o mu-key.txt
+age-keygen -y mu-key.txt > mu-recipients.txt
+```
+
+The file `mu-key.txt` holds the secret key, which opens the backup. The file `mu-recipients.txt` holds the public key, which only encrypts. Give the public key to the backup:
+
+```bash
+mu journal backup ~/mu-backup.jsonl.age --recipients-file mu-recipients.txt
+```
+
+A recipients file holds one public key on each line. The command skips an empty line and a line that starts with `#`. `--recipient` takes one public key as text. You can repeat both options and use them together. The secret key of each public key then opens the backup alone.
+
+mu takes only post-quantum keys. Their public keys start with `age1pq1`, and their secret keys start with `AGE-SECRET-KEY-PQ-1`. The current `age-keygen` makes this kind. mu does not take an older age key, an SSH key or a key of an age plugin.
+
+### With a passphrase
+
+```bash
+mu journal backup ~/mu-backup.jsonl.age --passphrase
+```
+
+The command asks for the passphrase two times and does not show it. If stdin is not a terminal, the command reads the passphrase as one line of stdin. `--passphrase` takes no value: a passphrase on the command line shows in the process list and in the error.
+
+A backup with a passphrase uses 256 MiB of memory for a short time, which makes each guess expensive. A restore of that backup uses the same. A file of another tool can ask for more, up to 4 GiB.
+
+### Keep the key safe
+
+If you lose the secret key or the passphrase, nobody can open the backup. Keep the key in another place than the backup, because a person who has both can read your journal. Do one restore into a new journal file as a test, before you need the backup.
+
 ## Restore a lost journal
 
 A restore needs a server that waits for it, with an empty journal. Start the server with `--wait-for-restore`:
@@ -54,6 +95,8 @@ The command prints the count of the events and the journal id of the backup:
 /home/aria/mu-backup.jsonl: 1342 events restored to the journal 01KCA6WZ4S8N7Q5Y3B2X1V0T9R
 ```
 
+For an encrypted backup, see [Restore an encrypted backup](#restore-an-encrypted-backup).
+
 The restore never starts a server. A server that the command starts connects its worlds and records events, so it cannot take the restore. If no server answers, the command tells you to start one with `--wait-for-restore`.
 
 The server checks each line before it changes the journal. If a line is bad, the server keeps its empty journal and still waits. The error names the number of the first bad line. These lines are bad:
@@ -65,6 +108,47 @@ The server checks each line before it changes the journal. If a line is bad, the
 - An event of a version 2 backup with no `world_key`, or an event of a version 1 backup with one.
 - A `world_key` that two world ids share, or a world id with two keys.
 - A backup that ends before the last event of its header.
+
+## Restore an encrypted backup
+
+The command finds out by itself that a backup is encrypted. For a backup with a key, name the file of the secret key:
+
+```bash
+mu journal restore ~/mu-backup.jsonl.age --identity mu-key.txt
+```
+
+You can repeat `--identity`. One key that fits is enough. No option takes the secret key as text, because other users can see the options of a command in the process list.
+
+The file can also be a pipe, so the secret key does not have to be on the disk. This example reads a key file that has a passphrase of its own:
+
+```bash
+age -d mu-key.txt.age | mu journal restore ~/mu-backup.jsonl.age --identity /dev/stdin
+```
+
+For a backup with a passphrase, give no option. After a server answers, the command asks for the passphrase one time. If stdin is not a terminal, the command reads one line of stdin. A plain file needs no passphrase. So if the command restores your encrypted backup and asks for nothing on a terminal, another file took its place.
+
+If the command cannot open the backup, it exits with status 1. The server then keeps its empty journal and still waits. These are the errors:
+
+| Error | Cause |
+|---|---|
+| `the backup is encrypted to a key: name the file of the secret key with --identity` | The backup needs a key, and you gave none |
+| `no identity opens the backup, or the backup is damaged` | You gave another key, or the start of the file changed |
+| `the passphrase is wrong or the backup is damaged` | You gave another passphrase, or the start of the file changed |
+| `the backup is not encrypted, or its first bytes are damaged: a plain backup takes no --identity` | The file is a plain backup, it is empty, or its first bytes changed |
+| `the backup has a passphrase, so it takes no --identity` | The backup needs a passphrase and not a key |
+| `the backup is damaged or ends early` | The file changed after the backup, or a part of it is missing |
+| `the backup is damaged, or a later version of age made it` | The first lines of the file changed, or mu does not know the format |
+| `the passphrase of the backup has the work factor <n>, and mu accepts at most 22` | Another tool made the file with a very high cost for the passphrase |
+
+If the first bytes of the file changed, the command takes the file for a plain backup. With no `--identity`, the error then names line 1.
+
+You can also open an encrypted backup without mu. The `age` tool decrypts it to the lines of a plain backup:
+
+```bash
+age -d -i mu-key.txt ~/mu-backup.jsonl.age
+```
+
+For a backup with a passphrase, run `age -d` with no `-i`. The output is plain text, so do not send it to a file that others can read.
 
 ## While the server waits
 
@@ -78,7 +162,7 @@ A `mu server restart` before the restore keeps the wait, and keeps the worlds wi
 
 ## What a backup holds
 
-A backup is a JSON Lines file: one JSON object on each line. The first line is the header. Each other line is one event, in the order of the numbers.
+A backup is a JSON Lines file: one JSON object on each line. An encrypted backup holds the same lines inside the age file. The first line is the header. Each other line is one event, in the order of the numbers.
 
 The header holds the journal id and the creation time of the journal. It holds the first number, the last number and the hashes at both ends of the chain. It also holds `format`, `version` and the version of mu that made the backup.
 
@@ -108,4 +192,4 @@ Make a new backup after the move. A backup from before the move has the version 
 
 The server never deletes the copy. If you go back to the older build, move the journal file away and put the copy in its place. The older build does not read the moved file, and it does not have the events that the new build recorded. After you no longer need the older build, you can delete the copy.
 
-A backup has no signature. The hashes show that the events agree with each other, but anyone who can write the file can make a new chain that also checks. Keep a backup where only you can write it, and restore only a backup that you made.
+A backup has no signature, and the encryption adds none: anyone who has your public key can encrypt a file to it. The hashes show that the events agree with each other, but anyone who can write the file can make a new chain that also checks. Keep a backup where only you can write it, and restore only a backup that you made.

@@ -26,6 +26,8 @@ allow_attributes = "deny"
 allow_attributes_without_reason = "deny"
 
 [workspace.dependencies]
+# The default feature holds only the classic keys. `armor` reads the text form of an age file.
+age = { version = "0.13.0", default-features = false, features = ["armor"] }
 anstyle = "1.0.14"
 anstyle-lossy = "1.1.5"
 anstyle-query = "1.1.5"
@@ -234,4 +236,11 @@ ratatui-textarea = { git = "https://github.com/seanb4t/ratatui-textarea", rev = 
 opt-level = 3
 
 [profile.dev.package.mlua-sys]
+opt-level = 3
+
+# The key derivation of a backup passphrase takes many seconds without optimization.
+[profile.dev.package.scrypt]
+opt-level = 3
+
+[profile.dev.package.salsa20]
 opt-level = 3

@@ -30,6 +30,10 @@ The design of such a change names these four things:
 
 A plan review checks the design for the four items. The design rule in `openspec/config.yaml` points to this page.
 
+### A backup is an export
+
+A backup of `mu journal backup` is a file that the player keeps, and mu does not open it by itself. So a backup is not stored data, and a change to its format ships no migration. One duty stays: `mu journal restore` reads each kind of backup that a release wrote. These kinds are each version of the lines, as plain text and encrypted. The header of a backup holds the version of the lines. The encryption wraps the lines and does not change that version.
+
 ### How a migration runs
 
 The journal file is the first kind of stored data with a migration. The server runs it at the open of the file.

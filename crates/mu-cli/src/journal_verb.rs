@@ -1,19 +1,23 @@
-//! The verb `mu journal`: a backup of the journal file of the server to a JSON Lines file, and
-//! a restore of such a file into a server that waits for one.
+//! The verb `mu journal`: a backup of the journal file of the server to a JSON Lines file, which
+//! can be encrypted, and a restore of such a file into a server that waits for one.
 
-use std::io::{BufRead as _, BufReader, Write as _};
+use std::io::{self, BufRead as _, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use age::Encryptor;
+use age::stream::StreamWriter;
 use clap::{Args, Subcommand};
 use futures::{Stream, StreamExt as _};
 use mu_client::PortalClient;
 use mu_proto as proto;
 use proto::__buffa::oneof::backup_journal_response::Part as BackupPart;
 use proto::__buffa::oneof::restore_journal_request::Part as RestorePart;
+use tempfile::NamedTempFile;
 use tokio::runtime::Runtime;
 
+use crate::backup_age::{Backup, EncryptArgs, Source};
 use crate::backup_format::{self, LineError};
 use crate::bootstrap::BootstrapArgs;
 use crate::client::{Found, listener};
@@ -29,17 +33,23 @@ pub struct JournalVerbArgs {
 /// The commands of `mu journal`.
 #[derive(Clone, Debug, Subcommand)]
 enum JournalCommand {
-    /// Write the journal file of the server to a new JSON Lines file
+    /// Write the journal file of the server to a new JSON Lines file. The file is plain text,
+    /// unless an option encrypts it
     Backup {
         /// The file to make. The verb never replaces a file
         file: PathBuf,
+        #[command(flatten)]
+        encrypt: EncryptArgs,
         #[command(flatten)]
         bootstrap: BootstrapArgs,
     },
     /// Send a backup to a server that runs with `mu server --wait-for-restore`
     Restore {
-        /// The backup file
+        /// The backup file, plain or encrypted with age
         file: PathBuf,
+        /// A file with the post-quantum age secret key of an encrypted backup. Can repeat
+        #[arg(long, value_name = "FILE")]
+        identity: Vec<PathBuf>,
         #[command(flatten)]
         bootstrap: BootstrapArgs,
     },
@@ -52,8 +62,16 @@ fn fail(error: &dyn std::fmt::Display) -> ExitCode {
 /// Runs `mu journal`.
 pub fn run(args: &JournalVerbArgs) -> ExitCode {
     let done = match &args.command {
-        JournalCommand::Backup { file, bootstrap } => backup(file, bootstrap),
-        JournalCommand::Restore { file, bootstrap } => restore(file, bootstrap),
+        JournalCommand::Backup {
+            file,
+            encrypt,
+            bootstrap,
+        } => backup(file, encrypt, bootstrap),
+        JournalCommand::Restore {
+            file,
+            identity,
+            bootstrap,
+        } => restore(file, identity, bootstrap),
     };
     match done {
         Ok(line) => crate::print_filtered("journal", &format!("{line}\n")),
@@ -61,14 +79,16 @@ pub fn run(args: &JournalVerbArgs) -> ExitCode {
     }
 }
 
-/// Writes the backup of the server of `bootstrap` to `file`, and gives the line to print.
-fn backup(file: &Path, bootstrap: &BootstrapArgs) -> Result<String, String> {
+/// Writes the backup of the server of `bootstrap` to `file`, and gives the line to print. The
+/// keys come before the call, so a bad key starts no server, and no stream waits for a person.
+fn backup(file: &Path, encrypt: &EncryptArgs, bootstrap: &BootstrapArgs) -> Result<String, String> {
     let shown = file.display();
     match file.symlink_metadata() {
         Ok(_) => return Err(format!("{shown}: something is at the path")),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(format!("{shown}: {error}")),
     }
+    let encryptor = encrypt.encryptor(file)?;
     let (reached, stream) =
         Reached::first(bootstrap, async |client| client.backup_journal().await)?;
     let late = reached.late();
@@ -90,19 +110,62 @@ fn backup(file: &Path, bootstrap: &BootstrapArgs) -> Result<String, String> {
                 }
             }
         });
-        write_backup(file, messages).await
+        write_backup(file, encryptor, messages).await
     })?;
     Ok(format!(
         "{shown}: {count} events of the journal {journal_id}"
     ))
 }
 
+/// The temporary file of a backup. The lines of an encrypted backup reach the file only as age
+/// data, in parts of 64 KiB.
+enum Sink {
+    Plain(BufWriter<NamedTempFile>),
+    Encrypted(StreamWriter<BufWriter<NamedTempFile>>),
+}
+
+impl Sink {
+    fn new(temporary: NamedTempFile, encryptor: Option<Encryptor>) -> io::Result<Self> {
+        let out = BufWriter::new(temporary);
+        match encryptor {
+            Some(encryptor) => encryptor.wrap_output(out).map(Self::Encrypted),
+            None => Ok(Self::Plain(out)),
+        }
+    }
+
+    /// Writes what the sink holds, and the end of an age file. The file comes back.
+    fn finish(self) -> io::Result<NamedTempFile> {
+        let out = match self {
+            Self::Plain(out) => out,
+            Self::Encrypted(out) => out.finish()?,
+        };
+        out.into_inner().map_err(io::IntoInnerError::into_error)
+    }
+}
+
+impl Write for Sink {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        match self {
+            Self::Plain(out) => out.write(buf),
+            Self::Encrypted(out) => out.write(buf),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match self {
+            Self::Plain(out) => out.flush(),
+            Self::Encrypted(out) => out.flush(),
+        }
+    }
+}
+
 /// Writes the messages of a backup to a new file at `file`: the header line, then one line for
-/// each event. The lines go to a temporary file beside `file`, which takes the name only when
-/// the stream ended at the last event of the header. So a failed backup leaves no file. The
-/// answer is the count of the events and the journal id.
+/// each event, encrypted if there is an `encryptor`. The lines go to a temporary file beside
+/// `file`, which takes the name only when the stream ended at the last event of the header. So a
+/// failed backup leaves no file. The answer is the count of the events and the journal id.
 async fn write_backup(
     file: &Path,
+    encryptor: Option<Encryptor>,
     messages: impl Stream<Item = Result<proto::BackupJournalResponse, String>>,
 ) -> Result<(u64, String), String> {
     let shown = file.display();
@@ -112,8 +175,8 @@ async fn write_backup(
         _ => Path::new("."),
     };
     // The temporary file has the mode 0600.
-    let temporary = tempfile::NamedTempFile::new_in(dir).map_err(|error| failed(&error))?;
-    let mut out = std::io::BufWriter::new(temporary);
+    let temporary = NamedTempFile::new_in(dir).map_err(|error| failed(&error))?;
+    let mut out = Sink::new(temporary, encryptor).map_err(|error| failed(&error))?;
     let mut messages = std::pin::pin!(messages);
     let Some(BackupPart::Header(header)) = messages
         .next()
@@ -149,7 +212,7 @@ async fn write_backup(
             header.last_seq
         ));
     }
-    let temporary = out.into_inner().map_err(|error| failed(error.error()))?;
+    let temporary = out.finish().map_err(|error| failed(&error))?;
     temporary
         .as_file()
         .sync_all()
@@ -166,12 +229,33 @@ async fn write_backup(
 
 /// Sends the backup in `file` to the server of `bootstrap`, and gives the line to print. It
 /// starts no server: a server that this verb started connects its worlds and records events,
-/// so it can never take a restore.
-fn restore(file: &Path, bootstrap: &BootstrapArgs) -> Result<String, String> {
+/// so it can never take a restore. It asks for a passphrase only after a server answers.
+fn restore(
+    file: &Path,
+    identity_files: &[PathBuf],
+    bootstrap: &BootstrapArgs,
+) -> Result<String, String> {
     let shown = file.display();
-    let mut lines =
-        BufReader::new(std::fs::File::open(file).map_err(|error| format!("{shown}: {error}"))?)
-            .lines();
+    let input = std::fs::File::open(file).map_err(|error| format!("{shown}: {error}"))?;
+    let backup = Backup::read(input).map_err(|error| format!("{shown}: {error}"))?;
+    let identities = backup.identities(file, identity_files)?;
+    let server = bootstrap.server()?;
+    let runtime = Runtime::new().map_err(|error| error.to_string())?;
+    let client = {
+        let _entered = runtime.enter();
+        PortalClient::unix(&server.socket).without_limit()
+    };
+    match runtime.block_on(listener(&server.socket)) {
+        Ok(Found::Listener) => {}
+        Ok(Found::Nothing) => {
+            return Err(format!(
+                "no server answers on {}: start one with mu server --wait-for-restore",
+                server.url
+            ));
+        }
+        Err(error) => return Err(format!("{}: {error}", server.url)),
+    }
+    let mut lines = backup.open(file, &identities)?.lines();
     let first = lines
         .next()
         .transpose()
@@ -179,33 +263,16 @@ fn restore(file: &Path, bootstrap: &BootstrapArgs) -> Result<String, String> {
         .ok_or_else(|| format!("{shown}: the backup is empty"))?;
     let header =
         backup_format::read_header(1, &first).map_err(|error| format!("{shown}: {error}"))?;
-    let server = bootstrap.server()?;
-    let runtime = Runtime::new().map_err(|error| error.to_string())?;
-    let client = {
-        let _entered = runtime.enter();
-        PortalClient::unix(&server.socket).without_limit()
-    };
     let refused = Arc::new(Mutex::new(None::<LineError>));
     let (answer, reader) = runtime.block_on(async {
-        let no_server = || {
-            format!(
-                "no server answers on {}: start one with mu server --wait-for-restore",
-                server.url
-            )
-        };
-        match listener(&server.socket).await {
-            Ok(Found::Listener) => {}
-            Ok(Found::Nothing) => return (Err(no_server()), None),
-            Err(error) => return (Err(format!("{}: {error}", server.url)), None),
-        }
         let (requests, reader) = requests(header, lines, Arc::clone(&refused));
         let answer = client
             .restore_journal(requests)
             .await
             .map_err(|error| error.to_string());
-        (answer, Some(reader))
+        (answer, reader)
     });
-    if let Some(Err(error)) = reader.map(|reader| runtime.block_on(reader))
+    if let Err(error) = runtime.block_on(reader)
         && error.is_panic()
     {
         return Err(format!("{shown}: the read of the backup failed: {error}"));
@@ -236,7 +303,7 @@ fn restore(file: &Path, bootstrap: &BootstrapArgs) -> Result<String, String> {
 /// refuses, so the journal stays as it was. The task of the read comes with the stream.
 fn requests(
     header: proto::JournalHeader,
-    lines: std::io::Lines<BufReader<std::fs::File>>,
+    lines: io::Lines<Source>,
     refused: Arc<Mutex<Option<LineError>>>,
 ) -> (
     impl Stream<Item = proto::RestoreJournalRequest> + Send + 'static,
@@ -321,6 +388,12 @@ mod tests {
         }
     }
 
+    /// An encryption to a new key.
+    fn encryptor() -> Encryptor {
+        let key = age::pq::Identity::generate().to_public();
+        Encryptor::with_recipients(std::iter::once(&key as _)).unwrap()
+    }
+
     fn names_in(dir: &Path) -> Vec<String> {
         std::fs::read_dir(dir)
             .unwrap()
@@ -337,7 +410,7 @@ mod tests {
             Ok(events(&[1, 2])),
             Err("the stream ended".to_owned()),
         ]);
-        let error = write_backup(&file, messages).await.unwrap_err();
+        let error = write_backup(&file, None, messages).await.unwrap_err();
         assert_eq!(
             (error.as_str(), names_in(dir.path())),
             ("the stream ended", Vec::new())
@@ -349,7 +422,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("b.jsonl");
         let messages = futures::stream::iter([Ok(header(5)), Ok(events(&[1, 2]))]);
-        let error = write_backup(&file, messages).await.unwrap_err();
+        let error = write_backup(&file, None, messages).await.unwrap_err();
         assert!(error.contains("before event 5"), "{error}");
         assert_eq!(names_in(dir.path()), Vec::<String>::new());
     }
@@ -359,7 +432,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("b.jsonl");
         let messages = futures::stream::iter([Ok(header(3)), Ok(events(&[1, 3]))]);
-        let error = write_backup(&file, messages).await.unwrap_err();
+        let error = write_backup(&file, None, messages).await.unwrap_err();
         assert!(error.contains("event 3 after event 1"), "{error}");
         assert_eq!(names_in(dir.path()), Vec::<String>::new());
     }
@@ -371,9 +444,70 @@ mod tests {
         let file = dir.path().join("b.jsonl");
         let messages =
             futures::stream::iter([Ok(header(3)), Ok(events(&[1, 2])), Ok(events(&[3]))]);
-        let (count, _) = write_backup(&file, messages).await.unwrap();
+        let (count, _) = write_backup(&file, None, messages).await.unwrap();
         let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
         let lines = std::fs::read_to_string(&file).unwrap().lines().count();
         assert_eq!((count, mode, lines), (3, 0o600, 4));
+    }
+
+    #[tokio::test]
+    async fn an_encrypted_backup_writes_only_age_data() {
+        const PARTS: u64 = 16;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("b.age");
+        let text = "marker ".repeat(64 * 1024 / "marker ".len() + 1);
+        let event = |seq| proto::StoredEvent {
+            seq,
+            hash: vec![0; 64],
+            text: text.clone(),
+            ..Default::default()
+        };
+        let part = |seq| proto::BackupJournalResponse {
+            part: Some(BackupPart::Events(Box::new(proto::StoredEvents {
+                events: vec![event(seq)],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        // The writer asks for the last message after it wrote each message before it.
+        let seen = async {
+            let names = names_in(dir.path());
+            let [name] = names.as_slice() else {
+                panic!("not one file: {names:?}");
+            };
+            let bytes = std::fs::read(dir.path().join(name)).unwrap();
+            assert!(bytes.starts_with(b"age-encryption.org/v1\n"));
+            assert!(bytes.len() >= 512 * 1024, "{} bytes", bytes.len());
+            assert!(!bytes.windows(6).any(|window| window == b"marker"));
+            Ok(part(PARTS + 1))
+        };
+        let messages = futures::stream::once(async { Ok(header(PARTS + 1)) })
+            .chain(futures::stream::iter((1..=PARTS).map(|seq| Ok(part(seq)))))
+            .chain(futures::stream::once(seen));
+        let (count, _) = write_backup(&file, Some(encryptor()), messages)
+            .await
+            .unwrap();
+        assert_eq!(
+            (count, names_in(dir.path())),
+            (PARTS + 1, vec!["b.age".to_owned()])
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failed_encrypted_stream_leaves_no_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("b.age");
+        let messages = futures::stream::iter([
+            Ok(header(5)),
+            Ok(events(&[1, 2])),
+            Err("the stream ended".to_owned()),
+        ]);
+        let error = write_backup(&file, Some(encryptor()), messages)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            (error.as_str(), names_in(dir.path())),
+            ("the stream ended", Vec::new())
+        );
     }
 }

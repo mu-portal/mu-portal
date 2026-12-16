@@ -1,5 +1,5 @@
-//! The prompt for a password or a secret value: twice with no echo on a terminal, else one line
-//! of stdin.
+//! The prompt for a password or a secret value: once or twice with no echo on a terminal, else one
+//! line of stdin.
 
 use std::io::{self, IsTerminal as _, Write as _};
 
@@ -9,7 +9,7 @@ pub enum PromptError {
     /// Stdin is empty, or its first line is.
     #[error("stdin gave no {0}")]
     Empty(&'static str),
-    /// The two answers on the terminal are empty.
+    /// The answer on the terminal is empty.
     #[error("no {0} was typed")]
     NoAnswer(&'static str),
     /// The two answers on the terminal differ.
@@ -36,14 +36,8 @@ pub fn ask(what: &'static str, subject: &str) -> Result<String, PromptError> {
     if !io::stdin().is_terminal() {
         return first_line(&mut io::stdin().lock(), what);
     }
-    let read = |prompt: &str| {
-        // A closed stderr hides the prompt, and the read still works.
-        let _ = write!(io::stderr(), "{prompt}");
-        let _ = io::stderr().flush();
-        rpassword::read_password().map_err(|error| PromptError::Read { what, error })
-    };
-    let first = read(&format!("{what} for {subject}: "))?;
-    let again = read(&format!("{what} again: "))?;
+    let first = typed(what, &format!("{what} for {subject}: "))?;
+    let again = typed(what, &format!("{what} again: "))?;
     if first != again {
         return Err(PromptError::Differ);
     }
@@ -51,6 +45,31 @@ pub fn ask(what: &'static str, subject: &str) -> Result<String, PromptError> {
         return Err(PromptError::NoAnswer(what));
     }
     Ok(first)
+}
+
+/// Asks for `what` for `subject` as [`ask`] does, but one time, for a value that another check
+/// proves.
+///
+/// # Errors
+///
+/// A [`PromptError`].
+pub fn ask_once(what: &'static str, subject: &str) -> Result<String, PromptError> {
+    if !io::stdin().is_terminal() {
+        return first_line(&mut io::stdin().lock(), what);
+    }
+    let answer = typed(what, &format!("{what} for {subject}: "))?;
+    if answer.is_empty() {
+        return Err(PromptError::NoAnswer(what));
+    }
+    Ok(answer)
+}
+
+/// Writes `prompt` to stderr and reads one answer from the terminal with no echo.
+fn typed(what: &'static str, prompt: &str) -> Result<String, PromptError> {
+    // A closed stderr hides the prompt, and the read still works.
+    let _ = write!(io::stderr(), "{prompt}");
+    let _ = io::stderr().flush();
+    rpassword::read_password().map_err(|error| PromptError::Read { what, error })
 }
 
 /// The first line of `input` with its line end taken off.

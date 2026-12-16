@@ -167,6 +167,22 @@ Later changes build these readers. Each one reads data that the file already hol
 
 A later change can also prove the history to a client. Each event on the stream can carry its hash, and the first message of a stream can carry the hash before its first event. Then a client knows that a resume continues the same history, and not only the same journal id. A server identity that a client can check, and an ML-DSA signature over the hash of the last event, can use the same chain. The file already holds each hash that this needs.
 
+## The encryption of a backup
+
+The journal file is plain text inside SQLite, and the mode of the file protects it. A backup leaves that place, so `mu journal backup` can encrypt it. The [backup guide](/guides/journal-backup/) tells how.
+
+An encrypted backup is one file in the [age](https://age-encryption.org) format, and the crate `age` writes and reads it. The format is public and small, so a player can open a backup with the `age` tool and without mu. The verb does the encryption. The server and the API do not know about it.
+
+The whole file is one encrypted stream, and not a JSON Lines file with encrypted lines. Encrypted lines are a format of our own that no other tool reads. They also show the count and the length of the events, and each line carries its own key data.
+
+The verb encrypts the lines before it writes them to the temporary file. It holds at most one part of 64 KiB in the encryption at a time. So the plain text never reaches the disk, and the memory does not grow with the journal.
+
+A backup uses public keys or a passphrase. A public key lets a script make backups on a machine that holds no secret. A passphrase serves a player with no key file. The format does not allow both in one file.
+
+The keys are post-quantum only. A copy of a backup can lie for many years in a place that others read. So a key that a later quantum computer breaks is not enough. The `age` tool makes this kind by default, and the crate plans to turn off the encryption to the older kind. Support for the older keys can come later, and no file changes for it.
+
+No option takes a secret as its value, because the process list shows the options. No environment variable gives one, because each child process inherits it.
+
 ## What the journal masks
 
 The journal masks one secret: the configured login password of each world. The server masks it in the login line before the append, so the journal records the login line with no password. The journal keeps each other line as it was typed. In a game, any line can hold a secret, such as a page to another player, and no rule can find each one. So the journal does not try to find them. To keep a secret out of the journal, do not type it into a world.
@@ -185,8 +201,9 @@ The check of the chain reads the whole file at each start. SHA3-512 hashes hundr
 - `redb` and `fjall`: they have no full-text search.
 - An append log of our own: it writes again what SQLite already does.
 - The SQLite of the system: the release of macOS changes with each release of the OS.
+- The program `age` for the backup: the player must install it, and the verb then depends on its version and its messages.
 - `synchronous = FULL`: it writes each event to the disk before the append returns, and that delays every world.
 
 ## Source
 
-The OpenSpec change `journal-on-disk` recorded it. The OpenSpec change `world-rename` recorded the format 2, the world keys and the move of an older format.
+The OpenSpec change `journal-on-disk` recorded it. The OpenSpec change `world-rename` recorded the format 2, the world keys and the move of an older format. The OpenSpec change `journal-backup-age` recorded the encryption of a backup.
