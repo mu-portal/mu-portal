@@ -17,7 +17,7 @@ One module of the server names the crate. The rest of the server sees this inter
 - `Node::join`: joins the tailnet. If the control server does not accept the stored keys and no auth key is given, it fails with "needs login".
 - `Node::identity`: the node key, the stable node id, the tailnet address and the name.
 - `Node::listen`: a TCP listener on the tailnet address that axum serves. The ConnectRPC router of the server runs on it with no change.
-- `Node::peer_name`: the tailnet name of the caller at an address. The server can use it to decide who a caller is.
+- `Node::peer_name`: the tailnet name of the caller at an address. It is not the proof of who a caller is: the decision [Device pairing](/decisions/pairing/) asks for the device key on each way to the server.
 - `Node::leave`: stops the node within a time limit.
 
 The crate writes the key file with the process umask. Thus the interface sets the state directory to mode 0700 before the crate writes private keys into it. Then it sets the key file to mode 0600.

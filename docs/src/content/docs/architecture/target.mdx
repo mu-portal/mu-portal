@@ -62,7 +62,7 @@ Read from this view which crates are new and which dependencies they add. The te
 
 ## The reach
 
-A surface reaches the server in one of four ways: a Unix socket on the same machine, direct TLS, a tailnet, or iroh. Read each way from a transport of the client core to its listener. A transport only carries bytes. The device key is the proof on every path, and the caller and scope layer checks it.
+A surface reaches the server in one of four ways: a Unix socket on the same machine, direct TLS, a tailnet, or iroh. Direct TLS comes first, and iroh comes after it. Read each way from a transport of the client core to its listener. A transport only carries bytes. The device key is the proof on every path from another machine, and the caller and scope layer checks it. The Unix socket needs no device key. The decision [Device pairing](/decisions/pairing/) states the design.
 
 <LikeC4View viewId="targetReach" />
 

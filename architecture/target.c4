@@ -13,8 +13,8 @@ model {
   }
 
   relay = externalSystem 'Relay' {
-    #proposed
-    description 'Proposed. An iroh relay. Both sides connect out to it. If no direct path exists, it carries the bytes. It sees addresses and keys, not content.'
+    #planned
+    description 'Planned. An iroh relay. Both sides connect out to it. If no direct path exists, it carries the bytes. It sees addresses and keys, not content.'
   }
 
   tailnet = externalSystem 'Tailnet' {
@@ -40,12 +40,12 @@ model {
 
     mcp = client 'MCP server' {
       #planned
-      description 'Planned. A client of the API for agents. It pairs like a device and gets a scope, for example read-only.'
+      description 'Planned. A client of the API for agents. It pairs like a device and gets a scope, for example read.'
     }
 
     pairVerb = client 'mu pair' {
       #planned
-      description 'Planned. It runs on the server host. It shows a QR code with the server key, the ways to reach the server and a one-time token.'
+      description 'Planned. It runs on the server host. It shows a QR code with the hash of the server key, the ways to reach the server and a one-time token.'
     }
 
     presenceVerb = client 'mu presence' {
@@ -62,22 +62,22 @@ model {
       }
 
       transport = part 'Transport' {
-        description 'Layer 2, in mu-client. It is a trait, because more than one transport ships. A transport only carries bytes.'
+        description 'Layer 2, in mu-client. It is a trait, because more than one transport ships. A transport only carries bytes. Inside each network transport, mu runs its own TLS with the device key.'
 
         unix = part 'Unix socket transport' {
           description 'For a surface on the machine of the server.'
         }
         tls = part 'Direct TLS transport' {
-          #proposed
-          description 'Proposed. Mutual TLS with pinned keys, for a local network, a forwarded port or any VPN.'
+          #planned
+          description 'Planned. The first network transport. It goes to an address on a local network, through a forwarded port or over any VPN.'
         }
         tailnet = part 'Tailnet transport' {
           #planned
           description 'Planned. A tailnet node inside the app.'
         }
         iroh = part 'iroh transport' {
-          #proposed
-          description 'Proposed. It reaches the server by its public key, with no VPN and no open port.'
+          #planned
+          description 'Planned, after direct TLS. It finds the server by an iroh key, with no VPN and no open port.'
         }
       }
 
@@ -106,27 +106,27 @@ model {
         description 'For a surface on the machine of the server. It gives the owner scope and needs no pairing.'
       }
       tls = part 'Direct TLS listener' {
-        #proposed
-        description 'Proposed. Mutual TLS with pinned keys.'
+        #planned
+        description 'Planned. It takes TCP connections at an address of the server host.'
       }
       tailnetNode = part 'Embedded tailnet node' {
         #planned
         description 'Planned. A tailnet node inside the server.'
       }
       iroh = part 'iroh listener' {
-        #proposed
-        description 'Proposed. It takes connections by the public key of the server.'
+        #planned
+        description 'Planned, after direct TLS. It takes connections by the iroh key of the server.'
       }
     }
 
     scope = part 'Caller and scope' {
       #planned
-      description 'Planned. A layer that gives each request a caller and a scope before the handler runs. The proposed scopes are owner, play and read-only.'
+      description 'Planned. A layer that gives each request a caller and a scope before the handler runs. The scopes are read, play and owner.'
     }
 
     pairing = part 'Pairing and device registry' {
       #planned
-      description 'Planned, and its design is proposed. Each device has one key pair. The server can list and revoke devices. A revoked device loses its connections.'
+      description 'Planned. Each device has one ML-DSA-65 key pair and one scope. Only the host of the server pairs or revokes a device. A revoked device loses its connections.'
     }
 
     presence = part 'Presence' {
@@ -150,13 +150,13 @@ model {
     #planned
   }
   mu.server.listeners.tls -> mu.server.scope 'each request, with the device key of its connection' {
-    #proposed
+    #planned
   }
   mu.server.listeners.tailnetNode -> mu.server.scope 'each request, with the device key of its connection' {
     #planned
   }
   mu.server.listeners.iroh -> mu.server.scope 'each request, with the device key of its connection' {
-    #proposed
+    #planned
   }
   mu.server.scope -> mu.server.pairing 'checks the device key and reads the scope of the device' {
     #planned
@@ -274,7 +274,7 @@ model {
   // How the bytes get from a surface to the server.
   mu.core.transport.unix -> mu.server.listeners.unix 'same machine'
   mu.core.transport.tls -> mu.server.listeners.tls 'a local network, a forwarded port or any VPN' {
-    #proposed
+    #planned
   }
   mu.core.transport.tailnet -> mu.server.listeners.tailnetNode 'through the tailnet' {
     #planned
@@ -286,13 +286,13 @@ model {
     #planned
   }
   mu.core.transport.iroh -> mu.server.listeners.iroh 'a direct path, by public key' {
-    #proposed
+    #planned
   }
   mu.core.transport.iroh -> relay 'connects out' {
-    #proposed
+    #planned
   }
   mu.server.listeners.iroh -> relay 'connects out' {
-    #proposed
+    #planned
   }
 
   extend workspace {
