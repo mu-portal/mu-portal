@@ -12,9 +12,8 @@ ignore = [
   # dev-dependency of the live game tests, uses it. Remove this entry when testcontainers
   # no longer depends on it.
   { id = "RUSTSEC-2026-0440", reason = "astral-tokio-tar is unmaintained and only the dev-dependency testcontainers uses it" },
-  # basic-toml is unmaintained, with no known vulnerability. Only i18n-config uses it, in the
-  # macros that build the translations of age, so the mu binary does not hold it. Remove this
-  # entry when i18n-config no longer depends on it.
+  # Only i18n-config uses basic-toml, through the build-time macros of age. Remove this entry
+  # when i18n-config drops it.
   { id = "RUSTSEC-2026-0374", reason = "basic-toml is unmaintained and only the build-time macros of age use it, through i18n-config" },
 ]
 

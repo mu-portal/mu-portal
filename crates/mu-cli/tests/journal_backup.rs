@@ -1227,6 +1227,14 @@ async fn a_secret_key_as_a_recipient_is_not_shown() {
 }
 
 #[tokio::test]
+async fn a_cut_key_as_a_recipient() {
+    let dir = shared_dir();
+    let mut key = pq::Identity::generate().to_public().to_string();
+    key.truncate(1000);
+    refused_key(&dir, "--recipient", &key, &["--recipient", "is incomplete"]).await;
+}
+
+#[tokio::test]
 async fn a_bad_line_in_a_recipients_file() {
     // The public key of the example in the age documentation, which is a classic key.
     const CLASSIC: &str = "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p";
@@ -1369,6 +1377,19 @@ async fn an_empty_restore_passphrase() {
 }
 
 #[tokio::test]
+async fn an_empty_restore_passphrase_on_a_terminal() {
+    let sealed = Sealed::new().await;
+    let file = sealed.with_passphrase();
+    let server = sealed.waiting().await;
+    let mut verb = journal_on_a_terminal(server.socket(), &["restore", path(&file)]);
+    verb.answer("p.age: ", "").await;
+    assert_eq!(verb.exit_code().await, 1);
+    let shown = String::from_utf8_lossy(&verb.output()).into_owned();
+    assert!(shown.contains("no passphrase was typed"), "{shown}");
+    still_waits(&server).await;
+}
+
+#[tokio::test]
 async fn no_server_asks_for_no_restore_passphrase() {
     let sealed = Sealed::new().await;
     let file = sealed.with_passphrase();
@@ -1407,6 +1428,20 @@ async fn a_wrong_passphrase_is_refused() {
     let file = sealed.with_passphrase();
     let text = "the passphrase is wrong or the backup is damaged";
     sealed.refuses(&file, &[], "another phrase\n", text).await;
+}
+
+#[tokio::test]
+async fn a_passphrase_cost_above_the_limit() {
+    let sealed = Sealed::new().await;
+    let file = sealed.with_passphrase();
+    let mut bytes = std::fs::read(&file).unwrap();
+    // The line of the key ends with the work factor 2.
+    let end = bytes.windows(3).position(|part| part == b" 2\n").unwrap();
+    bytes.splice(end..end + 3, *b" 23\n");
+    std::fs::write(&file, bytes).unwrap();
+    sealed
+        .refuses(&file, &[], &format!("{PASSPHRASE}\n"), "the work factor 23")
+        .await;
 }
 
 #[tokio::test]
@@ -1499,6 +1534,18 @@ fn flip_near_the_end(bytes: &mut [u8]) {
 async fn a_changed_byte_in_an_encrypted_backup() {
     let sealed = Sealed::new().await;
     let file = sealed.seal(&sealed.text(), |bytes| flip_near_the_end(bytes));
+    sealed.refuses_with_key(&file, DAMAGED).await;
+}
+
+#[tokio::test]
+async fn a_changed_byte_in_the_last_line_of_the_header() {
+    let sealed = Sealed::new().await;
+    let file = sealed.seal(&sealed.text(), |bytes| {
+        let mark = b"\n--- ";
+        let line = bytes.windows(mark.len()).position(|part| part == mark);
+        let byte = &mut bytes[line.unwrap() + mark.len()];
+        *byte = if *byte == b'A' { b'B' } else { b'A' };
+    });
     sealed.refuses_with_key(&file, DAMAGED).await;
 }
 

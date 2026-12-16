@@ -41,7 +41,8 @@ pub struct EncryptArgs {
     /// Encrypt the backup to each public key of this file, one on each line. Can repeat
     #[arg(long, value_name = "FILE")]
     recipients_file: Vec<PathBuf>,
-    /// Encrypt the backup with a passphrase, which the verb asks for or reads from stdin
+    /// Encrypt the backup with a passphrase, which the verb asks for or reads from stdin. The
+    /// option takes no value
     #[arg(long, conflicts_with_all = ["recipient", "recipients_file"])]
     passphrase: bool,
 }
@@ -53,7 +54,7 @@ impl EncryptArgs {
     /// # Errors
     ///
     /// A key that is no post-quantum public key, a recipients file that does not read or holds no
-    /// key, or no passphrase. The text never shows a key.
+    /// key, or no passphrase. The text never shows a secret key.
     pub fn encryptor(&self, file: &Path) -> Result<Option<Encryptor>, String> {
         if self.passphrase {
             let passphrase = password::ask(PASSPHRASE, &file.display().to_string())
@@ -83,8 +84,13 @@ fn encrypt_to<R: age::Recipient>(recipients: &[R]) -> Result<Encryptor, String> 
 
 /// The public key `text`. The error does not hold `text`, which can be a secret key.
 fn public_key(text: &str) -> Result<pq::Recipient, &'static str> {
-    text.parse()
-        .map_err(|_| "not a post-quantum age public key, which starts with age1pq1")
+    text.parse().map_err(|_| {
+        if text.starts_with("age1pq1") {
+            "the public key is incomplete or has a wrong character"
+        } else {
+            "not a post-quantum age public key, which starts with age1pq1"
+        }
+    })
 }
 
 /// The keys of the recipients file `path`.
@@ -105,7 +111,8 @@ fn recipients_of(path: &Path) -> Result<Vec<pq::Recipient>, String> {
 }
 
 /// If `text` holds a secret key of age at any place: the start of a key, `PQ-` for a post-quantum
-/// key, the digit 1, and the data. The name of a file can hold the start, and not such data.
+/// key, the digit 1, and the data. The start alone is no key, because the name of a file can hold
+/// it.
 fn holds_secret_key(text: &[u8]) -> bool {
     /// Shorter than the data of each kind of key.
     const DATA: usize = 32;
@@ -181,6 +188,7 @@ impl Backup {
                 DecryptError::UnknownFormat => {
                     "the backup is damaged, or a later version of age made it".to_owned()
                 }
+                DecryptError::Io(error) if !is_damage(&error) => error.to_string(),
                 _ => DAMAGED.to_owned(),
             })
     }
@@ -195,7 +203,7 @@ impl Backup {
     pub fn identities(&self, file: &Path, paths: &[PathBuf]) -> Result<Vec<Identity>, String> {
         let misfit = match self {
             Self::Plain(_) if !paths.is_empty() => {
-                "the backup is not encrypted, so it takes no --identity"
+                "the backup is not encrypted, or its first bytes are damaged: a plain backup takes no --identity"
             }
             Self::Encrypted(decryptor) if decryptor.is_scrypt() && !paths.is_empty() => {
                 "the backup has a passphrase, so it takes no --identity"
@@ -258,7 +266,7 @@ impl Backup {
 /// The secret keys of the identity file `path`.
 fn identities_of(path: &Path) -> Result<Vec<Identity>, String> {
     let (shown, file) = key_file("--identity", path)?;
-    // The error of a bad line names its number and not its text.
+    // The error of a bad line never holds its text.
     let identities = IdentityFile::from_buffer(BufReader::new(file))
         .map_err(|error| {
             if error.kind() == io::ErrorKind::InvalidData {
@@ -275,17 +283,26 @@ fn identities_of(path: &Path) -> Result<Vec<Identity>, String> {
     Ok(identities)
 }
 
+/// If `error` comes from the bytes of an age file, and not from the disk.
+fn is_damage(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof
+    )
+}
+
 /// The decrypted text of a backup. An age file that is damaged or ends early fails a read with
 /// the text of `mu`, and an error of the disk stays as it is.
 struct Decrypted<R>(R);
 
 impl<R: Read> Read for Decrypted<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.0.read(buf).map_err(|error| match error.kind() {
-            io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => {
+        self.0.read(buf).map_err(|error| {
+            if is_damage(&error) {
                 io::Error::new(error.kind(), DAMAGED)
+            } else {
+                error
             }
-            _ => error,
         })
     }
 }
@@ -320,6 +337,22 @@ mod tests {
         ] {
             assert_eq!(kind(cut), Err(DAMAGED.to_owned()), "{cut:?}");
         }
+    }
+
+    /// A disk that fails each read.
+    struct BadDisk;
+
+    impl Read for BadDisk {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(io::Error::other("the disk failed"))
+        }
+    }
+
+    #[test]
+    fn an_error_of_the_disk_in_the_header_is_no_damage() {
+        let start = b"age-encryption.org/v1\n-> X25519 a part of a header".as_slice();
+        let error = Backup::read(start.chain(BadDisk)).err();
+        assert_eq!(error.as_deref(), Some("the disk failed"));
     }
 
     #[test]

@@ -1,5 +1,5 @@
-//! The prompt for a password or a secret value: twice with no echo on a terminal, else one line
-//! of stdin.
+//! The prompt for a password or a secret value: once or twice with no echo on a terminal, else one
+//! line of stdin.
 
 use std::io::{self, IsTerminal as _, Write as _};
 
