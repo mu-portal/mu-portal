@@ -204,7 +204,7 @@ The ids start at 256, above the id 31 of the probe. An id is never used again in
 
 The map holds at most 512 failures. The time of a retry comes from the clock of the model.
 
-When a line changes its rows, an anchor or a selection end on it moves to the start of the line. A pane at the bottom has no anchor, so it stays at the bottom.
+When a line changes its rows, an anchor on it moves to the start of the line. A pane at the bottom has no anchor, so it stays at the bottom. An image line is one unit for a selection, so a selection end on it does not depend on its rows, and its row shows as selected as a whole.
 
 On the normal way out, `screen::leave` writes the delete command for each picture.
 
