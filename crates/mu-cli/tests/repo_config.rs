@@ -26,6 +26,10 @@ const ALLOWED_SKIPS: &str =
     "commits${{ needs.affected.outputs.rust == 'false' && ', rust' || '' }}";
 /// The git command of the push hook, up to the paths, as `hk.pkl` writes it.
 const PUSH_DIFF: &str = r#""git diff --quiet --no-renames ' + from_ref + (hook_stdin contains from_ref ? '..' : '...') + to_ref + ' --""#;
+/// The function of `hk.pkl` that gives git each path of a list.
+const PATHSPECS: &str = r#"local function pathspecs(magic: String, paths: List<String>): String =
+    paths.map((path) -> "\":(\(magic))\(path)\"").join(" ")
+"#;
 /// The condition of the push hook: two refs or more, or a difference in one of the two parts of
 /// the path list. An error of git counts as a difference.
 const PUSH_CONDITION: &str = r#""hook_stdin matches '\\n.' or not exec_ok('\(pushDiff) . \(pathspecs("exclude,glob", skippedPaths))') or not exec_ok('\(pushDiff) \(pathspecs("glob", readPaths))')""#;
@@ -623,6 +627,7 @@ fn hook_gaps(hk_pkl: &str) -> Vec<&'static str> {
         .and_then(|(_, rest)| rest.trim_start().lines().next());
     if condition != Some(PUSH_CONDITION)
         || !steps.contains(&format!("local pushDiff =\n    {PUSH_DIFF}\n"))
+        || !steps.contains(PATHSPECS)
     {
         gaps.push("the check step does not ask git for each pushed change");
     }
@@ -1174,7 +1179,7 @@ fn hooks_call_the_tasks() {
         "    [\"audit\"] {\n        glob = \".agents/skills/tracking-audit/**\"\n        check = \"mise run test:audit\"\n    }\n",
         "}\n",
     );
-    let steps = &format!("local pushDiff =\n    {PUSH_DIFF}\n{steps}");
+    let steps = &format!("{PATHSPECS}local pushDiff =\n    {PUSH_DIFF}\n{steps}");
     let scan = "    [\"pre-commit\"] {\n        steps {\n            [\"secrets\"] = (Builtins.gitleaks) { scan = \"staged\" }\n        }\n    }\n";
     let commit = "    [\"commit-msg\"] {\n        steps {\n            [\"conventional\"] = Builtins.check_conventional_commit\n        }\n    }\n";
     let push = concat!(
@@ -1273,6 +1278,7 @@ fn hooks_call_the_tasks() {
         ("no condition", "step_condition =", "dir ="),
         ("no test for two refs", r"hook_stdin matches '\\n.' or ", ""),
         ("the detection of renames", " --no-renames", ""),
+        ("one path of each list", "paths.map(", "paths.take(1).map("),
         (
             "no comparison of the read paths",
             r#" or not exec_ok('\(pushDiff) \(pathspecs("glob", readPaths))')"#,

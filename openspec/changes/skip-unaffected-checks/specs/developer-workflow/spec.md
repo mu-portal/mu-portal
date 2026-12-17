@@ -69,7 +69,7 @@ WHEN each file that a push adds, changes, moves or deletes is under a skipped pa
 ## MODIFIED Requirements
 
 ### Requirement: Hooks call the tasks
-The repository SHALL provide git hooks through `hk`. The steps before a commit SHALL call the `fmt` task, the `lint:actions` task, the `lint:changes` task, the `lint:specs` task and the `test:audit` task. The hook before a commit SHALL also scan the staged content for secrets. The hook before a push SHALL call the `check` task if the push can break it, and the `docs:check` task if the push changes `docs/` or `architecture/`. The hook for a commit message SHALL hold the conventional commit check.
+The repository SHALL provide git hooks through `hk`. The hook before a commit SHALL call the `fmt` task, the `lint:actions` task, the `lint:changes` task, the `lint:specs` task and the `test:audit` task. It SHALL also scan the staged content for secrets. The hook before a push SHALL call the `check` task if the push can break it, and the `docs:check` task if it adds or edits a file in `docs/` or `architecture/`. The hook for a commit message SHALL hold the conventional commit check.
 
 #### Scenario: The hook file wires the tasks
 - **WHEN** a reader reads `hk.pkl`
