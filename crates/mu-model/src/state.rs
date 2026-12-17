@@ -170,9 +170,6 @@ impl State {
         match (loaded, self.load.is_some()) {
             (true, true) if is_event => self.outbox.gather(),
             (true, false) => {
-                if is_event {
-                    self.outbox.gather_lines();
-                }
                 self.outbox.mark(StatePart::Load);
                 self.flush(Outbox::flush_load);
             }

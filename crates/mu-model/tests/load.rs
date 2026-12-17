@@ -2,7 +2,7 @@
 
 mod support;
 
-use mu_model::{Level, LoadInfo, Sent, StatePart};
+use mu_model::{EditKind, Level, LoadInfo, Sent, StatePart};
 use support::{ARIA, BRYN, Rig, parts, texts};
 
 /// A core that is attached to a server with an empty journal.
@@ -97,8 +97,43 @@ fn a_notice_of_the_step_that_ends_a_load_comes_with_its_text() {
     rig.reset(0);
     let main = rig.main(ARIA);
     let changed = rig.changed();
-    let lines: Vec<_> = changed.iter().filter_map(texts).collect();
-    assert_eq!(lines, [(main, vec!["kept"])]);
+    let lines: Vec<_> = changed.iter().skip(1).map(texts).collect();
+    let end = [StatePart::Load, StatePart::Pane(main)];
+    assert_eq!(changed[0], parts(&end));
+    assert_eq!(lines, [Some((main, vec!["kept"]))]);
+}
+
+#[test]
+fn the_notice_of_an_edit_that_a_load_ended_comes_with_its_text() {
+    let rig = attached();
+    assert!(rig.core.begin_edit(EditKind::Arrange).is_some());
+    rig.reset(1);
+    rig.take();
+    rig.line(ARIA, "one");
+    let main = rig.main(ARIA);
+    let changed = rig.changed();
+    let lines: Vec<_> = changed.iter().skip(1).map(texts).collect();
+    let notice = "the journal loaded again, so arrange mode ended with no save";
+    // The line of the journal gives only the name of its pane.
+    let end = [StatePart::Notices, StatePart::Load, StatePart::Pane(main)];
+    assert_eq!(changed[0], parts(&end));
+    assert_eq!(lines, [Some((main, vec![notice]))]);
+}
+
+#[test]
+fn a_hint_about_a_line_of_the_journal_waits_for_the_end() {
+    let rig = attached();
+    rig.reset(2);
+    rig.take();
+    rig.line_in(ARIA, "one", &["pages"]);
+    let during = rig.changed();
+    rig.line(ARIA, "two");
+    let end = [
+        StatePart::Notices,
+        StatePart::Load,
+        StatePart::Pane(rig.main(ARIA)),
+    ];
+    assert_eq!((during, rig.changed()), (vec![], vec![parts(&end)]));
 }
 
 #[test]

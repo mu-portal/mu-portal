@@ -145,12 +145,17 @@ The core SHALL give each change to the listener with a revision number. The numb
 - **THEN** the listener gets no change
 
 ### Requirement: New lines come with their text
-WHEN a pane gets lines, the core SHALL give the listener one change with the pane and the new lines. Lines of one pane that come with no other change between them, before the listener takes the first one, SHALL be in one change. The core SHALL add no line to a change whose number a snapshot already holds.
+WHEN a pane gets lines, the core SHALL give the listener one change with the pane and the new lines. Lines of one pane that come with no other change between them, before the listener takes the first one, SHALL be in one change. The core SHALL add no line to a change whose number a snapshot already holds. WHEN a line makes its pane, a change that names the new pane SHALL come before the change with the line. Only a line that an event of a loading journal adds comes with no text.
 
 #### Scenario: A line in two panes
 - **GIVEN** a layout with two outputs that show the stream `pages`
 - **WHEN** the game sends one line in that stream
 - **THEN** the listener gets one change for each of the two panes, each with that line
+
+#### Scenario: The first line of a new pane
+- **GIVEN** a layout with two outputs that show the stream `pages`, and the core holds no pane of them yet
+- **WHEN** the game sends one line in that stream
+- **THEN** the listener gets one change that names the two panes, and then the two changes with the line
 
 #### Scenario: Lines that wait for the listener
 - **GIVEN** the listener did not take a change yet
@@ -160,7 +165,7 @@ WHEN a pane gets lines, the core SHALL give the listener one change with the pan
 #### Scenario: Two lines in two panes
 - **GIVEN** a layout with two outputs that show the stream `pages`, and the listener did not take a change yet
 - **WHEN** the game sends `one` and then `two` in that stream
-- **THEN** the listener gets four changes: `one` for each of the two panes, and then `two` for each of them
+- **THEN** the listener gets four changes with lines: `one` for each of the two panes, and then `two` for each of them
 
 #### Scenario: A snapshot between two lines
 - **GIVEN** the game sent `one`, and the listener did not take the change yet
@@ -221,6 +226,25 @@ WHILE a journal loads, the core SHALL give the listener no change for an event o
 - **GIVEN** the load of a journal ended
 - **WHEN** the game sends a line
 - **THEN** the listener gets a change with that line
+
+### Requirement: The cause of a notice decides when it comes during a load
+WHILE a journal loads, a notice that an event of the journal causes SHALL wait for the end of the load together with that event. Each other notice SHALL come at once, with its text. WHEN the end of the load itself adds a notice, the change with its text SHALL come after the change of the end.
+
+#### Scenario: A hint about a line of the journal
+- **GIVEN** a journal with 2 lines loads, and no output shows the stream `pages`
+- **WHEN** the core reads a line in the stream `pages`, and then the last line
+- **THEN** the listener gets no change for the first line, and then one change that names the load, the notices and the pane of the hint
+
+#### Scenario: A command during the load
+- **GIVEN** a journal with 3 lines loads, and the core read one line of `alpha/aria`
+- **WHEN** the user runs the command `/nosuch` in `alpha/aria`
+- **THEN** the listener gets a change that names the notices and the pane of `alpha/aria`, and then a change with the line of the warning
+
+#### Scenario: An edit that the load ended
+- **GIVEN** arrange mode ran in `alpha/aria`, and a journal with one line started to load
+- **WHEN** the core reads that line
+- **THEN** the listener gets one change that names the load, the notices and the pane of `alpha/aria`
+- **AND** the listener then gets a change with the notice that arrange mode ended with no save
 
 ### Requirement: A call does not wait for the listener
 The core SHALL give the changes to the listener one at a time and in the order of their numbers. WHILE the listener handles a change, a call to the core from another thread SHALL return. The listener SHALL be able to call the core.

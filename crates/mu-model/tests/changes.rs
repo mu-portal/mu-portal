@@ -2,7 +2,7 @@
 
 mod support;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use mu_client::{ClientEvent, Send};
 use mu_config::Kind;
@@ -315,6 +315,16 @@ impl Follower {
     }
 }
 
+/// The text of each line of each pane, by the pane and the number of the line.
+fn numbers(core: &Core) -> BTreeMap<(PaneId, u64), String> {
+    let panes = core.snapshot().panes.into_iter();
+    let lines = panes.flat_map(|pane| {
+        let lines = core.lines(pane.id, None, 1000).lines.into_iter();
+        lines.map(move |line| ((pane.id, line.number), line.text))
+    });
+    lines.collect()
+}
+
 /// One input of the core, from its server or its client.
 #[derive(Clone, Debug)]
 enum Act {
@@ -522,6 +532,40 @@ proptest! {
             prop_assert_eq!(panes, want_panes);
         }
         prop_assert_eq!(core.snapshot().load, None);
+    }
+
+    /// Each line comes one time with its text. Only the lines that an event adds while a journal
+    /// loads come with no text.
+    #[test]
+    fn each_line_comes_with_its_text(
+        acts in prop::collection::vec(act(), 1..60),
+        empty: bool,
+    ) {
+        let mut run = Run::new(if empty { with_a_kept_notice() } else { with_two_pages() });
+        let core = run.rig.core.clone();
+        let mut known = numbers(&core).into_keys().collect::<BTreeSet<_>>();
+        for act in acts {
+            let of_journal =
+                core.snapshot().load.is_some() && matches!(act, Act::Line(..) | Act::Prompt(_));
+            run.act(act);
+            let mut came = BTreeSet::new();
+            for change in run.take() {
+                if let Changed::Lines(new) = change.what {
+                    for line in new.lines {
+                        prop_assert!(came.insert((new.pane, line.number)), "{line:?} came twice");
+                    }
+                }
+            }
+            // The end of the load adds this notice, and not the event.
+            let want: BTreeSet<_> = numbers(&core)
+                .into_iter()
+                .filter(|(number, text)| {
+                    known.insert(*number) && (!of_journal || text.starts_with("the journal loaded again"))
+                })
+                .map(|(number, _)| number)
+                .collect();
+            prop_assert_eq!(came, want);
+        }
     }
 
     #[test]

@@ -19,7 +19,7 @@ pub(crate) struct Outbox {
     effects: VecDeque<Effect>,
     /// The parts that this step touched.
     parts: BTreeSet<StatePart>,
-    /// The panes that this step made. At the end of a load, also each part that the load touched.
+    /// The panes that this step made. At the end of a load, also each part of its change.
     made: BTreeSet<StatePart>,
     /// The lines of this step, each with the oldest line of its pane after it.
     lines: Vec<(PaneId, u64, Line)>,
@@ -107,13 +107,18 @@ impl Outbox {
 
     /// Ends a step of a load: its parts and its panes wait for the end of the load.
     pub(crate) fn gather(&mut self) {
+        self.gather_panes();
         self.gathered.append(&mut self.parts);
-        self.gathered.append(&mut self.made);
-        self.gather_lines();
     }
 
-    /// Lets the panes of the lines of this step wait for the end of the load, with no text.
-    pub(crate) fn gather_lines(&mut self) {
+    /// Lets each pane that an event of the journal touched wait for the end of the load. The change
+    /// of the end names the pane, and no change holds the lines of the event.
+    pub(crate) fn gather_panes(&mut self) {
+        let marked = self
+            .parts
+            .extract_if(.., |part| matches!(part, StatePart::Pane(_)));
+        self.gathered.extend(marked);
+        self.gathered.append(&mut self.made);
         let panes = self.lines.drain(..).map(|(pane, _, _)| pane);
         self.gathered.extend(panes.map(StatePart::Pane));
     }
@@ -125,11 +130,14 @@ impl Outbox {
     }
 
     /// Ends the step that ended a load: one change with each part that the load touched, and with the
-    /// parts of this step that `differs` takes. The lines of the step that are left come after it.
+    /// parts of this step that `differs` takes. The lines that do not come from the journal follow
+    /// it, such as the notice of an edit that the load ended. No prompt comes after them, so no pane
+    /// needs a second change.
     pub(crate) fn flush_load(&mut self, differs: &dyn Fn(StatePart) -> bool) {
         self.keep_changed(differs);
+        self.made.append(&mut self.parts);
         self.made.append(&mut self.gathered);
-        self.flush(&|_| true);
+        self.flush(differs);
     }
 
     /// Forgets the marks of the parts that `differs` does not take. The marks of a pane stay.

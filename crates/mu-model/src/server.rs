@@ -110,6 +110,11 @@ impl State {
                     self.outbox.mark(StatePart::Worlds);
                 }
                 self.on_event(&event);
+                // The end of the load can add a notice, and that line does not come from the
+                // journal. So the lines of the event wait from here on.
+                if self.load.is_some() {
+                    self.outbox.gather_panes();
+                }
                 self.move_load(|load| load.read(event.seq));
             }
         }

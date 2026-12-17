@@ -137,6 +137,10 @@ If the journal holds an event, a Reset starts the load. The state then adds one 
 
 Such a command can add a line to a pane that the load already touched. The client does not know the lines before it. So the core gives a change that names the pane, and then the change with the line.
 
+A notice that an event of the journal causes waits with the event, such as the hint about a stream with no output. The Reset can end an edit, and the core says so at the end of the load. No event causes that notice, so its line comes with its text, after the change of the end. The outbox decides this where the event ends and not at the end of the step, because the last event and the end of the load are in one step.
+
+A third property test, I10, holds the rule. After each random input, each new line of each pane came one time with its text, except the lines that an event adds during a load.
+
 The snapshot gives the counts of the load. The terminal client reads them for each frame of its box, with the timer that it has today.
 
 ### D7: The numbers of the lines go on
@@ -259,6 +263,7 @@ While a walk of the history is open, the editor shows an entry of the history, a
 | A line has a kind and no part of the theme | D8 |
 | Each change has the next revision number | D5 |
 | New lines come with their text | D5 |
+| The cause of a notice decides when it comes during a load | D6 |
 | Each other change names its parts | D5, D4 |
 | The load of a journal gives one change for its lines | D6 |
 | A call does not wait for the listener | D4 |
@@ -299,6 +304,7 @@ While a walk of the history is open, the editor shows an entry of the history, a
 - I7: A pane id names one pane, and a pane keeps its id. Enforced: `crates/mu-model/src/state/lines.rs`. Test: `a_hidden_pane_keeps_its_id`.
 - I8: An id of an edit never names a later edit. Enforced: `crates/mu-model/src/state/layout_set.rs`. Test: `a_late_step_leaves_a_new_edit`.
 - I9: The interface holds only owned values. Enforced: `crates/mu-cli/tests/source_rules.rs`. Test: `the_interface_of_mu_model_holds_owned_values`.
+- I10: Each new line comes one time with its text, except the lines that an event adds during a load. Enforced: `crates/mu-model/src/outbox.rs` and `crates/mu-model/src/server.rs`. Test: `each_line_comes_with_its_text`.
 
 ## Not covered
 
