@@ -213,6 +213,20 @@ The terminal client is the first implementation, and the Mac app is the second. 
 
 The example `crates/mu-model/examples/copy_cost.rs` fills a pane with 100,000 lines of the test fixtures. It prints the time of a page of 200 lines, of a snapshot with 20 worlds, and of a change with one line. The page "Client layers" records the numbers and the machine. The limit is 1 ms for the page, which is a sixteenth of a frame at 60 Hz. If the page takes longer, the work stops and the owner decides.
 
+### D18: Saved drafts and one history for each world stay possible
+
+Two later changes build on this one, and this change adds no code for them. #378 keeps the unsent text of a world across a restart and gives it to the other clients of the owner. #165 keeps the input history.
+
+The owner decided on 2026-12-16 that a world has one input history, in the order of the sends, for all editors and all clients. In this change, `mu-model` holds one history for each world. Its key is the world and never an editor, so all editors of one client share it. Two clients still have two histories, as today. The journal of the server already holds each sent line of every client in one order, so a later change can fill the history from it.
+
+The editor with the live text stays in each client. For a saved draft, the client gives `mu-model` a copy of the text. Three parts of this design take that with no new kind of interface:
+
+- A draft goes to the server as one more effect of the state, and `drive` performs it.
+- A draft of another client comes in as an input of the state, and a change names it as one more part.
+- A command that puts a draft into the editor is one more entry of D12. The client takes the text with a call, as it does in D13.
+
+While a walk of the history is open, the editor shows an entry of the history, and `mu-model` holds the draft. A saved draft is then the text of the walk, and not the text on the screen.
+
 ## Risks / Trade-offs
 
 - [A rule can change with no notice, because the change touches most of `mu-tui`] → The tests keep their expected values. Each commit group ends with the whole suite of `mu-tui`.
