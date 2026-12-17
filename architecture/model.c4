@@ -18,7 +18,10 @@ model {
       description 'The default verb of the mu binary. It runs in a terminal.'
 
       loop = part 'Event loop' {
-        description 'Reads the terminal events, the event stream and the call replies, and performs each effect.'
+        description 'Reads the terminal events and the changes of the core, and performs each effect.'
+      }
+      core = part 'Core' {
+        description 'The crate mu-model: the worlds, the focus, the sends, the history, the lines of each pane, the layouts, the notices and the shared commands. It knows no terminal. Its driver makes the calls to the server and reads the event stream.'
       }
       keymap = part 'Keymap' {
         description 'A table from a key with its modifiers, or a wheel step, to an entry of the registry.'
@@ -27,10 +30,10 @@ model {
         description 'One table of the entries that the player can run, each with its name, argument and Action.'
       }
       update = part 'update' {
-        description 'Changes the model for a Msg and returns the effects. It parses a client command and builds the Action of an entry. It does no I/O.'
+        description 'Changes the model for a Msg and returns the effects. It builds the Action of an entry, and calls the core for each shared rule. It does no I/O.'
       }
       state = part 'Model' {
-        description 'The state of the client, most of it in eight sub-models that each own their rules: the session, the layouts and the notices, which know no terminal, and the panes, the editors, the keys, the late replies and the edits.'
+        description 'The state of the terminal: the last snapshot of the core, and five sub-models that each own their rules, which are the panes, the editors, the keys, the late replies and the edits.'
       }
       geometry = part 'Geometry' {
         description 'Asks the solver of mu-config for the rectangle of each block, and gives the anchor of a modal next to the editor. It draws nothing.'
@@ -39,13 +42,16 @@ model {
         description 'Renders each block with its state in the rectangle that the geometry gives.'
       }
       outputPane = part 'Output pane' {
-        description 'A StatefulWidget over a line store. One for each world.'
+        description 'A StatefulWidget over a window of lines. The window copies pages of lines from the core.'
       }
 
       loop -> keymap 'a key event'
       keymap -> update 'a registry entry'
       update -> registry 'builds the Action of an entry'
       loop -> update 'a Msg'
+      core -> loop 'each change, through a queue'
+      update -> core 'sends a text, runs a shared command, and takes a snapshot'
+      outputPane -> core 'asks for pages of lines'
       update -> state 'changes'
       update -> geometry 'finds the block under the mouse'
       geometry -> state 'reads'
@@ -100,7 +106,8 @@ model {
       store -> api 'each new store hash'
     }
 
-    terminal.loop -> server.api 'commands, event stream and configuration watch'
+    terminal.core -> server.api 'commands, event stream and configuration watch'
+    terminal.loop -> server.api 'the first list, the first store hash and the first configuration'
     configVerb -> server.api 'GetClientConfig and ReloadConfig'
     layoutVerb -> server.api 'ListLayouts, DescribeLayout, UseLayout and EditLayout'
     serverVerbs -> server.api 'GetServerStatus, ListWorlds, StopServer and RestartServer'
@@ -138,6 +145,9 @@ model {
     muClient = crate 'mu-client' {
       description 'API client, with the resume of the event stream.'
     }
+    muModel = crate 'mu-model' {
+      description 'The screen rules that each client shares, with no terminal: the worlds, the focus, the lines, the history, the layouts and the shared commands.'
+    }
     muTui = crate 'mu-tui' {
       description 'Terminal client.'
     }
@@ -149,9 +159,13 @@ model {
     muServer -> muProto 'depends on'
     muServer -> muConfig 'depends on'
     muClient -> muProto 'depends on'
-    muTui -> muClient 'depends on'
-    muTui -> muProto 'depends on'
+    muModel -> muClient 'depends on'
+    muModel -> muProto 'depends on'
+    muModel -> muConfig 'depends on'
+    muTui -> muModel 'depends on'
     muTui -> muConfig 'depends on'
+    muTui -> muClient 'tests depend on'
+    muTui -> muProto 'tests depend on'
     muCore -> muConfig 'depends on'
     muFakeServer -> muCore 'depends on'
     muCore -> muFakeServer 'tests depend on'
@@ -160,6 +174,7 @@ model {
     muCli -> muServer 'depends on'
     muCli -> muTui 'depends on'
     muCli -> muClient 'depends on'
+    muCli -> muModel 'depends on'
     muCli -> muProto 'depends on'
     muCli -> muConfig 'depends on'
   }

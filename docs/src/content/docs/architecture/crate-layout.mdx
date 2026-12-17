@@ -7,7 +7,7 @@ sidebar:
 
 import LikeC4View from '../../../components/LikeC4View.astro';
 
-The workspace holds the crates of the product. `mu-tui` does not depend on `mu-core` or `mu-server`, so the terminal client cannot reach the server engine except through the API. `mu-core` does not depend on `mu-proto`, so the engine does not know the wire format.
+The workspace holds the crates of the product. `mu-tui` does not depend on `mu-core` or `mu-server`, so the terminal client cannot reach the server engine except through the API. `mu-model` holds the screen rules that each client shares, and it links no terminal. The released code of `mu-tui` depends on `mu-model` and `mu-config` only. The tests of `mu-tui` also use `mu-client` and `mu-proto`. `mu-core` does not depend on `mu-proto`, so the engine does not know the wire format.
 
 `mu-config` holds the configuration that more than one crate reads. It has these parts:
 
@@ -19,7 +19,7 @@ The workspace holds the crates of the product. `mu-tui` does not depend on `mu-c
 - The names of the streams of a line, and the lists of them that an event carries.
 - The walk of game text: the printable characters and the color codes.
 
-`mu-config` depends on no other crate of the workspace. `mu-server` checks each client layer with it. `mu-tui` turns its key names into terminal keys. `mu-cli` checks the device name, the kind and the OS with it. `mu-core` reads the stream names and the walk of game text from it, so the server and the terminal client read a stream name and a color code the same way. `mu-server` and `mu-tui` reach the key grammar only through `mu-config`, so the server and the terminal client read a key name the same way.
+`mu-config` depends on no other crate of the workspace. `mu-server` checks each client layer with it. `mu-model` checks the layouts with it, and `mu-tui` turns its key names into terminal keys. `mu-cli` checks the device name, the kind and the OS with it. `mu-core` and `mu-model` read the stream names and the walk of game text from it, so the server and each client read a stream name and a color code the same way. `mu-server` and `mu-tui` reach the key grammar only through `mu-config`, so the server and the terminal client read a key name the same way.
 
 `mu-fake-server` holds the fake games. It depends on `mu-core`, and only the tests of `mu-core` depend on it. Cargo accepts that cycle for a dev-dependency. The `--fake-world` flag of `mu-cli` also uses it.
 

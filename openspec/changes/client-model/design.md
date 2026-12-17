@@ -37,7 +37,7 @@ See proposal.md for the motivation. These facts of the code shape the approach:
 | `mu-tui`, its tests only | `mu-client`, `mu-proto` |
 | `mu-cli` | `mu-model`, and what it has today |
 
-`ALLOWED_EDGES` holds the first, second and fourth rows, and `ALLOWED_DEV_EDGES` holds the third. `ALLOWED_CRATES` gets a list for `mu-model`: `futures`, `nucleo-matcher`, `proptest`, `tokio`, `tracing` and `unicode-segmentation`. The function `rank_words` splits its texts into graphemes with the last one, and `mu-tui` keeps it too. `nucleo-matcher` leaves the list of `mu-tui`, because `rank_words` moves. The modals of the terminal client call it in `mu-model`.
+`ALLOWED_EDGES` holds the first, second and fourth rows, and `ALLOWED_DEV_EDGES` holds the third. `ALLOWED_CRATES` gets a list for `mu-model`: `futures`, `nucleo-matcher`, `proptest`, `tokio`, `tracing` and `unicode-segmentation`. The tests also use `tracing-subscriber`, and the example of D17 uses `hex` to read the transcripts of `mu-core`. The function `rank_words` splits its texts into graphemes with the last one, and `mu-tui` keeps it too. `nucleo-matcher` leaves the list of `mu-tui`, because `rank_words` moves. The modals of the terminal client call it in `mu-model`.
 
 A new test in the form of `mu_client_links_no_network_transport` reads the resolved graph, so a terminal crate that comes through another crate fails too. It replaces the source rule for the three files.
 

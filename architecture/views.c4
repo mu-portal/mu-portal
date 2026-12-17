@@ -21,7 +21,7 @@ views {
 
   view terminalClient of mu.terminal {
     title 'Terminal client'
-    description 'The parts of mu-tui: the event loop, the keymap, the registry, update, the model, the geometry, view and the output pane.'
+    description 'The core of the crate mu-model, and the parts of mu-tui: the event loop, the keymap, the registry, update, the model, the geometry, view and the output pane.'
     include *
   }
 
@@ -32,9 +32,9 @@ views {
     mu.terminal.loop -> mu.terminal.keymap 'looks up the key'
     mu.terminal.keymap -> mu.terminal.update 'the entry send'
     mu.terminal.update -> mu.terminal.registry 'builds the Action Submit'
+    mu.terminal.update -> mu.terminal.core 'gives the text'
     mu.terminal.update -> mu.terminal.state 'clears the pose editor and returns the pane to the bottom'
-    mu.terminal.update -> mu.terminal.loop 'the effect Send'
-    mu.terminal.loop -> mu.server.api 'sends the line'
+    mu.terminal.core -> mu.server.api 'sends the line'
     mu.terminal.loop -> mu.terminal.render 'draws a frame'
     mu.terminal.render -> mu.terminal.state 'reads'
   }
@@ -49,9 +49,9 @@ views {
     mu.terminal.loop -> mu.server.api 'GetClientConfig with the kind, the OS and the device'
     mu.server.api -> mu.server.store 'resolves the layers of the client'
     mu.terminal.loop <- mu.server.api 'the keys, the echo, the revision, the sources and the notices'
-    mu.terminal.loop -> mu.terminal.update 'applies the reply'
+    mu.terminal.loop -> mu.terminal.core 'starts with the reply, and the core sets the echo and adds the notices'
+    mu.terminal.loop -> mu.terminal.update 'applies the configuration of the core'
     mu.terminal.update -> mu.terminal.keymap 'builds the keymap'
-    mu.terminal.update -> mu.terminal.state 'sets the echo and adds the notices'
     mu.terminal.loop -> mu.terminal.render 'draws the first frame'
   }
 
@@ -64,13 +64,13 @@ views {
     mu.server.store -> mu.server.sessions 'adds, changes or retires each world'
     mu.configVerb <- mu.server.api 'the bad files, the changed worlds, and server.toml for the restart'
     mu.server.store -> mu.server.api 'a new store hash'
-    mu.terminal.loop <- mu.server.api 'the new store hash on WatchConfig'
-    mu.terminal.loop -> mu.server.api 'GetClientConfig'
-    mu.terminal.loop <- mu.server.api 'a reply with a new revision'
-    mu.terminal.loop -> mu.terminal.update 'applies the reply'
+    mu.terminal.core <- mu.server.api 'the new store hash on WatchConfig'
+    mu.terminal.core -> mu.server.api 'GetClientConfig'
+    mu.terminal.core <- mu.server.api 'a reply with a new revision'
+    mu.terminal.core -> mu.terminal.loop 'the change of the configuration and of the notices'
+    mu.terminal.loop -> mu.terminal.update 'applies the configuration of the core'
     mu.terminal.update -> mu.terminal.keymap 'replaces the keymap'
-    mu.terminal.update -> mu.terminal.state 'replaces the echo and adds each new notice'
-    mu.terminal.loop -> mu.server.api 'ListWorlds, after a new number of changes of the list'
+    mu.terminal.core -> mu.server.api 'ListWorlds, after a new number of changes of the list'
     mu.terminal.loop -> mu.terminal.render 'draws a frame'
   }
 
@@ -78,15 +78,16 @@ views {
     title 'A save of the layout'
     description 'A change of the layout in the client goes to the server, which writes the file and gives each attached client the result.'
     player -> mu.terminal.loop 'a command, a drag or Enter in arrange mode'
-    mu.terminal.loop -> mu.terminal.update 'changes the plan of the layout'
+    mu.terminal.loop -> mu.terminal.update 'the command or the edit'
+    mu.terminal.update -> mu.terminal.core 'changes the plan of the layout'
     mu.terminal.loop -> mu.terminal.render 'draws the new layout at once'
-    mu.terminal.loop -> mu.server.api 'SaveLayout or UseLayout'
+    mu.terminal.core -> mu.server.api 'SaveLayout or UseLayout'
     mu.server.api -> mu.server.store 'checks the plan, writes the file whole, and reads the directory again'
-    mu.terminal.loop <- mu.server.api 'the result of the save'
+    mu.terminal.core <- mu.server.api 'the result of the save'
     mu.server.store -> mu.server.api 'a new store hash'
-    mu.terminal.loop <- mu.server.api 'the new store hash on WatchConfig'
-    mu.terminal.loop -> mu.server.api 'GetClientConfig'
-    mu.terminal.loop <- mu.server.api 'a reply with the saved layout'
-    mu.terminal.loop -> mu.terminal.update 'applies the reply'
+    mu.terminal.core <- mu.server.api 'the new store hash on WatchConfig'
+    mu.terminal.core -> mu.server.api 'GetClientConfig'
+    mu.terminal.core <- mu.server.api 'a reply with the saved layout'
+    mu.terminal.core -> mu.terminal.loop 'the change of the layout'
   }
 }

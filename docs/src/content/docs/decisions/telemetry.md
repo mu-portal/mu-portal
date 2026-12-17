@@ -45,12 +45,18 @@ At the stop, each provider shuts down on a helper thread of its own, so a slow t
 | `transport.open` | span | `mu.transport` |
 | `mu.client.stream.losses` | sum | `mu.stream.end` |
 | `mu.client.calls.no_answer` | sum | `rpc.method` |
+| `mu.client.changes` | sum | `mu.change` |
+| `mu.client.listener.duration` | histogram | none |
 
 `mu.script.error.kind` is the kind of a script error. A line rule gives `bad-name`, `too-many-streams`, `slow-match`, `slow-rule`, `engine-error` or `panicked`. A hidden list of players with no last line gives `list-cut`. A command that the engine dropped gives `depth`, `rate` or `line-break`. A Lua script gives `lua-error`, `lua-limit`, `lua-slow`, `lua-load` or `lua-log`.
 
 For each move of a journal file to a new format, the server makes one `journal.migration` span. The two attributes are the format numbers. The span holds no path and no text of an event, and a move that fails sets the status `ERROR`.
 
-`mu-client` makes the last four names. The span of a call of a client has the name and the attributes of the span of the server for the same call. A call with no answer in time sets `rpc.connect_rpc.error_code` to `deadline_exceeded`. The span of a call that gives a stream ends at the first message, because the server sends a refusal as that message. `mu.transport` is the name of the transport, such as `unix`. `mu.stream.end` is `ended` for an event stream that the server ended with no error, and else `failed`. Only the server starts the export today, so no process of a client exports these names yet.
+`mu-client` makes the two spans of a client, `mu.client.stream.losses` and `mu.client.calls.no_answer`. The span of a call of a client has the name and the attributes of the span of the server for the same call. A call with no answer in time sets `rpc.connect_rpc.error_code` to `deadline_exceeded`. The span of a call that gives a stream ends at the first message, because the server sends a refusal as that message. `mu.transport` is the name of the transport, such as `unix`. `mu.stream.end` is `ended` for an event stream that the server ended with no error, and else `failed`.
+
+`mu-model` makes the last two names, for the changes that a client gets from its core. `mu.change` is `lines` for new lines, and `parts` for a change of another part of the screen. `mu.client.listener.duration` is the time in milliseconds that the client took for one change. These names are on the path of each line, so they are metrics and no span.
+
+Only the server starts the export today, so no process of a client exports the names of `mu-client` and `mu-model` yet.
 
 An API span has `mu.world` only for a call that names a world. The span of a command is a child of the span of its caller. A request to a world carries the span of its caller across the queue of the world. A failed API call sets the status `ERROR` on its span, and `rpc.connect_rpc.error_code` to the name of its Connect error code. The message of the error stays out.
 

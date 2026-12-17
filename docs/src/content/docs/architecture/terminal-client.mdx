@@ -9,13 +9,15 @@ import LikeC4View from '../../../components/LikeC4View.astro';
 
 The terminal client follows the Elm architecture. The event loop turns each input into a message, `update` changes the model and returns effects, and `view` draws the model. The [terminal client architecture decision](/decisions/terminal-client-architecture/) gives the reason.
 
+Two crates hold these parts. The crate `mu-model` is the core: the worlds, the focus, the lines, the history, the layouts, the notices and the shared commands. A later client with another screen can use it too. The crate `mu-tui` holds the parts that know the terminal, which are all the other parts of this view. The core talks to the server, and it gives each change to the event loop.
+
 <LikeC4View viewId="terminalClient" />
 
 ## The registry
 
 The registry is one table of the entries that the player can run. An entry has a name, such as `focus-next`, a line of help, and an optional argument. A key of the keymap and a client command both choose an entry, and `update` builds the action of that entry. So a key and a command that name the same entry do the same thing.
 
-A client command is a send whose text starts with `/`, such as `/focus beta/bryn`. `update` reads the name and the argument of the command, and runs its entry. A text that starts with `//` goes to the game with one `/`. An entry that edits the text of the pose editor, such as `send`, is not a command.
+A client command is a send whose text starts with `/`, such as `/focus beta/bryn`. The core reads the name and the argument of the command. It runs an entry that each client shares, such as `focus`, and it gives each other entry back to `update`. A text that starts with `//` goes to the game with one `/`. An entry that edits the text of the pose editor, such as `send`, is not a command.
 
 The keymaps come from the server. The client has one keymap for each key context: one for the panes, one for the entry view and the history search, one for the completion menu, and one for arrange mode. The client calls `GetClientConfig` before it opens the screen. It builds the keymap of the panes from the field `bindings` of the reply, the keymap of the entry view and the history search from the field `modal_bindings`, the keymap of the completion menu from the field `completion_bindings`, and the keymap of arrange mode from the field `arrange_bindings`. Before it reads `bindings`, the keymap of the panes drops each default that clashes with a key of the field `shadowed_keys`, a key that a later layer replaced. A binding names an entry that needs no argument and that runs in its key context. After a reload that gives the client a new revision, the client replaces its keymaps with no restart. The guide [The client configuration](/guides/client/) describes the bindings, and the page [Server and clients](/architecture/server-and-clients/) shows the start and the reload.
 
@@ -23,21 +25,21 @@ The keymaps come from the server. The client has one keymap for each key context
 
 The layout of the screen is a plan: an ordered list of lines, each of which places one block. A block is `tabs`, `output`, `editor` or `statusline`. The plan and its rules are in the `mu-config` crate, which the server uses too, so the server and the client check a layout with the same code. The [layout model decision](/decisions/layout-model/) gives the reason.
 
-The model holds one checked layout for the field `layout`, and one for each entry of `[world-layouts]`. The layout on the screen is the layout of the world in focus. So a change of the focus can change the screen with no other code.
+The core holds one checked layout for the field `layout`, and one for each entry of `[world-layouts]`. The layout on the screen is the layout of the world in focus. So a change of the focus can change the screen with no other code.
 
 `view` asks the geometry for the rectangle of each pane, and the geometry asks the solver of `mu-config`. `view` then calls one draw function for each kind of block. A test fails if the catalog has a block with no draw function. The mouse hit test, the pictures of `mu layout` and arrange mode use the same solver.
 
 The solver also gives the rule between each two panes. `view` draws each rule with the style `rule` of the theme, and the rule under the mouse or of a drag with the style `rule-active`. The model keeps the theme of the last good configuration and the cell of the last report of the mouse. The decision [The chrome of the client](/decisions/client-chrome/) gives the reason for the rules and the theme.
 
-Each change of the layout is one operation of `mu-config` on the plan: place, hide, resize, or an edit of one line. A command, a drag of a border and arrange mode all call these operations. `update` shows the new plan at once and returns an effect that saves it. The page [Server and clients](/architecture/server-and-clients/) shows the save.
+Each change of the layout is one operation of `mu-config` on the plan: place, hide, resize, or an edit of one line. A command, a drag of a border and arrange mode all call these operations. The core shows the new plan at once and then saves it on the server. The page [Server and clients](/architecture/server-and-clients/) shows the save.
 
 In arrange mode, `update` looks up each key and each wheel step in the arrange keymap, and sends each other mouse event to the mode. No key reaches the editor or the keymap of the panes. The mode keeps the layout from before it started and a list of the layouts for the undo. `arrange-save` saves the layout on the screen, and `arrange-cancel` puts the first layout back.
 
 ## The editors and the history
 
-Each world has its own input history, and one editor state for each editor block of the layout. The editors of the world in focus are on the screen, and one of them has the input focus. When the focus moves, the text of each world stays in its editor. Before any world has the focus, the client uses one editor of no world. The first world that gets the focus takes its text.
+Each world has its own input history, which the core holds, and one editor state for each editor block of the layout, which the model holds. The editors of the world in focus are on the screen, and one of them has the input focus. When the focus moves, the text of each world stays in its editor. Before any world has the focus, the client uses one editor of no world. The first world that gets the focus takes its text.
 
-Each send and each command goes into the history of the world in focus. Up and Down walk through that history. Ctrl+R opens the history search, a modal that lists the history and narrows the list with typed text. The client ranks the texts itself, because the history lives in the client. Enter puts the selected text in the editor and starts the walk at that text, so Up and Down go on from there. A text that the server refused comes back into the editor of its world, and the texts after it go into the history.
+Each send and each command goes into the history of the world in focus. Up and Down walk through that history. Ctrl+R opens the history search, a modal that lists the history and narrows the list with typed text. The client ranks the texts itself, because the history lives in the core of the client and not on the server. Enter puts the selected text in the editor and starts the walk at that text, so Up and Down go on from there. A text that the server refused comes back into the editor of its world, and the texts after it go into the history.
 
 ## One frame
 
@@ -47,7 +49,7 @@ Each frame is one synchronized update (mode 2026). The client turns the mode on 
 
 The event stream starts with a Reset, which gives the number of the oldest and of the last event of the journal. The events of the journal follow it, and then the live events. The catch-up is the time from the Reset to the event with the last number, which is the live point.
 
-The event loop draws a frame after each message. During a catch-up it draws no frame, so a long journal does not scroll past and loads fast. The frame after the live point shows the layout. A timer of 100 milliseconds starts with the catch-up. When it ends, the loop draws the box with the progress, and the timer starts again. So a short catch-up shows no box.
+The event loop draws a frame after each message. During a catch-up it draws no frame, so a long journal does not scroll past and loads fast. The core then gives no change for the lines, and at the live point it gives one change that names the parts that changed. The frame after the live point shows the layout. A timer of 100 milliseconds starts with the catch-up. When it ends, the loop draws the box with the progress, and the timer starts again. So a short catch-up shows no box.
 
 The loop still reads the terminal during a catch-up, so its input buffer does not fill. `update` drops each input that is not a quit. If it dropped typed text or a paste, the client warns at the live point and holds the first send of the editor in focus.
 
@@ -55,7 +57,7 @@ If the stream is lost during a catch-up, the client resumes it after the last ev
 
 ## One key press
 
-When the player presses Enter, the keymap gives the entry `send`. `update` clears the pose editor, returns the pane to the bottom and adds the line to the queue of the sends of `mu-client`. If no line of the world waits for an answer, the queue releases the line, and `update` returns the effect Send. The event loop sends the line to the API and draws a frame. The answer names the send by its identity, and the queue then releases the next line of that world, or gives back the refused line and the lines behind it.
+When the player presses Enter, the keymap gives the entry `send`. `update` gives the text to the core, clears the pose editor and returns the pane to the bottom. The core adds the text to the history of the world, and adds the line to the queue of the sends of `mu-client`. If no line of the world waits for an answer, the queue releases the line, and the core sends it to the API. The event loop draws a frame and does not wait for the answer. The answer names the send by its identity, and the queue then releases the next line of that world, or gives back the refused line and the lines behind it.
 
 The retry of the configuration fetch is in `mu-client` too. A new store hash asks for a fetch, and a failed fetch asks for one wait before the next fetch.
 
