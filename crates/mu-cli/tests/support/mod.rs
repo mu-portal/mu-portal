@@ -7,10 +7,14 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::Arc;
 
 use mu_client::{ClientError, PortalClient, SendAnswer, Sends};
+use mu_config::Kind;
 use mu_fake_server::{Listening, Script, ScriptedGame};
+use mu_model::{Change, Core, Listener, Setup};
 use tempfile::TempDir;
+use tokio::sync::mpsc;
 
 pub mod process;
 
@@ -34,6 +38,27 @@ impl SendText for PortalClient {
             SendAnswer::Refused(error) => Err(error),
         }
     }
+}
+
+/// A listener that gives each change to a channel.
+struct Heard(mpsc::UnboundedSender<Change>);
+
+impl Listener for Heard {
+    fn changed(&self, change: Change) {
+        let _ = self.0.send(change);
+    }
+}
+
+/// A core with the world `alpha/aria` whose driver uses `client`, and the changes that its
+/// listener gets.
+pub fn driven(client: PortalClient) -> (Core, mpsc::UnboundedReceiver<Change>) {
+    let (core, port) = mu_model::core(Setup {
+        worlds: Some(vec!["alpha/aria".to_owned()]),
+        ..Setup::new(Kind::Tui, "laptop".to_owned())
+    });
+    let (sender, receiver) = mpsc::unbounded_channel();
+    tokio::spawn(mu_model::drive(port, client, Arc::new(Heard(sender))));
+    (core, receiver)
 }
 
 /// The root of the repository.

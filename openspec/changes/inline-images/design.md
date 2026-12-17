@@ -57,7 +57,7 @@ The answer holds one of two messages:
 - `Image`: `content_id` (the SHA-256 of the PNG as hex), `width`, `height` and `png`.
 - `ImageFailure`: `reason`, a text for the user, and `can_retry`.
 
-`can_retry` is true for each cause that can pass: a limit of the server, the time limit, a name that does not resolve, a lost or refused connection, and the status 429 or 5xx. It is false for a refused address or redirect, each other status, a file that is too large or no picture, and a picture with too many pixels. The server still keeps the failure of a host for 10 minutes, so a client that asks each minute causes one request in 10 minutes.
+`can_retry` is true for each cause that can pass: a limit of the server, the time limit, a name that does not resolve, a lost or refused connection, and the status 429 or 5xx. It is false for a refused address or redirect, each other status, a file that is too large or no picture, a picture with too many pixels, a certificate that the server refuses, and a server that has no HTTP client. The server makes its client one time in a run, so that last one stays until the next start. The server still keeps the failure of a host for 10 minutes, so a client that asks each minute causes one request in 10 minutes.
 
 A wrong use is an error of the call: `not_found` for an event or URL that the server does not know, and `failed_precondition` for `images.mode = "off"`. Everything that the host or the file causes is an `ImageFailure`.
 
@@ -83,7 +83,7 @@ The default is `off`. A fetch tells the address of the server to a host that ano
 
 `images::Rules` holds the list of the refused addresses, the port and the roots for TLS. `Rules::public()` is the only constructor outside the tests: port 443, the roots of the system, and the refused networks. The tests of the module make rules with the port, the address and the root of a local TLS server. No flag, file or environment variable changes the rules.
 
-The crate `reqwest-ssrf-guard` gives the address check. `Acl::new().deny_local_network()` refuses the private, loopback, link-local, shared, multicast and reserved networks, and the IPv6 forms that hold an IPv4 address. The rules add `198.18.0.0/15`, the three documentation networks, `2001:db8::/32`, `168.63.129.16/32`, `192.88.99.0/24`, `2001::/23`, `100::/64`, `3fff::/20` and `5f00::/16`, which the crate leaves open. The workspace pins the crate to one exact version, with its default features only.
+The crate `reqwest-ssrf-guard` gives the address check. `Acl::new().deny_local_network()` refuses the private, loopback, link-local, shared, multicast and reserved networks, and the IPv6 forms that hold an IPv4 address. The rules add `198.18.0.0/15`, the three documentation networks, `2001:db8::/32`, `168.63.129.16/32`, `192.88.99.0/24`, `2001::/23`, and `3fff::/20`, which the crate leaves open. They also refuse each IPv6 address outside `2000::/3`, because that is the one block with public addresses. The only exception is `64:ff9b::/96`, the prefix of NAT64. The crate checks the IPv4 address in it. The workspace pins the crate to one exact version, with its default features only.
 
 The check runs at three places:
 
@@ -156,7 +156,7 @@ SQLite uses the free pages again, so the file does not grow past the limit and t
 
 A read compares the SHA-256 of the bytes with the content id. A row that does not match goes away, and the server fetches again. So a terminal gets only bytes that the server wrote, also after a fault of the disk.
 
-The file is `mu/images.db` under `XDG_CACHE_HOME`, else `.cache/mu/images.db` under `HOME`. XDG keeps that directory for files that a user can delete. `mu-cli` gives the path to the server, as it does for the journal file. The server opens the file at the first picture, with the permissions 0600. The work runs in `spawn_blocking`. Two servers of one user can share the file, so it has no exclusive lock, and a write waits at most 1 second for the other one. A write that waits longer is left out, and the file stays in use. With neither variable, the server has no path and works with the memory alone.
+The file is `mu/images.db` under `XDG_CACHE_HOME`, else `.cache/mu/images.db` under `HOME`. XDG keeps that directory for files that a user can delete. `mu-cli` gives the path to the server, as it does for the journal file. The server opens the file at the first picture, with the permissions 0600. The work runs in `spawn_blocking`. Two servers of one user can share the file, so it has no exclusive lock, and a write waits at most 1 second for the other one. A write that waits longer is left out, and the file stays in use. The picture that a read found still goes to the client. With neither variable, the server has no path and works with the memory alone.
 
 A fault of the file never stops a picture. If the bytes are no database, if a read or a write finds a damaged page, if the application id is not `0x6d75696d` (`muim`), or if the format is later than the one that the server knows, the server deletes the file with its journal files and makes a new one. It does this one time in a run, so a bad disk cannot make it do so again and again. If it cannot open or write the file, it logs one warning with the path, and works with the memory alone until the next start.
 
@@ -222,7 +222,9 @@ This is the answer to QUAL-15. `transmit` sends `q=1` in place of `q=2`. So the 
 
 `LateReplies` gets two changes. It counts the answers to DA1 that still have to come, because two pictures can be on their way. It also keeps the text of a graphics answer and gives it as `Taken::Graphics`. It keeps at most 256 keys of the text and drops the rest, up to the end of the answer or the answer to DA1. Today the key 257 and the ones after it go to the editor. The update reads the id and the message with the parser in `probe.rs`. An id that the client did not send does nothing. The message loses its control characters and is cut at 64 characters.
 
-The client keeps the content id of each refused picture with its reason until it ends, apart from the failures of D10. The same bytes would fail again, also at another URL. This set holds the last 512 of them.
+The client keeps the content id of each refused picture with its reason until it ends, apart from the failures of D10. The same bytes would fail again, also at another URL. This set holds the last 512 of them. The client also keeps the ids of the last 64 pictures that it deleted, because the error for such a picture can come after the delete.
+
+The row of a failed picture has the reason before the URL. A long reason loses its end, so that the URL fits into the pane. It keeps at least 40 columns.
 
 ### D13: The signals
 
@@ -231,7 +233,9 @@ The client keeps the content id of each refused picture with its reason until it
 | `image.fetch` | span | `mu.world`, `mu.image.result` |
 | `mu.image.fetches` | sum | `mu.world`, `mu.image.result` |
 
-The spans of `GetImage` at the server and at the client come as for each other call. The finder runs for each line, so it is a hot path and gets no span. A log line or a span never holds a URL or a host. An error of `reqwest` holds the URL, so the code calls `without_url()` and then maps the error to one of the results. The text of the error goes nowhere.
+The spans of `GetImage` at the server and at the client come as for each other call. The finder runs for each line, so it is a hot path and gets no span. A log line or a span never holds a URL or a host. An error of `reqwest` holds the URL, so the code maps the error to one of the results, and the text of the error goes nowhere.
+
+The certificate check of the system logs each certificate that it refuses, and on Linux its text can name the host. So the client of the pictures wraps this check in one that runs it with no log. The check of a game world still logs.
 
 ### D14: The architecture and the pages
 
@@ -328,14 +332,14 @@ No present data changes, and the file `images.db` is new. The field and the call
 - I1: The finder gives only URLs that `allowed` accepts, at most 4, for any text. Enforced: `crates/mu-server/src/images.rs`. Test: the property test `each_found_url_is_allowed`, and `a_url_over_the_end_of_the_8_kib`.
 - I2: No connection goes to a refused address. Enforced: `crates/mu-server/src/images.rs`. Test: `each_refused_network`, `a_redirect_to_a_private_address_is_refused`, `a_redirect_to_another_port_is_refused` and `the_binary_refuses_a_local_name_and_uses_no_proxy`.
 - I3: The bytes of the host never reach a client. Enforced: `crates/mu-server/src/images.rs`. Test: `metadata_does_not_reach_the_client`.
-- I4: No URL and no host is in a signal. Enforced: `crates/mu-server/src/images.rs`. Test: `the_url_of_a_picture_stays_out_of_the_telemetry` and `a_failed_fetch_names_no_url`.
-- I5: A frame shows placeholders only for a picture that an earlier effect sent. Enforced: `crates/mu-tui/src/pictures.rs`. Test: `a_picture_goes_to_the_terminal_before_its_frame`.
-- I6: The terminal holds at most 64 pictures of one client. Enforced: `crates/mu-tui/src/pictures.rs`. Test: `the_picture_seen_the_longest_time_ago_goes`, `a_65th_picture_on_one_screen_makes_no_loop` and `a_dropped_answer_is_asked_again`.
-- I7: The interface of the core holds only owned values. Enforced: `crates/mu-model/src/edge.rs`. Test: the source rule in `crates/mu-cli/tests/workspace_boundary.rs`.
-- I8: A call fetches only a URL that its own event names. Enforced: `crates/mu-server/src/images.rs`. Test: `an_unknown_event_is_not_found` and `a_url_of_a_sent_line_is_not_found`.
+- I4: No URL and no host is in a signal. Enforced: `crates/mu-server/src/images.rs`. Test: `the_url_of_a_picture_stays_out_of_the_telemetry` `a_failed_fetch_names_no_url` and `a_refused_certificate_names_no_host`.
+- I5: A frame shows placeholders only for a picture that an earlier effect sent. Enforced: `crates/mu-tui/src/model/album.rs` and `crates/mu-tui/src/run.rs`. Test: `a_picture_goes_to_the_terminal_before_its_frame`.
+- I6: The terminal holds at most 64 pictures of one client. Enforced: `crates/mu-tui/src/model/album.rs`. Test: `the_picture_seen_the_longest_time_ago_goes`, `a_65th_picture_on_one_screen_makes_no_loop` and `a_dropped_answer_is_asked_again`.
+- I7: The interface of the core holds only owned values. Enforced: `crates/mu-model/src/edge.rs`. Test: `the_interface_of_mu_model_holds_owned_values` in `crates/mu-cli/tests/source_rules.rs`.
+- I8: A call fetches only a URL that its own event names. Enforced: `crates/mu-server/src/service.rs`. Test: `an_unknown_event_is_not_found` and `a_url_of_a_sent_line_is_not_found`.
 - I9: A picture takes 1 to 40 columns and 1 to 20 rows, for any size of the picture and of a cell. Enforced: `crates/mu-tui/src/pictures.rs`. Test: the property test `each_size_fits`.
-- I10: The cache never goes past its sizes, for any order of pictures, URLs and reads. Enforced: `crates/mu-server/src/images/store.rs`. Test: the property test `the_file_stays_in_its_limits`, and `the_memory_has_a_limit`.
-- I11: The cache gives no picture 30 days or more after its fetch. Enforced: `crates/mu-server/src/images/store.rs`. Test: `a_picture_stays_thirty_days`.
+- I10: The cache never goes past its sizes, for any order of pictures, URLs and reads. Enforced: `crates/mu-server/src/images/store.rs` for the file, and `crates/mu-server/src/images.rs` for the memory. Test: the property test `the_file_stays_in_its_limits`, and `the_memory_has_a_limit`.
+- I11: The cache gives no picture 30 days or more after its fetch. Enforced: `crates/mu-server/src/images/store.rs` for the file, and `crates/mu-server/src/images.rs` for the memory. Test: `a_picture_stays_thirty_days`.
 
 ## Not covered
 
@@ -352,6 +356,8 @@ No present data changes, and the file `images.db` is new. The field and the call
 - The pictures of the terminal after a panic or a kill of the client. The panic hook only restores the terminal.
 - A new size of the font while a picture shows. Its cells stay, and the terminal scales the picture into them.
 - A pane with fewer than 40 columns. The existing rule clips the picture at the right edge.
+- A failed picture in a narrow pane, or one with a long URL. The reason keeps at least 40 columns, and the URL is cut at the right edge. The text line above has the whole URL.
+- An error for a picture that the client deleted more than 64 pictures ago. The client can then send that picture one more time.
 - A jump of the rows above the place of the reader when the client deletes an old picture. The top line stays, but the scroll bar does not count rows.
 - A terminal that takes a picture and drops it later without an error. The cells are then empty.
 - The time of the decode. The limit of 20 seconds answers the client, but the decode in its thread runs to its end. Only one runs at a time.

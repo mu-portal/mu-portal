@@ -7,15 +7,16 @@ use std::sync::Arc;
 
 use futures::FutureExt as _;
 use futures::future::{BoxFuture, ready};
-use mu_client::{ApiStream, ApiTransport, OpenError, PortalClient};
+use mu_client::{ApiStream, ApiTransport, ClientEvent, OpenError, PortalClient};
 use mu_config::Kind;
 use mu_model::{
-    Change, Changed, Line, LineKind, Listener, PaneId, Picture, PictureAnswer, PictureFailure,
+    Change, Line, LineKind, Listener, PaneId, Picture, PictureAnswer, PictureFailure,
     PictureResult, Setup, StatePart, core, drive,
 };
+use mu_proto::{Event, EventKind, Source};
 use tokio::sync::mpsc;
 
-use support::{ARIA, BRYN, Rig, failure, parts, pictures_of};
+use support::{ARIA, BRYN, Rig, parts, pictures_of};
 
 const A: &str = "https://example.com/a.png";
 const B: &str = "https://example.com/b.png";
@@ -139,17 +140,28 @@ fn a_load_holds_the_image_lines() {
 
 #[test]
 fn an_image_line_marks_nothing() {
-    let rig = draws(Rig::new());
-    rig.line(BRYN, "unseen");
-    rig.take();
-    rig.pictures_in(BRYN, "look", &[], &[A]);
-    // A second mark would name the worlds.
-    let named: Vec<_> = rig
-        .changed()
-        .into_iter()
-        .filter(|what| matches!(what, Changed::Parts(_)))
-        .collect();
-    assert_eq!(named, []);
+    let rig = draws(Rig::with_layout(
+        &["output", "editor below main"],
+        &[("main", &["main", "sent", "notices"], false)],
+    ));
+    // The text line of an anti-idle line marks nothing, so only its image line could.
+    rig.feed(ClientEvent::Event(Event {
+        seq: 1,
+        world: BRYN.to_owned(),
+        kind: EventKind::EVENT_KIND_INPUT.into(),
+        source: Source::SOURCE_SYSTEM.into(),
+        text: "idle".to_owned(),
+        image_urls: vec![A.to_owned()],
+        ..Default::default()
+    }));
+    let shown = kinds(&rig, rig.main(BRYN));
+    assert_eq!(
+        (
+            shown.contains(&image(1, A)),
+            rig.snapshot().world(BRYN).expect("a world").unseen
+        ),
+        (true, false)
+    );
 }
 
 #[test]
@@ -205,15 +217,6 @@ fn an_answer_comes_one_time() {
         [rig.core.take_pictures(), rig.core.take_pictures()],
         [vec![answer(A, picture())], vec![]]
     );
-}
-
-#[test]
-fn a_failure_gives_its_reason() {
-    let rig = draws(Rig::new());
-    assert!(ask(&rig, A));
-    let refused = failure("the address of the host is not public", false);
-    rig.give(A, refused.clone());
-    assert_eq!(rig.core.take_pictures(), [answer(A, refused)]);
 }
 
 /// A transport of a server that is gone.

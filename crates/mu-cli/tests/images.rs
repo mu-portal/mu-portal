@@ -4,12 +4,14 @@ use std::net::TcpListener;
 use std::time::SystemTime;
 
 use mu_client::ClientError;
+use mu_core::SETTINGS_APPLIED;
 use mu_fake_server::{Listening, Script, ScriptedGame};
+use mu_model::{PictureFailure, PictureResult};
 use mu_proto::{Event, EventKind};
 use mu_server::images::Picture;
 use mu_server::images::store::{Limits, Store};
 use support::process::{BOUND, ServerBuilder, Session, wait_until};
-use support::{ConfigDir, connected, reload};
+use support::{ConfigDir, connected, driven, reload};
 use tempfile::TempDir;
 
 mod support;
@@ -70,11 +72,14 @@ impl World {
         }
     }
 
-    /// Writes `character` to the file of `alpha/aria`, and reloads.
+    /// Writes `character` to the file of `alpha/aria`, reloads, and waits until the session has
+    /// the new settings. The reload answers before that.
     async fn change(mut self, character: &str) -> Self {
         self.dir = self.dir.file(CHARACTER, character);
         let output = reload(self.session.server.socket()).await;
         assert!(output.status.success(), "{}", support::stderr(&output));
+        let applied = |event: &Event| event.world == ARIA && event.text == SETTINGS_APPLIED;
+        self.session.until("the new settings", applied).await;
         self
     }
 
@@ -95,6 +100,20 @@ impl World {
     ) -> Result<Result<mu_proto::Image, mu_proto::ImageFailure>, ClientError> {
         let seq = self.line(url).await.seq;
         self.session.client.image(seq, url).await
+    }
+
+    /// Asks for the picture of the line `url` through a core of the screen rules and its driver.
+    async fn through_the_core(&mut self, url: &str) -> PictureResult {
+        let seq = self.line(url).await.seq;
+        let (core, mut changes) = driven(self.session.server.client());
+        assert!(core.ask_picture(seq, url.to_owned()));
+        wait_until(BOUND, "the answer for the picture", async {
+            while core.snapshot().pictures == 0 {
+                changes.recv().await.expect("a change");
+            }
+        })
+        .await;
+        core.take_pictures().remove(0).result
     }
 }
 
@@ -219,9 +238,9 @@ async fn a_call_after_the_mode_went_off() {
     );
 }
 
-#[tokio::test]
-async fn the_binary_gives_a_kept_picture() {
-    // The server refuses the address of this URL, so only the file can give the picture.
+/// A world whose game sends `https://localhost/a.png`, and the picture that the file keeps for
+/// it. The server refuses the address of this URL, so only the file can give the picture.
+async fn with_kept_picture() -> (World, &'static str, Picture) {
     let url = "https://localhost/a.png";
     let picture = Picture::new(b"the bytes of a picture".to_vec(), 3, 2);
     let cache = tempfile::tempdir().unwrap();
@@ -233,10 +252,44 @@ async fn the_binary_gives_a_kept_picture() {
         &picture,
         i64::try_from(now.as_millis()).unwrap(),
     );
-    let mut world = World::sends(url, cache, &[]).await;
+    (World::sends(url, cache, &[]).await, url, picture)
+}
+
+#[tokio::test]
+async fn the_binary_gives_a_kept_picture() {
+    let (mut world, url, picture) = with_kept_picture().await;
     let image = world.picture(url).await.unwrap().unwrap();
     assert_eq!(
         (image.content_id, image.width, image.height, image.png),
         (picture.content_id, 3, 2, picture.png)
+    );
+}
+
+#[tokio::test]
+async fn the_core_gives_a_picture_of_the_server() {
+    let (mut world, url, picture) = with_kept_picture().await;
+    let expected = mu_model::Picture {
+        content_id: picture.content_id,
+        width: picture.width,
+        height: picture.height,
+        png: picture.png,
+    };
+    assert_eq!(
+        world.through_the_core(url).await,
+        PictureResult::Picture(expected)
+    );
+}
+
+#[tokio::test]
+async fn the_core_gives_the_reason_of_the_server() {
+    let url = "https://127.0.0.1/a.png";
+    let mut world = World::sends(url, tempfile::tempdir().unwrap(), &[]).await;
+    let expected = PictureFailure {
+        reason: NOT_PUBLIC.to_owned(),
+        can_retry: false,
+    };
+    assert_eq!(
+        world.through_the_core(url).await,
+        PictureResult::Failure(expected)
     );
 }

@@ -15,8 +15,7 @@ use mu_client::{
     ApiStream, ApiTransport, ClientError, ClientEvent, LostCause, OpenError, PortalClient,
     SendAnswer, Sends, UnixTransport,
 };
-use mu_config::Kind;
-use mu_model::{Change, Changed, Core, Listener, NewLines, SendMode, Sent, Setup, WorldStatus};
+use mu_model::{Changed, NewLines, SendMode, Sent, WorldStatus};
 use mu_proto::{Hello, PORTAL_SERVICE_SERVICE_NAME, SubscribeRequest, SubscribeResponse};
 use opentelemetry::KeyValue;
 use opentelemetry::trace::{SpanKind, Status};
@@ -28,11 +27,11 @@ use opentelemetry_sdk::trace::{InMemorySpanExporter, SpanData};
 use rustix::process::Signal;
 use tokio::net::UnixListener;
 use tokio::runtime::Builder;
-use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tracing::Dispatch;
 use tracing_subscriber::layer::SubscriberExt as _;
 
+use support::driven;
 use support::process::{BOUND, Relay, ServerBuilder, ServerProcess, private_tempdir, wait_until};
 
 mod support;
@@ -515,27 +514,6 @@ fn a_call_with_no_answer_is_counted() {
         memory.sum("mu.client.calls.no_answer", ("rpc.method", "ListWorlds")),
         Some(1)
     );
-}
-
-/// A listener that gives each change to a channel.
-struct Heard(mpsc::UnboundedSender<Change>);
-
-impl Listener for Heard {
-    fn changed(&self, change: Change) {
-        let _ = self.0.send(change);
-    }
-}
-
-/// A core with the world `alpha/aria` whose driver uses `client`, and the changes that its
-/// listener gets.
-fn driven(client: PortalClient) -> (Core, mpsc::UnboundedReceiver<Change>) {
-    let (core, port) = mu_model::core(Setup {
-        worlds: Some(vec!["alpha/aria".to_owned()]),
-        ..Setup::new(Kind::Tui, "laptop".to_owned())
-    });
-    let (sender, receiver) = mpsc::unbounded_channel();
-    tokio::spawn(mu_model::drive(port, client, Arc::new(Heard(sender))));
-    (core, receiver)
 }
 
 #[test]

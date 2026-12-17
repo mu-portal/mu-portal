@@ -25,7 +25,7 @@ A client calls only for a line that is on its screen. A busy channel costs nothi
 
 ### Which address the server refuses
 
-The server connects only to a public address. It refuses a private, loopback, link-local, shared, multicast, documentation or reserved network, and an IPv6 address that holds such an IPv4 address. It checks three times:
+The server connects only to a public address. It refuses a private, loopback, link-local, shared, multicast, documentation or reserved network, and an IPv6 address that holds such an IPv4 address. For IPv6, only the block `2000::/3` and the prefix of NAT64 can be public. It checks three times:
 
 1. It checks the URL before the request.
 2. It checks each address that the DNS gives, and then connects to exactly that address. So a second DNS answer cannot change the target.
@@ -72,11 +72,13 @@ If one more picture comes while the terminal holds 64, the client deletes the on
 | Rule | What enforces it |
 |---|---|
 | An event names only good URLs | The tests in `crates/mu-server/src/images/tests.rs` and its submodules |
+| The server fetches only for a call, and only a URL that its event names | The tests `a_line_alone_causes_no_fetch` and `an_unknown_url_is_not_found` |
 | The server refuses each network that is not public | The test `each_refused_network`, which names each network, and tests with a local TLS server for the DNS and the redirects |
 | No setting turns the address check off | `Rules::public()` is the only way to make the rules outside the tests of the module. A test of the binary asks for a local host and gets a refusal |
+| No client gets a byte of the file of the host | The test `metadata_does_not_reach_the_client` |
 | The limits of size, time and number | Tests with a local server and a clock that the test moves |
 | A shared plugin cannot turn the pictures on | The check of the configuration, with a test |
-| No URL goes to the telemetry | A test of the binary reads everything that the server sends and logs after two refused fetches |
+| No URL and no host goes to the telemetry or the log | A test of the binary reads everything that the server sends and logs after two refused fetches. The test `a_refused_certificate_names_no_host` covers the check of the certificate |
 | The screen rules do not depend on a terminal | The test of the crate graph in `crates/mu-cli/tests/workspace_boundary.rs` |
 | The terminal gets a picture before its frame, and holds at most 64 | The tests in `crates/mu-tui/tests/pictures.rs`, which run the functions of the real loop |
 
