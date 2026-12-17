@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-17T15:55:50+00:00
-head: 1d5875588b15bd9ad89e4d43ff5d19a76ed6e221
-round: 2
+reviewed_at: 2026-12-17T16:00:24+00:00
+head: 86bf73d9839098658224a6b9db7a22622e9d9a4c
+round: 3
 next_id: 13
 lenses:
   spec-lint: not-applicable
@@ -19,9 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-12 | verify | blocker | in-change | the requirement 'A change of the layout needs the shown layout' is PARTIAL: The code does all that the requirement states. Two scenarios have a test that is weaker than the THEN. `A command that only prints` checks no text of the answer, so the plan of the old layout also passes (ver-1). `A layout of the device after a change of the layout` cannot see a warning that came before the own warning of layout-use (ver-2). Only the two tests need a change. | review > requirement — "A change of the layout needs the shown layout" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-10 | verify | should-fix | in-change | The test of the commands that only print counts the info lines and reads none of them. The scenario asks for the answer for the layout that the core holds now. If `layout-plan` prints the plan of the shown layout, the test still passes. For `quiet`, both layouts of the test have the same quiet streams, so no answer can tell them apart. | crates/mu-model/tests/seen.rs:548 — "assert!(after.len() > before.len(), "{command:?}");" | Compare the new info lines with the expected text of the second layout for each command: the numbered lines of LEFT for `layout-plan`, its quiet list for `quiet`, and the table of `side` for `output`. Give the two layouts different quiet streams. |  |  | false-test |
-| R-11 | verify | should-fix | in-change | The test of `layout-use` cannot see a warning about the layout on the screen if the command also runs. The world has an entry of its own, so `layout_use` places its own warning, which replaces any earlier alert of that world. The test reads only the newest alert. | crates/mu-model/tests/seen.rs:491 — "assert_ne!(rig.alert(), Some(warning(STOPPED)));" | Assert that the warning lines of the pane, `rig.notices(ARIA, Level::Warning)`, do not hold the text STOPPED. |  |  | false-test |
 
 ## Repeats
 
@@ -37,10 +34,11 @@ None.
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | plan | pass | 9d52995e25e179902f1e308a87f818849aac8429 | 90fdf82e4eb6b8a61e135f61872902bd5e51a2431f19c128d952628d2b9194dc | 836ad8ba21bc | approve-with-notes | 9 | 0 | 0 | 0 |  |
 | 2 | implementation | pass | 1d5875588b15bd9ad89e4d43ff5d19a76ed6e221 | f3a5b2784e43597e8deb965f9c66a8499206e47c295459e4f8b4d833bced34c7 | 3cc8c6dec83d | changes-requested | 3 | 0 | 0 | 9 |  |
+| 3 | implementation | retry | 86bf73d9839098658224a6b9db7a22622e9d9a4c | f3a5b2784e43597e8deb965f9c66a8499206e47c295459e4f8b4d833bced34c7 | 3cc8c6dec83d | approve | 0 | 0 | 0 | 3 |  |
 
 ## Judge
 
-judge: 4 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -50,7 +48,7 @@ judge: 4 questions, 0.000 USD
 | A command says what the client showed | MET | crates/mu-model/src/core.rs:97 — "pub fn run(&self, seen: Seen, command: Command) {"; crates/mu-model/src/commands.rs:575 — "match self.world_arg(world.or_else(\|\| seen.focus.clone()), name) {"; crates/mu-tui/src/model.rs:284 — "self.core.run(self.seen.seen(), command);"; crates/mu-model/tests/seen.rs:257 — "(vec![], Some(warning("no world is named alpha/aria")))"; crates/mu-tui/tests/update.rs:5266 — "assert_eq!(effects, [connect_aria()]);" |  | 2 |
 | A move of the focus counts in the shown list | MET | crates/mu-model/src/commands.rs:526 — "after.iter().chain(before).find_map(shown)"; crates/mu-model/src/commands.rs:544 — "None => self.hint(Level::Warning, &unknown_world(world)),"; crates/mu-model/tests/seen.rs:316 — "(Some(ARIA), Some(warning("no world is named beta/bryn")))"; crates/mu-model/tests/seen.rs:358 — "assert_eq!(focus(&rig).as_deref(), Some(GIL));" |  | 2 |
 | A dismiss removes the shown alert | MET | crates/mu-model/src/state/notices.rs:226 — "self.alerts.retain(\|_, alert\| alert.id != id);"; crates/mu-model/src/commands.rs:468 — "if let Some(alert) = seen.alert {"; crates/mu-model/tests/seen.rs:145 — "assert_eq!((rig.changed(), rig.alert()), (vec![], newer));"; crates/mu-model/tests/seen.rs:173 — "assert_eq!(rig.alert(), None);" |  | 2 |
-| A change of the layout needs the shown layout | PARTIAL | crates/mu-model/src/commands.rs:447 — "(self.focused() == seen.focus.as_deref() && self.layout_id() == seen.layout)"; crates/mu-model/tests/seen.rs:420 — "(effects, after, rig.alert()) == (vec![], before, Some(warning(STOPPED)))"; crates/mu-model/tests/seen.rs:548 — "assert!(after.len() > before.len(), "{command:?}");"; crates/mu-model/tests/seen.rs:491 — "assert_ne!(rig.alert(), Some(warning(STOPPED)));" | The code does all that the requirement states. Two scenarios have a test that is weaker than the THEN. `A command that only prints` checks no text of the answer, so the plan of the old layout also passes (ver-1). `A layout of the device after a change of the layout` cannot see a warning that came before the own warning of layout-use (ver-2). Only the two tests need a change. | 2 |
+| A change of the layout needs the shown layout | MET | crates/mu-model/src/commands.rs:447 — "\|\| (self.focused() == seen.focus.as_deref() && self.layout_id() == seen.layout)"; crates/mu-model/src/commands.rs:454 — ""the layout on the screen changed first, so this command changed nothing","; crates/mu-model/src/commands.rs:301 — "\| Command::LayoutUse(_)"; crates/mu-model/tests/seen.rs:431 — "assert!(stops(&rig, &seen, command.clone()), "{command:?}");"; crates/mu-model/tests/seen.rs:444 — "assert!(stops(&rig, &seen, command.clone()), "{command:?}");"; crates/mu-model/tests/seen.rs:494 — "!warnings.iter().any(\|text\| text.contains(STOPPED)),"; crates/mu-model/tests/seen.rs:571 — "assert_eq!(rig.notices(ARIA, Level::Info)[before..], *answer);" |  | 3 |
 | A step of a stack needs the shown layout | MET | crates/mu-model/src/commands.rs:295 — "Command::PaneNext \| Command::PaneFront(_) => Self::Layout,"; crates/mu-model/tests/seen.rs:570 — "assert_eq!(rig.changed(), [], "{command:?}");"; crates/mu-model/tests/seen.rs:584 — "assert_eq!(rig.snapshot().layout.fronts, [front]);" |  | 2 |
 | The next layout starts at the key press | MET | crates/mu-model/src/commands.rs:500 — "after: self.layouts.name_of(self.focused()).to_owned(),"; crates/mu-model/src/layouts.rs:366 — "let name = self.layouts.name_after(&next.after).map(str::to_owned);"; crates/mu-model/tests/seen.rs:625 — "[use_of("mine", entry)]"; crates/mu-model/tests/seen.rs:644 — "[use_of("mine", Choice::Default)]" |  | 2 |
 
@@ -82,14 +80,14 @@ judge: 4 questions, 0.000 USD
 | A newer alert hides the shown one | crates/mu-model/tests/seen.rs: a_dismiss_reaches_an_alert_behind_a_newer_one | covered | pass | 2 |
 | The world of the shown alert lost the focus | crates/mu-model/tests/seen.rs: a_dismiss_reaches_an_alert_of_a_world_without_the_focus | covered | pass | 2 |
 | The client showed no alert | crates/mu-model/tests/seen.rs: a_dismiss_with_no_shown_alert_changes_nothing | covered | pass | 2 |
-| Each command after a change of the layout | crates/mu-model/tests/seen.rs: each_layout_command_stops_after_a_change_of_the_layout | covered | pass | 2 |
-| Each command after a move of the focus | crates/mu-model/tests/seen.rs: each_layout_command_stops_after_a_move_of_the_focus | covered | pass | 2 |
-| A typed command after a change of the layout | crates/mu-model/tests/seen.rs: a_typed_layout_command_stays_in_the_editor | covered | pass | 2 |
-| A bad argument after a change of the layout | crates/mu-model/tests/seen.rs: each_layout_command_stops_after_a_change_of_the_layout | covered | pass | 2 |
-| A layout of the device after a change of the layout | crates/mu-model/tests/seen.rs: a_layout_of_the_device_needs_no_shown_layout | partial | pass | 2 |
-| The layout is the shown one | crates/mu-model/tests/seen.rs: a_line_and_an_unseen_mark_stop_no_layout_command | covered | pass | 2 |
-| The shown layout came back | crates/mu-model/tests/seen.rs: a_layout_that_came_back_stops_no_command | covered | pass | 2 |
-| A command that only prints | crates/mu-model/tests/seen.rs: a_command_that_prints_needs_no_shown_layout | partial | pass | 2 |
+| Each command after a change of the layout | crates/mu-model/tests/seen.rs: each_layout_command_stops_after_a_change_of_the_layout | covered | pass | 3 |
+| Each command after a move of the focus | crates/mu-model/tests/seen.rs: each_layout_command_stops_after_a_move_of_the_focus | covered | pass | 3 |
+| A typed command after a change of the layout | crates/mu-model/tests/seen.rs: a_typed_layout_command_stays_in_the_editor | covered | pass | 3 |
+| A bad argument after a change of the layout | crates/mu-model/tests/seen.rs: each_layout_command_stops_after_a_change_of_the_layout | covered | pass | 3 |
+| A layout of the device after a change of the layout | crates/mu-model/tests/seen.rs: a_layout_of_the_device_needs_no_shown_layout | covered | pass | 3 |
+| The layout is the shown one | crates/mu-model/tests/seen.rs: a_line_and_an_unseen_mark_stop_no_layout_command | covered | pass | 3 |
+| The shown layout came back | crates/mu-model/tests/seen.rs: a_layout_that_came_back_stops_no_command | covered | pass | 3 |
+| A command that only prints | crates/mu-model/tests/seen.rs: a_command_that_prints_needs_no_shown_layout | covered | pass | 3 |
 | The layout changed before a step | crates/mu-model/tests/seen.rs: a_stack_stays_after_a_change_of_the_layout | covered | pass | 2 |
 | The layout is the shown one | crates/mu-model/tests/seen.rs: a_stack_steps_with_the_shown_layout | covered | pass | 2 |
 | The focus moves before the names come | crates/mu-model/tests/seen.rs: the_next_layout_keeps_the_world_of_the_key_press | covered | pass | 2 |
@@ -170,10 +168,8 @@ None.
 
 ## Lens notes
 
-- verify: unlisted-edge: a typed `/layout delete` with no argument after a change of the layout gets the text `/layout-delete needs a text` and not the warning about the layout, because `State::check` tests the arity first. Nothing changes and the text stays in the editor.
-- verify: The documentation of `Sent::Refused` in crates/mu-model/src/edge.rs says that a notice says why. A typed `/pane-next` that stops quietly is also `Refused`, with no notice, as D6 states.
-- verify: Both read checks of tasks 5.2 and 5.3 hold at head.
-- verify: The fixed rows of prior.json that name a missing test (R-1, R-2, R-3, R-4, R-7, R-8, R-9) each have their test at head.
+- verify: R-10 is gone: the test compares the literal answer lines, and the shown and the present layout differ in the plan, the quiet stream and the table of side.
+- verify: R-11 is gone: the test reads each warning line of the pane of main, which takes the stream notices by default, so an earlier warning about the layout is seen.
 
 ## Ledger
 
@@ -188,9 +184,9 @@ None.
 | R-7 | 1 | 2 | suggestion | in-change |  | ["artifact",["design.md","D6: A layout command needs the shown layout"],"So a command with a bad argument also gets the warning about the layout if the layout changed."] | resolved | resolved in round 2 from fixed 9ddca3c871b74e16861671d91942f3f04c593d11 | 1 |  |  | D6 guarantees that a layout command with a bad argument gets the warning about the layout if the layout changed. Both scenarios run the commands only with a good argument, so a check that runs after the parse of the argument passes them. |
 | R-8 | 1 | 2 | suggestion | in-change |  | ["artifact",["design.md","D6: A layout command needs the shown layout"],"So the client clears its editor, and the text is in the history of the shown world."] | resolved | resolved in round 2 from fixed 9ddca3c871b74e16861671d91942f3f04c593d11 | 1 |  | scope? deviates-design 0.64 | A typed layout command that stops after the first world came has no shown world, so it goes into no history. The core counts it as taken, so the client clears the editor and the text is lost. The design says that Up brings it back. |
 | R-9 | 1 | 2 | suggestion | in-change |  | ["artifact",["design.md","Invariants"],"I3: An id of an alert never names a second alert."] | resolved | resolved in round 2 from fixed 9ddca3c871b74e16861671d91942f3f04c593d11 | 1 |  |  | I3 holds for any number of alerts, and its test compares two alerts of one world. Ids that repeat between the slots of two worlds would pass that test. |
-| R-10 | 2 | 2 | should-fix | in-change | false-test | ["path","crates/mu-model/tests/seen.rs",548] | fixed | 2cf843cd02260fea6833e756034ef5d40c2dfe00 | 2 |  |  | The test of the commands that only print counts the info lines and reads none of them. The scenario asks for the answer for the layout that the core holds now. If `layout-plan` prints the plan of the shown layout, the test still passes. For `quiet`, both layouts of the test have the same quiet streams, so no answer can tell them apart. |
-| R-11 | 2 | 2 | should-fix | in-change | false-test | ["path","crates/mu-model/tests/seen.rs",491] | fixed | 2cf843cd02260fea6833e756034ef5d40c2dfe00 | 2 |  |  | The test of `layout-use` cannot see a warning about the layout on the screen if the command also runs. The world has an entry of its own, so `layout_use` places its own warning, which replaces any earlier alert of that world. The test reads only the newest alert. |
-| R-12 | 2 | 2 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A change of the layout needs the shown layout"] | fixed | 2cf843cd02260fea6833e756034ef5d40c2dfe00 | 2 |  |  | the requirement 'A change of the layout needs the shown layout' is PARTIAL: The code does all that the requirement states. Two scenarios have a test that is weaker than the THEN. `A command that only prints` checks no text of the answer, so the plan of the old layout also passes (ver-1). `A layout of the device after a change of the layout` cannot see a warning that came before the own warning of layout-use (ver-2). Only the two tests need a change. |
+| R-10 | 2 | 3 | should-fix | in-change | false-test | ["path","crates/mu-model/tests/seen.rs",548] | resolved | resolved in round 3 from fixed 2cf843cd02260fea6833e756034ef5d40c2dfe00 | 2 |  |  | The test of the commands that only print counts the info lines and reads none of them. The scenario asks for the answer for the layout that the core holds now. If `layout-plan` prints the plan of the shown layout, the test still passes. For `quiet`, both layouts of the test have the same quiet streams, so no answer can tell them apart. |
+| R-11 | 2 | 3 | should-fix | in-change | false-test | ["path","crates/mu-model/tests/seen.rs",491] | resolved | resolved in round 3 from fixed 2cf843cd02260fea6833e756034ef5d40c2dfe00 | 2 |  |  | The test of `layout-use` cannot see a warning about the layout on the screen if the command also runs. The world has an entry of its own, so `layout_use` places its own warning, which replaces any earlier alert of that world. The test reads only the newest alert. |
+| R-12 | 2 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A change of the layout needs the shown layout"] | resolved | resolved in round 3 from fixed 2cf843cd02260fea6833e756034ef5d40c2dfe00 | 2 |  |  | the requirement 'A change of the layout needs the shown layout' is PARTIAL: The code does all that the requirement states. Two scenarios have a test that is weaker than the THEN. `A command that only prints` checks no text of the answer, so the plan of the old layout also passes (ver-1). `A layout of the device after a change of the layout` cannot see a warning that came before the own warning of layout-use (ver-2). Only the two tests need a change. |
 
 ## Reviewed files
 
@@ -214,7 +210,7 @@ None.
 | crates/mu-model/tests/changes.rs | 28afcb4f03cd2ba34826115085f5ea8d4a101d81 | sha256:25eb5074531775b6c1a147fd53ac2745acaeab84c73c40d96e7c380ae3c62ddf |
 | crates/mu-model/tests/commands.rs | 664ff6d7b93fe7607b7dbd050fffa145215c6a4a | sha256:a1a9490096686be2c193084281fe59a51537a1553bc2210f60904fbe10ee4e11 |
 | crates/mu-model/tests/drive.rs | 0dd66fbdd9d1401cda288c2db8188420b03eea1c | sha256:d85adced3915249b057f34de4181f0f54a90c2da479546376172d888c6222dd2 |
-| crates/mu-model/tests/seen.rs | a1fe73e450ff6f25b7741127443b532ae2acd8a8 | sha256:7cfacb87794944d3cd4ff6b36398537d7668bc3eb11ac0933b0a3a10b98e7bca |
+| crates/mu-model/tests/seen.rs | 65ec01342f88d2a3b8cfdc1a5f2c44284b9a4660 | sha256:9d24eb66452f025593cada73272a3985f23f1b3f39fb109755b467c3070ed757 |
 | crates/mu-model/tests/snapshot.rs | e8bd896feba23ce0c505e0f36ebcabd6630efdcd | sha256:dc297076d48c0f910ec7dce74caf5da38fa8bfec6c18e6d5eb5a81e59c4ea18f |
 | crates/mu-model/tests/support/mod.rs | af88763d040e4f7aa41b67eeccaf7be8a8fb4337 | sha256:58e69a94405683725727e7e7b5c3e9892c956c46527beef3a9f0472130b65748 |
 | crates/mu-tui/src/model.rs | f7dc1a73f56cd4641d28b70e3d7bbc7df48e9a56 | sha256:a80c3cb108bad25ca28cf69e2001c348ed4595e7e9d9116688d066b2cfd12b93 |
