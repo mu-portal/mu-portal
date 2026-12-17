@@ -32,6 +32,8 @@ use tracing_subscriber::fmt::format::FmtSpan;
 
 use super::*;
 
+mod call;
+
 fn find(line: &str) -> Vec<String> {
     Rules::public().find(line)
 }

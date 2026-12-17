@@ -41,6 +41,7 @@ use mu_core::{
     BadSecretRef, Charset, ResolvedWorld, Secret, Ulid, check_new_password, load_password,
 };
 use proto::__buffa::oneof::edit_layout_request::Change as EditChange;
+use proto::__buffa::oneof::get_image_response::Result as GetImageResult;
 use proto::__buffa::oneof::new_login::Password as LoginPassword;
 
 /// The API of one server instance.
@@ -1329,6 +1330,61 @@ impl proto::PortalService for PortalApi {
                 )));
             }
             Response::ok(proto::RemoveServerSecretResponse::default())
+        })
+        .await
+    }
+
+    async fn get_image(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, proto::GetImageRequest>,
+    ) -> ServiceResult<proto::GetImageResponse> {
+        traced("GetImage", async {
+            let seq = Seq(request.seq);
+            let page = self.portal.journal().read(seq, 1).map_err(|error| {
+                ConnectError::unavailable(format!("the journal failed: {}", error.cause()))
+            })?;
+            let unknown =
+                || ConnectError::not_found(format!("the event {} names no such picture", seq.0));
+            // A read below the oldest event gives that one.
+            let event = page.events.first().filter(|event| event.seq == seq);
+            let event = event.ok_or_else(unknown)?;
+            if !self
+                .images
+                .of_event(event)
+                .iter()
+                .any(|url| url == request.url)
+            {
+                return Err(unknown());
+            }
+            let world = &event.world;
+            match self.portal.images(world) {
+                Some(ImagesMode::Fetch) => {}
+                Some(ImagesMode::Off) => {
+                    return Err(ConnectError::failed_precondition(format!(
+                        "{world}: images.mode is \"off\""
+                    )));
+                }
+                None => return Err(ConnectError::not_found(format!("unknown world {world}"))),
+            }
+            let result = match self.images.get(world, request.url).await {
+                Ok(picture) => GetImageResult::Image(Box::new(proto::Image {
+                    content_id: picture.content_id.clone(),
+                    width: picture.width,
+                    height: picture.height,
+                    png: picture.png.clone(),
+                    ..Default::default()
+                })),
+                Err(failure) => GetImageResult::Failure(Box::new(proto::ImageFailure {
+                    reason: failure.to_string(),
+                    can_retry: failure.can_retry(),
+                    ..Default::default()
+                })),
+            };
+            Response::ok(proto::GetImageResponse {
+                result: Some(result),
+                ..Default::default()
+            })
         })
         .await
     }

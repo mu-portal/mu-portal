@@ -23,6 +23,10 @@ service PortalService {
   // Sends one line to one world.
   rpc Send(SendRequest) returns (SendResponse);
 
+  // Returns one picture that a line of a game names. The server gets it from the host of its URL,
+  // or it gives the one that it keeps.
+  rpc GetImage(GetImageRequest) returns (GetImageResponse);
+
   // Connects one world.
   rpc Connect(ConnectRequest) returns (ConnectResponse);
 
@@ -694,6 +698,40 @@ message RemoveServerSecretRequest {
 }
 
 message RemoveServerSecretResponse {}
+
+// A `seq` and a `url` that name no picture are `not_found`. A world with `images.mode = "off"` is
+// `failed_precondition`.
+message GetImageRequest {
+  // The number of the event.
+  uint64 seq = 1;
+  // One of the `image_urls` of the event.
+  string url = 2;
+}
+
+message GetImageResponse {
+  oneof result {
+    Image image = 1;
+    ImageFailure failure = 2;
+  }
+}
+
+message Image {
+  // The SHA-256 of `png` as lowercase hex.
+  string content_id = 1;
+  // The size in pixels, at most 960 by 960.
+  uint32 width = 2;
+  uint32 height = 3;
+  // A PNG file that the server wrote. For an animation, it is the first frame.
+  bytes png = 4;
+}
+
+// Why the server has no picture: something about the host, the file, or a limit of the server.
+message ImageFailure {
+  // A text for the user.
+  string reason = 1;
+  // Whether a later call can work.
+  bool can_retry = 2;
+}
 
 message CheckSecretRequest {
   string reference = 1;

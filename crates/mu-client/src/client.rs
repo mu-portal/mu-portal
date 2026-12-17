@@ -11,6 +11,7 @@ use futures::Stream;
 use futures::future::BoxFuture;
 use hyper_util::rt::TokioIo;
 use mu_proto as proto;
+use proto::__buffa::oneof::get_image_response::Result as GetImageResult;
 use tracing::Instrument as _;
 
 use crate::ClientError;
@@ -242,6 +243,36 @@ impl PortalClient {
         )
         .await?;
         Ok(())
+    }
+
+    /// The picture at `url`, which the event `seq` names, or why the server has none.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails, such as `not_found` for a URL that the event does not
+    /// name.
+    pub async fn image(
+        &self,
+        seq: u64,
+        url: &str,
+    ) -> Result<Result<proto::Image, proto::ImageFailure>, ClientError> {
+        let request = proto::GetImageRequest {
+            seq,
+            url: url.to_owned(),
+            ..Default::default()
+        };
+        let reply = self
+            .call("GetImage", None, self.inner.get_image(request))
+            .await?
+            .into_owned();
+        Ok(match reply.result {
+            Some(GetImageResult::Image(image)) => Ok(*image),
+            Some(GetImageResult::Failure(failure)) => Err(*failure),
+            None => Err(proto::ImageFailure {
+                reason: "the server gave no picture and no reason".to_owned(),
+                ..Default::default()
+            }),
+        })
     }
 
     /// Disconnects `world`.
