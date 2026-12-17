@@ -27,7 +27,7 @@ hk install --mise
 |---|---|
 | Before a commit | The formatting, the workflows, the change notes, the TOML and YAML files and merge marks. The specs of OpenSpec, if a file under `openspec/` changed. The tests of the tracking audit, if a file of that skill changed. A scan of the staged content for secrets, with `gitleaks` |
 | The commit message | The Conventional Commits format |
-| Before a push | `mise run check`. Also `mise run docs:check`, if a pushed commit changes a file under `docs/` or `architecture/` |
+| Before a push | `mise run check`, if the push can break it. The part [Changes that skip the Rust check](#changes-that-skip-the-rust-check) gives the rule. Also `mise run docs:check`, if a pushed commit adds or edits a text file under `docs/` or `architecture/` |
 
 The task `lint:specs` validates the specs in `openspec/specs/` in strict mode. It does not read the changes, because a draft change is not valid until its work starts. The task `test:audit` runs the tests of the tracking audit skill. CI runs both through the hook checks.
 
@@ -46,6 +46,22 @@ mise run check
 This task runs the formatting check, the lints, the tests, the documentation build and the dependency policy. To see each task and its command, run `mise tasks`.
 
 The build writes the binary to `target/debug/mu`. The checks do not sign it.
+
+### The first check in a new worktree
+
+A new Git worktree has no `target/` directory, so its first check compiles every dependency. If you make the worktree with [worktrunk](https://worktrunk.dev), this is not necessary. The file `.config/wt.toml` tells worktrunk to copy `target/debug/` from the main checkout into the new worktree. If the build there is current, the first check then compiles only the crates of this project again.
+
+An old build in the main checkout helps little, because `cargo` compiles each dependency that changed, and each crate that uses it. So run `mise run check` in the main checkout after a change of `Cargo.lock` or of the Rust release.
+
+The copy shares its blocks on the disk with the original, so it is fast and needs almost no space. If the file system cannot share blocks, worktrunk copies nothing.
+
+Worktrunk runs the hook of a repository only after you approve it. Approve it once in the main checkout:
+
+```sh
+wt config approvals add
+```
+
+If you make the worktree in another way, or if the main checkout has no build, the first check is a full build.
 
 ## Build a mu to use
 
@@ -129,9 +145,39 @@ The project tests what it owns: its code, its configuration and its requirements
 
 ## Continuous integration
 
-The workflow `.github/workflows/ci.yml` runs the same tasks on each pull request. Each step of the workflow is one `mise` task, and the workflow states no command and no tool release itself.
+The workflow `.github/workflows/ci.yml` runs the same tasks on each pull request. One part of them does not run for some changes, as [Changes that skip the Rust check](#changes-that-skip-the-rust-check) says. Each step of the workflow is one `mise` task, and the workflow states no command and no tool release itself.
 
 For a pull request, CI also checks the title, and asks for a change note where the change needs one. The page [Changelog and versions](/contributing/changelog/) states the rules.
+
+### Changes that skip the Rust check
+
+The Rust check takes minutes, and a change of only documentation cannot break it. So CI skips the job `rust` for a pull request that changes only files under these paths, and the hook before a push skips `mise run check`:
+
+- `openspec/changes/` and `openspec/specs/`
+- `architecture/`
+- `docs/`
+
+Some Rust tests read a page of the documentation. A change of one of these read paths runs the check, although the path is under `docs/`:
+
+- `docs/src/content/docs/decisions/`
+- `docs/src/content/docs/guides/client.md`
+- `docs/src/content/docs/contributing/spikes.md`
+
+A change of any other file runs the check. The check also runs if the decision is not certain, for example if Git cannot compare the commits of a push. A push to `main` always runs the job `rust`, because pull requests use the caches of those runs.
+
+In CI, the job `affected` makes the decision. The check `ci-ok` accepts a skipped `rust` job only if `affected` decided it. If `affected` fails, `ci-ok` fails.
+
+### A test that reads a new file
+
+The job `rust` checks out the repository without the skipped files. If your new test opens one of them, it passes on your machine, and it fails in CI because the file is missing. Add the file to the read paths in three places:
+
+1. The filter `read` of the job `affected` in `.github/workflows/ci.yml`
+2. The end of the list `sparse-checkout` of the job `rust` in the same file
+3. The list `readPaths` in `hk.pkl`
+
+A test makes sure that the three places hold the same paths.
+
+If your test lists a directory under a skipped path, add the whole directory to the read paths. Such a test can pass in CI, because it sees only the files that are there.
 
 ## Rules for the main branch
 

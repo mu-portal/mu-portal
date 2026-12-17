@@ -15,6 +15,24 @@ const CHECK_TASKS: [&str; 5] = ["fmt", "lint", "test", "doc", "deny"];
 const AGGREGATE_JOB: &str = "ci-ok";
 const AGGREGATE_ACTION: &str = "re-actors/alls-green@";
 const PULL_REQUEST_JOB: &str = "commits";
+const DECISION_JOB: &str = "affected";
+const FILTER_ACTION: &str = "dorny/paths-filter@";
+/// The output of the decision job: false only for two answers that are false.
+const RUST_DECISION: &str =
+    "${{ steps.filter.outputs.other != 'false' || steps.filter.outputs.read != 'false' }}";
+const RUST_CONDITION: &str = "needs.affected.outputs.rust != 'false'";
+/// The job that runs for a pull request only, and the job `rust` after a decision to skip it.
+const ALLOWED_SKIPS: &str =
+    "commits${{ needs.affected.outputs.rust == 'false' && ', rust' || '' }}";
+/// The git command of the push hook, up to the paths, as `hk.pkl` writes it.
+const PUSH_DIFF: &str = r#""git diff --quiet --no-renames ' + (hook_stdin contains (' ' + from_ref + '\\n') ? from_ref + '..' : 'refs/remotes/origin/main...') + to_ref + ' --""#;
+/// The function of `hk.pkl` that gives git each path of a list.
+const PATHSPECS: &str = r#"local function pathspecs(magic: String, paths: List<String>): String =
+    paths.map((path) -> "\":(\(magic))\(path)\"").join(" ")
+"#;
+/// The condition of the push hook: two refs or more, or a difference outside the skipped paths or
+/// under the read paths. An error of git counts as a difference.
+const PUSH_CONDITION: &str = r#""hook_stdin matches '\\n.' or not exec_ok('\(pushDiff) . \(pathspecs("exclude,glob", skippedPaths))') or not exec_ok('\(pushDiff) \(pathspecs("glob", readPaths))')""#;
 const PULL_REQUEST_RULE: &str =
     r#"{"type": "pull_request", "parameters": {"allowed_merge_methods": ["squash"]}}"#;
 
@@ -368,11 +386,14 @@ fn build_job_gaps(workflow: &str) -> Vec<&'static str> {
     let workflow = yaml(workflow);
     let job = &workflow["jobs"]["rust"];
     let can_skip = |part: &Json| !part["if"].is_null() || !part["continue-on-error"].is_null();
+    let decided = job["if"] == RUST_CONDITION && job["continue-on-error"].is_null();
     let mut gaps = Vec::new();
     let mut steps = job["steps"].as_array().into_iter().flatten();
     match steps.find(|step| step["run"] == "mise run build") {
         None => gaps.push("no step"),
-        Some(step) if can_skip(step) || can_skip(job) => gaps.push("a step that can be skipped"),
+        Some(step) if can_skip(step) || (can_skip(job) && !decided) => {
+            gaps.push("a step that can be skipped");
+        }
         Some(_) => {}
     }
     let systems = job["strategy"]["matrix"]["os"].as_array();
@@ -460,7 +481,114 @@ fn hook_block<'a>(hk_pkl: &'a str, hook: &str) -> &'a str {
     &rest[..end]
 }
 
-/// What an `hk.pkl` lacks: a step that calls a task, or a hook.
+/// The paths of one `local <name> = List(...)` of an `hk.pkl`. None if the list holds more than
+/// quoted paths, or if an expression follows it.
+fn hk_paths(hk_pkl: &str, name: &str) -> Option<Vec<String>> {
+    let (_, rest) = hk_pkl.split_once(&format!("local {name} = List("))?;
+    let (list, _) = rest.split_once(")\n")?;
+    list.split(',')
+        .map(|item| {
+            let path = item.trim().strip_prefix('"')?.strip_suffix('"')?;
+            (!path.contains(['"', ')'])).then(|| path.to_owned())
+        })
+        .collect()
+}
+
+/// The first step of a job that uses `action`.
+fn step_using<'a>(job: &'a Json, action: &str) -> Option<&'a Json> {
+    job["steps"].as_array()?.iter().find(|step| {
+        step["uses"]
+            .as_str()
+            .is_some_and(|used| used.starts_with(action))
+    })
+}
+
+/// The places in a workflow whose paths differ from the skipped paths and the read paths of an
+/// `hk.pkl`.
+fn path_list_gaps(workflow: &str, hk_pkl: &str) -> Vec<&'static str> {
+    let workflow = yaml(workflow);
+    let (Some(skipped), Some(read)) = (
+        hk_paths(hk_pkl, "skippedPaths"),
+        hk_paths(hk_pkl, "readPaths"),
+    ) else {
+        return vec!["hk.pkl has no plain path list"];
+    };
+    let excluded = || skipped.iter().map(|path| format!("!{path}"));
+    let mut gaps = Vec::new();
+
+    let filters = step_using(&workflow["jobs"][DECISION_JOB], FILTER_ACTION)
+        .and_then(|step| step["with"]["filters"].as_str())
+        .map_or(Json::Null, yaml);
+    let other: Vec<String> = ["**".to_owned()].into_iter().chain(excluded()).collect();
+    if filters != serde_json::json!({"other": other, "read": read}) {
+        gaps.push("the filters of the job affected differ from hk.pkl");
+    }
+
+    // The last pattern that matches a file decides, so the read paths come after the skipped ones.
+    let patterns: Vec<String> = ["/*".to_owned()]
+        .into_iter()
+        .chain(excluded())
+        .chain(read.iter().cloned())
+        .collect();
+    let checkout = step_using(&workflow["jobs"]["rust"], "actions/checkout@");
+    let sparse: Vec<&str> = checkout
+        .and_then(|step| step["with"]["sparse-checkout"].as_str())
+        .into_iter()
+        .flat_map(str::lines)
+        .collect();
+    if sparse != patterns {
+        gaps.push("the checkout of the job rust differs from hk.pkl");
+    }
+    if checkout.is_none_or(|step| step["with"]["sparse-checkout-cone-mode"] != false) {
+        gaps.push("the checkout of the job rust reads its patterns as directories");
+    }
+    gaps
+}
+
+/// What lets CI skip the job `rust` with no decision that the change cannot break it.
+fn decision_gaps(workflow: &str) -> Vec<&'static str> {
+    let workflow = yaml(workflow);
+    let job = &workflow["jobs"][DECISION_JOB];
+    let mut gaps = Vec::new();
+    if job["outputs"]["rust"] != RUST_DECISION {
+        gaps.push("the output is not true for each uncertain answer");
+    }
+    if !job["if"].is_null() {
+        gaps.push("the job affected does not always run");
+    }
+    let filter = step_using(job, FILTER_ACTION);
+    if filter.is_none_or(|step| {
+        step["id"] != "filter"
+            || step["if"] != "github.event_name == 'pull_request'"
+            || step["with"]["predicate-quantifier"] != "some-with-excludes"
+            || step["with"]["token"] != ""
+    }) {
+        gaps.push("no filter step for pull requests alone, with excluded paths and fixed commits");
+    }
+    if !job["continue-on-error"].is_null()
+        || filter.is_some_and(|step| !step["continue-on-error"].is_null())
+    {
+        gaps.push("an error of the filter does not fail the job affected");
+    }
+    let rust = &workflow["jobs"]["rust"];
+    if rust["needs"] != DECISION_JOB || rust["if"] != RUST_CONDITION {
+        gaps.push("the job rust does not follow the decision");
+    }
+    let check = rust["steps"].as_array().is_some_and(|steps| {
+        steps.iter().any(|step| {
+            step["run"] == "mise run check"
+                && step["if"].is_null()
+                && step["continue-on-error"].is_null()
+        })
+    });
+    if !check {
+        gaps.push("the job rust does not always run the check");
+    }
+    gaps
+}
+
+/// What is wrong in an `hk.pkl`: no step that calls a task, no hook, or a push check that can miss
+/// a change.
 fn hook_gaps(hk_pkl: &str) -> Vec<&'static str> {
     let steps = hk_pkl.split("\nhooks {").next().unwrap_or(hk_pkl);
     let mut gaps = Vec::new();
@@ -501,8 +629,21 @@ fn hook_gaps(hk_pkl: &str) -> Vec<&'static str> {
     if !hook_block(hk_pkl, "commit-msg").contains("Builtins.check_conventional_commit") {
         gaps.push("no commit-msg hook with the conventional commit check");
     }
-    if !hook_block(hk_pkl, "pre-push").contains("check = \"mise run check\"") {
+    let check = push
+        .split_once("[\"check\"] {\n")
+        .and_then(|(_, rest)| rest.split_once("\n            }\n"))
+        .map_or("", |(step, _)| step);
+    // The whole step is compared, because many settings of hk can skip a step.
+    let step = format!(
+        "                step_condition =\n                    {PUSH_CONDITION}\n                check = \"mise run check\""
+    );
+    if !check.contains("check = \"mise run check\"") {
         gaps.push("no pre-push hook that calls the check task");
+    } else if check != step
+        || !steps.contains(&format!("local pushDiff =\n    {PUSH_DIFF}\n"))
+        || !steps.contains(PATHSPECS)
+    {
+        gaps.push("the push check can miss a change");
     }
     gaps
 }
@@ -615,7 +756,8 @@ fn ruleset_requires_aggregate(ruleset: &str, workflow: &str) -> bool {
     squash_only && contexts.len() == 1 && name.as_deref() == Some(contexts[0])
 }
 
-/// What keeps the aggregate job from covering every job: a job it does not need, or no `always()`.
+/// What keeps the aggregate job from covering every job: a job it does not need, no `always()`, a
+/// skip that is not decided, or a failure that it accepts.
 fn aggregate_gaps(workflow: &str) -> Vec<String> {
     let workflow = yaml(workflow);
     let Some(aggregate) = workflow["jobs"].get(AGGREGATE_JOB) else {
@@ -647,20 +789,19 @@ fn aggregate_gaps(workflow: &str) -> Vec<String> {
             "{AGGREGATE_JOB} does not give the job results to {AGGREGATE_ACTION}"
         ));
     }
-    // Only the job that runs for a pull request alone can be skipped, and no job can fail.
-    let lenient = aggregate["steps"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .any(|step| {
-            let with = &step["with"];
-            !with["allowed-failures"].is_null()
-                || with["allowed-skips"]
-                    .as_str()
-                    .is_some_and(|skips| skips != PULL_REQUEST_JOB)
-        });
-    if lenient {
-        gaps.push(format!("{AGGREGATE_JOB} allows a failed or a skipped job"));
+    let with = step_using(aggregate, AGGREGATE_ACTION).map_or(&Json::Null, |step| &step["with"]);
+    if with["allowed-skips"] != ALLOWED_SKIPS {
+        gaps.push(format!(
+            "{AGGREGATE_JOB} allows other skips than the decided ones"
+        ));
+    }
+    let can_pass = |part: &Json| !part["continue-on-error"].is_null();
+    let action = step_using(aggregate, AGGREGATE_ACTION);
+    if !with["allowed-failures"].is_null()
+        || can_pass(aggregate)
+        || action.is_some_and(|step| can_pass(step) || !step["if"].is_null())
+    {
+        gaps.push(format!("{AGGREGATE_JOB} allows a failed job"));
     }
     if aggregate["if"].as_str() != Some("always()") {
         gaps.push(format!("{AGGREGATE_JOB} has no always() condition"));
@@ -975,6 +1116,21 @@ fn ci_runs_the_build_task() {
             "{key}"
         );
     }
+    let job_with =
+        |keys: &str| job(both, build).replace("  rust:\n", &format!("  rust:\n    {keys}\n"));
+    let decided = format!("if: {RUST_CONDITION}");
+    assert_eq!(build_job_gaps(&job_with(&decided)), none);
+    for keys in [
+        "if: github.event_name == 'push'",
+        "continue-on-error: true",
+        &format!("{decided}\n    continue-on-error: true"),
+    ] {
+        assert_eq!(
+            build_job_gaps(&job_with(keys)),
+            ["a step that can be skipped"],
+            "{keys}"
+        );
+    }
     assert_eq!(
         build_job_gaps(&job("ubuntu-latest", build)),
         ["not on macOS"]
@@ -1036,14 +1192,16 @@ fn hooks_call_the_tasks() {
         "    [\"audit\"] {\n        glob = \".agents/skills/tracking-audit/**\"\n        check = \"mise run test:audit\"\n    }\n",
         "}\n",
     );
+    let steps = &format!("{PATHSPECS}local pushDiff =\n    {PUSH_DIFF}\n{steps}");
     let scan = "    [\"pre-commit\"] {\n        steps {\n            [\"secrets\"] = (Builtins.gitleaks) { scan = \"staged\" }\n        }\n    }\n";
     let commit = "    [\"commit-msg\"] {\n        steps {\n            [\"conventional\"] = Builtins.check_conventional_commit\n        }\n    }\n";
     let push = concat!(
         "    [\"pre-push\"] {\n        steps {\n",
-        "            [\"check\"] {\n                check = \"mise run check\"\n            }\n",
+        "            [\"check\"] {\n                step_condition =\n                    CONDITION\n                check = \"mise run check\"\n            }\n",
         "            [\"docs\"] {\n                glob = List(\"docs/**\", \"architecture/**\")\n                check = \"mise run docs:check\"\n            }\n",
         "        }\n    }\n",
     );
+    let push = &push.replace("CONDITION", PUSH_CONDITION);
     let pkl = |steps: &str, hooks: &[&str]| format!("{steps}\nhooks {{\n{}}}\n", hooks.concat());
     assert_eq!(hook_gaps(&pkl(steps, &[scan, commit, push])), none);
     assert_eq!(
@@ -1126,6 +1284,224 @@ fn hooks_call_the_tasks() {
         ),
     ] {
         assert_eq!(hook_gaps(&pkl(&steps, &hooks)), [gap], "{case}");
+    }
+
+    let hk = repo_file("hk.pkl");
+    for (case, from, to) in [
+        ("no condition", "step_condition =", "dir ="),
+        ("no test for two refs", r"hook_stdin matches '\\n.' or ", ""),
+        ("the detection of renames", " --no-renames", ""),
+        ("one path of each list", "paths.map(", "paths.take(1).map("),
+        (
+            "no comparison of the read paths",
+            r#" or not exec_ok('\(pushDiff) \(pathspecs("glob", readPaths))')"#,
+            "",
+        ),
+        (
+            "always from the merge base",
+            "? from_ref + '..'",
+            "? from_ref + '...'",
+        ),
+        (
+            "a new branch from the tracking branch that hk finds",
+            "'refs/remotes/origin/main...'",
+            "from_ref + '...'",
+        ),
+        (
+            "the output of git, which is empty after an error",
+            "not exec_ok('",
+            "'' != exec('",
+        ),
+    ] {
+        assert!(hk.contains(from), "{case}");
+        assert_eq!(
+            hook_gaps(&hk.replace(from, to)),
+            ["the push check can miss a change"],
+            "{case}"
+        );
+    }
+    let step = "[\"check\"] {\n";
+    for setting in [
+        "glob = \"crates/**\"",
+        "exclude = List(\"openspec/**\")",
+        "types = List(\"rust\")",
+        "condition = \"false\"",
+    ] {
+        let changed = hk.replace(step, &format!("{step}                {setting}\n"));
+        assert_eq!(
+            hook_gaps(&changed),
+            ["the push check can miss a change"],
+            "{setting}"
+        );
+    }
+}
+
+#[test]
+fn one_path_list_decides_the_skip() {
+    let none: Vec<&str> = Vec::new();
+    let ci = repo_file(".github/workflows/ci.yml");
+    let hk = repo_file("hk.pkl");
+    assert_eq!(path_list_gaps(&ci, &hk), none);
+
+    let filters = "the filters of the job affected differ from hk.pkl";
+    let checkout = "the checkout of the job rust differs from hk.pkl";
+    for (case, from, to, gap) in [
+        (
+            "one skipped path less in the filters",
+            "              - '!docs/**'\n",
+            "",
+            filters,
+        ),
+        (
+            "one skipped path more in the filters",
+            "              - '!docs/**'\n",
+            "              - '!docs/**'\n              - '!spikes/**'\n",
+            filters,
+        ),
+        (
+            "one read path less in the filters",
+            "              - docs/src/content/docs/guides/client.md\n",
+            "",
+            filters,
+        ),
+        (
+            "one skipped path less in the checkout",
+            "            !docs/**\n",
+            "",
+            checkout,
+        ),
+        (
+            "one skipped path more in the checkout",
+            "            !docs/**\n",
+            "            !docs/**\n            !spikes/**\n",
+            checkout,
+        ),
+        (
+            "one read path less in the checkout",
+            "            docs/src/content/docs/guides/client.md\n",
+            "",
+            checkout,
+        ),
+        (
+            "a read path before the skipped paths",
+            "            !openspec/changes/**\n            !openspec/specs/**\n            !architecture/**\n            !docs/**\n            docs/src/content/docs/decisions/**\n",
+            "            docs/src/content/docs/decisions/**\n            !openspec/changes/**\n            !openspec/specs/**\n            !architecture/**\n            !docs/**\n",
+            checkout,
+        ),
+        (
+            "the cone mode",
+            "sparse-checkout-cone-mode: false",
+            "sparse-checkout-cone-mode: true",
+            "the checkout of the job rust reads its patterns as directories",
+        ),
+    ] {
+        assert!(ci.contains(from), "{case}");
+        assert_eq!(path_list_gaps(&ci.replace(from, to), &hk), [gap], "{case}");
+    }
+    let last = ", \"docs/**\")";
+    assert!(hk.contains(last));
+    for (case, to) in [
+        ("one path less in hk.pkl", ")"),
+        ("one path more in hk.pkl", ", \"docs/**\", \"spikes/**\")"),
+    ] {
+        assert_eq!(
+            path_list_gaps(&ci, &hk.replace(last, to)),
+            [filters, checkout],
+            "{case}"
+        );
+    }
+    for (case, from, to) in [
+        (
+            "a read path in a comment",
+            "    \"docs/src/content/docs/guides/client.md\",\n",
+            "    // \"docs/src/content/docs/guides/client.md\",\n",
+        ),
+        (
+            "a second list",
+            ", \"docs/**\")\n",
+            ", \"docs/**\") + List(\"crates/**\")\n",
+        ),
+    ] {
+        assert!(hk.contains(from), "{case}");
+        assert_eq!(
+            path_list_gaps(&ci, &hk.replace(from, to)),
+            ["hk.pkl has no plain path list"],
+            "{case}"
+        );
+    }
+}
+
+#[test]
+fn ci_skips_rust_by_the_decision_only() {
+    let none: Vec<&str> = Vec::new();
+    let ci = repo_file(".github/workflows/ci.yml");
+    assert_eq!(decision_gaps(&ci), none);
+
+    let output = "the output is not true for each uncertain answer";
+    let step = "no filter step for pull requests alone, with excluded paths and fixed commits";
+    let error = "an error of the filter does not fail the job affected";
+    let rust = "the job rust does not follow the decision";
+    for (case, from, to, gap) in [
+        (
+            "a missing answer skips",
+            "outputs.other != 'false'",
+            "outputs.other == 'true'",
+            output,
+        ),
+        (
+            "no answer for the read paths",
+            " || steps.filter.outputs.read != 'false'",
+            "",
+            output,
+        ),
+        (
+            "no answer for the other files",
+            "steps.filter.outputs.other != 'false' || ",
+            "",
+            output,
+        ),
+        (
+            "a filter for a push too",
+            "        id: filter\n        if: github.event_name == 'pull_request'\n",
+            "        id: filter\n",
+            step,
+        ),
+        ("another quantifier", "some-with-excludes", "some", step),
+        (
+            "a step that cannot fail",
+            "        id: filter\n",
+            "        id: filter\n        continue-on-error: true\n",
+            error,
+        ),
+        (
+            "a job that cannot fail",
+            "    name: affected\n",
+            "    name: affected\n    continue-on-error: true\n",
+            error,
+        ),
+        ("the live list of files", "          token: ''\n", "", step),
+        (
+            "a job that can be skipped",
+            "    name: affected\n",
+            "    name: affected\n    if: github.event_name == 'pull_request'\n",
+            "the job affected does not always run",
+        ),
+        (
+            "a check that can be skipped",
+            "      - run: mise run check\n",
+            "      - run: mise run check\n        if: runner.os == 'Linux'\n",
+            "the job rust does not always run the check",
+        ),
+        (
+            "no condition",
+            "    if: needs.affected.outputs.rust != 'false'\n",
+            "",
+            rust,
+        ),
+        ("no need", "    needs: affected\n", "", rust),
+    ] {
+        assert!(ci.contains(from), "{case}");
+        assert_eq!(decision_gaps(&ci.replace(from, to)), [gap], "{case}");
     }
 }
 
@@ -1240,6 +1616,7 @@ fn ci_ok_covers_every_job() {
     assert_eq!(aggregate_gaps(&repo_file(".github/workflows/ci.yml")), none);
 
     let step = "    steps:\n      - uses: re-actors/alls-green@0000000\n        with:\n          jobs: ${{ toJSON(needs) }}\n";
+    let step = &format!("{step}          allowed-skips: {ALLOWED_SKIPS}\n");
     let workflow = |needs: &str, condition: &str, steps: &str| {
         format!(
             "jobs:\n  rust: {{}}\n  docs: {{}}\n  ci-ok:\n    needs: {needs}\n{condition}{steps}"
@@ -1258,6 +1635,7 @@ fn ci_ok_covers_every_job() {
         aggregate_gaps(&workflow("[rust, docs]", "", step)),
         ["ci-ok has no always() condition"]
     );
+    let other_skips = "ci-ok allows other skips than the decided ones";
     // A step that does not read the job results cannot fail for a failed job.
     assert_eq!(
         aggregate_gaps(&workflow(
@@ -1265,23 +1643,62 @@ fn ci_ok_covers_every_job() {
             always,
             "    steps:\n      - run: mise run check\n"
         )),
-        ["ci-ok does not give the job results to re-actors/alls-green@"]
+        [
+            "ci-ok does not give the job results to re-actors/alls-green@",
+            other_skips
+        ]
     );
-    for allowed in [
-        "          allowed-failures: docs\n",
-        "          allowed-skips: rust\n",
+
+    let ci = repo_file(".github/workflows/ci.yml");
+    let skips = format!("allowed-skips: {ALLOWED_SKIPS}\n");
+    assert!(ci.contains(&skips));
+    for (case, allowed) in [
+        ("rust with no decision", "commits, rust"),
+        (
+            "rust for a missing decision",
+            "commits${{ needs.affected.outputs.rust != 'true' && ', rust' || '' }}",
+        ),
+        (
+            "the decision job",
+            "commits, affected${{ needs.affected.outputs.rust == 'false' && ', rust' || '' }}",
+        ),
+        ("no decided skip", "commits"),
     ] {
-        let lenient = format!("{step}{allowed}");
+        let changed = ci.replace(&skips, &format!("allowed-skips: {allowed}\n"));
+        assert_eq!(aggregate_gaps(&changed), [other_skips], "{case}");
+    }
+    for (case, from, to) in [
+        (
+            "an allowed failure",
+            skips.as_str(),
+            format!("{skips}          allowed-failures: affected\n"),
+        ),
+        (
+            "a step that cannot fail",
+            "      - uses: re-actors/",
+            "      - continue-on-error: true\n        uses: re-actors/".to_owned(),
+        ),
+        (
+            "a step that can be skipped",
+            "      - uses: re-actors/",
+            "      - if: success()\n        uses: re-actors/".to_owned(),
+        ),
+        (
+            "a job that cannot fail",
+            "    name: ci-ok\n",
+            "    name: ci-ok\n    continue-on-error: true\n".to_owned(),
+        ),
+    ] {
+        assert!(ci.contains(from), "{case}");
         assert_eq!(
-            aggregate_gaps(&workflow("[rust, docs]", always, &lenient)),
-            ["ci-ok allows a failed or a skipped job"],
-            "{allowed}"
+            aggregate_gaps(&ci.replace(from, &to)),
+            ["ci-ok allows a failed job"],
+            "{case}"
         );
     }
-    let skips_commits = format!("{step}          allowed-skips: commits\n");
     assert_eq!(
-        aggregate_gaps(&workflow("[rust, docs]", always, &skips_commits)),
-        none
+        aggregate_gaps(&ci.replace("needs: [affected, rust,", "needs: [rust,")),
+        ["ci-ok does not need affected"]
     );
     assert_eq!(aggregate_gaps("jobs:\n  rust: {}\n"), ["no ci-ok job"]);
 }

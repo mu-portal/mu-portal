@@ -1,0 +1,24 @@
+schema: spec-driven-reviewed
+created: 2026-12-17
+goal: |
+  #467: A pull request that changes only OpenSpec files or documentation passes `ci-ok` with no
+  full Rust build.
+
+  #592: Skip the step `check` for a push that cannot break it. Give a new worktree a warm build.
+
+  - A push that changes only files under `openspec/changes/` and `openspec/specs/` does not run
+    `mise run check`, and each other push still runs it.
+  - The page `contributing/build.md` states the rule.
+  - The page states how a new worktree gets a warm build, or the issue records why no option was
+    taken.
+
+  The limits of the owner:
+
+  - `ci-ok` must always run. If a job fails, `ci-ok` must fail. If the step that decides what to
+    skip fails, `ci-ok` must fail too.
+  - If the decision was to skip `rust`, `ci-ok` must accept that skip. It must refuse each other
+    skip of `rust`.
+  - A change of a file that a test reads must still run that test. State in the plan how a new test
+    that reads another file stays covered.
+  - If the decision is uncertain, run the full check.
+  - Prefer an existing tool or action to your own script, and pin an action by its commit.

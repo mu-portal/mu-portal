@@ -1,6 +1,27 @@
 amends "package://github.com/jdx/hk/releases/download/v2.16.0/hk@2.16.0#/Config.pkl"
 import "package://github.com/jdx/hk/releases/download/v2.16.0/hk@2.16.0#/Builtins.pkl"
 
+// A push that changes only files under the skipped paths, and none under the read paths, cannot
+// break the Rust check. A Rust test reads each of the read paths. The workflow ci.yml holds the
+// same paths.
+local skippedPaths = List("openspec/changes/**", "openspec/specs/**", "architecture/**", "docs/**")
+local readPaths = List(
+    "docs/src/content/docs/decisions/**",
+    "docs/src/content/docs/guides/client.md",
+    "docs/src/content/docs/contributing/spikes.md"
+)
+local function pathspecs(magic: String, paths: List<String>): String =
+    paths.map((path) -> "\":(\(magic))\(path)\"").join(" ")
+// The ref line of git ends with the commit that the remote branch has now. If from_ref is that
+// commit, the two commits are compared, so a commit that a forced push drops counts. Else the
+// branch is new, and from_ref can be an old tracking branch with any name. So the comparison
+// starts where the new commit left main, and no branch name goes into the command.
+local pushDiff =
+    "git diff --quiet --no-renames ' + (hook_stdin contains (' ' + from_ref + '\\n') ? from_ref + '..' : 'refs/remotes/origin/main...') + to_ref + ' --"
+
+// The output names a step that its condition skipped.
+display_skip_reasons = List("profile-not-enabled", "condition-false")
+
 // hk builds the pre-commit hook and the check hook from these steps.
 // A step that has a mise task calls the task: mise.toml holds the command.
 steps {
@@ -49,7 +70,12 @@ hooks {
     }
     ["pre-push"] {
         steps {
+            // The step runs for two refs or more, for a change outside the skipped paths or under
+            // the read paths, and for an error of git. A glob or an exclude here misses a deleted
+            // file, a file that moves to a skipped path, and a binary file.
             ["check"] {
+                step_condition =
+                    "hook_stdin matches '\\n.' or not exec_ok('\(pushDiff) . \(pathspecs("exclude,glob", skippedPaths))') or not exec_ok('\(pushDiff) \(pathspecs("glob", readPaths))')"
                 check = "mise run check"
             }
             // hk matches the glob against the files of the pushed commits, so this step runs
