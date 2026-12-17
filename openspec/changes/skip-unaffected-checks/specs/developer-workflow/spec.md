@@ -32,7 +32,7 @@ WHEN each file that a pull request changes is under a skipped path and under no 
 - **THEN** it needs the job `affected`, and its condition is that the output is not false
 
 ### Requirement: The Rust job has no skipped file
-The job `rust` SHALL check out the repository without the files under the skipped paths, and with the files under the read paths. So a Rust test that reads a skipped file fails in that job.
+The job `rust` SHALL check out the repository without the files under the skipped paths, and with the files under the read paths. So a Rust test that opens a skipped file by its path fails in that job.
 
 #### Scenario: The checkout leaves the skipped paths out
 - **WHEN** a reader reads the checkout step of the job `rust`
@@ -44,12 +44,22 @@ WHEN each file that a push adds, changes, moves or deletes is under a skipped pa
 
 #### Scenario: The condition asks git for the pushed changes
 - **WHEN** a reader reads the step `check` of the `pre-push` hook in `hk.pkl`
-- **THEN** its condition compares the two ends of the push with git, with no detection of renames
+- **THEN** its condition compares the old commit and the new commit of the remote branch with git, with no detection of renames
+- **AND** for a branch that the remote does not have, it compares the new commit with the point where the branch left the default branch
 - **AND** the step runs unless git reports that no file outside the skipped paths changed and that no file under the read paths changed
 
 #### Scenario: A push of two refs
 - **WHEN** a reader reads the condition of the step `check`
 - **THEN** the step runs if the hook gets more than one line of refs from git
+
+#### Scenario: A forced push that drops a commit
+- **WHEN** a reader reads the condition of the step `check`
+- **THEN** a push to a branch that the remote has compares the two commits directly, and not from their merge base, so a dropped Rust commit counts as a change
+
+#### Scenario: A weaker condition fails
+- **GIVEN** a `hk.pkl` whose condition leaves out the comparison of the read paths, always compares from the merge base, or reads the output of git in place of its exit code
+- **WHEN** the test of the repository configuration reads it
+- **THEN** the test reports the gap
 
 #### Scenario: A file filter in place of the condition fails
 - **GIVEN** a `hk.pkl` whose step `check` has a `glob` or an `exclude`, or has no condition
@@ -104,3 +114,45 @@ The repository SHALL hold a ruleset file for the `main` branch. The ruleset SHAL
 - **GIVEN** a workflow whose `ci-ok` job always allows a skip of `rust`, or allows a skip or a failure of `affected`
 - **WHEN** the test of the repository configuration reads it
 - **THEN** the test reports the gap
+
+### Requirement: One task builds mu for use
+The repository SHALL provide one task, `build`, that builds the `mu` binary and puts a copy at `target/local/mu`, on Linux and on macOS. IF a step of the task fails, THEN the task SHALL fail and SHALL keep the older file at that path. IF the binary that cargo built, the resolved signing identity and `target/local/mu` are the same as at the last placement, THEN the task SHALL leave the file as it is and say so.
+
+#### Scenario: The build task builds and places the binary
+- **GIVEN** the script of the `build` task in `mise.toml`, with stand-ins for `cargo`, `uname`, `security` and `codesign`
+- **WHEN** the script runs as on a Mac with one identity
+- **THEN** it calls `cargo build` for the package `mu-cli` with `--locked`
+- **AND** `target/local/mu` is the file that `cargo` built and `codesign` signed, also with `CARGO_TARGET_DIR` or `CARGO_BUILD_TARGET` in the environment
+
+#### Scenario: A failed step keeps the older file
+- **GIVEN** the same script and stand-ins, and an older file at `target/local/mu`
+- **WHEN** `cargo`, the copy, `security` or `codesign` fails, in a shell with no `errexit`
+- **THEN** the script fails, the older file stays at `target/local/mu`, and no other file is left beside it
+
+#### Scenario: CI runs the build task
+- **WHEN** a reader reads the job `rust` in `.github/workflows/ci.yml`
+- **THEN** one step runs `mise run build`, and the job runs on Linux and on macOS
+- **AND** the step has no `if`, and the job has no `if` but the condition on the output of the job `affected`
+- **AND** neither the step nor the job has `continue-on-error`
+
+#### Scenario: An unchanged build stays in place
+- **GIVEN** the same script and stand-ins, after one run of the script
+- **WHEN** the script runs again and `cargo` builds the same file
+- **THEN** it calls `codesign` no more, and `target/local/mu` keeps its text and its modification time
+- **AND** it says on stderr that `target/local/mu` is up to date
+
+#### Scenario: A change places a new build
+- **GIVEN** the same script and stand-ins, after one run of the script
+- **WHEN** the script runs again and `cargo` builds another file, or `MU_SIGN_IDENTITY` names another identity, or `security` now finds an identity where it found none, or `target/local/mu` was changed or deleted
+- **THEN** it copies, signs and places the build again
+
+#### Scenario: A checksum that fails stops the task
+- **GIVEN** the same script and stand-ins, after one run of the script
+- **WHEN** the checksum command fails on the next run
+- **THEN** the script fails and `target/local/mu` keeps the file of the first run
+
+#### Scenario: A failed write of the stamp
+- **GIVEN** the same script and stand-ins, with a stamp path that cannot be written
+- **WHEN** the script runs
+- **THEN** it places the new build, warns on stderr and exits with status 0
+- **AND** the next run places the build again

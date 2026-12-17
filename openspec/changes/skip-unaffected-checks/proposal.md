@@ -13,8 +13,9 @@ The change is tracked by issues #467 and #592. It closes both.
 - A push to `main` always runs the job `rust`.
 - The step `check` of the hook before a push does not run for a push that cannot break the Rust check.
 - CI and the hook use one list of paths. The list has two parts, the skipped paths and the read paths. A test compares the copies of the list.
-- The job `rust` checks out the repository without the skipped paths. So a new test that reads a skipped file fails in CI, in the pull request that adds the test.
-- The page `contributing/build.md` states the rule, the list, and what to do when a new test reads a skipped file. It also says how a new worktree gets its first build.
+- The job `rust` checks out the repository without the skipped paths. So a new test that opens a skipped file fails in CI, in the pull request that adds the test.
+- A new file, `.config/wt.toml`, makes worktrunk copy `target/debug/` of the main checkout into each new worktree. So the first check of the worktree compiles only our own crates.
+- The page `contributing/build.md` states the rule, the list, and what to do when a new test reads a skipped file. It also says how a new worktree gets a warm build.
 
 What you notice:
 
@@ -25,11 +26,12 @@ What you notice:
 - A push of two or more branches or tags at once runs the full check.
 - A skipped `rust` job shows as one skipped check in the pull request, and not as one for each system.
 - Each run of CI has one job more. The job `rust` starts after it.
+- Worktrunk asks each person once to approve the hook of `.config/wt.toml`. Until you approve it, worktrunk runs none of its hooks for that worktree, also none of your own.
 
 Differs from the issues:
 
 - #592 names only the two OpenSpec directories for the hook. The hook gets the list of CI, so that one rule holds in both places.
-- #592 asks for a warm build of a new worktree. This change adds no tool and no copy for it. Design D8 gives the state of the measurements and the reason.
+- #592 names `sccache` and a copy of `target/` for the warm build. The change takes the copy. Design D8 gives the measurements and the reasons.
 
 Differs from the convention of the field: a path filter usually lists the paths that run a job. This one lists the paths that skip it, so a new directory runs the full check until a person adds it to the list.
 
@@ -56,6 +58,7 @@ None.
 
 - `.github/workflows/ci.yml`: the job `affected`, the condition and the checkout of `rust`, and the job `ci-ok`.
 - `hk.pkl`: the condition of the step `check`.
+- `.config/wt.toml`: a new file.
 - `crates/mu-cli/tests/repo_config.rs`: the tests of the list, the decision and the aggregate check.
 - `docs/src/content/docs/contributing/build.md`.
 - One new third-party action, `dorny/paths-filter`, pinned by its commit. Its job gets the permission `pull-requests: read`.
