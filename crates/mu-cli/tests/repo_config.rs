@@ -388,7 +388,7 @@ fn build_job_gaps(workflow: &str) -> Vec<&'static str> {
     match steps.find(|step| step["run"] == "mise run build") {
         None => gaps.push("no step"),
         Some(step) if can_skip(step) || (can_skip(job) && !decided) => {
-            gaps.push("a step that can be skipped")
+            gaps.push("a step that can be skipped");
         }
         Some(_) => {}
     }
