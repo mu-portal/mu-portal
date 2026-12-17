@@ -65,7 +65,7 @@ Alternatives:
 
 `Snapshot::alert` becomes an `AlertInfo` with an `id` of the type `AlertId` and a `notice` of the type `NoticeInfo`. The notice of the statusline and the kept notices stay a `NoticeInfo`, because no command names them.
 
-`Notices::place` gives the next id to each warning and each error. `AlertId` is a counter in an opaque type, as `EditId` is. `EditId`, `AlertId` and `LayoutId` of D3 have the same form, so one small private macro in `edge.rs` defines the three types with `NONE` and `next`. They stay three types, so the compiler refuses an id of the wrong kind. The state stays free of a clock and of randomness, so a test gets the same ids each time. A later change can put another value into the type, and no client notices.
+`Notices::place` gives the next id to each warning and each error. `AlertId` is a counter in an opaque type, as `EditId` is. `EditId`, `AlertId` and `LayoutId` of D3 have the same form, so one small private macro in `edge.rs` gives each of them its `NONE` and its `next`. The types themselves stand outside the macro, because the source rule of the interface reads no macro. They stay three types, so the compiler refuses an id of the wrong kind. The state stays free of a clock and of randomness, so a test gets the same ids each time. A later change can put another value into the type, and no client notices.
 
 `Notices::dismiss` takes the id and removes the alert with that id, whatever world has the focus. With no such alert, it changes nothing.
 
@@ -73,7 +73,7 @@ Alternatives:
 
 ### D3: The layout has an id that changes with its name or its content
 
-`Snapshot` gets the field `layout_id` of the type `LayoutId`, which the macro of D2 defines too. `LayoutSet` keeps the last id with the name and the layout that it stands for. Its new method `stamp` takes the world in focus, compares the name and the layout of that world with the kept ones, and takes the next id if they differ.
+`Snapshot` gets the field `layout_id` of the type `LayoutId`, which gets its `NONE` and its `next` from the macro of D2 too. `LayoutSet` keeps the last id with the name and the layout that it stands for. Its new method `stamp` takes the world in focus, compares the name and the layout of that world with the kept ones, and takes the next id if they differ.
 
 Two places call `stamp`: `State::snapshot`, and the check of D6. So a layout that came and went with no snapshot between keeps the old id, and a command then runs. That is right, because the screen shows the same layout.
 
@@ -168,7 +168,7 @@ The change has no new entry, no new exit and no new seam, so it adds no span and
 
 ## Reuse
 
-- `AlertId` and `LayoutId`: the form of `EditId` in `crates/mu-model/src/edge.rs`, through one macro for the three types.
+- `AlertId` and `LayoutId`: the form of `EditId` in `crates/mu-model/src/edge.rs`, with one macro that gives the three types their `NONE` and their `next`.
 - `Snapshot::seen`: beside the other methods of `Snapshot` in `crates/mu-model/src/key.rs`.
 - The texts of the refusals of a world: `no_world` and `unknown_world` in `crates/mu-model/src/texts.rs`.
 - The warning of a layout command: `State::hint` in `crates/mu-model/src/state.rs`, because it is about one moment.
