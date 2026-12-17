@@ -334,9 +334,9 @@ impl State {
         self.ask_after_writes();
     }
 
-    /// The save `save`, which the server did not take. The saves that wait started from it, so
-    /// they go away with it. The screen goes back to what the server holds, and the next fetch
-    /// confirms it.
+    /// The save `save`, which the server did not take. Each save that waits goes away with it, of
+    /// any layout. The screen goes back to the layouts of the last configuration, with the saves
+    /// that the server took, and the next fetch replaces them.
     fn on_save_refused(&mut self, save: Save, error: LayoutError) {
         self.writes.drop_saves();
         let name = save.name();

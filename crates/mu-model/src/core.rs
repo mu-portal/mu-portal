@@ -179,7 +179,8 @@ impl Core {
 
     /// Ends `edit`. With `save`, the server gets the layout, if the edit changed it. If the layout
     /// has no name to save it under, a notice says so. With no `save`, the layout from before the
-    /// edit comes back. The end of an edit that ended changes nothing.
+    /// edit comes back, or the one of the last save while the edit ran. The end of an edit that
+    /// ended changes nothing.
     pub fn end_edit(&self, edit: EditId, save: bool) {
         self.act(|state| state.end_edit(edit, save));
     }

@@ -114,7 +114,8 @@ impl SaveError {
     }
 }
 
-/// The base64 form of a detail: the Connect protocol sends no padding and takes some.
+/// The base64 form of a detail: the Connect protocol sends no padding, and reads a detail with or
+/// without it.
 const DETAIL: GeneralPurpose = GeneralPurpose::new(
     &alphabet::STANDARD,
     GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent),

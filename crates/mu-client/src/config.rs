@@ -86,8 +86,8 @@ impl ConfigFollow {
         self.calm();
     }
 
-    /// Forgets the hash of the configuration that the client applied, so the configuration counts
-    /// as stale until the client applies one.
+    /// Forgets the hash of the configuration that the client applied, so each store hash that
+    /// comes counts as stale until the client applies a configuration.
     pub fn forget_applied(&mut self) {
         self.applied = None;
     }

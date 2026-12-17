@@ -247,8 +247,8 @@ impl LayoutSet {
     }
 
     /// Puts back the layouts that the last configuration gave, with each later save that the
-    /// server took. With no configuration yet, that is
-    /// the default layout and no layout of a world.
+    /// server took. With no configuration yet, that is the default layout and no layout of a
+    /// world, with those saves.
     pub(crate) fn restore(&mut self) {
         self.used = self.served.clone().unwrap_or_default();
     }

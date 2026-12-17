@@ -549,7 +549,7 @@ impl Run {
     }
 
     /// Whether a write is with the server, or a call for the configuration from before the last
-    /// one.
+    /// write.
     fn holds(&self) -> bool {
         self.write.is_some() || self.asked.iter().any(|asked| asked.old)
     }

@@ -325,7 +325,8 @@ impl Model {
     }
 
     /// Ends the edit of the layout. With `save`, the server gets the layout, if the edit changed
-    /// it. Otherwise the layout from before the edit comes back.
+    /// it. Otherwise the layout from before the edit comes back, or the one of the last save while
+    /// the edit ran.
     pub(crate) fn end_edit(&mut self, save: bool) {
         if let Some(edit) = self.edit.take() {
             self.core.end_edit(edit, save);

@@ -103,7 +103,8 @@ impl State {
     }
 
     /// Ends the edit `id`. With `save`, it saves the layout, unless the edit changed nothing.
-    /// Otherwise it puts back the layout from before the edit. With another edit, or with none,
+    /// Otherwise it puts back the layout from before the edit, or the one of the last save while
+    /// the edit ran. With another edit, or with none,
     /// nothing changes.
     pub(crate) fn end_edit(&mut self, id: EditId, save: bool) {
         if self.layouts.edit().is_none_or(|edit| edit.id != id) {

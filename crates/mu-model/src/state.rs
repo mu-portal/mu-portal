@@ -411,7 +411,7 @@ impl State {
         }
         let focus = self.session.focus();
         // An edit belongs to the layout of the world in focus. So a move of the focus ends it, and
-        // puts its first layout back under that world.
+        // puts back under that world the layout from before it, or the one of its last save.
         let ended = if focus == Some(index) {
             None
         } else {
@@ -464,7 +464,8 @@ impl State {
         }
     }
 
-    /// Ends the edit of the layout with no save, and puts back the layout from before it.
+    /// Ends the edit of the layout with no save, and puts back the layout from before it, or the
+    /// one of the last save while it ran.
     pub(crate) fn drop_edit(&mut self) -> Option<EditKind> {
         let focused = self.session.focused().map(World::id);
         let ended = self.layouts.drop_edit(focused);
