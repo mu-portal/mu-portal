@@ -1730,10 +1730,15 @@ fn unknown_layout(name: &str) -> WriteError {
     WriteError::Refused(format!("no good layout is named {name:?}"))
 }
 
-/// The layout file `name` under `root` as it is now, and its version.
-fn layout_now(root: &Path, name: &str) -> Result<(Layout, LayoutVersion), WriteError> {
+/// The layout file `name` under `root` as it is now, and its version. `part` gives the notice of
+/// a file whose name is no layout name.
+fn layout_now(
+    root: &Path,
+    part: &ClientPart,
+    name: &str,
+) -> Result<(Layout, LayoutVersion), WriteError> {
     // A name that is no name of a layout can lead to another directory.
-    let file = LayoutName::new(name).map_err(|_| unknown_layout(name))?;
+    let file = LayoutName::new(name).map_err(|_| no_layout(part, name))?;
     let bytes = layout_bytes(root, &file)?.ok_or_else(|| unknown_layout(name))?;
     let version = LayoutVersion::of(&bytes);
     match layout_state(&layout_path(name), name, &SnapEntry::File(bytes)) {
@@ -1905,7 +1910,9 @@ impl Store {
                     let layout = Layout::from_file(&built_in.file());
                     (layout.map_err(|error| refused(&error))?, None)
                 }
-                None => layout_now(root, &name).map(|(layout, found)| (layout, Some(found)))?,
+                None => {
+                    layout_now(root, part, &name).map(|(layout, found)| (layout, Some(found)))?
+                }
             };
             let built_in = version.is_none();
             let changed = layout.apply(change).map_err(|error| refused(&error))?;

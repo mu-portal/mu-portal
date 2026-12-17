@@ -778,6 +778,30 @@ async fn a_refused_save_keeps_the_old_layout_file() {
 }
 
 #[tokio::test]
+async fn an_edit_of_a_file_with_a_bad_name_gives_its_notice() {
+    use mu_config::layout::{BlockId, Change};
+    let dir = world_dir();
+    write(
+        dir.path(),
+        "clients/layouts/Mine.toml",
+        "place = [\"output\"]\n",
+    );
+    let notice = part(dir.path())
+        .notices()
+        .into_iter()
+        .find(|notice| notice.path == "clients/layouts/Mine.toml")
+        .expect("a notice of the file");
+    let store = open(dir.path());
+    let hide = Change::Hide(BlockId::new("tabs").expect("an id"));
+    let error = store
+        .edit_layout("Mine", hide, None, None, false)
+        .await
+        .expect_err("Mine is no layout name")
+        .to_string();
+    assert!(error.contains(&notice.text), "{error}");
+}
+
+#[tokio::test]
 async fn a_refused_edit_of_a_built_in_layout_writes_no_layout_file() {
     use mu_config::layout::{BlockId, Change};
     let dir = world_dir();
