@@ -2494,6 +2494,8 @@ fn the_list_of_the_layouts() {
 #[test]
 fn a_reset_after_a_dismiss() {
     let mut model = model();
+    // The first Reset clears no pane.
+    update(&mut model, reset());
     support::refuse_a_line(&mut model, "alpha/aria", "down");
     press(&mut model, KeyCode::Escape, Modifiers::NONE);
     update(&mut model, reset());
@@ -2526,6 +2528,7 @@ fn a_reset_while_lines_wait() {
 #[test]
 fn a_reset_shows_no_alert() {
     let mut model = model();
+    update(&mut model, reset());
     support::refuse_a_line(&mut model, "alpha/aria", "down");
     update(&mut model, Msg::Tick(10_000));
     let before = model.shows_an_alert();
@@ -2592,6 +2595,7 @@ fn a_warning_of_the_first_configuration_shows() {
 #[test]
 fn a_failed_control_comes_back_after_a_reset() {
     let mut model = model();
+    update(&mut model, reset());
     update(
         &mut model,
         Msg::Control {
