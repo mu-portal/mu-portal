@@ -82,12 +82,12 @@ pub(crate) struct Link {
 impl Look {
     fn line(&self, line: Line) -> Shown {
         let of_part = |part: Part| vec![(0, style(self.theme.style(part), self.truecolor))];
-        let mut link = None;
+        let mut image = None;
         let (text, spans) = match line.kind {
             LineKind::Game | LineKind::Echo(Sender::Player) => (line.text, spans_of(&line.runs)),
             LineKind::Image { event } => {
                 let text = clean(&line.text);
-                link = Some(Link {
+                image = Some(Link {
                     event,
                     url: line.text,
                     start: 0,
@@ -104,7 +104,11 @@ impl Look {
                 (led(&self.theme, part, line.text), of_part(part))
             }
         };
-        let shown = Shown { text, spans, link };
+        let shown = Shown {
+            text,
+            spans,
+            link: image,
+        };
         if self.all_worlds {
             prefixed(line.owner.as_deref().unwrap_or("client"), shown)
         } else {

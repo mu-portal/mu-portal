@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use mu_model::clean;
 use ratatui::layout::Size;
 
 use crate::pane::Image;
@@ -12,6 +13,9 @@ const COLUMNS_MAX: u16 = 40;
 
 /// The most rows of a picture.
 const ROWS_MAX: u16 = 20;
+
+/// The most failures that the client holds.
+const FAILURES_MAX: usize = 512;
 
 /// The size of a cell in pixels, for a terminal that does not give one.
 pub const CELL: Size = Size::new(10, 20);
@@ -42,10 +46,18 @@ pub fn size_in_cells(width: u32, height: u32, cell: Size) -> Size {
 /// What the line of a URL shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum State {
+    /// The URL, because the server did not answer yet.
+    Asked,
     /// The picture, which the terminal holds.
     Shown(Image),
     /// The URL after the reason why no picture came.
-    Failed(String),
+    Failed {
+        reason: String,
+        /// The time from which a new request can work, in milliseconds since the Unix epoch.
+        retry_at: Option<i64>,
+        /// The number of the failure. A newer one has a larger number.
+        number: u64,
+    },
 }
 
 /// What the image line of each URL shows. A line whose URL is not here shows its URL. Every pane
@@ -53,6 +65,8 @@ enum State {
 #[derive(Clone, Debug, Default)]
 pub struct Pictures {
     states: HashMap<String, State>,
+    /// The count of the failures that came.
+    failures: u64,
 }
 
 impl Pictures {
@@ -61,25 +75,69 @@ impl Pictures {
         self.states.insert(url.to_owned(), State::Shown(image));
     }
 
-    /// Shows `reason` and the URL in each line of `url`.
+    /// Shows `reason` and the URL in each line of `url`. A control character of the reason shows as
+    /// U+FFFD.
     pub fn fail(&mut self, url: &str, reason: &str) {
-        self.states
-            .insert(url.to_owned(), State::Failed(reason.to_owned()));
+        self.fail_until(url, reason, None);
+    }
+
+    /// Shows `reason` as [`Self::fail`] does. From the time `retry_at`, the URL needs a new
+    /// request. Over 512 failures, the oldest one goes.
+    pub(crate) fn fail_until(&mut self, url: &str, reason: &str, retry_at: Option<i64>) {
+        self.failures += 1;
+        let failed = State::Failed {
+            reason: clean(reason),
+            retry_at,
+            number: self.failures,
+        };
+        self.states.insert(url.to_owned(), failed);
+        let numbers = || {
+            self.states.values().filter_map(|state| match state {
+                State::Failed { number, .. } => Some(*number),
+                State::Asked | State::Shown(_) => None,
+            })
+        };
+        if numbers().count() > FAILURES_MAX
+            && let Some(oldest) = numbers().min()
+        {
+            self.states.retain(
+                |_, state| !matches!(state, State::Failed { number, .. } if *number == oldest),
+            );
+        }
+    }
+
+    /// Notes that the client asked for `url`. Its lines show the URL.
+    pub(crate) fn ask(&mut self, url: &str) {
+        self.states.insert(url.to_owned(), State::Asked);
+    }
+
+    /// Forgets `url`. Its lines show the URL, and it needs a new request.
+    pub(crate) fn forget(&mut self, url: &str) {
+        self.states.remove(url);
+    }
+
+    /// Whether `url` needs a request at the time `now_ms`.
+    pub(crate) fn needs(&self, url: &str, now_ms: i64) -> bool {
+        match self.states.get(url) {
+            None => true,
+            Some(State::Failed { retry_at, .. }) => retry_at.is_some_and(|at| now_ms >= at),
+            Some(State::Asked | State::Shown(_)) => false,
+        }
     }
 
     /// The image that the lines of `url` show.
     pub(crate) fn image(&self, url: &str) -> Option<Image> {
         match self.states.get(url)? {
             State::Shown(image) => Some(*image),
-            State::Failed(_) => None,
+            State::Asked | State::Failed { .. } => None,
         }
     }
 
     /// The reason that the lines of `url` show.
     pub(crate) fn reason(&self, url: &str) -> Option<&str> {
         match self.states.get(url)? {
-            State::Failed(reason) => Some(reason),
-            State::Shown(_) => None,
+            State::Failed { reason, .. } => Some(reason),
+            State::Asked | State::Shown(_) => None,
         }
     }
 }

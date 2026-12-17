@@ -8,6 +8,7 @@ use mu_config::KeyContext;
 use mu_config::layout::{BlockId, BlockKind};
 use mu_model::command;
 use mu_model::{Change, Command, Front, Level, Owner, PaneKey, SendMode, Sent};
+use ratatui::layout::Size;
 use ratatui_textarea::{CursorMove, Input, Key};
 use termina::Event as TermEvent;
 use termina::escape::csi::{Csi, DecPrivateMode, DecPrivateModeCode, Device, Mode};
@@ -44,6 +45,11 @@ pub enum Msg {
     Behind,
     /// The result of the startup probe.
     Probe(Outcome),
+    /// The size of a cell of the terminal in pixels, if the terminal gives one.
+    Cell(Option<Size>),
+    /// A frame showed an image line that needs a request, as
+    /// [`Model::wants_pictures`] says.
+    Drawn,
     /// The bytes of an answer that the end of the probe cut, after the early input. The model
     /// holds them if it waits for late answers, and drops them if it does not.
     CutReply(Vec<u8>),
@@ -187,6 +193,11 @@ pub enum Effect {
         /// The bytes of a PNG file.
         png: Vec<u8>,
     },
+    /// Delete the image `id` from the terminal.
+    DeleteImage {
+        /// The id of the image.
+        id: u32,
+    },
 }
 
 /// What an [`Effect::Wait`] is for.
@@ -216,9 +227,11 @@ pub fn update_at(model: &mut Model, now_ms: i64, msg: Msg) -> Vec<Effect> {
 
 /// Changes `model` for `msg` and returns the effects for the loop to perform, in order. If
 /// the screen changes with the clock and no tick of the clock waits, an effect is the wait of the
-/// next tick. If the journal loads and no frame of its box waits, the last effect is that wait.
+/// next tick. Each message also takes the answers for pictures that wait in the core, because the
+/// change that names them can be lost. If the journal loads and no frame of its box waits, the last effect is that wait.
 pub fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
     let mut effects = step(model, msg);
+    effects.extend(model.take_pictures());
     if model.tick == TickWait::Idle && model.needs_tick() {
         model.tick = TickWait::Waiting;
         effects.push(Effect::Wait {
@@ -284,6 +297,14 @@ fn step(model: &mut Model, msg: Msg) -> Vec<Effect> {
             model.late.hold(bytes);
             Vec::new()
         }
+        Msg::Cell(cell) => {
+            model.album.set_cell(cell);
+            Vec::new()
+        }
+        Msg::Drawn => {
+            model.ask_pictures();
+            Vec::new()
+        }
     }
 }
 
@@ -313,6 +334,14 @@ fn on_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
             .into_iter()
             .flat_map(|key| on_input_key(model, key))
             .collect(),
+        Taken::Graphics(text) => {
+            if let Some((id, message)) = probe::graphics_answer(&text)
+                && message != probe::GRAPHICS_OK
+            {
+                model.refuse_picture(id, message);
+            }
+            Vec::new()
+        }
         Taken::Events(events) => events
             .into_iter()
             .flat_map(|event| update(model, Msg::Terminal(event)))

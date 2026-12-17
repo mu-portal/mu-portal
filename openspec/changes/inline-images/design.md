@@ -196,13 +196,15 @@ A new module `pictures.rs` of `mu-tui` has the type `Pictures`. It maps a URL to
 
 One picture takes these steps:
 
-1. `view` notes the URLs of the image lines that the frame shows. If one of them needs a request, the loop puts `Msg::Drawn` into its queue after the frame. `update` then calls `ask_picture` for each of them. If the core refuses one, the client asks for nothing more until it took an answer. The frame after that answer starts the next request. So no frame follows only from a refused request, and the loop reads its sources.
+1. `view` notes the URLs of the image lines that the frame shows. If one of them needs a request, the loop puts `Msg::Drawn` into its queue after the frame. This message alone needs no new frame. `update` then calls `ask_picture` for each of them. If the core refuses one, the client asks for nothing more until it took an answer. The frame after that answer starts the next request. So no frame follows only from a refused request, and the loop reads its sources.
 2. The change with `StatePart::Pictures` comes. `update` takes the answers at the end of each message, and not only for this change, because a full queue can drop the change and a snapshot can already include it. A message also follows a dropped change. `Model::sync` does not take them, because `view` calls it inside the draw while a journal loads, and an effect cannot run there. For a picture with a new content id, it makes an `Image` with a new id and the size of D11, and returns `Effect::TransmitImage`. The loop does each effect before the next frame, so the terminal has the picture before the placeholders.
 3. With more than 64 pictures, `update` also returns `Effect::DeleteImage` for the one that a frame showed the longest time ago. The map forgets its URLs. A picture of the last frame never goes. While the last frame shows 64 pictures, the client asks for nothing, and it drops an answer that still comes. The map then forgets the URL of that answer, so a later frame with fewer pictures asks for it again. Without this rule, 65 pictures on one screen would push each other out without end. 64 pictures of 960 by 960 pixels take 236 MB in the terminal, and kitty deletes pictures over 320 MB by itself.
 
 The ids start at 256, above the id 31 of the probe. An id is never used again in one run. So a late error names only its own picture.
 
-The map holds at most 512 failures. The time of a retry comes from the clock of the model.
+The map holds at most 512 failures. The time of a retry comes from the clock of the model. One picture keeps at most 64 URLs, because a game can name the same picture at many URLs. Over that, the oldest URL that is not on the screen goes.
+
+The type `Album` of the model holds the rest: the pictures of the terminal, the image lines of the last frame, the refused content ids and the size of a cell. The panes do not need it, so they share only `Pictures`.
 
 When a line changes its rows, an anchor on it moves to the start of the line. A pane at the bottom has no anchor, so it stays at the bottom. An image line is one unit for a selection, so a selection end on it does not depend on its rows, and its row shows as selected as a whole.
 
@@ -210,7 +212,7 @@ On the normal way out, `screen::leave` writes the delete command for each pictur
 
 ### D11: The size in cells
 
-`Pictures` gets the size of a cell from `screen::cell`, which the loop reads at the start and after each resize of the terminal. With none, it uses 10 by 20 pixels.
+`Album` gets the size of a cell from `screen::cell`, which the loop reads at the start and after each resize of the terminal. With none, it uses 10 by 20 pixels.
 
 The factor is the smallest of 1, 40 columns by the width, and 20 rows by the height. Each side is then rounded up, and it is at least 1. `kitty` fits the picture into that box and keeps the proportions. 40 columns are half of a common terminal, so a picture fits into one of two panes side by side.
 

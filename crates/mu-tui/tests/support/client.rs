@@ -71,6 +71,9 @@ pub enum Effect {
         image: Image,
         png: Vec<u8>,
     },
+    DeleteImage {
+        id: u32,
+    },
     Send(Send),
     ListWorlds,
     Connect {
@@ -126,6 +129,7 @@ impl From<mu_tui::Effect> for Effect {
             },
             mu_tui::Effect::ClipboardWrite(text) => Self::ClipboardWrite(text),
             mu_tui::Effect::TransmitImage { image, png } => Self::TransmitImage { image, png },
+            mu_tui::Effect::DeleteImage { id } => Self::DeleteImage { id },
         }
     }
 }

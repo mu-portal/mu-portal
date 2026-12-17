@@ -293,6 +293,27 @@ impl PaneState {
         self.pictures = pictures;
     }
 
+    /// The image lines on the screen of the last render, each one time: the event that names the
+    /// picture, and the URL.
+    pub(crate) fn images_on_screen(&mut self) -> Vec<(u64, String)> {
+        let mut lines: Vec<LineId> = self
+            .drawn
+            .iter()
+            .filter_map(|row| match row.drawn {
+                Drawn::Text { line, .. } => Some(line),
+                Drawn::Unfinished => None,
+            })
+            .collect();
+        lines.dedup();
+        lines
+            .into_iter()
+            .filter_map(|line| {
+                let link = self.window.line(line.0)?.link.as_ref()?;
+                Some((link.event, link.url.clone()))
+            })
+            .collect()
+    }
+
     /// Shows `text` with its styles as the unfinished line after the newest line, or no
     /// unfinished line. Each control character of the text shows as U+FFFD.
     pub fn set_unfinished(&mut self, text: Option<&StyledText>) {

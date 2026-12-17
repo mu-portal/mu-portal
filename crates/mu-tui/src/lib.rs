@@ -39,7 +39,7 @@ pub use model::{Level, MIN_COLUMNS, MIN_ROWS, Model, Owner, PaneId, PaneKey};
 pub use pane::{Caps, IMAGE_CELLS, IMAGE_IDS, Image, LineId, OutputPane, PaneState, Position};
 pub use pictures::Pictures;
 pub use registry::{ENTRIES, Entry, EntryId, Group, candidates};
-pub use run::{draw_frame, ended, needs_frame, run, step, take};
+pub use run::{Pending, draw_frame, ended, first_msgs, needs_frame, run, step, take};
 pub use update::{Action, Effect, LOADING_FRAME, Msg, TICK, Timer, update, update_at};
 pub use view::{catalog_blocks, drawn_blocks, view};
 pub use window::{Look, Source};

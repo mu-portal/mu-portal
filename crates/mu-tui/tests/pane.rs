@@ -604,6 +604,19 @@ fn a_failed_line_shows_the_reason_first() {
 }
 
 #[test]
+fn a_reason_with_control_characters() {
+    let mut pane = image_pane(true);
+    push_url(&mut pane, MAP);
+    let mut pictures = Pictures::default();
+    pictures.fail(MAP, "bad\x1b[2J\x07");
+    pane.set_pictures(pictures.into());
+    assert_eq!(
+        rows(&render(&mut pane, 90, 1)),
+        [format!("no picture, bad\u{FFFD}[2J\u{FFFD}: {MAP}")]
+    );
+}
+
+#[test]
 fn a_selected_image_line_is_in_reverse() {
     use ratatui::style::Modifier;
     let mut pane = image_pane(true);
@@ -673,9 +686,15 @@ fn the_image_line_at_the_top_stays_at_the_top() {
     let top = render(&mut pane, 40, 4)[(0, 0)].symbol().to_owned();
     pane.set_pictures(Arc::default());
     let after = rows(&render(&mut pane, 40, 4));
+    show(&mut pane, MAP, Image::new(301, 5, 10).unwrap());
+    let back = render(&mut pane, 40, 4)[(0, 0)].symbol().to_owned();
     assert_eq!(
-        (top.as_str(), after[0].as_str()),
-        ("\u{10EEEE}\u{0310}\u{0305}", MAP)
+        (top.as_str(), after[0].as_str(), back.as_str()),
+        (
+            "\u{10EEEE}\u{0310}\u{0305}",
+            MAP,
+            "\u{10EEEE}\u{0305}\u{0305}"
+        )
     );
 }
 
