@@ -102,6 +102,9 @@ model {
       store = part 'Configuration store' {
         description 'Reads and checks the configuration directory: the worlds, server.toml, the client layers and the layout files in clients/. It resolves the configuration of one client and reloads the client layers. It holds the worlds that the engine has from the directory, and applies their changes at a reload. It writes a layout file and the layout choice of a device layer. It adds a world, writing its new files, and removes a world, deleting its character file, and each one applies that world alone.'
       }
+      images = part 'Image cache' {
+        description 'Fetches a picture from the host of its URL when a client asks for it, and writes it again as a small PNG file. It refuses each address that is not public. It keeps the pictures in memory and in one file, so the next client gets the same picture with no new fetch.'
+      }
 
       api -> sessions 'sends input'
       sessions -> journal 'records events'
@@ -109,6 +112,7 @@ model {
       store -> sessions 'the worlds of the start, each change of a reload, and the world of an add, a remove or a rename'
       api -> store 'resolves one client, asks for a reload, writes a layout or a layout choice, and adds, removes or renames a world'
       store -> api 'each new store hash'
+      api -> images 'asks for the picture of a line, for a client'
     }
 
     terminal.core -> server.api 'commands, event stream and configuration watch'
