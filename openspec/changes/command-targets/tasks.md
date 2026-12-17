@@ -28,9 +28,9 @@ Load the skill `rust-best-practices` before the first change of Rust code. Each 
 
 ## 5. The documentation
 
-- [ ] 5.1 Run the example `copy_cost` with a release build. If the median of a snapshot is more than 10 µs, stop and ask the owner. Make sure that the table of `docs/src/content/docs/decisions/client-layers.md` holds the new numbers if they differ. Verify with `cargo run -p mu-model --release --locked --example copy_cost`. Covers: none
-- [ ] 5.2 Add the three rules of D9 to `docs/src/content/docs/decisions/client-layers.md`, and explain the value that each command carries. Make sure that the page names no issue. Verify by a read of `docs/src/content/docs/decisions/client-layers.md`: the reader learns that all changes come in one numbered sequence, that the core decides the cause of a change where it happens, that each command names the target that the user saw, and what enforces each rule. Covers: none
-- [ ] 5.3 In `docs/src/content/docs/guides/layouts.md`, say when a layout command stops and what the user does then. Make sure that the documentation builds. Verify with `mise run docs:check`. Verify by a read of `docs/src/content/docs/guides/layouts.md`: the reader learns that a layout command changes nothing if the layout on the screen changed first, and that they run it again. Covers: none
+- [x] 5.1 Run the example `copy_cost` with a release build. If the median of a snapshot is more than 10 µs, stop and ask the owner. Make sure that the table of `docs/src/content/docs/decisions/client-layers.md` holds the new numbers if they differ. Verify with `cargo run -p mu-model --release --locked --example copy_cost`. Covers: none
+- [x] 5.2 Add the three rules of D9 to `docs/src/content/docs/decisions/client-layers.md`, and explain the value that each command carries. Make sure that the page names no issue. Verify by a read of `docs/src/content/docs/decisions/client-layers.md`: the reader learns that all changes come in one numbered sequence, that the core decides the cause of a change where it happens, that each command names the target that the user saw, and what enforces each rule. Covers: none
+- [x] 5.3 In `docs/src/content/docs/guides/layouts.md`, say when a layout command stops and what the user does then. Make sure that the documentation builds. Verify with `mise run docs:check`. Verify by a read of `docs/src/content/docs/guides/layouts.md`: the reader learns that a layout command changes nothing if the layout on the screen changed first, and that they run it again. Covers: none
 
 ## 6. The whole workspace
 
