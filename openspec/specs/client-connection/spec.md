@@ -319,7 +319,7 @@ The crate `mu-client` SHALL depend on no crate of a network transport, such as a
 - **THEN** `mu-client` links none of `rustls`, `tokio-rustls`, `hyper-rustls`, `native-tls` and `iroh`
 
 ### Requirement: The verbs take the client rules from the client library
-The source of `mu-cli` SHALL name only these parts of `mu-tui`: the run of the terminal client, its clock and the writer of a layout file. `mu-cli` SHALL take the time limit of a call, the errors of a call and the configuration fetch from `mu-client`.
+The source of `mu-cli` SHALL name only one part of `mu-tui`: the run of the terminal client. `mu-cli` SHALL take the time limit of a call, the errors of a call and the configuration fetch from `mu-client`. It SHALL take the clock and the writer of a layout file from `mu-model`.
 
 #### Scenario: A client rule from the terminal client
 - **GIVEN** a source text of `mu-cli` that names `mu_tui::timed`
@@ -347,9 +347,19 @@ The source of `mu-cli` SHALL name only these parts of `mu-tui`: the run of the t
 - **THEN** it reports each line
 
 #### Scenario: A part that the verbs can name
-- **GIVEN** a source text of `mu-cli` that names `mu_tui::run`, `mu_tui::system_ms` and `mu_tui::layout_file`
+- **GIVEN** a source text of `mu-cli` that names `mu_tui::run`
 - **WHEN** the source rule check reads the text
 - **THEN** it reports nothing
+
+#### Scenario: The writer of a layout file from the terminal client
+- **GIVEN** a source text of `mu-cli` that names `mu_tui::layout_file`
+- **WHEN** the source rule check reads the text
+- **THEN** it reports the name
+
+#### Scenario: The clock from the terminal client
+- **GIVEN** a source text of `mu-cli` that names `mu_tui::system_ms`
+- **WHEN** the source rule check reads the text
+- **THEN** it reports the name
 
 #### Scenario: The source as it is
 - **WHEN** the source rule check reads the source of `mu-cli`
