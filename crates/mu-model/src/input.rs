@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use mu_client::{ClientEvent, Send, SendAnswer, SendId};
+use mu_client::{ClientEvent, LayoutVersion, Send, SendAnswer, SendId};
 use mu_config::{Choice, layout::LayoutFile};
 use mu_proto::{GetClientConfigResponse, World};
 
@@ -33,9 +33,9 @@ pub enum Input {
     Config(Result<Box<GetClientConfigResponse>, String>),
     /// The wait of an [`Effect::RetryConfig`] ended.
     RetryConfig,
-    /// The result of an [`Effect::SaveLayout`] or an [`Effect::UseLayout`]: the reason, if it
-    /// failed.
-    LayoutSaved(Result<(), String>),
+    /// The result of an [`Effect::SaveLayout`] or an [`Effect::UseLayout`]. After a save, it is
+    /// the version of the layout file that the server wrote. A choice gives no version.
+    LayoutSaved(Result<Option<LayoutVersion>, LayoutError>),
     /// The names of the layouts after an [`Effect::ListLayouts`], or the reason that the call
     /// failed.
     Layouts {
@@ -46,6 +46,20 @@ pub enum Input {
     },
     /// Time passed, so a notice can go.
     Tick,
+}
+
+/// Why the server did not take a save or a choice of a layout.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LayoutError {
+    /// The server holds another version of the layout file than the base of the save.
+    Conflict {
+        /// The version of the file that exists, or none if no file exists.
+        existing: Option<LayoutVersion>,
+        /// The message of the server.
+        reason: String,
+    },
+    /// The call failed for another cause, with its text.
+    Failed(String),
 }
 
 /// Where a step to the next layout starts: what the screen had at the command. The answer of the
@@ -105,6 +119,8 @@ pub enum Effect {
         name: String,
         /// The plan, the quiet streams and the tables.
         plan: LayoutFile,
+        /// The version of the file that the save replaces, or none if no file may exist.
+        base: Option<LayoutVersion>,
         /// The name of this device.
         device: String,
         /// The choice of the device layer that then names the layout, or none if the layers

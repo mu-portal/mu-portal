@@ -4,7 +4,7 @@ mod support;
 
 use mu_client::ClientEvent;
 use mu_config::layout::Layout;
-use mu_model::{EditId, EditKind, Effect, Input, Level};
+use mu_model::{Command, EditId, EditKind, Effect, Input, LayoutError, Level};
 use mu_proto::GetClientConfigResponse;
 use support::{ARIA, BRYN, Rig, reply, with_side, world_layout};
 
@@ -105,9 +105,13 @@ fn a_load_ends_an_edit() {
 
 #[test]
 fn a_refused_layout_ends_an_edit() {
-    let (rig, _, before) = editing();
-    rig.port
-        .feed(Input::LayoutSaved(Err("the disk is full".to_owned())));
+    let rig = Rig::new();
+    let before = rig.layout();
+    rig.run(Command::PaneHide("tabs".to_owned()));
+    let (rig, ..) = editing_in(rig);
+    rig.port.feed(Input::LayoutSaved(Err(LayoutError::Failed(
+        "the disk is full".to_owned(),
+    ))));
     assert_dropped(&rig, &before, ARIA, "the server did not take the change");
 }
 

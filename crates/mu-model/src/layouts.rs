@@ -11,6 +11,7 @@ use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target};
 use crate::edge::{EditId, EditKind, Level};
 use crate::input::{Effect, NextLayout};
 use crate::state::State;
+use crate::state::layout_writes::{Start, Write};
 use crate::state::session::World;
 
 /// The change that the words after the id of `/output <id>` give.
@@ -37,17 +38,50 @@ impl State {
     /// Puts `layout` on the screen under the new name `name`, and saves it. The choice in use then
     /// names it.
     fn save_as(&mut self, name: &LayoutName, layout: Layout) {
-        let plan = layout.file();
         let then = Some(self.choice());
+        let shown = self.layouts.name_of(self.focused()) == name.as_str();
+        let name = name.as_str().to_owned();
+        self.writes.save(name.clone(), layout.clone(), then, shown);
+        // Each entry with this name gets the layout, because the next save of one of them names
+        // the version of this one.
+        self.layouts.show_saved(&name, &layout);
         let world = self.session.focused().map(World::id);
-        self.layouts
-            .show_as(world, name.as_str().to_owned(), layout);
-        self.outbox.effect(Effect::SaveLayout {
-            name: name.as_str().to_owned(),
-            plan,
-            device: self.device.clone(),
-            then,
-        });
+        self.layouts.show_as(world, name, layout.clone());
+        self.layouts.save_in_edit(layout);
+        self.send_write();
+    }
+
+    /// Sends the next write of a layout to the server, unless one is there.
+    pub(crate) fn send_write(&mut self) {
+        let Some(write) = self.writes.release() else {
+            return;
+        };
+        let device = self.device.clone();
+        let effect = match write {
+            Write::Save(save) => Effect::SaveLayout {
+                name: save.name().to_owned(),
+                plan: save.layout().file(),
+                // The version of the last save of this layout is known only now.
+                base: match save.start() {
+                    Start::Shown => self.layouts.version_of(save.name()).cloned(),
+                    Start::New { replaces } => replaces.clone(),
+                },
+                device,
+                then: save.then().cloned(),
+            },
+            Write::Use { name, choice } => Effect::UseLayout {
+                device,
+                name: name.clone(),
+                choice: choice.clone(),
+            },
+        };
+        self.outbox.effect(effect);
+    }
+
+    /// Adds a choice of the layout `name`, or of none to remove the entry, to the writes.
+    fn choose_layout(&mut self, name: Option<String>, choice: Choice) {
+        self.writes.choose(name, choice);
+        self.send_write();
     }
 
     /// The entry or the field that gives the layout on the screen.
@@ -91,16 +125,13 @@ impl State {
     fn save_shown(&mut self) {
         let name = self.layouts.name_of(self.focused()).to_owned();
         let layout = self.layout().clone();
-        let file = layout.file();
         match save_target(&self.choice(), &name, Some(&self.device)) {
             Ok(SaveTarget::Same(name)) => {
                 self.layouts.show_saved(name.as_str(), &layout);
-                self.outbox.effect(Effect::SaveLayout {
-                    name: name.as_str().to_owned(),
-                    plan: file,
-                    device: self.device.clone(),
-                    then: None,
-                });
+                self.layouts.save_in_edit(layout.clone());
+                self.writes
+                    .save(name.as_str().to_owned(), layout, None, true);
+                self.send_write();
             }
             Ok(SaveTarget::New(target)) => self.save_as(&target, layout),
             Err(error) => {
@@ -317,11 +348,7 @@ impl State {
                 "this world has a layout of its own, so the screen does not change. Use /layout here <name>",
             );
         }
-        self.outbox.effect(Effect::UseLayout {
-            device: self.device.clone(),
-            name: Some(name.to_owned()),
-            choice: Choice::Default,
-        });
+        self.choose_layout(Some(name.to_owned()), Choice::Default);
     }
 
     /// `/layout here <name>`, or `/layout here` with no name.
@@ -340,11 +367,7 @@ impl State {
             );
             return;
         };
-        self.outbox.effect(Effect::UseLayout {
-            device: self.device.clone(),
-            name: name.map(str::to_owned),
-            choice: Choice::Entry(key),
-        });
+        self.choose_layout(name.map(str::to_owned), Choice::Entry(key));
     }
 
     /// `/layout save <name>`: the layout on the screen under `name`, which the
@@ -367,11 +390,7 @@ impl State {
         let Some(name) = name else {
             return;
         };
-        self.outbox.effect(Effect::UseLayout {
-            device: self.device.clone(),
-            name: Some(name),
-            choice: next.choice,
-        });
+        self.choose_layout(Some(name), next.choice);
     }
 }
 

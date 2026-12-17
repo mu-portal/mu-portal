@@ -5,19 +5,20 @@ mod support;
 use std::collections::{BTreeMap, BTreeSet};
 
 use mu_client::{ClientEvent, Send};
-use mu_config::Kind;
 use mu_config::layout::Change as LayoutChange;
+use mu_config::{Choice, Kind};
 use mu_model::{
-    Bounds, Change, Changed, Command, Core, EditId, EditKind, Effect, Input, Level, Line, NewLines,
-    PaneId, SendMode, Setup, Snapshot, StatePart, StyledText,
+    Bounds, Change, Changed, Command, Core, EditId, EditKind, Effect, Input, LayoutError, Level,
+    Line, NewLines, PaneId, SendMode, Setup, Snapshot, StatePart, StyledText,
 };
 use mu_proto::GetClientConfigResponse;
 use proptest::prelude::*;
-use support::{ARIA, BRYN, Rig, notice, parts, reply, send_of, texts, with_side, world_layout};
+use support::store::{Store, content, version};
+use support::{ARIA, BRYN, Rig, notice, parts, reply, send_of, texts, with_side};
 
-/// The layout of two outputs that show the stream `pages`.
-fn with_two_pages() -> Rig {
-    Rig::with_layout(
+/// The store whose layout `mine` has two outputs that show the stream `pages`.
+fn two_pages() -> Store {
+    let plan = support::plan(
         &[
             "output",
             "output as west right of main",
@@ -29,7 +30,16 @@ fn with_two_pages() -> Rig {
             ("east", &["pages"], false),
             ("main", &["main", "notices"], false),
         ],
-    )
+    );
+    Store::new("mine", &plan)
+}
+
+/// A core with the configuration of [`two_pages`].
+fn with_two_pages() -> Rig {
+    let rig = Rig::with_config(two_pages().config());
+    // A bad layout gives a notice, and the default layout stays.
+    assert_eq!(rig.port.kept_notices(), []);
+    rig
 }
 
 /// A core with no world and with a kept notice, which the first world takes.
@@ -336,7 +346,19 @@ enum Act {
     Reset(u64),
     Resume,
     Lose,
-    Apply(u8),
+    /// Another device or an editor changes the store.
+    Elsewhere(Elsewhere),
+    /// The watch gives the store hash of the store.
+    Watch,
+    /// The end of the save or the choice of a layout that runs.
+    EndWrite(End),
+    /// The end of one of the calls for the configuration that run.
+    EndConfig {
+        at: usize,
+        end: End,
+    },
+    /// The end of the wait for a new call for the configuration.
+    EndWait,
     Tick(u16),
     /// A text from the editor of a world. It can be a world that does not have the focus.
     Send {
@@ -362,6 +384,74 @@ enum Act {
         late: bool,
         save: bool,
     },
+}
+
+/// How a call ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum End {
+    /// The server does the call now, and its answer comes.
+    Now,
+    /// The call fails, and the server did nothing.
+    Failed,
+    /// For a write, the server does it, and then the call fails. For the configuration, the
+    /// answer of the moment of the call comes only now.
+    Late,
+}
+
+/// A change of the store that does not come from the core.
+#[derive(Clone, Copy, Debug)]
+enum Elsewhere {
+    Put(&'static str, &'static [&'static str]),
+    Remove(&'static str),
+    Use(&'static str),
+    /// The layout of the entry of the world `beta/bryn`.
+    Entry(Option<&'static str>),
+}
+
+/// The acts that change a layout, and the ones that the writes of the layouts wait for.
+fn layout_act() -> impl Strategy<Value = Act> {
+    let name = || prop::sample::select(vec!["mine", "laptop", "evening", "chat"]);
+    let lines = prop::sample::select(vec![
+        &["output", "editor below main"][..],
+        &["output", "tabs above main", "editor below main"],
+        &["no sentence"],
+    ]);
+    let elsewhere = prop_oneof![
+        4 => (name(), lines).prop_map(|(name, lines)| Elsewhere::Put(name, lines)),
+        1 => name().prop_map(Elsewhere::Remove),
+        1 => prop_oneof![name(), Just("default")].prop_map(Elsewhere::Use),
+        1 => prop::option::of(name()).prop_map(Elsewhere::Entry),
+    ];
+    let end = || {
+        prop_oneof![
+            5 => Just(End::Now),
+            1 => Just(End::Failed),
+            2 => Just(End::Late),
+        ]
+    };
+    let command = prop::sample::select(vec![
+        Command::FocusNext,
+        Command::LayoutUse("chat".to_owned()),
+        Command::LayoutUse("default".to_owned()),
+        Command::LayoutSave("evening".to_owned()),
+        Command::LayoutSave("mine".to_owned()),
+        Command::Place("output as west right of main".to_owned()),
+        Command::Place("tabs above main".to_owned()),
+        Command::PaneHide("west".to_owned()),
+        Command::PaneHide("tabs".to_owned()),
+    ]);
+    let kind = prop::sample::select(vec![EditKind::Arrange, EditKind::Drag]);
+    prop_oneof![
+        6 => command.prop_map(|command| Act::Run { command, back: 0 }),
+        2 => elsewhere.prop_map(Act::Elsewhere),
+        2 => Just(Act::Watch),
+        5 => end().prop_map(Act::EndWrite),
+        4 => (0..3_usize, end()).prop_map(|(at, end)| Act::EndConfig { at, end }),
+        1 => Just(Act::EndWait),
+        1 => kind.prop_map(Act::BeginEdit),
+        1 => Just(Act::ShowEdit { late: false }),
+        1 => any::<bool>().prop_map(|save| Act::EndEdit { late: false, save }),
+    ]
 }
 
 fn act() -> impl Strategy<Value = Act> {
@@ -402,7 +492,7 @@ fn act() -> impl Strategy<Value = Act> {
         2 => (0..6u64).prop_map(Act::Reset),
         1 => Just(Act::Resume),
         1 => Just(Act::Lose),
-        1 => (0..3u8).prop_map(Act::Apply),
+        8 => layout_act(),
         1 => (0..12_000u16).prop_map(Act::Tick),
         3 => (prop::option::of(world), text, back.clone())
             .prop_map(|(world, text, back)| Act::Send { world, text, back }),
@@ -425,6 +515,21 @@ struct Run {
     edits: Vec<EditId>,
     /// The snapshot directly before each command.
     before: Vec<Snapshot>,
+    store: Store,
+    /// The save or the choice of a layout that is with the server.
+    write: Option<Effect>,
+    /// The calls for the configuration that are with the server.
+    asked: Vec<Asked>,
+    /// Whether the core waits before its next call for the configuration.
+    waits: bool,
+}
+
+/// A call for the configuration.
+struct Asked {
+    /// The answer of the moment of the call.
+    then: GetClientConfigResponse,
+    /// Whether a write went out after the call.
+    old: bool,
 }
 
 impl Run {
@@ -436,7 +541,45 @@ impl Run {
             sent: None,
             edits: Vec::new(),
             before: Vec::new(),
+            store: two_pages(),
+            write: None,
+            asked: Vec::new(),
+            waits: false,
         }
+    }
+
+    /// Whether a write is with the server, or a call for the configuration from before the last
+    /// one.
+    fn holds(&self) -> bool {
+        self.write.is_some() || self.asked.iter().any(|asked| asked.old)
+    }
+
+    /// The name and the content of the layout on the screen.
+    fn screen(&self) -> (String, String) {
+        let shown = self.rig.snapshot().layout;
+        (shown.name, content(&shown.layout))
+    }
+
+    /// Ends the calls that run until none is left, and the configuration of the store is the one
+    /// of the core.
+    fn settle(&mut self) {
+        for _ in 0..1000 {
+            self.act(Act::Watch);
+            self.take();
+            if self.write.is_some() {
+                self.act(Act::EndWrite(End::Now));
+            } else if !self.asked.is_empty() {
+                self.act(Act::EndConfig {
+                    at: 0,
+                    end: End::Now,
+                });
+            } else if self.waits {
+                self.act(Act::EndWait);
+            } else {
+                return;
+            }
+        }
+        panic!("the calls have no end");
     }
 
     /// The last edit, or the first one if `late`.
@@ -474,15 +617,42 @@ impl Run {
             Act::Reset(events) => rig.reset(events),
             Act::Resume => rig.resume(),
             Act::Lose => rig.lose(),
-            Act::Apply(revision) => {
-                let layouts = vec![world_layout(BRYN, "chat", &["output", "editor below main"])];
-                apply(
-                    rig,
-                    GetClientConfigResponse {
-                        world_layouts: if revision == 1 { layouts } else { Vec::new() },
-                        ..reply(&revision.to_string())
-                    },
-                );
+            Act::Elsewhere(Elsewhere::Put(name, lines)) => self.store.put(name, lines),
+            Act::Elsewhere(Elsewhere::Remove(name)) => self.store.remove(name),
+            Act::Elsewhere(Elsewhere::Use(name)) => {
+                self.store.choose(&Choice::Default, Some(name));
+            }
+            Act::Elsewhere(Elsewhere::Entry(name)) => {
+                let bryn = Choice::Entry(BRYN.parse().expect("a key"));
+                self.store.choose(&bryn, name);
+            }
+            Act::Watch => rig.feed(ClientEvent::StoreHash(self.store.hash().into())),
+            Act::EndWrite(end) => {
+                if let Some(write) = self.write.take() {
+                    let down = LayoutError::Failed("down".to_owned());
+                    let result = match end {
+                        End::Now => self.store.take(&write),
+                        End::Failed => Err(down),
+                        End::Late => self.store.take(&write).and(Err(down)),
+                    };
+                    rig.port.feed(Input::LayoutSaved(result));
+                }
+            }
+            Act::EndConfig { at, end } => {
+                if at < self.asked.len() {
+                    let asked = self.asked.remove(at);
+                    let result = match end {
+                        End::Now => Ok(Box::new(self.store.config())),
+                        End::Failed => Err("down".to_owned()),
+                        End::Late => Ok(Box::new(asked.then)),
+                    };
+                    rig.port.feed(Input::Config(result));
+                }
+            }
+            Act::EndWait => {
+                if std::mem::take(&mut self.waits) {
+                    rig.port.feed(Input::RetryConfig);
+                }
             }
             Act::Tick(time) => {
                 self.now += i64::from(time);
@@ -532,6 +702,22 @@ impl Run {
         let (effects, changes) = self.rig.take();
         if let Some(send) = send_of(&effects) {
             self.sent = Some(send);
+        }
+        for effect in &effects {
+            match effect {
+                Effect::SaveLayout { .. } | Effect::UseLayout { .. } => {
+                    self.write = Some(effect.clone());
+                    for asked in &mut self.asked {
+                        asked.old = true;
+                    }
+                }
+                Effect::FetchConfig => self.asked.push(Asked {
+                    then: self.store.config(),
+                    old: false,
+                }),
+                Effect::RetryConfig { .. } => self.waits = true,
+                _ => {}
+            }
         }
         (effects, changes)
     }
@@ -603,7 +789,166 @@ fn an_old_notice_in_a_new_pane_comes_with_no_text() {
     }
 }
 
+/// A change of the layouts that the user made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Made {
+    /// The name and the content of the layout on the screen after the change.
+    Save(String, String),
+    /// The name that a command chose.
+    Use(Option<String>),
+}
+
+impl Made {
+    /// The write that `effect` asks the server for.
+    fn of(effect: &Effect) -> Option<Self> {
+        match effect {
+            Effect::SaveLayout { name, plan, .. } => {
+                let content = version(plan).as_str().to_owned();
+                Some(Self::Save(name.clone(), content))
+            }
+            Effect::UseLayout { name, .. } => Some(Self::Use(name.clone())),
+            _ => None,
+        }
+    }
+}
+
+/// Does `act`. If it is one that can write a layout, the result is the write that it can make.
+fn make(run: &mut Run, act: Act) -> Option<Made> {
+    let used = match &act {
+        Act::Run {
+            command: Command::LayoutUse(name),
+            ..
+        } => Some(Made::Use(Some(name.clone()))),
+        _ => None,
+    };
+    let writes = matches!(act, Act::Run { .. } | Act::EndEdit { .. });
+    run.act(act);
+    writes.then(|| {
+        used.unwrap_or_else(|| {
+            let (name, content) = run.screen();
+            Made::Save(name, content)
+        })
+    })
+}
+
 proptest! {
+    #[test]
+    fn the_layout_writes_go_one_after_the_other(
+        acts in prop::collection::vec(layout_act(), 1..60),
+    ) {
+        let mut run = Run::new(with_two_pages());
+        let mut made = Vec::new();
+        let mut next = 0;
+        for act in acts {
+            made.extend(make(&mut run, act));
+            let out = usize::from(run.write.is_some());
+            let writes: Vec<_> = run.take().0.iter().filter_map(Made::of).collect();
+            prop_assert!(out + writes.len() <= 1, "{out} is out, and then {writes:?}");
+            for write in writes {
+                let at = made[next..].iter().position(|each| *each == write);
+                prop_assert!(at.is_some(), "{write:?} is not in {:?}", &made[next..]);
+                next += at.unwrap_or_default() + 1;
+            }
+        }
+    }
+
+    #[test]
+    fn no_configuration_applies_while_a_write_is_out(
+        acts in prop::collection::vec(layout_act(), 1..60),
+    ) {
+        let mut run = Run::new(with_two_pages());
+        // Whether a write went out since the last call for the configuration.
+        let mut owes = false;
+        for act in acts {
+            let held = matches!(act, Act::EndConfig { .. }) && run.holds();
+            let before = run.rig.snapshot();
+            run.act(act);
+            if held {
+                let after = run.rig.snapshot();
+                prop_assert_eq!(after.configuration, before.configuration);
+                prop_assert_eq!(after.layout, before.layout);
+            }
+            let holds = run.holds();
+            for effect in run.take().0 {
+                match effect {
+                    Effect::FetchConfig => {
+                        prop_assert!(!holds, "a call while a write is out");
+                        owes = false;
+                    }
+                    Effect::SaveLayout { .. } | Effect::UseLayout { .. } => owes = true,
+                    _ => {}
+                }
+            }
+            prop_assert!(!owes || run.holds(), "no call after the last write");
+        }
+        if let Some(edit) = run.edit(false) {
+            run.rig.core.end_edit(edit, false);
+        }
+        run.settle();
+        let shown = run.rig.snapshot();
+        prop_assert_eq!(shown.configuration.store_hash, run.store.hash());
+        let served = Rig::with_config(run.store.config());
+        if served.port.kept_notices().is_empty() {
+            if shown.focus.as_deref() == Some(BRYN) {
+                served.focus(BRYN);
+            }
+            prop_assert_eq!(shown.layout.layout, served.layout());
+        }
+    }
+
+    #[test]
+    fn each_save_names_the_version_of_its_content(
+        acts in prop::collection::vec(layout_act(), 1..60),
+    ) {
+        let mut run = Run::new(with_two_pages());
+        // The layout on the screen, without the steps of an edit after the last save.
+        let mut start = run.screen();
+        // Each change, with the layout that it started from.
+        let mut made = Vec::new();
+        // The save that the last warning was about, and the version that it named.
+        let mut warned = None;
+        for act in acts {
+            let lands = match act {
+                Act::EndWrite(End::Now | End::Late) => run.write.clone(),
+                _ => None,
+            };
+            if let Some(Effect::SaveLayout { name, base: Some(base), .. }) = &lands
+                && run.store.version_of(name).as_ref() == Some(base)
+            {
+                let write = lands.as_ref().and_then(Made::of);
+                let replaced = (name.clone(), base.as_str().to_owned());
+                prop_assert!(
+                    made.contains(&(replaced.clone(), write.clone()))
+                        || warned == Some((write.clone(), base.clone())),
+                    "{write:?} replaces {replaced:?}"
+                );
+            }
+            let existing = match &lands {
+                Some(Effect::SaveLayout { name, base, .. }) => {
+                    run.store.version_of(name).filter(|found| Some(found) != base.as_ref())
+                }
+                _ => None,
+            };
+            let names = matches!(&act, Act::Run { command: Command::LayoutSave(_), .. });
+            let runs = matches!(act, Act::Run { .. });
+            let before = run.screen();
+            if let Some(write) = make(&mut run, act) {
+                made.push((start.clone(), Some(write)));
+            }
+            let saves = names || (runs && run.screen() != before);
+            let asks = |text: &str| text.contains("Do the same again to replace it");
+            if let Some(existing) = existing
+                && run.rig.alert().is_some_and(|alert| asks(&alert.text))
+            {
+                warned = Some((lands.as_ref().and_then(Made::of), existing));
+            }
+            if saves || run.rig.snapshot().edit.is_none() {
+                start = run.screen();
+            }
+            run.take();
+        }
+    }
+
     #[test]
     fn a_snapshot_and_the_later_changes_give_the_state(
         acts in prop::collection::vec((act(), any::<bool>()), 1..60),

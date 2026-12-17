@@ -86,6 +86,12 @@ impl ConfigFollow {
         self.calm();
     }
 
+    /// Forgets the hash of the configuration that the client applied, so the configuration counts
+    /// as stale until the client applies one.
+    pub fn forget_applied(&mut self) {
+        self.applied = None;
+    }
+
     /// Takes the newest store hash. Gives whether to fetch: the configuration is stale.
     pub fn hash(&mut self, hash: StoreHash) -> bool {
         self.newest = Some(hash);

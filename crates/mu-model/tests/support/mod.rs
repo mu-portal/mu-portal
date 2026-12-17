@@ -2,6 +2,8 @@
 
 #![allow(dead_code, reason = "each test binary uses a part of this module")]
 
+pub mod store;
+
 use std::cell::Cell;
 
 use mu_client::{ClientError, ClientEvent, LostCause, Refusal, Send, SendAnswer};

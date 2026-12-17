@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use mu_client::LayoutVersion;
 use mu_config::layout::{BUILT_IN, Block, BlockId, BuiltIn, DEFAULT_LAYOUT, Layout, LayoutFile};
 use mu_config::{Choice, WorldId, layout_for};
 
@@ -34,8 +35,12 @@ pub(crate) type WorldLayouts = BTreeMap<String, (String, Layout)>;
 pub(crate) struct LayoutSet {
     /// The layouts in use. A change that the server did not take yet is in them too.
     used: Layouts,
-    /// The layouts that the last configuration gave, which a save that failed puts back.
+    /// The layouts that the last configuration gave, with each later save that the server took. A
+    /// save that failed puts them back.
     served: Option<Layouts>,
+    /// The version of the file of each layout, by its name. It stands for the content that the
+    /// last configuration or the last save of this client gave.
+    versions: HashMap<String, LayoutVersion>,
     /// The block that shows in each stack of blocks, by the first block of the stack.
     fronts: HashMap<BlockId, BlockId>,
     /// The names of the layouts that the server knows, or the built-in names before the first
@@ -56,7 +61,7 @@ pub(crate) struct LayoutSet {
 #[derive(Debug)]
 struct Edit {
     info: EditInfo,
-    /// The layout from before the edit.
+    /// The layout from before the edit, or the one of the last save while the edit runs.
     before: Layout,
 }
 
@@ -95,6 +100,31 @@ impl Layouts {
         let world = world.and_then(|id| id.parse::<WorldId>().ok());
         layout_for(world.as_ref(), &self.worlds)
     }
+
+    /// Gives `layout` with the name `name` to `choice`.
+    fn put(&mut self, choice: &Choice, name: String, layout: Layout) {
+        match choice {
+            Choice::Entry(key) => {
+                self.worlds.insert(key.as_str().to_owned(), (name, layout));
+            }
+            Choice::Default => {
+                self.name = name;
+                self.layout = layout;
+            }
+        }
+    }
+
+    /// Gives `layout` to the field `layout` and to each entry that has the name `name`.
+    fn replace(&mut self, name: &str, layout: &Layout) {
+        if self.name == name {
+            self.layout = layout.clone();
+        }
+        for (held, kept) in self.worlds.values_mut() {
+            if held == name {
+                *kept = layout.clone();
+            }
+        }
+    }
 }
 
 impl LayoutSet {
@@ -103,6 +133,7 @@ impl LayoutSet {
         Self {
             used: Layouts::default(),
             served: None,
+            versions: HashMap::new(),
             fronts: HashMap::new(),
             names: BUILT_IN.iter().map(|each| each.name.to_owned()).collect(),
             edit: None,
@@ -151,29 +182,48 @@ impl LayoutSet {
 
     /// Puts `layout` in place of the layout of `world`, under the name `name`.
     pub(crate) fn show_as(&mut self, world: Option<&str>, name: String, layout: Layout) {
-        match self.choice(world) {
-            Choice::Entry(key) => {
-                self.used
-                    .worlds
-                    .insert(key.as_str().to_owned(), (name, layout));
-            }
-            Choice::Default => {
-                self.used.name = name;
-                self.used.layout = layout;
-            }
-        }
+        let choice = self.choice(world);
+        self.used.put(&choice, name, layout);
     }
 
     /// Gives the saved `layout` to the field `layout` and to each entry that has its name.
     pub(crate) fn show_saved(&mut self, name: &str, layout: &Layout) {
-        if self.used.name == name {
-            self.used.layout = layout.clone();
+        self.used.replace(name, layout);
+    }
+
+    /// Takes a save that the server took, with the version `version` of the file that it wrote.
+    /// [`Self::restore`] then puts back this layout too. The choice `then` names it now.
+    pub(crate) fn confirm(
+        &mut self,
+        name: &str,
+        layout: &Layout,
+        then: Option<&Choice>,
+        version: Option<LayoutVersion>,
+    ) {
+        let served = self.served.get_or_insert_default();
+        served.replace(name, layout);
+        if let Some(choice) = then {
+            served.put(choice, name.to_owned(), layout.clone());
         }
-        for (held, kept) in self.used.worlds.values_mut() {
-            if held == name {
-                *kept = layout.clone();
-            }
-        }
+        self.set_version(name, version);
+    }
+
+    /// The version of the file of the layout `name`, if the server gave one.
+    pub(crate) fn version_of(&self, name: &str) -> Option<&LayoutVersion> {
+        self.versions.get(name)
+    }
+
+    /// Takes the version `text` of the layout `name` of a configuration. It is empty for a layout
+    /// with no file.
+    pub(crate) fn learn_version(&mut self, name: &str, text: &str) {
+        self.set_version(name, LayoutVersion::named(text.to_owned()));
+    }
+
+    fn set_version(&mut self, name: &str, version: Option<LayoutVersion>) {
+        match version {
+            Some(version) => self.versions.insert(name.to_owned(), version),
+            None => self.versions.remove(name),
+        };
     }
 
     /// Takes the layout of the field `layout` of a configuration. [`Self::serve`] then ends the
@@ -187,11 +237,17 @@ impl LayoutSet {
     /// Takes the layouts of the worlds of a configuration, the last part of it.
     /// [`Self::restore`] then puts back this layout of the field `layout` and these layouts.
     pub(crate) fn serve(&mut self, worlds: WorldLayouts) {
+        // The field `layout` can keep its old layout after a bad one. If an entry has its name,
+        // the layout must be the one that the version of that name now stands for.
+        if let Some((_, layout)) = worlds.values().find(|(name, _)| *name == self.used.name) {
+            self.used.layout = layout.clone();
+        }
         self.used.worlds = worlds;
         self.served = Some(self.used.clone());
     }
 
-    /// Puts back the layouts that the last configuration gave. With no configuration yet, that is
+    /// Puts back the layouts that the last configuration gave, with each later save that the
+    /// server took. With no configuration yet, that is
     /// the default layout and no layout of a world.
     pub(crate) fn restore(&mut self) {
         self.used = self.served.clone().unwrap_or_default();
@@ -259,7 +315,16 @@ impl LayoutSet {
         edit.is_some_and(|edit| edit.before != *self.of(world))
     }
 
-    /// Ends the edit that runs, and puts back the layout of `world` from before it.
+    /// Takes a save of `layout` while an edit runs. [`Self::drop_edit`] then puts back this layout,
+    /// which the version of its name stands for.
+    pub(crate) fn save_in_edit(&mut self, layout: Layout) {
+        if let Some(edit) = &mut self.edit {
+            edit.before = layout;
+        }
+    }
+
+    /// Ends the edit that runs, and puts back the layout of `world` from before it, or the one of
+    /// the last save while it ran.
     pub(crate) fn drop_edit(&mut self, world: Option<&str>) -> Option<EditKind> {
         let edit = self.edit.take()?;
         self.show(world, edit.before);

@@ -10,7 +10,8 @@ use termina::Event as TermEvent;
 use termina::event::{KeyCode, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseEventKind};
 
 use support::{
-    Client, Effect, Msg, block, game_line, numbered, reset_to, run_command, sidebar_lines, update,
+    Client, Effect, LayoutError, Msg, block, game_line, numbered, reset_to, run_command,
+    sidebar_lines, update,
 };
 
 mod support;
@@ -317,6 +318,7 @@ fn enter_saves() {
                 "statusline below editor",
                 r#"quiet = ["sent"]"#,
             ]),
+            base: None,
             device: "laptop".to_owned(),
             then: Some(mu_config::Choice::Default),
         }]
@@ -482,8 +484,12 @@ fn a_configuration_with_the_same_revision_keeps_arrange_mode() {
 #[test]
 fn a_failed_save_ends_arrange_mode_with_its_own_reason() {
     let mut app = laptop_with(&["output", "editor below main"]);
+    run_command(&mut app, "/place tabs at top");
     arrange(&mut app);
-    let effects = update(&mut app, Msg::LayoutSaved(Err("down".to_owned())));
+    let effects = update(
+        &mut app,
+        Msg::LayoutSaved(Err(LayoutError::Failed("down".to_owned()))),
+    );
     assert_eq!(effects, [Effect::FetchConfig]);
     assert!(!app.arranges());
     let ended: Vec<&str> = app

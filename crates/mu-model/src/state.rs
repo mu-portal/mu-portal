@@ -25,6 +25,7 @@ use crate::load::Load;
 use crate::outbox::Outbox;
 
 pub(crate) mod layout_set;
+pub(crate) mod layout_writes;
 pub(crate) mod lines;
 pub(crate) mod notices;
 pub(crate) mod session;
@@ -32,6 +33,7 @@ pub(crate) mod session;
 mod tests;
 
 use layout_set::LayoutSet;
+use layout_writes::LayoutWrites;
 use lines::Panes;
 use notices::{Notices, Shown};
 use session::{Inserted, Session, World};
@@ -54,14 +56,17 @@ pub(crate) struct State {
     pub(crate) panes: Panes,
     /// The layouts, the block in front of each stack, and the edit of the layout.
     pub(crate) layouts: LayoutSet,
+    /// The saves and the choices of a layout that the server did not answer yet.
+    pub(crate) writes: LayoutWrites,
     /// The notices of the client.
     pub(crate) notices: Notices,
     /// The store hashes of the configuration, and the retry of its fetch.
     pub(crate) follow: ConfigFollow,
     /// The configuration that the state applied last.
     pub(crate) configuration: Configuration,
-    /// Whether the state applied a configuration.
-    pub(crate) configured: bool,
+    /// Whether the next configuration applies whole, also with the revision of the last one: the
+    /// state applied none yet, or the server took a save since then.
+    pub(crate) owes_configuration: bool,
     /// The notices of that configuration.
     pub(crate) config_notices: Vec<String>,
     /// How the echo line of a send shows.
@@ -120,10 +125,11 @@ impl State {
             session,
             panes: Panes::new(),
             layouts,
+            writes: LayoutWrites::default(),
             notices: Notices::default(),
             follow: ConfigFollow::new(),
             configuration: Configuration::default(),
-            configured: false,
+            owes_configuration: true,
             config_notices: Vec::new(),
             echo: Echo::default(),
             load: None,
