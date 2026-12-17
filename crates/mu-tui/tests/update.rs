@@ -5219,6 +5219,62 @@ fn a_gap_takes_a_new_snapshot() {
     assert_eq!(model.focused(), Some("beta/bryn"));
 }
 
+/// Moves the focus of the core to `beta/bryn`. The client still shows `alpha/aria`, because the change
+/// does not reach it.
+fn move_the_core(model: &Client) {
+    let seen = model.core.snapshot().seen();
+    model.core.run(seen, mu_model::Command::FocusNext);
+    drop_change(model);
+    assert_eq!(
+        (model.focused(), model.core.snapshot().focus.as_deref()),
+        (Some("alpha/aria"), Some("beta/bryn"))
+    );
+}
+
+/// The call that connects `alpha/aria`.
+fn connect_aria() -> Effect {
+    Effect::Connect {
+        world: "alpha/aria".to_owned(),
+    }
+}
+
+#[test]
+fn esc_keeps_an_alert_that_the_screen_did_not_show() {
+    let mut model = model();
+    run_command(&mut model, "/nosuch");
+    assert!(model.shows_an_alert());
+    model.port.feed(mu_model::Input::Control {
+        world: "alpha/aria".to_owned(),
+        result: Err(support::ControlError::Failed("boom".to_owned())),
+    });
+    while model.port.take().change.is_some() {}
+    press(&mut model, KeyCode::Escape, Modifiers::NONE);
+    let alert = model.core.snapshot().alert.expect("the newer alert");
+    assert!(alert.notice.text.contains("boom"), "{alert:?}");
+}
+
+#[test]
+fn a_key_connects_the_world_on_the_screen() {
+    let mut keymap = mu_tui::Keymap::default();
+    keymap.bind(
+        mu_tui::Chord::with(KeyCode::Char('c'), Modifiers::ALT),
+        mu_tui::EntryId::named("connect").expect("connect"),
+    );
+    let mut model = model().with_keymap(keymap);
+    move_the_core(&model);
+    let effects = press(&mut model, KeyCode::Char('c'), Modifiers::ALT);
+    assert_eq!(effects, [connect_aria()]);
+}
+
+#[test]
+fn a_typed_command_is_for_the_world_on_the_screen() {
+    let mut model = model();
+    type_text(&mut model, "/connect");
+    move_the_core(&model);
+    let effects = press(&mut model, KeyCode::Enter, Modifiers::NONE);
+    assert!(effects.contains(&connect_aria()), "{effects:?}");
+}
+
 #[test]
 fn a_dropped_line_change_fills_the_window() {
     let mut model = model();

@@ -23,8 +23,8 @@ Load the skill `rust-best-practices` before the first change of Rust code. Each 
 
 ## 4. The terminal client
 
-- [ ] 4.1 Add the tests `esc_keeps_an_alert_that_the_screen_did_not_show`, `a_key_connects_the_world_on_the_screen` and `a_typed_command_is_for_the_world_on_the_screen` to `crates/mu-tui/tests/update.rs`. In each one, the core is ahead of the client, in the form of `a_gap_takes_a_new_snapshot`. Make sure that each test fails if `Model::run` or `submit` takes a new snapshot before the call. Verify with `cargo nextest run -p mu-tui --test update --locked`. Covers: A command says what the client showed; A dismiss removes the shown alert
-- [ ] 4.2 Add the change note of the kind `Fixed` with `changie new`. It says that a key or a command acts on the alert, the world and the layout that the screen showed, and that a layout command stops if the layout changed first. Make sure that the note is good. Verify with `mise run lint:changes`. Covers: none
+- [x] 4.1 Add the tests `esc_keeps_an_alert_that_the_screen_did_not_show`, `a_key_connects_the_world_on_the_screen` and `a_typed_command_is_for_the_world_on_the_screen` to `crates/mu-tui/tests/update.rs`. In each one, the core is ahead of the client, in the form of `a_gap_takes_a_new_snapshot`. Make sure that each test fails if `Model::run` or `submit` takes a new snapshot before the call. Verify with `cargo nextest run -p mu-tui --test update --locked`. Covers: A command says what the client showed; A dismiss removes the shown alert
+- [x] 4.2 Add the change note of the kind `Fixed` with `changie new`. It says that a key or a command acts on the alert, the world and the layout that the screen showed, and that a layout command stops if the layout changed first. Make sure that the note is good. Verify with `mise run lint:changes`. Covers: none
 
 ## 5. The documentation
 
