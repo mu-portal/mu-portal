@@ -1,0 +1,11 @@
+schema: spec-driven-reviewed
+created: 2026-12-17
+goal: |
+  Refuse a layout save that started from an older version.
+
+  - The server gives each layout a version, and each reply that holds a layout holds its version.
+  - A write of a layout names the version that it started from. If the file holds another version,
+    the server refuses the write, and the client says so and shows the layout of the server.
+  - The server reads the file under its write lock before it compares, so it also finds a hand edit.
+  - Two quick changes of one client both land. So the saves of a client go one after the other, and
+    the reply to a save gives the new version.
