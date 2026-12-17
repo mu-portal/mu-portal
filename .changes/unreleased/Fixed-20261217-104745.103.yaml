@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'A key or a command acts on what the screen showed: the notice that Esc removes, the world that /connect is for, and the place that a focus key counts. If the layout on the screen changed first, a layout command changes nothing and says so.'
+time: 2026-12-17T10:47:45.103006-05:00

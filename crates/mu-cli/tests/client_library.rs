@@ -546,7 +546,7 @@ fn a_change_is_counted() {
         let (core, mut changes) = driven(PortalClient::unix(relay.socket()));
         // The warning is a line of the pane and a part of the state.
         let sent = core.send(
-            Some("alpha/aria".to_owned()),
+            core.snapshot().seen(),
             "/nosuch".to_owned(),
             SendMode::Whole,
         );
@@ -591,7 +591,7 @@ fn no_metric_holds_a_text() {
         })
         .await;
         let sent = core.send(
-            Some("alpha/aria".to_owned()),
+            core.snapshot().seen(),
             "a secret word".to_owned(),
             SendMode::Whole,
         );

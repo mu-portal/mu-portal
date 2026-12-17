@@ -4,7 +4,7 @@
 use mu_config::layout::{Block, BlockId, BlockKind, Layout};
 
 use crate::edge::{
-    ArgKind, LayoutInfo, Owner, PaneId, PaneKey, Snapshot, StyledText, WorldInfo, WorldStatus,
+    ArgKind, LayoutInfo, Owner, PaneId, PaneKey, Seen, Snapshot, StyledText, WorldInfo, WorldStatus,
 };
 
 impl Owner {
@@ -68,6 +68,17 @@ pub(crate) fn key_of(layout: &Layout, world: Option<&str>, id: &BlockId) -> Pane
 }
 
 impl Snapshot {
+    /// What a client that shows this snapshot gives with a command.
+    #[must_use]
+    pub fn seen(&self) -> Seen {
+        Seen {
+            focus: self.focus.clone(),
+            worlds: self.worlds.iter().map(|world| world.id.clone()).collect(),
+            alert: self.alert.as_ref().map(|alert| alert.id),
+            layout: self.layout_id,
+        }
+    }
+
     /// The pane of the `output` `id` of the layout on the screen, or none for a pane that does not
     /// exist yet.
     #[must_use]

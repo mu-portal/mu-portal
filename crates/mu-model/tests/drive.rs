@@ -72,10 +72,15 @@ fn heard(setup: Setup) -> (Core, mpsc::UnboundedReceiver<Change>) {
     (core, receiver)
 }
 
+/// Runs `command` of a client that has the newest snapshot.
+fn run(core: &Core, command: Command) {
+    core.run(core.snapshot().seen(), command);
+}
+
 /// Runs a command that gives a warning.
 fn warn(core: &Core) {
     let sent = core.send(
-        Some("alpha/aria".to_owned()),
+        core.snapshot().seen(),
         "/nosuch".to_owned(),
         SendMode::Whole,
     );
@@ -92,10 +97,10 @@ async fn a_call_returns_while_the_listener_waits() {
         // The end of the test closes the gate, so the thread of the driver does not stay here.
         let _ = gate.lock().unwrap().recv();
     });
-    core.run(Command::Focus(BRYN.to_owned()));
+    run(&core, Command::Focus(BRYN.to_owned()));
     let first = inside.recv().await.expect("a change");
     // The listener holds the first change until the test opens the gate.
-    core.run(Command::Focus(ARIA.to_owned()));
+    run(&core, Command::Focus(ARIA.to_owned()));
     let focus = core.snapshot().focus;
     assert_eq!((first, focus.as_deref()), (1, Some(ARIA)));
     assert!(inside.is_empty());
@@ -115,7 +120,7 @@ async fn a_listener_takes_a_snapshot() {
         }
     });
     own.set(core.clone()).expect("one core");
-    core.run(Command::Focus(BRYN.to_owned()));
+    run(&core, Command::Focus(BRYN.to_owned()));
     assert_eq!(receiver.recv().await, Some((1, 1, Some(BRYN.to_owned()))));
 }
 
@@ -123,7 +128,7 @@ async fn a_listener_takes_a_snapshot() {
 async fn the_listener_gets_the_changes_in_order() {
     let (core, mut receiver) = heard(setup());
     for _ in 0..10 {
-        core.run(Command::FocusNext);
+        run(&core, Command::FocusNext);
         warn(&core);
     }
     let last = core.snapshot().revision;
@@ -154,7 +159,7 @@ async fn an_expired_notice_needs_no_call() {
     let mut notices = async || loop {
         let change = receiver.recv().await.expect("a change");
         if matches!(change.what, Changed::Parts(parts) if parts.contains(&StatePart::Notices)) {
-            return (core.snapshot().alert, tokio_ms());
+            return (core.snapshot().alert.map(|alert| alert.notice), tokio_ms());
         }
     };
     let warning = notice(Level::Warning, "unknown command /nosuch");
@@ -177,7 +182,7 @@ async fn a_panic_of_a_call_ends_the_drive() {
     // The runtime of the test has one thread, so each task of the driver sees the subscriber.
     let _guard = tracing::subscriber::set_default(subscriber);
     let (core, driver) = started(setup(), |_| {});
-    core.run(Command::ListWorlds);
+    run(&core, Command::ListWorlds);
     let panic = driver.await.expect("the end of the driver");
     assert_eq!(panic.to_string(), "the list call panicked");
 }

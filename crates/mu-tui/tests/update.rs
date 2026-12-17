@@ -79,7 +79,7 @@ fn a_tick_follows_while_a_quit_is_armed() {
     let first = update_at(&mut model, 0, ctrl_c());
     // An error has no end, so only the arm keeps the tick.
     let error = Msg::Layouts {
-        next: false,
+        next: None,
         names: Err("boom".to_owned()),
     };
     update_at(&mut model, 500, error);
@@ -1252,7 +1252,7 @@ fn a_layout_argument_lists_the_layouts() {
     update(
         &mut model,
         Msg::Layouts {
-            next: false,
+            next: None,
             names: Ok(vec!["default".to_owned(), "mine".to_owned()]),
         },
     );
@@ -1393,7 +1393,7 @@ fn layout_list_asks_the_server() {
     let mut model = laptop();
     assert_eq!(
         run_command(&mut model, "/layout list"),
-        [Effect::ListLayouts { next: false }]
+        [Effect::ListLayouts { next: None }]
     );
 }
 
@@ -1403,7 +1403,7 @@ fn a_list_for_show_makes_no_use_call() {
     let effects = update(
         &mut model,
         Msg::Layouts {
-            next: false,
+            next: None,
             names: Ok(vec!["default".to_owned(), "focus".to_owned()]),
         },
     );
@@ -1415,10 +1415,14 @@ fn the_next_layout_wraps() {
     let mut model = laptop();
     let names = vec!["default".to_owned(), "focus".to_owned()];
     let next = |model: &mut Client| {
+        let asked = run_command(model, "/layout next");
+        let [Effect::ListLayouts { next: Some(next) }] = &asked[..] else {
+            panic!("{asked:?}");
+        };
         update(
             model,
             Msg::Layouts {
-                next: true,
+                next: Some(next.clone()),
                 names: Ok(names.clone()),
             },
         )
@@ -1525,7 +1529,7 @@ fn kept_notice(model: &mut Client, reason: &str) {
     update(
         model,
         Msg::Layouts {
-            next: false,
+            next: None,
             names: Err(reason.to_owned()),
         },
     );
@@ -2422,7 +2426,7 @@ fn no_mark() {
     update(
         &mut model,
         Msg::Layouts {
-            next: false,
+            next: None,
             names: Ok(vec!["default".to_owned()]),
         },
     );
@@ -2478,7 +2482,7 @@ fn the_list_of_the_layouts() {
     update(
         &mut model,
         Msg::Layouts {
-            next: false,
+            next: None,
             names: Ok(vec!["default".to_owned()]),
         },
     );
@@ -5206,12 +5210,69 @@ fn feed_line(model: &Client, text: &str) {
 #[test]
 fn a_gap_takes_a_new_snapshot() {
     let mut model = model();
-    model.core.run(mu_model::Command::FocusNext);
+    let seen = model.core.snapshot().seen();
+    model.core.run(seen, mu_model::Command::FocusNext);
     drop_change(&model);
     assert_eq!(model.focused(), Some("alpha/aria"));
     // The next change names no focus, but its number shows the gap.
     update(&mut model, game_line("alpha/aria", "A bell rings.", &[]));
     assert_eq!(model.focused(), Some("beta/bryn"));
+}
+
+/// Moves the focus of the core to `beta/bryn`. The client still shows `alpha/aria`, because the change
+/// does not reach it.
+fn move_the_core(model: &Client) {
+    let seen = model.core.snapshot().seen();
+    model.core.run(seen, mu_model::Command::FocusNext);
+    drop_change(model);
+    assert_eq!(
+        (model.focused(), model.core.snapshot().focus.as_deref()),
+        (Some("alpha/aria"), Some("beta/bryn"))
+    );
+}
+
+/// The call that connects `alpha/aria`.
+fn connect_aria() -> Effect {
+    Effect::Connect {
+        world: "alpha/aria".to_owned(),
+    }
+}
+
+#[test]
+fn esc_keeps_an_alert_that_the_screen_did_not_show() {
+    let mut model = model();
+    run_command(&mut model, "/nosuch");
+    assert!(model.shows_an_alert());
+    model.port.feed(mu_model::Input::Control {
+        world: "alpha/aria".to_owned(),
+        result: Err(support::ControlError::Failed("boom".to_owned())),
+    });
+    while model.port.take().change.is_some() {}
+    press(&mut model, KeyCode::Escape, Modifiers::NONE);
+    let alert = model.core.snapshot().alert.expect("the newer alert");
+    assert!(alert.notice.text.contains("boom"), "{alert:?}");
+}
+
+#[test]
+fn a_key_connects_the_world_on_the_screen() {
+    let mut keymap = mu_tui::Keymap::default();
+    keymap.bind(
+        mu_tui::Chord::with(KeyCode::Char('c'), Modifiers::ALT),
+        mu_tui::EntryId::named("connect").expect("connect"),
+    );
+    let mut model = model().with_keymap(keymap);
+    move_the_core(&model);
+    let effects = press(&mut model, KeyCode::Char('c'), Modifiers::ALT);
+    assert_eq!(effects, [connect_aria()]);
+}
+
+#[test]
+fn a_typed_command_is_for_the_world_on_the_screen() {
+    let mut model = model();
+    type_text(&mut model, "/connect");
+    move_the_core(&model);
+    let effects = press(&mut model, KeyCode::Enter, Modifiers::NONE);
+    assert!(effects.contains(&connect_aria()), "{effects:?}");
 }
 
 #[test]

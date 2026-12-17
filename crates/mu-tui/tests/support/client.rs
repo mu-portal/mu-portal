@@ -10,7 +10,7 @@ use mu_client::{ClientEvent, Send, SendAnswer, SendId};
 use mu_config::layout::LayoutFile;
 use mu_config::{Choice, Echo, Kind};
 pub use mu_model::ControlError;
-use mu_model::{Core, Input, Port, Setup};
+use mu_model::{Core, Input, NextLayout, Port, Setup};
 use mu_proto::{GetClientConfigResponse, World};
 use mu_tui::probe::Outcome;
 use mu_tui::{EntryId, Image, Keymap, Level, Model, PaneId};
@@ -46,7 +46,7 @@ pub enum Msg {
     Config(Result<Box<GetClientConfigResponse>, String>),
     LayoutSaved(Result<(), String>),
     Layouts {
-        next: bool,
+        next: Option<NextLayout>,
         names: Result<Vec<String>, String>,
     },
 }
@@ -95,7 +95,7 @@ pub enum Effect {
         choice: Choice,
     },
     ListLayouts {
-        next: bool,
+        next: Option<NextLayout>,
     },
 }
 

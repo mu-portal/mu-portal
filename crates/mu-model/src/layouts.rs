@@ -9,7 +9,7 @@ use mu_config::stream::Patterns;
 use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target};
 
 use crate::edge::{EditId, EditKind, Level};
-use crate::input::Effect;
+use crate::input::{Effect, NextLayout};
 use crate::state::State;
 use crate::state::session::World;
 
@@ -51,7 +51,7 @@ impl State {
     }
 
     /// The entry or the field that gives the layout on the screen.
-    fn choice(&self) -> Choice {
+    pub(crate) fn choice(&self) -> Choice {
         self.layouts.choice(self.focused())
     }
 
@@ -361,16 +361,16 @@ impl State {
         }
     }
 
-    /// Uses the next layout after the one on the screen, in the order of the server.
-    pub(crate) fn layout_after(&mut self) {
-        let name = self.layouts.name_after(self.focused()).map(str::to_owned);
+    /// Uses the layout after the one of `next`, in the order of the server.
+    pub(crate) fn layout_after(&mut self, next: NextLayout) {
+        let name = self.layouts.name_after(&next.after).map(str::to_owned);
         let Some(name) = name else {
             return;
         };
         self.outbox.effect(Effect::UseLayout {
             device: self.device.clone(),
             name: Some(name),
-            choice: self.choice(),
+            choice: next.choice,
         });
     }
 }

@@ -27,6 +27,9 @@ The [target architecture](/architecture/target/) shows which layers are built.
 | `mu-model` links no crate of a terminal | `ALLOWED_CRATES`, and the test `mu_model_links_no_terminal` for a crate that comes through another crate |
 | The released code of `mu-tui` reaches the server only through `mu-model` | `ALLOWED_EDGES`, and the test `tui_to_client_fails`. Only the tests of `mu-tui` name `mu-client` and `mu-proto` |
 | The interface of `mu-model` holds only owned values, and no type of the API | The test `the_interface_of_mu_model_holds_owned_values` in `crates/mu-cli/tests/source_rules.rs` |
+| The core gives all changes in one numbered sequence, with no second channel for control messages. With two channels, a client has to guess the order between them | The trait `Listener` has one method, and the test `the_numbers_have_no_gap`. Review alone for a new way out of the core |
+| The core decides the cause of a change where it happens, and not at the end of a step | Review alone |
+| Each command names the target that the user saw | The types of `run` and `send`, and the tests of `crates/mu-model/tests/seen.rs` |
 | `mu-client` names no crate of a network transport | `ALLOWED_CRATES` in the same file, and the test `client_to_rustls_fails`. For a crate that comes through another crate, the test `mu_client_links_no_network_transport` |
 | A trait is only at a seam where more than one implementation ships | Review alone |
 | A layer gives the layer above it types of its own for each error and each identity, not strings to compare | Review alone, through the rule "An identity is a type" of the [workspace page](/contributing/workspace/) |
@@ -61,7 +64,16 @@ The Unix socket is the one implementation that ships, `UnixTransport`. The contr
 - A page gives some lines of one pane. Each line has a number that stays the same while the pane holds the line.
 - The listener gets each change: the new lines of the panes, or the names of the parts that changed. If a client misses a change, it takes a new snapshot. A gap in the numbers shows a missed change, but only when the next change comes. So a listener that drops a change tells its client at once.
 
-The focus of `mu-model` can move before a client takes the change. So a client names the world of the editor when it sends a text or walks through the history, and no text goes to another world.
+The state of `mu-model` can change before a client draws the change. The player then presses a key for what the screen still shows. So each command and each typed text carries the value `Seen`. It holds the world in focus, the list of the worlds, the id of the notice in the alert bar, and the id of the layout. The client takes it from the snapshot that it showed, and not from a new one. `mu-model` acts on the targets of that value:
+
+- A text and a command for a world go to the world that the client showed in focus. A walk through the history names its world too.
+- A dismiss removes the notice that the client showed, and a newer notice stays.
+- A step or a number of a focus key counts in the list that the client showed. A step goes past a world that left the list.
+- A change of the layout runs only if the client showed the present layout. Otherwise nothing changes, and a notice says so. A step of a stack stops the same way, with no notice. `/layout use` names its layout, so it always runs.
+
+If the one target of a command is gone, the command changes nothing. It never takes another target in its place.
+
+A command can change the state itself. So a client takes a new snapshot after its own command, before it gives the next one.
 
 The terminal client uses this interface too. It does not read the state of `mu-model` directly, so a gap in the interface shows in the client that the player uses each day. Each argument and each result is an owned value, so a generated binding for Swift can carry it.
 
@@ -75,10 +87,10 @@ An owned value costs a copy. The example `copy_cost` of `mu-model` measures it o
 
 | What | Median |
 |---|---|
-| The newest page of 200 lines | 5.3 µs |
-| An older page of 200 lines | 5.2 µs |
-| A snapshot with 20 worlds | 2.7 µs |
-| A change with one line, from the event of the server to the change for the listener | 1.4 µs |
+| The newest page of 200 lines | 5.2 µs |
+| An older page of 200 lines | 5.1 µs |
+| A snapshot with 20 worlds | 2.8 µs |
+| A change with one line, from the event of the server to the change for the listener | 1.3 µs |
 
 The longest single run differs from one measurement to the next. In five measurements, each single run took less than 200 µs.
 

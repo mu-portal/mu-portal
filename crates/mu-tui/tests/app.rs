@@ -4546,7 +4546,7 @@ fn no_line_has_the_mark() {
     update(
         &mut app,
         Msg::Layouts {
-            next: false,
+            next: None,
             names: Ok(vec!["default".to_owned()]),
         },
     );
@@ -4761,7 +4761,7 @@ fn an_error(app: &mut Client) {
     update(
         app,
         Msg::Layouts {
-            next: false,
+            next: None,
             names: Err("boom".to_owned()),
         },
     );

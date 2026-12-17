@@ -9,7 +9,7 @@ use mu_config::Kind;
 use mu_config::layout::{BlockId, Change as LayoutChange, Layout, LayoutFile};
 use mu_model::{
     Change, Changed, Command, Core, Effect, Held, Input, Level, LineKind, NoticeInfo, PaneId,
-    PaneKey, Port, Returned, SendMode, Sent, Setup, Snapshot, StatePart, core,
+    PaneKey, Port, Returned, Seen, SendMode, Sent, Setup, Snapshot, StatePart, core,
 };
 use mu_proto::{Event, EventKind, GetClientConfigResponse, NamedLayout, Source, World};
 
@@ -162,17 +162,36 @@ impl Rig {
 
     /// Gives `text` to the core, from the editor of the world in focus.
     pub fn send(&self, text: &str) -> Sent {
-        self.send_for(self.snapshot().focus.as_deref(), text)
+        self.send_seen(&self.seen(), text)
     }
 
     /// Gives `text` to the core, from the editor of `world`.
     pub fn send_for(&self, world: Option<&str>, text: &str) -> Sent {
-        let world = world.map(str::to_owned);
-        self.core.send(world, text.to_owned(), SendMode::Whole)
+        let seen = Seen {
+            focus: world.map(str::to_owned),
+            ..self.seen()
+        };
+        self.send_seen(&seen, text)
+    }
+
+    /// Gives `text` to the core, from a client that showed `seen`.
+    pub fn send_seen(&self, seen: &Seen, text: &str) -> Sent {
+        self.core
+            .send(seen.clone(), text.to_owned(), SendMode::Whole)
+    }
+
+    /// What a client shows that has the newest snapshot.
+    pub fn seen(&self) -> Seen {
+        self.snapshot().seen()
+    }
+
+    /// Runs `command` of a client that has the newest snapshot.
+    pub fn run(&self, command: Command) {
+        self.core.run(self.seen(), command);
     }
 
     pub fn focus(&self, world: &str) {
-        self.core.run(Command::Focus(world.to_owned()));
+        self.run(Command::Focus(world.to_owned()));
     }
 
     /// Sends `text` to the world in focus, and gives the send that goes to the server.
@@ -242,6 +261,11 @@ impl Rig {
             .filter(|line| line.kind == LineKind::Notice(level))
             .map(|line| line.text)
             .collect()
+    }
+
+    /// The warning or the error that shows now, with no id.
+    pub fn alert(&self) -> Option<NoticeInfo> {
+        self.snapshot().alert.map(|alert| alert.notice)
     }
 
     pub fn layout(&self) -> Layout {

@@ -279,9 +279,9 @@ impl Model {
         self.sync();
     }
 
-    /// Runs `command` in the core.
+    /// Runs `command` in the core, on what the last snapshot showed.
     pub(crate) fn run(&mut self, command: Command) {
-        self.core.run(command);
+        self.core.run(self.seen.seen(), command);
         self.sync();
     }
 
@@ -452,7 +452,7 @@ impl Model {
         if let Some(hint) = self.quit_hint(HintForm::Bar) {
             return Some((Level::Warning, hint.into()));
         }
-        let alert = self.seen.alert.as_ref()?;
+        let alert = &self.seen.alert.as_ref()?.notice;
         Some((alert.level, alert.text.as_str().into()))
     }
 

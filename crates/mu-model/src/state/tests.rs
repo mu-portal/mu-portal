@@ -51,7 +51,10 @@ enum Act {
 fn act(state: &mut State, act: Act) {
     match act {
         Act::Input(input) => state.step(input, 0),
-        Act::Run(command) => state.call(0, |state| state.run(command)),
+        Act::Run(command) => {
+            let seen = state.snapshot().seen();
+            state.call(0, |state| state.run(&seen, command));
+        }
     }
 }
 

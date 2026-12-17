@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use mu_config::layout::{BUILT_IN, Block, BlockId, BuiltIn, DEFAULT_LAYOUT, Layout, LayoutFile};
 use mu_config::{Choice, WorldId, layout_for};
 
-use crate::edge::{EditId, EditInfo, EditKind, Front};
+use crate::edge::{EditId, EditInfo, EditKind, Front, LayoutId};
 
 /// The plan of the default layout if the built-in default does not build. Its quiet stream is
 /// `sent`.
@@ -45,6 +45,11 @@ pub(crate) struct LayoutSet {
     edit: Option<Edit>,
     /// The id of the last edit, so each edit has an id of its own.
     last_edit: EditId,
+    /// The name and the layout that `last_id` stands for, or none before the first
+    /// [`Self::stamp`].
+    stamped: Option<(String, Layout)>,
+    /// The last id of a layout on the screen.
+    last_id: LayoutId,
 }
 
 /// An edit of the layout on the screen.
@@ -102,6 +107,8 @@ impl LayoutSet {
             names: BUILT_IN.iter().map(|each| each.name.to_owned()).collect(),
             edit: None,
             last_edit: EditId::NONE,
+            stamped: None,
+            last_id: LayoutId::NONE,
         }
     }
 
@@ -114,6 +121,21 @@ impl LayoutSet {
     /// The name of the layout of `world`.
     pub(crate) fn name_of(&self, world: Option<&str>) -> &str {
         self.used.of(world).0
+    }
+
+    /// The id of the layout of `world`, which is on the screen. It is a new one if the name or the
+    /// content differs from the last call.
+    pub(crate) fn stamp(&mut self, world: Option<&str>) -> LayoutId {
+        let (name, layout) = self.used.of(world);
+        let same = self
+            .stamped
+            .as_ref()
+            .is_some_and(|(held, kept)| held == name && kept == layout);
+        if !same {
+            self.stamped = Some((name.to_owned(), layout.clone()));
+            self.last_id = self.last_id.next();
+        }
+        self.last_id
     }
 
     /// The entry or the field that gives the layout of `world`.
@@ -254,10 +276,9 @@ impl LayoutSet {
         self.names = names;
     }
 
-    /// The name after the name of the layout of `world`, in the order of the server. After the
-    /// last name, and for a layout that the server does not know, it is the first one.
-    pub(crate) fn name_after(&self, world: Option<&str>) -> Option<&str> {
-        let now = self.name_of(world);
+    /// The name after `now`, in the order of the server. After the last name, and for a layout that
+    /// the server does not know, it is the first one.
+    pub(crate) fn name_after(&self, now: &str) -> Option<&str> {
         let place = self.names.iter().position(|name| name == now);
         let next = place.map_or(0, |place| (place + 1) % self.names.len());
         self.names.get(next).map(String::as_str)

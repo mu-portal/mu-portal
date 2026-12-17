@@ -7,6 +7,22 @@ use mu_config::layout::{BlockId, Layout};
 use mu_config::theme::Color;
 use mu_config::{KeyContext, Label, Segment};
 
+/// Gives the type of an id its first value and its next one, for the core alone. The type itself is
+/// outside the macro, because the source rule of the interface reads no macro.
+macro_rules! counts_up {
+    ($name:ident) => {
+        impl $name {
+            /// The id before the first one.
+            pub(crate) const NONE: Self = Self(0);
+
+            /// The id after this one.
+            pub(crate) const fn next(self) -> Self {
+                Self(self.0 + 1)
+            }
+        }
+    };
+}
+
 /// Who a pane or a line belongs to.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Owner {
@@ -183,6 +199,8 @@ pub struct Snapshot {
     pub focus: Option<String>,
     /// The layout on the screen: the layout of the world in focus.
     pub layout: LayoutInfo,
+    /// The id of the layout on the screen.
+    pub layout_id: LayoutId,
     /// The edit of the layout that runs.
     pub edit: Option<EditInfo>,
     /// Each output pane, also a pane that no layout shows now.
@@ -190,7 +208,7 @@ pub struct Snapshot {
     /// The info notice that shows now.
     pub status: Option<NoticeInfo>,
     /// The warning or the error that shows now.
-    pub alert: Option<NoticeInfo>,
+    pub alert: Option<AlertInfo>,
     /// The load of the journal that runs.
     pub load: Option<LoadInfo>,
     /// The count of the loads that started. A load can start and end between two snapshots, and
@@ -201,6 +219,21 @@ pub struct Snapshot {
     /// The worlds with a returned text, which [`Core::take_returned`](crate::Core::take_returned)
     /// gives.
     pub returned: Vec<ReturnedFor>,
+}
+
+/// What a client showed when its user gave a command. The state of the core can be newer, and a
+/// command acts on what the user saw. So a client takes this value from the snapshot that it
+/// showed, and never from a new one. In Rust, [`Snapshot::seen`] gives it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seen {
+    /// The id of the world in focus.
+    pub focus: Option<String>,
+    /// The ids of the worlds, in their order.
+    pub worlds: Vec<String>,
+    /// The id of the warning or the error.
+    pub alert: Option<AlertId>,
+    /// The id of the layout.
+    pub layout: LayoutId,
 }
 
 /// A world with a returned text. It can be a world that left the list, so that
@@ -294,6 +327,21 @@ pub struct NoticeInfo {
     pub level: Level,
     /// The full text, with no leader. It can hold a control character of the server.
     pub text: String,
+}
+
+/// The id of a warning or an error. Two of them never have the same id, also with the same text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct AlertId(u64);
+
+counts_up!(AlertId);
+
+/// The warning or the error that shows now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AlertInfo {
+    /// The id.
+    pub id: AlertId,
+    /// The notice.
+    pub notice: NoticeInfo,
 }
 
 /// The load of the journal that runs.
@@ -427,7 +475,8 @@ pub enum Sent {
     Taken,
     /// The core took the text, and the client runs this entry of its own.
     Entry(EntryCall),
-    /// The core did not take the text, and a notice says why.
+    /// The core did not take the text. A notice says why, but not for a step of a stack whose layout
+    /// changed.
     Refused,
 }
 
@@ -481,17 +530,20 @@ pub enum Command {
     FocusNext,
     /// Give the focus to the previous world, before the first world the last.
     FocusPrev,
-    /// Give the focus to the world at this place, from 1. With no world at that place, do nothing.
+    /// Give the focus to the world at this place, from 1, of the list that the client showed. With
+    /// no world at that place, do nothing. For a world that left the list, add a notice.
     FocusIndex(u8),
     /// Give the focus to this world. For a world that the core does not hold, add a notice.
     Focus(String),
-    /// Remove the warning or the error that shows.
+    /// Remove the warning or the error that the client showed.
     AlertDismiss,
-    /// Ask the server to connect this world, or the world in focus for none.
+    /// Ask the server to connect this world, or for none, the world that the client showed in focus.
     Connect(Option<String>),
-    /// Ask the server to disconnect this world, or the world in focus for none.
+    /// Ask the server to disconnect this world, or for none, the world that the client showed in
+    /// focus.
     Disconnect(Option<String>),
-    /// Ask the game of a world for the list of its players, the world in focus by default.
+    /// Ask the game of a world for the list of its players. By default, it is the world that the
+    /// client showed in focus.
     RefreshPlayerNames(Option<String>),
     /// Ask the server for the list of the worlds, unless a list is with the server.
     ListWorlds,
@@ -570,19 +622,17 @@ pub struct Returned {
     pub text: String,
 }
 
+/// The id of the layout on the screen. A layout with another name or another content has another id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LayoutId(u64);
+
+counts_up!(LayoutId);
+
 /// The id of an edit of the layout. A later edit has another id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct EditId(u64);
 
-impl EditId {
-    /// The id of the edit after the edit with this id.
-    pub(crate) const fn next(self) -> Self {
-        Self(self.0 + 1)
-    }
-
-    /// The id before the first edit.
-    pub(crate) const NONE: Self = Self(0);
-}
+counts_up!(EditId);
 
 /// What an edit of the layout is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

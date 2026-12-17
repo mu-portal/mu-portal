@@ -10,7 +10,7 @@ use tokio::sync::Notify;
 
 use crate::edge::{
     Change, Command, EditId, EditKind, EntryInfo, Held, Level, Matches, Page, PaneId, Returned,
-    SendMode, Sent, Snapshot,
+    Seen, SendMode, Sent, Snapshot,
 };
 use crate::state::State;
 
@@ -80,18 +80,24 @@ impl Core {
         self.shared.state().page(pane, before, count)
     }
 
-    /// Runs the typed `text` of `world` as a command, or sends it to that world. `world` is the one
-    /// whose editor holds the text, or none if no world has the focus there. The focus of the core
-    /// can be on another world already, and the text never goes to that one. If the core did not
+    /// Runs the typed `text` as a command, or sends it to the world in focus of `seen`, which is
+    /// what the client showed. The focus of the core can be on another world already, and the text
+    /// never goes to that one. A command acts on `seen`, as [`Self::run`] says. If the core did not
     /// refuse the text, the client clears its editor.
     #[must_use]
-    pub fn send(&self, world: Option<String>, text: String, mode: SendMode) -> Sent {
-        self.act(|state| state.send(world.as_deref(), &text, mode))
+    pub fn send(&self, seen: Seen, text: String, mode: SendMode) -> Sent {
+        self.act(|state| state.send(&seen, &text, mode))
     }
 
-    /// Runs `command`.
-    pub fn run(&self, command: Command) {
-        self.act(|state| state.run(command));
+    /// Runs `command` of a client that showed `seen`. A command that names no target is for the
+    /// world, the alert or the layout of `seen`, and never for a newer one. If that target is gone,
+    /// the command does nothing, and a notice can say so. A step of the focus goes to the next world
+    /// of `seen` that still shows. A command that only prints gives the present state.
+    ///
+    /// The command can change the state, so the client takes a new snapshot before it gives the
+    /// next command. Otherwise the next command names the state from before this one.
+    pub fn run(&self, seen: Seen, command: Command) {
+        self.act(|state| state.run(&seen, command));
     }
 
     /// Adds a notice of the client. With `keep`, its line comes back after a Reset of the journal.

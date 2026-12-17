@@ -59,7 +59,7 @@ fn a_line_of_a_world_that_left_the_list_is_refused() {
     let rig = Rig::new();
     rig.list(&[BRYN]);
     assert_eq!(
-        (rig.send_for(Some(ARIA), "look"), rig.snapshot().alert),
+        (rig.send_for(Some(ARIA), "look"), rig.alert()),
         (
             Sent::Refused,
             Some(notice(
@@ -96,7 +96,7 @@ fn a_shared_command_runs() {
 fn an_unknown_command_is_refused() {
     let rig = Rig::new();
     assert_eq!(
-        (rig.send("/nosuch"), rig.snapshot().alert),
+        (rig.send("/nosuch"), rig.alert()),
         (
             Sent::Refused,
             Some(notice(Level::Warning, "unknown command /nosuch"))
@@ -109,7 +109,7 @@ fn a_line_with_no_world_is_refused() {
     let rig = Rig::of(Setup::new(Kind::Tui, "laptop".to_owned()));
     rig.port.feed(Input::Listed(Ok(Vec::new())));
     let sent = rig.send("look");
-    let alert = rig.snapshot().alert.expect("a warning");
+    let alert = rig.alert().expect("a warning");
     assert_eq!((sent, alert.level), (Sent::Refused, Level::Warning));
     assert!(alert.text.contains("the line goes nowhere"), "{alert:?}");
 }
@@ -128,7 +128,7 @@ fn an_entry_of_the_client_comes_back() {
 fn an_entry_of_the_client_takes_no_argument() {
     let rig = with_entries(&["scroll-top"]);
     assert_eq!(
-        (rig.send("/scroll-top 3"), rig.snapshot().alert),
+        (rig.send("/scroll-top 3"), rig.alert()),
         (
             Sent::Refused,
             Some(notice(Level::Warning, "/scroll-top takes no argument"))
@@ -140,7 +140,7 @@ fn an_entry_of_the_client_takes_no_argument() {
 fn an_entry_of_another_client_is_unknown() {
     let rig = Rig::new();
     assert_eq!(
-        (rig.send("/scroll-top"), rig.snapshot().alert),
+        (rig.send("/scroll-top"), rig.alert()),
         (
             Sent::Refused,
             Some(notice(Level::Warning, "unknown command /scroll-top"))
