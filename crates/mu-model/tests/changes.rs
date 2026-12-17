@@ -8,8 +8,8 @@ use mu_client::{ClientEvent, Send};
 use mu_config::Kind;
 use mu_config::layout::Change as LayoutChange;
 use mu_model::{
-    Bounds, Change, Changed, Command, Core, EditId, EditKind, Input, Level, Line, NewLines, PaneId,
-    Seen, SendMode, Setup, Snapshot, StatePart, StyledText,
+    Bounds, Change, Changed, Command, Core, EditId, EditKind, Effect, Input, Level, Line, NewLines,
+    PaneId, SendMode, Setup, Snapshot, StatePart, StyledText,
 };
 use mu_proto::GetClientConfigResponse;
 use proptest::prelude::*;
@@ -339,8 +339,17 @@ enum Act {
     Apply(u8),
     Tick(u16),
     /// A text from the editor of a world. It can be a world that does not have the focus.
-    Send(Option<&'static str>, &'static str),
-    Run(Command),
+    Send {
+        world: Option<&'static str>,
+        text: &'static str,
+        back: usize,
+    },
+    /// A command from a client that shows an older snapshot: the one `back` commands ago, or the
+    /// newest one for 0.
+    Run {
+        command: Command,
+        back: usize,
+    },
     Answer {
         refuse: bool,
     },
@@ -365,6 +374,8 @@ fn act() -> impl Strategy<Value = Act> {
         "/focus alpha/aria",
         "/pane hide west",
         "/output west worlds all",
+        "/connect",
+        "/layout next",
         "/scroll-top",
         "one\ntwo",
     ]);
@@ -377,10 +388,14 @@ fn act() -> impl Strategy<Value = Act> {
         Command::LayoutPlan,
         Command::ListWorlds,
         Command::Connect(None),
+        Command::Disconnect(None),
         Command::LayoutUse("chat".to_owned()),
+        Command::LayoutSave("evening".to_owned()),
+        Command::LayoutNext,
         Command::Place("output as west right of main".to_owned()),
     ]);
     let kind = prop::sample::select(vec![EditKind::Arrange, EditKind::Drag]);
+    let back = prop_oneof![2 => Just(0_usize), 1 => 1..4_usize];
     prop_oneof![
         8 => (world.clone(), stream).prop_map(|(world, stream)| Act::Line(world, stream)),
         2 => world.clone().prop_map(Act::Prompt),
@@ -389,9 +404,9 @@ fn act() -> impl Strategy<Value = Act> {
         1 => Just(Act::Lose),
         1 => (0..3u8).prop_map(Act::Apply),
         1 => (0..12_000u16).prop_map(Act::Tick),
-        3 => (prop::option::of(world), text)
-            .prop_map(|(world, text)| Act::Send(world, text)),
-        3 => command.prop_map(Act::Run),
+        3 => (prop::option::of(world), text, back.clone())
+            .prop_map(|(world, text, back)| Act::Send { world, text, back }),
+        3 => (command, back).prop_map(|(command, back)| Act::Run { command, back }),
         3 => any::<bool>().prop_map(|refuse| Act::Answer { refuse }),
         1 => Just(Act::TakeReturned),
         1 => kind.prop_map(Act::BeginEdit),
@@ -408,6 +423,8 @@ struct Run {
     /// The send that is with the server.
     sent: Option<Send>,
     edits: Vec<EditId>,
+    /// The snapshot directly before each command.
+    before: Vec<Snapshot>,
 }
 
 impl Run {
@@ -418,6 +435,7 @@ impl Run {
             lines: 0,
             sent: None,
             edits: Vec::new(),
+            before: Vec::new(),
         }
     }
 
@@ -427,7 +445,25 @@ impl Run {
         if late { edits.first() } else { edits.last() }.copied()
     }
 
-    fn act(&mut self, act: Act) {
+    /// What the client of a command shows: the snapshot `back` commands ago. The core gives a
+    /// snapshot first, so 0 is the present state.
+    fn shown(&mut self, back: usize) -> Snapshot {
+        self.before.push(self.rig.snapshot());
+        let at = self.before.len().saturating_sub(back + 1);
+        self.before[at].clone()
+    }
+
+    /// Does `act`. For a command or a text, the result is what its client showed.
+    fn act(&mut self, act: Act) -> Option<Snapshot> {
+        let shown = match act {
+            Act::Send { world, back, .. } => Some(Snapshot {
+                focus: world.map(str::to_owned),
+                ..self.shown(back)
+            }),
+            Act::Run { back, .. } => Some(self.shown(back)),
+            _ => None,
+        };
+        let seen = shown.as_ref().map(Snapshot::seen);
         let rig = &self.rig;
         match act {
             Act::Line(world, stream) => {
@@ -452,14 +488,13 @@ impl Run {
                 self.now += i64::from(time);
                 rig.tick(self.now);
             }
-            Act::Send(world, text) => {
-                let seen = Seen {
-                    focus: world.map(str::to_owned),
-                    ..rig.seen()
-                };
+            Act::Send { text, .. } => {
+                let seen = seen.expect("what the client showed");
                 let _ = rig.core.send(seen, text.to_owned(), SendMode::EachLine);
             }
-            Act::Run(command) => rig.run(command),
+            Act::Run { command, .. } => {
+                rig.core.run(seen.expect("what the client showed"), command);
+            }
             Act::Answer { refuse } => {
                 if let Some(send) = self.sent.take() {
                     if refuse {
@@ -489,15 +524,16 @@ impl Run {
                 }
             }
         }
+        shown
     }
 
     /// Takes the effects and the changes of the core.
-    fn take(&mut self) -> Vec<Change> {
+    fn take(&mut self) -> (Vec<Effect>, Vec<Change>) {
         let (effects, changes) = self.rig.take();
         if let Some(send) = send_of(&effects) {
             self.sent = Some(send);
         }
-        changes
+        (effects, changes)
     }
 }
 
@@ -523,7 +559,7 @@ proptest! {
             if waits {
                 continue;
             }
-            for change in run.take() {
+            for change in run.take().1 {
                 if let Some(follower) = &mut follower {
                     follower.take(&core, change);
                 }
@@ -555,7 +591,7 @@ proptest! {
                 core.snapshot().load.is_some() && matches!(act, Act::Line(..) | Act::Prompt(_));
             run.act(act);
             let mut came = BTreeSet::new();
-            for change in run.take() {
+            for change in run.take().1 {
                 if let Changed::Lines(new) = change.what {
                     for line in new.lines {
                         prop_assert!(came.insert((new.pane, line.number)), "{line:?} came twice");
@@ -574,6 +610,40 @@ proptest! {
         }
     }
 
+    /// A call for a world with no name in the command goes to the world that the client showed. A
+    /// call of a layout command goes only if the client showed the layout of the core.
+    #[test]
+    fn a_command_acts_only_on_what_the_client_showed(
+        acts in prop::collection::vec(act(), 1..60),
+    ) {
+        let mut run = Run::new(with_two_pages());
+        for act in acts {
+            // A use names its layout, so it needs no shown one.
+            let names_its_layout =
+                matches!(&act, Act::Run { command: Command::LayoutUse(_), .. });
+            run.take();
+            let Some(shown) = run.act(act) else {
+                continue;
+            };
+            let before = run.before.last().expect("the snapshot before the command").clone();
+            for effect in run.take().0 {
+                match effect {
+                    Effect::Connect { world } | Effect::Disconnect { world } => {
+                        prop_assert_eq!(Some(&world), shown.focus.as_ref());
+                    }
+                    Effect::SaveLayout { .. }
+                    | Effect::UseLayout { .. }
+                    | Effect::ListLayouts { next: Some(_) } if !names_its_layout => {
+                        prop_assert_eq!(&shown.focus, &before.focus);
+                        prop_assert_eq!(&shown.layout.name, &before.layout.name);
+                        prop_assert_eq!(&shown.layout.layout, &before.layout.layout);
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
     #[test]
     fn the_numbers_have_no_gap(
         acts in prop::collection::vec((act(), any::<bool>(), any::<bool>()), 1..60),
@@ -588,7 +658,7 @@ proptest! {
             if waits {
                 continue;
             }
-            for change in run.take() {
+            for change in run.take().1 {
                 prop_assert_eq!(change.revision, last + 1);
                 last = change.revision;
             }
