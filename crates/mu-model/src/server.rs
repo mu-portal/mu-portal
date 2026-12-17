@@ -42,6 +42,7 @@ impl State {
                 }
             }
             Input::Config(Err(reason)) => self.config_failed(&reason),
+            Input::Picture(answer) => self.pictures.answered(answer),
             Input::RetryConfig => {
                 let stale = self.follow.wait_ended();
                 self.fetch_if(stale);
@@ -200,9 +201,21 @@ impl State {
             let Some((kind, rows)) = self.rows(index, event) else {
                 return;
             };
+            let images: Vec<StyledText> = if self.pictures.draws() {
+                event
+                    .image_urls
+                    .iter()
+                    .map(|url| url.as_str().into())
+                    .collect()
+            } else {
+                Vec::new()
+            };
             for key in &keys {
                 for text in &rows {
                     self.push_to(key, &owner, kind, text);
+                }
+                for url in &images {
+                    self.push_to(key, &owner, LineKind::Image { event: event.seq }, url);
                 }
             }
         }

@@ -27,6 +27,7 @@ use crate::outbox::Outbox;
 pub(crate) mod layout_set;
 pub(crate) mod lines;
 pub(crate) mod notices;
+pub(crate) mod pictures;
 pub(crate) mod session;
 #[cfg(test)]
 mod tests;
@@ -34,6 +35,7 @@ mod tests;
 use layout_set::LayoutSet;
 use lines::Panes;
 use notices::{Notices, Shown};
+use pictures::Pictures;
 use session::{Inserted, Session, World};
 
 /// The text `1 line` or `<count> lines`.
@@ -56,6 +58,8 @@ pub(crate) struct State {
     pub(crate) layouts: LayoutSet,
     /// The notices of the client.
     pub(crate) notices: Notices,
+    /// The calls for pictures and their answers.
+    pub(crate) pictures: Pictures,
     /// The store hashes of the configuration, and the retry of its fetch.
     pub(crate) follow: ConfigFollow,
     /// The configuration that the state applied last.
@@ -115,12 +119,14 @@ impl State {
             loads: 0,
             configuration: Configuration::default(),
             returned: Vec::new(),
+            pictures: 0,
         };
         let mut state = Self {
             session,
             panes: Panes::new(),
             layouts,
             notices: Notices::default(),
+            pictures: Pictures::default(),
             follow: ConfigFollow::new(),
             configuration: Configuration::default(),
             configured: false,
@@ -223,6 +229,7 @@ impl State {
             StatePart::Load,
             StatePart::Configuration,
             StatePart::Returned,
+            StatePart::Pictures,
         ] {
             self.outbox.mark(part);
         }
@@ -311,6 +318,7 @@ impl State {
                     world,
                 })
                 .collect(),
+            pictures: count(self.pictures.waiting()),
         }
     }
 
@@ -600,6 +608,7 @@ fn differs(part: StatePart, a: &Snapshot, b: &Snapshot) -> bool {
         StatePart::Load => a.load != b.load || a.loads != b.loads,
         StatePart::Configuration => a.configuration != b.configuration,
         StatePart::Returned => a.returned != b.returned,
+        StatePart::Pictures => a.pictures != b.pictures,
         StatePart::Pane(_) => true,
     }
 }

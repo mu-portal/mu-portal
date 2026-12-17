@@ -97,6 +97,10 @@ pub enum Effect {
     ListLayouts {
         next: Option<NextLayout>,
     },
+    AskPicture {
+        event: u64,
+        url: String,
+    },
 }
 
 /// What an [`Effect::Wait`] is for.
@@ -161,6 +165,7 @@ impl From<mu_model::Effect> for Effect {
                 choice,
             },
             Core::ListLayouts { next } => Self::ListLayouts { next },
+            Core::AskPicture { event, url } => Self::AskPicture { event, url },
         }
     }
 }

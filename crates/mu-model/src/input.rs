@@ -6,6 +6,8 @@ use mu_client::{ClientEvent, Send, SendAnswer, SendId};
 use mu_config::{Choice, layout::LayoutFile};
 use mu_proto::{GetClientConfigResponse, World};
 
+use crate::edge::PictureAnswer;
+
 /// One input of the state: an item of the stream, the answer of a call, or the end of a wait.
 #[derive(Clone, Debug)]
 pub enum Input {
@@ -44,6 +46,8 @@ pub enum Input {
         /// The names, in their order.
         names: Result<Vec<String>, String>,
     },
+    /// The answer to an [`Effect::AskPicture`].
+    Picture(PictureAnswer),
     /// Time passed, so a notice can go.
     Tick,
 }
@@ -125,5 +129,12 @@ pub enum Effect {
     ListLayouts {
         /// The start of the step, if the core then uses the next layout. If not, it shows the names.
         next: Option<NextLayout>,
+    },
+    /// Ask the server for a picture, and give the answer back as an [`Input::Picture`].
+    AskPicture {
+        /// The number of the event that names the picture.
+        event: u64,
+        /// The URL of the picture.
+        url: String,
     },
 }

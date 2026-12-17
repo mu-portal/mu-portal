@@ -70,7 +70,9 @@ impl Look {
     fn line(&self, line: Line) -> Shown {
         let of_part = |part: Part| vec![(0, style(self.theme.style(part), self.truecolor))];
         let (text, spans) = match line.kind {
-            LineKind::Game | LineKind::Echo(Sender::Player) => (line.text, spans_of(&line.runs)),
+            LineKind::Game | LineKind::Echo(Sender::Player) | LineKind::Image { .. } => {
+                (line.text, spans_of(&line.runs))
+            }
             LineKind::Echo(Sender::System) => (line.text, of_part(Part::System)),
             LineKind::System => (
                 led(&self.theme, Part::System, line.text),
