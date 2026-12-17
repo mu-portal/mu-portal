@@ -1332,20 +1332,21 @@ fn mu_links_no_ring() {
     assert!(!links(&graph, "mu-cli", "ring"));
 }
 
-/// The crates that draw on a terminal or read its keys. Each client draws with its own crates, so
-/// `mu-model` links none of them.
-const TERMINAL_CRATES: &[&str] = &[
+/// The crates that draw on a terminal or read its keys, and the generator of a binding. Each client
+/// draws with its own crates, and a binding is a crate of its own, so `mu-model` links none of them.
+const CRATES_OF_A_CLIENT: &[&str] = &[
     "crossterm",
     "ratatui",
     "ratatui-core",
     "ratatui-textarea",
     "termina",
+    "uniffi",
 ];
 
 #[test]
 fn mu_model_links_no_terminal() {
     let graph = resolved_graph(&support::repo_root().join("Cargo.toml"));
-    let linked: Vec<&str> = TERMINAL_CRATES
+    let linked: Vec<&str> = CRATES_OF_A_CLIENT
         .iter()
         .copied()
         .filter(|library| links(&graph, "mu-model", library))

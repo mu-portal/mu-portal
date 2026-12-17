@@ -146,8 +146,8 @@ pub fn run(args: &ClientArgs) -> ExitCode {
         let name = socket.display().to_string();
         let failed = |error: ClientError| format!("{name}: {error}");
         let list = reach.list(&steps);
-        // Opens the watch once to make sure that the server serves it; the event loop opens its
-        // own watch, whose first hash covers any reload in between.
+        // Opens the watch once to make sure that the server serves it; the driver of the core opens
+        // its own watch, whose first hash covers any reload in between.
         let hash = async {
             let mut hashes = steps.watch_config().await.map_err(failed)?;
             hashes
