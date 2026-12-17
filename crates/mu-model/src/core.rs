@@ -1,0 +1,192 @@
+//! The interface of each client: [`Core`], and the [`Listener`] that gets its changes.
+//!
+//! Each argument and each result is an owned value of [`edge`](crate::edge) with no type parameter,
+//! so a generated binding can carry it. A source rule of the workspace holds that.
+
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use mu_config::layout::Layout;
+use tokio::sync::Notify;
+
+use crate::edge::{
+    Change, Command, EditId, EditKind, EntryInfo, Held, Level, Matches, Page, PaneId, Returned,
+    SendMode, Sent, Snapshot,
+};
+use crate::state::State;
+
+/// The screen rules of one client. A clone is another handle to the same core.
+///
+/// A call changes the state or reads it, and returns. No call waits for the server, so the result
+/// of a call to the server comes later, as a change.
+#[derive(Clone, Debug)]
+pub struct Core {
+    pub(crate) shared: Arc<Shared>,
+}
+
+/// What a [`Core`] and its [`Port`](crate::Port) share.
+#[derive(Debug)]
+pub(crate) struct Shared {
+    state: Mutex<State>,
+    /// The time, in milliseconds since the Unix epoch.
+    clock: fn() -> i64,
+    /// Wakes the driver after each call that can give it work.
+    pub(crate) wake: Notify,
+}
+
+impl Shared {
+    pub(crate) const fn new(state: State, clock: fn() -> i64) -> Self {
+        Self {
+            state: Mutex::new(state),
+            clock,
+            wake: Notify::const_new(),
+        }
+    }
+
+    /// The state. A panic under the lock ends the program through its panic hook, so a state that
+    /// such a panic left is only read on the way out.
+    pub(crate) fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn now(&self) -> i64 {
+        (self.clock)()
+    }
+}
+
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "a generated binding can carry only owned arguments"
+)]
+impl Core {
+    /// Runs `act` on the state, and wakes the driver for its changes and its effects.
+    fn act<T>(&self, act: impl FnOnce(&mut State) -> T) -> T {
+        let result = self.shared.state().call(self.shared.now(), act);
+        self.shared.wake.notify_one();
+        result
+    }
+
+    /// The present state, with the number of the last change that it includes.
+    #[must_use]
+    pub fn snapshot(&self) -> Snapshot {
+        self.shared.state().snapshot()
+    }
+
+    /// At most `count` lines of `pane` directly before the line `before`, or its newest lines for
+    /// none. A page holds at most 1000 lines, in order. The page of the newest lines also holds
+    /// the unfinished line. A pane that the core does not hold gives an empty page, and so does a
+    /// count of 0.
+    #[must_use]
+    pub fn lines(&self, pane: PaneId, before: Option<u64>, count: u32) -> Page {
+        self.shared.state().page(pane, before, count)
+    }
+
+    /// Runs the typed `text` of `world` as a command, or sends it to that world. `world` is the one
+    /// whose editor holds the text, or none if no world has the focus there. The focus of the core
+    /// can be on another world already, and the text never goes to that one. If the core did not
+    /// refuse the text, the client clears its editor.
+    #[must_use]
+    pub fn send(&self, world: Option<String>, text: String, mode: SendMode) -> Sent {
+        self.act(|state| state.send(world.as_deref(), &text, mode))
+    }
+
+    /// Runs `command`.
+    pub fn run(&self, command: Command) {
+        self.act(|state| state.run(command));
+    }
+
+    /// Adds a notice of the client. With `keep`, its line comes back after a Reset of the journal.
+    /// Otherwise it is about one moment, and does not come back.
+    pub fn say(&self, level: Level, text: String, keep: bool) {
+        self.act(|state| {
+            if keep {
+                state.notice(level, &text);
+            } else {
+                state.hint(level, &text);
+            }
+        });
+    }
+
+    /// Adds the entries of the client to the commands. The matches of the same rank come in the
+    /// order of the list. An entry with the name of a shared entry only gives the place of that
+    /// entry, so its argument and its `no_command` do not count. An entry with the name of an
+    /// entry that the core got before changes nothing.
+    pub fn add_entries(&self, entries: Vec<EntryInfo>) {
+        self.shared.state().add_entries(entries);
+    }
+
+    /// The matches of the word of `text` under the cursor, which counts bytes and can be at the end
+    /// of the text. A word of a command that matches nothing gives an empty list. None if the name
+    /// of the command is empty, if the text is no command and the cursor is in no list of names, or
+    /// if the cursor is inside a character or past the end.
+    #[must_use]
+    pub fn matches(&self, text: String, cursor: u32) -> Option<Matches> {
+        let cursor = usize::try_from(cursor).ok()?;
+        self.shared.state().matches(&text, cursor)
+    }
+
+    /// The input history of `world`, the oldest entry first.
+    #[must_use]
+    pub fn history(&self, world: String) -> Vec<String> {
+        self.shared.state().history(&world)
+    }
+
+    /// The next older text of the history of `world`. The first step keeps `draft`, the text of the
+    /// editor of that world.
+    #[must_use]
+    pub fn older(&self, world: String, draft: String) -> Option<String> {
+        self.shared.state().older(&world, draft)
+    }
+
+    /// The next newer text of the history of `world`. After the newest one, it is the draft of the
+    /// first step.
+    #[must_use]
+    pub fn newer(&self, world: String) -> Option<String> {
+        self.shared.state().newer(&world)
+    }
+
+    /// The text at `place` of the history of `world`, from 0 for the oldest. The next step of
+    /// [`Self::older`] or [`Self::newer`] starts there. If no walk is open, `draft` is the draft.
+    #[must_use]
+    pub fn walk_to(&self, world: String, place: u32, draft: String) -> Option<String> {
+        self.shared.state().walk_to(&world, place, draft)
+    }
+
+    /// Takes the texts that came back for the worlds of `held`, each one time. The client puts
+    /// each result into the editor of its world. The other texts of a world and the text that its
+    /// editor held go into its history.
+    #[must_use]
+    pub fn take_returned(&self, held: Vec<Held>) -> Vec<Returned> {
+        self.act(|state| state.take_returned(held))
+    }
+
+    /// Starts an edit of the layout on the screen. None while another edit runs.
+    #[must_use]
+    pub fn begin_edit(&self, kind: EditKind) -> Option<EditId> {
+        self.act(|state| state.begin_edit(kind))
+    }
+
+    /// Shows `layout`, a step of `edit`, and saves nothing. A step of an edit that ended changes
+    /// nothing.
+    pub fn show_edit(&self, edit: EditId, layout: Layout) {
+        self.act(|state| state.show_edit(edit, layout));
+    }
+
+    /// Ends `edit`. With `save`, the server gets the layout, if the edit changed it. If the layout
+    /// has no name to save it under, a notice says so. With no `save`, the layout from before the
+    /// edit comes back. The end of an edit that ended changes nothing.
+    pub fn end_edit(&self, edit: EditId, save: bool) {
+        self.act(|state| state.end_edit(edit, save));
+    }
+}
+
+/// What gets the changes of a [`Core`].
+///
+/// The core gives the changes one at a time, in the order of their numbers. It holds no lock then,
+/// so the listener can call the core. The next change and the next answer of the server wait until
+/// the listener returns, so it must return at once. A listener that cannot take a change can drop
+/// it, and its client must then take a new snapshot. The gap in the numbers shows only with the
+/// next change, which can come much later. So the listener itself must tell its client of the drop.
+pub trait Listener: Send + Sync {
+    /// Takes `change`.
+    fn changed(&self, change: Change);
+}

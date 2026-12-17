@@ -1,47 +1,14 @@
 //! The registry: one table of the entries that the player can run. A key of the keymap and a
-//! client command both choose an entry, and [`update`](crate::update) builds its [`Action`].
+//! client command both choose an entry, and [`update`](crate::update) runs its [`Action`]. The
+//! entries that each client has come from `mu-model`, and the core runs them.
 
 use mu_config::layout::Side;
 use mu_config::{Contexts, EntryName, KeyContext};
+use mu_model::{Arg, ArgKind, Command, EntryInfo, SHARED_ENTRIES, SharedEntry};
 
 use crate::modal::ModalMove;
 use crate::model::Model;
 use crate::update::{Action, ArrangeAct};
-
-/// The kind of value that an argument takes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ArgKind {
-    /// The id of a world, such as `alpha/aria`.
-    World,
-    /// Free text, such as a placement sentence.
-    Text,
-    /// The id of a block of the layout on the screen.
-    Block,
-    /// The name of a layout.
-    Layout,
-}
-
-impl ArgKind {
-    /// The word for a value of this kind in help and in hints, such as `world`.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::World => "world",
-            Self::Text => "text",
-            Self::Block => "block id",
-            Self::Layout => "layout name",
-        }
-    }
-}
-
-/// The argument of an entry.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Arg {
-    /// The kind of its value.
-    pub kind: ArgKind,
-    /// Whether the entry refuses to run without it.
-    pub required: bool,
-}
 
 /// The group of an entry: the heading that the help lists it under. The order of the values is
 /// the order of the headings.
@@ -103,7 +70,7 @@ impl Group {
 }
 
 /// One thing that the player can run.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Entry {
     /// The group that the help lists it under.
     pub group: Group,
@@ -117,8 +84,17 @@ pub struct Entry {
     /// command, because the command is that text. `ignore` has it too, so `/ignore` is no
     /// command.
     pub edits: bool,
-    /// The action of the entry with its argument.
-    pub build: fn(Option<String>) -> Action,
+    /// What makes the action of the entry.
+    build: Build,
+}
+
+/// What makes the action of an entry.
+#[derive(Clone, Debug)]
+enum Build {
+    /// The action of an entry that only this client has.
+    Own(Action),
+    /// The command of an entry that each client has, from its argument.
+    Shared(fn(Option<String>) -> Command),
 }
 
 impl Entry {
@@ -133,6 +109,39 @@ impl Entry {
     pub fn runs_in(&self, context: KeyContext) -> bool {
         self.contexts().has(context)
     }
+
+    /// The action of the entry with the argument `arg`.
+    #[must_use]
+    pub fn action(&self, arg: Option<String>) -> Action {
+        match &self.build {
+            Build::Own(action) => action.clone(),
+            Build::Shared(command) => Action::Shared(command(arg)),
+        }
+    }
+
+    /// Why the entry does not run as a command, or none for a command.
+    #[must_use]
+    pub fn no_command(&self) -> Option<&'static str> {
+        if self.edits {
+            Some("it edits the text")
+        } else if self.runs_in(KeyContext::Panes) {
+            None
+        } else if self.runs_in(KeyContext::Arrange) {
+            Some("it acts only in arrange mode")
+        } else {
+            Some("it acts only on an open modal")
+        }
+    }
+}
+
+/// Every entry as the core takes it, in the order of the table.
+pub(crate) fn infos() -> Vec<EntryInfo> {
+    let info = |entry: &Entry| EntryInfo {
+        name: entry.name.to_owned(),
+        arg: entry.arg,
+        no_command: entry.no_command().map(str::to_owned),
+    };
+    ENTRIES.iter().map(info).collect()
 }
 
 /// The place of an entry in [`ENTRIES`].
@@ -172,13 +181,13 @@ impl EntryId {
     }
 }
 
-/// An entry that takes no argument.
+/// An entry of this client alone, which takes no argument.
 const fn plain(
     group: Group,
     name: &'static str,
     description: &'static str,
     edits: bool,
-    build: fn(Option<String>) -> Action,
+    action: Action,
 ) -> Entry {
     Entry {
         group,
@@ -186,21 +195,47 @@ const fn plain(
         description,
         arg: None,
         edits,
-        build,
+        build: Build::Own(action),
     }
 }
 
-/// The entry `focus-<n>` for the place `n` of the top row.
-macro_rules! focus_place {
-    ($n:literal) => {
-        plain(
-            Group::Focus,
-            concat!("focus-", $n),
-            concat!("give the focus to world ", $n, " of the top row"),
-            false,
-            |_| Action::FocusIndex($n),
-        )
-    };
+/// The entry `name` that each client has, from the table of `mu-model`. With no such entry, the
+/// build of the table fails.
+const fn shared(group: Group, name: &str) -> Entry {
+    let mut at = 0;
+    while !same(SHARED_ENTRIES[at].name, name) {
+        at += 1;
+    }
+    let SharedEntry {
+        name,
+        description,
+        arg,
+        command,
+    } = SHARED_ENTRIES[at];
+    Entry {
+        group,
+        name,
+        description,
+        arg,
+        edits: false,
+        build: Build::Shared(command),
+    }
+}
+
+/// Whether two names are the same. The comparison of two `str` is not `const`.
+const fn same(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut at = 0;
+    while at < a.len() {
+        if a[at] != b[at] {
+            return false;
+        }
+        at += 1;
+    }
+    true
 }
 
 /// The entry that picks the block of slot `$n` in arrange mode.
@@ -215,49 +250,9 @@ macro_rules! arrange_pick {
                 " of the screen, or name it as the second block"
             ),
             false,
-            |_| Action::ArrangeStep(ArrangeAct::Pick($n)),
+            Action::ArrangeStep(ArrangeAct::Pick($n)),
         )
     };
-}
-
-/// An entry that takes an argument of `kind`.
-const fn with_arg(
-    group: Group,
-    name: &'static str,
-    description: &'static str,
-    kind: ArgKind,
-    required: bool,
-    build: fn(Option<String>) -> Action,
-) -> Entry {
-    Entry {
-        group,
-        name,
-        description,
-        arg: Some(Arg { kind, required }),
-        edits: false,
-        build,
-    }
-}
-
-/// An entry that takes a world, the world in focus if `required` is false and no world is given.
-const fn on_world(
-    group: Group,
-    name: &'static str,
-    description: &'static str,
-    required: bool,
-    build: fn(Option<String>) -> Action,
-) -> Entry {
-    Entry {
-        group,
-        name,
-        description,
-        arg: Some(Arg {
-            kind: ArgKind::World,
-            required,
-        }),
-        edits: false,
-        build,
-    }
 }
 
 /// Every entry. The list of commands shows them in this order, and the help in this order
@@ -268,334 +263,193 @@ pub static ENTRIES: &[Entry] = &[
         "send",
         "send the text of the editor as one line",
         true,
-        |_| Action::Submit,
+        Action::Submit,
     ),
     plain(
         Group::Editor,
         "send-lines",
         "send each line of the editor as its own line",
         true,
-        |_| Action::SubmitLines,
+        Action::SubmitLines,
     ),
     plain(
         Group::Editor,
         "newline",
         "insert a line break",
         true,
-        |_| Action::Newline,
+        Action::Newline,
     ),
     plain(
         Group::Editor,
         "join-lines",
         "join the lines with the line break of the world",
         true,
-        |_| Action::JoinLines,
+        Action::JoinLines,
     ),
     plain(
         Group::Editor,
         "delete-to-line-start",
         "delete from the start of the line to the cursor",
         true,
-        |_| Action::DeleteToLineStart,
+        Action::DeleteToLineStart,
     ),
-    plain(Group::Editor, "undo", "undo the last edit", true, |_| {
-        Action::Undo
-    }),
+    plain(
+        Group::Editor,
+        "undo",
+        "undo the last edit",
+        true,
+        Action::Undo,
+    ),
     plain(
         Group::Editor,
         "redo",
         "bring back the edit that undo removed",
         true,
-        |_| Action::Redo,
+        Action::Redo,
     ),
     plain(
         Group::Editor,
         "complete",
         "in a command or a list of names, put the best match in place of the word under the cursor",
         true,
-        |_| Action::Complete,
+        Action::Complete,
     ),
     plain(
         Group::Editor,
         "complete-next",
         "in a command or a list of names, show the next match as the ghost text",
         true,
-        |_| Action::CompleteNext,
+        Action::CompleteNext,
     ),
     plain(
         Group::Editor,
         "complete-menu",
         "in a command or a list of names, open the menu of the matches next to the editor",
         true,
-        |_| Action::CompleteMenu,
+        Action::CompleteMenu,
     ),
-    plain(Group::Editor, "ignore", "do nothing", true, |_| {
-        Action::Ignore
-    }),
+    plain(Group::Editor, "ignore", "do nothing", true, Action::Ignore),
     plain(
         Group::History,
         "history-prev",
         "on the first line, put the previous entry of the history in the editor",
         true,
-        |_| Action::HistoryPrev,
+        Action::HistoryPrev,
     ),
     plain(
         Group::History,
         "history-next",
         "on the last line, put the next entry of the history, or the draft, in the editor",
         true,
-        |_| Action::HistoryNext,
+        Action::HistoryNext,
     ),
     plain(
         Group::History,
         "history-search",
         "search the history of the world, and put the selected text in the editor",
         true,
-        |_| Action::HistorySearch,
+        Action::HistorySearch,
     ),
     plain(
         Group::Scroll,
         "scroll-page-up",
         "scroll the pane back one page",
         false,
-        |_| Action::ScrollPage(-1),
+        Action::ScrollPage(-1),
     ),
     plain(
         Group::Scroll,
         "scroll-page-down",
         "scroll the pane forward one page",
         false,
-        |_| Action::ScrollPage(1),
+        Action::ScrollPage(1),
     ),
     plain(
         Group::Scroll,
         "scroll-up",
         "scroll the pane back three rows",
         false,
-        |_| Action::ScrollRows(-3),
+        Action::ScrollRows(-3),
     ),
     plain(
         Group::Scroll,
         "scroll-down",
         "scroll the pane forward three rows",
         false,
-        |_| Action::ScrollRows(3),
+        Action::ScrollRows(3),
     ),
     plain(
         Group::Scroll,
         "scroll-top",
         "scroll the pane to its oldest line",
         false,
-        |_| Action::ScrollTop,
+        Action::ScrollTop,
     ),
     plain(
         Group::Scroll,
         "scroll-bottom",
         "return the pane to the bottom",
         false,
-        |_| Action::ScrollBottom,
+        Action::ScrollBottom,
     ),
-    focus_place!(1),
-    focus_place!(2),
-    focus_place!(3),
-    focus_place!(4),
-    focus_place!(5),
-    focus_place!(6),
-    focus_place!(7),
-    focus_place!(8),
-    focus_place!(9),
-    plain(
-        Group::Client,
-        "alert-dismiss",
-        "remove the alert bar of a warning or an error",
-        false,
-        |_| Action::AlertDismiss,
-    ),
-    plain(
-        Group::Focus,
-        "focus-next",
-        "give the focus to the next world",
-        false,
-        |_| Action::FocusNext,
-    ),
-    plain(
-        Group::Focus,
-        "focus-prev",
-        "give the focus to the previous world",
-        false,
-        |_| Action::FocusPrev,
-    ),
+    shared(Group::Focus, "focus-1"),
+    shared(Group::Focus, "focus-2"),
+    shared(Group::Focus, "focus-3"),
+    shared(Group::Focus, "focus-4"),
+    shared(Group::Focus, "focus-5"),
+    shared(Group::Focus, "focus-6"),
+    shared(Group::Focus, "focus-7"),
+    shared(Group::Focus, "focus-8"),
+    shared(Group::Focus, "focus-9"),
+    shared(Group::Client, "alert-dismiss"),
+    shared(Group::Focus, "focus-next"),
+    shared(Group::Focus, "focus-prev"),
     plain(
         Group::Focus,
         "editor-next",
         "give the input focus to the next editor",
         false,
-        |_| Action::EditorNext,
+        Action::EditorNext,
     ),
-    on_world(
-        Group::Focus,
-        "focus",
-        "give the focus to a world",
-        true,
-        |world| Action::Focus(world.unwrap_or_default()),
-    ),
-    on_world(
-        Group::Worlds,
-        "connect",
-        "connect a world, the world in focus by default",
-        false,
-        Action::Connect,
-    ),
-    on_world(
-        Group::Worlds,
-        "disconnect",
-        "disconnect a world, the world in focus by default",
-        false,
-        Action::Disconnect,
-    ),
-    on_world(
-        Group::Worlds,
-        "refresh-player-names",
-        "ask a game for its players, the world in focus by default",
-        false,
-        Action::RefreshPlayerNames,
-    ),
-    with_arg(
-        Group::Panes,
-        "place",
-        "put a block on the screen with a sentence, such as: tabs at top",
-        ArgKind::Text,
-        true,
-        |text| Action::Place(text.unwrap_or_default()),
-    ),
-    with_arg(
-        Group::Panes,
-        "pane-hide",
-        "take a block off the screen",
-        ArgKind::Block,
-        true,
-        |id| Action::PaneHide(id.unwrap_or_default()),
-    ),
-    with_arg(
-        Group::Panes,
-        "pane-size",
-        "set the size of a block: its id, then 30%, 12, max 3 or fill",
-        ArgKind::Text,
-        true,
-        |text| Action::PaneSize(text.unwrap_or_default()),
-    ),
-    with_arg(
-        Group::Panes,
-        "output",
-        "the streams of an output: its id, then show, omit or worlds",
-        ArgKind::Text,
-        true,
-        |text| Action::Output(text.unwrap_or_default()),
-    ),
-    with_arg(
-        Group::Panes,
-        "quiet",
-        "show or set the quiet streams of the layout, - for none",
-        ArgKind::Text,
-        false,
-        Action::Quiet,
-    ),
-    plain(
-        Group::Panes,
-        "pane-next",
-        "show the next block of a stack",
-        false,
-        |_| Action::PaneNext,
-    ),
-    with_arg(
-        Group::Layouts,
-        "layout-use",
-        "set the layout of this device",
-        ArgKind::Layout,
-        true,
-        |name| Action::LayoutUse(name.unwrap_or_default()),
-    ),
-    with_arg(
-        Group::Layouts,
-        "layout-save",
-        "save the layout on the screen under a name",
-        ArgKind::Text,
-        true,
-        |name| Action::LayoutSave(name.unwrap_or_default()),
-    ),
-    plain(
-        Group::Layouts,
-        "layout-list",
-        "show the name of each layout",
-        false,
-        |_| Action::LayoutList,
-    ),
-    plain(
-        Group::Layouts,
-        "layout-next",
-        "use the next layout in the order of the names",
-        false,
-        |_| Action::LayoutNext,
-    ),
-    plain(
-        Group::Layouts,
-        "layout-plan",
-        "show the numbered lines of the layout on the screen",
-        false,
-        |_| Action::LayoutPlan,
-    ),
-    with_arg(
-        Group::Layouts,
-        "layout-insert",
-        "put a line into the plan: its number, then a sentence",
-        ArgKind::Text,
-        true,
-        |text| Action::LayoutInsert(text.unwrap_or_default()),
-    ),
-    with_arg(
-        Group::Layouts,
-        "layout-delete",
-        "remove a line of the plan, by its number or the id of its block",
-        ArgKind::Text,
-        true,
-        |line| Action::LayoutDelete(line.unwrap_or_default()),
-    ),
-    with_arg(
-        Group::Layouts,
-        "layout-edit",
-        "replace a line of the plan: its number or id, then a sentence",
-        ArgKind::Text,
-        true,
-        |text| Action::LayoutEdit(text.unwrap_or_default()),
-    ),
-    with_arg(
-        Group::Layouts,
-        "layout-here",
-        "set the layout of the world in focus, or remove it with no name",
-        ArgKind::Layout,
-        false,
-        Action::LayoutHere,
-    ),
+    shared(Group::Focus, "focus"),
+    shared(Group::Worlds, "connect"),
+    shared(Group::Worlds, "disconnect"),
+    shared(Group::Worlds, "refresh-player-names"),
+    shared(Group::Panes, "place"),
+    shared(Group::Panes, "pane-hide"),
+    shared(Group::Panes, "pane-size"),
+    shared(Group::Panes, "output"),
+    shared(Group::Panes, "quiet"),
+    shared(Group::Panes, "pane-next"),
+    shared(Group::Layouts, "layout-use"),
+    shared(Group::Layouts, "layout-save"),
+    shared(Group::Layouts, "layout-list"),
+    shared(Group::Layouts, "layout-next"),
+    shared(Group::Layouts, "layout-plan"),
+    shared(Group::Layouts, "layout-insert"),
+    shared(Group::Layouts, "layout-delete"),
+    shared(Group::Layouts, "layout-edit"),
+    shared(Group::Layouts, "layout-here"),
     plain(
         Group::Layouts,
         "arrange",
         "arrange the blocks of the screen with keys or the mouse",
         false,
-        |_| Action::Arrange,
+        Action::Arrange,
     ),
     plain(
         Group::Arrange,
         "arrange-save",
         "leave arrange mode and save the layout",
         false,
-        |_| Action::ArrangeStep(ArrangeAct::Save),
+        Action::ArrangeStep(ArrangeAct::Save),
     ),
     plain(
         Group::Arrange,
         "arrange-cancel",
         "drop the pick, or leave arrange mode and restore the layout",
         false,
-        |_| Action::ArrangeStep(ArrangeAct::Cancel),
+        Action::ArrangeStep(ArrangeAct::Cancel),
     ),
     arrange_pick!(1),
     arrange_pick!(2),
@@ -628,154 +482,154 @@ pub static ENTRIES: &[Entry] = &[
         "arrange-above",
         "place the pick above the second block",
         false,
-        |_| Action::ArrangeStep(ArrangeAct::Place(Side::Above)),
+        Action::ArrangeStep(ArrangeAct::Place(Side::Above)),
     ),
     plain(
         Group::Arrange,
         "arrange-below",
         "place the pick below the second block",
         false,
-        |_| Action::ArrangeStep(ArrangeAct::Place(Side::Below)),
+        Action::ArrangeStep(ArrangeAct::Place(Side::Below)),
     ),
     plain(
         Group::Arrange,
         "arrange-left",
         "place the pick left of the second block",
         false,
-        |_| Action::ArrangeStep(ArrangeAct::Place(Side::Left)),
+        Action::ArrangeStep(ArrangeAct::Place(Side::Left)),
     ),
     plain(
         Group::Arrange,
         "arrange-right",
         "place the pick right of the second block",
         false,
-        |_| Action::ArrangeStep(ArrangeAct::Place(Side::Right)),
+        Action::ArrangeStep(ArrangeAct::Place(Side::Right)),
     ),
     plain(
         Group::Arrange,
         "arrange-stack",
         "stack the pick with the second block",
         false,
-        |_| Action::ArrangeStep(ArrangeAct::Stack),
+        Action::ArrangeStep(ArrangeAct::Stack),
     ),
     plain(
         Group::Arrange,
         "arrange-grow",
         "make the pick larger by one step",
         false,
-        |_| Action::ArrangeStep(ArrangeAct::Grow),
+        Action::ArrangeStep(ArrangeAct::Grow),
     ),
     plain(
         Group::Arrange,
         "arrange-shrink",
         "make the pick smaller by one step",
         false,
-        |_| Action::ArrangeStep(ArrangeAct::Shrink),
+        Action::ArrangeStep(ArrangeAct::Shrink),
     ),
     plain(
         Group::Arrange,
         "arrange-hide",
         "hide the pick",
         false,
-        |_| Action::ArrangeStep(ArrangeAct::Hide),
+        Action::ArrangeStep(ArrangeAct::Hide),
     ),
     plain(
         Group::Arrange,
         "arrange-add",
         "list the blocks that the layout can take, to pick one",
         false,
-        |_| Action::ArrangeStep(ArrangeAct::Add),
+        Action::ArrangeStep(ArrangeAct::Add),
     ),
     plain(
         Group::Modal,
         "modal-close",
         "close the modal, or go back to the list",
         false,
-        |_| Action::ModalClose,
+        Action::ModalClose,
     ),
     plain(
         Group::Modal,
         "modal-up",
         "move the selection back one row",
         false,
-        |_| Action::ModalScroll(ModalMove::Lines(-1)),
+        Action::ModalScroll(ModalMove::Lines(-1)),
     ),
     plain(
         Group::Modal,
         "modal-down",
         "move the selection forward one row",
         false,
-        |_| Action::ModalScroll(ModalMove::Lines(1)),
+        Action::ModalScroll(ModalMove::Lines(1)),
     ),
     plain(
         Group::Modal,
         "modal-page-up",
         "move the selection back one page",
         false,
-        |_| Action::ModalScroll(ModalMove::Pages(-1)),
+        Action::ModalScroll(ModalMove::Pages(-1)),
     ),
     plain(
         Group::Modal,
         "modal-page-down",
         "move the selection forward one page",
         false,
-        |_| Action::ModalScroll(ModalMove::Pages(1)),
+        Action::ModalScroll(ModalMove::Pages(1)),
     ),
     plain(
         Group::Modal,
         "modal-top",
         "move the selection to the first row",
         false,
-        |_| Action::ModalScroll(ModalMove::Top),
+        Action::ModalScroll(ModalMove::Top),
     ),
     plain(
         Group::Modal,
         "modal-bottom",
         "move the selection to the last row",
         false,
-        |_| Action::ModalScroll(ModalMove::Bottom),
+        Action::ModalScroll(ModalMove::Bottom),
     ),
     plain(
         Group::Modal,
         "modal-run",
         "open the page of the selected entry in the help, or run it in the list of commands",
         false,
-        |_| Action::ModalRun,
+        Action::ModalRun,
     ),
     plain(
         Group::Modal,
         "modal-erase",
         "remove the last character of the filter",
         false,
-        |_| Action::ModalErase,
+        Action::ModalErase,
     ),
     plain(
         Group::Client,
         "leader",
         "wait for the next keys of a leader sequence",
         false,
-        |_| Action::Leader,
+        Action::Leader,
     ),
     plain(
         Group::Client,
         "help",
         "open or close the help",
         false,
-        |_| Action::Help,
+        Action::Help,
     ),
     plain(
         Group::Client,
         "commands",
         "open or close the list of commands, to run one",
         false,
-        |_| Action::Palette,
+        Action::Palette,
     ),
     plain(
         Group::Client,
         "quit",
         "leave the client; a second quit drops the lines not sent yet",
         false,
-        |_| Action::Quit,
+        Action::Quit,
     ),
 ];
 
@@ -794,5 +648,23 @@ pub fn candidates(model: &Model, kind: ArgKind) -> Vec<String> {
             .map(|step| step.id.to_string())
             .collect(),
         ArgKind::Layout => model.layout_names().to_vec(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_shared_entry_is_in_the_table_once() {
+        let mut names: Vec<&str> = ENTRIES
+            .iter()
+            .filter(|entry| matches!(entry.build, Build::Shared(_)))
+            .map(|entry| entry.name)
+            .collect();
+        let mut shared: Vec<&str> = SHARED_ENTRIES.iter().map(|entry| entry.name).collect();
+        names.sort_unstable();
+        shared.sort_unstable();
+        assert_eq!(names, shared);
     }
 }

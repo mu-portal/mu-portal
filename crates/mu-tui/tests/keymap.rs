@@ -3,7 +3,10 @@
 use std::collections::BTreeMap;
 
 use mu_config::{Binding, KeyContext, KeySequence, Step, check_keys};
+use mu_model::Command;
 use mu_tui::{Action, ENTRIES, EntryId, Hint, Keymap, Next, Wheel};
+
+mod support;
 
 fn named(name: &str) -> EntryId {
     EntryId::named(name).expect("the entry exists")
@@ -115,11 +118,11 @@ fn focus_rows_match_their_index() {
     let rows: Vec<(String, Action)> = (1..=9u8)
         .map(|n| {
             let entry = named(&format!("focus-{n}")).entry();
-            (entry.name.to_owned(), (entry.build)(None))
+            (entry.name.to_owned(), entry.action(None))
         })
         .collect();
     let expected: Vec<(String, Action)> = (1..=9u8)
-        .map(|n| (format!("focus-{n}"), Action::FocusIndex(n)))
+        .map(|n| (format!("focus-{n}"), Action::Shared(Command::FocusIndex(n))))
         .collect();
     assert_eq!(rows, expected);
 }
@@ -155,8 +158,9 @@ fn edits_flag_matches_the_editing_rows() {
 // Key names of the client layers, mapped to the chords of the terminal.
 
 use mu_config::{ENTRY_NAMES, Key, KeyName, Modifiers as Held};
-use mu_tui::{Chord, Model, Msg, update};
+use mu_tui::Chord;
 use proptest::prelude::*;
+use support::{Client, Msg, update};
 use termina::Event as TermEvent;
 use termina::event::{KeyCode, KeyEvent, Modifiers};
 
@@ -206,7 +210,7 @@ fn shift_and_a_letter_match_the_key() {
 
 #[test]
 fn an_unbound_shift_letter_types_it() {
-    let mut model = Model::new(["alpha/aria".to_owned()]);
+    let mut model = Client::new(["alpha/aria".to_owned()]);
     // The first read of the clock starts the tick of the statusline.
     update(&mut model, Msg::Clock(0));
     for modifiers in [Modifiers::SHIFT, Modifiers::NONE] {

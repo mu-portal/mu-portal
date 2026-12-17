@@ -10,15 +10,15 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block as Boxed, BorderType, Clear, LineGauge, Paragraph};
 
-use crate::catch_up::CatchUp;
 use crate::editor::Editor;
 use crate::entry_view::filter_line;
 use crate::geometry::{TITLE_GAP, anchor_in, front, model_input, solved_now, title_cells};
 use crate::history_search::{self, Search};
 use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model};
 use crate::pane::{OutputPane, draw_text};
-use crate::text::clean;
 use crate::width::Profile;
+use crate::window::part_of;
+use mu_model::{LoadInfo, WorldInfo, clean};
 
 /// The function that draws the pane of one kind of block.
 type Draw = fn(&mut Model, &Placed, &mut Frame);
@@ -107,7 +107,7 @@ fn movable(model: &Model, border: &Border) -> bool {
 
 /// Draws `model` on `frame`. A pane render can store what it drew in its state. The terminal
 /// cursor goes to the insertion point of the editor with the input focus. On a screen under the
-/// minimum, the frame holds only one row and no cursor. While a catch-up runs, a bigger screen
+/// minimum, the frame holds only one row and no cursor. While the journal loads, a bigger screen
 /// holds only its box. `Model::resize` takes the size of the frame first. On the first frame under
 /// the minimum, it ends what that row cannot show.
 pub fn view(model: &mut Model, frame: &mut Frame) {
@@ -117,8 +117,12 @@ pub fn view(model: &mut Model, frame: &mut Frame) {
         draw_too_small(model, frame);
         return;
     }
-    if let Some(run) = model.catch_up {
-        draw_catch_up(model, &run, frame);
+    // The changes of the events of a load wait for its end.
+    if model.seen.load.is_some() {
+        model.sync();
+    }
+    if let Some(load) = model.seen.load {
+        draw_load(model, load, frame);
         return;
     }
     let solved = solved_now(model);
@@ -174,14 +178,14 @@ fn draw_too_small(model: &Model, frame: &mut Frame) {
     frame.render_widget(Paragraph::new(text), row);
 }
 
-/// The columns and the rows of the box of a catch-up, with its frame.
-const CATCH_UP_BOX: (u16, u16) = (44, 5);
+/// The columns and the rows of the box of a load, with its frame.
+const LOAD_BOX: (u16, u16) = (44, 5);
 
-/// The box of the catch-up `run` in the middle of an empty screen: the bar, the count, and the
+/// The box of `load` in the middle of an empty screen: the bar, the count, and the
 /// short hint of an armed quit or else `disconnected`. The frame sets no cursor, so the cursor
 /// hides.
-fn draw_catch_up(model: &Model, run: &CatchUp, frame: &mut Frame) {
-    let (columns, rows) = CATCH_UP_BOX;
+fn draw_load(model: &Model, load: LoadInfo, frame: &mut Frame) {
+    let (columns, rows) = LOAD_BOX;
     let area = frame
         .area()
         .centered(Constraint::Length(columns), Constraint::Length(rows));
@@ -196,22 +200,34 @@ fn draw_catch_up(model: &Model, run: &CatchUp, frame: &mut Frame) {
     };
     let gauge = LineGauge::default()
         .label("")
-        .ratio(run.ratio())
+        .ratio(ratio(load))
         .filled_symbol("█")
         .unfilled_symbol("░")
         .filled_style(styles.1)
         .unfilled_style(styles.0);
     frame.render_widget(gauge, bar);
-    let (read, all) = run.counts();
-    let text = Paragraph::new(format!("{read} of {all} events")).style(model.part(Part::Modal));
+    let text = Paragraph::new(format!("{} of {} events", load.read, load.all))
+        .style(model.part(Part::Modal));
     frame.render_widget(text, count);
     let hint = model
         .quit_hint(HintForm::Row)
-        .or_else(|| model.session.lost().then(|| "disconnected".to_owned()));
+        .or_else(|| model.seen.lost.then(|| "disconnected".to_owned()));
     if let Some(hint) = hint {
         let text = Paragraph::new(hint).style(model.part(Part::NoticeWarning));
         frame.render_widget(text, state);
     }
+}
+
+/// The part of `load` that the core read, from 0 to 1.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "the bar of a screen shows far fewer steps than the digits that f64 keeps"
+)]
+fn ratio(load: LoadInfo) -> f64 {
+    if load.all == 0 {
+        return 0.0;
+    }
+    load.read as f64 / load.all as f64
 }
 
 /// The styles of the parts of the entry view, from the theme of `model`.
@@ -404,14 +420,13 @@ fn draw_menu(
         (border, title),
     );
     let list = padded(inner);
-    let shown: Vec<Line<'static>> = if menu.rows().is_empty() {
+    let shown: Vec<Line<'static>> = if menu.rows().len() == 0 {
         vec![Line::raw(crate::completion::NO_MATCH)]
     } else {
         menu.rows()
-            .iter()
             .skip(offset)
             .take(usize::from(list.height))
-            .map(|row| Line::raw(row.clone()))
+            .map(|row| Line::raw(row.to_owned()))
             .collect()
     };
     frame.render_widget(Paragraph::new(shown).style(lines), list);
@@ -558,14 +573,13 @@ fn draw_alert_bar(model: &Model, solved: &Solved, frame: &mut Frame) {
         height: content(pane).height.min(1),
         ..content(pane)
     };
-    let kind = level.kind();
-    let (text, _) = model.line_of(kind, &text);
+    let text = model.led(level, &text);
     let text = model
         .caps
         .profile
         .cut(&text, usize::from(row.width), false)
         .0;
-    let style = model.part(kind.part()).add_modifier(Modifier::REVERSED);
+    let style = model.part(part_of(level)).add_modifier(Modifier::REVERSED);
     frame.render_widget(Clear, rect(row));
     frame.render_widget(Paragraph::new(text.to_owned()).style(style), rect(row));
 }
@@ -645,9 +659,9 @@ fn draw_output(model: &mut Model, pane: &Placed, frame: &mut Frame) {
     };
     let mut area = content(pane);
     if id == BlockId::of(BlockKind::Output)
-        && model.session.shown().next().is_none()
-        && !model.session.first_list()
-        && model.session.list_failure().is_none()
+        && model.seen.worlds.is_empty()
+        && !model.seen.listing
+        && model.seen.list_failure.is_none()
     {
         let rows = hint_rows(area.width);
         let height = u16::try_from(rows.len())
@@ -766,47 +780,40 @@ fn draw_statusline(model: &mut Model, pane: &Placed, frame: &mut Frame) {
 /// unseen lines in `tab-unseen`.
 fn top_row(model: &Model) -> Line<'static> {
     let tab = model.part(Part::Tab);
-    let mut spans = if model.session.first_list() {
+    let mut spans = if model.seen.listing {
         vec![Span::styled("listing worlds", tab)]
-    } else if model.session.shown().next().is_none() {
+    } else if model.seen.worlds.is_empty() {
         vec![Span::styled("no worlds", tab)]
     } else {
         let mut spans = Vec::new();
-        for (place, (index, world)) in model.session.shown().enumerate() {
+        for (place, world) in model.seen.worlds.iter().enumerate() {
             if place > 0 {
                 spans.push(Span::raw(" "));
             }
-            spans.extend(tab_spans(model, index, place + 1, world));
+            spans.extend(tab_spans(model, place + 1, world));
         }
         spans
     };
-    if model.session.lost() {
+    if model.seen.lost {
         spans.push(Span::styled("  disconnected", tab));
     }
     Line::from(spans)
 }
 
-/// The spans of the tab of `world`, the world at `index`, which is the tab at `place`, from 1.
-fn tab_spans(
-    model: &Model,
-    index: usize,
-    place: usize,
-    world: &crate::model::World,
-) -> Vec<Span<'static>> {
-    let mark = if world.unseen() { "*" } else { "" };
+/// The spans of the tab of `world`, which is the tab at `place`, from 1.
+fn tab_spans(model: &Model, place: usize, world: &WorldInfo) -> Vec<Span<'static>> {
+    let mark = if world.unseen { "*" } else { "" };
     // An id that is no world id has no game and no character, so it shows as it is.
-    let label = world.id().parse::<WorldId>().map_or_else(
-        |_| clean(world.id()),
-        |id| clean(&model.label.render(&id, place)),
+    let label = world.id.parse::<WorldId>().map_or_else(
+        |_| clean(&world.id),
+        |id| clean(&model.seen.configuration.label.render(&id, place)),
     );
     // The first send is with the server. The ones after it wait for its reply.
-    let waiting = model.sends().waiting(world.id());
-    let waiting = if waiting == 0 {
-        String::new()
-    } else {
-        format!(" ({waiting} waiting)")
+    let waiting = match world.waiting {
+        0 => String::new(),
+        count => format!(" ({count} waiting)"),
     };
-    let (text, part) = if model.session.focus() == Some(index) {
+    let (text, part) = if model.seen.focus.as_ref() == Some(&world.id) {
         (format!("[{label}]"), Part::TabFocus)
     } else {
         (label, Part::Tab)

@@ -249,9 +249,10 @@ pub const COLOR_NAMES: [&str; 16] = [
 pub const DEFAULT_COLOR: &str = "default";
 
 /// A color of a style.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Color {
     /// The color of the terminal.
+    #[default]
     Default,
     /// One of the 16 colors, by its index in [`COLOR_NAMES`].
     Named(u8),

@@ -54,8 +54,7 @@ model {
     }
 
     core = part 'Client core' {
-      #planned
-      description 'Planned as a set of layers. The shared Rust code under every surface. It is a library inside each client, not a process.'
+      description 'The shared Rust code under every surface, as a set of layers. It is a library inside each client, not a process. The binding and the network transports are planned.'
 
       wire = part 'Wire' {
         description 'Layer 1. The crate mu-proto: the generated messages and the service.'
@@ -86,8 +85,7 @@ model {
       }
 
       screenRules = part 'Screen rules' {
-        #planned
-        description 'Planned. Layer 4, a new crate with the working name client-model. It is one concrete type and has no terminal. It holds the worlds, the focus, the route of a line to its panes, the lines of each pane, the entries and the commands. Its API is a snapshot with a revision number, pages of lines, and a listener that gets changes.'
+        description 'Layer 4, the crate mu-model. It is one concrete type and has no terminal. It holds the worlds, the focus, the route of a line to its panes, the lines of each pane, the history, the layouts and the shared commands. Its interface is a snapshot with a number, pages of lines, and a listener that gets each change.'
       }
 
       binding = part 'Binding' {
@@ -234,9 +232,7 @@ model {
   }
 
   // Which surface uses which layer of the client core.
-  mu.terminal -> mu.core.screenRules 'the view mu-tui uses' {
-    #planned
-  }
+  mu.terminal -> mu.core.screenRules 'the view mu-tui uses'
   mu.macApp -> mu.core.binding 'the Swift view calls' {
     #planned
   }
@@ -263,12 +259,8 @@ model {
   mu.core.binding -> mu.core.screenRules 'calls' {
     #planned
   }
-  mu.core.screenRules -> mu.core.connection 'calls' {
-    #planned
-  }
-  mu.core.connection -> mu.core.transport 'sends each call through' {
-    #planned
-  }
+  mu.core.screenRules -> mu.core.connection 'calls'
+  mu.core.connection -> mu.core.transport 'sends each call through'
   mu.core.connection -> mu.core.wire 'uses the messages and the service'
 
   // How the bytes get from a surface to the server.
@@ -296,24 +288,13 @@ model {
   }
 
   extend workspace {
-    clientModel = crate 'client-model' {
-      #planned
-      description 'Planned. The screen rules, with no terminal. The name is a working name.'
-    }
-
     binding = crate 'binding crate' {
       #planned
       description 'Planned. The UniFFI binding that Swift calls. It is the only crate that names UniFFI. It has no name yet.'
     }
   }
 
-  workspace.clientModel -> workspace.muClient 'depends on' {
-    #planned
-  }
-  workspace.muTui -> workspace.clientModel 'depends on' {
-    #planned
-  }
-  workspace.binding -> workspace.clientModel 'depends on' {
+  workspace.binding -> workspace.muModel 'depends on' {
     #planned
   }
 }

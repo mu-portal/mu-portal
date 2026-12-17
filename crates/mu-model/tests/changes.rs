@@ -1,0 +1,591 @@
+//! The changes that the listener gets, their numbers, and what a client makes of them.
+
+mod support;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use mu_client::{ClientEvent, Send};
+use mu_config::Kind;
+use mu_config::layout::Change as LayoutChange;
+use mu_model::{
+    Bounds, Change, Changed, Command, Core, EditId, EditKind, Input, Level, Line, NewLines, PaneId,
+    SendMode, Setup, Snapshot, StatePart, StyledText,
+};
+use mu_proto::GetClientConfigResponse;
+use proptest::prelude::*;
+use support::{ARIA, BRYN, Rig, notice, parts, reply, send_of, texts, with_side, world_layout};
+
+/// The layout of two outputs that show the stream `pages`.
+fn with_two_pages() -> Rig {
+    Rig::with_layout(
+        &[
+            "output",
+            "output as west right of main",
+            "output as east right of west",
+            "editor below main",
+        ],
+        &[
+            ("west", &["pages"], false),
+            ("east", &["pages"], false),
+            ("main", &["main", "notices"], false),
+        ],
+    )
+}
+
+/// A core with no world and with a kept notice, which the first world takes.
+fn with_a_kept_notice() -> Rig {
+    let rig = Rig::of(Setup {
+        worlds: Some(Vec::new()),
+        ..Setup::new(Kind::Tui, "laptop".to_owned())
+    });
+    rig.core.say(Level::Warning, "kept".to_owned(), true);
+    rig.take();
+    rig
+}
+
+#[test]
+fn two_changes_have_two_numbers() {
+    let rig = Rig::new();
+    let revision = rig.snapshot().revision;
+    rig.focus(BRYN);
+    rig.line(BRYN, "hi");
+    let numbers: Vec<u64> = rig.take().1.iter().map(|each| each.revision).collect();
+    assert_eq!(numbers, [revision + 1, revision + 2]);
+}
+
+#[test]
+fn a_snapshot_holds_a_waiting_change() {
+    let rig = Rig::new();
+    rig.focus(BRYN);
+    let snapshot = rig.snapshot();
+    let numbers: Vec<u64> = rig.take().1.iter().map(|each| each.revision).collect();
+    assert_eq!(
+        (snapshot.focus.as_deref(), numbers),
+        (Some(BRYN), vec![snapshot.revision])
+    );
+}
+
+#[test]
+fn a_prompt_after_a_notice_of_one_step() {
+    let rig = with_a_kept_notice();
+    // The first event of the world gives it the focus, so the notice goes into its pane before the
+    // prompt.
+    rig.prompt(ARIA, "HP>");
+    let main = rig.main(ARIA);
+    let changed = rig.changed();
+    let got: Vec<_> = changed.iter().skip(1).collect();
+    // New lines remove the unfinished line, so the prompt comes after them.
+    assert_eq!(texts(got[0]), Some((main, vec!["kept"])));
+    assert_eq!(got[1..], [&parts(&[StatePart::Pane(main)])]);
+}
+
+#[test]
+fn a_command_with_no_effect_gives_no_change() {
+    let rig = Rig::new();
+    rig.focus(ARIA);
+    assert_eq!(rig.changed(), []);
+}
+
+#[test]
+fn a_line_in_two_panes() {
+    let rig = with_two_pages();
+    rig.line_in(ARIA, "hi", &["pages"]);
+    let (west, east) = (rig.pane("west"), rig.pane("east"));
+    let changed = rig.changed();
+    let got: Vec<_> = changed.iter().skip(1).map(texts).collect();
+    // The line makes the two panes, so the first change names them.
+    assert_eq!(changed[0], parts(&[west, east].map(StatePart::Pane)));
+    assert_eq!(got, [west, east].map(|pane| Some((pane, vec!["hi"]))));
+}
+
+#[test]
+fn two_lines_in_two_panes_are_four_changes() {
+    let rig = with_two_pages();
+    rig.line_in(ARIA, "one", &["pages"]);
+    rig.line_in(ARIA, "two", &["pages"]);
+    let (west, east) = (rig.pane("west"), rig.pane("east"));
+    let changed = rig.changed();
+    let got: Vec<_> = changed.iter().skip(1).map(texts).collect();
+    assert_eq!(changed[0], parts(&[west, east].map(StatePart::Pane)));
+    let want = [(west, "one"), (east, "one"), (west, "two"), (east, "two")];
+    assert_eq!(got, want.map(|(pane, text)| Some((pane, vec![text]))));
+}
+
+#[test]
+fn waiting_lines_are_one_change() {
+    let rig = Rig::new();
+    for text in ["one", "two", "three"] {
+        rig.line(ARIA, text);
+    }
+    let changed = rig.changed();
+    let got: Vec<_> = changed.iter().map(texts).collect();
+    assert_eq!(got, [Some((rig.main(ARIA), vec!["one", "two", "three"]))]);
+}
+
+#[test]
+fn a_snapshot_closes_a_change() {
+    let rig = Rig::new();
+    rig.line(ARIA, "one");
+    let revision = rig.snapshot().revision;
+    rig.line(ARIA, "two");
+    let changes = rig.take().1;
+    let got: Vec<_> = changes
+        .iter()
+        .map(|each| (each.revision, texts(&each.what)))
+        .collect();
+    let main = rig.main(ARIA);
+    assert_eq!(
+        got,
+        [
+            (revision, Some((main, vec!["one"]))),
+            (revision + 1, Some((main, vec!["two"])))
+        ]
+    );
+}
+
+#[test]
+fn a_move_of_the_focus_names_its_parts() {
+    let rig = Rig::new();
+    rig.line(BRYN, "hi");
+    rig.take();
+    rig.focus(BRYN);
+    assert_eq!(
+        rig.changed(),
+        [parts(&[StatePart::Worlds, StatePart::Focus])]
+    );
+}
+
+#[test]
+fn a_prompt_names_its_pane() {
+    let rig = Rig::new();
+    rig.prompt(ARIA, "HP: 10>");
+    assert_eq!(rig.changed(), [parts(&[StatePart::Pane(rig.main(ARIA))])]);
+}
+
+#[test]
+fn a_theme_names_the_configuration() {
+    let rig = Rig::new();
+    let themed = GetClientConfigResponse {
+        theme: [("alert".to_owned(), "red".to_owned())]
+            .into_iter()
+            .collect(),
+        ..reply("2")
+    };
+    apply(&rig, themed);
+    assert_eq!(rig.changed(), [parts(&[StatePart::Configuration])]);
+}
+
+/// Gives the configuration `reply` to the core, as the fetch after a new store hash does.
+fn apply(rig: &Rig, reply: GetClientConfigResponse) {
+    rig.feed(ClientEvent::StoreHash(reply.store_hash.clone().into()));
+    rig.port.feed(Input::Config(Ok(Box::new(reply))));
+}
+
+#[test]
+fn an_expired_notice_names_the_notices() {
+    let rig = Rig::new();
+    rig.send("/nosuch");
+    rig.take();
+    let end = rig.port.next_end().expect("the end of the warning");
+    rig.tick(end - 1);
+    let warning = Some(notice(Level::Warning, "unknown command /nosuch"));
+    assert_eq!((rig.changed(), rig.snapshot().alert), (vec![], warning));
+    rig.tick(end);
+    assert_eq!(
+        (end, rig.changed(), rig.snapshot().alert),
+        (10_000, vec![parts(&[StatePart::Notices])], None)
+    );
+}
+
+/// What a client knows of one pane.
+#[derive(Clone, Debug, PartialEq)]
+struct Pane {
+    bounds: Bounds,
+    lines: Vec<Line>,
+    unfinished: Option<StyledText>,
+}
+
+impl Pane {
+    fn read(core: &Core, id: PaneId, bounds: Bounds) -> Self {
+        let page = core.lines(id, None, 1000);
+        Self {
+            bounds,
+            lines: page.lines,
+            unfinished: page.unfinished,
+        }
+    }
+
+    fn add(&mut self, new: NewLines) {
+        let Bounds { oldest, newest } = self.bounds;
+        let next = newest.map_or(oldest, |last| last + 1);
+        assert_eq!(new.lines.first().map(|line| line.number), Some(next));
+        self.bounds = Bounds {
+            oldest: new.oldest,
+            newest: new.lines.last().map(|line| line.number),
+        };
+        self.lines.extend(new.lines);
+        self.lines.retain(|line| line.number >= new.oldest);
+        self.unfinished = None;
+    }
+}
+
+/// A client that took one snapshot, and that follows each later change. For a change with parts it
+/// reads only the parts that the change names.
+#[derive(Clone, Debug)]
+struct Follower {
+    snapshot: Snapshot,
+    panes: BTreeMap<PaneId, Pane>,
+    /// The revision of the core at the last read of each pane, which holds the lines up to it.
+    read: BTreeMap<PaneId, u64>,
+}
+
+impl Follower {
+    fn new(core: &Core) -> Self {
+        let snapshot = core.snapshot();
+        let panes = snapshot.panes.iter();
+        Self {
+            panes: panes
+                .map(|pane| (pane.id, Pane::read(core, pane.id, pane.bounds)))
+                .collect(),
+            read: BTreeMap::new(),
+            snapshot,
+        }
+    }
+
+    /// Takes `change`. The core can have later changes already, so a read can hold them too.
+    fn take(&mut self, core: &Core, change: Change) {
+        if change.revision <= self.snapshot.revision {
+            return;
+        }
+        assert_eq!(change.revision, self.snapshot.revision + 1);
+        self.snapshot.revision = change.revision;
+        match change.what {
+            Changed::Lines(new) => {
+                if self
+                    .read
+                    .get(&new.pane)
+                    .is_none_or(|read| *read < change.revision)
+                {
+                    let pane = self.panes.get_mut(&new.pane).expect("a known pane");
+                    pane.add(new);
+                }
+            }
+            Changed::Parts(parts) => {
+                let now = core.snapshot();
+                for part in parts {
+                    self.copy(core, part, &now);
+                }
+            }
+        }
+    }
+
+    fn copy(&mut self, core: &Core, part: StatePart, now: &Snapshot) {
+        let mine = &mut self.snapshot;
+        match part {
+            StatePart::Worlds => {
+                mine.worlds.clone_from(&now.worlds);
+                mine.list_failure.clone_from(&now.list_failure);
+                (mine.listing, mine.lost, mine.unsent) = (now.listing, now.lost, now.unsent);
+            }
+            StatePart::Focus => mine.focus.clone_from(&now.focus),
+            StatePart::Layout => mine.layout.clone_from(&now.layout),
+            StatePart::Edit => mine.edit = now.edit,
+            StatePart::Notices => {
+                mine.status.clone_from(&now.status);
+                mine.alert.clone_from(&now.alert);
+            }
+            StatePart::Load => (mine.load, mine.loads) = (now.load, now.loads),
+            StatePart::Configuration => mine.configuration.clone_from(&now.configuration),
+            StatePart::Returned => mine.returned.clone_from(&now.returned),
+            StatePart::Pane(id) => {
+                let pane = now.panes.iter().find(|pane| pane.id == id);
+                let bounds = pane.expect("a named pane").bounds;
+                self.panes.insert(id, Pane::read(core, id, bounds));
+                self.read.insert(id, now.revision);
+            }
+        }
+    }
+
+    /// The state that the follower knows, with no number. The panes are beside it.
+    fn state(&self) -> (Snapshot, BTreeMap<PaneId, Pane>) {
+        let mut state = self.snapshot.clone();
+        state.revision = 0;
+        state.panes.clear();
+        (state, self.panes.clone())
+    }
+}
+
+/// The text of each line of each pane, by the pane and the number of the line.
+fn numbers(core: &Core) -> BTreeMap<(PaneId, u64), String> {
+    let panes = core.snapshot().panes.into_iter();
+    let lines = panes.flat_map(|pane| {
+        let lines = core.lines(pane.id, None, 1000).lines.into_iter();
+        lines.map(move |line| ((pane.id, line.number), line.text))
+    });
+    lines.collect()
+}
+
+/// One input of the core, from its server or its client.
+#[derive(Clone, Debug)]
+enum Act {
+    Line(&'static str, &'static str),
+    Prompt(&'static str),
+    Reset(u64),
+    Resume,
+    Lose,
+    Apply(u8),
+    Tick(u16),
+    /// A text from the editor of a world. It can be a world that does not have the focus.
+    Send(Option<&'static str>, &'static str),
+    Run(Command),
+    Answer {
+        refuse: bool,
+    },
+    TakeReturned,
+    BeginEdit(EditKind),
+    ShowEdit {
+        late: bool,
+    },
+    EndEdit {
+        late: bool,
+        save: bool,
+    },
+}
+
+fn act() -> impl Strategy<Value = Act> {
+    let world = prop::sample::select(vec![ARIA, BRYN, "gamma/gil"]);
+    let stream = prop::sample::select(vec!["main", "pages", "other"]);
+    let text = prop::sample::select(vec![
+        "look",
+        "/nosuch",
+        "/focus beta/bryn",
+        "/focus alpha/aria",
+        "/pane hide west",
+        "/output west worlds all",
+        "/scroll-top",
+        "one\ntwo",
+    ]);
+    let command = prop::sample::select(vec![
+        Command::FocusNext,
+        Command::FocusPrev,
+        Command::FocusIndex(1),
+        Command::AlertDismiss,
+        Command::PaneNext,
+        Command::LayoutPlan,
+        Command::ListWorlds,
+        Command::Connect(None),
+        Command::LayoutUse("chat".to_owned()),
+        Command::Place("output as west right of main".to_owned()),
+    ]);
+    let kind = prop::sample::select(vec![EditKind::Arrange, EditKind::Drag]);
+    prop_oneof![
+        8 => (world.clone(), stream).prop_map(|(world, stream)| Act::Line(world, stream)),
+        2 => world.clone().prop_map(Act::Prompt),
+        2 => (0..6u64).prop_map(Act::Reset),
+        1 => Just(Act::Resume),
+        1 => Just(Act::Lose),
+        1 => (0..3u8).prop_map(Act::Apply),
+        1 => (0..12_000u16).prop_map(Act::Tick),
+        3 => (prop::option::of(world), text)
+            .prop_map(|(world, text)| Act::Send(world, text)),
+        3 => command.prop_map(Act::Run),
+        3 => any::<bool>().prop_map(|refuse| Act::Answer { refuse }),
+        1 => Just(Act::TakeReturned),
+        1 => kind.prop_map(Act::BeginEdit),
+        1 => any::<bool>().prop_map(|late| Act::ShowEdit { late }),
+        1 => any::<(bool, bool)>().prop_map(|(late, save)| Act::EndEdit { late, save }),
+    ]
+}
+
+/// A core under random inputs, with what the inputs need.
+struct Run {
+    rig: Rig,
+    now: i64,
+    lines: u32,
+    /// The send that is with the server.
+    sent: Option<Send>,
+    edits: Vec<EditId>,
+}
+
+impl Run {
+    fn new(rig: Rig) -> Self {
+        Self {
+            rig,
+            now: 0,
+            lines: 0,
+            sent: None,
+            edits: Vec::new(),
+        }
+    }
+
+    /// The last edit, or the first one if `late`.
+    fn edit(&self, late: bool) -> Option<EditId> {
+        let edits = &self.edits;
+        if late { edits.first() } else { edits.last() }.copied()
+    }
+
+    fn act(&mut self, act: Act) {
+        let rig = &self.rig;
+        match act {
+            Act::Line(world, stream) => {
+                self.lines += 1;
+                rig.line_in(world, &format!("line {}", self.lines), &[stream]);
+            }
+            Act::Prompt(world) => rig.prompt(world, "HP>"),
+            Act::Reset(events) => rig.reset(events),
+            Act::Resume => rig.resume(),
+            Act::Lose => rig.lose(),
+            Act::Apply(revision) => {
+                let layouts = vec![world_layout(BRYN, "chat", &["output", "editor below main"])];
+                apply(
+                    rig,
+                    GetClientConfigResponse {
+                        world_layouts: if revision == 1 { layouts } else { Vec::new() },
+                        ..reply(&revision.to_string())
+                    },
+                );
+            }
+            Act::Tick(time) => {
+                self.now += i64::from(time);
+                rig.tick(self.now);
+            }
+            Act::Send(world, text) => {
+                let world = world.map(str::to_owned);
+                let _ = rig.core.send(world, text.to_owned(), SendMode::EachLine);
+            }
+            Act::Run(command) => rig.core.run(command),
+            Act::Answer { refuse } => {
+                if let Some(send) = self.sent.take() {
+                    if refuse {
+                        rig.refuse(&send, "down");
+                    } else {
+                        rig.accept(&send);
+                    }
+                }
+            }
+            Act::TakeReturned => {
+                rig.take_returned(&[(ARIA, "held"), (BRYN, "")]);
+            }
+            Act::BeginEdit(kind) => self.edits.extend(rig.core.begin_edit(kind)),
+            Act::ShowEdit { late } => {
+                if let Some(edit) = self.edit(late) {
+                    let layout = rig.layout();
+                    let hidden = LayoutChange::Hide(support::block("side"));
+                    let step = layout
+                        .apply(hidden)
+                        .map_or_else(|_| with_side(&layout), |changed| changed.layout);
+                    rig.core.show_edit(edit, step);
+                }
+            }
+            Act::EndEdit { late, save } => {
+                if let Some(edit) = self.edit(late) {
+                    rig.core.end_edit(edit, save);
+                }
+            }
+        }
+    }
+
+    /// Takes the effects and the changes of the core.
+    fn take(&mut self) -> Vec<Change> {
+        let (effects, changes) = self.rig.take();
+        if let Some(send) = send_of(&effects) {
+            self.sent = Some(send);
+        }
+        changes
+    }
+}
+
+proptest! {
+    #[test]
+    fn a_snapshot_and_the_later_changes_give_the_state(
+        acts in prop::collection::vec((act(), any::<bool>()), 1..60),
+        at in 0..60_usize,
+        empty: bool,
+    ) {
+        let mut run = Run::new(if empty { with_a_kept_notice() } else { with_two_pages() });
+        let core = run.rig.core.clone();
+        let mut follower = None;
+        // The last events end a load that still runs. Until the end of a load, no change names what
+        // its events changed.
+        let end = std::iter::repeat_n((Act::Line(ARIA, "main"), false), 8);
+        for (index, (act, waits)) in acts.into_iter().chain(end).enumerate() {
+            run.act(act);
+            // A snapshot here closes the last change, and that change can still wait.
+            if index == at {
+                follower = Some(Follower::new(&core));
+            }
+            if waits {
+                continue;
+            }
+            for change in run.take() {
+                if let Some(follower) = &mut follower {
+                    follower.take(&core, change);
+                }
+            }
+            let Some(follower) = follower.as_ref().filter(|_| core.snapshot().load.is_none())
+            else {
+                continue;
+            };
+            let ((state, panes), want) = (follower.state(), Follower::new(&core));
+            let (want, want_panes) = want.state();
+            prop_assert_eq!(state, want);
+            prop_assert_eq!(panes, want_panes);
+        }
+        prop_assert_eq!(core.snapshot().load, None);
+    }
+
+    /// Each line comes one time with its text. Only the lines that an event adds while a journal
+    /// loads come with no text.
+    #[test]
+    fn each_line_comes_with_its_text(
+        acts in prop::collection::vec(act(), 1..60),
+        empty: bool,
+    ) {
+        let mut run = Run::new(if empty { with_a_kept_notice() } else { with_two_pages() });
+        let core = run.rig.core.clone();
+        let mut known = numbers(&core).into_keys().collect::<BTreeSet<_>>();
+        for act in acts {
+            let of_journal =
+                core.snapshot().load.is_some() && matches!(act, Act::Line(..) | Act::Prompt(_));
+            run.act(act);
+            let mut came = BTreeSet::new();
+            for change in run.take() {
+                if let Changed::Lines(new) = change.what {
+                    for line in new.lines {
+                        prop_assert!(came.insert((new.pane, line.number)), "{line:?} came twice");
+                    }
+                }
+            }
+            // The end of the load adds this notice, and not the event.
+            let want: BTreeSet<_> = numbers(&core)
+                .into_iter()
+                .filter(|(number, text)| {
+                    known.insert(*number) && (!of_journal || text.starts_with("the journal loaded again"))
+                })
+                .map(|(number, _)| number)
+                .collect();
+            prop_assert_eq!(came, want);
+        }
+    }
+
+    #[test]
+    fn the_numbers_have_no_gap(
+        acts in prop::collection::vec((act(), any::<bool>(), any::<bool>()), 1..60),
+    ) {
+        let mut run = Run::new(with_two_pages());
+        let mut last = run.rig.snapshot().revision;
+        for (act, waits, snapshot) in acts {
+            run.act(act);
+            if snapshot {
+                run.rig.snapshot();
+            }
+            if waits {
+                continue;
+            }
+            for change in run.take() {
+                prop_assert_eq!(change.revision, last + 1);
+                last = change.revision;
+            }
+        }
+    }
+}

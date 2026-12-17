@@ -1,10 +1,11 @@
 //! The notices of the client: the kept notices, what the statusline and the alert bar show, and
-//! the memory of the streams with no output. It names no terminal. It knows
-//! neither the clock nor the focus, so a method that needs one takes it as an argument. The model finds the panes of a notice and draws its line.
+//! the memory of the streams with no output. It knows neither the clock nor the focus, so a method
+//! that needs one takes it as an argument. The state finds the panes of a notice and adds its
+//! line.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use super::{Level, Owner, PaneKey};
+use crate::edge::{Level, Owner, PaneKey};
 
 /// How long an info notice shows in the statusline, in milliseconds.
 const STATUS_NOTICE_MS: i64 = 5_000;
@@ -68,7 +69,7 @@ impl Kept {
         self.level
     }
 
-    /// The text of the notice, with no leader. A replay draws it with the theme of that time.
+    /// The text of the notice, with no leader.
     pub(crate) fn text(&self) -> &str {
         &self.text
     }
@@ -192,13 +193,15 @@ impl Notices {
         }
     }
 
-    /// Whether a notice goes at a time after `now`. A notice of a world without the focus
-    /// counts too.
-    pub(crate) fn ends_later(&self, now: i64) -> bool {
+    /// The time of the next end of a notice after `now`, also of a notice of a world without the
+    /// focus.
+    pub(crate) fn next_end(&self, now: i64) -> Option<i64> {
         self.status
             .iter()
             .chain(self.alerts.values())
-            .any(|shown| shown.lasts.is_some() && shown.lasts_at(now))
+            .filter_map(|shown| Some(shown.since.saturating_add(shown.lasts?)))
+            .filter(|end| *end > now)
+            .min()
     }
 
     /// Whether the stream `stream` of `world` gets the hint of a stream with no output: true the

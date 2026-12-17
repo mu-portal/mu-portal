@@ -6,10 +6,11 @@ use mu_config::layout::{
     Area, BLOCKS, Block, BlockId, BlockKind, Border, Change, Changed, LINES_MAX, Layout,
     LayoutError, Place, Placed, REWRITTEN, Side, Solved, Step,
 };
+use mu_model::EditKind;
 use termina::event::{KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 
 use crate::keymap::{Chord, Keymap};
-use crate::model::{Level, Model, World};
+use crate::model::{Level, Model};
 use crate::registry::EntryId;
 use crate::update::{ArrangeAct, Effect};
 
@@ -262,11 +263,6 @@ impl Arrange {
         }
     }
 
-    /// The layout from before the mode.
-    pub(crate) fn into_before(self) -> Layout {
-        self.before
-    }
-
     /// The last row of the screen in arrange mode: the reason of a refused move, the blocks
     /// that `layout` can take, the pick, or the keys of the mode in `keymap`.
     fn row(&self, layout: &Layout, keymap: &Keymap) -> String {
@@ -480,8 +476,10 @@ impl Arrange {
 impl Model {
     /// Starts arrange mode.
     pub(crate) fn start_arrange(&mut self) {
-        let layout = self.layout().clone();
-        self.edits.start_arrange(layout);
+        if self.begin_edit(EditKind::Arrange) {
+            let layout = self.layout().clone();
+            self.edits.start_arrange(layout);
+        }
     }
 
     /// Whether arrange mode is on.
@@ -498,17 +496,14 @@ impl Model {
     }
 
     /// Leaves the mode and saves the layout, if the mode changed it.
-    fn arrange_save(&mut self) -> Vec<Effect> {
+    fn arrange_save(&mut self) {
         let Some(mode) = self.edits.take_arrange() else {
-            return Vec::new();
+            return;
         };
-        if &mode.before == self.layout() {
-            return Vec::new();
+        if mode.rewritten && &mode.before != self.layout() {
+            self.say(Level::Info, REWRITTEN, true);
         }
-        if mode.rewritten {
-            self.notice(Level::Info, REWRITTEN);
-        }
-        self.save_shown()
+        self.end_edit(true);
     }
 
     /// A key in arrange mode. The arrange keymap gives its entry, and no key reaches the editor.
@@ -527,21 +522,22 @@ impl Model {
     pub(crate) fn arrange_entry(&mut self, entry: EntryId) -> Vec<Effect> {
         if entry == EntryId::of("undo") {
             self.keys.disarm_key();
-            return self.arrange_act(ArrangeAct::Undo);
+            self.arrange_act(ArrangeAct::Undo);
+            return Vec::new();
         }
         crate::update::run_entry(self, entry, None)
     }
 
     /// Runs one step of arrange mode. The screen shows its result, and only
     /// [`ArrangeAct::Save`] saves it.
-    pub(crate) fn arrange_act(&mut self, step: ArrangeAct) -> Vec<Effect> {
+    pub(crate) fn arrange_act(&mut self, step: ArrangeAct) {
         let borders = match step {
             ArrangeAct::Grow | ArrangeAct::Shrink => crate::geometry::solved_now(self).borders,
             _ => Vec::new(),
         };
-        let layout = self.layouts.of(self.session.focused().map(World::id));
+        let layout = &self.seen.layout.layout;
         let Some(mode) = self.edits.arrange_mut() else {
-            return Vec::new();
+            return;
         };
         let shown = match step {
             ArrangeAct::Save => return self.arrange_save(),
@@ -550,7 +546,10 @@ impl Model {
                 None
             }
             ArrangeAct::Cancel if mode.cancel() => None,
-            ArrangeAct::Cancel => self.edits.take_arrange().map(Arrange::into_before),
+            ArrangeAct::Cancel => {
+                self.edits.take_arrange();
+                return self.end_edit(false);
+            }
             ArrangeAct::Place(side) => mode.place(layout, |second| Place::Beside {
                 side,
                 anchors: vec![second],
@@ -566,9 +565,8 @@ impl Model {
             ArrangeAct::Undo => mode.undo(),
         };
         if let Some(shown) = shown {
-            self.show_layout(shown);
+            self.show_edit(shown);
         }
-        Vec::new()
     }
 
     /// A mouse event in arrange mode: a drag from one block onto another moves the first.
@@ -612,7 +610,7 @@ impl Model {
                 },
             })
         });
-        let layout = self.layouts.of(self.session.focused().map(World::id));
+        let layout = &self.seen.layout.layout;
         let Some(mode) = self.edits.arrange_mut() else {
             return;
         };
@@ -621,7 +619,7 @@ impl Model {
             return;
         };
         if let Some(shown) = mode.drop(layout, place) {
-            self.show_layout(shown);
+            self.show_edit(shown);
         }
     }
 }

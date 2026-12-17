@@ -16,7 +16,7 @@ use termina::escape::csi::{
 };
 use termina::{EventReader, PlatformTerminal, Terminal as _};
 
-use crate::run::{Call, Panic};
+use mu_model::{Call, Panic};
 
 /// The ratatui terminal on the Termina backend.
 pub type Screen = Terminal<TerminaBackend<PlatformTerminal>>;

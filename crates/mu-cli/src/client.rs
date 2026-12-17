@@ -11,6 +11,7 @@ use std::time::Duration;
 use clap::Args;
 use mu_client::{ClientError, PortalClient};
 use mu_config::{Kind, Os};
+use mu_model::Setup;
 use tokio::net::UnixStream;
 
 use crate::bootstrap::{BootstrapArgs, Server};
@@ -145,8 +146,8 @@ pub fn run(args: &ClientArgs) -> ExitCode {
         let name = socket.display().to_string();
         let failed = |error: ClientError| format!("{name}: {error}");
         let list = reach.list(&steps);
-        // Opens the watch once to make sure that the server serves it; the event loop opens its
-        // own watch, whose first hash covers any reload in between.
+        // Opens the watch once to make sure that the server serves it; the driver of the core opens
+        // its own watch, whose first hash covers any reload in between.
         let hash = async {
             let mut hashes = steps.watch_config().await.map_err(failed)?;
             hashes
@@ -166,14 +167,12 @@ pub fn run(args: &ClientArgs) -> ExitCode {
             Ok(config) => config,
             Err(error) => return fail(&error),
         };
-        match mu_tui::run(
-            client,
-            device.as_str().to_owned(),
-            config,
-            mu_tui::system_ms,
-        )
-        .await
-        {
+        let (core, port) = mu_model::core(Setup {
+            configuration: Some(config),
+            ..Setup::new(Kind::Tui, device.as_str().to_owned())
+        });
+        let drive = |listener| mu_model::drive(port, client, listener);
+        match mu_tui::run(core, mu_model::system_ms, drive).await {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => fail(&error),
         }

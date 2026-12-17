@@ -1,0 +1,603 @@
+//! The types that the interface of the core carries. Each one holds only owned values, and no
+//! type of the API or of the API client.
+
+use std::collections::BTreeMap;
+
+use mu_config::layout::{BlockId, Layout};
+use mu_config::theme::Color;
+use mu_config::{KeyContext, Label, Segment};
+
+/// Who a pane or a line belongs to.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Owner {
+    /// One world, by its id.
+    World(String),
+    /// No world.
+    Client,
+    /// Every world: the pane of an output of all worlds.
+    All,
+}
+
+/// The name of an output pane or an editor: its owner and the id of its block.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct PaneKey {
+    /// The owner.
+    pub owner: Owner,
+    /// The id of the block.
+    pub id: BlockId,
+}
+
+/// The id of an output pane. It names one pane while the core lives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct PaneId(u32);
+
+impl PaneId {
+    /// The id of the first pane.
+    pub(crate) const FIRST: Self = Self(0);
+
+    /// The id of the pane at `index` of the list of the panes.
+    pub(crate) fn at(index: usize) -> Self {
+        Self(u32::try_from(index).unwrap_or(u32::MAX))
+    }
+
+    /// The index of the pane in the list of the panes.
+    pub(crate) fn index(self) -> usize {
+        usize::try_from(self.0).unwrap_or(usize::MAX)
+    }
+}
+
+/// The numbers of the lines that a pane holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bounds {
+    /// The number of the oldest line. In a pane with no line, it is the number of the next line.
+    pub oldest: u64,
+    /// The number of the newest line, or none in a pane with no line.
+    pub newest: Option<u64>,
+}
+
+/// The level of a notice of the client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Level {
+    /// A fact that the user can read or skip.
+    Info,
+    /// The client or the server refused what the user asked, or a result does not show.
+    Warning,
+    /// A call to the server failed, the server sent bad data, or the event stream ended.
+    Error,
+}
+
+/// Who sent the line that an echo shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sender {
+    /// The player.
+    Player,
+    /// The server, with an anti-idle line.
+    System,
+}
+
+/// What a line is. A view adds the leader and the style of its theme for the kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineKind {
+    /// A line of a game.
+    Game,
+    /// A line that went to a game.
+    Echo(Sender),
+    /// An event of the system or a credential.
+    System,
+    /// A notice of the client.
+    Notice(Level),
+}
+
+/// The style that a text has of its own: two colors and the attributes.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each attribute is on or off, and no two exclude each other"
+)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct TextStyle {
+    /// The foreground color.
+    pub fg: Color,
+    /// The background color.
+    pub bg: Color,
+    /// Bold text.
+    pub bold: bool,
+    /// Dim text.
+    pub dim: bool,
+    /// Italic text.
+    pub italic: bool,
+    /// Underlined text.
+    pub underline: bool,
+    /// The two colors change places.
+    pub reverse: bool,
+    /// Text that blinks slowly.
+    pub slow_blink: bool,
+    /// Text that blinks fast.
+    pub rapid_blink: bool,
+    /// Text that does not show.
+    pub hidden: bool,
+    /// Text with a line through it.
+    pub crossed_out: bool,
+}
+
+/// A part of a text with one style. The text between two runs has the default style.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StyleRun {
+    /// The byte of the text where the run starts.
+    pub start: u32,
+    /// The byte of the text after the run.
+    pub end: u32,
+    /// The style.
+    pub style: TextStyle,
+}
+
+/// A text with its styles.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StyledText {
+    /// The text, with no control character.
+    pub text: String,
+    /// The runs of the text with a style, in order.
+    pub runs: Vec<StyleRun>,
+}
+
+/// One line of a pane.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line {
+    /// The number of the line in its pane.
+    pub number: u64,
+    /// The world of the line, in a pane of all worlds.
+    pub owner: Option<String>,
+    /// What the line is.
+    pub kind: LineKind,
+    /// The text, with no control character.
+    pub text: String,
+    /// The runs of the text with a style, in order.
+    pub runs: Vec<StyleRun>,
+}
+
+/// Some lines of a pane, oldest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Page {
+    /// The lines. Their numbers have no gap.
+    pub lines: Vec<Line>,
+    /// The unfinished line of the pane, such as a prompt, if this is the page of the newest
+    /// lines.
+    pub unfinished: Option<StyledText>,
+}
+
+/// The present state of the core. It holds no text of a line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Snapshot {
+    /// The number of the last change that the snapshot includes.
+    pub revision: u64,
+    /// The worlds that show, in their order.
+    pub worlds: Vec<WorldInfo>,
+    /// Whether the core waits for its first list of the worlds. No world has the focus then.
+    pub listing: bool,
+    /// The reason of the last list of the worlds, if it failed.
+    pub list_failure: Option<String>,
+    /// Whether the core lost the server.
+    pub lost: bool,
+    /// The count of the texts that the server did not answer yet, of all the worlds.
+    pub unsent: u32,
+    /// The id of the world in focus.
+    pub focus: Option<String>,
+    /// The layout on the screen: the layout of the world in focus.
+    pub layout: LayoutInfo,
+    /// The edit of the layout that runs.
+    pub edit: Option<EditInfo>,
+    /// Each output pane, also a pane that no layout shows now.
+    pub panes: Vec<PaneInfo>,
+    /// The info notice that shows now.
+    pub status: Option<NoticeInfo>,
+    /// The warning or the error that shows now.
+    pub alert: Option<NoticeInfo>,
+    /// The load of the journal that runs.
+    pub load: Option<LoadInfo>,
+    /// The count of the loads that started. A load can start and end between two snapshots, and
+    /// only this count then shows it.
+    pub loads: u64,
+    /// The configuration of the client.
+    pub configuration: Configuration,
+    /// The worlds with a returned text, which [`Core::take_returned`](crate::Core::take_returned)
+    /// gives.
+    pub returned: Vec<ReturnedFor>,
+}
+
+/// A world with a returned text. It can be a world that left the list, so that
+/// [`Snapshot::worlds`] does not hold it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReturnedFor {
+    /// The id of the world.
+    pub world: String,
+    /// The editors of the layout of the world, in the order of the plan.
+    pub editors: Vec<BlockId>,
+}
+
+/// One world.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorldInfo {
+    /// The id, such as `alpha/aria`.
+    pub id: String,
+    /// Whether the world has news that came while it did not have the focus.
+    pub unseen: bool,
+    /// Whether the world is connected.
+    pub state: WorldStatus,
+    /// The time of the last connect while the world is connected, in milliseconds since the Unix
+    /// epoch.
+    pub connected_ms: Option<i64>,
+    /// The time of the last send to the world from any client.
+    pub sent_ms: Option<i64>,
+    /// The count of the texts that wait behind the one that is with the server.
+    pub waiting: u32,
+    /// Whether a list of the worlds held the world, so that `line_break` is known.
+    pub listed: bool,
+    /// The text that the game reads as a line break inside one command, if the world has one.
+    pub line_break: Option<String>,
+    /// The editors of the layout of the world, in the order of the plan.
+    pub editors: Vec<BlockId>,
+}
+
+/// Whether a world is connected.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WorldStatus {
+    /// No list of the worlds and no event gave the state yet.
+    #[default]
+    Unknown,
+    /// The server opens the connection.
+    Connecting,
+    /// The world is connected.
+    Connected,
+    /// The world is not connected.
+    Disconnected,
+    /// The server waits for its next attempt.
+    Reconnecting,
+}
+
+/// The layout on the screen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LayoutInfo {
+    /// The name of the layout.
+    pub name: String,
+    /// The layout.
+    pub layout: Layout,
+    /// The block in front of each stack that a client brought another block to the front of.
+    pub fronts: Vec<Front>,
+    /// The names of the layouts that the server knows, or the built-in names before the first
+    /// list of them.
+    pub names: Vec<String>,
+}
+
+/// The block in front of a stack.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Front {
+    /// The first block of the stack, which names it.
+    pub stack: BlockId,
+    /// The block that shows.
+    pub shown: BlockId,
+}
+
+/// An output pane.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PaneInfo {
+    /// The id of the pane.
+    pub id: PaneId,
+    /// The owner of the pane and the id of its block.
+    pub key: PaneKey,
+    /// The numbers of its lines.
+    pub bounds: Bounds,
+}
+
+/// A notice that shows now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoticeInfo {
+    /// The level.
+    pub level: Level,
+    /// The full text, with no leader. It can hold a control character of the server.
+    pub text: String,
+}
+
+/// The load of the journal that runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LoadInfo {
+    /// The count of the events that the core read. No change comes when it moves, so a client that
+    /// shows the progress takes a new snapshot for each frame.
+    pub read: u64,
+    /// The count of all events of the load.
+    pub all: u64,
+}
+
+/// The configuration of the client, as the server gave it. The core checks no key and no color of
+/// the theme, because only a client knows its keys and its parts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Configuration {
+    /// The revision of the configuration, or an empty text before the first one.
+    pub revision: String,
+    /// The store hash of the configuration.
+    pub store_hash: String,
+    /// The keys of the panes that shadow a default key.
+    pub shadowed_keys: Vec<String>,
+    /// The key bindings.
+    pub bindings: Vec<KeyBinding>,
+    /// The fields of the theme, by their names.
+    pub theme: BTreeMap<String, String>,
+    /// The label of a world tab.
+    pub label: Label,
+    /// The segments of the statusline from the left edge.
+    pub left: Vec<Segment>,
+    /// The segments of the statusline to the right edge.
+    pub right: Vec<Segment>,
+}
+
+impl Default for Configuration {
+    /// The configuration before the first one of the server: no key, no theme, and the default
+    /// label and segments.
+    fn default() -> Self {
+        Self {
+            revision: String::new(),
+            store_hash: String::new(),
+            shadowed_keys: Vec::new(),
+            bindings: Vec::new(),
+            theme: BTreeMap::new(),
+            label: Label::default(),
+            left: Segment::LEFT_DEFAULT.to_vec(),
+            right: Segment::RIGHT_DEFAULT.to_vec(),
+        }
+    }
+}
+
+/// The binding of a key.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyBinding {
+    /// The keymap of the binding.
+    pub context: KeyContext,
+    /// The name of the key.
+    pub key: String,
+    /// The name of the entry.
+    pub entry: String,
+}
+
+/// A change of the state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Change {
+    /// The number of the change, one more than the number of the change before it.
+    pub revision: u64,
+    /// What changed.
+    pub what: Changed,
+}
+
+/// What a change names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Changed {
+    /// A pane got lines.
+    Lines(NewLines),
+    /// Some parts of the state changed, each named one time. A new pane is also such a part, and
+    /// its first lines come after this change.
+    Parts(Vec<StatePart>),
+}
+
+/// The new lines of a pane. The pane then has no unfinished line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewLines {
+    /// The pane.
+    pub pane: PaneId,
+    /// The number of the oldest line that the pane holds after these lines.
+    pub oldest: u64,
+    /// The new lines, oldest first.
+    pub lines: Vec<Line>,
+}
+
+/// A part of the state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum StatePart {
+    /// The worlds, the list of them, whether the core lost the server, and the texts that the
+    /// server did not answer yet.
+    Worlds,
+    /// The world in focus.
+    Focus,
+    /// The layout on the screen, and the names of the layouts.
+    Layout,
+    /// The edit of the layout.
+    Edit,
+    /// The notices that show.
+    Notices,
+    /// The load of the journal: it started or ended. No change gives its progress.
+    Load,
+    /// The configuration of the client.
+    Configuration,
+    /// The returned texts.
+    Returned,
+    /// A pane: it is new, its lines went, its unfinished line changed, or it got lines during a load
+    /// of the journal. The change holds none of the lines, so a client reads the pane again.
+    Pane(PaneId),
+}
+
+/// How [`Core::send`](crate::Core::send) sends a text with a line break.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SendMode {
+    /// The text goes as one command.
+    Whole,
+    /// Each line goes as its own command, in order.
+    EachLine,
+}
+
+/// What the core did with a typed text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Sent {
+    /// The core took the text: it ran a command, or sent the text to the world.
+    Taken,
+    /// The core took the text, and the client runs this entry of its own.
+    Entry(EntryCall),
+    /// The core did not take the text, and a notice says why.
+    Refused,
+}
+
+/// An entry of the client with its argument.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntryCall {
+    /// The name of the entry.
+    pub name: String,
+    /// The argument, or none for no argument.
+    pub arg: Option<String>,
+}
+
+/// The kind of value that an argument takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArgKind {
+    /// The id of a world, such as `alpha/aria`.
+    World,
+    /// Free text, such as a placement sentence.
+    Text,
+    /// The id of a block of the layout on the screen.
+    Block,
+    /// The name of a layout.
+    Layout,
+}
+
+/// The argument of an entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Arg {
+    /// The kind of its value.
+    pub kind: ArgKind,
+    /// Whether the entry refuses to run without it.
+    pub required: bool,
+}
+
+/// An entry that a client adds to the commands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntryInfo {
+    /// The name, in lowercase words joined with `-`.
+    pub name: String,
+    /// The argument, or none for an entry that takes none.
+    pub arg: Option<Arg>,
+    /// Why the entry does not run as a command, such as `it edits the text`, or none for a
+    /// command.
+    pub no_command: Option<String>,
+}
+
+/// A command that each client has. Most of them are entries with a name that a user types.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Command {
+    /// Give the focus to the next world, after the last world the first.
+    FocusNext,
+    /// Give the focus to the previous world, before the first world the last.
+    FocusPrev,
+    /// Give the focus to the world at this place, from 1. With no world at that place, do nothing.
+    FocusIndex(u8),
+    /// Give the focus to this world. For a world that the core does not hold, add a notice.
+    Focus(String),
+    /// Remove the warning or the error that shows.
+    AlertDismiss,
+    /// Ask the server to connect this world, or the world in focus for none.
+    Connect(Option<String>),
+    /// Ask the server to disconnect this world, or the world in focus for none.
+    Disconnect(Option<String>),
+    /// Ask the game of a world for the list of its players, the world in focus by default.
+    RefreshPlayerNames(Option<String>),
+    /// Ask the server for the list of the worlds, unless a list is with the server.
+    ListWorlds,
+    /// Put the block of this sentence on the screen.
+    Place(String),
+    /// Take the block with this id off the screen.
+    PaneHide(String),
+    /// Set the size of a block: its id, then the size.
+    PaneSize(String),
+    /// Print or change the table of an output: its id, then a field and a value.
+    Output(String),
+    /// Print or set the quiet streams.
+    Quiet(Option<String>),
+    /// Show the next block of the first stack.
+    PaneNext,
+    /// Show a block of a stack.
+    PaneFront(Front),
+    /// Set the layout of this device to the layout of this name.
+    LayoutUse(String),
+    /// Save the layout on the screen under this name.
+    LayoutSave(String),
+    /// Show the name of each layout.
+    LayoutList,
+    /// Use the next layout in the order of the names.
+    LayoutNext,
+    /// Show the numbered lines of the layout on the screen.
+    LayoutPlan,
+    /// Put a line into the plan: its number, then a sentence.
+    LayoutInsert(String),
+    /// Remove this line of the plan.
+    LayoutDelete(String),
+    /// Replace a line of the plan: the line, then a sentence.
+    LayoutEdit(String),
+    /// Set the layout of the world in focus to the layout of this name, or remove it for none.
+    LayoutHere(Option<String>),
+}
+
+/// The matches of the word under the cursor of a command or of a list of names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Matches {
+    /// The byte of the text where the word starts.
+    pub start: u32,
+    /// The byte of the text after the word.
+    pub end: u32,
+    /// The text of the word.
+    pub word: String,
+    /// The matches, best first.
+    pub found: Vec<Match>,
+}
+
+/// One match of a word.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Match {
+    /// The text of the match.
+    pub text: String,
+    /// What the replacement of the word has after the text: a space after the name of a command
+    /// that takes an argument, or a comma after the name of a player with a space.
+    pub after: String,
+}
+
+/// The text that the editor of a world holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Held {
+    /// The world.
+    pub world: String,
+    /// The text of its editor.
+    pub text: String,
+}
+
+/// A text that goes back to the editor of a world.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Returned {
+    /// The world.
+    pub world: String,
+    /// The text.
+    pub text: String,
+}
+
+/// The id of an edit of the layout. A later edit has another id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct EditId(u64);
+
+impl EditId {
+    /// The id of the edit after the edit with this id.
+    pub(crate) const fn next(self) -> Self {
+        Self(self.0 + 1)
+    }
+
+    /// The id before the first edit.
+    pub(crate) const NONE: Self = Self(0);
+}
+
+/// What an edit of the layout is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EditKind {
+    /// Arrange mode.
+    Arrange,
+    /// The drag of a border.
+    Drag,
+}
+
+/// The edit of the layout that runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EditInfo {
+    /// The id.
+    pub id: EditId,
+    /// What the edit is.
+    pub kind: EditKind,
+}

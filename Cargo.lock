@@ -3218,6 +3218,7 @@ dependencies = [
  "mu-config",
  "mu-core",
  "mu-fake-server",
+ "mu-model",
  "mu-proto",
  "mu-server",
  "mu-tui",
@@ -3345,6 +3346,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "mu-model"
+version = "0.2.0"
+dependencies = [
+ "futures",
+ "hex",
+ "mu-client",
+ "mu-config",
+ "mu-proto",
+ "nucleo-matcher",
+ "proptest",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "mu-proto"
 version = "0.2.0"
 dependencies = [
@@ -3393,8 +3411,8 @@ dependencies = [
  "insta",
  "mu-client",
  "mu-config",
+ "mu-model",
  "mu-proto",
- "nucleo-matcher",
  "proptest",
  "ratatui",
  "ratatui-textarea",

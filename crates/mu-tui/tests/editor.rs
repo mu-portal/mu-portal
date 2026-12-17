@@ -2,16 +2,16 @@
 //! `TestBackend`.
 
 use mu_tui::probe::Outcome;
+use mu_tui::view;
 use mu_tui::width::Profile;
 use mu_tui::wrap::{self, Row};
-use mu_tui::{Model, Msg, update, view};
 use proptest::prelude::*;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use termina::Event as TermEvent;
 use termina::event::{KeyCode, Modifiers};
 
-use support::{press, type_lines, type_text, world_of};
+use support::{Client, Msg, press, type_lines, type_text, update, world_of};
 
 mod support;
 
@@ -24,12 +24,12 @@ const POSE: &str = include_str!("data/pose-4096.txt");
 const RULE: &str =
     "────────────────────────────────────────────────────────────────────────────────";
 
-fn app() -> Model {
-    support::clocked(Model::new(["alpha/aria".to_owned()]))
+fn app() -> Client {
+    support::clocked(Client::new(["alpha/aria".to_owned()]))
 }
 
 /// The rows of a screen of `width` by `height`, with no trailing spaces.
-fn screen(app: &mut Model, width: u16, height: u16) -> Vec<String> {
+fn screen(app: &mut Client, width: u16, height: u16) -> Vec<String> {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(|frame| view(app, frame)).unwrap();
     let buffer = terminal.backend().buffer();
@@ -46,21 +46,21 @@ fn screen(app: &mut Model, width: u16, height: u16) -> Vec<String> {
 const BELOW_THE_EDITOR: usize = 2;
 
 /// The last `count` rows of the editor on a screen of `width` by `height`.
-fn bottom(app: &mut Model, width: u16, height: u16, count: usize) -> Vec<String> {
+fn bottom(app: &mut Client, width: u16, height: u16, count: usize) -> Vec<String> {
     let rows = screen(app, width, height);
     let end = rows.len() - BELOW_THE_EDITOR;
     rows[end - count..end].to_vec()
 }
 
-fn key(app: &mut Model, code: KeyCode) {
+fn key(app: &mut Client, code: KeyCode) {
     assert_eq!(press(app, code, Modifiers::NONE), []);
 }
 
-fn ctrl(app: &mut Model, c: char) {
+fn ctrl(app: &mut Client, c: char) {
     assert_eq!(press(app, KeyCode::Char(c), Modifiers::CONTROL), []);
 }
 
-fn paste(app: &mut Model, text: &str) {
+fn paste(app: &mut Client, text: &str) {
     let effects = update(app, Msg::Terminal(TermEvent::Paste(text.to_owned())));
     assert!(effects.iter().all(support::is_ghost_wait), "{effects:?}");
 }
@@ -70,7 +70,7 @@ fn twelve() -> Vec<String> {
     (1..=12).map(|n| n.to_string()).collect()
 }
 
-fn type_twelve(app: &mut Model) {
+fn type_twelve(app: &mut Client) {
     let lines = twelve();
     let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
     type_lines(app, &lines);
@@ -264,7 +264,7 @@ fn up_into_an_emoji_with_joiners() {
 // The editor uses the widths of the terminal.
 
 /// The index of the first cell of the editor row (row 22 of 24) that holds `symbol`.
-fn column_of(app: &mut Model, symbol: &str) -> Option<usize> {
+fn column_of(app: &mut Client, symbol: &str) -> Option<usize> {
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     terminal.draw(|frame| view(app, frame)).unwrap();
     let buffer = terminal.backend().buffer();
@@ -288,7 +288,7 @@ fn editor_uses_the_probed_widths() {
 
 #[test]
 fn world_editors_use_the_probed_widths() {
-    let mut app = support::clocked(Model::new([]));
+    let mut app = support::clocked(Client::new([]));
     let outcome = Outcome {
         profile: Profile::learn(&[(FAMILY, 8)]),
         complete: true,

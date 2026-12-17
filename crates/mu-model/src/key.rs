@@ -1,0 +1,138 @@
+//! Functions of the types of [`edge`](crate::edge) that take or give borrowed values. They are for
+//! callers in Rust, so they are apart from the types that a generated binding can carry.
+
+use mu_config::layout::{Block, BlockId, BlockKind, Layout};
+
+use crate::edge::{
+    ArgKind, LayoutInfo, Owner, PaneId, PaneKey, Snapshot, StyledText, WorldInfo, WorldStatus,
+};
+
+impl Owner {
+    /// The owner `World` of `world`, or `Client` for no world.
+    #[must_use]
+    pub fn of(world: Option<&str>) -> Self {
+        world.map_or(Self::Client, |id| Self::World(id.to_owned()))
+    }
+
+    /// The owner of the pane of an output in the layout of `world`: `All` for an output of
+    /// all worlds, and the owner of `world` for each other output. This is the one
+    /// rule of the owner of an output pane.
+    #[must_use]
+    pub fn of_output(all_worlds: bool, world: Option<&str>) -> Self {
+        if all_worlds {
+            Self::All
+        } else {
+            Self::of(world)
+        }
+    }
+
+    /// The world of the owner `World`, and none for each other owner.
+    #[must_use]
+    pub fn world(&self) -> Option<&str> {
+        match self {
+            Self::World(id) => Some(id),
+            Self::Client | Self::All => None,
+        }
+    }
+}
+
+impl PaneKey {
+    /// The key of the block `id` of `owner`.
+    #[must_use]
+    pub const fn new(owner: Owner, id: BlockId) -> Self {
+        Self { owner, id }
+    }
+
+    /// The key of the output `main` of `world`, or of no world.
+    #[must_use]
+    pub fn main(world: Option<&str>) -> Self {
+        Self::new(Owner::of(world), BlockId::of(BlockKind::Output))
+    }
+}
+
+impl From<&str> for StyledText {
+    /// Text with no style.
+    fn from(text: &str) -> Self {
+        Self {
+            text: text.to_owned(),
+            runs: Vec::new(),
+        }
+    }
+}
+
+/// The key of the pane of the `output` `id` in `layout`, the layout of `world`, by
+/// [`Owner::of_output`].
+pub(crate) fn key_of(layout: &Layout, world: Option<&str>, id: &BlockId) -> PaneKey {
+    let all_worlds = layout.table(id).all_worlds;
+    PaneKey::new(Owner::of_output(all_worlds, world), id.clone())
+}
+
+impl Snapshot {
+    /// The pane of the `output` `id` of the layout on the screen, or none for a pane that does not
+    /// exist yet.
+    #[must_use]
+    pub fn pane_of(&self, id: &BlockId) -> Option<PaneId> {
+        self.pane(&key_of(&self.layout.layout, self.focus.as_deref(), id))
+    }
+
+    /// The pane of `key`, or none for a pane that does not exist yet.
+    #[must_use]
+    pub fn pane(&self, key: &PaneKey) -> Option<PaneId> {
+        self.panes
+            .iter()
+            .find(|pane| pane.key == *key)
+            .map(|pane| pane.id)
+    }
+
+    /// The world `id`, or none for a world that does not show.
+    #[must_use]
+    pub fn world(&self, id: &str) -> Option<&WorldInfo> {
+        self.worlds.iter().find(|world| world.id == id)
+    }
+
+    /// The world in focus.
+    #[must_use]
+    pub fn focused(&self) -> Option<&WorldInfo> {
+        self.world(self.focus.as_deref()?)
+    }
+}
+
+impl LayoutInfo {
+    /// The block of `blocks`, the blocks of one pane, that shows: the one in front of the stack.
+    #[must_use]
+    pub fn front_of<'a>(&self, blocks: &'a [Block]) -> Option<&'a Block> {
+        let first = blocks.first()?;
+        let front = self.fronts.iter().find(|front| front.stack == first.id);
+        blocks
+            .iter()
+            .find(|block| front.is_some_and(|front| front.shown == block.id))
+            .or(Some(first))
+    }
+}
+
+impl WorldStatus {
+    /// The state as a statusline shows it, or none for a state that is not known.
+    #[must_use]
+    pub const fn name(self) -> Option<&'static str> {
+        match self {
+            Self::Unknown => None,
+            Self::Connecting => Some("connecting"),
+            Self::Connected => Some("connected"),
+            Self::Disconnected => Some("disconnected"),
+            Self::Reconnecting => Some("reconnecting"),
+        }
+    }
+}
+
+impl ArgKind {
+    /// The word for a value of this kind in help and in hints, such as `world`.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::World => "world",
+            Self::Text => "text",
+            Self::Block => "block id",
+            Self::Layout => "layout name",
+        }
+    }
+}

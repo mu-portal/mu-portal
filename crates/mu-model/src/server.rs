@@ -1,0 +1,455 @@
+//! What the state does with each input: an event of the server, the answer of a call, or the end of
+//! a wait.
+
+use mu_client::{Answered, ClientError, ClientEvent, LostCause, Send, SendAnswer, SendId};
+use mu_config::Echo;
+use mu_config::stream::{StreamName, Streams};
+use mu_proto::{Event, EventKind, Source, World as ProtoWorld};
+
+use crate::convert::{convert, offset};
+use crate::edge::{Level, LineKind, Owner, Sender, StatePart, StyleRun, StyledText, TextStyle};
+use crate::input::{ControlError, Effect, Input};
+use crate::load::Load;
+use crate::state::State;
+use crate::state::session::{Inserted, Returns};
+use crate::text::echo_rows;
+
+/// Why the texts that waited came back after a Reset.
+const STARTED_AGAIN: &str = "the server started again";
+
+/// Why the texts that waited came back after the end of the stream.
+const LOST_SERVER: &str = "the client lost the server";
+
+impl State {
+    /// Changes the state for `input`.
+    pub(crate) fn take(&mut self, input: Input) {
+        match input {
+            Input::Event(item) => self.on_client(item),
+            Input::Answer { send, answer } => self.on_answer(send, &answer),
+            Input::Listed(listed) => self.on_listed(listed),
+            // The events of the server give the result of a call that it took.
+            Input::Control { result: Ok(()), .. }
+            // The watch of the store brings the configuration of a save that is done.
+            | Input::LayoutSaved(Ok(()))
+            | Input::Tick => {}
+            Input::Control {
+                world,
+                result: Err(error),
+            } => self.on_control_error(&world, error),
+            Input::Config(Ok(reply)) => {
+                if self.follow.fetched(&reply.store_hash.clone().into()) {
+                    self.apply(*reply);
+                }
+            }
+            Input::Config(Err(reason)) => self.config_failed(&reason),
+            Input::RetryConfig => {
+                let stale = self.follow.wait_ended();
+                self.fetch_if(stale);
+            }
+            Input::LayoutSaved(Err(reason)) => self.on_layout_refused(&reason),
+            Input::Layouts { next, names } => self.on_layouts(next, names),
+        }
+    }
+
+    /// An item of the event stream. A list of the worlds goes after a Reset, and after the first
+    /// event of a world that the state did not hold, so it learns the line break and the name
+    /// commands of that world.
+    fn on_client(&mut self, item: ClientEvent) {
+        match item {
+            ClientEvent::Reset {
+                first_seq,
+                last_seq,
+                ..
+            } => {
+                // The replay of the journal fills the panes of the worlds again. The panes of no
+                // world keep their lines, so their notices are still there. Before the first Reset
+                // no pane holds a line of a journal, and a command can come before that Reset.
+                if self.session.reset() {
+                    for pane in self.panes.clear_where(|key| key.owner != Owner::Client) {
+                        self.outbox.mark(StatePart::Pane(pane));
+                    }
+                    self.notices.clear_worlds();
+                    self.replay_notices();
+                }
+                // With no event to replay, this writes the notice of an ended edit, so it comes
+                // after the panes are empty.
+                self.start_load(first_seq, last_seq);
+                // The replay of the journal sends the lines of each stream with no output again,
+                // and their hints with them.
+                self.notices.forget_no_output();
+                self.return_waiting(STARTED_AGAIN);
+                // The worlds lost their state, so the list gives it again.
+                let goes = self.session.ask_again();
+                self.list_if(goes);
+            }
+            ClientEvent::ListChanges { instance_id, count } => {
+                let goes = self.session.list_changed(instance_id, count);
+                self.list_if(goes);
+            }
+            ClientEvent::Resumed { last_seq } => {
+                self.session.resume();
+                self.move_load(|load| load.resume(last_seq));
+            }
+            ClientEvent::StoreHash(hash) => {
+                let stale = self.follow.hash(hash);
+                self.fetch_if(stale);
+            }
+            ClientEvent::Lost(cause) => {
+                // One loss gives one notice, until the stream resumes or starts again.
+                if self.session.lose() {
+                    let cause = match cause {
+                        LostCause::Ended => "the server closed the stream".to_owned(),
+                        LostCause::Failed(error) => error.to_string(),
+                    };
+                    self.notice(Level::Error, &format!("{LOST_SERVER}: {cause}"));
+                }
+                self.return_waiting(LOST_SERVER);
+            }
+            ClientEvent::Event(event) => {
+                if self.session.event_came() {
+                    self.outbox.mark(StatePart::Worlds);
+                }
+                self.on_event(&event);
+                // The end of the load can add a notice, and that line does not come from the
+                // journal. So the lines of the event wait from here on.
+                if self.load.is_some() {
+                    self.outbox.gather_panes();
+                }
+                self.move_load(|load| load.read(event.seq));
+            }
+        }
+    }
+
+    /// Starts the load of a journal with the events `first` to `last`, and ends the edit that
+    /// runs. A load that replaces another one keeps the edit that the other one ended, unless it
+    /// ends one itself. A journal with no event starts none, and ends a load that runs.
+    fn start_load(&mut self, first: u64, last: u64) {
+        let Some(mut load) = Load::new(first, last) else {
+            self.end_load();
+            return;
+        };
+        let before = self.load.and_then(|load| load.ended);
+        load.ended = self.drop_edit().or(before);
+        self.load = Some(load);
+        self.loads += 1;
+    }
+
+    /// Ends the load that runs, and says which edit a Reset ended.
+    fn end_load(&mut self) {
+        if let Some(load) = self.load.take() {
+            self.say_ended("the journal loaded again", load.ended);
+        }
+    }
+
+    /// Changes the load that runs with `change`, and ends it at the live point.
+    fn move_load(&mut self, change: impl FnOnce(&mut Load)) {
+        if let Some(load) = self.load.as_mut() {
+            change(load);
+            if load.is_done() {
+                self.end_load();
+            }
+        }
+    }
+
+    /// One event of a world: its state, its times and its names, and its line in the panes that
+    /// show it.
+    fn on_event(&mut self, event: &Event) {
+        let inserted = self.world(&event.world);
+        let index = inserted.index();
+        if matches!(inserted, Inserted::New(_)) {
+            self.list_worlds();
+        }
+        // An anti-idle line and a line of a stream of mu are no activity.
+        let internal = !event.streams.is_empty()
+            && Streams::from_wire(&event.streams)
+                .names()
+                .iter()
+                .all(StreamName::is_internal);
+        let marked = !is_anti_idle(event) && !internal && self.session.mark_unseen(index);
+        if self.session.at_mut(index).note(event) || marked {
+            self.outbox.mark(StatePart::Worlds);
+        }
+        // The list gives the state after a connect or a disconnect, such as the wait for the next
+        // attempt.
+        if matches!(
+            event.kind.as_known(),
+            Some(EventKind::EVENT_KIND_CONNECTED | EventKind::EVENT_KIND_DISCONNECTED)
+        ) {
+            self.list_worlds();
+        }
+        let id = self.session.at(index).id().to_owned();
+        let streams = if is_echo(event) {
+            Streams::sent()
+        } else {
+            Streams::from_wire(&event.streams)
+        };
+        let (keys, missing) = self.route(Some(&id), streams.names());
+        let owner = Owner::World(id.clone());
+        if event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT) && is_game(event) {
+            // A prompt is the unfinished line of each pane of its world that shows one of its
+            // streams. A pane of all worlds is shared, so it shows no prompt. A prompt ends no
+            // line, so its style does not stay.
+            let text = convert(&event.text, &mut self.session.at(index).style());
+            for key in keys.iter().filter(|key| key.owner != Owner::All) {
+                let pane = self.pane_at(key);
+                if self.panes.set_unfinished(pane, &text) {
+                    self.outbox.mark(StatePart::Pane(pane));
+                }
+            }
+        } else {
+            let Some((kind, rows)) = self.rows(index, event) else {
+                return;
+            };
+            for key in &keys {
+                for text in &rows {
+                    self.push_to(key, &owner, kind, text);
+                }
+            }
+        }
+        // A line that any output shows gives no hint, and a quiet stream of the layout of its
+        // world gives none too. A stream of mu gives no hint. None of these takes a place in the
+        // memory of the pairs, so none pushes another pair out.
+        for stream in missing.into_iter().filter(|stream| !stream.is_internal()) {
+            // Not a kept notice, so a game that makes many stream names cannot grow the kept
+            // notices.
+            if self.notices.first_no_output(stream.as_str(), &id) {
+                self.show_notice(
+                    &owner,
+                    Level::Warning,
+                    &format!(
+                        "no output of the layout of {id} shows the stream {stream}, so its lines do not show"
+                    ),
+                );
+            }
+        }
+    }
+
+    /// The kind and the rows of `event`, an event of the world at `index` that is no prompt. None
+    /// for an echo that the configuration hides.
+    fn rows(&mut self, index: usize, event: &Event) -> Option<(LineKind, Vec<StyledText>)> {
+        let world = self.session.at_mut(index);
+        let plain = |text: &String| StyledText::from(text.as_str());
+        match event.source.as_known() {
+            Some(Source::SOURCE_PLAYER) => {
+                let rows = echo_rows(&event.text, world.line_break());
+                let rows = match self.echo {
+                    Echo::Show => rows.iter().map(plain).collect(),
+                    Echo::Dim => rows.into_iter().map(dimmed).collect(),
+                    Echo::Hide => return None,
+                };
+                Some((LineKind::Echo(Sender::Player), rows))
+            }
+            // The field `echo` is about the lines of the user, so `Echo::Hide` does not hide this
+            // one.
+            Some(Source::SOURCE_SYSTEM) if is_anti_idle(event) => {
+                let rows = echo_rows(&event.text, world.line_break());
+                Some((
+                    LineKind::Echo(Sender::System),
+                    rows.iter().map(plain).collect(),
+                ))
+            }
+            Some(Source::SOURCE_SYSTEM | Source::SOURCE_CREDENTIAL) => {
+                Some((LineKind::System, vec![plain(&event.text)]))
+            }
+            _ => {
+                let mut style = world.style();
+                let text = convert(&event.text, &mut style);
+                world.end_line(style);
+                Some((LineKind::Game, vec![text]))
+            }
+        }
+    }
+
+    /// The end of a list of the worlds. A failed list keeps its reason. The next message of the
+    /// watch, a new world, a connect, a disconnect, a Reset, or
+    /// [`Command::ListWorlds`](crate::Command::ListWorlds) asks again.
+    fn on_listed(&mut self, listed: Result<Vec<ProtoWorld>, String>) {
+        let failure = listed.as_ref().err().map(String::as_str);
+        let again = self.session.listed(failure);
+        match listed {
+            Ok(worlds) => self.learn(worlds),
+            Err(reason) if self.session.first_list() && !again => self.notice(
+                Level::Error,
+                &format!("could not list the worlds: {reason}"),
+            ),
+            Err(_) => {}
+        }
+        if again {
+            // The reply can be of the server before the change, so it does not end the first list.
+            self.list_worlds();
+        } else if let Some(first) = self.session.end_first_list() {
+            self.set_focus(first);
+        }
+    }
+
+    /// Takes the line break and the name commands of each world of a list of the worlds. A listed
+    /// world that the state does not hold yet comes in, and a world that the list does not hold is
+    /// gone until a later list holds it.
+    fn learn(&mut self, worlds: Vec<ProtoWorld>) {
+        self.session.learn(&worlds);
+        for listed in worlds {
+            let index = self.world(&listed.id).index();
+            self.session.at_mut(index).learn(listed);
+        }
+        self.follow_shown();
+    }
+
+    /// The notice of a call on `world` that did not happen: a warning for a refusal, and an error
+    /// for a failed call. The error comes back after a Reset, as the other errors of a call to the
+    /// server do.
+    fn on_control_error(&mut self, world: &str, error: ControlError) {
+        match error {
+            ControlError::Refused(reason) => {
+                self.hint(Level::Warning, &format!("{world}: {reason}"));
+            }
+            ControlError::Failed(reason) => {
+                self.notice(Level::Error, &format!("{world}: {reason}"));
+            }
+        }
+    }
+
+    /// A change of the layout that the server did not take, for `reason`. The screen goes back to
+    /// what the server holds, and the next fetch confirms it.
+    fn on_layout_refused(&mut self, reason: &str) {
+        self.notice(
+            Level::Warning,
+            &format!("the server did not take the change of the layout: {reason}"),
+        );
+        let ended = self.drop_edit();
+        self.say_ended("the server did not take the change", ended);
+        self.layouts.restore();
+        self.outbox.effect(Effect::FetchConfig);
+    }
+
+    /// The names of the layouts from the server. The state shows them, or uses the next one.
+    fn on_layouts(&mut self, next: bool, names: Result<Vec<String>, String>) {
+        match names {
+            Err(reason) => self.notice(
+                Level::Error,
+                &format!("could not list the layouts: {reason}"),
+            ),
+            Ok(names) => {
+                self.layouts.learn_names(names);
+                if next {
+                    self.layout_after();
+                } else {
+                    let names = self.layouts.names().join(", ");
+                    self.reply(&format!("layouts: {names}"));
+                }
+            }
+        }
+    }
+
+    /// A fetch of the configuration if `stale`.
+    fn fetch_if(&mut self, stale: bool) {
+        if stale {
+            self.outbox.effect(Effect::FetchConfig);
+        }
+    }
+
+    /// A failed fetch of the configuration, for `reason`: a notice of the first failure while the
+    /// configuration stays stale, and a fetch again after a wait if no other wait runs.
+    fn config_failed(&mut self, reason: &str) {
+        let failure = self.follow.failed();
+        if failure.report {
+            self.notice(
+                Level::Error,
+                &format!("could not get the client configuration: {reason}"),
+            );
+        }
+        if let Some(after) = failure.wait {
+            self.outbox.effect(Effect::RetryConfig { after });
+        }
+    }
+
+    /// A list of the worlds if the call `goes`.
+    fn list_if(&mut self, goes: bool) {
+        if goes {
+            self.outbox.effect(Effect::ListWorlds);
+        }
+    }
+
+    /// A list of the worlds, unless one is with the server already.
+    pub(crate) fn list_worlds(&mut self) {
+        let goes = self.session.ask();
+        self.list_if(goes);
+    }
+
+    /// The answer of the server to the released send of a world. After a send that the server
+    /// took, the next send of the world goes. After a refusal, no send of the world goes: the
+    /// refused text and each send after it wait for the client. An answer for a send that the
+    /// queue does not hold changes nothing.
+    fn on_answer(&mut self, id: SendId, answer: &SendAnswer) {
+        let back = match self.session.answered(id, answer) {
+            Answered::Release(next) => {
+                self.outbox.effect(Effect::Send(next));
+                return;
+            }
+            Answered::Nothing => return,
+            Answered::GiveBack(back) => back,
+        };
+        let (SendAnswer::Refused(error), Some(first)) = (answer, back.first()) else {
+            return;
+        };
+        let world = first.world().to_owned();
+        self.give_back(Returns::Refused {
+            texts: back.into_iter().map(Send::into_text).collect(),
+            reason: refusal_reason(error),
+            world,
+        });
+    }
+
+    /// Gives back the sends that wait behind the send with the server, for the reason `why`.
+    fn return_waiting(&mut self, why: &'static str) {
+        let texts = self.session.take_waiting();
+        if !texts.is_empty() {
+            self.give_back(Returns::Waited { texts, why });
+        }
+    }
+}
+
+/// Whether `event` is the echo of a line to the game, which has its own stream whatever streams
+/// the server gives the event: a send, or an anti-idle line.
+fn is_echo(event: &Event) -> bool {
+    event.source.as_known() == Some(Source::SOURCE_PLAYER) || is_anti_idle(event)
+}
+
+/// Whether `event` is an anti-idle line: an input of the system.
+fn is_anti_idle(event: &Event) -> bool {
+    event.source.as_known() == Some(Source::SOURCE_SYSTEM)
+        && event.kind.as_known() == Some(EventKind::EVENT_KIND_INPUT)
+}
+
+/// Whether the text of `event` is from the game, and not from a player or from `mu`.
+fn is_game(event: &Event) -> bool {
+    !matches!(
+        event.source.as_known(),
+        Some(Source::SOURCE_PLAYER | Source::SOURCE_SYSTEM | Source::SOURCE_CREDENTIAL)
+    )
+}
+
+/// `text` in the dim attribute.
+fn dimmed(text: String) -> StyledText {
+    StyledText {
+        runs: vec![StyleRun {
+            start: 0,
+            end: offset(text.len()),
+            style: TextStyle {
+                dim: true,
+                ..TextStyle::default()
+            },
+        }],
+        text,
+    }
+}
+
+/// The reason of a refused send that a person reads. A send with no answer in time can still
+/// reach the game, so its reason says so.
+fn refusal_reason(error: &ClientError) -> String {
+    match error {
+        ClientError::NoAnswer { .. } => {
+            format!("{error}, so the game can have the line or not")
+        }
+        _ => error.reason(),
+    }
+}

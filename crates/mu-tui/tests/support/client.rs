@@ -1,0 +1,484 @@
+//! The terminal client with its core and no server. Its messages and its effects are the ones of
+//! the client and of the core together, so a test gives a message of the server as it gives a key.
+
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::ops::{Deref, DerefMut};
+use std::time::Duration;
+
+use mu_client::{ClientEvent, Send, SendAnswer, SendId};
+use mu_config::layout::LayoutFile;
+use mu_config::{Choice, Echo, Kind};
+pub use mu_model::ControlError;
+use mu_model::{Core, Input, Port, Setup};
+use mu_proto::{GetClientConfigResponse, World};
+use mu_tui::probe::Outcome;
+use mu_tui::{EntryId, Image, Keymap, Level, Model, PaneId};
+use termina::Event as TermEvent;
+
+thread_local! {
+    /// The time that the clock of the core of this test gives.
+    static NOW: Cell<i64> = const { Cell::new(0) };
+}
+
+/// A message of the client, or an input of its core.
+#[derive(Clone, Debug)]
+pub enum Msg {
+    Terminal(TermEvent),
+    Run {
+        entry: EntryId,
+        arg: Option<String>,
+    },
+    Client(ClientEvent),
+    Probe(Outcome),
+    CutReply(Vec<u8>),
+    Tick(i64),
+    Ghost(u64),
+    Loading,
+    Clock(i64),
+    RetryConfig,
+    Listed(Result<Vec<World>, String>),
+    Reply(Reply),
+    Control {
+        world: String,
+        result: Result<(), ControlError>,
+    },
+    Config(Result<Box<GetClientConfigResponse>, String>),
+    LayoutSaved(Result<(), String>),
+    Layouts {
+        next: bool,
+        names: Result<Vec<String>, String>,
+    },
+}
+
+/// The answer to an [`Effect::Send`].
+#[derive(Clone, Debug)]
+pub struct Reply {
+    pub send: SendId,
+    pub answer: SendAnswer,
+}
+
+/// An effect of the client, or of its core.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Effect {
+    Quit,
+    Wait {
+        after: Duration,
+        then: Timer,
+    },
+    ClipboardWrite(String),
+    TransmitImage {
+        image: Image,
+        png: Vec<u8>,
+    },
+    Send(Send),
+    ListWorlds,
+    Connect {
+        world: String,
+    },
+    Disconnect {
+        world: String,
+    },
+    RefreshPlayerNames {
+        world: String,
+    },
+    FetchConfig,
+    SaveLayout {
+        name: String,
+        plan: LayoutFile,
+        device: String,
+        then: Option<Choice>,
+    },
+    UseLayout {
+        device: String,
+        name: Option<String>,
+        choice: Choice,
+    },
+    ListLayouts {
+        next: bool,
+    },
+}
+
+/// What an [`Effect::Wait`] is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Timer {
+    Tick,
+    Ghost(u64),
+    Loading,
+    RetryConfig,
+}
+
+impl From<mu_tui::Effect> for Effect {
+    fn from(effect: mu_tui::Effect) -> Self {
+        match effect {
+            mu_tui::Effect::Quit => Self::Quit,
+            mu_tui::Effect::Wait { after, then } => Self::Wait {
+                after,
+                then: match then {
+                    mu_tui::Timer::Tick => Timer::Tick,
+                    mu_tui::Timer::Ghost(generation) => Timer::Ghost(generation),
+                    mu_tui::Timer::Loading => Timer::Loading,
+                },
+            },
+            mu_tui::Effect::ClipboardWrite(text) => Self::ClipboardWrite(text),
+            mu_tui::Effect::TransmitImage { image, png } => Self::TransmitImage { image, png },
+        }
+    }
+}
+
+impl From<mu_model::Effect> for Effect {
+    fn from(effect: mu_model::Effect) -> Self {
+        use mu_model::Effect as Core;
+        match effect {
+            Core::Send(send) => Self::Send(send),
+            Core::ListWorlds => Self::ListWorlds,
+            Core::Connect { world } => Self::Connect { world },
+            Core::Disconnect { world } => Self::Disconnect { world },
+            Core::RefreshPlayerNames { world } => Self::RefreshPlayerNames { world },
+            Core::FetchConfig => Self::FetchConfig,
+            Core::RetryConfig { after } => Self::Wait {
+                after,
+                then: Timer::RetryConfig,
+            },
+            Core::SaveLayout {
+                name,
+                plan,
+                device,
+                then,
+            } => Self::SaveLayout {
+                name,
+                plan,
+                device,
+                then,
+            },
+            Core::UseLayout {
+                device,
+                name,
+                choice,
+            } => Self::UseLayout {
+                device,
+                name,
+                choice,
+            },
+            Core::ListLayouts { next } => Self::ListLayouts { next },
+        }
+    }
+}
+
+/// The wait of the next tick of the clock. The driver of the core waits for the end of a notice by
+/// itself, and the client waits for the other ticks. This helper gives one wait for both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tick {
+    /// No wait runs.
+    Idle,
+    /// The client asked for a wait outside an update, so the next update gives it.
+    Owed,
+    /// A wait runs.
+    Waiting,
+}
+
+/// The send of each world that the server did not answer yet.
+#[derive(Debug, Default)]
+pub struct Released(HashMap<String, Send>);
+
+impl Released {
+    pub fn released(&self, world: &str) -> Option<&Send> {
+        self.0.get(world)
+    }
+}
+
+/// The model of the terminal client, its core, and the port that drives the core.
+#[derive(Debug)]
+pub struct Client {
+    model: Model,
+    pub core: Core,
+    pub port: Port,
+    worlds: Option<Vec<String>>,
+    now: i64,
+    tick: Tick,
+    released: Released,
+    config: Option<GetClientConfigResponse>,
+    /// The events that the core took.
+    events: Vec<ClientEvent>,
+}
+
+impl Deref for Client {
+    type Target = Model;
+
+    fn deref(&self) -> &Model {
+        &self.model
+    }
+}
+
+impl DerefMut for Client {
+    fn deref_mut(&mut self) -> &mut Model {
+        &mut self.model
+    }
+}
+
+/// `texts` with the lifetime that a test needs to compare them with `assert_eq`.
+fn leaked(texts: impl IntoIterator<Item = String>) -> Vec<&'static str> {
+    texts.into_iter().map(|text| &*text.leak()).collect()
+}
+
+impl Client {
+    /// A client that holds `worlds` already, with no configuration.
+    pub fn new(worlds: impl IntoIterator<Item = String>) -> Self {
+        Self::of("", Some(worlds.into_iter().collect()), None, 0)
+    }
+
+    /// A client that waits for its first list of the worlds.
+    pub fn starting() -> Self {
+        Self::of("", None, None, 0)
+    }
+
+    fn of(
+        device: &str,
+        worlds: Option<Vec<String>>,
+        configuration: Option<GetClientConfigResponse>,
+        now: i64,
+    ) -> Self {
+        NOW.set(now);
+        let (core, port) = mu_model::core(Setup {
+            clock: || NOW.get(),
+            configuration: configuration.clone(),
+            worlds: worlds.clone(),
+            ..Setup::new(Kind::Tui, device.to_owned())
+        });
+        // The driver asks for the first list of the worlds.
+        let _ = port.take();
+        Self {
+            model: Model::new(core.clone()),
+            core,
+            port,
+            worlds,
+            now,
+            tick: Tick::Idle,
+            released: Released::default(),
+            config: configuration,
+            events: Vec::new(),
+        }
+    }
+
+    /// A new client with the name `device`, at the time of this one. It has the worlds and the
+    /// configuration of this one, and it takes the events of this one again.
+    pub fn with_device(self, device: &str) -> Self {
+        let mut client = Self::of(device, self.worlds, self.config, self.now);
+        if self.tick == Tick::Waiting {
+            update(&mut client, Msg::Clock(self.now));
+        }
+        for event in self.events {
+            update(&mut client, Msg::Client(event));
+        }
+        client
+    }
+
+    /// This client with `echo` as the style of the echo line of a send.
+    pub fn with_echo(mut self, echo: Echo) -> Self {
+        self.apply_config(GetClientConfigResponse {
+            revision: format!("{echo:?}"),
+            echo: echo.name().to_owned(),
+            theme: super::builtin_theme(),
+            ..Default::default()
+        });
+        self
+    }
+
+    pub fn with_keymap(self, keymap: Keymap) -> Self {
+        Self {
+            model: self.model.with_keymap(keymap),
+            ..self
+        }
+    }
+
+    pub fn with_modal_keymap(self, keymap: Keymap) -> Self {
+        Self {
+            model: self.model.with_modal_keymap(keymap),
+            ..self
+        }
+    }
+
+    /// Gives the client the configuration `reply`, as the answer to a fetch after a new store hash.
+    pub fn apply_config(&mut self, reply: GetClientConfigResponse) {
+        let hash = ClientEvent::StoreHash(reply.store_hash.clone().into());
+        self.port.feed(Input::Event(hash));
+        // The fetch that the core asks for is the one that `reply` answers.
+        let _ = self.port.take();
+        self.feed(Input::Config(Ok(Box::new(reply))));
+        self.drain();
+    }
+
+    /// Gives `input` to the core.
+    fn feed(&mut self, input: Input) {
+        let reply = match &input {
+            Input::Config(Ok(reply)) => Some((**reply).clone()),
+            _ => None,
+        };
+        if let Input::Event(event) = &input {
+            self.events.push(event.clone());
+        }
+        self.port.feed(input);
+        if let Some(reply) = reply {
+            let applied = self.core.snapshot().configuration;
+            if (&applied.revision, &applied.store_hash) == (&reply.revision, &reply.store_hash) {
+                self.config = Some(reply);
+            }
+        }
+    }
+
+    /// Gives each change to the model until none is left. Gives the effects.
+    fn drain(&mut self) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        loop {
+            let taken = self.port.take();
+            effects.extend(taken.effects.into_iter().map(Effect::from));
+            let Some(change) = taken.change else { break };
+            effects.extend(self.give(mu_tui::Msg::Core(change)));
+        }
+        for effect in &effects {
+            if let Effect::Send(send) = effect {
+                let world = send.world().to_owned();
+                self.released.0.insert(world, send.clone());
+            }
+        }
+        effects
+    }
+
+    /// Gives `msg` to the model. The wait of a tick is not among the effects, and
+    /// [`Self::tick`] holds it.
+    fn give(&mut self, msg: mu_tui::Msg) -> Vec<Effect> {
+        let mut effects: Vec<Effect> = mu_tui::update_at(&mut self.model, self.now, msg)
+            .into_iter()
+            .map(Effect::from)
+            .collect();
+        let count = effects.len();
+        effects.retain(|effect| !is_wait(effect, Timer::Tick));
+        if effects.len() < count && self.tick == Tick::Idle {
+            self.tick = Tick::Owed;
+        }
+        effects
+    }
+
+    /// The configuration that the core applied last.
+    pub const fn config(&self) -> Option<&GetClientConfigResponse> {
+        self.config.as_ref()
+    }
+
+    /// The sends that are with the server.
+    pub const fn sends(&self) -> &Released {
+        &self.released
+    }
+
+    /// The texts of the notices that a Reset keeps, oldest first.
+    pub fn notices(&self) -> Vec<&'static str> {
+        leaked(self.port.kept_notices().into_iter().map(|kept| kept.text))
+    }
+
+    /// The texts of [`Self::notices`] of the level `level`.
+    pub fn notices_of(&self, level: Level) -> Vec<&'static str> {
+        let kept = self.port.kept_notices().into_iter();
+        leaked(
+            kept.filter(|kept| kept.level == level)
+                .map(|kept| kept.text),
+        )
+    }
+
+    /// The input history of `world`, the oldest entry first, or none for an unknown world.
+    pub fn history(&self, world: &str) -> Option<Vec<&'static str>> {
+        self.core.snapshot().world(world)?;
+        Some(leaked(self.core.history(world.to_owned())))
+    }
+
+    /// The place of the open walk of `world` in its history, and the length of that history.
+    pub fn walk(&self, world: &str) -> Option<(usize, usize)> {
+        let place = self.port.walk_place(world)?;
+        Some((place, self.core.history(world.to_owned()).len()))
+    }
+
+    pub fn focused_pane(&self) -> PaneId {
+        self.model.focused_pane().expect("the pane of `main`")
+    }
+}
+
+fn is_wait(effect: &Effect, timer: Timer) -> bool {
+    matches!(effect, Effect::Wait { then, .. } if *then == timer)
+}
+
+/// The client of `device` at the time `now` with the first configuration `config`, as the program
+/// starts it.
+pub fn start(device: &str, config: GetClientConfigResponse, now: i64) -> Client {
+    Client::of(device, None, Some(config), now)
+}
+
+/// [`update`] at the time `now`.
+pub fn update_at(client: &mut Client, now: i64, msg: Msg) -> Vec<Effect> {
+    client.now = now;
+    update(client, msg)
+}
+
+/// [`update`] at the time that `clock` gives now.
+pub fn step(client: &mut Client, clock: &impl Fn() -> i64, msg: Msg) -> Vec<Effect> {
+    update_at(client, clock(), msg)
+}
+
+/// Gives `msg` to the model, or to the core if the driver gives it. Then each change of the core
+/// goes to the model. The effects come in this order: the ones of `msg`, the wait of the next tick,
+/// and the wait of the next frame of a load.
+pub fn update(client: &mut Client, msg: Msg) -> Vec<Effect> {
+    if let Msg::Clock(now) | Msg::Tick(now) = msg {
+        client.now = now;
+    }
+    if NOW.replace(client.now) != client.now {
+        client.port.feed(Input::Tick);
+    }
+    let mut effects = client.drain();
+    if matches!(msg, Msg::Tick(_)) {
+        client.tick = Tick::Idle;
+    }
+    if let Msg::Reply(reply) = &msg {
+        client.released.0.retain(|_, send| send.id() != reply.send);
+    }
+    let of_model = match input_of(msg) {
+        Ok(input) => {
+            client.feed(input);
+            Vec::new()
+        }
+        Err(msg) => client.give(msg),
+    };
+    effects.extend(client.drain());
+    effects.extend(of_model);
+    let loading: Vec<Effect> = effects
+        .extract_if(.., |effect| is_wait(effect, Timer::Loading))
+        .collect();
+    if client.tick == Tick::Owed || client.tick == Tick::Idle && client.port.next_end().is_some() {
+        client.tick = Tick::Waiting;
+        effects.push(Effect::Wait {
+            after: mu_tui::TICK,
+            then: Timer::Tick,
+        });
+    }
+    effects.extend(loading);
+    effects
+}
+
+/// The input of the core that `msg` is, or else the message of the model.
+fn input_of(msg: Msg) -> Result<Input, mu_tui::Msg> {
+    Ok(match msg {
+        Msg::Terminal(event) => return Err(mu_tui::Msg::Terminal(event)),
+        Msg::Run { entry, arg } => return Err(mu_tui::Msg::Run { entry, arg }),
+        Msg::Probe(outcome) => return Err(mu_tui::Msg::Probe(outcome)),
+        Msg::CutReply(bytes) => return Err(mu_tui::Msg::CutReply(bytes)),
+        Msg::Tick(now) => return Err(mu_tui::Msg::Tick(now)),
+        Msg::Ghost(generation) => return Err(mu_tui::Msg::Ghost(generation)),
+        Msg::Loading => return Err(mu_tui::Msg::Loading),
+        Msg::Clock(now) => return Err(mu_tui::Msg::Clock(now)),
+        Msg::Client(event) => Input::Event(event),
+        Msg::RetryConfig => Input::RetryConfig,
+        Msg::Listed(listed) => Input::Listed(listed),
+        Msg::Reply(Reply { send, answer }) => Input::Answer { send, answer },
+        Msg::Control { world, result } => Input::Control { world, result },
+        Msg::Config(config) => Input::Config(config),
+        Msg::LayoutSaved(saved) => Input::LayoutSaved(saved),
+        Msg::Layouts { next, names } => Input::Layouts { next, names },
+    })
+}

@@ -1,0 +1,650 @@
+//! The state of the core, as a machine with no I/O: [`State::step`] takes an input at a time of the
+//! clock, changes the state, and adds effects and changes to the outbox. Each call of the core
+//! does the same for a command of the client.
+//!
+//! The folder `state` holds one sub-model for each file. A sub-model keeps its fields private, so
+//! only its own methods change it.
+
+use std::collections::HashSet;
+
+use mu_client::{ClientEvent, ConfigFollow};
+use mu_config::Echo;
+use mu_config::layout::{BlockId, BlockKind, Layout};
+use mu_config::stream::StreamName;
+use mu_proto::GetClientConfigResponse;
+
+use crate::drive::Taken;
+use crate::edge::{
+    Configuration, EditKind, EntryInfo, LayoutInfo, Level, LineKind, NoticeInfo, Owner, Page,
+    PaneId, PaneInfo, PaneKey, ReturnedFor, Snapshot, StatePart, StyledText, WorldInfo,
+};
+use crate::input::{Effect, Input};
+use crate::key::key_of;
+use crate::load::Load;
+use crate::outbox::Outbox;
+
+pub(crate) mod layout_set;
+pub(crate) mod lines;
+pub(crate) mod notices;
+pub(crate) mod session;
+#[cfg(test)]
+mod tests;
+
+use layout_set::LayoutSet;
+use lines::Panes;
+use notices::{Notices, Shown};
+use session::{Inserted, Session, World};
+
+/// The text `1 line` or `<count> lines`.
+pub(crate) fn line_count(count: usize) -> String {
+    if count == 1 {
+        "1 line".to_owned()
+    } else {
+        format!("{count} lines")
+    }
+}
+
+/// The state of the core.
+#[derive(Debug)]
+pub(crate) struct State {
+    /// The worlds, the focus, the sends and the list of the worlds.
+    pub(crate) session: Session,
+    /// The output panes and their lines.
+    pub(crate) panes: Panes,
+    /// The layouts, the block in front of each stack, and the edit of the layout.
+    pub(crate) layouts: LayoutSet,
+    /// The notices of the client.
+    pub(crate) notices: Notices,
+    /// The store hashes of the configuration, and the retry of its fetch.
+    pub(crate) follow: ConfigFollow,
+    /// The configuration that the state applied last.
+    pub(crate) configuration: Configuration,
+    /// Whether the state applied a configuration.
+    pub(crate) configured: bool,
+    /// The notices of that configuration.
+    pub(crate) config_notices: Vec<String>,
+    /// How the echo line of a send shows.
+    pub(crate) echo: Echo,
+    /// The load of the journal that runs.
+    pub(crate) load: Option<Load>,
+    /// The count of the loads that started.
+    pub(crate) loads: u64,
+    /// The entries of the client.
+    pub(crate) entries: Vec<EntryInfo>,
+    /// The name of this device, which a save of the layout needs.
+    pub(crate) device: String,
+    /// The time of the clock at this step, in milliseconds since the Unix epoch.
+    pub(crate) now: i64,
+    pub(crate) outbox: Outbox,
+    /// The parts of the state as the last change left them, with no pane.
+    seen: Snapshot,
+}
+
+impl State {
+    /// A state at the time `now` with the configuration `configuration` and the worlds `known`,
+    /// where the first one has the focus. With no `known`, the state waits for its first list of the
+    /// worlds, and asks for it.
+    pub(crate) fn new(
+        device: String,
+        configuration: Option<GetClientConfigResponse>,
+        known: Option<Vec<String>>,
+        now: i64,
+    ) -> Self {
+        let session = if known.is_some() {
+            Session::new()
+        } else {
+            Session::starting()
+        };
+        let layouts = LayoutSet::new();
+        let seen = Snapshot {
+            revision: 0,
+            worlds: Vec::new(),
+            listing: false,
+            list_failure: None,
+            lost: false,
+            unsent: 0,
+            focus: None,
+            layout: layout_info(&layouts, None),
+            edit: None,
+            panes: Vec::new(),
+            status: None,
+            alert: None,
+            load: None,
+            loads: 0,
+            configuration: Configuration::default(),
+            returned: Vec::new(),
+        };
+        let mut state = Self {
+            session,
+            panes: Panes::new(),
+            layouts,
+            notices: Notices::default(),
+            follow: ConfigFollow::new(),
+            configuration: Configuration::default(),
+            configured: false,
+            config_notices: Vec::new(),
+            echo: Echo::default(),
+            load: None,
+            loads: 0,
+            entries: Vec::new(),
+            device,
+            now,
+            outbox: Outbox::default(),
+            seen,
+        };
+        if let Some(reply) = configuration {
+            state.apply(reply);
+        }
+        match known {
+            None => state.outbox.effect(Effect::ListWorlds),
+            Some(worlds) => {
+                for id in worlds {
+                    state.world(&id);
+                }
+                // The first world that came in took the focus, and a later one can go before it.
+                let first = state.session.shown().map(|(index, _)| index).next();
+                if let Some(first) = first {
+                    state.set_focus(first);
+                }
+            }
+        }
+        state.seen = state.parts();
+        // The first snapshot holds all of this, so it is no change.
+        state.outbox.forget_changes();
+        state
+    }
+
+    /// Takes `input` at the time `now`.
+    pub(crate) fn step(&mut self, input: Input, now: i64) {
+        let loaded = self.load.is_some();
+        // An event marks the parts that it touches, so a line costs no comparison of the state.
+        let is_event = matches!(input, Input::Event(ClientEvent::Event(_)));
+        if !is_event {
+            self.gather_load();
+        }
+        self.move_clock(now);
+        self.take(input);
+        if !is_event {
+            self.mark_all();
+        }
+        match (loaded, self.load.is_some()) {
+            (true, true) if is_event => self.outbox.gather(),
+            (true, false) => {
+                self.outbox.mark(StatePart::Load);
+                self.flush(Outbox::flush_load);
+            }
+            _ => self.flush(Outbox::flush),
+        }
+    }
+
+    /// Runs `act`, a call of the client at the time `now`.
+    pub(crate) fn call<T>(&mut self, now: i64, act: impl FnOnce(&mut Self) -> T) -> T {
+        self.gather_load();
+        self.move_clock(now);
+        let result = act(self);
+        self.mark_all();
+        self.flush(Outbox::flush);
+        result
+    }
+
+    /// Gathers each part that the events of a load changed. So the change of a command during the
+    /// load names only what the command changes.
+    fn gather_load(&mut self) {
+        if self.load.is_some() {
+            self.mark_all();
+            self.flush(Outbox::gather_changed);
+        }
+    }
+
+    /// Moves the clock to `now`. If the time of a notice ended, the change goes out also while a
+    /// journal loads.
+    fn move_clock(&mut self, now: i64) {
+        // A clock that goes back can bring a notice back.
+        let due = now < self.now || self.next_end().is_some_and(|end| end <= now);
+        self.now = now;
+        if due {
+            self.outbox.mark(StatePart::Notices);
+            if self.load.is_some() {
+                self.flush(Outbox::flush);
+            }
+        }
+    }
+
+    /// Marks each part that is no pane. [`Self::flush`] then finds the ones that differ.
+    fn mark_all(&mut self) {
+        for part in [
+            StatePart::Worlds,
+            StatePart::Focus,
+            StatePart::Layout,
+            StatePart::Edit,
+            StatePart::Notices,
+            StatePart::Load,
+            StatePart::Configuration,
+            StatePart::Returned,
+        ] {
+            self.outbox.mark(part);
+        }
+    }
+
+    /// Ends a step with `end`, which gets the parts of the step that differ from the last change.
+    fn flush(&mut self, end: impl FnOnce(&mut Outbox, &dyn Fn(StatePart) -> bool)) {
+        if self.outbox.has_parts() {
+            let now = self.parts();
+            let seen = std::mem::replace(&mut self.seen, now);
+            end(&mut self.outbox, &|part| differs(part, &seen, &self.seen));
+        } else {
+            end(&mut self.outbox, &|_| false);
+        }
+    }
+
+    /// The time of the next end of a notice.
+    pub(crate) fn next_end(&self) -> Option<i64> {
+        self.notices.next_end(self.now)
+    }
+
+    /// The present state, with the number of the last change.
+    pub(crate) fn snapshot(&mut self) -> Snapshot {
+        Snapshot {
+            revision: self.outbox.close(),
+            panes: self
+                .panes
+                .iter()
+                .map(|(id, key, bounds)| PaneInfo {
+                    id,
+                    key: key.clone(),
+                    bounds,
+                })
+                .collect(),
+            ..self.parts()
+        }
+    }
+
+    /// The present state with no pane and no number.
+    fn parts(&self) -> Snapshot {
+        let focused = self.focused();
+        let shown = |shown: &Shown| NoticeInfo {
+            level: shown.level(),
+            text: shown.text().to_owned(),
+        };
+        Snapshot {
+            revision: 0,
+            worlds: self
+                .session
+                .shown()
+                .map(|(_, world)| self.world_info(world))
+                .collect(),
+            listing: self.session.first_list(),
+            list_failure: self.session.list_failure().map(str::to_owned),
+            lost: self.session.lost(),
+            unsent: count(self.session.sends().len()),
+            focus: focused.map(str::to_owned),
+            layout: layout_info(&self.layouts, focused),
+            edit: self.layouts.edit(),
+            panes: Vec::new(),
+            status: self.notices.status(focused, self.now).map(shown),
+            alert: self.notices.alert(focused, self.now).map(shown),
+            load: self.load.as_ref().map(Load::info),
+            loads: self.loads,
+            configuration: self.configuration.clone(),
+            returned: self
+                .session
+                .returned()
+                .into_iter()
+                .map(|world| ReturnedFor {
+                    editors: self.editors_of(&world),
+                    world,
+                })
+                .collect(),
+        }
+    }
+
+    fn world_info(&self, world: &World) -> WorldInfo {
+        WorldInfo {
+            id: world.id().to_owned(),
+            unseen: world.unseen(),
+            state: world.state(),
+            connected_ms: world.connected_ms(),
+            sent_ms: world.sent_ms(),
+            waiting: count(self.session.sends().waiting(world.id())),
+            listed: world.listed(),
+            line_break: world.line_break().map(str::to_owned),
+            editors: self.editors_of(world.id()),
+        }
+    }
+
+    /// The editors of the layout of `world`, in the order of the plan.
+    fn editors_of(&self, world: &str) -> Vec<BlockId> {
+        let layout = self.layouts.of(Some(world));
+        layout.ids_of(BlockKind::Editor).cloned().collect()
+    }
+
+    /// Takes out the effects, and the next change.
+    pub(crate) fn take_out(&mut self) -> Taken {
+        Taken {
+            effects: self.outbox.take_effects(),
+            change: self.outbox.take_change(),
+        }
+    }
+
+    /// The notices that a Reset keeps, oldest first.
+    pub(crate) fn kept_notices(&self) -> Vec<NoticeInfo> {
+        let kept = self.notices.kept().iter();
+        kept.map(|kept| NoticeInfo {
+            level: kept.level(),
+            text: kept.text().to_owned(),
+        })
+        .collect()
+    }
+
+    /// The place of the open walk of `world` in its history.
+    pub(crate) fn walk_place(&self, world: &str) -> Option<usize> {
+        let world = self.session.at(self.session.find(world)?);
+        world.history().walk_place()
+    }
+
+    /// A page of the pane `id`, as [`Panes::page`] gives it.
+    pub(crate) fn page(&self, id: PaneId, before: Option<u64>, count: u32) -> Page {
+        self.panes.page(id, before, count)
+    }
+
+    /// The id of the world in focus.
+    pub(crate) fn focused(&self) -> Option<&str> {
+        self.session.focused().map(World::id)
+    }
+
+    /// The layout on the screen: the layout of the world in focus.
+    pub(crate) fn layout(&self) -> &Layout {
+        self.layouts.of(self.focused())
+    }
+
+    /// Marks what a change of a layout can change: the layout on the screen, and the editors of a
+    /// world.
+    pub(crate) fn mark_layouts(&mut self) {
+        self.outbox.mark(StatePart::Layout);
+        self.outbox.mark(StatePart::Worlds);
+        self.outbox.mark(StatePart::Edit);
+    }
+
+    /// The index of `id`, which this adds in its order, with the pane of its `main`, if it is
+    /// new. A new world takes the focus when no world has it, with the notices in its panes,
+    /// and the focus stays on its world.
+    pub(crate) fn world(&mut self, id: &str) -> Inserted {
+        let inserted = self.session.insert(id);
+        if let Inserted::New(index) = inserted {
+            self.outbox.mark(StatePart::Worlds);
+            self.pane_at(&PaneKey::main(Some(id)));
+            if self.session.focus().is_none() {
+                self.set_focus(index);
+            }
+        }
+        inserted
+    }
+
+    /// Gives the focus to the world at `index` and clears its unseen mark. If no world had the
+    /// focus, each kept notice of no world becomes a notice of that world and goes into its panes.
+    /// Until the first list ends, and for a world that is gone, it does nothing.
+    pub(crate) fn set_focus(&mut self, index: usize) {
+        if !self.session.takes_focus(index) {
+            return;
+        }
+        let focus = self.session.focus();
+        // An edit belongs to the layout of the world in focus. So a move of the focus ends it, and
+        // puts its first layout back under that world.
+        let ended = if focus == Some(index) {
+            None
+        } else {
+            self.drop_edit()
+        };
+        self.session.focus_on(index);
+        self.mark_focus();
+        if focus.is_none() {
+            let id = self.session.at(index).id().to_owned();
+            self.notices.give_to(&id);
+            self.replay_notices();
+        }
+        // The player now reads the notices of this world, so the line goes there.
+        self.say_ended("the focus moved", ended);
+    }
+
+    /// Marks what a move of the focus can change.
+    fn mark_focus(&mut self) {
+        self.outbox.mark(StatePart::Focus);
+        self.outbox.mark(StatePart::Notices);
+        self.mark_layouts();
+    }
+
+    /// Moves the focus from a gone world to the next world, with a notice that names both, or to
+    /// no world. With no focus, the first world takes it.
+    pub(crate) fn follow_shown(&mut self) {
+        if self.session.focused().is_some_and(|world| !world.gone()) {
+            return;
+        }
+        let focus = self.session.focus();
+        match self.session.next_shown() {
+            Some(next) => {
+                self.set_focus(next);
+                if let Some(focus) = focus {
+                    let text = format!(
+                        "{} left the list, so {} has the focus",
+                        self.session.at(focus).id(),
+                        self.session.at(next).id()
+                    );
+                    self.notice(Level::Warning, &text);
+                }
+            }
+            None if focus.is_some() => {
+                let ended = self.drop_edit();
+                self.session.leave_focus();
+                self.mark_focus();
+                self.say_ended("the world left the list", ended);
+            }
+            None => {}
+        }
+    }
+
+    /// Ends the edit of the layout with no save, and puts back the layout from before it.
+    pub(crate) fn drop_edit(&mut self) -> Option<EditKind> {
+        let focused = self.session.focused().map(World::id);
+        let ended = self.layouts.drop_edit(focused);
+        if ended.is_some() {
+            self.mark_layouts();
+        }
+        ended
+    }
+
+    /// Says that `why` ended the edit `ended`.
+    pub(crate) fn say_ended(&mut self, why: &str, ended: Option<EditKind>) {
+        match ended {
+            Some(EditKind::Arrange) => self.notice(
+                Level::Info,
+                &format!("{why}, so arrange mode ended with no save"),
+            ),
+            Some(EditKind::Drag) => self.hint(
+                Level::Info,
+                &format!("{why}, so the drag ended with no save"),
+            ),
+            None => {}
+        }
+    }
+
+    /// Routes each kept notice through the layout of its owner, and adds it at the bottom of
+    /// each pane that shows it and does not hold it yet.
+    pub(crate) fn replay_notices(&mut self) {
+        let Self {
+            notices,
+            layouts,
+            panes,
+            outbox,
+            ..
+        } = self;
+        notices.replay(|kept| {
+            let owner = kept.owner();
+            let (keys, _) = route(layouts, owner.world(), &notices_stream());
+            let kind = LineKind::Notice(kept.level());
+            for key in keys.iter().filter(|key| !kept.is_in(key)) {
+                push_to(panes, outbox, key, owner, kind, &kept.text().into());
+            }
+            keys
+        });
+    }
+
+    /// The pane of `key`, made if it does not exist yet.
+    pub(crate) fn pane_at(&mut self, key: &PaneKey) -> PaneId {
+        pane_at(&mut self.panes, &mut self.outbox, key)
+    }
+
+    /// Where a line of the streams `names` of `world` goes, as the function `route` says.
+    pub(crate) fn route(
+        &self,
+        world: Option<&str>,
+        names: &[StreamName],
+    ) -> (Vec<PaneKey>, Vec<StreamName>) {
+        route(&self.layouts, world, names)
+    }
+
+    /// Adds the line `text` of `owner`, a world or `Client`, at the bottom of the pane of `key`.
+    pub(crate) fn push_to(
+        &mut self,
+        key: &PaneKey,
+        owner: &Owner,
+        kind: LineKind,
+        text: &StyledText,
+    ) {
+        push_to(&mut self.panes, &mut self.outbox, key, owner, kind, text);
+    }
+
+    /// Adds the notice `text` of `level` of the world in focus, or of no world, as a line of
+    /// the stream `notices`. After a Reset clears the panes of the worlds, the line comes back
+    /// in each pane that shows it then.
+    pub(crate) fn notice(&mut self, level: Level, text: &str) {
+        let owner = Owner::of(self.focused());
+        self.keep_notice(owner, level, text);
+    }
+
+    /// Adds the notice `text` of `level` as a line of the stream `notices` of `owner`. After a
+    /// Reset clears the panes of the worlds, the line comes back in each pane that shows it then.
+    pub(crate) fn keep_notice(&mut self, owner: Owner, level: Level, text: &str) {
+        let panes = self.show_notice(&owner, level, text);
+        self.notices.keep(owner, level, text, panes);
+    }
+
+    /// Adds the notice `text` of `level` of the world in focus, or of no world, as a line of
+    /// the stream `notices`. Unlike [`Self::notice`], the line does not come back after a
+    /// Reset, because it is about one moment.
+    pub(crate) fn hint(&mut self, level: Level, text: &str) {
+        let owner = Owner::of(self.focused());
+        self.show_notice(&owner, level, text);
+    }
+
+    /// Adds the reply `text` to a command of the user, as an info line of the stream `notices`
+    /// of the world in focus. A reply shows only in the outputs of that stream.
+    pub(crate) fn reply(&mut self, text: &str) {
+        let owner = Owner::of(self.focused());
+        self.add_line(&owner, Level::Info, text);
+    }
+
+    /// Adds the notice `text` of `level` as a line of the stream `notices` of `owner`, and
+    /// gives the keys of the panes that took it. The notice also shows in the place of its
+    /// level: the statusline for info, and the alert bar for a warning or an error.
+    pub(crate) fn show_notice(
+        &mut self,
+        owner: &Owner,
+        level: Level,
+        text: &str,
+    ) -> HashSet<PaneKey> {
+        self.notices.place(owner, level, text, self.now);
+        self.outbox.mark(StatePart::Notices);
+        self.add_line(owner, level, text)
+    }
+
+    /// Adds the line `text` of `level` to the stream `notices` of `owner`, and gives the keys of
+    /// the panes that took it.
+    fn add_line(&mut self, owner: &Owner, level: Level, text: &str) -> HashSet<PaneKey> {
+        let (keys, _) = self.route(owner.world(), &notices_stream());
+        for key in &keys {
+            self.push_to(key, owner, LineKind::Notice(level), &text.into());
+        }
+        keys.into_iter().collect()
+    }
+}
+
+/// Whether `part` of two states differs.
+fn differs(part: StatePart, a: &Snapshot, b: &Snapshot) -> bool {
+    match part {
+        StatePart::Worlds => {
+            a.worlds != b.worlds
+                || (a.listing, a.lost, a.unsent) != (b.listing, b.lost, b.unsent)
+                || a.list_failure != b.list_failure
+        }
+        StatePart::Focus => a.focus != b.focus,
+        StatePart::Layout => a.layout != b.layout,
+        StatePart::Edit => a.edit != b.edit,
+        StatePart::Notices => a.status != b.status || a.alert != b.alert,
+        StatePart::Load => a.load != b.load || a.loads != b.loads,
+        StatePart::Configuration => a.configuration != b.configuration,
+        StatePart::Returned => a.returned != b.returned,
+        StatePart::Pane(_) => true,
+    }
+}
+
+fn layout_info(layouts: &LayoutSet, world: Option<&str>) -> LayoutInfo {
+    LayoutInfo {
+        name: layouts.name_of(world).to_owned(),
+        layout: layouts.of(world).clone(),
+        fronts: layouts.fronts(),
+        names: layouts.names().to_vec(),
+    }
+}
+
+fn count(count: usize) -> u32 {
+    u32::try_from(count).unwrap_or(u32::MAX)
+}
+
+fn pane_at(panes: &mut Panes, outbox: &mut Outbox, key: &PaneKey) -> PaneId {
+    panes.id(key).unwrap_or_else(|| {
+        let id = panes.make(key);
+        outbox.made(id);
+        id
+    })
+}
+
+fn push_to(
+    panes: &mut Panes,
+    outbox: &mut Outbox,
+    key: &PaneKey,
+    owner: &Owner,
+    kind: LineKind,
+    text: &StyledText,
+) {
+    let id = pane_at(panes, outbox, key);
+    let line = panes.push(id, owner, kind, text);
+    if let (Some(line), Some(bounds)) = (line, panes.bounds(id)) {
+        outbox.line(id, bounds.oldest, line);
+    }
+}
+
+/// The stream `notices` alone.
+fn notices_stream() -> Vec<StreamName> {
+    vec![StreamName::notices()]
+}
+
+/// The keys of the panes that show a line of the streams `names` of `world`, in the order of
+/// the plan, and, when no output of the layout of `world` shows it, the streams that its notice
+/// names. This is the one rule of where a line goes.
+fn route(
+    layouts: &LayoutSet,
+    world: Option<&str>,
+    names: &[StreamName],
+) -> (Vec<PaneKey>, Vec<StreamName>) {
+    let layout = layouts.of(world);
+    let keys: Vec<PaneKey> = layout
+        .showing(names)
+        .map(|id| key_of(layout, world, id))
+        .collect();
+    let missing = if keys.is_empty() {
+        layout.unshown(names).into_iter().cloned().collect()
+    } else {
+        Vec::new()
+    };
+    (keys, missing)
+}

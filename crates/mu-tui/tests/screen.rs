@@ -5,12 +5,13 @@ use std::io::{self, ErrorKind, Write};
 use std::sync::{Arc, Mutex};
 
 use futures::FutureExt as _;
+use mu_model::Panic;
+use mu_tui::draw_frame;
 use mu_tui::screen::{Restore, cell_pixels, chain_panic_hook, finish};
-use mu_tui::{Msg, Panic, draw_frame, start, update};
 use ratatui::Terminal;
 use ratatui::backend::WindowSize;
 use ratatui::layout::Size;
-use support::{Recorder, world_of};
+use support::{Msg, Recorder, start, update, world_of};
 
 mod support;
 

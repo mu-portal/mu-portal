@@ -6,52 +6,38 @@
 //! rectangle.
 
 pub mod arrange;
-mod catch_up;
-pub mod command;
 pub mod completion;
-pub mod config;
-pub mod convert;
+mod config;
 mod diacritics;
 mod editor;
 pub mod entry_view;
 mod geometry;
-pub mod history;
 pub mod history_search;
 mod keymap;
 pub mod kitty;
-mod layouts;
 pub mod modal;
 mod model;
-mod names;
 mod pane;
 pub mod probe;
 mod registry;
 mod run;
 pub mod screen;
 pub mod statusline;
-pub mod store;
 mod text;
 mod theme;
 mod update;
 mod view;
 pub mod width;
+mod window;
 pub mod wrap;
 
-pub use catch_up::LOADING_FRAME;
-pub use config::Echo;
 pub use editor::{Editor, EditorState};
 pub use geometry::{solved, solved_now};
 pub use keymap::{Chord, Hint, Keymap, Next, Wheel};
-pub use layouts::{layout_file, plan_message};
-pub use model::{
-    FALLBACK_LAYOUT, Level, MIN_COLUMNS, MIN_ROWS, Model, NO_OUTPUT_MAX, Owner, PaneId, PaneKey,
-};
-pub use pane::{Caps, OutputPane, PaneState, Position};
-pub use registry::{Arg, ArgKind, ENTRIES, Entry, EntryId, Group, candidates};
-pub use run::{
-    Answers, Call, Panic, Replies, control_error, draw_frame, ended, needs_frame, next_reply,
-    reply_channel, run, spawn_reply, start, step, system_ms, take,
-};
-pub use text::echo_rows;
-pub use update::{Action, ControlError, Effect, Msg, Reply, TICK, Timer, update, update_at};
+pub use model::{Level, MIN_COLUMNS, MIN_ROWS, Model, Owner, PaneId, PaneKey};
+pub use pane::{Caps, IMAGE_CELLS, IMAGE_IDS, Image, LineId, OutputPane, PaneState, Position};
+pub use registry::{ENTRIES, Entry, EntryId, Group, candidates};
+pub use run::{draw_frame, ended, needs_frame, run, step, take};
+pub use update::{Action, Effect, LOADING_FRAME, Msg, TICK, Timer, update, update_at};
 pub use view::{catalog_blocks, drawn_blocks, view};
+pub use window::{Look, Source};

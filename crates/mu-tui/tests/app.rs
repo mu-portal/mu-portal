@@ -4,12 +4,9 @@
 use std::time::Duration;
 
 use mu_client::{ClientError, ClientEvent, Send, SendAnswer};
+use mu_model::history::HISTORY_LIMIT;
 use mu_proto::{Event, EventKind, Source, World};
-use mu_tui::convert::convert;
-use mu_tui::history::HISTORY_LIMIT;
-use mu_tui::{
-    ControlError, Effect, Level, MIN_COLUMNS, MIN_ROWS, Model, Msg, Reply, update, update_at, view,
-};
+use mu_tui::{Level, MIN_COLUMNS, MIN_ROWS, view};
 use proptest::prelude::*;
 use ratatui::Terminal;
 use ratatui::backend::{Backend, TestBackend};
@@ -20,23 +17,24 @@ use termina::Event as TermEvent;
 use termina::event::{KeyCode, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseEventKind};
 
 use support::{
-    block, block_rows, game_event, rect_of, refused, reset_to, run_command, sidebar_lines, taken,
-    type_lines, type_text, world_of, xterm,
+    Client, ControlError, Effect, Msg, Reply, block, block_rows, game_event, rect_of, refused,
+    reset_to, run_command, sidebar_lines, taken, type_lines, type_text, update, update_at,
+    world_of, xterm,
 };
 
 mod support;
 
-fn app(worlds: &[&str]) -> Model {
-    support::clocked(Model::new(worlds.iter().map(|world| (*world).to_owned())))
+fn app(worlds: &[&str]) -> Client {
+    support::clocked(Client::new(worlds.iter().map(|world| (*world).to_owned())))
 }
 
 /// A model of `run`, before its first list of the worlds ends.
-fn starting() -> Model {
-    support::clocked(Model::starting())
+fn starting() -> Client {
+    support::clocked(Client::starting())
 }
 
 /// A model of `run` after its first list of the worlds ends with `listed`.
-fn after_list(listed: Result<Vec<World>, String>) -> Model {
+fn after_list(listed: Result<Vec<World>, String>) -> Client {
     let mut app = starting();
     assert_eq!(update(&mut app, Msg::Listed(listed)), []);
     app
@@ -47,12 +45,12 @@ const RULE: &str =
     "────────────────────────────────────────────────────────────────────────────────";
 
 /// An 80 by 24 screen.
-fn draw(app: &mut Model) -> Buffer {
+fn draw(app: &mut Client) -> Buffer {
     draw_sized(app, 24)
 }
 
 /// A screen 80 cells wide and `height` rows high.
-fn draw_sized(app: &mut Model, height: u16) -> Buffer {
+fn draw_sized(app: &mut Client, height: u16) -> Buffer {
     let mut terminal = Terminal::new(TestBackend::new(80, height)).unwrap();
     terminal.draw(|frame| view(app, frame)).unwrap();
     terminal.backend().buffer().clone()
@@ -66,13 +64,13 @@ fn text_rows(buffer: &Buffer) -> Vec<String> {
 }
 
 /// The rows of an 80 by 24 screen, with no trailing spaces.
-fn screen(app: &mut Model) -> Vec<String> {
+fn screen(app: &mut Client) -> Vec<String> {
     text_rows(&draw(app))
 }
 
 /// The cells of the first row of the screen that starts with `text`, one for each char of
 /// `text`.
-fn cells_of(app: &mut Model, text: &str) -> Vec<Cell> {
+fn cells_of(app: &mut Client, text: &str) -> Vec<Cell> {
     let buffer = draw(app);
     let y = screen(app)
         .iter()
@@ -93,12 +91,12 @@ fn plain(count: usize) -> Vec<(Color, Modifier)> {
     vec![(Color::Reset, Modifier::empty()); count]
 }
 
-fn top(app: &mut Model) -> String {
+fn top(app: &mut Client) -> String {
     screen(app).remove(0)
 }
 
 /// The rows of the pane of `main`, with no empty row.
-fn rows(app: &mut Model) -> Vec<String> {
+fn rows(app: &mut Client) -> Vec<String> {
     support::block_rows(app, "main")
 }
 
@@ -120,20 +118,20 @@ const SENT_WITH_TABS: &[&str] = &[
 ];
 
 /// Uses the layout of `lines`, with the echo style `echo`.
-fn with_echo_layout(app: &mut Model, lines: &[&str], echo: &str) {
+fn with_echo_layout(app: &mut Client, lines: &[&str], echo: &str) {
     let mut config = config_with(lines, &[], "{world}", &["world", "state"], &["idle"]);
     echo.clone_into(&mut config.echo);
     app.apply_config(config);
 }
 
 /// Uses the layout [`SENT_BESIDE`], with the echo style `echo`.
-fn with_sent(app: &mut Model, echo: &str) {
+fn with_sent(app: &mut Client, echo: &str) {
     with_echo_layout(app, SENT_BESIDE, echo);
 }
 
 /// The rows of the pane of `id` below its title row, with no empty row. A layout of two
 /// outputs gives each pane a title row.
-fn pane_lines(app: &mut Model, id: &str) -> Vec<String> {
+fn pane_lines(app: &mut Client, id: &str) -> Vec<String> {
     let title = format!("[{id}]");
     support::block_rows(app, id)
         .into_iter()
@@ -142,13 +140,13 @@ fn pane_lines(app: &mut Model, id: &str) -> Vec<String> {
 }
 
 /// The rows of the pane of `sent` below its title row.
-fn sent_rows(app: &mut Model) -> Vec<String> {
+fn sent_rows(app: &mut Client) -> Vec<String> {
     pane_lines(app, "sent")
 }
 
 /// The cells of the first row of the pane of `sent` that starts with `text`, one for each
 /// char of `text`.
-fn sent_cells(app: &mut Model, text: &str) -> Vec<Cell> {
+fn sent_cells(app: &mut Client, text: &str) -> Vec<Cell> {
     let buffer = draw(app);
     let (left, right, top, bottom) = support::rect_of(app, "sent");
     let y = (top - 1..bottom)
@@ -183,12 +181,12 @@ fn key(code: KeyCode) -> KeyEvent {
 }
 
 /// Presses Up, which runs no effect.
-fn up(app: &mut Model) {
+fn up(app: &mut Client) {
     assert_eq!(press(app, key(KeyCode::Up)), []);
 }
 
 /// Presses Down, which runs no effect.
-fn down(app: &mut Model) {
+fn down(app: &mut Client) {
     assert_eq!(press(app, key(KeyCode::Down)), []);
 }
 
@@ -197,12 +195,12 @@ fn ctrl(c: char) -> KeyEvent {
 }
 
 /// Presses `key` and returns the effects.
-fn press(app: &mut Model, key: KeyEvent) -> Vec<Effect> {
+fn press(app: &mut Client, key: KeyEvent) -> Vec<Effect> {
     update(app, Msg::Terminal(TermEvent::Key(key)))
 }
 
 /// Gives `item` to the model. Its only effect can be a list of the worlds.
-fn on_event(app: &mut Model, item: ClientEvent) {
+fn on_event(app: &mut Client, item: ClientEvent) {
     let effects = update(app, Msg::Client(item));
     assert!(
         effects.iter().all(|effect| *effect == Effect::ListWorlds),
@@ -210,12 +208,12 @@ fn on_event(app: &mut Model, item: ClientEvent) {
     );
 }
 
-fn on_reply(app: &mut Model, reply: Reply) {
+fn on_reply(app: &mut Client, reply: Reply) {
     assert_eq!(update(app, Msg::Reply(reply)), []);
 }
 
 /// Two worlds, each with its greeting.
-fn two_worlds() -> Model {
+fn two_worlds() -> Client {
     let mut app = app(&["alpha/aria", "beta/bryn"]);
     on_event(&mut app, game("alpha/aria", "Welcome, aria."));
     on_event(&mut app, game("beta/bryn", "Welcome, bryn."));
@@ -273,7 +271,7 @@ fn listed_worlds_are_the_worlds() {
 
 const LIST_FAILED: &str = "⛔ could not list the worlds: unavailable: no server";
 
-fn failed_listing() -> Model {
+fn failed_listing() -> Client {
     after_list(Err("unavailable: no server".to_owned()))
 }
 
@@ -664,28 +662,6 @@ fn indexed_and_24_bit_colors() {
     );
 }
 
-/// The raw game lines of the `aresmush` and `rhostmush` transcripts, with their escape
-/// sequences, after the line that names the command with `--raw` that made them.
-const TRANSCRIPT_LINES: &str = include_str!("data/transcript-lines.txt");
-
-#[test]
-fn transcript_lines_convert() {
-    let (header, lines) = TRANSCRIPT_LINES.split_once('\n').unwrap();
-    assert!(header.starts_with("# made by: "), "{header}");
-    let mut style = Style::default();
-    let mut spans = 0;
-    for line in lines.lines() {
-        let converted = convert(line, &mut style);
-        assert!(
-            !converted.text.chars().any(char::is_control),
-            "{:?}",
-            converted.text
-        );
-        spans += converted.spans.len();
-    }
-    assert!(spans > 0);
-}
-
 #[test]
 fn prompt_with_no_line_end() {
     let mut app = app(&["alpha/aria"]);
@@ -759,7 +735,7 @@ fn reset_clears_each_pane() {
 }
 
 /// `alpha/aria` with the game lines `1` to `count`, drawn once.
-fn numbered(count: u32) -> Model {
+fn numbered(count: u32) -> Client {
     let mut app = app(&["alpha/aria"]);
     for n in 1..=count {
         on_event(&mut app, game("alpha/aria", &n.to_string()));
@@ -770,7 +746,7 @@ fn numbered(count: u32) -> Model {
 
 /// The rows of the pane on an 80 by 24 screen, with no scroll bar column. The pane takes
 /// rows 2 to 19.
-fn pane_rows(app: &mut Model) -> Vec<String> {
+fn pane_rows(app: &mut Client) -> Vec<String> {
     let screen = screen(app);
     screen[2..20]
         .iter()
@@ -784,7 +760,7 @@ fn pane_rows(app: &mut Model) -> Vec<String> {
         .collect()
 }
 
-fn wheel(app: &mut Model, kind: MouseEventKind) -> Vec<Effect> {
+fn wheel(app: &mut Client, kind: MouseEventKind) -> Vec<Effect> {
     let mouse = MouseEvent {
         kind,
         column: 10,
@@ -890,7 +866,7 @@ fn page_keys_do_nothing_below_the_minimum() {
 }
 
 /// A mouse report of the left button at the cell `column`, `row`.
-fn left(app: &mut Model, kind: MouseEventKind, column: u16, row: u16) -> Vec<Effect> {
+fn left(app: &mut Client, kind: MouseEventKind, column: u16, row: u16) -> Vec<Effect> {
     let mouse = MouseEvent {
         kind,
         column,
@@ -901,7 +877,7 @@ fn left(app: &mut Model, kind: MouseEventKind, column: u16, row: u16) -> Vec<Eff
 }
 
 /// The number of reversed cells of the pane, with no cell of the top row or the input line.
-fn reversed_cells(app: &mut Model) -> usize {
+fn reversed_cells(app: &mut Client) -> usize {
     let buffer = draw(app);
     (1..23)
         .flat_map(|y| (0..80).map(move |x| (x, y)))
@@ -976,14 +952,14 @@ proptest! {
 
 /// The server refuses the released send of `world`, which holds `text`, because the world is
 /// not connected.
-fn not_connected(app: &mut Model, world: &str, text: &str) {
+fn not_connected(app: &mut Client, world: &str, text: &str) {
     let reason = format!("{world} is not connected");
     let reply = refused(&released(app, world, text), &reason);
     on_reply(app, reply);
 }
 
 /// The released send of `world`, which holds `text`.
-fn released(app: &Model, world: &str, text: &str) -> Send {
+fn released(app: &Client, world: &str, text: &str) -> Send {
     let send = app
         .sends()
         .released(world)
@@ -1007,7 +983,7 @@ fn ctrl_m_sends() {
 
 /// The answer that the server took the released send of `world`, which holds `text`, and the
 /// effects of it.
-fn sent(app: &mut Model, world: &str, text: &str) -> Vec<Effect> {
+fn sent(app: &mut Client, world: &str, text: &str) -> Vec<Effect> {
     let reply = taken(&released(app, world, text));
     update(app, Msg::Reply(reply))
 }
@@ -1021,7 +997,7 @@ fn alt_r() -> KeyEvent {
 }
 
 /// True if the screen shows `text`, also across a wrap. The rows join with a space.
-fn shows(app: &mut Model, text: &str) -> bool {
+fn shows(app: &mut Client, text: &str) -> bool {
     screen(app)
         .iter()
         .map(|row| row.trim_end())
@@ -1032,13 +1008,13 @@ fn shows(app: &mut Model, text: &str) -> bool {
 
 /// Whether a line of a pane is a warning line that holds `text`, after a dismiss of the alert
 /// bar.
-fn has_notice(app: &mut Model, text: &str) -> bool {
+fn has_notice(app: &mut Client, text: &str) -> bool {
     has_line(app, support::WARNING, text)
 }
 
 /// Whether a line of a pane starts with `leader` and holds `text`. The alert bar shows the
 /// same text over the top row of `main`, so this dismisses it first.
-fn has_line(app: &mut Model, leader: &str, text: &str) -> bool {
+fn has_line(app: &mut Client, leader: &str, text: &str) -> bool {
     support::dismiss(app);
     screen(app)
         .iter()
@@ -1305,7 +1281,7 @@ fn line_break_that_the_editor_cannot_hold_is_no_line_break() {
 
 /// A model from a list of worlds: `alpha/aria` with the line break `%r`, and `beta/bryn` with
 /// none.
-fn listed() -> Model {
+fn listed() -> Client {
     let world = |id: &str, line_break: Option<&str>| World {
         id: id.to_owned(),
         line_break: line_break.map(str::to_owned),
@@ -1349,7 +1325,7 @@ fn join_with_no_line_break() {
 
 /// Alpha with the lines `one`, `two` and `three` sent by Alt+Enter: `one` is with the server,
 /// and `two` and `three` wait.
-fn three_lines_sent() -> Model {
+fn three_lines_sent() -> Client {
     let mut app = two_worlds();
     type_lines(&mut app, &["one", "two", "three"]);
     assert_eq!(
@@ -1473,22 +1449,22 @@ fn quit_with_no_waiting_send_leaves_at_once() {
 // Two presses of a key of `quit` within 2 seconds quit.
 
 /// Presses `key` and gives true if the client quits.
-fn quits(app: &mut Model, key: KeyEvent) -> bool {
+fn quits(app: &mut Client, key: KeyEvent) -> bool {
     press(app, key).contains(&Effect::Quit)
 }
 
 /// Presses `key` at the clock time `now_ms` and gives true if the client quits.
-fn quits_at(app: &mut Model, now_ms: i64, key: KeyEvent) -> bool {
+fn quits_at(app: &mut Client, now_ms: i64, key: KeyEvent) -> bool {
     update_at(app, now_ms, Msg::Terminal(TermEvent::Key(key))).contains(&Effect::Quit)
 }
 
 /// The text of the alert bar, or an empty text with no alert bar.
-fn alert_text(app: &mut Model) -> String {
+fn alert_text(app: &mut Client) -> String {
     alert_row(app).unwrap_or_default()
 }
 
 /// `two_worlds` with the line `one` sent to `alpha/aria` and no answer of the server.
-fn one_line_waits() -> Model {
+fn one_line_waits() -> Client {
     let mut app = two_worlds();
     type_text(&mut app, "one");
     assert_eq!(
@@ -1499,7 +1475,7 @@ fn one_line_waits() -> Model {
 }
 
 /// `two_worlds` with `"leader q" = "quit"` in `[keys]`.
-fn leader_q_quits() -> Model {
+fn leader_q_quits() -> Client {
     let mut app = two_worlds();
     support::bind_keys(
         &mut app,
@@ -1599,7 +1575,7 @@ fn another_key_removes_the_hint() {
 }
 
 /// True if a row of the screen holds `text`, after Esc ends the quit and its hint.
-fn a_row_holds_after_esc(app: &mut Model, text: &str) -> bool {
+fn a_row_holds_after_esc(app: &mut Client, text: &str) -> bool {
     assert_eq!(press(app, key(KeyCode::Escape)), []);
     screen(app).iter().any(|row| row.contains(text))
 }
@@ -1739,7 +1715,7 @@ fn a_key_quits_after_a_quit_command() {
 // and a paste during the probe.
 
 /// A client whose first list failed, with `alpha/aria` from its first event.
-fn unlisted_world() -> Model {
+fn unlisted_world() -> Client {
     let mut app = failed_listing();
     let effects = update(&mut app, Msg::Client(game("alpha/aria", "Welcome, aria.")));
     assert_eq!(effects, [Effect::ListWorlds]);
@@ -1998,7 +1974,7 @@ fn an_escaped_slash() {
 }
 
 /// The editor text and whether a notice holds `text`, after `command` and Enter.
-fn bad_command(app: &mut Model, command: &str, text: &str) -> (String, bool) {
+fn bad_command(app: &mut Client, command: &str, text: &str) -> (String, bool) {
     let effects = run_command(app, command);
     assert_eq!(effects, []);
     (app.input(), has_notice(app, text))
@@ -2066,7 +2042,7 @@ fn a_command_with_no_world_in_focus() {
 }
 
 /// Whether the open help modal has a line that holds `text`.
-fn help_has(app: &Model, text: &str) -> bool {
+fn help_has(app: &Client, text: &str) -> bool {
     app.modal().is_some_and(|modal| {
         modal.view().expect("the entry view").layout() == mu_tui::entry_view::Layout::Help
             && modal
@@ -2212,7 +2188,7 @@ fn a_key_runs_connect_on_the_world_in_focus() {
 // The input history of each world, and its editor.
 
 /// Types `text` in the world in focus and presses Enter, and the server takes the send.
-fn send_and_take(app: &mut Model, world: &str, text: &str) {
+fn send_and_take(app: &mut Client, world: &str, text: &str) {
     type_text(app, text);
     let effects = press(app, key(KeyCode::Enter));
     let text = text.replace("//", "/");
@@ -2564,7 +2540,7 @@ fn history_step() -> impl Strategy<Value = HistoryStep> {
 /// Opens the history search of the world in focus, erases the search text, moves up by `moves`
 /// rows and presses Enter. With an empty history it presses Esc. Gives the place of the walk after
 /// Enter.
-fn search_history(app: &mut Model, moves: usize) -> Option<usize> {
+fn search_history(app: &mut Client, moves: usize) -> Option<usize> {
     let world = app.focused().expect("a world").to_owned();
     assert_eq!(press(app, ctrl('r')), []);
     let filter = app
@@ -2719,7 +2695,7 @@ fn hide() {
 
 #[test]
 fn a_hidden_echo_marks_a_world_out_of_focus() {
-    let mut app = two_worlds().with_echo(mu_tui::Echo::Hide);
+    let mut app = two_worlds().with_echo(mu_config::Echo::Hide);
     press(&mut app, ctrl('n'));
     press(&mut app, ctrl('p'));
     assert_eq!(top(&mut app), "[alpha/aria] beta/bryn");
@@ -2819,7 +2795,7 @@ fn an_anti_idle_line_in_the_default_layout() {
 }
 
 /// The worlds of [`two_worlds`] with the focus on `alpha/aria` and no mark.
-fn two_seen_worlds() -> Model {
+fn two_seen_worlds() -> Client {
     let mut app = two_worlds();
     press(&mut app, ctrl('n'));
     press(&mut app, ctrl('p'));
@@ -2918,7 +2894,7 @@ proptest! {
         text in prop_oneof![any::<String>(), "[a-z \\t\\x01\\x1b\\x7f\\u{10EEEE}é]{0,40}"],
         line_break in "[^\\p{Cc}]{1,16}",
     ) {
-        let rows = mu_tui::echo_rows(&text, Some(&line_break));
+        let rows = mu_model::echo_rows(&text, Some(&line_break));
         prop_assert!(rows[0].starts_with("> "));
         let parts: Vec<&str> = rows
             .iter()
@@ -2941,7 +2917,7 @@ proptest! {
 
 // The first list of the worlds.
 
-fn list_ends(app: &mut Model, listed: Result<Vec<World>, String>) {
+fn list_ends(app: &mut Client, listed: Result<Vec<World>, String>) {
     assert_eq!(update(app, Msg::Listed(listed)), []);
 }
 
@@ -3159,7 +3135,7 @@ fn config_with(
 }
 
 /// Gives `app` the layout `lines`.
-fn with_layout(app: &mut Model, lines: &[&str]) {
+fn with_layout(app: &mut Client, lines: &[&str]) {
     app.apply_config(config_with(
         lines,
         &[],
@@ -3416,13 +3392,13 @@ fn a_new_layout_keeps_the_scroll_and_the_text() {
 
 // Several editors.
 
-fn two_editors() -> Model {
+fn two_editors() -> Client {
     let mut app = two_worlds();
     with_layout(&mut app, TWO_EDITORS);
     app
 }
 
-fn text_of(app: &Model, world: &str, editor: &str) -> String {
+fn text_of(app: &Client, world: &str, editor: &str) -> String {
     app.text_of(Some(world), &block(editor)).unwrap_or_default()
 }
 
@@ -3465,7 +3441,7 @@ fn one_text_for_each_world() {
 }
 
 /// The 0-based column and row of the terminal cursor after a draw of `app` on an 80 by 24 screen.
-fn cursor_of(app: &mut Model) -> (u16, u16) {
+fn cursor_of(app: &mut Client) -> (u16, u16) {
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     terminal.draw(|frame| view(app, frame)).unwrap();
     let position = terminal.backend_mut().get_cursor_position().unwrap();
@@ -3473,7 +3449,7 @@ fn cursor_of(app: &mut Model) -> (u16, u16) {
 }
 
 /// Whether the 0-based `column` and `row` are inside the pane of `id`.
-fn inside(app: &Model, id: &str, (column, row): (u16, u16)) -> bool {
+fn inside(app: &Client, id: &str, (column, row): (u16, u16)) -> bool {
     let (left, right, top, bottom) = rect_of(app, id);
     (left - 1..right).contains(&column) && (top - 1..bottom).contains(&row)
 }
@@ -3596,7 +3572,7 @@ fn a_label_drops_a_control_character_of_the_id() {
 // The statusline.
 
 /// A model of two worlds with the lines of the layout `default` and these two lists of segments.
-fn status_app(left: &[&str], right: &[&str]) -> Model {
+fn status_app(left: &[&str], right: &[&str]) -> Client {
     let mut app = two_worlds();
     app.apply_config(config_with(STATUS, &[], "{world}", left, right));
     app
@@ -3612,7 +3588,7 @@ fn kind_event(world: &str, kind: EventKind, time_ms: i64) -> ClientEvent {
     })
 }
 
-fn bottom_row(app: &mut Model) -> String {
+fn bottom_row(app: &mut Client) -> String {
     screen(app).remove(23)
 }
 
@@ -3705,7 +3681,7 @@ fn the_default_max() {
 // The commands of the layout.
 
 /// Two worlds on the device `laptop`.
-fn laptop() -> Model {
+fn laptop() -> Client {
     let mut app = two_worlds().with_device("laptop");
     assert_eq!(app.layout_name(), "default");
     draw(&mut app);
@@ -3713,7 +3689,7 @@ fn laptop() -> Model {
 }
 
 /// Two worlds on the device `laptop`, with the player layout `mine` of `lines`.
-fn laptop_with(lines: &[&str]) -> Model {
+fn laptop_with(lines: &[&str]) -> Client {
     let mut app = laptop();
     let mut config = config_with(lines, &[], "{world}", &["world", "state"], &["idle"]);
     "mine".clone_into(&mut config.layout_name);
@@ -3738,12 +3714,12 @@ fn saved(effects: &[Effect], name: &str) -> Vec<String> {
 }
 
 /// The column of the divider on row 3 of an 80 by 24 screen, from 1.
-fn divider_column(app: &mut Model) -> Option<usize> {
+fn divider_column(app: &mut Client) -> Option<usize> {
     let rows = screen(app);
     rows[2].chars().position(|c| c == '│').map(|at| at + 1)
 }
 
-fn mouse(app: &mut Model, kind: MouseEventKind, column: u16, row: u16) -> Vec<Effect> {
+fn mouse(app: &mut Client, kind: MouseEventKind, column: u16, row: u16) -> Vec<Effect> {
     let event = MouseEvent {
         kind,
         column,
@@ -3755,7 +3731,7 @@ fn mouse(app: &mut Model, kind: MouseEventKind, column: u16, row: u16) -> Vec<Ef
 
 /// Presses the left button at one cell, drags to another, and releases there. The cells are
 /// from 0.
-fn drag_from_to(app: &mut Model, from: (u16, u16), to: (u16, u16)) -> Vec<Effect> {
+fn drag_from_to(app: &mut Client, from: (u16, u16), to: (u16, u16)) -> Vec<Effect> {
     draw(app);
     mouse(app, MouseEventKind::Down(MouseButton::Left), from.0, from.1);
     mouse(app, MouseEventKind::Drag(MouseButton::Left), to.0, to.1);
@@ -3765,7 +3741,7 @@ fn drag_from_to(app: &mut Model, from: (u16, u16), to: (u16, u16)) -> Vec<Effect
 
 /// Whether a notice of the client holds each of `texts`. A narrow pane wraps a notice over
 /// several rows, so the check reads the notices and not the rows.
-fn notice_with(app: &mut Model, texts: &[&str]) -> bool {
+fn notice_with(app: &mut Client, texts: &[&str]) -> bool {
     app.notices_of(Level::Warning)
         .iter()
         .any(|line| texts.iter().all(|text| line.contains(text)))
@@ -4002,7 +3978,7 @@ const RULE_UP: &[&str] = &[
 ];
 
 /// The rows of the screen, from 0, that start with a rule of rows.
-fn rule_rows(app: &mut Model) -> Vec<u16> {
+fn rule_rows(app: &mut Client) -> Vec<u16> {
     screen(app)
         .iter()
         .enumerate()
@@ -4030,7 +4006,7 @@ fn a_drag_of_the_rule_up() {
 }
 
 /// The columns of the screen, from 0, that hold a rule of columns on `row`.
-fn rule_columns(app: &mut Model, row: u16) -> Vec<u16> {
+fn rule_columns(app: &mut Client, row: u16) -> Vec<u16> {
     screen(app)[usize::from(row)]
         .chars()
         .enumerate()
@@ -4117,7 +4093,7 @@ const NOTICES_BELOW: &[&str] = &[
     "output as notices below main, 50%",
 ];
 
-fn rows_of(app: &Model, id: &str) -> u16 {
+fn rows_of(app: &Client, id: &str) -> u16 {
     let (_, _, top, bottom) = rect_of(app, id);
     bottom - top + 1
 }
@@ -4198,7 +4174,7 @@ fn a_drag_does_not_drift() {
 }
 
 /// Whether a row of the block `id` starts a notice.
-fn has_a_notice_row(app: &mut Model, id: &str) -> bool {
+fn has_a_notice_row(app: &mut Client, id: &str) -> bool {
     block_rows(app, id)
         .iter()
         .any(|row| support::is_notice(row))
@@ -4295,7 +4271,7 @@ fn named_config(name: &str, lines: &[&str]) -> GetClientConfigResponse {
 }
 
 /// Clears the editor, types `text` and presses Enter.
-fn enter_cleared(app: &mut Model, text: &str) -> Vec<Effect> {
+fn enter_cleared(app: &mut Client, text: &str) -> Vec<Effect> {
     let typed = app.input().chars().count();
     for _ in 0..typed {
         press(app, key(KeyCode::Backspace));
@@ -4399,6 +4375,73 @@ fn a_plain_theme_draws_a_plain_hover_and_hint() {
     );
 }
 
+/// Gives `app` the built-in theme with the entries `entries`.
+fn with_theme(app: &mut Client, entries: &[(&str, &str)]) {
+    let mut config = config_with(&["output", "editor below main"], &[], "{world}", &[], &[]);
+    config.revision = format!("{entries:?}");
+    for (key, value) in entries {
+        config.theme.insert((*key).to_owned(), (*value).to_owned());
+    }
+    app.apply_config(config);
+}
+
+#[test]
+fn a_change_of_the_theme_changes_an_older_notice() {
+    let mut app = app(&["alpha/aria"]);
+    run_command(&mut app, "/nosuch");
+    support::dismiss(&mut app);
+    let before = rows(&mut app);
+    with_theme(
+        &mut app,
+        &[
+            ("notice-warning.leader", "\"!!\""),
+            ("notice-warning.fg", "\"magenta\""),
+        ],
+    );
+    let after = rows(&mut app);
+    let colors: Vec<Color> = cells_of(&mut app, "!! unknown command /nosuch")
+        .iter()
+        .map(|cell| cell.fg)
+        .collect();
+    assert_eq!(
+        (before, after, colors),
+        (
+            vec![support::warning("unknown command /nosuch")],
+            vec!["!! unknown command /nosuch".to_owned()],
+            vec![Color::Magenta; 26]
+        )
+    );
+}
+
+#[test]
+fn a_change_of_the_theme_leaves_a_game_line() {
+    let mut app = app(&["alpha/aria"]);
+    on_event(&mut app, game("alpha/aria", "\u{1b}[31mred"));
+    let before = looks(&cells_of(&mut app, "red"));
+    with_theme(&mut app, &[("system.fg", "\"magenta\"")]);
+    let after = looks(&cells_of(&mut app, "red"));
+    let red = vec![(Color::Red, Modifier::empty()); 3];
+    assert_eq!((before, after), (red.clone(), red));
+}
+
+#[test]
+fn a_longer_leader_wraps_again() {
+    let mut app = app(&["alpha/aria"]);
+    // The leader with its space takes 3 cells and the text takes 77, so the line fills its row.
+    let command = format!("/{}", "x".repeat(60));
+    run_command(&mut app, &command);
+    support::dismiss(&mut app);
+    let before = rows(&mut app);
+    with_theme(&mut app, &[("notice-warning.leader", "\"!!!!\"")]);
+    assert_eq!(
+        (before, rows(&mut app)),
+        (
+            vec![support::warning(&format!("unknown command {command}"))],
+            vec!["!!!! unknown command".to_owned(), command]
+        )
+    );
+}
+
 /// Sets the theme of `config` to `default` colors and no attribute for each part.
 fn make_plain(config: &mut GetClientConfigResponse) {
     config.theme = mu_config::theme::Part::ALL
@@ -4426,7 +4469,7 @@ fn styled_cells(buffer: &Buffer) -> Vec<(u16, u16, Style)> {
 }
 
 /// How many rows of the screen of `app` contain `text`.
-fn rows_with(app: &mut Model, text: &str) -> usize {
+fn rows_with(app: &mut Client, text: &str) -> usize {
     screen(app).iter().filter(|row| row.contains(text)).count()
 }
 
@@ -4536,7 +4579,7 @@ const REWRITE: &[&str] = &[
 
 /// The worlds `worlds` at the clock time 0, with the layout [`REWRITE`] and the statusline
 /// `left`.
-fn rewrite_app(worlds: &[&str], left: &[&str]) -> Model {
+fn rewrite_app(worlds: &[&str], left: &[&str]) -> Client {
     let mut app = app(worlds);
     app.apply_config(config_with(REWRITE, &[], "{world}", left, &[]));
     update(&mut app, Msg::Clock(0));
@@ -4544,7 +4587,7 @@ fn rewrite_app(worlds: &[&str], left: &[&str]) -> Model {
 }
 
 /// Moves the clock of the client to `now_ms`.
-fn tick(app: &mut Model, now_ms: i64) {
+fn tick(app: &mut Client, now_ms: i64) {
     update(app, Msg::Tick(now_ms));
 }
 
@@ -4648,7 +4691,7 @@ fn a_notice_on_the_right_with_no_world() {
 /// The first row of the lines of the pane of `main` on an 80 by 24 screen, and whether its
 /// first and its last cell are reversed. The cell after a wide grapheme is hidden, and takes no
 /// style.
-fn top_of_main(app: &mut Model) -> (String, bool) {
+fn top_of_main(app: &mut Client) -> (String, bool) {
     let buffer = draw(app);
     let (left, right, top, _) = support::rect_of(app, "main");
     let reversed = [left - 1, right - 1]
@@ -4658,7 +4701,7 @@ fn top_of_main(app: &mut Model) -> (String, bool) {
 }
 
 /// The place of each block of the default layout on an 80 by 24 screen.
-fn places(app: &Model) -> Vec<(u16, u16, u16, u16)> {
+fn places(app: &Client) -> Vec<(u16, u16, u16, u16)> {
     ["main", "tabs", "editor", "statusline"]
         .map(|id| support::rect_of(app, id))
         .to_vec()
@@ -4678,7 +4721,7 @@ fn a_refused_hide() {
 }
 
 /// Deletes each char of the editor.
-fn clear_input(app: &mut Model) {
+fn clear_input(app: &mut Client) {
     for _ in 0..app.input().chars().count() {
         press(app, key(KeyCode::Backspace));
     }
@@ -4713,7 +4756,7 @@ fn a_warning_goes_after_10_seconds() {
 }
 
 /// An error at the clock time 0: a failed list of the layouts.
-fn an_error(app: &mut Model) {
+fn an_error(app: &mut Client) {
     update(app, Msg::Clock(0));
     update(
         app,
@@ -4791,7 +4834,7 @@ fn esc_with_no_alert() {
 
 /// The reversed row in the pane of `main` on an 80 by 24 screen, if one shows: the row of the
 /// alert bar. A title row of the pane stays above it.
-fn alert_row(app: &mut Model) -> Option<String> {
+fn alert_row(app: &mut Client) -> Option<String> {
     let buffer = draw(app);
     let (left, right, top, bottom) = support::rect_of(app, "main");
     (top - 1..bottom)
@@ -4862,7 +4905,7 @@ fn a_warning_of_another_world_keeps_an_error() {
 }
 
 /// The list of the worlds changes to `ids`.
-fn list_as(app: &mut Model, ids: &[&str]) {
+fn list_as(app: &mut Client, ids: &[&str]) {
     update(
         app,
         Msg::Listed(Ok(ids.iter().map(|id| world_of(id)).collect())),
@@ -4871,7 +4914,7 @@ fn list_as(app: &mut Model, ids: &[&str]) {
 
 /// A warning of no world at the clock time `at`: a line sent while the list holds no world. The
 /// list then holds `alpha/aria`, which takes the focus.
-fn a_warning_of_no_world(app: &mut Model, at: i64) {
+fn a_warning_of_no_world(app: &mut Client, at: i64) {
     list_as(app, &[]);
     update(app, Msg::Clock(at));
     type_text(app, "hi");
@@ -4881,7 +4924,7 @@ fn a_warning_of_no_world(app: &mut Model, at: i64) {
 }
 
 /// A warning of the world in focus at the clock time `at`: an unknown command.
-fn a_warning_of_the_world(app: &mut Model, at: i64) {
+fn a_warning_of_the_world(app: &mut Client, at: i64) {
     update(app, Msg::Clock(at));
     run_command(app, "/nosuch");
     clear_input(app);
@@ -4913,7 +4956,7 @@ fn two_notices_at_the_same_time() {
 }
 
 /// An error of `alpha/aria` at the clock time 0, then a warning of no world at 1000.
-fn an_error_under_a_warning() -> Model {
+fn an_error_under_a_warning() -> Client {
     let mut app = starting();
     list_as(&mut app, &["alpha/aria"]);
     an_error(&mut app);
@@ -4956,7 +4999,7 @@ fn esc_shows_the_older_notice() {
 
 /// The screen of `app` at 60 by 12, one row of text each. A row that starts in reverse, the
 /// alert bar, has `▐` in front, and each other row has a space.
-fn look(app: &mut Model) -> String {
+fn look(app: &mut Client) -> String {
     let mut terminal = Terminal::new(TestBackend::new(60, 12)).unwrap();
     terminal.draw(|frame| view(app, frame)).unwrap();
     let buffer = terminal.backend().buffer();
@@ -5048,14 +5091,14 @@ fn a_send_with_no_reply_is_a_warning() {
 // The modal over the panes: its place, its size, its frame, its scroll and the backdrop.
 
 /// Draws `app` on a screen of `width` by `height`.
-fn draw_at(app: &mut Model, width: u16, height: u16) -> Buffer {
+fn draw_at(app: &mut Client, width: u16, height: u16) -> Buffer {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(|frame| view(app, frame)).unwrap();
     terminal.backend().buffer().clone()
 }
 
 /// Draws `app` at `width` by `height`, presses F1, and draws it again.
-fn help_on(app: &mut Model, width: u16, height: u16) -> Buffer {
+fn help_on(app: &mut Client, width: u16, height: u16) -> Buffer {
     draw_at(app, width, height);
     assert_eq!(press(app, key(KeyCode::Function(1))), []);
     assert!(app.modal().is_some(), "F1 opens the help");
@@ -5076,7 +5119,7 @@ fn the_help_lists_the_keys_of_arrange_mode() {
 }
 
 /// The box of the frame of the open modal on `buffer`.
-fn modal_area(app: &Model, buffer: &Buffer) -> ratatui::layout::Rect {
+fn modal_area(app: &Client, buffer: &Buffer) -> ratatui::layout::Rect {
     app.modal().expect("a modal").area(buffer.area)
 }
 
@@ -5334,7 +5377,7 @@ fn ctrl_shift_p() -> KeyEvent {
 }
 
 /// Draws `app` at `width` by `height`, presses Ctrl+Shift+P, types `filter`, and draws it again.
-fn palette_on(app: &mut Model, width: u16, height: u16, filter: &str) -> Buffer {
+fn palette_on(app: &mut Client, width: u16, height: u16, filter: &str) -> Buffer {
     draw_at(app, width, height);
     assert_eq!(press(app, ctrl_shift_p()), []);
     type_text(app, filter);
@@ -5342,7 +5385,7 @@ fn palette_on(app: &mut Model, width: u16, height: u16, filter: &str) -> Buffer 
 }
 
 /// The row and the text of the first row inside the modal that starts with `start`.
-fn modal_row(app: &Model, buffer: &Buffer, start: &str) -> (u16, String) {
+fn modal_row(app: &Client, buffer: &Buffer, start: &str) -> (u16, String) {
     let area = modal_area(app, buffer);
     (area.y + 1..area.bottom() - 1)
         .map(|y| (y, support::row_of(buffer, y, area.x + 2..area.right() - 2)))
@@ -5352,7 +5395,7 @@ fn modal_row(app: &Model, buffer: &Buffer, start: &str) -> (u16, String) {
 
 /// The cells under `text` in the row `y` of the modal, one for each character, so for text of
 /// one-cell characters only.
-fn modal_cells(app: &Model, buffer: &Buffer, y: u16, text: &str) -> Vec<Cell> {
+fn modal_cells(app: &Client, buffer: &Buffer, y: u16, text: &str) -> Vec<Cell> {
     let area = modal_area(app, buffer);
     let row = support::row_of(buffer, y, area.x + 2..area.right() - 2);
     let at = row[..row.find(text).expect("the text")].chars().count();
@@ -5588,7 +5631,7 @@ fn a_layer_sets_the_argument_part() {
 }
 
 /// Opens the help of `app` at `width` by `height`, types `filter`, presses Enter, and draws it.
-fn page_on(app: &mut Model, width: u16, height: u16, filter: &str) -> Buffer {
+fn page_on(app: &mut Client, width: u16, height: u16, filter: &str) -> Buffer {
     help_on(app, width, height);
     type_text(app, filter);
     assert_eq!(press(app, key(KeyCode::Enter)), []);
@@ -5596,7 +5639,7 @@ fn page_on(app: &mut Model, width: u16, height: u16, filter: &str) -> Buffer {
 }
 
 /// The rows inside the frame of the modal, inside the padding.
-fn page_rows(app: &Model, buffer: &Buffer) -> Vec<String> {
+fn page_rows(app: &Client, buffer: &Buffer) -> Vec<String> {
     let area = modal_area(app, buffer);
     (area.y + 1..area.bottom() - 1)
         .map(|y| support::row_of(buffer, y, area.x + 2..area.right() - 2))
@@ -5726,7 +5769,7 @@ fn the_look_of_the_page() {
 }
 
 /// The two text rows of the detail area, joined by a space.
-fn detail_of(app: &Model, buffer: &Buffer) -> String {
+fn detail_of(app: &Client, buffer: &Buffer) -> String {
     let area = modal_area(app, buffer);
     (area.bottom() - 3..area.bottom() - 1)
         .map(|y| support::row_of(buffer, y, area.x + 2..area.right() - 2))
@@ -5836,14 +5879,14 @@ fn the_look_of_the_palette() {
 // Completion of a command: Tab, Shift+Tab, the ghost text and the argument hint.
 
 /// Types `text` and returns the generation of the last pause that a key asked for.
-fn type_for_ghost(app: &mut Model, text: &str) -> Option<u64> {
+fn type_for_ghost(app: &mut Client, text: &str) -> Option<u64> {
     let mut generation = None;
     for c in text.chars() {
         for effect in press(app, key(KeyCode::Char(c))) {
             match effect {
                 Effect::Wait {
                     after,
-                    then: mu_tui::Timer::Ghost(each),
+                    then: support::Timer::Ghost(each),
                 } => {
                     assert_eq!(after, std::time::Duration::from_millis(250));
                     generation = Some(each);
@@ -5856,20 +5899,20 @@ fn type_for_ghost(app: &mut Model, text: &str) -> Option<u64> {
 }
 
 /// Types `text` and ends the pause that its last key asked for.
-fn type_and_pause(app: &mut Model, text: &str) {
+fn type_and_pause(app: &mut Client, text: &str) {
     let generation = type_for_ghost(app, text).expect("a pause");
     assert_eq!(update(app, Msg::Ghost(generation)), []);
 }
 
 /// Ends a pause of each generation from 0 to 63, so a test does not depend on the count.
-fn every_pause(app: &mut Model) {
+fn every_pause(app: &mut Client) {
     for generation in 0..64 {
         update(app, Msg::Ghost(generation));
     }
 }
 
 /// The first row of the editor with the input focus, with no trailing spaces.
-fn editor_row(app: &mut Model) -> String {
+fn editor_row(app: &mut Client) -> String {
     let id = app.input_id().to_string();
     support::block_rows(app, &id)
         .first()
@@ -5877,7 +5920,7 @@ fn editor_row(app: &mut Model) -> String {
         .unwrap_or_default()
 }
 
-fn shift_tab(app: &mut Model) {
+fn shift_tab(app: &mut Client) {
     press(app, KeyEvent::new(KeyCode::BackTab, Modifiers::SHIFT));
 }
 
@@ -5978,7 +6021,7 @@ proptest! {
             Some(arg) => format!("/{name} {arg}"),
             None => format!("/{name}"),
         };
-        let range = mu_tui::command::word(&typed, typed.len()).expect("a command").range;
+        let range = mu_model::command::word(&typed, typed.len()).expect("a command").range;
         let mut app = app(&["alpha/aria", "beta/bryn"]);
         type_text(&mut app, &typed);
         press(&mut app, key(KeyCode::Tab));
@@ -6067,7 +6110,7 @@ fn a_paste_hides_the_ghost_text() {
     let new = match effects.as_slice() {
         [
             Effect::Wait {
-                then: mu_tui::Timer::Ghost(new),
+                then: support::Timer::Ghost(new),
                 ..
             },
         ] => *new,
@@ -6270,26 +6313,26 @@ fn a_hint_is_not_part_of_the_text() {
 
 // The completion menu.
 
-fn ctrl_space(app: &mut Model) -> Vec<Effect> {
+fn ctrl_space(app: &mut Client) -> Vec<Effect> {
     press(app, KeyEvent::new(KeyCode::Char(' '), Modifiers::CONTROL))
 }
 
 /// The rows of the open completion menu, or `None` with no menu.
-fn menu_rows(app: &Model) -> Option<Vec<String>> {
+fn menu_rows(app: &Client) -> Option<Vec<String>> {
     app.modal()
         .and_then(mu_tui::modal::Modal::menu)
-        .map(|menu| menu.rows().to_vec())
+        .map(|menu| menu.rows().map(str::to_owned).collect::<Vec<_>>())
 }
 
 /// The selected row of the open completion menu.
-fn menu_selected(app: &Model) -> Option<usize> {
+fn menu_selected(app: &Client) -> Option<usize> {
     app.modal()
         .and_then(mu_tui::modal::Modal::menu)
         .and_then(mu_tui::completion::Menu::selected)
 }
 
 /// A screen of `width` by `height`, after a draw that sets the size of the screen in the model.
-fn sized(app: &mut Model, width: u16, height: u16) -> Terminal<TestBackend> {
+fn sized(app: &mut Client, width: u16, height: u16) -> Terminal<TestBackend> {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(|frame| view(app, frame)).unwrap();
     terminal
@@ -6297,7 +6340,7 @@ fn sized(app: &mut Model, width: u16, height: u16) -> Terminal<TestBackend> {
 
 /// The box of the open modal and the area of the editor with the input focus, after a draw on
 /// `terminal`.
-fn menu_and_editor(app: &mut Model, terminal: &mut Terminal<TestBackend>) -> (Rect, Rect) {
+fn menu_and_editor(app: &mut Client, terminal: &mut Terminal<TestBackend>) -> (Rect, Rect) {
     terminal.draw(|frame| view(app, frame)).unwrap();
     let screen = terminal.backend().buffer().area;
     let area = app.modal().expect("a modal").area(screen);
@@ -6438,7 +6481,7 @@ fn the_completion_menu_has_no_backdrop() {
 
 /// The box of the open menu and the area of the editor with the input focus after a draw of
 /// `app` on `width` by `height`, or none with no menu open after the draw.
-fn menu_after_draw(app: &mut Model, width: u16, height: u16) -> Option<(Rect, Option<Rect>)> {
+fn menu_after_draw(app: &mut Client, width: u16, height: u16) -> Option<(Rect, Option<Rect>)> {
     sized(app, width, height);
     let screen = Rect::new(0, 0, width, height);
     let area = app.modal()?.area(screen);
@@ -6877,7 +6920,7 @@ fn the_ghost_text_comes_back_after_an_undo() {
         .into_iter()
         .find_map(|effect| match effect {
             Effect::Wait {
-                then: mu_tui::Timer::Ghost(generation),
+                then: support::Timer::Ghost(generation),
                 ..
             } => Some(generation),
             _ => None,
@@ -6909,7 +6952,7 @@ const EDITOR_FIRST: &[&str] = &["output", "editor above main"];
 
 /// The model of `alpha/aria` with the layout `lines`, on a screen of `width` by `height`, after
 /// the user typed `text` and pressed Ctrl+Space.
-fn menu_in(lines: &[&str], width: u16, height: u16, text: &str) -> (Model, Terminal<TestBackend>) {
+fn menu_in(lines: &[&str], width: u16, height: u16, text: &str) -> (Client, Terminal<TestBackend>) {
     let mut app = app(&["alpha/aria"]);
     app.apply_config(config_with(lines, &[], "{world}", &[], &[]));
     let mut terminal = sized(&mut app, width, height);
@@ -6967,13 +7010,13 @@ fn the_menu_below_on_a_short_screen() {
 }
 
 /// Whether a modal is open after a draw of `app` on a screen of `width` by `height`.
-fn open_after_draw(app: &mut Model, width: u16, height: u16) -> bool {
+fn open_after_draw(app: &mut Client, width: u16, height: u16) -> bool {
     sized(app, width, height);
     app.modal().is_some()
 }
 
 /// The model of the default layout on 80 by 24 with the menu of `/disc` open.
-fn open_disc_menu() -> Model {
+fn open_disc_menu() -> Client {
     let mut app = app(&["alpha/aria"]);
     sized(&mut app, 80, 24);
     type_text(&mut app, "/disc");
@@ -7049,7 +7092,7 @@ fn named(world: &str, source: Source, names: &[&str]) -> ClientEvent {
 }
 
 /// `app` after a list with the world `alpha/aria` and the name commands of the fake world.
-fn with_name_commands(mut app: Model) -> Model {
+fn with_name_commands(mut app: Client) -> Client {
     let listed = World {
         name_commands: ["p", "page", "w", "whisper"].map(str::to_owned).to_vec(),
         ..world_of("alpha/aria")
@@ -7060,7 +7103,7 @@ fn with_name_commands(mut app: Model) -> Model {
 
 /// A drawn model whose world `alpha/aria` has the name commands of the fake world, and whose game
 /// paged as each of `names` in order.
-fn players(names: &[&str]) -> Model {
+fn players(names: &[&str]) -> Client {
     let mut app = with_name_commands(app(&["alpha/aria"]));
     for name in names {
         on_event(&mut app, named("alpha/aria", Source::SOURCE_GAME, &[name]));
@@ -7091,7 +7134,7 @@ fn menu_after(names: &[&str], typed: &str) -> Vec<String> {
 
 #[test]
 fn names_come_with_a_hidden_echo() {
-    let mut app = with_name_commands(app(&["alpha/aria"])).with_echo(mu_tui::Echo::Hide);
+    let mut app = with_name_commands(app(&["alpha/aria"])).with_echo(mu_config::Echo::Hide);
     on_event(
         &mut app,
         named("alpha/aria", Source::SOURCE_PLAYER, &["Bob"]),
@@ -7382,8 +7425,8 @@ fn a_name_with_text_after_it_gets_no_second_space() {
 #[test]
 fn a_reload_changes_the_tabs() {
     let mut app = app(&["alpha/aria"]);
-    let tabs = |app: &mut Model| screen(app).remove(0);
-    let listed = |app: &mut Model, count: u64, worlds: &[&str]| {
+    let tabs = |app: &mut Client| screen(app).remove(0);
+    let listed = |app: &mut Client, count: u64, worlds: &[&str]| {
         let asked = update(
             app,
             Msg::Client(ClientEvent::ListChanges {
@@ -7412,7 +7455,7 @@ fn a_reload_changes_the_tabs() {
 // Key sequences.
 
 /// Presses each key of `pressed`, and asserts that no key has an effect.
-fn press_all(app: &mut Model, pressed: &[KeyEvent]) {
+fn press_all(app: &mut Client, pressed: &[KeyEvent]) {
     for each in pressed {
         assert_eq!(press(app, *each), [], "{each:?}");
     }
@@ -7428,12 +7471,12 @@ fn letter(c: char) -> KeyEvent {
 }
 
 /// The statusline of `app` at 80 columns.
-fn statusline(app: &Model) -> String {
+fn statusline(app: &Client) -> String {
     mu_tui::statusline::row(app, 80)
 }
 
 /// The editor text of `alpha/aria`.
-fn aria_input(app: &Model) -> String {
+fn aria_input(app: &Client) -> String {
     app.input_of("alpha/aria").unwrap_or_default()
 }
 
@@ -7724,7 +7767,7 @@ fn a_sequence_that_completes_nothing_types_nothing() {
 // The client needs a screen of MIN_COLUMNS and MIN_ROWS.
 
 /// The rows of a screen of `width` by `height` after a draw, with no trailing spaces.
-fn rows_sized(app: &mut Model, width: u16, height: u16) -> Vec<String> {
+fn rows_sized(app: &mut Client, width: u16, height: u16) -> Vec<String> {
     text_rows(sized(app, width, height).backend().buffer())
 }
 
@@ -8031,7 +8074,7 @@ fn a_small_screen_ends_a_drag() {
 // The catch-up: the replay of the journal after a reset.
 
 /// Gives `app` the items of the event stream.
-fn stream(app: &mut Model, items: impl IntoIterator<Item = ClientEvent>) {
+fn stream(app: &mut Client, items: impl IntoIterator<Item = ClientEvent>) {
     for item in items {
         update(app, Msg::Client(item));
     }
@@ -8043,7 +8086,7 @@ fn events(seqs: std::ops::RangeInclusive<u64>) -> impl Iterator<Item = ClientEve
 }
 
 /// Two worlds after a Reset to the events 1 to 200, with the events 1 to 50 read.
-fn in_a_catch_up() -> Model {
+fn in_a_catch_up() -> Client {
     let mut app = two_worlds();
     stream(&mut app, [reset_to(1, 200)]);
     stream(&mut app, events(1..=50));
@@ -8139,7 +8182,7 @@ fn each_part_of_the_box_has_its_style() {
 }
 
 /// The cells of `text` in the box of a catch-up, on a screen of 80 by 24.
-fn cells_in_box(app: &mut Model, text: &str) -> Vec<Cell> {
+fn cells_in_box(app: &mut Client, text: &str) -> Vec<Cell> {
     let terminal = sized(app, 80, 24);
     let buffer = terminal.backend().buffer();
     let count = text.chars().count();

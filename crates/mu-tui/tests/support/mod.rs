@@ -1,22 +1,30 @@
 //! Helpers that the tests of `update` and `view` share.
 
-#![allow(dead_code, reason = "each test binary uses a part of this module")]
+#![allow(
+    dead_code,
+    unused_imports,
+    reason = "each test binary uses a part of this module"
+)]
 
 use mu_client::{ClientError, ClientEvent, Refusal, Send, SendAnswer};
 use mu_config::KeyContext;
 use mu_config::layout::BlockId;
 use mu_config::layout::LayoutFile;
 use mu_proto::{Binding, Event, EventKind, GetClientConfigResponse, Source, World};
-use mu_tui::{Effect, Model, Msg, Reply, Timer, update, view};
+use mu_tui::view;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::style::Color;
 use termina::Event as TermEvent;
 use termina::event::{KeyCode, KeyEvent, Modifiers};
 
+mod client;
+
+pub use client::{Client, ControlError, Effect, Msg, Reply, Timer, start, step, update, update_at};
+
 /// Gives `model` the key bindings of `tables` through a reply of the server. Each table is a
 /// key context and its pairs of a key name and an entry, as a client layer writes them.
-pub fn bind_keys(model: &mut Model, tables: &[(KeyContext, &[(&str, &str)])]) {
+pub fn bind_keys(model: &mut Client, tables: &[(KeyContext, &[(&str, &str)])]) {
     let mut reply = GetClientConfigResponse {
         revision: format!("{tables:?}"),
         echo: "dim".to_owned(),
@@ -86,7 +94,7 @@ pub fn layout_file(lines: &[&str]) -> LayoutFile {
 
 /// The API message of the layout of `lines`, by [`layout_file`].
 pub fn plan(lines: &[&str]) -> mu_proto::Plan {
-    mu_tui::plan_message(layout_file(lines))
+    mu_model::plan_message(layout_file(lines))
 }
 
 /// The placement sentences of [`sidebar_lines`].
@@ -109,7 +117,7 @@ pub fn sidebar_lines() -> &'static [&'static str] {
 
 /// `model` after the first read of the clock, as the loop of `run` sends it first. The
 /// statusline of the default layout shows a time, so that read starts the tick of the clock.
-pub fn clocked(mut model: Model) -> Model {
+pub fn clocked(mut model: Client) -> Client {
     let effects = update(&mut model, Msg::Clock(0));
     assert!(
         matches!(
@@ -175,7 +183,7 @@ pub fn refused(send: &Send, reason: &str) -> Reply {
 
 /// Sends the line `hi` to `world`, with the focus back where it was after the send, and gives
 /// the refusal of the server for `reason`. Gives the effects of the refusal.
-pub fn refuse_a_line(model: &mut Model, world: &str, reason: &str) -> Vec<Effect> {
+pub fn refuse_a_line(model: &mut Client, world: &str, reason: &str) -> Vec<Effect> {
     let back = model
         .focused()
         .filter(|focused| *focused != world)
@@ -198,7 +206,7 @@ pub fn block(id: &str) -> BlockId {
 
 /// The rectangle of the pane of `id` on an 80 by 24 screen, as `(first column, last column,
 /// first row, last row)`, each from 1.
-pub fn rect_of(app: &Model, id: &str) -> (u16, u16, u16, u16) {
+pub fn rect_of(app: &Client, id: &str) -> (u16, u16, u16, u16) {
     let solved = mu_tui::solved(app, 80, 24);
     let area = solved
         .pane_of(&block(id))
@@ -220,7 +228,7 @@ pub fn xterm(red: u8, green: u8, blue: u8) -> Color {
 
 /// The rows of the pane of `id` on an 80 by 24 screen, with no trailing spaces and no empty
 /// row.
-pub fn block_rows(app: &mut Model, id: &str) -> Vec<String> {
+pub fn block_rows(app: &mut Client, id: &str) -> Vec<String> {
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     terminal.draw(|frame| view(app, frame)).unwrap();
     let buffer = terminal.backend().buffer();
@@ -245,7 +253,7 @@ pub fn row_of(buffer: &ratatui::buffer::Buffer, y: u16, columns: std::ops::Range
 }
 
 /// Presses the key `code` with `modifiers`, and returns the effects.
-pub fn press(model: &mut Model, code: KeyCode, modifiers: Modifiers) -> Vec<Effect> {
+pub fn press(model: &mut Client, code: KeyCode, modifiers: Modifiers) -> Vec<Effect> {
     update(
         model,
         Msg::Terminal(TermEvent::Key(KeyEvent::new(code, modifiers))),
@@ -253,7 +261,7 @@ pub fn press(model: &mut Model, code: KeyCode, modifiers: Modifiers) -> Vec<Effe
 }
 
 /// Types `text` and presses Enter, and returns the effects.
-pub fn run_command(model: &mut Model, text: &str) -> Vec<Effect> {
+pub fn run_command(model: &mut Client, text: &str) -> Vec<Effect> {
     type_text(model, text);
     press(model, KeyCode::Enter, Modifiers::NONE)
 }
@@ -293,7 +301,7 @@ pub fn reset_to(first: u64, last: u64) -> ClientEvent {
 }
 
 /// Types each char of `text`. A key can only ask for the pause before the ghost text.
-pub fn type_text(model: &mut Model, text: &str) {
+pub fn type_text(model: &mut Client, text: &str) {
     for c in text.chars() {
         let effects = press(model, KeyCode::Char(c), Modifiers::NONE);
         assert!(effects.iter().all(is_ghost_wait), "{effects:?}");
@@ -305,14 +313,14 @@ pub fn is_ghost_wait(effect: &Effect) -> bool {
     matches!(
         effect,
         Effect::Wait {
-            then: mu_tui::Timer::Ghost(_),
+            then: Timer::Ghost(_),
             ..
         }
     )
 }
 
 /// Types each line, with Ctrl+J between each two.
-pub fn type_lines(model: &mut Model, lines: &[&str]) {
+pub fn type_lines(model: &mut Client, lines: &[&str]) {
     for (index, line) in lines.iter().enumerate() {
         if index > 0 {
             assert_eq!(press(model, KeyCode::Char('j'), Modifiers::CONTROL), []);
@@ -383,7 +391,7 @@ pub fn builtin_theme<M: FromIterator<(String, String)>>() -> M {
 
 /// Presses Esc to remove the alert bar, so that the top row of `main` shows its line again. With no
 /// alert bar, nothing changes.
-pub fn dismiss(model: &mut Model) {
+pub fn dismiss(model: &mut Client) {
     if model.shows_an_alert() {
         assert_eq!(press(model, KeyCode::Escape, Modifiers::NONE), []);
     }

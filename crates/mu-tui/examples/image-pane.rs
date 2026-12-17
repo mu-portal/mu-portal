@@ -10,8 +10,8 @@ use std::io::{self, Write};
 use std::sync::Arc;
 use std::{env, fs};
 
+use mu_tui::Image;
 use mu_tui::screen::{self, Restore, Screen};
-use mu_tui::store::Image;
 use mu_tui::{Caps, OutputPane, PaneState, kitty, probe};
 use ratatui::layout::Size;
 use termina::event::{KeyCode, KeyEventKind, Modifiers};

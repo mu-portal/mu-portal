@@ -37,7 +37,7 @@ See proposal.md for the motivation. These facts of the code shape the approach:
 | `mu-tui`, its tests only | `mu-client`, `mu-proto` |
 | `mu-cli` | `mu-model`, and what it has today |
 
-`ALLOWED_EDGES` holds the first, second and fourth rows, and `ALLOWED_DEV_EDGES` holds the third. `ALLOWED_CRATES` gets a list for `mu-model`: `futures`, `nucleo-matcher`, `proptest`, `tokio`, `tracing` and `unicode-segmentation`. The function `rank_words` splits its texts into graphemes with the last one, and `mu-tui` keeps it too. `nucleo-matcher` leaves the list of `mu-tui`, because `rank_words` moves. The modals of the terminal client call it in `mu-model`.
+`ALLOWED_EDGES` holds the first, second and fourth rows, and `ALLOWED_DEV_EDGES` holds the third. `ALLOWED_CRATES` gets a list for `mu-model`: `futures`, `nucleo-matcher`, `proptest`, `tokio`, `tracing` and `unicode-segmentation`. The tests also use `tracing-subscriber`, and the example of D17 uses `hex` to read the transcripts of `mu-core`. The function `rank_words` splits its texts into graphemes with the last one, and `mu-tui` keeps it too. `nucleo-matcher` leaves the list of `mu-tui`, because `rank_words` moves. The modals of the terminal client call it in `mu-model`.
 
 A new test in the form of `mu_client_links_no_network_transport` reads the resolved graph, so a terminal crate that comes through another crate fails too. It replaces the source rule for the three files.
 
@@ -54,15 +54,15 @@ pub struct Core { /* Arc<Mutex<State>> and a wake */ }
 impl Core {
     pub fn snapshot(&self) -> Snapshot;
     pub fn lines(&self, pane: PaneId, before: Option<u64>, count: u32) -> Page;
-    pub fn send(&self, text: String, mode: SendMode) -> Sent;
+    pub fn send(&self, world: Option<String>, text: String, mode: SendMode) -> Sent;
     pub fn run(&self, command: Command);
     pub fn say(&self, level: Level, text: String, keep: bool);
     pub fn add_entries(&self, entries: Vec<EntryInfo>);
     pub fn matches(&self, text: String, cursor: u32) -> Option<Matches>;
     pub fn history(&self, world: String) -> Vec<String>;
-    pub fn older(&self, draft: String) -> Option<String>;
-    pub fn newer(&self) -> Option<String>;
-    pub fn walk_to(&self, place: u32, draft: String) -> Option<String>;
+    pub fn older(&self, world: String, draft: String) -> Option<String>;
+    pub fn newer(&self, world: String) -> Option<String>;
+    pub fn walk_to(&self, world: String, place: u32, draft: String) -> Option<String>;
     pub fn take_returned(&self, held: Vec<Held>) -> Vec<Returned>;
     pub fn begin_edit(&self, kind: EditKind) -> Option<EditId>;
     pub fn show_edit(&self, edit: EditId, layout: Layout);
@@ -76,7 +76,9 @@ pub trait Listener: Send + Sync {
 
 `Core` is the interface of both clients. Each call takes the lock, changes the state or reads it, and returns. No call waits for the server. `Port` is the other half, which D4 describes. It belongs to the program that makes the core, and a view never gets it.
 
-Each argument and each result of `Core` is an owned value with no type parameter. `Core` and `Listener` are in `crates/mu-model/src/core.rs`, and the types that they carry are in `crates/mu-model/src/edge.rs`. `Setup`, `Port` and the function `core` are in `crates/mu-model/src/drive.rs`, because they hold types of `mu-client` and `mu-proto`. A new source rule in `crates/mu-cli/tests/source_rules.rs` reads the two files. In a public signature or a public field, it reports a reference other than `&self`, a lifetime and a type parameter. It also reports `impl`, `dyn` and the names `mu_proto`, `mu_client` and `futures`. It does not read a private field, because no caller sees one.
+The call `send` and the three calls of the history name the world whose editor the client means. The focus of the core can move before the client takes the change. Without the name, a text or a draft of one world then goes to another one. A command that takes a world and names none is for the named world. A command for the layout acts on the layout on the screen.
+
+Each argument and each result of `Core` is an owned value with no type parameter. `Core` and `Listener` are in `crates/mu-model/src/core.rs`, and the types that they carry are in `crates/mu-model/src/edge.rs`. `Setup`, `Port` and the function `core` are in `crates/mu-model/src/drive.rs`, because they hold types of `mu-client` and `mu-proto`. A new source rule in `crates/mu-cli/tests/source_rules.rs` reads the two files. In a public signature or a public field, it reports a reference other than `&self`, a lifetime and a type parameter. It also reports `impl`, `dyn`, `async` and the names `mu_proto`, `mu_client` and `futures`, also in an import, because an import can hide the name. It does not read a private field, because no caller sees one.
 
 `Layout` is a type of `mu-config`. The binding crate later decides how it carries that type. `Setup`, `Port`, `Input`, `Effect`, `layout_file` and `plan_message` are the only public names that hold a type of `mu-proto` or `mu-client`.
 
@@ -101,7 +103,7 @@ The source rule "Private fields" reads this folder and `src/model` of `mu-tui`. 
 
 ### D4: The driver is the only place with I/O
 
-`Port` has two calls: `feed(input)` gives the state an event or an answer, and `take()` takes the effects and the next change. The function `drive(port, client, listener)` uses only these two. It opens the event stream, performs each effect with `PortalClient` and gives each change to the listener.
+`Port` has three calls for the driver: `feed(input)` gives the state an event or an answer, `take()` takes the effects and the next change, and `next_end()` gives the time of the next expiry. The function `drive(port, client, listener)` uses only these three. Two more calls, `kept_notices()` and `walk_place(world)`, are for the helper of D14, because its values need them and no client does. `drive` opens the event stream and the watch of the configuration, performs each effect with `PortalClient` and gives each change to the listener.
 
 `drive` is one task. It applies the inputs that are ready, at most 256 in a row, and then calls the listener for each change. A listener that is slow then slows the read of the event stream, as a slow frame does today. No lock is held while the listener runs, so the listener can call the core.
 
@@ -119,7 +121,9 @@ Each change gets its number at the time that it enters the outbox. If these thre
 - The listener did not take it.
 - No snapshot holds its number.
 
-A snapshot marks the last change as closed. So a number that a snapshot holds never gets more lines. Parts that change in one step go out as one change, with each part one time.
+A snapshot marks the last change as closed. So a number that a snapshot holds never gets more lines. Parts that change in one step go out as one change, with each part one time. The lines of the step come after it. If a line makes its pane, the first change names the new pane, so a client knows the pane before it gets the line.
+
+New lines remove the unfinished line of their pane. So if a step adds lines to a pane and also changes the pane in another way, such as a prompt, a change after the lines names the pane. The client then reads the pane as it is.
 
 A line that goes to two panes gives two changes. So lines that alternate between two panes do not join, and each one costs a change for each pane. D17 measures the cost of one change.
 
@@ -130,6 +134,12 @@ Alternative: the core gathers lines for 16 ms, as the spike did. The terminal cl
 ### D6: The load of a journal holds its changes
 
 If the journal holds an event, a Reset starts the load. The state then adds one change with the load and the panes that it cleared. Until the last event of the replay, it gathers each part and each pane that an event touches. At the end it adds one change with all of them and the load. A change that comes from a command or from an answer of the server goes out at once.
+
+Such a command can add a line to a pane that the load already touched. The client does not know the lines before it. So the core gives a change that names the pane, and then the change with the line.
+
+A notice that an event of the journal causes waits with the event, such as the hint about a stream with no output. The Reset can end an edit, and the core says so at the end of the load. No event causes that notice, so its line comes with its text, after the change of the end. The outbox decides this where the event ends and not at the end of the step, because the last event and the end of the load are in one step.
+
+A third property test, I10, holds the rule. After each random input, each new line of each pane came one time with its text, except the lines that an event adds during a load.
 
 The snapshot gives the counts of the load. The terminal client reads them for each frame of its box, with the timer that it has today.
 
@@ -147,11 +157,14 @@ A pane keeps its id while the core lives, also while the layout hides it, as `Pa
 
 ```rust
 pub struct Line { pub number: u64, pub owner: Option<String>, pub kind: LineKind, pub text: String, pub runs: Vec<StyleRun> }
-pub enum LineKind { Game, Echo, System, Notice(Level) }
+pub enum LineKind { Game, Echo(Sender), System, Notice(Level) }
+pub enum Sender { Player, System }
 pub struct StyleRun { pub start: u32, pub end: u32, pub style: TextStyle }
 ```
 
 `TextStyle` has the two colors of `mu_config::theme::Color` and one flag for each attribute: bold, dim, italic, underline, reverse, slow blink, rapid blink, hidden and crossed out. `start` and `end` count bytes of the text. The function `convert` moves from `mu-tui` and gives runs of this type.
+
+An echo names its sender, because an anti-idle line is an echo that the server sent. The terminal client shows it in the style of a system line, and with no leader. The echo of the player keeps the dim attribute of the setting `echo` as a run, so a change of that setting does not change an older line.
 
 When the terminal client copies a line into its window, it adds the leader and the style of the part. It also adds the dim prefix of the owner. A change of the theme makes the window build its lines again. So an older notice takes the new theme, which the proposal names.
 
@@ -159,7 +172,7 @@ Alternative: the core keeps the leader and the style in the line, as today. To a
 
 ### D9: The terminal client holds a window of copied lines
 
-`PaneState` reads its lines from a new type, `Window`, in place of `LineStore`. A window holds lines in a row for one pane. If a wrap, a scroll or a copy needs a line outside the window, the window asks the core for the page that holds it. If the first number of a change follows the last line of the window, the window adds the lines to its end. Otherwise the window asks the core for the lines between them. So a dropped change leaves no hole. A window at the bottom keeps at most 2000 lines.
+`PaneState` reads its lines from a new type, `Window`, in place of `LineStore`. A window holds lines in a row for one pane. If a wrap, a scroll or a copy needs a line outside the window, the window asks the core for the page that holds it. If the first number of a change follows the last line of the window, the window adds the lines to its end. Otherwise the window starts again at the new lines, and a read of an older line loads the page that holds it. If the window does not reach the newest line, the pane shows older lines. Such a window stays where it is, and takes only the new end number of the pane. So a dropped change leaves no hole. A window keeps at most 2000 lines, also while the pane shows older ones.
 
 The scroll bar counts lines with the two numbers of the snapshot. The selection and the copy use line numbers, as today.
 
@@ -167,7 +180,9 @@ An image stays in the terminal client, and the type `Image` moves from `store.rs
 
 ### D10: The listener of the terminal client is a bounded queue
 
-The listener puts each change into a queue of 1024 places, and the event loop takes them as messages. If the queue is full, the listener drops the change. The event loop then sees a gap in the numbers and takes a new snapshot, as the contract says. So the memory has a limit, and the listener returns at once.
+The listener puts each change into a queue of 1024 places, and the event loop takes them as messages. If the queue is full, the listener drops the change and wakes the event loop, which then takes a new snapshot. The gap in the numbers is not enough for the last change, because only a later change shows it. So the memory has a limit, and the listener returns at once.
+
+A load can start and end before the model takes a snapshot, or a second one can start before the first event. So the snapshot counts the loads, and the model compares the count.
 
 A change with parts makes the model of the terminal client take one snapshot. It compares the parts that it needs, such as the focus, and does its own work: it closes the modal of the old world, builds the keymaps or ends arrange mode.
 
@@ -176,6 +191,8 @@ Alternative: a queue with no limit. A terminal that stops reading then lets the 
 ### D11: An edit of the layout is a value of the core
 
 Arrange mode and the drag of a border stay in the terminal client. Their layout does not. `begin_edit` keeps the layout from before the edit and gives an id. The core counts the ids up, so an old id never names a new edit. `show_edit` puts a step on the screen of each caller. `end_edit` saves the layout or puts back the old one.
+
+The core can have a newer state than the one that the user pressed on. So the terminal client compares the layouts at the first move of a drag. If the focus moved or the layout changed after the press, the client ends the edit with no save, and the drag goes.
 
 The core ends the edit itself for each event of the spec, and gives the notice with the texts of today. A later call with the old id changes nothing. The terminal client sees the part "edit" in a change and leaves the mode.
 
@@ -189,7 +206,7 @@ At its start, the terminal client gives its own entries to the core with `add_en
 
 ### D13: A returned text waits in the core
 
-A refusal puts the texts of a world into a list, and the snapshot names the world. `take_returned` takes the list. The client gives the text of each editor with the call. So one step gives the history, the count in the notice and the new text of the editor. At each change with the part "returned texts", the terminal client makes this call.
+A refusal puts the texts of a world into a list, and the snapshot names the world with the editors of its layout. The world can be one that left the list, so the list of the worlds does not give its editors. `take_returned` takes the list. The client gives the text of each editor with the call. So one step gives the history, the count in the notice and the new text of the editor. At each change with the part "returned texts", the terminal client makes this call.
 
 Alternative: a third kind of change with the text in it. A client that missed that change loses the text of the player.
 
@@ -246,6 +263,7 @@ While a walk of the history is open, the editor shows an entry of the history, a
 | A line has a kind and no part of the theme | D8 |
 | Each change has the next revision number | D5 |
 | New lines come with their text | D5 |
+| The cause of a notice decides when it comes during a load | D6 |
 | Each other change names its parts | D5, D4 |
 | The load of a journal gives one change for its lines | D6 |
 | A call does not wait for the listener | D4 |
@@ -253,6 +271,7 @@ While a walk of the history is open, the editor shows an entry of the history, a
 | A client adds its own commands | D12 |
 | A refused text waits for the client | D13 |
 | The core walks the history of a world | D2, D13 |
+| A text and a walk name their world | D2 |
 | An edit of the layout has one owner | D11 |
 | The interface holds only owned values | D2 |
 | The core counts the changes for the listener | D15 |
@@ -285,6 +304,7 @@ While a walk of the history is open, the editor shows an entry of the history, a
 - I7: A pane id names one pane, and a pane keeps its id. Enforced: `crates/mu-model/src/state/lines.rs`. Test: `a_hidden_pane_keeps_its_id`.
 - I8: An id of an edit never names a later edit. Enforced: `crates/mu-model/src/state/layout_set.rs`. Test: `a_late_step_leaves_a_new_edit`.
 - I9: The interface holds only owned values. Enforced: `crates/mu-cli/tests/source_rules.rs`. Test: `the_interface_of_mu_model_holds_owned_values`.
+- I10: Each new line comes one time with its text, except the lines that an event adds during a load. Enforced: `crates/mu-model/src/outbox.rs` and `crates/mu-model/src/server.rs`. Test: `each_line_comes_with_its_text`.
 
 ## Not covered
 

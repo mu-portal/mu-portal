@@ -9,8 +9,9 @@ context: |
   the crate dependency rules.
 
   Direction: one server serves several surfaces. A surface is one client of
-  the person, such as the terminal client. A native Mac app and a shared
-  client core with no terminal are planned, not built. The page
+  the person, such as the terminal client. The crate `mu-model` holds the
+  screen rules that the surfaces share, with no terminal. A native Mac app
+  is planned, not built. The page
   `docs/src/content/docs/architecture/target.mdx` shows the target
   architecture and the state of each part.
 

@@ -1,6 +1,6 @@
 //! The input history of one world.
 
-use mu_tui::history::{HISTORY_LIMIT, History};
+use mu_model::history::{HISTORY_LIMIT, History};
 
 /// A history with the pushes `0` to `count - 1`.
 fn pushed(count: usize) -> History {

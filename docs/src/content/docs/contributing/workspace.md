@@ -25,15 +25,16 @@ sidebar:
 | `mu-core` | Server engine, with no knowledge of the wire format |
 | `mu-server` | API server: the adapter between the engine and the schema |
 | `mu-client` | API client, with the resume of the event stream |
+| `mu-model` | The screen rules that each client shares: the worlds, the focus, the lines, the history, the layouts and the shared commands, with no terminal |
 | `mu-tui` | Terminal client |
 | `mu-cli` | The `mu` binary and its verbs |
 | `mu-fake-server` | Fake games for the tests and for the `--fake-world` flag |
 
-`mu-tui` cannot depend on `mu-core` or `mu-server`. The terminal client reaches the server only through the API. `mu-core` cannot depend on `mu-proto` or on a crate of the wire format. The [crate layout](/architecture/crate-layout/) view shows every allowed dependency.
+`mu-tui` cannot depend on `mu-core` or `mu-server`. The terminal client reaches the server only through the API, and only its tests name `mu-client` and `mu-proto`. The released code of `mu-tui` reaches both through `mu-model`. `mu-core` cannot depend on `mu-proto` or on a crate of the wire format. The [crate layout](/architecture/crate-layout/) view shows every allowed dependency.
 
 ## The boundary test
 
-The test file `crates/mu-cli/tests/workspace_boundary.rs` enforces the workspace rules. It has three allowlists. The first is the source of the dependency rule between crates. The second, `ALLOWED_DEV_EDGES`, names the edges that only a `[dev-dependencies]` table can use. The integration tests of `mu-core` use the fake games this way, although `mu-fake-server` depends on `mu-core`. The third names the third-party crates that each crate can use. The [crate layout](/architecture/crate-layout/) view is a copy.
+The test file `crates/mu-cli/tests/workspace_boundary.rs` enforces the workspace rules. It has three allowlists. The first is the source of the dependency rule between crates. The second, `ALLOWED_DEV_EDGES`, names the edges that only a `[dev-dependencies]` table can use. The integration tests of `mu-core` use the fake games this way, although `mu-fake-server` depends on `mu-core`. The tests of `mu-tui` use `mu-client` and `mu-proto` this way, to give the events of a server to `mu-model`. The third names the third-party crates that each crate can use. The [crate layout](/architecture/crate-layout/) view is a copy.
 
 The test fails for each of these:
 
@@ -67,7 +68,7 @@ New code follows these rules.
 
 | Rule | What enforces it | Where the code does not follow it yet |
 |---|---|---|
-| A seam gets a trait only if two or more implementations of it ship in `mu`. A fake for a test does not count. Each other layer is a concrete type. | The plan review, through the design rule for seams in `openspec/config.yaml` | The trait `PasswordStore` of `mu-server`, which has one implementation that ships. The trait `ApiTransport` of `mu-client`, which has one implementation that ships, the Unix socket |
+| A seam gets a trait only if two or more implementations of it ship in `mu`. A fake for a test does not count. Each other layer is a concrete type. | The plan review, through the design rule for seams in `openspec/config.yaml` | The trait `PasswordStore` of `mu-server`, which has one implementation that ships. The trait `ApiTransport` of `mu-client`, which has one implementation that ships, the Unix socket. The trait `Listener` of `mu-model`, which has one implementation that ships, the one of the terminal client |
 | A trait at a seam has contract tests that take any implementation of the trait. A change that adds an implementation runs them against it. | The plan review, through a design rule in `openspec/config.yaml` | None |
 | `mu-cli` only composes. It reads the arguments and the files, and it connects the parts. A rule about a world, the server or a client is in the crate that owns it. | Review, and the source rule test `crates/mu-cli/tests/source_rules.rs`, which fails when the source of `mu-cli` names a part of the recipe of a world or of the engine | None |
 | A write through the API takes the context of the caller from the request. The server does not put its own kind or OS in its place. | Review, and the spec scenarios of the call | The layout writes, and the compare of the revision |

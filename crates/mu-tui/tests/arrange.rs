@@ -1,7 +1,7 @@
 //! Arrange mode: the keys, the letters and the drag.
 
 use mu_proto::GetClientConfigResponse;
-use mu_tui::{Effect, Model, Msg, update, view};
+use mu_tui::view;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
@@ -9,7 +9,9 @@ use ratatui::style::Modifier;
 use termina::Event as TermEvent;
 use termina::event::{KeyCode, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseEventKind};
 
-use support::{block, game_line, numbered, reset_to, run_command, sidebar_lines};
+use support::{
+    Client, Effect, Msg, block, game_line, numbered, reset_to, run_command, sidebar_lines, update,
+};
 
 mod support;
 
@@ -18,8 +20,8 @@ fn game(world: &str, text: &str) -> Msg {
 }
 
 /// Two worlds on the device `laptop`, with the built-in layout `default`.
-fn laptop() -> Model {
-    let mut app = support::clocked(Model::new([
+fn laptop() -> Client {
+    let mut app = support::clocked(Client::new([
         "alpha/aria".to_owned(),
         "beta/bryn".to_owned(),
     ]))
@@ -30,7 +32,7 @@ fn laptop() -> Model {
 }
 
 /// Two worlds on the device `laptop`, with the player layout `mine` of `lines`.
-fn laptop_with(lines: &[&str]) -> Model {
+fn laptop_with(lines: &[&str]) -> Client {
     let mut app = laptop();
     app.apply_config(GetClientConfigResponse {
         revision: format!("{lines:?}"),
@@ -46,18 +48,18 @@ fn laptop_with(lines: &[&str]) -> Model {
     app
 }
 
-fn draw_sized(app: &mut Model, width: u16) -> Buffer {
+fn draw_sized(app: &mut Client, width: u16) -> Buffer {
     let mut terminal = Terminal::new(TestBackend::new(width, 24)).unwrap();
     terminal.draw(|frame| view(app, frame)).unwrap();
     terminal.backend().buffer().clone()
 }
 
 /// An 80 by 24 screen.
-fn draw(app: &mut Model) -> Buffer {
+fn draw(app: &mut Client) -> Buffer {
     draw_sized(app, 80)
 }
 
-fn rows(app: &mut Model) -> Vec<String> {
+fn rows(app: &mut Client) -> Vec<String> {
     let buffer = draw(app);
     (0..buffer.area.height)
         .map(|y| {
@@ -69,7 +71,7 @@ fn rows(app: &mut Model) -> Vec<String> {
         .collect()
 }
 
-fn key(app: &mut Model, code: KeyCode, modifiers: Modifiers) -> Vec<Effect> {
+fn key(app: &mut Client, code: KeyCode, modifiers: Modifiers) -> Vec<Effect> {
     update(
         app,
         Msg::Terminal(TermEvent::Key(KeyEvent::new(code, modifiers))),
@@ -77,20 +79,20 @@ fn key(app: &mut Model, code: KeyCode, modifiers: Modifiers) -> Vec<Effect> {
 }
 
 /// Presses each char of `keys` as a plain key.
-fn keys(app: &mut Model, keys: &str) {
+fn keys(app: &mut Client, keys: &str) {
     for typed in keys.chars() {
         assert_eq!(key(app, KeyCode::Char(typed), Modifiers::NONE), []);
     }
 }
 
 /// Starts arrange mode with Alt+L.
-fn arrange(app: &mut Model) {
+fn arrange(app: &mut Client) {
     assert_eq!(key(app, KeyCode::Char('l'), Modifiers::ALT), []);
     assert!(app.arranges());
     draw(app);
 }
 
-fn mouse(app: &mut Model, kind: MouseEventKind, column: u16, row: u16) -> Vec<Effect> {
+fn mouse(app: &mut Client, kind: MouseEventKind, column: u16, row: u16) -> Vec<Effect> {
     let event = MouseEvent {
         kind,
         column,
@@ -102,7 +104,7 @@ fn mouse(app: &mut Model, kind: MouseEventKind, column: u16, row: u16) -> Vec<Ef
 
 /// The rectangle of the pane of `id` in arrange mode: the first column, the first row, the
 /// count of columns and the count of rows, the first two from 0.
-fn area_of(app: &Model, id: &str) -> (u16, u16, u16, u16) {
+fn area_of(app: &Client, id: &str) -> (u16, u16, u16, u16) {
     let area = mu_tui::solved_now(app)
         .pane_of(&block(id))
         .unwrap_or_else(|| panic!("no pane of {id}"))
@@ -331,7 +333,7 @@ fn enter_with_no_change_saves_nothing() {
 }
 
 /// Drags from the middle of the pane of `from` to the cell `to`, and releases there.
-fn drag_block(app: &mut Model, from: &str, to: (u16, u16)) {
+fn drag_block(app: &mut Client, from: &str, to: (u16, u16)) {
     let (x, y, width, height) = area_of(app, from);
     mouse(
         app,
@@ -573,7 +575,7 @@ fn an_arrange_entry_is_no_command() {
 }
 
 /// Two worlds on the device `laptop`, with the bindings `pairs` in `[keys.arrange]`.
-fn laptop_keys(pairs: &[(&str, &str)]) -> Model {
+fn laptop_keys(pairs: &[(&str, &str)]) -> Client {
     let mut app = laptop();
     support::bind_keys(&mut app, &[(mu_config::KeyContext::Arrange, pairs)]);
     draw(&mut app);
@@ -785,7 +787,7 @@ const NESTED: &[&str] = &[
 ];
 
 /// The rows of a screen of `width` columns, with no trailing spaces.
-fn rows_sized(app: &mut Model, width: u16) -> Vec<String> {
+fn rows_sized(app: &mut Client, width: u16) -> Vec<String> {
     let buffer = draw_sized(app, width);
     (0..buffer.area.height)
         .map(|y| {
@@ -846,14 +848,14 @@ fn a_border_that_cannot_move_says_why() {
 // A Reset of the event stream ends an edit of the layout.
 
 /// Gives `app` the events 1 to 3 of `alpha/aria`, which end a catch-up to 3.
-fn catch_up(app: &mut Model) {
+fn catch_up(app: &mut Client) {
     for seq in 1..=3 {
         update(app, Msg::Client(numbered("alpha/aria", seq)));
     }
 }
 
 /// Starts arrange mode and makes the block of the notices larger.
-fn arrange_larger_notices() -> Model {
+fn arrange_larger_notices() -> Client {
     let mut app = laptop_with(sidebar_lines());
     arrange(&mut app);
     keys(&mut app, "c>");
@@ -861,7 +863,7 @@ fn arrange_larger_notices() -> Model {
     app
 }
 
-fn says(app: &Model, text: &str) -> bool {
+fn says(app: &Client, text: &str) -> bool {
     app.notices().iter().any(|notice| notice.contains(text))
 }
 

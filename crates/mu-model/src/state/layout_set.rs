@@ -1,16 +1,17 @@
 //! The layouts of the client: the layout of the configuration, the layout of each entry of
-//! `[world-layouts]`, and the blocks in front of the stacks. It names no terminal and
-//! does not know the focus, so a method about the layout of one world takes that world as an
-//! argument.
+//! `[world-layouts]`, and the blocks in front of the stacks. It does not know the focus, so a
+//! method about the layout of one world takes that world as an argument.
 
 use std::collections::{BTreeMap, HashMap};
 
 use mu_config::layout::{BUILT_IN, Block, BlockId, BuiltIn, DEFAULT_LAYOUT, Layout, LayoutFile};
 use mu_config::{Choice, WorldId, layout_for};
 
+use crate::edge::{EditId, EditInfo, EditKind, Front};
+
 /// The plan of the default layout if the built-in default does not build. Its quiet stream is
 /// `sent`.
-pub const FALLBACK_LAYOUT: &[&str] = &["output", "editor below main"];
+pub(crate) const FALLBACK_LAYOUT: &[&str] = &["output", "editor below main"];
 
 /// The layout of a client whose configuration names none.
 fn default_layout() -> Layout {
@@ -40,6 +41,18 @@ pub(crate) struct LayoutSet {
     /// The names of the layouts that the server knows, or the built-in names before the first
     /// list of them.
     names: Vec<String>,
+    /// The edit that runs.
+    edit: Option<Edit>,
+    /// The id of the last edit, so each edit has an id of its own.
+    last_edit: EditId,
+}
+
+/// An edit of the layout on the screen.
+#[derive(Debug)]
+struct Edit {
+    info: EditInfo,
+    /// The layout from before the edit.
+    before: Layout,
 }
 
 /// The layout of the field `layout`, and the layouts of the entries of `[world-layouts]`.
@@ -87,6 +100,8 @@ impl LayoutSet {
             served: None,
             fronts: HashMap::new(),
             names: BUILT_IN.iter().map(|each| each.name.to_owned()).collect(),
+            edit: None,
+            last_edit: EditId::NONE,
         }
     }
 
@@ -175,6 +190,60 @@ impl LayoutSet {
         self.fronts.insert(first, block);
     }
 
+    /// The block in front of each stack, by the first block of the stack.
+    pub(crate) fn fronts(&self) -> Vec<Front> {
+        let mut fronts: Vec<Front> = self
+            .fronts
+            .iter()
+            .map(|(stack, shown)| Front {
+                stack: stack.clone(),
+                shown: shown.clone(),
+            })
+            .collect();
+        fronts.sort();
+        fronts
+    }
+
+    /// The edit that runs.
+    pub(crate) fn edit(&self) -> Option<EditInfo> {
+        self.edit.as_ref().map(|edit| edit.info)
+    }
+
+    /// Starts an edit of the layout of `world`, unless one runs.
+    pub(crate) fn begin_edit(&mut self, world: Option<&str>, kind: EditKind) -> Option<EditId> {
+        if self.edit.is_some() {
+            return None;
+        }
+        let id = self.last_edit.next();
+        self.last_edit = id;
+        self.edit = Some(Edit {
+            info: EditInfo { id, kind },
+            before: self.of(world).clone(),
+        });
+        Some(id)
+    }
+
+    /// Shows `layout`, a step of the edit `id` of the layout of `world`. With another edit, or
+    /// with none, nothing changes.
+    pub(crate) fn show_edit(&mut self, world: Option<&str>, id: EditId, layout: Layout) {
+        if self.edit().is_some_and(|edit| edit.id == id) {
+            self.show(world, layout);
+        }
+    }
+
+    /// Ends the edit that runs and leaves its layout. The result is whether the layout changed.
+    pub(crate) fn close_edit(&mut self, world: Option<&str>) -> bool {
+        let edit = self.edit.take();
+        edit.is_some_and(|edit| edit.before != *self.of(world))
+    }
+
+    /// Ends the edit that runs, and puts back the layout of `world` from before it.
+    pub(crate) fn drop_edit(&mut self, world: Option<&str>) -> Option<EditKind> {
+        let edit = self.edit.take()?;
+        self.show(world, edit.before);
+        Some(edit.info.kind)
+    }
+
     /// The names of the layouts that the server knows.
     pub(crate) fn names(&self) -> &[String] {
         &self.names
@@ -194,3 +263,6 @@ impl LayoutSet {
         self.names.get(next).map(String::as_str)
     }
 }
+
+#[cfg(test)]
+mod tests;

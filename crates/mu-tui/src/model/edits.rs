@@ -41,6 +41,11 @@ impl Drag {
         self.border.as_ref()
     }
 
+    /// Whether the mouse left the line of the press.
+    pub(crate) const fn moved(&self) -> bool {
+        self.moved
+    }
+
     /// Moves the border with the mouse at the cell, and gives the new layout. A cell that moves
     /// nothing gives none, and so does a size that the layout rules refuse.
     pub(crate) fn move_to(&mut self, column: u16, row: u16) -> Option<Layout> {
@@ -78,11 +83,9 @@ impl Drag {
 pub(crate) enum Release {
     /// The mouse did not move the border, so this is a click at the column and the row.
     Click(u16, u16),
-    /// The drag ended on the layout of its start. A border that the layout rules do not let move
-    /// gives the reason.
-    Same(Option<String>),
-    /// The drag changed the layout.
-    Changed,
+    /// The drag moved the border. If it ended on the layout of its start, a border that the layout
+    /// rules do not let move gives the reason.
+    Moved(Option<String>),
 }
 
 /// The edits of the layout, and the state of the mouse.
@@ -122,15 +125,20 @@ impl Edits {
         self.arrange.take()
     }
 
-    /// Ends arrange mode and the drag of a border. The result is what ended, and the layout from
-    /// before it. A press that moved no border is no edit.
-    pub(crate) fn end(&mut self) -> (Ended, Option<Layout>) {
-        let drag = self.drag.take().filter(|drag| drag.moved);
+    /// Ends arrange mode and the drag of a border. The result is what ended. A press that moved no
+    /// border is no edit.
+    pub(crate) fn end(&mut self) -> Ended {
+        let drag = self.drag.take().filter(Drag::moved);
         match (self.arrange.take(), drag) {
-            (Some(mode), _) => (Ended::Arrange, Some(mode.into_before())),
-            (None, Some(drag)) => (Ended::Drag, Some(drag.from)),
-            (None, None) => (Ended::Nothing, None),
+            (Some(_), _) => Ended::Arrange,
+            (None, Some(_)) => Ended::Drag,
+            (None, None) => Ended::Nothing,
         }
+    }
+
+    /// Forgets a press on a border that moved nothing.
+    pub(crate) fn forget_still_drag(&mut self) {
+        self.drag = self.drag.take().filter(Drag::moved);
     }
 
     /// Records the cell of a report of the mouse.
@@ -182,12 +190,10 @@ impl Edits {
     /// was on.
     pub(crate) fn release(&mut self, layout: &Layout) -> Option<Release> {
         let drag = self.drag.take()?;
-        Some(if !drag.moved {
-            Release::Click(drag.pressed.0, drag.pressed.1)
-        } else if *layout == drag.from {
-            Release::Same(drag.refused)
+        Some(if drag.moved {
+            Release::Moved(drag.refused.filter(|_| *layout == drag.from))
         } else {
-            Release::Changed
+            Release::Click(drag.pressed.0, drag.pressed.1)
         })
     }
 

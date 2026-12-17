@@ -1,0 +1,335 @@
+//! A core with no driver and no server, for the tests of its interface.
+
+#![allow(dead_code, reason = "each test binary uses a part of this module")]
+
+use std::cell::Cell;
+
+use mu_client::{ClientError, ClientEvent, LostCause, Refusal, Send, SendAnswer};
+use mu_config::Kind;
+use mu_config::layout::{BlockId, Change as LayoutChange, Layout, LayoutFile};
+use mu_model::{
+    Change, Changed, Command, Core, Effect, Held, Input, Level, LineKind, NoticeInfo, PaneId,
+    PaneKey, Port, Returned, SendMode, Sent, Setup, Snapshot, StatePart, core,
+};
+use mu_proto::{Event, EventKind, GetClientConfigResponse, NamedLayout, Source, World};
+
+pub const ARIA: &str = "alpha/aria";
+pub const BRYN: &str = "beta/bryn";
+
+thread_local! {
+    /// The time that the clock of a core of this test gives.
+    static NOW: Cell<i64> = const { Cell::new(0) };
+}
+
+/// A core and the port that drives it.
+pub struct Rig {
+    pub core: Core,
+    pub port: Port,
+    seq: Cell<u64>,
+}
+
+impl Rig {
+    /// A core with the worlds `alpha/aria` and `beta/bryn`, where the first one has the focus.
+    pub fn new() -> Self {
+        Self::with_config(reply("1"))
+    }
+
+    /// The core of [`Self::new`] with the configuration `reply`.
+    pub fn with_config(reply: GetClientConfigResponse) -> Self {
+        Self::of(Setup {
+            configuration: Some(reply),
+            worlds: Some(vec![ARIA.to_owned(), BRYN.to_owned()]),
+            ..Setup::new(Kind::Tui, "laptop".to_owned())
+        })
+    }
+
+    /// The core of [`Self::new`] with the layout of [`plan`].
+    pub fn with_layout(lines: &[&str], outputs: &[(&str, &[&str], bool)]) -> Self {
+        let rig = Self::with_config(GetClientConfigResponse {
+            layout_name: "mine".to_owned(),
+            layout: plan(lines, outputs).into(),
+            ..reply("1")
+        });
+        // A bad layout gives a notice, and the default layout stays.
+        assert_eq!(rig.port.kept_notices(), []);
+        rig
+    }
+
+    /// A core of `setup` at the time 0.
+    pub fn of(setup: Setup) -> Self {
+        NOW.set(0);
+        let (core, port) = core(Setup {
+            clock: || NOW.get(),
+            ..setup
+        });
+        Self {
+            core,
+            port,
+            seq: Cell::new(0),
+        }
+    }
+
+    /// Gives the time `now` to the core.
+    pub fn tick(&self, now: i64) {
+        NOW.set(now);
+        self.port.feed(Input::Tick);
+    }
+
+    /// Gives the item `item` of the event stream to the core.
+    pub fn feed(&self, item: ClientEvent) {
+        self.port.feed(Input::Event(item));
+    }
+
+    /// The next event of the journal, with the text `text` of `kind`.
+    pub fn event(&self, world: &str, kind: EventKind, text: &str, streams: &[&str]) {
+        self.seq.set(self.seq.get() + 1);
+        self.feed(ClientEvent::Event(Event {
+            seq: self.seq.get(),
+            world: world.to_owned(),
+            kind: kind.into(),
+            source: Source::SOURCE_GAME.into(),
+            text: text.to_owned(),
+            streams: streams.iter().map(ToString::to_string).collect(),
+            ..Default::default()
+        }));
+    }
+
+    /// The line `text` of the game of `world` in the stream `main`.
+    pub fn line(&self, world: &str, text: &str) {
+        self.line_in(world, text, &[]);
+    }
+
+    /// The line `text` of the game of `world` in `streams`.
+    pub fn line_in(&self, world: &str, text: &str, streams: &[&str]) {
+        self.event(world, EventKind::EVENT_KIND_LINE, text, streams);
+    }
+
+    pub fn prompt(&self, world: &str, text: &str) {
+        self.event(world, EventKind::EVENT_KIND_PROMPT, text, &[]);
+    }
+
+    /// A Reset to a journal with `events` events.
+    pub fn reset(&self, events: u64) {
+        self.seq.set(0);
+        self.feed(ClientEvent::Reset {
+            journal_id: "i".to_owned().into(),
+            first_seq: events.min(1),
+            last_seq: events,
+        });
+    }
+
+    /// The stream is back on the journal, whose last event the core did not read yet.
+    pub fn resume(&self) {
+        self.feed(ClientEvent::Resumed {
+            last_seq: self.seq.get() + 1,
+        });
+    }
+
+    pub fn lose(&self) {
+        self.feed(ClientEvent::Lost(LostCause::Ended));
+    }
+
+    /// Takes each effect and each change that waits.
+    pub fn take(&self) -> (Vec<Effect>, Vec<Change>) {
+        let (mut effects, mut changes) = (Vec::new(), Vec::new());
+        loop {
+            let taken = self.port.take();
+            effects.extend(taken.effects);
+            let Some(change) = taken.change else {
+                return (effects, changes);
+            };
+            changes.push(change);
+        }
+    }
+
+    /// What each change that waits names.
+    pub fn changed(&self) -> Vec<Changed> {
+        self.take().1.into_iter().map(|each| each.what).collect()
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        self.core.snapshot()
+    }
+
+    /// The server lists `worlds`.
+    pub fn list(&self, worlds: &[&str]) {
+        let worlds = worlds.iter().map(|id| World {
+            id: (*id).to_owned(),
+            ..Default::default()
+        });
+        self.port.feed(Input::Listed(Ok(worlds.collect())));
+    }
+
+    /// Gives `text` to the core, from the editor of the world in focus.
+    pub fn send(&self, text: &str) -> Sent {
+        self.send_for(self.snapshot().focus.as_deref(), text)
+    }
+
+    /// Gives `text` to the core, from the editor of `world`.
+    pub fn send_for(&self, world: Option<&str>, text: &str) -> Sent {
+        let world = world.map(str::to_owned);
+        self.core.send(world, text.to_owned(), SendMode::Whole)
+    }
+
+    pub fn focus(&self, world: &str) {
+        self.core.run(Command::Focus(world.to_owned()));
+    }
+
+    /// Sends `text` to the world in focus, and gives the send that goes to the server.
+    pub fn sent(&self, text: &str) -> Send {
+        assert_eq!(self.send(text), Sent::Taken);
+        send_of(&self.take().0).expect("a send that goes to the server")
+    }
+
+    /// The server takes `send`.
+    pub fn accept(&self, send: &Send) {
+        self.port.feed(Input::Answer {
+            send: send.id(),
+            answer: SendAnswer::Taken(None),
+        });
+    }
+
+    /// The server refuses `send` for `reason`.
+    pub fn refuse(&self, send: &Send, reason: &str) {
+        self.port.feed(Input::Answer {
+            send: send.id(),
+            answer: SendAnswer::Refused(ClientError::Refused {
+                refusal: Refusal::FailedPrecondition,
+                message: reason.to_owned(),
+            }),
+        });
+    }
+
+    /// Takes the returned texts of the worlds of `held`, as pairs of a world and a text.
+    pub fn take_returned(&self, held: &[(&str, &str)]) -> Vec<(String, String)> {
+        let held = held.iter().map(|(world, text)| Held {
+            world: (*world).to_owned(),
+            text: (*text).to_owned(),
+        });
+        let returned = self.core.take_returned(held.collect());
+        returned
+            .into_iter()
+            .map(|Returned { world, text }| (world, text))
+            .collect()
+    }
+
+    /// The pane of the output `main` of `world`.
+    pub fn main(&self, world: &str) -> PaneId {
+        let key = PaneKey::main(Some(world));
+        self.snapshot().pane(&key).expect("the pane of main")
+    }
+
+    /// The pane of the output `id` of the layout on the screen.
+    pub fn pane(&self, id: &str) -> PaneId {
+        self.snapshot().pane_of(&block(id)).expect("a pane")
+    }
+
+    /// The number and the text of each line of `pane`.
+    pub fn lines(&self, pane: PaneId) -> Vec<(u64, String)> {
+        let newest = self.core.lines(pane, None, 1000);
+        newest
+            .lines
+            .into_iter()
+            .map(|line| (line.number, line.text))
+            .collect()
+    }
+
+    /// The text of each notice line of `level` in the pane of `main` of `world`, oldest first.
+    pub fn notices(&self, world: &str, level: Level) -> Vec<String> {
+        let lines = self.core.lines(self.main(world), None, 1000).lines;
+        lines
+            .into_iter()
+            .filter(|line| line.kind == LineKind::Notice(level))
+            .map(|line| line.text)
+            .collect()
+    }
+
+    pub fn layout(&self) -> Layout {
+        self.snapshot().layout.layout
+    }
+}
+
+/// The send of `effects` that goes to the server.
+pub fn send_of(effects: &[Effect]) -> Option<Send> {
+    effects.iter().find_map(|effect| match effect {
+        Effect::Send(send) => Some(send.clone()),
+        _ => None,
+    })
+}
+
+pub fn block(id: &str) -> BlockId {
+    BlockId::new(id).expect("the id of a block")
+}
+
+/// `layout` with the output `side` on its right.
+pub fn with_side(layout: &Layout) -> Layout {
+    let change = LayoutChange::place("output as side right of main, 30%").expect("a sentence");
+    layout.apply(change).expect("a layout with side").layout
+}
+
+pub fn notice(level: Level, text: &str) -> NoticeInfo {
+    NoticeInfo {
+        level,
+        text: text.to_owned(),
+    }
+}
+
+/// The world `id` as the server lists it.
+pub fn listed(id: &str) -> World {
+    World {
+        id: id.to_owned(),
+        ..Default::default()
+    }
+}
+
+/// A configuration with the revision `revision`, which names no layout.
+pub fn reply(revision: &str) -> GetClientConfigResponse {
+    GetClientConfigResponse {
+        revision: revision.to_owned(),
+        store_hash: format!("hash {revision}"),
+        echo: "show".to_owned(),
+        ..Default::default()
+    }
+}
+
+/// The plan of the sentences `lines`, with the table of each output: its id, its streams, and
+/// whether it shows them of all worlds.
+pub fn plan(lines: &[&str], outputs: &[(&str, &[&str], bool)]) -> mu_proto::Plan {
+    let owned = |texts: &[&str]| texts.iter().map(ToString::to_string).collect::<Vec<_>>();
+    let mut file = LayoutFile {
+        place: owned(lines),
+        ..Default::default()
+    };
+    for (id, show, all_worlds) in outputs {
+        let table = file.outputs.entry((*id).to_owned()).or_default();
+        table.show = Some(owned(show));
+        table.all_worlds = *all_worlds;
+    }
+    mu_model::plan_message(file)
+}
+
+/// The layout `name` with the sentences `lines`, for the world or the game `key`.
+pub fn world_layout(key: &str, name: &str, lines: &[&str]) -> NamedLayout {
+    NamedLayout {
+        key: key.to_owned(),
+        name: name.to_owned(),
+        plan: plan(lines, &[]).into(),
+        ..Default::default()
+    }
+}
+
+/// The change that names `parts`.
+pub fn parts(parts: &[StatePart]) -> Changed {
+    Changed::Parts(parts.to_vec())
+}
+
+/// The pane and the texts of a change with lines.
+pub fn texts(changed: &Changed) -> Option<(PaneId, Vec<&str>)> {
+    match changed {
+        Changed::Lines(new) => Some((
+            new.pane,
+            new.lines.iter().map(|line| line.text.as_str()).collect(),
+        )),
+        Changed::Parts(_) => None,
+    }
+}

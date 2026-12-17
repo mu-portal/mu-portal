@@ -24,7 +24,8 @@ const ALLOWED_EDGES: &[(&str, &[&str])] = &[
     ("mu-fake-server", &["mu-core"]),
     ("mu-server", &["mu-config", "mu-core", "mu-proto"]),
     ("mu-client", &["mu-proto"]),
-    ("mu-tui", &["mu-client", "mu-config", "mu-proto"]),
+    ("mu-model", &["mu-client", "mu-config", "mu-proto"]),
+    ("mu-tui", &["mu-config", "mu-model"]),
     (
         "mu-cli",
         &[
@@ -34,6 +35,7 @@ const ALLOWED_EDGES: &[(&str, &[&str])] = &[
             "mu-server",
             "mu-tui",
             "mu-client",
+            "mu-model",
             "mu-proto",
         ],
     ),
@@ -41,11 +43,15 @@ const ALLOWED_EDGES: &[(&str, &[&str])] = &[
 
 /// Each member and the members that only its `[dev-dependencies]` can name.
 /// Cargo accepts a cycle through a dev-dependency, so the integration tests
-/// of `mu-core` can use the fake games that depend on `mu-core`.
-const ALLOWED_DEV_EDGES: &[(&str, &[&str])] = &[("mu-core", &["mu-fake-server"])];
+/// of `mu-core` can use the fake games that depend on `mu-core`. The tests of `mu-tui` give the
+/// events of the server to the core.
+const ALLOWED_DEV_EDGES: &[(&str, &[&str])] = &[
+    ("mu-core", &["mu-fake-server"]),
+    ("mu-tui", &["mu-client", "mu-proto"]),
+];
 
 /// Each member and the third-party crates that it can use, in any dependency table.
-/// `mu-core` and `mu-tui` get no crate of the wire format.
+/// `mu-core`, `mu-model` and `mu-tui` get no crate of the wire format.
 const ALLOWED_CRATES: &[(&str, &[&str])] = &[
     ("mu-proto", &["buffa", "connectrpc", "connectrpc-build"]),
     (
@@ -143,6 +149,19 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "mu-model",
+        &[
+            "futures",
+            "hex",
+            "nucleo-matcher",
+            "proptest",
+            "tokio",
+            "tracing",
+            "tracing-subscriber",
+            "unicode-segmentation",
+        ],
+    ),
+    (
         "mu-tui",
         &[
             "anstyle",
@@ -151,7 +170,6 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "base64",
             "futures",
             "insta",
-            "nucleo-matcher",
             "proptest",
             "ratatui",
             "ratatui-textarea",
@@ -766,6 +784,21 @@ fn dev_edge_refuses_normal_dependency() {
 }
 
 #[test]
+fn tui_to_client_fails() {
+    let fixture = fixture().append("mu-tui", "mu-client = { path = \"../mu-client\" }\n");
+    assert_eq!(violations(fixture.root()), forbidden("mu-tui", "mu-client"));
+}
+
+#[test]
+fn a_test_of_the_tui_names_the_client() {
+    let fixture = fixture().append(
+        "mu-tui",
+        "\n[dev-dependencies]\nmu-client = { path = \"../mu-client\" }\nmu-proto = { path = \"../mu-proto\" }\n",
+    );
+    assert_eq!(violations(fixture.root()), vec![]);
+}
+
+#[test]
 fn core_to_tui_fails() {
     let fixture = fixture().append("mu-core", "mu-tui = { path = \"../mu-tui\" }\n");
     assert_eq!(violations(fixture.root()), forbidden("mu-core", "mu-tui"));
@@ -844,6 +877,27 @@ fn client_to_core_fails() {
     assert_eq!(
         violations(fixture.root()),
         forbidden("mu-client", "mu-core")
+    );
+}
+
+#[test]
+fn model_to_tui_fails() {
+    let fixture = fixture().append("mu-model", "mu-tui = { path = \"../mu-tui\" }\n");
+    assert_eq!(violations(fixture.root()), forbidden("mu-model", "mu-tui"));
+}
+
+#[test]
+fn model_to_ratatui_fails() {
+    let fixture = fixture()
+        .replace_in_file(
+            Path::new("Cargo.toml"),
+            "tokio = \"1\"\n",
+            "tokio = \"1\"\nratatui = \"0.30\"\n",
+        )
+        .append("mu-model", "ratatui = { workspace = true }\n");
+    assert_eq!(
+        violations(fixture.root()),
+        forbidden_crate("mu-model", "ratatui")
     );
 }
 
@@ -1276,6 +1330,28 @@ fn graph(edges: &[(&str, &[(&str, DependencyKind)])]) -> Vec<Resolved> {
 fn mu_links_no_ring() {
     let graph = resolved_graph(&support::repo_root().join("Cargo.toml"));
     assert!(!links(&graph, "mu-cli", "ring"));
+}
+
+/// The crates that draw on a terminal or read its keys, and the generator of a binding. Each client
+/// draws with its own crates, and a binding is a crate of its own, so `mu-model` links none of them.
+const CRATES_OF_A_CLIENT: &[&str] = &[
+    "crossterm",
+    "ratatui",
+    "ratatui-core",
+    "ratatui-textarea",
+    "termina",
+    "uniffi",
+];
+
+#[test]
+fn mu_model_links_no_terminal() {
+    let graph = resolved_graph(&support::repo_root().join("Cargo.toml"));
+    let linked: Vec<&str> = CRATES_OF_A_CLIENT
+        .iter()
+        .copied()
+        .filter(|library| links(&graph, "mu-model", library))
+        .collect();
+    assert_eq!(linked, Vec::<&str>::new());
 }
 
 /// The libraries of a network transport. A network transport is a crate of its own, so

@@ -1,0 +1,3 @@
+kind: Changed
+body: When the theme changes, each older notice line and each older system line takes its new leader and its new colors at once. The text and the colors that a game sent stay.
+time: 2026-12-16T20:59:32.155545-05:00

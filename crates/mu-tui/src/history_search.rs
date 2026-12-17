@@ -8,10 +8,10 @@ use ratatui::text::{Line, Span};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::completion::Anchor;
-use crate::entry_view::{Styles, erase_last, marked, rank_words};
-use crate::history::History;
+use crate::entry_view::{Styles, erase_last, marked};
 use crate::modal::ModalMove;
 use crate::width::Profile;
+use mu_model::rank::rank_words;
 
 /// The title of the history search, on the top row of its frame.
 pub(crate) const TITLE: &str = "History";
@@ -50,10 +50,10 @@ pub struct Search {
 }
 
 impl Search {
-    /// The search of `history` with the search text `filter`, which holds no line break, next to
-    /// the editor at `anchor`. The last row is selected.
+    /// The search of `history`, the oldest text first, with the search text `filter`, which holds
+    /// no line break, next to the editor at `anchor`. The last row is selected.
     #[must_use]
-    pub fn new(history: &History, filter: &str, anchor: Anchor) -> Self {
+    pub fn new(history: &[String], filter: &str, anchor: Anchor) -> Self {
         let mut search = Self {
             filter: one_line(filter),
             entries: entries_of(history),
@@ -144,7 +144,7 @@ impl Search {
 
     /// Reads `history` again. The selected text stays selected if it still has a row. Otherwise
     /// the last row is selected.
-    pub fn set_history(&mut self, history: &History) {
+    pub fn set_history(&mut self, history: &[String]) {
         let selected = self.selected_text().map(str::to_owned);
         self.entries = entries_of(history);
         self.build();
@@ -222,16 +222,15 @@ fn one_line(text: &str) -> String {
 }
 
 /// Each different text of `history` at its newest place, the newest first.
-fn entries_of(history: &History) -> Vec<Entry> {
-    let texts: Vec<&str> = history.iter().collect();
+fn entries_of(history: &[String]) -> Vec<Entry> {
     let mut seen = HashSet::new();
-    texts
-        .into_iter()
+    history
+        .iter()
         .enumerate()
         .rev()
         .filter(|(_, text)| seen.insert(*text))
         .map(|(place, text)| Entry {
-            text: text.to_owned(),
+            text: text.clone(),
             place,
         })
         .collect()

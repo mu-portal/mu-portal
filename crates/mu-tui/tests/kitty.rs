@@ -1,7 +1,7 @@
 //! The kitty graphics command that sends an image.
 
+use mu_tui::Image;
 use mu_tui::kitty::transmit;
-use mu_tui::store::Image;
 
 #[test]
 fn small_image_is_one_chunk() {

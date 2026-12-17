@@ -3,7 +3,7 @@
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 
-use crate::store::Image;
+use crate::pane::Image;
 
 /// The most base64 bytes in one chunk of a command.
 const CHUNK: usize = 4096;

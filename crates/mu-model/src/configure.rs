@@ -1,0 +1,139 @@
+//! How the state applies the client configuration that the server sends.
+
+use mu_config::layout::Layout;
+use mu_config::{Echo, KeyContext, Label, Segment};
+use mu_proto::{Binding, GetClientConfigResponse};
+
+use crate::edge::{Configuration, KeyBinding, Level};
+use crate::plan::layout_file;
+use crate::state::State;
+use crate::state::layout_set::WorldLayouts;
+
+impl State {
+    /// Applies the client configuration `reply`. A reply with the revision of the last applied
+    /// one changes only the store hash. For a reply with another revision:
+    ///
+    /// - The echo takes its echo if [`Echo::named`] knows the name. Else the echo stays, and a
+    ///   notice names it.
+    /// - The edit of the layout ends, because its layout is of the old reply.
+    /// - The layout, the label and the segments take their values if they pass the checks of
+    ///   `mu-config`. Else the old value stays, and a notice names the field. The layouts of
+    ///   the world entries replace the old ones, and a bad one gives a notice and no entry.
+    /// - The keys and the theme go to the client as they are, and the client checks them.
+    /// - Each of its notices that the last applied reply did not hold becomes a notice line.
+    pub(crate) fn apply(&mut self, reply: GetClientConfigResponse) {
+        self.follow.applied(reply.store_hash.clone().into());
+        self.configuration.store_hash.clone_from(&reply.store_hash);
+        let first = !std::mem::replace(&mut self.configured, true);
+        if !first && self.configuration.revision == reply.revision {
+            return;
+        }
+        match Echo::named(&reply.echo) {
+            Some(echo) => self.echo = echo,
+            None => self.notice(
+                Level::Error,
+                &format!("the server sent the bad echo {:?}", reply.echo),
+            ),
+        }
+        let ended = self.drop_edit();
+        self.say_ended("the configuration changed", ended);
+        self.apply_layouts(&reply);
+        let label = self.label_of(&reply);
+        let (left, right) = self.segments_of(&reply);
+        let notices: Vec<String> = reply.notices.into_iter().map(|each| each.text).collect();
+        let last = std::mem::replace(&mut self.config_notices, notices.clone());
+        for text in notices.iter().filter(|text| !last.contains(text)) {
+            self.notice(Level::Warning, text);
+        }
+        self.configuration = Configuration {
+            revision: reply.revision,
+            store_hash: reply.store_hash,
+            shadowed_keys: reply.shadowed_keys,
+            bindings: [
+                (KeyContext::Panes, reply.bindings),
+                (KeyContext::Modal, reply.modal_bindings),
+                (KeyContext::Completion, reply.completion_bindings),
+                (KeyContext::Arrange, reply.arrange_bindings),
+            ]
+            .into_iter()
+            .flat_map(|(context, bindings)| {
+                bindings.into_iter().map(move |each| bound(context, each))
+            })
+            .collect(),
+            theme: reply.theme.into_iter().collect(),
+            label,
+            left,
+            right,
+        };
+    }
+
+    /// Takes the layouts of `reply`. A reply with no line of a layout keeps the layout.
+    fn apply_layouts(&mut self, reply: &GetClientConfigResponse) {
+        if !reply.layout.lines.is_empty() {
+            match Layout::from_file(&layout_file(&reply.layout)) {
+                Ok(layout) => self.layouts.serve_default(&reply.layout_name, layout),
+                Err(error) => self.notice(
+                    Level::Error,
+                    &format!(
+                        "the server sent the bad layout {}: {error}",
+                        reply.layout_name
+                    ),
+                ),
+            }
+        }
+        let mut worlds = WorldLayouts::new();
+        for entry in &reply.world_layouts {
+            match Layout::from_file(&layout_file(&entry.plan)) {
+                Ok(layout) => {
+                    worlds.insert(entry.key.clone(), (entry.name.clone(), layout));
+                }
+                Err(error) => self.notice(
+                    Level::Error,
+                    &format!(
+                        "the server sent the bad layout {} for {}: {error}",
+                        entry.name, entry.key
+                    ),
+                ),
+            }
+        }
+        self.layouts.serve(worlds);
+    }
+
+    /// The label of `reply`, or the last one for an empty or a bad label.
+    fn label_of(&mut self, reply: &GetClientConfigResponse) -> Label {
+        if !reply.tab_label.is_empty() {
+            match Label::parse(&reply.tab_label) {
+                Ok(label) => return label,
+                Err(error) => self.notice(
+                    Level::Error,
+                    &format!("the server sent the bad tab label: {error}"),
+                ),
+            }
+        }
+        self.configuration.label.clone()
+    }
+
+    /// The segments of `reply`, or the last ones if one of them is bad.
+    fn segments_of(&mut self, reply: &GetClientConfigResponse) -> (Vec<Segment>, Vec<Segment>) {
+        let checked = Segment::check(&reply.statusline_left)
+            .and_then(|left| Segment::check(&reply.statusline_right).map(|right| (left, right)));
+        checked.unwrap_or_else(|error| {
+            self.notice(
+                Level::Error,
+                &format!("the server sent a bad statusline: {error}"),
+            );
+            (
+                self.configuration.left.clone(),
+                self.configuration.right.clone(),
+            )
+        })
+    }
+}
+
+fn bound(context: KeyContext, binding: Binding) -> KeyBinding {
+    KeyBinding {
+        context,
+        key: binding.key,
+        entry: binding.entry,
+    }
+}

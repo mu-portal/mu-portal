@@ -35,9 +35,8 @@ views {
 
   view targetCrates {
     title 'Target crates'
-    description 'The crates of the target state and their allowed dependencies. A crate is the unit of a layer, and a test enforces the crate edges. In the target state, mu-tui has no edge to mu-client and none to mu-proto. The name client-model is a working name, and the binding crate has no name yet. Blue means built. Green means planned.'
+    description 'The crates of the target state and their allowed dependencies. A crate is the unit of a layer, and a test enforces the crate edges. Only the tests of mu-tui name mu-client and mu-proto. The binding crate has no name yet. Blue means built. Green means planned.'
     include workspace, workspace.*
-    exclude workspace.muTui -> workspace.muClient, workspace.muTui -> workspace.muProto
   }
 
   view targetReach {

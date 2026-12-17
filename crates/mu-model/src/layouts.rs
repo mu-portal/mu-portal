@@ -1,61 +1,17 @@
-//! The changes of the layout in the client: each one changes the plan on the screen at once,
-//! and returns the effect that saves it on the server.
+//! The commands that change, choose or show the layout. A change shows on the screen at once, and an
+//! effect saves it on the server. The choice of a layout goes to the server, and it shows with the
+//! next configuration.
 
 use mu_config::layout::{
-    Block, BlockId, BlockKind, Change, Layout, LayoutFile, LineRef, REWRITTEN, Step, TableChange,
-    TableFile, list_text,
+    Block, BlockId, BlockKind, Change, Layout, LineRef, REWRITTEN, Step, TableChange, list_text,
 };
 use mu_config::stream::Patterns;
 use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target};
-use mu_proto as proto;
 
-use crate::model::{Level, Model, World};
-use crate::update::Effect;
-
-/// The content of a layout file that the API message `plan` holds. An empty `show` is the
-/// default.
-#[must_use]
-pub fn layout_file(plan: &proto::Plan) -> LayoutFile {
-    LayoutFile {
-        place: plan.lines.clone(),
-        quiet: plan.quiet.clone(),
-        outputs: plan
-            .outputs
-            .iter()
-            .map(|(id, table)| {
-                let file = TableFile {
-                    show: (!table.show.is_empty()).then(|| table.show.clone()),
-                    omit: table.omit.clone(),
-                    all_worlds: table.all_worlds,
-                };
-                (id.clone(), file)
-            })
-            .collect(),
-    }
-}
-
-/// The API message of the content of a layout file.
-#[must_use]
-pub fn plan_message(file: LayoutFile) -> proto::Plan {
-    proto::Plan {
-        lines: file.place,
-        quiet: file.quiet,
-        outputs: file
-            .outputs
-            .into_iter()
-            .map(|(id, table)| {
-                let table = proto::OutputTable {
-                    show: table.show.unwrap_or_default(),
-                    omit: table.omit,
-                    all_worlds: table.all_worlds,
-                    ..Default::default()
-                };
-                (id, table)
-            })
-            .collect(),
-        ..Default::default()
-    }
-}
+use crate::edge::{EditId, EditKind, Level};
+use crate::input::Effect;
+use crate::state::State;
+use crate::state::session::World;
 
 /// The change that the words after the id of `/output <id>` give.
 fn table_change(field: &str, value: &str) -> Result<TableChange, String> {
@@ -77,45 +33,74 @@ fn table_change(field: &str, value: &str) -> Result<TableChange, String> {
     }
 }
 
-impl Model {
-    /// Puts `layout` on the screen under the new name `name`, and returns the effect that
-    /// saves it. The choice in use then names it.
-    fn save_as(&mut self, name: &LayoutName, layout: Layout) -> Vec<Effect> {
+impl State {
+    /// Puts `layout` on the screen under the new name `name`, and saves it. The choice in use then
+    /// names it.
+    fn save_as(&mut self, name: &LayoutName, layout: Layout) {
         let plan = layout.file();
         let then = Some(self.choice());
         let world = self.session.focused().map(World::id);
         self.layouts
             .show_as(world, name.as_str().to_owned(), layout);
-        vec![Effect::SaveLayout {
+        self.outbox.effect(Effect::SaveLayout {
             name: name.as_str().to_owned(),
             plan,
             device: self.device.clone(),
             then,
-        }]
+        });
     }
 
-    /// Puts `layout` on the screen and saves nothing: a step of a drag, or of arrange mode.
-    pub(crate) fn show_layout(&mut self, layout: Layout) {
+    /// The entry or the field that gives the layout on the screen.
+    fn choice(&self) -> Choice {
+        self.layouts.choice(self.focused())
+    }
+
+    /// Starts an edit of the layout on the screen, unless one runs.
+    pub(crate) fn begin_edit(&mut self, kind: EditKind) -> Option<EditId> {
         let world = self.session.focused().map(World::id);
-        self.layouts.show(world, layout);
+        self.layouts.begin_edit(world, kind)
     }
 
-    /// The effect that saves the layout on the screen. A player layout keeps its name, and each
+    /// Shows `layout`, a step of the edit `id`, and saves nothing. With another edit, or with
+    /// none, nothing changes.
+    pub(crate) fn show_edit(&mut self, id: EditId, layout: Layout) {
+        let world = self.session.focused().map(World::id);
+        self.layouts.show_edit(world, id, layout);
+    }
+
+    /// Ends the edit `id`. With `save`, it saves the layout, unless the edit changed nothing.
+    /// Otherwise it puts back the layout from before the edit. With another edit, or with none,
+    /// nothing changes.
+    pub(crate) fn end_edit(&mut self, id: EditId, save: bool) {
+        if self.layouts.edit().is_none_or(|edit| edit.id != id) {
+            return;
+        }
+        if !save {
+            self.drop_edit();
+            return;
+        }
+        let world = self.session.focused().map(World::id);
+        if self.layouts.close_edit(world) {
+            self.save_shown();
+        }
+    }
+
+    /// Saves the layout on the screen. A player layout keeps its name, and each
     /// world that uses it gets the change. A built-in layout gives a new layout, and the choice
     /// in use then names it.
-    pub(crate) fn save_shown(&mut self) -> Vec<Effect> {
-        let name = self.layout_name().to_owned();
+    fn save_shown(&mut self) {
+        let name = self.layouts.name_of(self.focused()).to_owned();
         let layout = self.layout().clone();
         let file = layout.file();
         match save_target(&self.choice(), &name, Some(&self.device)) {
             Ok(SaveTarget::Same(name)) => {
                 self.layouts.show_saved(name.as_str(), &layout);
-                vec![Effect::SaveLayout {
+                self.outbox.effect(Effect::SaveLayout {
                     name: name.as_str().to_owned(),
                     plan: file,
                     device: self.device.clone(),
                     then: None,
-                }]
+                });
             }
             Ok(SaveTarget::New(target)) => self.save_as(&target, layout),
             Err(error) => {
@@ -123,62 +108,59 @@ impl Model {
                     Level::Warning,
                     &format!("the layout is not saved: {error}. Use /layout save <name>"),
                 );
-                Vec::new()
             }
         }
     }
 
     /// Applies `change` to the layout on the screen and saves the result. A change that the
     /// layout rules refuse changes nothing and gives a notice.
-    pub(crate) fn change_layout(&mut self, change: Change) -> Vec<Effect> {
+    fn change_layout(&mut self, change: Change) {
         match self.layout().apply(change) {
             // A change that gives the same plan changes nothing, so it saves nothing.
-            Ok(changed) if &changed.layout == self.layout() => Vec::new(),
+            Ok(changed) if &changed.layout == self.layout() => {}
             Ok(changed) => {
                 // The notice goes to an output of the new layout, so it shows after the change.
-                self.show_layout(changed.layout);
+                let world = self.session.focused().map(World::id);
+                self.layouts.show(world, changed.layout);
                 if changed.rewritten {
                     self.notice(Level::Info, REWRITTEN);
                 }
-                self.save_shown()
+                self.save_shown();
             }
             Err(error) => {
                 self.notice(Level::Warning, &error.to_string());
-                Vec::new()
             }
         }
     }
 
     /// The change of `/place <sentence>`.
-    pub(crate) fn place(&mut self, sentence: &str) -> Vec<Effect> {
+    pub(crate) fn place(&mut self, sentence: &str) {
         match Change::place(sentence) {
             Ok(change) => self.change_layout(change),
             Err(error) => {
                 self.notice(Level::Warning, &format!("{sentence}: {error}"));
-                Vec::new()
             }
         }
     }
 
     /// The change of `/pane hide <id>`.
-    pub(crate) fn pane_hide(&mut self, id: &str) -> Vec<Effect> {
+    pub(crate) fn pane_hide(&mut self, id: &str) {
         match BlockId::new(id) {
             Ok(id) => self.change_layout(Change::Hide(id)),
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{id}: {reason}"));
-                Vec::new()
             }
         }
     }
 
     /// The change of `/pane size <id> <size>`. The size `fill` removes the size.
-    pub(crate) fn pane_size(&mut self, text: &str) -> Vec<Effect> {
+    pub(crate) fn pane_size(&mut self, text: &str) {
         let Some((id, size)) = text.split_once(' ') else {
             self.notice(
                 Level::Warning,
                 "/pane size needs the id of a block and a size",
             );
-            return Vec::new();
+            return;
         };
         let change = BlockId::new(id)
             .map_err(str::to_owned)
@@ -187,7 +169,6 @@ impl Model {
             Ok(change) => self.change_layout(change),
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{text}: {reason}"));
-                Vec::new()
             }
         }
     }
@@ -229,7 +210,7 @@ impl Model {
 
     /// `/output <id>`, which prints the table, or `/output <id> <field> <value>`, which changes
     /// one field of it.
-    pub(crate) fn output(&mut self, text: &str) -> Vec<Effect> {
+    pub(crate) fn output(&mut self, text: &str) {
         let mut words = text.trim().splitn(3, char::is_whitespace);
         let id = words.next().unwrap_or_default();
         let field = words.next();
@@ -238,7 +219,7 @@ impl Model {
             Ok(id) => id,
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{text}: {reason}"));
-                return Vec::new();
+                return;
             }
         };
         let Some(field) = field else {
@@ -248,40 +229,38 @@ impl Model {
                     Level::Warning,
                     &format!("{id}: no output of the layout has this id"),
                 );
-                return Vec::new();
+                return;
             }
             for line in layout.table(&id).text(&id) {
                 self.reply(&line);
             }
-            return Vec::new();
+            return;
         };
         match table_change(field, value) {
             Ok(change) => self.change_layout(Change::Output(id, change)),
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{text}: {reason}"));
-                Vec::new()
             }
         }
     }
 
     /// `/quiet`, which prints the quiet streams, or `/quiet <patterns>`, which sets them.
-    pub(crate) fn quiet(&mut self, text: Option<&str>) -> Vec<Effect> {
+    pub(crate) fn quiet(&mut self, text: Option<&str>) {
         let Some(text) = text.map(str::trim).filter(|text| !text.is_empty()) else {
             let line = list_text("quiet", self.layout().quiet());
             self.reply(&line);
-            return Vec::new();
+            return;
         };
         match Patterns::read(text) {
             Ok(quiet) => self.change_layout(Change::Quiet(quiet)),
             Err((word, reason)) => {
                 self.notice(Level::Warning, &format!("{word}: {reason}"));
-                Vec::new()
             }
         }
     }
 
     /// The change of `/layout insert <number> <sentence>`.
-    pub(crate) fn layout_insert(&mut self, text: &str) -> Vec<Effect> {
+    pub(crate) fn layout_insert(&mut self, text: &str) {
         let parsed = text.split_once(' ').and_then(|(number, sentence)| {
             Some((number.parse::<usize>().ok()?, Step::parse(sentence.trim())))
         });
@@ -289,34 +268,31 @@ impl Model {
             Some((number, Ok(new))) => self.change_layout(Change::Insert(number, new)),
             Some((_, Err(error))) => {
                 self.notice(Level::Warning, &format!("{text}: {error}"));
-                Vec::new()
             }
             None => {
                 self.notice(
                     Level::Warning,
                     "/layout insert needs the number of the new line and a sentence",
                 );
-                Vec::new()
             }
         }
     }
 
     /// The change of `/layout delete <line>`.
-    pub(crate) fn layout_delete(&mut self, line: &str) -> Vec<Effect> {
+    pub(crate) fn layout_delete(&mut self, line: &str) {
         match LineRef::parse(line.trim()) {
             Ok(line) => self.change_layout(Change::Delete(line)),
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{line}: {reason}"));
-                Vec::new()
             }
         }
     }
 
     /// The change of `/layout edit <line> <sentence>`.
-    pub(crate) fn layout_edit(&mut self, text: &str) -> Vec<Effect> {
+    pub(crate) fn layout_edit(&mut self, text: &str) {
         let Some((line, sentence)) = text.split_once(' ') else {
             self.notice(Level::Warning, "/layout edit needs a line and a sentence");
-            return Vec::new();
+            return;
         };
         let change = LineRef::parse(line)
             .map_err(str::to_owned)
@@ -329,73 +305,73 @@ impl Model {
             Ok(change) => self.change_layout(change),
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{text}: {reason}"));
-                Vec::new()
             }
         }
     }
 
-    /// The effect of `/layout use <name>`: the field `layout` of the device layer takes `name`.
-    pub(crate) fn layout_use(&mut self, name: &str) -> Vec<Effect> {
+    /// `/layout use <name>`: the field `layout` of the device layer takes `name`.
+    pub(crate) fn layout_use(&mut self, name: &str) {
         if self.choice() != Choice::Default {
-            self.notice(Level::Warning,
+            self.notice(
+                Level::Warning,
                 "this world has a layout of its own, so the screen does not change. Use /layout here <name>",
             );
         }
-        vec![Effect::UseLayout {
+        self.outbox.effect(Effect::UseLayout {
             device: self.device.clone(),
             name: Some(name.to_owned()),
             choice: Choice::Default,
-        }]
+        });
     }
 
-    /// The effect of `/layout here <name>`, or of `/layout here` with no name.
-    pub(crate) fn layout_here(&mut self, name: Option<&str>) -> Vec<Effect> {
+    /// `/layout here <name>`, or `/layout here` with no name.
+    pub(crate) fn layout_here(&mut self, name: Option<&str>) {
         let Some(world) = self.focused().map(str::to_owned) else {
             self.notice(
                 Level::Warning,
                 "no world has the focus, so /layout here sets no layout",
             );
-            return Vec::new();
+            return;
         };
         let Ok(key) = world.parse::<WorldKey>() else {
             self.notice(
                 Level::Warning,
                 &format!("{world} is no world id, so /layout here sets no layout"),
             );
-            return Vec::new();
+            return;
         };
-        vec![Effect::UseLayout {
+        self.outbox.effect(Effect::UseLayout {
             device: self.device.clone(),
             name: name.map(str::to_owned),
             choice: Choice::Entry(key),
-        }]
+        });
     }
 
-    /// The effect of `/layout save <name>`: the layout on the screen under `name`, which the
+    /// `/layout save <name>`: the layout on the screen under `name`, which the
     /// choice in use then names.
-    pub(crate) fn layout_save(&mut self, name: &str) -> Vec<Effect> {
+    pub(crate) fn layout_save(&mut self, name: &str) {
         match LayoutName::new(name) {
             Ok(name) => {
                 let layout = self.layout().clone();
-                self.save_as(&name, layout)
+                self.save_as(&name, layout);
             }
             Err(error) => {
                 self.notice(Level::Warning, &error.to_string());
-                Vec::new()
             }
         }
     }
 
-    /// The effect of the next layout after the one on the screen, in the order of the server.
-    pub(crate) fn layout_after(&self) -> Vec<Effect> {
-        let Some(name) = self.layouts.name_after(self.focused()) else {
-            return Vec::new();
+    /// Uses the next layout after the one on the screen, in the order of the server.
+    pub(crate) fn layout_after(&mut self) {
+        let name = self.layouts.name_after(self.focused()).map(str::to_owned);
+        let Some(name) = name else {
+            return;
         };
-        vec![Effect::UseLayout {
+        self.outbox.effect(Effect::UseLayout {
             device: self.device.clone(),
-            name: Some(name.to_owned()),
+            name: Some(name),
             choice: self.choice(),
-        }]
+        });
     }
 }
 

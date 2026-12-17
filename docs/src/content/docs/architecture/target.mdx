@@ -44,7 +44,7 @@ The view shows two of the `mu` verbs. Each `mu` verb calls the API in the same w
 
 ## The client core
 
-The client core is the shared Rust code under every surface. Read the layers from this view: the wire, the transport, the connection, the screen rules and the binding. The terminal client uses the screen rules, and the Apple apps call the binding from Swift. The MCP server and the `mu` verbs use the connection layer, and they do not use the screen rules.
+The client core is the shared Rust code under every surface. Read the layers from this view: the wire, the transport, the connection, the screen rules and the binding. Only the binding and the network transports are not built. The terminal client uses the screen rules, and the Apple apps call the binding from Swift. The MCP server and the `mu` verbs use the connection layer, and they do not use the screen rules.
 
 <LikeC4View viewId="targetClientCore" />
 
@@ -56,7 +56,7 @@ Three rules keep the layers apart:
 
 ## The crates
 
-Read from this view which crates are new and which dependencies they add. The terminal client then reaches the server only through `client-model`. So `mu-tui` loses its edges to `mu-client` and `mu-proto`. The name `client-model` is a working name, and the binding crate has no name yet. The transport and the connection are in `mu-client`.
+Read from this view which crate is new and which dependency it adds. The terminal client reaches the server only through `mu-model`, the crate of the screen rules, and only the tests of `mu-tui` name `mu-client` and `mu-proto`. The binding crate is new, and it has no name yet. The transport and the connection are in `mu-client`.
 
 <LikeC4View viewId="targetCrates" />
 

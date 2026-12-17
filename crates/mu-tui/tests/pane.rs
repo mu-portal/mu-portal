@@ -3,10 +3,11 @@
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
+use mu_config::theme::Color as TextColor;
+use mu_model::{StyleRun, StyledText, TextStyle};
 use mu_tui::probe::Outcome;
-use mu_tui::store::{Image, LineId};
 use mu_tui::width::Profile;
-use mu_tui::{Caps, OutputPane, PaneState, Position};
+use mu_tui::{Caps, Image, LineId, OutputPane, PaneState, Position};
 use ratatui::buffer::{Buffer, CellDiffOption};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -65,12 +66,32 @@ fn numbers(range: std::ops::RangeInclusive<u32>) -> impl Iterator<Item = String>
     range.map(|n| n.to_string())
 }
 
-fn id_of(pane: &PaneState, text: &str) -> LineId {
-    pane.store()
-        .lines()
-        .find(|(_, line)| line.text == text)
-        .map(|(id, _)| id)
+fn id_of(pane: &mut PaneState, text: &str) -> LineId {
+    (pane.first().0..)
+        .map(LineId)
+        .map_while(|id| pane.text_of(id).map(|line| (id, line == text)))
+        .find_map(|(id, found)| found.then_some(id))
         .unwrap()
+}
+
+/// `text` with a color from each byte of `colors` to the next one, or to the end.
+fn colored(text: &str, colors: &[(u32, TextColor)]) -> StyledText {
+    let ends = colors.iter().skip(1).map(|(start, _)| *start);
+    let last = u32::try_from(text.len()).unwrap();
+    let runs = colors.iter().zip(ends.chain([last]));
+    StyledText {
+        text: text.to_owned(),
+        runs: runs
+            .map(|(&(start, fg), end)| StyleRun {
+                start,
+                end,
+                style: TextStyle {
+                    fg,
+                    ..TextStyle::default()
+                },
+            })
+            .collect(),
+    }
 }
 
 #[test]
@@ -134,9 +155,15 @@ fn resize_at_the_bottom() {
     assert_eq!(shown.last().unwrap(), "dog");
 }
 
+/// Adds `line` to a pane that holds as many lines as it can, so its oldest line goes.
+fn push_at_capacity(pane: &mut PaneState, line: &str) {
+    pane.push(line);
+    pane.trim(1);
+}
+
 #[test]
 fn anchor_on_a_dropped_line() {
-    let mut pane = PaneState::new(1000);
+    let mut pane = PaneState::default();
     for line in numbers(1..=1000) {
         pane.push(&line);
     }
@@ -144,18 +171,18 @@ fn anchor_on_a_dropped_line() {
     pane.scroll_rows(-2000);
     assert_eq!(rows(&render(&mut pane, 20, 3))[0], "1");
     for line in numbers(1001..=1005) {
-        pane.push(&line);
+        push_at_capacity(&mut pane, &line);
     }
     assert_eq!(rows(&render(&mut pane, 20, 3))[0], "6");
 }
 
 fn selected_one_and_two() -> PaneState {
-    let mut pane = PaneState::new(1000);
+    let mut pane = PaneState::default();
     for line in numbers(1..=1000) {
         pane.push(&line);
     }
-    let one = id_of(&pane, "1");
-    let two = id_of(&pane, "2");
+    let one = id_of(&mut pane, "1");
+    let two = id_of(&mut pane, "2");
     pane.select(
         Position { line: one, byte: 0 },
         Position { line: two, byte: 1 },
@@ -166,15 +193,15 @@ fn selected_one_and_two() -> PaneState {
 #[test]
 fn selection_on_a_dropped_line() {
     let mut pane = selected_one_and_two();
-    pane.push("1001");
+    push_at_capacity(&mut pane, "1001");
     assert_eq!(pane.copy_text().as_deref(), Some("2"));
 }
 
 #[test]
 fn selection_cleared_when_both_ends_drop() {
     let mut pane = selected_one_and_two();
-    pane.push("1001");
-    pane.push("1002");
+    push_at_capacity(&mut pane, "1001");
+    push_at_capacity(&mut pane, "1002");
     assert_eq!(pane.selection(), None);
 }
 
@@ -232,7 +259,7 @@ fn no_scroll_bar_when_rows_fit_only_at_full_width() {
 fn second_cell_of_a_wide_grapheme() {
     let mut pane = pane_with(["a日b".to_owned()]);
     render(&mut pane, 20, 3);
-    let line = id_of(&pane, "a日b");
+    let line = id_of(&mut pane, "a日b");
     assert_eq!(pane.position(2, 0), Some(Position { line, byte: 1 }));
 }
 
@@ -240,14 +267,14 @@ fn second_cell_of_a_wide_grapheme() {
 fn past_the_end_of_a_line() {
     let mut pane = pane_with(["abc".to_owned()]);
     render(&mut pane, 20, 3);
-    let line = id_of(&pane, "abc");
+    let line = id_of(&mut pane, "abc");
     assert_eq!(pane.position(9, 0), Some(Position { line, byte: 3 }));
 }
 
 #[test]
 fn no_position() {
     let mut pane = pane_with(numbers(1..=10));
-    pane.set_unfinished(Some("Name: ".into()));
+    pane.set_unfinished(Some(&"Name: ".into()));
     let buf = render(&mut pane, 10, 3);
     assert!(has_bar(&buf));
     assert_eq!((pane.position(9, 0), pane.position(0, 2)), (None, None));
@@ -256,7 +283,7 @@ fn no_position() {
 #[test]
 fn style_follows_its_text_across_a_wrap() {
     let mut pane = PaneState::default();
-    pane.push_styled("aaaaaaaa redword", &[(9, Style::new().fg(Color::Red))]);
+    pane.push_styled(&colored("aaaaaaaa redword", &[(9, TextColor::Named(1))]));
     let buf = render(&mut pane, 10, 3);
     assert_eq!(rows(&buf)[..2], ["aaaaaaaa", "redword"]);
     let red: Vec<Color> = (0..7).map(|x| buf[(x, 1)].fg).collect();
@@ -326,7 +353,7 @@ fn cells_take_the_default_width() {
 #[test]
 fn unfinished_line_replaced_by_line() {
     let mut pane = pane_with(numbers(1..=2));
-    pane.set_unfinished(Some("hel".into()));
+    pane.set_unfinished(Some(&"hel".into()));
     assert_eq!(rows(&render(&mut pane, 20, 4))[3], "hel");
     pane.push("hello");
     let shown = rows(&render(&mut pane, 20, 4));
@@ -337,9 +364,9 @@ fn unfinished_line_replaced_by_line() {
 #[test]
 fn unfinished_line_replaced_by_unfinished_line() {
     let mut pane = pane_with(numbers(1..=2));
-    pane.set_unfinished(Some("Name: ".into()));
+    pane.set_unfinished(Some(&"Name: ".into()));
     render(&mut pane, 20, 4);
-    pane.set_unfinished(Some("Password: ".into()));
+    pane.set_unfinished(Some(&"Password: ".into()));
     let shown = rows(&render(&mut pane, 20, 4));
     assert_eq!(shown[3], "Password:");
     assert!(
@@ -352,8 +379,8 @@ fn unfinished_line_replaced_by_unfinished_line() {
 fn selection_copies_game_lines() {
     let mut pane = pane_with(["first line here".to_owned(), "second".to_owned()]);
     render(&mut pane, 10, 5);
-    let first = id_of(&pane, "first line here");
-    let second = id_of(&pane, "second");
+    let first = id_of(&mut pane, "first line here");
+    let second = id_of(&mut pane, "second");
     pane.select(
         Position {
             line: first,
@@ -371,7 +398,7 @@ fn selection_copies_game_lines() {
 fn selection_shows_in_reverse() {
     use ratatui::style::Modifier;
     let mut pane = pane_with(["first line here".to_owned()]);
-    let line = id_of(&pane, "first line here");
+    let line = id_of(&mut pane, "first line here");
     pane.select(Position { line, byte: 11 }, Position { line, byte: 15 });
     let buf = render(&mut pane, 20, 3);
     let reversed: Vec<u16> = (0..20)
@@ -569,7 +596,7 @@ fn trim_moves_the_anchor_to_the_oldest_live_line() {
     render(&mut pane, 20, 3);
     pane.scroll_pages(-3);
     pane.trim(5);
-    assert_eq!(pane.anchor().map(|at| at.line), Some(id_of(&pane, "6")));
+    assert_eq!(pane.anchor().map(|at| at.line), Some(id_of(&mut pane, "6")));
 }
 
 #[test]
@@ -603,7 +630,7 @@ fn zero_width_grapheme_after_a_full_row_draws_nothing() {
 fn zero_width_grapheme_after_a_full_unfinished_line_draws_nothing() {
     let mut pane = PaneState::default();
     let prompt = "a".repeat(20) + "\u{200B}";
-    pane.set_unfinished(Some(prompt.as_str().into()));
+    pane.set_unfinished(Some(&prompt.as_str().into()));
     assert_eq!(rows(&render(&mut pane, 20, 1)), ["a".repeat(20)]);
 }
 
@@ -628,15 +655,15 @@ fn pushed_escape_reaches_no_cell() {
 #[test]
 fn unfinished_escape_reaches_no_cell() {
     let mut pane = PaneState::default();
-    pane.set_unfinished(Some("a\x07b".into()));
+    pane.set_unfinished(Some(&"a\x07b".into()));
     assert_eq!(rows(&render(&mut pane, 10, 1)), ["a\u{FFFD}b"]);
 }
 
 #[test]
 fn style_after_a_wider_replacement_starts_at_its_char() {
     let mut pane = PaneState::default();
-    let (red, blue) = (Style::new().fg(Color::Red), Style::new().fg(Color::Blue));
-    pane.push_styled("\u{85}ab", &[(0, red), (3, blue)]);
+    let (red, blue) = (TextColor::Named(1), TextColor::Named(4));
+    pane.push_styled(&colored("\u{85}ab", &[(0, red), (3, blue)]));
     assert_eq!(
         colors(&render(&mut pane, 3, 1), 3),
         [Color::Red, Color::Red, Color::Blue]
@@ -651,18 +678,19 @@ fn placeholder_char_in_text_is_a_replacement() {
 }
 
 fn small_pane_without_its_first_line() -> PaneState {
-    let mut pane = PaneState::new(3);
+    let mut pane = PaneState::default();
     for line in ["a", "b", "c", "d"] {
         pane.push(line);
     }
+    pane.trim(1);
     pane
 }
 
 #[test]
 fn select_on_a_dropped_line_starts_at_the_oldest_live_line() {
     let mut pane = small_pane_without_its_first_line();
-    let b = id_of(&pane, "b");
-    let c = id_of(&pane, "c");
+    let b = id_of(&mut pane, "b");
+    let c = id_of(&mut pane, "c");
     pane.select(
         Position {
             line: LineId(0),
@@ -698,7 +726,7 @@ fn select_with_both_ends_on_dropped_lines_selects_nothing() {
 #[test]
 fn press_on_a_dropped_line_starts_at_the_oldest_live_line() {
     let mut pane = small_pane_without_its_first_line();
-    let b = id_of(&pane, "b");
+    let b = id_of(&mut pane, "b");
     pane.press(Position {
         line: LineId(0),
         byte: 0,
@@ -712,7 +740,7 @@ fn press_on_a_dropped_line_starts_at_the_oldest_live_line() {
 #[test]
 fn select_inside_a_char_starts_at_the_char() {
     let mut pane = pane_with(["a日b".to_owned()]);
-    let line = id_of(&pane, "a日b");
+    let line = id_of(&mut pane, "a日b");
     pane.select(Position { line, byte: 2 }, Position { line, byte: 4 });
     assert_eq!(
         (pane.selection(), pane.copy_text().as_deref()),
@@ -726,7 +754,7 @@ fn select_inside_a_char_starts_at_the_char() {
 #[test]
 fn press_inside_a_char_starts_at_the_char() {
     let mut pane = pane_with(["a日b".to_owned()]);
-    let line = id_of(&pane, "a日b");
+    let line = id_of(&mut pane, "a日b");
     pane.press(Position { line, byte: 2 });
     pane.drag(Position { line, byte: 4 });
     assert_eq!(pane.release().as_deref(), Some("日b"));
@@ -735,7 +763,7 @@ fn press_inside_a_char_starts_at_the_char() {
 #[test]
 fn select_past_the_end_of_a_line_ends_at_the_line() {
     let mut pane = pane_with(["abc".to_owned()]);
-    let line = id_of(&pane, "abc");
+    let line = id_of(&mut pane, "abc");
     pane.select(Position { line, byte: 1 }, Position { line, byte: 9 });
     assert_eq!(pane.copy_text().as_deref(), Some("bc"));
 }
@@ -743,7 +771,7 @@ fn select_past_the_end_of_a_line_ends_at_the_line() {
 #[test]
 fn select_past_the_newest_line_ends_at_the_newest_line() {
     let mut pane = pane_with(["abc".to_owned()]);
-    let line = id_of(&pane, "abc");
+    let line = id_of(&mut pane, "abc");
     pane.select(
         Position { line, byte: 1 },
         Position {

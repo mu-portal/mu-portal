@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use crate::keymap::Hint;
 use crate::model::Model;
-use crate::text::{Kind, clean};
+use mu_model::{Level, clean};
 
 /// The text between two segments of one side.
 const BETWEEN: &str = " | ";
@@ -33,14 +33,14 @@ fn value(model: &Model, segment: Segment) -> Option<String> {
     if segment == Segment::Notice {
         return model
             .status_notice()
-            .map(|shown| model.line_of(Kind::Info, shown.text()).0);
+            .map(|shown| model.led(Level::Info, &shown.text));
     }
-    let world = model.session.focused()?;
+    let world = model.seen.focused()?;
     match segment {
-        Segment::World => Some(clean(world.id())),
-        Segment::State => world.state().name().map(str::to_owned),
-        Segment::Connected => world.connected_ms().map(|since| time(model.now_ms - since)),
-        Segment::Idle => world.sent_ms().map(|since| time(model.now_ms - since)),
+        Segment::World => Some(clean(&world.id)),
+        Segment::State => world.state.name().map(str::to_owned),
+        Segment::Connected => world.connected_ms.map(|since| time(model.now_ms - since)),
+        Segment::Idle => world.sent_ms.map(|since| time(model.now_ms - since)),
         Segment::Typed => Some(model.input().chars().count().to_string()),
         Segment::Notice => None,
     }
@@ -76,6 +76,8 @@ pub fn row(model: &Model, width: u16) -> String {
 
 /// The row of [`row`], and the bytes of each copy of the segment `notice` in it, in order.
 pub(crate) fn cells(model: &Model, width: u16) -> (String, Vec<Range<usize>>) {
+    let configuration = &model.seen.configuration;
+    let segments = (&configuration.left, &configuration.right);
     let width = usize::from(width);
     let profile = &model.caps.profile;
     if !model.waiting().is_empty() {
@@ -83,8 +85,8 @@ pub(crate) fn cells(model: &Model, width: u16) -> (String, Vec<Range<usize>>) {
         let cut = profile.cut(&text, width, false).0.len();
         return (text[..cut].to_owned(), Vec::new());
     }
-    if model.session.focused().is_none() {
-        let (left, right) = &model.segments;
+    if model.seen.focus.is_none() {
+        let (left, right) = segments;
         let notice = (left.contains(&Segment::Notice) || right.contains(&Segment::Notice))
             .then(|| value(model, Segment::Notice))
             .flatten();
@@ -99,8 +101,8 @@ pub(crate) fn cells(model: &Model, width: u16) -> (String, Vec<Range<usize>>) {
         text.truncate(cut);
         return (text, within(range, 0, cut).into_iter().collect());
     }
-    let (left, left_notice) = side(model, &model.segments.0);
-    let (right, right_notice) = side(model, &model.segments.1);
+    let (left, left_notice) = side(model, segments.0);
+    let (right, right_notice) = side(model, segments.1);
     // The right side shows in full as far as the row has room, from its end.
     let (right_cut, right_width) = profile.cut(&right, width, true);
     let right_start = right.len() - right_cut.len();

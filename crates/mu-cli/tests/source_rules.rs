@@ -1,5 +1,5 @@
-//! Rules of the Rust source of `mu-core`, `mu-fake-server`, `mu-cli` and `mu-tui` that a later
-//! change can break without a failing build. The test reads each Rust file of a crate as tokens,
+//! Rules of the Rust source of `mu-core`, `mu-fake-server`, `mu-cli`, `mu-model` and `mu-tui` that
+//! a later change can break without a failing build. The test reads each Rust file of a crate as tokens,
 //! so a comment or a string never counts. A hit names the file and the line.
 //!
 //! - In `mu-core`, the codes of telnet live only in `src/telnet.rs`.
@@ -19,8 +19,12 @@
 //!
 //! - Only the files of `VIEW_USERS` name the module `view`, so `update` works without it.
 //! - No struct in a file of `src/model` has a field that other code can reach.
-//! - The files of `SCREEN_RULES` name no terminal, and only the parts of the crate that their
-//!   entry lists.
+//!
+//! In `mu-model`, only these rules hold:
+//!
+//! - No struct in a file of `src/state` has a field that other code can reach.
+//! - The public parts of the files of `INTERFACE` hold only owned values, so a generated binding
+//!   can carry each one.
 //!
 //! `ALLOWED` names each accepted hit with its crate, its count and a reason.
 
@@ -29,7 +33,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-use proc_macro2::{Delimiter, Literal, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Literal, Span, TokenStream, TokenTree};
+use syn::visit::{self, Visit};
 
 mod support;
 
@@ -60,45 +65,18 @@ const ENGINE_NAMES: [&str; 8] = [
     "Portal",
 ];
 
-/// The parts of `mu-tui` that the source of `mu-cli` names: the run of the terminal client, its
-/// clock and the writer of a layout file.
-const TUI_PARTS: [&str; 3] = ["run", "system_ms", "layout_file"];
+/// The parts of `mu-tui` that the source of `mu-cli` names: the run of the terminal client.
+const TUI_PARTS: [&str; 1] = ["run"];
+
+/// The files of `mu-model` that hold the interface of the core.
+const INTERFACE: [&str; 2] = ["src/core.rs", "src/edge.rs"];
+
+/// The crates that the interface of the core does not name: the API, its client and the streams.
+const NO_INTERFACE: [&str; 3] = ["mu_proto", "mu_client", "futures"];
 
 /// The files of `mu-tui` that name its module `view`: the event loop, which draws each frame, and
 /// the root of the crate, which exports it.
 const VIEW_USERS: [&str; 2] = ["src/run.rs", "src/lib.rs"];
-
-/// The crates of the terminal, which no file of the screen rules names at any place.
-const TERMINAL_CRATES: [&str; 2] = ["termina", "ratatui_textarea"];
-
-/// The files of `mu-tui` that hold its screen rules, each with the parts that it can name of the
-/// crate, of `ratatui` and of the module `model`.
-const SCREEN_RULES: [(&str, Rules); 3] = [
-    (
-        "src/model/session.rs",
-        Rules::no_terminal(&[
-            PathRule::no_terminal("crate", &["history", "names"]),
-            PathRule::no_terminal("ratatui", &["style"]),
-            PathRule::no_terminal("super", &["Level", "Owner", "PaneKey"]),
-        ]),
-    ),
-    (
-        "src/model/layout_set.rs",
-        Rules::no_terminal(&[
-            PathRule::no_terminal("crate", &[]),
-            PathRule::no_terminal("ratatui", &[]),
-            PathRule::no_terminal("super", &[]),
-        ]),
-    ),
-    (
-        "src/model/notices.rs",
-        Rules::no_terminal(&[
-            PathRule::no_terminal("crate", &[]),
-            PathRule::no_terminal("ratatui", &[]),
-            PathRule::no_terminal("super", &["Level", "Owner", "PaneKey"]),
-        ]),
-    ),
-];
 
 /// The parts after a root that a rule lists.
 #[derive(Clone, Copy)]
@@ -115,18 +93,6 @@ struct PathRule {
     rule: Rule,
     root: &'static str,
     parts: Parts,
-}
-
-impl PathRule {
-    /// The rule of a file of the screen rules: after `root`, it names only the parts of
-    /// `allowed`.
-    const fn no_terminal(root: &'static str, allowed: &'static [&'static str]) -> Self {
-        Self {
-            rule: Rule::Terminal,
-            root,
-            parts: Parts::Allowed(allowed),
-        }
-    }
 }
 
 /// The rules that a scan applies.
@@ -188,16 +154,7 @@ impl Rules {
         ..Self::NONE
     };
 
-    /// The rules of a file of the screen rules of `mu-tui`, with a path rule for each root.
-    const fn no_terminal(paths: &'static [PathRule]) -> Self {
-        Self {
-            names: Some((Rule::Terminal, &TERMINAL_CRATES)),
-            paths,
-            ..Self::NONE
-        }
-    }
-
-    /// The rule of each file of a sub-model of `mu-tui`.
+    /// The rule of each file of a sub-model.
     const PRIVATE_FIELDS: Self = Self {
         private_fields: true,
         ..Self::NONE
@@ -280,7 +237,7 @@ enum Rule {
     TuiPart,
     View,
     OpenField,
-    Terminal,
+    Interface,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -302,7 +259,7 @@ impl fmt::Display for Hit {
             Rule::TuiPart => "a part of mu-tui that mu-cli does not take",
             Rule::View => "the view of mu-tui outside the event loop",
             Rule::OpenField => "an open field of a sub-model",
-            Rule::Terminal => "a part that the screen rules of mu-tui do not take",
+            Rule::Interface => "no owned value in the interface of the core",
         };
         write!(f, "{}:{}: {what}: {}", self.file, self.line, self.text)
     }
@@ -510,7 +467,6 @@ fn outside_hit(item: &[TokenTree], root: &str, allowed: &[&str]) -> Option<Strin
             TokenTree::Ident(new),
         ] if name == "self" && word == "as" => Some(format!("{root}::{{self as {new}}}")),
         [TokenTree::Ident(name)] if name == "self" => None,
-        [TokenTree::Ident(name), ..] if name == "super" => None,
         [TokenTree::Ident(name), rest @ ..]
             if allowed.contains(&name.to_string().as_str())
                 && matches!(rest, [] | [TokenTree::Ident(_), TokenTree::Ident(_)]) =>
@@ -916,8 +872,24 @@ fn a_client_rule_from_mu_tui_is_reported() {
 
 #[test]
 fn the_allowed_parts_of_mu_tui_pass() {
-    let text = "use mu_tui::{self, run as go};\nfn f() {\n    mu_tui::run(c, d, e, mu_tui::system_ms);\n    let _ = mu_tui::layout_file(&l);\n}";
+    let text = "use mu_tui::{self, run as go};\nfn f() {\n    mu_tui::run(c, d, e);\n}";
     assert_eq!(probe_mu_cli(text), []);
+}
+
+#[test]
+fn the_writer_of_a_layout_file_from_mu_tui_is_reported() {
+    assert_eq!(
+        probe_mu_cli("fn f() { let _ = mu_tui::layout_file(&l); }"),
+        [tui_hit(1, "mu_tui::layout_file")]
+    );
+}
+
+#[test]
+fn the_clock_from_mu_tui_is_reported() {
+    assert_eq!(
+        probe_mu_cli("fn f() { let _ = mu_tui::system_ms(); }"),
+        [tui_hit(1, "mu_tui::system_ms")]
+    );
 }
 
 #[test]
@@ -1052,10 +1024,10 @@ fn a_glob_of_the_crate_is_reported() {
 fn a_super_path_to_the_view_is_reported() {
     assert_eq!(
         view_hits(
-            "src/model/session.rs",
+            "src/model/keys.rs",
             "fn f() { super::super::view::front(m); }"
         ),
-        [view_hit("src/model/session.rs", "super::view")]
+        [view_hit("src/model/keys.rs", "super::view")]
     );
 }
 
@@ -1080,7 +1052,7 @@ fn a_variable_named_view_passes() {
     );
 }
 
-/// The hits of the rule of the private fields on `text` as `file` of `mu-tui`.
+/// The hits of the rule of the private fields on `text` as `file` of a sub-model.
 fn field_hits(file: &str, text: &str) -> Vec<Hit> {
     scan(file, text, Rules::PRIVATE_FIELDS)
 }
@@ -1095,22 +1067,41 @@ fn field_hit(file: &str, name: &str) -> Hit {
     }
 }
 
-#[test]
-fn sub_models_of_mu_tui_keep_their_fields_private() {
-    let files: Vec<(String, String)> = mu_tui_sources()
-        .filter(|(name, _)| name.starts_with("src/model/"))
+/// The hits of the rule of the private fields in `folder` of `krate`, which holds the file of each
+/// sub-model of `sub_models`.
+fn open_fields_of(krate: &str, folder: &str, sub_models: &[&str]) -> Vec<Hit> {
+    let files: Vec<(String, String)> = rust_files(krate)
+        .into_iter()
+        .filter(|(name, _)| name.starts_with(folder))
         .collect();
-    assert!(!files.is_empty(), "no file of a sub-model");
-    let hits: Vec<Hit> = files
+    for sub_model in sub_models {
+        let file = format!("{folder}{sub_model}.rs");
+        assert!(
+            files.iter().any(|(name, _)| *name == file),
+            "{file} does not exist"
+        );
+    }
+    files
         .iter()
         .flat_map(|(name, text)| field_hits(name, text))
-        .collect();
-    assert_eq!(hits, []);
+        .collect()
+}
+
+#[test]
+fn sub_models_of_mu_tui_keep_their_fields_private() {
+    let sub_models = ["panes", "editors", "keys", "late_replies", "edits"];
+    assert_eq!(open_fields_of("mu-tui", "src/model/", &sub_models), []);
+}
+
+#[test]
+fn sub_models_of_mu_model_keep_their_fields_private() {
+    let sub_models = ["session", "layout_set", "notices", "lines"];
+    assert_eq!(open_fields_of("mu-model", "src/state/", &sub_models), []);
 }
 
 #[test]
 fn an_open_field_is_reported() {
-    let file = "src/model/session.rs";
+    let file = "src/state/session.rs";
     assert_eq!(
         field_hits(
             file,
@@ -1140,97 +1131,275 @@ fn an_open_method_passes() {
     );
 }
 
-/// The hits of the screen rules on `text` as `file` of `mu-tui`, a file of `SCREEN_RULES`.
-fn screen_hits(file: &str, text: &str) -> Vec<Hit> {
-    let (_, rules) = SCREEN_RULES
-        .iter()
-        .find(|(name, _)| *name == file)
-        .unwrap_or_else(|| panic!("{file} is no file of the screen rules"));
-    scan(file, text, *rules)
+/// A scan of the public parts of a file of `INTERFACE`: each signature, each field and each
+/// import.
+#[derive(Default)]
+struct Interface {
+    file: String,
+    /// The name of the signature, the argument or the field that the scan reads.
+    place: String,
+    /// The public types and the traits of the file.
+    names: Vec<String>,
+    hits: Vec<Hit>,
 }
 
-/// The hit of the screen rules on line 1 of `file`.
-fn screen_hit(file: &str, text: &str) -> Hit {
-    Hit {
-        file: file.to_owned(),
-        line: 1,
-        rule: Rule::Terminal,
-        text: text.to_owned(),
+impl Interface {
+    /// The scan of `text` as `file`.
+    fn of(file: &str, text: &str) -> Self {
+        let mut scan = Self {
+            file: file.to_owned(),
+            ..Self::default()
+        };
+        let parsed =
+            syn::parse_file(text).unwrap_or_else(|error| panic!("{file} is no file: {error}"));
+        for item in &parsed.items {
+            scan.item(item);
+        }
+        scan
+    }
+
+    fn item(&mut self, item: &syn::Item) {
+        match item {
+            syn::Item::Use(import) => {
+                "use".clone_into(&mut self.place);
+                self.visit_use_tree(&import.tree);
+            }
+            syn::Item::Struct(item) if is_public(&item.vis) => {
+                self.named(&item.ident, &item.generics);
+                self.fields(&item.ident.to_string(), &item.fields, false);
+            }
+            syn::Item::Enum(item) if is_public(&item.vis) => {
+                self.named(&item.ident, &item.generics);
+                for variant in &item.variants {
+                    let name = format!("{}::{}", item.ident, variant.ident);
+                    self.fields(&name, &variant.fields, true);
+                }
+            }
+            syn::Item::Type(item) if is_public(&item.vis) => {
+                self.named(&item.ident, &item.generics);
+                self.visit_type(&item.ty);
+            }
+            syn::Item::Trait(item) if is_public(&item.vis) => {
+                self.named(&item.ident, &item.generics);
+                for part in &item.items {
+                    if let syn::TraitItem::Fn(call) = part {
+                        self.signature(&call.sig);
+                    }
+                }
+            }
+            syn::Item::Impl(item) => {
+                for part in &item.items {
+                    if let syn::ImplItem::Fn(call) = part
+                        && is_public(&call.vis)
+                    {
+                        self.signature(&call.sig);
+                    }
+                }
+            }
+            syn::Item::Fn(call) if is_public(&call.vis) => self.signature(&call.sig),
+            _ => {}
+        }
+    }
+
+    fn named(&mut self, name: &syn::Ident, generics: &syn::Generics) {
+        self.names.push(name.to_string());
+        self.place = name.to_string();
+        self.visit_generics(generics);
+    }
+
+    /// Reads each field of `fields` of the type `owner`. A field of a variant has no `pub`, so
+    /// `open` says that each field is public.
+    fn fields(&mut self, owner: &str, fields: &syn::Fields, open: bool) {
+        for field in fields {
+            if open || is_public(&field.vis) {
+                self.place = field
+                    .ident
+                    .as_ref()
+                    .map_or_else(|| owner.to_owned(), |name| format!("{owner}.{name}"));
+                self.visit_type(&field.ty);
+            }
+        }
+    }
+
+    fn signature(&mut self, call: &syn::Signature) {
+        self.place = call.ident.to_string();
+        if let Some(word) = &call.asyncness {
+            self.hit(word.span, "async");
+        }
+        self.visit_signature(call);
+    }
+
+    fn hit(&mut self, span: Span, what: &str) {
+        self.hits.push(Hit {
+            file: self.file.clone(),
+            line: span.start().line,
+            rule: Rule::Interface,
+            text: format!("{}: {what}", self.place),
+        });
+    }
+
+    fn name(&mut self, name: &syn::Ident) {
+        let text = name.to_string();
+        if NO_INTERFACE.contains(&text.as_str()) {
+            self.hit(name.span(), &text);
+        }
     }
 }
 
-#[test]
-fn screen_rules_of_mu_tui_name_no_terminal() {
-    let root = crate_root("mu-tui");
-    for (file, _) in SCREEN_RULES {
-        assert!(root.join(file).is_file(), "{file} does not exist");
+const fn is_public(visibility: &syn::Visibility) -> bool {
+    matches!(visibility, syn::Visibility::Public(_))
+}
+
+impl<'ast> Visit<'ast> for Interface {
+    fn visit_receiver(&mut self, receiver: &'ast syn::Receiver) {
+        if !matches!(receiver.kind, syn::ReceiverKind::Reference(_, None, None)) {
+            self.hit(receiver.self_token.span, "a self that is not &self");
+        }
     }
-    let hits: Vec<Hit> = SCREEN_RULES
-        .iter()
-        .flat_map(|(file, _)| screen_hits(file, &fs::read_to_string(root.join(file)).unwrap()))
-        .collect();
-    assert_eq!(hits, []);
+
+    fn visit_pat_type(&mut self, argument: &'ast syn::PatType) {
+        let call = self.place.clone();
+        if let syn::Pat::Ident(name) = &*argument.pat {
+            self.place = format!("{call}({})", name.ident);
+        }
+        self.visit_type(&argument.ty);
+        self.place = call;
+    }
+
+    fn visit_generic_param(&mut self, parameter: &'ast syn::GenericParam) {
+        let name = match parameter {
+            syn::GenericParam::Lifetime(lifetime) => &lifetime.lifetime.ident,
+            syn::GenericParam::Type(kind) => &kind.ident,
+            syn::GenericParam::Const(value) => &value.ident,
+        };
+        self.hit(name.span(), &format!("<{name}>"));
+    }
+
+    fn visit_type_reference(&mut self, reference: &'ast syn::TypeReference) {
+        self.hit(reference.and_token.span, "&");
+    }
+
+    fn visit_lifetime(&mut self, lifetime: &'ast syn::Lifetime) {
+        self.hit(lifetime.ident.span(), &lifetime.to_string());
+    }
+
+    fn visit_type_impl_trait(&mut self, kind: &'ast syn::TypeImplTrait) {
+        self.hit(kind.impl_token.span, "impl");
+    }
+
+    fn visit_type_trait_object(&mut self, object: &'ast syn::TypeTraitObject) {
+        if let Some(word) = &object.dyn_token {
+            self.hit(word.span, "dyn");
+        }
+    }
+
+    fn visit_path_segment(&mut self, segment: &'ast syn::PathSegment) {
+        self.name(&segment.ident);
+        visit::visit_path_segment(self, segment);
+    }
+
+    fn visit_use_path(&mut self, path: &'ast syn::UsePath) {
+        self.name(&path.ident);
+        visit::visit_use_path(self, path);
+    }
+
+    fn visit_use_name(&mut self, name: &'ast syn::UseName) {
+        self.name(&name.ident);
+    }
+
+    fn visit_use_rename(&mut self, rename: &'ast syn::UseRename) {
+        self.name(&rename.ident);
+    }
+}
+
+/// The hits of the rule of the interface on `text` as `file` of `mu-model`, which are all on line
+/// 1, by their texts.
+fn interface_hits(file: &str, text: &str) -> Vec<String> {
+    let hits = Interface::of(file, text).hits;
+    hits.into_iter()
+        .map(|hit| {
+            assert_eq!((hit.line, hit.rule), (1, Rule::Interface));
+            hit.text
+        })
+        .collect()
 }
 
 #[test]
-fn a_terminal_crate_is_reported() {
-    let session = "src/model/session.rs";
-    let notices = "src/model/notices.rs";
-    let found = [
-        screen_hits(session, "use termina::event::KeyEvent;"),
-        screen_hits(notices, "fn f(e: ratatui_textarea::TextArea) {}"),
-    ];
+fn a_borrowed_argument_is_reported() {
+    let text = "impl Core { pub fn send(&self, text: &str) {} }";
+    assert_eq!(interface_hits("src/core.rs", text), ["send(text): &"]);
+}
+
+#[test]
+fn a_type_parameter_is_reported() {
+    let text = "impl Core { pub fn send<T: Into<String>>(&self, text: T) {} }";
+    assert_eq!(interface_hits("src/core.rs", text), ["send: <T>"]);
+}
+
+#[test]
+fn a_stream_is_reported() {
+    let text = "impl Core { pub fn changes(&self) -> impl Stream<Item = Change> {} }";
+    assert_eq!(interface_hits("src/core.rs", text), ["changes: impl"]);
+}
+
+#[test]
+fn a_field_of_the_api_is_reported() {
+    let text = "pub struct Snapshot { pub plan: mu_proto::Plan }";
     assert_eq!(
-        found,
-        [
-            [screen_hit(session, "termina")],
-            [screen_hit(notices, "ratatui_textarea")]
-        ]
+        interface_hits("src/edge.rs", text),
+        ["Snapshot.plan: mu_proto"]
     );
 }
 
 #[test]
-fn another_part_of_ratatui_is_reported() {
-    let file = "src/model/session.rs";
-    assert_eq!(
-        screen_hits(file, "use ratatui::layout::Rect;"),
-        [screen_hit(file, "ratatui::layout")]
-    );
-}
-
-#[test]
-fn a_part_that_needs_a_terminal_is_reported() {
-    let file = "src/model/layout_set.rs";
-    assert_eq!(
-        screen_hits(file, "use crate::editor::EditorState;"),
-        [screen_hit(file, "crate::editor")]
-    );
-}
-
-#[test]
-fn the_whole_model_is_reported() {
-    let file = "src/model/notices.rs";
-    assert_eq!(
-        screen_hits(file, "use super::Model;"),
-        [screen_hit(file, "super::Model")]
-    );
-}
-
-#[test]
-fn a_listed_part_passes() {
-    assert_eq!(
-        screen_hits(
-            "src/model/notices.rs",
-            "use super::{Level, Owner, PaneKey};"
+fn each_other_form_of_the_interface_is_reported() {
+    let forms = [
+        ("use mu_client::Send;", "use: mu_client"),
+        ("use futures as f;", "use: futures"),
+        ("pub struct Page<'a>(u8);", "Page: <a>"),
+        ("pub enum Sent { Entry(Box<dyn Fn()>) }", "Sent::Entry: dyn"),
+        ("pub type Text = &'static str;", "Text: &"),
+        (
+            "pub trait Listener { fn changed(&self, c: &Change); }",
+            "changed(c): &",
         ),
-        []
-    );
+        ("impl Core { pub async fn send(&self) {} }", "send: async"),
+        (
+            "impl Core { pub fn send(&mut self) {} }",
+            "send: a self that is not &self",
+        ),
+        (
+            "impl Core { pub fn page(&self) -> Page<'_> {} }",
+            "page: '_",
+        ),
+        ("pub fn f(a: Vec<Option<&str>>) {}", "f(a): &"),
+    ];
+    for (text, hit) in forms {
+        assert_eq!(interface_hits("src/core.rs", text), [hit], "{text}");
+    }
 }
 
 #[test]
-fn the_style_of_ratatui_passes_in_the_session_only() {
-    let notices = "src/model/notices.rs";
-    let text = "use ratatui::style::Style;";
-    let found = ["src/model/session.rs", notices].map(|file| screen_hits(file, text));
-    assert_eq!(found, [vec![], vec![screen_hit(notices, "ratatui::style")]]);
+fn a_private_part_of_the_interface_passes() {
+    let text = "pub struct Core { state: Arc<dyn Any> } \
+                impl Core { fn act<T>(&self, act: &T) {} pub(crate) fn name(&self) -> &str {} }";
+    assert_eq!(interface_hits("src/core.rs", text), Vec::<String>::new());
+}
+
+#[test]
+fn the_interface_of_mu_model_holds_owned_values() {
+    let files: Vec<Interface> = rust_files("mu-model")
+        .iter()
+        .filter(|(name, _)| INTERFACE.contains(&name.as_str()))
+        .map(|(name, text)| Interface::of(name, text))
+        .collect();
+    let names: Vec<&String> = files.iter().flat_map(|file| &file.names).collect();
+    for name in ["Core", "Listener", "Snapshot", "Change"] {
+        assert!(
+            names.iter().any(|found| *found == name),
+            "{name}: {names:?}"
+        );
+    }
+    let hits: Vec<&Hit> = files.iter().flat_map(|file| &file.hits).collect();
+    assert_eq!(hits, Vec::<&Hit>::new());
 }
