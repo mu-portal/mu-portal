@@ -121,7 +121,9 @@ Each change gets its number at the time that it enters the outbox. If these thre
 - The listener did not take it.
 - No snapshot holds its number.
 
-A snapshot marks the last change as closed. So a number that a snapshot holds never gets more lines. Parts that change in one step go out as one change, with each part one time. A client reads each pane that a change names, so the new lines of such a pane give no change of their own in that step.
+A snapshot marks the last change as closed. So a number that a snapshot holds never gets more lines. Parts that change in one step go out as one change, with each part one time. The lines of the step come after it. If a line makes its pane, the first change names the new pane, so a client knows the pane before it gets the line.
+
+New lines remove the unfinished line of their pane. So if a step adds lines to a pane and also changes the pane in another way, such as a prompt, a change after the lines names the pane. The client then reads the pane as it is.
 
 A line that goes to two panes gives two changes. So lines that alternate between two panes do not join, and each one costs a change for each pane. D17 measures the cost of one change.
 
@@ -164,7 +166,7 @@ Alternative: the core keeps the leader and the style in the line, as today. To a
 
 ### D9: The terminal client holds a window of copied lines
 
-`PaneState` reads its lines from a new type, `Window`, in place of `LineStore`. A window holds lines in a row for one pane. If a wrap, a scroll or a copy needs a line outside the window, the window asks the core for the page that holds it. If the first number of a change follows the last line of the window, the window adds the lines to its end. Otherwise the window starts again at the new lines, and a read of an older line loads the page that holds it. So a dropped change leaves no hole. A window keeps at most 2000 lines, also while the pane shows older ones.
+`PaneState` reads its lines from a new type, `Window`, in place of `LineStore`. A window holds lines in a row for one pane. If a wrap, a scroll or a copy needs a line outside the window, the window asks the core for the page that holds it. If the first number of a change follows the last line of the window, the window adds the lines to its end. Otherwise the window starts again at the new lines, and a read of an older line loads the page that holds it. If the window does not reach the newest line, the pane shows older lines. Such a window stays where it is, and takes only the new end number of the pane. So a dropped change leaves no hole. A window keeps at most 2000 lines, also while the pane shows older ones.
 
 The scroll bar counts lines with the two numbers of the snapshot. The selection and the copy use line numbers, as today.
 
@@ -183,6 +185,8 @@ Alternative: a queue with no limit. A terminal that stops reading then lets the 
 ### D11: An edit of the layout is a value of the core
 
 Arrange mode and the drag of a border stay in the terminal client. Their layout does not. `begin_edit` keeps the layout from before the edit and gives an id. The core counts the ids up, so an old id never names a new edit. `show_edit` puts a step on the screen of each caller. `end_edit` saves the layout or puts back the old one.
+
+The core can have a newer state than the one that the user pressed on. So the terminal client compares the layouts at the first move of a drag. If the focus moved or the layout changed after the press, the client ends the edit with no save, and the drag goes.
 
 The core ends the edit itself for each event of the spec, and gives the notice with the texts of today. A later call with the old id changes nothing. The terminal client sees the part "edit" in a change and leaves the mode.
 
