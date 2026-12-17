@@ -3566,6 +3566,7 @@ dependencies = [
  "futures",
  "governor",
  "hex",
+ "hyper",
  "image",
  "linkify",
  "moka",

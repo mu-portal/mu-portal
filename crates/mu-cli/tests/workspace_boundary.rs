@@ -118,6 +118,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "futures",
             "governor",
             "hex",
+            "hyper",
             "image",
             "linkify",
             "moka",

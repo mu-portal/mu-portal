@@ -57,7 +57,11 @@ The answer holds one of two messages:
 - `Image`: `content_id` (the SHA-256 of the PNG as hex), `width`, `height` and `png`.
 - `ImageFailure`: `reason`, a text for the user, and `can_retry`.
 
-`can_retry` is true for each cause that can pass: a limit of the server, the time limit, a name that does not resolve, a lost or refused connection, and the status 429 or 5xx. It is false for a refused address or redirect, each other status, a file that is too large or no picture, a picture with too many pixels, a certificate that the server refuses, a host with no TLS that the server takes, and a server that has no HTTP client. A TLS alert of the host counts as a refused connection. The server makes its client one time in a run, so that last one stays until the next start. The server still keeps the failure of a host for 10 minutes, so a client that asks each minute causes one request in 10 minutes.
+`can_retry` is true for each cause that can pass: a limit of the server, the time limit, a name that does not resolve, a lost or refused connection, and the status 429 or 5xx. It is false for a refused address or redirect, each other status, a file that is too large or no picture, a picture with too many pixels, a certificate that the server refuses, a host with no TLS that the server takes, a host name that no certificate can hold, an answer that breaks the rules of HTTP, and a server that has no HTTP client. A TLS alert of the host counts as a refused connection.
+
+Only an error that the server knows as a lost or refused connection allows another try: the connection did not open, `hyper` says that it ended before the whole answer came, or the error of the system is one of an ended connection. Each error that the server does not know is final. `reqwest` gives its errors with the one of `hyper` inside, so `mu-server` names `hyper` too, which is already in the build.
+
+The server makes its client one time in a run, so a server with no client stays without one until the next start. The server still keeps the failure of a host for 10 minutes, so a client that asks each minute causes one request in 10 minutes.
 
 A wrong use is an error of the call: `not_found` for an event or URL that the server does not know, and `failed_precondition` for `images.mode = "off"`. Everything that the host or the file causes is an `ImageFailure`.
 

@@ -431,6 +431,14 @@ A failure of `GetImage` SHALL say whether a later call can work. It SHALL say so
 - **WHEN** the host closes the connection in the middle of the body
 - **THEN** the failure says that a later call can work
 
+#### Scenario: An answer that is no HTTP
+- **WHEN** the host sends an answer that breaks the rules of HTTP, for example with the length `abc`
+- **THEN** the failure says that a later call cannot work
+
+#### Scenario: A name that no certificate can hold
+- **WHEN** the name of the host has a part of 64 letters
+- **THEN** the failure says that a later call cannot work
+
 #### Scenario: A name with only local addresses
 - **WHEN** each address of the host is one that the server refuses
 - **THEN** the failure says that a later call cannot work

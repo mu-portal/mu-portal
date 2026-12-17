@@ -5,7 +5,7 @@
 //! address the server asks, and a client gets only a PNG that the server wrote.
 
 use std::error::Error as StdError;
-use std::io::{self, Cursor};
+use std::io::{self, Cursor, ErrorKind};
 use std::net::IpAddr;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
@@ -24,7 +24,7 @@ use reqwest::dns::{Name, Resolve, Resolving};
 use reqwest::redirect::Policy;
 use reqwest_ssrf_guard::{Acl, AclError};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::pki_types::{CertificateDer, InvalidDnsNameError, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
 use sha2::{Digest as _, Sha256};
 use tokio::sync::Semaphore;
@@ -339,9 +339,13 @@ pub(crate) enum Failure {
     /// The system does not trust the certificate of the host, or it is for another name.
     #[error("the certificate of the host is not valid")]
     Certificate,
-    /// The host answered with no TLS that the server takes, for example with an old version.
+    /// The host answered with no TLS that the server takes, for example with an old version, or no
+    /// certificate can hold its name.
     #[error("the host gives no secure connection that mu can use")]
     Tls,
+    /// The answer of the host breaks the rules of HTTP.
+    #[error("the host gives an answer that mu cannot read")]
+    Answer,
     /// The server has no HTTP client, for example because the system has no root certificate. It
     /// tries to make one only one time.
     #[error("the server cannot check the certificate of a host")]
@@ -375,6 +379,7 @@ impl Failure {
             | Self::Connection
             | Self::Certificate
             | Self::Tls
+            | Self::Answer
             | Self::NoClient
             | Self::Limited
             | Self::Busy => "failed",
@@ -398,6 +403,7 @@ impl Failure {
             | Self::TooLarge
             | Self::Certificate
             | Self::Tls
+            | Self::Answer
             | Self::NoClient
             | Self::NotAPicture
             | Self::TooManyPixels => false,
@@ -405,14 +411,21 @@ impl Failure {
     }
 
     /// The failure in `error`: one of our own from the redirects or the resolver, a TLS answer that
-    /// the server refuses, or else a failed connection. An alert means that the host refuses the
-    /// connection. The text of `error` can hold the URL, so it goes nowhere.
+    /// the server refuses, a connection that did not open or that ended, or else an answer that the
+    /// server cannot read. An alert means that the host refuses the connection. The text of `error`
+    /// can hold the URL, so it goes nowhere.
     fn of(error: &reqwest::Error) -> Self {
+        let mut is_lost = error.is_connect();
         let mut cause: Option<&(dyn StdError + 'static)> = Some(error);
         while let Some(error) = cause {
             if let Some(failure) = error.downcast_ref::<Self>() {
                 return *failure;
             }
+            if error.is::<InvalidDnsNameError>() {
+                return Self::Tls;
+            }
+            is_lost |= error.downcast_ref().is_some_and(is_early_end)
+                || error.downcast_ref().is_some_and(is_lost_connection);
             match error.downcast_ref() {
                 Some(rustls::Error::InvalidCertificate(_)) => return Self::Certificate,
                 Some(rustls::Error::AlertReceived(_)) => return Self::Connection,
@@ -425,8 +438,33 @@ impl Failure {
                 None => error.source(),
             };
         }
-        Self::Connection
+        if is_lost {
+            Self::Connection
+        } else {
+            Self::Answer
+        }
     }
+}
+
+/// Whether `error` says that the connection ended before the whole answer came.
+fn is_early_end(error: &hyper::Error) -> bool {
+    error.is_incomplete_message() || error.is_closed() || error.is_canceled()
+}
+
+/// Whether `error` comes from a connection that ended, and not from what the host sent.
+fn is_lost_connection(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        ErrorKind::ConnectionReset
+            | ErrorKind::ConnectionAborted
+            | ErrorKind::NotConnected
+            | ErrorKind::BrokenPipe
+            | ErrorKind::UnexpectedEof
+            | ErrorKind::TimedOut
+            | ErrorKind::HostUnreachable
+            | ErrorKind::NetworkUnreachable
+            | ErrorKind::NetworkDown
+    )
 }
 
 /// The span and the metric of one fetch. They hold no URL and no host. A fetch whose caller goes

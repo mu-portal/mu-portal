@@ -56,6 +56,8 @@ futures = "0.3.34"
 governor = { version = "0.10.4", default-features = false, features = ["std"] }
 hex = "0.4.3"
 http = "1.5.0"
+# The errors of `reqwest` hold an error of this crate, so both need the same major version.
+hyper = { version = "1.13.1", default-features = false }
 # The adapter `TokioIo` is behind the feature `tokio`.
 hyper-util = { version = "0.1.22", default-features = false, features = [
   "tokio",

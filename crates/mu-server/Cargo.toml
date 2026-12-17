@@ -18,6 +18,7 @@ connectrpc = { workspace = true }
 futures = { workspace = true }
 governor = { workspace = true }
 hex = { workspace = true }
+hyper = { workspace = true }
 image = { workspace = true }
 linkify = { workspace = true }
 moka = { workspace = true }

@@ -72,7 +72,7 @@ Not tested: no automatic test fetches from a public host. No test shows the whol
 ## Impact
 
 - Code: `crates/mu-server` (the finder, the fetch, the cache and the call), `crates/mu-core` (the setting), `crates/mu-proto` (one field and one call), `crates/mu-client`, `crates/mu-model` and `crates/mu-tui`.
-- Dependencies of `mu-server`: `image`, `linkify`, `moka` and `reqwest-ssrf-guard` are new. `reqwest`, `rusqlite`, `rusqlite_migration`, `rustls`, `url`, `governor` and `hex` are already in the workspace.
+- Dependencies of `mu-server`: `image`, `linkify`, `moka` and `reqwest-ssrf-guard` are new. `reqwest`, `rusqlite`, `rusqlite_migration`, `rustls`, `url`, `governor` and `hex` are already in the workspace, and `hyper` is already in the build.
 - The API gets a field and a call. An old client ignores the field. No call changes.
 - The cache file is a new kind of stored data. No present file changes its format, so this change moves no data.
 - The target architecture has a proposed part "Image cache". This change builds it, so the model and the pictures change.

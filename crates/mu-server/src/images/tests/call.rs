@@ -5,6 +5,7 @@ use connectrpc::client::{ClientConfig, Http2Connection, SharedHttp2Connection};
 use mu_config::stream::Streams;
 use mu_core::world::DirSnapshot;
 use mu_core::{ImagesMode, Journal, MemoryJournal, NewEvent, Portal, ResolvedWorld, WorldSetup};
+use mu_fake_server::{Script, ScriptedGame, Step};
 use mu_proto as proto;
 use proto::__buffa::oneof::get_image_response::Result as Answer;
 use proto::__buffa::oneof::subscribe_response::Message;
@@ -329,6 +330,72 @@ async fn a_host_that_refuses_the_connection_can_work_later() {
     assert_eq!(
         after_the_hello(&[21, 3, 3, 0, 2, 2, 80]).await,
         ("the connection to the host failed".to_owned(), true)
+    );
+}
+
+/// The failure of a host with a good certificate that sends `answer` to a request and then does
+/// `end`.
+async fn after_the_request(answer: &str, end: Step) -> (String, bool) {
+    let authority = Authority::new();
+    let signed = authority.sign(params(&["localhost"], None));
+    let script = Script::new().wait_for("\r\n\r\n").send(answer).step(end);
+    let listening = ScriptedGame::new(script)
+        .listen_tls(GameTls::new(&signed).config())
+        .await
+        .unwrap();
+    let port = listening.addr().port();
+    let api = Api::new(Images::with_rules(rules_for(&authority, port), None), 16);
+    api.failure(&format!("https://localhost:{port}/a.png"))
+        .await
+}
+
+#[tokio::test]
+async fn an_answer_that_mu_cannot_read_cannot_work_later() {
+    for answer in [
+        "SSH-2.0-example\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nContent-Length: abc\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nno size\r\n",
+    ] {
+        assert_eq!(
+            after_the_request(answer, Step::Silent).await,
+            (
+                "the host gives an answer that mu cannot read".to_owned(),
+                false
+            ),
+            "{answer}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_answer_that_ends_too_early_can_work_later() {
+    for answer in [
+        "",
+        "HTTP/1.1 200 OK\r\nContent-Le",
+        "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nabc",
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n9\r\nabc",
+    ] {
+        for end in [Step::Close, Step::Drop] {
+            assert_eq!(
+                after_the_request(answer, end.clone()).await,
+                ("the connection to the host failed".to_owned(), true),
+                "{answer} {end:?}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_name_that_fits_no_certificate_cannot_work_later() {
+    // A label of more than 63 letters.
+    let url = format!("https://{}.example.org/a.png", "a".repeat(64));
+    let api = Api::new(Images::new(None), 16);
+    assert_eq!(
+        api.failure(&url).await,
+        (
+            "the host gives no secure connection that mu can use".to_owned(),
+            false
+        )
     );
 }
 
