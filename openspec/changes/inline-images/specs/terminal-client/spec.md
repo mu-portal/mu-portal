@@ -73,7 +73,7 @@ The client SHALL show a picture at its size in pixels, and it SHALL round each s
 - **THEN** it takes 10 columns and 5 rows
 
 ### Requirement: An error of the terminal shows
-IF the terminal answers a picture with an error, THEN each image line of that picture SHALL show its URL with the error as the reason. The client SHALL NOT send that picture again. No part of the answer SHALL act as a key.
+IF the terminal answers a picture with an error, THEN each image line of that picture SHALL show its URL with the error as the reason. The client SHALL remember the last 512 refused pictures and SHALL NOT send one of them again. No part of the answer SHALL act as a key.
 
 #### Scenario: A refused picture
 - **GIVEN** the client sent a picture with the id 300

@@ -28,7 +28,8 @@ What you notice:
 | Limits of a fetch | 8 MiB, 20 seconds, and 4 at the same time. A world can start 30 at once, and then one more each 2 seconds |
 | Limits of a picture | 128 MiB after the decode. PNG, JPEG, GIF and WebP only, by the content of the file. Only the first frame of an animation shows |
 | Size | At most 960 by 960 pixels from the server, and at most 40 columns by 20 rows on the screen. A small picture is not made larger |
-| Cache | In the memory of the server, 64 MiB, at most 24 hours for a picture and 10 minutes for a failure. A restart empties it |
+| Cache | Two parts, each with a fixed size: 32 MiB in the memory of the server, and 512 MiB in the file `mu/images.db` under `XDG_CACHE_HOME`. The picture that nobody used for the longest time goes first. A picture stays at most 30 days, also over a restart. A failure stays 10 minutes, and only in memory |
+| Cache file | The server makes it with the first picture, and only your user can read it. You can delete it while the server is stopped. No flag or key changes its place or its size |
 | Terminal | At most 64 pictures at a time, also on one screen. A line past that shows its URL. The client deletes the pictures when it quits |
 | No kitty graphics | No image line and no fetch. The text line still holds its URL |
 | A failure | The image line shows the URL and the reason. The client asks again after a minute only if the reason can pass, such as a limit, a lost connection or a busy host |
@@ -47,7 +48,7 @@ Not in this change:
 - A line rule or a Lua function that marks another URL as a picture.
 - A list of allowed hosts, a command to open one picture, and a setting for the size.
 - Animation, sound and video.
-- A cache on the disk, and pictures in a backup.
+- Pictures in a backup of the journal.
 - A native client. It can use the same event, call and lines later.
 
 Not tested: no automatic test fetches from a public host. No test shows the whole path in one run of the released binary, because the binary refuses the local test host. A person checks a picture in a real terminal by hand.
@@ -56,7 +57,7 @@ Not tested: no automatic test fetches from a public host. No test shows the whol
 
 ### New Capabilities
 
-- `image-fetch`: which URLs of a line are pictures, the call that gives a picture, the fetch with its safety rules, the limits and the cache.
+- `image-fetch`: which URLs of a line are pictures, the call that gives a picture, the fetch with its safety rules, the limits, and the cache in memory and on the disk.
 
 ### Modified Capabilities
 
@@ -69,7 +70,7 @@ Not tested: no automatic test fetches from a public host. No test shows the whol
 ## Impact
 
 - Code: `crates/mu-server` (the finder, the fetch, the cache and the call), `crates/mu-core` (the setting), `crates/mu-proto` (one field and one call), `crates/mu-client`, `crates/mu-model` and `crates/mu-tui`.
-- Dependencies of `mu-server`: `image`, `linkify`, `moka` and `reqwest-ssrf-guard` are new. `reqwest`, `rustls`, `url`, `governor` and `hex` are already in the workspace.
+- Dependencies of `mu-server`: `image`, `linkify`, `moka` and `reqwest-ssrf-guard` are new. `reqwest`, `rusqlite`, `rusqlite_migration`, `rustls`, `url`, `governor` and `hex` are already in the workspace.
 - The API gets a field and a call. An old client ignores the field. No call changes.
-- No stored data changes, so no migration is needed.
+- The cache file is a new kind of stored data. No present file changes its format, so this change moves no data.
 - The target architecture has a proposed part "Image cache". This change builds it, so the model and the pictures change.

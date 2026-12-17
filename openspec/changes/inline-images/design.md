@@ -128,13 +128,44 @@ So a terminal never gets a byte of the file, and the metadata of a photo goes aw
 
 The alternative is to pass the file on. Kitty takes only PNG, so most files need a decode anyway, and a decoder of a terminal would then read bytes of a stranger.
 
-### D8: The cache is in memory and holds pictures by URL
+### D8: The cache has a fixed part in memory and a fixed part on the disk
 
-`moka::future::Cache` with the URL as the key, the bytes of the PNG, the URL and the reason as the weight, and 64 MiB as the limit. Concurrent calls for one URL join one fetch. The value holds the result and the `tokio` time of the fetch. A read takes the value only while it is young: 24 hours for a picture, 10 minutes for a failure, and never for a refusal by the limiter or the places, because then no host was asked. The cache compares the time itself, so a test can move it, and `moka` also drops each value 24 hours after it came.
+A read looks in the memory, then in the file, and then it asks the host. A picture from the host goes into both. So the memory has one size, whatever the games send, and the file holds the rest.
 
-The issue asks for a cache by content. The content id does that job at the client: two URLs with the same picture use one picture of the terminal. At the server, the URL has to be the key, because the content is known only after a fetch.
+Memory: `moka::future::Cache` with the URL as the key and 32 MiB as the limit. The weight is the bytes of the PNG, the URL and the reason. `moka` removes entries a moment after an insert, so the code runs its pending tasks after each insert. Concurrent calls for one URL join one load, and the load is the look into the file and then the fetch. A failure lives only here, for 10 minutes. A refusal by the limiter or the places is never kept, because then no host was asked.
 
-No stored format changes: the journal, the configuration store and the secrets stay as they are. So there is no migration, no backup of an old format and no message about one. A cache on the disk would need a format, a limit, a cleanup and a place in the backup, and it saves one fetch after a restart.
+Disk: one SQLite file with the crates of the journal, `rusqlite` and `rusqlite_migration`. It has two tables:
+
+| Table | Columns |
+|---|---|
+| `pictures` | `content_id` (key), `png`, `width`, `height`, `used_ms` |
+| `urls` | `url` (key), `content_id`, `fetched_ms`, `used_ms` |
+
+So the file keeps a picture by its content, as the issue asks, and two URLs with the same picture take its space one time. One transaction adds a picture and drops the ones past 512 MiB or 10000 URLs, the oldest `used_ms` first. A picture with no URL goes too. SQLite uses the free pages again, so the file does not grow past the limit and the overhead of the pages. The limit of the URLs is there because a game can send one small picture at many URLs.
+
+A read compares the SHA-256 of the bytes with the content id. A row that does not match goes away, and the server fetches again. So a terminal gets only bytes that the server wrote, also after a fault of the disk.
+
+The file is `mu/images.db` under `XDG_CACHE_HOME`, else `.cache/mu/images.db` under `HOME`. XDG keeps that directory for files that a user can delete. `mu-cli` gives the path to the server, as it does for the journal file. The server opens the file at the first picture, with the permissions 0600. The work runs in `spawn_blocking`. Two servers of one user can share the file, so it has no exclusive lock, and a write waits at most 1 second for the other one.
+
+A fault of the file never stops a picture. If the bytes are no database, if the application id is not `0x6d75696d` (`muim`), or if the format is later than the one that the server knows, the server deletes the file and makes a new one. If it cannot open or write the file, it logs one warning with the path, and works with the memory alone until the next start.
+
+The age of a picture comes from the clock of the system, because it has to hold over a restart. The functions of the cache take the time as an argument, so a test gives it.
+
+The peak of the memory of the whole feature in the server is then fixed: 32 MiB of cache, 4 files of 8 MiB that come in, and one decode of 128 MiB with its smaller copy.
+
+The four items for stored data:
+
+1. The migration: the file is new, so no older format exists. The first format is 1, as the first entry of a list of migrations. A later format adds an entry.
+2. The library is `rusqlite_migration`.
+3. The journal does not change, so the server makes no copy of it.
+4. No older build wrote this file, so no test can open one. The test `a_file_of_a_later_format_is_replaced` covers the other direction.
+
+Alternatives:
+
+- Memory alone. The owner refused it. Each restart also loses each picture, and the host can be gone by then.
+- `foyer`, a crate for a cache in memory and on the disk. It fits the need, but `cargo deny` fails: it needs `paste`, which is unmaintained (RUSTSEC-2024-0436). It also brings the C libraries of `lz4` and `zstd`.
+- `cacache`, which stores files by content. It has no limit of the size and drops nothing by itself.
+- The disk alone, with no part in memory. It is simpler, but calls for one URL still have to join, and the failures need a place.
 
 ### D9: The core adds the image lines and holds the answers
 
@@ -178,7 +209,7 @@ This is the answer to QUAL-15. `transmit` sends `q=1` in place of `q=2`. So the 
 
 `LateReplies` gets two changes. It counts the answers to DA1 that still have to come, because two pictures can be on their way. It also keeps the text of a graphics answer and gives it as `Taken::Graphics`. It keeps at most 256 keys of the text and drops the rest, up to the end of the answer or the answer to DA1. Today the key 257 and the ones after it go to the editor. The update reads the id and the message with the parser in `probe.rs`. An id that the client did not send does nothing. The message loses its control characters and is cut at 64 characters.
 
-The client keeps the content id of each refused picture with its reason until it ends, apart from the failures of D10. The same bytes would fail again, also at another URL. This set needs no limit: an entry has about 150 bytes, and each one needs a fetch that the server limits.
+The client keeps the content id of each refused picture with its reason until it ends, apart from the failures of D10. The same bytes would fail again, also at another URL. This set holds the last 512 of them.
 
 ### D13: The signals
 
@@ -213,6 +244,7 @@ A new decision page `inline-images.md` states the rules of D1 to D8 and what enf
 - [The host learns the address of the server and the moment of the look] → The setting is off by default, the guide says it next to the key, and the request holds nothing else.
 - [A host in the network of the player can have a public IPv6 address, or the router can send its own public IPv4 address back inside] → The rules cannot see this. Only `https` on port 443 with a certificate that the system trusts for that name gets a `GET`, and the player never sees a byte that is no picture. The guide of the configuration names it.
 - [The guard crate is young] → The pinned version gets a security review, our tests name each network, and the crate can be replaced behind `Rules`.
+- [The cache file shows which pictures the player looked at] → Only the user of the server can read it, as with the journal, which holds the same URLs.
 - [A decoder has a bug] → The crate has no C code, only four formats are on, the size is checked first, and the decode runs alone in its task. The process has no sandbox.
 - [A big PNG blocks the loop of the client while it writes to a slow SSH link] → The worst case is 5 MB of base64. A photo is usually below 1.5 MB. A key waits for that time. If it hurts, a later change can ask the server for a smaller size.
 - [A player behind a required proxy gets no pictures] → The reason shows in the line. A proxy would do the DNS, so the check would not hold.
@@ -221,7 +253,7 @@ A new decision page `inline-images.md` states the rules of D1 to D8 and what enf
 
 ## Migration Plan
 
-No data changes. The field and the call are new, so an old client works with a new server. A new client with an old server gets no URLs, so it makes no call. To go back, install the old release. An old release refuses the unknown table `images`, so remove the table first.
+No present data changes, and the file `images.db` is new. The field and the call are new, so an old client works with a new server. A new client with an old server gets no URLs, so it makes no call. To go back, install the old release. An old release refuses the unknown table `images`, so remove the table first. It does not read `images.db`, so you can delete that file.
 
 ## Requirement map
 
@@ -238,7 +270,9 @@ No data changes. The field and the call are new, so an old client works with a n
 | The content decides the type | D7 |
 | A picture has a size limit after the decode | D7 |
 | The server gives a clean and small picture | D2, D7 |
-| The server keeps the pictures in its memory | D8 |
+| The server keeps a picture in memory and on the disk | D8 |
+| The kept pictures have a fixed size | D8 |
+| The file of the pictures is private and can go | D8 |
 | The fetches of a world have a rate limit | D6, D8 |
 | The server runs few fetches at the same time | D6, D8 |
 | A failure says whether a later call can work | D2 |
@@ -264,7 +298,8 @@ No data changes. The field and the call are new, so an old client works with a n
 ## Reuse
 
 - The field of the event: `player_names` in `crates/mu-server/src/convert.rs` and `event_stream` in `crates/mu-server/src/service.rs`.
-- The finder, the rules, the fetch and the cache: `crates/mu-server/src/images.rs` (new), with the crates `linkify`, `url`, `reqwest`, `reqwest-ssrf-guard`, `image` and `moka`. The visible text comes from `plain` in `crates/mu-core/src/rules.rs`.
+- The finder, the rules, the fetch and the cache: `crates/mu-server/src/images.rs` (new) and `crates/mu-server/src/images/store.rs` (new), with the crates `linkify`, `url`, `reqwest`, `reqwest-ssrf-guard`, `image` and `moka`. The visible text comes from `plain` in `crates/mu-core/src/rules.rs`.
+- The file of the pictures: `rusqlite` and `rusqlite_migration`, as `crates/mu-core/src/journal/migrate.rs` uses them, and the path as `default_journal` in `crates/mu-cli/src/journal.rs` makes it.
 - The limiter: `governor` with `TokioClock` of `crates/mu-core/src/session.rs`.
 - The TLS provider: `crates/mu-core/src/tls.rs`.
 - The setting: `AntiIdleFields` in `crates/mu-core/src/world/layer.rs`, its checks in `crates/mu-core/src/world/check.rs`, and `Portal::names` in `crates/mu-core/src/portal.rs`.
@@ -286,13 +321,15 @@ No data changes. The field and the call are new, so an old client works with a n
 - I7: The interface of the core holds only owned values. Enforced: `crates/mu-model/src/edge.rs`. Test: the source rule in `crates/mu-cli/tests/workspace_boundary.rs`.
 - I8: A call fetches only a URL that its own event names. Enforced: `crates/mu-server/src/images.rs`. Test: `an_unknown_event_is_not_found` and `a_url_of_a_sent_line_is_not_found`.
 - I9: A picture takes 1 to 40 columns and 1 to 20 rows, for any size of the picture and of a cell. Enforced: `crates/mu-tui/src/pictures.rs`. Test: the property test `each_size_fits`.
+- I10: The cache never goes past its sizes, for any order of pictures, URLs and reads. Enforced: `crates/mu-server/src/images/store.rs`. Test: the property test `the_file_stays_in_its_limits`, and `the_memory_has_a_limit`.
 
 ## Not covered
 
 - A URL that the game broke over two lines. The server sees two lines, and neither holds the whole URL.
 - A picture with no extension in its path, such as a link of a file host. A fetch of any link is not safe.
 - A `http` URL. Its content can change on the way, and the request shows the URL to the network.
-- A picture that the host removed before the first look, or after the cache forgot it. The line shows the status.
+- A picture that the host removed before the first look, or after the cache dropped it. The line shows the status.
+- The space of the file after a big cache gets small. SQLite keeps the free pages for later pictures, and the file does not shrink by itself.
 - A host in the network of the player with a public address. See the risks.
 - The pictures of the terminal after a panic or a kill of the client. The panic hook only restores the terminal.
 - A new size of the font while a picture shows. Its cells stay, and the terminal scales the picture into them.

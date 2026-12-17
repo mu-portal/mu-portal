@@ -272,13 +272,23 @@ The server SHALL write each picture again as a PNG and give no byte of the file 
 - **WHEN** a client asks for it through the API
 - **THEN** the client gets the picture
 
-### Requirement: The server keeps the pictures in its memory
-The server SHALL keep a picture by its URL for at most 24 hours and a failure for at most 10 minutes. While it keeps one, it SHALL NOT fetch that URL again. The kept pictures SHALL take at most 64 MiB. The server SHALL write no picture to a file.
+### Requirement: The server keeps a picture in memory and on the disk
+The server SHALL keep each picture in a file on the disk, and the ones that it used last also in memory. While it keeps a picture, it SHALL NOT fetch its URL again. It SHALL keep a picture for at most 30 days after the fetch, also over a restart. It SHALL keep a failure for at most 10 minutes, and only in memory.
 
 #### Scenario: Two clients
 - **GIVEN** two clients that hold the same event
 - **WHEN** both ask for its picture at the same time
 - **THEN** both get it, and the host gets one request
+
+#### Scenario: A restart
+- **GIVEN** the server fetched a picture
+- **WHEN** the server restarts, and a client asks for the picture
+- **THEN** the answer holds the same content id, and the host gets no second request
+
+#### Scenario: A picture that the memory lost
+- **GIVEN** the memory dropped a picture, and the file holds it
+- **WHEN** a client asks for it
+- **THEN** the answer holds the picture, and the host gets no second request
 
 #### Scenario: A failure stays
 - **GIVEN** a host that answered with the status 404
@@ -287,8 +297,52 @@ The server SHALL keep a picture by its URL for at most 24 hours and a failure fo
 
 #### Scenario: A picture gets old
 - **GIVEN** the server fetched a picture
-- **WHEN** a client asks for it after 25 hours
+- **WHEN** a client asks for it after 31 days
 - **THEN** the host gets a second request
+
+### Requirement: The kept pictures have a fixed size
+The kept pictures, URLs and failures SHALL take at most 32 MiB in memory. The file SHALL hold at most 512 MiB of pictures and at most 10000 URLs. WHEN a new picture goes past a limit, the server SHALL drop the pictures or URLs that nobody used for the longest time first.
+
+#### Scenario: More pictures than the memory holds
+- **WHEN** the server gets pictures with more than 32 MiB together
+- **THEN** the memory holds at most 32 MiB, and the file holds each of the pictures
+
+#### Scenario: More pictures than the file holds
+- **GIVEN** a full file, whose oldest picture was used again a moment ago
+- **WHEN** one more picture comes
+- **THEN** the file holds at most 512 MiB of pictures, and the dropped one is the picture that nobody used for the longest time
+
+#### Scenario: One picture at many URLs
+- **GIVEN** a file with 10000 URLs of one picture
+- **WHEN** the same picture comes from one more URL
+- **THEN** the file holds 10000 URLs, the picture one time, and no longer the URL that nobody used for the longest time
+
+### Requirement: The file of the pictures is private and can go
+Only the user of the server SHALL be able to read the file of the pictures. The server SHALL make the file with the first picture that it keeps. IF the file is damaged or has a format that the server does not know, THEN the server SHALL make a new one. IF the server cannot use the file, THEN it SHALL still give each picture, and it SHALL log one warning with no URL.
+
+#### Scenario: No pictures
+- **GIVEN** a server whose worlds have `images.mode = "off"`
+- **WHEN** the games send URLs of pictures
+- **THEN** the server makes no file for the pictures
+
+#### Scenario: The permissions
+- **WHEN** the server keeps its first picture
+- **THEN** the file has the permissions 0600
+
+#### Scenario: A damaged file
+- **GIVEN** a file of the pictures with bytes that are no database
+- **WHEN** a client asks for a picture
+- **THEN** the answer holds the picture, and after a restart the file gives it
+
+#### Scenario: A damaged picture in the file
+- **GIVEN** a file where the bytes of one picture do not match its content id
+- **WHEN** a client asks for that picture
+- **THEN** the server fetches it again, and the client gets no damaged byte
+
+#### Scenario: A directory with no write permission
+- **GIVEN** a directory of the cache that the server cannot write
+- **WHEN** a client asks for two pictures
+- **THEN** both answers hold the picture, and the log holds one warning that names the file and no URL
 
 ### Requirement: The fetches of a world have a rate limit
 The server SHALL let each world start 30 fetches at once, and then one more for each 2 seconds. WHEN a call needs a fetch past that limit, the server SHALL answer with a failure that says that a later call can work. It SHALL NOT keep that failure.
