@@ -15,8 +15,9 @@ use mu_proto::GetClientConfigResponse;
 
 use crate::drive::Taken;
 use crate::edge::{
-    Configuration, EditKind, EntryInfo, LayoutInfo, Level, LineKind, NoticeInfo, Owner, Page,
-    PaneId, PaneInfo, PaneKey, ReturnedFor, Snapshot, StatePart, StyledText, WorldInfo,
+    AlertInfo, Configuration, EditKind, EntryInfo, LayoutId, LayoutInfo, Level, LineKind,
+    NoticeInfo, Owner, Page, PaneId, PaneInfo, PaneKey, ReturnedFor, Snapshot, StatePart,
+    StyledText, WorldInfo,
 };
 use crate::input::{Effect, Input};
 use crate::key::key_of;
@@ -105,6 +106,7 @@ impl State {
             unsent: 0,
             focus: None,
             layout: layout_info(&layouts, None),
+            layout_id: LayoutId::NONE,
             edit: None,
             panes: Vec::new(),
             status: None,
@@ -246,6 +248,7 @@ impl State {
     pub(crate) fn snapshot(&mut self) -> Snapshot {
         Snapshot {
             revision: self.outbox.close(),
+            layout_id: self.layout_id(),
             panes: self
                 .panes
                 .iter()
@@ -259,7 +262,13 @@ impl State {
         }
     }
 
-    /// The present state with no pane and no number.
+    /// The id of the layout on the screen.
+    pub(crate) fn layout_id(&mut self) -> LayoutId {
+        let world = self.session.focused().map(World::id);
+        self.layouts.stamp(world)
+    }
+
+    /// The present state with no pane, no number and no id of the layout.
     fn parts(&self) -> Snapshot {
         let focused = self.focused();
         let shown = |shown: &Shown| NoticeInfo {
@@ -279,10 +288,17 @@ impl State {
             unsent: count(self.session.sends().len()),
             focus: focused.map(str::to_owned),
             layout: layout_info(&self.layouts, focused),
+            layout_id: LayoutId::NONE,
             edit: self.layouts.edit(),
             panes: Vec::new(),
             status: self.notices.status(focused, self.now).map(shown),
-            alert: self.notices.alert(focused, self.now).map(shown),
+            alert: self
+                .notices
+                .alert(focused, self.now)
+                .map(|alert| AlertInfo {
+                    id: alert.id(),
+                    notice: shown(alert.shown()),
+                }),
             load: self.load.as_ref().map(Load::info),
             loads: self.loads,
             configuration: self.configuration.clone(),
@@ -568,7 +584,8 @@ impl State {
     }
 }
 
-/// Whether `part` of two states differs.
+/// Whether `part` of two states differs. A new id of the layout always comes with a layout that
+/// differs, so the id is in no part.
 fn differs(part: StatePart, a: &Snapshot, b: &Snapshot) -> bool {
     match part {
         StatePart::Worlds => {

@@ -7,6 +7,26 @@ use mu_config::layout::{BlockId, Layout};
 use mu_config::theme::Color;
 use mu_config::{KeyContext, Label, Segment};
 
+/// Defines the type of an id that counts up. A client can compare two ids of one type, and give an
+/// id back to the core.
+macro_rules! counted_id {
+    ($(#[$doc:meta])* $name:ident) => {
+        $(#[$doc])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub struct $name(u64);
+
+        impl $name {
+            /// The id before the first one.
+            pub(crate) const NONE: Self = Self(0);
+
+            /// The id after this one.
+            pub(crate) const fn next(self) -> Self {
+                Self(self.0 + 1)
+            }
+        }
+    };
+}
+
 /// Who a pane or a line belongs to.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Owner {
@@ -183,6 +203,8 @@ pub struct Snapshot {
     pub focus: Option<String>,
     /// The layout on the screen: the layout of the world in focus.
     pub layout: LayoutInfo,
+    /// The id of the layout on the screen.
+    pub layout_id: LayoutId,
     /// The edit of the layout that runs.
     pub edit: Option<EditInfo>,
     /// Each output pane, also a pane that no layout shows now.
@@ -190,7 +212,7 @@ pub struct Snapshot {
     /// The info notice that shows now.
     pub status: Option<NoticeInfo>,
     /// The warning or the error that shows now.
-    pub alert: Option<NoticeInfo>,
+    pub alert: Option<AlertInfo>,
     /// The load of the journal that runs.
     pub load: Option<LoadInfo>,
     /// The count of the loads that started. A load can start and end between two snapshots, and
@@ -294,6 +316,21 @@ pub struct NoticeInfo {
     pub level: Level,
     /// The full text, with no leader. It can hold a control character of the server.
     pub text: String,
+}
+
+counted_id! {
+    /// The id of a warning or an error. Two of them never have the same id, also with the same
+    /// text.
+    AlertId
+}
+
+/// The warning or the error that shows now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AlertInfo {
+    /// The id.
+    pub id: AlertId,
+    /// The notice.
+    pub notice: NoticeInfo,
 }
 
 /// The load of the journal that runs.
@@ -570,18 +607,15 @@ pub struct Returned {
     pub text: String,
 }
 
-/// The id of an edit of the layout. A later edit has another id.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct EditId(u64);
+counted_id! {
+    /// The id of the layout on the screen. A layout with another name or another content has another
+    /// id.
+    LayoutId
+}
 
-impl EditId {
-    /// The id of the edit after the edit with this id.
-    pub(crate) const fn next(self) -> Self {
-        Self(self.0 + 1)
-    }
-
-    /// The id before the first edit.
-    pub(crate) const NONE: Self = Self(0);
+counted_id! {
+    /// The id of an edit of the layout. A later edit has another id.
+    EditId
 }
 
 /// What an edit of the layout is.

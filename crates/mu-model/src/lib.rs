@@ -31,11 +31,11 @@ pub use convert::convert;
 pub use core::{Core, Listener};
 pub use drive::{Port, Setup, Taken, core, drive, system_ms};
 pub use edge::{
-    Arg, ArgKind, Bounds, Change, Changed, Command, Configuration, EditId, EditInfo, EditKind,
-    EntryCall, EntryInfo, Front, Held, KeyBinding, LayoutInfo, Level, Line, LineKind, LoadInfo,
-    Match, Matches, NewLines, NoticeInfo, Owner, Page, PaneId, PaneInfo, PaneKey, Returned,
-    ReturnedFor, SendMode, Sender, Sent, Snapshot, StatePart, StyleRun, StyledText, TextStyle,
-    WorldInfo, WorldStatus,
+    AlertId, AlertInfo, Arg, ArgKind, Bounds, Change, Changed, Command, Configuration, EditId,
+    EditInfo, EditKind, EntryCall, EntryInfo, Front, Held, KeyBinding, LayoutId, LayoutInfo, Level,
+    Line, LineKind, LoadInfo, Match, Matches, NewLines, NoticeInfo, Owner, Page, PaneId, PaneInfo,
+    PaneKey, Returned, ReturnedFor, SendMode, Sender, Sent, Snapshot, StatePart, StyleRun,
+    StyledText, TextStyle, WorldInfo, WorldStatus,
 };
 pub use input::{ControlError, Effect, Input};
 pub use plan::{layout_file, plan_message};

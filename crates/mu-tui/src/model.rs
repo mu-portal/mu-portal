@@ -452,7 +452,7 @@ impl Model {
         if let Some(hint) = self.quit_hint(HintForm::Bar) {
             return Some((Level::Warning, hint.into()));
         }
-        let alert = self.seen.alert.as_ref()?;
+        let alert = &self.seen.alert.as_ref()?.notice;
         Some((alert.level, alert.text.as_str().into()))
     }
 

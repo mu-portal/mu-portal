@@ -189,10 +189,10 @@ fn an_expired_notice_names_the_notices() {
     let end = rig.port.next_end().expect("the end of the warning");
     rig.tick(end - 1);
     let warning = Some(notice(Level::Warning, "unknown command /nosuch"));
-    assert_eq!((rig.changed(), rig.snapshot().alert), (vec![], warning));
+    assert_eq!((rig.changed(), rig.alert()), (vec![], warning));
     rig.tick(end);
     assert_eq!(
-        (end, rig.changed(), rig.snapshot().alert),
+        (end, rig.changed(), rig.alert()),
         (10_000, vec![parts(&[StatePart::Notices])], None)
     );
 }
@@ -288,7 +288,10 @@ impl Follower {
                 (mine.listing, mine.lost, mine.unsent) = (now.listing, now.lost, now.unsent);
             }
             StatePart::Focus => mine.focus.clone_from(&now.focus),
-            StatePart::Layout => mine.layout.clone_from(&now.layout),
+            StatePart::Layout => {
+                mine.layout.clone_from(&now.layout);
+                mine.layout_id = now.layout_id;
+            }
             StatePart::Edit => mine.edit = now.edit,
             StatePart::Notices => {
                 mine.status.clone_from(&now.status);

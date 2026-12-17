@@ -244,6 +244,11 @@ impl Rig {
             .collect()
     }
 
+    /// The warning or the error that shows now, with no id.
+    pub fn alert(&self) -> Option<NoticeInfo> {
+        self.snapshot().alert.map(|alert| alert.notice)
+    }
+
     pub fn layout(&self) -> Layout {
         self.snapshot().layout.layout
     }

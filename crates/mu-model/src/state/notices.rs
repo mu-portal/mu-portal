@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use crate::edge::{Level, Owner, PaneKey};
+use crate::edge::{AlertId, Level, Owner, PaneKey};
 
 /// How long an info notice shows in the statusline, in milliseconds.
 const STATUS_NOTICE_MS: i64 = 5_000;
@@ -53,6 +53,25 @@ impl Shown {
     }
 }
 
+/// A warning or an error with its id.
+#[derive(Debug)]
+pub(crate) struct Alert {
+    id: AlertId,
+    shown: Shown,
+}
+
+impl Alert {
+    /// The id, which no other alert has.
+    pub(crate) const fn id(&self) -> AlertId {
+        self.id
+    }
+
+    /// The notice.
+    pub(crate) const fn shown(&self) -> &Shown {
+        &self.shown
+    }
+}
+
 /// A notice of the client, which a reset of the panes keeps.
 #[derive(Clone, Debug)]
 pub(crate) struct Kept {
@@ -86,17 +105,31 @@ impl Kept {
 }
 
 /// The notices that show now, and the ones that come back after a reset of the panes.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Notices {
     /// The notices that a reset of the panes keeps, oldest first.
     kept: Vec<Kept>,
     /// The newest info notice, which the segment `notice` of the statusline shows.
     status: Option<Shown>,
     /// The newest warning or error of each world, and of no world.
-    alerts: HashMap<Owner, Shown>,
+    alerts: HashMap<Owner, Alert>,
+    /// The id of the last alert, so each alert has an id of its own.
+    last_alert: AlertId,
     /// The newest pairs of a stream and a world that got the hint of a stream with no output,
     /// at most [`NO_OUTPUT_MAX`], oldest first.
     no_output: VecDeque<(String, String)>,
+}
+
+impl Default for Notices {
+    fn default() -> Self {
+        Self {
+            kept: Vec::new(),
+            status: None,
+            alerts: HashMap::new(),
+            last_alert: AlertId::NONE,
+            no_output: VecDeque::new(),
+        }
+    }
 }
 
 impl Notices {
@@ -120,7 +153,9 @@ impl Notices {
         if level == Level::Info {
             self.status = Some(shown);
         } else {
-            self.alerts.insert(owner.clone(), shown);
+            let id = self.last_alert.next();
+            self.last_alert = id;
+            self.alerts.insert(owner.clone(), Alert { id, shown });
         }
     }
 
@@ -176,19 +211,22 @@ impl Notices {
     /// The warning or the error that the alert bar shows at `now`: the newer of the notice of
     /// the world `focused` and the notice of no world, of the ones whose time did not end. Of two
     /// notices of the same time, the notice of the world shows.
-    pub(crate) fn alert(&self, focused: Option<&str>, now: i64) -> Option<&Shown> {
+    pub(crate) fn alert(&self, focused: Option<&str>, now: i64) -> Option<&Alert> {
         [Owner::of(focused), Owner::Client]
             .iter()
             .filter_map(|owner| self.alerts.get(owner))
-            .filter(|shown| shown.shows(focused, now))
-            .max_by_key(|shown| (shown.since, shown.owner != Owner::Client))
+            .filter(|alert| alert.shown.shows(focused, now))
+            .max_by_key(|alert| (alert.shown.since, alert.shown.owner != Owner::Client))
     }
 
     /// Removes the notice that [`Self::alert`] gives, if it gives one. An older notice that it
     /// hid then shows, if its time did not end. An alert of a world without the focus stays until
     /// that world has the focus again.
     pub(crate) fn dismiss(&mut self, focused: Option<&str>, now: i64) {
-        if let Some(owner) = self.alert(focused, now).map(|shown| shown.owner.clone()) {
+        if let Some(owner) = self
+            .alert(focused, now)
+            .map(|alert| alert.shown.owner.clone())
+        {
             self.alerts.remove(&owner);
         }
     }
@@ -198,7 +236,7 @@ impl Notices {
     pub(crate) fn next_end(&self, now: i64) -> Option<i64> {
         self.status
             .iter()
-            .chain(self.alerts.values())
+            .chain(self.alerts.values().map(Alert::shown))
             .filter_map(|shown| Some(shown.since.saturating_add(shown.lasts?)))
             .filter(|end| *end > now)
             .min()

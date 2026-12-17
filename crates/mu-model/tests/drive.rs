@@ -154,7 +154,7 @@ async fn an_expired_notice_needs_no_call() {
     let mut notices = async || loop {
         let change = receiver.recv().await.expect("a change");
         if matches!(change.what, Changed::Parts(parts) if parts.contains(&StatePart::Notices)) {
-            return (core.snapshot().alert, tokio_ms());
+            return (core.snapshot().alert.map(|alert| alert.notice), tokio_ms());
         }
     };
     let warning = notice(Level::Warning, "unknown command /nosuch");
