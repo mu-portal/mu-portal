@@ -1,0 +1,16 @@
+schema: spec-driven-reviewed
+created: 2026-12-17
+goal: |
+  Each command names the target that the user saw.
+
+  1. Let each of these commands name its target. For example, the snapshot can give each notice an
+     id that `alert-dismiss` names, and the client can give the world that it shows. The design of
+     the fix decides the form, also for a target that is gone.
+  2. Look at the other commands that act on the layout on the screen, such as `pane-next`, and
+     decide which ones need a name. Today the design of `client-model` (D2) says that they act on
+     the layout on the screen.
+  3. Write the rule into the decision page `client-layers`:
+     - The core gives all changes in one numbered sequence. There is no second channel for control
+       messages, because a client then has to guess the order between the two.
+     - The core decides the cause of a change where it happens, and not at the end of a step.
+     - Each command names the target that the user saw.
