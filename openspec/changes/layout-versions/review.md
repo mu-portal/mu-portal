@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-17T20:53:09+00:00
-head: bf1af362a9cae860b96135bb031c763d60d7af8b
-round: 3
+reviewed_at: 2026-12-17T21:47:44+00:00
+head: a1e511bd55eba74a42f55853d6908eba5a7d8b0d
+round: 4
 next_id: 15
 lenses:
   spec-lint: not-applicable
@@ -19,7 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-14 | verify | blocker | in-change | The test `a_refused_save_keeps_the_old_layout_file` now passes `None` as the base while `mine.toml` exists. If the check of the device layer goes away or moves behind the write, the version compare in `put_layout` refuses the save with `Exists`. The file then stays and the bare `expect_err` still passes, so the test no longer proves that a bad device layer keeps an existing layout file. | crates/mu-server/tests/store.rs:779 — "None," | Give the save the version of the existing file as its base, for example the one that `with_mine` reads from a refused save, so that only the device layer can refuse it. Also assert that the error contains `clients/devices/laptop.toml`. |  | severity? should-fix 0.73 | false-test |
 
 ## Repeats
 
@@ -36,10 +35,11 @@ None.
 | 1 | plan | pass | 3e5145b6383c354267b2a0f6c87869545d8f1ba9 | 4978b82f16726d54adac001645a08eff946b12bec8993112393cad62a522051f | 749af78439ee | changes-requested | 13 | 0 | 0 | 0 |  |
 | 2 | plan | check | 67ad0f548f3d0541f97a5ade1aea1b6f788e5572 | 2e18958fe521b2ef8862be077d1f02f1cd1dd1992c2a1de5530ff993bea514c5 | 749af78439ee | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | bf1af362a9cae860b96135bb031c763d60d7af8b | c71869d34308135d5103db1ddc540d595a7ba8aacb0ffb343f35436ebbf7ddfc | 749af78439ee | changes-requested | 1 | 0 | 0 | 13 |  |
+| 4 | implementation | retry | a1e511bd55eba74a42f55853d6908eba5a7d8b0d | c71869d34308135d5103db1ddc540d595a7ba8aacb0ffb343f35436ebbf7ddfc | 749af78439ee | approve | 0 | 0 | 0 | 1 |  |
 
 ## Judge
 
-judge: 2 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -213,6 +213,7 @@ None.
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_drag_back_to_its_start)'`
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_change_after_a_failed_save_sets_the_choice_again)'`
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_last_good_layout_comes_back)'`
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_refused_save_keeps_the_old_layout_file)'`
 
 ## Dropped
 
@@ -220,15 +221,8 @@ None.
 
 ## Lens notes
 
-- verify: Batch 1 graded only its named requirement. It read D9 and D10 and the parts of D3, D6, D7 and D8 that the hold of the configuration touches. The grades of the other requirements belong to the other batches.
-- verify: The read checks of tasks 5.1, 5.2 and 5.3 hold: each of the four pages makes the statement that its check names, and no page names an issue.
-- verify: After a save, a reply whose store hash the watch did not give yet is dropped, and the hash that follows starts a new call. This is the older rule of ConfigFollow::fetched, the test a_new_hash_after_a_save_asks_again pins it, and the server sends a hash after each change of the store, so the configuration still applies.
-- verify: The tests of this requirement feed the core directly and wait for nothing, so none of them has a race.
-- verify: This batch read the code of D1 to D5 and the tests of mu-server, mu-client and crates/mu-cli/tests/layout.rs. The code of D6 to D9 in mu-model, and the changed tests of mu-model and mu-tui, belong to the requirements of the other batches and were not read here.
-- verify: ver-1 lowers no grade: no scenario of the delta specs rests on that test alone, and a_refused_save_writes_no_layout_file still proves the check of the device layer for a new file.
-- verify: unlisted-edge: the user changes default, runs /layout use while that save still runs, and then the save is refused for a taken name. The choice was made before the warning, so it does not end the confirmation, and the same change again replaces the layout at the version of the warning. The spec speaks of a choice between the warning and the next save, so no requirement breaks.
-- verify: The helper wait_warning of crates/mu-cli/tests/client.rs counts the row of the alert bar, which ends 10 seconds after a warning (ALERT_WARNING_MS). In a_hand_edit_wins_over_a_change the new configuration must also show within that time, so the real limit there is 10 seconds and not the 20 of BOUND. Only a very slow host reaches it.
-- verify: This batch did not check the read checks of tasks.md or the requirements of config-store and client-model. The other batches grade them.
+- verify: R-14 is gone at head: a_refused_save_keeps_the_old_layout_file (crates/mu-server/tests/store.rs:766) now names the present version of mine, so the compare in put_layout passes and only choice_edit can refuse the save. With that check removed or behind the write, the save lands or the file changes, and the test fails.
+- verify: diff-hunks.txt covers the whole change and not the fix alone. The new-finding read of this retry was limited to the save and edit tests of crates/mu-server/tests/store.rs (lines 690 to 1289) and the code that they run in store.rs and write.rs of crates/mu-server/src.
 
 ## Ledger
 
@@ -247,7 +241,7 @@ None.
 | R-11 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","D3: The server compares directly before the write"],"none for a missing file, the bytes for a regular file, and the errors of today for a link to nothing and for a link to something else"] | resolved | resolved in round 3 from fixed 67ad0f548f3d0541f97a5ade1aea1b6f788e5572 | 1 |  | severity? should-fix 0.63 | A layout file that exists and that the server cannot read, such as one with mode 000, is in no scenario and not in `Not covered`. D3 lists a missing file, a regular file and two kinds of link. If the failed read gives none, a save with no version replaces the file, against I1. The rename needs no right to read the file. |
 | R-12 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","D9: No configuration applies while a write is out"],"After a save that the server took, the core owes the screen one configuration."] | resolved | resolved in round 3 from fixed 67ad0f548f3d0541f97a5ade1aea1b6f788e5572 | 1 |  | severity? should-fix 0.78 | The one call for the configuration after a save can fail while the newest store hash is the applied one, as after another device took the change back. `ConfigFollow::failed` then asks for no wait, so the core never asks again and the screen keeps a layout that the server does not hold. No scenario and no line of `Not covered` names it. |
 | R-13 | 1 | 3 | suggestion | in-change |  | ["path","crates/mu-server/src/store.rs",1549] | resolved | resolved in round 3 from fixed 67ad0f548f3d0541f97a5ade1aea1b6f788e5572 | 1 |  | severity? should-fix 0.65 | A save of a new layout can write the layout file and then fail on the device file. The same change again then finds the layout `laptop` that the client itself wrote, and the warning asks to replace a layout that the user never made. `mu layout` ends with `--replace` in the same case. No artifact names it. |
-| R-14 | 3 | 3 | blocker | in-change | false-test | ["path","crates/mu-server/tests/store.rs",779] | fixed | 25ac47822f602dbfe45e1b06af34a9c54576e303 | 3 |  | severity? should-fix 0.73 | The test `a_refused_save_keeps_the_old_layout_file` now passes `None` as the base while `mine.toml` exists. If the check of the device layer goes away or moves behind the write, the version compare in `put_layout` refuses the save with `Exists`. The file then stays and the bare `expect_err` still passes, so the test no longer proves that a bad device layer keeps an existing layout file. |
+| R-14 | 3 | 4 | blocker | in-change | false-test | ["path","crates/mu-server/tests/store.rs",779] | resolved | resolved in round 4 from fixed 25ac47822f602dbfe45e1b06af34a9c54576e303 | 3 |  | severity? should-fix 0.73 | The test `a_refused_save_keeps_the_old_layout_file` now passes `None` as the base while `mine.toml` exists. If the check of the device layer goes away or moves behind the write, the version compare in `put_layout` refuses the save with `Exists`. The file then stays and the bare `expect_err` still passes, so the test no longer proves that a bad device layer keeps an existing layout file. |
 
 ## Reviewed files
 
@@ -287,7 +281,7 @@ None.
 | crates/mu-server/src/store.rs | bce7223a55241d1d545e4615c7ab9084e3de623e | sha256:bd40afae3696016e6dcf01fcb3d41c450b8e540e2687e293b9748263b8b7a318 |
 | crates/mu-server/src/store/worlds.rs | 725341cb02ef9586892dd83c471f3ec844344727 | sha256:1186da8bb85a7b41c9bca2067464205cf5771fd7541e6f25428b3fcf4c48f4b0 |
 | crates/mu-server/src/write.rs | 094c2d78898dd3df5a228a1d8b99b9435d11fa6a | sha256:78a9e75376fa9eaeeecd3fa343df370b01629815b2ec393813dbebc96d46830d |
-| crates/mu-server/tests/store.rs | a2273d0a8ba0a789104cf74fc04fcd9e0ce3e231 | sha256:928cbdad7d6d01954bf8c65b089f2e1a5392032ca3593afc1c2d8d10ec613ba5 |
+| crates/mu-server/tests/store.rs | d4daf81fdb29b98610efdb95525f4a3900f251bc | sha256:a9371334722fc83c8e8bc407d4bcd7cded1da64d724fd92ee2a45eeeaebb712d |
 | crates/mu-tui/tests/arrange.rs | 3eb9acd213b53410302ee4de358489d66931d2bc | sha256:62688f9da5bbc16facd95f9642fad7ac997c68ef3321449b09a9df971d88e93c |
 | crates/mu-tui/tests/support/client.rs | 0ed922b4761ce2204b32ab901aa7b4d61e58f898 | sha256:65ff4b7600c4e09e2abcbb3913c7723cdddabc83c912c9ef306211ab4e99f4f9 |
 | crates/mu-tui/tests/support/mod.rs | 679134fa12c14e52f520423e7f7a289857320b25 | sha256:213d7b819cbf3e189b074a535b64d973e1d8d93ad808b9ae7b192dfb832bdc20 |
