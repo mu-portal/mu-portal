@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use mu_config::layout::{BlockId, BlockKind, Layout};
+use mu_config::layout::{BlockId, BlockKind};
 
 use super::{Owner, PaneKey};
 use crate::completion::Completion;
@@ -22,8 +22,8 @@ pub(crate) struct Editors {
     input: BlockId,
     /// The ghost text and the undo steps of completion.
     completion: Completion,
-    /// The editors whose next send does not go, because a catch-up dropped text. None is for
-    /// a catch-up that ended with no world in focus, and holds the next send of any editor.
+    /// The editors whose next send does not go, because a load dropped text. None is for
+    /// a load that ended with no world in focus, and holds the next send of any editor.
     holds: HashSet<Option<PaneKey>>,
 }
 
@@ -41,17 +41,17 @@ impl Editors {
         editors
     }
 
-    /// The editor of `layout` that has the input focus: the stored one if `layout` holds it, and
-    /// the first editor of the plan if not.
-    pub(crate) fn input_in(&self, layout: &Layout) -> BlockId {
-        if layout.holds(BlockKind::Editor, &self.input) {
-            return self.input.clone();
+    /// The editor of `editors`, the editors of a layout, that has the input focus: the stored one if
+    /// the layout holds it, and the first one if not.
+    pub(crate) fn input_in<'a>(&self, editors: impl Iterator<Item = &'a BlockId>) -> BlockId {
+        let mut first = None;
+        for id in editors {
+            if *id == self.input {
+                return id.clone();
+            }
+            first = first.or(Some(id));
         }
-        layout
-            .ids_of(BlockKind::Editor)
-            .next()
-            .cloned()
-            .unwrap_or_else(|| self.input.clone())
+        first.unwrap_or(&self.input).clone()
     }
 
     /// Gives the input focus to the editor `next`. `now` is the editor that has it in the layout

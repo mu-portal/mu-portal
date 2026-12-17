@@ -2,6 +2,7 @@
 
 mod support;
 
+use mu_config::Kind;
 use std::collections::HashMap;
 
 use mu_config::theme::Color;
@@ -122,7 +123,7 @@ fn a_count_of_0_gives_an_empty_page() {
 #[test]
 fn an_unknown_pane_has_an_empty_page() {
     let other = World::with_lines(1);
-    let rig = Rig::of(Setup::new("laptop".to_owned()));
+    let rig = Rig::of(Setup::new(Kind::Tui, "laptop".to_owned()));
     assert_eq!(rig.core.lines(other.main, None, 5), Page::default());
 }
 

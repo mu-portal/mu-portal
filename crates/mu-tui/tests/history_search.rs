@@ -10,8 +10,8 @@ use mu_tui::entry_view::Styles;
 use mu_tui::history_search::Search;
 use mu_tui::modal::{Modal, ModalMove};
 use mu_tui::probe::Outcome;
+use mu_tui::view;
 use mu_tui::width::Profile;
-use mu_tui::{Effect, Model, Msg, update, view};
 use proptest::prelude::*;
 use ratatui::Terminal;
 use ratatui::backend::{Backend, TestBackend};
@@ -23,7 +23,8 @@ use termina::event::{KeyCode, Modifiers, MouseEvent, MouseEventKind};
 use unicode_segmentation::UnicodeSegmentation;
 
 use support::{
-    bind_keys, press, refused, send_of, sends_of, taken, type_lines, type_text, world_of, xterm,
+    Client, Effect, Msg, bind_keys, press, refused, send_of, sends_of, taken, type_lines,
+    type_text, update, world_of, xterm,
 };
 
 mod support;
@@ -236,13 +237,13 @@ proptest! {
     }
 }
 
-/// The history that holds `texts`, the oldest first.
-fn history_of(texts: &[impl AsRef<str>]) -> History {
+/// The entries of the history that holds `texts`, the oldest first.
+fn history_of(texts: &[impl AsRef<str>]) -> Vec<String> {
     let mut history = History::default();
     for text in texts {
         history.push(text.as_ref());
     }
-    history
+    history.iter().map(str::to_owned).collect()
 }
 
 /// The search of `texts`, the oldest first, with the search text `filter`.
@@ -331,7 +332,7 @@ proptest! {
     #[test]
     fn each_text_shows_once(texts in proptest::collection::vec("[a-c]{1,2}", 0..40)) {
         let history = history_of(&texts);
-        let held: Vec<&str> = history.iter().collect();
+        let held: Vec<&str> = history.iter().map(String::as_str).collect();
         // Each text that no later entry repeats, in the order of the history.
         let expected: Vec<&str> = held
             .iter()
@@ -481,25 +482,25 @@ proptest! {
 const ARIA: &str = "alpha/aria";
 
 /// `app` on a screen of `width` by `height`, after a draw.
-fn draw_at(app: &mut Model, width: u16, height: u16) -> Buffer {
+fn draw_at(app: &mut Client, width: u16, height: u16) -> Buffer {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(|frame| view(app, frame)).unwrap();
     terminal.backend().buffer().clone()
 }
 
-fn draw(app: &mut Model) -> Buffer {
+fn draw(app: &mut Client) -> Buffer {
     draw_at(app, 80, 24)
 }
 
 /// The model of `worlds` on a screen of 80 by 24.
-fn client_of(worlds: &[&str]) -> Model {
-    let mut app = support::clocked(Model::new(worlds.iter().map(ToString::to_string)));
+fn client_of(worlds: &[&str]) -> Client {
+    let mut app = support::clocked(Client::new(worlds.iter().map(ToString::to_string)));
     draw(&mut app);
     app
 }
 
 /// The model of one world that took `texts`, on a screen of 80 by 24.
-fn client(texts: &[impl AsRef<str>]) -> Model {
+fn client(texts: &[impl AsRef<str>]) -> Client {
     let mut app = client_of(&[ARIA]);
     for text in texts {
         send(&mut app, text.as_ref());
@@ -508,22 +509,22 @@ fn client(texts: &[impl AsRef<str>]) -> Model {
 }
 
 /// Pastes `text`.
-fn paste(app: &mut Model, text: &str) -> Vec<Effect> {
+fn paste(app: &mut Client, text: &str) -> Vec<Effect> {
     update(app, Msg::Terminal(TermEvent::Paste(text.to_owned())))
 }
 
 /// Presses `code` with no modifier. It can only ask for the pause before the ghost text.
-fn key(app: &mut Model, code: KeyCode) {
+fn key(app: &mut Client, code: KeyCode) {
     let effects = press(app, code, Modifiers::NONE);
     assert!(effects.iter().all(support::is_ghost_wait), "{effects:?}");
 }
 
-fn ctrl(app: &mut Model, c: char) {
+fn ctrl(app: &mut Client, c: char) {
     assert_eq!(press(app, KeyCode::Char(c), Modifiers::CONTROL), []);
 }
 
 /// Turns the wheel one step.
-fn wheel(app: &mut Model, kind: MouseEventKind) -> Vec<Effect> {
+fn wheel(app: &mut Client, kind: MouseEventKind) -> Vec<Effect> {
     let mouse = MouseEvent {
         kind,
         column: 10,
@@ -534,7 +535,7 @@ fn wheel(app: &mut Model, kind: MouseEventKind) -> Vec<Effect> {
 }
 
 /// Sends `text` from the empty editor, and the server takes it.
-fn send(app: &mut Model, text: &str) {
+fn send(app: &mut Client, text: &str) {
     assert_eq!(app.input(), "");
     paste(app, text);
     let effects = press(app, KeyCode::Enter, Modifiers::NONE);
@@ -543,33 +544,33 @@ fn send(app: &mut Model, text: &str) {
 }
 
 /// The open history search.
-fn search(app: &Model) -> Option<&Search> {
+fn search(app: &Client) -> Option<&Search> {
     app.modal().and_then(Modal::search)
 }
 
 /// The texts of the rows of the open search, from top to bottom.
-fn listed(app: &Model) -> Vec<String> {
+fn listed(app: &Client) -> Vec<String> {
     let search = search(app).expect("an open search");
     search.texts().map(str::to_owned).collect()
 }
 
 /// The selected text of the open search.
-fn selected(app: &Model) -> Option<&str> {
+fn selected(app: &Client) -> Option<&str> {
     search(app).expect("an open search").selected_text()
 }
 
 /// The search text of the open search.
-fn filter(app: &Model) -> &str {
+fn filter(app: &Client) -> &str {
     search(app).expect("an open search").filter()
 }
 
 /// The title of the open modal.
-fn title(app: &Model) -> Option<&str> {
+fn title(app: &Client) -> Option<&str> {
     app.modal().map(Modal::title)
 }
 
 /// The model of one world that took `texts`, with the search open.
-fn opened(texts: &[impl AsRef<str>]) -> Model {
+fn opened(texts: &[impl AsRef<str>]) -> Client {
     let mut app = client(texts);
     ctrl(&mut app, 'r');
     assert!(search(&app).is_some());
@@ -799,7 +800,7 @@ fn ctrl_r_does_nothing_in_the_list_of_commands() {
     let modifiers = Modifiers::CONTROL.union(Modifiers::SHIFT);
     press(&mut app, KeyCode::Char('p'), modifiers);
     key(&mut app, KeyCode::Down);
-    let row = |app: &Model| {
+    let row = |app: &Client| {
         let view = app.modal().and_then(Modal::view).expect("the list");
         (view.title(), view.selected())
     };
@@ -862,7 +863,7 @@ fn ctrl_c_closes_the_search() {
 }
 
 /// Presses Enter in the open search. The search closes, and the key sends nothing.
-fn accept(app: &mut Model) {
+fn accept(app: &mut Client) {
     let effects = press(app, KeyCode::Enter, Modifiers::NONE);
     assert!(sends_of(&effects).is_empty(), "{effects:?}");
     assert!(app.modal().is_none());
@@ -897,7 +898,7 @@ fn enter_with_no_match() {
 }
 
 /// Selects the row `text` of the open search with Up, and presses Enter.
-fn pick(app: &mut Model, text: &str) {
+fn pick(app: &mut Client, text: &str) {
     while selected(app) != Some(text) {
         let before = search(app).and_then(Search::selected);
         key(app, KeyCode::Up);
@@ -1050,14 +1051,14 @@ proptest! {
 
 /// Types `lines` and presses Alt+Enter, so the first line is with the server and the others wait
 /// behind it. Gives the send of the first line.
-fn send_lines(app: &mut Model, lines: &[&str]) -> Send {
+fn send_lines(app: &mut Client, lines: &[&str]) -> Send {
     type_lines(app, lines);
     let effects = press(app, KeyCode::Enter, Modifiers::ALT);
     send_of(&effects)
 }
 
 /// The server refuses `send`, because the world is not connected.
-fn refuse(app: &mut Model, send: &Send) {
+fn refuse(app: &mut Client, send: &Send) {
     let reason = format!("{} is not connected", send.world());
     update(app, Msg::Reply(refused(send, &reason)));
 }
@@ -1076,7 +1077,7 @@ fn a_refused_text_while_the_search_is_open() {
 
 /// The model of a world with a full history: `t1` up to the limit less 1, then a text of two
 /// lines. The first line is with the server, and the second waits. The search is open.
-fn opened_at_the_limit() -> (Model, Send) {
+fn opened_at_the_limit() -> (Client, Send) {
     let texts: Vec<String> = (1..HISTORY_LIMIT).map(|at| format!("t{at}")).collect();
     let mut app = client(&texts);
     let first = send_lines(&mut app, &["one", "two"]);
@@ -1128,7 +1129,7 @@ fn the_search_closes_when_its_world_leaves_the_list() {
 
 /// Gives `app` the layout `lines`, and each part of `theme` in place of the same part of the
 /// built-in theme.
-fn configure(app: &mut Model, lines: &[&str], theme: &[(&str, &str)]) {
+fn configure(app: &mut Client, lines: &[&str], theme: &[(&str, &str)]) {
     let mut reply = GetClientConfigResponse {
         revision: format!("{lines:?}{theme:?}"),
         echo: "dim".to_owned(),
@@ -1153,19 +1154,19 @@ const EDITOR_MIDDLE: &[&str] = &["output", "editor below main", "statusline belo
 const EDITOR_LAST: &[&str] = &["output", "editor below main"];
 
 /// The area of the editor on a screen of `width` by `height`.
-fn editor_area(app: &Model, width: u16, height: u16) -> Rect {
+fn editor_area(app: &Client, width: u16, height: u16) -> Rect {
     let solved = mu_tui::solved(app, width, height);
     let area = solved.pane_of(&app.input_id()).expect("the editor").area;
     Rect::new(area.x, area.y, area.width, area.height)
 }
 
 /// The area of the open modal on `buffer`.
-fn box_of(app: &Model, buffer: &Buffer) -> Rect {
+fn box_of(app: &Client, buffer: &Buffer) -> Rect {
     app.modal().expect("a modal").area(buffer.area)
 }
 
 /// The rows of the box of the open modal on `buffer`.
-fn box_rows(app: &Model, buffer: &Buffer) -> Vec<String> {
+fn box_rows(app: &Client, buffer: &Buffer) -> Vec<String> {
     let area = box_of(app, buffer);
     (area.y..area.bottom())
         .map(|y| support::row_of(buffer, y, area.x..area.right()))
@@ -1173,7 +1174,7 @@ fn box_rows(app: &Model, buffer: &Buffer) -> Vec<String> {
 }
 
 /// The rows inside the box on `buffer`, less the search row, with no frame and no padding.
-fn list_rows(app: &Model, buffer: &Buffer) -> Vec<String> {
+fn list_rows(app: &Client, buffer: &Buffer) -> Vec<String> {
     let area = box_of(app, buffer);
     (area.y + 1..area.bottom() - 2)
         .map(|y| support::row_of(buffer, y, area.x + 2..area.right() - 2))
@@ -1181,13 +1182,13 @@ fn list_rows(app: &Model, buffer: &Buffer) -> Vec<String> {
 }
 
 /// The search row on `buffer`, with no frame and no padding.
-fn search_row(app: &Model, buffer: &Buffer) -> String {
+fn search_row(app: &Client, buffer: &Buffer) -> String {
     let area = box_of(app, buffer);
     support::row_of(buffer, area.bottom() - 2, area.x + 2..area.right() - 2)
 }
 
 /// The cells of the last row of the list on `buffer`, with no frame and no padding.
-fn last_cells(app: &Model, buffer: &Buffer) -> Vec<Cell> {
+fn last_cells(app: &Client, buffer: &Buffer) -> Vec<Cell> {
     let area = box_of(app, buffer);
     (area.x + 2..area.right() - 2)
         .map(|x| buffer[(x, area.bottom() - 3)].clone())
@@ -1279,7 +1280,7 @@ fn the_search_below_an_editor_at_the_top() {
 
 /// The model with the layout [`EDITOR_MIDDLE`] and the lines `a` and `b` in the editor, on a
 /// screen of 80 by `height`.
-fn two_lines_on(height: u16) -> Model {
+fn two_lines_on(height: u16) -> Client {
     let mut app = client(&["one"]);
     configure(&mut app, EDITOR_MIDDLE, &[]);
     type_lines(&mut app, &["a", "b"]);
@@ -1479,7 +1480,7 @@ fn the_look_of_the_history_search() {
 /// Whether the box of the open search of `app` is right on a screen of `width` by `height`: on the
 /// screen, next to the editor, and as high as it can be. With no search open, whether no 4 rows
 /// are free above or below the editor.
-fn check_box(app: &Model, texts: usize, width: u16, height: u16) -> Result<(), TestCaseError> {
+fn check_box(app: &Client, texts: usize, width: u16, height: u16) -> Result<(), TestCaseError> {
     let editor = editor_area(app, width, height);
     // One rule is between the editor and each block next to it.
     let above = editor.y.saturating_sub(1);

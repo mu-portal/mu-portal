@@ -155,6 +155,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "proptest",
             "tokio",
             "tracing",
+            "tracing-subscriber",
             "unicode-segmentation",
         ],
     ),

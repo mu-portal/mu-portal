@@ -14,7 +14,7 @@ use crate::names::KnownNames;
 
 /// One world, with what the events and the lists of the worlds gave.
 #[derive(Debug)]
-pub struct World {
+pub(crate) struct World {
     id: String,
     unseen: bool,
     /// The SGR style at the end of the last game line, which the next game line starts with.
@@ -62,80 +62,80 @@ impl World {
     }
 
     /// The id of the world, such as `alpha/aria`.
-    pub fn id(&self) -> &str {
+    pub(crate) fn id(&self) -> &str {
         &self.id
     }
 
     /// Whether the world has news that the player did not see: an event that counts as activity, or
     /// a send that came back, while the world did not have the focus.
-    pub const fn unseen(&self) -> bool {
+    pub(crate) const fn unseen(&self) -> bool {
         self.unseen
     }
 
     /// Whether the last list of the worlds did not hold this world.
-    pub const fn gone(&self) -> bool {
+    pub(crate) const fn gone(&self) -> bool {
         self.gone
     }
 
     /// The style that the next game line starts with.
-    pub const fn style(&self) -> TextStyle {
+    pub(crate) const fn style(&self) -> TextStyle {
         self.style
     }
 
     /// Takes `style`, the style at the end of a game line. A prompt ends no line, so its style
     /// does not come here.
-    pub const fn end_line(&mut self, style: TextStyle) {
+    pub(crate) const fn end_line(&mut self, style: TextStyle) {
         self.style = style;
     }
 
     /// The text that the game reads as a line break inside one command, if the world has one.
-    pub fn line_break(&self) -> Option<&str> {
+    pub(crate) fn line_break(&self) -> Option<&str> {
         self.line_break.as_deref()
     }
 
     /// Whether a list of the worlds held this world, so that [`Self::line_break`] is known.
-    pub const fn listed(&self) -> bool {
+    pub(crate) const fn listed(&self) -> bool {
         self.listed
     }
 
     /// Whether the world is connected.
-    pub const fn state(&self) -> WorldStatus {
+    pub(crate) const fn state(&self) -> WorldStatus {
         self.state
     }
 
     /// The time of the last connect, while the world is connected.
-    pub const fn connected_ms(&self) -> Option<i64> {
+    pub(crate) const fn connected_ms(&self) -> Option<i64> {
         self.connected_ms
     }
 
     /// The time of the last send to the world from any client.
-    pub const fn sent_ms(&self) -> Option<i64> {
+    pub(crate) const fn sent_ms(&self) -> Option<i64> {
         self.sent_ms
     }
 
     /// The command words of the game that take a list of players.
-    pub fn name_commands(&self) -> &[String] {
+    pub(crate) fn name_commands(&self) -> &[String] {
         &self.name_commands
     }
 
     /// The names of the players that the events of the world gave.
-    pub const fn names(&self) -> &KnownNames {
+    pub(crate) const fn names(&self) -> &KnownNames {
         &self.names
     }
 
     /// The texts that the player sent to the world.
-    pub const fn history(&self) -> &History {
+    pub(crate) const fn history(&self) -> &History {
         &self.history
     }
 
     /// The history, for a step of its walk. [`History`] holds the rules of the walk.
-    pub const fn history_mut(&mut self) -> &mut History {
+    pub(crate) const fn history_mut(&mut self) -> &mut History {
         &mut self.history
     }
 
     /// Adds `text` to the history. An open walk ends first, and its draft goes into the history
     /// before `text`.
-    pub fn record(&mut self, text: &str) {
+    pub(crate) fn record(&mut self, text: &str) {
         if let Some(draft) = self.history.end_walk() {
             self.history.push(&draft);
         }
@@ -147,7 +147,7 @@ impl World {
     /// at most [`HISTORY_LIMIT`] less one of the others, the first ones, so no push of this call
     /// drops `held`. The caller ends a walk of the history first, because a push drops its draft.
     /// Returns the count of the entries that the history kept.
-    pub fn take_back(&mut self, held: &str, rest: &[String]) -> usize {
+    pub(crate) fn take_back(&mut self, held: &str, rest: &[String]) -> usize {
         let rest = &rest[..rest.len().min(HISTORY_LIMIT - 1)];
         let mut kept = usize::from(self.history.push(held));
         for text in rest.iter().rev() {
@@ -158,7 +158,7 @@ impl World {
 
     /// Takes the line break, the name commands and the state of `listed`, the world of this id
     /// in a list of the worlds.
-    pub fn learn(&mut self, listed: ProtoWorld) {
+    pub(crate) fn learn(&mut self, listed: ProtoWorld) {
         // The editor holds no control character, and an empty text joins nothing.
         self.line_break = listed
             .line_break
@@ -180,7 +180,7 @@ impl World {
 
     /// Takes the state, the times and the names of players from an event of the world. `true` if
     /// the state or a time changed.
-    pub fn note(&mut self, event: &mu_proto::Event) -> bool {
+    pub(crate) fn note(&mut self, event: &mu_proto::Event) -> bool {
         let before = (self.state, self.connected_ms, self.sent_ms);
         match event.kind.as_known() {
             Some(EventKind::EVENT_KIND_CONNECTED) => {
@@ -251,7 +251,7 @@ fn order(id: &str) -> (Option<WorldId>, &str) {
 
 /// The index of a world after [`Session::insert`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Inserted {
+pub(crate) enum Inserted {
     /// The session did not hold the world before.
     New(usize),
     /// The session held the world already.
@@ -260,7 +260,7 @@ pub enum Inserted {
 
 impl Inserted {
     /// The index of the world.
-    pub const fn index(self) -> usize {
+    pub(crate) const fn index(self) -> usize {
         match self {
             Self::New(index) | Self::Held(index) => index,
         }
@@ -269,7 +269,7 @@ impl Inserted {
 
 /// Texts of sends that did not go, until a client takes them.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Returns {
+pub(crate) enum Returns {
     /// The texts of a world after a refusal, with its reason.
     Refused {
         /// The world.
@@ -290,7 +290,7 @@ pub enum Returns {
 
 impl Returns {
     /// The worlds of the texts, in order.
-    pub fn worlds(&self) -> Vec<&str> {
+    pub(crate) fn worlds(&self) -> Vec<&str> {
         match self {
             Self::Refused { world, .. } => vec![world],
             Self::Waited { texts, .. } => texts.iter().map(|(world, _)| world.as_str()).collect(),
@@ -300,7 +300,7 @@ impl Returns {
 
 /// The worlds, the focus, the sends and the list of the worlds.
 #[derive(Debug, Default)]
-pub struct Session {
+pub(crate) struct Session {
     /// The worlds in their order. No world goes away: one that left the list is only gone.
     worlds: Vec<World>,
     /// An index into `worlds`. After the first list, None if and only if there is no world that
@@ -326,12 +326,12 @@ pub struct Session {
 
 impl Session {
     /// A session with no world that has no list to wait for.
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::default()
     }
 
     /// A session with no world whose first list of the worlds is with the server.
-    pub fn starting() -> Self {
+    pub(crate) fn starting() -> Self {
         Self {
             listing: Listing::Asked,
             first_list: true,
@@ -342,17 +342,17 @@ impl Session {
     /// The world at `index`, an index that this session gave. No world goes away, so such an
     /// index names a world. After [`Self::insert`] adds a world, an older index can name another
     /// one.
-    pub fn at(&self, index: usize) -> &World {
+    pub(crate) fn at(&self, index: usize) -> &World {
         &self.worlds[index]
     }
 
     /// The world at `index` as [`Self::at`] gives it, to change.
-    pub fn at_mut(&mut self, index: usize) -> &mut World {
+    pub(crate) fn at_mut(&mut self, index: usize) -> &mut World {
         &mut self.worlds[index]
     }
 
     /// The index of `id`, or `None` if the session does not hold that world.
-    pub fn find(&self, id: &str) -> Option<usize> {
+    pub(crate) fn find(&self, id: &str) -> Option<usize> {
         self.search(id)
             .ok()
             .filter(|&index| self.worlds[index].id == id)
@@ -365,7 +365,7 @@ impl Session {
     }
 
     /// Adds the world `id` in its order if it is new. The focus stays on its world.
-    pub fn insert(&mut self, id: &str) -> Inserted {
+    pub(crate) fn insert(&mut self, id: &str) -> Inserted {
         match self.search(id) {
             Ok(index) => Inserted::Held(index),
             Err(index) => {
@@ -379,7 +379,7 @@ impl Session {
     }
 
     /// Each world that is not gone, with its index, in their order.
-    pub fn shown(&self) -> impl Iterator<Item = (usize, &World)> {
+    pub(crate) fn shown(&self) -> impl Iterator<Item = (usize, &World)> {
         self.worlds
             .iter()
             .enumerate()
@@ -387,29 +387,29 @@ impl Session {
     }
 
     /// The index of the world in focus.
-    pub const fn focus(&self) -> Option<usize> {
+    pub(crate) const fn focus(&self) -> Option<usize> {
         self.focus
     }
 
     /// The world in focus.
-    pub fn focused(&self) -> Option<&World> {
+    pub(crate) fn focused(&self) -> Option<&World> {
         self.worlds.get(self.focus?)
     }
 
     /// The world in focus, to change.
-    pub fn focused_mut(&mut self) -> Option<&mut World> {
+    pub(crate) fn focused_mut(&mut self) -> Option<&mut World> {
         self.worlds.get_mut(self.focus?)
     }
 
     /// Whether the world at `index` can take the focus: the first list ended, and the world is not
     /// gone.
-    pub fn takes_focus(&self, index: usize) -> bool {
+    pub(crate) fn takes_focus(&self, index: usize) -> bool {
         !self.first_list && self.worlds.get(index).is_some_and(|world| !world.gone)
     }
 
     /// Gives the focus to the world at `index` and clears its unseen mark. For a world that cannot
     /// take the focus, as [`Self::takes_focus`] says, it does nothing.
-    pub fn focus_on(&mut self, index: usize) {
+    pub(crate) fn focus_on(&mut self, index: usize) {
         if self.takes_focus(index) {
             self.worlds[index].unseen = false;
             self.focus = Some(index);
@@ -417,14 +417,14 @@ impl Session {
     }
 
     /// Takes the focus from a gone world after which no world shows.
-    pub fn leave_focus(&mut self) {
+    pub(crate) fn leave_focus(&mut self) {
         debug_assert!(self.next_shown().is_none(), "a world shows");
         self.focus = None;
     }
 
     /// The world that takes the focus after the world in focus left the list: the next one that
     /// is not gone, or else the first one. With no focus, it is the first one.
-    pub fn next_shown(&self) -> Option<usize> {
+    pub(crate) fn next_shown(&self) -> Option<usize> {
         let after = self
             .focus
             .and_then(|focus| self.shown().find(|(index, _)| *index > focus));
@@ -436,7 +436,7 @@ impl Session {
     /// The world beside the world in focus, of the worlds that are not gone: the next one, after
     /// the last one the first, or with `forward` off the previous one. `None` if no such world
     /// has the focus.
-    pub fn beside(&self, forward: bool) -> Option<usize> {
+    pub(crate) fn beside(&self, forward: bool) -> Option<usize> {
         let shown: Vec<usize> = self.shown().map(|(index, _)| index).collect();
         let place = shown.iter().position(|&index| Some(index) == self.focus)?;
         let step = if forward { 1 } else { shown.len() - 1 };
@@ -444,13 +444,13 @@ impl Session {
     }
 
     /// Marks the world at `index` as unseen, unless it has the focus. `true` if the mark is new.
-    pub fn mark_unseen(&mut self, index: usize) -> bool {
+    pub(crate) fn mark_unseen(&mut self, index: usize) -> bool {
         self.focus != Some(index) && !std::mem::replace(&mut self.worlds[index].unseen, true)
     }
 
     /// Takes the ids of a new list of the worlds: a world that `list` does not hold is gone until
     /// a later list holds it. The facts of each world go to [`World::learn`].
-    pub fn learn(&mut self, list: &[ProtoWorld]) {
+    pub(crate) fn learn(&mut self, list: &[ProtoWorld]) {
         let held: HashSet<&str> = list.iter().map(|world| world.id.as_str()).collect();
         for world in &mut self.worlds {
             world.gone = !held.contains(world.id.as_str());
@@ -458,27 +458,26 @@ impl Session {
     }
 
     /// Whether the client waits for the end of the first list of the worlds.
-    pub const fn first_list(&self) -> bool {
+    pub(crate) const fn first_list(&self) -> bool {
         self.first_list
     }
 
     /// Ends the first list of the worlds. The result is the world that then takes the focus, or
     /// `None` if no world shows or if the first list ended before.
-    pub fn end_first_list(&mut self) -> Option<usize> {
+    pub(crate) fn end_first_list(&mut self) -> Option<usize> {
         std::mem::take(&mut self.first_list)
             .then(|| self.next_shown())
             .flatten()
     }
 
     /// The reason of the last list of the worlds, if it failed.
-    pub fn list_failure(&self) -> Option<&str> {
+    pub(crate) fn list_failure(&self) -> Option<&str> {
         self.list_failure.as_deref()
     }
 
     /// Asks for a list of the worlds. `true` if the call must go, and `false` if a list is with
     /// the server already.
-    #[must_use]
-    pub fn ask(&mut self) -> bool {
+    pub(crate) fn ask(&mut self) -> bool {
         let goes = self.listing == Listing::Idle;
         if goes {
             self.listing = Listing::Asked;
@@ -489,8 +488,7 @@ impl Session {
     /// Asks for a list of the worlds after a change of the server, as [`Self::ask`] does. A list
     /// that is with the server can be older than the change, so [`Self::listed`] then asks for
     /// one more.
-    #[must_use]
-    pub fn ask_again(&mut self) -> bool {
+    pub(crate) fn ask_again(&mut self) -> bool {
         if self.listing == Listing::Asked {
             self.listing = Listing::AskedBeforeChange;
         }
@@ -500,8 +498,7 @@ impl Session {
     /// Asks again as [`Self::ask_again`] does, if `count` is a new count of the changes of the
     /// list. A count names a list only on its own `instance`: a new instance counts from 0, and
     /// its configuration can differ with the same count.
-    #[must_use]
-    pub fn list_changed(&mut self, instance: InstanceId, count: u64) -> bool {
+    pub(crate) fn list_changed(&mut self, instance: InstanceId, count: u64) -> bool {
         let mark = Some((instance, count));
         if mark == self.list_changes {
             return false;
@@ -514,8 +511,7 @@ impl Session {
     /// failed. `true` if the reply can be older than a change of the server: the client then asks
     /// once more, and the caller does not call [`Self::end_first_list`]. After a failed list, the next
     /// message of the watch asks again.
-    #[must_use]
-    pub fn listed(&mut self, failure: Option<&str>) -> bool {
+    pub(crate) fn listed(&mut self, failure: Option<&str>) -> bool {
         let again = self.listing == Listing::AskedBeforeChange;
         self.listing = Listing::Idle;
         self.list_failure = failure.map(str::to_owned);
@@ -527,8 +523,7 @@ impl Session {
 
     /// Clears the state of each world for a replay of the journal, after the stream started
     /// again. `true` if the panes can hold lines of a journal, so the caller clears them.
-    #[must_use]
-    pub fn reset(&mut self) -> bool {
+    pub(crate) fn reset(&mut self) -> bool {
         self.lost = false;
         for world in &mut self.worlds {
             world.reset();
@@ -538,47 +533,50 @@ impl Session {
 
     /// Notes that an event came, so the stream runs and a pane can hold a line of a journal.
     /// `true` if the client had lost the server.
-    pub const fn event_came(&mut self) -> bool {
+    pub(crate) const fn event_came(&mut self) -> bool {
         self.journal = JournalLines::Possible;
         std::mem::replace(&mut self.lost, false)
     }
 
     /// Notes that the stream goes on after a loss.
-    pub const fn resume(&mut self) {
+    pub(crate) const fn resume(&mut self) {
         self.lost = false;
     }
 
     /// Notes that the stream ended. `true` for the first end since the stream ran, because one
     /// loss gives one notice.
-    #[must_use]
-    pub const fn lose(&mut self) -> bool {
+    pub(crate) const fn lose(&mut self) -> bool {
         !std::mem::replace(&mut self.lost, true)
     }
 
     /// Whether the client lost the server.
-    pub const fn lost(&self) -> bool {
+    pub(crate) const fn lost(&self) -> bool {
         self.lost
     }
 
     /// The sends of each world that the server did not answer yet.
-    pub const fn sends(&self) -> &Sends {
+    pub(crate) const fn sends(&self) -> &Sends {
         &self.sends
     }
 
     /// Adds `texts` to the sends of `world`, and gives the send that goes now, if any.
-    pub fn send(&mut self, world: &str, texts: impl IntoIterator<Item = String>) -> Option<Send> {
+    pub(crate) fn send(
+        &mut self,
+        world: &str,
+        texts: impl IntoIterator<Item = String>,
+    ) -> Option<Send> {
         self.sends.add(world, texts)
     }
 
     /// Takes the answer of the server to the send `id`.
-    pub fn answered(&mut self, id: SendId, answer: &SendAnswer) -> Answered {
+    pub(crate) fn answered(&mut self, id: SendId, answer: &SendAnswer) -> Answered {
         self.sends.answered(id, answer)
     }
 
     /// Takes out the texts of the sends that wait behind the send with the server, by world, in
     /// the order of the worlds. The send with the server stays, so its reply still moves on or
     /// gives back only that send.
-    pub fn take_waiting(&mut self) -> Vec<(String, Vec<String>)> {
+    pub(crate) fn take_waiting(&mut self) -> Vec<(String, Vec<String>)> {
         let mut lost: HashMap<String, Vec<Send>> = self.sends.lost().into_iter().collect();
         self.worlds
             .iter()
@@ -593,12 +591,12 @@ impl Session {
     }
 
     /// Keeps `returns` until [`Self::take_returned`] takes it.
-    pub fn give_back(&mut self, returns: Returns) {
+    pub(crate) fn give_back(&mut self, returns: Returns) {
         self.returned.push(returns);
     }
 
     /// The worlds with a returned text, each one time, in the order of their return.
-    pub fn returned(&self) -> Vec<String> {
+    pub(crate) fn returned(&self) -> Vec<String> {
         let mut worlds: Vec<String> = Vec::new();
         for world in self.returned.iter().flat_map(Returns::worlds) {
             if !worlds.iter().any(|each| each == world) {
@@ -610,7 +608,7 @@ impl Session {
 
     /// Takes out the returned texts of the worlds that `wanted` takes, in the order of their
     /// return. So each text goes to one caller, one time.
-    pub fn take_returned(&mut self, wanted: impl Fn(&str) -> bool) -> Vec<Returns> {
+    pub(crate) fn take_returned(&mut self, wanted: impl Fn(&str) -> bool) -> Vec<Returns> {
         let mut taken = Vec::new();
         let mut kept = Vec::new();
         for returns in std::mem::take(&mut self.returned) {

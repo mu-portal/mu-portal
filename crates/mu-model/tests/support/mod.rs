@@ -5,6 +5,7 @@
 use std::cell::Cell;
 
 use mu_client::{ClientError, ClientEvent, LostCause, Refusal, Send, SendAnswer};
+use mu_config::Kind;
 use mu_config::layout::{BlockId, Change as LayoutChange, Layout, LayoutFile};
 use mu_model::{
     Change, Changed, Command, Core, Effect, Held, Input, Level, LineKind, NoticeInfo, PaneId,
@@ -38,7 +39,7 @@ impl Rig {
         Self::of(Setup {
             configuration: Some(reply),
             worlds: Some(vec![ARIA.to_owned(), BRYN.to_owned()]),
-            ..Setup::new("laptop".to_owned())
+            ..Setup::new(Kind::Tui, "laptop".to_owned())
         })
     }
 

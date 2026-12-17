@@ -4,6 +4,11 @@ use proptest::prelude::*;
 
 use super::*;
 
+#[test]
+fn the_fallback_layout_is_valid() {
+    assert!(Layout::parse(FALLBACK_LAYOUT).is_ok());
+}
+
 /// A name and a layout, where each of the sizes gives another layout.
 fn named_layout() -> impl Strategy<Value = (String, Layout)> {
     (

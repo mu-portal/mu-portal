@@ -101,7 +101,7 @@ The source rule "Private fields" reads this folder and `src/model` of `mu-tui`. 
 
 ### D4: The driver is the only place with I/O
 
-`Port` has two calls: `feed(input)` gives the state an event or an answer, and `take()` takes the effects and the next change. The function `drive(port, client, listener)` uses only these two. It opens the event stream, performs each effect with `PortalClient` and gives each change to the listener.
+`Port` has two calls: `feed(input)` gives the state an event or an answer, and `take()` takes the effects and the next change. The function `drive(port, client, listener)` uses only these two. It opens the event stream and the watch of the configuration, performs each effect with `PortalClient` and gives each change to the listener.
 
 `drive` is one task. It applies the inputs that are ready, at most 256 in a row, and then calls the listener for each change. A listener that is slow then slows the read of the event stream, as a slow frame does today. No lock is held while the listener runs, so the listener can call the core.
 
@@ -170,7 +170,7 @@ An image stays in the terminal client, and the type `Image` moves from `store.rs
 
 ### D10: The listener of the terminal client is a bounded queue
 
-The listener puts each change into a queue of 1024 places, and the event loop takes them as messages. If the queue is full, the listener drops the change. The event loop then sees a gap in the numbers and takes a new snapshot, as the contract says. So the memory has a limit, and the listener returns at once.
+The listener puts each change into a queue of 1024 places, and the event loop takes them as messages. If the queue is full, the listener drops the change and wakes the event loop, which then takes a new snapshot. The gap in the numbers is not enough for the last change, because only a later change shows it. So the memory has a limit, and the listener returns at once.
 
 A change with parts makes the model of the terminal client take one snapshot. It compares the parts that it needs, such as the focus, and does its own work: it closes the modal of the old world, builds the keymaps or ends arrange mode.
 

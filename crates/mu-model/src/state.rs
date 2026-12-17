@@ -23,23 +23,12 @@ use crate::key::key_of;
 use crate::load::Load;
 use crate::outbox::Outbox;
 
-#[expect(
-    clippy::must_use_candidate,
-    clippy::new_without_default,
-    reason = "the terminal client reads the sub-model until the core holds it"
-)]
 pub(crate) mod layout_set;
 pub(crate) mod lines;
-#[expect(
-    clippy::must_use_candidate,
-    reason = "the terminal client reads the sub-model until the core holds it"
-)]
 pub(crate) mod notices;
-#[expect(
-    clippy::must_use_candidate,
-    reason = "the terminal client reads the sub-model until the core holds it"
-)]
 pub(crate) mod session;
+#[cfg(test)]
+mod tests;
 
 use layout_set::LayoutSet;
 use lines::Panes;

@@ -1,0 +1,179 @@
+//! The driver of a core, with a server that never answers.
+
+use std::cell::OnceCell;
+use std::future::pending;
+use std::sync::{Arc, Mutex, OnceLock, mpsc as blocking};
+
+use futures::future::BoxFuture;
+use mu_client::{ApiStream, ApiTransport, OpenError, PortalClient};
+use mu_config::Kind;
+use mu_model::{
+    Call, Change, Changed, Command, Core, Level, Listener, Panic, SendMode, Sent, Setup, StatePart,
+    core, drive,
+};
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+use tokio::time::Instant;
+use tracing::span::{Attributes, Id};
+use tracing_subscriber::layer::{Context, Layer, SubscriberExt as _};
+
+use support::{ARIA, BRYN, notice, reply};
+
+mod support;
+
+/// A transport whose opens never end.
+struct Silent;
+
+impl ApiTransport for Silent {
+    fn name(&self) -> &'static str {
+        "silent"
+    }
+
+    fn open(&self) -> BoxFuture<'static, Result<Box<dyn ApiStream>, OpenError>> {
+        Box::pin(pending())
+    }
+}
+
+/// The setup of a core with two worlds.
+fn setup() -> Setup {
+    Setup {
+        configuration: Some(reply("1")),
+        worlds: Some(vec![ARIA.to_owned(), BRYN.to_owned()]),
+        ..Setup::new(Kind::Tui, "laptop".to_owned())
+    }
+}
+
+/// A listener that runs `F` for each change.
+struct Run<F>(F);
+
+impl<F: Fn(Change) + Send + Sync> Listener for Run<F> {
+    fn changed(&self, change: Change) {
+        (self.0)(change);
+    }
+}
+
+/// Starts the driver of the core of `setup` with `listener`.
+fn started(
+    setup: Setup,
+    listener: impl Fn(Change) + Send + Sync + 'static,
+) -> (Core, JoinHandle<Panic>) {
+    let (core, port) = core(setup);
+    let client = PortalClient::over(Silent);
+    let driver = tokio::spawn(drive(port, client, Arc::new(Run(listener))));
+    (core, driver)
+}
+
+/// A core whose listener gives each change to the receiver.
+fn heard(setup: Setup) -> (Core, mpsc::UnboundedReceiver<Change>) {
+    let (sender, receiver) = mpsc::unbounded_channel();
+    let (core, _) = started(setup, move |change| {
+        let _ = sender.send(change);
+    });
+    (core, receiver)
+}
+
+/// Runs a command that gives a warning.
+fn warn(core: &Core) {
+    let sent = core.send("/nosuch".to_owned(), SendMode::Whole);
+    assert_eq!(sent, Sent::Refused);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_call_returns_while_the_listener_waits() {
+    let (entered, mut inside) = mpsc::unbounded_channel();
+    let (open, gate) = blocking::channel::<()>();
+    let gate = Mutex::new(gate);
+    let (core, _) = started(setup(), move |change| {
+        let _ = entered.send(change.revision);
+        // The end of the test closes the gate, so the thread of the driver does not stay here.
+        let _ = gate.lock().unwrap().recv();
+    });
+    core.run(Command::Focus(BRYN.to_owned()));
+    let first = inside.recv().await.expect("a change");
+    // The listener holds the first change until the test opens the gate.
+    core.run(Command::Focus(ARIA.to_owned()));
+    let focus = core.snapshot().focus;
+    assert_eq!((first, focus.as_deref()), (1, Some(ARIA)));
+    assert!(inside.is_empty());
+    open.send(()).unwrap();
+    assert_eq!(inside.recv().await, Some(2));
+}
+
+#[tokio::test]
+async fn a_listener_takes_a_snapshot() {
+    let own: Arc<OnceLock<Core>> = Arc::default();
+    let (sender, mut receiver) = mpsc::unbounded_channel();
+    let (core, _) = started(setup(), {
+        let own = Arc::clone(&own);
+        move |change| {
+            let snapshot = own.get().expect("the core").snapshot();
+            let _ = sender.send((change.revision, snapshot.revision, snapshot.focus));
+        }
+    });
+    own.set(core.clone()).expect("one core");
+    core.run(Command::Focus(BRYN.to_owned()));
+    assert_eq!(receiver.recv().await, Some((1, 1, Some(BRYN.to_owned()))));
+}
+
+#[tokio::test]
+async fn the_listener_gets_the_changes_in_order() {
+    let (core, mut receiver) = heard(setup());
+    for _ in 0..10 {
+        core.run(Command::FocusNext);
+        warn(&core);
+    }
+    let last = core.snapshot().revision;
+    let mut revisions = Vec::new();
+    while revisions.last() != Some(&last) {
+        revisions.push(receiver.recv().await.expect("a change").revision);
+    }
+    assert_eq!(revisions, (1..=last).collect::<Vec<_>>());
+}
+
+/// The milliseconds of the clock of tokio since the first read of it in this test.
+fn tokio_ms() -> i64 {
+    thread_local! {
+        static START: OnceCell<Instant> = const { OnceCell::new() };
+    }
+    let start = START.with(|start| *start.get_or_init(Instant::now));
+    i64::try_from(start.elapsed().as_millis()).expect("a time of a test")
+}
+
+/// The clock is the virtual time of tokio, so the test does not wait for the 10 seconds.
+#[tokio::test(start_paused = true)]
+async fn an_expired_notice_needs_no_call() {
+    let (core, mut receiver) = heard(Setup {
+        clock: tokio_ms,
+        ..setup()
+    });
+    warn(&core);
+    let mut notices = async || loop {
+        let change = receiver.recv().await.expect("a change");
+        if matches!(change.what, Changed::Parts(parts) if parts.contains(&StatePart::Notices)) {
+            return (core.snapshot().alert, tokio_ms());
+        }
+    };
+    let warning = notice(Level::Warning, "unknown command /nosuch");
+    assert_eq!(notices().await, (Some(warning), 0));
+    assert_eq!(notices().await, (None, 10_000));
+}
+
+/// A layer that panics at the span of a call that lists the worlds.
+struct PanicsInAList;
+
+impl<S: tracing::Subscriber> Layer<S> for PanicsInAList {
+    fn on_new_span(&self, _: &Attributes<'_>, _: &Id, _: Context<'_, S>) {
+        assert_ne!(Call::current(), Some(Call::List), "a panic of the test");
+    }
+}
+
+#[tokio::test]
+async fn a_panic_of_a_call_ends_the_drive() {
+    let subscriber = tracing_subscriber::registry().with(PanicsInAList);
+    // The runtime of the test has one thread, so each task of the driver sees the subscriber.
+    let _guard = tracing::subscriber::set_default(subscriber);
+    let (core, driver) = started(setup(), |_| {});
+    core.run(Command::ListWorlds);
+    let panic = driver.await.expect("the end of the driver");
+    assert_eq!(panic.to_string(), "the list call panicked");
+}

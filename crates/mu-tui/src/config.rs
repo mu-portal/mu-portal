@@ -1,81 +1,46 @@
-//! The client configuration that the server sends, and how the model applies it.
+//! How the client applies the part of its configuration that only this client knows: the keys and
+//! the theme. It also leaves the edits that the screen cannot show.
 
 use std::collections::BTreeMap;
 
-use mu_client::{ClientError, PortalClient, StoreHash};
-pub use mu_config::Echo;
-use mu_config::layout::Layout;
+use mu_config::KeyContext;
 use mu_config::theme::Theme;
-use mu_config::{KeyContext, Kind, Label, Os, Segment};
-use mu_proto::GetClientConfigResponse;
 
 use crate::keymap::Keymap;
-use crate::model::{Ended, Level, Model, WorldLayouts};
-
-/// The client configuration of the terminal client on this machine with the name `device`.
-///
-/// # Errors
-///
-/// The [`ClientError`] of the call.
-pub(crate) async fn fetch(
-    client: &PortalClient,
-    device: &str,
-) -> Result<GetClientConfigResponse, ClientError> {
-    client
-        .client_config(Kind::Tui.name(), Os::current().name(), device)
-        .await
-}
+use crate::model::{Ended, Level, Model};
 
 impl Model {
-    /// Applies the client configuration `reply`, which becomes the last applied reply with its
-    /// store hash. A reply with the revision of the last applied reply changes nothing else. For
-    /// a reply with another revision:
+    /// Applies the keys and the theme of the configuration of the core:
     ///
     /// - The keymap of each key context takes its bindings if they pass
     ///   [`mu_config::check_keys`]. Else that keymap stays, and a notice names the bad binding.
     ///   The keymap of the panes first loses each default that clashes with a shadowed key.
-    /// - The echo takes its echo if [`Echo::named`] knows the name. Else the echo stays, and a
-    ///   notice names it.
     /// - The theme takes its theme if [`Theme::from_reply`] reads it. Else the theme stays, and a
     ///   notice names the bad field.
-    /// - The layout, the label and the segments take their values if they pass the checks of
-    ///   `mu-config`. Else the old value stays, and a notice names the field. The layouts of
-    ///   the world entries replace the old ones, and a bad one gives a notice and no entry.
-    /// - Arrange mode, a drag of a border and a press on a title row end, because their layouts
-    ///   are of the old reply.
-    /// - Each of its notices that the last applied reply did not hold becomes a notice line.
-    pub fn apply_config(&mut self, reply: GetClientConfigResponse) {
-        self.config_follow
-            .applied(StoreHash::from(reply.store_hash.clone()));
-        let last = self.config.take();
-        if let Some(last) = last.as_ref()
-            && last.revision == reply.revision
-        {
-            self.config = Some(reply);
-            return;
-        }
+    pub(crate) fn configure(&mut self) {
+        let mut errors = Vec::new();
+        let configuration = &self.seen.configuration;
         self.keys.end_sequence();
         let mut shadowed = Vec::new();
-        for key in &reply.shadowed_keys {
+        for key in &configuration.shadowed_keys {
             match mu_config::KeySequence::parse(key) {
                 Ok(sequence) => shadowed.push(sequence),
-                Err(error) => self.notice(
-                    Level::Error,
-                    &format!(
-                        "the server sent the bad shadowed key {key}: {}",
-                        error.reason
-                    ),
-                ),
+                Err(error) => errors.push(format!(
+                    "the server sent the bad shadowed key {key}: {}",
+                    error.reason
+                )),
             }
         }
-        for (context, bindings) in [
-            (KeyContext::Panes, &reply.bindings),
-            (KeyContext::Modal, &reply.modal_bindings),
-            (KeyContext::Completion, &reply.completion_bindings),
-            (KeyContext::Arrange, &reply.arrange_bindings),
+        for context in [
+            KeyContext::Panes,
+            KeyContext::Modal,
+            KeyContext::Completion,
+            KeyContext::Arrange,
         ] {
-            let keys: BTreeMap<String, String> = bindings
+            let keys: BTreeMap<String, String> = configuration
+                .bindings
                 .iter()
+                .filter(|binding| binding.context == context)
                 .map(|binding| (binding.key.clone(), binding.entry.clone()))
                 .collect();
             match mu_config::check_keys(context, &keys) {
@@ -88,81 +53,38 @@ impl Model {
                     let keymap = Keymap::with_bindings(context, shadowed, &bindings);
                     self.keys.set_keymap(context, keymap);
                 }
-                Err(error) => self.notice(
-                    Level::Error,
-                    &format!(
-                        "the server sent the bad binding {}: {error}",
-                        context.path(&error.key)
-                    ),
-                ),
+                Err(error) => errors.push(format!(
+                    "the server sent the bad binding {}: {error}",
+                    context.path(&error.key)
+                )),
             }
         }
-        match Echo::named(&reply.echo) {
-            Some(echo) => self.echo = echo,
-            None => self.notice(
-                Level::Error,
-                &format!("the server sent the bad echo {:?}", reply.echo),
-            ),
-        }
-        let theme: BTreeMap<String, String> = reply
-            .theme
-            .iter()
-            .map(|(key, value)| (key.clone(), value.clone()))
-            .collect();
-        match Theme::from_reply(&theme) {
+        match Theme::from_reply(&configuration.theme) {
             Ok(theme) => self.set_theme(theme),
             Err((path, error)) => {
-                self.notice(
-                    Level::Error,
-                    &format!("the server sent the bad theme field {path}: {error}"),
-                );
+                errors.push(format!(
+                    "the server sent the bad theme field {path}: {error}"
+                ));
             }
         }
-        self.end_edits("the configuration changed", false);
-        self.apply_layouts(&reply);
-        for notice in &reply.notices {
-            let shown = last
-                .as_ref()
-                .is_some_and(|last| last.notices.iter().any(|each| each.text == notice.text));
-            if !shown {
-                self.notice(Level::Warning, &notice.text);
-            }
+        for error in errors {
+            self.say(Level::Error, &error, true);
         }
-        self.config = Some(reply);
     }
 
-    /// Ends arrange mode, a drag of a border and a press on a title row with no save, and says
-    /// that `why` ended them. Their layouts belong to the choice and the configuration of
-    /// their start. With `put_back`, the layout from before the edit goes back on the screen,
-    /// under the choice in use: a caller that replaces the layouts itself passes `false`.
-    pub(crate) fn end_edits(&mut self, why: &str, put_back: bool) {
-        let ended = self.take_edits(put_back);
-        self.say_ended(why, ended);
-    }
-
-    /// Ends the edits as [`Self::end_edits`] does, and says nothing yet. The result is what
-    /// ended, for [`Self::say_ended`].
-    pub(crate) fn take_edits(&mut self, put_back: bool) -> Ended {
-        let (ended, before) = self.edits.end();
-        if put_back && let Some(before) = before {
-            self.show_layout(before);
-        }
-        ended
-    }
-
-    /// Leaves what a screen under the minimum cannot show, as [`Self::leave_edits`] says.
-    /// [`Model::grow`] says what ended.
+    /// Leaves what a screen under the minimum cannot show, as [`Self::leave_edits`] says, and puts
+    /// back the layout from before the edit. [`Model::grow`] says what ended.
     pub(crate) fn shrink(&mut self) {
         let ended = self.leave_edits();
         self.edits.keep_ended_small(ended);
+        self.end_edit(false);
     }
 
     /// Leaves each edit on the screen: the modal, arrange mode, a drag, a selection under way and
-    /// the steps of a key sequence. Arrange mode and a drag that moved put back the layout from
-    /// before the edit. The result is what ended, for [`Self::say_ended`].
+    /// the steps of a key sequence. The result is what ended.
     pub(crate) fn leave_edits(&mut self) -> Ended {
         self.modal = None;
-        let ended = self.take_edits(true);
+        let ended = self.edits.end();
         if let Some(state) = self
             .edits
             .take_pressed_pane()
@@ -176,84 +98,19 @@ impl Model {
 
     /// At the first frame that is big enough again, says which edit the small screen ended.
     pub(crate) fn grow(&mut self) {
-        let ended = self.edits.take_ended_small();
-        self.say_ended("the screen was too small", ended);
-    }
-
-    /// Says that `why` ended the edit `ended`.
-    pub(crate) fn say_ended(&mut self, why: &str, ended: Ended) {
-        match ended {
-            Ended::Arrange => self.notice(
+        let why = "the screen was too small";
+        match self.edits.take_ended_small() {
+            Ended::Arrange => self.say(
                 Level::Info,
                 &format!("{why}, so arrange mode ended with no save"),
+                true,
             ),
-            Ended::Drag => self.hint(
+            Ended::Drag => self.say(
                 Level::Info,
                 &format!("{why}, so the drag ended with no save"),
+                false,
             ),
             Ended::Nothing => {}
-        }
-    }
-
-    /// Puts back the layouts that the last configuration gave, after a change that the server
-    /// did not take. With no configuration yet, that is the default layout and no layout of a
-    /// world.
-    pub(crate) fn restore_layouts(&mut self) {
-        self.end_edits("the server did not take the change", false);
-        self.layouts.restore();
-    }
-
-    /// Takes the layouts, the label and the segments of `reply`. A reply with no line of a
-    /// layout keeps the layout.
-    fn apply_layouts(&mut self, reply: &GetClientConfigResponse) {
-        if !reply.layout.lines.is_empty() {
-            match Layout::from_file(&mu_model::layout_file(&reply.layout)) {
-                Ok(layout) => self.layouts.serve_default(&reply.layout_name, layout),
-                Err(error) => self.notice(
-                    Level::Error,
-                    &format!(
-                        "the server sent the bad layout {}: {error}",
-                        reply.layout_name
-                    ),
-                ),
-            }
-        }
-        let mut worlds = WorldLayouts::new();
-        for entry in &reply.world_layouts {
-            match Layout::from_file(&mu_model::layout_file(&entry.plan)) {
-                Ok(layout) => {
-                    worlds.insert(entry.key.clone(), (entry.name.clone(), layout));
-                }
-                Err(error) => self.notice(
-                    Level::Error,
-                    &format!(
-                        "the server sent the bad layout {} for {}: {error}",
-                        entry.name, entry.key
-                    ),
-                ),
-            }
-        }
-        self.layouts.serve(worlds);
-        if !reply.tab_label.is_empty() {
-            match Label::parse(&reply.tab_label) {
-                Ok(label) => self.label = label,
-                Err(error) => self.notice(
-                    Level::Error,
-                    &format!("the server sent the bad tab label: {error}"),
-                ),
-            }
-        }
-        match (
-            Segment::check(&reply.statusline_left),
-            Segment::check(&reply.statusline_right),
-        ) {
-            (Ok(left), Ok(right)) => self.segments = (left, right),
-            (Err(error), _) | (_, Err(error)) => {
-                self.notice(
-                    Level::Error,
-                    &format!("the server sent a bad statusline: {error}"),
-                );
-            }
         }
     }
 }

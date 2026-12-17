@@ -3,6 +3,7 @@
 mod support;
 
 use mu_client::Send;
+use mu_config::Kind;
 use mu_model::{Effect, EntryCall, EntryInfo, Input, Level, Sent, Setup};
 use support::{ARIA, BRYN, Rig, notice};
 
@@ -67,7 +68,7 @@ fn an_unknown_command_is_refused() {
 
 #[test]
 fn a_line_with_no_world_is_refused() {
-    let rig = Rig::of(Setup::new("laptop".to_owned()));
+    let rig = Rig::of(Setup::new(Kind::Tui, "laptop".to_owned()));
     rig.port.feed(Input::Listed(Ok(Vec::new())));
     let sent = rig.send("look");
     let alert = rig.snapshot().alert.expect("a warning");

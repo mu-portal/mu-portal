@@ -2,6 +2,7 @@
 
 mod support;
 
+use mu_config::Kind;
 use mu_model::{Bounds, Command, Input, PaneKey, Setup};
 use support::{ARIA, BRYN, Rig};
 
@@ -37,7 +38,7 @@ fn a_world_with_lines() {
 
 #[test]
 fn no_world() {
-    let rig = Rig::of(Setup::new("laptop".to_owned()));
+    let rig = Rig::of(Setup::new(Kind::Tui, "laptop".to_owned()));
     rig.port.feed(Input::Listed(Ok(Vec::new())));
     let snapshot = rig.snapshot();
     assert_eq!((snapshot.worlds, snapshot.focus), (Vec::new(), None));

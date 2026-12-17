@@ -3349,12 +3349,15 @@ dependencies = [
 name = "mu-model"
 version = "0.2.0"
 dependencies = [
+ "futures",
  "mu-client",
  "mu-config",
  "mu-proto",
  "nucleo-matcher",
  "proptest",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
  "unicode-segmentation",
 ]
 

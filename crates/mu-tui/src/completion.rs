@@ -1,18 +1,15 @@
-//! Completion of a command and of the name of a player: the matches of the word under the cursor,
-//! and the edit that puts a match in place of the word.
+//! Completion of a command and of the name of a player: the ghost text and the menu of the matches
+//! that the core gives, and the edit that puts a match in place of the word.
 
-use std::collections::HashSet;
-use std::ops::Range;
 use std::time::Duration;
 
-use mu_config::{NameList, is_name_space};
 use ratatui_textarea::CursorMove;
 
 use crate::modal::ModalMove;
 use crate::model::Model;
-use crate::registry::{EntryId, candidates};
+use crate::registry::EntryId;
+use mu_model::Matches;
 use mu_model::command::{self, WordKind};
-use mu_model::rank::rank_words;
 
 /// The pause after the last change of the editor before the ghost text shows.
 pub const GHOST_DELAY: Duration = Duration::from_millis(250);
@@ -43,7 +40,7 @@ impl Completion {
     #[must_use]
     pub fn ghost(&self, text: &str, cursor: usize) -> Option<String> {
         let matches = self.held(text, cursor)?;
-        let text = matches.texts.get(self.shown)?;
+        let text = &matches.found.get(self.shown)?.text;
         let ghost = text
             .strip_prefix(matches.word.as_str())
             .map_or_else(|| format!(" \u{2192} {text}"), str::to_owned);
@@ -54,7 +51,7 @@ impl Completion {
     fn held(&self, text: &str, cursor: usize) -> Option<&Matches> {
         self.matches
             .as_ref()
-            .filter(|found| found.fits(text) && cursor == found.range.end)
+            .filter(|found| fits(found, text) && cursor == found.range().end)
     }
 
     /// The count that a ghost wait which starts now gives to [`show_ghost`].
@@ -110,9 +107,9 @@ impl Completion {
     fn next(&mut self) {
         self.generation += 1;
         if let Some(matches) = &self.matches
-            && !matches.texts.is_empty()
+            && !matches.found.is_empty()
         {
-            self.shown = (self.shown + 1) % matches.texts.len();
+            self.shown = (self.shown + 1) % matches.found.len();
         }
     }
 
@@ -126,160 +123,21 @@ impl Completion {
     }
 }
 
-/// What the word under the cursor is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum MatchKind {
-    /// The name or the argument of a command.
-    Command(WordKind),
-    /// The name of a player in a list of names. With `splits`, only spaces split the list, so a
-    /// comma goes after a name with a space.
-    Player { splits: bool },
-}
-
-/// The ranked matches of the word under the cursor of a command or of a list of names.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Matches {
-    kind: MatchKind,
-    /// The bytes of the word in the text.
-    range: Range<usize>,
-    /// The text of the word.
-    word: String,
-    /// Whether text follows the word.
-    followed: bool,
-    /// The matches, best first.
-    texts: Vec<String>,
-}
-
-impl Matches {
-    /// The matches, best first.
-    #[must_use]
-    pub fn texts(&self) -> &[String] {
-        &self.texts
-    }
-
-    /// Whether the word of these matches is still at its bytes in `text`.
-    fn fits(&self, text: &str) -> bool {
-        text.get(self.range.clone()) == Some(self.word.as_str())
-    }
-
-    /// The text that replaces the word with match `index`. A name whose entry takes an argument,
-    /// with no text after the word, gets one space after it. The name of a player with a space
-    /// gets a comma after it in a list that only spaces split.
-    #[must_use]
-    pub fn replacement(&self, index: usize) -> Option<String> {
-        let text = self.texts.get(index)?;
-        let end = match self.kind {
-            MatchKind::Command(WordKind::Name)
-                if !self.followed
-                    && EntryId::named(text).is_some_and(|id| id.entry().arg.is_some()) =>
-            {
-                " "
-            }
-            MatchKind::Player { splits: true } if text.contains(' ') => ",",
-            _ => "",
-        };
-        Some(format!("{text}{end}"))
-    }
+/// Whether the word of `found` is still at its bytes in `text`.
+fn fits(found: &Matches, text: &str) -> bool {
+    text.get(found.range()) == Some(found.word.as_str())
 }
 
 /// The entries that run as a command, in the order of the registry: no editing entry and no
 /// modal entry.
 pub fn command_entries() -> impl Iterator<Item = EntryId> {
-    EntryId::all().filter(|id| {
-        let entry = id.entry();
-        !entry.edits && entry.runs_in(mu_config::KeyContext::Panes)
-    })
+    EntryId::all().filter(|id| id.entry().no_command().is_none())
 }
 
-/// The matches of the word under the byte `cursor` of `text`. A name matches the entries that run
-/// as a command. An argument matches the values of the argument of the named entry. An empty
-/// argument matches each value, in the order of the values. A text that is no command gives the
-/// matches of `players`. `None` if the name of the command is empty, or if `players` gives none.
-#[must_use]
-pub fn matches(model: &Model, text: &str, cursor: usize) -> Option<Matches> {
-    let Some(word) = command::word(text, cursor) else {
-        return players(model, text, cursor);
-    };
-    if word.name.is_empty() {
-        return None;
-    }
-    let values: Vec<String> = match word.kind {
-        WordKind::Name => command_entries()
-            .map(|id| id.entry().name.to_owned())
-            .collect(),
-        WordKind::Arg => command_entries()
-            .find(|id| id.entry().name == word.name)
-            .and_then(|id| id.entry().arg)
-            .map_or_else(Vec::new, |arg| candidates(model, arg.kind)),
-    };
-    let texts = if word.text.is_empty() {
-        values
-    } else {
-        let refs: Vec<&str> = values.iter().map(String::as_str).collect();
-        rank_words(word.text, &refs)
-            .into_iter()
-            .map(|(place, _)| values[place].clone())
-            .collect()
-    };
-    Some(Matches {
-        kind: MatchKind::Command(word.kind),
-        followed: word.range.end < text.len(),
-        range: word.range,
-        word: word.text.to_owned(),
-        texts,
-    })
-}
-
-/// The players of the world in focus for the word before the byte `cursor` of `text`, or `None` if
-/// the cursor is in no list of names, or the list holds a double quote. The word starts after the
-/// last comma before the cursor, or after the last space in a list with no comma. A match starts
-/// with the word in any case, and the list does not hold it yet. In a list that only spaces split,
-/// a name with a space is no match after another name, or before two or more names. The rest of the
-/// word after the cursor counts as a name.
-fn players(model: &Model, text: &str, cursor: usize) -> Option<Matches> {
-    let focused = model.session.focused()?;
-    let list = NameList::parse(text, focused.name_commands())?;
-    let range = list.range();
-    if text.contains('\n') || list.has_quote() || !(range.start..=range.end).contains(&cursor) {
-        return None;
-    }
-    let is_space = |c: char| u8::try_from(c).is_ok_and(is_name_space);
-    let splits = !list.has_comma();
-    let before = &text[range.start..cursor];
-    let start = if splits {
-        before.rfind(is_space)
-    } else {
-        before.rfind(',')
-    }
-    .map_or(0, |at| at + 1);
-    let word = before[start..].trim_start_matches(is_space);
-    let start = cursor - word.len();
-    let mut held = HashSet::new();
-    let (mut earlier, mut later) = (0, 0);
-    for part in list.parts() {
-        if part.end < start {
-            earlier += 1;
-        } else if part.end > cursor {
-            later += 1;
-        }
-        if part.end < start || part.start >= cursor {
-            held.insert(text[part].to_lowercase());
-        }
-    }
-    let joins = splits && (earlier > 0 || later > 1);
-    let texts = focused
-        .names()
-        .starting_with(word)
-        .filter(|(name, key)| !(held.contains(*key) || joins && name.contains(' ')))
-        .map(|(name, _)| name.to_owned())
-        .collect();
-    Some(Matches {
-        kind: MatchKind::Player { splits },
-        followed: cursor < text.len(),
-        range: start..cursor,
-        word: word.to_owned(),
-        texts,
-    })
+/// The matches of the word under the byte `cursor` of `text`, from the core.
+fn matches(model: &Model, text: &str, cursor: usize) -> Option<Matches> {
+    let cursor = u32::try_from(cursor).ok()?;
+    model.core().matches(text.to_owned(), cursor)
 }
 
 /// The text of the editor with the input focus and the byte of its cursor, if the text has one
@@ -311,7 +169,7 @@ fn matches_at_end(model: &mut Model, least: usize) -> Option<Matches> {
 /// Whether a ghost wait can show a match: a text of one line with the cursor at its end and
 /// a word of at least `GHOST_WORD` characters.
 pub(crate) fn wants_ghost(model: &mut Model) -> bool {
-    matches_at_end(model, GHOST_WORD).is_some_and(|found| !found.texts.is_empty())
+    matches_at_end(model, GHOST_WORD).is_some_and(|found| !found.found.is_empty())
 }
 
 /// Shows the best match as the ghost text, if the editor did not change since the wait of
@@ -364,23 +222,23 @@ pub(crate) fn replace(model: &mut Model, found: &Matches, index: usize, text: &s
     let Some(replacement) = found.replacement(index) else {
         return;
     };
-    if !found.fits(text) {
+    if !fits(found, text) {
         return;
     }
     let area = model.pose().textarea();
     area.cancel_selection();
     let column = |byte: usize| text[..byte].chars().count();
     let steps = match replacement.strip_prefix(found.word.as_str()) {
-        Some(rest) if cursor == found.range.end => {
+        Some(rest) if cursor == found.range().end => {
             area.insert_str(rest);
             usize::from(!rest.is_empty())
         }
         _ => {
-            area.move_cursor(CursorMove::Jump(0, to_u16(column(found.range.start))));
+            area.move_cursor(CursorMove::Jump(0, to_u16(column(found.range().start))));
             area.start_selection();
-            area.move_cursor(CursorMove::Jump(0, to_u16(column(found.range.end))));
+            area.move_cursor(CursorMove::Jump(0, to_u16(column(found.range().end))));
             area.insert_str(&replacement);
-            usize::from(!found.range.is_empty()) + usize::from(!replacement.is_empty())
+            usize::from(!found.range().is_empty()) + usize::from(!replacement.is_empty())
         }
     };
     model.editors.completion_mut().completed(steps);
@@ -418,7 +276,7 @@ impl Menu {
     /// The menu of `matches` with the title `title` and the first row selected.
     #[must_use]
     pub fn new(mut matches: Matches, title: &str, anchor: Anchor) -> Self {
-        matches.texts.truncate(MENU_ROWS);
+        matches.found.truncate(MENU_ROWS);
         Self {
             matches,
             title: title.to_owned(),
@@ -434,15 +292,14 @@ impl Menu {
     }
 
     /// The matches in the rows, best first.
-    #[must_use]
-    pub fn rows(&self) -> &[String] {
-        &self.matches.texts
+    pub fn rows(&self) -> impl ExactSizeIterator<Item = &str> {
+        self.matches.found.iter().map(|found| found.text.as_str())
     }
 
     /// The place of the selected row, or `None` with no match.
     #[must_use]
     pub const fn selected(&self) -> Option<usize> {
-        if self.matches.texts.is_empty() {
+        if self.matches.found.is_empty() {
             None
         } else {
             Some(self.selected)
@@ -472,21 +329,19 @@ impl Menu {
     pub fn size(&self) -> (usize, usize) {
         use unicode_width::UnicodeWidthStr;
         let widest = self
-            .matches
-            .texts
-            .iter()
-            .map(|text| text.width())
-            .chain(self.matches.texts.is_empty().then(|| NO_MATCH.width()))
+            .rows()
+            .map(UnicodeWidthStr::width)
+            .chain(self.matches.found.is_empty().then(|| NO_MATCH.width()))
             .chain([self.title.width()])
             .max()
             .unwrap_or(0);
-        (widest, self.matches.texts.len().max(1))
+        (widest, self.matches.found.len().max(1))
     }
 
     /// Moves the selection by `step`. A line move past an end goes to the other end. A page move
     /// stops at the end.
     pub(crate) fn move_selection(&mut self, step: ModalMove, rows: usize) {
-        let count = self.matches.texts.len();
+        let count = self.matches.found.len();
         if count == 0 {
             return;
         }
@@ -507,18 +362,19 @@ impl Menu {
     }
 }
 
-/// The title of the menu of `found`: `command` for commands, the word of the argument kind for
-/// values, and `name` for players.
-fn menu_title(found: &Matches, text: &str, cursor: usize) -> String {
-    match found.kind {
-        MatchKind::Command(WordKind::Name) => return "command".to_owned(),
-        MatchKind::Command(WordKind::Arg) => {}
-        MatchKind::Player { .. } => return "name".to_owned(),
+/// The title of the menu of the word under the byte `cursor` of `text`: `command` for commands, the
+/// word of the argument kind for values, and `name` for players.
+fn menu_title(text: &str, cursor: usize) -> &'static str {
+    let Some(word) = command::word(text, cursor) else {
+        return "name";
+    };
+    if word.kind == WordKind::Name {
+        return "command";
     }
-    command::word(text, cursor)
-        .and_then(|word| command_entries().find(|id| id.entry().name == word.name))
+    command_entries()
+        .find(|id| id.entry().name == word.name)
         .and_then(|id| id.entry().arg)
-        .map_or_else(|| "value".to_owned(), |arg| arg.kind.word().to_owned())
+        .map_or("value", |arg| arg.kind.word())
 }
 
 /// The menu of the word under the cursor of the editor with the input focus, next to the
@@ -526,8 +382,7 @@ fn menu_title(found: &Matches, text: &str, cursor: usize) -> String {
 pub(crate) fn open_menu(model: &mut Model, anchor: Anchor) -> Option<Menu> {
     let (text, cursor) = command_text(model)?;
     let found = matches(model, &text, cursor)?;
-    let title = menu_title(&found, &text, cursor);
-    Some(Menu::new(found, &title, anchor))
+    Some(Menu::new(found, menu_title(&text, cursor), anchor))
 }
 
 /// `value` as a `u16`, or the largest `u16`.

@@ -1,11 +1,17 @@
 //! The half of the core that the program which makes it holds: the first values, the inputs and the
-//! effects.
+//! effects, and [`drive`], which connects them to the server.
 
+use std::future::pending;
 use std::sync::Arc;
+use std::time::Duration;
 
+use futures::{FutureExt as _, Stream, StreamExt as _};
+use mu_client::{ClientEvent, PortalClient};
+use mu_config::Kind;
 use mu_proto::GetClientConfigResponse;
 
-use crate::core::{Core, Shared};
+use crate::calls::{Answers, Calls, Panic, next_reply, reply_channel};
+use crate::core::{Core, Listener, Shared};
 use crate::edge::{Change, NoticeInfo};
 use crate::input::{Effect, Input};
 use crate::state::State;
@@ -13,6 +19,8 @@ use crate::state::State;
 /// What a core starts with.
 #[derive(Clone, Debug)]
 pub struct Setup {
+    /// The kind of the client, which chooses its configuration.
+    pub kind: Kind,
     /// The name of this device, which a save of the layout needs.
     pub device: String,
     /// Gives the time, in milliseconds since the Unix epoch. A program gives [`system_ms`].
@@ -25,10 +33,12 @@ pub struct Setup {
 }
 
 impl Setup {
-    /// The setup of `device` with the clock of the system, no configuration and no known world.
+    /// The setup of a client of `kind` on `device` with the clock of the system, no configuration
+    /// and no known world.
     #[must_use]
-    pub const fn new(device: String) -> Self {
+    pub const fn new(kind: Kind, device: String) -> Self {
         Self {
+            kind,
             device,
             clock: system_ms,
             configuration: None,
@@ -41,15 +51,18 @@ impl Setup {
 #[must_use]
 pub fn core(setup: Setup) -> (Core, Port) {
     let Setup {
+        kind,
         device,
         clock,
         configuration,
         worlds,
     } = setup;
-    let state = State::new(device, configuration, worlds, clock());
+    let state = State::new(device.clone(), configuration, worlds, clock());
     let shared = Arc::new(Shared::new(state, clock));
     let port = Port {
         shared: Arc::clone(&shared),
+        kind,
+        device,
     };
     (Core { shared }, port)
 }
@@ -59,6 +72,8 @@ pub fn core(setup: Setup) -> (Core, Port) {
 #[derive(Debug)]
 pub struct Port {
     shared: Arc<Shared>,
+    kind: Kind,
+    device: String,
 }
 
 /// What [`Port::take`] gives.
@@ -98,6 +113,95 @@ impl Port {
     #[must_use]
     pub fn walk_place(&self, world: &str) -> Option<usize> {
         self.shared.state().walk_place(world)
+    }
+}
+
+/// The most inputs that [`drive`] takes before it gives the changes to the listener.
+const INPUTS_MAX: usize = 256;
+
+/// Runs the core of `port` against the server of `client` until a task of it panics, and gives each
+/// change to `listener`. The future makes each call of the server on its own task, so it needs a
+/// runtime. Drop it to stop the core.
+///
+/// It holds no lock while `listener` runs. A listener that is slow slows the read of the events.
+pub async fn drive(port: Port, client: PortalClient, listener: Arc<dyn Listener>) -> Panic {
+    let events = Box::pin(client.events(None));
+    let hashes = Box::pin(client.config_hashes());
+    let (replies, answers) = reply_channel();
+    let calls = Calls {
+        client,
+        kind: port.kind,
+        device: port.device.clone(),
+        replies,
+    };
+    let mut sources = Sources {
+        events,
+        hashes,
+        answers,
+    };
+    loop {
+        // The listener can call the core, so the loop ends with no change and no effect.
+        loop {
+            let Taken { effects, change } = port.take();
+            for effect in effects {
+                calls.perform(effect);
+            }
+            let Some(change) = change else { break };
+            listener.changed(change);
+        }
+        let first = tokio::select! {
+            // A call of the client made changes or effects. A call before this wait left a permit.
+            () = port.shared.wake.notified() => continue,
+            () = port.ends() => Ok(Input::Tick),
+            input = sources.next() => input,
+        };
+        let mut next = Some(first);
+        let mut taken = 0;
+        while let Some(input) = next {
+            match input {
+                Ok(input) => port.feed(input),
+                Err(panic) => return panic,
+            }
+            taken += 1;
+            next = if taken < INPUTS_MAX {
+                sources.next().now_or_never()
+            } else {
+                None
+            };
+        }
+    }
+}
+
+/// Where the inputs of the core come from.
+struct Sources<E, H> {
+    events: E,
+    hashes: H,
+    answers: Answers,
+}
+
+impl<E, H> Sources<E, H>
+where
+    E: Stream<Item = ClientEvent> + Unpin,
+    H: Stream<Item = ClientEvent> + Unpin,
+{
+    /// The next input, or the panic of a call.
+    async fn next(&mut self) -> Result<Input, Panic> {
+        tokio::select! {
+            Some(item) = self.events.next() => Ok(Input::Event(item)),
+            Some(item) = self.hashes.next() => Ok(Input::Event(item)),
+            input = next_reply(&mut self.answers) => input,
+        }
+    }
+}
+
+impl Port {
+    /// Waits until the next end of a notice. With none, it waits with no end.
+    async fn ends(&self) {
+        let Some(end) = self.next_end() else {
+            return pending().await;
+        };
+        let wait = u64::try_from(end - self.shared.now()).unwrap_or(0);
+        tokio::time::sleep(Duration::from_millis(wait)).await;
     }
 }
 

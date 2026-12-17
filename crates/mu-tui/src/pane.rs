@@ -177,7 +177,7 @@ impl PaneState {
     }
 
     /// One past the newest line of the pane.
-    const fn end(&self) -> LineId {
+    pub(crate) const fn end(&self) -> LineId {
         LineId(self.window.end())
     }
 

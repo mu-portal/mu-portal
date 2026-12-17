@@ -8,34 +8,32 @@ use std::time::Duration;
 use mu_model::CAPACITY;
 use mu_tui::probe::{Outcome, PENDING_MAX};
 use mu_tui::width::Profile;
-use mu_tui::{
-    ControlError, Effect, LOADING_FRAME, Level, Model, Msg, Position, Timer, needs_frame, start,
-    update, update_at, view,
-};
+use mu_tui::{LOADING_FRAME, Level, Position, needs_frame, view};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::CellDiffOption;
 use termina::Event as TermEvent;
 use termina::event::{KeyCode, Modifiers, MouseButton, MouseEvent, MouseEventKind};
 
-fn model() -> Model {
+fn model() -> Client {
     support::clocked(unclocked())
 }
 
 /// The two worlds, before the first read of the clock: no tick waits.
-fn unclocked() -> Model {
-    Model::new(["alpha/aria".to_owned(), "beta/bryn".to_owned()])
+fn unclocked() -> Client {
+    Client::new(["alpha/aria".to_owned(), "beta/bryn".to_owned()])
 }
 
 /// The two worlds with a layout that has no statusline. No tick waits.
-fn timeless() -> Model {
+fn timeless() -> Client {
     let mut model = unclocked();
     model.apply_config(layout_config(NO_STATUSLINE, &[], &["world"], &["idle"]));
     model
 }
 
 use support::{
-    block, block_rows, game_line, numbered, press, reset_to, run_command, type_text, world_of,
+    Client, ControlError, Effect, Msg, Timer, block, block_rows, game_line, numbered, press,
+    reset_to, run_command, start, type_text, update, update_at, world_of,
 };
 
 mod support;
@@ -107,7 +105,7 @@ fn ctrl_n_moves_the_focus_with_no_effect() {
 
 #[test]
 fn ctrl_p_moves_the_focus_back_with_no_effect() {
-    let mut model = support::clocked(Model::new(
+    let mut model = support::clocked(Client::new(
         ["alpha/aria", "beta/bryn", "gamma/gale"].map(str::to_owned),
     ));
     let effects = press(&mut model, KeyCode::Char('p'), Modifiers::CONTROL);
@@ -123,7 +121,7 @@ fn enter_returns_send_and_clears_the_input_line() {
     assert_eq!(model.input(), "");
 }
 
-fn game_lines(model: &mut Model, lines: std::ops::Range<usize>) {
+fn game_lines(model: &mut Client, lines: std::ops::Range<usize>) {
     for n in lines {
         let event = Event {
             world: "alpha/aria".to_owned(),
@@ -163,7 +161,7 @@ fn press_after_a_trim() {
 }
 
 /// Feeds `bytes` to `model` as the Termina parser gives them.
-fn feed(model: &mut Model, bytes: &[u8]) {
+fn feed(model: &mut Client, bytes: &[u8]) {
     let mut parser = termina::Parser::default();
     parser.parse(bytes, false);
     for event in std::iter::from_fn(|| parser.pop()) {
@@ -198,7 +196,7 @@ fn reply_after_da1_is_input() {
 }
 
 /// Sends the probe result with no DA1, then `bytes` as the cut answer.
-fn cut_at(model: &mut Model, bytes: &[u8]) {
+fn cut_at(model: &mut Client, bytes: &[u8]) {
     probe(model, &incomplete());
     update(model, Msg::CutReply(bytes.to_vec()));
 }
@@ -305,7 +303,7 @@ const WIDTH_NOTICE: &str =
     "🔶 the terminal gave no character widths, so wide characters can be out of line";
 
 /// The count of rows of `model` on an 80 by 4 screen that read the width notice.
-fn notice_rows(model: &mut Model) -> usize {
+fn notice_rows(model: &mut Client) -> usize {
     let mut terminal = Terminal::new(TestBackend::new(80, 12)).unwrap();
     terminal.draw(|frame| view(model, frame)).unwrap();
     (0..12)
@@ -327,7 +325,7 @@ fn complete() -> Outcome {
     }
 }
 
-fn probe(model: &mut Model, outcome: &Outcome) {
+fn probe(model: &mut Client, outcome: &Outcome) {
     assert_eq!(update(model, Msg::Probe(outcome.clone())), []);
 }
 
@@ -341,7 +339,7 @@ fn reset() -> Msg {
 
 #[test]
 fn notice_with_no_world_shows_once_after_a_reset() {
-    let mut model = support::clocked(Model::new([]));
+    let mut model = support::clocked(Client::new([]));
     probe(&mut model, &Outcome::default());
     update(&mut model, reset());
     support::dismiss(&mut model);
@@ -389,7 +387,7 @@ fn complete_probe_does_not_wait_for_late_replies() {
 }
 
 /// True if the first cell of the first row that starts with `①` has its width forced to 2.
-fn forced_width_of_circled_one(model: &mut Model) -> bool {
+fn forced_width_of_circled_one(model: &mut Client) -> bool {
     let mut terminal = Terminal::new(TestBackend::new(40, 8)).unwrap();
     terminal.draw(|frame| view(model, frame)).unwrap();
     let buffer = terminal.backend().buffer();
@@ -445,12 +443,12 @@ fn mode_reply_with_no_late_wait_changes_nothing() {
 
 #[test]
 fn world_candidates_follow_the_top_row() {
-    let model = support::clocked(Model::new([
+    let model = support::clocked(Client::new([
         "beta/bryn".to_owned(),
         "alpha/aria".to_owned(),
     ]));
     assert_eq!(
-        mu_tui::candidates(&model, mu_tui::ArgKind::World),
+        mu_tui::candidates(&model, mu_model::ArgKind::World),
         ["alpha/aria", "beta/bryn"]
     );
 }
@@ -573,13 +571,13 @@ fn reply(hash: &str, revision: &str, notices: &[&str]) -> mu_proto::GetClientCon
 }
 
 /// A model that applied `first`.
-fn configured(first: mu_proto::GetClientConfigResponse) -> Model {
+fn configured(first: mu_proto::GetClientConfigResponse) -> Client {
     let mut model = model();
     model.apply_config(first);
     model
 }
 
-fn store_hash(model: &mut Model, hash: &str) -> Vec<Effect> {
+fn store_hash(model: &mut Client, hash: &str) -> Vec<Effect> {
     update(
         model,
         Msg::Client(ClientEvent::StoreHash(hash.to_owned().into())),
@@ -587,17 +585,17 @@ fn store_hash(model: &mut Model, hash: &str) -> Vec<Effect> {
 }
 
 /// Sends the store hash of `reply`, then `reply`.
-fn new_config(model: &mut Model, reply: mu_proto::GetClientConfigResponse) {
+fn new_config(model: &mut Client, reply: mu_proto::GetClientConfigResponse) {
     store_hash(model, &reply.store_hash);
     update(model, Msg::Config(Ok(Box::new(reply))));
 }
 
-fn revision(model: &Model) -> Option<&str> {
+fn revision(model: &Client) -> Option<&str> {
     model.config().map(|config| config.revision.as_str())
 }
 
 /// How many notice lines hold `text`.
-fn notices_of(model: &Model, text: &str) -> usize {
+fn notices_of(model: &Client, text: &str) -> usize {
     model
         .notices()
         .iter()
@@ -687,7 +685,7 @@ fn a_notice_shows_again_after_a_fix() {
 
 #[test]
 fn the_attach_notices_seed_the_last_reply() {
-    let mut model = support::clocked(Model::starting());
+    let mut model = support::clocked(Client::starting());
     model.apply_config(reply("h1", "r1", &["laptop.toml: bad"]));
     let at_attach = notices_of(&model, "laptop.toml: bad");
     new_config(&mut model, reply("h2", "r2", &["laptop.toml: bad"]));
@@ -900,14 +898,14 @@ fn layout_config(
 }
 
 /// Gives `config` to the model through `update`, and returns the effects of the reply.
-fn configure(model: &mut Model, config: GetClientConfigResponse) -> Vec<Effect> {
+fn configure(model: &mut Client, config: GetClientConfigResponse) -> Vec<Effect> {
     store_hash(model, &config.store_hash);
     update(model, Msg::Config(Ok(Box::new(config))))
 }
 
 /// A model of two worlds with the layout `default` and these segments. The tick of the clock
 /// waits.
-fn status_model(left: &[&str], right: &[&str]) -> Model {
+fn status_model(left: &[&str], right: &[&str]) -> Client {
     let mut model = model();
     configure(&mut model, layout_config(DEFAULT, &[], left, right));
     model
@@ -930,7 +928,7 @@ fn tick() -> Effect {
     }
 }
 
-fn status_row(model: &Model) -> String {
+fn status_row(model: &Client) -> String {
     mu_tui::statusline::row(model, 80)
 }
 
@@ -1138,10 +1136,8 @@ fn a_focus_change_to_a_status_layout_starts_the_tick() {
 
 #[test]
 fn a_tick_takes_the_time_of_the_clock() {
-    let message = mu_tui::ended(Timer::Tick, || 42_000);
-    assert!(matches!(message, Msg::Tick(42_000)), "{message:?}");
-    let retry = mu_tui::ended(Timer::RetryConfig, || 42_000);
-    assert!(matches!(retry, Msg::RetryConfig), "{retry:?}");
+    let message = mu_tui::ended(mu_tui::Timer::Tick, || 42_000);
+    assert!(matches!(message, mu_tui::Msg::Tick(42_000)), "{message:?}");
 }
 
 /// One step of the property test of the input focus.
@@ -1229,7 +1225,7 @@ fn aria_entry() -> Choice {
 }
 
 /// Types `text` and presses Enter, and returns the effects of the Enter.
-fn laptop() -> Model {
+fn laptop() -> Client {
     model().with_device("laptop")
 }
 
@@ -1241,7 +1237,7 @@ fn a_block_argument_lists_the_ids_of_the_plan() {
         layout_config(EDITOR_LAYOUTS[1], &[], &["world"], &[]),
     );
     assert_eq!(
-        mu_tui::candidates(&model, mu_tui::ArgKind::Block),
+        mu_tui::candidates(&model, mu_model::ArgKind::Block),
         ["main", "editor", "scratch"]
     );
 }
@@ -1250,7 +1246,7 @@ fn a_block_argument_lists_the_ids_of_the_plan() {
 fn a_layout_argument_lists_the_layouts() {
     let mut model = laptop();
     assert_eq!(
-        mu_tui::candidates(&model, mu_tui::ArgKind::Layout),
+        mu_tui::candidates(&model, mu_model::ArgKind::Layout),
         ["default"]
     );
     update(
@@ -1261,7 +1257,7 @@ fn a_layout_argument_lists_the_layouts() {
         },
     );
     assert_eq!(
-        mu_tui::candidates(&model, mu_tui::ArgKind::Layout),
+        mu_tui::candidates(&model, mu_model::ArgKind::Layout),
         ["default", "mine"]
     );
 }
@@ -1418,7 +1414,7 @@ fn a_list_for_show_makes_no_use_call() {
 fn the_next_layout_wraps() {
     let mut model = laptop();
     let names = vec!["default".to_owned(), "focus".to_owned()];
-    let next = |model: &mut Model| {
+    let next = |model: &mut Client| {
         update(
             model,
             Msg::Layouts {
@@ -1508,8 +1504,6 @@ fn the_last_good_layout_comes_back() {
 
 // The routing of lines and notices by the streams of each event.
 
-use mu_config::layout::Layout;
-
 /// A configuration with the layout `lines`, and the layout of each key of `worlds`. The echo of
 /// a sent line shows as the line itself.
 fn layouts(lines: &[&str], worlds: &[(&str, &[&str])]) -> GetClientConfigResponse {
@@ -1520,14 +1514,14 @@ fn layouts(lines: &[&str], worlds: &[(&str, &[&str])]) -> GetClientConfigRespons
 }
 
 /// Gives `model` the layout `lines`, and the layout of each key of `worlds`.
-fn with_layouts(model: &mut Model, lines: &[&str], worlds: &[(&str, &[&str])]) {
+fn with_layouts(model: &mut Client, lines: &[&str], worlds: &[(&str, &[&str])]) {
     let config = layouts(lines, worlds);
     model.apply_config(config.clone());
     assert_eq!(model.config(), Some(&config));
 }
 
 /// A notice that a reset keeps: a failed list of the layouts with the reason `reason`.
-fn kept_notice(model: &mut Model, reason: &str) {
+fn kept_notice(model: &mut Client, reason: &str) {
     update(
         model,
         Msg::Layouts {
@@ -1538,12 +1532,12 @@ fn kept_notice(model: &mut Model, reason: &str) {
 }
 
 /// A line of the game of `world` with the streams `streams`.
-fn send_line(model: &mut Model, world: &str, text: &str, streams: &[&str]) {
+fn send_line(model: &mut Client, world: &str, text: &str, streams: &[&str]) {
     update(model, game_line(world, text, streams));
 }
 
 /// The rows of the pane of `id` by [`block_rows`], with no title row.
-fn rows_of(model: &mut Model, id: &str) -> Vec<String> {
+fn rows_of(model: &mut Client, id: &str) -> Vec<String> {
     let title = format!("[{id}]");
     block_rows(model, id)
         .into_iter()
@@ -1559,7 +1553,7 @@ fn notices(rows: &[String]) -> usize {
     count(rows, support::is_notice)
 }
 
-fn focus_next(model: &mut Model) {
+fn focus_next(model: &mut Client) {
     press(model, KeyCode::Char('n'), Modifiers::CONTROL);
 }
 
@@ -1607,7 +1601,7 @@ fn a_line_goes_to_each_matching_output() {
         &[],
     );
     send_line(&mut model, "alpha/aria", "Bob pages: hi", &["pages"]);
-    let shown = |model: &mut Model, id| count(&rows_of(model, id), |row| row == "Bob pages: hi");
+    let shown = |model: &mut Client, id| count(&rows_of(model, id), |row| row == "Bob pages: hi");
     assert_eq!(
         (
             shown(&mut model, "comms"),
@@ -1656,7 +1650,7 @@ fn two_outputs_show_main() {
         &[],
     );
     send_line(&mut model, "alpha/aria", "A bell rings.", &["main"]);
-    let shown = |model: &mut Model, id| count(&rows_of(model, id), |row| row == "A bell rings.");
+    let shown = |model: &mut Client, id| count(&rows_of(model, id), |row| row == "A bell rings.");
     assert_eq!(
         (shown(&mut model, "main"), shown(&mut model, "log")),
         (1, 1)
@@ -1772,7 +1766,7 @@ fn a_kept_notice_of_all_worlds_comes_back_once_after_a_reset() {
 
 #[test]
 fn a_notice_of_no_world_has_the_owner_client() {
-    let mut model = support::clocked(Model::new([]));
+    let mut model = support::clocked(Client::new([]));
     with_layouts(&mut model, NOTICES_OF_ALL, &[]);
     run_command(&mut model, "hi");
     let rows = rows_of(&mut model, "notices");
@@ -1805,13 +1799,8 @@ fn a_kept_notice_keeps_its_owner() {
     );
 }
 
-#[test]
-fn the_fallback_layout_is_valid() {
-    assert!(Layout::parse(mu_tui::FALLBACK_LAYOUT).is_ok());
-}
-
 /// The layout `lines` in use, and a prompt `HP 10>` of `alpha/aria` in the stream `main`.
-fn prompt_in(lines: &[&str]) -> Model {
+fn prompt_in(lines: &[&str]) -> Client {
     let mut model = model();
     with_layouts(&mut model, lines, &[]);
     update(
@@ -1840,7 +1829,7 @@ fn a_prompt_goes_to_each_output_that_shows_its_stream() {
         "[outputs.chat]",
         r#"show = ["chan-*"]"#,
     ]);
-    let shown = |model: &mut Model, id| count(&rows_of(model, id), |row| row == "HP 10>");
+    let shown = |model: &mut Client, id| count(&rows_of(model, id), |row| row == "HP 10>");
     assert_eq!(
         (
             shown(&mut model, "main"),
@@ -1931,13 +1920,13 @@ fn a_focus_change_replays_no_notice() {
 }
 
 /// A model before its first list of the worlds, with the width notice of no world.
-fn starting_with_a_notice() -> Model {
-    let mut model = support::clocked(Model::starting());
+fn starting_with_a_notice() -> Client {
+    let mut model = support::clocked(Client::starting());
     probe(&mut model, &incomplete());
     model
 }
 
-fn list(model: &mut Model) {
+fn list(model: &mut Client) {
     let worlds = ["alpha/aria", "beta/bryn"].map(world_of);
     update(model, Msg::Listed(Ok(worlds.to_vec())));
     assert_eq!(model.focused(), Some("alpha/aria"));
@@ -1961,7 +1950,7 @@ fn the_first_focus_carries_the_notices_of_no_world() {
 
 #[test]
 fn a_replay_skips_a_pane_that_holds_the_notice() {
-    let mut model = support::clocked(Model::starting());
+    let mut model = support::clocked(Client::starting());
     with_layouts(&mut model, NOTICES_OF_ALL, &[]);
     probe(&mut model, &incomplete());
     list(&mut model);
@@ -1975,7 +1964,7 @@ fn a_replay_skips_a_pane_that_holds_the_notice() {
 
 #[test]
 fn the_first_focus_fills_a_shared_pane_that_lacks_the_notice() {
-    let mut model = support::clocked(Model::starting());
+    let mut model = support::clocked(Client::starting());
     with_layouts(
         &mut model,
         &["output", "editor below main"],
@@ -2011,7 +2000,7 @@ const HINT_ROWS: usize = 4;
 
 #[test]
 fn a_reset_keeps_the_pane_of_no_world() {
-    let mut model = support::clocked(Model::new([]));
+    let mut model = support::clocked(Client::new([]));
     run_command(&mut model, "hi");
     let before = rows_of(&mut model, "main");
     update(&mut model, reset());
@@ -2024,7 +2013,7 @@ fn a_reset_keeps_the_pane_of_no_world() {
 
 #[test]
 fn a_reset_shows_a_notice_of_no_world_once() {
-    let mut model = support::clocked(Model::new([]));
+    let mut model = support::clocked(Client::new([]));
     probe(&mut model, &incomplete());
     update(&mut model, reset());
     update(&mut model, reset());
@@ -2135,12 +2124,12 @@ fn the_hint_of_a_stream_with_no_output_goes_to_the_world_of_the_line() {
 }
 
 /// The rows of the pane of `main`, with no whitespace, in one string.
-fn packed_main(model: &mut Model) -> String {
+fn packed_main(model: &mut Client) -> String {
     rows_of(model, "main").concat().split_whitespace().collect()
 }
 
 /// Whether the last hint in the pane of `main` names the stream `stream`.
-fn last_hint_names(model: &mut Model, stream: &str) -> bool {
+fn last_hint_names(model: &mut Client, stream: &str) -> bool {
     let packed = packed_main(model);
     let start = packed.rfind("🔶nooutput").expect("a hint");
     packed[start..].contains(&format!("thestream{stream},"))
@@ -2167,7 +2156,7 @@ fn the_oldest_stream_with_no_output_gives_its_hint_again() {
 // The quiet streams.
 
 /// The echo of `text`: a player event of `world`, in the stream `main` of the server.
-fn send_echo(model: &mut Model, world: &str, text: &str) {
+fn send_echo(model: &mut Client, world: &str, text: &str) {
     update(
         model,
         Msg::Client(ClientEvent::Event(Event {
@@ -2182,14 +2171,14 @@ fn send_echo(model: &mut Model, world: &str, text: &str) {
 }
 
 /// How many notices in the pane of `main` say that no output of `world` shows `stream`.
-fn hints_of(model: &mut Model, world: &str, stream: &str) -> usize {
+fn hints_of(model: &mut Client, world: &str, stream: &str) -> usize {
     packed_main(model)
         .matches(&format!("{world}showsthestream{stream},"))
         .count()
 }
 
 /// The rows of the whole screen, in one string.
-fn whole_screen(model: &mut Model) -> String {
+fn whole_screen(model: &mut Client) -> String {
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     terminal.draw(|frame| view(model, frame)).unwrap();
     let buffer = terminal.backend().buffer();
@@ -2317,7 +2306,7 @@ fn the_quiet_streams_of_the_layout_of_the_world_of_the_line() {
 
 /// The text and the style of each cell of the first row of the screen of `model` that starts
 /// with `start`. A wide grapheme counts as one cell.
-fn line_starting(model: &mut Model, start: &str) -> Option<(String, Vec<ratatui::style::Style>)> {
+fn line_starting(model: &mut Client, start: &str) -> Option<(String, Vec<ratatui::style::Style>)> {
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     terminal.draw(|frame| view(model, frame)).unwrap();
     let buffer = terminal.backend().buffer();
@@ -2338,7 +2327,7 @@ fn line_starting(model: &mut Model, start: &str) -> Option<(String, Vec<ratatui:
 }
 
 /// Whether the screen of `model` shows a row that starts with `start` and holds `text`.
-fn shows(model: &mut Model, start: &str, text: &str) -> bool {
+fn shows(model: &mut Client, start: &str, text: &str) -> bool {
     line_starting(model, start).is_some_and(|(row, _)| row.contains(text))
 }
 
@@ -2383,7 +2372,7 @@ fn a_system_line() {
 }
 
 /// Deletes each char of the editor.
-fn clear_input(model: &mut Model) {
+fn clear_input(model: &mut Client) {
     for _ in 0..model.input().chars().count() {
         press(model, KeyCode::Backspace, Modifiers::NONE);
     }
@@ -2461,7 +2450,7 @@ fn no_mark() {
 
 #[test]
 fn a_failed_list_is_an_error() {
-    let mut model = support::clocked(Model::starting());
+    let mut model = support::clocked(Client::starting());
     update(&mut model, Msg::Listed(Err("boom".to_owned())));
     assert!(shows(&mut model, support::ERROR, "boom"));
 }
@@ -2549,7 +2538,7 @@ fn the_notice_comes_back_after_256_newer_pairs() {
     let mut model = model();
     // The lines of the streams with no output do not show, so the end of main is the newest
     // warning. A warning wraps, so the rows join first.
-    let last = |model: &mut Model| {
+    let last = |model: &mut Client| {
         support::dismiss(model);
         let text = rows_of(model, "main").join(" ");
         text.rsplit(support::WARNING)
@@ -2558,7 +2547,7 @@ fn the_notice_comes_back_after_256_newer_pairs() {
             .to_owned()
     };
     send_line(&mut model, "alpha/aria", "[Public] one", &["chan-public"]);
-    for n in 0..mu_tui::NO_OUTPUT_MAX - 1 {
+    for n in 0..mu_model::NO_OUTPUT_MAX - 1 {
         send_line(&mut model, "alpha/aria", "x", &[&format!("chan-{n}")]);
     }
     send_line(&mut model, "alpha/aria", "[Public] two", &["chan-public"]);
@@ -2582,7 +2571,7 @@ fn a_warning_of_the_first_configuration_shows() {
         ),
         now,
     );
-    mu_tui::step(&mut model, &|| now + 1, Msg::Clock(now + 1));
+    support::step(&mut model, &|| now + 1, Msg::Clock(now + 1));
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     terminal.draw(|frame| view(&mut model, frame)).unwrap();
     let buffer = terminal.backend().buffer();
@@ -2625,14 +2614,14 @@ fn a_failed_control_comes_back_after_a_reset() {
 use mu_tui::entry_view::{Layout as ViewLayout, Row};
 
 /// Draws `model` on a screen of `width` by `height`, so the model knows the size of the screen.
-fn draw_at(model: &mut Model, width: u16, height: u16) -> ratatui::buffer::Buffer {
+fn draw_at(model: &mut Client, width: u16, height: u16) -> ratatui::buffer::Buffer {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(|frame| view(model, frame)).unwrap();
     terminal.backend().buffer().clone()
 }
 
 /// The entry view of the open modal.
-fn entry_view(model: &Model) -> &mu_tui::entry_view::EntryView {
+fn entry_view(model: &Client) -> &mu_tui::entry_view::EntryView {
     model
         .modal()
         .expect("a modal")
@@ -2641,7 +2630,7 @@ fn entry_view(model: &Model) -> &mu_tui::entry_view::EntryView {
 }
 
 /// Presses F1 and checks that the view opens in the help layout.
-fn open_help(model: &mut Model) {
+fn open_help(model: &mut Client) {
     assert_eq!(press(model, KeyCode::Function(1), Modifiers::NONE), []);
     assert_eq!(
         model
@@ -2652,7 +2641,7 @@ fn open_help(model: &mut Model) {
 }
 
 /// Presses Ctrl+Shift+P.
-fn ctrl_shift_p(model: &mut Model) -> Vec<Effect> {
+fn ctrl_shift_p(model: &mut Client) -> Vec<Effect> {
     press(
         model,
         KeyCode::Char('p'),
@@ -2661,7 +2650,7 @@ fn ctrl_shift_p(model: &mut Model) -> Vec<Effect> {
 }
 
 /// Presses Ctrl+Shift+P and checks that the view opens in the palette layout.
-fn open_palette(model: &mut Model) {
+fn open_palette(model: &mut Client) {
     assert_eq!(ctrl_shift_p(model), []);
     assert_eq!(
         model
@@ -2672,7 +2661,7 @@ fn open_palette(model: &mut Model) {
 }
 
 /// The view in the help layout, open on a screen of `width` by `height` that the model drew.
-fn help_at(width: u16, height: u16) -> Model {
+fn help_at(width: u16, height: u16) -> Client {
     let mut model = model();
     draw_at(&mut model, width, height);
     open_help(&mut model);
@@ -2681,29 +2670,29 @@ fn help_at(width: u16, height: u16) -> Model {
 }
 
 /// The offset of the open modal.
-fn offset(model: &Model) -> usize {
+fn offset(model: &Client) -> usize {
     model.modal().expect("a modal").offset()
 }
 
 /// The title of the open modal, or `none`.
-fn title(model: &Model) -> String {
+fn title(model: &Client) -> String {
     model
         .modal()
         .map_or_else(|| "none".to_owned(), |open| open.title().to_owned())
 }
 
 /// The text of the selected row.
-fn selected(model: &Model) -> String {
+fn selected(model: &Client) -> String {
     entry_view(model).selected_text().unwrap_or_default()
 }
 
 /// The text of each row of the list.
-fn row_texts(model: &Model) -> Vec<String> {
+fn row_texts(model: &Client) -> Vec<String> {
     entry_view(model).texts()
 }
 
 /// The text of the first row of an entry or a value.
-fn first_entry(model: &Model) -> String {
+fn first_entry(model: &Client) -> String {
     let view = entry_view(model);
     view.rows()
         .iter()
@@ -2713,14 +2702,14 @@ fn first_entry(model: &Model) -> String {
 }
 
 /// The text of the filter row, as the view draws it on a screen of 80 by 24.
-fn filter_row(model: &mut Model) -> String {
+fn filter_row(model: &mut Client) -> String {
     let buffer = draw_at(model, 80, 24);
     let area = model.modal().expect("a modal").area(buffer.area);
     support::row_of(&buffer, area.y + 1, area.x + 2..area.right() - 2)
 }
 
 /// Presses Down until the selected row starts with `name` and a space, or is `name`.
-fn select(model: &mut Model, name: &str) {
+fn select(model: &mut Client, name: &str) {
     for _ in 0..80 {
         let now = selected(model);
         if now.starts_with(&format!("{name} ")) || now == name {
@@ -2732,18 +2721,18 @@ fn select(model: &mut Model, name: &str) {
 }
 
 /// Opens the palette, types `filter`, selects the row of `name` and presses Enter.
-fn run_in_palette(model: &mut Model, filter: &str, name: &str) -> Vec<Effect> {
+fn run_in_palette(model: &mut Client, filter: &str, name: &str) -> Vec<Effect> {
     open_palette(model);
     type_text(model, filter);
     select(model, name);
     press(model, KeyCode::Enter, Modifiers::NONE)
 }
 
-fn paste(model: &mut Model, text: &str) -> Vec<Effect> {
+fn paste(model: &mut Client, text: &str) -> Vec<Effect> {
     update(model, Msg::Terminal(TermEvent::Paste(text.to_owned())))
 }
 
-fn mouse(model: &mut Model, kind: MouseEventKind, column: u16, row: u16) -> Vec<Effect> {
+fn mouse(model: &mut Client, kind: MouseEventKind, column: u16, row: u16) -> Vec<Effect> {
     let event = MouseEvent {
         kind,
         column,
@@ -3427,7 +3416,7 @@ fn enter_in_the_help_runs_nothing() {
 }
 
 /// Opens the help at 80 by 24, types `conn`, selects `connect` and opens its page.
-fn page_of_connect() -> Model {
+fn page_of_connect() -> Client {
     let mut model = help_at(80, 24);
     type_text(&mut model, "conn");
     select(&mut model, "connect");
@@ -3553,7 +3542,7 @@ fn a_prefix_ranks_first() {
 
 #[test]
 fn the_argument_step_ranks_prefixes_first() {
-    let mut model = support::clocked(Model::new([
+    let mut model = support::clocked(Client::new([
         "a-n/x".to_owned(),
         "xan/x".to_owned(),
         "anx/x".to_owned(),
@@ -3866,7 +3855,7 @@ fn a_click_into_another_editor_forgets_the_completion() {
 
 /// A model whose editor `scratch` holds `text`, with the input focus on its other editor, which is
 /// empty.
-fn two_editors(text: &str) -> Model {
+fn two_editors(text: &str) -> Client {
     let two = &[
         "output",
         "editor below main",
@@ -3881,7 +3870,7 @@ fn two_editors(text: &str) -> Model {
 }
 
 /// Presses Alt+E, the key of `editor-next`.
-fn editor_next(model: &mut Model) {
+fn editor_next(model: &mut Client) {
     press(model, KeyCode::Char('e'), Modifiers::ALT);
 }
 
@@ -3929,8 +3918,9 @@ fn a_click_into_the_same_editor_keeps_the_completion() {
     let mut model = model();
     let text = "/focus-";
     type_text(&mut model, text);
-    let matches = mu_tui::completion::matches(&model, text, text.len()).unwrap();
-    let third = format!("/{}", matches.texts()[2]);
+    let cursor = u32::try_from(text.len()).unwrap();
+    let matches = model.core.matches(text.to_owned(), cursor).unwrap();
+    let third = format!("/{}", matches.found[2].text);
     press(&mut model, KeyCode::BackTab, Modifiers::SHIFT);
     draw_at(&mut model, 80, 24);
     let editor = model.input_id().to_string();
@@ -3952,7 +3942,7 @@ fn listed(worlds: &[&str]) -> Msg {
 }
 
 /// The message of the watch: `count` changes of the list of the server instance `instance`.
-fn changes_of(model: &mut Model, instance: &str, count: u64) -> Vec<Effect> {
+fn changes_of(model: &mut Client, instance: &str, count: u64) -> Vec<Effect> {
     update(
         model,
         Msg::Client(ClientEvent::ListChanges {
@@ -3963,7 +3953,7 @@ fn changes_of(model: &mut Model, instance: &str, count: u64) -> Vec<Effect> {
 }
 
 /// `count` changes of the list of the server instance `instance-a`.
-fn list_changes(model: &mut Model, count: u64) -> Vec<Effect> {
+fn list_changes(model: &mut Client, count: u64) -> Vec<Effect> {
     changes_of(model, "instance-a", count)
 }
 
@@ -4067,7 +4057,7 @@ fn text_typed_with_no_focus_keeps_the_text_of_a_returning_world() {
 
 #[test]
 fn old_events_show_no_removed_world() {
-    let mut model = support::clocked(Model::starting());
+    let mut model = support::clocked(Client::starting());
     // The journal can give an event of the removed world before the list or after it.
     send_line(&mut model, "beta/bryn", "old", &[]);
     update(&mut model, listed(&["alpha/aria"]));
@@ -4194,20 +4184,20 @@ proptest::proptest! {
 // The catch-up: the replay of the journal after a reset.
 
 /// Gives `item` of the event stream to `model`, and says whether the loop then draws a frame.
-fn stream(model: &mut Model, item: ClientEvent) -> bool {
+fn stream(model: &mut Client, item: ClientEvent) -> bool {
     update(model, Msg::Client(item));
     needs_frame(model, false)
 }
 
 /// Gives `model` the events `seqs` of `alpha/aria`, and says for each whether the loop then draws.
-fn replay(model: &mut Model, seqs: impl IntoIterator<Item = u64>) -> Vec<bool> {
+fn replay(model: &mut Client, seqs: impl IntoIterator<Item = u64>) -> Vec<bool> {
     seqs.into_iter()
         .map(|seq| stream(model, numbered("alpha/aria", seq)))
         .collect()
 }
 
 /// The two worlds after a Reset to the events 1 to `last`.
-fn catching_up(last: u64) -> Model {
+fn catching_up(last: u64) -> Client {
     let mut model = model();
     assert!(!stream(&mut model, reset_to(1, last)));
     model
@@ -4323,7 +4313,7 @@ fn a_short_catch_up_shows_no_box() {
 }
 
 /// The rows of an 80 by 24 screen.
-fn screen_rows(model: &mut Model) -> Vec<String> {
+fn screen_rows(model: &mut Client) -> Vec<String> {
     let buffer = draw_at(model, 80, 24);
     (0..24)
         .map(|y| support::row_of(&buffer, y, 0..80))
@@ -4350,7 +4340,7 @@ fn a_gap_after_a_lost_stream_draws_each_event() {
 
 #[test]
 fn the_first_list_ends_during_a_catch_up() {
-    let mut model = support::clocked(Model::starting());
+    let mut model = support::clocked(Client::starting());
     assert!(!stream(&mut model, reset_to(1, 3)));
     // The first reply can be older than the Reset, so the client asks again.
     let listed = || Msg::Listed(Ok(vec![world_of("alpha/aria")]));
@@ -4447,14 +4437,14 @@ fn keys_act_after_the_live_point() {
 }
 
 /// Whether the screen shows the warning of a catch-up that dropped text.
-fn says_dropped(model: &mut Model) -> bool {
+fn says_dropped(model: &mut Client) -> bool {
     let rows = screen_rows(model);
     rows.iter()
         .any(|row| row.contains("typed text was dropped"))
 }
 
 /// The two worlds after a catch-up that dropped `page bob=`, with `secret` in the editor.
-fn cut_line() -> Model {
+fn cut_line() -> Client {
     let mut model = catching_up(3);
     type_text(&mut model, "page bob=");
     replay(&mut model, 1..=3);
@@ -4462,7 +4452,7 @@ fn cut_line() -> Model {
     model
 }
 
-fn enter(model: &mut Model) -> Vec<Effect> {
+fn enter(model: &mut Client) -> Vec<Effect> {
     press(model, KeyCode::Enter, Modifiers::NONE)
 }
 
@@ -4579,7 +4569,7 @@ fn a_send_in_another_world_leaves_the_held_send() {
 
 #[test]
 fn a_load_with_no_world_in_focus_holds_the_first_send() {
-    let mut model = support::clocked(Model::starting());
+    let mut model = support::clocked(Client::starting());
     stream(&mut model, reset_to(1, 1));
     type_text(&mut model, "x");
     replay(&mut model, [1]);
@@ -4630,7 +4620,7 @@ fn change() -> impl proptest::strategy::Strategy<Value = Change> {
 
 /// The two worlds with a border between the outputs, and the column and the row of a cell of the
 /// border. A frame of 80 by 24 is drawn.
-fn bordered() -> (Model, (u16, u16)) {
+fn bordered() -> (Client, (u16, u16)) {
     let mut model = model();
     with_layouts(&mut model, support::sidebar_lines(), &[]);
     draw_at(&mut model, 80, 24);
@@ -4787,7 +4777,7 @@ const COMMS_BESIDE: &[&str] = &[
 ];
 
 /// The rows of the pane of `main` that end with `end`.
-fn main_ends(model: &mut Model, end: &str) -> usize {
+fn main_ends(model: &mut Client, end: &str) -> usize {
     count(&rows_of(model, "main"), |row| row.ends_with(end))
 }
 
@@ -4811,7 +4801,7 @@ fn a_page_stays_out_of_main() {
         "Bob pages: hi",
         &["pages", "main"],
     );
-    let shown = |model: &mut Model, id| count(&rows_of(model, id), |row| row == "Bob pages: hi");
+    let shown = |model: &mut Client, id| count(&rows_of(model, id), |row| row == "Bob pages: hi");
     assert_eq!(
         (shown(&mut model, "pages"), shown(&mut model, "main")),
         (1, 0)
@@ -5066,7 +5056,7 @@ fn a_new_pane_of_all_worlds_names_the_owner_of_a_notice() {
 }
 
 /// The kept error notices of `model` that name a loss of the server.
-fn losses(model: &Model) -> Vec<&str> {
+fn losses(model: &Client) -> Vec<&str> {
     model
         .notices_of(Level::Error)
         .into_iter()
@@ -5075,7 +5065,7 @@ fn losses(model: &Model) -> Vec<&str> {
 }
 
 /// The count of the rows of `main` that name a loss of the server, with no alert bar over them.
-fn loss_rows(model: &mut Model) -> usize {
+fn loss_rows(model: &mut Client) -> usize {
     support::dismiss(model);
     block_rows(model, "main")
         .iter()
@@ -5140,4 +5130,58 @@ fn the_notice_of_a_loss_stays_after_a_reset() {
     update(&mut model, Msg::Client(reset_to(1, 3)));
     replay(&mut model, 1..=3);
     assert_eq!((losses(&model).len(), loss_rows(&mut model)), (1, 1));
+}
+
+// The changes of the core.
+
+/// Takes the next change of the core of `model` and gives it to no one, as a full queue does.
+fn drop_change(model: &Client) {
+    assert!(model.port.take().change.is_some());
+}
+
+/// Feeds the line `text` of `alpha/aria` to the core of `model`.
+fn feed_line(model: &Client, text: &str) {
+    let line = support::game_event("alpha/aria", text, &[]);
+    model.port.feed(mu_model::Input::Event(line));
+}
+
+#[test]
+fn a_gap_takes_a_new_snapshot() {
+    let mut model = model();
+    model.core.run(mu_model::Command::FocusNext);
+    drop_change(&model);
+    assert_eq!(model.focused(), Some("alpha/aria"));
+    // The next change names no focus, but its number shows the gap.
+    update(&mut model, game_line("alpha/aria", "A bell rings.", &[]));
+    assert_eq!(model.focused(), Some("beta/bryn"));
+}
+
+#[test]
+fn a_dropped_line_change_fills_the_window() {
+    let mut model = model();
+    draw_at(&mut model, 80, 24);
+    feed_line(&model, "one");
+    drop_change(&model);
+    update(&mut model, game_line("alpha/aria", "two", &[]));
+    assert_eq!(rows_of(&mut model, "main"), ["one", "two"]);
+}
+
+#[test]
+fn the_drop_of_the_last_change_takes_a_new_snapshot() {
+    let mut model = model();
+    feed_line(&model, "one");
+    drop_change(&model);
+    assert_eq!(mu_tui::update_at(&mut model, 0, mu_tui::Msg::Behind), []);
+    assert_eq!(rows_of(&mut model, "main"), ["one"]);
+}
+
+#[test]
+fn a_returned_text_fills_the_editor() {
+    let mut model = model();
+    type_text(&mut model, "hi");
+    let effects = press(&mut model, KeyCode::Enter, Modifiers::NONE);
+    let send = support::send_of(&effects);
+    assert_eq!(model.input(), "");
+    update(&mut model, Msg::Reply(support::refused(&send, "down")));
+    assert_eq!(model.input(), "hi");
 }

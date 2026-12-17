@@ -3,16 +3,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use mu_client::CALL_LIMIT;
-use mu_client::{ClientError, Code, Refusal};
+use mu_model::Call;
 use mu_tui::screen::Restore;
-use mu_tui::{
-    Call, ControlError, Msg, control_error, draw_frame, next_reply, reply_channel, spawn_reply,
-    start, take,
-};
+use mu_tui::{Msg, draw_frame, take};
 use ratatui::Terminal;
 use ratatui::buffer::Buffer;
-use support::Recorder;
+use support::{Recorder, start};
 use termina::Event as TermEvent;
 use termina::event::{KeyCode, KeyEvent, Modifiers};
 
@@ -26,121 +22,20 @@ const LIMIT: Duration = Duration::from_secs(3);
 async fn a_notice_takes_the_time_of_its_message() {
     let start = tokio::time::Instant::now();
     let clock = move || i64::try_from(start.elapsed().as_millis()).unwrap_or(i64::MAX);
-    let mut model = mu_tui::Model::new(["alpha/aria".to_owned()]);
-    mu_tui::step(&mut model, &clock, mu_tui::Msg::Clock(clock()));
+    let mut model = support::Client::new(["alpha/aria".to_owned()]);
+    support::step(&mut model, &clock, support::Msg::Clock(clock()));
     // A quiet minute with no message.
     tokio::time::advance(Duration::from_secs(60)).await;
     support::type_text(&mut model, "hi");
     let send = support::send_of(&support::press(&mut model, KeyCode::Enter, Modifiers::NONE));
     let refused = support::refused(&send, "down");
-    mu_tui::step(&mut model, &clock, mu_tui::Msg::Reply(refused));
+    support::step(&mut model, &clock, support::Msg::Reply(refused));
     tokio::time::advance(Duration::from_millis(9_999)).await;
-    mu_tui::step(&mut model, &clock, mu_tui::Msg::Tick(clock()));
+    support::step(&mut model, &clock, support::Msg::Tick(clock()));
     let before = model.shows_an_alert();
     tokio::time::advance(Duration::from_millis(1)).await;
-    mu_tui::step(&mut model, &clock, mu_tui::Msg::Tick(clock()));
+    support::step(&mut model, &clock, support::Msg::Tick(clock()));
     assert_eq!((before, model.shows_an_alert()), (true, false));
-}
-
-#[test]
-fn the_code_of_a_control_error_names_a_refusal_or_a_failure() {
-    for &refusal in Refusal::ALL {
-        let error = ClientError::Refused {
-            refusal,
-            message: "m".to_owned(),
-        };
-        assert_eq!(control_error(&error), ControlError::Refused("m".to_owned()));
-    }
-    for &code in Code::ALL {
-        let error = ClientError::Failed {
-            code,
-            message: "m".to_owned(),
-        };
-        assert_eq!(
-            control_error(&error),
-            ControlError::Failed(format!("{code}: m"))
-        );
-    }
-}
-
-#[test]
-fn a_control_error_with_no_answer_is_a_failure() {
-    let error = ClientError::NoAnswer {
-        limit: Duration::from_secs(30),
-    };
-    assert_eq!(
-        control_error(&error),
-        ControlError::Failed("the server gave no answer in 30 s".to_owned())
-    );
-}
-
-#[test]
-fn the_words_of_the_calls() {
-    let words = [
-        (Call::Send, "send"),
-        (Call::List, "list"),
-        (Call::Connect, "connect"),
-        (Call::Disconnect, "disconnect"),
-        (Call::Config, "config"),
-        (Call::Layout, "layout"),
-        (Call::Timer, "timer"),
-    ];
-    for (call, word) in words {
-        assert_eq!(call.to_string(), word);
-    }
-}
-
-/// A call whose task panics.
-async fn panicking_call() -> Msg {
-    tokio::task::yield_now().await;
-    panic!("a call that panics");
-}
-
-/// The error of `next_reply` after a task of the kind `kind` panics. If `next_reply` waits for
-/// the time limit of a call, the test fails.
-async fn panic_of(kind: Call) -> String {
-    let (replies, mut answers) = reply_channel();
-    spawn_reply(&replies, kind, panicking_call());
-    tokio::time::timeout(CALL_LIMIT, next_reply(&mut answers))
-        .await
-        .expect("an end before the time limit")
-        .expect_err("a panic")
-        .to_string()
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_send_whose_task_panics() {
-    assert_eq!(panic_of(Call::Send).await, "the send call panicked");
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_list_whose_task_panics() {
-    assert_eq!(panic_of(Call::List).await, "the list call panicked");
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_panic_wins_over_a_reply() {
-    // If `next_reply` used an unbiased select, it would pick a ready branch at random, so 32
-    // rounds fail on almost every run.
-    let mut errors = Vec::new();
-    for _ in 0..32 {
-        let (replies, mut answers) = reply_channel();
-        spawn_reply(&replies, Call::List, async { Msg::Tick(0) });
-        spawn_reply(&replies, Call::Send, panicking_call());
-        // The paused clock moves only when no task can run, so both calls ended before the read.
-        tokio::time::sleep(Duration::from_millis(1)).await;
-        errors.push(
-            next_reply(&mut answers)
-                .await
-                .map_err(|error| error.to_string()),
-        );
-    }
-    assert!(
-        errors.iter().all(|error| error
-            .as_ref()
-            .is_err_and(|text| text == "the send call panicked")),
-        "{errors:?}"
-    );
 }
 
 #[tokio::test]

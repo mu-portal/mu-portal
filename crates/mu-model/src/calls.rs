@@ -1,0 +1,430 @@
+//! The calls of the client to the server: the task of each one, its answer, and its panic.
+
+use std::fmt;
+use std::io;
+
+use mu_client::{ClientError, PortalClient};
+use mu_config::{Choice, Kind, Os};
+use tokio::sync::mpsc;
+
+use crate::input::{ControlError, Effect, Input};
+use crate::plan::plan_message;
+
+/// The kind of a task of the client: a call to the server, or a timer of the client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Call {
+    /// A send of a line to a world.
+    Send,
+    /// A list of the worlds.
+    List,
+    /// A connect of a world.
+    Connect,
+    /// A disconnect of a world.
+    Disconnect,
+    /// A request for the list of the players of a world.
+    RefreshPlayerNames,
+    /// A fetch of the client configuration.
+    Config,
+    /// A save, a choice or a list of the layouts.
+    Layout,
+    /// A wait of the client, such as the tick of the clock.
+    Timer,
+}
+
+impl fmt::Display for Call {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Send => "send",
+            Self::List => "list",
+            Self::Connect => "connect",
+            Self::Disconnect => "disconnect",
+            Self::RefreshPlayerNames => "refresh-player-names",
+            Self::Config => "config",
+            Self::Layout => "layout",
+            Self::Timer => "timer",
+        })
+    }
+}
+
+tokio::task_local! {
+    static CALL: Call;
+}
+
+impl Call {
+    /// Runs `future` as a task of this kind, so that [`Call::current`] gives the kind inside it.
+    pub async fn scope<F: Future>(self, future: F) -> F::Output {
+        CALL.scope(self, future).await
+    }
+
+    /// The kind of the call that runs now, or none outside a call. The panic hook
+    /// reads it: a hook runs on the thread of the panic, inside the poll of the task.
+    #[must_use]
+    pub fn current() -> Option<Self> {
+        CALL.try_get().ok()
+    }
+}
+
+/// The task of the client whose panic ends the client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Panic {
+    /// The task of a call.
+    Call(Call),
+    /// A task that is no call of the client.
+    Task,
+}
+
+impl fmt::Display for Panic {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Call(call) => write!(f, "the {call} call panicked"),
+            Self::Task => f.write_str("a task of the client panicked"),
+        }
+    }
+}
+
+impl From<Panic> for io::Error {
+    fn from(panic: Panic) -> Self {
+        Self::other(panic.to_string())
+    }
+}
+
+/// The sending ends of the replies of the tasks of the client.
+#[derive(Clone, Debug)]
+pub(crate) struct Replies {
+    inputs: mpsc::UnboundedSender<Input>,
+    panics: mpsc::UnboundedSender<Call>,
+}
+
+/// The receiving ends of the replies of the tasks of the client, which the driver reads.
+#[derive(Debug)]
+pub(crate) struct Answers {
+    inputs: mpsc::UnboundedReceiver<Input>,
+    panics: mpsc::UnboundedReceiver<Call>,
+}
+
+/// A new channel of the replies of the tasks of the client.
+pub(crate) fn reply_channel() -> (Replies, Answers) {
+    let (inputs, inputs_out) = mpsc::unbounded_channel();
+    let (panics, panics_out) = mpsc::unbounded_channel();
+    (
+        Replies { inputs, panics },
+        Answers {
+            inputs: inputs_out,
+            panics: panics_out,
+        },
+    )
+}
+
+/// Runs `call` on a task of the kind `kind`, and gives its input to `replies`. If the task
+/// panics, a second task gives `kind` to the channel of panics.
+pub(crate) fn spawn_reply(
+    replies: &Replies,
+    kind: Call,
+    call: impl Future<Output = Input> + Send + 'static,
+) {
+    let inputs = replies.inputs.clone();
+    let task = tokio::spawn(kind.scope(async move {
+        // The driver holds the receiver until it returns.
+        let _ = inputs.send(call.await);
+    }));
+    let panics = replies.panics.clone();
+    tokio::spawn(async move {
+        if task.await.is_err_and(|error| error.is_panic()) {
+            let _ = panics.send(kind);
+        }
+    });
+}
+
+/// The next reply of a task of the client. A panic comes before any reply that waits.
+///
+/// # Errors
+///
+/// The [`Panic`] of a call whose task panicked.
+pub(crate) async fn next_reply(answers: &mut Answers) -> Result<Input, Panic> {
+    tokio::select! {
+        biased;
+        Some(call) = answers.panics.recv() => Err(Panic::Call(call)),
+        Some(msg) = answers.inputs.recv() => Ok(msg),
+        // With both channels closed, no reply comes, so the other sources of the driver decide.
+        else => std::future::pending().await,
+    }
+}
+
+/// What makes the calls of one client.
+pub(crate) struct Calls {
+    pub(crate) client: PortalClient,
+    /// The kind of the client and the name of its device, which choose its configuration.
+    pub(crate) kind: Kind,
+    pub(crate) device: String,
+    pub(crate) replies: Replies,
+}
+
+impl Calls {
+    /// Performs `effect` on a task, which gives the answer to the replies.
+    pub(crate) fn perform(&self, effect: Effect) {
+        let client = self.client.clone();
+        match effect {
+            Effect::Send(send) => self.spawn(Call::Send, async move {
+                let answer = client.send(&send).await;
+                Input::Answer {
+                    send: send.id(),
+                    answer,
+                }
+            }),
+            Effect::ListWorlds => self.spawn(Call::List, listed_of(client)),
+            Effect::Connect { world } => self.spawn(Call::Connect, control(client, world, true)),
+            Effect::Disconnect { world } => {
+                self.spawn(Call::Disconnect, control(client, world, false));
+            }
+            Effect::RefreshPlayerNames { world } => {
+                self.spawn(
+                    Call::RefreshPlayerNames,
+                    refresh_player_names(client, world),
+                );
+            }
+            Effect::FetchConfig => {
+                let call = config_of(client, self.kind, self.device.clone());
+                self.spawn(Call::Config, call);
+            }
+            Effect::RetryConfig { after } => self.spawn(Call::Timer, async move {
+                tokio::time::sleep(after).await;
+                Input::RetryConfig
+            }),
+            Effect::SaveLayout {
+                name,
+                plan,
+                device,
+                then,
+            } => self.spawn(
+                Call::Layout,
+                save_layout(client, name, plan_message(plan), device, then),
+            ),
+            Effect::UseLayout {
+                device,
+                name,
+                choice,
+            } => self.spawn(Call::Layout, async move {
+                let name = name.as_deref().unwrap_or_default();
+                let used = client.use_layout(&device, name, key_of(&choice)).await;
+                Input::LayoutSaved(used.map_err(|error| text_of(&error, UNKNOWN_RESULT)))
+            }),
+            Effect::ListLayouts { next } => self.spawn(Call::Layout, async move {
+                let names = client
+                    .list_layouts()
+                    .await
+                    .map(|reply| reply.layouts.into_iter().map(|each| each.name).collect())
+                    .map_err(|error| error.to_string());
+                Input::Layouts { next, names }
+            }),
+        }
+    }
+
+    fn spawn(&self, kind: Call, call: impl Future<Output = Input> + Send + 'static) {
+        spawn_reply(&self.replies, kind, call);
+    }
+}
+
+/// The save of the layout `name` with `plan`. The device layer of `device` then names the
+/// layout as `then` says.
+async fn save_layout(
+    client: PortalClient,
+    name: String,
+    plan: mu_proto::Plan,
+    device: String,
+    then: Option<Choice>,
+) -> Input {
+    // The server writes the layout file and the choice of the device in one write.
+    let (device, key) = match &then {
+        None => (None, None),
+        Some(choice) => (Some(device.as_str()), key_of(choice)),
+    };
+    let call = async {
+        client
+            .save_layout(&name, plan, device, key)
+            .await
+            .map_err(|error| text_of(&error, UNKNOWN_RESULT))
+    };
+    Input::LayoutSaved(call.await)
+}
+
+/// The end of the text of a save or a choice of a layout that got no answer in time. The
+/// server can still do the write.
+const UNKNOWN_RESULT: &str = ", so the server can have the change or not";
+
+/// The key of the entry of `choice`, or none for the field `layout`.
+fn key_of(choice: &Choice) -> Option<&str> {
+    match choice {
+        Choice::Entry(key) => Some(key.as_str()),
+        Choice::Default => None,
+    }
+}
+
+/// The text of `error`. For a call with no answer, `late` ends the text, so it can say what
+/// the server can still do.
+fn text_of(error: &ClientError, late: &str) -> String {
+    match error {
+        ClientError::NoAnswer { .. } => format!("{error}{late}"),
+        ClientError::Refused { .. } | ClientError::Failed { .. } => error.to_string(),
+    }
+}
+
+/// The [`Input::Control`] of a connect of `world` if `connect` is true, else of a disconnect.
+async fn control(client: PortalClient, world: String, connect: bool) -> Input {
+    let result = if connect {
+        client.connect(&world).await
+    } else {
+        client.disconnect(&world).await
+    };
+    let result = result.map_err(|error| control_error(&error));
+    Input::Control { world, result }
+}
+
+/// The [`Input::Control`] of a request for the list of the players of `world`.
+async fn refresh_player_names(client: PortalClient, world: String) -> Input {
+    let result = client.refresh_player_names(&world).await;
+    let result = result.map_err(|error| control_error(&error));
+    Input::Control { world, result }
+}
+
+/// The list of the worlds of `client`.
+async fn listed_of(client: PortalClient) -> Input {
+    let call = async {
+        client
+            .list_worlds()
+            .await
+            .map_err(|error| error.to_string())
+    };
+    Input::Listed(call.await)
+}
+
+/// The client configuration of `kind`, the OS of the machine and `device`.
+async fn config_of(client: PortalClient, kind: Kind, device: String) -> Input {
+    let call = async {
+        client
+            .client_config(kind.name(), Os::current().name(), &device)
+            .await
+            .map(Box::new)
+            .map_err(|error| error.to_string())
+    };
+    Input::Config(call.await)
+}
+
+/// The [`ControlError`] of a control call, such as a connect, that gave `error`: a refusal of what the
+/// user asked, else a failed call. The reason is [`ClientError::reason`].
+fn control_error(error: &ClientError) -> ControlError {
+    let reason = error.reason();
+    match error {
+        ClientError::Refused { .. } => ControlError::Refused(reason),
+        ClientError::Failed { .. } | ClientError::NoAnswer { .. } => ControlError::Failed(reason),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use mu_client::{CALL_LIMIT, Code, Refusal};
+
+    use super::*;
+
+    #[test]
+    fn the_code_of_a_control_error_names_a_refusal_or_a_failure() {
+        for &refusal in Refusal::ALL {
+            let error = ClientError::Refused {
+                refusal,
+                message: "m".to_owned(),
+            };
+            assert_eq!(control_error(&error), ControlError::Refused("m".to_owned()));
+        }
+        for &code in Code::ALL {
+            let error = ClientError::Failed {
+                code,
+                message: "m".to_owned(),
+            };
+            assert_eq!(
+                control_error(&error),
+                ControlError::Failed(format!("{code}: m"))
+            );
+        }
+    }
+
+    #[test]
+    fn a_control_error_with_no_answer_is_a_failure() {
+        let error = ClientError::NoAnswer {
+            limit: Duration::from_secs(30),
+        };
+        assert_eq!(
+            control_error(&error),
+            ControlError::Failed("the server gave no answer in 30 s".to_owned())
+        );
+    }
+
+    #[test]
+    fn the_words_of_the_calls() {
+        let words = [
+            (Call::Send, "send"),
+            (Call::List, "list"),
+            (Call::Connect, "connect"),
+            (Call::Disconnect, "disconnect"),
+            (Call::Config, "config"),
+            (Call::Layout, "layout"),
+            (Call::Timer, "timer"),
+        ];
+        for (call, word) in words {
+            assert_eq!(call.to_string(), word);
+        }
+    }
+
+    /// A call whose task panics.
+    async fn panicking_call() -> Input {
+        tokio::task::yield_now().await;
+        panic!("a call that panics");
+    }
+
+    /// The error of `next_reply` after a task of the kind `kind` panics. If `next_reply` waits for
+    /// the time limit of a call, the test fails.
+    async fn panic_of(kind: Call) -> String {
+        let (replies, mut answers) = reply_channel();
+        spawn_reply(&replies, kind, panicking_call());
+        tokio::time::timeout(CALL_LIMIT, next_reply(&mut answers))
+            .await
+            .expect("an end before the time limit")
+            .expect_err("a panic")
+            .to_string()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_send_whose_task_panics() {
+        assert_eq!(panic_of(Call::Send).await, "the send call panicked");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_list_whose_task_panics() {
+        assert_eq!(panic_of(Call::List).await, "the list call panicked");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_panic_wins_over_a_reply() {
+        // If `next_reply` used an unbiased select, it would pick a ready branch at random, so 32
+        // rounds fail on almost every run.
+        let mut errors = Vec::new();
+        for _ in 0..32 {
+            let (replies, mut answers) = reply_channel();
+            spawn_reply(&replies, Call::List, async { Input::Tick });
+            spawn_reply(&replies, Call::Send, panicking_call());
+            // The paused clock moves only when no task can run, so both calls ended before the read.
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            errors.push(
+                next_reply(&mut answers)
+                    .await
+                    .map_err(|error| error.to_string()),
+            );
+        }
+        assert!(
+            errors.iter().all(|error| error
+                .as_ref()
+                .is_err_and(|text| text == "the send call panicked")),
+            "{errors:?}"
+        );
+    }
+}

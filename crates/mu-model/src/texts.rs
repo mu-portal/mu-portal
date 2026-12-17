@@ -51,7 +51,7 @@ impl State {
 
     /// Takes out the returned texts of the worlds of `held`, the texts of their editors. The first
     /// text of a world goes into its editor. The others and the text that the editor held go into
-    /// the history of the world, as [`World::take_back`](crate::World::take_back) says.
+    /// the history of the world, as `World::take_back` says.
     /// During a walk, the held text is the draft of the walk. A notice names the reason, and the
     /// count of the entries that the history kept.
     pub(crate) fn take_returned(&mut self, held: Vec<Held>) -> Vec<Returned> {

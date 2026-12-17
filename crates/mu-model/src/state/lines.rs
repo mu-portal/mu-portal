@@ -22,10 +22,10 @@ const CHUNK_LINES: usize = 4096;
 pub const CAPACITY: usize = 100_000;
 
 /// The most lines of one page, so that one call holds the lock for a short time.
-pub const PAGE_MAX: u32 = 1000;
+pub(crate) const PAGE_MAX: u32 = 1000;
 
 /// The pane of `main` of no world, which is there from the start.
-pub const CLIENT_MAIN: PaneId = PaneId::FIRST;
+pub(crate) const CLIENT_MAIN: PaneId = PaneId::FIRST;
 
 /// The id of a style in the style table of a store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -256,7 +256,7 @@ impl Pane {
 /// [`Panes::make`], and [`CLIENT_MAIN`] is the id of the first pane. No pane goes away, so an id
 /// names one pane.
 #[derive(Debug)]
-pub struct Panes {
+pub(crate) struct Panes {
     /// Each pane, at the index of its id.
     panes: Vec<Pane>,
     ids: HashMap<PaneKey, PaneId>,
@@ -270,8 +270,7 @@ impl Default for Panes {
 
 impl Panes {
     /// The pane of `main` of no world alone.
-    #[must_use]
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let key = PaneKey::main(None);
         Self {
             panes: vec![Pane::new(key.clone())],
@@ -288,13 +287,12 @@ impl Panes {
     }
 
     /// The id of the pane of `key`, or none for a pane that does not exist yet.
-    #[must_use]
-    pub fn id(&self, key: &PaneKey) -> Option<PaneId> {
+    pub(crate) fn id(&self, key: &PaneKey) -> Option<PaneId> {
         self.ids.get(key).copied()
     }
 
     /// The id of the pane of `key`, which this makes if it does not exist yet.
-    pub fn make(&mut self, key: &PaneKey) -> PaneId {
+    pub(crate) fn make(&mut self, key: &PaneKey) -> PaneId {
         if let Some(id) = self.id(key) {
             return id;
         }
@@ -305,7 +303,7 @@ impl Panes {
     }
 
     /// Each pane, with its id, its key and the numbers of its lines.
-    pub fn iter(&self) -> impl Iterator<Item = (PaneId, &PaneKey, Bounds)> {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (PaneId, &PaneKey, Bounds)> {
         self.panes
             .iter()
             .enumerate()
@@ -313,14 +311,13 @@ impl Panes {
     }
 
     /// The numbers of the lines of the pane `id`.
-    #[must_use]
-    pub fn bounds(&self, id: PaneId) -> Option<Bounds> {
+    pub(crate) fn bounds(&self, id: PaneId) -> Option<Bounds> {
         self.get(id).map(|pane| pane.lines.bounds())
     }
 
     /// Adds a line of `owner` at the bottom of the pane `id`, and removes its unfinished line.
     /// Only a pane of all worlds keeps the owner. Gives the line as the pane holds it.
-    pub fn push(
+    pub(crate) fn push(
         &mut self,
         id: PaneId,
         owner: &Owner,
@@ -340,7 +337,7 @@ impl Panes {
     }
 
     /// Shows `text` as the unfinished line of the pane `id`. `true` if the pane changed.
-    pub fn set_unfinished(&mut self, id: PaneId, text: &StyledText) -> bool {
+    pub(crate) fn set_unfinished(&mut self, id: PaneId, text: &StyledText) -> bool {
         let Some(pane) = self.get_mut(id) else {
             return false;
         };
@@ -353,8 +350,7 @@ impl Panes {
     /// The page of at most `count` lines directly before the line `before`, or of the newest
     /// lines. The page of the newest lines also holds the unfinished line. A pane that is not
     /// there gives an empty page.
-    #[must_use]
-    pub fn page(&self, id: PaneId, before: Option<u64>, count: u32) -> Page {
+    pub(crate) fn page(&self, id: PaneId, before: Option<u64>, count: u32) -> Page {
         let Some(pane) = self.get(id).filter(|_| count > 0) else {
             return Page::default();
         };
@@ -366,7 +362,7 @@ impl Panes {
 
     /// Clears each pane whose key `wanted` takes: its lines and its unfinished line go, and the
     /// numbers of its lines go on. Gives the ids of the panes that were not empty.
-    pub fn clear_where(&mut self, wanted: impl Fn(&PaneKey) -> bool) -> Vec<PaneId> {
+    pub(crate) fn clear_where(&mut self, wanted: impl Fn(&PaneKey) -> bool) -> Vec<PaneId> {
         let mut cleared = Vec::new();
         for (index, pane) in self.panes.iter_mut().enumerate() {
             let empty = pane.lines.bounds().newest.is_none() && pane.unfinished.is_none();

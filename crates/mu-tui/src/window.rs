@@ -297,58 +297,75 @@ impl Window {
 mod tests {
     use std::sync::Mutex;
 
-    use mu_model::{LineKind, Owner, PaneId, PaneKey, Panes};
+    use mu_client::ClientEvent;
+    use mu_config::Kind;
+    use mu_model::{Changed, Input, PaneId, PaneKey, Port, Setup};
+    use mu_proto::{Event, EventKind, Source as EventSource};
 
     use super::*;
     use crate::pane::{LineId, PaneState, Position};
 
-    /// A core with one pane, and the pages that a window asked for.
+    /// A core with one pane that takes lines, and the pages that a window asked for.
     #[derive(Clone)]
-    struct Core {
-        panes: Arc<Mutex<Panes>>,
+    struct Fed {
+        core: mu_model::Core,
+        port: Arc<Port>,
         pane: PaneId,
+        next: Arc<Mutex<u64>>,
         asked: Arc<Mutex<Vec<Option<u64>>>>,
     }
 
-    impl Core {
+    impl Fed {
         fn new() -> Self {
-            let mut panes = Panes::new();
-            let pane = panes.make(&PaneKey::main(Some("alpha/aria")));
+            let world = "alpha/aria";
+            let (core, port) = mu_model::core(Setup {
+                worlds: Some(vec![world.to_owned()]),
+                ..Setup::new(Kind::Tui, String::new())
+            });
+            let pane = core.snapshot().pane(&PaneKey::main(Some(world)));
             Self {
-                panes: Arc::new(Mutex::new(panes)),
-                pane,
+                core,
+                port: Arc::new(port),
+                pane: pane.expect("the pane of the world"),
+                next: Arc::default(),
                 asked: Arc::default(),
             }
         }
 
         /// The next `count` lines, whose texts are their numbers.
         fn lines(&self, count: u64) -> Vec<Line> {
-            let mut panes = self.panes.lock().unwrap();
-            (0..count)
-                .map(|_| {
-                    let bounds = panes.bounds(self.pane).unwrap();
-                    let number = bounds.newest.map_or(bounds.oldest, |newest| newest + 1);
-                    panes
-                        .push(
-                            self.pane,
-                            &Owner::of(Some("alpha/aria")),
-                            LineKind::Game,
-                            &number.to_string().as_str().into(),
-                        )
-                        .unwrap()
+            let mut next = self.next.lock().unwrap();
+            for number in *next..*next + count {
+                self.port.feed(Input::Event(ClientEvent::Event(Event {
+                    world: "alpha/aria".to_owned(),
+                    kind: EventKind::EVENT_KIND_LINE.into(),
+                    source: EventSource::SOURCE_GAME.into(),
+                    text: number.to_string(),
+                    ..Default::default()
+                })));
+            }
+            *next += count;
+            let changes = std::iter::from_fn(|| self.port.take().change);
+            changes
+                .filter_map(|change| match change.what {
+                    Changed::Lines(new) => Some(new.lines),
+                    Changed::Parts(_) => None,
                 })
+                .flatten()
                 .collect()
         }
 
         fn oldest(&self) -> u64 {
-            self.panes.lock().unwrap().bounds(self.pane).unwrap().oldest
+            let snapshot = self.core.snapshot();
+            let pane = snapshot.panes.iter().find(|info| info.id == self.pane);
+            pane.expect("the pane").bounds.oldest
         }
 
         fn window(&self) -> Window {
             let core = self.clone();
             let source = Source::new(move |before, count| {
                 core.asked.lock().unwrap().push(before);
-                core.panes.lock().unwrap().page(core.pane, before, count)
+                core.core.lines(core.pane, before, count)
             });
             Window::new(source, Look::default())
         }
@@ -377,7 +394,7 @@ mod tests {
 
     #[test]
     fn a_line_outside_the_window_loads_its_page() {
-        let core = Core::new();
+        let core = Fed::new();
         let mut window = core.window();
         core.lines(5000);
         window.set_bounds(0, 5000);
@@ -396,7 +413,7 @@ mod tests {
 
     #[test]
     fn new_lines_join_the_end() {
-        let core = Core::new();
+        let core = Fed::new();
         let mut window = core.window();
         window.append(0, core.lines(3));
         window.append(0, core.lines(2));
@@ -408,7 +425,7 @@ mod tests {
 
     #[test]
     fn a_window_at_the_bottom_keeps_2000_lines() {
-        let core = Core::new();
+        let core = Fed::new();
         let mut window = core.window();
         for _ in 0..5 {
             window.append(0, core.lines(500));
@@ -418,7 +435,7 @@ mod tests {
 
     #[test]
     fn new_lines_leave_a_window_of_older_lines() {
-        let core = Core::new();
+        let core = Fed::new();
         let mut window = core.window();
         core.lines(5000);
         window.set_bounds(0, 5000);
@@ -429,7 +446,7 @@ mod tests {
 
     #[test]
     fn a_line_that_the_core_dropped_is_gone() {
-        let core = Core::new();
+        let core = Fed::new();
         let mut window = core.window();
         window.append(0, core.lines(10));
         let before = text(&mut window, 0);
@@ -443,7 +460,7 @@ mod tests {
 
     #[test]
     fn lines_after_a_hole_load_the_hole() {
-        let core = Core::new();
+        let core = Fed::new();
         let mut window = core.window();
         window.append(0, core.lines(10));
         core.lines(5);
@@ -455,7 +472,7 @@ mod tests {
 
     #[test]
     fn a_copy_crosses_two_pages() {
-        let core = Core::new();
+        let core = Fed::new();
         let asked = core.window();
         core.lines(5000);
         let mut pane = PaneState::of(asked.source.unwrap(), Look::default(), Arc::default());
