@@ -488,7 +488,12 @@ fn a_layout_of_the_device_needs_no_shown_layout() {
     rig.take();
     rig.core.run(seen, Command::LayoutUse("mine".to_owned()));
     assert_eq!(rig.take().0, [use_of("mine", Choice::Default)]);
-    assert_ne!(rig.alert(), Some(warning(STOPPED)));
+    // The use gives a warning of its own here, which takes the place of an older one.
+    let warnings = rig.notices(ARIA, Level::Warning);
+    assert!(
+        !warnings.iter().any(|text| text.contains(STOPPED)),
+        "{warnings:?}"
+    );
 }
 
 #[test]
@@ -530,22 +535,40 @@ fn a_layout_that_came_back_stops_no_command() {
     assert!(!holds_side(&rig));
 }
 
+/// The layout `mine` of `alpha/aria` with the sentences `lines`, where the stream `stream` is quiet and
+/// is the one that the output `side` shows.
+fn with_stream(lines: &[&str], stream: &str) -> NamedLayout {
+    let mut plan = plan(lines, &[("side", &[stream], false)]);
+    plan.quiet = vec![stream.to_owned()];
+    NamedLayout {
+        plan: plan.into(),
+        ..world_layout(ARIA, "mine", lines)
+    }
+}
+
 #[test]
 fn a_command_that_prints_needs_no_shown_layout() {
-    let commands = [
-        Command::LayoutPlan,
-        Command::Quiet(None),
-        Command::Output("side".to_owned()),
+    let plan = [
+        "1. output",
+        "2. editor below main",
+        "3. output as side left of main",
+        "quiet = [\"pages\"]",
+        "[outputs.side]",
+        "show = [\"pages\"]",
     ];
-    for command in commands {
+    let commands = [
+        (Command::LayoutPlan, &plan[..]),
+        (Command::Quiet(None), &plan[3..4]),
+        (Command::Output("side".to_owned()), &plan[4..]),
+    ];
+    for (command, answer) in commands {
         let rig = Rig::new();
-        serve(&rig, "mine", TALL);
+        serve_all(&rig, vec![with_stream(RIGHT, "other")]);
         let seen = rig.seen();
-        serve(&rig, "mine", LEFT);
-        let before = rig.notices(ARIA, Level::Info);
+        serve_all(&rig, vec![with_stream(LEFT, "pages")]);
+        let before = rig.notices(ARIA, Level::Info).len();
         rig.core.run(seen, command.clone());
-        let after = rig.notices(ARIA, Level::Info);
-        assert!(after.len() > before.len(), "{command:?}");
+        assert_eq!(rig.notices(ARIA, Level::Info)[before..], *answer);
         assert_eq!(rig.alert(), None, "{command:?}");
     }
 }
