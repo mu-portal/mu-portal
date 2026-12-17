@@ -1,5 +1,6 @@
-# Worktrunk copies the build of the main checkout into each new worktree, so that the first check
-# compiles only the crates of this workspace.
+# Worktrunk copies the debug build of the main checkout into each new worktree. If that build is
+# current, the first check compiles only the crates of this workspace. Do not include target/local/:
+# it holds the mu of another branch. pre-start blocks, so no build starts before the copy ends.
 [step.copy-ignored]
 include = ["/target/debug/"]
 reflink-only = true

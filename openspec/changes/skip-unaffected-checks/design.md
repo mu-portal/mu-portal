@@ -19,7 +19,8 @@ See proposal.md for the motivation. These facts shape the approach. The sources 
 - `hk` gives a step the files of a push that still exist. An `exclude` then skips the step for a push that only deletes a Rust file, for a push that moves a Rust file to a skipped path, and for a push that changes a binary file.
 - The step `docs:check` and the job `docs` already cover `docs/` and `architecture/`. The step `specs` and the job `hooks` already cover `openspec/`.
 - `alls-green` takes a list of the jobs that can be skipped. It refuses each skip of a job that is not on the list.
-- GitHub lists at most 3,000 files of a pull request. `paths-filter` reads that list.
+- With a token, `paths-filter` reads the live list of files of a pull request from the API of GitHub. With no token, it compares two commits with Git.
+- For a branch that the remote does not have, `hk` takes the tracking branch of the checked-out branch as the base, if one exists. Only then it takes the default branch.
 - A pull request restores a cache of its own or of `main`, and of no other pull request.
 
 ## Goals / Non-Goals
@@ -63,18 +64,15 @@ Alternative: move the tests that read pages out of the Rust workspace. Then `doc
 affected:
   name: affected
   runs-on: ubuntu-latest
-  permissions:
-    pull-requests: read
   outputs:
-    rust: >-
-      ${{ steps.filter.outputs.other != 'false'
-      || steps.filter.outputs.read != 'false'
-      || github.event.pull_request.changed_files >= 3000 }}
+    rust: ${{ steps.filter.outputs.other != 'false' || steps.filter.outputs.read != 'false' }}
   steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
       id: filter
       if: github.event_name == 'pull_request'
       with:
+        token: ''
         predicate-quantifier: some-with-excludes
         filters: |
           other:
@@ -89,9 +87,9 @@ affected:
             - docs/src/content/docs/contributing/spikes.md
 ```
 
-`other` is true if a file outside the skipped paths changed. `read` is true if a file under the read paths changed. The job needs no checkout, because the action asks the API of GitHub for the files. The action counts a moved file as one deleted and one added file. So a Rust file that moves to `docs/` gives true.
+`other` is true if a file outside the skipped paths changed. `read` is true if a file under the read paths changed. The token is empty, so the action compares the checked-out merge commit with the base of the pull request. Both commits are fixed for the run. If no Rust file differs between them, the merge commit has the Rust code of a commit of `main`. The live list of the API can be of a later commit, and it ends at 3,000 files. The action counts a moved file as one deleted and one added file. So a Rust file that moves to `docs/` gives true.
 
-The output compares with `!= 'false'`. A missing answer is the empty text, so it gives true. The job has no `continue-on-error`. An error of the API fails the step, the job and then `ci-ok`.
+The output compares with `!= 'false'`. A missing answer is the empty text, so it gives true. The job has no `continue-on-error`. An error of Git fails the step, the job and then `ci-ok`.
 
 Alternative: `paths-ignore` of the workflow. The whole workflow then does not start, and `ci-ok` blocks the merge.
 
@@ -175,7 +173,9 @@ The names are not `skipped` and `read`, because `read` is a keyword of Pkl. The 
 2. `git diff --quiet --no-renames <range>` with the pathspec `.` and one `:(exclude,glob)` for each skipped path does not exit with 0.
 3. The same command with one `:(glob)` for each read path does not exit with 0.
 
-The range is `<from>..<to>` if `hook_stdin` contains `from_ref`, which is then the commit that the remote branch has now. So a forced push that drops a Rust commit counts as a change of Rust. Else the branch is new, `hk` gives the default branch as `from_ref`, and the range is `<from>...<to>`. So newer commits on `main` do not count.
+The range is `<from>..<to>` if the line in `hook_stdin` ends with `from_ref`, which is then the commit that the remote branch has now. So a forced push that drops a Rust commit counts as a change of Rust. Else the branch is new, and the range is `refs/remotes/origin/main...<to>`. So newer commits on `main` do not count. The condition does not use `from_ref` there, because `hk` can give an old tracking branch, and then the older commits of the branch do not count. Also, no name of a branch goes into the shell command.
+
+The setting `display_skip_reasons` makes the hook name the step that the condition skipped.
 
 `git diff --quiet` exits with 1 for a difference and with 128 for an error. So an unknown commit runs the check. A trial with `hk` 2.16.0 in a scratch repository, with the list of D1, gave these results. The trial of `exclude` had only the two OpenSpec directories as its list.
 
@@ -194,6 +194,7 @@ The range is `<from>..<to>` if `hook_stdin` contains `from_ref`, which is then t
 | A deleted branch | not tried | runs |
 | A new branch with only a file under `openspec/changes/`, also if `main` has newer Rust commits | not tried | skips |
 | A new branch with a Rust file too | not tried | runs |
+| A new branch whose Rust commit is in an old tracking branch | not tried | runs |
 
 Alternative: `exclude` of the step. #592 asks if `hk` can state the list as an exclusion. It can, but the table shows three pushes that it skips and must not skip.
 
@@ -256,8 +257,8 @@ The change adds no entry point, no exit point and no seam of the program. So it 
 
 ## Risks / Trade-offs
 
-- [A third-party action decides a skip] → It has only the permission to read pull requests, it runs with no checkout, and its commit is pinned. Renovate updates the pin, as it does for the other actions.
-- [The new job delays the start of `rust`] → The job has one step and no checkout. Task 4.1 records its time.
+- [A third-party action decides a skip] → It gets no token, the job can only read the content of this public repository, and its commit is pinned. Renovate updates the pin, as it does for the other actions.
+- [The new job delays the start of `rust`] → The job has one checkout and one step. Task 4.1 records its time.
 - [A page under `docs/` changes the read paths and a person forgets one copy] → The test compares the three copies.
 - [The check of a pull request passes, and `main` changes before the merge] → The ruleset does not ask for a branch that is up to date. This is so today for each job.
 
@@ -288,7 +289,7 @@ The change lands in one pull request. That pull request changes `ci.yml`, so it 
 ## Invariants
 
 - I1: The three copies of the list hold the same skipped paths and the same read paths. Enforced: `crates/mu-cli/tests/repo_config.rs`. Test: `one_path_list_decides_the_skip`.
-- I2: The output of `affected` is false only for a pull request with two answers that are false and fewer than 3,000 files. Enforced: `.github/workflows/ci.yml`. Test: `ci_skips_rust_by_the_decision_only`.
+- I2: The output of `affected` is false only for a pull request with two answers that are false, for two fixed commits. Enforced: `.github/workflows/ci.yml`. Test: `ci_skips_rust_by_the_decision_only`.
 - I3: `ci-ok` accepts a skip of `rust` only if that output is false, and accepts no skip and no failure of `affected`. Enforced: `.github/workflows/ci.yml`. Test: `ci_ok_covers_every_job`.
 - I4: The step `check` runs if git cannot compare the commits, or if the push has more than one ref. Enforced: `hk.pkl`. Test: `hooks_call_the_tasks`.
 
@@ -299,5 +300,4 @@ The change lands in one pull request. That pull request changes `ci.yml`, so it 
 - A build that writes to `target/debug/` of the main checkout while worktrunk copies it. Cargo then builds the parts again that it does not accept.
 - A skipped file whose change breaks a Rust check that does not read it through a path. No such check exists.
 - A push from a working tree that holds uncommitted changes. The check reads the working tree, and the condition reads the commits. This is so today.
-- A branch on the remote with a shell command in its name. `hk` puts the name of the ref into the command only for a branch that git has no remote commit for, and only a person with write access can make that name.
-- A pull request whose list of files changes while the job runs. The new push starts a new run, and the concurrency group cancels the older one.
+- A clone whose remote for this repository is not `origin`. The comparison of a new branch then fails, and the check runs.

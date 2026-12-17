@@ -27,7 +27,7 @@ hk install --mise
 |---|---|
 | Before a commit | The formatting, the workflows, the change notes, the TOML and YAML files and merge marks. The specs of OpenSpec, if a file under `openspec/` changed. The tests of the tracking audit, if a file of that skill changed. A scan of the staged content for secrets, with `gitleaks` |
 | The commit message | The Conventional Commits format |
-| Before a push | `mise run check`, if the push can break it. The part [Changes that skip the Rust check](#changes-that-skip-the-rust-check) gives the rule. Also `mise run docs:check`, if a pushed commit changes a file under `docs/` or `architecture/` |
+| Before a push | `mise run check`, if the push can break it. The part [Changes that skip the Rust check](#changes-that-skip-the-rust-check) gives the rule. Also `mise run docs:check`, if a pushed commit adds or edits a file under `docs/` or `architecture/` |
 
 The task `lint:specs` validates the specs in `openspec/specs/` in strict mode. It does not read the changes, because a draft change is not valid until its work starts. The task `test:audit` runs the tests of the tracking audit skill. CI runs both through the hook checks.
 
@@ -145,7 +145,7 @@ The project tests what it owns: its code, its configuration and its requirements
 
 ## Continuous integration
 
-The workflow `.github/workflows/ci.yml` runs the same tasks on each pull request. Each step of the workflow is one `mise` task, and the workflow states no command and no tool release itself.
+The workflow `.github/workflows/ci.yml` runs the same tasks on each pull request. One part of them does not run for some changes, as [Changes that skip the Rust check](#changes-that-skip-the-rust-check) says. Each step of the workflow is one `mise` task, and the workflow states no command and no tool release itself.
 
 For a pull request, CI also checks the title, and asks for a change note where the change needs one. The page [Changelog and versions](/contributing/changelog/) states the rules.
 
@@ -177,7 +177,7 @@ The job `rust` checks out the repository without the skipped files. If your new 
 
 A test makes sure that the three places hold the same paths.
 
-If your test lists a directory under a skipped path, add the whole directory to the read paths. Such a test does not fail in CI, because it sees only the files that are there.
+If your test lists a directory under a skipped path, add the whole directory to the read paths. Such a test can pass in CI, because it sees only the files that are there.
 
 ## Rules for the main branch
 

@@ -22,8 +22,8 @@ What you notice:
 - These paths are skipped: `openspec/changes/**`, `openspec/specs/**`, `architecture/**` and `docs/**`.
 - These paths run the full check, although they are under `docs/`, because a Rust test reads them: `docs/src/content/docs/decisions/**`, `docs/src/content/docs/guides/client.md` and `docs/src/content/docs/contributing/spikes.md`.
 - Each other path runs the full check. Examples are `openspec/config.yaml`, `README.md`, `.agents/**`, `mise.toml` and each workflow.
-- A pull request with 3,000 changed files or more runs the full check, because GitHub lists no more than 3,000.
 - A push of two or more branches or tags at once runs the full check.
+- The output of the hook names a step that its condition skipped.
 - A skipped `rust` job shows as one skipped check in the pull request, and not as one for each system.
 - Each run of CI has one job more. The job `rust` starts after it.
 - Worktrunk asks each person once to approve the hook of `.config/wt.toml`. Until you approve it, worktrunk runs none of its hooks for that worktree, also none of your own.
@@ -61,5 +61,5 @@ None.
 - `.config/wt.toml`: a new file.
 - `crates/mu-cli/tests/repo_config.rs`: the tests of the list, the decision and the aggregate check.
 - `docs/src/content/docs/contributing/build.md`.
-- One new third-party action, `dorny/paths-filter`, pinned by its commit. Its job gets the permission `pull-requests: read`.
+- One new third-party action, `dorny/paths-filter`, pinned by its commit. Its job gets no token for the action and no new permission.
 - No change note, because the change is in CI and in the hooks.

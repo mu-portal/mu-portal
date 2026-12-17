@@ -16,22 +16,21 @@ concurrency:
 
 jobs:
   # Decides if the change can break the Rust check. A missing answer counts as yes, so a push to
-  # main always runs the check. GitHub lists at most 3,000 files of a pull request.
+  # main always runs the check.
   affected:
     name: affected
     runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
     outputs:
-      rust: >-
-        ${{ steps.filter.outputs.other != 'false'
-        || steps.filter.outputs.read != 'false'
-        || github.event.pull_request.changed_files >= 3000 }}
+      rust: ${{ steps.filter.outputs.other != 'false' || steps.filter.outputs.read != 'false' }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         if: github.event_name == 'pull_request'
         with:
+          # With no token, the action compares the checked-out commit with the base of the pull
+          # request. With a token, it reads the live list of files, which can be of a later commit.
+          token: ''
           predicate-quantifier: some-with-excludes
           # `other` is each file outside the skipped paths. `read` is each file under them that
           # a Rust test reads. The checkout of the job rust and hk.pkl hold the same paths.
@@ -59,7 +58,7 @@ jobs:
     steps:
       # The skipped files are not here, so a test that opens one of them fails. Add the file of
       # such a test to the read paths, here, in the job affected and in hk.pkl. A test that lists
-      # a directory under a skipped path does not fail: add the directory.
+      # a directory under a skipped path can pass without the missing files: add the directory.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout-cone-mode: false

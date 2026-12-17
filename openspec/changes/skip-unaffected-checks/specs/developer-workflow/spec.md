@@ -21,7 +21,7 @@ WHEN each file that a pull request changes is under a skipped path and under no 
 - **WHEN** a reader reads the output of the job `affected` in `.github/workflows/ci.yml`
 - **THEN** the output is false only if the filter answered false for a file outside the skipped paths and false for a file under the read paths
 - **AND** a missing answer gives true
-- **AND** a pull request with 3,000 changed files or more gives true
+- **AND** the filter compares the commit that the run checks with the base of the pull request, and not the live list of files
 
 #### Scenario: A push to main runs the job
 - **WHEN** a reader reads the job `affected`
@@ -45,7 +45,7 @@ WHEN each file that a push adds, changes, moves or deletes is under a skipped pa
 #### Scenario: The condition asks git for the pushed changes
 - **WHEN** a reader reads the step `check` of the `pre-push` hook in `hk.pkl`
 - **THEN** its condition compares the old commit and the new commit of the remote branch with git, with no detection of renames
-- **AND** for a branch that the remote does not have, it compares the new commit with the point where the branch left the default branch
+- **AND** for a branch that the remote does not have, it compares the new commit with the point where the branch left `main`
 - **AND** the step runs unless git reports that no file outside the skipped paths changed and that no file under the read paths changed
 
 #### Scenario: A push of two refs
