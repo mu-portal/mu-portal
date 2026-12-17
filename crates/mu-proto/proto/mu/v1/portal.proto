@@ -141,6 +141,9 @@ message Event {
   repeated string player_names = 9;
   // The name of a row of a list of the players of the game. The own character is no such name.
   repeated string listed_names = 10;
+  // The URLs of the pictures in a line of the game, in the order of the text. The list is empty
+  // while the world has `images.mode = "off"`.
+  repeated string image_urls = 11;
 }
 
 enum EventKind {

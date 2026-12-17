@@ -8,8 +8,8 @@ use connectrpc::{
 };
 use futures::StreamExt as _;
 use mu_core::{
-    Found, Journal, NameFinder, NameSettings, Portal, PortalError, Seq, StreamError, Subscription,
-    WorldId,
+    Found, ImagesMode, Journal, NameFinder, NameSettings, Portal, PortalError, Seq, StreamError,
+    Subscription, WorldId,
 };
 use mu_proto as proto;
 use proto::__buffa::oneof::subscribe_response::Message;
@@ -21,6 +21,7 @@ use crate::backup;
 use crate::control::{Answer, Busy, Control, up_worlds};
 use crate::convert;
 use crate::host::WorldRecipe;
+use crate::images::Rules;
 use mu_config::{DeviceName, Kind, NameError, Os};
 
 use crate::secrets::{
@@ -52,6 +53,7 @@ pub struct PortalApi {
     shown: Shown,
     control: Arc<Control>,
     secrets: Arc<SecretRouter>,
+    images: Arc<Rules>,
 }
 
 /// The texts that the API reports about the server.
@@ -88,6 +90,7 @@ impl PortalApi {
             shown,
             control,
             secrets: Arc::new(SecretRouter::env_only()),
+            images: Arc::new(Rules::public()),
         }
     }
 
@@ -147,9 +150,15 @@ fn hello(instance_id: &str, journal_id: Ulid, first: Seq, last: Seq) -> proto::S
     }
 }
 
-fn event_message(event: &mu_core::Event, found: &Found) -> proto::SubscribeResponse {
+fn event_message(
+    event: &mu_core::Event,
+    found: &Found,
+    image_urls: Vec<String>,
+) -> proto::SubscribeResponse {
     proto::SubscribeResponse {
-        message: Some(Message::Event(Box::new(convert::event(event, found)))),
+        message: Some(Message::Event(Box::new(convert::event(
+            event, found, image_urls,
+        )))),
         ..Default::default()
     }
 }
@@ -160,13 +169,14 @@ fn event_message(event: &mu_core::Event, found: &Found) -> proto::SubscribeRespo
 /// gap to the last event of `journal` in `mu.subscriber.lag`, and it counts each lag in
 /// `mu.subscriber.lagged`. Without a metrics layer, it reads no gap, because the read locks the
 /// journal. `names` gives what each world says about names, and an event of a world with none has
-/// no names of players.
+/// no names of players. `image_urls` gives the URLs of the pictures of an event.
 pub fn event_stream(
     subscription: Subscription,
     journal: Arc<dyn Journal>,
     instance_id: &str,
     stopping: watch::Receiver<bool>,
     names: impl Fn(&WorldId) -> Option<Arc<NameSettings>> + Send + 'static,
+    image_urls: impl Fn(&mu_core::Event) -> Vec<String> + Send + 'static,
 ) -> ServiceStream<proto::SubscribeResponse> {
     let mut finder = NameFinder::default();
     let head = futures::stream::once(ready(Ok(hello(
@@ -190,7 +200,7 @@ pub fn event_stream(
             for error in &found.errors {
                 tracing::warn!("{}: {error}", event.world);
             }
-            Ok(event_message(&event, &found))
+            Ok(event_message(&event, &found, image_urls(&event)))
         }
         Err(StreamError::Lagged(n)) => {
             tracing::event!(
@@ -740,12 +750,20 @@ impl proto::PortalService for PortalApi {
             match self.portal.subscribe(Seq(request.from_seq)) {
                 Ok(subscription) => {
                     let portal = self.portal.clone();
+                    let images = Arc::clone(&self.images);
                     Response::stream_ok(event_stream(
                         subscription,
                         Arc::clone(self.portal.journal()),
                         &self.instance_id,
                         self.stopping.clone(),
-                        move |world| portal.names(world),
+                        {
+                            let portal = portal.clone();
+                            move |world| portal.names(world)
+                        },
+                        move |event| match portal.images(&event.world) {
+                            Some(ImagesMode::Fetch) => images.of_event(event),
+                            Some(ImagesMode::Off) | None => Vec::new(),
+                        },
                     ))
                 }
                 Err(error @ PortalError::PastEnd { first, last, .. }) => {
@@ -1364,7 +1382,14 @@ mod tests {
         let (stop, stopping) = watch::channel(false);
         (
             stop,
-            event_stream(subscription, journal.clone(), "id", stopping, |_| None),
+            event_stream(
+                subscription,
+                journal.clone(),
+                "id",
+                stopping,
+                |_| None,
+                |_| Vec::new(),
+            ),
         )
     }
 
@@ -1405,8 +1430,16 @@ mod tests {
             "id",
             stopping.clone(),
             |_| None,
+            |_| Vec::new(),
         );
-        let mut fast = event_stream(open(&journal), journal.clone(), "id", stopping, |_| None);
+        let mut fast = event_stream(
+            open(&journal),
+            journal.clone(),
+            "id",
+            stopping,
+            |_| None,
+            |_| Vec::new(),
+        );
         assert!(matches!(
             slow.next().await.unwrap().unwrap().message,
             Some(Message::Hello(_))
@@ -1428,7 +1461,14 @@ mod tests {
     async fn stop_sends_the_ready_events_first() {
         let journal = Arc::new(MemoryJournal::new(4).unwrap());
         let (stop, stopping) = watch::channel(false);
-        let mut stream = event_stream(open(&journal), journal.clone(), "id", stopping, |_| None);
+        let mut stream = event_stream(
+            open(&journal),
+            journal.clone(),
+            "id",
+            stopping,
+            |_| None,
+            |_| Vec::new(),
+        );
         assert!(stream.next().await.is_some());
         append(&journal, "the last line");
         stop.send_replace(true);
@@ -1440,7 +1480,14 @@ mod tests {
     async fn stopping_ends_the_stream() {
         let journal = Arc::new(MemoryJournal::new(4).unwrap());
         let (stop, stopping) = watch::channel(false);
-        let mut stream = event_stream(open(&journal), journal.clone(), "id", stopping, |_| None);
+        let mut stream = event_stream(
+            open(&journal),
+            journal.clone(),
+            "id",
+            stopping,
+            |_| None,
+            |_| Vec::new(),
+        );
         assert!(stream.next().await.is_some());
         stop.send_replace(true);
         assert!(stream.next().await.is_none());
@@ -1561,7 +1608,14 @@ mod tests {
         let page = std::num::NonZeroUsize::new(2).unwrap();
         let subscription = Subscription::open_paged(&journal, Seq(1), page).unwrap();
         let (_stop, stopping) = watch::channel(false);
-        let mut stream = event_stream(subscription, journal, "id", stopping, |_| None);
+        let mut stream = event_stream(
+            subscription,
+            journal,
+            "id",
+            stopping,
+            |_| None,
+            |_| Vec::new(),
+        );
         stream.next().await.unwrap().unwrap();
         assert_eq!(texts(&mut stream, 2).await, ["line 1", "line 2"]);
         let error = stream.next().await.unwrap().unwrap_err();

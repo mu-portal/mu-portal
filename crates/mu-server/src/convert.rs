@@ -89,9 +89,10 @@ pub fn world(
     }
 }
 
-/// The schema message of an event with the names of players that `found` holds.
+/// The schema message of an event with the names of players that `found` holds and the URLs of
+/// its pictures.
 #[must_use]
-pub fn event(event: &Event, found: &Found) -> proto::Event {
+pub fn event(event: &Event, found: &Found, image_urls: Vec<String>) -> proto::Event {
     let time_ms = time_ms(event.time);
     proto::Event {
         seq: event.seq.0,
@@ -104,6 +105,7 @@ pub fn event(event: &Event, found: &Found) -> proto::Event {
         streams: event.streams.to_wire(),
         player_names: texts(&found.names),
         listed_names: texts(&found.listed),
+        image_urls,
         ..Default::default()
     }
 }

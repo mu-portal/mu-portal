@@ -258,8 +258,14 @@ async fn stream_of(
 ) {
     let (stop, stopping) = watch::channel(false);
     let subscription = Subscription::open(&journal, Seq(1)).unwrap();
-    let mut stream =
-        mu_server::service::event_stream(subscription, journal, "id", stopping, |_| None);
+    let mut stream = mu_server::service::event_stream(
+        subscription,
+        journal,
+        "id",
+        stopping,
+        |_| None,
+        |_| Vec::new(),
+    );
     stream.next().await.unwrap().unwrap();
     (stop, stream)
 }
