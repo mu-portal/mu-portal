@@ -1,0 +1,30 @@
+schema: spec-driven-reviewed
+created: 2026-12-16
+goal: |
+  A crate between `mu-client` and `mu-tui` holds the screen rules, and it names no terminal crate.
+
+  The rules of the separation:
+
+  - A crate is the unit of a layer. The table `ALLOWED_EDGES` in
+    `crates/mu-cli/tests/workspace_boundary.rs` holds each edge, so a test enforces the layers.
+  - `mu-tui` reaches the server only through this layer. It loses its edges to `mu-client` and to
+    `mu-proto`.
+  - This layer is one concrete type. The terminal client and the native app are two callers of one
+    API. They are not two implementations of a trait.
+  - The one trait at the top of this layer is the listener, because the caller implements it.
+  - Only the binding crate names UniFFI. Each type at the edge of this layer is one that a binding
+    can carry: no stream, no borrowed data and no generic type.
+  - This layer gives text with style attributes. The width of a character, the wrap and the colors
+    of the theme stay in the view.
+  - This layer does no drawing and reads no key. A view gives it a command or a text to send.
+
+  The contract, agreed with the owner on 2026-12-13:
+
+  - `snapshot()` gives the present state with a revision number: the worlds, the focus, the layout,
+    and for each pane its id and the number of its newest line. It holds no line text.
+  - `lines(pane, before, n)` gives one page of lines.
+  - A listener gets each change with its revision number. At the start there are two kinds:
+    `LinesAppended { pane, lines }` and `Invalidated { parts }`.
+  - After `Invalidated`, the caller takes the named parts again from a snapshot. If a measurement
+    asks for a finer change of a part, that part gets one.
+  - If the caller sees a gap in the revision numbers, it takes a new snapshot.
