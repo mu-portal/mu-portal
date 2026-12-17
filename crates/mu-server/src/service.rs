@@ -3,8 +3,10 @@
 use std::future::{Future, Ready, ready};
 use std::sync::Arc;
 
+use buffa::MessageName as _;
 use connectrpc::{
-    ConnectError, RequestContext, Response, Router, ServiceRequest, ServiceResult, ServiceStream,
+    ConnectError, ErrorDetail, RequestContext, Response, Router, ServiceRequest, ServiceResult,
+    ServiceStream,
 };
 use futures::StreamExt as _;
 use mu_core::{
@@ -27,8 +29,8 @@ use crate::secrets::{
     self, ItemInfo, NewPassword, PasswordStore as _, SecretRouter, check_secret_name, store_name_of,
 };
 use crate::store::{
-    AddWorld, ClientPart, LayoutVersion, NamedLayout, Notice, Reloaded, Store, WorldChange,
-    WriteError,
+    AddWorld, ClientPart, ConflictKind, LayoutVersion, NamedLayout, Notice, Reloaded, Store,
+    WorldChange, WriteError,
 };
 use mu_config::layout::{
     BlockId, Change, Layout, LayoutFile, LineRef, Step, TableChange, TableFile, describe,
@@ -491,10 +493,29 @@ async fn traced<T>(
     ended(&span, result)
 }
 
-/// The status of a write that did not happen.
+/// The status of a write that did not happen. A conflict of a layout has its name and the version
+/// of the file that exists as a detail.
 fn write_status(error: &WriteError) -> ConnectError {
     match error {
         WriteError::Refused(reason) => ConnectError::invalid_argument(reason.clone()),
+        WriteError::Conflict(conflict) => {
+            let text = conflict.to_string();
+            let status = match conflict.kind {
+                ConflictKind::Exists(_) => ConnectError::already_exists(text),
+                ConflictKind::Changed(_) | ConflictKind::Gone => {
+                    ConnectError::failed_precondition(text)
+                }
+            };
+            let detail = proto::LayoutConflict {
+                name: conflict.name.clone(),
+                version: version_text(conflict.existing()),
+                ..Default::default()
+            };
+            status.with_detail(ErrorDetail::from_message(
+                proto::LayoutConflict::FULL_NAME,
+                &detail,
+            ))
+        }
         WriteError::Failed(reason) => ConnectError::internal(reason.clone()),
     }
 }
@@ -997,6 +1018,7 @@ impl proto::PortalService for PortalApi {
                 .save_layout(
                     &request.name,
                     layout_file(request.plan.into_option().unwrap_or_default()),
+                    LayoutVersion::named(&request.base_version),
                     device,
                     key,
                 )
@@ -1022,7 +1044,13 @@ impl proto::PortalService for PortalApi {
             let world = (!request.world.is_empty()).then_some(request.world.as_str());
             let edited = self
                 .store
-                .edit_layout(&request.name, change, device, world)
+                .edit_layout(
+                    &request.name,
+                    change,
+                    device,
+                    world,
+                    request.replace_existing,
+                )
                 .await
                 .map_err(|error| write_status(&error))?;
             Response::ok(proto::EditLayoutResponse {

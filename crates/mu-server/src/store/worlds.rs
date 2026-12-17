@@ -832,6 +832,7 @@ fn write_plan(root: &Path, plan: Plan) -> Result<Vec<String>, WriteError> {
             WriteError::Failed(text) | WriteError::Refused(text) => {
                 WriteError::Failed(format!("{}: {text}", character.path))
             }
+            conflict @ WriteError::Conflict(_) => conflict,
         })
         .and_then(|()| {
             write::write_new(

@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 use std::process::ExitCode;
 
 use clap::{ArgGroup, Args, Subcommand, ValueEnum};
+use mu_client::{ClientError, Refusal};
 use mu_config::layout::{Layout, REWRITTEN, numbered, preview};
 use mu_config::stream::Patterns;
 use mu_config::{STORE, filter};
@@ -220,6 +221,9 @@ struct EditArgs {
     /// A world id. A change of a built-in layout then sets the layout of that world
     #[arg(long)]
     world: Option<String>,
+    /// Replace the layout that has the name of the new layout of a built-in one
+    #[arg(long)]
+    replace: bool,
     #[command(flatten)]
     bootstrap: BootstrapArgs,
 }
@@ -394,6 +398,21 @@ fn choose(bootstrap: &BootstrapArgs, name: &str, key: Option<&str>) -> Result<Ex
     Ok(ExitCode::SUCCESS)
 }
 
+/// The error of an edit. If the name of the new layout is taken, it names the flag that replaces
+/// that layout.
+fn name_the_flag(error: ClientError) -> ClientError {
+    match error {
+        ClientError::Refused {
+            refusal: refusal @ Refusal::AlreadyExists,
+            message,
+        } => ClientError::Refused {
+            refusal,
+            message: format!("{message}. Use --replace to replace it"),
+        },
+        other => other,
+    }
+}
+
 fn change(layout: &str, edit: &EditArgs, change: EditChange) -> Result<ExitCode, String> {
     let server = edit.bootstrap.server()?;
     let device = edit.bootstrap.device()?;
@@ -402,10 +421,11 @@ fn change(layout: &str, edit: &EditArgs, change: EditChange) -> Result<ExitCode,
         device: device.as_str().to_owned(),
         world: edit.world.clone().unwrap_or_default(),
         change: Some(change),
+        replace_existing: edit.replace,
         ..Default::default()
     };
     let reply = call(&server, |client| async move {
-        client.edit_layout(request).await
+        client.edit_layout(request).await.map_err(name_the_flag)
     })?;
     if reply.rewritten {
         crate::warn(VERB, &REWRITTEN);

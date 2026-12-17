@@ -5,6 +5,8 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::Output;
 
+use connectrpc::ErrorCode;
+use connectrpc::client::{ClientConfig, Http2Connection};
 use support::process::{ServerBuilder, ServerProcess, server_url};
 use support::{BARE, ConfigDir, layout_file, mu_async, place_of, stderr, stdout};
 
@@ -1531,4 +1533,198 @@ async fn a_save_gives_the_new_version() {
         .expect("the save")
         .expect("a version");
     assert_eq!(saved.as_str(), version_of(&server, "mine").await);
+}
+
+/// The version and the message of the conflict of a save of `mine` over the version `base`.
+async fn conflict_of(
+    server: &ServerProcess,
+    base: Option<&mu_client::LayoutVersion>,
+) -> (Option<String>, String) {
+    let saved = server
+        .client()
+        .save_layout("mine", lines(TWO_LINES), base, None, None)
+        .await;
+    match saved {
+        Err(mu_client::SaveError::Conflict { existing, message }) => {
+            (existing.map(|found| found.as_str().to_owned()), message)
+        }
+        other => panic!("no conflict: {other:?}"),
+    }
+}
+
+/// The code of the error of a save of `mine` over the version `base`, which the client library does
+/// not give.
+async fn code_of(server: &ServerProcess, base: &str) -> ErrorCode {
+    let authority = http::Uri::from_static("http://localhost");
+    let connection = Http2Connection::lazy_unix(server.socket(), authority.clone()).shared(1);
+    let client = mu_proto::PortalServiceClient::new(connection, ClientConfig::new(authority));
+    let request = mu_proto::SaveLayoutRequest {
+        name: "mine".to_owned(),
+        plan: lines(TWO_LINES).into(),
+        base_version: base.to_owned(),
+        ..Default::default()
+    };
+    let refused = client.save_layout(request).await;
+    refused.map(drop).expect_err("a conflict").code
+}
+
+#[tokio::test]
+async fn a_refused_save_gives_the_existing_version() {
+    let dir = mine(&["output", "editor above main"]);
+    let server = start(dir.path()).await;
+    let version = version_of(&server, "mine").await;
+    let older = mu_client::LayoutVersion::named("older".to_owned());
+    assert_eq!(
+        [
+            conflict_of(&server, None).await,
+            conflict_of(&server, older.as_ref()).await
+        ],
+        [
+            (
+                Some(version.clone()),
+                "a layout named mine exists".to_owned()
+            ),
+            (
+                Some(version),
+                "the layout mine changed first, so nothing is saved".to_owned()
+            )
+        ]
+    );
+    assert_eq!(
+        [code_of(&server, "").await, code_of(&server, "older").await],
+        [ErrorCode::AlreadyExists, ErrorCode::FailedPrecondition]
+    );
+}
+
+// An edit starts from the file on the disk.
+
+#[tokio::test]
+async fn an_edit_keeps_a_hand_edit() {
+    let dir = mine(TWO_LINES);
+    let server = start(dir.path()).await;
+    let edited = ["output", "editor below main", "tabs at top"];
+    fs::write(dir.path().join(FILE), layout_file(&edited)).unwrap();
+    let side = "output as side right of main";
+    let output = layout(&server, &["place", "mine", side]).await;
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        place_of(dir.path(), "mine"),
+        [&edited[..], &[side]].concat()
+    );
+}
+
+#[tokio::test]
+async fn an_edit_of_a_file_that_became_bad() {
+    let dir = mine(TWO_LINES);
+    let server = start(dir.path()).await;
+    fs::write(dir.path().join(FILE), "place = ").unwrap();
+    let output = layout(&server, &["place", "mine", "tabs at top"]).await;
+    assert!(
+        output.status.code() == Some(1) && stderr(&output).contains(FILE),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join(FILE)).unwrap(),
+        "place = "
+    );
+}
+
+#[tokio::test]
+async fn an_edit_of_a_file_that_is_gone() {
+    let dir = mine(TWO_LINES);
+    let server = start(dir.path()).await;
+    fs::remove_file(dir.path().join(FILE)).unwrap();
+    let output = layout(&server, &["place", "mine", "tabs at top"]).await;
+    assert!(
+        output.status.code() == Some(1) && stderr(&output).contains("mine"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!dir.path().join(FILE).exists());
+}
+
+#[tokio::test]
+async fn an_edit_of_a_new_file() {
+    let dir = ConfigDir::empty();
+    let server = start(dir.path()).await;
+    let dir = dir.file(FILE, &layout_file(TWO_LINES));
+    let output = layout(&server, &["place", "mine", "tabs at top"]).await;
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        place_of(dir.path(), "mine"),
+        ["output", "editor below main", "tabs at top"]
+    );
+}
+
+#[tokio::test]
+async fn an_edit_reads_only_a_layout_file() {
+    let dir = ConfigDir::empty().file("clients/global.toml", "echo = \"show\"\n");
+    let server = start(dir.path()).await;
+    let output = layout(&server, &["place", "../global", "tabs at top"]).await;
+    assert!(
+        stderr(&output).contains("no good layout is named"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+// An edit of a built-in layout whose new name is taken.
+
+/// Runs `mu layout hide default tabs --device laptop` with `flags`.
+async fn hide_tabs(server: &ServerProcess, flags: &[&str]) -> Output {
+    let args = ["hide", "default", "tabs", "--device", "laptop"];
+    layout(server, &[&args[..], flags].concat()).await
+}
+
+/// A configuration directory with the layout file `laptop` of [`TWO_LINES`].
+fn with_laptop() -> ConfigDir {
+    ConfigDir::empty().file("clients/layouts/laptop.toml", &layout_file(TWO_LINES))
+}
+
+#[tokio::test]
+async fn an_edit_does_not_replace_another_layout() {
+    let dir = with_laptop();
+    let server = start(dir.path()).await;
+    let output = hide_tabs(&server, &[]).await;
+    let error = stderr(&output);
+    assert_eq!(output.status.code(), Some(1), "{error}");
+    assert!(
+        error.contains("a layout named laptop exists. Use --replace to replace it"),
+        "{error}"
+    );
+    assert_eq!(place_of(dir.path(), "laptop"), TWO_LINES);
+    assert!(!device_file(dir.path()).exists());
+}
+
+#[tokio::test]
+async fn an_edit_replaces_a_layout_on_request() {
+    let dir = with_laptop();
+    let server = start(dir.path()).await;
+    let output = hide_tabs(&server, &["--replace"]).await;
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        place_of(dir.path(), "laptop"),
+        ["output", "editor below main", "statusline below editor"]
+    );
+    let shown = show_config(&server).await;
+    assert!(shown.contains("layout = \"laptop\""), "{shown}");
+}
+
+#[tokio::test]
+async fn the_replace_flag_with_a_free_name() {
+    let dir = ConfigDir::empty();
+    let server = start(dir.path()).await;
+    let output = hide_tabs(&server, &["--replace"]).await;
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(place_of(dir.path(), "laptop").len(), 3);
+}
+
+#[tokio::test]
+async fn the_replace_flag_with_a_player_layout() {
+    let dir = mine(&["output", "editor below main", "tabs at top"]);
+    let server = start(dir.path()).await;
+    let output = layout(&server, &["hide", "mine", "tabs", "--replace"]).await;
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(place_of(dir.path(), "mine"), TWO_LINES);
 }
