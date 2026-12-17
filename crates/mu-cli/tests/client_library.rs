@@ -15,17 +15,20 @@ use mu_client::{
     ApiStream, ApiTransport, ClientError, ClientEvent, LostCause, OpenError, PortalClient,
     SendAnswer, Sends, UnixTransport,
 };
+use mu_config::Kind;
+use mu_model::{Change, Changed, Core, Listener, NewLines, SendMode, Sent, Setup, WorldStatus};
 use mu_proto::{Hello, PORTAL_SERVICE_SERVICE_NAME, SubscribeRequest, SubscribeResponse};
 use opentelemetry::KeyValue;
 use opentelemetry::trace::{SpanKind, Status};
 use opentelemetry_sdk::metrics::InMemoryMetricExporter;
 use opentelemetry_sdk::metrics::data::{
-    AggregatedMetrics, MetricData, ResourceMetrics, ScopeMetrics, SumDataPoint,
+    AggregatedMetrics, HistogramDataPoint, MetricData, ResourceMetrics, ScopeMetrics, SumDataPoint,
 };
 use opentelemetry_sdk::trace::{InMemorySpanExporter, SpanData};
 use rustix::process::Signal;
 use tokio::net::UnixListener;
 use tokio::runtime::Builder;
+use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tracing::Dispatch;
 use tracing_subscriber::layer::SubscriberExt as _;
@@ -184,6 +187,23 @@ impl Memory {
         sum.data_points()
             .find(|point| point.attributes().any(|pair| *pair == wanted))
             .map(SumDataPoint::value)
+    }
+
+    /// The count of the values of the histogram `name`, in its last export.
+    fn values(&self, name: &str) -> u64 {
+        self.providers.force_flush().unwrap();
+        let exports = self.metrics.get_finished_metrics().unwrap();
+        let metric = exports
+            .iter()
+            .flat_map(ResourceMetrics::scope_metrics)
+            .flat_map(ScopeMetrics::metrics)
+            .filter(|metric| metric.name() == name)
+            .last()
+            .unwrap_or_else(|| panic!("no metric {name}"));
+        let AggregatedMetrics::F64(MetricData::Histogram(histogram)) = metric.data() else {
+            panic!("{name} is not a histogram of f64: {:?}", metric.data());
+        };
+        histogram.data_points().map(HistogramDataPoint::count).sum()
     }
 
     /// The one span named `name`.
@@ -495,6 +515,92 @@ fn a_call_with_no_answer_is_counted() {
         memory.sum("mu.client.calls.no_answer", ("rpc.method", "ListWorlds")),
         Some(1)
     );
+}
+
+/// A listener that gives each change to a channel.
+struct Heard(mpsc::UnboundedSender<Change>);
+
+impl Listener for Heard {
+    fn changed(&self, change: Change) {
+        let _ = self.0.send(change);
+    }
+}
+
+/// A core with the world `alpha/aria` whose driver uses `client`, and the changes that its
+/// listener gets.
+fn driven(client: PortalClient) -> (Core, mpsc::UnboundedReceiver<Change>) {
+    let (core, port) = mu_model::core(Setup {
+        worlds: Some(vec!["alpha/aria".to_owned()]),
+        ..Setup::new(Kind::Tui, "laptop".to_owned())
+    });
+    let (sender, receiver) = mpsc::unbounded_channel();
+    tokio::spawn(mu_model::drive(port, client, Arc::new(Heard(sender))));
+    (core, receiver)
+}
+
+#[test]
+fn a_change_is_counted() {
+    let (memory, changes) = Memory::run(async {
+        let server = server().await;
+        let relay = stalled_relay(&server);
+        let (core, mut changes) = driven(PortalClient::unix(relay.socket()));
+        // The warning is a line of the pane and a part of the state.
+        let sent = core.send("/nosuch".to_owned(), SendMode::Whole);
+        assert_eq!(sent, Sent::Refused);
+        wait_until(BOUND, "two changes", async {
+            [changes.recv().await, changes.recv().await]
+        })
+        .await
+    });
+    let lines = changes.iter().flatten();
+    let lines = lines.filter(|change| matches!(change.what, Changed::Lines(_)));
+    assert_eq!(lines.count(), 1, "{changes:?}");
+    let count = |kind| memory.sum("mu.client.changes", ("mu.change", kind));
+    assert_eq!(
+        (
+            count("lines"),
+            count("parts"),
+            memory.values("mu.client.listener.duration")
+        ),
+        (Some(1), Some(1), 2)
+    );
+}
+
+#[test]
+fn no_metric_holds_a_text() {
+    let (memory, ()) = Memory::run(async {
+        let server = server().await;
+        server.up("alpha/aria").await;
+        let (core, mut changes) = driven(server.client());
+        // A line of the first load of the journal gives no change of its own, so the send waits
+        // for the end of that load.
+        wait_until(BOUND, "the connected world", async {
+            loop {
+                let now = core.snapshot();
+                if now.load.is_none() && now.worlds[0].state == WorldStatus::Connected {
+                    return;
+                }
+                changes.recv().await.expect("a change");
+            }
+        })
+        .await;
+        let sent = core.send("a secret word".to_owned(), SendMode::Whole);
+        assert_eq!(sent, Sent::Taken);
+        let secret = |lines: &NewLines| lines.lines.iter().any(|line| line.text.contains("secret"));
+        wait_until(BOUND, "the line", async {
+            loop {
+                let change = changes.recv().await.expect("a change");
+                if matches!(&change.what, Changed::Lines(new) if secret(new)) {
+                    return;
+                }
+            }
+        })
+        .await;
+    });
+    assert!(memory.values("mu.client.listener.duration") > 0);
+    let metrics = format!("{:?}", memory.metrics.get_finished_metrics().unwrap());
+    assert!(metrics.contains("mu.client.changes"), "{metrics}");
+    assert!(!metrics.contains("secret"), "{metrics}");
 }
 
 #[test]

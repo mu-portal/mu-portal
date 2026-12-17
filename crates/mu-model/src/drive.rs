@@ -3,7 +3,7 @@
 
 use std::future::pending;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use futures::{FutureExt as _, Stream, StreamExt as _};
 use mu_client::{ClientEvent, PortalClient};
@@ -15,6 +15,7 @@ use crate::core::{Core, Listener, Shared};
 use crate::edge::{Change, NoticeInfo};
 use crate::input::{Effect, Input};
 use crate::state::State;
+use crate::telemetry;
 
 /// What a core starts with.
 #[derive(Clone, Debug)]
@@ -147,7 +148,10 @@ pub async fn drive(port: Port, client: PortalClient, listener: Arc<dyn Listener>
                 calls.perform(effect);
             }
             let Some(change) = change else { break };
+            let what = telemetry::kind_of(&change.what);
+            let start = Instant::now();
             listener.changed(change);
+            telemetry::heard(what, start.elapsed());
         }
         let first = tokio::select! {
             // A call of the client made changes or effects. A call before this wait left a permit.

@@ -21,6 +21,7 @@ mod plan;
 pub mod rank;
 mod server;
 mod state;
+mod telemetry;
 mod text;
 mod texts;
 
