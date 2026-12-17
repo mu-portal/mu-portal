@@ -1,9 +1,9 @@
 ---
 verdict: approve
 phase: plan
-reviewed_at: 2026-12-17T01:07:59+00:00
-head: ce5e16aee6534cf7971c5eb18ba39e57152f1397
-round: 3
+reviewed_at: 2026-12-17T01:23:08+00:00
+head: 4f28d6694e75a8558fa5205b8d24e2551c4f146c
+round: 4
 next_id: 20
 lenses:
   spec-lint: ok
@@ -78,6 +78,7 @@ None.
 | 1 | plan | pass | 1f04c1dcde8d48c22b794ae0bcd45b8d9700b781 | 0d160488b1aab6ad05c76d365d00338a403c02c2b7efd2147fd8b3fb2a006441 | accc4dc8f34e | changes-requested | 2 | 0 | 0 | 0 |  |
 | 2 | plan | pass | 2d80291a4b1b475942ec9cedd86a83472f1f8193 | 54c33233cd40502e72428ace8437c204f3bd255c81cf92c805f87d2f766926e9 | accc4dc8f34e | changes-requested | 17 | 0 | 0 | 2 | The operator asked for the three plan agents, and round 1 stopped at the spec check before an agent ran. |
 | 3 | plan | check | ce5e16aee6534cf7971c5eb18ba39e57152f1397 | 64615834e8bd6648520dc113a691a4d9a1495d05c4aeddf1fd50646056498d46 | 7d90cd1ad7ec | approve | 0 | 0 | 0 | 0 |  |
+| 4 | plan | check | 4f28d6694e75a8558fa5205b8d24e2551c4f146c | 5f561c998207ee18d69b968bfec5210adf139e19a0d347aaab2e9093fd8e0733 | 7d90cd1ad7ec | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
@@ -130,7 +131,7 @@ None.
 |---|---|---|
 | openspec/changes/client-model/.openspec.yaml | 5ff7b065149c5a61837eceb16fb35df6a9223137 |  |
 | openspec/changes/client-model/clarify.md | 765721280e0516c1fc8a90d805f6f77f78f429df |  |
-| openspec/changes/client-model/design.md | 15322f104ffb497c175e01f7850d8f907bcb0147 |  |
+| openspec/changes/client-model/design.md | 74a56e604182f813498335e342e18a8959beb5a2 |  |
 | openspec/changes/client-model/proposal.md | 325f21fe9053d9f08598852a8260233afc708bd3 |  |
 | openspec/changes/client-model/specs/client-connection/spec.md | 19a932182dd822faa76f590e0d1cc9209b15e9ba |  |
 | openspec/changes/client-model/specs/client-model/spec.md | a95853ed5e63416c2f42fa0b54c90d105fa85cc5 |  |
