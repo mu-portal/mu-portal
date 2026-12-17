@@ -1,10 +1,10 @@
 ---
 verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-17T20:32:27+00:00
-head: d3af8db5c60f32330f04ad65019ff4c0cb370eb5
-round: 6
-next_id: 72
+reviewed_at: 2026-12-17T21:54:01+00:00
+head: 0ae020354c8d094770e265e08fceba17a9f99f9a
+round: 7
+next_id: 73
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -15,20 +15,11 @@ lenses:
 ---
 # Review
 
-## Escalation
-
-Round 6 is retry 2 of 2, and these still fail:
-
-- A failure says whether a later call can work: PARTIAL
-
-For each one, decide whether the spec, the code or the test is wrong. Change the delta spec, which starts a new pass, or fix the code or the test and run a pass with --full --reason.
-
 ## Findings
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-67 | verify | blocker | in-change | the requirement 'A failure says whether a later call can work' is PARTIAL: "For each other failure it SHALL say that a later call cannot work." Input: a host with a trusted certificate that answers 'HTTP/1.1 200 OK' with the header 'Content-Length: abc'. The connection is neither lost nor refused, but the answer is Failure::Connection, which says that a later call can work (ver-1). The four scenarios hold and have tests, and the two inputs of the earlier grade are fixed. | review > requirement — "A failure says whether a later call can work" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
-| R-71 | verify | blocker | in-change | Failure::of still gives Failure::Connection, with can_retry true, for an HTTP answer that cannot be read. A host with a trusted certificate that answers 'HTTP/1.1 200 OK' with 'Content-Length: abc' neither lost nor refused the connection. hyper gives a parse error with no rustls error in it, so the loop ends at the last line. The client then says that the connection failed, and asks again each minute. | crates/mu-server/src/images.rs:429 — "Self::Connection" | Give an HTTP answer that cannot be read its own failure with can_retry false, for example for a hyper::Error whose is_parse() is true in the chain, and for a chunked body with wrong sizes. Add a case of a TLS host with such an answer to the tests of the call. If the owner wants a retry here, say in the requirement and in D2 that an unreadable HTTP answer counts as a lost connection. |  | scope? beyond-scope 0.80; severity? should-fix 0.91 | unmet-requirement |
+| R-72 | verify | blocker | in-change | the requirement 'A picture has a size in cells' is PARTIAL: The code holds for each scenario. The scenario 'No cell size' has no test that fails without its behavior: the_size_in_cells passes CELL to size_in_cells itself and never runs a terminal that gives no cell. The only path with no cell in the tests (Rig::new sends Msg::Cell(None)) gives pictures of 10 by 20 pixels and counts rows, so Album::set_cell with a fallback of 20 by 40 or 5 by 20 pixels passes every test, while a picture of 100 by 100 pixels then takes 5 by 3 or 20 by 5 cells. Fix: add a test in crates/mu-tui/tests/pictures.rs that gives a picture of 100 by 100 pixels to Rig::new (no cell) and asserts 10 columns and 5 rows of placeholders. | review > requirement — "A picture has a size in cells" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -48,207 +39,216 @@ None.
 | 4 | implementation | pass | 99056de67a001cb50b3466271bf80b87c2cedc36 | 9004dc3a58755f023dadce882362dd856e82259bcce88b3e22f29ef78c348219 | 4584a3663984 | changes-requested | 35 | 0 | 1 | 16 |  |
 | 5 | implementation | retry | 3c78cd9b87164a9f8edf953ab1a1b055ee4f5777 | bd6835f9b1a982f137504876f8fc90613003cb888ac7bb333999a0f1fabd8846 | 4584a3663984 | changes-requested | 1 | 0 | 3 | 33 |  |
 | 6 | implementation | retry | d3af8db5c60f32330f04ad65019ff4c0cb370eb5 | 92f876a65d65d12b69c5e716816384da085fc6ee357a852ccad0b55f11182d8c | 4584a3663984 | changes-requested | 1 | 0 | 1 | 3 | escalated: the operator picks spec, code or test |
+| 7 | implementation | pass | 0ae020354c8d094770e265e08fceba17a9f99f9a | ecc04168e9c5950724bf66662f350dfc75df5eae8e1a88a73a13ec7c8c65d4e2 | 3d150477f199 | changes-requested | 1 | 0 | 0 | 2 |  |
 
 ## Judge
 
-judge: 2 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| A line has a kind and no part of the theme | MET | crates/mu-model/src/edge.rs:106 — "Image {"; crates/mu-model/src/state/lines.rs:334 — "let owner = owner.world().filter(\|_\| pane.key.owner == Owner::All);"; crates/mu-model/tests/pictures.rs:99 — "[game("look"), image(7, A), image(7, B)]"; crates/mu-model/tests/lines.rs:171 — "(LineKind::Notice(Level::Warning), "unknown command /nosuch")"; crates/mu-model/tests/lines.rs:188 — "assert_eq!((line.text.as_str(), line.runs), ("ab", vec![red]));"; crates/mu-model/tests/lines.rs:208 — "(Some(ARIA), "hi")" |  | 4 |
-| Each other change names its parts | MET | crates/mu-model/src/state.rs:611 — "StatePart::Pictures => a.pictures != b.pictures,"; crates/mu-model/tests/pictures.rs:286 — "assert_eq!(rig.changed(), [parts(&[StatePart::Pictures])]);"; crates/mu-model/tests/changes.rs:154 — "[parts(&[StatePart::Worlds, StatePart::Focus])]"; crates/mu-model/tests/changes.rs:162 — "assert_eq!(rig.changed(), [parts(&[StatePart::Pane(rig.main(ARIA))])]);"; crates/mu-model/tests/changes.rs:175 — "assert_eq!(rig.changed(), [parts(&[StatePart::Configuration])]);"; crates/mu-model/tests/changes.rs:192 — "assert_eq!((rig.changed(), rig.alert()), (vec![], warning));" |  | 4 |
-| A picture gets an image line under its text line | MET | crates/mu-model/src/server.rs:218 — "self.push_to(key, &owner, LineKind::Image { event: event.seq }, url);"; crates/mu-model/src/server.rs:204 — "let images: Vec<StyledText> = if self.pictures.draws() {"; crates/mu-model/tests/pictures.rs:99 — "[game("look"), image(7, A), image(7, B)]"; crates/mu-model/tests/pictures.rs:107 — "assert_eq!(kinds(&rig, rig.main(ARIA)), [game("look")]);"; crates/mu-model/tests/pictures.rs:116 — "assert_eq!(lines, [want.clone(), want]);"; crates/mu-model/tests/pictures.rs:136 — "(None, vec![game("look"), image(1, A), game("end")])" |  | 4 |
-| The core asks for a picture only when the client asks | MET | crates/mu-model/src/core.rs:186 — "state.outbox.effect(Effect::AskPicture { event, url });"; crates/mu-model/src/state/pictures.rs:49 — "} else if self.asked.len() + self.answers.len() >= PLACES {"; crates/mu-model/tests/pictures.rs:159 — "assert_eq!(asked(&rig), Vec::<String>::new());"; crates/mu-model/tests/pictures.rs:167 — "assert_eq!(pictures_of(&rig.take().0), [(7, A.to_owned())]);"; crates/mu-model/tests/pictures.rs:181 — "assert_eq!(asked(&rig), FIVE[..4]);"; crates/mu-model/tests/pictures.rs:196 — "assert_eq!(asked(&rig), ["5"]);" |  | 4 |
-| The client takes each answer one time | MET | crates/mu-model/src/state/pictures.rs:70 — "std::mem::take(&mut self.answers)"; crates/mu-model/src/calls.rs:329 — "Ok(Err(failure)) => PictureResult::Failure(PictureFailure {"; crates/mu-model/src/calls.rs:333 — "Err(error) => PictureResult::Failure(PictureFailure {"; crates/mu-model/tests/pictures.rs:218 — "[vec![answer(A, picture())], vec![]]"; crates/mu-cli/tests/images.rs:293 — "PictureResult::Failure(expected)"; crates/mu-cli/tests/images.rs:279 — "PictureResult::Picture(expected)"; crates/mu-model/tests/pictures.rs:268 — "assert_eq!((reason.is_empty(), *can_retry), (false, true));"; crates/mu-model/tests/pictures.rs:279 — "(1, vec![answer(A, picture())])" |  | 5 |
-| An event names the pictures of its line | MET | crates/mu-server/src/images.rs:149 — "if event.kind != EventKind::Line \|\| event.source != Source::Game \|\| !is_shown {"; crates/mu-server/src/service.rs:773 — "Some(ImagesMode::Fetch) => images.of_event(event),"; crates/mu-cli/tests/images.rs:110 — "assert_eq!(world.line(&text).await.image_urls, [URL]);"; crates/mu-server/src/images/tests.rs:85 — "assert_eq!(find(line), Vec::<String>::new(), "{line}");" |  | 4 |
-| The pictures of one line have a limit | MET | crates/mu-server/src/images.rs:158 — "let start = &visible[..visible.floor_char_boundary(TEXT_MAX)];"; crates/mu-server/src/images.rs:169 — "if found.len() == PER_LINE {"; crates/mu-server/src/images/tests.rs:92 — "assert_eq!(find(&urls.join(" ")), urls[..4]);"; crates/mu-server/src/images/tests.rs:127 — "assert_eq!(find(&line), Vec::<String>::new(), "{rest} {over}");" |  | 4 |
-| A client gets a picture by the event that names it | MET | crates/mu-server/src/service.rs:1350 — "let event = page.events.first().filter(\|event\| event.seq == seq);"; crates/mu-server/src/service.rs:1361 — "match self.portal.images(world) {"; crates/mu-server/src/images/tests/call.rs:154 — "assert_eq!(image.content_id, hex::encode(Sha256::digest(&image.png)));"; crates/mu-server/src/images/tests/call.rs:303 — "(ErrorCode::FailedPrecondition, 0)"; crates/mu-cli/tests/images.rs:237 — "("failed_precondition", "alpha/aria: images.mode is \\"off\\"")" |  | 5 |
-| The server fetches only on a request of a client | MET | crates/mu-server/src/service.rs:1370 — "let result = match self.images.get(world, request.url).await {"; crates/mu-server/src/images/tests/call.rs:375 — "assert_eq!((named, host.connections()), (vec![url], 1));" |  | 5 |
-| A fetch reaches only a public address | MET | crates/mu-server/src/images.rs:136 — ".deny_ip_when(is_reserved);"; crates/mu-server/src/images.rs:228 — ".dns_resolver(Resolver(self.acl.clone()))"; crates/mu-server/src/images.rs:230 — ".no_proxy()"; crates/mu-server/src/images/tests.rs:367 — "assert_eq!(check(host), Err(Failure::Address), "{host}");"; crates/mu-cli/tests/images.rs:226 — "assert!(proxy.accept().is_err(), "the server connected to the proxy");" |  | 5 |
-| A redirect follows the rules of the first URL | MET | crates/mu-server/src/images.rs:214 — "if attempt.previous().len() > REDIRECTS_MAX {"; crates/mu-server/src/images.rs:217 — "if !rules.allowed(attempt.url()) {"; crates/mu-server/src/images/tests.rs:413 — "(Err(Failure::Redirects), 0)"; crates/mu-server/src/images/tests/call.rs:258 — ""the host gives too many redirects".to_owned()," |  | 5 |
-| A request tells the host little | MET | crates/mu-server/src/images.rs:217 — ".referer(false)"; crates/mu-server/src/images.rs:218 — ".user_agent("mu")"; crates/mu-server/src/images/tests.rs:453 — "let expected = vec![("accept", "*/*"), ("user-agent", "mu")];"; crates/mu-server/src/images/tests.rs:454 — "assert_eq!(names, vec![expected; 3]);" |  | 4 |
-| A fetch has a size limit and a time limit | MET | crates/mu-server/src/images.rs:729 — "if file.len() + chunk.len() > BODY_MAX {"; crates/mu-server/src/images.rs:697 — "timeout(FETCH_TIME, async {"; crates/mu-server/src/images/tests.rs:549 — "assert_eq!(widths, [Ok(3), Err(Failure::TooLarge)]);"; crates/mu-server/src/images/tests/call.rs:248 — ""the file is larger than 8 MiB".to_owned(),"; crates/mu-server/src/images/tests/call.rs:355 — "("the fetch took longer than 20 seconds".to_owned(), true)" |  | 5 |
-| The content decides the type | MET | crates/mu-server/src/images.rs:677 — ".with_guessed_format()"; crates/mu-server/src/images.rs:636 — "if !status.is_success() {"; crates/mu-server/src/images/tests.rs:663 — "host(\|_\| ready(([(CONTENT_TYPE, "text/html")], png(3, 2)).into_response()));"; crates/mu-server/src/images/tests.rs:675 — "Err(Failure::NotAPicture)"; crates/mu-server/src/images/tests.rs:701 — "(Err(Failure::NotAPicture), Ok(300))" |  | 4 |
-| A picture has a size limit after the decode | MET | crates/mu-server/src/images.rs:775 — "if decoder.total_bytes() > DECODED_MAX {"; crates/mu-server/src/images.rs:751 — "let place = Arc::clone(&self.decodes).acquire_owned().await;"; crates/mu-server/src/images/tests.rs:734 — "assert_eq!(fetched(HUGE.to_vec()).await, Err(Failure::TooManyPixels));"; crates/mu-server/src/images/tests.rs:844 — "assert_eq!(images.decodes.available_permits(), 0, "{goes_away}");"; crates/mu-server/src/images/tests.rs:886 — "[Ok((960, 480)), Ok((960, 480)), Err(Failure::TooManyPixels)]"; crates/mu-server/src/images/tests/call.rs:262 — ""the picture takes more than 128 MiB after the decode".to_owned()," |  | 6 |
-| The server gives a clean and small picture | MET | crates/mu-server/src/images.rs:692 — "picture = picture.thumbnail(SIDE_MAX, SIDE_MAX);"; crates/mu-server/src/images.rs:695 — "picture.apply_orientation(orientation);"; crates/mu-server/src/images.rs:703 — ".write_to(&mut png, ImageFormat::Png)"; crates/mu-server/src/images/tests.rs:765 — "(960, 480, 960, 480)"; crates/mu-server/src/images/tests.rs:777 — "(200, 400, true, false)"; crates/mu-server/src/images/tests.rs:785 — "assert_eq!(*pixels(&picture).into_rgba8().get_pixel(1, 1), RED);"; crates/mu-server/src/images/tests.rs:884 — "assert_eq!((before, count(&picture.png)), (2, 0));"; crates/mu-server/src/images/tests/call.rs:157 — "assert_eq!((image.width, image.height), (960, 960));" |  | 4 |
-| The server keeps a picture in memory and on the disk | MET | crates/mu-server/src/images/store.rs:153 — "unless_busy(mark(conn, url, now_ms))?;"; crates/mu-server/src/images.rs:512 — "Self::Picture { fetched_ms, .. } => now_ms - fetched_ms < AGE_MAX_MS,"; crates/mu-server/src/images/tests.rs:1188 — "(second.unwrap(), cache.host.requests_for("/1.png")),"; crates/mu-server/src/images/tests.rs:1214 — "assert_eq!(requests, [1, 1, 2], "with no restart");"; crates/mu-server/src/images/tests.rs:941 — "assert_eq!(requests, [1, 1, 2]);" |  | 5 |
-| The kept pictures have a fixed size | MET | crates/mu-server/src/images.rs:493 — ".eviction_policy(EvictionPolicy::lru())"; crates/mu-server/src/images.rs:550 — "self.in_file(move \|file\| file.used(&url, now_ms)).await;"; crates/mu-server/src/images/store.rs:397 — "ORDER BY content_id = ?1 DESC, used_ms DESC, content_id"; crates/mu-server/src/images/tests.rs:964 — "assert_eq!((holds(9), holds(0), holds(1)), (true, true, false));"; crates/mu-server/src/images/tests.rs:1222 — "(1, vec!["/1.png".to_owned(), "/3.png".to_owned()])"; crates/mu-server/src/images/tests.rs:1240 — "["/1.png", "/3.png", "/4.png"].map(str::to_owned).to_vec()," |  | 4 |
-| The file of the pictures is private and can go | MET | crates/mu-server/src/images/store.rs:247 — ".mode(0o600)"; crates/mu-server/src/images/store.rs:191 — "Err(Fault::Bad) if !state.is_replaced => {"; crates/mu-server/src/images/store.rs:202 — "state.is_off = true;"; crates/mu-cli/tests/images.rs:124 — "assert_eq!(files, 0);"; crates/mu-server/src/images/tests.rs:1259 — "assert_eq!((modes.is_empty(), modes), (false, vec![0o600; 3]));"; crates/mu-server/src/images/tests.rs:1272 — "assert_eq!(cache.after_a_fault().await, (true, 1), "damaged pages");"; crates/mu-server/src/images/tests.rs:1296 — "assert_eq!(cache.after_a_fault().await, (true, 1));"; crates/mu-server/src/images/tests.rs:1380 — "(vec![true, true], 1, 1, false)," |  | 4 |
-| The fetches of a world have a rate limit | MET | crates/mu-server/src/images.rs:683 — ".check_key(world)"; crates/mu-server/src/images.rs:514 — "!failure.is_refusal() && (0..FAILURE_MS).contains(&(now_ms - at_ms))"; crates/mu-server/src/images/tests.rs:995 — "(vec![(Failure::Limited, true)], 30)"; crates/mu-server/src/images/tests.rs:1009 — "(true, Err(Failure::Limited), 0)" |  | 5 |
-| The server runs few fetches at the same time | MET | crates/mu-server/src/images.rs:679 — "let Ok(Ok(_place)) = timeout(PLACE_TIME, self.places.acquire()).await else {"; crates/mu-server/src/images.rs:514 — "!failure.is_refusal() && (0..FAILURE_MS).contains(&(now_ms - at_ms))"; crates/mu-server/src/images/tests.rs:1073 — "assert_eq!((early, fifth.await.is_ok()), (0, true));"; crates/mu-server/src/images/tests.rs:1090 — "(failure, failure.can_retry(), host.connections())," |  | 5 |
-| A failure says whether a later call can work | PARTIAL | crates/mu-server/src/images.rs:394 — "Self::TooSlow \| Self::Name \| Self::Connection \| Self::Limited \| Self::Busy => true,"; crates/mu-server/src/images.rs:429 — "Self::Connection"; crates/mu-server/src/images/tests/call.rs:243 — "("/503.png", status(503), true),"; crates/mu-server/src/images/tests/call.rs:393 — "(Failure::Address.to_string(), false)" | "For each other failure it SHALL say that a later call cannot work." Input: a host with a trusted certificate that answers 'HTTP/1.1 200 OK' with the header 'Content-Length: abc'. The connection is neither lost nor refused, but the answer is Failure::Connection, which says that a later call can work (ver-1). The four scenarios hold and have tests, and the two inputs of the earlier grade are fixed. | 6 |
-| An image falls back to its URL | MET | crates/mu-tui/src/pane.rs:634 — "let link = shown.link.as_ref().filter(\|_\| caps.graphics)?;"; crates/mu-tui/src/pane.rs:644 — "Some(format!("{owner}no picture, {reason}: {url}"))"; crates/mu-tui/src/pane.rs:435 — "(link.start, text.len())"; crates/mu-tui/src/window.rs:89 — "let text = clean(&line.text);"; crates/mu-tui/tests/pane.rs:540 — "assert_eq!(rows(&render(&mut pane, 40, 3)), [MAP, "", ""]);"; crates/mu-tui/tests/pane.rs:553 — "["https://x/\\u{FFFD}[2J\\u{FFFD}"]"; crates/mu-tui/tests/pane.rs:568 — "assert_eq!(pane.release().as_deref(), Some(MAP));"; crates/mu-tui/tests/pane.rs:580 — "(vec![MAP.to_owned(), String::new(), String::new()], (2, 5))"; crates/mu-tui/tests/pane.rs:599 — ""no picture, the host answered with the status 404: {MAP}""; crates/mu-tui/tests/pane.rs:727 — "(vec![format!("alpha/aria: {MAP}")], url.clone(), (1, 5), url)" |  | 4 |
-| A picture that comes does not move the place of the reader | MET | crates/mu-tui/src/pane.rs:289 — "&& self.pictures.image(&link.url) != pictures.image(&link.url)"; crates/mu-tui/src/pane.rs:291 — "anchor.byte = 0;"; crates/mu-tui/src/pane.rs:506 — "return Some((anchor.line, row_index(&rows, anchor.byte)));"; crates/mu-tui/src/model.rs:610 — "self.panes.set_pictures(self.album.pictures());"; crates/mu-tui/tests/pane.rs:648 — "("10", "\\u{10EEEE}\\u{0312}\\u{0305}")"; crates/mu-tui/tests/pane.rs:676 — "(&["first".to_owned(), MAP.to_owned()][..], "first")"; crates/mu-tui/tests/pane.rs:692 — "(top.as_str(), after[0].as_str(), back.as_str()),"; crates/mu-tui/tests/pane.rs:745 — "assert_eq!((before, pane.copy_text()), (want.clone(), want));" |  | 4 |
-| A span and a metric for each fetch of a picture | MET | crates/mu-server/src/images.rs:605 — "let record = Record::start(world);"; crates/mu-server/src/images.rs:376 — "self.span.record("otel.status_code", "ERROR");"; crates/mu-server/src/images.rs:383 — ""monotonic_counter.mu.image.fetches" = 1_u64,"; crates/mu-server/src/images/tests.rs:1443 — "spans[0].contains("image.fetch{mu.world=alpha/aria mu.image.result=\\"ok\\"}"),"; crates/mu-server/src/images/tests.rs:1463 — "spans[0].contains("mu.image.result=\\"blocked\\" otel.status_code=\\"ERROR\\""),"; crates/mu-server/src/images/tests.rs:1477 — "assert_eq!((spans.len(), counts.len()), (1, 1));" |  | 4 |
-| No URL of a picture in the telemetry | MET | crates/mu-server/src/images.rs:259 — "tracing::dispatcher::with_default(&tracing::Dispatch::none(), \|\| {"; crates/mu-server/src/images.rs:210 — ".with_custom_certificate_verifier(Arc::new(Silent(roots?)))"; crates/mu-server/src/images.rs:714 — "let mut response = sent.map_err(\|error\| Failure::of(&error))?;"; crates/mu-cli/tests/telemetry.rs:1344 — "assert!(!text.contains(part), "{part}: {text}");"; crates/mu-server/src/images/tests.rs:1580 — "assert!(!logs.text().contains("localhost"), "{}", logs.text());" |  | 5 |
-| The client asks for the pictures on the screen | MET | crates/mu-tui/src/run.rs:302 — "if model.wants_pictures() {"; crates/mu-tui/src/run.rs:171 — "if outcome.graphics {"; crates/mu-tui/src/model/album.rs:142 — "if !core.ask_picture(*event, url.clone()) {"; crates/mu-tui/tests/pictures.rs:246 — "assert_eq!((before, rig.asked), (0, vec![A.to_owned()]));"; crates/mu-tui/tests/pictures.rs:271 — "assert_eq!((frames, wants, first.as_slice()), (1, false, &urls[..4]));" |  | 4 |
-| The terminal gets a picture before the frame that shows it | MET | crates/mu-tui/src/run.rs:318 — "screen::send_image(out, restore, image, &png)?;"; crates/mu-tui/src/update.rs:234 — "effects.extend(model.take_pictures());"; crates/mu-tui/src/model/album.rs:176 — ".position(\|held\| held.content == picture.content_id);"; crates/mu-tui/tests/pictures.rs:302 — "(comes_before_its_frame(&rig, from), rig.ids()),"; crates/mu-tui/tests/pictures.rs:346 — "assert_eq!((rig.written(b"\\x1b_Ga=T"), rig.ids()), (1, vec![256, 256]));" |  | 4 |
-| A picture has a size in cells | MET | crates/mu-tui/src/pictures.rs:34 — "(width.div_ceil(cell_width), height.div_ceil(cell_height))"; crates/mu-tui/src/model/album.rs:89 — "self.cell = cell.unwrap_or(CELL);"; crates/mu-tui/src/pictures.rs:157 — "[(10, 3), (40, 10), (20, 20), (40, 1), (10, 5)]"; crates/mu-tui/tests/screen.rs:40 — "assert_eq!(sizes.map(\|size\| cell_pixels(&size)), [None; 3]);" |  | 4 |
-| An error of the terminal shows | MET | crates/mu-tui/src/model/album.rs:265 — "pub(crate) fn refuse(&mut self, id: u32, message: &str) {"; crates/mu-tui/src/model/album.rs:271 — "} else if let Some((_, content)) = deleted.and_then(\|at\| self.deleted.remove(at)) {"; crates/mu-tui/src/model/album.rs:174 — "if let Some((_, reason)) = refused.find(\|(content, _)\| *content == picture.content_id) {"; crates/mu-tui/src/pane.rs:656 — "let (reason, _) = profile.cut(reason, room.max(REASON_MIN), false);"; crates/mu-tui/src/model/late_replies.rs:141 — "if body.chars().count() < GRAPHICS_KEYS {"; crates/mu-tui/tests/pictures.rs:385 — "let row = format!("no picture, the terminal refused it (ENOMEM:no space): {A}");"; crates/mu-tui/tests/pictures.rs:437 — "shown.contains(&format!("x: {A}")),"; crates/mu-tui/tests/pictures.rs:535 — "rig.written(b"\\x1b_Ga=T") - sent" |  | 5 |
-| The client asks again only if that can help | MET | crates/mu-tui/src/pictures.rs:123 — "Some(State::Failed { retry_at, .. }) => retry_at.is_some_and(\|at\| now_ms >= at),"; crates/mu-tui/src/pictures.rs:100 — "if numbers().count() > FAILURES_MAX"; crates/mu-tui/tests/pictures.rs:377 — "assert_eq!((early, rig.asked.len()), (1, 2));"; crates/mu-tui/tests/pictures.rs:589 — "assert_eq!(&rig.asked[before..], &[url(0)]);" |  | 4 |
-| The terminal holds few pictures | MET | crates/mu-tui/src/model/album.rs:193 — "if self.held.len() >= HELD_MAX {"; crates/mu-tui/src/model/album.rs:236 — ".filter(\|(_, held)\| held.seen < self.frame)"; crates/mu-tui/src/screen.rs:227 — "out.write_all(&kitty::delete(id))?;"; crates/mu-tui/tests/pictures.rs:559 — "(64, true, 0, 65)"; crates/mu-tui/tests/pictures.rs:603 — "assert!(delete.is_some() && delete < screen, "{left:?}");" |  | 4 |
-| The images of a world are off by default | MET | crates/mu-core/src/world/layer.rs:269 — "pub mode: Option<ImagesMode>,"; crates/mu-core/src/world/resolve.rs:306 — "mode: Some(defaults.images_mode),"; crates/mu-core/src/world/mod.rs:107 — "images_mode: ImagesMode::Off,"; crates/mu-cli/src/world.rs:616 — ""images.mode" => toml::Value::try_from(world.images).ok()?,"; crates/mu-cli/tests/world_config.rs:1224 — "let line = "mode = \\"off\\" # default";"; crates/mu-cli/tests/world_config.rs:1235 — "("alpha/aria", "mode = \\"fetch\\" # global.toml"),"; crates/mu-cli/tests/world_config.rs:1251 — "&["games/alpha.toml", "images.mode"]," |  | 4 |
-| A shared plugin layer cannot turn on the images | MET | crates/mu-core/src/world/check.rs:89 — "("images.mode", images.mode.is_some()),"; crates/mu-core/src/world/check.rs:47 — "if layer.trust == Trust::SharedPlugin"; crates/mu-core/tests/world_config.rs:319 — "plugin_cannot_set("images.mode", fields);" |  | 4 |
-| A reload applies the images to an open session | MET | crates/mu-core/src/session.rs:348 — "self.images = *images;"; crates/mu-core/src/world/mod.rs:705 — "\|\| *images != old.images"; crates/mu-server/src/service.rs:772 — "move \|event\| match portal.images(&event.world) {"; crates/mu-server/src/service.rs:1361 — "match self.portal.images(world) {"; crates/mu-cli/tests/images.rs:178 — "(world.line(URL).await.image_urls, world.game.connects())," |  | 4 |
-| The tables and arrays of a layer | MET | crates/mu-core/src/world/layer.rs:319 — "images: Option<ImagesFields>,"; crates/mu-core/src/world/layer.rs:295 — "#[serde(deny_unknown_fields)]"; crates/mu-core/src/world/parse.rs:58 — "ConfigError::field(place, path, error.inner().message())"; crates/mu-cli/tests/world_config.rs:526 — "fails_naming(&config.list(), &["games/alpha.toml", field]);"; crates/mu-cli/tests/world_config.rs:1135 — "fails_naming(&config.list(), &["games/alpha.toml", "keepalive.command"]);"; crates/mu-cli/tests/world_config.rs:485 — "has_line(tls, "enabled = true # global.toml");"; crates/mu-cli/tests/world_config.rs:1600 — "fails_naming(&config.list(), &["games/alpha.toml", "scripts"]);"; crates/mu-cli/tests/world_config.rs:894 — "fails_naming(&with_names(line).list(), &["games/alpha.toml", field]);"; crates/mu-cli/tests/world_config.rs:1450 — "fails_naming(&config.list(), &["games/alpha.toml", "rules: "]);"; crates/mu-cli/tests/world_config.rs:1498 — "fails_naming(&config.list(), &["games/alpha.toml", field]);" |  | 4 |
+| A line has a kind and no part of the theme | MET | crates/mu-model/src/edge.rs:107 — "Image {"; crates/mu-model/src/server.rs:218 — "self.push_to(key, &owner, LineKind::Image { event: event.seq }, url);"; crates/mu-model/tests/lines.rs:171 — "(LineKind::Notice(Level::Warning), "unknown command /nosuch")"; crates/mu-model/tests/lines.rs:188 — "assert_eq!((line.text.as_str(), line.runs), ("ab", vec![red]));"; crates/mu-model/tests/lines.rs:208 — "(Some(ARIA), "hi")"; crates/mu-model/tests/pictures.rs:100 — "[game("look"), image(7, A), image(7, B)]" |  | 7 |
+| Each other change names its parts | MET | crates/mu-model/src/state.rs:232 — "StatePart::Pictures,"; crates/mu-model/src/state.rs:611 — "StatePart::Pictures => a.pictures != b.pictures,"; crates/mu-model/tests/pictures.rs:289 — "assert_eq!(rig.changed(), [parts(&[StatePart::Pictures])]);"; crates/mu-model/tests/changes.rs:154 — "[parts(&[StatePart::Worlds, StatePart::Focus])]"; crates/mu-model/tests/changes.rs:192 — "assert_eq!((rig.changed(), rig.alert()), (vec![], warning));" |  | 7 |
+| A picture gets an image line under its text line | MET | crates/mu-model/src/server.rs:204 — "let images: Vec<StyledText> = if self.pictures.draws() {"; crates/mu-model/src/server.rs:213 — "for key in &keys {"; crates/mu-model/tests/pictures.rs:117 — "assert_eq!(lines, [want.clone(), want]);"; crates/mu-model/tests/pictures.rs:126 — "assert_eq!(lines, []);"; crates/mu-model/tests/pictures.rs:137 — "(None, vec![game("look"), image(1, A), game("end")])"; crates/mu-model/tests/pictures.rs:163 — "(true, false)" |  | 7 |
+| The core asks for a picture only when the client asks | MET | crates/mu-model/src/state/pictures.rs:49 — "} else if self.asked.len() + self.answers.len() >= PLACES {"; crates/mu-model/src/core.rs:185 — "if request == Request::New {"; crates/mu-model/tests/pictures.rs:171 — "assert_eq!(asked(&rig), Vec::<String>::new());"; crates/mu-model/tests/pictures.rs:191 — "[true, true, true, true, false]"; crates/mu-model/tests/pictures.rs:208 — "assert_eq!(asked(&rig), ["5"]);" |  | 7 |
+| The client takes each answer one time | MET | crates/mu-model/src/state/pictures.rs:70 — "std::mem::take(&mut self.answers)"; crates/mu-model/src/calls.rs:329 — "Ok(Err(failure)) => PictureResult::Failure(PictureFailure {"; crates/mu-model/src/calls.rs:335 — "can_retry: true,"; crates/mu-model/tests/pictures.rs:218 — "[vec![answer(A, picture())], vec![]]"; crates/mu-cli/tests/images.rs:293 — "PictureResult::Failure(expected)"; crates/mu-model/tests/pictures.rs:268 — "assert_eq!((reason.is_empty(), *can_retry), (false, true));"; crates/mu-model/tests/pictures.rs:279 — "(1, vec![answer(A, picture())])" |  | 7 |
+| The sub-models of the terminal client keep their fields private | MET | crates/mu-tui/src/model/album.rs:54 — "pub(crate) struct Album {"; crates/mu-model/src/state/pictures.rs:10 — "pub(crate) struct Pictures {"; crates/mu-cli/tests/source_rules.rs:1092 — "let sub_models = ["panes", "editors", "keys", "late_replies", "edits", "album"];"; crates/mu-cli/tests/source_rules.rs:1098 — "let sub_models = ["session", "layout_set", "notices", "lines", "pictures"];"; crates/mu-cli/tests/source_rules.rs:1081 — ""{file} does not exist""; crates/mu-cli/tests/source_rules.rs:296 — "let tokens = TokenStream::from_str(text)"; crates/mu-cli/tests/source_rules.rs:1110 — "[field_hit(file, "focus")]"; crates/mu-cli/tests/source_rules.rs:1119 — "[field_hit(file, "PaneId")]" |  | 7 |
+| An event names the pictures of its line | MET | crates/mu-server/src/images.rs:164 — "if event.kind != EventKind::Line \|\| event.source != Source::Game \|\| !is_shown {"; crates/mu-server/src/service.rs:773 — "Some(ImagesMode::Fetch) => images.of_event(event),"; crates/mu-server/src/images.rs:196 — "self.allowed(&url) && EXTENSIONS.iter().any(\|end\| path.ends_with(end))"; crates/mu-cli/tests/images.rs:129 — "assert_eq!(world.line(&text).await.image_urls, [URL]);"; crates/mu-cli/tests/images.rs:176 — "(vec!["__player_names".to_owned()], Vec::<String>::new())"; crates/mu-server/src/images/tests.rs:86 — "assert_eq!(find(line), Vec::<String>::new(), "{line}");" |  | 7 |
+| The pictures of one line have a limit | MET | crates/mu-server/src/images.rs:173 — "let start = &visible[..visible.floor_char_boundary(TEXT_MAX)];"; crates/mu-server/src/images.rs:182 — "if self.names_picture(url) && !found.iter().any(\|known\| known == url) {"; crates/mu-server/src/images.rs:193 — "text.len() <= URL_MAX"; crates/mu-server/src/images/tests.rs:93 — "assert_eq!(find(&urls.join(" ")), urls[..4]);"; crates/mu-server/src/images/tests.rs:128 — "assert_eq!(find(&line), Vec::<String>::new(), "{rest} {over}");"; crates/mu-server/src/images/tests.rs:111 — "assert_eq!(find(&url), [url]);" |  | 7 |
+| A client gets a picture by the event that names it | MET | crates/mu-server/src/service.rs:1350 — "let event = page.events.first().filter(\|event\| event.seq == seq);"; crates/mu-server/src/service.rs:1376 — "return Err(ConnectError::unavailable("the server stops"));"; crates/mu-server/src/images.rs:532 — "content_id: hex::encode(Sha256::digest(&png)),"; crates/mu-server/src/images/tests/call.rs:157 — "assert_eq!(image.content_id, hex::encode(Sha256::digest(&image.png)));"; crates/mu-server/src/images/tests/call.rs:194 — "assert_eq!(codes, [const { Err(ErrorCode::NotFound) }; 3]);"; crates/mu-server/src/images/tests/call.rs:494 — "assert_eq!(answer.unwrap_err(), ErrorCode::Unavailable);"; crates/mu-cli/tests/images.rs:237 — "("failed_precondition", "alpha/aria: images.mode is \\"off\\"")" |  | 7 |
+| The server fetches only on a request of a client | MET | crates/mu-server/src/service.rs:1372 — "got = self.images.get(world, request.url) => got,"; crates/mu-server/src/images/tests/call.rs:513 — "assert_eq!((named, host.connections()), (vec![url], 1));" |  | 7 |
+| A fetch reaches only a public address | MET | crates/mu-server/src/images.rs:135 — ".fold(Acl::new().deny_local_network(), Acl::deny_cidr)"; crates/mu-server/src/images.rs:228 — ".dns_resolver(Resolver(self.acl.clone()))"; crates/mu-server/src/images.rs:230 — ".no_proxy()"; crates/mu-server/src/images/tests.rs:373 — "assert_eq!(check(host), Err(Failure::Address), "{host}");"; crates/mu-server/src/images/tests.rs:402 — "(Failure::Address, 0)"; crates/mu-cli/tests/images.rs:226 — "assert!(proxy.accept().is_err(), "the server connected to the proxy");" |  | 7 |
+| A redirect follows the rules of the first URL | MET | crates/mu-server/src/images.rs:214 — "if attempt.previous().len() > REDIRECTS_MAX {"; crates/mu-server/src/images.rs:217 — "if !rules.allowed(attempt.url()) {"; crates/mu-server/src/images/tests.rs:419 — "(Err(Failure::Redirects), 0)"; crates/mu-server/src/images/tests.rs:437 — "assert_eq!((failure, other.connections()), (Err(Failure::Redirect), 0));"; crates/mu-server/src/images/tests/call.rs:273 — ""the host gives too many redirects".to_owned()," |  | 7 |
+| A request tells the host little | MET | crates/mu-server/src/images.rs:233 — ".user_agent("mu")"; crates/mu-server/src/images.rs:232 — ".referer(false)"; crates/mu-server/src/images.rs:756 — "let sent = client.get(url).send().await;"; crates/mu-server/src/images/tests.rs:471 — "let expected = vec![("accept", "*/*"), ("user-agent", "mu")];"; crates/mu-server/src/images/tests.rs:472 — "assert_eq!(names, vec![expected; 3]);" |  | 7 |
+| A fetch has a size limit and a time limit | MET | crates/mu-server/src/images.rs:740 — "timeout(FETCH_TIME, async {"; crates/mu-server/src/images.rs:772 — "if file.len() + chunk.len() > BODY_MAX {"; crates/mu-server/src/images/tests.rs:555 — "assert_eq!(widths, [Ok(3), Err(Failure::TooLarge)]);"; crates/mu-server/src/images/tests.rs:597 — "(Err(Failure::TooSlow), 20)"; crates/mu-server/src/images/tests/call.rs:253 — ""the file is larger than 8 MiB".to_owned(),"; crates/mu-server/src/images/tests/call.rs:475 — "("the fetch took longer than 20 seconds".to_owned(), true)" |  | 7 |
+| The content decides the type | MET | crates/mu-server/src/images.rs:800 — ".with_guessed_format()"; crates/mu-server/src/images.rs:759 — "if !status.is_success() {"; crates/mu-server/src/images/tests.rs:682 — "let picture = images.fetch(&host.url("/a.jpg")).await.unwrap();"; crates/mu-server/src/images/tests.rs:717 — "(cut, whole.map(\|picture\| picture.width)),"; crates/mu-server/src/images/tests/call.rs:258 — ""the file is no PNG, JPEG, GIF or WebP picture".to_owned()," |  | 7 |
+| A picture has a size limit after the decode | MET | crates/mu-server/src/images.rs:809 — "if decoder.total_bytes() > DECODED_MAX {"; crates/mu-server/src/images.rs:785 — "let place = Arc::clone(&self.decodes).acquire_owned().await;"; crates/mu-server/src/images/tests.rs:839 — "assert_eq!(images.decodes.available_permits(), 0, "{goes_away}");"; crates/mu-server/src/images/tests.rs:881 — "[Ok((960, 480)), Ok((960, 480)), Err(Failure::TooManyPixels)]"; crates/mu-server/src/images/tests/call.rs:263 — ""the picture takes more than 128 MiB after the decode".to_owned()," |  | 7 |
+| The server gives a clean and small picture | MET | crates/mu-server/src/images.rs:815 — "picture = picture.thumbnail(SIDE_MAX, SIDE_MAX);"; crates/mu-server/src/images.rs:818 — "picture.apply_orientation(orientation);"; crates/mu-server/src/images/tests.rs:784 — "(960, 480, 960, 480)"; crates/mu-server/src/images/tests.rs:796 — "(200, 400, true, false)"; crates/mu-server/src/images/tests.rs:804 — "assert_eq!(*pixels(&picture).into_rgba8().get_pixel(1, 1), RED);"; crates/mu-server/src/images/tests.rs:898 — "assert_eq!((before, count(&picture.png)), (2, 0));"; crates/mu-server/src/images/tests/call.rs:167 — "assert!(image.png.len() > 960 * 960 * 4);" |  | 7 |
+| The server keeps a picture in memory and on the disk | MET | crates/mu-server/src/images.rs:662 — ".or_insert_with_if(self.load(world, url, now_ms), \|kept\| !kept.holds(now_ms))"; crates/mu-server/src/images.rs:558 — "Self::Picture { fetched_ms, .. } => now_ms - fetched_ms < AGE_MAX_MS,"; crates/mu-server/src/images/store.rs:332 — "WHERE url = ?1 AND fetched_ms > ?2","; crates/mu-server/src/images/store.rs:382 — ""DELETE FROM urls WHERE fetched_ms <= ?1","; crates/mu-server/src/images/tests.rs:1232 — "assert_eq!((early, late), (1, 2), "with a restart");"; crates/mu-server/src/images/tests.rs:948 — "assert_eq!(requests, [1, 1, 2]);"; crates/mu-server/src/images/tests.rs:1210 — "assert_eq!((second, cache.host.requests_for("/1.png")), (first, 1));" |  | 7 |
+| The kept pictures have a fixed size | MET | crates/mu-server/src/images.rs:616 — ".eviction_policy(EvictionPolicy::lru())"; crates/mu-server/src/images.rs:673 — "self.in_file(move \|file\| file.used(&url, now_ms)).await;"; crates/mu-server/src/images/store.rs:434 — "ORDER BY content_id = ?1 DESC, used_ms DESC, content_id"; crates/mu-server/src/images/tests.rs:978 — "assert_eq!((holds(9), holds(0), holds(1)), (true, true, false));"; crates/mu-server/src/images/tests.rs:1260 — "(1, vec!["/1.png".to_owned(), "/3.png".to_owned()])"; crates/mu-server/src/images/tests.rs:1278 — "["/1.png", "/3.png", "/4.png"].map(str::to_owned).to_vec()," |  | 7 |
+| The file of the pictures is private and can go | MET | crates/mu-server/src/images/store.rs:262 — ".mode(0o600)"; crates/mu-server/src/images/store.rs:199 — "Err(Fault::Bad(cause)) if !state.is_replaced => {"; crates/mu-server/src/images/store.rs:217 — "state.is_off = true;"; crates/mu-server/src/images/tests.rs:1297 — "assert_eq!((modes.is_empty(), modes), (false, vec![0o600; 3]));"; crates/mu-server/src/images/tests.rs:1310 — "assert_eq!(cache.after_a_fault().await, (true, 1), "damaged pages");"; crates/mu-server/src/images/tests.rs:1446 — "(vec![true, true], 1, 1, false),"; crates/mu-cli/tests/images.rs:143 — "assert_eq!(files, 0);" |  | 7 |
+| The fetches of a world have a rate limit | MET | crates/mu-server/src/images.rs:606 — "let quota = Quota::with_period(REFILL)"; crates/mu-server/src/images.rs:560 — "!failure.is_refusal() && (0..FAILURE_MS).contains(&(now_ms - at_ms))"; crates/mu-server/src/images/tests.rs:1002 — "(vec![(Failure::Limited, true)], 30)"; crates/mu-server/src/images/tests.rs:1016 — "(true, Err(Failure::Limited), 0)"; crates/mu-server/src/images/tests.rs:1029 — "assert_eq!((refused, later.is_ok()), (Err(Failure::Limited), true));" |  | 7 |
+| The server runs few fetches at the same time | MET | crates/mu-server/src/images.rs:722 — "let Ok(Ok(_place)) = timeout(PLACE_TIME, self.places.acquire()).await else {"; crates/mu-server/src/images/tests.rs:1079 — "assert_eq!((early, fifth.await.is_ok()), (0, true));"; crates/mu-server/src/images/tests.rs:1097 — "(Failure::Busy, true, 4)" |  | 7 |
+| A failure says whether a later call can work | MET | crates/mu-server/src/images.rs:398 — "Self::Status(status) => status == 429 \|\| (500..600).contains(&status),"; crates/mu-server/src/images.rs:441 — "if is_lost {"; crates/mu-server/src/images/tests/call.rs:244 — "("/503.png", status(503), true),"; crates/mu-server/src/images/tests/call.rs:356 — ""HTTP/1.1 200 OK\\r\\nContent-Length: abc\\r\\n\\r\\n","; crates/mu-server/src/images/tests/call.rs:292 — "("the certificate of the host is not valid".to_owned(), false)"; crates/mu-server/src/images/tests/call.rs:460 — "(Failure::Address.to_string(), false)" |  | 7 |
+| An image falls back to its URL | MET | crates/mu-tui/src/pane.rs:638 — "let link = shown.link.as_ref().filter(\|_\| caps.graphics)?;"; crates/mu-tui/src/pane.rs:491 — "} else if shown.link.is_some() {"; crates/mu-tui/src/pane.rs:655 — "let row = \|reason: &str\| format!("{owner}no picture, {reason}: {url}");"; crates/mu-tui/src/window.rs:89 — "let text = clean(&line.text);"; crates/mu-tui/src/pane.rs:438 — "(link.start, text.len())"; crates/mu-tui/tests/pane.rs:541 — "assert_eq!(rows(&render(&mut pane, 40, 3)), [MAP, "", ""]);"; crates/mu-tui/tests/pane.rs:554 — "["https://x/\\u{FFFD}[2J\\u{FFFD}"]"; crates/mu-tui/tests/pane.rs:569 — "assert_eq!(pane.release().as_deref(), Some(MAP));"; crates/mu-tui/tests/pane.rs:600 — ""no picture, the host answered with the status 404: {MAP}""; crates/mu-tui/tests/pane.rs:728 — "(vec![format!("alpha/aria: {MAP}")], url.clone(), (1, 5), url)" |  | 7 |
+| A picture that comes does not move the place of the reader | MET | crates/mu-tui/src/pane.rs:292 — "&& self.pictures.image(&link.url) != pictures.image(&link.url)"; crates/mu-tui/src/pane.rs:294 — "anchor.byte = 0;"; crates/mu-tui/src/pane.rs:507 — "if let Some(anchor) = self.anchor {"; crates/mu-tui/src/pane.rs:420 — "if shown.link.is_some() {"; crates/mu-tui/src/model/panes.rs:89 — "pane.state.set_pictures(Arc::clone(pictures));"; crates/mu-tui/tests/pane.rs:649 — "("10", "\\u{10EEEE}\\u{0312}\\u{0305}")"; crates/mu-tui/tests/pane.rs:677 — "(&["first".to_owned(), MAP.to_owned()][..], "first")"; crates/mu-tui/tests/pane.rs:696 — "MAP,"; crates/mu-tui/tests/pane.rs:746 — "assert_eq!((before, pane.copy_text()), (want.clone(), want));" |  | 7 |
+| A span and a metric for each fetch of a picture | MET | crates/mu-server/src/images.rs:480 — "let span = tracing::info_span!("; crates/mu-server/src/images.rs:501 — "if self.result != "ok" {"; crates/mu-server/src/images.rs:509 — ""monotonic_counter.mu.image.fetches" = 1_u64,"; crates/mu-server/src/images.rs:728 — "let record = Record::start(world);"; crates/mu-server/src/images/tests.rs:1509 — "spans[0].contains("image.fetch{mu.world=alpha/aria mu.image.result=\\"ok\\"}"),"; crates/mu-server/src/images/tests.rs:1529 — "spans[0].contains("mu.image.result=\\"blocked\\" otel.status_code=\\"ERROR\\""),"; crates/mu-server/src/images/tests.rs:1543 — "assert_eq!((spans.len(), counts.len()), (1, 1));"; crates/mu-cli/tests/telemetry.rs:1338 — "assert_eq!(fetches.len(), 2, "{fetches:?}");" |  | 7 |
+| No URL of a picture in the telemetry | MET | crates/mu-server/src/images.rs:259 — "tracing::dispatcher::with_default(&tracing::Dispatch::none(), \|\| {"; crates/mu-server/src/images.rs:757 — "let mut response = sent.map_err(\|error\| Failure::of(&error))?;"; crates/mu-server/src/images.rs:241 — ".map_err(\|error\| error.without_url().to_string())"; crates/mu-cli/tests/telemetry.rs:1343 — "for part in ["10.77.88.99", "marker-9c1d"] {"; crates/mu-server/src/images/tests.rs:1561 — "!texts.contains("marker-9c1d") && !texts.contains("localhost"),"; crates/mu-server/src/images/tests.rs:1617 — "assert!(!logs.text().contains("localhost"), "{}", logs.text());" |  | 7 |
+| The client asks for the pictures on the screen | MET | crates/mu-tui/src/model.rs:583 — "self.caps.graphics && self.album.wants(self.now_ms)"; crates/mu-tui/src/run.rs:302 — "if model.wants_pictures() {"; crates/mu-tui/src/run.rs:172 — "core.draw_pictures();"; crates/mu-tui/src/model/album.rs:151 — "if !core.ask_picture(*event, url.clone()) {"; crates/mu-tui/tests/pictures.rs:246 — "assert_eq!((before, rig.asked), (0, vec![A.to_owned()]));"; crates/mu-tui/tests/pictures.rs:271 — "assert_eq!((frames, wants, first.as_slice()), (1, false, &urls[..4]));"; crates/mu-tui/tests/pictures.rs:256 — "(true, false, 0)" |  | 7 |
+| The terminal gets a picture before the frame that shows it | MET | crates/mu-tui/src/model/album.rs:212 — "effects.push(Effect::TransmitImage {"; crates/mu-tui/src/run.rs:319 — "screen::send_image(out, restore, image, &png)?;"; crates/mu-tui/src/update.rs:235 — "effects.extend(model.take_pictures());"; crates/mu-tui/src/model/album.rs:187 — "self.add_url(at, url, seen);"; crates/mu-tui/tests/pictures.rs:302 — "(comes_before_its_frame(&rig, from), rig.ids()),"; crates/mu-tui/tests/pictures.rs:283 — "assert_eq!((rig.written(b"\\x1b_Ga=T"), rig.ids()), (1, vec![256]));"; crates/mu-tui/tests/pictures.rs:346 — "assert_eq!((rig.written(b"\\x1b_Ga=T"), rig.ids()), (1, vec![256, 256]));" |  | 7 |
+| A picture has a size in cells | PARTIAL | crates/mu-tui/src/pictures.rs:33 — "let (columns, rows) = if width <= box_width && height <= box_height {"; crates/mu-tui/src/model/album.rs:98 — "self.cell = cell.unwrap_or(CELL);"; crates/mu-tui/src/pictures.rs:154 — ".map(\|(width, height)\| size_in_cells(width, height, CELL));"; crates/mu-tui/tests/pictures.rs:66 — "let msgs = first_msgs(&client.core, None, outcome, Vec::new());"; crates/mu-tui/tests/pictures.rs:216 — "assert_eq!(rig.ids(), [256]);" | The code holds for each scenario. The scenario 'No cell size' has no test that fails without its behavior: the_size_in_cells passes CELL to size_in_cells itself and never runs a terminal that gives no cell. The only path with no cell in the tests (Rig::new sends Msg::Cell(None)) gives pictures of 10 by 20 pixels and counts rows, so Album::set_cell with a fallback of 20 by 40 or 5 by 20 pixels passes every test, while a picture of 100 by 100 pixels then takes 5 by 3 or 20 by 5 cells. Fix: add a test in crates/mu-tui/tests/pictures.rs that gives a picture of 100 by 100 pixels to Rig::new (no cell) and asserts 10 columns and 5 rows of placeholders. | 7 |
+| An error of the terminal shows | MET | crates/mu-tui/src/model/album.rs:283 — "let reason = format!("the terminal refused it ({message})");"; crates/mu-tui/src/model/album.rs:176 — "if let Some((_, reason)) = refused.find(\|(content, _)\| *content == picture.content_id) {"; crates/mu-tui/src/model/late_replies.rs:141 — "if body.chars().count() < GRAPHICS_KEYS {"; crates/mu-tui/src/pane.rs:657 — "let (reason, _) = profile.cut(reason, room.max(REASON_MIN), false);"; crates/mu-tui/tests/pictures.rs:385 — "let row = format!("no picture, the terminal refused it (ENOMEM:no space): {A}");"; crates/mu-tui/tests/pictures.rs:437 — "shown.contains(&format!("x: {A}")),"; crates/mu-tui/tests/pictures.rs:476 — "(true, 2, true, 1)"; crates/mu-tui/tests/pictures.rs:486 — "assert_eq!((rig.rows(), rig.client.input()), (before, String::new()));" |  | 7 |
+| The client asks again only if that can help | MET | crates/mu-tui/src/model/album.rs:167 — "let retry_at = can_retry.then(\|\| now_ms.saturating_add(RETRY_MS));"; crates/mu-tui/src/pictures.rs:123 — "Some(State::Failed { retry_at, .. }) => retry_at.is_some_and(\|at\| now_ms >= at),"; crates/mu-tui/src/pictures.rs:100 — "if numbers().count() > FAILURES_MAX"; crates/mu-tui/tests/pictures.rs:377 — "assert_eq!((early, rig.asked.len()), (1, 2));"; crates/mu-tui/tests/pictures.rs:363 — "(1, true)"; crates/mu-tui/tests/pictures.rs:613 — "assert_eq!(&rig.asked[before..], &[url(0)]);" |  | 7 |
+| The terminal holds few pictures | MET | crates/mu-tui/src/model/album.rs:202 — "if self.held.len() >= HELD_MAX {"; crates/mu-tui/src/model/album.rs:245 — ".filter(\|(_, held)\| held.seen < self.frame)"; crates/mu-tui/src/model/album.rs:133 — "&& !self.full()"; crates/mu-tui/src/screen.rs:227 — "out.write_all(&kitty::delete(id))?;"; crates/mu-tui/tests/pictures.rs:517 — "(Some(&256), 1, 1)"; crates/mu-tui/tests/pictures.rs:583 — "(64, true, 0, 65)"; crates/mu-tui/tests/pictures.rs:551 — "(&[deleted.clone()][..], true)"; crates/mu-tui/tests/pictures.rs:627 — "assert!(delete.is_some() && delete < screen, "{left:?}");" |  | 7 |
+| The images of a world are off by default | MET | crates/mu-core/src/world/layer.rs:266 — "pub struct ImagesFields {"; crates/mu-core/src/world/resolve.rs:305 — "images: Some(ImagesFields {"; crates/mu-core/src/world/resolve.rs:58 — ""images.mode","; crates/mu-core/src/world/mod.rs:315 — "Off,"; crates/mu-cli/tests/world_config.rs:1224 — "let line = "mode = \\"off\\" # default";"; crates/mu-cli/tests/world_config.rs:1236 — "("beta/bryn", "mode = \\"off\\" # characters/beta/bryn.toml"),"; crates/mu-cli/tests/world_config.rs:1251 — "&["games/alpha.toml", "images.mode"]," |  | 7 |
+| A shared plugin layer cannot turn on the images | MET | crates/mu-core/src/world/check.rs:89 — "("images.mode", images.mode.is_some()),"; crates/mu-core/src/world/check.rs:47 — "if layer.trust == Trust::SharedPlugin"; crates/mu-core/tests/world_config.rs:319 — "plugin_cannot_set("images.mode", fields);"; crates/mu-core/tests/world_config.rs:194 — "error.contains("colors")" |  | 7 |
+| A reload applies the images to an open session | MET | crates/mu-core/src/session.rs:348 — "self.images = *images;"; crates/mu-core/src/world/mod.rs:705 — "\|\| *images != old.images"; crates/mu-server/src/service.rs:772 — "move \|event\| match portal.images(&event.world) {"; crates/mu-server/src/service.rs:1361 — "match self.portal.images(world) {"; crates/mu-cli/tests/images.rs:196 — "(world.line(URL).await.image_urls, world.game.connects()),"; crates/mu-cli/tests/images.rs:197 — "(vec![URL.to_owned()], 1)" |  | 7 |
+| The tables and arrays of a layer | MET | crates/mu-core/src/world/layer.rs:319 — "images: Option<ImagesFields>,"; crates/mu-core/src/world/layer.rs:265 — "#[serde(deny_unknown_fields)]"; crates/mu-cli/tests/world_config.rs:526 — "fails_naming(&config.list(), &["games/alpha.toml", field]);"; crates/mu-cli/tests/world_config.rs:1135 — "fails_naming(&config.list(), &["games/alpha.toml", "keepalive.command"]);"; crates/mu-cli/tests/world_config.rs:486 — "has_line(tls, &format!("pin = \\"{pin}\\" # games/alpha.toml"));"; crates/mu-cli/tests/world_config.rs:1600 — "fails_naming(&config.list(), &["games/alpha.toml", "scripts"]);"; crates/mu-cli/tests/world_config.rs:1450 — "fails_naming(&config.list(), &["games/alpha.toml", "rules: "]);"; crates/mu-cli/tests/world_config.rs:1251 — "&["games/alpha.toml", "images.mode"]," |  | 7 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| A notice | crates/mu-model/tests/lines.rs: a_notice_has_its_kind | covered | pass | 4 |
-| A line with a color of the game | crates/mu-model/tests/lines.rs: a_game_color_is_a_run | covered | pass | 4 |
-| A pane of all worlds | crates/mu-model/tests/lines.rs: a_line_names_its_owner | covered | pass | 4 |
-| The focus moves | crates/mu-model/tests/changes.rs: a_move_of_the_focus_names_its_parts | covered | pass | 4 |
-| A prompt changes | crates/mu-model/tests/changes.rs: a_prompt_names_its_pane | covered | pass | 4 |
-| The theme changes | crates/mu-model/tests/changes.rs: a_theme_names_the_configuration | covered | pass | 4 |
-| A notice goes after its time | crates/mu-model/tests/changes.rs: an_expired_notice_names_the_notices | covered | pass | 4 |
-| A notice shows until its time | crates/mu-model/tests/changes.rs: an_expired_notice_names_the_notices | covered | pass | 4 |
-| A picture comes | crates/mu-model/tests/pictures.rs: a_picture_names_its_part | covered | pass | 4 |
-| Two pictures | crates/mu-model/tests/pictures.rs: two_pictures_get_two_lines | covered | pass | 4 |
-| A client that draws no pictures | crates/mu-model/tests/pictures.rs: a_client_without_pictures_gets_the_text_alone | covered | pass | 4 |
-| Two panes | crates/mu-model/tests/pictures.rs: an_image_line_in_two_panes | covered | pass | 4 |
-| A line that no pane shows | crates/mu-model/tests/pictures.rs: a_hidden_stream_gets_no_image_line | covered | pass | 4 |
-| A load of the journal | crates/mu-model/tests/pictures.rs: a_load_holds_the_image_lines | covered | pass | 4 |
-| No request | crates/mu-model/tests/pictures.rs: no_request_makes_no_call | covered | pass | 4 |
-| Two requests for one URL | crates/mu-model/tests/pictures.rs: two_requests_make_one_call | covered | pass | 4 |
-| Five requests | crates/mu-model/tests/pictures.rs: a_fifth_request_is_refused | covered | pass | 4 |
-| A request after an answer | crates/mu-model/tests/pictures.rs: an_answer_frees_a_place | covered | pass | 4 |
-| A picture | crates/mu-server/src/images/tests/call.rs: a_call_gives_the_picture | covered | pass | 5 |
-| A failure | crates/mu-cli/tests/images.rs: the_core_gives_the_reason_of_the_server | covered | pass | 5 |
-| The server is gone | crates/mu-model/tests/pictures.rs: a_lost_server_can_be_asked_again | covered | pass | 5 |
-| A snapshot before the client reads the change | crates/mu-model/tests/pictures.rs: a_snapshot_loses_no_answer | covered | pass | 5 |
-| A URL in a line | crates/mu-cli/tests/images.rs: an_event_names_its_picture | covered | pass | 4 |
-| Punctuation around a URL | crates/mu-server/src/images/tests.rs: punctuation_around_a_url | covered | pass | 4 |
-| A color inside a URL | crates/mu-server/src/images/tests.rs: a_color_inside_a_url | covered | pass | 4 |
-| URLs that are no pictures | crates/mu-server/src/images/tests.rs: urls_that_are_no_pictures | covered | pass | 4 |
-| The setting is off | crates/mu-cli/tests/images.rs: no_picture_with_the_mode_off | covered | pass | 4 |
-| A line that the player sent | crates/mu-cli/tests/images.rs: a_sent_line_names_no_picture | covered | pass | 4 |
-| A row of the hidden list of players | crates/mu-cli/tests/images.rs: a_row_of_the_hidden_list_names_no_picture | covered | pass | 4 |
-| A replay after a change of the setting | crates/mu-cli/tests/images.rs: a_replay_uses_the_setting_of_now | covered | pass | 4 |
-| Five URLs | crates/mu-server/src/images/tests.rs: four_pictures_at_most | covered | pass | 4 |
-| The same URL two times | crates/mu-server/src/images/tests.rs: one_url_two_times | covered | pass | 4 |
-| A long URL | crates/mu-server/src/images/tests.rs: a_long_url | covered | pass | 4 |
-| A URL after 8 KiB | crates/mu-server/src/images/tests.rs: a_url_after_8_kib | covered | pass | 4 |
-| A URL over the end of the 8 KiB | crates/mu-server/src/images/tests.rs: a_url_over_the_end_of_the_8_kib | covered | pass | 4 |
-| The longest URL | crates/mu-server/src/images/tests.rs: the_longest_url | covered | pass | 4 |
-| A picture | crates/mu-server/src/images/tests/call.rs: a_call_gives_the_picture | covered | pass | 4 |
-| A URL that the event does not name | crates/mu-server/src/images/tests/call.rs: an_unknown_url_is_not_found | covered | pass | 5 |
-| An event that the journal does not hold | crates/mu-server/src/images/tests/call.rs: an_unknown_event_is_not_found | covered | pass | 5 |
-| An event that the journal dropped | crates/mu-server/src/images/tests/call.rs: an_unknown_event_is_not_found | covered | pass | 5 |
-| A URL of a line that names no picture | crates/mu-server/src/images/tests/call.rs: a_url_of_a_sent_line_is_not_found | covered | pass | 5 |
-| The setting went off after the event | crates/mu-cli/tests/images.rs: a_call_after_the_mode_went_off | covered | pass | 5 |
-| A line with no request | crates/mu-server/src/images/tests/call.rs: a_line_alone_causes_no_fetch | covered | pass | 5 |
-| A local address in the URL | crates/mu-cli/tests/images.rs: the_binary_refuses_a_local_address | covered | pass | 5 |
-| Each kind of address | crates/mu-server/src/images/tests.rs: each_refused_network | covered | pass | 5 |
-| The addresses beside a refused network | crates/mu-server/src/images/tests.rs: each_refused_network | covered | pass | 5 |
-| A name with a local address | crates/mu-cli/tests/images.rs: the_binary_refuses_a_local_name_and_uses_no_proxy | covered | pass | 5 |
-| A redirect to a local address | crates/mu-server/src/images/tests.rs: a_redirect_to_a_private_address_is_refused | covered | pass | 5 |
-| A proxy in the environment | crates/mu-cli/tests/images.rs: the_binary_refuses_a_local_name_and_uses_no_proxy | covered | pass | 5 |
-| Three redirects | crates/mu-server/src/images/tests.rs: three_redirects_work | covered | pass | 5 |
-| Four redirects | crates/mu-server/src/images/tests.rs: four_redirects_fail | covered | pass | 5 |
-| A redirect to http | crates/mu-server/src/images/tests.rs: a_redirect_to_http_is_refused | covered | pass | 5 |
-| A redirect to another port | crates/mu-server/src/images/tests.rs: a_redirect_to_another_port_is_refused | covered | pass | 5 |
-| A redirect with a user name | crates/mu-server/src/images/tests.rs: a_redirect_with_a_user_name_is_refused | covered | pass | 5 |
-| The headers of a request | crates/mu-server/src/images/tests.rs: the_headers_tell_little | covered | pass | 4 |
-| A length over the limit | crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work | covered | pass | 5 |
-| A body with no length | crates/mu-server/src/images/tests.rs: a_body_with_no_end | covered | pass | 5 |
-| A slow host | crates/mu-server/src/images/tests.rs: a_slow_host | covered | pass | 5 |
-| A wait for the decode | crates/mu-server/src/images/tests.rs: a_fetch_that_waits_for_the_decode_ends_in_time | covered | pass | 5 |
-| Slow redirects | crates/mu-server/src/images/tests.rs: slow_redirects_share_one_limit | covered | pass | 5 |
-| A body at the limit | crates/mu-server/src/images/tests.rs: a_body_at_the_limit | covered | pass | 5 |
-| A false header | crates/mu-server/src/images/tests.rs: a_false_header_does_not_matter | covered | pass | 4 |
-| A page in place of a picture | crates/mu-server/src/images/tests.rs: a_page_is_no_picture | covered | pass | 4 |
-| A status that is no success | crates/mu-server/src/images/tests.rs: a_status_that_is_no_success | covered | pass | 4 |
-| A cut file | crates/mu-server/src/images/tests.rs: a_cut_file_fails_alone | covered | pass | 4 |
-| A small file with a huge picture | crates/mu-server/src/images/tests.rs: a_huge_picture_is_not_decoded; crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work | covered | pass | 6 |
-| Two decodes | crates/mu-server/src/images/tests.rs: one_decode_at_a_time | covered | pass | 6 |
-| A picture at the limit | crates/mu-server/src/images/tests.rs: a_picture_at_the_decode_limit | covered | pass | 6 |
-| A large picture | crates/mu-server/src/images/tests.rs: a_large_picture_gets_smaller | covered | pass | 4 |
-| A picture on its side | crates/mu-server/src/images/tests.rs: the_orientation_turns_the_picture | covered | pass | 4 |
-| An animation | crates/mu-server/src/images/tests.rs: an_animation_gives_its_first_frame | covered | pass | 4 |
-| The worst case fits one answer | crates/mu-server/src/images/tests/call.rs: the_worst_case_fits_one_answer | covered | pass | 4 |
-| Two clients | crates/mu-server/src/images/tests.rs: two_calls_make_one_request | covered | pass | 5 |
-| A restart | crates/mu-server/src/images/tests.rs: a_picture_outlives_a_restart | covered | pass | 5 |
-| A picture that the memory lost | crates/mu-server/src/images/tests.rs: the_file_gives_what_the_memory_lost | covered | pass | 5 |
-| A failure stays | crates/mu-server/src/images/tests.rs: a_failure_stays_ten_minutes | covered | pass | 5 |
-| A picture gets old | crates/mu-server/src/images/tests.rs: a_picture_stays_thirty_days | covered | pass | 5 |
-| A picture gets old after a restart | crates/mu-server/src/images/tests.rs: a_picture_stays_thirty_days | covered | pass | 5 |
-| Nobody asks for an old picture | crates/mu-server/src/images/tests.rs: a_picture_stays_thirty_days | covered | pass | 5 |
-| More pictures than the memory holds | crates/mu-server/src/images/tests.rs: the_memory_has_a_limit | covered | pass | 4 |
-| More pictures than the file holds | crates/mu-server/src/images/tests.rs: the_longest_unused_picture_goes | covered | pass | 4 |
-| One picture at many URLs | crates/mu-server/src/images/tests.rs: one_picture_at_many_urls | covered | pass | 4 |
-| No pictures | crates/mu-cli/tests/images.rs: no_pictures_make_no_file | covered | pass | 4 |
-| The permissions | crates/mu-server/src/images/tests.rs: the_file_has_private_permissions | covered | pass | 4 |
-| A damaged file | crates/mu-server/src/images/tests.rs: a_damaged_file_is_replaced | covered | pass | 4 |
-| A damaged page in the file | crates/mu-server/src/images/tests.rs: a_damaged_file_is_replaced | covered | pass | 4 |
-| A damaged picture in the file | crates/mu-server/src/images/tests.rs: a_damaged_picture_is_fetched_again | covered | pass | 4 |
-| A directory with no write permission | crates/mu-server/src/images/tests.rs: a_file_that_cannot_be_written_stops_no_picture | covered | pass | 4 |
-| Many URLs | crates/mu-server/src/images/tests.rs: thirty_fetches_at_once | covered | pass | 5 |
-| A few seconds after the limit | crates/mu-server/src/images/tests.rs: one_more_fetch_each_two_seconds | covered | pass | 5 |
-| After the limit | crates/mu-server/src/images/tests.rs: the_limit_ends_after_a_minute | covered | pass | 5 |
-| Another world | crates/mu-server/src/images/tests.rs: another_world_has_its_own_limit | covered | pass | 5 |
-| A kept picture | crates/mu-server/src/images/tests.rs: a_kept_picture_needs_no_fetch | covered | pass | 5 |
-| A fifth fetch waits | crates/mu-server/src/images/tests.rs: a_fifth_fetch_waits | covered | pass | 5 |
-| A fifth fetch waits too long | crates/mu-server/src/images/tests.rs: a_fifth_fetch_waits_too_long | covered | pass | 5 |
-| A busy host | crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work | covered | pass | 6 |
-| A lost connection | crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work | covered | pass | 6 |
-| A name with only local addresses | crates/mu-server/src/images/tests/call.rs: a_refused_address_cannot_work_later | covered | pass | 6 |
-| A missing picture | crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work | covered | pass | 6 |
-| No kitty graphics | crates/mu-tui/tests/pane.rs: image_url_fallback | covered | pass | 4 |
-| A URL with control characters | crates/mu-tui/tests/pane.rs: url_with_control_characters | covered | pass | 4 |
-| The copy of an image | crates/mu-tui/tests/pane.rs: image_copies_its_url | covered | pass | 4 |
-| An image that the terminal does not hold yet | crates/mu-tui/tests/pane.rs: a_line_shows_its_url_until_the_picture_comes | covered | pass | 4 |
-| An image that failed | crates/mu-tui/tests/pane.rs: a_failed_line_shows_the_reason_first | covered | pass | 4 |
-| An image in a pane of all worlds | crates/mu-tui/tests/pane.rs: an_image_line_in_a_pane_of_all_worlds | covered | pass | 4 |
-| A pane at the bottom | crates/mu-tui/tests/pane.rs: a_pane_at_the_bottom_stays_there | covered | pass | 4 |
-| A scrolled pane | crates/mu-tui/tests/pane.rs: a_scrolled_pane_keeps_its_top_line | covered | pass | 4 |
-| The image line is the top line | crates/mu-tui/tests/pane.rs: the_image_line_at_the_top_stays_at_the_top | covered | pass | 4 |
-| A selection over an image line | crates/mu-tui/tests/pane.rs: a_selection_keeps_its_copy_text | covered | pass | 4 |
-| A fetch | crates/mu-server/src/images/tests.rs: a_fetch_has_a_span_and_a_count | covered | pass | 4 |
-| A refused address | crates/mu-server/src/images/tests.rs: a_refused_address_marks_the_span | covered | pass | 4 |
-| A kept picture | crates/mu-server/src/images/tests.rs: a_kept_picture_has_no_span | covered | pass | 4 |
-| The URL stays out | crates/mu-cli/tests/telemetry.rs: the_url_of_a_picture_stays_out_of_the_telemetry | covered | pass | 5 |
-| The URL stays out of an error of the connection | crates/mu-cli/tests/telemetry.rs: the_url_of_a_picture_stays_out_of_the_telemetry | covered | pass | 5 |
-| A line on the screen | crates/mu-tui/tests/pictures.rs: a_line_on_the_screen_asks | covered | pass | 4 |
-| A line above the screen | crates/mu-tui/tests/pictures.rs: a_line_above_the_screen_does_not_ask | covered | pass | 4 |
-| Five pictures on one screen | crates/mu-tui/tests/pictures.rs: five_pictures_on_one_screen | covered | pass | 4 |
-| A terminal without the protocol | crates/mu-tui/tests/pictures.rs: a_terminal_without_graphics_asks_nothing | covered | pass | 4 |
-| A picture comes | crates/mu-tui/tests/pictures.rs: a_picture_goes_to_the_terminal_before_its_frame | covered | pass | 4 |
-| The client lost a change | crates/mu-tui/tests/pictures.rs: a_lost_change_loses_no_picture | covered | pass | 4 |
-| One picture at two URLs | crates/mu-tui/tests/pictures.rs: one_picture_at_two_urls_goes_one_time | covered | pass | 4 |
-| A small picture | crates/mu-tui/src/pictures.rs: the_size_in_cells | covered | pass | 4 |
-| A wide picture | crates/mu-tui/src/pictures.rs: the_size_in_cells | covered | pass | 4 |
-| A high picture | crates/mu-tui/src/pictures.rs: the_size_in_cells | covered | pass | 4 |
-| A thin picture | crates/mu-tui/src/pictures.rs: the_size_in_cells | covered | pass | 4 |
-| No cell size | crates/mu-tui/src/pictures.rs: the_size_in_cells | covered | pass | 4 |
-| A refused picture | crates/mu-tui/tests/pictures.rs: an_error_of_the_terminal_shows_the_url | covered | pass | 5 |
-| An accepted picture | crates/mu-tui/tests/pictures.rs: an_accepted_picture_stays | covered | pass | 5 |
-| Two pictures in a row | crates/mu-tui/tests/pictures.rs: two_pictures_wait_for_two_answers | covered | pass | 5 |
-| A key between two answers | crates/mu-tui/tests/pictures.rs: a_key_between_two_answers_is_typed | covered | pass | 5 |
-| A long answer | crates/mu-tui/tests/pictures.rs: a_long_answer_of_the_terminal_types_nothing | covered | pass | 5 |
-| The refused picture at another URL | crates/mu-tui/tests/pictures.rs: a_refused_picture_is_not_sent_again | covered | pass | 5 |
-| An answer for an unknown picture | crates/mu-tui/tests/pictures.rs: an_error_for_an_unknown_picture_does_nothing | covered | pass | 5 |
-| A failure that stays | crates/mu-tui/tests/pictures.rs: a_final_failure_is_not_asked_again | covered | pass | 4 |
-| A failure that can pass | crates/mu-tui/tests/pictures.rs: a_passing_failure_is_asked_after_a_minute | covered | pass | 4 |
-| One more picture | crates/mu-tui/tests/pictures.rs: the_picture_seen_the_longest_time_ago_goes | covered | pass | 4 |
-| More than 64 pictures on one screen | crates/mu-tui/tests/pictures.rs: a_65th_picture_on_one_screen_makes_no_loop | covered | pass | 4 |
-| Back to a deleted picture | crates/mu-tui/tests/pictures.rs: a_deleted_picture_is_asked_again | covered | pass | 4 |
-| The end of the client | crates/mu-tui/tests/pictures.rs: the_end_deletes_each_picture | covered | pass | 4 |
-| The default | crates/mu-cli/tests/world_config.rs: images_are_off_by_default | covered | pass | 4 |
-| The global layer | crates/mu-cli/tests/world_config.rs: images_come_from_the_global_layer | covered | pass | 4 |
-| A bad value | crates/mu-cli/tests/world_config.rs: a_bad_images_mode_names_the_field | covered | pass | 4 |
-| A plugin sets the mode | crates/mu-core/tests/world_config.rs: a_shared_plugin_cannot_turn_on_images | covered | pass | 4 |
-| The images turn on | crates/mu-cli/tests/images.rs: a_reload_turns_the_images_on | covered | pass | 4 |
-| An unknown mode | crates/mu-cli/tests/world_config.rs: unknown_mode | covered | pass | 4 |
-| A keepalive command | crates/mu-cli/tests/world_config.rs: a_keepalive_command_is_an_error | covered | pass | 4 |
-| A pin from the game and TLS from the global layer | crates/mu-cli/tests/world_config.rs: pin_from_the_game_and_tls_from_the_global_layer | covered | pass | 4 |
-| A scripts array in a layer file | crates/mu-cli/tests/world_config.rs: a_scripts_array_in_a_layer_file | covered | pass | 4 |
-| A wrong names table | crates/mu-cli/tests/world_config.rs: a_wrong_names_table | covered | pass | 4 |
-| An array of rules | crates/mu-cli/tests/world_config.rs: an_array_of_rules | covered | pass | 4 |
-| A wrong disable table | crates/mu-cli/tests/world_config.rs: a_wrong_disable_table | covered | pass | 4 |
+| A notice | crates/mu-model/tests/lines.rs: a_notice_has_its_kind | covered | pass | 7 |
+| A line with a color of the game | crates/mu-model/tests/lines.rs: a_game_color_is_a_run | covered | pass | 7 |
+| A pane of all worlds | crates/mu-model/tests/lines.rs: a_line_names_its_owner | covered | pass | 7 |
+| The focus moves | crates/mu-model/tests/changes.rs: a_move_of_the_focus_names_its_parts | covered | pass | 7 |
+| A prompt changes | crates/mu-model/tests/changes.rs: a_prompt_names_its_pane | covered | pass | 7 |
+| The theme changes | crates/mu-model/tests/changes.rs: a_theme_names_the_configuration | covered | pass | 7 |
+| A notice goes after its time | crates/mu-model/tests/changes.rs: an_expired_notice_names_the_notices | covered | pass | 7 |
+| A notice shows until its time | crates/mu-model/tests/changes.rs: an_expired_notice_names_the_notices | covered | pass | 7 |
+| A picture comes | crates/mu-model/tests/pictures.rs: a_picture_names_its_part | covered | pass | 7 |
+| Two pictures | crates/mu-model/tests/pictures.rs: two_pictures_get_two_lines | covered | pass | 7 |
+| A client that draws no pictures | crates/mu-model/tests/pictures.rs: a_client_without_pictures_gets_the_text_alone | covered | pass | 7 |
+| Two panes | crates/mu-model/tests/pictures.rs: an_image_line_in_two_panes | covered | pass | 7 |
+| A line that no pane shows | crates/mu-model/tests/pictures.rs: a_hidden_stream_gets_no_image_line | covered | pass | 7 |
+| A load of the journal | crates/mu-model/tests/pictures.rs: a_load_holds_the_image_lines | covered | pass | 7 |
+| No request | crates/mu-model/tests/pictures.rs: no_request_makes_no_call | covered | pass | 7 |
+| Two requests for one URL | crates/mu-model/tests/pictures.rs: two_requests_make_one_call | covered | pass | 7 |
+| Five requests | crates/mu-model/tests/pictures.rs: a_fifth_request_is_refused | covered | pass | 7 |
+| A request after an answer | crates/mu-model/tests/pictures.rs: an_answer_frees_a_place | covered | pass | 7 |
+| A picture | crates/mu-model/tests/pictures.rs: an_answer_comes_one_time; crates/mu-cli/tests/images.rs: the_core_gives_a_picture_of_the_server | covered | pass | 7 |
+| A failure | crates/mu-cli/tests/images.rs: the_core_gives_the_reason_of_the_server | covered | pass | 7 |
+| The server is gone | crates/mu-model/tests/pictures.rs: a_lost_server_can_be_asked_again | covered | pass | 7 |
+| A snapshot before the client reads the change | crates/mu-model/tests/pictures.rs: a_snapshot_loses_no_answer | covered | pass | 7 |
+| The sub-models keep the rule | crates/mu-cli/tests/source_rules.rs: sub_models_of_mu_tui_keep_their_fields_private, sub_models_of_mu_model_keep_their_fields_private | covered | pass | 7 |
+| An open field is reported | crates/mu-cli/tests/source_rules.rs: an_open_field_is_reported | covered | pass | 7 |
+| An open field of a tuple struct is reported | crates/mu-cli/tests/source_rules.rs: an_open_field_of_a_tuple_struct_is_reported | covered | pass | 7 |
+| An open method passes | crates/mu-cli/tests/source_rules.rs: an_open_method_passes | covered | pass | 7 |
+| A URL in a line | crates/mu-cli/tests/images.rs: an_event_names_its_picture | covered | pass | 7 |
+| Punctuation around a URL | crates/mu-server/src/images/tests.rs: punctuation_around_a_url | covered | pass | 7 |
+| A color inside a URL | crates/mu-server/src/images/tests.rs: a_color_inside_a_url | covered | pass | 7 |
+| URLs that are no pictures | crates/mu-server/src/images/tests.rs: urls_that_are_no_pictures | covered | pass | 7 |
+| The setting is off | crates/mu-cli/tests/images.rs: no_picture_with_the_mode_off | covered | pass | 7 |
+| A line that the player sent | crates/mu-cli/tests/images.rs: a_sent_line_names_no_picture | covered | pass | 7 |
+| A row of the hidden list of players | crates/mu-cli/tests/images.rs: a_row_of_the_hidden_list_names_no_picture | covered | pass | 7 |
+| A replay after a change of the setting | crates/mu-cli/tests/images.rs: a_replay_uses_the_setting_of_now | covered | pass | 7 |
+| Five URLs | crates/mu-server/src/images/tests.rs: four_pictures_at_most | covered | pass | 7 |
+| The same URL two times | crates/mu-server/src/images/tests.rs: one_url_two_times | covered | pass | 7 |
+| A long URL | crates/mu-server/src/images/tests.rs: a_long_url | covered | pass | 7 |
+| A URL after 8 KiB | crates/mu-server/src/images/tests.rs: a_url_after_8_kib | covered | pass | 7 |
+| A URL over the end of the 8 KiB | crates/mu-server/src/images/tests.rs: a_url_over_the_end_of_the_8_kib | covered | pass | 7 |
+| The longest URL | crates/mu-server/src/images/tests.rs: the_longest_url | covered | pass | 7 |
+| A stop during a fetch | crates/mu-server/src/images/tests/call.rs: a_stop_of_the_server_ends_a_call | covered | pass | 7 |
+| A picture | crates/mu-server/src/images/tests/call.rs: a_call_gives_the_picture | covered | pass | 7 |
+| A URL that the event does not name | crates/mu-server/src/images/tests/call.rs: an_unknown_url_is_not_found | covered | pass | 7 |
+| An event that the journal does not hold | crates/mu-server/src/images/tests/call.rs: an_unknown_event_is_not_found | covered | pass | 7 |
+| An event that the journal dropped | crates/mu-server/src/images/tests/call.rs: an_unknown_event_is_not_found | covered | pass | 7 |
+| A URL of a line that names no picture | crates/mu-server/src/images/tests/call.rs: a_url_of_a_sent_line_is_not_found | covered | pass | 7 |
+| The setting went off after the event | crates/mu-cli/tests/images.rs: a_call_after_the_mode_went_off; crates/mu-server/src/images/tests/call.rs: a_call_with_the_mode_off_asks_no_host | covered | pass | 7 |
+| A line with no request | crates/mu-server/src/images/tests/call.rs: a_line_alone_causes_no_fetch | covered | pass | 7 |
+| A local address in the URL | crates/mu-cli/tests/images.rs: the_binary_refuses_a_local_address | covered | pass | 7 |
+| Each kind of address | crates/mu-server/src/images/tests.rs: each_refused_network | covered | pass | 7 |
+| The addresses beside a refused network | crates/mu-server/src/images/tests.rs: each_refused_network | covered | pass | 7 |
+| A name with a local address | crates/mu-cli/tests/images.rs: the_binary_refuses_a_local_name_and_uses_no_proxy; crates/mu-server/src/images/tests.rs: a_name_with_a_local_address_is_refused | covered | pass | 7 |
+| A redirect to a local address | crates/mu-server/src/images/tests.rs: a_redirect_to_a_private_address_is_refused | covered | pass | 7 |
+| A proxy in the environment | crates/mu-cli/tests/images.rs: the_binary_refuses_a_local_name_and_uses_no_proxy | covered | pass | 7 |
+| Three redirects | crates/mu-server/src/images/tests.rs: three_redirects_work | covered | pass | 7 |
+| Four redirects | crates/mu-server/src/images/tests.rs: four_redirects_fail; crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work (/again.png) | covered | pass | 7 |
+| A redirect to http | crates/mu-server/src/images/tests.rs: a_redirect_to_http_is_refused | covered | pass | 7 |
+| A redirect to another port | crates/mu-server/src/images/tests.rs: a_redirect_to_another_port_is_refused | covered | pass | 7 |
+| A redirect with a user name | crates/mu-server/src/images/tests.rs: a_redirect_with_a_user_name_is_refused | covered | pass | 7 |
+| The headers of a request | crates/mu-server/src/images/tests.rs: the_headers_tell_little | covered | pass | 7 |
+| A length over the limit | crates/mu-server/src/images/tests.rs: a_length_over_the_limit; crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work (/large.png) | covered | pass | 7 |
+| A body with no length | crates/mu-server/src/images/tests.rs: a_body_with_no_end | covered | pass | 7 |
+| A slow host | crates/mu-server/src/images/tests.rs: a_slow_host; crates/mu-server/src/images/tests/call.rs: a_slow_host_can_work_later | covered | pass | 7 |
+| A wait for the decode | crates/mu-server/src/images/tests.rs: a_fetch_that_waits_for_the_decode_ends_in_time | covered | pass | 7 |
+| Slow redirects | crates/mu-server/src/images/tests.rs: slow_redirects_share_one_limit | covered | pass | 7 |
+| A body at the limit | crates/mu-server/src/images/tests.rs: a_body_at_the_limit | covered | pass | 7 |
+| A false header | crates/mu-server/src/images/tests.rs: a_false_header_does_not_matter | covered | pass | 7 |
+| A page in place of a picture | crates/mu-server/src/images/tests.rs: a_page_is_no_picture; crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work (/page.png) | covered | pass | 7 |
+| A status that is no success | crates/mu-server/src/images/tests.rs: a_status_that_is_no_success; crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work (/404.png) | covered | pass | 7 |
+| A cut file | crates/mu-server/src/images/tests.rs: a_cut_file_fails_alone | covered | pass | 7 |
+| A small file with a huge picture | crates/mu-server/src/images/tests.rs: a_huge_picture_is_not_decoded; crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work (/huge.png) | covered | pass | 7 |
+| Two decodes | crates/mu-server/src/images/tests.rs: one_decode_at_a_time; crates/mu-server/src/images/tests.rs: a_fetch_that_waits_for_the_decode_ends_in_time | covered | pass | 7 |
+| A picture at the limit | crates/mu-server/src/images/tests.rs: a_picture_at_the_decode_limit; crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work (/huge.png) | covered | pass | 7 |
+| A large picture | crates/mu-server/src/images/tests.rs: a_large_picture_gets_smaller | covered | pass | 7 |
+| A picture on its side | crates/mu-server/src/images/tests.rs: the_orientation_turns_the_picture | covered | pass | 7 |
+| An animation | crates/mu-server/src/images/tests.rs: an_animation_gives_its_first_frame | covered | pass | 7 |
+| The worst case fits one answer | crates/mu-server/src/images/tests/call.rs: the_worst_case_fits_one_answer | covered | pass | 7 |
+| Two clients | crates/mu-server/src/images/tests.rs: two_calls_make_one_request | covered | pass | 7 |
+| A restart | crates/mu-server/src/images/tests.rs: a_picture_outlives_a_restart | covered | pass | 7 |
+| A picture that the memory lost | crates/mu-server/src/images/tests.rs: the_file_gives_what_the_memory_lost | covered | pass | 7 |
+| A failure stays | crates/mu-server/src/images/tests.rs: a_failure_stays_ten_minutes | covered | pass | 7 |
+| A picture gets old | crates/mu-server/src/images/tests.rs: a_picture_stays_thirty_days (with no restart) | covered | pass | 7 |
+| A picture gets old after a restart | crates/mu-server/src/images/tests.rs: a_picture_stays_thirty_days (with a restart) | covered | pass | 7 |
+| Nobody asks for an old picture | crates/mu-server/src/images/tests.rs: a_picture_stays_thirty_days (with no call) | covered | pass | 7 |
+| More pictures than the memory holds | crates/mu-server/src/images/tests.rs: the_memory_has_a_limit | covered | pass | 7 |
+| More pictures than the file holds | crates/mu-server/src/images/tests.rs: the_longest_unused_picture_goes; crates/mu-server/src/images/tests.rs: the_file_stays_in_its_limits | covered | pass | 7 |
+| One picture at many URLs | crates/mu-server/src/images/tests.rs: one_picture_at_many_urls | covered | pass | 7 |
+| No pictures | crates/mu-cli/tests/images.rs: no_pictures_make_no_file | covered | pass | 7 |
+| The permissions | crates/mu-server/src/images/tests.rs: the_file_has_private_permissions | covered | pass | 7 |
+| A damaged file | crates/mu-server/src/images/tests.rs: a_damaged_file_is_replaced (no database); crates/mu-server/src/images/tests.rs: a_replaced_file_gives_one_warning | covered | pass | 7 |
+| A damaged page in the file | crates/mu-server/src/images/tests.rs: a_damaged_file_is_replaced (damaged pages) | covered | pass | 7 |
+| A damaged picture in the file | crates/mu-server/src/images/tests.rs: a_damaged_picture_is_fetched_again | covered | pass | 7 |
+| A directory with no write permission | crates/mu-server/src/images/tests.rs: a_file_that_cannot_be_written_stops_no_picture | covered | pass | 7 |
+| Many URLs | crates/mu-server/src/images/tests.rs: thirty_fetches_at_once | covered | pass | 7 |
+| A few seconds after the limit | crates/mu-server/src/images/tests.rs: one_more_fetch_each_two_seconds | covered | pass | 7 |
+| After the limit | crates/mu-server/src/images/tests.rs: the_limit_ends_after_a_minute | covered | pass | 7 |
+| Another world | crates/mu-server/src/images/tests.rs: another_world_has_its_own_limit | covered | pass | 7 |
+| A kept picture | crates/mu-server/src/images/tests.rs: a_kept_picture_needs_no_fetch | covered | pass | 7 |
+| A fifth fetch waits | crates/mu-server/src/images/tests.rs: a_fifth_fetch_waits | covered | pass | 7 |
+| A fifth fetch waits too long | crates/mu-server/src/images/tests.rs: a_fifth_fetch_waits_too_long | covered | pass | 7 |
+| A busy host | crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work (/503.png) | covered | pass | 7 |
+| A lost connection | crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work (/lost.png); crates/mu-server/src/images/tests/call.rs: an_answer_that_ends_too_early_can_work_later | covered | pass | 7 |
+| An answer that is no HTTP | crates/mu-server/src/images/tests/call.rs: an_answer_that_mu_cannot_read_cannot_work_later | covered | pass | 7 |
+| A name that no certificate can hold | crates/mu-server/src/images/tests/call.rs: a_name_that_fits_no_certificate_cannot_work_later | covered | pass | 7 |
+| A name with only local addresses | crates/mu-server/src/images/tests/call.rs: a_refused_address_cannot_work_later | covered | pass | 7 |
+| A missing picture | crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work (/404.png) | covered | pass | 7 |
+| No kitty graphics | crates/mu-tui/tests/pane.rs: image_url_fallback | covered | pass | 7 |
+| A URL with control characters | crates/mu-tui/tests/pane.rs: url_with_control_characters | covered | pass | 7 |
+| The copy of an image | crates/mu-tui/tests/pane.rs: image_copies_its_url | covered | pass | 7 |
+| An image that the terminal does not hold yet | crates/mu-tui/tests/pane.rs: a_line_shows_its_url_until_the_picture_comes | covered | pass | 7 |
+| An image that failed | crates/mu-tui/tests/pane.rs: a_failed_line_shows_the_reason_first | covered | pass | 7 |
+| An image in a pane of all worlds | crates/mu-tui/tests/pane.rs: an_image_line_in_a_pane_of_all_worlds | covered | pass | 7 |
+| A pane at the bottom | crates/mu-tui/tests/pane.rs: a_pane_at_the_bottom_stays_there | covered | pass | 7 |
+| A scrolled pane | crates/mu-tui/tests/pane.rs: a_scrolled_pane_keeps_its_top_line | covered | pass | 7 |
+| The image line is the top line | crates/mu-tui/tests/pane.rs: the_image_line_at_the_top_stays_at_the_top | covered | pass | 7 |
+| A selection over an image line | crates/mu-tui/tests/pane.rs: a_selection_keeps_its_copy_text | covered | pass | 7 |
+| A fetch | crates/mu-server/src/images/tests.rs: a_fetch_has_a_span_and_a_count | covered | pass | 7 |
+| A refused address | crates/mu-server/src/images/tests.rs: a_refused_address_marks_the_span | covered | pass | 7 |
+| A kept picture | crates/mu-server/src/images/tests.rs: a_kept_picture_has_no_span | covered | pass | 7 |
+| The URL stays out | crates/mu-cli/tests/telemetry.rs: the_url_of_a_picture_stays_out_of_the_telemetry | covered | pass | 7 |
+| The URL stays out of an error of the connection | crates/mu-cli/tests/telemetry.rs: the_url_of_a_picture_stays_out_of_the_telemetry | covered | pass | 7 |
+| A line on the screen | crates/mu-tui/tests/pictures.rs: a_line_on_the_screen_asks | covered | pass | 7 |
+| A line above the screen | crates/mu-tui/tests/pictures.rs: a_line_above_the_screen_does_not_ask | covered | pass | 7 |
+| Five pictures on one screen | crates/mu-tui/tests/pictures.rs: five_pictures_on_one_screen | covered | pass | 7 |
+| A terminal without the protocol | crates/mu-tui/tests/pictures.rs: a_terminal_without_graphics_asks_nothing | covered | pass | 7 |
+| A picture comes | crates/mu-tui/tests/pictures.rs: a_picture_goes_to_the_terminal_before_its_frame | covered | pass | 7 |
+| The client lost a change | crates/mu-tui/tests/pictures.rs: a_lost_change_loses_no_picture | covered | pass | 7 |
+| One picture at two URLs | crates/mu-tui/tests/pictures.rs: one_picture_at_two_urls_goes_one_time | covered | pass | 7 |
+| A small picture | crates/mu-tui/src/pictures.rs: the_size_in_cells | covered | pass | 7 |
+| A wide picture | crates/mu-tui/src/pictures.rs: the_size_in_cells | covered | pass | 7 |
+| A high picture | crates/mu-tui/src/pictures.rs: the_size_in_cells | covered | pass | 7 |
+| A thin picture | crates/mu-tui/src/pictures.rs: the_size_in_cells | covered | pass | 7 |
+| No cell size | crates/mu-tui/src/pictures.rs: the_size_in_cells | partial | pass | 7 |
+| A refused picture | crates/mu-tui/tests/pictures.rs: an_error_of_the_terminal_shows_the_url | covered | pass | 7 |
+| An accepted picture | crates/mu-tui/tests/pictures.rs: an_accepted_picture_stays | covered | pass | 7 |
+| Two pictures in a row | crates/mu-tui/tests/pictures.rs: two_pictures_wait_for_two_answers | covered | pass | 7 |
+| A key between two answers | crates/mu-tui/tests/pictures.rs: a_key_between_two_answers_is_typed | covered | pass | 7 |
+| A long answer | crates/mu-tui/tests/pictures.rs: a_long_answer_of_the_terminal_types_nothing | covered | pass | 7 |
+| The refused picture at another URL | crates/mu-tui/tests/pictures.rs: a_refused_picture_is_not_sent_again | covered | pass | 7 |
+| An answer for an unknown picture | crates/mu-tui/tests/pictures.rs: an_error_for_an_unknown_picture_does_nothing | covered | pass | 7 |
+| A failure that stays | crates/mu-tui/tests/pictures.rs: a_final_failure_is_not_asked_again | covered | pass | 7 |
+| A failure that can pass | crates/mu-tui/tests/pictures.rs: a_passing_failure_is_asked_after_a_minute | covered | pass | 7 |
+| One more picture | crates/mu-tui/tests/pictures.rs: the_picture_seen_the_longest_time_ago_goes | covered | pass | 7 |
+| More than 64 pictures on one screen | crates/mu-tui/tests/pictures.rs: a_65th_picture_on_one_screen_makes_no_loop | covered | pass | 7 |
+| Back to a deleted picture | crates/mu-tui/tests/pictures.rs: a_deleted_picture_is_asked_again | covered | pass | 7 |
+| The end of the client | crates/mu-tui/tests/pictures.rs: the_end_deletes_each_picture | covered | pass | 7 |
+| The default | crates/mu-cli/tests/world_config.rs: images_are_off_by_default | covered | pass | 7 |
+| The global layer | crates/mu-cli/tests/world_config.rs: images_come_from_the_global_layer | covered | pass | 7 |
+| A bad value | crates/mu-cli/tests/world_config.rs: a_bad_images_mode_names_the_field | covered | pass | 7 |
+| A plugin sets the mode | crates/mu-core/tests/world_config.rs: a_shared_plugin_cannot_turn_on_images | covered | pass | 7 |
+| The images turn on | crates/mu-cli/tests/images.rs: a_reload_turns_the_images_on | covered | pass | 7 |
+| An unknown mode | crates/mu-cli/tests/world_config.rs: unknown_mode | covered | pass | 7 |
+| A keepalive command | crates/mu-cli/tests/world_config.rs: a_keepalive_command_is_an_error | covered | pass | 7 |
+| A pin from the game and TLS from the global layer | crates/mu-cli/tests/world_config.rs: pin_from_the_game_and_tls_from_the_global_layer | covered | pass | 7 |
+| A scripts array in a layer file | crates/mu-cli/tests/world_config.rs: a_scripts_array_in_a_layer_file | covered | pass | 7 |
+| A wrong names table | crates/mu-cli/tests/world_config.rs: a_wrong_names_table | covered | pass | 7 |
+| An array of rules | crates/mu-cli/tests/world_config.rs: an_array_of_rules | covered | pass | 7 |
+| A wrong disable table | crates/mu-cli/tests/world_config.rs: a_wrong_disable_table | covered | pass | 7 |
 
 ### Not run
 
@@ -256,8 +256,6 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-model -p mu-cli --locked -E 'binary(pictures) + binary(workspace_boundary) + binary(changes)'`
-- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)a_failure_gives_its_reason$/)'`
 - exit 0: `cargo deny check && cargo nextest run -p mu-cli --test workspace_boundary --locked`
 - exit 0: `cargo nextest run -p mu-core -p mu-cli --locked -E 'test(images)'`
 - exit 0: `cargo nextest run -p mu-server --locked -E 'test(/images::/)'`
@@ -412,6 +410,163 @@ None.
 - exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)the_core_gives_the_reason_of_the_server$/)'`
 - exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_host_with_no_tls_cannot_work_later$/)'`
 - exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_host_that_refuses_the_connection_can_work_later$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_stop_of_the_server_ends_a_call$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_replaced_file_gives_one_warning$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)an_answer_that_mu_cannot_read_cannot_work_later$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)an_answer_that_ends_too_early_can_work_later$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_name_that_fits_no_certificate_cannot_work_later$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_closed_port_can_work_later$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)sub_models_of_mu_tui_keep_their_fields_private$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)sub_models_of_mu_model_keep_their_fields_private$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)an_open_field_is_reported$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)a_notice_has_its_kind$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)a_game_color_is_a_run$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)a_line_names_its_owner$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)a_move_of_the_focus_names_its_parts$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)a_prompt_names_its_pane$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)a_theme_names_the_configuration$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)an_expired_notice_names_the_notices$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)a_picture_names_its_part$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)two_pictures_get_two_lines$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)a_client_without_pictures_gets_the_text_alone$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)an_image_line_in_two_panes$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)a_hidden_stream_gets_no_image_line$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)a_load_holds_the_image_lines$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)no_request_makes_no_call$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)two_requests_make_one_call$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)a_fifth_request_is_refused$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)an_answer_frees_a_place$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)an_answer_comes_one_time$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)the_core_gives_a_picture_of_the_server$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)the_core_gives_the_reason_of_the_server$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)a_lost_server_can_be_asked_again$/)'`
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)a_snapshot_loses_no_answer$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)sub_models_of_mu_tui_keep_their_fields_private$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)an_open_field_is_reported$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)an_open_field_of_a_tuple_struct_is_reported$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)an_open_method_passes$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)an_event_names_its_picture$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)punctuation_around_a_url$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_color_inside_a_url$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)urls_that_are_no_pictures$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)no_picture_with_the_mode_off$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_sent_line_names_no_picture$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_row_of_the_hidden_list_names_no_picture$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_replay_uses_the_setting_of_now$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)four_pictures_at_most$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)one_url_two_times$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_long_url$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_url_after_8_kib$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_url_over_the_end_of_the_8_kib$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)the_longest_url$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_stop_of_the_server_ends_a_call$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_call_gives_the_picture$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)an_unknown_url_is_not_found$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)an_unknown_event_is_not_found$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_url_of_a_sent_line_is_not_found$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_call_after_the_mode_went_off$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_call_with_the_mode_off_asks_no_host$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_line_alone_causes_no_fetch$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)the_binary_refuses_a_local_address$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)each_refused_network$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)the_binary_refuses_a_local_name_and_uses_no_proxy$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_name_with_a_local_address_is_refused$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_redirect_to_a_private_address_is_refused$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)three_redirects_work$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)four_redirects_fail$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_redirect_to_http_is_refused$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_redirect_to_another_port_is_refused$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_redirect_with_a_user_name_is_refused$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)the_headers_tell_little$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_length_over_the_limit$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_body_with_no_end$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_slow_host$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_slow_host_can_work_later$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_fetch_that_waits_for_the_decode_ends_in_time$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)slow_redirects_share_one_limit$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_body_at_the_limit$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_false_header_does_not_matter$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_page_is_no_picture$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_status_that_is_no_success$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_cut_file_fails_alone$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_huge_picture_is_not_decoded$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)one_decode_at_a_time$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_picture_at_the_decode_limit$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_large_picture_gets_smaller$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)the_orientation_turns_the_picture$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)an_animation_gives_its_first_frame$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)the_worst_case_fits_one_answer$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)two_calls_make_one_request$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_picture_outlives_a_restart$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)the_file_gives_what_the_memory_lost$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_failure_stays_ten_minutes$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)the_memory_has_a_limit$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)the_longest_unused_picture_goes$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)the_file_stays_in_its_limits$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)one_picture_at_many_urls$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)no_pictures_make_no_file$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)the_file_has_private_permissions$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_replaced_file_gives_one_warning$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_damaged_picture_is_fetched_again$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_file_that_cannot_be_written_stops_no_picture$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)thirty_fetches_at_once$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)one_more_fetch_each_two_seconds$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)the_limit_ends_after_a_minute$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)another_world_has_its_own_limit$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_kept_picture_needs_no_fetch$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_fifth_fetch_waits$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_fifth_fetch_waits_too_long$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)an_answer_that_ends_too_early_can_work_later$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)an_answer_that_mu_cannot_read_cannot_work_later$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_name_that_fits_no_certificate_cannot_work_later$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_refused_address_cannot_work_later$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)image_url_fallback$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)url_with_control_characters$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)image_copies_its_url$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_line_shows_its_url_until_the_picture_comes$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_failed_line_shows_the_reason_first$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)an_image_line_in_a_pane_of_all_worlds$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_pane_at_the_bottom_stays_there$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_scrolled_pane_keeps_its_top_line$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)the_image_line_at_the_top_stays_at_the_top$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_selection_keeps_its_copy_text$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_fetch_has_a_span_and_a_count$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_refused_address_marks_the_span$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_kept_picture_has_no_span$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)the_url_of_a_picture_stays_out_of_the_telemetry$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_line_on_the_screen_asks$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_line_above_the_screen_does_not_ask$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)five_pictures_on_one_screen$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_terminal_without_graphics_asks_nothing$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_picture_goes_to_the_terminal_before_its_frame$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_lost_change_loses_no_picture$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)one_picture_at_two_urls_goes_one_time$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)the_size_in_cells$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)an_error_of_the_terminal_shows_the_url$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)an_accepted_picture_stays$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)two_pictures_wait_for_two_answers$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_key_between_two_answers_is_typed$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_long_answer_of_the_terminal_types_nothing$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_refused_picture_is_not_sent_again$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)an_error_for_an_unknown_picture_does_nothing$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_final_failure_is_not_asked_again$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_passing_failure_is_asked_after_a_minute$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)the_picture_seen_the_longest_time_ago_goes$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_65th_picture_on_one_screen_makes_no_loop$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_deleted_picture_is_asked_again$/)'`
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)the_end_deletes_each_picture$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)images_are_off_by_default$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)images_come_from_the_global_layer$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_bad_images_mode_names_the_field$/)'`
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/(^|::)a_shared_plugin_cannot_turn_on_images$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_reload_turns_the_images_on$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)unknown_mode$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_keepalive_command_is_an_error$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)pin_from_the_game_and_tls_from_the_global_layer$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_scripts_array_in_a_layer_file$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_wrong_names_table$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)an_array_of_rules$/)'`
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_wrong_disable_table$/)'`
 
 ## Dropped
 
@@ -419,10 +574,38 @@ None.
 
 ## Lens notes
 
-- verify: R-43: its named case is gone. A refused certificate gives Failure::Certificate and a host with no TLS gives Failure::Tls, both with can_retry false and a test. ver-1 is another input that reaches the same last line of Failure::of.
-- verify: R-63: one_decode_at_a_time now checks that the place is still taken after the first caller went away, so a place that is freed with the caller fails the test.
-- verify: R-67: both inputs of its claim are fixed: a server with no HTTP client, and a certificate that the system does not trust.
-- verify: R-70: the case /huge.png of the test of the call now holds the text with the limit of 128 MiB.
+- verify: Read checks of tasks.md 1.1, 1.2, 2.2, 4.6, 4.7, 5.4, 8.1 and 8.2 were read at head, and each document makes its statement.
+- verify: Invariant I7 holds: the test the_interface_of_mu_model_holds_owned_values exists in crates/mu-cli/tests/source_rules.rs, and the lists there name the sub-models pictures and album.
+- verify: D9 holds at head: first_msgs in crates/mu-tui/src/run.rs calls draw_pictures before the driver spawns, and answers travel through take_pictures and the snapshot count, not through a change.
+- verify: Prior rows R-35, R-36 and R-57 stay closed: the Ok arms of picture_of now run in the_core_gives_a_picture_of_the_server and the_core_gives_the_reason_of_the_server, and an_image_line_marks_nothing uses a world that starts seen, so a mark by the image line would fail it.
+- verify: The change touches this requirement only at crates/mu-cli/tests/source_rules.rs lines 1092 and 1098, which add album and pictures to the lists of sub-models. The scanner (scan, open_fields) is older code and parses each file with TokenStream::from_str, so the rule reads each file as tokens.
+- verify: open_fields_of asserts that the file of each listed sub-model exists, so a missing album.rs or state/pictures.rs fails the test, and it scans every Rust file under the folder, so a pub field in any struct of album.rs or state/pictures.rs fails it.
+- verify: The structs of the new sub-models, Pictures in crates/mu-model/src/state/pictures.rs and Album and Held in crates/mu-tui/src/model/album.rs, have no field with pub. Their pub(crate) items are methods, a type alias and an enum, which the rule allows.
+- verify: Verification runs 10, 161, 162 and 163 passed, and run 10 runs the whole source_rules binary, including an_open_field_of_a_tuple_struct_is_reported and an_open_method_passes.
+- verify: unlisted-edge: in a line whose visible text is longer than 8 KiB, a URL that ends inside the first 8 KiB but is followed by a mark such as ')' and then one long word up to the cut is left out (images.rs:178 breaks when no whitespace follows the link before the cut). D1 describes the rule only as a link that touches the cut.
+- verify: the_binary_refuses_a_local_name_and_uses_no_proxy (crates/mu-cli/tests/images.rs:221) sets HTTPS_PROXY, https_proxy and ALL_PROXY for the server but does not clear NO_PROXY. In an environment whose NO_PROXY holds localhost, reqwest would skip the proxy even without no_proxy(), and the test would pass with that line removed. In an environment without NO_PROXY the test fails as it should, because a CONNECT to the silent listener ends in the time limit and not in the reason 'not public'.
+- verify: The fixed rows R-67 and R-71 of prior.json concern the requirement 'A failure says whether a later call can work', which is not in this batch. Failure::of at crates/mu-server/src/images.rs:441-445 now gives Failure::Answer, which cannot work later, for a parse error with no lost connection, and an_answer_that_mu_cannot_read_cannot_work_later covers 'Content-Length: abc'. The batch that grades that requirement owns the row.
+- verify: The waits read: World::change in crates/mu-cli/tests/images.rs:82 waits for SETTINGS_APPLIED, which the session records in on_replace after apply_open calls publish (crates/mu-core/src/session.rs:1047, 1016), so Portal::images has the new mode before the test reads it. slow_redirects_share_one_limit waits with host.got(n) for the log of each request. On the current-thread runtime, that log and the start of the 6-second sleep of the host happen in one poll, so the advance of the clock cannot come between them.
+- verify: The tests of the fetch compare the Failure variant. The text that names each limit ('8 MiB', '20 seconds', 'too many redirects', 'not public') is asserted on the same variant through the API in call.rs (each_failure_says_if_a_later_call_can_work and a_slow_host_can_work_later) and in the binary tests of crates/mu-cli/tests/images.rs.
+- verify: R-67 (fixed): gone. A server with no HTTP client gives Failure::NoClient and an untrusted certificate gives Failure::Certificate, both with can_retry false (crates/mu-server/src/images.rs:400-409). Tests: a_server_with_no_client_cannot_work_later and a_certificate_of_another_authority_cannot_work_later.
+- verify: R-71 (fixed): gone. Failure::of now gives Connection only for a connect error, an early end of hyper or a lost io error, and Answer otherwise (crates/mu-server/src/images.rs:441-445). an_answer_that_mu_cannot_read_cannot_work_later covers 'Content-Length: abc', a bad chunk size and a banner that is no HTTP.
+- verify: A failure stays in the memory cache after its 10 minutes, and a refusal (Limited, Busy) goes into it as an entry. Kept::holds (crates/mu-server/src/images.rs:556-562) treats both as a miss, so no call gets them, and each takes only its weight until LRU drops it. The observable rule holds; this is a remark on the word 'keep', not a defect.
+- verify: The waits in the batch hold: a_fifth_fetch_waits and a_fifth_fetch_waits_too_long wait for host.got(4), and a host request implies that the fetch already holds its place, because fetch_for takes the place before the download. HeldClock stops the paused clock from jumping while sockets work. The 1-second sleep of /1.png gets its deadline in the same poll that logs the request, on the current-thread runtime.
+- verify: one_decode_at_a_time calls decode_alone directly. a_fetch_that_waits_for_the_decode_ends_in_time proves that fetch goes through the same semaphore, so the two tests together cover the scenario 'Two decodes'.
+- verify: The copy of an image line takes the cleaned text from link.start (crates/mu-tui/src/pane.rs:437), where D10 says the copy uses the URL that Shown keeps apart. The two differ only for a URL with a control character, which the finder of the server does not give, and the copy then holds U+FFFD as each other copied line does. No finding.
+- verify: In a pane of all worlds, the row of a failed picture starts with the owner and then the reason (pane.rs:655). Each line of such a pane has the owner in front, so this is read as the rule of the pane and not as a break of 'the row SHALL start with the reason'.
+- verify: The tests of this batch are synchronous unit tests of PaneState with no wait, so no wait needed a check.
+- verify: Every change of Pictures in Album (ask, take, refuse) is followed by Panes::set_pictures (crates/mu-tui/src/model.rs:590, 610, 617), and a new pane gets the pictures in Panes::follow, so the reset of the anchor in PaneState::set_pictures sees each change between a URL and a picture.
+- verify: The unit tests of the span and the sum read a fmt subscriber with span close events, not the in-memory exporters that the GIVEN of 'A fetch' names. The export of image.fetch through the real pipeline (the CRATES filter of pipeline.rs) is proven by the_url_of_a_picture_stays_out_of_the_telemetry, which counts 2 exported spans. The map of otel.status_code to the status ERROR and of the monotonic_counter field to the sum is the behaviour of tracing-opentelemetry, and the same pattern for mu.world on a metric is already proven at crates/mu-cli/tests/telemetry.rs:1159.
+- verify: Invariant I4 holds: images.rs maps each reqwest error to a Failure with no text (Failure::of), Silent runs the certificate check with Dispatch::none, and the three named tests exist and ran green in the run of test(/images::/) and of --test telemetry.
+- verify: Failure::name maps Limited and Busy to failed, but fetch_for starts the Record only after the place and the limiter, so those arms never reach a span. No consequence.
+- verify: The tests of crates/mu-tui/tests/pictures.rs run the loop synchronously through Pending::settle with a recorded terminal, so they rely on no wait.
+- verify: The sentence 'The client SHALL remember the last 512 refused pictures' holds in the code (REFUSED_MAX in crates/mu-tui/src/model/album.rs), but no test reaches 512 refusals. No scenario names that bound, so the grade does not drop for it.
+- verify: I5, I6 and I9 of design.md hold: album.rs pairs the shown image with Effect::TransmitImage and holds HELD_MAX, run.rs writes the effects before draw_frame, and pictures.rs has each_size_fits.
+- verify: The waits of a_reload_turns_the_images_on hold: World::change waits for the SETTINGS_APPLIED event, which on_replace records after apply_open has run publish (crates/mu-core/src/session.rs:1047 and 1016), and the game sends the URL only after the line go, so event_stream reads the published mode after the reload.
+- verify: No built-in type can set images.mode: the struct Quirks of crates/mu-core/src/world/layer.rs has deny_unknown_fields and no field images. No test checks this part of the sentence, and no scenario asks for one.
+- verify: An unknown field inside the table images, such as images.foo, falls under deny_unknown_fields of ImagesFields, the same path that a_wrong_names_table proves for names.words. No test of images.foo exists, and no scenario asks for one.
+- verify: The sentence of the reload also covers each later call of GetImage: get_image reads portal.images per call (crates/mu-server/src/service.rs:1361), and a_call_after_the_mode_went_off proves the change to off after a reload.
 
 ## Ledger
 
@@ -494,30 +677,32 @@ None.
 | R-64 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The server keeps a picture in memory and on the disk"] | resolved | resolved in round 5 from fixed 0ab962e786beacd13c26bdaa361278d655fdcedd | 4 |  |  | the requirement 'The server keeps a picture in memory and on the disk' is PARTIAL: "While it keeps a picture, it SHALL NOT fetch its URL again." Input: the file holds the picture, the memory does not, and another server of the user holds the write lock for more than 1 second. The read works, but the failed write of the use drops its result, and the host gets a second request (ver-4). Each scenario has a test that proves it. |
 | R-65 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The fetches of a world have a rate limit"] | resolved | resolved in round 5 from fixed 0ab962e786beacd13c26bdaa361278d655fdcedd | 4 |  |  | the requirement 'The fetches of a world have a rate limit' is PARTIAL: The code holds. "Many URLs" and "A few seconds after the limit" end with an answer that says that a later call can work, and no test fails if can_retry of Failure::Limited is false (ver-5). |
 | R-66 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The server runs few fetches at the same time"] | resolved | resolved in round 5 from fixed 0ab962e786beacd13c26bdaa361278d655fdcedd | 4 |  |  | the requirement 'The server runs few fetches at the same time' is PARTIAL: The code holds. "A fifth fetch waits too long" ends with an answer that says that a later call can work, and no test fails if can_retry of Failure::Busy is false (ver-6). |
-| R-67 | 4 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A failure says whether a later call can work"] | fixed | 98f0c75ef4f85ad7f3f8ceedc2cd8dae3f4af72b | 6 |  |  | the requirement 'A failure says whether a later call can work' is PARTIAL: "For each other failure it SHALL say that a later call cannot work." Input 1: a server with no root certificate has no HTTP client for its whole run, and its answer says that a later call can work (ver-2). Input 2: a host with a certificate that the system does not trust gets the same answer (ver-3). The four scenarios hold and have tests. |
+| R-67 | 4 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A failure says whether a later call can work"] | resolved | resolved in round 7 from fixed 98f0c75ef4f85ad7f3f8ceedc2cd8dae3f4af72b | 6 |  |  | the requirement 'A failure says whether a later call can work' is PARTIAL: "For each other failure it SHALL say that a later call cannot work." Input 1: a server with no root certificate has no HTTP client for its whole run, and its answer says that a later call can work (ver-2). Input 2: a host with a certificate that the system does not trust gets the same answer (ver-3). The four scenarios hold and have tests. |
 | R-68 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"No URL of a picture in the telemetry"] | resolved | resolved in round 5 from fixed 0ab962e786beacd13c26bdaa361278d655fdcedd | 4 |  |  | the requirement 'No URL of a picture in the telemetry' is PARTIAL: The sentence says 'No span, attribute, event, metric or log line of the server SHALL hold the URL of a picture, or the host of it.' Input that breaks it: on Linux, a picture URL whose public host sends a trusted certificate for another name. The platform verifier logs 'failed to verify TLS certificate' with 'certificate not valid for name' and the host, and the server writes that line to stderr. Both scenarios hold and have a test, but both fail before the TLS handshake, so no test sees this line. See ver-1. |
 | R-69 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"An error of the terminal shows"] | resolved | resolved in round 5 from fixed 63e9c348d50c868f89006270912089e10ca33ae5 | 4 |  |  | the requirement 'An error of the terminal shows' is PARTIAL: The spec says 'each image line of that picture SHALL show its URL with the error as the reason'. With an error text of 600 characters in a pane of 80 columns, the row ends inside the error and shows no URL. The test of 'A long answer' does not assert the URL. The spec also says that the client 'SHALL NOT send one of them again': a picture that the client deleted before its error came is sent again. |
 | R-70 | 5 | 6 | should-fix | in-change | false-test | ["path","crates/mu-server/src/images/tests.rs",722] | resolved | resolved in round 6 from fixed 7f5c6c9a4befa4043bc69e80f0a3772355f006d4 | 5 |  |  | No test holds the text of the failure for a picture of more than 128 MiB after the decode. The tests compare only with Failure::TooManyPixels, and the table of the call has no such case. So the reason can lose '128 MiB', or keep it after a change of DECODED_MAX, with every test green. The scenarios 'A small file with a huge picture' and 'A picture at the limit' ask for a failure that names the limit. |
-| R-71 | 6 | 6 | blocker | in-change | unmet-requirement | ["path","crates/mu-server/src/images.rs",429] | fixed | 98f0c75ef4f85ad7f3f8ceedc2cd8dae3f4af72b | 6 |  | scope? beyond-scope 0.80; severity? should-fix 0.91 | Failure::of still gives Failure::Connection, with can_retry true, for an HTTP answer that cannot be read. A host with a trusted certificate that answers 'HTTP/1.1 200 OK' with 'Content-Length: abc' neither lost nor refused the connection. hyper gives a parse error with no rustls error in it, so the loop ends at the last line. The client then says that the connection failed, and asks again each minute. |
+| R-71 | 6 | 7 | blocker | in-change | unmet-requirement | ["path","crates/mu-server/src/images.rs",429] | resolved | resolved in round 7 from fixed 98f0c75ef4f85ad7f3f8ceedc2cd8dae3f4af72b | 6 |  | scope? beyond-scope 0.80; severity? should-fix 0.91 | Failure::of still gives Failure::Connection, with can_retry true, for an HTTP answer that cannot be read. A host with a trusted certificate that answers 'HTTP/1.1 200 OK' with 'Content-Length: abc' neither lost nor refused the connection. hyper gives a parse error with no rustls error in it, so the loop ends at the last line. The client then says that the connection failed, and asks again each minute. |
+| R-72 | 7 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A picture has a size in cells"] |  |  |  |  |  | the requirement 'A picture has a size in cells' is PARTIAL: The code holds for each scenario. The scenario 'No cell size' has no test that fails without its behavior: the_size_in_cells passes CELL to size_in_cells itself and never runs a terminal that gives no cell. The only path with no cell in the tests (Rig::new sends Msg::Cell(None)) gives pictures of 10 by 20 pixels and counts rows, so Album::set_cell with a fallback of 20 by 40 or 5 by 20 pixels passes every test, while a picture of 100 by 100 pixels then takes 5 by 3 or 20 by 5 cells. Fix: add a test in crates/mu-tui/tests/pictures.rs that gives a picture of 100 by 100 pixels to Rig::new (no cell) and asserts 10 columns and 5 rows of placeholders. |
 
 ## Reviewed files
 
 | path | content | patch |
 |---|---|---|
 | .changes/unreleased/Added-20261217-142013.207.yaml | 173c7bdd84a8eeeed8f9bd13517333c47419cf23 | sha256:b877cf41eb8e4b88102cca878d9db209d82689cbe3ec94f48704ade95a48a4cf |
-| Cargo.lock | 37bd51951ca3e93555c326e2ef4a4fbe84fe3a7f | sha256:033a0877ef55e7cad7b7528e11ebc87bc856e0af1a85f13e93375e3ba9d75f14 |
-| Cargo.toml | b70a8857b5ae4e7014a825f5d57587783283f5d1 | sha256:630680dd68b4a450075e3fd348dec26f280498028a72a7e608f58d25ce51077e |
-| architecture/model.c4 | b2108fe601876c5801bdade6a5b2290f9d73a36e | sha256:e220a9d7542bd680fc063df18ca41e57eeab8fbfb8612a16870db91fa715ba92 |
+| Cargo.lock | 60bfb9b58f201e41ff8be14fb8878652c89091b7 | sha256:3a8f395ad3369a36e2452bff703605aa2f165e3390776460418624a12b0827bc |
+| Cargo.toml | f4bedc965a54986363875db394bcce77b7f3f58e | sha256:d82cb2dc9304a802e393ac00f7b54f8e3fd9e222d5c32ef48c5edfa0d41ca93c |
+| architecture/model.c4 | 6b9eade501d1a93d4c413f340ec5541e3ca0e7b4 | sha256:66fbb70bd1ea646b8eb5f237e9e8f1841bafef50d7235865400e2b6433e81d2d |
 | architecture/target.c4 | 3e18b8fe71b638f6981881e2c93f267ad164c922 | sha256:b4b75bafae0ff6c516a491d3eafc7327ab62affbd3e7493479496e90369feba6 |
 | crates/mu-cli/src/journal.rs | 1e6088465202016eb8435a419e92d4d1787e23f6 | sha256:726f48ae75915d6ac1a35aff25de54e7c44d17f9af23ba37cda70384e2d7ae3e |
 | crates/mu-cli/src/server.rs | 4ab0ae68b60efc4d1eca4846a5051eebaf7036d1 | sha256:bce85a39066425aa164c833e2b5dd719c9932ef412b0b9221e20e5af8a85a091 |
 | crates/mu-cli/src/world.rs | 715a53398519a5c20c012d5629bb05d0fc3ecb20 | sha256:9d0025828240dc476da1b3d7bc03d99137675b1d779582ba5902e87bb6d6ddf7 |
 | crates/mu-cli/tests/client_library.rs | eb4b439fd9f565e94b52ce4d86f79962b4486097 | sha256:2b37b1523e594079efb64f14507651d247582e56988075f938f489e43e7c0d85 |
-| crates/mu-cli/tests/images.rs | 84832f5fb925c64359103397099c1c137835d0bc | sha256:bdf8e9ee104a8d571a1f6f1374eb6b04df81e25c49a97095b58672be6cfba4f2 |
+| crates/mu-cli/tests/images.rs | 34641b31f6bacd6395c53d26c33a5270a567f811 | sha256:60613ea3dcb379f06cb6fd61787bc260f85a03d32b2053363f333e4f99333a7d |
+| crates/mu-cli/tests/source_rules.rs | 993c8e917aa58925303fd1dae25b0c9cd1c4ef85 | sha256:a30902f5b300ae988616d89cd8fc60158eca59336560969896e49e0d98036f01 |
 | crates/mu-cli/tests/support/mod.rs | 68d0b27c23e0b1a7420ef87fff6875d1628bf18c | sha256:98db3e4dc1e4b9a80bed94462703d9c870a63d21cb64578f1d8ad0b4be94c3a4 |
 | crates/mu-cli/tests/telemetry.rs | 44568b65aea90e33d8a62d9050919a87d4514298 | sha256:619e38e9395135d8f989030eb12ef2526b70a9ce9ddca87987d3ac99c5f80598 |
 | crates/mu-cli/tests/telemetry_engine.rs | bbe6aa22ada4922125f19153cf665476d63d96d1 | sha256:23b27d74befe05d345dd784dc2b1b32851ccd8f4409e7af794cdae52fd4ecd67 |
-| crates/mu-cli/tests/workspace_boundary.rs | 34ba380f28638a3a58a0bdf6fb14044da8a70392 | sha256:68b17da2d7d60851cf23d9b71c1a4d5f8dbf94aa1caf9e9d77da8a1c94ad5b43 |
+| crates/mu-cli/tests/workspace_boundary.rs | df77f884d0544f1f47353529f5dbff196e62f01f | sha256:59171714c7392f35a9682b9cc610bcb6466116c856d9554206a797e3bad82b8c |
 | crates/mu-cli/tests/world_config.rs | 63827820478ad94d8c3d2d8bbb9430308ddb9ad7 | sha256:62ca926371728fde68e842aee516c5eb9b85c9c2a4cd257696dc945e8adaf7ce |
 | crates/mu-client/src/client.rs | 34708d02a42f6420a3006fb2b714e265ceac6e55 | sha256:20b38102b0a425b544d8d9d6c3c75c82dc3a47a7f84d45dcd4fbcae367ddd54f |
 | crates/mu-core/src/lib.rs | bae7cb3a4e71670b53a49ebd705ffba0ac0e1540 | sha256:a3bef0e342b1bd2f3a23176ea82b00a3fc33c967002a66539148c68380ed6a6e |
@@ -528,9 +713,11 @@ None.
 | crates/mu-core/src/world/mod.rs | 5038ea3f6243b2c25949ca5076b9e07ae03e7eab | sha256:185cb028f95a07beec24771e5c018dbffa8da06ccd1592f26448334b831f72f5 |
 | crates/mu-core/src/world/resolve.rs | 47c76361d39bcf1108a964ed5ab9f3fffa33bd4c | sha256:4e1b738e633df40c301490caa236ef4b0be5472ff357f742843f94338cb30823 |
 | crates/mu-core/tests/world_config.rs | 2ff9d09b9b6095360fe53146f11f1be422da9425 | sha256:5e9d9c6839ce83066b55d155cb3dc59cb41c35b6b8d4aa9e0f4e5be17e71cb3c |
+| crates/mu-fake-server/src/lib.rs | f7675e4005500104d45e571bc685584f5cc30141 | sha256:4b72fa393641adef0a3d05aba346036fd1b359e1a4c3ade2868061109aa35e07 |
+| crates/mu-fake-server/src/scripted.rs | 44541d7465dc79ff0fda6457b4922df888942ed5 | sha256:4c0151a769ce77eeea5aac9c6b5c20bf39bce84425d11e9017a2c6416fe0b7bc |
 | crates/mu-model/src/calls.rs | 2d8b3982e2ebf9e63bf17ba53854c27b4052b449 | sha256:d590e09c59e7cacb6ff3f7ea2f91f2d9c5abedfdfcba6777e48823915ed1db15 |
 | crates/mu-model/src/core.rs | 34d61d8de22e1f549e7212dba23bee17d4437b5b | sha256:b49feccc81b4e1d35928aab7402786548c2385b29f5f6abd270ea1d29db0a054 |
-| crates/mu-model/src/edge.rs | 91c0f4a841f27173ed21db86305da4bd4adc13d1 | sha256:9d9daee911dc4a1060697b8ccd5f0070bef1687c1fa40d368f0c98432ad29259 |
+| crates/mu-model/src/edge.rs | a723ae44dbad7c2a2a00b4b28a533cea75532756 | sha256:7857fd2af83aa885f7118a70fe57b4daed799edb971bbc5a103ff8654e37fdb5 |
 | crates/mu-model/src/input.rs | 73320eafa078fee46ca028eed3736fda3ee6171b | sha256:04bf7dc23d37f6d01814611f35e041f058278a55b8e1c8cb96c7a6e9d7676879 |
 | crates/mu-model/src/lib.rs | 01667877be320f686ef8cfa1a6d910bbf0bd3590 | sha256:34f9269525f7eba857d7477fb8bc7afda34403ad703b58df73aaeb5c9e40f233 |
 | crates/mu-model/src/server.rs | 13748281bc59c241d544c29c4a194451bad06773 | sha256:1692225a16fd5a5f95faebcf6f09e1621470633f0721c24bbe645a61aba07551 |
@@ -540,60 +727,64 @@ None.
 | crates/mu-model/tests/pictures.rs | 47db5b200362b681740aa5a5b99a6045f08b288e | sha256:24138db5643c1a3825b7d0b537f6a2c46c3f931f9a5402d0008bbc0c984446bc |
 | crates/mu-model/tests/support/mod.rs | 8c0642e4d4434d53d977ff0e68d27ba11eb6d546 | sha256:5412ea889269464ce25b8d1a1327c6b1e2febc5844a8e43ef4dcbbc2fbcf18c9 |
 | crates/mu-proto/proto/mu/v1/portal.proto | 713cd62d7931c7a63ae864e92c1aed64a8ef19e0 | sha256:77160c4d6449ddb469ea19066f4328c09ef76e71c9e1510b146614b76dd58019 |
-| crates/mu-server/Cargo.toml | 39d5d4880262494791a799bc7076e7611b34661d | sha256:2848c2d28eac225210a6f1fc46353f489377f6fbd8aa28976342f8dbd8ae2370 |
+| crates/mu-server/Cargo.toml | 895fb14e61867b27b11f3f8f59a3370eb3f7e62a | sha256:999ef04bd820c502a9c2cfdf231ad6399eee76ed067c264b6510c95da7b69d55 |
 | crates/mu-server/src/convert.rs | 7b3328f9206dc51e093d36e7e80cee4776ef9e8b | sha256:d1e29e97bf6b281cde6bed72350bc88cc054e3947d1a3009b76e78fb722d035b |
 | crates/mu-server/src/host.rs | c573ae674ed83356c3be93080e919ee03f15fd4a | sha256:c918a192d304827758a4bcac841ade4d987b48713a8a506d334f43291008f6a7 |
-| crates/mu-server/src/images.rs | 3f84cee661eddf1802c1588624391e3d2a41b435 | sha256:c0d57d5f21f0d78114f4621ee9b35b77eabbc8b87ec7f782d6952764e8ddbec8 |
-| crates/mu-server/src/images/store.rs | fc272c60192ae25d612d3bf3302d510cb44a7faa | sha256:1c74b7bcdba7b04efad028e982575e1a84a2e359b2cc0d41c1710ef2a656532f |
-| crates/mu-server/src/images/tests.rs | 3ab329d2d773a04a0d699fa1dcaf22e5f3109941 | sha256:caee5be8dd85c6f62e8e6079a9e9f92e31b2e9aacfc0275d5959201e634019d4 |
-| crates/mu-server/src/images/tests/call.rs | 0270e4b88fcd8504d340de3389230ed287ecef90 | sha256:cc4bc77c003c0d84eb98fcc03967dea6a77a45f0014028f7f7b6a1b385183fae |
+| crates/mu-server/src/images.rs | cda22c966b41a634799ae861e16248539695ca1a | sha256:847b0e79f6ef923dc41a27f4d70c1ac2a04ee81993157201caa7f707168b3651 |
+| crates/mu-server/src/images/store.rs | bc4d7547f9de8000aec10e96833258533da43eb7 | sha256:35290f7bfb52e223b1bedc944d16c14f4ce36045600708448025ae151873c5d2 |
+| crates/mu-server/src/images/tests.rs | 9042b6af5a955ed4bf7f1697b6f3c1a5f7584b72 | sha256:0adb94303ede65a0324f0b9c89d997e5ce40daacac41a03197811830285e37da |
+| crates/mu-server/src/images/tests/call.rs | 060b5e3125eccc1531a1c3833b9db7262d335d6a | sha256:cd4f02d6f8959135c65bf7e0dc1430e959befcbc6565490c8e50739ed2bdf050 |
 | crates/mu-server/src/lib.rs | 68f99aef7089f400bd0333065180cfd02ad7dcb4 | sha256:b2517c6fb7339137dacaf0067adafad638c42f0bc300a212f8c743ff45d9c477 |
 | crates/mu-server/src/serve.rs | 45927e2cc9217900befe794932d2902a16044f45 | sha256:dc1c962feaa944fdd1500704d18c9f8681178ae242440136e009b4113bdce596 |
-| crates/mu-server/src/service.rs | 4d7f14d04b1f09091956e67fed829a6b43074d47 | sha256:f6ea9105113700c592a43252f4a93fb0a5aa31feaf44515ced5b55b6e9711972 |
-| crates/mu-tui/examples/image-pane.rs | 564332ed1617854d45ff992092950eb6b9910f95 | sha256:9157a1b44974c55204d6a4b08923ad20d1035f5b35d153af36045427fefecb71 |
+| crates/mu-server/src/service.rs | ea7180723ae2c3b2922241246f906c3058c406c1 | sha256:b45e49004f0347163e3ca7dc94316d7c6d4a0f2986eb7442adf544215df6508e |
+| crates/mu-tui/examples/image-pane.rs | 7a12da5dbc4b58967893ecb293dc63986841acd9 | sha256:2e7a481abf60f45fe08d205b571b804de57c9b6845fd3e1374aed1e4050c5f0b |
 | crates/mu-tui/src/kitty.rs | a6d45c9ed539b89051cf5bc12996be1489c5abb6 | sha256:2741654c741415a0d9824b0dc29fcdf4ff7756eeb88507ca93f63ba66fe3190f |
-| crates/mu-tui/src/lib.rs | 2d189752b3cd830d9c4e586dc22ce76ec2e95f17 | sha256:801ef14d98a1239899dd8e1162741148c17d675a70d12879e25e1250e7840056 |
+| crates/mu-tui/src/lib.rs | 086fb715a82cf03d0574525eb5e4d6bbf0a0d76f | sha256:9d5ba91fc24defa6388a82f17a514c697e7a88a5367daafe35eef4dd941c2c7a |
 | crates/mu-tui/src/model.rs | e6c178168ae0ba98ec9bdce4a7d51f9fa99d1d3e | sha256:10d4a221548b1b451fa79765de98f74171bb31f4419aa201f016d6b4159a7009 |
-| crates/mu-tui/src/model/album.rs | f5880853e82dafd5bf75214e14d5e451dc76e352 | sha256:c84755346fe1aa65daa34b0f356b6a9a2fd1481df6d4d46c5539c60c782a5649 |
-| crates/mu-tui/src/model/late_replies.rs | 3120e47197b7a1a19e92478054e9b127e7de7829 | sha256:49fd22b754d6d61b6b2e690c97ca91fc21ce1a723a3ca9640cf42e6fe9417529 |
+| crates/mu-tui/src/model/album.rs | 74b0c84e9b8bfe25e5757ecadccac65c8465afd7 | sha256:8d985cc7ac1f7bfad3d44a46ab9919be0db52a492c945cc85daf564070dc5b9e |
+| crates/mu-tui/src/model/late_replies.rs | 0f42c2099780887b30d3617ac6da85df7063adbb | sha256:6b9a74aff74fb4ef2696417749e2f23670921a0485cf0c7be2564c7534ce4987 |
 | crates/mu-tui/src/model/panes.rs | d6eb5d89c6cb0391b20ddf2d4942a16e13f9d70e | sha256:dfba8ce512418795b9d2ee0e0a07ebbf578e6ac622399e8bd8d89cfa328a2364 |
 | crates/mu-tui/src/model/tests.rs | 2246f9dbee5bb728159578069d4eb32278d15af3 | sha256:a462c076fe8973bc043d07e1acba66ccf8618d37930a19363d5a3de4732f413b |
-| crates/mu-tui/src/pane.rs | f7b27bcf38b33b561cef0370011439f2811240c2 | sha256:0404f2d15704a46db27c57aa163554a274fd1558fe5b738773a549023a11f016 |
-| crates/mu-tui/src/pictures.rs | 0138152aa119dd78cbc590695ef8be20f2e3c78d | sha256:48d3928e74e1b0d9ef895e111752667626a8afdfb74fac33bcad4d5a9b16e880 |
+| crates/mu-tui/src/pane.rs | 3272ed43647008376038ea6eace4c5c4903512a9 | sha256:ee99c0c8f9e060154134cf105ec7921af430796cc2f0cf223d717bc28d6a7b1f |
+| crates/mu-tui/src/pictures.rs | 11d03006e9f567da4acec38629cc31bc6278f563 | sha256:f7fcac13e53400414c686d9ed6b23b6ec8ab57de7dfce540dcb700e73d9a623d |
 | crates/mu-tui/src/probe.rs | ee1c20625efea0853d282fed0e2f2f2937a15f40 | sha256:b03c45e946c083c199b0bd2afc54f8a83fb69e9b945298aac7eda1dc380652e2 |
-| crates/mu-tui/src/run.rs | f868b2d698ed0ef5dda1cee5c5fd2c2615f077a6 | sha256:b5f77d1147f44e1b34a6cf6555a56d5d45b15d8abae6f0e58e0dd780318d4889 |
-| crates/mu-tui/src/screen.rs | 28ebffd54a97d3da1ab050427080fad9a6f14451 | sha256:6febaf4fdb2fd1361cccffe6922ff3e27eef4214fec33909f7af3bf11f43503e |
-| crates/mu-tui/src/update.rs | ff42a3fa4b4f21fc6d25d6240fe784d11aa8f79d | sha256:c477e300923387ba255faa9717a19e46a69c887f7de7583f726848e052f70d19 |
+| crates/mu-tui/src/run.rs | 112561bf5836d25008e41d35aee96032f88f38af | sha256:16b7ff5a4442c26f8daf2579688cb2f04bc4312c08e73459ad352e4436e092b7 |
+| crates/mu-tui/src/screen.rs | f01b41126052817b23a339ab539ea491502588fe | sha256:6e5bb1c46042cfb8fdbe3fb89988a1f04bef2c4a3925fef2a7c3d85c5e3b50c5 |
+| crates/mu-tui/src/update.rs | 9bf8285c427986d3c6e6e8f1ea8d152a58a21560 | sha256:4f875bff8a1c97be99bfbc056e727bf152be373893e296503a94fc228d59e386 |
 | crates/mu-tui/src/view.rs | ced3d808c9987b949fd16da4e2e49b420dc20304 | sha256:e5709de7e4209e70d429f62ae356aa203603330892229fca743c6e7f1b8522d0 |
 | crates/mu-tui/src/window.rs | 9c72c74a29fd2d2cef684a70be632e320c339d23 | sha256:805c3dfcee5031f869ebf4ae386d3c31ab5a51496cc08bb299aae11a1463bed4 |
 | crates/mu-tui/tests/kitty.rs | 5b430ace747975078dbd285730813f0dfdf3e985 | sha256:69245c2d0db18030ccc9a6a4cf8f7aa82e8b09bbb9a55f6405776e1a10be2789 |
-| crates/mu-tui/tests/pane.rs | 3a2b6f9336d59aaeecaf242380c06c66547591aa | sha256:a8584a79bba5e8887ebdeacd6bea0bfde1ce942ca551bfbec37cbec67db8e111 |
+| crates/mu-tui/tests/pane.rs | f9085fafa64ff71f0f325d75a419ccf185a26c98 | sha256:403f1fa7d688e418c7973171cb000c4ad1c27b6da7da956cc4e8ed8f342cf76e |
 | crates/mu-tui/tests/pictures.rs | b0214006a8d8cad2ad9dac06ce4983d390cf011c | sha256:b5c3697f05d8760817bc61dee970aa1e804a9802b80bc34034887b1a13b6b3a8 |
 | crates/mu-tui/tests/support/client.rs | 656409d381fbd9a11d5d0751388467b79c87b879 | sha256:e952b88d17a7843aabfb71d5dbcef6c77d5399917fe05f4175ce3234d0f669b0 |
 | deny.toml | 03ff2cae815f210ce4c8b01712429f830cea8c15 | sha256:6645515e0bd9685586728520ed2c4055137fe19c0256ef8159ab010d3856d4ab |
 | docs/src/assets/diagrams/target-state.dark.svg | c7b3b00f5958d1e542551699e95b5f29bc3df357 | sha256:9bde7c76be39911b3ec499936482cb87920787c8b184237fa591a3dd748baf0f |
 | docs/src/assets/diagrams/target-state.json | 361d27f435ce953359152c450d96402da09ebe5f | sha256:b268b5e430f31db01ba4f43d5ee49c5432d528064f4aa74027f89690b41492d6 |
 | docs/src/assets/diagrams/target-state.light.svg | 8b63d4b22c83b3d16288c655286cf63d2ec9e402 | sha256:9bde7c76be39911b3ec499936482cb87920787c8b184237fa591a3dd748baf0f |
+| docs/src/content/docs/architecture/crate-layout.mdx | 02bda5b8ee036a345ed260b50b55f445bca723b3 | sha256:13976cab05fe9e7483761af4382bb77ca62a46ead5253586c9968830a0ca1e79 |
 | docs/src/content/docs/architecture/server-and-clients.mdx | 5c42678c00bb0784b3797255338a1eb99f3bec2a | sha256:d0df506b56dc65a97db39e7722b7940c830619f95b426eeeff81c364a14fe10a |
 | docs/src/content/docs/architecture/target.mdx | a7664547740a809ab620ea338a1ffbb840e7fd12 | sha256:c60ae0d4b9057cc7ae59b813ca26cdd0b1a485b19f7f0e955151fd03e02a292a |
 | docs/src/content/docs/contributing/stored-data.md | d1832ee3818167ac7c0135fab44e2354bd751c8a | sha256:586652b8ac43301b8a45ab137de04a2e77de18811fb31dec5927b431d0e1b0b5 |
+| docs/src/content/docs/contributing/workspace.md | 7931edec81ff66aa72ed3d5415589b928ed58e9f | sha256:fb78290e3dc63d9099ccefa7e91a585daa19499a47261102f19aebcf0eeef436 |
 | docs/src/content/docs/decisions/inline-images.md | bc522823cde5ef92de10fc9c827369ce19d46019 | sha256:99010da5f78a4e3144f071ff6d4b6752f48c487e5cd886a267a6c6807fac2bf4 |
 | docs/src/content/docs/decisions/output-pane.md | f2abe77c83eadbd26739aeea66c89bfa61ab3205 | sha256:61fe4b2f1ec17119ba55d70e1bba6a8b081db1fee5aad3381193a8dfe9d759bd |
 | docs/src/content/docs/decisions/telemetry.md | cc43d25e97512eb6255e4329c3216dda279d19e2 | sha256:2de665592c3f8cde463502857f0592f51a1dab8cdc68870149d773b7e9dfca2f |
+| docs/src/content/docs/decisions/terminal-client-architecture.md | 8bf2524cdf6ec129a77a5c61e58001d8580711a9 | sha256:83bd13c0c05bf0d1cc8479f4e6569413f98b9860a82c3f2f429db6b58412596d |
 | docs/src/content/docs/guides/client.md | 568f37b5c696a1cd6554a34149a297a73e2a18ed | sha256:00e06bd10d279272c61f13a81aaf5abc759b23522f284f30666144fe5eb8f777 |
 | docs/src/content/docs/guides/configuration.md | 0efee5d87149bf0d1ac3a9581fa94b30d66af19e | sha256:3dc2be580daa42906e9fa9dbb534697e94c9f57018ff32075e4410072f81affe |
-| docs/src/content/docs/guides/server.md | 151d2e4f561739b78cca0145e9b483bf4b31af3a | sha256:7116c106309c3600d4aa3b7a73d5bfdfb5bb340a2d6bc1120360a555f9ef052d |
+| docs/src/content/docs/guides/server.md | 3c2341f9f7eb09bc6e081333bc5e740ce2216220 | sha256:e60616f1cc99a0845d7ed7ad9d18aaa97ac119c22bf6679ac7c8297c0770fa3c |
 | openspec/changes/inline-images/.openspec.yaml | bc50a867cc42c92bb01b3c41dd6838627860d479 |  |
 | openspec/changes/inline-images/clarify.md | 48f8504aae5355677fc314c90116974b13cca282 |  |
-| openspec/changes/inline-images/design.md | 7f8fa4723122b82a2703b11f57e38afadb94c707 |  |
-| openspec/changes/inline-images/proposal.md | 913d72da0faee23f743549eff660fabef4f24a72 |  |
+| openspec/changes/inline-images/design.md | aa4da40358912f7ba29c36d0285a29cae1b8dc90 |  |
+| openspec/changes/inline-images/proposal.md | 783c95998897185728abe3cf4fe7c8584d3ca8c6 |  |
 | openspec/changes/inline-images/specs/client-model/spec.md | b21aeff95e17cb109073a78a897b43c7bacbaa2a |  |
-| openspec/changes/inline-images/specs/image-fetch/spec.md | b8faf3ff321c1580397bfce5ae005b8be3d3cf23 |  |
+| openspec/changes/inline-images/specs/developer-workflow/spec.md | 220cfcb2df995e7915c19aa75f3d33b46c43e3e9 |  |
+| openspec/changes/inline-images/specs/image-fetch/spec.md | 97ec7ca5d9441330e6edd903e10c19536c9c296a |  |
 | openspec/changes/inline-images/specs/output-pane/spec.md | 3f76d0a6eca936a847a30592b98cb38706259c58 |  |
 | openspec/changes/inline-images/specs/telemetry/spec.md | 8aa6421db83386f28a078f0c619ca52a30d6e0e0 |  |
 | openspec/changes/inline-images/specs/terminal-client/spec.md | 03d1195b400246f795d6ab69cced5345333f4176 |  |
 | openspec/changes/inline-images/specs/world-config/spec.md | e5c48aed5de24d260dcf68f9a779b9ddf7f0cb21 |  |
-| openspec/changes/inline-images/tasks.md | sha256:5e2fad160cdb67887e40af1859fba21b0bb2697e4f998ac7e1783afaef3cc6e6 |  |
+| openspec/changes/inline-images/tasks.md | sha256:8cf552d0e8319e49a2ff33f8021686ec0eae7f3eefdc13ddb453eea98b580ccf |  |
 | openspec/review.json | absent |  |
 
 ## Plan review (2026-12-17)
