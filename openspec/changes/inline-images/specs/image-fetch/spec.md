@@ -208,6 +208,16 @@ IF the body of a picture has more than 8 MiB, THEN the server SHALL stop the rea
 - **WHEN** a client asks for the picture
 - **THEN** after 20 seconds the answer is a failure that names the time limit
 
+#### Scenario: A wait for the decode
+- **GIVEN** a decode that runs, and the complete file of a second picture
+- **WHEN** 20 seconds pass from the start of the second fetch
+- **THEN** the answer for the second picture is a failure that names the time limit
+
+#### Scenario: Slow redirects
+- **GIVEN** a URL with 3 redirects, where each of the 4 answers takes 6 seconds
+- **WHEN** a client asks for the picture
+- **THEN** after 20 seconds the answer is a failure that names the time limit
+
 #### Scenario: A body at the limit
 - **GIVEN** a host that serves a picture of exactly 8 MiB, and one that serves a file of 8 MiB and 1 byte
 - **WHEN** a client asks for both
@@ -247,7 +257,12 @@ IF the header of a file names a picture of more than 128 MiB after the decode, T
 #### Scenario: Two decodes
 - **GIVEN** the server decodes one picture
 - **WHEN** the file of a second picture is complete
-- **THEN** its decode starts only after the first one ends
+- **THEN** its decode starts only after the first one ends, also if the client of the first one went away
+
+#### Scenario: A picture at the limit
+- **GIVEN** a PNG and a GIF of 8192 by 4096 pixels, which take 128 MiB, and a PNG with transparency of 8192 by 4097 pixels
+- **WHEN** a client asks for each of them
+- **THEN** the first two answers hold the picture, and the third one is a failure that names the limit
 
 ### Requirement: The server gives a clean and small picture
 The server SHALL write each picture again as a PNG and give no byte of the file itself. It SHALL make a larger picture smaller to fit 960 by 960 pixels with its proportions, and it SHALL NOT make one larger. It SHALL turn a picture as its orientation tag says. For an animation, it SHALL give the first frame.
@@ -273,7 +288,7 @@ The server SHALL write each picture again as a PNG and give no byte of the file 
 - **THEN** the client gets the picture
 
 ### Requirement: The server keeps a picture in memory and on the disk
-The server SHALL keep each picture in a file on the disk, and the ones that it used last also in memory. While it keeps a picture, it SHALL NOT fetch its URL again. It SHALL keep a picture for at most 30 days after the fetch, also over a restart. It SHALL keep a failure for at most 10 minutes, and only in memory.
+The server SHALL keep each picture in a file on the disk, and the ones that it used last also in memory. While it keeps a picture, it SHALL NOT fetch its URL again. It SHALL NOT give a kept picture 30 days or more after its fetch, also over a restart, and it SHALL delete such a picture from the file when it opens the file or adds a picture. It SHALL keep a failure for at most 10 minutes, and only in memory.
 
 #### Scenario: Two clients
 - **GIVEN** two clients that hold the same event
@@ -297,18 +312,28 @@ The server SHALL keep each picture in a file on the disk, and the ones that it u
 
 #### Scenario: A picture gets old
 - **GIVEN** the server fetched a picture
-- **WHEN** a client asks for it after 31 days
+- **WHEN** a client asks for it 1 minute before the end of the 30 days and again 1 minute after it
+- **THEN** the host gets no request for the first call and one request for the second
+
+#### Scenario: A picture gets old after a restart
+- **GIVEN** the server fetched a picture, restarted after 29 days, and then gave the picture again
+- **WHEN** a client asks for it 31 days after the fetch
 - **THEN** the host gets a second request
+
+#### Scenario: Nobody asks for an old picture
+- **GIVEN** a file with a picture that is 31 days old
+- **WHEN** another picture comes
+- **THEN** the file no longer holds the old picture or its URL
 
 ### Requirement: The kept pictures have a fixed size
 The kept pictures, URLs and failures SHALL take at most 32 MiB in memory. The file SHALL hold at most 512 MiB of pictures and at most 10000 URLs. WHEN a new picture goes past a limit, the server SHALL drop the pictures or URLs that nobody used for the longest time first.
 
 #### Scenario: More pictures than the memory holds
 - **WHEN** the server gets pictures with more than 32 MiB together
-- **THEN** the memory holds at most 32 MiB, and the file holds each of the pictures
+- **THEN** the memory holds at most 32 MiB with the newest picture and without the one that nobody used for the longest time, and the file holds each of the pictures
 
 #### Scenario: More pictures than the file holds
-- **GIVEN** a full file, whose oldest picture was used again a moment ago
+- **GIVEN** a full file, whose oldest picture a client got again a moment ago from the memory
 - **WHEN** one more picture comes
 - **THEN** the file holds at most 512 MiB of pictures, and the dropped one is the picture that nobody used for the longest time
 
@@ -331,6 +356,11 @@ Only the user of the server SHALL be able to read the file of the pictures. The 
 
 #### Scenario: A damaged file
 - **GIVEN** a file of the pictures with bytes that are no database
+- **WHEN** a client asks for a picture
+- **THEN** the answer holds the picture, and after a restart the file gives it
+
+#### Scenario: A damaged page in the file
+- **GIVEN** a file of the pictures with a good header and damaged pages after it
 - **WHEN** a client asks for a picture
 - **THEN** the answer holds the picture, and after a restart the file gives it
 
@@ -395,6 +425,10 @@ A failure of `GetImage` SHALL say whether a later call can work. It SHALL say so
 #### Scenario: A lost connection
 - **WHEN** the host closes the connection in the middle of the body
 - **THEN** the failure says that a later call can work
+
+#### Scenario: A name with only local addresses
+- **WHEN** each address of the host is one that the server refuses
+- **THEN** the failure says that a later call cannot work
 
 #### Scenario: A missing picture
 - **WHEN** the host answers with the status 404

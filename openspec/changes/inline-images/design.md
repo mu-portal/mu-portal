@@ -19,7 +19,7 @@ In this document, "the core" is `mu-model` inside one client, and "the server" i
 
 **Goals:**
 
-- A person who can write game text can make the server send one `GET` to a public `https` host at most, and nothing to the network of the player.
+- A person who can write game text can make the server send at most one `GET`, and one more for each of up to 3 redirects, only to public `https` hosts, and nothing to the network of the player.
 - The client gives the terminal only bytes that the server wrote itself.
 - A native client can use the same field, call, lines and answers.
 - A later change can add Pueblo, MXP or GMCP as one more source of URLs, with no change of the fetch or of the clients.
@@ -119,10 +119,11 @@ The place comes first and the limiter second, so a fetch that gets no place take
 The crate `image` with only the features `png`, `jpeg`, `gif` and `webp` does this in `spawn_blocking`:
 
 1. `ImageReader::with_guessed_format` reads the type from the bytes. The header `Content-Type` and the extension have no effect.
-2. `total_bytes()` of the decoder gives the size from the header of the file. More than 128 MiB ends here. The same number goes into `Limits::max_alloc`.
-3. The decode gives the first frame. The orientation tag turns it.
-4. A picture over 960 by 960 pixels gets smaller with its proportions, and no side gets under 1 pixel.
-5. The PNG encoder writes 8-bit RGBA or RGB.
+2. `total_bytes()` of the decoder gives the size from the header of the file. More than 128 MiB ends here. `Limits::max_alloc` gets 256 MiB, because it counts the picture and the buffers that a decoder needs beside it, so a GIF of exactly 128 MiB still decodes.
+3. The decode gives the first frame.
+4. A picture over 960 by 960 pixels gets smaller with its proportions, and no side gets under 1 pixel. This uses `thumbnail`, because `resize` first makes a copy with 16 bytes for each pixel that can be larger than the picture.
+5. The orientation tag turns the small picture. The box is a square, so the result is the same as a turn before step 4, and it needs no second large buffer.
+6. The PNG encoder writes 8-bit RGBA or RGB.
 
 So a terminal never gets a byte of the file, and the metadata of a photo goes away. A panic of a decoder ends only its task and gives the result `not-a-picture`.
 
@@ -134,7 +135,7 @@ A read looks in the memory, then in the file, and then it asks the host. A pictu
 
 `moka` has no disk part of its own. Its load function on a miss is the place where the file comes in. The server writes a new picture into the file at once, and not when the memory drops it, so a crash loses nothing.
 
-Memory: `moka::future::Cache` with the URL as the key and 32 MiB as the limit. The weight is the bytes of the PNG, the URL and the reason. `moka` removes entries a moment after an insert, so the code runs its pending tasks after each insert. Concurrent calls for one URL join one load, and the load is the look into the file and then the fetch. A failure lives only here, for 10 minutes. A refusal by the limiter or the places is never kept, because then no host was asked.
+Memory: `moka::future::Cache` with the URL as the key and 32 MiB as the limit. The weight is the bytes of the PNG, the URL and the reason. The cache uses `EvictionPolicy::lru()`. The default of `moka` is TinyLFU, which can refuse a new picture and keep an older one. `moka` removes entries a moment after an insert, so the code runs its pending tasks after each insert. Concurrent calls for one URL join one load, and the load is the look into the file and then the fetch. A failure lives only here, for 10 minutes. A refusal by the limiter or the places is never kept, because then no host was asked.
 
 Disk: one SQLite file with the crates of the journal, `rusqlite` and `rusqlite_migration`. It has two tables:
 
@@ -143,17 +144,23 @@ Disk: one SQLite file with the crates of the journal, `rusqlite` and `rusqlite_m
 | `pictures` | `content_id` (key), `png`, `width`, `height`, `used_ms` |
 | `urls` | `url` (key), `content_id`, `fetched_ms`, `used_ms` |
 
-So the file keeps a picture by its content, as the issue asks, and two URLs with the same picture take its space one time. One transaction adds a picture and drops the ones past 512 MiB or 10000 URLs, the oldest `used_ms` first. A picture with no URL goes too. SQLite uses the free pages again, so the file does not grow past the limit and the overhead of the pages. The limit of the URLs is there because a game can send one small picture at many URLs.
+So the file keeps a picture by its content, as the issue asks, and two URLs with the same picture take its space one time. One transaction adds a picture and drops the ones past 512 MiB or 10000 URLs, the oldest `used_ms` first. A picture with no URL goes too.
+
+Each use counts in the file, also one that the memory answers: the server then sets `used_ms` of the URL and of the picture before it answers. Without this, the picture that the players use the most would look the oldest in the file. A client asks only one time for a picture that it holds, so these writes are few.
+
+An entry in memory holds the `fetched_ms` of its row, and a load from the file does not change it. Each hit, in memory or in the file, compares it with the time of the call. A picture that is 30 days old or older counts as a miss, so the server fetches it again. The open of the file and each transaction that adds a picture also delete the URLs of that age, and then the pictures with no URL.
+
+SQLite uses the free pages again, so the file does not grow past the limit and the overhead of the pages. The limit of the URLs is there because a game can send one small picture at many URLs.
 
 A read compares the SHA-256 of the bytes with the content id. A row that does not match goes away, and the server fetches again. So a terminal gets only bytes that the server wrote, also after a fault of the disk.
 
-The file is `mu/images.db` under `XDG_CACHE_HOME`, else `.cache/mu/images.db` under `HOME`. XDG keeps that directory for files that a user can delete. `mu-cli` gives the path to the server, as it does for the journal file. The server opens the file at the first picture, with the permissions 0600. The work runs in `spawn_blocking`. Two servers of one user can share the file, so it has no exclusive lock, and a write waits at most 1 second for the other one.
+The file is `mu/images.db` under `XDG_CACHE_HOME`, else `.cache/mu/images.db` under `HOME`. XDG keeps that directory for files that a user can delete. `mu-cli` gives the path to the server, as it does for the journal file. The server opens the file at the first picture, with the permissions 0600. The work runs in `spawn_blocking`. Two servers of one user can share the file, so it has no exclusive lock, and a write waits at most 1 second for the other one. A write that waits longer is left out, and the file stays in use. With neither variable, the server has no path and works with the memory alone.
 
-A fault of the file never stops a picture. If the bytes are no database, if the application id is not `0x6d75696d` (`muim`), or if the format is later than the one that the server knows, the server deletes the file and makes a new one. If it cannot open or write the file, it logs one warning with the path, and works with the memory alone until the next start.
+A fault of the file never stops a picture. If the bytes are no database, if a read or a write finds a damaged page, if the application id is not `0x6d75696d` (`muim`), or if the format is later than the one that the server knows, the server deletes the file with its journal files and makes a new one. It does this one time in a run, so a bad disk cannot make it do so again and again. If it cannot open or write the file, it logs one warning with the path, and works with the memory alone until the next start.
 
 The age of a picture comes from the clock of the system, because it has to hold over a restart. The functions of the cache take the time as an argument, so a test gives it.
 
-The peak of the memory of the whole feature in the server is then fixed: 32 MiB of cache, 4 files of 8 MiB that come in, and one decode of 128 MiB with its smaller copy.
+The peak of the memory of the whole feature in the server is then fixed: 32 MiB of cache, 4 files of 8 MiB that come in, and one decode of at most 256 MiB with its smaller copy.
 
 The four items for stored data:
 
@@ -188,8 +195,8 @@ A new module `pictures.rs` of `mu-tui` has the type `Pictures`. It maps a URL to
 One picture takes these steps:
 
 1. `view` notes the URLs of the image lines that the frame shows. If one of them needs a request, the loop puts `Msg::Drawn` into its queue after the frame. `update` then calls `ask_picture` for each of them. If the core refuses one, the client asks for nothing more until it took an answer. The frame after that answer starts the next request. So no frame follows only from a refused request, and the loop reads its sources.
-2. The change with `StatePart::Pictures` comes. `update` takes the answers. `Model::sync` takes them too, as it does with the returned texts, because a full queue can drop the change and a snapshot can already include it. Each caller of `sync` gives the effects to the loop. For a picture with a new content id, it makes an `Image` with a new id and the size of D11, and returns `Effect::TransmitImage`. The loop does each effect before the next frame, so the terminal has the picture before the placeholders.
-3. With more than 64 pictures, `update` also returns `Effect::DeleteImage` for the one that a frame showed the longest time ago. The map forgets its URLs. A picture of the last frame never goes. While the last frame shows 64 pictures, the client asks for nothing, and it drops an answer that still comes. Without this rule, 65 pictures on one screen would push each other out without end. 64 pictures of 960 by 960 pixels take 236 MB in the terminal, and kitty deletes pictures over 320 MB by itself.
+2. The change with `StatePart::Pictures` comes. `update` takes the answers at the end of each message, and not only for this change, because a full queue can drop the change and a snapshot can already include it. A message also follows a dropped change. `Model::sync` does not take them, because `view` calls it inside the draw while a journal loads, and an effect cannot run there. For a picture with a new content id, it makes an `Image` with a new id and the size of D11, and returns `Effect::TransmitImage`. The loop does each effect before the next frame, so the terminal has the picture before the placeholders.
+3. With more than 64 pictures, `update` also returns `Effect::DeleteImage` for the one that a frame showed the longest time ago. The map forgets its URLs. A picture of the last frame never goes. While the last frame shows 64 pictures, the client asks for nothing, and it drops an answer that still comes. The map then forgets the URL of that answer, so a later frame with fewer pictures asks for it again. Without this rule, 65 pictures on one screen would push each other out without end. 64 pictures of 960 by 960 pixels take 236 MB in the terminal, and kitty deletes pictures over 320 MB by itself.
 
 The ids start at 256, above the id 31 of the probe. An id is never used again in one run. So a late error names only its own picture.
 
@@ -301,7 +308,7 @@ No present data changes, and the file `images.db` is new. The field and the call
 
 - The field of the event: `player_names` in `crates/mu-server/src/convert.rs` and `event_stream` in `crates/mu-server/src/service.rs`.
 - The finder, the rules, the fetch and the cache: `crates/mu-server/src/images.rs` (new) and `crates/mu-server/src/images/store.rs` (new), with the crates `linkify`, `url`, `reqwest`, `reqwest-ssrf-guard`, `image` and `moka`. The visible text comes from `plain` in `crates/mu-core/src/rules.rs`.
-- The file of the pictures: `rusqlite` and `rusqlite_migration`, as `crates/mu-core/src/journal/migrate.rs` uses them, and the path as `default_journal` in `crates/mu-cli/src/journal.rs` makes it.
+- The file of the pictures: `rusqlite` and `rusqlite_migration`, as `crates/mu-core/src/journal/migrate.rs` uses them, and the path as `default_journal` in `crates/mu-cli/src/journal.rs` makes it. The open code of `crates/mu-core/src/journal/file.rs` is not shared. It takes an exclusive lock, checks a hash chain, and never deletes a file that it does not know, but the cache does the opposite in each of the three.
 - The limiter: `governor` with `TokioClock` of `crates/mu-core/src/session.rs`.
 - The TLS provider: `crates/mu-core/src/tls.rs`.
 - The setting: `AntiIdleFields` in `crates/mu-core/src/world/layer.rs`, its checks in `crates/mu-core/src/world/check.rs`, and `Portal::names` in `crates/mu-core/src/portal.rs`.
@@ -310,7 +317,7 @@ No present data changes, and the file `images.db` is new. The field and the call
 - The state of the pictures: `crates/mu-tui/src/pictures.rs` (new), which the panes get as they get `Caps` in `crates/mu-tui/src/pane.rs`.
 - The commands of the terminal: `crates/mu-tui/src/kitty.rs`.
 - The errors of the terminal: `crates/mu-tui/src/model/late_replies.rs` and the parser in `crates/mu-tui/src/probe.rs`.
-- The local TLS host of the tests: the certificates of `crates/mu-fake-server/src/certificates.rs` and `axum-server`, as `crates/mu-cli/tests/support/collector.rs` uses it.
+- The local TLS host of the tests: the certificates of `crates/mu-fake-server/src/certificates.rs` and `axum-server`, as `crates/mu-cli/tests/support/collector.rs` uses it. Both become dev-dependencies of `mu-server`.
 
 ## Invariants
 
@@ -319,14 +326,19 @@ No present data changes, and the file `images.db` is new. The field and the call
 - I3: The bytes of the host never reach a client. Enforced: `crates/mu-server/src/images.rs`. Test: `metadata_does_not_reach_the_client`.
 - I4: No URL and no host is in a signal. Enforced: `crates/mu-server/src/images.rs`. Test: `the_url_of_a_picture_stays_out_of_the_telemetry` and `a_failed_fetch_names_no_url`.
 - I5: A frame shows placeholders only for a picture that an earlier effect sent. Enforced: `crates/mu-tui/src/pictures.rs`. Test: `a_picture_goes_to_the_terminal_before_its_frame`.
-- I6: The terminal holds at most 64 pictures of one client. Enforced: `crates/mu-tui/src/pictures.rs`. Test: `the_picture_seen_the_longest_time_ago_goes` and `a_65th_picture_on_one_screen_makes_no_loop`.
+- I6: The terminal holds at most 64 pictures of one client. Enforced: `crates/mu-tui/src/pictures.rs`. Test: `the_picture_seen_the_longest_time_ago_goes`, `a_65th_picture_on_one_screen_makes_no_loop` and `a_dropped_answer_is_asked_again`.
 - I7: The interface of the core holds only owned values. Enforced: `crates/mu-model/src/edge.rs`. Test: the source rule in `crates/mu-cli/tests/workspace_boundary.rs`.
 - I8: A call fetches only a URL that its own event names. Enforced: `crates/mu-server/src/images.rs`. Test: `an_unknown_event_is_not_found` and `a_url_of_a_sent_line_is_not_found`.
 - I9: A picture takes 1 to 40 columns and 1 to 20 rows, for any size of the picture and of a cell. Enforced: `crates/mu-tui/src/pictures.rs`. Test: the property test `each_size_fits`.
 - I10: The cache never goes past its sizes, for any order of pictures, URLs and reads. Enforced: `crates/mu-server/src/images/store.rs`. Test: the property test `the_file_stays_in_its_limits`, and `the_memory_has_a_limit`.
+- I11: The cache gives no picture 30 days or more after its fetch. Enforced: `crates/mu-server/src/images/store.rs`. Test: `a_picture_stays_thirty_days`.
 
 ## Not covered
 
+- A clock of the system that goes back. A picture then stays longer by that time, and a new one can look like the oldest.
+- A player who quits while the terminal still answers a picture. The answer can show in the shell.
+- A call that joins the fetch of another world at its limit. It gets the same refusal, which says that a later call can work.
+- An old picture in the file of a server that runs on and gets no new picture. The server never gives it after 30 days, but its row stays until the next start or the next new picture.
 - A URL that the game broke over two lines. The server sees two lines, and neither holds the whole URL.
 - A picture with no extension in its path, such as a link of a file host. A fetch of any link is not safe.
 - A `http` URL. Its content can change on the way, and the request shows the URL to the network.

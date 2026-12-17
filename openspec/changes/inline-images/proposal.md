@@ -13,6 +13,7 @@ The change is tracked by issue #13. Issue #414 is a part of it.
 - A client that draws pictures gets an image line directly under the text line.
 - The terminal client asks for a picture when its line comes on the screen. It shows the picture in place of the URL of the image line.
 - The client reads the errors of the terminal. If the terminal refuses a picture, the image line shows its URL and the reason. This closes the two review items of issue #13: QUAL-23 (nothing sends a picture) and QUAL-15 (an error of the terminal stays hidden).
+- Each fetch of a picture gives a span and a count for the telemetry, with the world and the result. No signal and no log line holds the URL or the host.
 
 What you notice:
 
@@ -28,7 +29,7 @@ What you notice:
 | Limits of a fetch | 8 MiB, 20 seconds, and 4 at the same time. A world can start 30 at once, and then one more each 2 seconds |
 | Limits of a picture | 128 MiB after the decode. PNG, JPEG, GIF and WebP only, by the content of the file. Only the first frame of an animation shows |
 | Size | At most 960 by 960 pixels from the server, and at most 40 columns by 20 rows on the screen. A small picture is not made larger |
-| Cache | Two parts, each with a fixed size: 32 MiB in the memory of the server, and 512 MiB in the file `mu/images.db` under `XDG_CACHE_HOME`. The picture that nobody used for the longest time goes first. A picture stays at most 30 days, also over a restart. A failure stays 10 minutes, and only in memory |
+| Cache | Two parts, each with a fixed size: 32 MiB in the memory of the server, and 512 MiB in the file `mu/images.db` under `XDG_CACHE_HOME`. The picture that nobody used for the longest time goes first. After 30 days the server never gives a kept picture again. It fetches the picture again, and it deletes the old one at the next start or with the next new picture. A failure stays 10 minutes, and only in memory |
 | Cache file | The server makes it with the first picture, and only your user can read it. You can delete it while the server is stopped. No flag or key changes its place or its size |
 | Terminal | At most 64 pictures at a time, also on one screen. A line past that shows its URL. The client deletes the pictures when it quits |
 | No kitty graphics | No image line and no fetch. The text line still holds its URL |
@@ -44,7 +45,7 @@ Differs from the convention of the field:
 
 Not in this change:
 
-- Pictures through Pueblo, MXP or GMCP. mu has no part for Pueblo, it refuses MXP, and it only records a GMCP message. Each one becomes an issue of its own after the owner agrees.
+- Pictures through Pueblo, MXP or GMCP. mu has no part for Pueblo, it refuses MXP, and it only records a GMCP message. Issues #640, #641 and #642 track them.
 - A line rule or a Lua function that marks another URL as a picture.
 - A list of allowed hosts, a command to open one picture, and a setting for the size.
 - Animation, sound and video.
