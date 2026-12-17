@@ -83,7 +83,12 @@ The server SHALL name at most 4 pictures for one line, each one time. It SHALL l
 - **THEN** the event names it
 
 ### Requirement: A client gets a picture by the event that names it
-WHEN a client calls `GetImage` with the number of an event and a URL that the event names, the server SHALL answer with the picture as a PNG, its width and height in pixels, and its content id. The content id SHALL be the SHA-256 of the PNG as lowercase hex. The server SHALL fetch no URL that the event does not name.
+WHEN a client calls `GetImage` with the number of an event and a URL that the event names, the server SHALL answer with the picture as a PNG, its width and height in pixels, and its content id. The content id SHALL be the SHA-256 of the PNG as lowercase hex. The server SHALL fetch no URL that the event does not name. WHEN the server stops, it SHALL end each call that still waits for a picture with `unavailable`.
+
+#### Scenario: A stop during a fetch
+- **GIVEN** a call waits for a host that accepts the request and never answers
+- **WHEN** the server stops
+- **THEN** the call ends with `unavailable` in less than 5 seconds
 
 #### Scenario: A picture
 - **GIVEN** an event names a URL whose host serves a JPEG of 300 by 200 pixels
@@ -343,7 +348,7 @@ The kept pictures, URLs and failures SHALL take at most 32 MiB in memory. The fi
 - **THEN** the file holds 10000 URLs, the picture one time, and no longer the URL that nobody used for the longest time
 
 ### Requirement: The file of the pictures is private and can go
-Only the user of the server SHALL be able to read the file of the pictures. The server SHALL make the file with the first picture that it keeps. IF the file is damaged or has a format that the server does not know, THEN the server SHALL make a new one. IF the server cannot use the file, THEN it SHALL still give each picture, and it SHALL log one warning with no URL.
+Only the user of the server SHALL be able to read the file of the pictures. The server SHALL make the file with the first picture that it keeps. IF the file is damaged or has a format that the server does not know, THEN the server SHALL make a new one and log one warning. IF the server cannot use the file, THEN it SHALL still give each picture, and it SHALL log one warning with no URL.
 
 #### Scenario: No pictures
 - **GIVEN** a server whose worlds have `images.mode = "off"`

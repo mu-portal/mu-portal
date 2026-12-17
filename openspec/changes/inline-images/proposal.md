@@ -67,6 +67,7 @@ Not tested: no automatic test fetches from a public host. No test shows the whol
 - `output-pane`: an image line shows its URL until the terminal holds the picture, and after a failure.
 - `terminal-client`: when the client asks, the size on the screen, the errors of the terminal and the number of pictures.
 - `telemetry`: a span and a metric for a fetch.
+- `developer-workflow`: the two new sub-models in the list of the rule for private fields.
 
 ## Impact
 

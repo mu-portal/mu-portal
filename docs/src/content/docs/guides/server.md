@@ -67,7 +67,7 @@ The file holds at most 512 MiB of pictures and 10000 URLs. When it is full, the 
 
 You can delete the file. Stop the server first, and delete `images.db` with the files `images.db-wal` and `images.db-shm`, if they are there. The server makes a new file and asks the hosts again for the pictures that you look at.
 
-If the file is damaged, the server replaces it. If the server cannot write the file, it logs one warning and keeps the pictures in memory until it stops. At most 32 MiB of pictures are in memory.
+If the file is damaged, or a newer `mu` made it, the server logs one warning and starts a new file. If the server cannot write the file, it logs one warning and keeps the pictures in memory until it stops. At most 32 MiB of pictures are in memory.
 
 ## Secrets
 

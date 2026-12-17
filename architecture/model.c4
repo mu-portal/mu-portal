@@ -36,7 +36,7 @@ model {
         description 'Changes the model for a Msg and returns the effects. It builds the Action of an entry, and calls the core for each shared rule. It does no I/O.'
       }
       state = part 'Model' {
-        description 'The state of the terminal: the last snapshot of the core, and five sub-models that each own their rules, which are the panes, the editors, the keys, the late replies and the edits.'
+        description 'The state of the terminal: the last snapshot of the core, and the sub-models that each own their rules, which are the panes, the editors, the keys, the late replies, the pictures of the terminal and the edits.'
       }
       geometry = part 'Geometry' {
         description 'Asks the solver of mu-config for the rectangle of each block, and gives the anchor of a modal next to the editor. It draws nothing.'
@@ -178,6 +178,7 @@ model {
     muCore -> muConfig 'depends on'
     muFakeServer -> muCore 'depends on'
     muCore -> muFakeServer 'tests depend on'
+    muServer -> muFakeServer 'tests depend on'
     muCli -> muCore 'depends on'
     muCli -> muFakeServer 'depends on'
     muCli -> muServer 'depends on'

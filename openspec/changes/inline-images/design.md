@@ -61,6 +61,8 @@ The answer holds one of two messages:
 
 A wrong use is an error of the call: `not_found` for an event or URL that the server does not know, and `failed_precondition` for `images.mode = "off"`. Everything that the host or the file causes is an `ImageFailure`.
 
+A call does not hold up the stop of the server. The host chooses how long a fetch takes, and the stop waits for each open call. So a stop ends the call with `unavailable`, as it ends each stream.
+
 The size is in pixels. A cell of a terminal and a point of a window differ for each client, so the server cannot give rows and columns.
 
 A PNG of 960 by 960 pixels with 4 channels holds at most 3.7 MB, and the limit of a message is 4 MiB. The test of the worst case covers this.
@@ -156,7 +158,7 @@ SQLite uses the free pages again, so the file does not grow past the limit and t
 
 A read compares the SHA-256 of the bytes with the content id. A row that does not match goes away, and the server fetches again. So a terminal gets only bytes that the server wrote, also after a fault of the disk.
 
-The file is `mu/images.db` under `XDG_CACHE_HOME`, else `.cache/mu/images.db` under `HOME`. XDG keeps that directory for files that a user can delete. `mu-cli` gives the path to the server, as it does for the journal file. The server opens the file at the first picture, with the permissions 0600. The work runs in `spawn_blocking`. Two servers of one user can share the file, so it has no exclusive lock, and a write waits at most 1 second for the other one. A write that waits longer is left out, and the file stays in use. The picture that a read found still goes to the client. With neither variable, the server has no path and works with the memory alone.
+The file is `mu/images.db` under `XDG_CACHE_HOME`, else `.cache/mu/images.db` under `HOME`. XDG keeps that directory for files that a user can delete. `mu-cli` gives the path to the server, as it does for the journal file. The server opens the file at the first picture, with the permissions 0600. The work runs in `spawn_blocking`. Two servers of one user can share the file, so it has no exclusive lock, and a write waits at most 1 second for the other one. A write that waits longer is left out, and the file stays in use. The picture that a read found still goes to the client. If the server replaces the file, it logs one warning with the path and the cause. With neither variable, the server has no path and works with the memory alone.
 
 A fault of the file never stops a picture. If the bytes are no database, if a read or a write finds a damaged page, if the application id is not `0x6d75696d` (`muim`), or if the format is later than the one that the server knows, the server deletes the file with its journal files and makes a new one. It does this one time in a run, so a bad disk cannot make it do so again and again. If it cannot open or write the file, it logs one warning with the path, and works with the memory alone until the next start.
 
@@ -357,6 +359,8 @@ No present data changes, and the file `images.db` is new. The field and the call
 - A new size of the font while a picture shows. Its cells stay, and the terminal scales the picture into them.
 - A pane with fewer than 40 columns. The existing rule clips the picture at the right edge.
 - A failed picture in a narrow pane, or one with a long URL. The reason keeps at least 40 columns, and the URL is cut at the right edge. The text line above has the whole URL.
+- Two worlds whose lines name the same URL, where the server refuses the event of one of them, for example after its mode went off. The client keeps an answer for each URL, and it asks with the first line on the screen. So the other line shows the reason too, until the first one leaves the screen and a minute passed.
+- A file that another program locks for the whole run. The server then keeps the pictures in memory, and it logs nothing.
 - An error for a picture that the client deleted more than 64 pictures ago. The client can then send that picture one more time.
 - A jump of the rows above the place of the reader when the client deletes an old picture. The top line stays, but the scroll bar does not count rows.
 - A terminal that takes a picture and drops it later without an error. The cells are then empty.
