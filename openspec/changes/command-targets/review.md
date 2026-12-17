@@ -1,9 +1,9 @@
 ---
-verdict: approve-with-notes
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-17T16:26:23+00:00
-head: df417183c2c46154ed15ca54ee0d384d46b595ca
-round: 4
+reviewed_at: 2026-12-17T16:32:16+00:00
+head: 15146f232ce2a666908fb45e919a5050d0d72b43
+round: 5
 next_id: 14
 lenses:
   spec-lint: not-applicable
@@ -19,7 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-13 | verify | should-fix | in-change | D2 says that one private macro defines the three id types. At head, the macro gives only `NONE` and `next`, and each type with its derives is written by hand outside it. The code has a good reason, the source rule of the interface reads no macro, but design.md records no deviation. | design.md > D2: The alert has an id — "so one small private macro in `edge.rs` defines the three types with `NONE` and `next`" | Keep the code. In D2 of design.md, say that the macro gives each type its `NONE` and its `next`, and that each type stands outside the macro because the source rule reads no macro. Correct the same words about `LayoutId` in D3. |  |  | drift |
 
 ## Repeats
 
@@ -37,64 +36,65 @@ None.
 | 2 | implementation | pass | 1d5875588b15bd9ad89e4d43ff5d19a76ed6e221 | f3a5b2784e43597e8deb965f9c66a8499206e47c295459e4f8b4d833bced34c7 | 3cc8c6dec83d | changes-requested | 3 | 0 | 0 | 9 |  |
 | 3 | implementation | retry | 86bf73d9839098658224a6b9db7a22622e9d9a4c | f3a5b2784e43597e8deb965f9c66a8499206e47c295459e4f8b4d833bced34c7 | 3cc8c6dec83d | approve | 0 | 0 | 0 | 3 |  |
 | 4 | implementation | pass | df417183c2c46154ed15ca54ee0d384d46b595ca | f3a5b2784e43597e8deb965f9c66a8499206e47c295459e4f8b4d833bced34c7 | 3cc8c6dec83d | approve-with-notes | 1 | 0 | 0 | 0 |  |
+| 5 | implementation | pass | 15146f232ce2a666908fb45e919a5050d0d72b43 | cdc7df0311cc1ccadba457ed4957afc8d70192f300d988245a131ab8f617ecb7 | 3cc8c6dec83d | approve | 0 | 0 | 0 | 1 |  |
 
 ## Judge
 
-judge: 2 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| The alert and the layout have an id | MET | crates/mu-model/src/state/notices.rs:156 — "let id = self.last_alert.next();"; crates/mu-model/src/state/layout_set.rs:133 — ".is_some_and(\|(held, kept)\| held == name && kept == layout);"; crates/mu-model/tests/seen.rs:66 — "assert_ne!(first.id, second.id);"; crates/mu-model/tests/seen.rs:106 — "assert_ne!(before.layout_id, after.layout_id);"; crates/mu-model/tests/seen.rs:116 — "assert_eq!(before, ids());" |  | 4 |
-| A command says what the client showed | MET | crates/mu-model/src/commands.rs:576 — "match self.world_arg(world.or_else(\|\| seen.focus.clone()), name) {"; crates/mu-tui/src/model.rs:284 — "self.core.run(self.seen.seen(), command);"; crates/mu-tui/src/update.rs:1289 — "let sent = model.core().send(model.seen.seen(), text, mode);"; crates/mu-model/tests/seen.rs:257 — "(vec![], Some(warning("no world is named alpha/aria")))"; crates/mu-tui/tests/update.rs:5266 — "assert_eq!(effects, [connect_aria()]);" |  | 4 |
-| A move of the focus counts in the shown list | MET | crates/mu-model/src/commands.rs:540 — "let Some(world) = place.and_then(\|place\| seen.worlds.get(place)) else {"; crates/mu-model/src/commands.rs:527 — "after.iter().chain(before).find_map(shown)"; crates/mu-model/tests/seen.rs:296 — "assert_eq!(focus(&rig).as_deref(), Some(BRYN));"; crates/mu-model/tests/seen.rs:358 — "assert_eq!(focus(&rig).as_deref(), Some(GIL));" |  | 4 |
-| A dismiss removes the shown alert | MET | crates/mu-model/src/state/notices.rs:226 — "self.alerts.retain(\|_, alert\| alert.id != id);"; crates/mu-model/src/commands.rs:469 — "if let Some(alert) = seen.alert {"; crates/mu-model/tests/seen.rs:145 — "assert_eq!((rig.changed(), rig.alert()), (vec![], newer));"; crates/mu-model/tests/seen.rs:173 — "assert_eq!(rig.alert(), None);" |  | 4 |
-| A change of the layout needs the shown layout | MET | crates/mu-model/src/commands.rs:448 — "\|\| (self.focused() == seen.focus.as_deref() && self.layout_id() == seen.layout)"; crates/mu-model/src/commands.rs:455 — ""the layout on the screen changed first, so this command changed nothing","; crates/mu-model/tests/seen.rs:428 — "(effects, after, rig.alert()) == (vec![], before, Some(warning(STOPPED)))"; crates/mu-model/tests/seen.rs:498 — "assert_eq!(rig.take().0, [use_of("mine", Choice::Default)]);"; crates/mu-model/tests/seen.rs:579 — "assert_eq!(rig.notices(ARIA, Level::Info)[before..], *answer);" |  | 4 |
-| A step of a stack needs the shown layout | MET | crates/mu-model/src/commands.rs:295 — "Command::PaneNext \| Command::PaneFront(_) => Self::Layout,"; crates/mu-model/tests/seen.rs:601 — "assert_eq!(rig.changed(), [], "{command:?}");"; crates/mu-model/tests/seen.rs:627 — "assert_eq!(rig.snapshot().layout.fronts, [front]);" |  | 4 |
-| The next layout starts at the key press | MET | crates/mu-model/src/commands.rs:501 — "after: self.layouts.name_of(self.focused()).to_owned(),"; crates/mu-model/src/layouts.rs:373 — "choice: next.choice,"; crates/mu-model/tests/seen.rs:668 — "[use_of("mine", entry)]"; crates/mu-model/tests/seen.rs:687 — "[use_of("mine", Choice::Default)]" |  | 4 |
+| The alert and the layout have an id | MET | crates/mu-model/src/state/notices.rs:156 — "let id = self.last_alert.next();"; crates/mu-model/src/state/layout_set.rs:133 — ".is_some_and(\|(held, kept)\| held == name && kept == layout);"; crates/mu-model/tests/seen.rs:66 — "assert_ne!(first.id, second.id);"; crates/mu-model/tests/seen.rs:106 — "assert_ne!(before.layout_id, after.layout_id);"; crates/mu-model/tests/seen.rs:116 — "assert_eq!(before, ids());" |  | 5 |
+| A command says what the client showed | MET | crates/mu-model/src/core.rs:99 — "pub fn run(&self, seen: Seen, command: Command) {"; crates/mu-model/src/commands.rs:576 — "match self.world_arg(world.or_else(\|\| seen.focus.clone()), name) {"; crates/mu-tui/src/model.rs:284 — "self.core.run(self.seen.seen(), command);"; crates/mu-model/tests/seen.rs:235 — "world_calls(&rig),"; crates/mu-model/tests/seen.rs:257 — "(vec![], Some(warning("no world is named alpha/aria")))"; crates/mu-tui/tests/update.rs:5266 — "assert_eq!(effects, [connect_aria()]);" |  | 5 |
+| A move of the focus counts in the shown list | MET | crates/mu-model/src/commands.rs:524 — "let (before, after) = (&seen.worlds[..start], &seen.worlds[start + 1..]);"; crates/mu-model/src/commands.rs:540 — "let Some(world) = place.and_then(\|place\| seen.worlds.get(place)) else {"; crates/mu-model/tests/seen.rs:296 — "assert_eq!(focus(&rig).as_deref(), Some(BRYN));"; crates/mu-model/tests/seen.rs:316 — "(Some(ARIA), Some(warning("no world is named beta/bryn")))"; crates/mu-model/tests/seen.rs:358 — "assert_eq!(focus(&rig).as_deref(), Some(GIL));" |  | 5 |
+| A dismiss removes the shown alert | MET | crates/mu-model/src/state/notices.rs:226 — "self.alerts.retain(\|_, alert\| alert.id != id);"; crates/mu-model/src/commands.rs:469 — "if let Some(alert) = seen.alert {"; crates/mu-model/tests/seen.rs:145 — "assert_eq!((rig.changed(), rig.alert()), (vec![], newer));"; crates/mu-model/tests/seen.rs:173 — "assert_eq!(rig.alert(), None);"; crates/mu-tui/tests/update.rs:5253 — "assert!(alert.notice.text.contains("boom"), "{alert:?}");" |  | 5 |
+| A change of the layout needs the shown layout | MET | crates/mu-model/src/commands.rs:448 — "\|\| (self.focused() == seen.focus.as_deref() && self.layout_id() == seen.layout)"; crates/mu-model/src/commands.rs:335 — "&& !self.has_its_layout(seen, command)"; crates/mu-model/tests/seen.rs:428 — "(effects, after, rig.alert()) == (vec![], before, Some(warning(STOPPED)))"; crates/mu-model/tests/seen.rs:498 — "assert_eq!(rig.take().0, [use_of("mine", Choice::Default)]);"; crates/mu-model/tests/seen.rs:579 — "assert_eq!(rig.notices(ARIA, Level::Info)[before..], *answer);" |  | 5 |
+| A step of a stack needs the shown layout | MET | crates/mu-model/src/commands.rs:295 — "Command::PaneNext \| Command::PaneFront(_) => Self::Layout,"; crates/mu-model/tests/seen.rs:601 — "assert_eq!(rig.changed(), [], "{command:?}");"; crates/mu-model/tests/seen.rs:627 — "assert_eq!(rig.snapshot().layout.fronts, [front]);" |  | 5 |
+| The next layout starts at the key press | MET | crates/mu-model/src/commands.rs:501 — "after: self.layouts.name_of(self.focused()).to_owned(),"; crates/mu-model/src/layouts.rs:366 — "let name = self.layouts.name_after(&next.after).map(str::to_owned);"; crates/mu-model/tests/seen.rs:668 — "[use_of("mine", entry)]"; crates/mu-model/tests/seen.rs:687 — "[use_of("mine", Choice::Default)]" |  | 5 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| Two alerts with one text | crates/mu-model/tests/seen.rs: two_alerts_with_one_text_have_two_ids | covered | pass | 4 |
-| A layout changes | crates/mu-model/tests/seen.rs: another_content_is_another_layout | covered | pass | 4 |
-| The same content under another name | crates/mu-model/tests/seen.rs: another_name_is_another_layout | covered | pass | 4 |
-| Alerts of two worlds | crates/mu-model/tests/seen.rs: alerts_of_two_worlds_have_two_ids | covered | pass | 4 |
-| A line comes | crates/mu-model/tests/seen.rs: a_line_keeps_the_ids | covered | pass | 4 |
-| The focus moved before a connect | crates/mu-model/tests/seen.rs: a_world_command_is_for_the_shown_world | covered | pass | 4 |
-| The shown world left the list | crates/mu-model/tests/seen.rs: a_world_command_for_a_gone_world_is_refused | covered | pass | 4 |
-| The client showed no world | crates/mu-model/tests/seen.rs: a_world_command_with_no_shown_world_is_refused | covered | pass | 4 |
-| A command that names its world | crates/mu-model/tests/seen.rs: a_named_world_wins_over_the_shown_one | covered | pass | 4 |
-| A new world before the place | crates/mu-model/tests/seen.rs: a_place_counts_in_the_shown_list | covered | pass | 4 |
-| A typed place | crates/mu-model/tests/seen.rs: a_typed_place_counts_in_the_shown_list | covered | pass | 4 |
-| The world at the place left the list | crates/mu-model/tests/seen.rs: a_place_of_a_gone_world_is_refused | covered | pass | 4 |
-| A place past the end of the list | crates/mu-model/tests/seen.rs: a_place_past_the_shown_list_changes_nothing | covered | pass | 4 |
-| The focus moved before a step | crates/mu-model/tests/seen.rs: a_step_starts_at_the_shown_world | covered | pass | 4 |
-| The next world left the list | crates/mu-model/tests/seen.rs: a_step_skips_a_gone_world | covered | pass | 4 |
-| The shown world in focus left the list | crates/mu-model/tests/seen.rs: a_step_starts_at_a_gone_world | covered | pass | 4 |
-| A step back over the start | crates/mu-model/tests/seen.rs: a_step_back_goes_over_the_start | covered | pass | 4 |
-| No other shown world is left | crates/mu-model/tests/seen.rs: a_step_with_no_other_world_changes_nothing | covered | pass | 4 |
-| The client showed the newest alert | crates/mu-model/tests/seen.rs: a_dismiss_removes_the_shown_alert | covered | pass | 4 |
-| A newer alert of the same world | crates/mu-model/tests/seen.rs: a_dismiss_leaves_a_newer_alert | covered | pass | 4 |
-| A newer alert with the same text | crates/mu-model/tests/seen.rs: a_dismiss_leaves_a_newer_alert_with_the_same_text | covered | pass | 4 |
-| A newer alert hides the shown one | crates/mu-model/tests/seen.rs: a_dismiss_reaches_an_alert_behind_a_newer_one | covered | pass | 4 |
-| The world of the shown alert lost the focus | crates/mu-model/tests/seen.rs: a_dismiss_reaches_an_alert_of_a_world_without_the_focus | covered | pass | 4 |
-| The client showed no alert | crates/mu-model/tests/seen.rs: a_dismiss_with_no_shown_alert_changes_nothing | covered | pass | 4 |
-| Each command after a change of the layout | crates/mu-model/tests/seen.rs: each_layout_command_stops_after_a_change_of_the_layout | covered | pass | 4 |
-| Each command after a move of the focus | crates/mu-model/tests/seen.rs: each_layout_command_stops_after_a_move_of_the_focus | covered | pass | 4 |
-| A typed command after a change of the layout | crates/mu-model/tests/seen.rs: a_typed_layout_command_stays_in_the_editor | covered | pass | 4 |
-| A bad argument after a change of the layout | crates/mu-model/tests/seen.rs: each_layout_command_stops_after_a_change_of_the_layout | covered | pass | 4 |
-| A layout of the device after a change of the layout | crates/mu-model/tests/seen.rs: a_layout_of_the_device_needs_no_shown_layout | covered | pass | 4 |
-| The layout is the shown one | crates/mu-model/tests/seen.rs: a_line_and_an_unseen_mark_stop_no_layout_command | covered | pass | 4 |
-| The shown layout came back | crates/mu-model/tests/seen.rs: a_layout_that_came_back_stops_no_command | covered | pass | 4 |
-| A command that only prints | crates/mu-model/tests/seen.rs: a_command_that_prints_needs_no_shown_layout | covered | pass | 4 |
-| The layout changed before a step | crates/mu-model/tests/seen.rs: a_stack_stays_after_a_change_of_the_layout | covered | pass | 4 |
-| The layout is the shown one | crates/mu-model/tests/seen.rs: a_stack_steps_with_the_shown_layout | covered | pass | 4 |
-| The focus moves before the names come | crates/mu-model/tests/seen.rs: the_next_layout_keeps_the_world_of_the_key_press | covered | pass | 4 |
-| The layout changes before the names come | crates/mu-model/tests/seen.rs: the_next_layout_keeps_the_layout_of_the_key_press | covered | pass | 4 |
-| The names come at once | crates/mu-model/tests/seen.rs: the_next_layout_of_the_device | covered | pass | 4 |
+| Two alerts with one text | crates/mu-model/tests/seen.rs: two_alerts_with_one_text_have_two_ids | covered | pass | 5 |
+| A layout changes | crates/mu-model/tests/seen.rs: another_content_is_another_layout | covered | pass | 5 |
+| The same content under another name | crates/mu-model/tests/seen.rs: another_name_is_another_layout | covered | pass | 5 |
+| Alerts of two worlds | crates/mu-model/tests/seen.rs: alerts_of_two_worlds_have_two_ids | covered | pass | 5 |
+| A line comes | crates/mu-model/tests/seen.rs: a_line_keeps_the_ids | covered | pass | 5 |
+| The focus moved before a connect | crates/mu-model/tests/seen.rs: a_world_command_is_for_the_shown_world | covered | pass | 5 |
+| The shown world left the list | crates/mu-model/tests/seen.rs: a_world_command_for_a_gone_world_is_refused | covered | pass | 5 |
+| The client showed no world | crates/mu-model/tests/seen.rs: a_world_command_with_no_shown_world_is_refused | covered | pass | 5 |
+| A command that names its world | crates/mu-model/tests/seen.rs: a_named_world_wins_over_the_shown_one | covered | pass | 5 |
+| A new world before the place | crates/mu-model/tests/seen.rs: a_place_counts_in_the_shown_list | covered | pass | 5 |
+| A typed place | crates/mu-model/tests/seen.rs: a_typed_place_counts_in_the_shown_list | covered | pass | 5 |
+| The world at the place left the list | crates/mu-model/tests/seen.rs: a_place_of_a_gone_world_is_refused | covered | pass | 5 |
+| A place past the end of the list | crates/mu-model/tests/seen.rs: a_place_past_the_shown_list_changes_nothing | covered | pass | 5 |
+| The focus moved before a step | crates/mu-model/tests/seen.rs: a_step_starts_at_the_shown_world | covered | pass | 5 |
+| The next world left the list | crates/mu-model/tests/seen.rs: a_step_skips_a_gone_world | covered | pass | 5 |
+| The shown world in focus left the list | crates/mu-model/tests/seen.rs: a_step_starts_at_a_gone_world | covered | pass | 5 |
+| A step back over the start | crates/mu-model/tests/seen.rs: a_step_back_goes_over_the_start | covered | pass | 5 |
+| No other shown world is left | crates/mu-model/tests/seen.rs: a_step_with_no_other_world_changes_nothing | covered | pass | 5 |
+| The client showed the newest alert | crates/mu-model/tests/seen.rs: a_dismiss_removes_the_shown_alert | covered | pass | 5 |
+| A newer alert of the same world | crates/mu-model/tests/seen.rs: a_dismiss_leaves_a_newer_alert | covered | pass | 5 |
+| A newer alert with the same text | crates/mu-model/tests/seen.rs: a_dismiss_leaves_a_newer_alert_with_the_same_text | covered | pass | 5 |
+| A newer alert hides the shown one | crates/mu-model/tests/seen.rs: a_dismiss_reaches_an_alert_behind_a_newer_one | covered | pass | 5 |
+| The world of the shown alert lost the focus | crates/mu-model/tests/seen.rs: a_dismiss_reaches_an_alert_of_a_world_without_the_focus | covered | pass | 5 |
+| The client showed no alert | crates/mu-model/tests/seen.rs: a_dismiss_with_no_shown_alert_changes_nothing | covered | pass | 5 |
+| Each command after a change of the layout | crates/mu-model/tests/seen.rs: each_layout_command_stops_after_a_change_of_the_layout | covered | pass | 5 |
+| Each command after a move of the focus | crates/mu-model/tests/seen.rs: each_layout_command_stops_after_a_move_of_the_focus | covered | pass | 5 |
+| A typed command after a change of the layout | crates/mu-model/tests/seen.rs: a_typed_layout_command_stays_in_the_editor | covered | pass | 5 |
+| A bad argument after a change of the layout | crates/mu-model/tests/seen.rs: each_layout_command_stops_after_a_change_of_the_layout | covered | pass | 5 |
+| A layout of the device after a change of the layout | crates/mu-model/tests/seen.rs: a_layout_of_the_device_needs_no_shown_layout | covered | pass | 5 |
+| The layout is the shown one | crates/mu-model/tests/seen.rs: a_line_and_an_unseen_mark_stop_no_layout_command | covered | pass | 5 |
+| The shown layout came back | crates/mu-model/tests/seen.rs: a_layout_that_came_back_stops_no_command | covered | pass | 5 |
+| A command that only prints | crates/mu-model/tests/seen.rs: a_command_that_prints_needs_no_shown_layout | covered | pass | 5 |
+| The layout changed before a step | crates/mu-model/tests/seen.rs: a_stack_stays_after_a_change_of_the_layout | covered | pass | 5 |
+| The layout is the shown one | crates/mu-model/tests/seen.rs: a_stack_steps_with_the_shown_layout | covered | pass | 5 |
+| The focus moves before the names come | crates/mu-model/tests/seen.rs: the_next_layout_keeps_the_world_of_the_key_press | covered | pass | 5 |
+| The layout changes before the names come | crates/mu-model/tests/seen.rs: the_next_layout_keeps_the_layout_of_the_key_press | covered | pass | 5 |
+| The names come at once | crates/mu-model/tests/seen.rs: the_next_layout_of_the_device | covered | pass | 5 |
 
 ### Not run
 
@@ -172,11 +172,10 @@ None.
 
 ## Lens notes
 
-- verify: The scenario `The layout is the shown one` stands under two requirements, so the matrix has two rows with that name: the first is for the change of the layout, the second is for the step of a stack.
-- verify: unlisted-edge: a configuration can give the world in focus an entry of its own with the same layout name and the same content. The id of the layout then stays, so `layout-next` and the first save of a built-in layout run for the choice that the core holds now. No scenario covers it, and no stated requirement gives a wrong result.
-- verify: In `a_step_starts_at_a_gone_world`, a step back from the present focus `beta/bryn` also gives `gamma/gil`. The test still fails if a gone start gives no step, and `a_step_starts_at_the_shown_world` fails if the step starts at the focus of the core. With `focus-next`, the first test would tell the two starts apart by itself.
-- verify: `a_panic_of_a_call_ends_the_drive` in `crates/mu-model/tests/drive.rs` waits with no time limit for a panic that a thread-local tracing subscriber raises at a span. The change touches one line of it. The checks of the project use nextest, with one process for each test. Under plain `cargo test`, the tests share one process and its tracing callsites, so this test is a candidate for a hang there. I did not read the code of tracing and ran nothing, so this is not proven.
-- verify: The read checks of tasks 5.2 and 5.3 hold: `client-layers.md` states the three rules with what enforces each one, and `layouts.md` says when a layout command stops and that the user presses Enter again.
+- verify: R-13 is gone: D2 of design.md now says that the macro gives each type its NONE and its next, and that the types stand outside the macro. The code of edge.rs agrees.
+- verify: Both read checks of tasks.md hold: client-layers.md states the three rules with what enforces each one, and guides/layouts.md says that a stopped layout command changes nothing and that the user presses Enter again.
+- verify: a_panic_of_a_call_ends_the_drive in crates/mu-model/tests/drive.rs can hang under plain `cargo test`, from a read of the code and not from a run. The test sets its subscriber for one thread. If another test of the same process, with no subscriber, is the first to reach the span of a call, tracing-core 0.1.37 (callsite.rs:564) asks only the default of that thread and caches the span as never enabled. The layer then never panics, and `driver.await` at line 186 never ends. The change touches only line 185 of the test, for the new argument. The check of the repository uses `cargo nextest`, which gives each test its own process, so the order cannot occur there. So this is no finding.
+- verify: The medians of the copy_cost table in client-layers.md are not compared with the output of the run, because verification-runs.txt holds only the exit code.
 
 ## Ledger
 
@@ -194,7 +193,7 @@ None.
 | R-10 | 2 | 3 | should-fix | in-change | false-test | ["path","crates/mu-model/tests/seen.rs",548] | resolved | resolved in round 3 from fixed 2cf843cd02260fea6833e756034ef5d40c2dfe00 | 2 |  |  | The test of the commands that only print counts the info lines and reads none of them. The scenario asks for the answer for the layout that the core holds now. If `layout-plan` prints the plan of the shown layout, the test still passes. For `quiet`, both layouts of the test have the same quiet streams, so no answer can tell them apart. |
 | R-11 | 2 | 3 | should-fix | in-change | false-test | ["path","crates/mu-model/tests/seen.rs",491] | resolved | resolved in round 3 from fixed 2cf843cd02260fea6833e756034ef5d40c2dfe00 | 2 |  |  | The test of `layout-use` cannot see a warning about the layout on the screen if the command also runs. The world has an entry of its own, so `layout_use` places its own warning, which replaces any earlier alert of that world. The test reads only the newest alert. |
 | R-12 | 2 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A change of the layout needs the shown layout"] | resolved | resolved in round 3 from fixed 2cf843cd02260fea6833e756034ef5d40c2dfe00 | 2 |  |  | the requirement 'A change of the layout needs the shown layout' is PARTIAL: The code does all that the requirement states. Two scenarios have a test that is weaker than the THEN. `A command that only prints` checks no text of the answer, so the plan of the old layout also passes (ver-1). `A layout of the device after a change of the layout` cannot see a warning that came before the own warning of layout-use (ver-2). Only the two tests need a change. |
-| R-13 | 4 | 4 | should-fix | in-change | drift | ["artifact",["design.md","D2: The alert has an id"],"so one small private macro in `edge.rs` defines the three types with `NONE` and `next`"] | fixed | 33f73d0ff177a68f7c93ef24128d1725cfb47d0b | 4 |  |  | D2 says that one private macro defines the three id types. At head, the macro gives only `NONE` and `next`, and each type with its derives is written by hand outside it. The code has a good reason, the source rule of the interface reads no macro, but design.md records no deviation. |
+| R-13 | 4 | 5 | should-fix | in-change | drift | ["artifact",["design.md","D2: The alert has an id"],"so one small private macro in `edge.rs` defines the three types with `NONE` and `next`"] | resolved | resolved in round 5 from fixed 33f73d0ff177a68f7c93ef24128d1725cfb47d0b | 4 |  |  | D2 says that one private macro defines the three id types. At head, the macro gives only `NONE` and `next`, and each type with its derives is written by hand outside it. The code has a good reason, the source rule of the interface reads no macro, but design.md records no deviation. |
 
 ## Reviewed files
 
@@ -230,10 +229,10 @@ None.
 | docs/src/content/docs/guides/layouts.md | 15b7b14e0b6b1e50fd5a256e9271c52f6179c6b6 | sha256:e72298f46f705ef5885cee60cc6122a43f2566586607bb91826d009dddd591bd |
 | openspec/changes/command-targets/.openspec.yaml | 33842ab51c5b0eb137861c93b2a50b7c9913388c |  |
 | openspec/changes/command-targets/clarify.md | 2b9a44a5ffb5e578360a8b9297c7bc42e94cb9bd |  |
-| openspec/changes/command-targets/design.md | 32eec77b510f70b78871065b4b30f338955c4202 |  |
+| openspec/changes/command-targets/design.md | b12e38775a5ec3efcdafc50b42cf22e39a533901 |  |
 | openspec/changes/command-targets/proposal.md | a03a94073f103c78849016f9c1c73c6bb00a2daa |  |
 | openspec/changes/command-targets/specs/client-model/spec.md | 429e85d9ed4be2b65e9ff55ef60435854c63be66 |  |
-| openspec/changes/command-targets/tasks.md | sha256:8c2a5ae2de245d4fe83ab7fd2f211a998f38a1e6fe545a67ffb776d029cdd9bb |  |
+| openspec/changes/command-targets/tasks.md | sha256:d35106e1db80671bc621942286838ef0f6af324bbab7e3f7234f173500fb30ea |  |
 | openspec/review.json | absent |  |
 
 ## Plan review (2026-12-17)
