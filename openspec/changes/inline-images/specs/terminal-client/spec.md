@@ -16,6 +16,11 @@ WHERE the terminal has the kitty graphics protocol, the client SHALL draw pictur
 - **THEN** the client asks for no picture
 - **AND** after a scroll to the line, the client asks for it
 
+#### Scenario: Five pictures on one screen
+- **GIVEN** a frame that shows five image lines with five URLs
+- **WHEN** the client asks for four of them, and the first answer comes
+- **THEN** the client draws no frame for the fifth one before that answer, and then asks for it
+
 #### Scenario: A terminal without the protocol
 - **GIVEN** a terminal without the kitty graphics protocol
 - **WHEN** an event names a picture
@@ -28,6 +33,11 @@ WHEN a picture comes, the client SHALL send it to the terminal before the first 
 - **GIVEN** an image line that shows its URL
 - **WHEN** the client takes the answer with the picture
 - **THEN** the update gives the effect that sends the picture, and the next frame shows its placeholders with the same image id
+
+#### Scenario: The client lost a change
+- **GIVEN** an answer waits in the core, and the queue of the client dropped the change that names it
+- **WHEN** the client takes a new snapshot
+- **THEN** the client takes the answer and sends the picture
 
 #### Scenario: One picture at two URLs
 - **GIVEN** two image lines with different URLs, whose answers have the same content id
@@ -86,6 +96,15 @@ IF the terminal answers a picture with an error, THEN each image line of that pi
 - **WHEN** the user types `a`
 - **THEN** the editor holds `a`
 
+#### Scenario: A long answer
+- **WHEN** the terminal answers a picture with an error text of 600 characters, and then the answer to the device attributes
+- **THEN** the line shows its URL and the start of the error, and the editor gets no text
+
+#### Scenario: The refused picture at another URL
+- **GIVEN** the terminal refused a picture
+- **WHEN** an answer for another URL has the same content id
+- **THEN** the client sends nothing, and the line shows the same reason
+
 #### Scenario: An answer for an unknown picture
 - **WHEN** the terminal answers with an error for an image id that the client did not send
 - **THEN** no line changes, and the editor gets no text
@@ -104,12 +123,17 @@ IF an answer says that a later request cannot work, THEN the client SHALL NOT as
 - **THEN** the client asks again only with the second frame
 
 ### Requirement: The terminal holds few pictures
-The client SHALL keep at most 64 pictures in the terminal. WHEN one more comes, the client SHALL delete the picture whose lines were on the screen the longest time ago, and those lines SHALL show their URL. WHEN such a line is on the screen again, the client SHALL ask for the picture again. At its end, the client SHALL delete each picture that it sent.
+The client SHALL keep at most 64 pictures in the terminal. WHEN one more comes, the client SHALL delete the picture whose lines were on the screen the longest time ago, and those lines SHALL show their URL. It SHALL NOT delete a picture of the last frame. WHILE the last frame shows 64 pictures, the client SHALL ask for no other one. WHEN the line of a deleted picture is on the screen again, the client SHALL ask for it again. At its end, the client SHALL delete each picture that it sent.
 
 #### Scenario: One more picture
 - **GIVEN** 64 pictures in the terminal, and the first one is on the screen
 - **WHEN** one more picture comes
 - **THEN** the client deletes the picture that was on the screen the longest time ago, and not the first one
+
+#### Scenario: More than 64 pictures on one screen
+- **GIVEN** a frame that shows 65 image lines with 65 pictures
+- **WHEN** 64 pictures are in the terminal, and more frames follow
+- **THEN** the last line shows its URL, the client deletes no picture, and it makes no new request
 
 #### Scenario: Back to a deleted picture
 - **GIVEN** the client deleted a picture from the terminal

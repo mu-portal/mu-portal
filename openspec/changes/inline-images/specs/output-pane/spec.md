@@ -32,6 +32,12 @@ An image line SHALL hold the URL of its image. In a terminal without the kitty g
 - **THEN** the row shows `no picture, the host answered with the status 404: https://example.com/map.png`
 - **AND** the copy text of the line is `https://example.com/map.png`
 
+#### Scenario: An image in a pane of all worlds
+- **GIVEN** a pane of all worlds with an image line of `alpha/aria` and the URL `https://example.com/map.png`
+- **WHEN** the pane renders before the picture comes and after it
+- **THEN** the first frame shows `alpha/aria: https://example.com/map.png`, and the second one shows the picture with no owner
+- **AND** the copy text of the line is `https://example.com/map.png` in both
+
 ## ADDED Requirements
 
 ### Requirement: A picture that comes does not move the place of the reader

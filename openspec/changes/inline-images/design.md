@@ -5,7 +5,7 @@
 See proposal.md for the motivation. These facts of the code shape the approach:
 
 - `event_stream` in `crates/mu-server/src/service.rs` adds `player_names` and `listed_names` to each event while it sends the event. The journal does not hold them. The settings for this come from `Portal::names`, so a reload reaches each later event.
-- `Journal::read` gives one event by its number.
+- `Journal::read` gives the events from a number on. For a number that the journal dropped, it starts at the oldest event that it holds.
 - The core of a client runs its calls through `Effect` and `Call` in `crates/mu-model`. A line gets a number that no other line gets later, and a line cannot go in between two old lines.
 - The core keeps the returned texts until the client takes them with `take_returned`, and the part `Returned` says that there are some.
 - The terminal client makes its core before the probe of the terminal, and it starts the driver after the probe. No event comes before the driver starts.
@@ -37,7 +37,9 @@ In this document, "the core" is `mu-model` inside one client, and "the server" i
 
 Only an event of the kind `LINE` from the game gets URLs. An event whose streams are all streams of `mu`, such as a row of the hidden list, gets none.
 
-The module `images::find` works on the visible text, which `mu_config::ansi` gives. It takes the first 8 KiB of it, at the end of a character. `linkify` with `LinkKind::Url` finds the links and leaves out the punctuation around them. The crate `url` parses each link, and one function `allowed` decides: the scheme `https`, a host, no user name, no password, the port of the rules, and at most 2048 bytes. Then the path has to end in one of the five extensions. The event holds the link as the text has it.
+One function, `images::of_event`, takes the whole event with its kind, source, streams and text. Both `event_stream` and `GetImage` call it, so a call can never use a URL that the event did not name.
+
+It gives the text to `images::find`. This one works on the visible text of `mu_core::rules::plain`, which the line rules use too. It takes the first 8 KiB of it, at the end of a character. If the text was cut, a link that touches the cut is left out, because its end is not known. `linkify` with `LinkKind::Url` finds the links and leaves out the punctuation around them. The crate `url` parses each link, and one function `allowed` decides: the scheme `https`, a host, no user name, no password, the port of the rules, and at most 2048 bytes. Then the path has to end in one of the five extensions. The event holds the link as the text has it.
 
 Alternatives:
 
@@ -48,12 +50,14 @@ Alternatives:
 
 ### D2: One call gives a picture, and the event is the permission
 
-`rpc GetImage(GetImageRequest) returns (GetImageResponse)` takes `uint64 seq` and `string url`. The server reads the event `seq` from the journal, runs `images::find` on it again, and goes on only if the URL is in the result. So a client cannot use the server to fetch any other URL, and a number that names another event after a restore of the journal gives `not_found`.
+`rpc GetImage(GetImageRequest) returns (GetImageResponse)` takes `uint64 seq` and `string url`. The server reads one event from `seq` on and gives `not_found` if its number is not `seq`. Then it runs `images::of_event` on it again, and goes on only if the URL is in the result. So a client cannot use the server to fetch any other URL, and a number that names another event after a restore of the journal gives `not_found`.
 
 The answer holds one of two messages:
 
 - `Image`: `content_id` (the SHA-256 of the PNG as hex), `width`, `height` and `png`.
 - `ImageFailure`: `reason`, a text for the user, and `can_retry`.
+
+`can_retry` is true for each cause that can pass: a limit of the server, the time limit, a name that does not resolve, a lost or refused connection, and the status 429 or 5xx. It is false for a refused address or redirect, each other status, a file that is too large or no picture, and a picture with too many pixels. The server still keeps the failure of a host for 10 minutes, so a client that asks each minute causes one request in 10 minutes.
 
 A wrong use is an error of the call: `not_found` for an event or URL that the server does not know, and `failed_precondition` for `images.mode = "off"`. Everything that the host or the file causes is an `ImageFailure`.
 
@@ -89,7 +93,7 @@ The check runs at three places:
 
 The client also has `no_proxy()`, because a proxy does its own DNS and so goes around the check. It has `https_only(true)`, `referer(false)`, the user agent `mu`, no cookie store and no decompression. Each fetch makes a new connection (`pool_max_idle_per_host(0)`).
 
-The crate is young and has one maintainer, and it fixed two holes in its last release. So the first task is a security review of the pinned version. If the review fails, the task stops and the owner chooses between `http-acl-reqwest` and a small resolver on `ipnet` in our code. The tests of D12 name each network, so they hold for each of the three.
+The crate is young and has one maintainer, and it fixed two holes in its last release. So the first task is a security review of the pinned version. If the review fails, the task stops and the owner chooses between `http-acl-reqwest` and a small resolver on `ipnet` in our code. The test `each_refused_network` names each network, so they hold for each of the three.
 
 Alternatives:
 
@@ -105,8 +109,8 @@ Alternatives:
 | One fetch, with redirects, read and decode | 20 s | 5 s and 20 s stay below 30 s |
 | Body | 8 MiB, counted while it comes | `Content-Length` can lie, so it only ends a fetch early |
 | Fetches at the same time | 4, a `Semaphore` | |
-| Fetches of a world | 30 in a minute, a `governor` limiter | One screen full of pictures fits |
-| Decodes at the same time | 1 | Bounds the memory |
+| Fetches of a world | 30 at once and then one each 2 seconds, a `governor` limiter | One screen full of pictures fits. A window of exactly one minute would need code of our own |
+| Decodes at the same time | 1, a `Semaphore` whose place goes into the task of the decode | Bounds the memory, also after a caller went away |
 
 The place comes first and the limiter second, so a fetch that gets no place takes nothing from the limit of the world. `TokioClock` of `crates/mu-core/src/session.rs` becomes public, and the limiter uses it. So a test can move the time.
 
@@ -126,7 +130,7 @@ The alternative is to pass the file on. Kitty takes only PNG, so most files need
 
 ### D8: The cache is in memory and holds pictures by URL
 
-`moka::future::Cache` with the URL as the key, the bytes of the PNG as the weight and 64 MiB as the limit. Concurrent calls for one URL join one fetch. The value holds the result and the `tokio` time of the fetch. A read takes the value only while it is young: 24 hours for a picture, 10 minutes for a failure, and never for a failure that a later call can fix. The cache compares the time itself, so a test can move it, and `moka` also drops each value 24 hours after it came.
+`moka::future::Cache` with the URL as the key, the bytes of the PNG, the URL and the reason as the weight, and 64 MiB as the limit. Concurrent calls for one URL join one fetch. The value holds the result and the `tokio` time of the fetch. A read takes the value only while it is young: 24 hours for a picture, 10 minutes for a failure, and never for a refusal by the limiter or the places, because then no host was asked. The cache compares the time itself, so a test can move it, and `moka` also drops each value 24 hours after it came.
 
 The issue asks for a cache by content. The content id does that job at the client: two URLs with the same picture use one picture of the terminal. At the server, the URL has to be the key, because the content is known only after a fetch.
 
@@ -138,7 +142,7 @@ No stored format changes: the journal, the configuration store and the secrets s
 
 `State::on_event` adds a line of the new kind `LineKind::Image { event: u64 }` for each URL, directly after the text line and in the same panes. The text of the line is the URL. A client that draws no pictures gets no such line, because the text line already shows the URL.
 
-`Core::ask_picture(event, url) -> bool` starts the call `GetImage`. It gives false if 4 calls run or wait, and the client then asks again later. `Core::take_pictures() -> Vec<PictureAnswer>` gives the answers and removes them, as `take_returned` does. The new part `StatePart::Pictures` says that there are some. A `PictureAnswer` has the URL and one of two values: a picture (content id, width, height, PNG bytes) or a failure (reason, can retry). All values are owned.
+`Core::ask_picture(event, url) -> bool` starts the call `GetImage`. It gives false if 4 calls run or wait, and the client then asks again later. `Core::take_pictures() -> Vec<PictureAnswer>` gives the answers and removes them, as `take_returned` does. The new part `StatePart::Pictures` says that there are some, and the field `pictures` of `Snapshot` gives their number. A `PictureAnswer` has the URL and one of two values: a picture (content id, width, height, PNG bytes) or a failure (reason, can retry). All values are owned.
 
 The answer does not travel in a change. The terminal client drops a change when its queue is full, and it ignores a change that its snapshot already includes. A picture in such a change would be lost.
 
@@ -146,13 +150,13 @@ The answer does not travel in a change. The terminal client drops a change when 
 
 ### D10: The terminal client holds the state of each picture
 
-A new module `pictures.rs` of `mu-tui` has the type `Pictures`. It maps a URL to one of these states: asked, shown with an `Image`, or failed with a reason and the time of the next try. A URL that is not in the map shows its URL. The panes get it as an `Arc`, as they get `Caps`, and `rows_of` looks up the URL of an image line in it. `push_image` and the field `images` go away. The example `image-pane` and the tests use the new way.
+A new module `pictures.rs` of `mu-tui` has the type `Pictures`. It maps a URL to one of these states: asked, shown with an `Image`, or failed with a reason and the time of the next try. A URL that is not in the map shows its URL. The panes get it as an `Arc`, as they get `Caps`, and `rows_of` looks up the URL of an image line in it. `push_image` and the field `images` go away. The drawn line of the window, `Shown`, keeps the URL of an image line apart from its text. The lookup and the copy use that URL. In a pane of all worlds, the text has the owner in front, as each line there has. The picture has no owner, because the text line above it names the owner. The example `image-pane` and the tests use the new way.
 
 One picture takes these steps:
 
-1. `view` notes the URLs of the image lines that the frame shows. If one of them needs a request, the loop puts `Msg::Drawn` into its queue after the frame. `update` then calls `ask_picture` for each of them.
-2. The change with `StatePart::Pictures` comes. `update` takes the answers. For a picture with a new content id, it makes an `Image` with a new id and the size of D11, and returns `Effect::TransmitImage`. The loop does each effect before the next frame, so the terminal has the picture before the placeholders.
-3. With more than 64 pictures, `update` also returns `Effect::DeleteImage` for the one that a frame showed the longest time ago. The map forgets its URLs. 64 pictures of 960 by 960 pixels take 236 MB in the terminal, and kitty deletes pictures over 320 MB by itself.
+1. `view` notes the URLs of the image lines that the frame shows. If one of them needs a request, the loop puts `Msg::Drawn` into its queue after the frame. `update` then calls `ask_picture` for each of them. If the core refuses one, the client asks for nothing more until it took an answer. The frame after that answer starts the next request. So no frame follows only from a refused request, and the loop reads its sources.
+2. The change with `StatePart::Pictures` comes. `update` takes the answers. `Model::sync` takes them too, as it does with the returned texts, because a full queue can drop the change and a snapshot can already include it. Each caller of `sync` gives the effects to the loop. For a picture with a new content id, it makes an `Image` with a new id and the size of D11, and returns `Effect::TransmitImage`. The loop does each effect before the next frame, so the terminal has the picture before the placeholders.
+3. With more than 64 pictures, `update` also returns `Effect::DeleteImage` for the one that a frame showed the longest time ago. The map forgets its URLs. A picture of the last frame never goes. While the last frame shows 64 pictures, the client asks for nothing, and it drops an answer that still comes. Without this rule, 65 pictures on one screen would push each other out without end. 64 pictures of 960 by 960 pixels take 236 MB in the terminal, and kitty deletes pictures over 320 MB by itself.
 
 The ids start at 256, above the id 31 of the probe. An id is never used again in one run. So a late error names only its own picture.
 
@@ -172,9 +176,9 @@ The factor is the smallest of 1, 40 columns by the width, and 20 rows by the hei
 
 This is the answer to QUAL-15. `transmit` sends `q=1` in place of `q=2`. So the terminal is silent after a success and answers an error. After the last chunk, the loop sends the query of the primary device attributes (DA1), which each terminal answers in order. An error can come only before that answer.
 
-`LateReplies` gets two changes. It counts the answers to DA1 that still have to come, because two pictures can be on their way. It also keeps the text of a graphics answer, at most 256 keys, and gives it as `Taken::Graphics`. The update reads the id and the message with the parser in `probe.rs`. An id that the client did not send does nothing. The message loses its control characters and is cut at 64 characters.
+`LateReplies` gets two changes. It counts the answers to DA1 that still have to come, because two pictures can be on their way. It also keeps the text of a graphics answer and gives it as `Taken::Graphics`. It keeps at most 256 keys of the text and drops the rest, up to the end of the answer or the answer to DA1. Today the key 257 and the ones after it go to the editor. The update reads the id and the message with the parser in `probe.rs`. An id that the client did not send does nothing. The message loses its control characters and is cut at 64 characters.
 
-A picture that the terminal refused stays failed for its content id. The same bytes would fail again.
+The client keeps the content id of each refused picture with its reason until it ends, apart from the failures of D10. The same bytes would fail again, also at another URL. This set needs no limit: an entry has about 150 bytes, and each one needs a fetch that the server limits.
 
 ### D13: The signals
 
@@ -207,7 +211,7 @@ A new decision page `inline-images.md` states the rules of D1 to D8 and what enf
 ## Risks / Trade-offs
 
 - [The host learns the address of the server and the moment of the look] → The setting is off by default, the guide says it next to the key, and the request holds nothing else.
-- [A host in the network of the player can have a public IPv6 address, or the router can send its own public IPv4 address back inside] → The rules cannot see this. Only `https` on port 443 with a certificate that the system trusts for that name gets a `GET`, and the player never sees a byte that is no picture. The guide names it.
+- [A host in the network of the player can have a public IPv6 address, or the router can send its own public IPv4 address back inside] → The rules cannot see this. Only `https` on port 443 with a certificate that the system trusts for that name gets a `GET`, and the player never sees a byte that is no picture. The guide of the configuration names it.
 - [The guard crate is young] → The pinned version gets a security review, our tests name each network, and the crate can be replaced behind `Rules`.
 - [A decoder has a bug] → The crate has no C code, only four formats are on, the size is checked first, and the decode runs alone in its task. The process has no sandbox.
 - [A big PNG blocks the loop of the client while it writes to a slow SSH link] → The worst case is 5 MB of base64. A photo is usually below 1.5 MB. A key waits for that time. If it hurts, a later change can ask the server for a smaller size.
@@ -237,6 +241,7 @@ No data changes. The field and the call are new, so an old client works with a n
 | The server keeps the pictures in its memory | D8 |
 | The fetches of a world have a rate limit | D6, D8 |
 | The server runs few fetches at the same time | D6, D8 |
+| A failure says whether a later call can work | D2 |
 | The images of a world are off by default | D4 |
 | A shared plugin layer cannot turn on the images | D4 |
 | A reload applies the images to an open session | D1, D4 |
@@ -259,7 +264,7 @@ No data changes. The field and the call are new, so an old client works with a n
 ## Reuse
 
 - The field of the event: `player_names` in `crates/mu-server/src/convert.rs` and `event_stream` in `crates/mu-server/src/service.rs`.
-- The finder, the rules, the fetch and the cache: `crates/mu-server/src/images.rs` (new), with the crates `linkify`, `url`, `reqwest`, `reqwest-ssrf-guard`, `image` and `moka`. The visible text comes from `crates/mu-config/src/ansi.rs`.
+- The finder, the rules, the fetch and the cache: `crates/mu-server/src/images.rs` (new), with the crates `linkify`, `url`, `reqwest`, `reqwest-ssrf-guard`, `image` and `moka`. The visible text comes from `plain` in `crates/mu-core/src/rules.rs`.
 - The limiter: `governor` with `TokioClock` of `crates/mu-core/src/session.rs`.
 - The TLS provider: `crates/mu-core/src/tls.rs`.
 - The setting: `AntiIdleFields` in `crates/mu-core/src/world/layer.rs`, its checks in `crates/mu-core/src/world/check.rs`, and `Portal::names` in `crates/mu-core/src/portal.rs`.
@@ -272,13 +277,15 @@ No data changes. The field and the call are new, so an old client works with a n
 
 ## Invariants
 
-- I1: The finder gives only URLs that `allowed` accepts, at most 4, for any text. Enforced: `crates/mu-server/src/images.rs`. Test: the property test `each_found_url_is_allowed`.
-- I2: No connection goes to a refused address. Enforced: `crates/mu-server/src/images.rs`. Test: `each_refused_network`, `a_redirect_to_a_private_address_is_refused` and `the_binary_refuses_a_local_name_and_uses_no_proxy`.
+- I1: The finder gives only URLs that `allowed` accepts, at most 4, for any text. Enforced: `crates/mu-server/src/images.rs`. Test: the property test `each_found_url_is_allowed`, and `a_url_over_the_end_of_the_8_kib`.
+- I2: No connection goes to a refused address. Enforced: `crates/mu-server/src/images.rs`. Test: `each_refused_network`, `a_redirect_to_a_private_address_is_refused`, `a_redirect_to_another_port_is_refused` and `the_binary_refuses_a_local_name_and_uses_no_proxy`.
 - I3: The bytes of the host never reach a client. Enforced: `crates/mu-server/src/images.rs`. Test: `metadata_does_not_reach_the_client`.
-- I4: No URL and no host is in a signal. Enforced: `crates/mu-server/src/images.rs`. Test: `the_url_of_a_picture_stays_out_of_the_telemetry`.
+- I4: No URL and no host is in a signal. Enforced: `crates/mu-server/src/images.rs`. Test: `the_url_of_a_picture_stays_out_of_the_telemetry` and `a_failed_fetch_names_no_url`.
 - I5: A frame shows placeholders only for a picture that an earlier effect sent. Enforced: `crates/mu-tui/src/pictures.rs`. Test: `a_picture_goes_to_the_terminal_before_its_frame`.
-- I6: The terminal holds at most 64 pictures of one client. Enforced: `crates/mu-tui/src/pictures.rs`. Test: `the_picture_seen_the_longest_time_ago_goes`.
+- I6: The terminal holds at most 64 pictures of one client. Enforced: `crates/mu-tui/src/pictures.rs`. Test: `the_picture_seen_the_longest_time_ago_goes` and `a_65th_picture_on_one_screen_makes_no_loop`.
 - I7: The interface of the core holds only owned values. Enforced: `crates/mu-model/src/edge.rs`. Test: the source rule in `crates/mu-cli/tests/workspace_boundary.rs`.
+- I8: A call fetches only a URL that its own event names. Enforced: `crates/mu-server/src/images.rs`. Test: `an_unknown_event_is_not_found` and `a_url_of_a_sent_line_is_not_found`.
+- I9: A picture takes 1 to 40 columns and 1 to 20 rows, for any size of the picture and of a cell. Enforced: `crates/mu-tui/src/pictures.rs`. Test: the property test `each_size_fits`.
 
 ## Not covered
 

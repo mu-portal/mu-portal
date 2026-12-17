@@ -26,3 +26,8 @@ No span, attribute, event, metric or log line of the server SHALL hold the URL o
 - **GIVEN** a server that exports to a fake collector, and an event that names `https://10.77.88.99/marker-9c1d.png`
 - **WHEN** a client calls `GetImage` for it, the fetch fails, and the server gets SIGTERM
 - **THEN** no request that the collector got and no line of stderr holds `10.77.88.99` or `marker-9c1d`
+
+#### Scenario: The URL stays out of an error of the connection
+- **GIVEN** a server that exports to a fake collector, and an event that names `https://localhost/marker-9c1d.png`
+- **WHEN** a client calls `GetImage` for it, the fetch fails at the name, and the server gets SIGTERM
+- **THEN** no request that the collector got and no line of stderr holds `marker-9c1d`

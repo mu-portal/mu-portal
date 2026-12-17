@@ -25,13 +25,13 @@ What you notice:
 | When | The server fetches only when a client asks, and the terminal client asks only for a line on the screen. So a replay of the journal fetches nothing by itself |
 | Address | The host of the picture sees the address of the machine of the server, and not the one of each device. It can also see when you looked |
 | Refused | A private, local or reserved address, also after DNS or a redirect. More than 3 redirects |
-| Limits of a fetch | 8 MiB, 20 seconds, 4 at the same time, and 30 in a minute for each world |
+| Limits of a fetch | 8 MiB, 20 seconds, and 4 at the same time. A world can start 30 at once, and then one more each 2 seconds |
 | Limits of a picture | 128 MiB after the decode. PNG, JPEG, GIF and WebP only, by the content of the file. Only the first frame of an animation shows |
 | Size | At most 960 by 960 pixels from the server, and at most 40 columns by 20 rows on the screen. A small picture is not made larger |
 | Cache | In the memory of the server, 64 MiB, at most 24 hours for a picture and 10 minutes for a failure. A restart empties it |
-| Terminal | At most 64 pictures at a time. The client deletes them when it quits |
+| Terminal | At most 64 pictures at a time, also on one screen. A line past that shows its URL. The client deletes the pictures when it quits |
 | No kitty graphics | No image line and no fetch. The text line still holds its URL |
-| A failure | The image line shows the URL and the reason. The client asks again only if the reason can pass, such as the limit for each minute |
+| A failure | The image line shows the URL and the reason. The client asks again after a minute only if the reason can pass, such as a limit, a lost connection or a busy host |
 
 Differs from the issue: its comment proposes that the server fetches each picture when the line comes, and that the event holds the size in rows and columns. Here the server fetches when a client asks. So no line waits for a download, the journal keeps its format, and a game cannot cause a fetch while no client looks. The size is in pixels, because each client has its own cell size.
 

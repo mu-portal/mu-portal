@@ -117,4 +117,4 @@ The core SHALL keep the answer for a picture until the client takes it, and then
 #### Scenario: A snapshot before the client reads the change
 - **GIVEN** the server answered with a picture, and the listener did not get the change yet
 - **WHEN** the client takes a snapshot, and then takes the answers
-- **THEN** the client gets the picture
+- **THEN** the snapshot says that one answer waits, and the client gets the picture

@@ -72,6 +72,16 @@ The server SHALL name at most 4 pictures for one line, each one time. It SHALL l
 - **WHEN** the game sends 8192 letters, a space and `https://example.com/a.png`
 - **THEN** the event names no picture
 
+#### Scenario: A URL over the end of the 8 KiB
+- **GIVEN** a world with `images.mode = "fetch"`
+- **WHEN** the game sends a line where the 8 KiB end directly after `.png` in `https://example.com/a.png/x`
+- **THEN** the event names no picture
+
+#### Scenario: The longest URL
+- **GIVEN** a world with `images.mode = "fetch"`
+- **WHEN** the game sends a URL of a picture with 2048 bytes and the port `:443`
+- **THEN** the event names it
+
 ### Requirement: A client gets a picture by the event that names it
 WHEN a client calls `GetImage` with the number of an event and a URL that the event names, the server SHALL answer with the picture as a PNG, its width and height in pixels, and its content id. The content id SHALL be the SHA-256 of the PNG as lowercase hex. The server SHALL fetch no URL that the event does not name.
 
@@ -88,6 +98,16 @@ WHEN a client calls `GetImage` with the number of an event and a URL that the ev
 #### Scenario: An event that the journal does not hold
 - **WHEN** a client calls `GetImage` with a number past the last event
 - **THEN** the call fails with `not_found`
+
+#### Scenario: An event that the journal dropped
+- **GIVEN** a journal that dropped its first events, and whose oldest event names `https://example.com/a.png`
+- **WHEN** a client calls `GetImage` with the number of a dropped event and that URL
+- **THEN** the call fails with `not_found`, and no host gets a request
+
+#### Scenario: A URL of a line that names no picture
+- **GIVEN** a line that the player sent and a row of the hidden list, which both hold `https://example.com/a.png`
+- **WHEN** a client calls `GetImage` for each of the two events and that URL
+- **THEN** each call fails with `not_found`, and no host gets a request
 
 #### Scenario: The setting went off after the event
 - **GIVEN** a client holds an event that names a picture
@@ -112,8 +132,13 @@ IF an address of the host is private, loopback, link-local, shared, multicast or
 
 #### Scenario: Each kind of address
 - **GIVEN** the rules of the released server
-- **WHEN** the server checks URLs with the hosts `10.0.0.1`, `172.16.0.1`, `192.168.1.1`, `127.0.0.1`, `169.254.169.254`, `100.64.0.1`, `198.18.0.1`, `0.0.0.0`, `224.0.0.1`, `255.255.255.255`, `[::1]`, `[fc00::1]`, `[fe80::1]`, `[::ffff:10.0.0.1]` and `[64:ff9b::a00:1]`
+- **WHEN** the server checks URLs with the hosts `10.0.0.1`, `172.16.0.1`, `192.168.1.1`, `127.0.0.1`, `169.254.169.254`, `100.64.0.1`, `198.18.0.1`, `0.0.0.0`, `224.0.0.1`, `240.0.0.1`, `255.255.255.255`, `192.0.2.1`, `198.51.100.1`, `203.0.113.1`, `168.63.129.16`, `[::1]`, `[fc00::1]`, `[fe80::1]`, `[2001:db8::1]`, `[::ffff:10.0.0.1]`, `[::10.0.0.1]`, `[64:ff9b::a00:1]`, `[2002:a00:1::]` and `[2001:0:a00:1::f5ff:fffe]`
 - **THEN** it refuses each one
+
+#### Scenario: The addresses beside a refused network
+- **GIVEN** the rules of the released server
+- **WHEN** the server checks URLs with the hosts `172.32.0.1`, `198.17.255.255` and `198.20.0.1`
+- **THEN** it accepts each one
 
 #### Scenario: A name with a local address
 - **WHEN** a client asks for a picture whose host is `localhost`
@@ -147,6 +172,16 @@ The server SHALL follow at most 3 redirects for one picture. IF the target of a 
 - **WHEN** a client asks for the picture
 - **THEN** the answer is a failure, and the target gets no connection
 
+#### Scenario: A redirect to another port
+- **GIVEN** a URL that redirects to a `https` host on a port other than 443
+- **WHEN** a client asks for the picture
+- **THEN** the answer is a failure, and the target gets no connection
+
+#### Scenario: A redirect with a user name
+- **GIVEN** a URL that redirects to a `https` URL with a user name
+- **WHEN** a client asks for the picture
+- **THEN** the answer is a failure, and the target gets no request
+
 ### Requirement: A request tells the host little
 A request for a picture SHALL be a `GET` with the header `User-Agent: mu`. It SHALL hold no cookie, no referrer, no name of the world and no version of `mu`.
 
@@ -172,6 +207,11 @@ IF the body of a picture has more than 8 MiB, THEN the server SHALL stop the rea
 - **GIVEN** a host that sends one byte each second
 - **WHEN** a client asks for the picture
 - **THEN** after 20 seconds the answer is a failure that names the time limit
+
+#### Scenario: A body at the limit
+- **GIVEN** a host that serves a picture of exactly 8 MiB, and one that serves a file of 8 MiB and 1 byte
+- **WHEN** a client asks for both
+- **THEN** the first answer holds the picture, and the second one is a failure that names the limit of 8 MiB
 
 ### Requirement: The content decides the type
 The server SHALL decide the type of a file from its first bytes, and not from its name or its headers. IF the file is no PNG, JPEG, GIF or WebP, or if it does not decode, THEN the answer SHALL be a failure.
@@ -203,6 +243,11 @@ IF the header of a file names a picture of more than 128 MiB after the decode, T
 - **GIVEN** a PNG of a few KiB whose header names 30000 by 30000 pixels
 - **WHEN** a client asks for the picture
 - **THEN** the answer is a failure that names the limit, and the server did not decode the file
+
+#### Scenario: Two decodes
+- **GIVEN** the server decodes one picture
+- **WHEN** the file of a second picture is complete
+- **THEN** its decode starts only after the first one ends
 
 ### Requirement: The server gives a clean and small picture
 The server SHALL write each picture again as a PNG and give no byte of the file itself. It SHALL make a larger picture smaller to fit 960 by 960 pixels with its proportions, and it SHALL NOT make one larger. It SHALL turn a picture as its orientation tag says. For an animation, it SHALL give the first frame.
@@ -246,12 +291,17 @@ The server SHALL keep a picture by its URL for at most 24 hours and a failure fo
 - **THEN** the host gets a second request
 
 ### Requirement: The fetches of a world have a rate limit
-The server SHALL start at most 30 fetches in one minute for each world. WHEN a call needs a fetch past that limit, the server SHALL answer with a failure that says that a later call can work. It SHALL NOT keep that failure.
+The server SHALL let each world start 30 fetches at once, and then one more for each 2 seconds. WHEN a call needs a fetch past that limit, the server SHALL answer with a failure that says that a later call can work. It SHALL NOT keep that failure.
 
 #### Scenario: Many URLs
 - **GIVEN** a world whose game sent 31 URLs of pictures
 - **WHEN** a client asks for all of them in one second
 - **THEN** the hosts get 30 requests, and the last answer says that a later call can work
+
+#### Scenario: A few seconds after the limit
+- **GIVEN** a world that reached its limit 3 seconds ago
+- **WHEN** a client asks for two more pictures
+- **THEN** the host of the first one gets a request, and the answer for the second one says that a later call can work
 
 #### Scenario: After the limit
 - **GIVEN** a world that reached its limit
@@ -280,3 +330,18 @@ The server SHALL run at most 4 fetches at the same time for all worlds. IF a fet
 - **GIVEN** 4 fetches from hosts that do not answer
 - **WHEN** a client asks for a fifth picture
 - **THEN** after 5 seconds the answer says that a later call can work, and the host of the fifth picture got no connection
+
+### Requirement: A failure says whether a later call can work
+A failure of `GetImage` SHALL say whether a later call can work. It SHALL say so for a limit of the server, the time limit, a lost or refused connection, a name that does not resolve, and the status 429 or 500 to 599. For each other failure it SHALL say that a later call cannot work.
+
+#### Scenario: A busy host
+- **WHEN** the host answers with the status 503
+- **THEN** the failure says that a later call can work
+
+#### Scenario: A lost connection
+- **WHEN** the host closes the connection in the middle of the body
+- **THEN** the failure says that a later call can work
+
+#### Scenario: A missing picture
+- **WHEN** the host answers with the status 404
+- **THEN** the failure says that a later call cannot work
