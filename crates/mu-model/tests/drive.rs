@@ -74,7 +74,11 @@ fn heard(setup: Setup) -> (Core, mpsc::UnboundedReceiver<Change>) {
 
 /// Runs a command that gives a warning.
 fn warn(core: &Core) {
-    let sent = core.send("/nosuch".to_owned(), SendMode::Whole);
+    let sent = core.send(
+        Some("alpha/aria".to_owned()),
+        "/nosuch".to_owned(),
+        SendMode::Whole,
+    );
     assert_eq!(sent, Sent::Refused);
 }
 

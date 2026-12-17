@@ -5185,3 +5185,85 @@ fn a_returned_text_fills_the_editor() {
     update(&mut model, Msg::Reply(support::refused(&send, "down")));
     assert_eq!(model.input(), "hi");
 }
+
+#[test]
+fn a_returned_text_waits_in_an_editor_of_the_layout_of_its_world() {
+    let mut model = model();
+    let lines = ["output", "editor as notes below main"];
+    model.apply_config(layout_config(&lines, &[], &[], &[]));
+    type_text(&mut model, "hi");
+    let effects = press(&mut model, KeyCode::Enter, Modifiers::NONE);
+    let send = support::send_of(&effects);
+    update(&mut model, listed(&["beta/bryn"]));
+    update(&mut model, Msg::Reply(support::refused(&send, "down")));
+    update(&mut model, listed(&["alpha/aria", "beta/bryn"]));
+    assert_eq!(model.input_of("alpha/aria").as_deref(), Some("hi"));
+}
+
+#[test]
+fn a_load_that_the_client_did_not_see_cancels_an_armed_quit() {
+    let mut model = model();
+    stream(&mut model, reset_to(0, 0));
+    update(&mut model, ctrl_c());
+    for item in [reset_to(1, 1), support::numbered("alpha/aria", 1)] {
+        model.port.feed(mu_model::Input::Event(item));
+    }
+    let effects = update(&mut model, ctrl_c());
+    assert!(!effects.contains(&Effect::Quit), "{effects:?}");
+}
+
+#[test]
+fn a_second_reset_cancels_a_quit_of_a_catch_up() {
+    let mut model = model();
+    stream(&mut model, reset_to(1, 5));
+    update(&mut model, ctrl_c());
+    stream(&mut model, reset_to(1, 5));
+    let effects = update(&mut model, ctrl_c());
+    assert!(!effects.contains(&Effect::Quit), "{effects:?}");
+}
+
+/// A client with the text `a b c` in the editor of `alpha/aria`. Its core took a list without that
+/// world, so `beta/bryn` with the history `xy` has the focus there. The model did not take the
+/// change yet.
+fn behind_a_moved_focus() -> Client {
+    let mut model = model();
+    for text in ["/focus beta/bryn", "xy", "/focus alpha/aria"] {
+        run_command(&mut model, text);
+    }
+    type_text(&mut model, "a b c");
+    let worlds = vec![world_of("beta/bryn")];
+    model.port.feed(mu_model::Input::Listed(Ok(worlds)));
+    model
+}
+
+/// Gives the key `code` to the model before the changes of the core.
+fn press_first(model: &mut Client, code: KeyCode) {
+    let key = termina::event::KeyEvent::new(code, Modifiers::NONE);
+    mu_tui::update_at(model, 0, mu_tui::Msg::Terminal(TermEvent::Key(key)));
+}
+
+#[test]
+fn a_walk_stays_in_the_world_of_its_editor() {
+    let mut model = behind_a_moved_focus();
+    press_first(&mut model, KeyCode::Up);
+    press(&mut model, KeyCode::Down, Modifiers::NONE);
+    update(&mut model, listed(&["alpha/aria", "beta/bryn"]));
+    let texts = ["alpha/aria", "beta/bryn"].map(|world| model.input_of(world).unwrap());
+    // The text of the walk stays in the editor where the walk began.
+    assert_eq!(texts, ["/focus beta/bryn", ""]);
+}
+
+#[test]
+fn a_line_never_goes_to_another_world() {
+    let mut model = behind_a_moved_focus();
+    press_first(&mut model, KeyCode::Enter);
+    update(&mut model, listed(&["alpha/aria", "beta/bryn"]));
+    let bryn = model.history("beta/bryn").unwrap();
+    assert_eq!(
+        (
+            model.input_of("alpha/aria").as_deref(),
+            bryn.contains(&"a b c")
+        ),
+        (Some("a b c"), false)
+    );
+}

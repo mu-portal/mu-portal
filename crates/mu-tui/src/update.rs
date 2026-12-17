@@ -1084,12 +1084,12 @@ fn modal_run(model: &mut Model) -> Vec<Effect> {
 /// entry, with the text of the editor as its draft. An open walk keeps its draft. With no
 /// `place`, nothing changes.
 fn search_run(model: &mut Model, place: Option<usize>) -> Vec<Effect> {
-    let Some(place) = place else {
+    let (Some(place), Some(world)) = (place, model.focused().map(str::to_owned)) else {
         return Vec::new();
     };
     let draft = model.input();
     let place = u32::try_from(place).unwrap_or(u32::MAX);
-    let Some(text) = model.core().walk_to(place, draft) else {
+    let Some(text) = model.core().walk_to(world, place, draft) else {
         return Vec::new();
     };
     model.modal = None;
@@ -1190,7 +1190,8 @@ fn history_prev(model: &mut Model) {
         return;
     }
     let draft = model.input();
-    let Some(text) = model.core().older(draft) else {
+    let world = model.focused().map(str::to_owned);
+    let Some(text) = world.and_then(|world| model.core().older(world, draft)) else {
         return;
     };
     model.pose().set_text_at_start(&text);
@@ -1204,7 +1205,8 @@ fn history_next(model: &mut Model) {
         textarea.move_cursor(CursorMove::Down);
         return;
     }
-    let Some(text) = model.core().newer() else {
+    let world = model.focused().map(str::to_owned);
+    let Some(text) = world.and_then(|world| model.core().newer(world)) else {
         return;
     };
     model.pose().set_text(&text);
@@ -1264,8 +1266,6 @@ fn open_view(model: &mut Model, layout: Layout) {
 /// that had the focus does not go, and a warning names `press`, the key that sent it, if there is
 /// one. Any text but a quit cancels an armed quit.
 fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> Vec<Effect> {
-    // The core sends to its world in focus, so the editor of that world gives the text.
-    model.sync();
     let text = model.input();
     let sends = command::parse(&text, text.len()).is_none();
     if sends && let Some(world) = model.focused() {
@@ -1286,7 +1286,8 @@ fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> Vec<Effect> {
     } else {
         SendMode::Whole
     };
-    let sent = model.core().send(text, mode);
+    let world = model.focused().map(str::to_owned);
+    let sent = model.core().send(world, text, mode);
     // A command can move the focus, so the editor of the text is empty before the model follows.
     if sent != Sent::Refused {
         model.pose().set_text("");

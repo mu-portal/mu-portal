@@ -5,10 +5,11 @@ mod support;
 use std::collections::BTreeMap;
 
 use mu_client::{ClientEvent, Send};
+use mu_config::Kind;
 use mu_config::layout::Change as LayoutChange;
 use mu_model::{
     Bounds, Change, Changed, Command, Core, EditId, EditKind, Input, Level, Line, NewLines, PaneId,
-    SendMode, Snapshot, StatePart, StyledText,
+    SendMode, Setup, Snapshot, StatePart, StyledText,
 };
 use mu_proto::GetClientConfigResponse;
 use proptest::prelude::*;
@@ -31,6 +32,17 @@ fn with_two_pages() -> Rig {
     )
 }
 
+/// A core with no world and with a kept notice, which the first world takes.
+fn with_a_kept_notice() -> Rig {
+    let rig = Rig::of(Setup {
+        worlds: Some(Vec::new()),
+        ..Setup::new(Kind::Tui, "laptop".to_owned())
+    });
+    rig.core.say(Level::Warning, "kept".to_owned(), true);
+    rig.take();
+    rig
+}
+
 #[test]
 fn two_changes_have_two_numbers() {
     let rig = Rig::new();
@@ -51,6 +63,17 @@ fn a_snapshot_holds_a_waiting_change() {
         (snapshot.focus.as_deref(), numbers),
         (Some(BRYN), vec![snapshot.revision])
     );
+}
+
+#[test]
+fn a_prompt_after_a_notice_of_one_step() {
+    let rig = with_a_kept_notice();
+    // The first event of the world gives it the focus, so the notice goes into its pane before the
+    // prompt.
+    rig.prompt(ARIA, "HP>");
+    let changed = rig.changed();
+    let lines = changed.iter().filter_map(texts).count();
+    assert_eq!((changed.len(), lines), (1, 0));
 }
 
 #[test]
@@ -272,7 +295,7 @@ impl Follower {
                 mine.status.clone_from(&now.status);
                 mine.alert.clone_from(&now.alert);
             }
-            StatePart::Load => mine.load = now.load,
+            StatePart::Load => (mine.load, mine.loads) = (now.load, now.loads),
             StatePart::Configuration => mine.configuration.clone_from(&now.configuration),
             StatePart::Returned => mine.returned.clone_from(&now.returned),
             StatePart::Pane(id) => {
@@ -303,13 +326,21 @@ enum Act {
     Lose,
     Apply(u8),
     Tick(u16),
-    Send(&'static str),
+    /// A text from the editor of a world. It can be a world that does not have the focus.
+    Send(Option<&'static str>, &'static str),
     Run(Command),
-    Answer { refuse: bool },
+    Answer {
+        refuse: bool,
+    },
     TakeReturned,
     BeginEdit(EditKind),
-    ShowEdit { late: bool },
-    EndEdit { late: bool, save: bool },
+    ShowEdit {
+        late: bool,
+    },
+    EndEdit {
+        late: bool,
+        save: bool,
+    },
 }
 
 fn act() -> impl Strategy<Value = Act> {
@@ -340,13 +371,14 @@ fn act() -> impl Strategy<Value = Act> {
     let kind = prop::sample::select(vec![EditKind::Arrange, EditKind::Drag]);
     prop_oneof![
         8 => (world.clone(), stream).prop_map(|(world, stream)| Act::Line(world, stream)),
-        2 => world.prop_map(Act::Prompt),
+        2 => world.clone().prop_map(Act::Prompt),
         2 => (0..6u64).prop_map(Act::Reset),
         1 => Just(Act::Resume),
         1 => Just(Act::Lose),
         1 => (0..3u8).prop_map(Act::Apply),
         1 => (0..12_000u16).prop_map(Act::Tick),
-        3 => text.prop_map(Act::Send),
+        3 => (prop::option::of(world), text)
+            .prop_map(|(world, text)| Act::Send(world, text)),
         3 => command.prop_map(Act::Run),
         3 => any::<bool>().prop_map(|refuse| Act::Answer { refuse }),
         1 => Just(Act::TakeReturned),
@@ -367,9 +399,9 @@ struct Run {
 }
 
 impl Run {
-    fn new() -> Self {
+    fn new(rig: Rig) -> Self {
         Self {
-            rig: with_two_pages(),
+            rig,
             now: 0,
             lines: 0,
             sent: None,
@@ -408,8 +440,9 @@ impl Run {
                 self.now += i64::from(time);
                 rig.tick(self.now);
             }
-            Act::Send(text) => {
-                let _ = rig.core.send(text.to_owned(), SendMode::EachLine);
+            Act::Send(world, text) => {
+                let world = world.map(str::to_owned);
+                let _ = rig.core.send(world, text.to_owned(), SendMode::EachLine);
             }
             Act::Run(command) => rig.core.run(command),
             Act::Answer { refuse } => {
@@ -458,8 +491,9 @@ proptest! {
     fn a_snapshot_and_the_later_changes_give_the_state(
         acts in prop::collection::vec((act(), any::<bool>()), 1..60),
         at in 0..60_usize,
+        empty: bool,
     ) {
-        let mut run = Run::new();
+        let mut run = Run::new(if empty { with_a_kept_notice() } else { with_two_pages() });
         let core = run.rig.core.clone();
         let mut follower = None;
         // The last events end a load that still runs. Until the end of a load, no change names what
@@ -495,7 +529,7 @@ proptest! {
     fn the_numbers_have_no_gap(
         acts in prop::collection::vec((act(), any::<bool>(), any::<bool>()), 1..60),
     ) {
-        let mut run = Run::new();
+        let mut run = Run::new(with_two_pages());
         let mut last = run.rig.snapshot().revision;
         for (act, waits, snapshot) in acts {
             run.act(act);

@@ -193,11 +193,24 @@ pub struct Snapshot {
     pub alert: Option<NoticeInfo>,
     /// The load of the journal that runs.
     pub load: Option<LoadInfo>,
+    /// The count of the loads that started. A load can start and end between two snapshots, and
+    /// only this count then shows it.
+    pub loads: u64,
     /// The configuration of the client.
     pub configuration: Configuration,
     /// The worlds with a returned text, which [`Core::take_returned`](crate::Core::take_returned)
     /// gives.
-    pub returned: Vec<String>,
+    pub returned: Vec<ReturnedFor>,
+}
+
+/// A world with a returned text. It can be a world that left the list, so that
+/// [`Snapshot::worlds`] does not hold it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReturnedFor {
+    /// The id of the world.
+    pub world: String,
+    /// The editors of the layout of the world, in the order of the plan.
+    pub editors: Vec<BlockId>,
 }
 
 /// One world.
@@ -286,7 +299,8 @@ pub struct NoticeInfo {
 /// The load of the journal that runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LoadInfo {
-    /// The count of the events that the core read.
+    /// The count of the events that the core read. No change comes when it moves, so a client that
+    /// shows the progress takes a new snapshot for each frame.
     pub read: u64,
     /// The count of all events of the load.
     pub all: u64,
@@ -374,7 +388,8 @@ pub struct NewLines {
 /// A part of the state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum StatePart {
-    /// The worlds, the list of them, and the texts that the server did not answer yet.
+    /// The worlds, the list of them, whether the core lost the server, and the texts that the
+    /// server did not answer yet.
     Worlds,
     /// The world in focus.
     Focus,
@@ -384,13 +399,14 @@ pub enum StatePart {
     Edit,
     /// The notices that show.
     Notices,
-    /// The load of the journal.
+    /// The load of the journal: it started or ended. No change gives its progress.
     Load,
     /// The configuration of the client.
     Configuration,
     /// The returned texts.
     Returned,
-    /// A pane: it is new, its lines went, or its unfinished line changed.
+    /// A pane: it is new, its lines went, its unfinished line changed, or it got lines during a load
+    /// of the journal. The change holds none of the lines, so a client reads the pane again.
     Pane(PaneId),
 }
 
@@ -406,7 +422,7 @@ pub enum SendMode {
 /// What the core did with a typed text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sent {
-    /// The core took the text: it ran a command, or sent the text to the world in focus.
+    /// The core took the text: it ran a command, or sent the text to the world.
     Taken,
     /// The core took the text, and the client runs this entry of its own.
     Entry(EntryCall),

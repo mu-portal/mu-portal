@@ -304,7 +304,7 @@ pub(crate) struct Session {
     /// The worlds in their order. No world goes away: one that left the list is only gone.
     worlds: Vec<World>,
     /// An index into `worlds`. After the first list, None if and only if there is no world that
-    /// is not gone. [`Self::insert`] and [`Self::learn`] can break that rule, and the model then
+    /// is not gone. [`Self::insert`] and [`Self::learn`] can break that rule, and `State` then
     /// moves the focus.
     focus: Option<usize>,
     /// The sends of each world that the server did not answer yet, in the order of the keys.
@@ -358,6 +358,11 @@ impl Session {
             .filter(|&index| self.worlds[index].id == id)
     }
 
+    /// The index of `id`, or `None` if no world with that id shows.
+    pub(crate) fn find_shown(&self, id: &str) -> Option<usize> {
+        self.find(id).filter(|&index| !self.worlds[index].gone)
+    }
+
     /// The index of `id` in the sorted worlds, or the index where it goes.
     fn search(&self, id: &str) -> Result<usize, usize> {
         self.worlds
@@ -394,11 +399,6 @@ impl Session {
     /// The world in focus.
     pub(crate) fn focused(&self) -> Option<&World> {
         self.worlds.get(self.focus?)
-    }
-
-    /// The world in focus, to change.
-    pub(crate) fn focused_mut(&mut self) -> Option<&mut World> {
-        self.worlds.get_mut(self.focus?)
     }
 
     /// Whether the world at `index` can take the focus: the first list ended, and the world is not

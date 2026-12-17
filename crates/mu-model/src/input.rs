@@ -48,7 +48,7 @@ pub enum Input {
     Tick,
 }
 
-/// Why a connect or a disconnect did not happen.
+/// Why a connect, a disconnect or a request for the players of a world did not happen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ControlError {
     /// The server refused the call, for example for a world that it does not know.

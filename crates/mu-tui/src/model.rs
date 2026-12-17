@@ -9,14 +9,14 @@
 //! frame that is big enough again says what ended. It also gives an open modal its place, and
 //! closes one that has no room. The first draw of an editor makes its state.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use mu_config::KeyContext;
 use mu_config::layout::{BlockId, BlockKind, Layout};
 use mu_config::theme::{Part, Theme};
 use mu_model::{
-    Change, Changed, Command, Configuration, Core, EditId, EditKind, Held, LoadInfo, NoticeInfo,
-    Snapshot,
+    Change, Changed, Command, Configuration, Core, EditId, EditKind, Held, NoticeInfo, Snapshot,
 };
 pub use mu_model::{Level, Owner, PaneId, PaneKey};
 
@@ -166,7 +166,8 @@ impl Model {
         for info in &self.seen.panes {
             self.panes.follow(&self.core, info, &self.theme, &self.caps);
         }
-        if starts_load(last.load, self.seen.load) {
+        let loads = last.loads != self.seen.loads;
+        if loads {
             self.leave_edits();
             self.keys.disarm();
         }
@@ -182,7 +183,7 @@ impl Model {
         {
             self.configure();
         }
-        if last.load.is_some() && self.seen.load.is_none() {
+        if (loads || last.load.is_some()) && self.seen.load.is_none() {
             self.end_load();
         }
         self.take_returned();
@@ -239,23 +240,32 @@ impl Model {
     /// Puts each returned text into the editor of its world, with the cursor at its start. An open
     /// history search of the world lists the new history.
     fn take_returned(&mut self) {
-        let worlds = self.seen.returned.clone();
-        let held: Vec<Held> = worlds
-            .into_iter()
-            .map(|world| Held {
-                text: self.pose_of(&world).text(),
-                world,
-            })
-            .collect();
-        if held.is_empty() {
+        if self.seen.returned.is_empty() {
             return;
         }
+        // The world can be one that left the list, so its editor comes from the returned text.
+        let editors: BTreeMap<String, BlockId> = self
+            .seen
+            .returned
+            .iter()
+            .map(|each| (each.world.clone(), self.editors.input_in(&each.editors)))
+            .collect();
+        let held: Vec<Held> = editors
+            .iter()
+            .map(|(world, id)| Held {
+                world: world.clone(),
+                text: self.text_of(Some(world), id).unwrap_or_default(),
+            })
+            .collect();
         let returned = self.core.take_returned(held);
         if returned.is_empty() {
             return;
         }
         for back in &returned {
-            self.pose_of(&back.world).set_text_at_start(&back.text);
+            if let Some(id) = editors.get(&back.world) {
+                self.editor_of(Some(&back.world), id)
+                    .set_text_at_start(&back.text);
+            }
         }
         if let Some(focus) = &self.seen.focus
             && returned.iter().any(|back| back.world == *focus)
@@ -462,12 +472,6 @@ impl Model {
         &self.seen.layout.name
     }
 
-    /// The editor of the layout of `world` that has the input focus.
-    fn input_id_of(&self, world: &str) -> BlockId {
-        let editors = self.seen.world(world).map(|world| world.editors.iter());
-        self.editors.input_in(editors.into_iter().flatten())
-    }
-
     /// The id of the editor with the input focus.
     #[must_use]
     pub fn input_id(&self) -> BlockId {
@@ -504,19 +508,12 @@ impl Model {
         self.editor_of(world.as_deref(), &id)
     }
 
-    /// The editor of `world` that has the input focus in the layout of that world, made if the
-    /// world has none yet.
-    pub(crate) fn pose_of(&mut self, world: &str) -> &mut EditorState {
-        let id = self.input_id_of(world);
-        self.editor_of(Some(world), &id)
-    }
-
     /// The text of the editor of `world` that has the input focus in the layout of that world,
     /// or `None` for a world that does not show.
     #[must_use]
     pub fn input_of(&self, world: &str) -> Option<String> {
-        self.seen.world(world)?;
-        let text = self.text_of(Some(world), &self.input_id_of(world));
+        let editors = &self.seen.world(world)?.editors;
+        let text = self.text_of(Some(world), &self.editors.input_in(editors));
         Some(text.unwrap_or_default())
     }
 
@@ -574,9 +571,4 @@ impl Model {
     pub fn focused_pane(&self) -> Option<PaneId> {
         self.seen.pane(&PaneKey::main(self.focused()))
     }
-}
-
-/// Whether the load `now` started after the snapshot with the load `last`.
-fn starts_load(last: Option<LoadInfo>, now: Option<LoadInfo>) -> bool {
-    now.is_some_and(|now| last.is_none_or(|last| now.read < last.read))
 }

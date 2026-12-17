@@ -80,11 +80,13 @@ impl Core {
         self.shared.state().page(pane, before, count)
     }
 
-    /// Runs the typed `text` as a command, or sends it to the world in focus. If the core did not
-    /// refuse it, the client clears its editor.
+    /// Runs the typed `text` of `world` as a command, or sends it to that world. `world` is the one
+    /// whose editor holds the text, or none if no world has the focus there. The focus of the core
+    /// can be on another world already, and the text never goes to that one. If the core did not
+    /// refuse the text, the client clears its editor.
     #[must_use]
-    pub fn send(&self, text: String, mode: SendMode) -> Sent {
-        self.act(|state| state.send(&text, mode))
+    pub fn send(&self, world: Option<String>, text: String, mode: SendMode) -> Sent {
+        self.act(|state| state.send(world.as_deref(), &text, mode))
     }
 
     /// Runs `command`.
@@ -106,13 +108,16 @@ impl Core {
 
     /// Adds the entries of the client to the commands. The matches of the same rank come in the
     /// order of the list. An entry with the name of a shared entry only gives the place of that
-    /// entry.
+    /// entry, so its argument and its `no_command` do not count. An entry with the name of an
+    /// entry that the core got before changes nothing.
     pub fn add_entries(&self, entries: Vec<EntryInfo>) {
         self.shared.state().add_entries(entries);
     }
 
-    /// The matches of the word of `text` under the cursor, which counts bytes. None if the word
-    /// can have no match, or if no character starts at the cursor.
+    /// The matches of the word of `text` under the cursor, which counts bytes and can be at the end
+    /// of the text. A word of a command that matches nothing gives an empty list. None if the name
+    /// of the command is empty, if the text is no command and the cursor is in no list of names, or
+    /// if the cursor is inside a character or past the end.
     #[must_use]
     pub fn matches(&self, text: String, cursor: u32) -> Option<Matches> {
         let cursor = usize::try_from(cursor).ok()?;
@@ -125,26 +130,25 @@ impl Core {
         self.shared.state().history(&world)
     }
 
-    /// The next older text of the history of the world in focus. The first step keeps `draft`, the
-    /// text of the editor.
+    /// The next older text of the history of `world`. The first step keeps `draft`, the text of the
+    /// editor of that world.
     #[must_use]
-    pub fn older(&self, draft: String) -> Option<String> {
-        self.shared.state().older(draft)
+    pub fn older(&self, world: String, draft: String) -> Option<String> {
+        self.shared.state().older(&world, draft)
     }
 
-    /// The next newer text of the history of the world in focus. After the newest one, it is the
-    /// draft of the first step.
+    /// The next newer text of the history of `world`. After the newest one, it is the draft of the
+    /// first step.
     #[must_use]
-    pub fn newer(&self) -> Option<String> {
-        self.shared.state().newer()
+    pub fn newer(&self, world: String) -> Option<String> {
+        self.shared.state().newer(&world)
     }
 
-    /// The text at `place` of the history of the world in focus, from 0 for the oldest. The next
-    /// step of [`Self::older`] or [`Self::newer`] starts there. If no walk is open, `draft` is the
-    /// draft.
+    /// The text at `place` of the history of `world`, from 0 for the oldest. The next step of
+    /// [`Self::older`] or [`Self::newer`] starts there. If no walk is open, `draft` is the draft.
     #[must_use]
-    pub fn walk_to(&self, place: u32, draft: String) -> Option<String> {
-        self.shared.state().walk_to(place, draft)
+    pub fn walk_to(&self, world: String, place: u32, draft: String) -> Option<String> {
+        self.shared.state().walk_to(&world, place, draft)
     }
 
     /// Takes the texts that came back for the worlds of `held`, each one time. The client puts
@@ -167,7 +171,8 @@ impl Core {
         self.act(|state| state.show_edit(edit, layout));
     }
 
-    /// Ends `edit`. With `save`, the server gets the layout. Otherwise the layout from before the
+    /// Ends `edit`. With `save`, the server gets the layout, if the edit changed it. If the layout
+    /// has no name to save it under, a notice says so. With no `save`, the layout from before the
     /// edit comes back. The end of an edit that ended changes nothing.
     pub fn end_edit(&self, edit: EditId, save: bool) {
         self.act(|state| state.end_edit(edit, save));
@@ -179,7 +184,8 @@ impl Core {
 /// The core gives the changes one at a time, in the order of their numbers. It holds no lock then,
 /// so the listener can call the core. The next change and the next answer of the server wait until
 /// the listener returns, so it must return at once. A listener that cannot take a change can drop
-/// it: the next number then shows a gap, and a new snapshot fills it.
+/// it, and its client must then take a new snapshot. The gap in the numbers shows only with the
+/// next change, which can come much later. So the listener itself must tell its client of the drop.
 pub trait Listener: Send + Sync {
     /// Takes `change`.
     fn changed(&self, change: Change);

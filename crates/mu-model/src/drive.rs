@@ -104,13 +104,14 @@ impl Port {
         self.shared.state().next_end()
     }
 
-    /// The notices whose lines come back after a Reset of the journal, oldest first.
+    /// The notices whose lines come back after a Reset of the journal, oldest first. [`drive`] does
+    /// not need them: a test reads them.
     #[must_use]
     pub fn kept_notices(&self) -> Vec<NoticeInfo> {
         self.shared.state().kept_notices()
     }
 
-    /// The place of the open walk of `world` in its history.
+    /// The place of the open walk of `world` in its history, for a test.
     #[must_use]
     pub fn walk_place(&self, world: &str) -> Option<usize> {
         self.shared.state().walk_place(world)

@@ -69,7 +69,7 @@ impl Kept {
         self.level
     }
 
-    /// The text of the notice, with no leader. A replay draws it with the theme of that time.
+    /// The text of the notice, with no leader.
     pub(crate) fn text(&self) -> &str {
         &self.text
     }

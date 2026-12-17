@@ -54,15 +54,15 @@ pub struct Core { /* Arc<Mutex<State>> and a wake */ }
 impl Core {
     pub fn snapshot(&self) -> Snapshot;
     pub fn lines(&self, pane: PaneId, before: Option<u64>, count: u32) -> Page;
-    pub fn send(&self, text: String, mode: SendMode) -> Sent;
+    pub fn send(&self, world: Option<String>, text: String, mode: SendMode) -> Sent;
     pub fn run(&self, command: Command);
     pub fn say(&self, level: Level, text: String, keep: bool);
     pub fn add_entries(&self, entries: Vec<EntryInfo>);
     pub fn matches(&self, text: String, cursor: u32) -> Option<Matches>;
     pub fn history(&self, world: String) -> Vec<String>;
-    pub fn older(&self, draft: String) -> Option<String>;
-    pub fn newer(&self) -> Option<String>;
-    pub fn walk_to(&self, place: u32, draft: String) -> Option<String>;
+    pub fn older(&self, world: String, draft: String) -> Option<String>;
+    pub fn newer(&self, world: String) -> Option<String>;
+    pub fn walk_to(&self, world: String, place: u32, draft: String) -> Option<String>;
     pub fn take_returned(&self, held: Vec<Held>) -> Vec<Returned>;
     pub fn begin_edit(&self, kind: EditKind) -> Option<EditId>;
     pub fn show_edit(&self, edit: EditId, layout: Layout);
@@ -75,6 +75,8 @@ pub trait Listener: Send + Sync {
 ```
 
 `Core` is the interface of both clients. Each call takes the lock, changes the state or reads it, and returns. No call waits for the server. `Port` is the other half, which D4 describes. It belongs to the program that makes the core, and a view never gets it.
+
+The call `send` and the three calls of the history name the world whose editor the client means. The focus of the core can move before the client takes the change. Without the name, a text or a draft of one world then goes to another one. A command that takes a world and names none is for the named world. A command for the layout acts on the layout on the screen.
 
 Each argument and each result of `Core` is an owned value with no type parameter. `Core` and `Listener` are in `crates/mu-model/src/core.rs`, and the types that they carry are in `crates/mu-model/src/edge.rs`. `Setup`, `Port` and the function `core` are in `crates/mu-model/src/drive.rs`, because they hold types of `mu-client` and `mu-proto`. A new source rule in `crates/mu-cli/tests/source_rules.rs` reads the two files. In a public signature or a public field, it reports a reference other than `&self`, a lifetime and a type parameter. It also reports `impl`, `dyn`, `async` and the names `mu_proto`, `mu_client` and `futures`, also in an import, because an import can hide the name. It does not read a private field, because no caller sees one.
 
@@ -101,7 +103,7 @@ The source rule "Private fields" reads this folder and `src/model` of `mu-tui`. 
 
 ### D4: The driver is the only place with I/O
 
-`Port` has two calls: `feed(input)` gives the state an event or an answer, and `take()` takes the effects and the next change. The function `drive(port, client, listener)` uses only these two. It opens the event stream and the watch of the configuration, performs each effect with `PortalClient` and gives each change to the listener.
+`Port` has three calls for the driver: `feed(input)` gives the state an event or an answer, `take()` takes the effects and the next change, and `next_end()` gives the time of the next expiry. The function `drive(port, client, listener)` uses only these three. Two more calls, `kept_notices()` and `walk_place(world)`, are for the helper of D14, because its values need them and no client does. `drive` opens the event stream and the watch of the configuration, performs each effect with `PortalClient` and gives each change to the listener.
 
 `drive` is one task. It applies the inputs that are ready, at most 256 in a row, and then calls the listener for each change. A listener that is slow then slows the read of the event stream, as a slow frame does today. No lock is held while the listener runs, so the listener can call the core.
 
@@ -119,7 +121,7 @@ Each change gets its number at the time that it enters the outbox. If these thre
 - The listener did not take it.
 - No snapshot holds its number.
 
-A snapshot marks the last change as closed. So a number that a snapshot holds never gets more lines. Parts that change in one step go out as one change, with each part one time.
+A snapshot marks the last change as closed. So a number that a snapshot holds never gets more lines. Parts that change in one step go out as one change, with each part one time. A client reads each pane that a change names, so the new lines of such a pane give no change of their own in that step.
 
 A line that goes to two panes gives two changes. So lines that alternate between two panes do not join, and each one costs a change for each pane. D17 measures the cost of one change.
 
@@ -172,6 +174,8 @@ An image stays in the terminal client, and the type `Image` moves from `store.rs
 
 The listener puts each change into a queue of 1024 places, and the event loop takes them as messages. If the queue is full, the listener drops the change and wakes the event loop, which then takes a new snapshot. The gap in the numbers is not enough for the last change, because only a later change shows it. So the memory has a limit, and the listener returns at once.
 
+A load can start and end before the model takes a snapshot, or a second one can start before the first event. So the snapshot counts the loads, and the model compares the count.
+
 A change with parts makes the model of the terminal client take one snapshot. It compares the parts that it needs, such as the focus, and does its own work: it closes the modal of the old world, builds the keymaps or ends arrange mode.
 
 Alternative: a queue with no limit. A terminal that stops reading then lets the queue grow with no end.
@@ -192,7 +196,7 @@ At its start, the terminal client gives its own entries to the core with `add_en
 
 ### D13: A returned text waits in the core
 
-A refusal puts the texts of a world into a list, and the snapshot names the world. `take_returned` takes the list. The client gives the text of each editor with the call. So one step gives the history, the count in the notice and the new text of the editor. At each change with the part "returned texts", the terminal client makes this call.
+A refusal puts the texts of a world into a list, and the snapshot names the world with the editors of its layout. The world can be one that left the list, so the list of the worlds does not give its editors. `take_returned` takes the list. The client gives the text of each editor with the call. So one step gives the history, the count in the notice and the new text of the editor. At each change with the part "returned texts", the terminal client makes this call.
 
 Alternative: a third kind of change with the text in it. A client that missed that change loses the text of the player.
 
@@ -256,6 +260,7 @@ While a walk of the history is open, the editor shows an entry of the history, a
 | A client adds its own commands | D12 |
 | A refused text waits for the client | D13 |
 | The core walks the history of a world | D2, D13 |
+| A text and a walk name their world | D2 |
 | An edit of the layout has one owner | D11 |
 | The interface holds only owned values | D2 |
 | The core counts the changes for the listener | D15 |

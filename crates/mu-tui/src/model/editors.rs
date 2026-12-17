@@ -43,7 +43,7 @@ impl Editors {
 
     /// The editor of `editors`, the editors of a layout, that has the input focus: the stored one if
     /// the layout holds it, and the first one if not.
-    pub(crate) fn input_in<'a>(&self, editors: impl Iterator<Item = &'a BlockId>) -> BlockId {
+    pub(crate) fn input_in<'a>(&self, editors: impl IntoIterator<Item = &'a BlockId>) -> BlockId {
         let mut first = None;
         for id in editors {
             if *id == self.input {

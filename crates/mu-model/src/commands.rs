@@ -6,7 +6,7 @@ use crate::edge::{Arg, ArgKind, Command, EntryCall, EntryInfo, Front, Level, Sen
 use crate::input::Effect;
 use crate::state::State;
 use crate::state::session::World;
-use crate::texts::no_world;
+use crate::texts::{no_world, unknown_world};
 
 /// An entry that each client has. A key of a client and a typed command both run it.
 #[derive(Clone, Copy, Debug)]
@@ -228,6 +228,14 @@ impl Found<'_> {
             Self::Own(entry) => entry.arg,
         }
     }
+
+    /// What the entry `name` does with the checked argument `arg`.
+    fn call(&self, name: String, arg: Option<String>) -> Checked {
+        match self {
+            Self::Shared(entry) => Checked::Run((entry.command)(arg)),
+            Self::Own(_) => Checked::Entry(EntryCall { name, arg }),
+        }
+    }
 }
 
 /// What a good command does.
@@ -254,29 +262,23 @@ pub fn arity(
 }
 
 impl State {
-    /// Takes `entries` as the entries of the client.
+    /// Takes each of `entries` whose name is new as an entry of the client.
     pub(crate) fn add_entries(&mut self, entries: Vec<EntryInfo>) {
-        self.entries.extend(entries);
+        for entry in entries {
+            if !self.entries.iter().any(|held| held.name == entry.name) {
+                self.entries.push(entry);
+            }
+        }
     }
 
-    /// Runs `text` as a command, or sends it to the world in focus. A text that the state took
-    /// goes into the history of the world that had the focus.
-    pub(crate) fn send(&mut self, text: &str, mode: SendMode) -> Sent {
-        let Some(parse) = command::parse(text, text.len()) else {
-            return if self.send_text(text, mode) {
-                Sent::Taken
-            } else {
-                Sent::Refused
-            };
-        };
-        match self.check(&parse) {
-            Err(reason) => {
-                self.hint(Level::Warning, &reason);
-                Sent::Refused
-            }
-            Ok(checked) => {
-                if let Some(world) = self.session.focused_mut() {
-                    world.record(text);
+    /// Runs `text` as a command, or sends it to `world`, whose editor held it. A text that the
+    /// state took goes into the history of `world`.
+    pub(crate) fn send(&mut self, world: Option<&str>, text: &str, mode: SendMode) -> Sent {
+        let sent = match command::parse(text, text.len()) {
+            None => self.send_text(world, text, mode).map(|()| Sent::Taken),
+            Some(parse) => self.check(world, &parse).map(|checked| {
+                if let Some(index) = world.and_then(|world| self.session.find(world)) {
+                    self.session.at_mut(index).record(text);
                 }
                 match checked {
                     Checked::Run(command) => {
@@ -285,8 +287,12 @@ impl State {
                     }
                     Checked::Entry(call) => Sent::Entry(call),
                 }
-            }
-        }
+            }),
+        };
+        sent.unwrap_or_else(|reason| {
+            self.hint(Level::Warning, &reason);
+            Sent::Refused
+        })
     }
 
     /// The entry named `name`.
@@ -297,12 +303,13 @@ impl State {
         })
     }
 
-    /// What the command `parse` does, after the checks of a command.
+    /// What the command `parse` from the editor of `from` does, after the checks of a command. A
+    /// command that takes a world is for `from` if it names none.
     ///
     /// # Errors
     ///
     /// The text of a notice that says why the command is bad.
-    fn check(&self, parse: &Parse<'_>) -> Result<Checked, String> {
+    fn check(&self, from: Option<&str>, parse: &Parse<'_>) -> Result<Checked, String> {
         // A command of two words, such as `/pane hide`, is the entry `pane-hide`.
         let two_words = parse.arg.and_then(|arg| {
             let (word, rest) = arg.split_once(' ').unwrap_or((arg, ""));
@@ -324,14 +331,12 @@ impl State {
         {
             return Err(format!("{shown} is not a command, because {reason}"));
         }
-        let mut given = arity(entry.arg(), given.map(str::to_owned), &shown)?;
+        let given = arity(entry.arg(), given.map(str::to_owned), &shown)?;
         if entry.arg().is_some_and(|arg| arg.kind == ArgKind::World) {
-            given = Some(self.world_arg(given, &shown)?);
+            let given = given.or_else(|| from.map(str::to_owned));
+            return Ok(entry.call(name, Some(self.world_arg(given, &shown)?)));
         }
-        Ok(match entry {
-            Found::Shared(entry) => Checked::Run((entry.command)(given)),
-            Found::Own(_) => Checked::Entry(EntryCall { name, arg: given }),
-        })
+        Ok(entry.call(name, given))
     }
 
     /// The world that an argument names, or the world in focus for none. `name` is the entry, for
@@ -346,8 +351,8 @@ impl State {
                 .focused()
                 .map(str::to_owned)
                 .ok_or_else(|| no_world(&format!("{name} needs a {}", ArgKind::World.word()))),
-            Some(world) if self.session.shown().any(|(_, each)| each.id() == world) => Ok(world),
-            Some(world) => Err(format!("no world is named {world}")),
+            Some(world) if self.session.find_shown(&world).is_some() => Ok(world),
+            Some(world) => Err(unknown_world(&world)),
         }
     }
 

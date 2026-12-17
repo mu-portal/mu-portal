@@ -1,5 +1,6 @@
-//! The commands that change or show the layout. Each change shows on the screen at once, and an
-//! effect saves it on the server.
+//! The commands that change, choose or show the layout. A change shows on the screen at once, and an
+//! effect saves it on the server. The choice of a layout goes to the server, and it shows with the
+//! next configuration.
 
 use mu_config::layout::{
     Block, BlockId, BlockKind, Change, Layout, LineRef, REWRITTEN, Step, TableChange, list_text,

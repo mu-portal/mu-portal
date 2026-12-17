@@ -2,8 +2,8 @@
 
 mod support;
 
-use mu_model::{Level, Sent};
-use support::{ARIA, BRYN, Rig};
+use mu_model::{Level, ReturnedFor, Sent};
+use support::{ARIA, BRYN, Rig, block};
 
 fn pair(world: &str, text: &str) -> (String, String) {
     (world.to_owned(), text.to_owned())
@@ -15,6 +15,12 @@ fn with_a_refusal() -> Rig {
     let one = rig.sent("one");
     rig.refuse(&one, "down");
     rig
+}
+
+/// The worlds with a returned text.
+fn returned(rig: &Rig) -> Vec<String> {
+    let returned = rig.snapshot().returned.into_iter();
+    returned.map(|each| each.world).collect()
 }
 
 fn history(rig: &Rig, world: &str) -> Vec<String> {
@@ -40,7 +46,27 @@ fn a_refused_text_goes_to_the_editor() {
 
 #[test]
 fn a_snapshot_names_a_returned_text() {
-    assert_eq!(with_a_refusal().snapshot().returned, [ARIA]);
+    assert_eq!(returned(&with_a_refusal()), [ARIA]);
+}
+
+#[test]
+fn a_returned_text_of_a_world_that_left_the_list() {
+    let lines = ["output", "editor as notes below main"];
+    let rig = Rig::with_layout(&lines, &[]);
+    let one = rig.sent("one");
+    rig.list(&[BRYN]);
+    rig.refuse(&one, "down");
+    let snapshot = rig.snapshot();
+    assert_eq!(
+        (snapshot.world(ARIA).is_some(), snapshot.returned),
+        (
+            false,
+            vec![ReturnedFor {
+                world: ARIA.to_owned(),
+                editors: vec![block("notes")],
+            }]
+        )
+    );
 }
 
 #[test]
@@ -49,7 +75,7 @@ fn a_second_take_gives_nothing() {
     rig.take_returned(&[(ARIA, "")]);
     rig.take();
     assert_eq!(rig.take_returned(&[(ARIA, "one")]), []);
-    assert_eq!((rig.changed(), rig.snapshot().returned), (vec![], vec![]));
+    assert_eq!((rig.changed(), returned(&rig)), (vec![], vec![]));
 }
 
 #[test]
@@ -72,7 +98,7 @@ fn two_worlds_in_one_take() {
 fn a_world_that_the_client_does_not_name_keeps_its_text() {
     let rig = with_a_refusal();
     assert_eq!(
-        (rig.take_returned(&[(BRYN, "")]), rig.snapshot().returned),
+        (rig.take_returned(&[(BRYN, "")]), returned(&rig)),
         (vec![], vec![ARIA.to_owned()])
     );
 }
@@ -102,8 +128,23 @@ fn a_walk_gives_the_draft_back() {
     rig.send("one");
     rig.send("two");
     assert_eq!(
-        (rig.core.older("draft".to_owned()), rig.core.newer()),
+        (
+            rig.core.older(ARIA.to_owned(), "draft".to_owned()),
+            rig.core.newer(ARIA.to_owned())
+        ),
         (Some("two".to_owned()), Some("draft".to_owned()))
+    );
+}
+
+#[test]
+fn a_walk_is_in_the_named_world() {
+    let rig = Rig::new();
+    rig.send("/focus beta/bryn");
+    rig.send("b1");
+    let older = rig.core.older(ARIA.to_owned(), "draft".to_owned());
+    assert_eq!(
+        (older.as_deref(), rig.core.newer(BRYN.to_owned())),
+        (Some("/focus beta/bryn"), None)
     );
 }
 
@@ -111,16 +152,25 @@ fn a_walk_gives_the_draft_back() {
 fn a_returned_text_ends_a_walk() {
     let rig = with_a_refusal();
     assert_eq!(rig.send("two"), Sent::Taken);
-    let older = rig.core.older("draft".to_owned()).expect("an older text");
+    let older = rig
+        .core
+        .older(ARIA.to_owned(), "draft".to_owned())
+        .expect("an older text");
     // During the walk, the editor holds the entry, and the draft is the text of the user.
     assert_eq!(rig.take_returned(&[(ARIA, &older)]), [pair(ARIA, "one")]);
     assert_eq!(
-        (history(&rig, ARIA).last().cloned(), rig.core.newer()),
+        (
+            history(&rig, ARIA).last().cloned(),
+            rig.core.newer(ARIA.to_owned())
+        ),
         (Some("draft".to_owned()), None)
     );
 }
 
 #[test]
 fn an_empty_history_gives_no_text() {
-    assert_eq!(Rig::new().core.older("draft".to_owned()), None);
+    assert_eq!(
+        Rig::new().core.older(ARIA.to_owned(), "draft".to_owned()),
+        None
+    );
 }

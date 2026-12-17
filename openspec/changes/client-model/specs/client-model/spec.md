@@ -194,7 +194,7 @@ WHEN something other than a new line changes, the core SHALL give the listener o
 - **THEN** the listener gets no change, and a new snapshot holds the warning
 
 ### Requirement: The load of a journal gives one change for its lines
-WHILE a journal loads, the core SHALL give the listener no change for an event of the journal. A change from a command of the client or from an answer of the server SHALL go out at once. WHEN the load ends, the core SHALL give one change that names each pane that changed. A snapshot SHALL give the count of the events that the core read and the count of all events of the load.
+WHILE a journal loads, the core SHALL give the listener no change for an event of the journal. A change from a command of the client or from an answer of the server SHALL go out at once. WHEN the load ends, the core SHALL give one change that names each pane that changed. A snapshot SHALL give the count of the events that the core read and the count of all events of the load. It SHALL also count the loads that started.
 
 #### Scenario: A journal with 3 events
 - **GIVEN** a client that is attached to the server
@@ -211,6 +211,11 @@ WHILE a journal loads, the core SHALL give the listener no change for an event o
 - **GIVEN** a journal with 3 lines loads, and the core read 2 of them
 - **WHEN** the client takes a snapshot
 - **THEN** the snapshot gives 2 of 3 events
+
+#### Scenario: A load between two snapshots
+- **GIVEN** the client took a snapshot, and no journal loads
+- **WHEN** a journal with one event loads to its end, and the client takes a new snapshot
+- **THEN** the new snapshot gives no load, and its count of the loads is one more
 
 #### Scenario: The first line after the load
 - **GIVEN** the load of a journal ended
@@ -276,7 +281,7 @@ A client SHALL be able to give the core a list of its own commands. The core SHA
 - **THEN** the matches hold `editor-next` and `focus-next`
 
 ### Requirement: A refused text waits for the client
-WHEN the server refuses a send, or the stream ends while sends wait, the core SHALL keep each text until the client takes it. A snapshot SHALL name each world with such a text. The client SHALL take the texts with the text that its editor holds for each of these worlds. The core SHALL give one text for the editor of each world. The history of that world SHALL take the other texts and the text that the editor held.
+WHEN the server refuses a send, or the stream ends while sends wait, the core SHALL keep each text until the client takes it. A snapshot SHALL name each world with such a text, with the editors of its layout. The world can be one that left the list. The client SHALL take the texts with the text that its editor holds for each of these worlds. The core SHALL give one text for the editor of each world. The history of that world SHALL take the other texts and the text that the editor held.
 
 #### Scenario: The server refuses a line
 - **GIVEN** the client sent `one` and `two` to `alpha/aria`, and its editor holds `three`
@@ -289,6 +294,11 @@ WHEN the server refuses a send, or the stream ends while sends wait, the core SH
 - **WHEN** the client takes a new snapshot
 - **THEN** the snapshot names `alpha/aria` as a world with a returned text
 
+#### Scenario: A refused text of a world that left the list
+- **GIVEN** the layout has only the editor `notes`, the client sent `hi` to `alpha/aria`, and a new list of the worlds does not hold that world
+- **WHEN** the server refuses `hi`, and a later list holds `alpha/aria` again
+- **THEN** the editor `notes` of `alpha/aria` holds `hi`
+
 #### Scenario: A second take
 - **GIVEN** the client took the returned texts
 - **WHEN** the client takes them again
@@ -300,7 +310,7 @@ WHEN the server refuses a send, or the stream ends while sends wait, the core SH
 - **THEN** it gets `one` for `alpha/aria` and `b1` for `beta/bryn`, and one warning comes for each of the two worlds
 
 ### Requirement: The core walks the history of a world
-The core SHALL hold the history of each world, with the limit and the rules of the input history. A client SHALL get the next older text and the next newer text of the world in focus. It SHALL give the text of its editor with the first step, and the last newer step SHALL give that text back.
+The core SHALL hold the history of each world, with the limit and the rules of the input history. A client SHALL get the next older text and the next newer text of the world that it names. It SHALL give the text of its editor with the first step, and the last newer step SHALL give that text back.
 
 #### Scenario: One step back and forward
 - **GIVEN** the history of `alpha/aria` holds `one` and `two`, and the editor holds `draft`
@@ -311,6 +321,24 @@ The core SHALL hold the history of each world, with the limit and the rules of t
 - **GIVEN** the history of `alpha/aria` is empty
 - **WHEN** the client asks for the older text
 - **THEN** it gets no text
+
+### Requirement: A text and a walk name their world
+The focus of the core can move before the client takes the change. So a client SHALL name the world whose editor it means with each text and with each step of the history. The core SHALL use the named world in these calls, also if another world has the focus. IF the named world does not show, THEN the core SHALL NOT take a text for a game.
+
+#### Scenario: The focus moved before the line came
+- **GIVEN** the editor of `alpha/aria` holds `look`, and `beta/bryn` has the focus in the core
+- **WHEN** the client gives the text `look` of `alpha/aria`
+- **THEN** the core sends `look` to `alpha/aria`, and the history of `beta/bryn` does not change
+
+#### Scenario: A line of a world that left the list
+- **GIVEN** the last list of the worlds does not hold `alpha/aria`
+- **WHEN** the client gives the text `look` of `alpha/aria`
+- **THEN** the core did not take the text, and a warning has the text `no world is named alpha/aria, so the line goes nowhere`
+
+#### Scenario: The focus moved before a step of the history
+- **GIVEN** the editor of `alpha/aria` holds `draft`, and `beta/bryn` has the focus in the core
+- **WHEN** the client asks for the older text of `alpha/aria` with `draft`
+- **THEN** no walk starts in the history of `beta/bryn`
 
 ### Requirement: An edit of the layout has one owner
 A client SHALL be able to begin an edit of the layout and to show steps of it with no save. It SHALL end the edit with a save or with no save. The core SHALL end a running edit with no save for each of these events: the focus moves, a configuration applies, a journal loads, or the server refuses a change of the layout. A notice SHALL then give the cause. A step of an edit that ended SHALL change nothing.

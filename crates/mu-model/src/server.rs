@@ -66,7 +66,7 @@ impl State {
                 // no pane holds a line of a journal, and a command can come before that Reset.
                 if self.session.reset() {
                     for pane in self.panes.clear_where(|key| key.owner != Owner::Client) {
-                        self.outbox.clear(pane);
+                        self.outbox.mark(StatePart::Pane(pane));
                     }
                     self.notices.clear_worlds();
                     self.replay_notices();
@@ -126,6 +126,7 @@ impl State {
         let before = self.load.and_then(|load| load.ended);
         load.ended = self.drop_edit().or(before);
         self.load = Some(load);
+        self.loads += 1;
     }
 
     /// Ends the load that runs, and says which edit a Reset ended.
@@ -254,8 +255,9 @@ impl State {
         }
     }
 
-    /// The end of a list of the worlds. A failed list keeps its reason. A later new world, a Reset,
-    /// or [`Command::ListWorlds`](crate::Command::ListWorlds) asks again.
+    /// The end of a list of the worlds. A failed list keeps its reason. The next message of the
+    /// watch, a new world, a connect, a disconnect, a Reset, or
+    /// [`Command::ListWorlds`](crate::Command::ListWorlds) asks again.
     fn on_listed(&mut self, listed: Result<Vec<ProtoWorld>, String>) {
         let failure = listed.as_ref().err().map(String::as_str);
         let again = self.session.listed(failure);

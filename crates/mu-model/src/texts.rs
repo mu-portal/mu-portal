@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::edge::{Held, Level, Owner, Returned, SendMode};
+use crate::history::History;
 use crate::input::Effect;
 use crate::state::session::Returns;
 use crate::state::{State, line_count};
@@ -13,17 +14,29 @@ pub(crate) fn no_world(what: &str) -> String {
     format!("no world has the focus, so {what}")
 }
 
+/// The text of a notice for a name that no world that shows has.
+pub(crate) fn unknown_world(world: &str) -> String {
+    format!("no world is named {world}")
+}
+
 impl State {
-    /// Sends `text` to the world in focus: as one command, or each line as its own one. A text of
-    /// one line that starts with `//` goes without its first `/`. `false` if no world has the
-    /// focus, and then a notice says so.
-    pub(crate) fn send_text(&mut self, text: &str, mode: SendMode) -> bool {
-        let Some(world) = self.session.focused_mut() else {
-            self.hint(Level::Warning, &no_world("the line goes nowhere"));
-            return false;
-        };
-        world.record(text);
-        let id = world.id().to_owned();
+    /// Sends `text` to `world`: as one command, or each line as its own one. A text of one line
+    /// that starts with `//` goes without its first `/`.
+    ///
+    /// # Errors
+    ///
+    /// The text of a notice if there is no `world`, or if it does not show.
+    pub(crate) fn send_text(
+        &mut self,
+        world: Option<&str>,
+        text: &str,
+        mode: SendMode,
+    ) -> Result<(), String> {
+        let nowhere = "the line goes nowhere";
+        let id = world.ok_or_else(|| no_world(nowhere))?.to_owned();
+        let index = self.session.find_shown(&id);
+        let index = index.ok_or_else(|| format!("{}, so {nowhere}", unknown_world(&id)))?;
+        self.session.at_mut(index).record(text);
         let text = match text.strip_prefix('/') {
             Some(rest) if rest.starts_with('/') && !text.contains('\n') => rest,
             _ => text,
@@ -35,7 +48,7 @@ impl State {
         if let Some(send) = released {
             self.outbox.effect(Effect::Send(send));
         }
-        true
+        Ok(())
     }
 
     /// Keeps `returns` until the client takes the texts. Each of their worlds that does not have
@@ -142,24 +155,28 @@ impl State {
         })
     }
 
-    /// The entry before the one of the walk of the world in focus. The first step keeps `draft`.
-    pub(crate) fn older(&mut self, draft: String) -> Option<String> {
-        let history = self.session.focused_mut()?.history_mut();
+    /// The entry before the one of the walk of `world`. The first step keeps `draft`.
+    pub(crate) fn older(&mut self, world: &str, draft: String) -> Option<String> {
+        let history = self.history_mut(world)?;
         history.older(|| draft).map(str::to_owned)
     }
 
-    /// The entry after the one of the walk of the world in focus, or its draft after the newest
-    /// entry.
-    pub(crate) fn newer(&mut self) -> Option<String> {
-        self.session.focused_mut()?.history_mut().newer()
+    /// The entry after the one of the walk of `world`, or its draft after the newest entry.
+    pub(crate) fn newer(&mut self, world: &str) -> Option<String> {
+        self.history_mut(world)?.newer()
     }
 
-    /// The entry at `place` of the history of the world in focus, where the walk then is. An open
-    /// walk keeps its draft, and a new one keeps `draft`.
-    pub(crate) fn walk_to(&mut self, place: u32, draft: String) -> Option<String> {
+    /// The entry at `place` of the history of `world`, where the walk then is. An open walk keeps
+    /// its draft, and a new one keeps `draft`.
+    pub(crate) fn walk_to(&mut self, world: &str, place: u32, draft: String) -> Option<String> {
         let place = usize::try_from(place).ok()?;
-        let history = self.session.focused_mut()?.history_mut();
+        let history = self.history_mut(world)?;
         history.walk_to(place, || draft).map(str::to_owned)
+    }
+
+    fn history_mut(&mut self, world: &str) -> Option<&mut History> {
+        let index = self.session.find(world)?;
+        Some(self.session.at_mut(index).history_mut())
     }
 }
 

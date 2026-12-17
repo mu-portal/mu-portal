@@ -27,7 +27,7 @@ pub enum Call {
     Config,
     /// A save, a choice or a list of the layouts.
     Layout,
-    /// A wait of the client, such as the tick of the clock.
+    /// The wait before the next fetch of the configuration of the client.
     Timer,
 }
 

@@ -151,8 +151,24 @@ impl Rig {
         self.core.snapshot()
     }
 
+    /// The server lists `worlds`.
+    pub fn list(&self, worlds: &[&str]) {
+        let worlds = worlds.iter().map(|id| World {
+            id: (*id).to_owned(),
+            ..Default::default()
+        });
+        self.port.feed(Input::Listed(Ok(worlds.collect())));
+    }
+
+    /// Gives `text` to the core, from the editor of the world in focus.
     pub fn send(&self, text: &str) -> Sent {
-        self.core.send(text.to_owned(), SendMode::Whole)
+        self.send_for(self.snapshot().focus.as_deref(), text)
+    }
+
+    /// Gives `text` to the core, from the editor of `world`.
+    pub fn send_for(&self, world: Option<&str>, text: &str) -> Sent {
+        let world = world.map(str::to_owned);
+        self.core.send(world, text.to_owned(), SendMode::Whole)
     }
 
     pub fn focus(&self, world: &str) {

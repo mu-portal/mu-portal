@@ -43,7 +43,7 @@ impl State {
     /// run as a command. An argument matches the values of the argument of the named entry. An
     /// empty argument matches each value, in the order of the values. A text that is no command
     /// gives the matches of the players. None if the name of the command is empty, if the cursor
-    /// is in no list of names, or if no character starts at the cursor.
+    /// is in no list of names, or if it is inside a character or past the end of the text.
     pub(crate) fn matches(&self, text: &str, cursor: usize) -> Option<Matches> {
         if !text.is_char_boundary(cursor) {
             return None;
@@ -96,17 +96,14 @@ impl State {
     /// come in their order, and a shared entry that the client names stands at that place. The
     /// other shared entries come after them.
     fn command_entries(&self) -> Vec<(&str, Option<Arg>)> {
-        let own = self
-            .entries
-            .iter()
-            .filter(|entry| entry.no_command.is_none())
-            .map(|entry| {
-                let shared = SharedEntry::named(&entry.name);
-                (
-                    entry.name.as_str(),
-                    shared.map_or(entry.arg, |shared| shared.arg),
-                )
-            });
+        let own = self.entries.iter().filter_map(|entry| {
+            let arg = match SharedEntry::named(&entry.name) {
+                Some(shared) => shared.arg,
+                None if entry.no_command.is_some() => return None,
+                None => entry.arg,
+            };
+            Some((entry.name.as_str(), arg))
+        });
         let named = |name: &str| self.entries.iter().any(|entry| entry.name == name);
         let shared = SHARED_ENTRIES
             .iter()

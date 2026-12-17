@@ -25,6 +25,44 @@ No struct in a Rust file of the folders `crates/mu-tui/src/model` and `crates/mu
 - **WHEN** the test of the source rules scans it
 - **THEN** the test reports no hit of this rule
 
+### Requirement: The terminal client changes its model without the view
+The Rust source of `mu-tui` SHALL name the module `view` only in `src/run.rs` and `src/lib.rs`. The test of the source rules SHALL read each other Rust file under `crates/mu-tui/src` as tokens, so a comment or a string does not count.
+
+#### Scenario: The source of mu-tui keeps the rule
+- **GIVEN** the Rust files under `crates/mu-tui/src` of the repository
+- **WHEN** the test of the source rules runs
+- **THEN** it reports no hit of this rule
+
+#### Scenario: A path to the view is reported
+- **GIVEN** the text `fn f() { crate::view::solved_now(model); }` as the file `src/update.rs` of `mu-tui`
+- **WHEN** the test of the source rules scans it
+- **THEN** the test reports a hit that names the file, the line and `crate::view`
+
+#### Scenario: The view in a group of imports is reported
+- **GIVEN** the text `use crate::{model::Model, view::front};` as the file `src/update.rs` of `mu-tui`
+- **WHEN** the test of the source rules scans it
+- **THEN** the test reports a hit that names `crate::view`
+
+#### Scenario: A path from a parent module is reported
+- **GIVEN** the text `fn f() { super::super::view::front(m); }` as the file `src/model/keys.rs` of `mu-tui`
+- **WHEN** the test of the source rules scans it
+- **THEN** the test reports a hit of this rule that names `view`
+
+#### Scenario: Another name for the view is reported
+- **GIVEN** the text `use crate::{view as v};` as the file `src/update.rs` of `mu-tui`
+- **WHEN** the test of the source rules scans it
+- **THEN** the test reports a hit that names `crate::view`
+
+#### Scenario: The event loop names the view
+- **GIVEN** the text `use crate::view::view;` as the file `src/run.rs` of `mu-tui`
+- **WHEN** the test of the source rules scans it
+- **THEN** the test reports no hit of this rule
+
+#### Scenario: A variable with the name of the view passes
+- **GIVEN** the text `fn f() { let view = open.view(); }` as the file `src/update.rs` of `mu-tui`
+- **WHEN** the test of the source rules scans it
+- **THEN** the test reports no hit of this rule
+
 ## ADDED Requirements
 
 ### Requirement: The crate of the screen rules links no terminal

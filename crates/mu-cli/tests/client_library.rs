@@ -545,7 +545,11 @@ fn a_change_is_counted() {
         let relay = stalled_relay(&server);
         let (core, mut changes) = driven(PortalClient::unix(relay.socket()));
         // The warning is a line of the pane and a part of the state.
-        let sent = core.send("/nosuch".to_owned(), SendMode::Whole);
+        let sent = core.send(
+            Some("alpha/aria".to_owned()),
+            "/nosuch".to_owned(),
+            SendMode::Whole,
+        );
         assert_eq!(sent, Sent::Refused);
         wait_until(BOUND, "two changes", async {
             [changes.recv().await, changes.recv().await]
@@ -573,18 +577,24 @@ fn no_metric_holds_a_text() {
         server.up("alpha/aria").await;
         let (core, mut changes) = driven(server.client());
         // A line of the first load of the journal gives no change of its own, so the send waits
-        // for the end of that load.
+        // for the end of that load. Only an event of the journal gives the time of the connect.
         wait_until(BOUND, "the connected world", async {
             loop {
                 let now = core.snapshot();
-                if now.load.is_none() && now.worlds[0].state == WorldStatus::Connected {
+                let world = &now.worlds[0];
+                let read = world.state == WorldStatus::Connected && world.connected_ms.is_some();
+                if now.load.is_none() && read {
                     return;
                 }
                 changes.recv().await.expect("a change");
             }
         })
         .await;
-        let sent = core.send("a secret word".to_owned(), SendMode::Whole);
+        let sent = core.send(
+            Some("alpha/aria".to_owned()),
+            "a secret word".to_owned(),
+            SendMode::Whole,
+        );
         assert_eq!(sent, Sent::Taken);
         let secret = |lines: &NewLines| lines.lines.iter().any(|line| line.text.contains("secret"));
         wait_until(BOUND, "the line", async {

@@ -38,6 +38,16 @@ fn a_snapshot_counts_the_load() {
 }
 
 #[test]
+fn a_snapshot_after_the_load_counts_it() {
+    let rig = attached();
+    let before = rig.snapshot().loads;
+    rig.reset(1);
+    rig.line(ARIA, "one");
+    let after = rig.snapshot();
+    assert_eq!((after.load, after.loads), (None, before + 1));
+}
+
+#[test]
 fn the_first_line_after_the_load() {
     let rig = attached();
     rig.reset(1);

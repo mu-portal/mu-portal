@@ -9,14 +9,14 @@ use std::collections::HashSet;
 
 use mu_client::{ClientEvent, ConfigFollow};
 use mu_config::Echo;
-use mu_config::layout::{BlockKind, Layout};
+use mu_config::layout::{BlockId, BlockKind, Layout};
 use mu_config::stream::StreamName;
 use mu_proto::GetClientConfigResponse;
 
 use crate::drive::Taken;
 use crate::edge::{
     Configuration, EditKind, EntryInfo, LayoutInfo, Level, LineKind, NoticeInfo, Owner, Page,
-    PaneId, PaneInfo, PaneKey, Snapshot, StatePart, StyledText, WorldInfo,
+    PaneId, PaneInfo, PaneKey, ReturnedFor, Snapshot, StatePart, StyledText, WorldInfo,
 };
 use crate::input::{Effect, Input};
 use crate::key::key_of;
@@ -67,6 +67,8 @@ pub(crate) struct State {
     pub(crate) echo: Echo,
     /// The load of the journal that runs.
     pub(crate) load: Option<Load>,
+    /// The count of the loads that started.
+    pub(crate) loads: u64,
     /// The entries of the client.
     pub(crate) entries: Vec<EntryInfo>,
     /// The name of this device, which a save of the layout needs.
@@ -108,6 +110,7 @@ impl State {
             status: None,
             alert: None,
             load: None,
+            loads: 0,
             configuration: Configuration::default(),
             returned: Vec::new(),
         };
@@ -122,6 +125,7 @@ impl State {
             config_notices: Vec::new(),
             echo: Echo::default(),
             load: None,
+            loads: 0,
             entries: Vec::new(),
             device,
             now,
@@ -280,13 +284,21 @@ impl State {
             status: self.notices.status(focused, self.now).map(shown),
             alert: self.notices.alert(focused, self.now).map(shown),
             load: self.load.as_ref().map(Load::info),
+            loads: self.loads,
             configuration: self.configuration.clone(),
-            returned: self.session.returned(),
+            returned: self
+                .session
+                .returned()
+                .into_iter()
+                .map(|world| ReturnedFor {
+                    editors: self.editors_of(&world),
+                    world,
+                })
+                .collect(),
         }
     }
 
     fn world_info(&self, world: &World) -> WorldInfo {
-        let layout = self.layouts.of(Some(world.id()));
         WorldInfo {
             id: world.id().to_owned(),
             unseen: world.unseen(),
@@ -296,8 +308,14 @@ impl State {
             waiting: count(self.session.sends().waiting(world.id())),
             listed: world.listed(),
             line_break: world.line_break().map(str::to_owned),
-            editors: layout.ids_of(BlockKind::Editor).cloned().collect(),
+            editors: self.editors_of(world.id()),
         }
+    }
+
+    /// The editors of the layout of `world`, in the order of the plan.
+    fn editors_of(&self, world: &str) -> Vec<BlockId> {
+        let layout = self.layouts.of(Some(world));
+        layout.ids_of(BlockKind::Editor).cloned().collect()
     }
 
     /// Takes out the effects, and the next change.
@@ -562,7 +580,7 @@ fn differs(part: StatePart, a: &Snapshot, b: &Snapshot) -> bool {
         StatePart::Layout => a.layout != b.layout,
         StatePart::Edit => a.edit != b.edit,
         StatePart::Notices => a.status != b.status || a.alert != b.alert,
-        StatePart::Load => a.load != b.load,
+        StatePart::Load => a.load != b.load || a.loads != b.loads,
         StatePart::Configuration => a.configuration != b.configuration,
         StatePart::Returned => a.returned != b.returned,
         StatePart::Pane(_) => true,
