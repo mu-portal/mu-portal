@@ -7,22 +7,18 @@
 
 pub mod arrange;
 mod catch_up;
-pub mod command;
 pub mod completion;
 pub mod config;
-pub mod convert;
 mod diacritics;
 mod editor;
 pub mod entry_view;
 mod geometry;
-pub mod history;
 pub mod history_search;
 mod keymap;
 pub mod kitty;
 mod layouts;
 pub mod modal;
 mod model;
-mod names;
 mod pane;
 pub mod probe;
 mod registry;
@@ -42,15 +38,14 @@ pub use config::Echo;
 pub use editor::{Editor, EditorState};
 pub use geometry::{solved, solved_now};
 pub use keymap::{Chord, Hint, Keymap, Next, Wheel};
-pub use layouts::{layout_file, plan_message};
 pub use model::{
     FALLBACK_LAYOUT, Level, MIN_COLUMNS, MIN_ROWS, Model, NO_OUTPUT_MAX, Owner, PaneId, PaneKey,
 };
-pub use pane::{Caps, OutputPane, PaneState, Position};
+pub use pane::{Caps, OutputPane, PaneState, Position, Styled};
 pub use registry::{Arg, ArgKind, ENTRIES, Entry, EntryId, Group, candidates};
 pub use run::{
     Answers, Call, Panic, Replies, control_error, draw_frame, ended, needs_frame, next_reply,
-    reply_channel, run, spawn_reply, start, step, system_ms, take,
+    reply_channel, run, spawn_reply, start, step, take,
 };
 pub use text::echo_rows;
 pub use update::{Action, ControlError, Effect, Msg, Reply, TICK, Timer, update, update_at};

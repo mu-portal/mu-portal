@@ -1,7 +1,8 @@
-//! The styles of the chrome: a style of the theme as a ratatui style, for a terminal with or
-//! without 24-bit colors.
+//! The styles of the screen as ratatui styles: a style of the theme, for a terminal with or
+//! without 24-bit colors, and the style of a text.
 
 use mu_config::theme::{Color, Style};
+use mu_model::{StyleRun, TextStyle};
 use ratatui::style::{self, Modifier};
 
 /// The ratatui color of `color`. With no 24-bit colors, a 24-bit color becomes the closest color
@@ -93,4 +94,129 @@ pub fn patch(theme: &Style, truecolor: bool) -> style::Style {
         };
     }
     out
+}
+
+/// The ratatui style of `text`. A 24-bit color of a game stays as it is, and the color of the
+/// terminal sets nothing.
+#[must_use]
+pub fn text_style(text: &TextStyle) -> style::Style {
+    let of = |each: Color| (each != Color::Default).then(|| color(each, true));
+    let mut out = style::Style {
+        fg: of(text.fg),
+        bg: of(text.bg),
+        ..style::Style::default()
+    };
+    for (on, modifier) in [
+        (text.bold, Modifier::BOLD),
+        (text.dim, Modifier::DIM),
+        (text.italic, Modifier::ITALIC),
+        (text.underline, Modifier::UNDERLINED),
+        (text.reverse, Modifier::REVERSED),
+        (text.slow_blink, Modifier::SLOW_BLINK),
+        (text.rapid_blink, Modifier::RAPID_BLINK),
+        (text.hidden, Modifier::HIDDEN),
+        (text.crossed_out, Modifier::CROSSED_OUT),
+    ] {
+        if on {
+            out = out.add_modifier(modifier);
+        }
+    }
+    out
+}
+
+/// The spans of `runs`: pairs of a byte offset and the style that starts there. After a run that
+/// no other run follows at once, the default style starts.
+pub(crate) fn spans_of(runs: &[StyleRun]) -> Vec<(usize, style::Style)> {
+    let place = |byte: u32| usize::try_from(byte).unwrap_or(usize::MAX);
+    let mut spans = Vec::with_capacity(runs.len() + 1);
+    for (index, run) in runs.iter().enumerate() {
+        spans.push((place(run.start), text_style(&run.style)));
+        if runs.get(index + 1).is_none_or(|next| next.start != run.end) {
+            spans.push((place(run.end), style::Style::default()));
+        }
+    }
+    spans
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_attribute_has_its_style() {
+        let plain = TextStyle::default();
+        let shown = [
+            TextStyle {
+                fg: Color::Named(1),
+                ..plain
+            },
+            TextStyle {
+                bg: Color::Named(12),
+                ..plain
+            },
+            TextStyle {
+                fg: Color::Indexed(200),
+                ..plain
+            },
+            TextStyle {
+                fg: Color::Rgb(1, 2, 3),
+                ..plain
+            },
+            TextStyle {
+                bold: true,
+                ..plain
+            },
+            TextStyle { dim: true, ..plain },
+            TextStyle {
+                italic: true,
+                ..plain
+            },
+            TextStyle {
+                underline: true,
+                ..plain
+            },
+            TextStyle {
+                reverse: true,
+                ..plain
+            },
+            TextStyle {
+                slow_blink: true,
+                ..plain
+            },
+            TextStyle {
+                rapid_blink: true,
+                ..plain
+            },
+            TextStyle {
+                hidden: true,
+                ..plain
+            },
+            TextStyle {
+                crossed_out: true,
+                ..plain
+            },
+            plain,
+        ]
+        .map(|style| text_style(&style));
+        let none = style::Style::default();
+        assert_eq!(
+            shown,
+            [
+                none.fg(style::Color::Red),
+                none.bg(style::Color::LightBlue),
+                none.fg(style::Color::Indexed(200)),
+                none.fg(style::Color::Rgb(1, 2, 3)),
+                none.add_modifier(Modifier::BOLD),
+                none.add_modifier(Modifier::DIM),
+                none.add_modifier(Modifier::ITALIC),
+                none.add_modifier(Modifier::UNDERLINED),
+                none.add_modifier(Modifier::REVERSED),
+                none.add_modifier(Modifier::SLOW_BLINK),
+                none.add_modifier(Modifier::RAPID_BLINK),
+                none.add_modifier(Modifier::HIDDEN),
+                none.add_modifier(Modifier::CROSSED_OUT),
+                none,
+            ]
+        );
+    }
 }

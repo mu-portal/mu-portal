@@ -19,10 +19,8 @@ use termina::event::{
 };
 
 use crate::catch_up::{CatchUp, LOADING_FRAME};
-use crate::command::{self, Parse};
 use crate::completion::Anchor;
 use crate::config::Echo;
-use crate::convert::convert;
 use crate::entry_view::{EntryView, Layout, Run};
 use crate::history_search::Search;
 use crate::keymap::{Chord, Wheel};
@@ -31,13 +29,15 @@ use crate::model::{
     Ended, HintForm, Inserted, Level, Model, Owner, PaneKey, Release, Stepped, Taken, TickWait,
     World, line_count,
 };
-use crate::pane::{Caps, PaneState};
+use crate::pane::{Caps, PaneState, Styled};
 use crate::probe::{self, Outcome};
 use crate::registry::{ArgKind, EntryId, candidates};
 use crate::store::Image;
 use crate::text::{Kind, clean_paste, echo_rows};
+use crate::theme::spans_of;
 use mu_config::Choice;
 use mu_config::layout::{BlockId, BlockKind};
+use mu_model::command::{self, Parse};
 
 /// One input of the model.
 #[derive(Clone, Debug)]
@@ -2015,20 +2015,24 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
             // A prompt is the unfinished line of each pane of its world that shows one of its
             // streams. A pane of all worlds is shared, so it shows no prompt.
             let mut style = world.style();
-            let converted = convert(&event.text, &mut style);
+            let converted = mu_model::convert(&event.text, &mut style);
+            let spans = spans_of(&converted.runs);
             for key in keys.iter().filter(|key| key.owner != Owner::All) {
                 model
                     .panes
                     .at(key, &model.caps)
-                    .set_unfinished(Some(converted.clone()));
+                    .set_unfinished(Some(Styled {
+                        text: converted.text.clone(),
+                        spans: spans.clone(),
+                    }));
             }
             Vec::new()
         }
         _ => {
             let mut style = world.style();
-            let converted = convert(&event.text, &mut style);
+            let converted = mu_model::convert(&event.text, &mut style);
             world.end_line(style);
-            vec![(converted.text, converted.spans)]
+            vec![(converted.text, spans_of(&converted.runs))]
         }
     };
     let owner = Owner::World(id.clone());

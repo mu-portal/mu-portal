@@ -29,7 +29,7 @@ use crate::view::view;
 /// Termina. A panic of any task of the client then ends the loop.
 ///
 /// Each message takes the time of `clock`, in milliseconds, before its update. The program
-/// passes [`system_ms`].
+/// passes [`mu_model::system_ms`].
 ///
 /// # Errors
 ///
@@ -232,7 +232,7 @@ fn layout_call(replies: &Replies, client: &PortalClient, effect: Effect) {
         } => spawn_reply(
             replies,
             Call::Layout,
-            save_layout(client, name, crate::plan_message(plan), device, then),
+            save_layout(client, name, mu_model::plan_message(plan), device, then),
         ),
         Effect::UseLayout {
             device,
@@ -308,16 +308,6 @@ fn key_of(choice: &Choice) -> Option<&str> {
 #[must_use]
 pub const fn needs_frame(model: &Model, loading: bool) -> bool {
     loading || model.catch_up.is_none()
-}
-
-/// The time of the system clock, in milliseconds since the Unix epoch.
-#[must_use]
-pub fn system_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()
-        .and_then(|since| i64::try_from(since.as_millis()).ok())
-        .unwrap_or(0)
 }
 
 /// The message of the end of the wait of `timer`. A tick takes its time from `clock` at that

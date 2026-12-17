@@ -147,11 +147,14 @@ A pane keeps its id while the core lives, also while the layout hides it, as `Pa
 
 ```rust
 pub struct Line { pub number: u64, pub owner: Option<String>, pub kind: LineKind, pub text: String, pub runs: Vec<StyleRun> }
-pub enum LineKind { Game, Echo, System, Notice(Level) }
+pub enum LineKind { Game, Echo(Sender), System, Notice(Level) }
+pub enum Sender { Player, System }
 pub struct StyleRun { pub start: u32, pub end: u32, pub style: TextStyle }
 ```
 
 `TextStyle` has the two colors of `mu_config::theme::Color` and one flag for each attribute: bold, dim, italic, underline, reverse, slow blink, rapid blink, hidden and crossed out. `start` and `end` count bytes of the text. The function `convert` moves from `mu-tui` and gives runs of this type.
+
+An echo names its sender, because an anti-idle line is an echo that the server sent. The terminal client shows it in the style of a system line, and with no leader. The echo of the player keeps the dim attribute of the setting `echo` as a run, so a change of that setting does not change an older line.
 
 When the terminal client copies a line into its window, it adds the leader and the style of the part. It also adds the dim prefix of the owner. A change of the theme makes the window build its lines again. So an older notice takes the new theme, which the proposal names.
 

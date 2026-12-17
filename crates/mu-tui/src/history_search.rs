@@ -8,10 +8,11 @@ use ratatui::text::{Line, Span};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::completion::Anchor;
-use crate::entry_view::{Styles, erase_last, marked, rank_words};
-use crate::history::History;
+use crate::entry_view::{Styles, erase_last, marked};
 use crate::modal::ModalMove;
 use crate::width::Profile;
+use mu_model::history::History;
+use mu_model::rank::rank_words;
 
 /// The title of the history search, on the top row of its frame.
 pub(crate) const TITLE: &str = "History";

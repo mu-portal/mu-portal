@@ -19,6 +19,7 @@ hex = { workspace = true }
 http = { workspace = true }
 mu-client = { path = "../mu-client" }
 mu-config = { path = "../mu-config" }
+mu-model = { path = "../mu-model" }
 mu-proto = { path = "../mu-proto" }
 mu-core = { path = "../mu-core" }
 mu-fake-server = { path = "../mu-fake-server" }

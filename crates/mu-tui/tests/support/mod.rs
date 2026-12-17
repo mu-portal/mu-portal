@@ -86,7 +86,7 @@ pub fn layout_file(lines: &[&str]) -> LayoutFile {
 
 /// The API message of the layout of `lines`, by [`layout_file`].
 pub fn plan(lines: &[&str]) -> mu_proto::Plan {
-    mu_tui::plan_message(layout_file(lines))
+    mu_model::plan_message(layout_file(lines))
 }
 
 /// The placement sentences of [`sidebar_lines`].

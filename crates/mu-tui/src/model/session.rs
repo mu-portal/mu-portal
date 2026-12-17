@@ -6,11 +6,11 @@ use std::collections::{HashMap, HashSet};
 
 use mu_client::{Answered, InstanceId, Send, SendAnswer, SendId, Sends};
 use mu_config::WorldId;
+use mu_model::TextStyle;
 use mu_proto::{EventKind, Source, World as ProtoWorld, WorldState};
-use ratatui::style::Style;
 
-use crate::history::{HISTORY_LIMIT, History};
-use crate::names::KnownNames;
+use mu_model::history::{HISTORY_LIMIT, History};
+use mu_model::names::KnownNames;
 
 /// One world, with what the events and the lists of the worlds gave.
 #[derive(Debug)]
@@ -18,7 +18,7 @@ pub(crate) struct World {
     id: String,
     unseen: bool,
     /// The SGR style at the end of the last game line, which the next game line starts with.
-    style: Style,
+    style: TextStyle,
     /// The text that the game reads as a line break inside one command, from the list of the
     /// worlds. None for a world that has none, or that no list held yet, and for a text that is
     /// empty or holds a control character.
@@ -48,7 +48,7 @@ impl World {
         Self {
             id: id.to_owned(),
             unseen: false,
-            style: Style::default(),
+            style: TextStyle::default(),
             line_break: None,
             listed: false,
             gone: false,
@@ -77,13 +77,13 @@ impl World {
     }
 
     /// The style that the next game line starts with.
-    pub(crate) const fn style(&self) -> Style {
+    pub(crate) const fn style(&self) -> TextStyle {
         self.style
     }
 
     /// Takes `style`, the style at the end of a game line. A prompt ends no line, so its style
     /// does not come here.
-    pub(crate) const fn end_line(&mut self, style: Style) {
+    pub(crate) const fn end_line(&mut self, style: TextStyle) {
         self.style = style;
     }
 
@@ -203,7 +203,7 @@ impl World {
     /// state again.
     fn reset(&mut self) {
         self.unseen = false;
-        self.style = Style::default();
+        self.style = TextStyle::default();
         self.state = WorldStatus::Unknown;
         self.connected_ms = None;
         self.sent_ms = None;

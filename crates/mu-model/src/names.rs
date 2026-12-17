@@ -23,14 +23,14 @@ struct Known {
 /// The names of the players of one world: the met names first, then the names that only a list
 /// gave, each rank with the newest first. No two differ only in case.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct KnownNames(VecDeque<Known>);
+pub struct KnownNames(VecDeque<Known>);
 
 impl KnownNames {
     /// Takes the `names` of one event, in their order, so the last one is the first of the list.
     /// The event is the line `typed` of the user, or a line of the game. If only spaces split the
     /// list of a typed line, and its words together are a name that `self` holds, they are that one
     /// name. A text that is no name is left out.
-    pub(crate) fn take(&mut self, names: &[String], typed: Option<&str>) {
+    pub fn take(&mut self, names: &[String], typed: Option<&str>) {
         if names.is_empty() {
             return;
         }
@@ -47,7 +47,7 @@ impl KnownNames {
     }
 
     /// Takes the names of the rows of a list of the game. A met name keeps its place.
-    pub(crate) fn take_listed(&mut self, names: &[String]) {
+    pub fn take_listed(&mut self, names: &[String]) {
         for name in names.iter().filter_map(|name| PlayerName::new(name)) {
             let key = name.key();
             let known = Known {
@@ -95,12 +95,12 @@ impl KnownNames {
     }
 
     /// Forgets each name.
-    pub(crate) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         self.0.clear();
     }
 
     /// The names that start with `word` in any case, in the order of the list, each with its key.
-    pub(crate) fn starting_with(&self, word: &str) -> impl Iterator<Item = (&str, &str)> {
+    pub fn starting_with(&self, word: &str) -> impl Iterator<Item = (&str, &str)> {
         let word = word.to_lowercase();
         self.0
             .iter()

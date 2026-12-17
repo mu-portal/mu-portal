@@ -207,7 +207,7 @@ impl Model {
     /// layout keeps the layout.
     fn apply_layouts(&mut self, reply: &GetClientConfigResponse) {
         if !reply.layout.lines.is_empty() {
-            match Layout::from_file(&crate::layout_file(&reply.layout)) {
+            match Layout::from_file(&mu_model::layout_file(&reply.layout)) {
                 Ok(layout) => self.layouts.serve_default(&reply.layout_name, layout),
                 Err(error) => self.notice(
                     Level::Error,
@@ -220,7 +220,7 @@ impl Model {
         }
         let mut worlds = WorldLayouts::new();
         for entry in &reply.world_layouts {
-            match Layout::from_file(&crate::layout_file(&entry.plan)) {
+            match Layout::from_file(&mu_model::layout_file(&entry.plan)) {
                 Ok(layout) => {
                     worlds.insert(entry.key.clone(), (entry.name.clone(), layout));
                 }

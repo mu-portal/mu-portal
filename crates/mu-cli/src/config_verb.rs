@@ -217,7 +217,7 @@ pub fn render(reply: &proto::GetClientConfigResponse) -> String {
         }
     }
     let _ = writeln!(text, "# the lines of the layout {}:", reply.layout_name);
-    let file = mu_tui::layout_file(&reply.layout);
+    let file = mu_model::layout_file(&reply.layout);
     for line in mu_config::layout::numbered(&file.place) {
         let _ = writeln!(text, "#   {line}");
     }

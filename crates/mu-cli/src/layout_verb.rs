@@ -336,7 +336,7 @@ fn layouts(bootstrap: &BootstrapArgs) -> Result<proto::ListLayoutsResponse, Stri
 #[must_use]
 pub fn described(layout: &proto::NamedLayout) -> String {
     let mut text = String::new();
-    let file = mu_tui::layout_file(&layout.plan);
+    let file = mu_model::layout_file(&layout.plan);
     let lines: Vec<_> = file.place.iter().map(|line| filter(line, &STORE)).collect();
     for line in numbered(&lines) {
         let _ = writeln!(text, "{line}");

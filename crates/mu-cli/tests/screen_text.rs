@@ -25,12 +25,8 @@ fn game_char() -> impl Strategy<Value = char> {
     ]
 }
 
-#[expect(
-    clippy::default_trait_access,
-    reason = "the boundary keeps ratatui, the type of the style, out of mu-cli"
-)]
-fn screen_text(line: &str) -> mu_tui::convert::Converted {
-    mu_tui::convert::convert(line, &mut Default::default())
+fn screen_text(line: &str) -> mu_model::Converted {
+    mu_model::convert(line, &mut mu_model::TextStyle::default())
 }
 
 proptest! {

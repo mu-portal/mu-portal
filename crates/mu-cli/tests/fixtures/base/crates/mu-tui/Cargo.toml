@@ -12,4 +12,5 @@ workspace = true
 
 [dependencies]
 mu-client = { path = "../mu-client" }
+mu-model = { path = "../mu-model" }
 mu-proto = { path = "../mu-proto" }

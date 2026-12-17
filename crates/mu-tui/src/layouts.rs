@@ -2,60 +2,13 @@
 //! and returns the effect that saves it on the server.
 
 use mu_config::layout::{
-    Block, BlockId, BlockKind, Change, Layout, LayoutFile, LineRef, REWRITTEN, Step, TableChange,
-    TableFile, list_text,
+    Block, BlockId, BlockKind, Change, Layout, LineRef, REWRITTEN, Step, TableChange, list_text,
 };
 use mu_config::stream::Patterns;
 use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target};
-use mu_proto as proto;
 
 use crate::model::{Level, Model, World};
 use crate::update::Effect;
-
-/// The content of a layout file that the API message `plan` holds. An empty `show` is the
-/// default.
-#[must_use]
-pub fn layout_file(plan: &proto::Plan) -> LayoutFile {
-    LayoutFile {
-        place: plan.lines.clone(),
-        quiet: plan.quiet.clone(),
-        outputs: plan
-            .outputs
-            .iter()
-            .map(|(id, table)| {
-                let file = TableFile {
-                    show: (!table.show.is_empty()).then(|| table.show.clone()),
-                    omit: table.omit.clone(),
-                    all_worlds: table.all_worlds,
-                };
-                (id.clone(), file)
-            })
-            .collect(),
-    }
-}
-
-/// The API message of the content of a layout file.
-#[must_use]
-pub fn plan_message(file: LayoutFile) -> proto::Plan {
-    proto::Plan {
-        lines: file.place,
-        quiet: file.quiet,
-        outputs: file
-            .outputs
-            .into_iter()
-            .map(|(id, table)| {
-                let table = proto::OutputTable {
-                    show: table.show.unwrap_or_default(),
-                    omit: table.omit,
-                    all_worlds: table.all_worlds,
-                    ..Default::default()
-                };
-                (id, table)
-            })
-            .collect(),
-        ..Default::default()
-    }
-}
 
 /// The change that the words after the id of `/output <id>` give.
 fn table_change(field: &str, value: &str) -> Result<TableChange, String> {

@@ -170,7 +170,7 @@ pub fn run(args: &ClientArgs) -> ExitCode {
             client,
             device.as_str().to_owned(),
             config,
-            mu_tui::system_ms,
+            mu_model::system_ms,
         )
         .await
         {

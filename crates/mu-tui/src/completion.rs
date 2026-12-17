@@ -8,11 +8,11 @@ use std::time::Duration;
 use mu_config::{NameList, is_name_space};
 use ratatui_textarea::CursorMove;
 
-use crate::command::{self, WordKind};
-use crate::entry_view::rank_words;
 use crate::modal::ModalMove;
 use crate::model::Model;
 use crate::registry::{EntryId, candidates};
+use mu_model::command::{self, WordKind};
+use mu_model::rank::rank_words;
 
 /// The pause after the last change of the editor before the ghost text shows.
 pub const GHOST_DELAY: Duration = Duration::from_millis(250);

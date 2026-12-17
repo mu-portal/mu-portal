@@ -566,7 +566,7 @@ use mu_proto::__buffa::oneof::edit_layout_request::Change as EditChange;
 use support::process::{Answers, PtyClient, Session};
 
 fn lines(lines: &[&str]) -> mu_proto::Plan {
-    mu_tui::plan_message(mu_config::layout::LayoutFile {
+    mu_model::plan_message(mu_config::layout::LayoutFile {
         place: lines.iter().map(ToString::to_string).collect(),
         ..Default::default()
     })

@@ -2,10 +2,11 @@
 
 use mu_client::Send;
 use mu_config::KeyContext;
+use mu_model::history::{HISTORY_LIMIT, History};
+use mu_model::rank::rank_words;
 use mu_proto::GetClientConfigResponse;
 use mu_tui::completion::Anchor;
-use mu_tui::entry_view::{Styles, rank_words};
-use mu_tui::history::{HISTORY_LIMIT, History};
+use mu_tui::entry_view::Styles;
 use mu_tui::history_search::Search;
 use mu_tui::modal::{Modal, ModalMove};
 use mu_tui::probe::Outcome;

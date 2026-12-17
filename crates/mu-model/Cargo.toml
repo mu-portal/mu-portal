@@ -1,0 +1,21 @@
+[package]
+name = "mu-model"
+description = "The screen rules that each client of mu shares"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mu-config = { path = "../mu-config" }
+mu-proto = { path = "../mu-proto" }
+nucleo-matcher = { workspace = true }
+unicode-segmentation = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }

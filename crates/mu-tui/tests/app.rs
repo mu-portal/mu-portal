@@ -4,9 +4,8 @@
 use std::time::Duration;
 
 use mu_client::{ClientError, ClientEvent, Send, SendAnswer};
+use mu_model::history::HISTORY_LIMIT;
 use mu_proto::{Event, EventKind, Source, World};
-use mu_tui::convert::convert;
-use mu_tui::history::HISTORY_LIMIT;
 use mu_tui::{
     ControlError, Effect, Level, MIN_COLUMNS, MIN_ROWS, Model, Msg, Reply, update, update_at, view,
 };
@@ -662,28 +661,6 @@ fn indexed_and_24_bit_colors() {
         (cells[0].fg, cells[1].fg),
         (Color::Indexed(208), Color::Rgb(10, 20, 30))
     );
-}
-
-/// The raw game lines of the `aresmush` and `rhostmush` transcripts, with their escape
-/// sequences, after the line that names the command with `--raw` that made them.
-const TRANSCRIPT_LINES: &str = include_str!("data/transcript-lines.txt");
-
-#[test]
-fn transcript_lines_convert() {
-    let (header, lines) = TRANSCRIPT_LINES.split_once('\n').unwrap();
-    assert!(header.starts_with("# made by: "), "{header}");
-    let mut style = Style::default();
-    let mut spans = 0;
-    for line in lines.lines() {
-        let converted = convert(line, &mut style);
-        assert!(
-            !converted.text.chars().any(char::is_control),
-            "{:?}",
-            converted.text
-        );
-        spans += converted.spans.len();
-    }
-    assert!(spans > 0);
 }
 
 #[test]
@@ -5978,7 +5955,7 @@ proptest! {
             Some(arg) => format!("/{name} {arg}"),
             None => format!("/{name}"),
         };
-        let range = mu_tui::command::word(&typed, typed.len()).expect("a command").range;
+        let range = mu_model::command::word(&typed, typed.len()).expect("a command").range;
         let mut app = app(&["alpha/aria", "beta/bryn"]);
         type_text(&mut app, &typed);
         press(&mut app, key(KeyCode::Tab));

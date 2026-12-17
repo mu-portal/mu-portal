@@ -15,7 +15,6 @@ use ratatui::widgets::{Scrollbar, ScrollbarOrientation, ScrollbarState, Stateful
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
-use crate::convert::Converted;
 use crate::diacritics::DIACRITICS;
 use crate::probe::Outcome;
 use crate::store::{CAPACITY, Image, LineId, LineStore};
@@ -77,6 +76,25 @@ impl From<&Outcome> for Caps {
     }
 }
 
+/// A text with its styles.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Styled {
+    /// The text.
+    pub text: String,
+    /// Pairs of a byte offset in `text` and the style that starts there, in order.
+    pub spans: Vec<(usize, Style)>,
+}
+
+impl From<&str> for Styled {
+    /// Text with no style.
+    fn from(text: &str) -> Self {
+        Self {
+            text: text.to_owned(),
+            spans: Vec::new(),
+        }
+    }
+}
+
 /// The state of one output pane.
 #[derive(Debug)]
 pub struct PaneState {
@@ -87,7 +105,7 @@ pub struct PaneState {
     selection: Option<(Position, Position)>,
     /// The cell of the press of a drag that has not ended.
     pressed: Option<Position>,
-    unfinished: Option<Converted>,
+    unfinished: Option<Styled>,
     caps: Arc<Caps>,
     drawn: Vec<DrawnRow>,
     /// The text area at the last render, with no scroll bar column and no unfinished row.
@@ -197,10 +215,10 @@ impl PaneState {
 
     /// Shows `text` with its styles as the unfinished line after the newest line, or no
     /// unfinished line. Each control character of the text shows as U+FFFD.
-    pub fn set_unfinished(&mut self, text: Option<Converted>) {
+    pub fn set_unfinished(&mut self, text: Option<Styled>) {
         self.unfinished = text.map(|line| {
             let (text, spans) = clean_styled(&line.text, &line.spans);
-            Converted {
+            Styled {
                 text: text.into_owned(),
                 spans: spans.into_owned(),
             }

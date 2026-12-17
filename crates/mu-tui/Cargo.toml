@@ -19,8 +19,8 @@ base64 = { workspace = true }
 futures = { workspace = true }
 mu-client = { path = "../mu-client" }
 mu-config = { path = "../mu-config" }
+mu-model = { path = "../mu-model" }
 mu-proto = { path = "../mu-proto" }
-nucleo-matcher = { workspace = true }
 ratatui = { workspace = true }
 ratatui-textarea = { workspace = true }
 rustix = { workspace = true, features = ["termios"] }

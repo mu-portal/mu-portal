@@ -24,7 +24,11 @@ const ALLOWED_EDGES: &[(&str, &[&str])] = &[
     ("mu-fake-server", &["mu-core"]),
     ("mu-server", &["mu-config", "mu-core", "mu-proto"]),
     ("mu-client", &["mu-proto"]),
-    ("mu-tui", &["mu-client", "mu-config", "mu-proto"]),
+    ("mu-model", &["mu-client", "mu-config", "mu-proto"]),
+    (
+        "mu-tui",
+        &["mu-client", "mu-config", "mu-model", "mu-proto"],
+    ),
     (
         "mu-cli",
         &[
@@ -34,6 +38,7 @@ const ALLOWED_EDGES: &[(&str, &[&str])] = &[
             "mu-server",
             "mu-tui",
             "mu-client",
+            "mu-model",
             "mu-proto",
         ],
     ),
@@ -45,7 +50,7 @@ const ALLOWED_EDGES: &[(&str, &[&str])] = &[
 const ALLOWED_DEV_EDGES: &[(&str, &[&str])] = &[("mu-core", &["mu-fake-server"])];
 
 /// Each member and the third-party crates that it can use, in any dependency table.
-/// `mu-core` and `mu-tui` get no crate of the wire format.
+/// `mu-core`, `mu-model` and `mu-tui` get no crate of the wire format.
 const ALLOWED_CRATES: &[(&str, &[&str])] = &[
     ("mu-proto", &["buffa", "connectrpc", "connectrpc-build"]),
     (
@@ -143,6 +148,17 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "mu-model",
+        &[
+            "futures",
+            "nucleo-matcher",
+            "proptest",
+            "tokio",
+            "tracing",
+            "unicode-segmentation",
+        ],
+    ),
+    (
         "mu-tui",
         &[
             "anstyle",
@@ -151,7 +167,6 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "base64",
             "futures",
             "insta",
-            "nucleo-matcher",
             "proptest",
             "ratatui",
             "ratatui-textarea",
@@ -848,6 +863,27 @@ fn client_to_core_fails() {
 }
 
 #[test]
+fn model_to_tui_fails() {
+    let fixture = fixture().append("mu-model", "mu-tui = { path = \"../mu-tui\" }\n");
+    assert_eq!(violations(fixture.root()), forbidden("mu-model", "mu-tui"));
+}
+
+#[test]
+fn model_to_ratatui_fails() {
+    let fixture = fixture()
+        .replace_in_file(
+            Path::new("Cargo.toml"),
+            "tokio = \"1\"\n",
+            "tokio = \"1\"\nratatui = \"0.30\"\n",
+        )
+        .append("mu-model", "ratatui = { workspace = true }\n");
+    assert_eq!(
+        violations(fixture.root()),
+        forbidden_crate("mu-model", "ratatui")
+    );
+}
+
+#[test]
 fn tui_to_server_fails() {
     let fixture = fixture().append("mu-tui", "mu-server = { path = \"../mu-server\" }\n");
     assert_eq!(violations(fixture.root()), forbidden("mu-tui", "mu-server"));
@@ -1276,6 +1312,27 @@ fn graph(edges: &[(&str, &[(&str, DependencyKind)])]) -> Vec<Resolved> {
 fn mu_links_no_ring() {
     let graph = resolved_graph(&support::repo_root().join("Cargo.toml"));
     assert!(!links(&graph, "mu-cli", "ring"));
+}
+
+/// The crates that draw on a terminal or read its keys. Each client draws with its own crates, so
+/// `mu-model` links none of them.
+const TERMINAL_CRATES: &[&str] = &[
+    "crossterm",
+    "ratatui",
+    "ratatui-core",
+    "ratatui-textarea",
+    "termina",
+];
+
+#[test]
+fn mu_model_links_no_terminal() {
+    let graph = resolved_graph(&support::repo_root().join("Cargo.toml"));
+    let linked: Vec<&str> = TERMINAL_CRATES
+        .iter()
+        .copied()
+        .filter(|library| links(&graph, "mu-model", library))
+        .collect();
+    assert_eq!(linked, Vec::<&str>::new());
 }
 
 /// The libraries of a network transport. A network transport is a crate of its own, so
