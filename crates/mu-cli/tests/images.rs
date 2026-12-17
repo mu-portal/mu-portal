@@ -4,6 +4,7 @@ use mu_fake_server::{Listening, Script, ScriptedGame};
 use mu_proto::{Event, EventKind};
 use support::process::{BOUND, ServerBuilder, Session, wait_until};
 use support::{ConfigDir, connected, reload};
+use tempfile::TempDir;
 
 mod support;
 
@@ -19,6 +20,7 @@ const URL: &str = "https://example.com/aria.png";
 struct World {
     game: ScriptedGame,
     dir: ConfigDir,
+    cache: TempDir,
     session: Session,
     _listening: Listening,
 }
@@ -28,9 +30,11 @@ impl World {
         let game = ScriptedGame::new(script);
         let listening = game.listen().await.unwrap();
         let dir = ConfigDir::tcp_world(listening.addr().port(), character);
+        let cache = tempfile::tempdir().unwrap();
         let server = ServerBuilder::new()
             .arg("--config")
             .arg(dir.path())
+            .env("XDG_CACHE_HOME", Some(cache.path()))
             .start()
             .await;
         server.up(ARIA).await;
@@ -38,6 +42,7 @@ impl World {
         Self {
             game,
             dir,
+            cache,
             session: Session::on(server),
             _listening: listening,
         }
@@ -78,6 +83,14 @@ async fn an_event_names_its_picture() {
 async fn no_picture_with_the_mode_off() {
     let mut world = World::new(Script::new().send(format!("{URL}\r\n")), OFF).await;
     assert_eq!(world.line(URL).await.image_urls, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn no_pictures_make_no_file() {
+    let mut world = World::new(Script::new().send(format!("{URL}\r\n")), OFF).await;
+    world.line(URL).await;
+    let files = std::fs::read_dir(world.cache.path()).unwrap().count();
+    assert_eq!(files, 0);
 }
 
 #[tokio::test]

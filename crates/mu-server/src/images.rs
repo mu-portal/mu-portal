@@ -26,6 +26,7 @@ use rustls::client::danger::ServerCertVerifier;
 use sha2::{Digest as _, Sha256};
 use tokio::sync::Semaphore;
 use tokio::time::timeout;
+use tracing::{Instrument as _, Span};
 use url::Url;
 
 use self::store::{AGE_MAX_MS, Limits as FileLimits, Store};
@@ -292,6 +293,20 @@ pub enum Failure {
 }
 
 impl Failure {
+    /// The value of `mu.image.result` for the fetch.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Address => "blocked",
+            Self::Redirects | Self::Redirect => "redirects",
+            Self::Status(_) => "status",
+            Self::TooLarge => "too-large",
+            Self::TooSlow => "too-slow",
+            Self::NotAPicture => "not-a-picture",
+            Self::TooManyPixels => "too-many-pixels",
+            Self::Name | Self::Connection | Self::Limited | Self::Busy => "failed",
+        }
+    }
+
     /// Whether the server refused the call itself and asked no host.
     fn is_refusal(self) -> bool {
         matches!(self, Self::Limited | Self::Busy)
@@ -323,6 +338,50 @@ impl Failure {
             cause = error.source();
         }
         Self::Connection
+    }
+}
+
+/// The span and the metric of one fetch. They hold no URL and no host. A fetch whose caller goes
+/// away counts as `failed`.
+struct Record<'world> {
+    world: &'world WorldId,
+    span: Span,
+    result: &'static str,
+}
+
+impl<'world> Record<'world> {
+    fn start(world: &'world WorldId) -> Self {
+        let span = tracing::info_span!(
+            "image.fetch",
+            mu.world = %world,
+            mu.image.result = tracing::field::Empty,
+            otel.status_code = tracing::field::Empty,
+        );
+        Self {
+            world,
+            span,
+            result: "failed",
+        }
+    }
+
+    fn end(mut self, result: &'static str) {
+        self.result = result;
+    }
+}
+
+impl Drop for Record<'_> {
+    fn drop(&mut self) {
+        self.span.record("mu.image.result", self.result);
+        if self.result != "ok" {
+            self.span.record("otel.status_code", "ERROR");
+        }
+        tracing::event!(
+            target: mu_core::METRICS_TARGET,
+            tracing::Level::INFO,
+            mu.world = %self.world,
+            mu.image.result = self.result,
+            "monotonic_counter.mu.image.fetches" = 1_u64,
+        );
     }
 }
 
@@ -530,7 +589,14 @@ impl Images {
         self.limiter
             .check_key(world)
             .map_err(|_| Failure::Limited)?;
-        self.fetch(url).await
+        let record = Record::start(world);
+        let fetched = self.fetch(url).instrument(record.span.clone()).await;
+        record.end(
+            fetched
+                .as_ref()
+                .map_or_else(|failure| failure.name(), |_| "ok"),
+        );
+        fetched
     }
 
     /// Gets the picture at `url` from its host.
@@ -634,28 +700,31 @@ fn decode(file: &[u8]) -> Result<Picture, Failure> {
 
 /// Checks the sizes in a WebP file, because the decoder of that format has no [`Limits`]. It
 /// makes a buffer of the size that a chunk names before it reads the chunk, and it decodes a
-/// `VP8` frame before it compares the size of the frame with the size of the picture.
+/// `VP8` frame before it compares the size of the frame with the size of the picture. In an
+/// animation, it decodes the chunk after an `ALPH` chunk as such a frame, whatever its name is.
 fn check_webp(file: &[u8]) -> Result<(), Failure> {
     // The header of the file has 12 bytes, and the one of an animation frame has 16.
     let mut lists = vec![file.get(12..).unwrap_or_default()];
     while let Some(mut list) = lists.pop() {
+        let mut is_after_alpha = false;
         while let Some((&[a, b, c, d, size @ ..], rest)) = list.split_first_chunk::<8>() {
             let size = usize::try_from(u32::from_le_bytes(size)).unwrap_or(usize::MAX);
             let data = rest.get(..size).ok_or(Failure::NotAPicture)?;
-            match &[a, b, c, d] {
-                b"ANMF" => lists.push(data.get(16..).ok_or(Failure::NotAPicture)?),
-                b"VP8 " => {
-                    let Some(&[w0, w1, h0, h1]) = data.get(6..10) else {
-                        return Err(Failure::NotAPicture);
-                    };
-                    // The top 2 bits of each side are a scale that the decoder ignores.
-                    let pixels = |bytes| u64::from(u16::from_le_bytes(bytes) & 0x3fff);
-                    if pixels([w0, w1]) * pixels([h0, h1]) * 3 > DECODED_MAX {
-                        return Err(Failure::TooManyPixels);
-                    }
+            let name = &[a, b, c, d];
+            if name == b"VP8 " || is_after_alpha {
+                let Some(&[w0, w1, h0, h1]) = data.get(6..10) else {
+                    return Err(Failure::NotAPicture);
+                };
+                // The top 2 bits of each side are a scale that the decoder ignores.
+                let pixels = |bytes| u64::from(u16::from_le_bytes(bytes) & 0x3fff);
+                if pixels([w0, w1]) * pixels([h0, h1]) * 3 > DECODED_MAX {
+                    return Err(Failure::TooManyPixels);
                 }
-                _ => {}
             }
+            if name == b"ANMF" {
+                lists.push(data.get(16..).ok_or(Failure::NotAPicture)?);
+            }
+            is_after_alpha = name == b"ALPH";
             list = rest.get(size + size % 2..).unwrap_or_default();
         }
     }

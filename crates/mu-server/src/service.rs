@@ -101,6 +101,14 @@ impl PortalApi {
         self
     }
 
+    /// The same API, with the pictures of `images`. Without this, the server keeps them in
+    /// memory alone.
+    #[must_use]
+    pub fn with_images(mut self, images: Images) -> Self {
+        self.images = Arc::new(images);
+        self
+    }
+
     /// The write side of the stores.
     fn passwords(&self) -> Arc<dyn secrets::PasswordStore> {
         Arc::clone(&self.secrets) as Arc<dyn secrets::PasswordStore>

@@ -28,6 +28,7 @@ use tokio::net::TcpStream;
 use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
+use tracing_subscriber::fmt::format::FmtSpan;
 
 use super::*;
 
@@ -263,7 +264,7 @@ fn rules_for(authority: &Authority, port: u16) -> Rules {
 }
 
 /// A [`Host`] and the pictures of a server that trusts it.
-async fn host<F>(answer: impl Fn(String) -> F + Send + Sync + 'static) -> (Host, Images)
+fn host<F>(answer: impl Fn(String) -> F + Send + Sync + 'static) -> (Host, Images)
 where
     F: Future<Output = Response> + Send + 'static,
 {
@@ -313,8 +314,7 @@ async fn redirected_to(target: impl Fn(u16) -> String) -> (Failure, Host) {
                 png(3, 2).into_response()
             }
         }
-    })
-    .await;
+    });
     to.set(target(host.port)).unwrap();
     let failure = images.fetch(&host.url("/a.png")).await.unwrap_err();
     (failure, host)
@@ -385,14 +385,14 @@ async fn a_redirect_to_a_private_address_is_refused() {
 
 #[tokio::test]
 async fn three_redirects_work() {
-    let (host, images) = host(countdown).await;
+    let (host, images) = host(countdown);
     let picture = images.fetch(&host.url("/3.png")).await.unwrap();
     assert_eq!((picture.width, picture.height), (3, 2));
 }
 
 #[tokio::test]
 async fn four_redirects_fail() {
-    let (host, images) = host(countdown).await;
+    let (host, images) = host(countdown);
     let failure = images.fetch(&host.url("/4.png")).await;
     assert_eq!(
         (failure, host.requests_for("/0.png")),
@@ -434,8 +434,7 @@ async fn the_headers_tell_little() {
             return redirect("/0.png");
         }
         ([(SET_COOKIE, "id=1")], png(3, 2)).into_response()
-    })
-    .await;
+    });
     images.fetch(&host.url("/a.png")).await.unwrap();
     images.fetch(&host.url("/1.png")).await.unwrap();
     let requests = host.requests.borrow();
@@ -493,8 +492,7 @@ impl HeldClock {
 
 #[tokio::test]
 async fn a_length_over_the_limit() {
-    let (host, images) =
-        host(|_| ready(body(Some(9 * 1024 * 1024), futures::stream::pending()))).await;
+    let (host, images) = host(|_| ready(body(Some(9 * 1024 * 1024), futures::stream::pending())));
     assert_eq!(
         images.fetch(&host.url("/a.png")).await,
         Err(Failure::TooLarge)
@@ -514,8 +512,7 @@ async fn a_body_with_no_end() {
                 Ok(vec![0; 64 * 1024])
             }),
         ))
-    })
-    .await;
+    });
     let failure = images.fetch(&host.url("/a.png")).await;
     // The host drops the body when the connection closes. The test and the host hold the rest.
     while Arc::strong_count(&open) > 2 {
@@ -529,8 +526,7 @@ async fn a_body_at_the_limit() {
     let (host, images) = host(|path| {
         let more = usize::from(path == "/over.png");
         ready(padded(png(3, 2), 8 * 1024 * 1024 + more).into_response())
-    })
-    .await;
+    });
     let widths = [
         images.fetch(&host.url("/at.png")).await,
         images.fetch(&host.url("/over.png")).await,
@@ -547,8 +543,7 @@ async fn a_slow_host() {
             Some((Ok(vec![0]), ()))
         });
         ready(body(None, bytes))
-    })
-    .await;
+    });
     let url = host.url("/a.png");
     let start = Instant::now();
     let (failure, ()) = tokio::join!(images.fetch(&url), async {
@@ -566,8 +561,7 @@ async fn slow_redirects_share_one_limit() {
     let (host, images) = host(|path| async move {
         tokio::time::sleep(Duration::from_secs(6)).await;
         countdown(path).await
-    })
-    .await;
+    });
     let url = host.url("/3.png");
     let _held = HeldClock::hold();
     let start = Instant::now();
@@ -588,7 +582,7 @@ async fn slow_redirects_share_one_limit() {
 
 /// The picture that a host with the file `bytes` gives.
 async fn fetched(bytes: Vec<u8>) -> Result<Picture, Failure> {
-    let (host, images) = host(move |_| ready(bytes.clone().into_response())).await;
+    let (host, images) = host(move |_| ready(bytes.clone().into_response()));
     images.fetch(&host.url("/a.png")).await
 }
 
@@ -664,7 +658,7 @@ fn webp(frames: &[Rgba<u8>]) -> Vec<u8> {
 #[tokio::test]
 async fn a_false_header_does_not_matter() {
     let (host, images) =
-        host(|_| ready(([(CONTENT_TYPE, "text/html")], png(3, 2)).into_response())).await;
+        host(|_| ready(([(CONTENT_TYPE, "text/html")], png(3, 2)).into_response()));
     let picture = images.fetch(&host.url("/a.jpg")).await.unwrap();
     assert_eq!((picture.width, picture.height), (3, 2));
 }
@@ -673,8 +667,7 @@ async fn a_false_header_does_not_matter() {
 async fn a_page_is_no_picture() {
     let (host, images) = host(|_| {
         ready(([(CONTENT_TYPE, "image/png")], "<!doctype html><p>hi</p>").into_response())
-    })
-    .await;
+    });
     assert_eq!(
         images.fetch(&host.url("/a.png")).await,
         Err(Failure::NotAPicture)
@@ -683,7 +676,7 @@ async fn a_page_is_no_picture() {
 
 #[tokio::test]
 async fn a_status_that_is_no_success() {
-    let (host, images) = host(|_| ready((StatusCode::NOT_FOUND, png(3, 2)).into_response())).await;
+    let (host, images) = host(|_| ready((StatusCode::NOT_FOUND, png(3, 2)).into_response()));
     assert_eq!(
         images.fetch(&host.url("/a.png")).await,
         Err(Failure::Status(404))
@@ -698,8 +691,7 @@ async fn a_cut_file_fails_alone() {
             bytes.truncate(bytes.len() / 2);
         }
         ready(bytes.into_response())
-    })
-    .await;
+    });
     let cut = images.fetch(&host.url("/cut.png")).await;
     let whole = images.fetch(&host.url("/whole.png")).await;
     assert_eq!(
@@ -744,22 +736,22 @@ fn a_webp_chunk_past_the_end_is_refused() {
 #[test]
 fn a_huge_frame_in_a_small_webp_is_not_decoded() {
     // The start of a key frame of 16383 by 16383 pixels.
-    let frame = chunk(
-        *b"VP8 ",
-        &[0x10, 0, 0, 0x9d, 0x01, 0x2a, 0xff, 0x3f, 0xff, 0x3f],
-    );
-    let still = extended(0, std::slice::from_ref(&frame));
-    let moving = extended(
-        2,
-        &[
-            chunk(*b"ANIM", &[0; 6]),
-            chunk(*b"ANMF", &[&[0; 16], &frame[..]].concat()),
-        ],
-    );
-    assert_eq!(
-        [decode(&still), decode(&moving)],
-        [Err(Failure::TooManyPixels), Err(Failure::TooManyPixels)]
-    );
+    let start = [0x10, 0, 0, 0x9d, 0x01, 0x2a, 0xff, 0x3f, 0xff, 0x3f];
+    let frame = chunk(*b"VP8 ", &start);
+    let moving = |chunks: &[&[u8]]| {
+        let data = [&[0; 16], &chunks.concat()[..]].concat();
+        extended(2, &[chunk(*b"ANIM", &[0; 6]), chunk(*b"ANMF", &data)])
+    };
+    // The decoder takes the chunk after the one of the transparency as a frame.
+    let hidden = chunk(*b"JUNK", &start);
+    let files = [
+        extended(0, std::slice::from_ref(&frame)),
+        moving(&[&frame]),
+        moving(&[&chunk(*b"ALPH", &[0, 0]), &hidden]),
+    ];
+    for (n, bytes) in files.iter().enumerate() {
+        assert_eq!(decode(bytes), Err(Failure::TooManyPixels), "{n}");
+    }
 }
 
 #[tokio::test]
@@ -844,7 +836,7 @@ async fn one_decode_at_a_time() {
 
 #[tokio::test]
 async fn a_fetch_that_waits_for_the_decode_ends_in_time() {
-    let (host, images) = host(|_| ready(png(3, 2).into_response())).await;
+    let (host, images) = host(|_| ready(png(3, 2).into_response()));
     let _decode = Arc::clone(&images.decodes).acquire_owned().await.unwrap();
     let url = host.url("/a.png");
     let start = Instant::now();
@@ -918,7 +910,7 @@ async fn starts_to_wait<T>(call: &mut (impl Future<Output = T> + Unpin)) {
 
 #[tokio::test]
 async fn two_calls_make_one_request() {
-    let (host, images) = host(small).await;
+    let (host, images) = host(small);
     let (world, url) = (aria(), host.url("/a.png"));
     let (first, second) = tokio::join!(images.get(&world, &url), images.get(&world, &url));
     assert_eq!(
@@ -929,7 +921,7 @@ async fn two_calls_make_one_request() {
 
 #[tokio::test]
 async fn a_failure_stays_ten_minutes() {
-    let (host, images) = host(|_| ready(StatusCode::NOT_FOUND.into_response())).await;
+    let (host, images) = host(|_| ready(StatusCode::NOT_FOUND.into_response()));
     let url = host.url("/a.png");
     let mut requests = Vec::new();
     for minutes in [0, 9, 11] {
@@ -958,8 +950,7 @@ async fn the_memory_has_a_limit() {
     let cache = Cached::new(|path| {
         let seed = path.trim_matches(|c: char| !c.is_ascii_digit()).parse();
         ready(noise(seed.unwrap()).into_response())
-    })
-    .await;
+    });
     let images = cache.images(FileLimits::RELEASED);
     let url = |n: i64| cache.host.url(&format!("/{n}.png"));
     for n in 0..10 {
@@ -975,7 +966,7 @@ async fn the_memory_has_a_limit() {
 
 #[tokio::test]
 async fn thirty_fetches_at_once() {
-    let (host, images) = host(small).await;
+    let (host, images) = host(small);
     let _held = HeldClock::hold();
     let (world, urls) = (
         aria(),
@@ -994,7 +985,7 @@ async fn thirty_fetches_at_once() {
 
 #[tokio::test]
 async fn one_more_fetch_each_two_seconds() {
-    let (host, images) = host(small).await;
+    let (host, images) = host(small);
     let _held = HeldClock::hold();
     reach_limit(&images, &aria());
     tokio::time::advance(Duration::from_secs(3)).await;
@@ -1008,7 +999,7 @@ async fn one_more_fetch_each_two_seconds() {
 
 #[tokio::test]
 async fn the_limit_ends_after_a_minute() {
-    let (host, images) = host(small).await;
+    let (host, images) = host(small);
     let _held = HeldClock::hold();
     reach_limit(&images, &aria());
     let url = host.url("/a.png");
@@ -1020,7 +1011,7 @@ async fn the_limit_ends_after_a_minute() {
 
 #[tokio::test]
 async fn another_world_has_its_own_limit() {
-    let (host, images) = host(small).await;
+    let (host, images) = host(small);
     let _held = HeldClock::hold();
     reach_limit(&images, &aria());
     let bryn = "beta/bryn".parse().unwrap();
@@ -1029,7 +1020,7 @@ async fn another_world_has_its_own_limit() {
 
 #[tokio::test]
 async fn a_kept_picture_needs_no_fetch() {
-    let (host, images) = host(small).await;
+    let (host, images) = host(small);
     let _held = HeldClock::hold();
     let url = host.url("/a.png");
     let bryn = "beta/bryn".parse().unwrap();
@@ -1057,8 +1048,7 @@ async fn a_fifth_fetch_waits() {
             _ => std::future::pending().await,
         }
         small(path).await
-    })
-    .await;
+    });
     let images = Arc::new(images);
     let _held = HeldClock::hold();
     take_places(&images, &host).await;
@@ -1072,7 +1062,7 @@ async fn a_fifth_fetch_waits() {
 
 #[tokio::test]
 async fn a_fifth_fetch_waits_too_long() {
-    let (host, images) = host(|_| std::future::pending::<Response>()).await;
+    let (host, images) = host(|_| std::future::pending::<Response>());
     let images = Arc::new(images);
     let _held = HeldClock::hold();
     take_places(&images, &host).await;
@@ -1095,11 +1085,11 @@ struct Cached {
 }
 
 impl Cached {
-    async fn new<F>(answer: impl Fn(String) -> F + Send + Sync + 'static) -> Self
+    fn new<F>(answer: impl Fn(String) -> F + Send + Sync + 'static) -> Self
     where
         F: Future<Output = Response> + Send + 'static,
     {
-        let (host, images) = host(answer).await;
+        let (host, images) = host(answer);
         Self {
             host,
             rules: images.rules,
@@ -1108,8 +1098,8 @@ impl Cached {
     }
 
     /// A host with another picture at each of `/1.png` to `/9.png`.
-    async fn with_pictures() -> Self {
-        Self::new(|path| ready(numbered(path.as_bytes()[1] - b'0').into_response())).await
+    fn with_pictures() -> Self {
+        Self::new(|path| ready(numbered(path.as_bytes()[1] - b'0').into_response()))
     }
 
     fn path(&self) -> PathBuf {
@@ -1165,13 +1155,13 @@ fn numbered(n: u8) -> Vec<u8> {
 
 #[tokio::test]
 async fn a_picture_outlives_a_restart() {
-    let cache = Cached::with_pictures().await;
+    let cache = Cached::with_pictures();
     assert_eq!(cache.after_a_fault().await, (true, 1));
 }
 
 #[tokio::test]
 async fn the_file_gives_what_the_memory_lost() {
-    let cache = Cached::with_pictures().await;
+    let cache = Cached::with_pictures();
     let images = cache.images(FileLimits::RELEASED);
     let url = cache.host.url("/1.png");
     let first = images.get(&aria(), &url).await.unwrap();
@@ -1182,7 +1172,7 @@ async fn the_file_gives_what_the_memory_lost() {
 
 #[tokio::test]
 async fn a_picture_stays_thirty_days() {
-    let cache = Cached::with_pictures().await;
+    let cache = Cached::with_pictures();
     let images = cache.images(FileLimits::RELEASED);
     let url = cache.host.url("/1.png");
     let mut requests = Vec::new();
@@ -1212,7 +1202,7 @@ async fn a_picture_stays_thirty_days() {
 
 #[tokio::test]
 async fn the_longest_unused_picture_goes() {
-    let cache = Cached::with_pictures().await;
+    let cache = Cached::with_pictures();
     let bytes: usize = (1..=3)
         .map(|n| decode(&numbered(n)).unwrap().png.len())
         .sum();
@@ -1233,7 +1223,7 @@ async fn the_longest_unused_picture_goes() {
 
 #[tokio::test]
 async fn one_picture_at_many_urls() {
-    let cache = Cached::new(small).await;
+    let cache = Cached::new(small);
     let images = cache.images(FileLimits {
         bytes: 1024,
         urls: 3,
@@ -1253,7 +1243,7 @@ async fn one_picture_at_many_urls() {
 
 #[tokio::test]
 async fn the_file_has_private_permissions() {
-    let cache = Cached::with_pictures().await;
+    let cache = Cached::with_pictures();
     let images = cache.images(FileLimits::RELEASED);
     images
         .get(&aria(), &cache.host.url("/1.png"))
@@ -1269,7 +1259,7 @@ async fn the_file_has_private_permissions() {
 
 #[tokio::test]
 async fn a_damaged_file_is_replaced() {
-    let cache = Cached::with_pictures().await;
+    let cache = Cached::with_pictures();
     fs::create_dir(cache.path().parent().unwrap()).unwrap();
     fs::write(cache.path(), "no database ".repeat(1000)).unwrap();
     assert_eq!(cache.after_a_fault().await, (true, 1), "no database");
@@ -1282,7 +1272,7 @@ async fn a_damaged_file_is_replaced() {
 
 #[tokio::test]
 async fn a_file_of_a_later_format_is_replaced() {
-    let cache = Cached::with_pictures().await;
+    let cache = Cached::with_pictures();
     cache.after_a_fault().await;
     cache.conn().pragma_update(None, "user_version", 2).unwrap();
     let after = cache.after_a_fault().await;
@@ -1295,7 +1285,7 @@ async fn a_file_of_a_later_format_is_replaced() {
 
 #[tokio::test]
 async fn a_damaged_picture_is_fetched_again() {
-    let cache = Cached::with_pictures().await;
+    let cache = Cached::with_pictures();
     cache.after_a_fault().await;
     cache
         .conn()
@@ -1318,6 +1308,37 @@ impl io::Write for Logs {
     }
 }
 
+impl Logs {
+    /// The log of a subscriber that writes a line at the end of each span, with its fields.
+    fn dispatch(&self) -> tracing::Dispatch {
+        let writer = self.clone();
+        tracing::Dispatch::new(
+            tracing_subscriber::fmt()
+                .with_writer(move || writer.clone())
+                .with_ansi(false)
+                .without_time()
+                .with_span_events(FmtSpan::CLOSE)
+                .finish(),
+        )
+    }
+
+    fn text(&self) -> String {
+        String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+    }
+
+    /// The lines with `part`.
+    fn with(&self, part: &str) -> Vec<String> {
+        let text = self.text();
+        let lines = text.lines().filter(|line| line.contains(part));
+        lines.map(|line| line.trim().to_owned()).collect()
+    }
+
+    /// The end of each span of a fetch, with its fields, and each event of the metric.
+    fn fetches(&self) -> (Vec<String>, Vec<String>) {
+        (self.with("image.fetch{"), self.with("mu.image.fetches"))
+    }
+}
+
 #[test]
 fn a_file_that_cannot_be_written_stops_no_picture() {
     if rustix::process::geteuid().is_root() {
@@ -1325,13 +1346,7 @@ fn a_file_that_cannot_be_written_stops_no_picture() {
         return;
     }
     let logs = Logs::default();
-    let writer = logs.clone();
-    let dispatch = tracing::Dispatch::new(
-        tracing_subscriber::fmt()
-            .with_writer(move || writer.clone())
-            .with_ansi(false)
-            .finish(),
-    );
+    let dispatch = logs.dispatch();
     let _here = tracing::dispatcher::set_default(&dispatch);
     // The work on the file runs in the blocking threads of the runtime.
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -1342,7 +1357,7 @@ fn a_file_that_cannot_be_written_stops_no_picture() {
         .build()
         .unwrap();
     let (cache, are_good) = runtime.block_on(async {
-        let cache = Cached::with_pictures().await;
+        let cache = Cached::with_pictures();
         fs::set_permissions(cache.dir.path(), Permissions::from_mode(0o500)).unwrap();
         let images = cache.images(FileLimits::RELEASED);
         let mut are_good = Vec::new();
@@ -1351,7 +1366,7 @@ fn a_file_that_cannot_be_written_stops_no_picture() {
         }
         (cache, are_good)
     });
-    let log = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+    let log = logs.text();
     let file = cache.path().display().to_string();
     assert_eq!(
         (
@@ -1411,4 +1426,72 @@ proptest! {
             prop_assert_eq!((held.2, held.3), (0, 0));
         }
     }
+}
+
+// The telemetry.
+
+#[tokio::test]
+async fn a_fetch_has_a_span_and_a_count() {
+    let logs = Logs::default();
+    let _guard = tracing::dispatcher::set_default(&logs.dispatch());
+    let (host, images) = host(small);
+    images.get(&aria(), &host.url("/a.png")).await.unwrap();
+    let (spans, counts) = logs.fetches();
+    assert_eq!((spans.len(), counts.len()), (1, 1), "{}", logs.text());
+    assert!(
+        spans[0].contains("image.fetch{mu.world=alpha/aria mu.image.result=\"ok\"}"),
+        "{spans:?}"
+    );
+    assert!(
+        counts[0].contains("mu::metrics: mu.world=alpha/aria mu.image.result=\"ok\"")
+            && counts[0].contains("monotonic_counter.mu.image.fetches=1"),
+        "{counts:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_refused_address_marks_the_span() {
+    let logs = Logs::default();
+    let _guard = tracing::dispatcher::set_default(&logs.dispatch());
+    let failure = Images::new(None)
+        .get(&aria(), "https://10.77.88.99/a.png")
+        .await;
+    let (spans, _) = logs.fetches();
+    assert_eq!((failure, spans.len()), (Err(Failure::Address), 1));
+    assert!(
+        spans[0].contains("mu.image.result=\"blocked\" otel.status_code=\"ERROR\""),
+        "{spans:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_kept_picture_has_no_span() {
+    let logs = Logs::default();
+    let _guard = tracing::dispatcher::set_default(&logs.dispatch());
+    let (host, images) = host(small);
+    let url = host.url("/a.png");
+    images.get(&aria(), &url).await.unwrap();
+    images.get(&aria(), &url).await.unwrap();
+    let (spans, counts) = logs.fetches();
+    assert_eq!((spans.len(), counts.len()), (1, 1));
+}
+
+#[tokio::test]
+async fn a_failed_fetch_names_no_url() {
+    let logs = Logs::default();
+    let _guard = tracing::dispatcher::set_default(&logs.dispatch());
+    let (host, images) = host(|_| {
+        let chunks = [Ok(vec![0; 10]), Err(io::Error::other("the host goes away"))];
+        ready(body(Some(1000), futures::stream::iter(chunks)))
+    });
+    let failure = images.get(&aria(), &host.url("/marker-9c1d.png")).await;
+    let (spans, _) = logs.fetches();
+    let failure = failure.unwrap_err();
+    assert_eq!((failure, spans.len()), (Failure::Connection, 1));
+    assert!(spans[0].contains("mu.image.result=\"failed\""), "{spans:?}");
+    let texts = [logs.text(), failure.to_string(), format!("{failure:?}")].concat();
+    assert!(
+        !texts.contains("marker-9c1d") && !texts.contains("localhost"),
+        "{texts}"
+    );
 }
