@@ -370,7 +370,8 @@ pub struct Change {
 pub enum Changed {
     /// A pane got lines.
     Lines(NewLines),
-    /// Some parts of the state changed, each named one time.
+    /// Some parts of the state changed, each named one time. A new pane is also such a part, and
+    /// its first lines come after this change.
     Parts(Vec<StatePart>),
 }
 

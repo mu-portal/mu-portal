@@ -19,6 +19,8 @@ pub(crate) struct Outbox {
     effects: VecDeque<Effect>,
     /// The parts that this step touched.
     parts: BTreeSet<StatePart>,
+    /// The panes that this step made.
+    made: BTreeSet<StatePart>,
     /// The lines of this step, each with the oldest line of its pane after it.
     lines: Vec<(PaneId, u64, Line)>,
     /// The parts that the events of a load touched, until the load ends.
@@ -60,6 +62,11 @@ impl Outbox {
         self.parts.insert(part);
     }
 
+    /// Notes that this step made `pane`.
+    pub(crate) fn made(&mut self, pane: PaneId) {
+        self.made.insert(StatePart::Pane(pane));
+    }
+
     /// Adds `line`, a new line of `pane`. `oldest` is the oldest line of the pane after it.
     pub(crate) fn line(&mut self, pane: PaneId, oldest: u64, line: Line) {
         self.lines.push((pane, oldest, line));
@@ -72,29 +79,38 @@ impl Outbox {
         first.is_some_and(|part| !matches!(part, StatePart::Pane(_)))
     }
 
-    /// Ends the step: one change with the parts that `differs` takes, and then the lines. The marks
-    /// of a pane count always. A client reads each pane that a change names, so the lines of a pane
-    /// that this step marked give no change of their own. A client also does not know the lines
-    /// before a new line of a pane that the load touched, so the change names that pane too.
+    /// Ends the step: one change with the parts that `differs` takes and with the panes that the
+    /// step made, and then the lines. The marks of a pane count always. New lines remove the
+    /// unfinished line of their pane. So a marked pane that also got lines has a change of its own
+    /// after them, and a client then reads the pane as it is.
+    ///
+    /// A client does not know the lines before a new line of a pane that the load touched. So the
+    /// first change names that pane, and the line gives no change of its own.
     pub(crate) fn flush(&mut self, differs: &dyn Fn(StatePart) -> bool) {
         self.keep_changed(differs);
-        let mut parts = std::mem::take(&mut self.parts);
-        let (read, lines): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lines)
+        let (loaded, lines): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lines)
             .into_iter()
-            .partition(|(pane, _, _)| {
-                let pane = StatePart::Pane(*pane);
-                parts.contains(&pane) || self.gathered.contains(&pane)
+            .partition(|(pane, _, _)| self.gathered.contains(&StatePart::Pane(*pane)));
+        let (after, mut parts): (BTreeSet<_>, BTreeSet<_>) = std::mem::take(&mut self.parts)
+            .into_iter()
+            .partition(|part| {
+                lines
+                    .iter()
+                    .any(|(pane, _, _)| StatePart::Pane(*pane) == *part)
             });
-        parts.extend(read.into_iter().map(|(pane, _, _)| StatePart::Pane(pane)));
+        parts.append(&mut self.made);
+        parts.extend(loaded.into_iter().map(|(pane, _, _)| StatePart::Pane(pane)));
         self.name(parts);
         for (pane, oldest, line) in lines {
             self.add_line(pane, oldest, line);
         }
+        self.name(after);
     }
 
     /// Ends a step of a load: its parts and its panes wait for the end of the load.
     pub(crate) fn gather(&mut self) {
         self.gathered.append(&mut self.parts);
+        self.gathered.append(&mut self.made);
         let panes = self.lines.drain(..).map(|(pane, _, _)| pane);
         self.gathered.extend(panes.map(StatePart::Pane));
     }

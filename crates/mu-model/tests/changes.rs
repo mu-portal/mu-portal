@@ -71,9 +71,12 @@ fn a_prompt_after_a_notice_of_one_step() {
     // The first event of the world gives it the focus, so the notice goes into its pane before the
     // prompt.
     rig.prompt(ARIA, "HP>");
+    let main = rig.main(ARIA);
     let changed = rig.changed();
-    let lines = changed.iter().filter_map(texts).count();
-    assert_eq!((changed.len(), lines), (1, 0));
+    let got: Vec<_> = changed.iter().skip(1).collect();
+    // New lines remove the unfinished line, so the prompt comes after them.
+    assert_eq!(texts(got[0]), Some((main, vec!["kept"])));
+    assert_eq!(got[1..], [&parts(&[StatePart::Pane(main)])]);
 }
 
 #[test]
@@ -86,28 +89,24 @@ fn a_command_with_no_effect_gives_no_change() {
 #[test]
 fn a_line_in_two_panes() {
     let rig = with_two_pages();
-    // The first line makes the panes.
-    rig.line_in(ARIA, "first", &["pages"]);
-    rig.take();
     rig.line_in(ARIA, "hi", &["pages"]);
+    let (west, east) = (rig.pane("west"), rig.pane("east"));
     let changed = rig.changed();
-    let got: Vec<_> = changed.iter().map(texts).collect();
-    assert_eq!(
-        got,
-        ["west", "east"].map(|id| Some((rig.pane(id), vec!["hi"])))
-    );
+    let got: Vec<_> = changed.iter().skip(1).map(texts).collect();
+    // The line makes the two panes, so the first change names them.
+    assert_eq!(changed[0], parts(&[west, east].map(StatePart::Pane)));
+    assert_eq!(got, [west, east].map(|pane| Some((pane, vec!["hi"]))));
 }
 
 #[test]
 fn two_lines_in_two_panes_are_four_changes() {
     let rig = with_two_pages();
-    rig.line_in(ARIA, "first", &["pages"]);
-    rig.take();
     rig.line_in(ARIA, "one", &["pages"]);
     rig.line_in(ARIA, "two", &["pages"]);
-    let changed = rig.changed();
-    let got: Vec<_> = changed.iter().map(texts).collect();
     let (west, east) = (rig.pane("west"), rig.pane("east"));
+    let changed = rig.changed();
+    let got: Vec<_> = changed.iter().skip(1).map(texts).collect();
+    assert_eq!(changed[0], parts(&[west, east].map(StatePart::Pane)));
     let want = [(west, "one"), (east, "one"), (west, "two"), (east, "two")];
     assert_eq!(got, want.map(|(pane, text)| Some((pane, vec![text]))));
 }

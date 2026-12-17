@@ -603,7 +603,7 @@ fn count(count: usize) -> u32 {
 fn pane_at(panes: &mut Panes, outbox: &mut Outbox, key: &PaneKey) -> PaneId {
     panes.id(key).unwrap_or_else(|| {
         let id = panes.make(key);
-        outbox.mark(StatePart::Pane(id));
+        outbox.made(id);
         id
     })
 }
