@@ -1,0 +1,23 @@
+# Tasks
+
+## 1. CI
+
+- [ ] 1.1 Add the job `affected` of D2 to `.github/workflows/ci.yml`, with the action pinned by its commit and with a comment on the read paths. Give `rust` the condition of D3 and the checkout of D6, with a comment that says what to do when a test finds no file. Give `ci-ok` the `needs` list and the allowed skips of D4. Make sure that the workflow has no error. Verify with `mise run lint:actions`. Covers: none
+- [ ] 1.2 Add the test `ci_skips_rust_by_the_decision_only` to `crates/mu-cli/tests/repo_config.rs`. It reads the output, the filter step, the quantifier, the permission and the condition of `rust`. Its negative cases are an output with `== 'true'`, an output with no limit of 3,000, a filter step that runs for a push, a `continue-on-error`, and a job `rust` with no condition. Make sure that each negative case reports its gap. Verify with `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=ci_skips_rust_by_the_decision_only)'`. Covers: CI skips the Rust job for a change that cannot break it
+- [ ] 1.3 Change `aggregate_gaps` so that it takes the allowed skips of D4 and no other text. Add to `ci_ok_covers_every_job` the cases of a workflow that always allows a skip of `rust`, that allows a skip of `affected`, that allows a failure of `affected`, and that does not need `affected`. Make sure that each case reports its gap. Verify with `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=ci_ok_covers_every_job)'`. Covers: The main branch requires the checks
+
+## 2. The hook
+
+- [ ] 2.1 Add the two lists and the condition of D7 to `hk.pkl`. Change `hook_gaps` so that the step `check` needs the condition and has no `glob` and no `exclude`. Add the negative cases to `hooks_call_the_tasks`: no condition, an `exclude`, a `glob`, a condition with no test for two refs, and a condition that detects renames. Make sure that each case reports its gap. Verify with `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=hooks_call_the_tasks)'`. Covers: Hooks call the tasks; The push hook skips the Rust check for a push that cannot break it
+- [ ] 2.2 Add the test `one_path_list_decides_the_skip`. It reads the list from the filters, from the sparse checkout and from `hk.pkl`, and compares them. It also reads the order of the sparse checkout and its cone mode. Its negative cases are one path more and one path less in each of the three places, a read path before the skipped paths, and a cone mode that is on. Make sure that each case names the place that differs. Verify with `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=one_path_list_decides_the_skip)'`. Covers: One list of paths decides the skip of the Rust check; The Rust job has no skipped file
+- [ ] 2.3 Run the hook by hand with each push of the table in D7, and with a push of only a decision page, of only `guides/client.md`, of only another guide and of only `docs/package.json`. Use a scratch clone whose step `check` prints one line. Make sure that only a push of skipped files skips the step, and write the results into the pull request. Verify with `mise run hooks:check`. Covers: none
+
+## 3. The documentation
+
+- [ ] 3.1 Change the table of the hooks and the part "Continuous integration" of `docs/src/content/docs/contributing/build.md`. Add the list, the reason for the read paths, the rule for `main`, and the step for a new test that reads a skipped file. Say that the first check of a new worktree is a cold build. Make sure that the page names no issue and that the site builds. Verify with `mise run docs:check`. Verify by a read of `docs/src/content/docs/contributing/build.md`: the reader learns which changes skip the Rust check in CI and before a push, what to do when a new test reads a skipped file, and that a new worktree starts with a cold build. Covers: none
+- [ ] 3.2 Write a comment on #592 with the measurements and the decision of D8. Make sure that the comment gives the load average of each measurement. Verify with `gh issue view 592 --comments`. Covers: none
+
+## 4. The proof and the checks
+
+- [ ] 4.1 Open the pull request of the change. Then open two draft pull requests whose base is the branch of the change: one changes only a file under `openspec/changes/`, and one changes only a comment in a Rust file. Make sure that the first one skips `rust` and passes `ci-ok`, and that the second one runs `rust`. Write the links, the results and the time of the job `affected` into the pull request of the change. Close both drafts and delete their branches. Verify with `gh pr checks`. Covers: none
+- [ ] 4.2 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none
