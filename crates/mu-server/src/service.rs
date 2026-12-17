@@ -90,7 +90,7 @@ impl PortalApi {
             shown,
             control,
             secrets: Arc::new(SecretRouter::env_only()),
-            images: Arc::new(Images::default()),
+            images: Arc::new(Images::new(None)),
         }
     }
 

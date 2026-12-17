@@ -6,13 +6,19 @@
 
 use std::error::Error as StdError;
 use std::io::{self, Cursor};
+use std::num::NonZeroU32;
+use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
+use governor::state::keyed::HashMapStateStore;
+use governor::{Quota, RateLimiter};
 use image::{DynamicImage, ImageDecoder as _, ImageError, ImageFormat, ImageReader, Limits};
 use linkify::{LinkFinder, LinkKind};
+use moka::future::Cache;
+use moka::policy::EvictionPolicy;
 use mu_core::tls::{self, Roots};
-use mu_core::{Event, EventKind, Source, WorldId, rules};
+use mu_core::{Event, EventKind, Source, TokioClock, WorldId, rules};
 use reqwest::dns::{Name, Resolve, Resolving};
 use reqwest::redirect::Policy;
 use reqwest_ssrf_guard::{Acl, AclError};
@@ -21,6 +27,11 @@ use sha2::{Digest as _, Sha256};
 use tokio::sync::Semaphore;
 use tokio::time::timeout;
 use url::Url;
+
+use self::store::{AGE_MAX_MS, Limits as FileLimits, Store};
+use crate::convert::time_ms;
+
+mod store;
 
 /// The most pictures that one line names.
 const PER_LINE: usize = 4;
@@ -51,6 +62,24 @@ const DECODED_MAX: u64 = 128 * 1024 * 1024;
 
 /// The longest side of a picture that a client gets, in pixels.
 const SIDE_MAX: u32 = 960;
+
+/// The fetches that run at the same time.
+const PLACES: usize = 4;
+
+/// The time that a fetch waits for a place.
+const PLACE_TIME: Duration = Duration::from_secs(5);
+
+/// The fetches that a world can start at once.
+const BURST: NonZeroU32 = NonZeroU32::new(30).expect("the burst is not 0");
+
+/// The time after which a world can start one more fetch.
+const REFILL: Duration = Duration::from_secs(2);
+
+/// The most bytes that the server keeps in memory.
+const MEMORY_MAX: u64 = 32 * 1024 * 1024;
+
+/// How long the server keeps a failure, in milliseconds.
+const FAILURE_MS: i64 = 10 * 60 * 1000;
 
 /// The networks that are not public and that [`Acl::deny_local_network`] leaves open.
 const REFUSED_NETWORKS: [&str; 11] = [
@@ -209,7 +238,7 @@ impl Resolve for Resolver {
                 let is_refused = error
                     .downcast_ref::<io::Error>()
                     .and_then(io::Error::get_ref)
-                    .is_some_and(|inner| inner.is::<AclError>());
+                    .is_some_and(<dyn StdError + Send + Sync>::is::<AclError>);
                 let failure = if is_refused {
                     Failure::Address
                 } else {
@@ -254,15 +283,26 @@ pub enum Failure {
     /// The picture takes more than [`DECODED_MAX`] bytes after the decode.
     #[error("the picture takes more than 128 MiB after the decode")]
     TooManyPixels,
+    /// The world started too many fetches. The server asked no host.
+    #[error("this world asks for too many pictures in a short time")]
+    Limited,
+    /// Too many fetches run. The server asked no host.
+    #[error("the server fetches too many pictures at the moment")]
+    Busy,
 }
 
 impl Failure {
+    /// Whether the server refused the call itself and asked no host.
+    fn is_refusal(self) -> bool {
+        matches!(self, Self::Limited | Self::Busy)
+    }
+
     /// Whether a later call for the same picture can work.
     #[must_use]
     pub fn can_retry(self) -> bool {
         match self {
             Self::Status(status) => status == 429 || (500..600).contains(&status),
-            Self::TooSlow | Self::Name | Self::Connection => true,
+            Self::TooSlow | Self::Name | Self::Connection | Self::Limited | Self::Busy => true,
             Self::Address
             | Self::Redirects
             | Self::Redirect
@@ -299,25 +339,90 @@ pub struct Picture {
     pub png: Vec<u8>,
 }
 
-/// The pictures of the server: the finder and the fetch.
+/// What the memory holds for a URL.
+#[derive(Clone)]
+enum Kept {
+    Picture {
+        picture: Arc<Picture>,
+        fetched_ms: i64,
+    },
+    Failure {
+        failure: Failure,
+        at_ms: i64,
+    },
+}
+
+impl Kept {
+    /// Whether this is still the answer at `now_ms`. A refusal never is, because no host was
+    /// asked.
+    fn holds(&self, now_ms: i64) -> bool {
+        match self {
+            Self::Picture { fetched_ms, .. } => now_ms - fetched_ms < AGE_MAX_MS,
+            Self::Failure { failure, at_ms } => {
+                !failure.is_refusal() && (0..FAILURE_MS).contains(&(now_ms - at_ms))
+            }
+        }
+    }
+
+    /// The bytes that this takes in the memory with its key `url`.
+    fn weight(&self, url: &str) -> u32 {
+        // About what the cache itself needs for an entry.
+        const ENTRY: usize = 256;
+        let png = match self {
+            Self::Picture { picture, .. } => picture.png.len(),
+            Self::Failure { .. } => 0,
+        };
+        u32::try_from(ENTRY + url.len() + png).unwrap_or(u32::MAX)
+    }
+}
+
+type WorldLimiter = RateLimiter<
+    WorldId,
+    HashMapStateStore<WorldId>,
+    TokioClock,
+    governor::middleware::NoOpMiddleware<std::time::Instant>,
+>;
+
+/// The pictures of the server: the finder, the fetch, and what the server keeps in memory and
+/// in a file.
 pub struct Images {
     rules: Rules,
     client: OnceLock<Option<reqwest::Client>>,
+    memory: Cache<String, Kept>,
+    file: Option<Arc<Store>>,
+    limiter: WorldLimiter,
+    places: Semaphore,
     /// The place of the one decode that can run.
     decodes: Arc<Semaphore>,
 }
 
-impl Default for Images {
-    fn default() -> Self {
-        Self::with_rules(Rules::public())
-    }
-}
-
 impl Images {
-    fn with_rules(rules: Rules) -> Self {
+    /// The pictures of the released server, which keeps them in the file at `file`. With none,
+    /// it keeps them in memory alone. The first picture makes the file.
+    #[must_use]
+    pub fn new(file: Option<PathBuf>) -> Self {
+        Self::with_rules(
+            Rules::public(),
+            file.map(|path| Store::new(path, FileLimits::RELEASED)),
+        )
+    }
+
+    fn with_rules(rules: Rules, file: Option<Store>) -> Self {
+        let quota = Quota::with_period(REFILL)
+            .expect("the time is not 0")
+            .allow_burst(BURST);
         Self {
             rules,
             client: OnceLock::new(),
+            memory: Cache::builder()
+                .max_capacity(MEMORY_MAX)
+                .weigher(|url: &String, kept: &Kept| kept.weight(url))
+                // The default policy can refuse a new picture and keep an older one.
+                .eviction_policy(EvictionPolicy::lru())
+                .build(),
+            file: file.map(Arc::new),
+            limiter: RateLimiter::hashmap_with_clock(quota, TokioClock),
+            places: Semaphore::new(PLACES),
             decodes: Arc::new(Semaphore::new(1)),
         }
     }
@@ -338,6 +443,94 @@ impl Images {
                     .ok()
             })
             .as_ref()
+    }
+
+    /// The picture at `url`, which a line of `world` names: a kept one, or else the one of its
+    /// host. Calls for one URL at the same time share one fetch.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of the fetch, or the one that the server keeps from an earlier fetch.
+    pub async fn get(&self, world: &WorldId, url: &str) -> Result<Arc<Picture>, Failure> {
+        self.get_at(world, url, time_ms(SystemTime::now())).await
+    }
+
+    async fn get_at(
+        &self,
+        world: &WorldId,
+        url: &str,
+        now_ms: i64,
+    ) -> Result<Arc<Picture>, Failure> {
+        let entry = self
+            .memory
+            .entry_by_ref(url)
+            .or_insert_with_if(self.load(world, url, now_ms), |kept| !kept.holds(now_ms))
+            .await;
+        let is_fresh = entry.is_fresh();
+        if is_fresh {
+            // The cache drops what is past its limit only now.
+            self.memory.run_pending_tasks().await;
+        }
+        match entry.into_value() {
+            Kept::Picture { picture, .. } => {
+                if !is_fresh {
+                    let url = url.to_owned();
+                    self.in_file(move |file| file.used(&url, now_ms)).await;
+                }
+                Ok(picture)
+            }
+            Kept::Failure { failure, .. } => Err(failure),
+        }
+    }
+
+    /// What the memory keeps for `url`: the picture of the file, or else the result of a fetch.
+    async fn load(&self, world: &WorldId, url: &str, now_ms: i64) -> Kept {
+        let key = url.to_owned();
+        let stored = self.in_file(move |file| file.get(&key, now_ms)).await;
+        if let Some(stored) = stored.flatten() {
+            return Kept::Picture {
+                picture: Arc::new(stored.picture),
+                fetched_ms: stored.fetched_ms,
+            };
+        }
+        match self.fetch_for(world, url).await {
+            Ok(picture) => {
+                let picture = Arc::new(picture);
+                let (key, added) = (url.to_owned(), Arc::clone(&picture));
+                self.in_file(move |file| file.add(&key, &added, now_ms))
+                    .await;
+                Kept::Picture {
+                    picture,
+                    fetched_ms: now_ms,
+                }
+            }
+            Err(failure) => Kept::Failure {
+                failure,
+                at_ms: now_ms,
+            },
+        }
+    }
+
+    /// The result of `work` on the file, or none for a server with no file.
+    async fn in_file<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Store) -> T + Send + 'static,
+    ) -> Option<T> {
+        let file = Arc::clone(self.file.as_ref()?);
+        tokio::task::spawn_blocking(move || work(&file)).await.ok()
+    }
+
+    /// Fetches the picture at `url` for `world`, if there is a place for one more fetch and the
+    /// world did not reach its limit. The place comes first, so a fetch that gets none takes
+    /// nothing from the limit.
+    async fn fetch_for(&self, world: &WorldId, url: &str) -> Result<Picture, Failure> {
+        let Ok(Ok(_place)) = timeout(PLACE_TIME, self.places.acquire()).await else {
+            return Err(Failure::Busy);
+        };
+        self.limiter
+            .check_key(world)
+            .map_err(|_| Failure::Limited)?;
+        self.fetch(url).await
     }
 
     /// Gets the picture at `url` from its host.
@@ -404,6 +597,9 @@ fn decode(file: &[u8]) -> Result<Picture, Failure> {
     let mut reader = ImageReader::new(Cursor::new(file))
         .with_guessed_format()
         .map_err(|_| Failure::NotAPicture)?;
+    if reader.format() == Some(ImageFormat::WebP) {
+        check_webp(file)?;
+    }
     let mut limits = Limits::no_limits();
     limits.max_alloc = Some(DECODED_MAX);
     reader.limits(limits);
@@ -434,6 +630,36 @@ fn decode(file: &[u8]) -> Result<Picture, Failure> {
         height: picture.height(),
         png,
     })
+}
+
+/// Checks the sizes in a WebP file, because the decoder of that format has no [`Limits`]. It
+/// makes a buffer of the size that a chunk names before it reads the chunk, and it decodes a
+/// `VP8` frame before it compares the size of the frame with the size of the picture.
+fn check_webp(file: &[u8]) -> Result<(), Failure> {
+    // The header of the file has 12 bytes, and the one of an animation frame has 16.
+    let mut lists = vec![file.get(12..).unwrap_or_default()];
+    while let Some(mut list) = lists.pop() {
+        while let Some((&[a, b, c, d, size @ ..], rest)) = list.split_first_chunk::<8>() {
+            let size = usize::try_from(u32::from_le_bytes(size)).unwrap_or(usize::MAX);
+            let data = rest.get(..size).ok_or(Failure::NotAPicture)?;
+            match &[a, b, c, d] {
+                b"ANMF" => lists.push(data.get(16..).ok_or(Failure::NotAPicture)?),
+                b"VP8 " => {
+                    let Some(&[w0, w1, h0, h1]) = data.get(6..10) else {
+                        return Err(Failure::NotAPicture);
+                    };
+                    // The top 2 bits of each side are a scale that the decoder ignores.
+                    let pixels = |bytes| u64::from(u16::from_le_bytes(bytes) & 0x3fff);
+                    if pixels([w0, w1]) * pixels([h0, h1]) * 3 > DECODED_MAX {
+                        return Err(Failure::TooManyPixels);
+                    }
+                }
+                _ => {}
+            }
+            list = rest.get(size + size % 2..).unwrap_or_default();
+        }
+    }
+    Ok(())
 }
 
 fn refused(error: &ImageError) -> Failure {

@@ -3592,6 +3592,7 @@ dependencies = [
  "tokio",
  "toml_edit",
  "tracing",
+ "tracing-subscriber",
  "url",
  "uuid",
 ]

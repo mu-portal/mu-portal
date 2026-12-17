@@ -1,6 +1,9 @@
 //! The tests of the pictures.
 
-use std::future::{Future, ready};
+use std::fs::{self, Permissions};
+use std::future::{Future, Ready, ready};
+use std::os::unix::fs::PermissionsExt as _;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use axum::Router;
@@ -18,7 +21,9 @@ use image::codecs::jpeg::JpegEncoder;
 use image::{Frame, ImageEncoder as _, Rgb, RgbImage, Rgba, RgbaImage};
 use mu_fake_server::certificates::{Authority, GameTls, params};
 use proptest::prelude::*;
+use rusqlite::Connection;
 use rustls::client::WebPkiServerVerifier;
+use tempfile::TempDir;
 use tokio::net::TcpStream;
 use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
@@ -188,10 +193,7 @@ impl<S: Send + 'static> Accept<TcpStream, S> for Counting {
 }
 
 impl Host {
-    async fn start<F>(
-        authority: &Authority,
-        answer: impl Fn(String) -> F + Send + Sync + 'static,
-    ) -> Self
+    fn start<F>(authority: &Authority, answer: impl Fn(String) -> F + Send + Sync + 'static) -> Self
     where
         F: Future<Output = Response> + Send + 'static,
     {
@@ -266,8 +268,8 @@ where
     F: Future<Output = Response> + Send + 'static,
 {
     let authority = Authority::new();
-    let host = Host::start(&authority, answer).await;
-    let images = Images::with_rules(rules_for(&authority, host.port));
+    let host = Host::start(&authority, answer);
+    let images = Images::with_rules(rules_for(&authority, host.port), None);
     (host, images)
 }
 
@@ -364,7 +366,7 @@ fn each_refused_network() {
 
 #[tokio::test]
 async fn a_name_with_a_local_address_is_refused() {
-    let images = Images::default();
+    let images = Images::new(None);
     assert_eq!(
         images.fetch("https://localhost/a.png").await,
         Err(Failure::Address)
@@ -407,10 +409,10 @@ async fn a_redirect_to_http_is_refused() {
 #[tokio::test]
 async fn a_redirect_to_another_port_is_refused() {
     let authority = Authority::new();
-    let other = Host::start(&authority, countdown).await;
+    let other = Host::start(&authority, countdown);
     let target = other.url("/0.png");
-    let host = Host::start(&authority, move |_| ready(redirect(&target))).await;
-    let images = Images::with_rules(rules_for(&authority, host.port));
+    let host = Host::start(&authority, move |_| ready(redirect(&target)));
+    let images = Images::with_rules(rules_for(&authority, host.port), None);
     let failure = images.fetch(&host.url("/a.png")).await;
     assert_eq!((failure, other.connections()), (Err(Failure::Redirect), 0));
 }
@@ -508,7 +510,7 @@ async fn a_body_with_no_end() {
         ready(body(
             None,
             futures::stream::repeat_with(move || {
-                let _held = &held;
+                std::hint::black_box(&held);
                 Ok(vec![0; 64 * 1024])
             }),
         ))
@@ -634,16 +636,18 @@ fn gif(width: u32, height: u32, frames: &[Rgba<u8>]) -> Vec<u8> {
     bytes
 }
 
+/// A chunk of a WebP file.
+fn chunk(name: [u8; 4], data: &[u8]) -> Vec<u8> {
+    let length = u32::try_from(data.len()).unwrap().to_le_bytes();
+    [&name[..], &length, data, &vec![0; data.len() % 2]].concat()
+}
+
 /// A WebP animation of 4 by 4 pixels with one frame for each color of `frames`. The crate writes
 /// no animation, so this puts the pictures that it writes into the chunks of one.
 fn webp(frames: &[Rgba<u8>]) -> Vec<u8> {
-    fn chunk(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
-        let length = u32::try_from(data.len()).unwrap().to_le_bytes();
-        [&name[..], &length, data, &vec![0; data.len() % 2]].concat()
-    }
     // The flag of an animation, and the width and the height, each less 1 in 3 bytes.
-    let mut chunks = chunk(b"VP8X", &[2, 0, 0, 0, 3, 0, 0, 3, 0, 0]);
-    chunks.extend(chunk(b"ANIM", &[0; 6]));
+    let mut chunks = chunk(*b"VP8X", &[2, 0, 0, 0, 3, 0, 0, 3, 0, 0]);
+    chunks.extend(chunk(*b"ANIM", &[0; 6]));
     for color in frames {
         let still = file(
             &DynamicImage::from(RgbaImage::from_pixel(4, 4, *color)),
@@ -652,9 +656,9 @@ fn webp(frames: &[Rgba<u8>]) -> Vec<u8> {
         // The place, the size, the time of 100 ms and the flags, then the chunk of the still.
         let mut frame = vec![0, 0, 0, 0, 0, 0, 3, 0, 0, 3, 0, 0, 100, 0, 0, 0];
         frame.extend(&still[12..]);
-        chunks.extend(chunk(b"ANMF", &frame));
+        chunks.extend(chunk(*b"ANMF", &frame));
     }
-    chunk(b"RIFF", &[b"WEBP", &chunks[..]].concat())
+    chunk(*b"RIFF", &[b"WEBP", &chunks[..]].concat())
 }
 
 #[tokio::test]
@@ -712,6 +716,52 @@ async fn a_huge_picture_is_not_decoded() {
     assert_eq!(fetched(bytes.to_vec()).await, Err(Failure::TooManyPixels));
 }
 
+/// A WebP file of `chunks` with a canvas of 1 by 1 pixel and the `flags` of its header.
+fn extended(flags: u8, chunks: &[Vec<u8>]) -> Vec<u8> {
+    let header = chunk(*b"VP8X", &[flags, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    chunk(*b"RIFF", &[b"WEBP", &header[..], &chunks.concat()].concat())
+}
+
+/// A lossless chunk with one pixel.
+fn one_pixel() -> Vec<u8> {
+    file(&DynamicImage::from(RgbImage::new(1, 1)), ImageFormat::WebP)[12..].to_vec()
+}
+
+#[test]
+fn a_webp_chunk_past_the_end_is_refused() {
+    let size = |picture: Result<Picture, Failure>| picture.map(|it| (it.width, it.height));
+    assert_eq!(size(decode(&extended(0, &[one_pixel()]))), Ok((1, 1)));
+    for name in [*b"EXIF", *b"XMP "] {
+        let huge = [&name[..], &[0xff; 4]].concat();
+        assert_eq!(
+            size(decode(&extended(0, &[one_pixel(), huge]))),
+            Err(Failure::NotAPicture),
+            "{name:?}"
+        );
+    }
+}
+
+#[test]
+fn a_huge_frame_in_a_small_webp_is_not_decoded() {
+    // The start of a key frame of 16383 by 16383 pixels.
+    let frame = chunk(
+        *b"VP8 ",
+        &[0x10, 0, 0, 0x9d, 0x01, 0x2a, 0xff, 0x3f, 0xff, 0x3f],
+    );
+    let still = extended(0, std::slice::from_ref(&frame));
+    let moving = extended(
+        2,
+        &[
+            chunk(*b"ANIM", &[0; 6]),
+            chunk(*b"ANMF", &[&[0; 16], &frame[..]].concat()),
+        ],
+    );
+    assert_eq!(
+        [decode(&still), decode(&moving)],
+        [Err(Failure::TooManyPixels), Err(Failure::TooManyPixels)]
+    );
+}
+
 #[tokio::test]
 async fn a_large_picture_gets_smaller() {
     let picture = fetched(png(4000, 2000)).await.unwrap();
@@ -753,7 +803,7 @@ async fn waits_for_the_decode(images: &Images) {
 #[tokio::test]
 async fn one_decode_at_a_time() {
     for goes_away in [false, true] {
-        let images = Arc::new(Images::default());
+        let images = Arc::new(Images::new(None));
         let (end, wait) = std::sync::mpsc::channel::<()>();
         let (started, start) = oneshot::channel();
         let first = {
@@ -838,4 +888,527 @@ async fn metadata_does_not_reach_the_client() {
     let before = count(&bytes);
     let picture = fetched(bytes).await.unwrap();
     assert_eq!((before, count(&picture.png)), (2, 0));
+}
+
+// The memory, the limit of a world and the places.
+
+const MINUTE: i64 = 60 * 1000;
+const DAY: i64 = 24 * 60 * MINUTE;
+
+fn aria() -> WorldId {
+    "alpha/aria".parse().unwrap()
+}
+
+/// Uses up the fetches that `world` can start at once.
+fn reach_limit(images: &Images, world: &WorldId) {
+    for _ in 0..30 {
+        images.limiter.check_key(world).unwrap();
+    }
+}
+
+/// Answers each path with a small picture.
+fn small(_: String) -> Ready<Response> {
+    ready(png(3, 2).into_response())
+}
+
+/// Polls `call` one time, so that its timers run, and makes sure that it waits.
+async fn starts_to_wait<T>(call: &mut (impl Future<Output = T> + Unpin)) {
+    assert!(futures::poll!(call).is_pending());
+}
+
+#[tokio::test]
+async fn two_calls_make_one_request() {
+    let (host, images) = host(small).await;
+    let (world, url) = (aria(), host.url("/a.png"));
+    let (first, second) = tokio::join!(images.get(&world, &url), images.get(&world, &url));
+    assert_eq!(
+        (first.is_ok(), first == second, host.requests_for("/a.png")),
+        (true, true, 1)
+    );
+}
+
+#[tokio::test]
+async fn a_failure_stays_ten_minutes() {
+    let (host, images) = host(|_| ready(StatusCode::NOT_FOUND.into_response())).await;
+    let url = host.url("/a.png");
+    let mut requests = Vec::new();
+    for minutes in [0, 9, 11] {
+        let failure = images.get_at(&aria(), &url, minutes * MINUTE).await;
+        assert_eq!(failure, Err(Failure::Status(404)));
+        requests.push(host.requests_for("/a.png"));
+    }
+    assert_eq!(requests, [1, 1, 2]);
+}
+
+/// A PNG of 960 by 960 pixels of random colors with transparency, which no encoder makes small.
+fn noise(seed: u64) -> Vec<u8> {
+    let mut state = seed + 1;
+    let picture = RgbaImage::from_fn(960, 960, |_, _| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        let [.., r, g, b, a] = state.to_be_bytes();
+        Rgba([r, g, b, a])
+    });
+    file(&DynamicImage::from(picture), ImageFormat::Png)
+}
+
+#[tokio::test]
+async fn the_memory_has_a_limit() {
+    let cache = Cached::new(|path| {
+        let seed = path.trim_matches(|c: char| !c.is_ascii_digit()).parse();
+        ready(noise(seed.unwrap()).into_response())
+    })
+    .await;
+    let images = cache.images(FileLimits::RELEASED);
+    let url = |n: i64| cache.host.url(&format!("/{n}.png"));
+    for n in 0..10 {
+        images.get_at(&aria(), &url(n), n).await.unwrap();
+        // So the picture that nobody used for the longest time is the one of `/1.png`.
+        images.get_at(&aria(), &url(0), n).await.unwrap();
+    }
+    let holds = |n| images.memory.contains_key(&url(n));
+    assert_eq!((holds(9), holds(0), holds(1)), (true, true, false));
+    assert!(images.memory.weighted_size() <= 32 * 1024 * 1024);
+    assert_eq!(cache.count("pictures"), 10);
+}
+
+#[tokio::test]
+async fn thirty_fetches_at_once() {
+    let (host, images) = host(small).await;
+    let _held = HeldClock::hold();
+    let (world, urls) = (
+        aria(),
+        (0..31)
+            .map(|n| host.url(&format!("/{n}.png")))
+            .collect::<Vec<_>>(),
+    );
+    let calls = urls.iter().map(|url| images.get(&world, url));
+    let answers = futures::future::join_all(calls).await;
+    let refused: Vec<_> = answers.into_iter().filter_map(Result::err).collect();
+    assert_eq!(
+        (refused, host.requests.borrow().len()),
+        (vec![Failure::Limited], 30)
+    );
+}
+
+#[tokio::test]
+async fn one_more_fetch_each_two_seconds() {
+    let (host, images) = host(small).await;
+    let _held = HeldClock::hold();
+    reach_limit(&images, &aria());
+    tokio::time::advance(Duration::from_secs(3)).await;
+    let first = images.get(&aria(), &host.url("/a.png")).await;
+    let second = images.get(&aria(), &host.url("/b.png")).await;
+    assert_eq!(
+        (first.is_ok(), second, host.requests_for("/b.png")),
+        (true, Err(Failure::Limited), 0)
+    );
+}
+
+#[tokio::test]
+async fn the_limit_ends_after_a_minute() {
+    let (host, images) = host(small).await;
+    let _held = HeldClock::hold();
+    reach_limit(&images, &aria());
+    let url = host.url("/a.png");
+    let refused = images.get_at(&aria(), &url, 0).await;
+    tokio::time::advance(Duration::from_secs(60)).await;
+    let later = images.get_at(&aria(), &url, MINUTE).await;
+    assert_eq!((refused, later.is_ok()), (Err(Failure::Limited), true));
+}
+
+#[tokio::test]
+async fn another_world_has_its_own_limit() {
+    let (host, images) = host(small).await;
+    let _held = HeldClock::hold();
+    reach_limit(&images, &aria());
+    let bryn = "beta/bryn".parse().unwrap();
+    assert!(images.get(&bryn, &host.url("/a.png")).await.is_ok());
+}
+
+#[tokio::test]
+async fn a_kept_picture_needs_no_fetch() {
+    let (host, images) = host(small).await;
+    let _held = HeldClock::hold();
+    let url = host.url("/a.png");
+    let bryn = "beta/bryn".parse().unwrap();
+    let first = images.get(&bryn, &url).await.unwrap();
+    reach_limit(&images, &aria());
+    assert_eq!(images.get(&aria(), &url).await, Ok(first));
+}
+
+/// Starts 4 fetches and waits until `host` got them. Their hosts answer at `/1.png` to
+/// `/4.png`.
+async fn take_places(images: &Arc<Images>, host: &Host) {
+    for n in 1..=4 {
+        let (images, url) = (Arc::clone(images), host.url(&format!("/{n}.png")));
+        tokio::spawn(async move { images.get(&aria(), &url).await });
+    }
+    host.got(4).await;
+}
+
+#[tokio::test]
+async fn a_fifth_fetch_waits() {
+    let (host, images) = host(|path| async move {
+        match path.as_str() {
+            "/1.png" => tokio::time::sleep(Duration::from_secs(1)).await,
+            "/5.png" => {}
+            _ => std::future::pending().await,
+        }
+        small(path).await
+    })
+    .await;
+    let images = Arc::new(images);
+    let _held = HeldClock::hold();
+    take_places(&images, &host).await;
+    let (world, url) = (aria(), host.url("/5.png"));
+    let mut fifth = Box::pin(images.get(&world, &url));
+    starts_to_wait(&mut fifth).await;
+    let early = host.requests_for("/5.png");
+    tokio::time::advance(Duration::from_millis(1001)).await;
+    assert_eq!((early, fifth.await.is_ok()), (0, true));
+}
+
+#[tokio::test]
+async fn a_fifth_fetch_waits_too_long() {
+    let (host, images) = host(|_| std::future::pending::<Response>()).await;
+    let images = Arc::new(images);
+    let _held = HeldClock::hold();
+    take_places(&images, &host).await;
+    let (world, url) = (aria(), host.url("/5.png"));
+    let mut fifth = Box::pin(images.get(&world, &url));
+    starts_to_wait(&mut fifth).await;
+    tokio::time::advance(Duration::from_millis(4999)).await;
+    starts_to_wait(&mut fifth).await;
+    tokio::time::advance(Duration::from_millis(2)).await;
+    assert_eq!((fifth.await, host.connections()), (Err(Failure::Busy), 4));
+}
+
+// The file.
+
+/// A [`Host`], and the directory of a file of pictures that outlives each [`Images`].
+struct Cached {
+    host: Host,
+    rules: Rules,
+    dir: TempDir,
+}
+
+impl Cached {
+    async fn new<F>(answer: impl Fn(String) -> F + Send + Sync + 'static) -> Self
+    where
+        F: Future<Output = Response> + Send + 'static,
+    {
+        let (host, images) = host(answer).await;
+        Self {
+            host,
+            rules: images.rules,
+            dir: tempfile::tempdir().unwrap(),
+        }
+    }
+
+    /// A host with another picture at each of `/1.png` to `/9.png`.
+    async fn with_pictures() -> Self {
+        Self::new(|path| ready(numbered(path.as_bytes()[1] - b'0').into_response())).await
+    }
+
+    fn path(&self) -> PathBuf {
+        self.dir.path().join("mu").join("images.db")
+    }
+
+    /// The pictures of a server that starts now.
+    fn images(&self, limits: FileLimits) -> Images {
+        Images::with_rules(self.rules.clone(), Some(Store::new(self.path(), limits)))
+    }
+
+    fn conn(&self) -> Connection {
+        Connection::open(self.path()).unwrap()
+    }
+
+    /// The count of the rows of `table`.
+    fn count(&self, table: &str) -> i64 {
+        self.conn()
+            .query_row(&format!("SELECT count(*) FROM {table}"), [], |row| {
+                row.get(0)
+            })
+            .unwrap()
+    }
+
+    /// The paths of the URLs in the file, in their order.
+    fn paths(&self) -> Vec<String> {
+        let conn = self.conn();
+        let mut urls = conn.prepare("SELECT url FROM urls ORDER BY url").unwrap();
+        urls.query_map([], |row| row.get::<_, String>(0))
+            .unwrap()
+            .map(|url| Url::parse(&url.unwrap()).unwrap().path().to_owned())
+            .collect()
+    }
+
+    /// Asks a server that starts now for `/1.png`, and then one that starts after it. Gives
+    /// whether both gave the picture, and the count of the requests.
+    async fn after_a_fault(&self) -> (bool, usize) {
+        let expected = Ok(Arc::new(decode(&numbered(1)).unwrap()));
+        let before = self.host.requests_for("/1.png");
+        let mut are_good = true;
+        for _ in 0..2 {
+            let images = self.images(FileLimits::RELEASED);
+            are_good &= images.get(&aria(), &self.host.url("/1.png")).await == expected;
+        }
+        (are_good, self.host.requests_for("/1.png") - before)
+    }
+}
+
+/// A picture that differs for each `n`.
+fn numbered(n: u8) -> Vec<u8> {
+    png(u32::from(n), 1)
+}
+
+#[tokio::test]
+async fn a_picture_outlives_a_restart() {
+    let cache = Cached::with_pictures().await;
+    assert_eq!(cache.after_a_fault().await, (true, 1));
+}
+
+#[tokio::test]
+async fn the_file_gives_what_the_memory_lost() {
+    let cache = Cached::with_pictures().await;
+    let images = cache.images(FileLimits::RELEASED);
+    let url = cache.host.url("/1.png");
+    let first = images.get(&aria(), &url).await.unwrap();
+    images.memory.invalidate(&url).await;
+    let second = images.get(&aria(), &url).await.unwrap();
+    assert_eq!((second, cache.host.requests_for("/1.png")), (first, 1));
+}
+
+#[tokio::test]
+async fn a_picture_stays_thirty_days() {
+    let cache = Cached::with_pictures().await;
+    let images = cache.images(FileLimits::RELEASED);
+    let url = cache.host.url("/1.png");
+    let mut requests = Vec::new();
+    for now in [0, 30 * DAY - MINUTE, 30 * DAY + MINUTE] {
+        images.get_at(&aria(), &url, now).await.unwrap();
+        requests.push(cache.host.requests_for("/1.png"));
+    }
+    assert_eq!(requests, [1, 1, 2], "with no restart");
+
+    let url = cache.host.url("/2.png");
+    images.get_at(&aria(), &url, 31 * DAY).await.unwrap();
+    let images = cache.images(FileLimits::RELEASED);
+    images.get_at(&aria(), &url, 60 * DAY).await.unwrap();
+    let early = cache.host.requests_for("/2.png");
+    images.get_at(&aria(), &url, 62 * DAY).await.unwrap();
+    let late = cache.host.requests_for("/2.png");
+    assert_eq!((early, late), (1, 2), "with a restart");
+
+    let other = cache.host.url("/3.png");
+    images.get_at(&aria(), &other, 93 * DAY).await.unwrap();
+    assert_eq!(
+        (cache.paths(), cache.count("pictures")),
+        (vec!["/3.png".to_owned()], 1),
+        "with no call"
+    );
+}
+
+#[tokio::test]
+async fn the_longest_unused_picture_goes() {
+    let cache = Cached::with_pictures().await;
+    let bytes: usize = (1..=3)
+        .map(|n| decode(&numbered(n)).unwrap().png.len())
+        .sum();
+    // One byte too few for all three.
+    let images = cache.images(FileLimits {
+        bytes: i64::try_from(bytes).unwrap() - 1,
+        urls: 100,
+    });
+    for (now, path) in [(1, "/1.png"), (2, "/2.png"), (3, "/1.png"), (4, "/3.png")] {
+        let url = cache.host.url(path);
+        images.get_at(&aria(), &url, now).await.unwrap();
+    }
+    assert_eq!(
+        (cache.host.requests_for("/1.png"), cache.paths()),
+        (1, vec!["/1.png".to_owned(), "/3.png".to_owned()])
+    );
+}
+
+#[tokio::test]
+async fn one_picture_at_many_urls() {
+    let cache = Cached::new(small).await;
+    let images = cache.images(FileLimits {
+        bytes: 1024,
+        urls: 3,
+    });
+    for (now, path) in (1..).zip(["/1.png", "/2.png", "/3.png", "/1.png", "/4.png"]) {
+        let url = cache.host.url(path);
+        images.get_at(&aria(), &url, now).await.unwrap();
+    }
+    assert_eq!(
+        (cache.paths(), cache.count("pictures")),
+        (
+            ["/1.png", "/3.png", "/4.png"].map(str::to_owned).to_vec(),
+            1
+        )
+    );
+}
+
+#[tokio::test]
+async fn the_file_has_private_permissions() {
+    let cache = Cached::with_pictures().await;
+    let images = cache.images(FileLimits::RELEASED);
+    images
+        .get(&aria(), &cache.host.url("/1.png"))
+        .await
+        .unwrap();
+    // With the files that SQLite keeps beside it while the server runs.
+    let modes: Vec<u32> = fs::read_dir(cache.path().parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().metadata().unwrap().permissions().mode() & 0o777)
+        .collect();
+    assert_eq!((modes.is_empty(), modes), (false, vec![0o600; 3]));
+}
+
+#[tokio::test]
+async fn a_damaged_file_is_replaced() {
+    let cache = Cached::with_pictures().await;
+    fs::create_dir(cache.path().parent().unwrap()).unwrap();
+    fs::write(cache.path(), "no database ".repeat(1000)).unwrap();
+    assert_eq!(cache.after_a_fault().await, (true, 1), "no database");
+
+    let mut bytes = fs::read(cache.path()).unwrap();
+    bytes[4096..].fill(0xff);
+    fs::write(cache.path(), bytes).unwrap();
+    assert_eq!(cache.after_a_fault().await, (true, 1), "damaged pages");
+}
+
+#[tokio::test]
+async fn a_file_of_a_later_format_is_replaced() {
+    let cache = Cached::with_pictures().await;
+    cache.after_a_fault().await;
+    cache.conn().pragma_update(None, "user_version", 2).unwrap();
+    let after = cache.after_a_fault().await;
+    let format: i64 = cache
+        .conn()
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!((after, format), ((true, 1), 1));
+}
+
+#[tokio::test]
+async fn a_damaged_picture_is_fetched_again() {
+    let cache = Cached::with_pictures().await;
+    cache.after_a_fault().await;
+    cache
+        .conn()
+        .execute("UPDATE pictures SET png = x'00'", [])
+        .unwrap();
+    assert_eq!(cache.after_a_fault().await, (true, 1));
+}
+
+/// The log lines of a test.
+#[derive(Clone, Default)]
+struct Logs(Arc<Mutex<Vec<u8>>>);
+
+impl io::Write for Logs {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.lock().unwrap().write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_file_that_cannot_be_written_stops_no_picture() {
+    if rustix::process::geteuid().is_root() {
+        // Root can write into each directory.
+        return;
+    }
+    let logs = Logs::default();
+    let writer = logs.clone();
+    let dispatch = tracing::Dispatch::new(
+        tracing_subscriber::fmt()
+            .with_writer(move || writer.clone())
+            .with_ansi(false)
+            .finish(),
+    );
+    let _here = tracing::dispatcher::set_default(&dispatch);
+    // The work on the file runs in the blocking threads of the runtime.
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .on_thread_start(move || {
+            std::mem::forget(tracing::dispatcher::set_default(&dispatch));
+        })
+        .build()
+        .unwrap();
+    let (cache, are_good) = runtime.block_on(async {
+        let cache = Cached::with_pictures().await;
+        fs::set_permissions(cache.dir.path(), Permissions::from_mode(0o500)).unwrap();
+        let images = cache.images(FileLimits::RELEASED);
+        let mut are_good = Vec::new();
+        for path in ["/1.png", "/2.png"] {
+            are_good.push(images.get(&aria(), &cache.host.url(path)).await.is_ok());
+        }
+        (cache, are_good)
+    });
+    let log = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+    let file = cache.path().display().to_string();
+    assert_eq!(
+        (
+            are_good,
+            log.matches("WARN").count(),
+            log.matches(&file).count(),
+            log.contains("https://"),
+        ),
+        (vec![true, true], 1, 1, false),
+        "{log}"
+    );
+}
+
+/// A step on a store: whether it adds a picture or only uses a URL, the URL and the picture.
+fn step() -> impl Strategy<Value = (bool, u8, u8)> {
+    (any::<bool>(), 0..8_u8, 1..8_u8)
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(48))]
+
+    #[test]
+    fn the_file_stays_in_its_limits(
+        bytes in 1..40_i64,
+        urls in 1..6_i64,
+        steps in prop::collection::vec(step(), 1..24),
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("images.db");
+        let store = Store::new(path.clone(), FileLimits { bytes, urls });
+        for (now, (adds, url, size)) in (1..).zip(steps) {
+            let url = format!("https://example.com/{url}.png");
+            if adds {
+                let png = vec![size; usize::from(size) * 3];
+                let content_id = hex::encode(Sha256::digest(&png));
+                store.add(&url, &Picture { content_id, width: 1, height: 1, png }, now);
+            } else {
+                store.get(&url, now);
+            }
+            if !path.exists() {
+                continue;
+            }
+            let held: (i64, i64, i64, i64) = Connection::open(&path)
+                .unwrap()
+                .query_row(
+                    "SELECT (SELECT coalesce(sum(length(png)), 0) FROM pictures),
+                         (SELECT count(*) FROM urls),
+                         (SELECT count(*) FROM pictures
+                          WHERE content_id NOT IN (SELECT content_id FROM urls)),
+                         (SELECT count(*) FROM urls
+                          WHERE content_id NOT IN (SELECT content_id FROM pictures))",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                )
+                .unwrap();
+            prop_assert!(held.0 <= bytes && held.1 <= urls, "{held:?}");
+            prop_assert_eq!((held.2, held.3), (0, 0));
+        }
+    }
 }

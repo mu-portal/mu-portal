@@ -52,7 +52,7 @@ pub use secret::{
     BadPassword, BadSecretRef, EnvSecretStore, READ_LIMIT, Secret, SecretError, SecretRef,
     SecretSource, SecretStore, check_new_password, load_password,
 };
-pub use session::{SCRIPTS_APPLIED, SETTINGS_APPLIED, WorldState, WorldStatus};
+pub use session::{SCRIPTS_APPLIED, SETTINGS_APPLIED, TokioClock, WorldState, WorldStatus};
 pub use transport::{ByteStream, TcpTransport, Transport};
 pub use ulid::Ulid;
 pub use world::{

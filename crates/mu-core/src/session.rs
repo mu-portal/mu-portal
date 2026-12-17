@@ -209,7 +209,7 @@ pub(crate) fn run_handlers(handlers: &[Arc<dyn Handler>], router: &Router, event
 
 /// The clock of the rate limit. It reads tokio time, so a paused clock drives it.
 #[derive(Clone, Copy, Debug, Default)]
-struct TokioClock;
+pub struct TokioClock;
 
 impl Clock for TokioClock {
     type Instant = std::time::Instant;

@@ -125,6 +125,8 @@ The crate `image` with only the features `png`, `jpeg`, `gif` and `webp` does th
 5. The orientation tag turns the small picture. The box is a square, so the result is the same as a turn before step 4, and it needs no second large buffer.
 6. The PNG encoder writes 8-bit RGBA or RGB.
 
+The decoder of WebP takes no limit, so a check of the sizes in the file comes before step 2. A chunk that names more bytes than the file has gives `not-a-picture`. A lossy frame of more than 128 MiB gives `too-many-pixels`, also inside a small picture.
+
 So a terminal never gets a byte of the file, and the metadata of a photo goes away. A panic of a decoder ends only its task and gives the result `not-a-picture`.
 
 The alternative is to pass the file on. Kitty takes only PNG, so most files need a decode anyway, and a decoder of a terminal would then read bytes of a stranger.
@@ -366,6 +368,7 @@ The facts of task 1.2 come from the documentation and the source of each version
 
 - `reqwest`: `dns_resolver` replaces the resolver of the client, and the connection goes to the addresses that it gave. A host that is an address skips the resolver, so `validate_url` is the only check for it. `resolve` and `resolve_to_addrs` go around the resolver, so the code never calls them. `without_url` removes the URL from an error.
 - `image`: `with_guessed_format` keeps the old format if it finds none, and a reader from bytes has none. `ImageReader::decode` takes the bytes of the picture from `max_alloc`, and `into_decoder` does not. `orientation` comes from the decoder before the decode. The decoders of GIF and WebP give the first frame. The decoder of JPEG takes no limit of the memory. For a progressive file it holds 2 bytes for each sample of each channel. That is 2 times the picture for three channels, and 8/3 for four channels, because the picture comes out as RGB.
+- `image`: the decoder of WebP ignores `Limits`. It makes a buffer of the size that the header of the Exif chunk names, which can be 4 GiB, and it decodes a lossy frame before it compares the size of the frame with the size of the picture. So the server walks the chunks of the file first. A walk is 8 bytes for each chunk, and no crate in the workspace gives the chunks of a file, so this is our own code.
 - `image`: `thumbnail` works on whole numbers, makes no copy between, and keeps each side at 1 pixel or more. It also makes a small picture larger, so the code calls it only for a large one.
 - `moka`: `or_insert_with_if` joins the calls for one key and replaces a value for which its check gives true. If the first caller goes away, the next one runs its own load. The policy is `EvictionPolicy::lru()`.
 - `linkify`: a link needs a scheme, and the finder leaves out the punctuation after it.
