@@ -109,7 +109,7 @@ pub(crate) fn led(theme: &Theme, part: Part, text: String) -> String {
 
 /// The line `text` with the dim prefix `<owner>: ` in front, and `spans` moved past it.
 fn prefixed(owner: &str, text: &str, spans: &[(usize, Style)]) -> Shown {
-    let prefix = format!("{owner}: ");
+    let prefix = format!("{}: ", clean(owner));
     let start = prefix.len();
     let mut moved = vec![(0, Style::default().add_modifier(Modifier::DIM))];
     if spans.first().is_none_or(|(offset, _)| *offset != 0) {
@@ -365,6 +365,14 @@ mod tests {
 
     fn held(window: &Window) -> std::ops::Range<u64> {
         window.start..window.stop()
+    }
+
+    #[test]
+    fn an_owner_gives_no_control_character() {
+        let owner = "a\u{1b}]0;x\u{7}";
+        let Shown { text, spans } = prefixed(owner, "hi", &[]);
+        assert!(!text.contains(char::is_control), "{text:?}");
+        assert_eq!(&text[spans[1].0..], "hi");
     }
 
     #[test]

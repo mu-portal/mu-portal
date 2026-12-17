@@ -7,7 +7,9 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
-use crate::edge::{Line, LineKind, Owner, Page, PaneId, PaneKey, StyleRun, StyledText, TextStyle};
+use crate::edge::{
+    Bounds, Line, LineKind, Owner, Page, PaneId, PaneKey, StyleRun, StyledText, TextStyle,
+};
 use crate::text::clean_styled;
 
 #[cfg(test)]
@@ -248,15 +250,6 @@ impl Pane {
             unfinished: None,
         }
     }
-}
-
-/// The numbers of the lines that a pane holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Bounds {
-    /// The number of the oldest line. In a pane with no line, it is the number of the next line.
-    pub oldest: u64,
-    /// The number of the newest line, or none in a pane with no line.
-    pub newest: Option<u64>,
 }
 
 /// The output panes, and the id of each pane by its key. A new id comes only from

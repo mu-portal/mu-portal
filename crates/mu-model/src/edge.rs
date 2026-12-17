@@ -1,7 +1,7 @@
 //! The types that the interface of the core carries. Each one holds only owned values, and no
 //! type of the API or of the API client.
 
-use mu_config::layout::{BlockId, BlockKind};
+use mu_config::layout::BlockId;
 use mu_config::theme::Color;
 
 /// Who a pane or a line belongs to.
@@ -15,35 +15,6 @@ pub enum Owner {
     All,
 }
 
-impl Owner {
-    /// The owner `World` of `world`, or `Client` for no world.
-    #[must_use]
-    pub fn of(world: Option<&str>) -> Self {
-        world.map_or(Self::Client, |id| Self::World(id.to_owned()))
-    }
-
-    /// The owner of the pane of an output in the layout of `world`: `All` for an output of
-    /// all worlds, and the owner of `world` for each other output. This is the one
-    /// rule of the owner of an output pane.
-    #[must_use]
-    pub fn of_output(all_worlds: bool, world: Option<&str>) -> Self {
-        if all_worlds {
-            Self::All
-        } else {
-            Self::of(world)
-        }
-    }
-
-    /// The world of the owner `World`, and none for each other owner.
-    #[must_use]
-    pub fn world(&self) -> Option<&str> {
-        match self {
-            Self::World(id) => Some(id),
-            Self::Client | Self::All => None,
-        }
-    }
-}
-
 /// The name of an output pane or an editor: its owner and the id of its block.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PaneKey {
@@ -51,20 +22,6 @@ pub struct PaneKey {
     pub owner: Owner,
     /// The id of the block.
     pub id: BlockId,
-}
-
-impl PaneKey {
-    /// The key of the block `id` of `owner`.
-    #[must_use]
-    pub const fn new(owner: Owner, id: BlockId) -> Self {
-        Self { owner, id }
-    }
-
-    /// The key of the output `main` of `world`, or of no world.
-    #[must_use]
-    pub fn main(world: Option<&str>) -> Self {
-        Self::new(Owner::of(world), BlockId::of(BlockKind::Output))
-    }
 }
 
 /// The id of an output pane. It names one pane while the core lives.
@@ -84,6 +41,15 @@ impl PaneId {
     pub(crate) fn index(self) -> usize {
         usize::try_from(self.0).unwrap_or(usize::MAX)
     }
+}
+
+/// The numbers of the lines that a pane holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bounds {
+    /// The number of the oldest line. In a pane with no line, it is the number of the next line.
+    pub oldest: u64,
+    /// The number of the newest line, or none in a pane with no line.
+    pub newest: Option<u64>,
 }
 
 /// The level of a notice of the client.
@@ -168,16 +134,6 @@ pub struct StyledText {
     pub text: String,
     /// The runs of the text with a style, in order.
     pub runs: Vec<StyleRun>,
-}
-
-impl From<&str> for StyledText {
-    /// Text with no style.
-    fn from(text: &str) -> Self {
-        Self {
-            text: text.to_owned(),
-            runs: Vec::new(),
-        }
-    }
 }
 
 /// One line of a pane.

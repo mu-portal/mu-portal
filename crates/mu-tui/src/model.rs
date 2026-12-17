@@ -13,7 +13,9 @@ use mu_config::layout::{BlockId, BlockKind, Layout};
 use mu_config::stream::StreamName;
 use mu_config::{Choice, KeyContext, Label, Segment};
 use mu_model::{CLIENT_MAIN, LineKind, StyledText};
-pub use mu_model::{Level, Owner, PaneId, PaneKey};
+pub use mu_model::{FALLBACK_LAYOUT, Level, NO_OUTPUT_MAX, Owner, PaneId, PaneKey};
+pub(crate) use mu_model::{Inserted, World, WorldLayouts};
+use mu_model::{Kept, LayoutSet, Notices, Session, Shown};
 use mu_proto::World as ProtoWorld;
 
 use crate::config::Echo;
@@ -26,10 +28,7 @@ mod editors;
 mod edits;
 mod keys;
 mod late_replies;
-mod layout_set;
-mod notices;
 mod panes;
-mod session;
 #[cfg(test)]
 mod tests;
 
@@ -40,14 +39,7 @@ use keys::Keys;
 pub(crate) use keys::{HintForm, Stepped};
 use late_replies::LateReplies;
 pub(crate) use late_replies::Taken;
-pub use layout_set::FALLBACK_LAYOUT;
-use layout_set::LayoutSet;
-pub(crate) use layout_set::WorldLayouts;
-pub use notices::NO_OUTPUT_MAX;
-use notices::{Kept, Notices, Shown};
 use panes::Panes;
-use session::Session;
-pub(crate) use session::{Inserted, World};
 
 /// The text `1 line` or `<count> lines`.
 pub(crate) fn line_count(count: usize) -> String {
