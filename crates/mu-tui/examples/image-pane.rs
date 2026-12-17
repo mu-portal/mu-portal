@@ -11,9 +11,9 @@ use std::sync::Arc;
 use std::{env, fs};
 
 use mu_model::{Line, LineKind};
-use mu_tui::pictures::{CELL, size_in_cells};
+use mu_tui::pictures::{CELL, Pictures, size_in_cells};
 use mu_tui::screen::{self, Restore, Screen};
-use mu_tui::{Caps, Image, OutputPane, PaneState, Pictures, kitty, probe};
+use mu_tui::{Caps, Image, OutputPane, PaneState, kitty, probe};
 use termina::event::{KeyCode, KeyEventKind, Modifiers};
 use termina::{Event, EventReader};
 

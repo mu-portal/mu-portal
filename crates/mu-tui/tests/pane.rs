@@ -5,9 +5,10 @@ use std::sync::Arc;
 
 use mu_config::theme::Color as TextColor;
 use mu_model::{Line, LineKind, StyleRun, StyledText, TextStyle};
+use mu_tui::pictures::Pictures;
 use mu_tui::probe::Outcome;
 use mu_tui::width::Profile;
-use mu_tui::{Caps, Image, LineId, Look, OutputPane, PaneState, Pictures, Position, Source};
+use mu_tui::{Caps, Image, LineId, Look, OutputPane, PaneState, Position, Source};
 use ratatui::buffer::{Buffer, CellDiffOption};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};

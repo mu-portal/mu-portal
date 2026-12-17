@@ -102,7 +102,8 @@ pub enum LineKind {
     System,
     /// A notice of the client.
     Notice(Level),
-    /// A picture that the line above it names. The text of the line is the URL.
+    /// A picture that a line of the game names. Its line comes after the text of that line, and the
+    /// text of this line is the URL.
     Image {
         /// The number of the event, which [`Core::ask_picture`](crate::Core::ask_picture) needs.
         event: u64,

@@ -14,7 +14,8 @@ use crate::update::Effect;
 /// The most pictures that the terminal holds.
 const HELD_MAX: usize = 64;
 
-/// The most URLs that the client keeps for one picture of the terminal.
+/// The most URLs that the client keeps for one picture of the terminal. More stay while all of
+/// them are on the screen.
 const URLS_MAX: usize = 64;
 
 /// The most refused pictures that the client remembers.
@@ -38,7 +39,8 @@ struct Held {
     /// The content id of the server.
     content: String,
     image: Image,
-    /// The number of the last frame that showed a line of the picture.
+    /// The number of the last frame that showed a line of the picture. A picture that came while
+    /// no line of it was on the screen counts as seen one frame earlier.
     seen: u64,
     /// The URLs whose lines show the picture, oldest first.
     urls: VecDeque<String>,
@@ -214,8 +216,8 @@ impl Album {
         effects
     }
 
-    /// Shows the picture at `at` in the lines of `url`, which the frame `seen` showed. Over the
-    /// most URLs of one picture, the oldest one that is not on the screen goes.
+    /// Shows the picture at `at` in the lines of `url`, and counts it as seen in the frame `seen`.
+    /// Over the most URLs of one picture, the oldest one that is not on the screen goes.
     fn add_url(&mut self, at: usize, url: &str, seen: u64) {
         let Some(held) = self.held.get_mut(at) else {
             return;

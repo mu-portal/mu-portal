@@ -305,7 +305,8 @@ impl Pending {
                 continue;
             };
             let loading = matches!(msg, Msg::Loading);
-            // A request changes nothing on the screen, so no frame follows only from a frame.
+            // A request can change the row of a failed picture back to its URL. That waits for the
+            // next frame, so a frame alone never causes another one.
             let drawn = matches!(msg, Msg::Drawn);
             let effects = take(model, clock, msg, restore)?;
             self.frame |= !drawn && needs_frame(model, loading);

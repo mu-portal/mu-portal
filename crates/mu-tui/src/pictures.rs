@@ -75,8 +75,8 @@ impl Pictures {
         self.states.insert(url.to_owned(), State::Shown(image));
     }
 
-    /// Shows `reason` and the URL in each line of `url`. A control character of the reason shows as
-    /// U+FFFD.
+    /// Shows `reason` and the URL in each line of `url`. Each control character of the reason shows
+    /// as U+FFFD, and a tab as a space.
     pub fn fail(&mut self, url: &str, reason: &str) {
         self.fail_until(url, reason, None);
     }

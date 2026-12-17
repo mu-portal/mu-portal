@@ -62,7 +62,7 @@ fn text(key: KeyEvent) -> Option<char> {
     }
 }
 
-/// The keys of the user when `key` shows that the Alt+`_` before it started no answer.
+/// Alt+`_` and `key`, when `key` shows that they are no answer. The keys between them are lost.
 fn no_answer(key: KeyEvent) -> Taken {
     Taken::Keys(vec![KeyEvent::new(KeyCode::Char('_'), Modifiers::ALT), key])
 }

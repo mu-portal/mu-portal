@@ -592,8 +592,9 @@ impl PaneState {
 
     /// The position of the screen cell `x`, `y` at the last render. A cell of a wide grapheme
     /// gives the start of that grapheme, and a cell past the end of the text gives the end of
-    /// the row. Each cell of an image line gives its start. A cell of the scroll bar or of the unfinished line gives none. A row of a line
-    /// that the pane dropped after the render gives the start of the oldest live line.
+    /// the row. Each cell of an image line gives its start. A cell of the scroll bar or of the
+    /// unfinished line gives none. A row of a line that the pane dropped after the render gives the
+    /// start of the oldest live line.
     pub fn position(&mut self, x: u16, y: u16) -> Option<Position> {
         let geometry = self.geometry?;
         if x < geometry.x || x - geometry.x >= geometry.width {

@@ -37,7 +37,6 @@ pub use geometry::{solved, solved_now};
 pub use keymap::{Chord, Hint, Keymap, Next, Wheel};
 pub use model::{Level, MIN_COLUMNS, MIN_ROWS, Model, Owner, PaneId, PaneKey};
 pub use pane::{Caps, IMAGE_CELLS, IMAGE_IDS, Image, LineId, OutputPane, PaneState, Position};
-pub use pictures::Pictures;
 pub use registry::{ENTRIES, Entry, EntryId, Group, candidates};
 pub use run::{Pending, draw_frame, ended, first_msgs, needs_frame, run, step, take};
 pub use update::{Action, Effect, LOADING_FRAME, Msg, TICK, Timer, update, update_at};

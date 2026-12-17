@@ -1089,13 +1089,13 @@ fn open_fields_of(krate: &str, folder: &str, sub_models: &[&str]) -> Vec<Hit> {
 
 #[test]
 fn sub_models_of_mu_tui_keep_their_fields_private() {
-    let sub_models = ["panes", "editors", "keys", "late_replies", "edits"];
+    let sub_models = ["panes", "editors", "keys", "late_replies", "edits", "album"];
     assert_eq!(open_fields_of("mu-tui", "src/model/", &sub_models), []);
 }
 
 #[test]
 fn sub_models_of_mu_model_keep_their_fields_private() {
-    let sub_models = ["session", "layout_set", "notices", "lines"];
+    let sub_models = ["session", "layout_set", "notices", "lines", "pictures"];
     assert_eq!(open_fields_of("mu-model", "src/state/", &sub_models), []);
 }
 

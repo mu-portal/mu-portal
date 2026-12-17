@@ -44,8 +44,8 @@ const MOUSE: [DecPrivateModeCode; 4] = [
 ];
 
 /// The modes that the client set after the alternate screen and the images that it sent, which the
-/// exit must undo, whether a leave already wrote, and the panic that the hook recorded. The loop and the panic hook
-/// share one value.
+/// exit must undo, whether a leave already wrote, and the panic that the hook recorded. The loop
+/// and the panic hook share one value.
 #[derive(Debug, Default)]
 pub struct Restore {
     grapheme_mode: AtomicBool,
@@ -202,11 +202,11 @@ pub fn synchronize(out: &mut impl Write, on: bool) -> io::Result<()> {
     out.flush()
 }
 
-/// Ends any synchronized update and deletes each image of `restore`, then turns off mouse capture and bracketed paste, and each mode
-/// of `restore`, then leaves the alternate screen and shows the cursor. After one leave wrote
-/// each sequence, a later leave with `restore` writes nothing: after the panic hook left the
-/// screen, the leave of the loop writes nothing to the main screen. A leave that failed counts as
-/// no leave.
+/// Ends any synchronized update and deletes each image of `restore`, then turns off mouse capture
+/// and bracketed paste, and each mode of `restore`, then leaves the alternate screen and shows the
+/// cursor. After one leave wrote each sequence, a later leave with `restore` writes nothing: after
+/// the panic hook left the screen, the leave of the loop writes nothing to the main screen. A leave
+/// that failed counts as no leave.
 ///
 /// # Errors
 ///
