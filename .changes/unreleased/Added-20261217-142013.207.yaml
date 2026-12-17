@@ -1,0 +1,3 @@
+kind: Added
+body: mu client shows the pictures whose URLs stand in the text of a game, in a terminal with the kitty graphics protocol. Pictures are off by default. Set mode = "fetch" in the table images of global.toml, of a type, of a game or of a character to turn them on. The server then gets each picture from its host when a client shows the line, and keeps it in memory and in a file.
+time: 2026-12-17T14:20:13.207185-05:00
