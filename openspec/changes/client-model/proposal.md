@@ -61,7 +61,7 @@ Not tested: no new case needs a live game. No test covers a native client, becau
 
 - `crates/mu-model` is new. It depends on `mu-client`, `mu-config` and `mu-proto`.
 - `crates/mu-tui`: the model, the update, the panes, the completion, the registry and the event loop. The tests keep their cases and their expected values. They build their messages through a new helper.
-- `crates/mu-cli`: the verb `client`, the verbs that read a layout, and the list of crates of the telemetry. The tests of the workspace and of the source change too.
+- `crates/mu-cli`: the verb `client` and the verbs that read a layout. The tests of the workspace and of the source change too.
 - The decision pages "Client layers", "Terminal client architecture" and "Telemetry", and the workspace page.
 - The pages and the model of the architecture, and the picture of the target state.
 - One change note of the kind `Changed`, for the theme of the older lines.

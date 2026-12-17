@@ -7,7 +7,7 @@ The screen rules that each client of `mu` shares, which the crate `mu-model` hol
 ## ADDED Requirements
 
 ### Requirement: A snapshot gives the present state
-A snapshot SHALL hold a revision number, the worlds, the world in focus, the layout, and the notices that show now. For each pane it SHALL hold the id, the number of the oldest line and the number of the newest line. It SHALL hold no text of a line.
+A snapshot SHALL hold a revision number, the worlds, the world in focus, the layout, and the notices that show now. For each pane it SHALL hold the id, the number of the oldest line and the number of the newest line. IF a pane has no line, THEN the snapshot SHALL give no newest number. The oldest number SHALL then be the one of the next line. It SHALL hold no text of a line.
 
 #### Scenario: A world with lines
 - **GIVEN** a core with the worlds `alpha/aria` and `beta/bryn`, and `alpha/aria` has the focus
@@ -19,6 +19,16 @@ A snapshot SHALL hold a revision number, the worlds, the world in focus, the lay
 - **GIVEN** a core whose first list of the worlds is empty
 - **WHEN** the client takes a snapshot
 - **THEN** the snapshot has no world and no focus, and it has the pane of `main` of no world
+
+#### Scenario: A pane with no line
+- **GIVEN** a pane with the lines 0 to 9
+- **WHEN** the server sends a Reset to an empty journal, and the client takes a snapshot
+- **THEN** the pane has the same id, the oldest number 10 and no newest number
+
+#### Scenario: A pane that the layout hides and shows again
+- **GIVEN** the pane of the output `side` has the lines 0 to 4
+- **WHEN** the client hides `side` and then places it again
+- **THEN** the pane of `side` has the same id and the lines 0 to 4, and no other pane has that id
 
 #### Scenario: A world without the focus gets a line
 - **GIVEN** a core with the worlds `alpha/aria` and `beta/bryn`, and `alpha/aria` has the focus
@@ -47,6 +57,21 @@ A client SHALL ask for a page of a pane with a count of lines. IF the client als
 - **GIVEN** a pane that got 100,010 lines
 - **WHEN** the client asks for 5 lines before the line 12
 - **THEN** the page holds the lines 10 and 11
+
+#### Scenario: A page before the oldest line
+- **GIVEN** a pane that got 100,010 lines, so the oldest line is 10
+- **WHEN** the client asks for 5 lines before the line 10, and then for 5 lines before the line 5
+- **THEN** each page is empty
+
+#### Scenario: A page before the first line
+- **GIVEN** a pane with the lines 0 to 9
+- **WHEN** the client asks for 5 lines before the line 0
+- **THEN** the page is empty
+
+#### Scenario: A page with no line
+- **GIVEN** a pane with the lines 0 to 9
+- **WHEN** the client asks for 0 lines
+- **THEN** the page is empty
 
 #### Scenario: A large page
 - **GIVEN** a pane with 2000 lines
@@ -120,7 +145,7 @@ The core SHALL give each change to the listener with a revision number. The numb
 - **THEN** the listener gets no change
 
 ### Requirement: New lines come with their text
-WHEN a pane gets lines, the core SHALL give the listener one change with the pane and the new lines. Lines of one pane that come one after the other, before the listener takes the first one, SHALL be in one change. The core SHALL add no line to a change whose number a snapshot already holds.
+WHEN a pane gets lines, the core SHALL give the listener one change with the pane and the new lines. Lines of one pane that come with no other change between them, before the listener takes the first one, SHALL be in one change. The core SHALL add no line to a change whose number a snapshot already holds.
 
 #### Scenario: A line in two panes
 - **GIVEN** a layout with two outputs that show the stream `pages`
@@ -131,6 +156,11 @@ WHEN a pane gets lines, the core SHALL give the listener one change with the pan
 - **GIVEN** the listener did not take a change yet
 - **WHEN** the game sends `one`, `two` and `three` to one pane
 - **THEN** the listener gets one change with the three lines
+
+#### Scenario: Two lines in two panes
+- **GIVEN** a layout with two outputs that show the stream `pages`, and the listener did not take a change yet
+- **WHEN** the game sends `one` and then `two` in that stream
+- **THEN** the listener gets four changes: `one` for each of the two panes, and then `two` for each of them
 
 #### Scenario: A snapshot between two lines
 - **GIVEN** the game sent `one`, and the listener did not take the change yet
@@ -158,14 +188,24 @@ WHEN something other than a new line changes, the core SHALL give the listener o
 - **WHEN** 10 seconds pass
 - **THEN** the change names the notices, and a new snapshot holds no warning
 
+#### Scenario: A notice shows until its time
+- **GIVEN** a warning shows, and its time ends after 10 seconds
+- **WHEN** 1 millisecond less than 10 seconds pass
+- **THEN** the listener gets no change, and a new snapshot holds the warning
+
 ### Requirement: The load of a journal gives one change for its lines
-WHILE a journal loads, the core SHALL give the listener no change for a line or a pane. WHEN the load ends, the core SHALL give one change that names each pane that changed. A snapshot SHALL give the count of the events that the core read and the count of all events of the load.
+WHILE a journal loads, the core SHALL give the listener no change for an event of the journal. A change from a command of the client or from an answer of the server SHALL go out at once. WHEN the load ends, the core SHALL give one change that names each pane that changed. A snapshot SHALL give the count of the events that the core read and the count of all events of the load.
 
 #### Scenario: A journal with 3 events
 - **GIVEN** a client that is attached to the server
 - **WHEN** the server sends a Reset to a journal with 3 lines of `alpha/aria`, and then the 3 lines
 - **THEN** the listener gets a change that names the load, and then one change that names the load and the pane of `alpha/aria`
 - **AND** the listener gets no change with a line
+
+#### Scenario: A refused text during the load
+- **GIVEN** the client sent `one` to `alpha/aria`, and a journal loads
+- **WHEN** the server refuses `one` before the load ends
+- **THEN** the listener gets a change that names the returned texts before the change of the end of the load
 
 #### Scenario: A snapshot during the load
 - **GIVEN** a journal with 3 lines loads, and the core read 2 of them
@@ -291,10 +331,42 @@ A client SHALL be able to begin an edit of the layout and to show steps of it wi
 - **THEN** the snapshot holds no edit, and the layout of `alpha/aria` is the one from before the edit
 - **AND** a notice has the text `the focus moved, so arrange mode ended with no save`
 
+#### Scenario: A late step during a new edit
+- **GIVEN** the focus moved and ended an edit, and the client began a second edit
+- **WHEN** the client shows a step of the first edit and ends the first edit with a save
+- **THEN** the layout and the second edit do not change, and the core saves nothing
+
 #### Scenario: A late step
 - **GIVEN** the focus moved and ended an edit
 - **WHEN** the client shows one more step of that edit
 - **THEN** the layout does not change
+
+### Requirement: The interface holds only owned values
+Each argument and each result of a call of the core and of the listener SHALL be an owned value of a type with no type parameter of its own. None SHALL be a stream, a future, a borrowed value or a type of `mu-proto` or `mu-client`. The test of the source rules SHALL read the files of `mu-model` that hold the interface, with the fields of each type in them.
+
+#### Scenario: A borrowed argument
+- **GIVEN** the text `impl Core { pub fn send(&self, text: &str) {} }` as the file `src/core.rs` of `mu-model`
+- **WHEN** the source rule check reads the text
+- **THEN** it reports the argument
+
+#### Scenario: A generic call
+- **GIVEN** the text `impl Core { pub fn send<T: Into<String>>(&self, text: T) {} }` as the file `src/core.rs` of `mu-model`
+- **WHEN** the source rule check reads the text
+- **THEN** it reports the type parameter
+
+#### Scenario: A stream as a result
+- **GIVEN** the text `impl Core { pub fn changes(&self) -> impl Stream<Item = Change> {} }` as the file `src/core.rs` of `mu-model`
+- **WHEN** the source rule check reads the text
+- **THEN** it reports the result
+
+#### Scenario: A field with a type of the API
+- **GIVEN** the text `pub struct Snapshot { pub plan: mu_proto::Plan }` as the file `src/edge.rs` of `mu-model`
+- **WHEN** the source rule check reads the text
+- **THEN** it reports `mu_proto`
+
+#### Scenario: The interface as it is
+- **WHEN** the source rule check reads the files of the interface in the repository
+- **THEN** it finds the type `Core` and the trait `Listener`, and it reports nothing
 
 ### Requirement: The core counts the changes for the listener
 The core SHALL add 1 to the sum `mu.client.changes` for each change that the listener gets, with `mu.change` equal to `lines` or `parts`. It SHALL record the time that the listener took in the histogram `mu.client.listener.duration`, in milliseconds. No field SHALL hold a text of a line, a command or the name of a world.

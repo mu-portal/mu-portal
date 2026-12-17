@@ -40,6 +40,11 @@ The source of `mu-cli` SHALL name only one part of `mu-tui`: the run of the term
 - **WHEN** the source rule check reads the text
 - **THEN** it reports the name
 
+#### Scenario: The clock from the terminal client
+- **GIVEN** a source text of `mu-cli` that names `mu_tui::system_ms`
+- **WHEN** the source rule check reads the text
+- **THEN** it reports the name
+
 #### Scenario: The source as it is
 - **WHEN** the source rule check reads the source of `mu-cli`
 - **THEN** it reports nothing

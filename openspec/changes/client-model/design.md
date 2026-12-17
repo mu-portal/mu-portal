@@ -37,7 +37,7 @@ See proposal.md for the motivation. These facts of the code shape the approach:
 | `mu-tui`, its tests only | `mu-client`, `mu-proto` |
 | `mu-cli` | `mu-model`, and what it has today |
 
-`ALLOWED_EDGES` holds the first, second and fourth rows, and `ALLOWED_DEV_EDGES` holds the third. `ALLOWED_CRATES` gets a list for `mu-model`: `futures`, `nucleo-matcher`, `proptest`, `tokio` and `tracing`. `nucleo-matcher` leaves the list of `mu-tui`, because the function `rank_words` moves. The modals of the terminal client call it there.
+`ALLOWED_EDGES` holds the first, second and fourth rows, and `ALLOWED_DEV_EDGES` holds the third. `ALLOWED_CRATES` gets a list for `mu-model`: `futures`, `nucleo-matcher`, `proptest`, `tokio`, `tracing` and `unicode-segmentation`. The function `rank_words` splits its texts into graphemes with the last one, and `mu-tui` keeps it too. `nucleo-matcher` leaves the list of `mu-tui`, because `rank_words` moves. The modals of the terminal client call it in `mu-model`.
 
 A new test in the form of `mu_client_links_no_network_transport` reads the resolved graph, so a terminal crate that comes through another crate fails too. It replaces the source rule for the three files.
 
@@ -76,7 +76,13 @@ pub trait Listener: Send + Sync {
 
 `Core` is the interface of both clients. Each call takes the lock, changes the state or reads it, and returns. No call waits for the server. `Port` is the other half, which D4 describes. It belongs to the program that makes the core, and a view never gets it.
 
-Each argument and each result of `Core` is an owned value with no type parameter. `Layout` is a type of `mu-config`. The binding crate later decides how it carries that type. `Setup`, `Port`, `Input`, `Effect`, `layout_file` and `plan_message` are the only public names that hold a type of `mu-proto` or `mu-client`.
+Each argument and each result of `Core` is an owned value with no type parameter. `Core` and `Listener` are in `crates/mu-model/src/core.rs`, and the types that they carry are in `crates/mu-model/src/edge.rs`. `Setup`, `Port` and the function `core` are in `crates/mu-model/src/drive.rs`, because they hold types of `mu-client` and `mu-proto`. A new source rule in `crates/mu-cli/tests/source_rules.rs` reads the two files. In a public signature or a public field, it reports a reference other than `&self`, a lifetime and a type parameter. It also reports `impl`, `dyn` and the names `mu_proto`, `mu_client` and `futures`. It does not read a private field, because no caller sees one.
+
+`Layout` is a type of `mu-config`. The binding crate later decides how it carries that type. `Setup`, `Port`, `Input`, `Effect`, `layout_file` and `plan_message` are the only public names that hold a type of `mu-proto` or `mu-client`.
+
+The cursor of `matches` counts bytes of the text. If it is past the end or inside a character, the call gives no matches. So a bad cursor cannot stop the core under its lock.
+
+Some conversions between a layout and its API message are in `mu-server` too. That copy exists today, and one shared copy needs a new edge between crates. A follow-up issue holds it.
 
 Alternative: a trait for the core, with one implementation for each client. The clients do not differ in the rules, so the trait has one implementation and hides nothing.
 
@@ -115,7 +121,9 @@ Each change gets its number at the time that it enters the outbox. If these thre
 
 A snapshot marks the last change as closed. So a number that a snapshot holds never gets more lines. Parts that change in one step go out as one change, with each part one time.
 
-The property test of I1 runs random inputs. It takes a snapshot at a random place, follows the later changes, and compares the result with a new snapshot.
+A line that goes to two panes gives two changes. So lines that alternate between two panes do not join, and each one costs a change for each pane. D17 measures the cost of one change.
+
+The property test of I1 runs random inputs. It takes a snapshot at a random place, follows the later changes, and compares the result with a new snapshot. Each task that adds a kind of input also adds it to this test: the events, the load, the commands, the returned texts and the edits.
 
 Alternative: the core gathers lines for 16 ms, as the spike did. The terminal client then shows the echo of a line later, and the tests need a clock. If the listener is slow, the merge above gives the same saving.
 
@@ -127,7 +135,11 @@ The snapshot gives the counts of the load. The terminal client reads them for ea
 
 ### D7: The numbers of the lines go on
 
-Each pane counts its lines from 0. A clear at a Reset drops the lines and keeps the count, so a number never names two lines. The snapshot gives the oldest and the newest number, and a view drops each copied line under the oldest one. A pane gets an id that the core does not use again.
+Each pane counts its lines from 0. A clear at a Reset drops the lines and keeps the count, so a number never names two lines. The snapshot gives the oldest and the newest number, and a view drops each copied line under the oldest one.
+
+A pane without a line has no newest number, and its oldest number is the one of its next line. `lines` gives an empty page for a count of 0, and for a line at or below the oldest one.
+
+A pane keeps its id while the core lives, also while the layout hides it, as `Panes` of `mu-tui` does today. No pane goes away, so an id names one pane.
 
 `lines` gives at most 1000 lines, so one call holds the lock for a short time.
 
@@ -147,7 +159,7 @@ Alternative: the core keeps the leader and the style in the line, as today. To a
 
 ### D9: The terminal client holds a window of copied lines
 
-`PaneState` reads its lines from a new type, `Window`, in place of `LineStore`. A window holds lines in a row for one pane. If a wrap, a scroll or a copy needs a line outside the window, the window asks the core for the page that holds it. A change with lines adds them to the end. A window at the bottom keeps at most 2000 lines.
+`PaneState` reads its lines from a new type, `Window`, in place of `LineStore`. A window holds lines in a row for one pane. If a wrap, a scroll or a copy needs a line outside the window, the window asks the core for the page that holds it. If the first number of a change follows the last line of the window, the window adds the lines to its end. Otherwise the window asks the core for the lines between them. So a dropped change leaves no hole. A window at the bottom keeps at most 2000 lines.
 
 The scroll bar counts lines with the two numbers of the snapshot. The selection and the copy use line numbers, as today.
 
@@ -163,7 +175,7 @@ Alternative: a queue with no limit. A terminal that stops reading then lets the 
 
 ### D11: An edit of the layout is a value of the core
 
-Arrange mode and the drag of a border stay in the terminal client. Their layout does not. `begin_edit` keeps the layout from before the edit and gives an id. `show_edit` puts a step on the screen of each caller. `end_edit` saves the layout or puts back the old one.
+Arrange mode and the drag of a border stay in the terminal client. Their layout does not. `begin_edit` keeps the layout from before the edit and gives an id. The core counts the ids up, so an old id never names a new edit. `show_edit` puts a step on the screen of each caller. `end_edit` saves the layout or puts back the old one.
 
 The core ends the edit itself for each event of the spec, and gives the notice with the texts of today. A later call with the old id changes nothing. The terminal client sees the part "edit" in a change and leaves the mode.
 
@@ -191,7 +203,7 @@ The new tests of `mu-model` use `Core` and `Port` with no driver. Only the tests
 
 ### D15: The counts of the listener
 
-`drive` is a new seam, and it is on the path of each line. So it gets metrics and no span, as the page "Telemetry" says. The names are `mu.client.changes` and `mu.client.listener.duration`. `mu_model` joins the list `CRATES` of the telemetry, so its events reach the exporter.
+`drive` is a new seam, and it is on the path of each line. So it gets metrics and no span, as the page "Telemetry" says. The names are `mu.client.changes` and `mu.client.listener.duration`. Both are events with the target `METRICS_TARGET` of `mu-client`, because the metrics layer takes only that target. The list `CRATES` of the telemetry is for spans, and `mu-model` makes none, so the list does not change.
 
 ### D16: The trait `Listener` has one shipped implementation
 
@@ -228,6 +240,7 @@ The example `crates/mu-model/examples/copy_cost.rs` fills a pane with 100,000 li
 | A refused text waits for the client | D13 |
 | The core walks the history of a world | D2, D13 |
 | An edit of the layout has one owner | D11 |
+| The interface holds only owned values | D2 |
 | The core counts the changes for the listener | D15 |
 | The verbs take the client rules from the client library | D1 |
 | An older line takes the theme in use | D8, D9 |
@@ -244,7 +257,7 @@ The example `crates/mu-model/examples/copy_cost.rs` fills a pane with 100,000 li
 - The ranking of the matches: `rank_words` of `crates/mu-tui/src/entry_view.rs` with the library `nucleo-matcher`, moved.
 - The form of the metrics: `crates/mu-client/src/telemetry.rs`.
 - The form of the graph tests: `crates/mu-cli/tests/workspace_boundary.rs`. The form of the source rules: `crates/mu-cli/tests/source_rules.rs`.
-- New files: `crates/mu-model/src/lib.rs` (new), `crates/mu-model/src/core.rs` (new), `crates/mu-model/src/state.rs` (new), `crates/mu-model/src/outbox.rs` (new), `crates/mu-model/src/drive.rs` (new), `crates/mu-tui/src/window.rs` (new).
+- New files: `crates/mu-model/src/lib.rs` (new), `crates/mu-model/src/core.rs` (new), `crates/mu-model/src/edge.rs` (new), `crates/mu-model/src/state.rs` (new), `crates/mu-model/src/outbox.rs` (new), `crates/mu-model/src/drive.rs` (new), `crates/mu-tui/src/window.rs` (new).
 - Removed files: `crates/mu-tui/src/store.rs` (removed), `crates/mu-tui/src/convert.rs` (removed), `crates/mu-tui/src/layouts.rs` (removed).
 
 ## Invariants
@@ -255,6 +268,9 @@ The example `crates/mu-model/examples/copy_cost.rs` fills a pane with 100,000 li
 - I4: The core holds no lock while the listener runs. Enforced: `crates/mu-model/src/drive.rs`. Test: `a_listener_takes_a_snapshot`.
 - I5: A returned text goes to one caller, one time. Enforced: `crates/mu-model/src/state/session.rs`. Test: `a_second_take_gives_nothing`.
 - I6: `mu-model` links no terminal crate. Enforced: `crates/mu-cli/tests/workspace_boundary.rs`. Test: `mu_model_links_no_terminal`.
+- I7: A pane id names one pane, and a pane keeps its id. Enforced: `crates/mu-model/src/state/lines.rs`. Test: `a_hidden_pane_keeps_its_id`.
+- I8: An id of an edit never names a later edit. Enforced: `crates/mu-model/src/state/layout_set.rs`. Test: `a_late_step_leaves_a_new_edit`.
+- I9: The interface holds only owned values. Enforced: `crates/mu-cli/tests/source_rules.rs`. Test: `the_interface_of_mu_model_holds_owned_values`.
 
 ## Not covered
 
