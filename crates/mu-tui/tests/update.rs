@@ -5206,7 +5206,8 @@ fn feed_line(model: &Client, text: &str) {
 #[test]
 fn a_gap_takes_a_new_snapshot() {
     let mut model = model();
-    model.core.run(mu_model::Command::FocusNext);
+    let seen = model.core.snapshot().seen();
+    model.core.run(seen, mu_model::Command::FocusNext);
     drop_change(&model);
     assert_eq!(model.focused(), Some("alpha/aria"));
     // The next change names no focus, but its number shows the gap.

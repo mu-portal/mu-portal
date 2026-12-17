@@ -1286,8 +1286,7 @@ fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> Vec<Effect> {
     } else {
         SendMode::Whole
     };
-    let world = model.focused().map(str::to_owned);
-    let sent = model.core().send(world, text, mode);
+    let sent = model.core().send(model.seen.seen(), text, mode);
     // A command can move the focus, so the editor of the text is empty before the model follows.
     if sent != Sent::Refused {
         model.pose().set_text("");

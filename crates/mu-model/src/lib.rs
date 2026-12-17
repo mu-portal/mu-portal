@@ -34,7 +34,7 @@ pub use edge::{
     AlertId, AlertInfo, Arg, ArgKind, Bounds, Change, Changed, Command, Configuration, EditId,
     EditInfo, EditKind, EntryCall, EntryInfo, Front, Held, KeyBinding, LayoutId, LayoutInfo, Level,
     Line, LineKind, LoadInfo, Match, Matches, NewLines, NoticeInfo, Owner, Page, PaneId, PaneInfo,
-    PaneKey, Returned, ReturnedFor, SendMode, Sender, Sent, Snapshot, StatePart, StyleRun,
+    PaneKey, Returned, ReturnedFor, Seen, SendMode, Sender, Sent, Snapshot, StatePart, StyleRun,
     StyledText, TextStyle, WorldInfo, WorldStatus,
 };
 pub use input::{ControlError, Effect, Input};

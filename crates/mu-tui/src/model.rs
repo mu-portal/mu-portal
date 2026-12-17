@@ -279,9 +279,9 @@ impl Model {
         self.sync();
     }
 
-    /// Runs `command` in the core.
+    /// Runs `command` in the core, on what the last snapshot showed.
     pub(crate) fn run(&mut self, command: Command) {
-        self.core.run(command);
+        self.core.run(self.seen.seen(), command);
         self.sync();
     }
 

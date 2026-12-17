@@ -219,16 +219,11 @@ impl Notices {
             .max_by_key(|alert| (alert.shown.since, alert.shown.owner != Owner::Client))
     }
 
-    /// Removes the notice that [`Self::alert`] gives, if it gives one. An older notice that it
-    /// hid then shows, if its time did not end. An alert of a world without the focus stays until
-    /// that world has the focus again.
-    pub(crate) fn dismiss(&mut self, focused: Option<&str>, now: i64) {
-        if let Some(owner) = self
-            .alert(focused, now)
-            .map(|alert| alert.shown.owner.clone())
-        {
-            self.alerts.remove(&owner);
-        }
+    /// Removes the alert `id`, also while another one hides it or while its world is not in focus. An
+    /// older notice that it hid then shows, if its time did not end. If the alert is gone, nothing
+    /// changes.
+    pub(crate) fn dismiss(&mut self, id: AlertId) {
+        self.alerts.retain(|_, alert| alert.id != id);
     }
 
     /// The time of the next end of a notice after `now`, also of a notice of a world without the

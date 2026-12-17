@@ -2,10 +2,11 @@
 //! what each [`Command`] does.
 
 use crate::command::{self, Parse};
-use crate::edge::{Arg, ArgKind, Command, EntryCall, EntryInfo, Front, Level, SendMode, Sent};
+use crate::edge::{
+    Arg, ArgKind, Command, EntryCall, EntryInfo, Front, Level, Seen, SendMode, Sent,
+};
 use crate::input::Effect;
 use crate::state::State;
-use crate::state::session::World;
 use crate::texts::{no_world, unknown_world};
 
 /// An entry that each client has. A key of a client and a typed command both run it.
@@ -271,9 +272,10 @@ impl State {
         }
     }
 
-    /// Runs `text` as a command, or sends it to `world`, whose editor held it. A text that the
-    /// state took goes into the history of `world`.
-    pub(crate) fn send(&mut self, world: Option<&str>, text: &str, mode: SendMode) -> Sent {
+    /// Runs `text` as a command, or sends it to the world in focus of `seen`, whose editor held it.
+    /// A text that the state took goes into the history of that world.
+    pub(crate) fn send(&mut self, seen: &Seen, text: &str, mode: SendMode) -> Sent {
+        let world = seen.focus.as_deref();
         let sent = match command::parse(text, text.len()) {
             None => self.send_text(world, text, mode).map(|()| Sent::Taken),
             Some(parse) => self.check(world, &parse).map(|checked| {
@@ -282,7 +284,7 @@ impl State {
                 }
                 match checked {
                     Checked::Run(command) => {
-                        self.run(command);
+                        self.run(seen, command);
                         Sent::Taken
                     }
                     Checked::Entry(call) => Sent::Entry(call),
@@ -339,18 +341,18 @@ impl State {
         Ok(entry.call(name, given))
     }
 
-    /// The world that an argument names, or the world in focus for none. `name` is the entry, for
-    /// the text of a refusal.
+    /// The world that a command is for: the one that its argument names, or else the one that the
+    /// client showed in focus. `name` is the entry, for the text of a refusal.
     ///
     /// # Errors
     ///
-    /// The text of a notice if no world has the focus, or if no world `world` shows.
-    fn world_arg(&self, arg: Option<String>, name: &str) -> Result<String, String> {
-        match arg {
-            None => self
-                .focused()
-                .map(str::to_owned)
-                .ok_or_else(|| no_world(&format!("{name} needs a {}", ArgKind::World.word()))),
+    /// The text of a notice for no such world, or if the world does not show now.
+    fn world_arg(&self, world: Option<String>, name: &str) -> Result<String, String> {
+        match world {
+            None => Err(no_world(&format!(
+                "{name} needs a {}",
+                ArgKind::World.word()
+            ))),
             Some(world) if self.session.find_shown(&world).is_some() => Ok(world),
             Some(world) => Err(unknown_world(&world)),
         }
@@ -374,33 +376,28 @@ impl State {
         }
     }
 
-    /// Runs `command`.
-    pub(crate) fn run(&mut self, command: Command) {
+    /// Runs `command` of a client that showed `seen`.
+    pub(crate) fn run(&mut self, seen: &Seen, command: Command) {
         match command {
-            Command::FocusNext => self.move_focus(true),
-            Command::FocusPrev => self.move_focus(false),
-            Command::FocusIndex(place) => {
-                let index = usize::from(place)
-                    .checked_sub(1)
-                    .and_then(|place| self.session.shown().nth(place))
-                    .map(|(index, _)| index);
-                if let Some(index) = index {
-                    self.set_focus(index);
-                }
-            }
+            Command::FocusNext => self.move_focus(seen, true),
+            Command::FocusPrev => self.move_focus(seen, false),
+            Command::FocusIndex(place) => self.focus_place(seen, place),
             Command::Focus(world) => self.focus(world),
             Command::AlertDismiss => {
-                let focused = self.session.focused().map(World::id);
-                self.notices.dismiss(focused, self.now);
+                if let Some(alert) = seen.alert {
+                    self.notices.dismiss(alert);
+                }
             }
             Command::Connect(world) => {
-                self.world_call(world, "connect", |world| Effect::Connect { world });
+                self.world_call(seen, world, "connect", |world| Effect::Connect { world });
             }
             Command::Disconnect(world) => {
-                self.world_call(world, "disconnect", |world| Effect::Disconnect { world });
+                self.world_call(seen, world, "disconnect", |world| Effect::Disconnect {
+                    world,
+                });
             }
             Command::RefreshPlayerNames(world) => {
-                self.world_call(world, "refresh-player-names", |world| {
+                self.world_call(seen, world, "refresh-player-names", |world| {
                     Effect::RefreshPlayerNames { world }
                 });
             }
@@ -426,10 +423,38 @@ impl State {
         }
     }
 
-    /// Gives the focus to the next world that shows, or to the previous one.
-    fn move_focus(&mut self, forward: bool) {
-        if let Some(index) = self.session.beside(forward) {
+    /// Gives the focus to the world after the one that the client showed in focus, in the order
+    /// that it showed, or with `forward` off to the one before it. The order goes over its end, and
+    /// a world that left the list does not count.
+    fn move_focus(&mut self, seen: &Seen, forward: bool) {
+        let focus = seen.focus.as_ref();
+        let Some(start) =
+            focus.and_then(|focus| seen.worlds.iter().position(|world| world == focus))
+        else {
+            return;
+        };
+        let (before, after) = (&seen.worlds[..start], &seen.worlds[start + 1..]);
+        let shown = |world: &String| self.session.find_shown(world);
+        let next = if forward {
+            after.iter().chain(before).find_map(shown)
+        } else {
+            let mut back = before.iter().rev().chain(after.iter().rev());
+            back.find_map(shown)
+        };
+        if let Some(index) = next {
             self.set_focus(index);
+        }
+    }
+
+    /// Gives the focus to the world at `place`, from 1, of the list that the client showed.
+    fn focus_place(&mut self, seen: &Seen, place: u8) {
+        let place = usize::from(place).checked_sub(1);
+        let Some(world) = place.and_then(|place| seen.worlds.get(place)) else {
+            return;
+        };
+        match self.session.find_shown(world) {
+            Some(index) => self.set_focus(index),
+            None => self.hint(Level::Warning, &unknown_world(world)),
         }
     }
 
@@ -451,10 +476,16 @@ impl State {
         }
     }
 
-    /// Makes the call `effect` of the entry `name` on `world`, the world in focus by default. With
-    /// no such world, a notice says so and no call goes.
-    fn world_call(&mut self, world: Option<String>, name: &str, effect: fn(String) -> Effect) {
-        match self.world_arg(world, name) {
+    /// Makes the call `effect` of the entry `name` on `world`, by default the world that the client
+    /// showed in focus. With no such world, a notice says so and no call goes.
+    fn world_call(
+        &mut self,
+        seen: &Seen,
+        world: Option<String>,
+        name: &str,
+        effect: fn(String) -> Effect,
+    ) {
+        match self.world_arg(world.or_else(|| seen.focus.clone()), name) {
             Ok(world) => self.outbox.effect(effect(world)),
             Err(reason) => self.hint(Level::Warning, &reason),
         }

@@ -225,6 +225,21 @@ pub struct Snapshot {
     pub returned: Vec<ReturnedFor>,
 }
 
+/// What a client showed when its user gave a command. The state of the core can be newer, and a
+/// command acts on what the user saw. So a client takes this value from the snapshot that it
+/// showed, and never from a new one. In Rust, [`Snapshot::seen`] gives it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seen {
+    /// The id of the world in focus.
+    pub focus: Option<String>,
+    /// The ids of the worlds, in their order.
+    pub worlds: Vec<String>,
+    /// The id of the warning or the error.
+    pub alert: Option<AlertId>,
+    /// The id of the layout.
+    pub layout: LayoutId,
+}
+
 /// A world with a returned text. It can be a world that left the list, so that
 /// [`Snapshot::worlds`] does not hold it.
 #[derive(Clone, Debug, PartialEq, Eq)]

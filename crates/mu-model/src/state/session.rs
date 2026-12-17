@@ -433,16 +433,6 @@ impl Session {
             .map(|(index, _)| index)
     }
 
-    /// The world beside the world in focus, of the worlds that are not gone: the next one, after
-    /// the last one the first, or with `forward` off the previous one. `None` if no such world
-    /// has the focus.
-    pub(crate) fn beside(&self, forward: bool) -> Option<usize> {
-        let shown: Vec<usize> = self.shown().map(|(index, _)| index).collect();
-        let place = shown.iter().position(|&index| Some(index) == self.focus)?;
-        let step = if forward { 1 } else { shown.len() - 1 };
-        Some(shown[(place + step) % shown.len()])
-    }
-
     /// Marks the world at `index` as unseen, unless it has the focus. `true` if the mark is new.
     pub(crate) fn mark_unseen(&mut self, index: usize) -> bool {
         self.focus != Some(index) && !std::mem::replace(&mut self.worlds[index].unseen, true)

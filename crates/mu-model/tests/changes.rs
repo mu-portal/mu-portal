@@ -9,7 +9,7 @@ use mu_config::Kind;
 use mu_config::layout::Change as LayoutChange;
 use mu_model::{
     Bounds, Change, Changed, Command, Core, EditId, EditKind, Input, Level, Line, NewLines, PaneId,
-    SendMode, Setup, Snapshot, StatePart, StyledText,
+    Seen, SendMode, Setup, Snapshot, StatePart, StyledText,
 };
 use mu_proto::GetClientConfigResponse;
 use proptest::prelude::*;
@@ -453,10 +453,13 @@ impl Run {
                 rig.tick(self.now);
             }
             Act::Send(world, text) => {
-                let world = world.map(str::to_owned);
-                let _ = rig.core.send(world, text.to_owned(), SendMode::EachLine);
+                let seen = Seen {
+                    focus: world.map(str::to_owned),
+                    ..rig.seen()
+                };
+                let _ = rig.core.send(seen, text.to_owned(), SendMode::EachLine);
             }
-            Act::Run(command) => rig.core.run(command),
+            Act::Run(command) => rig.run(command),
             Act::Answer { refuse } => {
                 if let Some(send) = self.sent.take() {
                     if refuse {

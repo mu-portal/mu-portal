@@ -97,15 +97,14 @@ fn a_hidden_pane_keeps_its_id() {
         rig.line_in(ARIA, "a page", &["pages"]);
     }
     let (side, lines) = (rig.pane("side"), rig.lines(rig.pane("side")));
-    rig.core.run(Command::PaneHide("side".to_owned()));
+    rig.run(Command::PaneHide("side".to_owned()));
     assert!(
         !rig.layout()
             .steps()
             .iter()
             .any(|step| step.id.as_str() == "side")
     );
-    rig.core
-        .run(Command::Place("output as side right of main".to_owned()));
+    rig.run(Command::Place("output as side right of main".to_owned()));
     let snapshot = rig.snapshot();
     let with_the_id = snapshot.panes.iter().filter(|pane| pane.id == side).count();
     assert_eq!((rig.pane("side"), with_the_id), (side, 1));
