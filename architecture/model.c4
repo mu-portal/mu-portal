@@ -17,6 +17,9 @@ model {
     terminal = client 'Terminal client' {
       description 'The default verb of the mu binary. It runs in a terminal.'
 
+      start = part 'Start' {
+        description 'The verb mu client of the crate mu-cli. It gets the first list and the first configuration from the server, makes the core, and starts its driver and the event loop.'
+      }
       loop = part 'Event loop' {
         description 'Reads the terminal events and the changes of the core, and performs each effect.'
       }
@@ -45,6 +48,8 @@ model {
         description 'A StatefulWidget over a window of lines. The window copies pages of lines from the core.'
       }
 
+      start -> core 'makes it with the first configuration'
+      start -> loop 'starts'
       loop -> keymap 'a key event'
       keymap -> update 'a registry entry'
       update -> registry 'builds the Action of an entry'
@@ -107,7 +112,7 @@ model {
     }
 
     terminal.core -> server.api 'commands, event stream and configuration watch'
-    terminal.loop -> server.api 'the first list, the first store hash and the first configuration'
+    terminal.start -> server.api 'the first list, the first store hash and the first configuration'
     configVerb -> server.api 'GetClientConfig and ReloadConfig'
     layoutVerb -> server.api 'ListLayouts, DescribeLayout, UseLayout and EditLayout'
     serverVerbs -> server.api 'GetServerStatus, ListWorlds, StopServer and RestartServer'

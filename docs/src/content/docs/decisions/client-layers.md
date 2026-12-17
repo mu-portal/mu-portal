@@ -55,11 +55,13 @@ The Unix socket is the one implementation that ships, `UnixTransport`. The contr
 
 ### The screen rules have one interface
 
-`mu-model` holds the rules that each client of the player shares: which world has the focus, which pane gets a line, which command a text runs, and what a notice says. It draws nothing. A client uses it through three things:
+`mu-model` holds the rules that each client of the player shares. They say which world has the focus, which pane gets a line, which command a text runs, and what a notice says. It draws nothing. A client uses it through three things:
 
 - The snapshot gives the state in one copy: the worlds, the panes, the notices and the layout. It holds no line. It has a number, and each change has the next one.
 - A page gives some lines of one pane. Each line has a number that stays the same while the pane holds the line.
-- The listener gets each change: the new lines of the panes, or the names of the parts that changed. If a client misses a change, the next number shows a gap, and the client takes a new snapshot.
+- The listener gets each change: the new lines of the panes, or the names of the parts that changed. If a client misses a change, it takes a new snapshot. A gap in the numbers shows a missed change, but only when the next change comes. So a listener that drops a change tells its client at once.
+
+The focus of `mu-model` can move before a client takes the change. So a client names the world of the editor when it sends a text or walks through the history, and no text goes to another world.
 
 The terminal client uses this interface too. It does not read the state of `mu-model` directly, so a gap in the interface shows in the client that the player uses each day. Each argument and each result is an owned value, so a generated binding for Swift can carry it.
 

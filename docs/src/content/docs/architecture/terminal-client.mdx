@@ -49,7 +49,7 @@ Each frame is one synchronized update (mode 2026). The client turns the mode on 
 
 The event stream starts with a Reset, which gives the number of the oldest and of the last event of the journal. The events of the journal follow it, and then the live events. The catch-up is the time from the Reset to the event with the last number, which is the live point.
 
-The event loop draws a frame after each message. During a catch-up it draws no frame, so a long journal does not scroll past and loads fast. The core then gives no change for the lines, and at the live point it gives one change that names the parts that changed. The frame after the live point shows the layout. A timer of 100 milliseconds starts with the catch-up. When it ends, the loop draws the box with the progress, and the timer starts again. So a short catch-up shows no box.
+The event loop takes the messages that wait, at most 256 changes in a row, and then draws one frame. During a catch-up it draws no frame, so a long journal does not scroll past and loads fast. The core then gives no change for the lines, and at the live point it gives one change that names the parts that changed. The frame after the live point shows the layout. A timer of 100 milliseconds starts with the catch-up. When it ends, the loop draws the box with the progress, and the timer starts again. So a short catch-up shows no box.
 
 The loop still reads the terminal during a catch-up, so its input buffer does not fill. `update` drops each input that is not a quit. If it dropped typed text or a paste, the client warns at the live point and holds the first send of the editor in focus.
 
