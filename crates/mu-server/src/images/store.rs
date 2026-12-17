@@ -52,16 +52,16 @@ const BUSY_TIME: Duration = Duration::from_secs(1);
 
 /// How much the file holds.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Limits {
+pub struct Limits {
     /// The bytes of all pictures together.
-    pub(super) bytes: i64,
+    pub bytes: i64,
     /// The count of the URLs.
-    pub(super) urls: i64,
+    pub urls: i64,
 }
 
 impl Limits {
     /// The limits of the released server: 512 MiB and 10000 URLs.
-    pub(super) const RELEASED: Self = Self {
+    pub const RELEASED: Self = Self {
         bytes: 512 * 1024 * 1024,
         urls: 10_000,
     };
@@ -75,7 +75,7 @@ pub(super) struct Stored {
 }
 
 /// The file of the pictures at one path.
-pub(super) struct Store {
+pub struct Store {
     path: PathBuf,
     limits: Limits,
     state: Mutex<State>,
@@ -129,7 +129,8 @@ impl From<io::Error> for Fault {
 
 impl Store {
     /// The store in the file at `path`. This opens no file.
-    pub(super) fn new(path: PathBuf, limits: Limits) -> Self {
+    #[must_use]
+    pub fn new(path: PathBuf, limits: Limits) -> Self {
         Self {
             path,
             limits,
@@ -161,7 +162,7 @@ impl Store {
 
     /// Adds `picture`, which the server fetched from `url` at `now_ms`, and drops what is too
     /// old or past the limits.
-    pub(super) fn add(&self, url: &str, picture: &Picture, now_ms: i64) {
+    pub fn add(&self, url: &str, picture: &Picture, now_ms: i64) {
         self.run(now_ms, true, |conn| {
             add(conn, url, picture, now_ms, self.limits)
         });

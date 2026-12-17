@@ -1403,8 +1403,7 @@ proptest! {
             let url = format!("https://example.com/{url}.png");
             if adds {
                 let png = vec![size; usize::from(size) * 3];
-                let content_id = hex::encode(Sha256::digest(&png));
-                store.add(&url, &Picture { content_id, width: 1, height: 1, png }, now);
+                store.add(&url, &Picture::new(png, 1, 1), now);
             } else {
                 store.get(&url, now);
             }

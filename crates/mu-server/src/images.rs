@@ -32,7 +32,7 @@ use url::Url;
 use self::store::{AGE_MAX_MS, Limits as FileLimits, Store};
 use crate::convert::time_ms;
 
-mod store;
+pub mod store;
 
 /// The most pictures that one line names.
 const PER_LINE: usize = 4;
@@ -398,6 +398,19 @@ pub struct Picture {
     pub png: Vec<u8>,
 }
 
+impl Picture {
+    /// The picture in the file `png`, which the server wrote.
+    #[must_use]
+    pub fn new(png: Vec<u8>, width: u32, height: u32) -> Self {
+        Self {
+            content_id: hex::encode(Sha256::digest(&png)),
+            width,
+            height,
+            png,
+        }
+    }
+}
+
 /// What the memory holds for a URL.
 #[derive(Clone)]
 enum Kept {
@@ -689,13 +702,11 @@ fn decode(file: &[u8]) -> Result<Picture, Failure> {
     picture
         .write_to(&mut png, ImageFormat::Png)
         .map_err(|error| refused(&error))?;
-    let png = png.into_inner();
-    Ok(Picture {
-        content_id: hex::encode(Sha256::digest(&png)),
-        width: picture.width(),
-        height: picture.height(),
-        png,
-    })
+    Ok(Picture::new(
+        png.into_inner(),
+        picture.width(),
+        picture.height(),
+    ))
 }
 
 /// Checks the sizes in a WebP file, because the decoder of that format has no [`Limits`]. It

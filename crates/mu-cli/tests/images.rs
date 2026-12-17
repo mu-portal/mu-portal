@@ -1,7 +1,13 @@
 //! The pictures that the lines of a game name, on the binary.
 
+use std::net::TcpListener;
+use std::time::SystemTime;
+
+use mu_client::ClientError;
 use mu_fake_server::{Listening, Script, ScriptedGame};
 use mu_proto::{Event, EventKind};
+use mu_server::images::Picture;
+use mu_server::images::store::{Limits, Store};
 use support::process::{BOUND, ServerBuilder, Session, wait_until};
 use support::{ConfigDir, connected, reload};
 use tempfile::TempDir;
@@ -27,14 +33,30 @@ struct World {
 
 impl World {
     async fn new(script: Script, character: &str) -> Self {
+        let cache = tempfile::tempdir().unwrap();
+        Self::with(script, character, cache, &[]).await
+    }
+
+    /// A world whose game sends `url`, with the pictures on and the variables `env` of the
+    /// server. The directory `cache` is its `XDG_CACHE_HOME`.
+    async fn sends(url: &str, cache: TempDir, env: &[(&str, &str)]) -> Self {
+        let script = Script::new().send(format!("{url}\r\n"));
+        Self::with(script, FETCH, cache, env).await
+    }
+
+    async fn with(script: Script, character: &str, cache: TempDir, env: &[(&str, &str)]) -> Self {
         let game = ScriptedGame::new(script);
         let listening = game.listen().await.unwrap();
         let dir = ConfigDir::tcp_world(listening.addr().port(), character);
-        let cache = tempfile::tempdir().unwrap();
-        let server = ServerBuilder::new()
+        let builder = ServerBuilder::new()
             .arg("--config")
             .arg(dir.path())
-            .env("XDG_CACHE_HOME", Some(cache.path()))
+            .env("XDG_CACHE_HOME", Some(cache.path()));
+        let server = env
+            .iter()
+            .fold(builder, |builder, (name, value)| {
+                builder.env(*name, Some(*value))
+            })
             .start()
             .await;
         server.up(ARIA).await;
@@ -64,6 +86,15 @@ impl World {
 
     async fn line(&mut self, text: &str) -> Event {
         self.session.line(ARIA, text).await
+    }
+
+    /// Asks for the picture of the line `url`.
+    async fn picture(
+        &mut self,
+        url: &str,
+    ) -> Result<Result<mu_proto::Image, mu_proto::ImageFailure>, ClientError> {
+        let seq = self.line(url).await.seq;
+        self.session.client.image(seq, url).await
     }
 }
 
@@ -146,5 +177,66 @@ async fn a_reload_turns_the_images_on() {
     assert_eq!(
         (world.line(URL).await.image_urls, world.game.connects()),
         (vec![URL.to_owned()], 1)
+    );
+}
+
+/// The text of the failure for an address that is not public.
+const NOT_PUBLIC: &str = "the address of the host is not public";
+
+#[tokio::test]
+async fn the_binary_refuses_a_local_address() {
+    let url = "https://127.0.0.1/a.png";
+    let mut world = World::sends(url, tempfile::tempdir().unwrap(), &[]).await;
+    let failure = world.picture(url).await.unwrap().unwrap_err();
+    assert_eq!(
+        (failure.reason.as_str(), failure.can_retry),
+        (NOT_PUBLIC, false)
+    );
+}
+
+#[tokio::test]
+async fn the_binary_refuses_a_local_name_and_uses_no_proxy() {
+    let proxy = TcpListener::bind("127.0.0.1:0").unwrap();
+    proxy.set_nonblocking(true).unwrap();
+    let proxy_url = format!("http://{}", proxy.local_addr().unwrap());
+    let env = ["HTTPS_PROXY", "https_proxy", "ALL_PROXY"].map(|name| (name, proxy_url.as_str()));
+    let url = "https://localhost/a.png";
+    let mut world = World::sends(url, tempfile::tempdir().unwrap(), &env).await;
+    let failure = world.picture(url).await.unwrap().unwrap_err();
+    assert_eq!(failure.reason, NOT_PUBLIC);
+    assert!(proxy.accept().is_err(), "the server connected to the proxy");
+}
+
+#[tokio::test]
+async fn a_call_after_the_mode_went_off() {
+    let mut world = World::sends(URL, tempfile::tempdir().unwrap(), &[]).await;
+    let seq = world.line(URL).await.seq;
+    let world = world.change(OFF).await;
+    let error = world.session.client.image(seq, URL).await.unwrap_err();
+    assert_eq!(
+        (error.code_name(), error.message()),
+        ("failed_precondition", "alpha/aria: images.mode is \"off\"")
+    );
+}
+
+#[tokio::test]
+async fn the_binary_gives_a_kept_picture() {
+    // The server refuses the address of this URL, so only the file can give the picture.
+    let url = "https://localhost/a.png";
+    let picture = Picture::new(b"the bytes of a picture".to_vec(), 3, 2);
+    let cache = tempfile::tempdir().unwrap();
+    let now = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap();
+    Store::new(cache.path().join("mu/images.db"), Limits::RELEASED).add(
+        url,
+        &picture,
+        i64::try_from(now.as_millis()).unwrap(),
+    );
+    let mut world = World::sends(url, cache, &[]).await;
+    let image = world.picture(url).await.unwrap().unwrap();
+    assert_eq!(
+        (image.content_id, image.width, image.height, image.png),
+        (picture.content_id, 3, 2, picture.png)
     );
 }

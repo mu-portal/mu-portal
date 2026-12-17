@@ -1309,3 +1309,39 @@ async fn server_toml_in_another_case() {
         .await;
     fails_naming(&output, &["server.toml", "telemetry.endpont"]);
 }
+
+#[tokio::test]
+async fn the_url_of_a_picture_stays_out_of_the_telemetry() {
+    // The first one is refused before the HTTP client gets it, and the second one inside it.
+    let urls = [
+        "https://10.77.88.99/marker-9c1d.png",
+        "https://localhost/marker-9c1d.png",
+    ];
+    let collector = Collector::start(Mode::Http).await;
+    let script = Script::new().send(urls.map(|url| format!("{url}\r\n")).concat());
+    let game = ScriptedGame::new(script);
+    let listening = game.listen().await.unwrap();
+    let character = "autoconnect = true\n[images]\nmode = \"fetch\"\n";
+    let config = ConfigDir::tcp_world(listening.addr().port(), character).file(
+        "server.toml",
+        &format!("[telemetry]\nendpoint = \"{}\"\n", collector.url()),
+    );
+    let builder = ServerBuilder::new().env("MU_CONFIG", Some(config.path()));
+    let mut session = Session::start(builder).await;
+    for url in urls {
+        let seq = session.line("alpha/aria", url).await.seq;
+        session.client.image(seq, url).await.unwrap().unwrap_err();
+    }
+    let run = stop(session.server).await;
+
+    let fetches = spans_named(&collector, "image.fetch");
+    assert_eq!(fetches.len(), 2, "{fetches:?}");
+    let requests = collector.requests().into_iter().map(|it| it.body);
+    let texts = requests.chain([run.stderr.join("\n").into_bytes()]);
+    for text in texts {
+        let text = String::from_utf8_lossy(&text);
+        for part in ["10.77.88.99", "marker-9c1d"] {
+            assert!(!text.contains(part), "{part}: {text}");
+        }
+    }
+}
