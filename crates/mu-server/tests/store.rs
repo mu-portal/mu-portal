@@ -764,26 +764,17 @@ async fn a_refused_save_writes_no_layout_file() {
 
 #[tokio::test]
 async fn a_refused_save_keeps_the_old_layout_file() {
-    let dir = world_dir();
+    let text = "place = [\"editor\"]\n";
+    let (dir, store, version) = with_mine(text).await;
     write(dir.path(), "clients/devices/laptop.toml", BAD_LAYER);
-    write(
-        dir.path(),
-        "clients/layouts/mine.toml",
-        "place = [\"editor\"]\n",
-    );
-    let store = open(dir.path());
-    store
-        .save_layout(
-            "mine",
-            lines_of(&["output", "editor below main"]),
-            None,
-            Some("laptop"),
-            None,
-        )
+    let plan = lines_of(&["output", "editor below main"]);
+    let error = store
+        .save_layout("mine", plan, Some(version), Some("laptop"), None)
         .await
-        .expect_err("the device layer is bad");
-    let text = fs::read_to_string(dir.path().join("clients/layouts/mine.toml")).unwrap();
-    assert_eq!(text, "place = [\"editor\"]\n");
+        .expect_err("the device layer is bad")
+        .to_string();
+    assert!(error.contains("clients/devices/laptop.toml"), "{error}");
+    assert_eq!(mine_of(&dir), text);
 }
 
 #[tokio::test]
