@@ -467,7 +467,6 @@ fn outside_hit(item: &[TokenTree], root: &str, allowed: &[&str]) -> Option<Strin
             TokenTree::Ident(new),
         ] if name == "self" && word == "as" => Some(format!("{root}::{{self as {new}}}")),
         [TokenTree::Ident(name)] if name == "self" => None,
-        [TokenTree::Ident(name), ..] if name == "super" => None,
         [TokenTree::Ident(name), rest @ ..]
             if allowed.contains(&name.to_string().as_str())
                 && matches!(rest, [] | [TokenTree::Ident(_), TokenTree::Ident(_)]) =>
