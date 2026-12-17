@@ -64,7 +64,7 @@ The Unix socket is the one implementation that ships, `UnixTransport`. The contr
 - A page gives some lines of one pane. Each line has a number that stays the same while the pane holds the line.
 - The listener gets each change: the new lines of the panes, or the names of the parts that changed. If a client misses a change, it takes a new snapshot. A gap in the numbers shows a missed change, but only when the next change comes. So a listener that drops a change tells its client at once.
 
-The state of `mu-model` can change before a client draws the change. The player then presses a key for what the screen still shows. So each command and each typed text carries the value `Seen`: the world in focus, the list of the worlds, the id of the notice in the alert bar, and the id of the layout. The client takes it from the snapshot that it showed, and not from a new one. `mu-model` acts on the targets of that value:
+The state of `mu-model` can change before a client draws the change. The player then presses a key for what the screen still shows. So each command and each typed text carries the value `Seen`. It holds the world in focus, the list of the worlds, the id of the notice in the alert bar, and the id of the layout. The client takes it from the snapshot that it showed, and not from a new one. `mu-model` acts on the targets of that value:
 
 - A text and a command for a world go to the world that the client showed in focus. A walk through the history names its world too.
 - A dismiss removes the notice that the client showed, and a newer notice stays.

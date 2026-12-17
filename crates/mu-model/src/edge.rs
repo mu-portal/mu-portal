@@ -7,14 +7,10 @@ use mu_config::layout::{BlockId, Layout};
 use mu_config::theme::Color;
 use mu_config::{KeyContext, Label, Segment};
 
-/// Defines the type of an id that counts up. A client can compare two ids of one type, and give an
-/// id back to the core.
-macro_rules! counted_id {
-    ($(#[$doc:meta])* $name:ident) => {
-        $(#[$doc])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-        pub struct $name(u64);
-
+/// Gives the type of an id its first value and its next one, for the core alone. The type itself is
+/// outside the macro, because the source rule of the interface reads no macro.
+macro_rules! counts_up {
+    ($name:ident) => {
         impl $name {
             /// The id before the first one.
             pub(crate) const NONE: Self = Self(0);
@@ -333,11 +329,11 @@ pub struct NoticeInfo {
     pub text: String,
 }
 
-counted_id! {
-    /// The id of a warning or an error. Two of them never have the same id, also with the same
-    /// text.
-    AlertId
-}
+/// The id of a warning or an error. Two of them never have the same id, also with the same text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct AlertId(u64);
+
+counts_up!(AlertId);
 
 /// The warning or the error that shows now.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -479,7 +475,8 @@ pub enum Sent {
     Taken,
     /// The core took the text, and the client runs this entry of its own.
     Entry(EntryCall),
-    /// The core did not take the text, and a notice says why.
+    /// The core did not take the text. A notice says why, but not for a step of a stack whose layout
+    /// changed.
     Refused,
 }
 
@@ -533,17 +530,20 @@ pub enum Command {
     FocusNext,
     /// Give the focus to the previous world, before the first world the last.
     FocusPrev,
-    /// Give the focus to the world at this place, from 1. With no world at that place, do nothing.
+    /// Give the focus to the world at this place, from 1, of the list that the client showed. With
+    /// no world at that place, do nothing. For a world that left the list, add a notice.
     FocusIndex(u8),
     /// Give the focus to this world. For a world that the core does not hold, add a notice.
     Focus(String),
-    /// Remove the warning or the error that shows.
+    /// Remove the warning or the error that the client showed.
     AlertDismiss,
-    /// Ask the server to connect this world, or the world in focus for none.
+    /// Ask the server to connect this world, or for none, the world that the client showed in focus.
     Connect(Option<String>),
-    /// Ask the server to disconnect this world, or the world in focus for none.
+    /// Ask the server to disconnect this world, or for none, the world that the client showed in
+    /// focus.
     Disconnect(Option<String>),
-    /// Ask the game of a world for the list of its players, the world in focus by default.
+    /// Ask the game of a world for the list of its players. By default, it is the world that the
+    /// client showed in focus.
     RefreshPlayerNames(Option<String>),
     /// Ask the server for the list of the worlds, unless a list is with the server.
     ListWorlds,
@@ -622,16 +622,17 @@ pub struct Returned {
     pub text: String,
 }
 
-counted_id! {
-    /// The id of the layout on the screen. A layout with another name or another content has another
-    /// id.
-    LayoutId
-}
+/// The id of the layout on the screen. A layout with another name or another content has another id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LayoutId(u64);
 
-counted_id! {
-    /// The id of an edit of the layout. A later edit has another id.
-    EditId
-}
+counts_up!(LayoutId);
+
+/// The id of an edit of the layout. A later edit has another id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct EditId(u64);
+
+counts_up!(EditId);
 
 /// What an edit of the layout is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

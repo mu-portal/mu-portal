@@ -89,8 +89,10 @@ impl Core {
         self.act(|state| state.send(&seen, &text, mode))
     }
 
-    /// Runs `command` on what the client showed, which is `seen`. If that is gone, the command
-    /// changes nothing.
+    /// Runs `command` of a client that showed `seen`. A command that names no target is for the
+    /// world, the alert or the layout of `seen`, and never for a newer one. If that target is gone,
+    /// the command does nothing, and a notice can say so. A step of the focus goes to the next world
+    /// of `seen` that still shows. A command that only prints gives the present state.
     ///
     /// The command can change the state, so the client takes a new snapshot before it gives the
     /// next command. Otherwise the next command names the state from before this one.

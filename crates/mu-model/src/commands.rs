@@ -293,7 +293,8 @@ impl Needs {
             | Command::LayoutHere(_)
             | Command::LayoutNext => Self::LayoutOrWarning,
             Command::PaneNext | Command::PaneFront(_) => Self::Layout,
-            // An output or a quiet with no value prints, and a use names its layout.
+            // An output with no field and a quiet with no value print, as `State::output` and
+            // `State::quiet` read them. A use names its layout.
             Command::Output(_)
             | Command::Quiet(_)
             | Command::LayoutList
@@ -397,8 +398,8 @@ impl State {
         Ok(entry.call(name, given))
     }
 
-    /// The world that a command is for: the one that its argument names, or else the one that the
-    /// client showed in focus. `name` is the entry, for the text of a refusal.
+    /// `world`, if it shows now. If a command names no world, the caller gives the one that the client
+    /// showed in focus. `name` is the entry, for the text of a refusal.
     ///
     /// # Errors
     ///
@@ -511,8 +512,8 @@ impl State {
     }
 
     /// Gives the focus to the world after the one that the client showed in focus, in the order
-    /// that it showed, or with `forward` off to the one before it. The order goes over its end, and
-    /// a world that left the list does not count.
+    /// that it showed, or with `forward` off to the one before it. The order goes over its end. The
+    /// step skips a world that left the list, but it starts at the shown one also if that one left.
     fn move_focus(&mut self, seen: &Seen, forward: bool) {
         let focus = seen.focus.as_ref();
         let Some(start) =

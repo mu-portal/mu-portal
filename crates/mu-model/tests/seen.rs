@@ -368,6 +368,14 @@ fn a_step_back_goes_over_the_start() {
 }
 
 #[test]
+fn a_step_back_takes_the_nearest_world() {
+    let rig = with_worlds(&[ARIA, BRYN, GIL]);
+    rig.focus(GIL);
+    rig.run(Command::FocusPrev);
+    assert_eq!(focus(&rig).as_deref(), Some(BRYN));
+}
+
+#[test]
 fn a_step_with_no_other_world_changes_nothing() {
     let rig = Rig::new();
     let seen = rig.seen();
@@ -593,6 +601,18 @@ fn a_stack_stays_after_a_change_of_the_layout() {
         assert_eq!(rig.changed(), [], "{command:?}");
         assert_eq!(rig.snapshot().layout, before, "{command:?}");
     }
+}
+
+#[test]
+fn a_typed_step_of_a_stack_stays_in_the_editor() {
+    let rig = Rig::new();
+    serve(&rig, "mine", STACK_BELOW);
+    let seen = rig.seen();
+    serve(&rig, "mine", STACK_ABOVE);
+    rig.take();
+    assert_eq!(rig.send_seen(&seen, "/pane-next"), Sent::Refused);
+    assert_eq!((rig.changed(), rig.alert()), (vec![], None));
+    assert_eq!(rig.core.history(ARIA.to_owned()), [""; 0]);
 }
 
 #[test]
