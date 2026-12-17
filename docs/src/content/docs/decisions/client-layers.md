@@ -29,6 +29,7 @@ The [target architecture](/architecture/target/) shows which layers are built.
 | The interface of `mu-model` holds only owned values, and no type of the API | The test `the_interface_of_mu_model_holds_owned_values` in `crates/mu-cli/tests/source_rules.rs` |
 | The core gives all changes in one numbered sequence, with no second channel for control messages. With two channels, a client has to guess the order between them | The trait `Listener` has one method, and the test `the_numbers_have_no_gap`. Review alone for a new way out of the core |
 | The core decides the cause of a change where it happens, and not at the end of a step | Review alone |
+| The core sends one write of a layout at a time, in the order of the changes. While a write is out or waits, it applies no configuration | The property tests `the_layout_writes_go_one_after_the_other` and `no_configuration_applies_while_a_write_is_out` in `crates/mu-model/tests/changes.rs` |
 | Each command names the target that the user saw | The types of `run` and `send`, and the tests of `crates/mu-model/tests/seen.rs` |
 | `mu-client` names no crate of a network transport | `ALLOWED_CRATES` in the same file, and the test `client_to_rustls_fails`. For a crate that comes through another crate, the test `mu_client_links_no_network_transport` |
 | A trait is only at a seam where more than one implementation ships | Review alone |

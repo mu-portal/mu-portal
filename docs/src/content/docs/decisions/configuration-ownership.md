@@ -48,7 +48,31 @@ A bad world or a bad `server.toml` stops the start of the server. A bad client l
 
 `AddWorld` chooses the host of a game and the environment variable whose value the server sends at login. So `AddWorld`, `RemoveWorld` and `RenameWorld` must stay behind a transport that only the owner of the server can reach. Today that transport is the private Unix socket. A remote transport needs a check of the caller before it serves these calls.
 
+### A write of a layout
+
+Each layout file has a version, which is a hash of its bytes. The server computes the version from the file and stores nothing. So a change by hand gives a new version too, and the version stays the same across a restart. A built-in layout has no file and no version.
+
+`SaveLayout` names the version that the change started from. The server reads the file directly before the write, and compares the two:
+
+| The save names | The file | Result |
+|---|---|---|
+| A version | Holds that version | The server writes the file, and the answer holds the new version |
+| A version | Holds another version | The server refuses the save, and the error holds the version of the file |
+| A version | Does not exist | The server refuses the save |
+| No version | Does not exist | The server writes a new file |
+| No version | Exists | The server refuses the save, and the error holds the version of the file |
+
+A refused save writes nothing, also not the layer of the device. A client replaces an existing layout only when it names the version of that layout, so it first learns that the layout exists.
+
+`EditLayout` names no version, because the server itself reads the file, applies one change and writes the result. It replaces another layout only if the call asks for it.
+
+The server compares and writes under one lock, so two saves through the API never take away each other's change. An editor does not take that lock. A change by hand in the short time between the read and the write is lost.
+
+A later write of another configuration file can use the same rule.
+
 ## Reason
+
+A lease is a lock that one client holds while it edits. The server does not use one for a layout. An editor or a sync tool does not know the lease, so it changes the file anyway. The server also has to end the lease of a client that went away. A version needs no state in the server, and it finds each change, whoever made it.
 
 Before this decision, each `mu client` read its own configuration file. So two clients of one server with two different files showed different keys and a different echo line. A remote client has no file to read. One owner of the configuration gives each client of one server the same configuration. It also gives one place for a later write through the API.
 
@@ -58,10 +82,10 @@ The client needs the server URL and the wait before a server answers. So these v
 
 ## Later work
 
-- Writes through the API, with a compare of the revision before each write (issue 173). The server checks each write with the same checks as a layer file. Remote clients and an MCP server use these writes.
-- A prominent notice for a bad layer (issue 172).
-- A reload of the worlds and of `server.toml` (issue 174).
+- Writes of the other client settings through the API, with a compare of the version before each write. The server checks each write with the same checks as a layer file. Remote clients and an MCP server use these writes.
+- A prominent notice for a bad layer.
+- A reload of `server.toml`.
 
 ## Source
 
-Issue 169. The OpenSpec change `config-store` recorded it.
+The OpenSpec change `config-store` recorded it. The OpenSpec change `layout-versions` recorded the version of a layout.

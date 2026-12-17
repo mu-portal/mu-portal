@@ -32,10 +32,10 @@ The API has these calls for the configuration:
 | `GetClientConfig` | Takes a kind, an OS and a device name. It returns the merged keys and echo, the layout in use, the layout of each world entry, the tab label and the statusline, the revision, the layer that set each field, and a notice for each bad layer of that client |
 | `WatchConfig` | A stream. It sends the store hash and the number of changes of the list of the worlds first. It sends a new message after each change of either |
 | `ReloadConfig` | Reads the directory again. It applies the client layers and the worlds. It lists the bad files, the changed worlds and a changed `server.toml`, which applies only at the restart |
-| `ListLayouts` | Returns each layout with its lines: the built-in ones and the good layout files |
+| `ListLayouts` | Returns each layout with its lines: the built-in ones and the good layout files. A layout file also has its version |
 | `DescribeLayout` | Takes a layout name, a width and a height. It returns the rectangle and the data source of each block |
-| `SaveLayout` | Writes a layout file. With a device name, the layer of that device then names the layout. With a key too, the entry of that world or game names it |
-| `EditLayout` | Applies one change to a layout, and saves the result |
+| `SaveLayout` | Writes a layout file, if the file still holds the version that the call names. A call with no version writes only a new file. The answer holds the new version. With a device name, the layer of that device then names the layout. With a key too, the entry of that world or game names it |
+| `EditLayout` | Reads the layout file, applies one change and saves the result. It replaces another layout only if the call asks for it |
 | `UseLayout` | Sets the layout of a device, or the layout of one world or one game on that device |
 | `AddWorld` | Checks a new world, writes its game file and its character file, and applies that world alone |
 | `RemoveWorld` | Deletes the character file of a world and the scripts of its character, and takes that world out of the engine |
@@ -61,7 +61,11 @@ The store also holds the worlds that the engine has from the directory. It compa
 
 ## A save of the layout
 
-A client changes its layout with a command, with the mouse or in arrange mode. The screen shows the change at once. The client then calls `SaveLayout`, `EditLayout` or `UseLayout`. The store checks the plan with the same rules as the client, writes the file as a whole, and reads the directory again. Each attached client then gets the saved layout, as after a reload. An agent or a script makes the same calls through `mu layout`.
+A client changes its layout with a command, with the mouse or in arrange mode. The screen shows the change at once. The client then calls `SaveLayout` or `UseLayout`. The store checks the plan with the same rules as the client, writes the file as a whole, and reads the directory again. Each attached client then gets the saved layout, as after a reload. An agent or a script changes a layout with `mu layout`, which calls `EditLayout`.
+
+A save names the version of the layout that the change started from. The version is a hash of the layout file. The store reads the file directly before the write. If the file holds another version, the store writes nothing, and the error gives the version that it found. The client then shows a notice and the layout of the server. If the store writes the file, the answer gives the new version, and the next save of the client names that one.
+
+The client sends one write of a layout at a time. While a write is out or waits, the client applies no configuration. After the last write it calls `GetClientConfig` again.
 
 <LikeC4View viewId="layoutSave" />
 
