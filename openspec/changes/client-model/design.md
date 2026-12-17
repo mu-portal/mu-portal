@@ -135,6 +135,8 @@ Alternative: the core gathers lines for 16 ms, as the spike did. The terminal cl
 
 If the journal holds an event, a Reset starts the load. The state then adds one change with the load and the panes that it cleared. Until the last event of the replay, it gathers each part and each pane that an event touches. At the end it adds one change with all of them and the load. A change that comes from a command or from an answer of the server goes out at once.
 
+Such a command can add a line to a pane that the load already touched. The client does not know the lines before it. So the core gives a change that names the pane, and then the change with the line.
+
 The snapshot gives the counts of the load. The terminal client reads them for each frame of its box, with the timer that it has today.
 
 ### D7: The numbers of the lines go on

@@ -2,7 +2,7 @@
 
 mod support;
 
-use mu_model::{LoadInfo, Sent, StatePart};
+use mu_model::{Level, LoadInfo, Sent, StatePart};
 use support::{ARIA, BRYN, Rig, parts, texts};
 
 /// A core that is attached to a server with an empty journal.
@@ -76,8 +76,29 @@ fn a_notice_during_a_load_names_a_pane_that_the_load_filled() {
     rig.line(ARIA, "one");
     rig.take();
     assert_eq!(rig.send("/nosuch"), Sent::Refused);
-    let pane = StatePart::Pane(rig.main(ARIA));
-    assert_eq!(rig.changed(), [parts(&[StatePart::Notices, pane])]);
+    let main = rig.main(ARIA);
+    let changed = rig.changed();
+    assert_eq!(
+        changed[0],
+        parts(&[StatePart::Notices, StatePart::Pane(main)])
+    );
+    let lines: Vec<_> = changed.iter().skip(1).map(texts).collect();
+    assert_eq!(lines, [Some((main, vec!["unknown command /nosuch"]))]);
+}
+
+#[test]
+fn a_notice_of_the_step_that_ends_a_load_comes_with_its_text() {
+    let rig = attached();
+    rig.core.say(Level::Warning, "kept".to_owned(), true);
+    rig.reset(3);
+    rig.line(ARIA, "one");
+    rig.take();
+    // This Reset clears the pane, writes the kept notice again and ends the load.
+    rig.reset(0);
+    let main = rig.main(ARIA);
+    let changed = rig.changed();
+    let lines: Vec<_> = changed.iter().filter_map(texts).collect();
+    assert_eq!(lines, [(main, vec!["kept"])]);
 }
 
 #[test]
