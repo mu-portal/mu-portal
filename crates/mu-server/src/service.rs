@@ -21,7 +21,7 @@ use crate::backup;
 use crate::control::{Answer, Busy, Control, up_worlds};
 use crate::convert;
 use crate::host::WorldRecipe;
-use crate::images::Rules;
+use crate::images::Images;
 use mu_config::{DeviceName, Kind, NameError, Os};
 
 use crate::secrets::{
@@ -53,7 +53,7 @@ pub struct PortalApi {
     shown: Shown,
     control: Arc<Control>,
     secrets: Arc<SecretRouter>,
-    images: Arc<Rules>,
+    images: Arc<Images>,
 }
 
 /// The texts that the API reports about the server.
@@ -90,7 +90,7 @@ impl PortalApi {
             shown,
             control,
             secrets: Arc::new(SecretRouter::env_only()),
-            images: Arc::new(Rules::public()),
+            images: Arc::new(Images::default()),
         }
     }
 
