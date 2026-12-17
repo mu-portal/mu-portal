@@ -55,7 +55,7 @@ Load the skill `rust-best-practices` before the first change of Rust code. Each 
 
 ## 9. The whole workspace
 
-- [ ] 9.1 Run every check of the workspace and the documentation. Make sure that both commands pass. Verify with `mise run check && mise run docs:check`. Covers: none
+- [x] 9.1 Run every check of the workspace and the documentation. Make sure that both commands pass. Verify with `mise run check && mise run docs:check`. Covers: none
 
 ## Workflow follow-up
 

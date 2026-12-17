@@ -1,7 +1,7 @@
 //! The pictures that the lines of a game name: the finder of their URLs, the fetch, and the
 //! pictures that the server keeps.
 //!
-//! Another player can write a URL, so nothing here trusts it. [`Rules`] say which URL and which
+//! Another player can write a URL, so nothing here trusts it. `Rules` say which URL and which
 //! address the server asks, and a client gets only a PNG that the server wrote.
 
 use std::error::Error as StdError;
@@ -257,7 +257,7 @@ pub enum Failure {
     /// The address of the host is one that the rules refuse.
     #[error("the address of the host is not public")]
     Address,
-    /// The fetch needs more than [`REDIRECTS_MAX`] redirects.
+    /// The fetch needs more than `REDIRECTS_MAX` redirects.
     #[error("the host gives too many redirects")]
     Redirects,
     /// A redirect goes to a URL that the rules refuse.
@@ -266,10 +266,10 @@ pub enum Failure {
     /// The host answered with a status that is no success.
     #[error("the host answered with the status {0}")]
     Status(u16),
-    /// The file has more than [`BODY_MAX`] bytes.
+    /// The file has more than `BODY_MAX` bytes.
     #[error("the file is larger than 8 MiB")]
     TooLarge,
-    /// The fetch took more than [`FETCH_TIME`].
+    /// The fetch took more than `FETCH_TIME`.
     #[error("the fetch took longer than 20 seconds")]
     TooSlow,
     /// The name of the host does not resolve.
@@ -281,7 +281,7 @@ pub enum Failure {
     /// The file has another type, or it does not decode.
     #[error("the file is no PNG, JPEG, GIF or WebP picture")]
     NotAPicture,
-    /// The picture takes more than [`DECODED_MAX`] bytes after the decode.
+    /// The picture takes more than `DECODED_MAX` bytes after the decode.
     #[error("the picture takes more than 128 MiB after the decode")]
     TooManyPixels,
     /// The world started too many fetches. The server asked no host.
