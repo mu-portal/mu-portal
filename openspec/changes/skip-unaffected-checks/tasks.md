@@ -21,5 +21,5 @@
 
 ## 4. The proof and the checks
 
-- [ ] 4.1 Open the pull request of the change. Then open two draft pull requests whose base is the branch of the change: one changes only a file under `openspec/changes/`, and one changes only a comment in a Rust file. Make sure that the first one skips `rust` and passes `ci-ok`, and that the second one runs `rust`. Write the links, the results and the time of the job `affected` into the pull request of the change. Close both drafts and delete their branches. Verify with `gh pr checks`. Covers: none
-- [ ] 4.2 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none
+- [x] 4.1 Open the pull request of the change. Then open two draft pull requests whose base is the branch of the change: one changes only a file under `openspec/changes/`, and one changes only a comment in a Rust file. Make sure that the first one skips `rust` and passes `ci-ok`, and that the second one runs `rust`. Write the links, the results and the time of the job `affected` into the pull request of the change. Close both drafts and delete their branches. Verify with `gh pr checks`. Covers: none
+- [x] 4.2 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none
