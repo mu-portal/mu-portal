@@ -106,8 +106,10 @@ enum Fault {
 
 impl From<rusqlite::Error> for Fault {
     fn from(error: rusqlite::Error) -> Self {
+        if is_busy(&error) {
+            return Self::Busy;
+        }
         match error.sqlite_error_code() {
-            Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => Self::Busy,
             Some(
                 ErrorCode::CannotOpen
                 | ErrorCode::DiskFull
@@ -148,7 +150,7 @@ impl Store {
                     forget(conn, id)?;
                     return Ok(None);
                 }
-                mark(conn, url, now_ms)?;
+                unless_busy(mark(conn, url, now_ms))?;
             }
             Ok(found)
         });
@@ -289,10 +291,21 @@ fn open(path: &Path, now_ms: i64) -> Result<Connection, Fault> {
             rusqlite_migration::Error::RusqliteError { err, .. } => err.into(),
             _ => Fault::Bad,
         })?;
-    let drop_old = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    drop_older(&drop_old, now_ms)?;
-    drop_old.commit()?;
+    unless_busy(clear_older(&mut conn, now_ms))?;
     Ok(conn)
+}
+
+/// `done`, but with no error for a write that another server held up. The file is good without
+/// that write.
+fn unless_busy(done: rusqlite::Result<()>) -> rusqlite::Result<()> {
+    done.or_else(|error| if is_busy(&error) { Ok(()) } else { Err(error) })
+}
+
+fn is_busy(error: &rusqlite::Error) -> bool {
+    matches!(
+        error.sqlite_error_code(),
+        Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
+    )
 }
 
 fn read(conn: &Connection, url: &str, now_ms: i64) -> rusqlite::Result<Option<Stored>> {
@@ -336,6 +349,13 @@ fn forget(conn: &mut Connection, content_id: &str) -> rusqlite::Result<()> {
     let transaction = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     transaction.execute("DELETE FROM urls WHERE content_id = ?1", [content_id])?;
     transaction.execute("DELETE FROM pictures WHERE content_id = ?1", [content_id])?;
+    transaction.commit()
+}
+
+/// Runs [`drop_older`] in a transaction of its own.
+fn clear_older(conn: &mut Connection, now_ms: i64) -> rusqlite::Result<()> {
+    let transaction = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    drop_older(&transaction, now_ms)?;
     transaction.commit()
 }
 

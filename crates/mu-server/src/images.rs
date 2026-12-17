@@ -6,6 +6,7 @@
 
 use std::error::Error as StdError;
 use std::io::{self, Cursor};
+use std::net::IpAddr;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -22,7 +23,9 @@ use mu_core::{Event, EventKind, Source, TokioClock, WorldId, rules};
 use reqwest::dns::{Name, Resolve, Resolving};
 use reqwest::redirect::Policy;
 use reqwest_ssrf_guard::{Acl, AclError};
-use rustls::client::danger::ServerCertVerifier;
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::{DigitallySignedStruct, SignatureScheme};
 use sha2::{Digest as _, Sha256};
 use tokio::sync::Semaphore;
 use tokio::time::timeout;
@@ -83,7 +86,7 @@ const MEMORY_MAX: u64 = 32 * 1024 * 1024;
 const FAILURE_MS: i64 = 10 * 60 * 1000;
 
 /// The networks that are not public and that [`Acl::deny_local_network`] leaves open.
-const REFUSED_NETWORKS: [&str; 11] = [
+const REFUSED_NETWORKS: [&str; 9] = [
     // Benchmark tests.
     "198.18.0.0/15",
     // Documentation.
@@ -96,11 +99,22 @@ const REFUSED_NETWORKS: [&str; 11] = [
     "168.63.129.16/32",
     // The old 6to4 relays.
     "192.88.99.0/24",
-    // Protocol assignments, discard and segment routing.
+    // Protocol assignments.
     "2001::/23",
-    "100::/64",
-    "5f00::/16",
 ];
+
+/// Whether `address` is an IPv6 address outside `2000::/3`, the one block with public addresses.
+/// The well-known prefix of NAT64 is no such address, because [`Acl`] checks the IPv4 address in
+/// it.
+fn is_reserved(address: IpAddr) -> bool {
+    let IpAddr::V6(address) = address else {
+        return false;
+    };
+    !matches!(
+        address.segments(),
+        [0x2000..=0x3fff, ..] | [0x64, 0xff9b, 0, 0, 0, 0, _, _]
+    )
+}
 
 /// What the server accepts as the URL of a picture, and which hosts it asks.
 #[derive(Clone)]
@@ -118,7 +132,8 @@ impl Rules {
         let acl = REFUSED_NETWORKS
             .iter()
             .map(|network| network.parse().expect("each network of the list parses"))
-            .fold(Acl::new().deny_local_network(), Acl::deny_cidr);
+            .fold(Acl::new().deny_local_network(), Acl::deny_cidr)
+            .deny_ip_when(is_reserved);
         Self {
             port: 443,
             acl,
@@ -192,7 +207,7 @@ impl Rules {
             .with_safe_default_protocol_versions()
             .map_err(|error| error.to_string())?
             .dangerous()
-            .with_custom_certificate_verifier(roots?)
+            .with_custom_certificate_verifier(Arc::new(Silent(roots?)))
             .with_no_client_auth();
         let rules = self.clone();
         let redirects = Policy::custom(move |attempt| {
@@ -224,6 +239,49 @@ impl Rules {
             .connect_timeout(CONNECT_TIME)
             .build()
             .map_err(|error| error.without_url().to_string())
+    }
+}
+
+/// A check of the certificates that writes no log line. The check of the system logs each
+/// certificate that it refuses, and its text can name the host.
+#[derive(Debug)]
+struct Silent(Arc<dyn ServerCertVerifier>);
+
+impl ServerCertVerifier for Silent {
+    fn verify_server_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        server_name: &ServerName<'_>,
+        ocsp_response: &[u8],
+        now: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
+        tracing::dispatcher::with_default(&tracing::Dispatch::none(), || {
+            self.0
+                .verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now)
+        })
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        self.0.verify_tls12_signature(message, cert, dss)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        self.0.verify_tls13_signature(message, cert, dss)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.0.supported_verify_schemes()
     }
 }
 
@@ -278,6 +336,13 @@ pub enum Failure {
     /// The connection did not open, or it ended too early.
     #[error("the connection to the host failed")]
     Connection,
+    /// The system does not trust the certificate of the host, or it is for another name.
+    #[error("the certificate of the host is not valid")]
+    Certificate,
+    /// The server has no HTTP client, for example because the system has no root certificate. It
+    /// tries to make one only one time.
+    #[error("the server cannot check the certificate of a host")]
+    NoClient,
     /// The file has another type, or it does not decode.
     #[error("the file is no PNG, JPEG, GIF or WebP picture")]
     NotAPicture,
@@ -303,7 +368,12 @@ impl Failure {
             Self::TooSlow => "too-slow",
             Self::NotAPicture => "not-a-picture",
             Self::TooManyPixels => "too-many-pixels",
-            Self::Name | Self::Connection | Self::Limited | Self::Busy => "failed",
+            Self::Name
+            | Self::Connection
+            | Self::Certificate
+            | Self::NoClient
+            | Self::Limited
+            | Self::Busy => "failed",
         }
     }
 
@@ -322,20 +392,30 @@ impl Failure {
             | Self::Redirects
             | Self::Redirect
             | Self::TooLarge
+            | Self::Certificate
+            | Self::NoClient
             | Self::NotAPicture
             | Self::TooManyPixels => false,
         }
     }
 
-    /// The failure in `error`: one of our own from the redirects or the resolver, or else a
-    /// failed connection. The text of `error` can hold the URL, so it goes nowhere.
+    /// The failure in `error`: one of our own from the redirects or the resolver, a refused
+    /// certificate, or else a failed connection. The text of `error` can hold the URL, so it goes
+    /// nowhere.
     fn of(error: &reqwest::Error) -> Self {
         let mut cause: Option<&(dyn StdError + 'static)> = Some(error);
         while let Some(error) = cause {
             if let Some(failure) = error.downcast_ref::<Self>() {
                 return *failure;
             }
-            cause = error.source();
+            if let Some(rustls::Error::InvalidCertificate(_)) = error.downcast_ref() {
+                return Self::Certificate;
+            }
+            // The source of an `io::Error` leaves out the error that it wraps.
+            cause = match error.downcast_ref().and_then(io::Error::get_ref) {
+                Some(wrapped) => Some(wrapped),
+                None => error.source(),
+            };
         }
         Self::Connection
     }
@@ -629,7 +709,7 @@ impl Images {
             .filter(|url| self.rules.allowed(url))
             .ok_or(Failure::Redirect)?;
         self.rules.check_address(&url)?;
-        let client = self.client().ok_or(Failure::Connection)?;
+        let client = self.client().ok_or(Failure::NoClient)?;
         let sent = client.get(url).send().await;
         let mut response = sent.map_err(|error| Failure::of(&error))?;
         let status = response.status();

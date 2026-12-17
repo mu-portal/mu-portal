@@ -352,6 +352,11 @@ fn each_refused_network() {
         "[100::1]",
         "[3fff::1]",
         "[5f00::1]",
+        "[1::1]",
+        "[200::1]",
+        "[1fff::1]",
+        "[4000::1]",
+        "[8000::1]",
         "[::ffff:10.0.0.1]",
         "[::10.0.0.1]",
         "[64:ff9b::a00:1]",
@@ -361,7 +366,14 @@ fn each_refused_network() {
     for host in refused {
         assert_eq!(check(host), Err(Failure::Address), "{host}");
     }
-    for host in ["172.32.0.1", "198.17.255.255", "198.20.0.1"] {
+    for host in [
+        "172.32.0.1",
+        "198.17.255.255",
+        "198.20.0.1",
+        "[2000::1]",
+        "[3ffe::1]",
+        "[64:ff9b::ac20:1]",
+    ] {
         assert_eq!(check(host), Ok(()), "{host}");
     }
 }
@@ -816,6 +828,8 @@ async fn one_decode_at_a_time() {
             first.abort();
             assert!(first.await.unwrap_err().is_cancelled());
         }
+        // The next poll would take a place that the first caller gave back.
+        assert_eq!(images.decodes.available_permits(), 0, "{goes_away}");
         let has_run = Arc::new(AtomicUsize::new(0));
         let runs = Arc::clone(&has_run);
         let mut second = Box::pin(images.decode_alone(move || {
@@ -823,14 +837,7 @@ async fn one_decode_at_a_time() {
             Err(Failure::TooManyPixels)
         }));
         assert!(futures::poll!(&mut second).is_pending());
-        assert_eq!(
-            (
-                images.decodes.available_permits(),
-                has_run.load(Ordering::SeqCst)
-            ),
-            (0, 0),
-            "{goes_away}"
-        );
+        assert_eq!(has_run.load(Ordering::SeqCst), 0, "{goes_away}");
         end.send(()).unwrap();
         assert_eq!(second.await, Err(Failure::TooManyPixels), "{goes_away}");
     }
@@ -978,10 +985,14 @@ async fn thirty_fetches_at_once() {
     );
     let calls = urls.iter().map(|url| images.get(&world, url));
     let answers = futures::future::join_all(calls).await;
-    let refused: Vec<_> = answers.into_iter().filter_map(Result::err).collect();
+    let refused: Vec<_> = answers
+        .into_iter()
+        .filter_map(Result::err)
+        .map(|failure| (failure, failure.can_retry()))
+        .collect();
     assert_eq!(
         (refused, host.requests.borrow().len()),
-        (vec![Failure::Limited], 30)
+        (vec![(Failure::Limited, true)], 30)
     );
 }
 
@@ -1074,7 +1085,11 @@ async fn a_fifth_fetch_waits_too_long() {
     tokio::time::advance(Duration::from_millis(4999)).await;
     starts_to_wait(&mut fifth).await;
     tokio::time::advance(Duration::from_millis(2)).await;
-    assert_eq!((fifth.await, host.connections()), (Err(Failure::Busy), 4));
+    let failure = fifth.await.unwrap_err();
+    assert_eq!(
+        (failure, failure.can_retry(), host.connections()),
+        (Failure::Busy, true, 4)
+    );
 }
 
 // The file.
@@ -1159,6 +1174,20 @@ fn numbered(n: u8) -> Vec<u8> {
 async fn a_picture_outlives_a_restart() {
     let cache = Cached::with_pictures();
     assert_eq!(cache.after_a_fault().await, (true, 1));
+}
+
+#[tokio::test]
+async fn a_kept_picture_comes_while_another_server_writes() {
+    let cache = Cached::with_pictures();
+    let url = cache.host.url("/1.png");
+    let first = cache.images(FileLimits::RELEASED).get(&aria(), &url).await;
+    let other = cache.conn();
+    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let second = cache.images(FileLimits::RELEASED).get(&aria(), &url).await;
+    assert_eq!(
+        (second.unwrap(), cache.host.requests_for("/1.png")),
+        (first.unwrap(), 1)
+    );
 }
 
 #[tokio::test]
@@ -1495,4 +1524,58 @@ async fn a_failed_fetch_names_no_url() {
         !texts.contains("marker-9c1d") && !texts.contains("localhost"),
         "{texts}"
     );
+}
+
+/// A check of the certificates that refuses each one, and logs the name of the host.
+#[derive(Debug)]
+struct Loud;
+
+impl ServerCertVerifier for Loud {
+    fn verify_server_cert(
+        &self,
+        _: &CertificateDer<'_>,
+        _: &[CertificateDer<'_>],
+        server_name: &ServerName<'_>,
+        _: &[u8],
+        _: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
+        tracing::error!("no certificate for {server_name:?}");
+        Err(rustls::CertificateError::NotValidForName.into())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _: &[u8],
+        _: &CertificateDer<'_>,
+        _: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        unreachable!("the certificate is refused first")
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        _: &[u8],
+        _: &CertificateDer<'_>,
+        _: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        unreachable!("the certificate is refused first")
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        tls::provider()
+            .signature_verification_algorithms
+            .supported_schemes()
+    }
+}
+
+#[tokio::test]
+async fn a_refused_certificate_names_no_host() {
+    let logs = Logs::default();
+    let _guard = tracing::dispatcher::set_default(&logs.dispatch());
+    let (host, mut images) = host(small);
+    images.rules.roots = Some(Arc::new(Loud));
+    let failure = images.get(&aria(), &host.url("/a.png")).await;
+    let (spans, _) = logs.fetches();
+    assert_eq!((failure, spans.len()), (Err(Failure::Certificate), 1));
+    assert!(!logs.text().contains("localhost"), "{}", logs.text());
 }

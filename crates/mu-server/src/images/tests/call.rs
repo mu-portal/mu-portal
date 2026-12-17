@@ -14,7 +14,7 @@ use crate::secrets::SecretRouter;
 use crate::service::Shown;
 use crate::{Control, Identity, Opened, PortalApi, Store as ConfigStore, WorldRecipe};
 
-/// A served API on a journal of `alpha/aria`, whose pictures are on.
+/// A served API on a journal of `alpha/aria`.
 struct Api {
     client: proto::PortalServiceClient<SharedHttp2Connection>,
     journal: Arc<MemoryJournal>,
@@ -42,11 +42,16 @@ fn line(text: &str) -> NewEvent {
 }
 
 impl Api {
-    /// An API with `images` and a journal that keeps the last `limit` events.
+    /// An API with `images` for a world whose pictures are on, and a journal that keeps the last
+    /// `limit` events.
     fn new(images: Images, limit: usize) -> Self {
+        Self::with_mode(images, limit, ImagesMode::Fetch)
+    }
+
+    fn with_mode(images: Images, limit: usize, mode: ImagesMode) -> Self {
         let journal = Arc::new(MemoryJournal::with_limit(16, limit).unwrap());
         let world = ResolvedWorld {
-            images: ImagesMode::Fetch,
+            images: mode,
             ..ResolvedWorld::with_default_login(aria(), "env:UNUSED".parse().unwrap())
         };
         let portal = Portal::start(
@@ -210,6 +215,7 @@ async fn a_url_of_a_sent_line_is_not_found() {
 async fn each_failure_says_if_a_later_call_can_work() {
     let (host, images) = host(|path| async move {
         match path.trim_matches('/').trim_end_matches(".png") {
+            "again" => redirect("/again.png"),
             "lost" => {
                 let chunks = [Ok(vec![0; 10]), Err(io::Error::other("the host goes away"))];
                 body(Some(1000), futures::stream::iter(chunks))
@@ -222,25 +228,80 @@ async fn each_failure_says_if_a_later_call_can_work() {
         }
     });
     let api = Api::new(images, 100);
-    for (path, failure, can_retry) in [
-        ("/404.png", Failure::Status(404), false),
-        ("/428.png", Failure::Status(428), false),
-        ("/429.png", Failure::Status(429), true),
-        ("/430.png", Failure::Status(430), false),
-        ("/499.png", Failure::Status(499), false),
-        ("/500.png", Failure::Status(500), true),
-        ("/503.png", Failure::Status(503), true),
-        ("/599.png", Failure::Status(599), true),
-        ("/lost.png", Failure::Connection, true),
-        ("/large.png", Failure::TooLarge, false),
-        ("/page.png", Failure::NotAPicture, false),
+    let status = |status| format!("the host answered with the status {status}");
+    for (path, reason, can_retry) in [
+        ("/404.png", status(404), false),
+        ("/428.png", status(428), false),
+        ("/429.png", status(429), true),
+        ("/430.png", status(430), false),
+        ("/499.png", status(499), false),
+        ("/500.png", status(500), true),
+        ("/503.png", status(503), true),
+        ("/599.png", status(599), true),
+        (
+            "/lost.png",
+            "the connection to the host failed".to_owned(),
+            true,
+        ),
+        (
+            "/large.png",
+            "the file is larger than 8 MiB".to_owned(),
+            false,
+        ),
+        (
+            "/page.png",
+            "the file is no PNG, JPEG, GIF or WebP picture".to_owned(),
+            false,
+        ),
+        (
+            "/again.png",
+            "the host gives too many redirects".to_owned(),
+            false,
+        ),
     ] {
         assert_eq!(
             api.failure(&host.url(path)).await,
-            (failure.to_string(), can_retry),
+            (reason, can_retry),
             "{path}"
         );
     }
+}
+
+#[tokio::test]
+async fn a_certificate_of_another_authority_cannot_work_later() {
+    let host = Host::start(&Authority::new(), small);
+    let images = Images::with_rules(rules_for(&Authority::new(), host.port), None);
+    let api = Api::new(images, 16);
+    assert_eq!(
+        api.failure(&host.url("/a.png")).await,
+        ("the certificate of the host is not valid".to_owned(), false)
+    );
+}
+
+#[tokio::test]
+async fn a_server_with_no_client_cannot_work_later() {
+    let (host, images) = host(small);
+    images.client.set(None).unwrap();
+    let api = Api::new(images, 16);
+    assert_eq!(
+        api.failure(&host.url("/a.png")).await,
+        (
+            "the server cannot check the certificate of a host".to_owned(),
+            false
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_call_with_the_mode_off_asks_no_host() {
+    let (host, images) = host(small);
+    let api = Api::with_mode(images, 16, ImagesMode::Off);
+    let url = host.url("/a.png");
+    let answer = api.call(api.record(&line(&url)), &url).await;
+    assert_eq!(
+        (answer.unwrap_err(), host.connections()),
+        (ErrorCode::FailedPrecondition, 0)
+    );
 }
 
 /// The client refuses such a name before it asks for the addresses, so this asks the resolver
@@ -289,7 +350,10 @@ async fn a_slow_host_can_work_later() {
         host.got(1).await;
         tokio::time::pause();
     });
-    assert_eq!(failure, (Failure::TooSlow.to_string(), true));
+    assert_eq!(
+        failure,
+        ("the fetch took longer than 20 seconds".to_owned(), true)
+    );
 }
 
 #[tokio::test]
@@ -306,5 +370,7 @@ async fn a_line_alone_causes_no_fetch() {
             break event.image_urls.clone();
         }
     };
-    assert_eq!((named, host.connections()), (vec![url], 0));
+    // A fetch of the line would reach the host before this one.
+    api.picture(&host.url("/b.png")).await;
+    assert_eq!((named, host.connections()), (vec![url], 1));
 }
