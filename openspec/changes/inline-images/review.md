@@ -1,10 +1,10 @@
 ---
 verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-17T19:53:23+00:00
-head: 3c78cd9b87164a9f8edf953ab1a1b055ee4f5777
-round: 5
-next_id: 71
+reviewed_at: 2026-12-17T20:32:27+00:00
+head: d3af8db5c60f32330f04ad65019ff4c0cb370eb5
+round: 6
+next_id: 72
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -15,14 +15,20 @@ lenses:
 ---
 # Review
 
+## Escalation
+
+Round 6 is retry 2 of 2, and these still fail:
+
+- A failure says whether a later call can work: PARTIAL
+
+For each one, decide whether the spec, the code or the test is wrong. Change the delta spec, which starts a new pass, or fix the code or the test and run a pass with --full --reason.
+
 ## Findings
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-43 | verify | blocker | in-change | Failure::of now names a refused certificate, but each other error of the TLS handshake still falls through to Failure::Connection, with can_retry true. Input: a host that answers the handshake with TLS 1.0. The connection is open and the host answered, and the server itself refuses the version. So this is no lost or refused connection, but the answer says that a later call can work. A host that sends bytes that are no TLS on port 443 gets the same answer. | crates/mu-server/src/images.rs:411 — "if let Some(rustls::Error::InvalidCertificate(_)) = error.downcast_ref() {" | In Failure::of, give a failure with can_retry false for each rustls::Error that is no alert of the host, such as PeerIncompatible and InvalidMessage, and keep Connection for a lost or refused connection. Add a case with a host that sends no TLS to the tests of call.rs. If the owner wants a retry here, name a failed handshake in the list of the requirement and in D2 instead. | regression | scope? beyond-scope 0.83; severity? should-fix 0.80 | unmet-requirement |
-| R-63 | verify | blocker | in-change | the requirement 'A picture has a size limit after the decode' is PARTIAL: The code holds, and the tests now prove one decode at a time, also after the first caller went away. The scenarios 'A small file with a huge picture' and 'A picture at the limit' ask for a failure that names the limit. No test fails if the text of Failure::TooManyPixels names no limit or a wrong one (ver-1). One more case in the table of each_failure_says_if_a_later_call_can_work closes this. | review > requirement — "A picture has a size limit after the decode" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
-| R-67 | verify | blocker | in-change | the requirement 'A failure says whether a later call can work' is PARTIAL: "For each other failure it SHALL say that a later call cannot work." Input: a host that answers the TLS handshake with TLS 1.0. The connection is neither lost nor refused, the server itself refuses the version, and the answer says that a later call can work (ver-1). The two inputs of the earlier round, a refused certificate and a server with no HTTP client, now give the right answer and have tests. The four scenarios hold and have tests. | review > requirement — "A failure says whether a later call can work" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
-| R-70 | verify | should-fix | in-change | No test holds the text of the failure for a picture of more than 128 MiB after the decode. The tests compare only with Failure::TooManyPixels, and the table of the call has no such case. So the reason can lose '128 MiB', or keep it after a change of DECODED_MAX, with every test green. The scenarios 'A small file with a huge picture' and 'A picture at the limit' ask for a failure that names the limit. | crates/mu-server/src/images/tests.rs:722 — "assert_eq!(fetched(bytes.to_vec()).await, Err(Failure::TooManyPixels));" | Add a case with the PNG of 30000 by 30000 pixels to each_failure_says_if_a_later_call_can_work in crates/mu-server/src/images/tests/call.rs, with the literal text "the picture takes more than 128 MiB after the decode" and can_retry false. |  |  | false-test |
+| R-67 | verify | blocker | in-change | the requirement 'A failure says whether a later call can work' is PARTIAL: "For each other failure it SHALL say that a later call cannot work." Input: a host with a trusted certificate that answers 'HTTP/1.1 200 OK' with the header 'Content-Length: abc'. The connection is neither lost nor refused, but the answer is Failure::Connection, which says that a later call can work (ver-1). The four scenarios hold and have tests, and the two inputs of the earlier grade are fixed. | review > requirement — "A failure says whether a later call can work" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
+| R-71 | verify | blocker | in-change | Failure::of still gives Failure::Connection, with can_retry true, for an HTTP answer that cannot be read. A host with a trusted certificate that answers 'HTTP/1.1 200 OK' with 'Content-Length: abc' neither lost nor refused the connection. hyper gives a parse error with no rustls error in it, so the loop ends at the last line. The client then says that the connection failed, and asks again each minute. | crates/mu-server/src/images.rs:429 — "Self::Connection" | Give an HTTP answer that cannot be read its own failure with can_retry false, for example for a hyper::Error whose is_parse() is true in the chain, and for a chunked body with wrong sizes. Add a case of a TLS host with such an answer to the tests of the call. If the owner wants a retry here, say in the requirement and in D2 that an unreadable HTTP answer counts as a lost connection. |  | scope? beyond-scope 0.80; severity? should-fix 0.91 | unmet-requirement |
 
 ## Repeats
 
@@ -41,10 +47,11 @@ None.
 | 3 | plan | check | 52e29398c6fb270b8d4296ceaae31d7bbc9b4b61 | f20269586ee5e1d4fff290a3b29e611a0a94b594ec59bd26671f27a09314b356 | 507bf0961366 | approve | 0 | 0 | 0 | 0 |  |
 | 4 | implementation | pass | 99056de67a001cb50b3466271bf80b87c2cedc36 | 9004dc3a58755f023dadce882362dd856e82259bcce88b3e22f29ef78c348219 | 4584a3663984 | changes-requested | 35 | 0 | 1 | 16 |  |
 | 5 | implementation | retry | 3c78cd9b87164a9f8edf953ab1a1b055ee4f5777 | bd6835f9b1a982f137504876f8fc90613003cb888ac7bb333999a0f1fabd8846 | 4584a3663984 | changes-requested | 1 | 0 | 3 | 33 |  |
+| 6 | implementation | retry | d3af8db5c60f32330f04ad65019ff4c0cb370eb5 | 92f876a65d65d12b69c5e716816384da085fc6ee357a852ccad0b55f11182d8c | 4584a3663984 | changes-requested | 1 | 0 | 1 | 3 | escalated: the operator picks spec, code or test |
 
 ## Judge
 
-judge: 4 questions, 0.000 USD
+judge: 2 questions, 0.000 USD
 
 ## Requirements
 
@@ -64,14 +71,14 @@ judge: 4 questions, 0.000 USD
 | A request tells the host little | MET | crates/mu-server/src/images.rs:217 — ".referer(false)"; crates/mu-server/src/images.rs:218 — ".user_agent("mu")"; crates/mu-server/src/images/tests.rs:453 — "let expected = vec![("accept", "*/*"), ("user-agent", "mu")];"; crates/mu-server/src/images/tests.rs:454 — "assert_eq!(names, vec![expected; 3]);" |  | 4 |
 | A fetch has a size limit and a time limit | MET | crates/mu-server/src/images.rs:729 — "if file.len() + chunk.len() > BODY_MAX {"; crates/mu-server/src/images.rs:697 — "timeout(FETCH_TIME, async {"; crates/mu-server/src/images/tests.rs:549 — "assert_eq!(widths, [Ok(3), Err(Failure::TooLarge)]);"; crates/mu-server/src/images/tests/call.rs:248 — ""the file is larger than 8 MiB".to_owned(),"; crates/mu-server/src/images/tests/call.rs:355 — "("the fetch took longer than 20 seconds".to_owned(), true)" |  | 5 |
 | The content decides the type | MET | crates/mu-server/src/images.rs:677 — ".with_guessed_format()"; crates/mu-server/src/images.rs:636 — "if !status.is_success() {"; crates/mu-server/src/images/tests.rs:663 — "host(\|_\| ready(([(CONTENT_TYPE, "text/html")], png(3, 2)).into_response()));"; crates/mu-server/src/images/tests.rs:675 — "Err(Failure::NotAPicture)"; crates/mu-server/src/images/tests.rs:701 — "(Err(Failure::NotAPicture), Ok(300))" |  | 4 |
-| A picture has a size limit after the decode | PARTIAL | crates/mu-server/src/images.rs:766 — "if decoder.total_bytes() > DECODED_MAX {"; crates/mu-server/src/images.rs:744 — "let _place = place;"; crates/mu-server/src/images/tests.rs:832 — "assert_eq!(images.decodes.available_permits(), 0, "{goes_away}");"; crates/mu-server/src/images/tests.rs:722 — "assert_eq!(fetched(bytes.to_vec()).await, Err(Failure::TooManyPixels));" | The code holds, and the tests now prove one decode at a time, also after the first caller went away. The scenarios 'A small file with a huge picture' and 'A picture at the limit' ask for a failure that names the limit. No test fails if the text of Failure::TooManyPixels names no limit or a wrong one (ver-1). One more case in the table of each_failure_says_if_a_later_call_can_work closes this. | 5 |
+| A picture has a size limit after the decode | MET | crates/mu-server/src/images.rs:775 — "if decoder.total_bytes() > DECODED_MAX {"; crates/mu-server/src/images.rs:751 — "let place = Arc::clone(&self.decodes).acquire_owned().await;"; crates/mu-server/src/images/tests.rs:734 — "assert_eq!(fetched(HUGE.to_vec()).await, Err(Failure::TooManyPixels));"; crates/mu-server/src/images/tests.rs:844 — "assert_eq!(images.decodes.available_permits(), 0, "{goes_away}");"; crates/mu-server/src/images/tests.rs:886 — "[Ok((960, 480)), Ok((960, 480)), Err(Failure::TooManyPixels)]"; crates/mu-server/src/images/tests/call.rs:262 — ""the picture takes more than 128 MiB after the decode".to_owned()," |  | 6 |
 | The server gives a clean and small picture | MET | crates/mu-server/src/images.rs:692 — "picture = picture.thumbnail(SIDE_MAX, SIDE_MAX);"; crates/mu-server/src/images.rs:695 — "picture.apply_orientation(orientation);"; crates/mu-server/src/images.rs:703 — ".write_to(&mut png, ImageFormat::Png)"; crates/mu-server/src/images/tests.rs:765 — "(960, 480, 960, 480)"; crates/mu-server/src/images/tests.rs:777 — "(200, 400, true, false)"; crates/mu-server/src/images/tests.rs:785 — "assert_eq!(*pixels(&picture).into_rgba8().get_pixel(1, 1), RED);"; crates/mu-server/src/images/tests.rs:884 — "assert_eq!((before, count(&picture.png)), (2, 0));"; crates/mu-server/src/images/tests/call.rs:157 — "assert_eq!((image.width, image.height), (960, 960));" |  | 4 |
 | The server keeps a picture in memory and on the disk | MET | crates/mu-server/src/images/store.rs:153 — "unless_busy(mark(conn, url, now_ms))?;"; crates/mu-server/src/images.rs:512 — "Self::Picture { fetched_ms, .. } => now_ms - fetched_ms < AGE_MAX_MS,"; crates/mu-server/src/images/tests.rs:1188 — "(second.unwrap(), cache.host.requests_for("/1.png")),"; crates/mu-server/src/images/tests.rs:1214 — "assert_eq!(requests, [1, 1, 2], "with no restart");"; crates/mu-server/src/images/tests.rs:941 — "assert_eq!(requests, [1, 1, 2]);" |  | 5 |
 | The kept pictures have a fixed size | MET | crates/mu-server/src/images.rs:493 — ".eviction_policy(EvictionPolicy::lru())"; crates/mu-server/src/images.rs:550 — "self.in_file(move \|file\| file.used(&url, now_ms)).await;"; crates/mu-server/src/images/store.rs:397 — "ORDER BY content_id = ?1 DESC, used_ms DESC, content_id"; crates/mu-server/src/images/tests.rs:964 — "assert_eq!((holds(9), holds(0), holds(1)), (true, true, false));"; crates/mu-server/src/images/tests.rs:1222 — "(1, vec!["/1.png".to_owned(), "/3.png".to_owned()])"; crates/mu-server/src/images/tests.rs:1240 — "["/1.png", "/3.png", "/4.png"].map(str::to_owned).to_vec()," |  | 4 |
 | The file of the pictures is private and can go | MET | crates/mu-server/src/images/store.rs:247 — ".mode(0o600)"; crates/mu-server/src/images/store.rs:191 — "Err(Fault::Bad) if !state.is_replaced => {"; crates/mu-server/src/images/store.rs:202 — "state.is_off = true;"; crates/mu-cli/tests/images.rs:124 — "assert_eq!(files, 0);"; crates/mu-server/src/images/tests.rs:1259 — "assert_eq!((modes.is_empty(), modes), (false, vec![0o600; 3]));"; crates/mu-server/src/images/tests.rs:1272 — "assert_eq!(cache.after_a_fault().await, (true, 1), "damaged pages");"; crates/mu-server/src/images/tests.rs:1296 — "assert_eq!(cache.after_a_fault().await, (true, 1));"; crates/mu-server/src/images/tests.rs:1380 — "(vec![true, true], 1, 1, false)," |  | 4 |
 | The fetches of a world have a rate limit | MET | crates/mu-server/src/images.rs:683 — ".check_key(world)"; crates/mu-server/src/images.rs:514 — "!failure.is_refusal() && (0..FAILURE_MS).contains(&(now_ms - at_ms))"; crates/mu-server/src/images/tests.rs:995 — "(vec![(Failure::Limited, true)], 30)"; crates/mu-server/src/images/tests.rs:1009 — "(true, Err(Failure::Limited), 0)" |  | 5 |
 | The server runs few fetches at the same time | MET | crates/mu-server/src/images.rs:679 — "let Ok(Ok(_place)) = timeout(PLACE_TIME, self.places.acquire()).await else {"; crates/mu-server/src/images.rs:514 — "!failure.is_refusal() && (0..FAILURE_MS).contains(&(now_ms - at_ms))"; crates/mu-server/src/images/tests.rs:1073 — "assert_eq!((early, fifth.await.is_ok()), (0, true));"; crates/mu-server/src/images/tests.rs:1090 — "(failure, failure.can_retry(), host.connections())," |  | 5 |
-| A failure says whether a later call can work | PARTIAL | crates/mu-server/src/images.rs:389 — "Self::Status(status) => status == 429 \|\| (500..600).contains(&status),"; crates/mu-server/src/images.rs:420 — "Self::Connection"; crates/mu-server/src/service.rs:1380 — "can_retry: failure.can_retry(),"; crates/mu-server/src/images/tests/call.rs:264 — "(reason, can_retry),"; crates/mu-server/src/images/tests/call.rs:340 — "(Failure::Address.to_string(), false)" | "For each other failure it SHALL say that a later call cannot work." Input: a host that answers the TLS handshake with TLS 1.0. The connection is neither lost nor refused, the server itself refuses the version, and the answer says that a later call can work (ver-1). The two inputs of the earlier round, a refused certificate and a server with no HTTP client, now give the right answer and have tests. The four scenarios hold and have tests. | 5 |
+| A failure says whether a later call can work | PARTIAL | crates/mu-server/src/images.rs:394 — "Self::TooSlow \| Self::Name \| Self::Connection \| Self::Limited \| Self::Busy => true,"; crates/mu-server/src/images.rs:429 — "Self::Connection"; crates/mu-server/src/images/tests/call.rs:243 — "("/503.png", status(503), true),"; crates/mu-server/src/images/tests/call.rs:393 — "(Failure::Address.to_string(), false)" | "For each other failure it SHALL say that a later call cannot work." Input: a host with a trusted certificate that answers 'HTTP/1.1 200 OK' with the header 'Content-Length: abc'. The connection is neither lost nor refused, but the answer is Failure::Connection, which says that a later call can work (ver-1). The four scenarios hold and have tests, and the two inputs of the earlier grade are fixed. | 6 |
 | An image falls back to its URL | MET | crates/mu-tui/src/pane.rs:634 — "let link = shown.link.as_ref().filter(\|_\| caps.graphics)?;"; crates/mu-tui/src/pane.rs:644 — "Some(format!("{owner}no picture, {reason}: {url}"))"; crates/mu-tui/src/pane.rs:435 — "(link.start, text.len())"; crates/mu-tui/src/window.rs:89 — "let text = clean(&line.text);"; crates/mu-tui/tests/pane.rs:540 — "assert_eq!(rows(&render(&mut pane, 40, 3)), [MAP, "", ""]);"; crates/mu-tui/tests/pane.rs:553 — "["https://x/\\u{FFFD}[2J\\u{FFFD}"]"; crates/mu-tui/tests/pane.rs:568 — "assert_eq!(pane.release().as_deref(), Some(MAP));"; crates/mu-tui/tests/pane.rs:580 — "(vec![MAP.to_owned(), String::new(), String::new()], (2, 5))"; crates/mu-tui/tests/pane.rs:599 — ""no picture, the host answered with the status 404: {MAP}""; crates/mu-tui/tests/pane.rs:727 — "(vec![format!("alpha/aria: {MAP}")], url.clone(), (1, 5), url)" |  | 4 |
 | A picture that comes does not move the place of the reader | MET | crates/mu-tui/src/pane.rs:289 — "&& self.pictures.image(&link.url) != pictures.image(&link.url)"; crates/mu-tui/src/pane.rs:291 — "anchor.byte = 0;"; crates/mu-tui/src/pane.rs:506 — "return Some((anchor.line, row_index(&rows, anchor.byte)));"; crates/mu-tui/src/model.rs:610 — "self.panes.set_pictures(self.album.pictures());"; crates/mu-tui/tests/pane.rs:648 — "("10", "\\u{10EEEE}\\u{0312}\\u{0305}")"; crates/mu-tui/tests/pane.rs:676 — "(&["first".to_owned(), MAP.to_owned()][..], "first")"; crates/mu-tui/tests/pane.rs:692 — "(top.as_str(), after[0].as_str(), back.as_str()),"; crates/mu-tui/tests/pane.rs:745 — "assert_eq!((before, pane.copy_text()), (want.clone(), want));" |  | 4 |
 | A span and a metric for each fetch of a picture | MET | crates/mu-server/src/images.rs:605 — "let record = Record::start(world);"; crates/mu-server/src/images.rs:376 — "self.span.record("otel.status_code", "ERROR");"; crates/mu-server/src/images.rs:383 — ""monotonic_counter.mu.image.fetches" = 1_u64,"; crates/mu-server/src/images/tests.rs:1443 — "spans[0].contains("image.fetch{mu.world=alpha/aria mu.image.result=\\"ok\\"}"),"; crates/mu-server/src/images/tests.rs:1463 — "spans[0].contains("mu.image.result=\\"blocked\\" otel.status_code=\\"ERROR\\""),"; crates/mu-server/src/images/tests.rs:1477 — "assert_eq!((spans.len(), counts.len()), (1, 1));" |  | 4 |
@@ -156,9 +163,9 @@ judge: 4 questions, 0.000 USD
 | A page in place of a picture | crates/mu-server/src/images/tests.rs: a_page_is_no_picture | covered | pass | 4 |
 | A status that is no success | crates/mu-server/src/images/tests.rs: a_status_that_is_no_success | covered | pass | 4 |
 | A cut file | crates/mu-server/src/images/tests.rs: a_cut_file_fails_alone | covered | pass | 4 |
-| A small file with a huge picture | crates/mu-server/src/images/tests.rs: a_huge_picture_is_not_decoded | partial | pass | 5 |
-| Two decodes | crates/mu-server/src/images/tests.rs: one_decode_at_a_time | covered | pass | 5 |
-| A picture at the limit | crates/mu-server/src/images/tests.rs: a_picture_at_the_decode_limit | partial | pass | 5 |
+| A small file with a huge picture | crates/mu-server/src/images/tests.rs: a_huge_picture_is_not_decoded; crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work | covered | pass | 6 |
+| Two decodes | crates/mu-server/src/images/tests.rs: one_decode_at_a_time | covered | pass | 6 |
+| A picture at the limit | crates/mu-server/src/images/tests.rs: a_picture_at_the_decode_limit | covered | pass | 6 |
 | A large picture | crates/mu-server/src/images/tests.rs: a_large_picture_gets_smaller | covered | pass | 4 |
 | A picture on its side | crates/mu-server/src/images/tests.rs: the_orientation_turns_the_picture | covered | pass | 4 |
 | An animation | crates/mu-server/src/images/tests.rs: an_animation_gives_its_first_frame | covered | pass | 4 |
@@ -186,10 +193,10 @@ judge: 4 questions, 0.000 USD
 | A kept picture | crates/mu-server/src/images/tests.rs: a_kept_picture_needs_no_fetch | covered | pass | 5 |
 | A fifth fetch waits | crates/mu-server/src/images/tests.rs: a_fifth_fetch_waits | covered | pass | 5 |
 | A fifth fetch waits too long | crates/mu-server/src/images/tests.rs: a_fifth_fetch_waits_too_long | covered | pass | 5 |
-| A busy host | crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work | covered | pass | 5 |
-| A lost connection | crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work | covered | pass | 5 |
-| A name with only local addresses | crates/mu-server/src/images/tests/call.rs: a_refused_address_cannot_work_later | covered | pass | 5 |
-| A missing picture | crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work | covered | pass | 5 |
+| A busy host | crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work | covered | pass | 6 |
+| A lost connection | crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work | covered | pass | 6 |
+| A name with only local addresses | crates/mu-server/src/images/tests/call.rs: a_refused_address_cannot_work_later | covered | pass | 6 |
+| A missing picture | crates/mu-server/src/images/tests/call.rs: each_failure_says_if_a_later_call_can_work | covered | pass | 6 |
 | No kitty graphics | crates/mu-tui/tests/pane.rs: image_url_fallback | covered | pass | 4 |
 | A URL with control characters | crates/mu-tui/tests/pane.rs: url_with_control_characters | covered | pass | 4 |
 | The copy of an image | crates/mu-tui/tests/pane.rs: image_copies_its_url | covered | pass | 4 |
@@ -403,55 +410,8 @@ None.
 - exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_wrong_disable_table$/)'`
 - exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)the_core_gives_a_picture_of_the_server$/)'`
 - exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)the_core_gives_the_reason_of_the_server$/)'`
-- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)an_answer_comes_one_time$/)'`
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)the_core_gives_the_reason_of_the_server$/)'`
-- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)a_lost_server_can_be_asked_again$/)'`
-- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/(^|::)a_snapshot_loses_no_answer$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_call_gives_the_picture$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)an_unknown_url_is_not_found$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)an_unknown_event_is_not_found$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_url_of_a_sent_line_is_not_found$/)'`
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)a_call_after_the_mode_went_off$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_line_alone_causes_no_fetch$/)'`
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)the_binary_refuses_a_local_address$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)each_refused_network$/)'`
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)the_binary_refuses_a_local_name_and_uses_no_proxy$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_redirect_to_a_private_address_is_refused$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)three_redirects_work$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)four_redirects_fail$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_redirect_to_http_is_refused$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_redirect_to_another_port_is_refused$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_redirect_with_a_user_name_is_refused$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)each_failure_says_if_a_later_call_can_work$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_body_with_no_end$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_slow_host$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_fetch_that_waits_for_the_decode_ends_in_time$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)slow_redirects_share_one_limit$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_body_at_the_limit$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_huge_picture_is_not_decoded$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)one_decode_at_a_time$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_picture_at_the_decode_limit$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)two_calls_make_one_request$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_picture_outlives_a_restart$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)the_file_gives_what_the_memory_lost$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_failure_stays_ten_minutes$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_picture_stays_thirty_days$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)thirty_fetches_at_once$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)one_more_fetch_each_two_seconds$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)the_limit_ends_after_a_minute$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)another_world_has_its_own_limit$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_kept_picture_needs_no_fetch$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_fifth_fetch_waits$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_fifth_fetch_waits_too_long$/)'`
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_refused_address_cannot_work_later$/)'`
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/(^|::)the_url_of_a_picture_stays_out_of_the_telemetry$/)'`
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)an_error_of_the_terminal_shows_the_url$/)'`
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)an_accepted_picture_stays$/)'`
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)two_pictures_wait_for_two_answers$/)'`
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_key_between_two_answers_is_typed$/)'`
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_long_answer_of_the_terminal_types_nothing$/)'`
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)a_refused_picture_is_not_sent_again$/)'`
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(/(^|::)an_error_for_an_unknown_picture_does_nothing$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_host_with_no_tls_cannot_work_later$/)'`
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/(^|::)a_host_that_refuses_the_connection_can_work_later$/)'`
 
 ## Dropped
 
@@ -459,20 +419,10 @@ None.
 
 ## Lens notes
 
-- verify: Rows R-35 and R-57 are gone: the two new tests of crates/mu-cli/tests/images.rs run both Ok arms of picture_of through the driver against the binary, and fail if the reason is lost or can_retry is fixed to true.
-- verify: Rows R-37, R-41, R-48 and R-49 are gone: I5 to I8 of design.md name the files that hold the checks and tests that exist, and the Verify command of task 6.2 names binary(source_rules).
-- verify: Row R-38 is gone: the table of the decision page has a row for the fetch only on a call and one for the bytes of the host.
-- verify: Rows R-40 and R-50 are gone: World::change waits for the line SETTINGS_APPLIED, which the session records in on_replace after apply_open published the new mode.
-- verify: Row R-36 is gone: the test now uses an anti-idle line, whose text marks nothing, so a mark by the image line changes unseen to true and fails the test.
-- verify: Each read check of tasks.md holds in the document at head.
-- verify: The fixed rows that belong to the requirements of this batch are gone at head: R-29, R-39, R-40, R-44, R-50, R-51, R-52, R-53, R-54, R-58, R-59, R-60, R-61, R-62, R-64 and R-65. The defect that R-63 names is gone too, but its requirement stays PARTIAL for another reason (ver-1).
-- verify: unlisted-edge: The rules accept each block in 2000::/3 that no registry gave out yet, such as 3ffe::/16, which each_refused_network lists as accepted. D5 takes 2000::/3 as the block with public addresses. I did not check how IANA marks these blocks.
-- verify: The rows R-42, R-55 and R-66 are gone at head: Failure::NoClient has can_retry false with a test, and a_fifth_fetch_waits_too_long reads can_retry of Failure::Busy.
-- verify: The certificate part of R-43 is gone: Failure::Certificate has can_retry false, and a_certificate_of_another_authority_cannot_work_later covers it through the API. ver-1 is the part of that row that stays.
-- verify: This batch did not judge the retry rows that belong to the requirements of the other batches.
-- verify: R-45 and R-68 are gone: Silent runs the certificate check of the system under Dispatch::none(). tracing-log 0.2.0 sends a record of the log crate through dispatcher::get_default, so the scoped dispatcher also drops the log::error! line of rustls-platform-verifier.
-- verify: The test a_refused_certificate_names_no_host logs with tracing and not with the log crate. Both take the same dispatcher, so the test fails when the wrapper Silent is removed.
-- verify: The defects of R-46, R-47, R-56 and R-69 are gone: text_of cuts the reason so that the URL fits, Album keeps the ids of the last 64 deleted pictures, and the test of the long answer asserts the URL.
+- verify: R-43: its named case is gone. A refused certificate gives Failure::Certificate and a host with no TLS gives Failure::Tls, both with can_retry false and a test. ver-1 is another input that reaches the same last line of Failure::of.
+- verify: R-63: one_decode_at_a_time now checks that the place is still taken after the first caller went away, so a place that is freed with the caller fails the test.
+- verify: R-67: both inputs of its claim are fixed: a server with no HTTP client, and a certificate that the system does not trust.
+- verify: R-70: the case /huge.png of the test of the call now holds the text with the limit of 128 MiB.
 
 ## Ledger
 
@@ -520,7 +470,7 @@ None.
 | R-40 | 4 | 5 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/images.rs",76] | resolved | resolved in round 5 from fixed 3365de5d462fe35a74c6c1792ddc6d5c0b923284 | 4 |  |  | World::change waits only for the end of `mu config reload`, but the session task holds the mode that the next step reads. The reload puts Request::Replace into the queue of the session and answers without a wait. Order that fails with correct code: the reload answers, the test opens its stream or calls GetImage, portal.images still gives the old mode, then the session publishes the new one. a_replay_uses_the_setting_of_now then finds no URL. a_call_after_the_mode_went_off gets no error, and the server asks the real example.com. |
 | R-41 | 4 | 5 | blocker | in-change | wrong-behaviour | ["artifact",["design.md","Invariants"],"I8: A call fetches only a URL that its own event names. Enforced: `crates/mu-server/src/images.rs`."] | resolved | resolved in round 5 from fixed 3365de5d462fe35a74c6c1792ddc6d5c0b923284 | 4 |  | severity? should-fix 0.68 | I8 names crates/mu-server/src/images.rs as the place that enforces it, but that file does not. Images::get takes any world and any URL and fetches it. The checks of the number and of the URL live in get_image in crates/mu-server/src/service.rs. |
 | R-42 | 4 | 5 | blocker | in-change | unmet-requirement | ["path","crates/mu-server/src/images.rs",632] | resolved | resolved in round 5 from fixed 0ab962e786beacd13c26bdaa361278d655fdcedd | 4 |  | severity? should-fix 0.61 | If the server cannot make its HTTP client, such as on a Linux system with no root certificate, each call gives Failure::Connection, which says that a later call can work. No connection was tried, and the OnceLock keeps the missing client until the server stops, so no later call of this run can work. |
-| R-43 | 4 | 5 | blocker | in-change | unmet-requirement | ["path","crates/mu-server/src/images.rs",340] | fixed | 7f5c6c9a4befa4043bc69e80f0a3772355f006d4 | 5 |  | scope? beyond-scope 0.83; severity? should-fix 0.80 | Failure::of turns each error of reqwest that is not one of our own into Failure::Connection, with can_retry true. So a host whose certificate the system does not trust gives "the connection to the host failed" and says that a later call can work. The host accepted the connection and the server refused the certificate, so this is none of the causes that the requirement lists. |
+| R-43 | 4 | 6 | blocker | in-change | unmet-requirement | ["path","crates/mu-server/src/images.rs",340] | resolved | resolved in round 6 from fixed 7f5c6c9a4befa4043bc69e80f0a3772355f006d4 | 5 |  | scope? beyond-scope 0.83; severity? should-fix 0.80 | Failure::of turns each error of reqwest that is not one of our own into Failure::Connection, with can_retry true. So a host whose certificate the system does not trust gives "the connection to the host failed" and says that a later call can work. The host accepted the connection and the server refused the certificate, so this is none of the causes that the requirement lists. |
 | R-44 | 4 | 5 | blocker | in-change | unmet-requirement | ["path","crates/mu-server/src/images/store.rs",151] | resolved | resolved in round 5 from fixed 0ab962e786beacd13c26bdaa361278d655fdcedd | 4 |  | severity? should-fix 0.75 | Store::get loses a good picture when only the write of its use fails as busy. If another server of the user holds the write lock for more than 1 second, read gives the picture, mark gives Fault::Busy, run gives None, and the server fetches a URL whose picture the file holds. D8 leaves out only the write in this case. |
 | R-45 | 4 | 5 | blocker | in-change | unmet-requirement | ["path","crates/mu-server/src/images.rs",189] | resolved | resolved in round 5 from fixed 0ab962e786beacd13c26bdaa361278d655fdcedd | 4 |  | severity? should-fix 0.77 | On Linux, a picture host whose trusted certificate is for another name puts its host name on stderr. The fetch uses the platform verifier, which logs each refused certificate with log::error!, and the rustls text of a wrong name quotes the expected host. try_init sends log records to the subscriber, and the stderr layer passes WARN and above of every target. Dropping the reqwest error text does not stop this line. |
 | R-46 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["specs/terminal-client/spec.md","Scenario: A long answer"],"the line shows its URL and the start of the error, and the editor gets no text"] | resolved | resolved in round 5 from fixed 63e9c348d50c868f89006270912089e10ca33ae5 | 4 |  | severity? should-fix 0.77 | After a long error of the terminal, the image line shows no URL in a pane of 80 columns. The reason comes first and takes up to 104 columns with its fixed words, and the one row is clipped at the right edge. So the row ends inside the error. The scenario 'A long answer' says that the line shows its URL and the start of the error. |
@@ -540,14 +490,15 @@ None.
 | R-60 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A fetch reaches only a public address"] | resolved | resolved in round 5 from fixed 0ab962e786beacd13c26bdaa361278d655fdcedd | 4 |  |  | the requirement 'A fetch reaches only a public address' is PARTIAL: Each scenario holds and has a test. The sentence 'IF an address of the host is private, loopback, link-local, shared, multicast or reserved, THEN the server SHALL NOT connect to it' does not hold for https://[4000::1]/a.png: IANA lists 4000::/3 as 'Reserved by IETF', and the rules accept it (ver-1). |
 | R-61 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A redirect follows the rules of the first URL"] | resolved | resolved in round 5 from fixed 0ab962e786beacd13c26bdaa361278d655fdcedd | 4 |  |  | the requirement 'A redirect follows the rules of the first URL' is PARTIAL: The code holds. In the scenario 'Four redirects', the answer has to say that there are too many redirects, and no test fails if its text says something else (ver-4). |
 | R-62 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A fetch has a size limit and a time limit"] | resolved | resolved in round 5 from fixed 0ab962e786beacd13c26bdaa361278d655fdcedd | 4 |  |  | the requirement 'A fetch has a size limit and a time limit' is PARTIAL: The code holds, and the tests prove that the fetch stops at 8 MiB and at 20 seconds. Each scenario also asks for a failure that names the limit, and no test fails if the text of the failure names no limit or a wrong one (ver-4). |
-| R-63 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A picture has a size limit after the decode"] | fixed | 7f5c6c9a4befa4043bc69e80f0a3772355f006d4 | 5 |  |  | the requirement 'A picture has a size limit after the decode' is PARTIAL: The code holds. The scenario "Two decodes" also covers a first client that went away, and one_decode_at_a_time passes there when the place is freed with the caller (ver-1). |
+| R-63 | 4 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A picture has a size limit after the decode"] | resolved | resolved in round 6 from fixed 7f5c6c9a4befa4043bc69e80f0a3772355f006d4 | 5 |  |  | the requirement 'A picture has a size limit after the decode' is PARTIAL: The code holds. The scenario "Two decodes" also covers a first client that went away, and one_decode_at_a_time passes there when the place is freed with the caller (ver-1). |
 | R-64 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The server keeps a picture in memory and on the disk"] | resolved | resolved in round 5 from fixed 0ab962e786beacd13c26bdaa361278d655fdcedd | 4 |  |  | the requirement 'The server keeps a picture in memory and on the disk' is PARTIAL: "While it keeps a picture, it SHALL NOT fetch its URL again." Input: the file holds the picture, the memory does not, and another server of the user holds the write lock for more than 1 second. The read works, but the failed write of the use drops its result, and the host gets a second request (ver-4). Each scenario has a test that proves it. |
 | R-65 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The fetches of a world have a rate limit"] | resolved | resolved in round 5 from fixed 0ab962e786beacd13c26bdaa361278d655fdcedd | 4 |  |  | the requirement 'The fetches of a world have a rate limit' is PARTIAL: The code holds. "Many URLs" and "A few seconds after the limit" end with an answer that says that a later call can work, and no test fails if can_retry of Failure::Limited is false (ver-5). |
 | R-66 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The server runs few fetches at the same time"] | resolved | resolved in round 5 from fixed 0ab962e786beacd13c26bdaa361278d655fdcedd | 4 |  |  | the requirement 'The server runs few fetches at the same time' is PARTIAL: The code holds. "A fifth fetch waits too long" ends with an answer that says that a later call can work, and no test fails if can_retry of Failure::Busy is false (ver-6). |
-| R-67 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A failure says whether a later call can work"] | fixed | 7f5c6c9a4befa4043bc69e80f0a3772355f006d4 | 5 |  |  | the requirement 'A failure says whether a later call can work' is PARTIAL: "For each other failure it SHALL say that a later call cannot work." Input 1: a server with no root certificate has no HTTP client for its whole run, and its answer says that a later call can work (ver-2). Input 2: a host with a certificate that the system does not trust gets the same answer (ver-3). The four scenarios hold and have tests. |
+| R-67 | 4 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A failure says whether a later call can work"] |  | regressed from fixed 7f5c6c9a4befa4043bc69e80f0a3772355f006d4 | 5 |  |  | the requirement 'A failure says whether a later call can work' is PARTIAL: "For each other failure it SHALL say that a later call cannot work." Input 1: a server with no root certificate has no HTTP client for its whole run, and its answer says that a later call can work (ver-2). Input 2: a host with a certificate that the system does not trust gets the same answer (ver-3). The four scenarios hold and have tests. |
 | R-68 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"No URL of a picture in the telemetry"] | resolved | resolved in round 5 from fixed 0ab962e786beacd13c26bdaa361278d655fdcedd | 4 |  |  | the requirement 'No URL of a picture in the telemetry' is PARTIAL: The sentence says 'No span, attribute, event, metric or log line of the server SHALL hold the URL of a picture, or the host of it.' Input that breaks it: on Linux, a picture URL whose public host sends a trusted certificate for another name. The platform verifier logs 'failed to verify TLS certificate' with 'certificate not valid for name' and the host, and the server writes that line to stderr. Both scenarios hold and have a test, but both fail before the TLS handshake, so no test sees this line. See ver-1. |
 | R-69 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"An error of the terminal shows"] | resolved | resolved in round 5 from fixed 63e9c348d50c868f89006270912089e10ca33ae5 | 4 |  |  | the requirement 'An error of the terminal shows' is PARTIAL: The spec says 'each image line of that picture SHALL show its URL with the error as the reason'. With an error text of 600 characters in a pane of 80 columns, the row ends inside the error and shows no URL. The test of 'A long answer' does not assert the URL. The spec also says that the client 'SHALL NOT send one of them again': a picture that the client deleted before its error came is sent again. |
-| R-70 | 5 | 5 | should-fix | in-change | false-test | ["path","crates/mu-server/src/images/tests.rs",722] | fixed | 7f5c6c9a4befa4043bc69e80f0a3772355f006d4 | 5 |  |  | No test holds the text of the failure for a picture of more than 128 MiB after the decode. The tests compare only with Failure::TooManyPixels, and the table of the call has no such case. So the reason can lose '128 MiB', or keep it after a change of DECODED_MAX, with every test green. The scenarios 'A small file with a huge picture' and 'A picture at the limit' ask for a failure that names the limit. |
+| R-70 | 5 | 6 | should-fix | in-change | false-test | ["path","crates/mu-server/src/images/tests.rs",722] | resolved | resolved in round 6 from fixed 7f5c6c9a4befa4043bc69e80f0a3772355f006d4 | 5 |  |  | No test holds the text of the failure for a picture of more than 128 MiB after the decode. The tests compare only with Failure::TooManyPixels, and the table of the call has no such case. So the reason can lose '128 MiB', or keep it after a change of DECODED_MAX, with every test green. The scenarios 'A small file with a huge picture' and 'A picture at the limit' ask for a failure that names the limit. |
+| R-71 | 6 | 6 | blocker | in-change | unmet-requirement | ["path","crates/mu-server/src/images.rs",429] |  |  |  |  | scope? beyond-scope 0.80; severity? should-fix 0.91 | Failure::of still gives Failure::Connection, with can_retry true, for an HTTP answer that cannot be read. A host with a trusted certificate that answers 'HTTP/1.1 200 OK' with 'Content-Length: abc' neither lost nor refused the connection. hyper gives a parse error with no rustls error in it, so the loop ends at the last line. The client then says that the connection failed, and asks again each minute. |
 
 ## Reviewed files
 
@@ -592,10 +543,10 @@ None.
 | crates/mu-server/Cargo.toml | 39d5d4880262494791a799bc7076e7611b34661d | sha256:2848c2d28eac225210a6f1fc46353f489377f6fbd8aa28976342f8dbd8ae2370 |
 | crates/mu-server/src/convert.rs | 7b3328f9206dc51e093d36e7e80cee4776ef9e8b | sha256:d1e29e97bf6b281cde6bed72350bc88cc054e3947d1a3009b76e78fb722d035b |
 | crates/mu-server/src/host.rs | c573ae674ed83356c3be93080e919ee03f15fd4a | sha256:c918a192d304827758a4bcac841ade4d987b48713a8a506d334f43291008f6a7 |
-| crates/mu-server/src/images.rs | afbd862bc7490b1f00c9a284248b4a5596f25a10 | sha256:48a15a42592376448189d4f57b31062ea6d2d626aa23012ddf2705dde9c098ae |
+| crates/mu-server/src/images.rs | 3f84cee661eddf1802c1588624391e3d2a41b435 | sha256:c0d57d5f21f0d78114f4621ee9b35b77eabbc8b87ec7f782d6952764e8ddbec8 |
 | crates/mu-server/src/images/store.rs | fc272c60192ae25d612d3bf3302d510cb44a7faa | sha256:1c74b7bcdba7b04efad028e982575e1a84a2e359b2cc0d41c1710ef2a656532f |
-| crates/mu-server/src/images/tests.rs | 0a3042bdbd598020d112b0de6f24cce86869dfb3 | sha256:a40cadda8fcf3147a32d5a64ba9fc622b7bafacbed342ab1e11eadf1b633c308 |
-| crates/mu-server/src/images/tests/call.rs | 4c0071c98088cb23986055abba3e86061f35bc74 | sha256:39bb2a700404fa17fc337d3ec16fca2f12104aaa0f663b2edfa7c47f9f94dbbd |
+| crates/mu-server/src/images/tests.rs | 3ab329d2d773a04a0d699fa1dcaf22e5f3109941 | sha256:caee5be8dd85c6f62e8e6079a9e9f92e31b2e9aacfc0275d5959201e634019d4 |
+| crates/mu-server/src/images/tests/call.rs | 0270e4b88fcd8504d340de3389230ed287ecef90 | sha256:cc4bc77c003c0d84eb98fcc03967dea6a77a45f0014028f7f7b6a1b385183fae |
 | crates/mu-server/src/lib.rs | 68f99aef7089f400bd0333065180cfd02ad7dcb4 | sha256:b2517c6fb7339137dacaf0067adafad638c42f0bc300a212f8c743ff45d9c477 |
 | crates/mu-server/src/serve.rs | 45927e2cc9217900befe794932d2902a16044f45 | sha256:dc1c962feaa944fdd1500704d18c9f8681178ae242440136e009b4113bdce596 |
 | crates/mu-server/src/service.rs | 4d7f14d04b1f09091956e67fed829a6b43074d47 | sha256:f6ea9105113700c592a43252f4a93fb0a5aa31feaf44515ced5b55b6e9711972 |
@@ -634,7 +585,7 @@ None.
 | docs/src/content/docs/guides/server.md | 151d2e4f561739b78cca0145e9b483bf4b31af3a | sha256:7116c106309c3600d4aa3b7a73d5bfdfb5bb340a2d6bc1120360a555f9ef052d |
 | openspec/changes/inline-images/.openspec.yaml | bc50a867cc42c92bb01b3c41dd6838627860d479 |  |
 | openspec/changes/inline-images/clarify.md | 48f8504aae5355677fc314c90116974b13cca282 |  |
-| openspec/changes/inline-images/design.md | 2511099a3e940376c0e11947e7818d1713f14f18 |  |
+| openspec/changes/inline-images/design.md | 7f8fa4723122b82a2703b11f57e38afadb94c707 |  |
 | openspec/changes/inline-images/proposal.md | 913d72da0faee23f743549eff660fabef4f24a72 |  |
 | openspec/changes/inline-images/specs/client-model/spec.md | b21aeff95e17cb109073a78a897b43c7bacbaa2a |  |
 | openspec/changes/inline-images/specs/image-fetch/spec.md | b8faf3ff321c1580397bfce5ae005b8be3d3cf23 |  |
@@ -642,7 +593,7 @@ None.
 | openspec/changes/inline-images/specs/telemetry/spec.md | 8aa6421db83386f28a078f0c619ca52a30d6e0e0 |  |
 | openspec/changes/inline-images/specs/terminal-client/spec.md | 03d1195b400246f795d6ab69cced5345333f4176 |  |
 | openspec/changes/inline-images/specs/world-config/spec.md | e5c48aed5de24d260dcf68f9a779b9ddf7f0cb21 |  |
-| openspec/changes/inline-images/tasks.md | sha256:4a7b36d0ab17b27d0cedee53c896c2fff85e04f3b192b74b0469ae39f542b3d0 |  |
+| openspec/changes/inline-images/tasks.md | sha256:5e2fad160cdb67887e40af1859fba21b0bb2697e4f998ac7e1783afaef3cc6e6 |  |
 | openspec/review.json | absent |  |
 
 ## Plan review (2026-12-17)
