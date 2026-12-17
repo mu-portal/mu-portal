@@ -82,8 +82,8 @@ pub(crate) struct LayoutWrites {
     refused: Option<Refused>,
     /// The count of the calls for the configuration that are with the server.
     asked: usize,
-    /// Whether each of those calls began before the last write. No new call begins while one of
-    /// them is out.
+    /// Whether each of those calls began before the last write. While it is true, no new call
+    /// begins.
     old: bool,
     /// Whether a write went out since the last call for the configuration.
     wants: bool,
@@ -142,8 +142,16 @@ impl LayoutWrites {
     }
 
     /// Keeps `save`, whose name the layout with the version `existing` has, so that the same save
-    /// again replaces that version.
+    /// again replaces that version. A choice that waits comes between the two saves, so with one
+    /// it keeps nothing.
     pub(crate) fn await_confirmation(&mut self, save: Save, existing: LayoutVersion) {
+        if self
+            .waiting
+            .iter()
+            .any(|write| matches!(write, Write::Use { .. }))
+        {
+            return;
+        }
         self.refused = Some(Refused {
             name: save.name,
             layout: save.layout,

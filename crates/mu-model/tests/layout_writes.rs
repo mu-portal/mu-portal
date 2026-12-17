@@ -565,6 +565,21 @@ fn a_choice_in_between_asks_again() {
 }
 
 #[test]
+fn a_choice_that_waits_at_the_warning_asks_again() {
+    let rig = Rig::new();
+    hide(&rig, "tabs");
+    choose(&rig, "default");
+    assert_eq!(asked(&rig), [save("laptop", NO_TABS, "")]);
+    conflict(&rig, "v9");
+    assert_eq!(warnings(&rig), [LAPTOP_EXISTS]);
+    assert_eq!(asked(&rig), [choice("default")]);
+    chosen(&rig);
+    asked(&rig);
+    hide(&rig, "tabs");
+    assert_eq!(asked(&rig), [save("laptop", NO_TABS, "")]);
+}
+
+#[test]
 fn a_new_version_of_the_existing_layout_asks_again() {
     let rig = warned();
     hide(&rig, "tabs");
