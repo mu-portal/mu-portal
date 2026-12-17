@@ -152,6 +152,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
         "mu-model",
         &[
             "futures",
+            "hex",
             "nucleo-matcher",
             "proptest",
             "tokio",

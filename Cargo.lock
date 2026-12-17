@@ -3350,6 +3350,7 @@ name = "mu-model"
 version = "0.2.0"
 dependencies = [
  "futures",
+ "hex",
  "mu-client",
  "mu-config",
  "mu-proto",
