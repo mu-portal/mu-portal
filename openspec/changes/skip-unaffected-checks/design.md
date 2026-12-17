@@ -244,8 +244,8 @@ The change lands in one pull request. That pull request changes `ci.yml`, so it 
 
 ## Reuse
 
-- The job `affected` in `.github/workflows/ci.yml` uses `dorny/paths-filter`, in the form of the example "Execute job in a workflow only if some file in a subfolder is changed" of its documentation.
-- The allowed skips extend the step with `alls-green` of `.github/workflows/ci.yml`.
+- The job `affected` in `.github/workflows/ci.yml` uses the action paths-filter of D2, in the form of the example "Execute job in a workflow only if some file in a subfolder is changed" of its documentation.
+- The allowed skips extend the step with the action alls-green of `.github/workflows/ci.yml`.
 - The condition in `hk.pkl` uses `exec_ok` of `hk` and `git diff`.
 - The new tests in `crates/mu-cli/tests/repo_config.rs` follow `hk_pins_match` for two files that must agree, and `aggregate_gaps` and `hook_gaps` for a list of gaps with a text that breaks each rule.
 
