@@ -438,15 +438,15 @@ The page on stored data SHALL state who writes stored data, that no password goe
 - **THEN** they state the rule for planned parts, the trait rule, the `client` task with its warning about an older server, and the rule for spans and metrics of new code
 
 ### Requirement: The sub-models of the terminal client keep their fields private
-No struct in a Rust file of the folder `crates/mu-tui/src/model` SHALL have a field with the word `pub` in any form. The folder holds one file for each sub-model: the session, the layouts, the notices, the panes, the editors, the keys, the late answers of the probe and the edits. The test of the source rules SHALL read each file as tokens.
+No struct in a Rust file of the folders `crates/mu-tui/src/model` and `crates/mu-model/src/state` SHALL have a field with the word `pub` in any form. Each folder holds one file for each sub-model. The sub-models of `mu-tui` are the panes, the editors, the keys, the late answers of the probe and the edits. The sub-models of `mu-model` are the session, the layouts, the notices and the lines. The test of the source rules SHALL read each file as tokens.
 
 #### Scenario: The sub-models keep the rule
-- **GIVEN** the Rust files of the folder in the repository
+- **GIVEN** the Rust files of the two folders in the repository, where each folder holds the file of each of its sub-models
 - **WHEN** the test of the source rules runs
 - **THEN** it reports no hit of this rule
 
 #### Scenario: An open field is reported
-- **GIVEN** the text `pub(crate) struct Session { pub(crate) focus: Option<usize> }` as the file `src/model/session.rs` of `mu-tui`
+- **GIVEN** the text `pub(crate) struct Session { pub(crate) focus: Option<usize> }` as the file `src/state/session.rs` of `mu-model`
 - **WHEN** the test of the source rules scans it
 - **THEN** the test reports a hit that names the file, the line and `focus`
 
@@ -479,7 +479,7 @@ The Rust source of `mu-tui` SHALL name the module `view` only in `src/run.rs` an
 - **THEN** the test reports a hit that names `crate::view`
 
 #### Scenario: A path from a parent module is reported
-- **GIVEN** the text `fn f() { super::super::view::front(m); }` as the file `src/model/session.rs` of `mu-tui`
+- **GIVEN** the text `fn f() { super::super::view::front(m); }` as the file `src/model/keys.rs` of `mu-tui`
 - **WHEN** the test of the source rules scans it
 - **THEN** the test reports a hit of this rule that names `view`
 
@@ -498,46 +498,32 @@ The Rust source of `mu-tui` SHALL name the module `view` only in `src/run.rs` an
 - **WHEN** the test of the source rules scans it
 - **THEN** the test reports no hit of this rule
 
-### Requirement: The screen rules of the terminal client name no terminal
-The files `session.rs`, `layout_set.rs` and `notices.rs` under `crates/mu-tui/src/model` SHALL name neither `termina` nor `ratatui_textarea`. They SHALL name only the parts of `ratatui` and of `mu-tui` that the test of the source rules lists for each file. The one listed part of `ratatui` SHALL be `style`, for `session.rs`.
+### Requirement: The crate of the screen rules links no terminal
+The crate `mu-model` SHALL link none of `ratatui`, `ratatui-textarea`, `termina` and `uniffi`. This SHALL hold for a crate that `mu-model` names and for a crate that comes through another crate.
 
-#### Scenario: The three files keep the rule
-- **GIVEN** the three files of the repository
-- **WHEN** the test of the source rules runs
-- **THEN** it reports no hit of this rule
+#### Scenario: A terminal crate in the screen rules
+- **GIVEN** a copy of the workspace in which `mu-model` depends on `ratatui`
+- **WHEN** the boundary check reads the copy
+- **THEN** it reports a violation that names `mu-model` and `ratatui`
 
-#### Scenario: A terminal crate is reported
-- **GIVEN** the text `use termina::event::KeyEvent;` as the file `src/model/session.rs` of `mu-tui`
-- **WHEN** the test of the source rules scans it
-- **THEN** the test reports a hit that names the file, the line and `termina`
+#### Scenario: The crates that the screen rules link
+- **WHEN** the boundary check reads the resolved graph of the workspace
+- **THEN** `mu-model` links none of `ratatui`, `ratatui-textarea`, `termina` and `uniffi`
 
-#### Scenario: The text area crate is reported
-- **GIVEN** the text `fn f(e: ratatui_textarea::TextArea) {}` as the file `src/model/notices.rs` of `mu-tui`
-- **WHEN** the test of the source rules scans it
-- **THEN** the test reports a hit that names `ratatui_textarea`
+### Requirement: The terminal client reaches the server through the screen rules
+The released code of `mu-tui` SHALL depend on no crate of the workspace but `mu-config` and `mu-model`. Only the tests of `mu-tui` SHALL name `mu-client` and `mu-proto`.
 
-#### Scenario: The style of ratatui passes in the session only
-- **GIVEN** the text `use ratatui::style::Style;` as the files `src/model/session.rs` and `src/model/notices.rs` of `mu-tui`
-- **WHEN** the test of the source rules scans each one
-- **THEN** it reports no hit for `session.rs`
-- **AND** it reports a hit that names `ratatui::style` for `notices.rs`
+#### Scenario: An edge to the client library
+- **GIVEN** a copy of the workspace in which `mu-tui` has `mu-client` in its `[dependencies]`
+- **WHEN** the boundary check reads the copy
+- **THEN** it reports a violation that names `mu-tui` and `mu-client`
 
-#### Scenario: Another part of ratatui is reported
-- **GIVEN** the text `use ratatui::layout::Rect;` as the file `src/model/session.rs` of `mu-tui`
-- **WHEN** the test of the source rules scans it
-- **THEN** the test reports a hit that names `ratatui::layout`
+#### Scenario: A test that names the client library
+- **GIVEN** a copy of the workspace in which `mu-tui` has `mu-client` and `mu-proto` in its `[dev-dependencies]` only
+- **WHEN** the boundary check reads the copy
+- **THEN** it reports no violation
 
-#### Scenario: A part of the crate that needs a terminal is reported
-- **GIVEN** the text `use crate::editor::EditorState;` as the file `src/model/layout_set.rs` of `mu-tui`
-- **WHEN** the test of the source rules scans it
-- **THEN** the test reports a hit that names `crate::editor`
-
-#### Scenario: The whole model is reported
-- **GIVEN** the text `use super::Model;` as the file `src/model/notices.rs` of `mu-tui`
-- **WHEN** the test of the source rules scans it
-- **THEN** the test reports a hit that names `super::Model`
-
-#### Scenario: A listed part passes
-- **GIVEN** the text `use super::{Level, Owner, PaneKey};` as the file `src/model/notices.rs` of `mu-tui`
-- **WHEN** the test of the source rules scans it
-- **THEN** the test reports no hit of this rule
+#### Scenario: An edge from the screen rules to the terminal client
+- **GIVEN** a copy of the workspace in which `mu-model` depends on `mu-tui`
+- **WHEN** the boundary check reads the copy
+- **THEN** it reports a violation that names `mu-model` and `mu-tui`
