@@ -537,6 +537,72 @@ impl Run {
     }
 }
 
+/// Each line comes one time with its text. Only the lines that an event adds while a journal
+/// loads come with no text.
+fn lines_come_with_their_text(empty: bool, acts: Vec<Act>) -> Result<(), TestCaseError> {
+    let mut run = Run::new(if empty {
+        with_a_kept_notice()
+    } else {
+        with_two_pages()
+    });
+    let core = run.rig.core.clone();
+    let mut known = numbers(&core).into_keys().collect::<BTreeSet<_>>();
+    // Whether the load that runs ended an edit. A Reset keeps that from the load that it replaces.
+    let mut ended_edit = false;
+    for act in acts {
+        let before = core.snapshot();
+        let of_journal = before.load.is_some() && matches!(act, Act::Line(..) | Act::Prompt(_));
+        if matches!(act, Act::Reset(_)) {
+            ended_edit = before.edit.is_some() || (before.load.is_some() && ended_edit);
+        }
+        run.act(act);
+        let mut came = BTreeSet::new();
+        for change in run.take().1 {
+            if let Changed::Lines(new) = change.what {
+                for line in new.lines {
+                    prop_assert!(came.insert((new.pane, line.number)), "{line:?} came twice");
+                }
+            }
+        }
+        let new: Vec<_> = numbers(&core)
+            .into_iter()
+            .filter(|(number, _)| known.insert(*number))
+            .collect();
+        let want: BTreeSet<_> = if !of_journal {
+            new.into_iter().map(|(number, _)| number).collect()
+        } else if ended_edit && core.snapshot().load.is_none() {
+            // The end of the load adds this notice, and not the event. An event that makes a pane
+            // can add the same notice of an earlier load before it, so the last one counts.
+            let last: BTreeMap<_, _> = new
+                .into_iter()
+                .filter(|(_, text)| text.starts_with("the journal loaded again"))
+                .map(|(number, _)| number)
+                .collect();
+            last.into_iter().collect()
+        } else {
+            BTreeSet::new()
+        };
+        prop_assert_eq!(came, want);
+    }
+    Ok(())
+}
+
+/// The first line of a world makes its pane, and the pane takes the notice of an earlier load. Only
+/// the notice of the load that this line ends comes with its text.
+#[test]
+fn an_old_notice_in_a_new_pane_comes_with_no_text() {
+    let earlier = [
+        Act::BeginEdit(EditKind::Arrange),
+        Act::Reset(1),
+        Act::Reset(0),
+    ];
+    let later = [Act::Reset(1), Act::Line(ARIA, "main")];
+    for edit in [None, Some(Act::BeginEdit(EditKind::Arrange))] {
+        let acts = earlier.iter().cloned().chain(edit).chain(later.clone());
+        lines_come_with_their_text(true, acts.collect()).expect("each line as the rule says");
+    }
+}
+
 proptest! {
     #[test]
     fn a_snapshot_and_the_later_changes_give_the_state(
@@ -576,38 +642,12 @@ proptest! {
         prop_assert_eq!(core.snapshot().load, None);
     }
 
-    /// Each line comes one time with its text. Only the lines that an event adds while a journal
-    /// loads come with no text.
     #[test]
     fn each_line_comes_with_its_text(
         acts in prop::collection::vec(act(), 1..60),
         empty: bool,
     ) {
-        let mut run = Run::new(if empty { with_a_kept_notice() } else { with_two_pages() });
-        let core = run.rig.core.clone();
-        let mut known = numbers(&core).into_keys().collect::<BTreeSet<_>>();
-        for act in acts {
-            let of_journal =
-                core.snapshot().load.is_some() && matches!(act, Act::Line(..) | Act::Prompt(_));
-            run.act(act);
-            let mut came = BTreeSet::new();
-            for change in run.take().1 {
-                if let Changed::Lines(new) = change.what {
-                    for line in new.lines {
-                        prop_assert!(came.insert((new.pane, line.number)), "{line:?} came twice");
-                    }
-                }
-            }
-            // The end of the load adds this notice, and not the event.
-            let want: BTreeSet<_> = numbers(&core)
-                .into_iter()
-                .filter(|(number, text)| {
-                    known.insert(*number) && (!of_journal || text.starts_with("the journal loaded again"))
-                })
-                .map(|(number, _)| number)
-                .collect();
-            prop_assert_eq!(came, want);
-        }
+        lines_come_with_their_text(empty, acts)?;
     }
 
     /// A call for a world with no name in the command goes to the world that the client showed. A
