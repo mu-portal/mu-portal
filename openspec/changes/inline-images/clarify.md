@@ -24,4 +24,4 @@ The request asks for a proposed answer to each open point and says that the owne
 
 ### Q5: Where does the cache live, and how long does a picture stay?
 
-**Answer:** The owner said: "storage in memory _alone_ is what not to do. a fixed memory size, the rest goes to disk". So the server keeps a fixed size in memory, and the rest in a file. The numbers are proposals of the author and not confirmed: 32 MiB in memory, 512 MiB on the disk, and 30 days.
+**Answer:** The owner said: "storage in memory _alone_ is what not to do. a fixed memory size, the rest goes to disk". So the server keeps a fixed size in memory, and the rest in a file. The owner also chose `moka` with SQLite over `foyer`. The numbers are proposals of the author and not confirmed: 32 MiB in memory, 512 MiB on the disk, and 30 days.

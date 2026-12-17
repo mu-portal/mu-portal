@@ -132,6 +132,8 @@ The alternative is to pass the file on. Kitty takes only PNG, so most files need
 
 A read looks in the memory, then in the file, and then it asks the host. A picture from the host goes into both. So the memory has one size, whatever the games send, and the file holds the rest.
 
+`moka` has no disk part of its own. Its load function on a miss is the place where the file comes in. The server writes a new picture into the file at once, and not when the memory drops it, so a crash loses nothing.
+
 Memory: `moka::future::Cache` with the URL as the key and 32 MiB as the limit. The weight is the bytes of the PNG, the URL and the reason. `moka` removes entries a moment after an insert, so the code runs its pending tasks after each insert. Concurrent calls for one URL join one load, and the load is the look into the file and then the fetch. A failure lives only here, for 10 minutes. A refusal by the limiter or the places is never kept, because then no host was asked.
 
 Disk: one SQLite file with the crates of the journal, `rusqlite` and `rusqlite_migration`. It has two tables:
@@ -163,7 +165,7 @@ The four items for stored data:
 Alternatives:
 
 - Memory alone. The owner refused it. Each restart also loses each picture, and the host can be gone by then.
-- `foyer`, a crate for a cache in memory and on the disk. It fits the need, but `cargo deny` fails: it needs `paste`, which is unmaintained (RUSTSEC-2024-0436). It also brings the C libraries of `lz4` and `zstd`.
+- `foyer`, a crate for a cache in memory and on the disk. It is maintained and in wide use, and it would save our code for the disk. But it is built for servers that move much data, and `mu` keeps a few hundred small pictures for one player. It has no expiry by age, its disk part drops whole blocks of 16 MiB and not the picture that nobody used for the longest time, and it keeps a picture once for each URL. Its file format belongs to the library, so `rusqlite_migration` cannot move it. It also brings the C libraries of `lz4` and `zstd`, and it needs an exception in `deny.toml`, because it uses the unmaintained crate `paste` (RUSTSEC-2024-0436). The exception alone would be no reason against it.
 - `cacache`, which stores files by content. It has no limit of the size and drops nothing by itself.
 - The disk alone, with no part in memory. It is simpler, but calls for one URL still have to join, and the failures need a place.
 
