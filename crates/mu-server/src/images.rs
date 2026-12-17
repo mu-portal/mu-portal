@@ -32,7 +32,7 @@ use tokio::time::timeout;
 use tracing::{Instrument as _, Span};
 use url::Url;
 
-use self::store::{AGE_MAX_MS, Limits as FileLimits, Store};
+use self::store::{AGE_MAX_MS, Store};
 use crate::convert::time_ms;
 
 pub mod store;
@@ -311,7 +311,7 @@ impl Resolve for Resolver {
 
 /// Why the server gives no picture. The texts name no URL and no host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Failure {
+pub(crate) enum Failure {
     /// The address of the host is one that the rules refuse.
     #[error("the address of the host is not public")]
     Address,
@@ -388,7 +388,7 @@ impl Failure {
 
     /// Whether a later call for the same picture can work.
     #[must_use]
-    pub fn can_retry(self) -> bool {
+    pub(crate) fn can_retry(self) -> bool {
         match self {
             Self::Status(status) => status == 429 || (500..600).contains(&status),
             Self::TooSlow | Self::Name | Self::Connection | Self::Limited | Self::Busy => true,
@@ -406,8 +406,7 @@ impl Failure {
 
     /// The failure in `error`: one of our own from the redirects or the resolver, a TLS answer that
     /// the server refuses, or else a failed connection. An alert means that the host refuses the
-    /// connection. The text of `error` can hold the URL, so it goes
-    /// nowhere.
+    /// connection. The text of `error` can hold the URL, so it goes nowhere.
     fn of(error: &reqwest::Error) -> Self {
         let mut cause: Option<&(dyn StdError + 'static)> = Some(error);
         while let Some(error) = cause {
@@ -562,10 +561,7 @@ impl Images {
     /// it keeps them in memory alone. The first picture makes the file.
     #[must_use]
     pub fn new(file: Option<PathBuf>) -> Self {
-        Self::with_rules(
-            Rules::public(),
-            file.map(|path| Store::new(path, FileLimits::RELEASED)),
-        )
+        Self::with_rules(Rules::public(), file.map(Store::new))
     }
 
     fn with_rules(rules: Rules, file: Option<Store>) -> Self {
@@ -590,7 +586,7 @@ impl Images {
 
     /// The URLs of the pictures that `event` names, whatever the setting of its world.
     #[must_use]
-    pub fn of_event(&self, event: &Event) -> Vec<String> {
+    pub(crate) fn of_event(&self, event: &Event) -> Vec<String> {
         self.rules.of_event(event)
     }
 
@@ -612,7 +608,7 @@ impl Images {
     /// # Errors
     ///
     /// The [`Failure`] of the fetch, or the one that the server keeps from an earlier fetch.
-    pub async fn get(&self, world: &WorldId, url: &str) -> Result<Arc<Picture>, Failure> {
+    pub(crate) async fn get(&self, world: &WorldId, url: &str) -> Result<Arc<Picture>, Failure> {
         self.get_at(world, url, time_ms(SystemTime::now())).await
     }
 

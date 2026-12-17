@@ -1367,7 +1367,16 @@ impl proto::PortalService for PortalApi {
                 }
                 None => return Err(ConnectError::not_found(format!("unknown world {world}"))),
             }
-            let result = match self.images.get(world, request.url).await {
+            let mut stopping = self.stopping.clone();
+            let got = tokio::select! {
+                got = self.images.get(world, request.url) => got,
+                // The host of the picture chooses how long the fetch takes, and the stop of the
+                // server waits for each open call.
+                _ = stopping.wait_for(|stop| *stop) => {
+                    return Err(ConnectError::unavailable("the server stops"));
+                }
+            };
+            let result = match got {
                 Ok(picture) => GetImageResult::Image(Box::new(proto::Image {
                     content_id: picture.content_id.clone(),
                     width: picture.width,

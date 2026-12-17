@@ -30,6 +30,7 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tracing_subscriber::fmt::format::FmtSpan;
 
+use super::store::Limits as FileLimits;
 use super::*;
 
 mod call;
@@ -195,17 +196,11 @@ impl<S: Send + 'static> Accept<TcpStream, S> for Counting {
     }
 }
 
-/// A listener on a free port of `127.0.0.1`. The client can also try `::1` for `localhost`, so a
-/// port that another program serves there is not free.
+/// A listener for `localhost`, and its port.
 fn listener() -> (std::net::TcpListener, u16) {
-    loop {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let port = listener.local_addr().unwrap().port();
-        if std::net::TcpStream::connect(("::1", port)).is_err() {
-            return (listener, port);
-        }
-    }
+    let listener = mu_fake_server::local_listener().unwrap();
+    let port = listener.local_addr().unwrap().port();
+    (listener, port)
 }
 
 impl Host {
@@ -810,7 +805,7 @@ async fn an_animation_gives_its_first_frame() {
     }
 }
 
-/// Waits until a fetch or a call waits for the one decode, beside the `held` place of the test.
+/// Waits until a fetch waits for the one decode, whose place the test holds.
 async fn waits_for_the_decode(images: &Images) {
     // The images, the place that the test holds, and the one that waits.
     while Arc::strong_count(&images.decodes) < 3 {
@@ -1054,8 +1049,7 @@ async fn a_kept_picture_needs_no_fetch() {
     assert_eq!(images.get(&aria(), &url).await, Ok(first));
 }
 
-/// Starts 4 fetches and waits until `host` got them. Their hosts answer at `/1.png` to
-/// `/4.png`.
+/// Starts 4 fetches, of `/1.png` to `/4.png`, and waits until `host` got them.
 async fn take_places(images: &Arc<Images>, host: &Host) {
     for n in 1..=4 {
         let (images, url) = (Arc::clone(images), host.url(&format!("/{n}.png")));
@@ -1137,7 +1131,10 @@ impl Cached {
 
     /// The pictures of a server that starts now.
     fn images(&self, limits: FileLimits) -> Images {
-        Images::with_rules(self.rules.clone(), Some(Store::new(self.path(), limits)))
+        Images::with_rules(
+            self.rules.clone(),
+            Some(Store::with_limits(self.path(), limits)),
+        )
     }
 
     fn conn(&self) -> Connection {
@@ -1313,6 +1310,34 @@ async fn a_damaged_file_is_replaced() {
     assert_eq!(cache.after_a_fault().await, (true, 1), "damaged pages");
 }
 
+#[test]
+fn a_replaced_file_gives_one_warning() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("images.db");
+    fs::write(&path, "no database ".repeat(1000)).unwrap();
+    let logs = Logs::default();
+    let _here = tracing::dispatcher::set_default(&logs.dispatch());
+    let store = Store::new(path.clone());
+    for now in 1..=2 {
+        store.add(
+            "https://example.com/a.png",
+            &Picture::new(vec![1], 1, 1),
+            now,
+        );
+    }
+    let log = logs.text();
+    assert_eq!(
+        (
+            log.matches("WARN").count(),
+            log.contains(&path.display().to_string()),
+            log.contains("file is not a database"),
+            log.contains("https://"),
+        ),
+        (1, true, true, false),
+        "{log}"
+    );
+}
+
 #[tokio::test]
 async fn a_file_of_a_later_format_is_replaced() {
     let cache = Cached::with_pictures();
@@ -1439,7 +1464,7 @@ proptest! {
     ) {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("images.db");
-        let store = Store::new(path.clone(), FileLimits { bytes, urls });
+        let store = Store::with_limits(path.clone(), FileLimits { bytes, urls });
         for (now, (adds, url, size)) in (1..).zip(steps) {
             let url = format!("https://example.com/{url}.png");
             if adds {

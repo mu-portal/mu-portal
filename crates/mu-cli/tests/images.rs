@@ -9,7 +9,7 @@ use mu_fake_server::{Listening, Script, ScriptedGame};
 use mu_model::{PictureFailure, PictureResult};
 use mu_proto::{Event, EventKind};
 use mu_server::images::Picture;
-use mu_server::images::store::{Limits, Store};
+use mu_server::images::store::Store;
 use support::process::{BOUND, ServerBuilder, Session, wait_until};
 use support::{ConfigDir, connected, driven, reload};
 use tempfile::TempDir;
@@ -247,7 +247,7 @@ async fn with_kept_picture() -> (World, &'static str, Picture) {
     let now = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap();
-    Store::new(cache.path().join("mu/images.db"), Limits::RELEASED).add(
+    Store::new(cache.path().join("mu/images.db")).add(
         url,
         &picture,
         i64::try_from(now.as_millis()).unwrap(),

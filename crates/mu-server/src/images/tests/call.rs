@@ -21,7 +21,7 @@ struct Api {
     client: proto::PortalServiceClient<SharedHttp2Connection>,
     journal: Arc<MemoryJournal>,
     _dir: TempDir,
-    _stop: watch::Sender<bool>,
+    stop: watch::Sender<bool>,
     task: JoinHandle<()>,
 }
 
@@ -103,7 +103,7 @@ impl Api {
             client: proto::PortalServiceClient::new(connection, ClientConfig::new(authority)),
             journal,
             _dir: dir,
-            _stop: stop,
+            stop,
             task,
         }
     }
@@ -407,6 +407,24 @@ async fn a_slow_host_can_work_later() {
         failure,
         ("the fetch took longer than 20 seconds".to_owned(), true)
     );
+}
+
+#[tokio::test]
+async fn a_stop_of_the_server_ends_a_call() {
+    let (host, images) = host(|_| futures::future::pending());
+    let api = Api::new(images, 16);
+    let url = host.url("/a.png");
+    let call = api.call(api.record(&line(&url)), &url);
+    let stop = async {
+        host.got(1).await;
+        api.stop.send_replace(true);
+    };
+    // Less than the 20 seconds of a fetch.
+    let (answer, ()) =
+        tokio::time::timeout(Duration::from_secs(5), async { tokio::join!(call, stop) })
+            .await
+            .unwrap();
+    assert_eq!(answer.unwrap_err(), ErrorCode::Unavailable);
 }
 
 #[tokio::test]

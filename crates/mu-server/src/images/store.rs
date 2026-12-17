@@ -1,7 +1,9 @@
 //! The file of the pictures: what the server keeps over a restart.
 //!
-//! The file is a cache. So a fault of it never stops a picture, and the server replaces a file
-//! that it cannot read. The functions of [`Store`] block, and they take the time as an argument.
+//! The file is a cache, so a fault of it never stops a picture. The server replaces a damaged file
+//! or one of an unknown format, one time in a run. With a file that it cannot open, read or write,
+//! it keeps the pictures in memory alone. The functions of [`Store`] block, and they take the time
+//! as an argument.
 
 use std::fs::{self, DirBuilder, OpenOptions, Permissions};
 use std::io;
@@ -52,16 +54,16 @@ const BUSY_TIME: Duration = Duration::from_secs(1);
 
 /// How much the file holds.
 #[derive(Clone, Copy, Debug)]
-pub struct Limits {
+pub(super) struct Limits {
     /// The bytes of all pictures together.
-    pub bytes: i64,
+    pub(super) bytes: i64,
     /// The count of the URLs.
-    pub urls: i64,
+    pub(super) urls: i64,
 }
 
 impl Limits {
     /// The limits of the released server: 512 MiB and 10000 URLs.
-    pub const RELEASED: Self = Self {
+    pub(super) const RELEASED: Self = Self {
         bytes: 512 * 1024 * 1024,
         urls: 10_000,
     };
@@ -97,8 +99,8 @@ enum Fault {
     #[error("another server uses the file")]
     Busy,
     /// The file is damaged, or it is no file of this build. A new one can take its place.
-    #[error("the file is damaged or has an unknown format")]
-    Bad,
+    #[error("{0}")]
+    Bad(String),
     /// The server cannot open, read or write the file.
     #[error("{0}")]
     Unusable(String),
@@ -118,7 +120,7 @@ impl From<rusqlite::Error> for Fault {
                 | ErrorCode::SystemIoFailure
                 | ErrorCode::OutOfMemory,
             ) => Self::Unusable(error.to_string()),
-            _ => Self::Bad,
+            _ => Self::Bad(error.to_string()),
         }
     }
 }
@@ -132,7 +134,11 @@ impl From<io::Error> for Fault {
 impl Store {
     /// The store in the file at `path`. This opens no file.
     #[must_use]
-    pub fn new(path: PathBuf, limits: Limits) -> Self {
+    pub fn new(path: PathBuf) -> Self {
+        Self::with_limits(path, Limits::RELEASED)
+    }
+
+    pub(super) fn with_limits(path: PathBuf, limits: Limits) -> Self {
         Self {
             path,
             limits,
@@ -190,11 +196,18 @@ impl Store {
             let fault = match done {
                 Ok(done) => return done,
                 Err(Fault::Busy) => return None,
-                Err(Fault::Bad) if !state.is_replaced => {
+                Err(Fault::Bad(cause)) if !state.is_replaced => {
                     state.is_replaced = true;
                     state.conn = None;
                     match self.remove() {
-                        Ok(()) => continue,
+                        Ok(()) => {
+                            tracing::warn!(
+                                "the server starts a new file of the pictures at {}, because it \
+                                 cannot use the old one: {cause}",
+                                self.path.display()
+                            );
+                            continue;
+                        }
                         Err(error) => error.into(),
                     }
                 }
@@ -279,7 +292,7 @@ fn open(path: &Path, now_ms: i64) -> Result<Connection, Fault> {
         })?;
     let is_ours = pragma("application_id")? == i64::from(APPLICATION_ID) && format <= FORMAT;
     if !(is_ours || is_empty) {
-        return Err(Fault::Bad);
+        return Err(Fault::Bad("it has an unknown format".to_owned()));
     }
     // A write does not wait for the disk. A crash of the machine can lose the last pictures, but
     // it does not damage the file.
@@ -289,7 +302,7 @@ fn open(path: &Path, now_ms: i64) -> Result<Connection, Fault> {
         .to_latest(&mut conn)
         .map_err(|error| match error {
             rusqlite_migration::Error::RusqliteError { err, .. } => err.into(),
-            _ => Fault::Bad,
+            error => Fault::Bad(error.to_string()),
         })?;
     unless_busy(clear_older(&mut conn, now_ms))?;
     Ok(conn)
@@ -304,7 +317,11 @@ fn unless_busy(done: rusqlite::Result<()>) -> rusqlite::Result<()> {
 fn is_busy(error: &rusqlite::Error) -> bool {
     matches!(
         error.sqlite_error_code(),
-        Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
+        Some(
+            ErrorCode::DatabaseBusy
+                | ErrorCode::DatabaseLocked
+                | ErrorCode::FileLockingProtocolFailed
+        )
     )
 }
 
