@@ -195,6 +195,19 @@ impl<S: Send + 'static> Accept<TcpStream, S> for Counting {
     }
 }
 
+/// A listener on a free port of `127.0.0.1`. The client can also try `::1` for `localhost`, so a
+/// port that another program serves there is not free.
+fn listener() -> (std::net::TcpListener, u16) {
+    loop {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        if std::net::TcpStream::connect(("::1", port)).is_err() {
+            return (listener, port);
+        }
+    }
+}
+
 impl Host {
     fn start<F>(authority: &Authority, answer: impl Fn(String) -> F + Send + Sync + 'static) -> Self
     where
@@ -211,9 +224,7 @@ impl Host {
         });
         let signed = authority.sign(params(&["localhost", "127.0.0.1", "::1"], None));
         let tls = RustlsConfig::from_config(GameTls::new(&signed).config());
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let port = listener.local_addr().unwrap().port();
+        let (listener, port) = listener();
         let server = axum_server::from_tcp(listener)
             .unwrap()
             .acceptor(Counting(RustlsAcceptor::new(tls), Arc::clone(&connections)));
@@ -714,12 +725,13 @@ async fn a_cut_file_fails_alone() {
     );
 }
 
+/// A PNG of 30000 by 30000 pixels with no data. A decode of it gives `NotAPicture`.
+const HUGE: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0u0\0\0u0\x08\x02\0\0\0\xe9Eo\xed\
+    \0\0\0\x08IDATx\x9c\x03\0\0\0\0\x01H\x06\x89\xd2\0\0\0\0IEND\xaeB`\x82";
+
 #[tokio::test]
 async fn a_huge_picture_is_not_decoded() {
-    // A PNG of 30000 by 30000 pixels with no data. A decode of it gives `NotAPicture`.
-    let bytes = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0u0\0\0u0\x08\x02\0\0\0\xe9Eo\xed\
-        \0\0\0\x08IDATx\x9c\x03\0\0\0\0\x01H\x06\x89\xd2\0\0\0\0IEND\xaeB`\x82";
-    assert_eq!(fetched(bytes.to_vec()).await, Err(Failure::TooManyPixels));
+    assert_eq!(fetched(HUGE.to_vec()).await, Err(Failure::TooManyPixels));
 }
 
 /// A WebP file of `chunks` with a canvas of 1 by 1 pixel and the `flags` of its header.

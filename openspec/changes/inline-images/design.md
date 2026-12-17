@@ -57,7 +57,7 @@ The answer holds one of two messages:
 - `Image`: `content_id` (the SHA-256 of the PNG as hex), `width`, `height` and `png`.
 - `ImageFailure`: `reason`, a text for the user, and `can_retry`.
 
-`can_retry` is true for each cause that can pass: a limit of the server, the time limit, a name that does not resolve, a lost or refused connection, and the status 429 or 5xx. It is false for a refused address or redirect, each other status, a file that is too large or no picture, a picture with too many pixels, a certificate that the server refuses, and a server that has no HTTP client. The server makes its client one time in a run, so that last one stays until the next start. The server still keeps the failure of a host for 10 minutes, so a client that asks each minute causes one request in 10 minutes.
+`can_retry` is true for each cause that can pass: a limit of the server, the time limit, a name that does not resolve, a lost or refused connection, and the status 429 or 5xx. It is false for a refused address or redirect, each other status, a file that is too large or no picture, a picture with too many pixels, a certificate that the server refuses, a host with no TLS that the server takes, and a server that has no HTTP client. A TLS alert of the host counts as a refused connection. The server makes its client one time in a run, so that last one stays until the next start. The server still keeps the failure of a host for 10 minutes, so a client that asks each minute causes one request in 10 minutes.
 
 A wrong use is an error of the call: `not_found` for an event or URL that the server does not know, and `failed_precondition` for `images.mode = "off"`. Everything that the host or the file causes is an `ImageFailure`.
 
@@ -332,7 +332,7 @@ No present data changes, and the file `images.db` is new. The field and the call
 - I1: The finder gives only URLs that `allowed` accepts, at most 4, for any text. Enforced: `crates/mu-server/src/images.rs`. Test: the property test `each_found_url_is_allowed`, and `a_url_over_the_end_of_the_8_kib`.
 - I2: No connection goes to a refused address. Enforced: `crates/mu-server/src/images.rs`. Test: `each_refused_network`, `a_redirect_to_a_private_address_is_refused`, `a_redirect_to_another_port_is_refused` and `the_binary_refuses_a_local_name_and_uses_no_proxy`.
 - I3: The bytes of the host never reach a client. Enforced: `crates/mu-server/src/images.rs`. Test: `metadata_does_not_reach_the_client`.
-- I4: No URL and no host is in a signal. Enforced: `crates/mu-server/src/images.rs`. Test: `the_url_of_a_picture_stays_out_of_the_telemetry` `a_failed_fetch_names_no_url` and `a_refused_certificate_names_no_host`.
+- I4: No URL and no host is in a signal. Enforced: `crates/mu-server/src/images.rs`. Test: `the_url_of_a_picture_stays_out_of_the_telemetry`, `a_failed_fetch_names_no_url` and `a_refused_certificate_names_no_host`.
 - I5: A frame shows placeholders only for a picture that an earlier effect sent. Enforced: `crates/mu-tui/src/model/album.rs` and `crates/mu-tui/src/run.rs`. Test: `a_picture_goes_to_the_terminal_before_its_frame`.
 - I6: The terminal holds at most 64 pictures of one client. Enforced: `crates/mu-tui/src/model/album.rs`. Test: `the_picture_seen_the_longest_time_ago_goes`, `a_65th_picture_on_one_screen_makes_no_loop` and `a_dropped_answer_is_asked_again`.
 - I7: The interface of the core holds only owned values. Enforced: `crates/mu-model/src/edge.rs`. Test: `the_interface_of_mu_model_holds_owned_values` in `crates/mu-cli/tests/source_rules.rs`.

@@ -8,6 +8,8 @@ use mu_core::{ImagesMode, Journal, MemoryJournal, NewEvent, Portal, ResolvedWorl
 use mu_proto as proto;
 use proto::__buffa::oneof::get_image_response::Result as Answer;
 use proto::__buffa::oneof::subscribe_response::Message;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::net::TcpListener;
 
 use super::*;
 use crate::secrets::SecretRouter;
@@ -222,6 +224,8 @@ async fn each_failure_says_if_a_later_call_can_work() {
             }
             "large" => body(Some(9 * 1024 * 1024), futures::stream::pending()),
             "page" => "<!doctype html>".into_response(),
+            "huge" => HUGE.into_response(),
+            "away" => redirect("http://localhost/a.png"),
             status => StatusCode::from_u16(status.parse().unwrap())
                 .unwrap()
                 .into_response(),
@@ -254,6 +258,16 @@ async fn each_failure_says_if_a_later_call_can_work() {
             false,
         ),
         (
+            "/huge.png",
+            "the picture takes more than 128 MiB after the decode".to_owned(),
+            false,
+        ),
+        (
+            "/away.png",
+            "the host redirects to a URL that mu does not follow".to_owned(),
+            false,
+        ),
+        (
             "/again.png",
             "the host gives too many redirects".to_owned(),
             false,
@@ -275,6 +289,46 @@ async fn a_certificate_of_another_authority_cannot_work_later() {
     assert_eq!(
         api.failure(&host.url("/a.png")).await,
         ("the certificate of the host is not valid".to_owned(), false)
+    );
+}
+
+/// The failure of a host that sends `answer` to the start of a TLS connection.
+async fn after_the_hello(answer: &'static [u8]) -> (String, bool) {
+    let (listener, port) = listener();
+    let listener = TcpListener::from_std(listener).unwrap();
+    let host = async {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        // The host takes the whole first message, so the close after the answer resets nothing.
+        let mut header = [0; 5];
+        stream.read_exact(&mut header).await.unwrap();
+        let length = u16::from_be_bytes([header[3], header[4]]);
+        let mut hello = vec![0; length.into()];
+        stream.read_exact(&mut hello).await.unwrap();
+        stream.write_all(answer).await.unwrap();
+    };
+    let images = Images::with_rules(rules_for(&Authority::new(), port), None);
+    let api = Api::new(images, 16);
+    let url = format!("https://localhost:{port}/a.png");
+    tokio::join!(api.failure(&url), host).0
+}
+
+#[tokio::test]
+async fn a_host_with_no_tls_cannot_work_later() {
+    assert_eq!(
+        after_the_hello(b"HTTP/1.1 400 Bad Request\r\n\r\n").await,
+        (
+            "the host gives no secure connection that mu can use".to_owned(),
+            false
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_host_that_refuses_the_connection_can_work_later() {
+    // The fatal alert 80, an error inside the host.
+    assert_eq!(
+        after_the_hello(&[21, 3, 3, 0, 2, 2, 80]).await,
+        ("the connection to the host failed".to_owned(), true)
     );
 }
 
@@ -320,8 +374,7 @@ async fn a_name_that_does_not_resolve_can_work_later() {
 
 #[tokio::test]
 async fn a_closed_port_can_work_later() {
-    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = closed.local_addr().unwrap().port();
+    let (closed, port) = listener();
     drop(closed);
     let images = Images::with_rules(rules_for(&Authority::new(), port), None);
     let api = Api::new(images, 16);

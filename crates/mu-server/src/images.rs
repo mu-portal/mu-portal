@@ -339,6 +339,9 @@ pub enum Failure {
     /// The system does not trust the certificate of the host, or it is for another name.
     #[error("the certificate of the host is not valid")]
     Certificate,
+    /// The host answered with no TLS that the server takes, for example with an old version.
+    #[error("the host gives no secure connection that mu can use")]
+    Tls,
     /// The server has no HTTP client, for example because the system has no root certificate. It
     /// tries to make one only one time.
     #[error("the server cannot check the certificate of a host")]
@@ -371,6 +374,7 @@ impl Failure {
             Self::Name
             | Self::Connection
             | Self::Certificate
+            | Self::Tls
             | Self::NoClient
             | Self::Limited
             | Self::Busy => "failed",
@@ -393,14 +397,16 @@ impl Failure {
             | Self::Redirect
             | Self::TooLarge
             | Self::Certificate
+            | Self::Tls
             | Self::NoClient
             | Self::NotAPicture
             | Self::TooManyPixels => false,
         }
     }
 
-    /// The failure in `error`: one of our own from the redirects or the resolver, a refused
-    /// certificate, or else a failed connection. The text of `error` can hold the URL, so it goes
+    /// The failure in `error`: one of our own from the redirects or the resolver, a TLS answer that
+    /// the server refuses, or else a failed connection. An alert means that the host refuses the
+    /// connection. The text of `error` can hold the URL, so it goes
     /// nowhere.
     fn of(error: &reqwest::Error) -> Self {
         let mut cause: Option<&(dyn StdError + 'static)> = Some(error);
@@ -408,8 +414,11 @@ impl Failure {
             if let Some(failure) = error.downcast_ref::<Self>() {
                 return *failure;
             }
-            if let Some(rustls::Error::InvalidCertificate(_)) = error.downcast_ref() {
-                return Self::Certificate;
+            match error.downcast_ref() {
+                Some(rustls::Error::InvalidCertificate(_)) => return Self::Certificate,
+                Some(rustls::Error::AlertReceived(_)) => return Self::Connection,
+                Some(_) => return Self::Tls,
+                None => {}
             }
             // The source of an `io::Error` leaves out the error that it wraps.
             cause = match error.downcast_ref().and_then(io::Error::get_ref) {
