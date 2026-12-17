@@ -83,7 +83,7 @@ The default is `off`. A fetch tells the address of the server to a host that ano
 
 `images::Rules` holds the list of the refused addresses, the port and the roots for TLS. `Rules::public()` is the only constructor outside the tests: port 443, the roots of the system, and the refused networks. The tests of the module make rules with the port, the address and the root of a local TLS server. No flag, file or environment variable changes the rules.
 
-The crate `reqwest-ssrf-guard` gives the address check. `Acl::new().deny_local_network()` refuses the private, loopback, link-local, shared, multicast and reserved networks, and the IPv6 forms that hold an IPv4 address. The rules add `198.18.0.0/15`, the three documentation networks, `2001:db8::/32` and `168.63.129.16/32`, which the crate leaves open on purpose.
+The crate `reqwest-ssrf-guard` gives the address check. `Acl::new().deny_local_network()` refuses the private, loopback, link-local, shared, multicast and reserved networks, and the IPv6 forms that hold an IPv4 address. The rules add `198.18.0.0/15`, the three documentation networks, `2001:db8::/32`, `168.63.129.16/32`, `192.88.99.0/24`, `2001::/23`, `100::/64`, `3fff::/20` and `5f00::/16`, which the crate leaves open. The workspace pins the crate to one exact version, with its default features only.
 
 The check runs at three places:
 
@@ -119,7 +119,7 @@ The place comes first and the limiter second, so a fetch that gets no place take
 The crate `image` with only the features `png`, `jpeg`, `gif` and `webp` does this in `spawn_blocking`:
 
 1. `ImageReader::with_guessed_format` reads the type from the bytes. The header `Content-Type` and the extension have no effect.
-2. `total_bytes()` of the decoder gives the size from the header of the file. More than 128 MiB ends here. `Limits::max_alloc` gets 256 MiB, because it counts the picture and the buffers that a decoder needs beside it, so a GIF of exactly 128 MiB still decodes.
+2. `total_bytes()` of the decoder gives the size from the header of the file. More than 128 MiB ends here. `Limits::max_alloc` gets 128 MiB too. With `into_decoder`, it counts only the buffers that a decoder needs beside the picture, so a GIF of exactly 128 MiB still decodes.
 3. The decode gives the first frame.
 4. A picture over 960 by 960 pixels gets smaller with its proportions, and no side gets under 1 pixel. This uses `thumbnail`, because `resize` first makes a copy with 16 bytes for each pixel that can be larger than the picture.
 5. The orientation tag turns the small picture. The box is a square, so the result is the same as a turn before step 4, and it needs no second large buffer.
@@ -160,7 +160,7 @@ A fault of the file never stops a picture. If the bytes are no database, if a re
 
 The age of a picture comes from the clock of the system, because it has to hold over a restart. The functions of the cache take the time as an argument, so a test gives it.
 
-The peak of the memory of the whole feature in the server is then fixed: 32 MiB of cache, 4 files of 8 MiB that come in, and one decode of at most 256 MiB with its smaller copy.
+The peak of the memory of the whole feature in the server is then fixed: 32 MiB of cache, 4 files of 8 MiB that come in, and one decode. The decode holds a picture of at most 128 MiB, its smaller copy, and the work buffers of the decoder. The largest work buffer is the one of a progressive JPEG with four color channels. It is 8/3 of the picture, so one decode needs at most about 470 MiB, and an ordinary picture needs far less.
 
 The four items for stored data:
 
@@ -352,3 +352,21 @@ No present data changes, and the file `images.db` is new. The field and the call
 - A terminal that takes a picture and drops it later without an error. The cells are then empty.
 - The time of the decode. The limit of 20 seconds answers the client, but the decode in its thread runs to its end. Only one runs at a time.
 - The kitty protocol through tmux or screen. The probe finds no graphics there, so no image line shows.
+
+## Notes of the work
+
+The security review of task 1.1 read `reqwest-ssrf-guard` 0.3.0 (crate SHA-256 `ba9650010ac6da1846243c2228e4fcd92cad1b6eeae0b2d1e7c3ae687464c796`). It read the source and ran nothing. The verdict is: safe to use as D5 wires it. The findings are:
+
+- Low: the crate does not refuse some special networks. D5 now adds them.
+- Low: `validate_url` accepts each name and each scheme. So the safety needs `https_only(true)` and the resolver on the same client. `allowed` checks the scheme and the host first.
+- Low: the crate is young and has one owner. The exact pin makes each update a decision.
+- For information: a rule that allows a host goes around the check of the addresses, and an error of the crate holds the host. D5 uses no such rule, and D13 drops the text.
+
+The facts of task 1.2 come from the documentation and the source of each version that the workspace pins:
+
+- `reqwest`: `dns_resolver` replaces the resolver of the client, and the connection goes to the addresses that it gave. A host that is an address skips the resolver, so `validate_url` is the only check for it. `resolve` and `resolve_to_addrs` go around the resolver, so the code never calls them. `without_url` removes the URL from an error.
+- `image`: `with_guessed_format` keeps the old format if it finds none, and a reader from bytes has none. `ImageReader::decode` takes the bytes of the picture from `max_alloc`, and `into_decoder` does not. `orientation` comes from the decoder before the decode. The decoders of GIF and WebP give the first frame. The decoder of JPEG takes no limit of the memory. For a progressive file it holds 2 bytes for each sample of each channel. That is 2 times the picture for three channels, and 8/3 for four channels, because the picture comes out as RGB.
+- `image`: `thumbnail` works on whole numbers, makes no copy between, and keeps each side at 1 pixel or more. It also makes a small picture larger, so the code calls it only for a large one.
+- `moka`: `or_insert_with_if` joins the calls for one key and replaces a value for which its check gives true. If the first caller goes away, the next one runs its own load. The policy is `EvictionPolicy::lru()`.
+- `linkify`: a link needs a scheme, and the finder leaves out the punctuation after it.
+- kitty graphics protocol (the page "Terminal graphics protocol" of the kitty documentation): `q=1` hides the answer of a success and keeps the one of an error. `d=I` deletes the pictures of one id with their data, and `d=i` can keep the data. An entry into the alternate screen clears its pictures. The page does not say what happens to them at its end, so the client deletes its own pictures. A terminal has a quota for the pictures, and it deletes old ones when a new one does not fit.
