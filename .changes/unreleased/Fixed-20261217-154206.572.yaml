@@ -1,0 +1,3 @@
+kind: Fixed
+body: A change of a layout in the client no longer takes away a change that another device or an editor made first. The client says that the layout changed on the server first, and shows that layout.
+time: 2026-12-17T15:42:06.572984-05:00

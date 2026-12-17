@@ -1,0 +1,3 @@
+kind: Changed
+body: A new layout no longer replaces a layout with the same name before you confirm. In the client, make the same change again to replace it. mu layout refuses the change, and its new flag --replace replaces the layout.
+time: 2026-12-17T15:42:06.598811-05:00

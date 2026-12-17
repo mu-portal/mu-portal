@@ -1795,9 +1795,9 @@ impl Store {
     }
 
     /// Writes the layout file `name` with `plan` over the file with the version `base`, or as a new
-    /// file for no version. With `device`, the layer of that device then
-    /// names it: in the field `layout`, or with `key` in the entry of that key of
-    /// `[world-layouts]`. It gives the version of the file that it wrote.
+    /// file for no version. With `device`, the layer of that device then names it: in the field
+    /// `layout`, or with `key` in the entry of that key of `[world-layouts]`. It gives the version
+    /// of the file that it wrote.
     ///
     /// # Errors
     ///
