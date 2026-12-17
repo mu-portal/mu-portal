@@ -1747,6 +1747,7 @@ fn a_refused_line_notice_belongs_to_its_world() {
 #[test]
 fn a_refused_line_notice_comes_back_after_a_reset() {
     let mut model = model();
+    update(&mut model, reset());
     with_layouts(&mut model, NOTICES_BESIDE, &[]);
     support::refuse_a_line(&mut model, "alpha/aria", "down");
     update(&mut model, reset());
@@ -1757,6 +1758,7 @@ fn a_refused_line_notice_comes_back_after_a_reset() {
 #[test]
 fn a_kept_notice_of_all_worlds_comes_back_once_after_a_reset() {
     let mut model = model();
+    update(&mut model, reset());
     with_layouts(&mut model, NOTICES_OF_ALL, &[]);
     support::refuse_a_line(&mut model, "alpha/aria", "down");
     update(&mut model, reset());
@@ -1782,6 +1784,7 @@ fn a_notice_of_no_world_has_the_owner_client() {
 #[test]
 fn a_kept_notice_keeps_its_owner() {
     let mut model = model();
+    update(&mut model, reset());
     kept_notice(&mut model, "nowhere/nobody");
     support::dismiss(&mut model);
     focus_next(&mut model);
