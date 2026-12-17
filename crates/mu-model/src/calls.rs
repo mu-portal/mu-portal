@@ -3,7 +3,7 @@
 use std::fmt;
 use std::io;
 
-use mu_client::{ClientError, PortalClient};
+use mu_client::{ClientError, PortalClient, SaveError};
 use mu_config::{Choice, Kind, Os};
 use tokio::sync::mpsc;
 
@@ -240,10 +240,13 @@ async fn save_layout(
     };
     let call = async {
         client
-            .save_layout(&name, plan, device, key)
+            .save_layout(&name, plan, None, device, key)
             .await
             .map(drop)
-            .map_err(|error| text_of(&error, UNKNOWN_RESULT))
+            .map_err(|error| match error {
+                SaveError::Conflict { message, .. } => message,
+                SaveError::Call(error) => text_of(&error, UNKNOWN_RESULT),
+            })
     };
     Input::LayoutSaved(call.await)
 }

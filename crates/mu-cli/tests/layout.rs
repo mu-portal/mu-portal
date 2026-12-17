@@ -593,7 +593,13 @@ async fn a_save_writes_the_file() {
     let server = start(dir.path()).await;
     server
         .client()
-        .save_layout("mine", lines(&["output", "editor below main"]), None, None)
+        .save_layout(
+            "mine",
+            lines(&["output", "editor below main"]),
+            None,
+            None,
+            None,
+        )
         .await
         .expect("the save");
     assert_eq!(
@@ -614,7 +620,7 @@ async fn a_save_of_a_bad_layout() {
     let server = start(dir.path()).await;
     let error = server
         .client()
-        .save_layout("mine", lines(&["output"]), None, None)
+        .save_layout("mine", lines(&["output"]), None, None, None)
         .await
         .expect_err("no editor")
         .to_string();
@@ -628,7 +634,7 @@ async fn a_save_with_a_built_in_name() {
     let server = start(dir.path()).await;
     let error = server
         .client()
-        .save_layout("default", lines(&["editor"]), None, None)
+        .save_layout("default", lines(&["editor"]), None, None, None)
         .await
         .expect_err("a built-in name")
         .to_string();
@@ -641,7 +647,7 @@ async fn a_save_with_a_bad_name() {
     let server = start(dir.path()).await;
     let result = server
         .client()
-        .save_layout("../x", lines(&["editor"]), None, None)
+        .save_layout("../x", lines(&["editor"]), None, None, None)
         .await;
     assert!(result.is_err());
     assert!(!dir.path().join("clients").exists());
@@ -654,7 +660,13 @@ async fn a_save_with_the_name_of_two_dots() {
     let server = start(dir.path()).await;
     let error = server
         .client()
-        .save_layout("..", lines(&["output", "editor below main"]), None, None)
+        .save_layout(
+            "..",
+            lines(&["output", "editor below main"]),
+            None,
+            None,
+            None,
+        )
         .await
         .expect_err("two dots")
         .to_string();
@@ -670,7 +682,13 @@ async fn a_clients_path_that_is_a_file() {
     fs::write(&clients, "").unwrap();
     let error = server
         .client()
-        .save_layout("mine", lines(&["output", "editor below main"]), None, None)
+        .save_layout(
+            "mine",
+            lines(&["output", "editor below main"]),
+            None,
+            None,
+            None,
+        )
         .await
         .expect_err("clients is a file")
         .to_string();
@@ -1120,7 +1138,7 @@ async fn a_save_writes_the_tables() {
     );
     server
         .client()
-        .save_layout("mine", plan, None, None)
+        .save_layout("mine", plan, None, None, None)
         .await
         .expect("the save");
     let file = fs::read_to_string(dir.path().join(FILE)).unwrap();
@@ -1320,6 +1338,7 @@ async fn a_save_with_a_key_sets_the_entry_in_one_call() {
         .save_layout(
             "mine",
             lines(&["output", "editor below main"]),
+            None,
             Some("laptop"),
             Some("alpha/aria"),
         )
@@ -1344,6 +1363,7 @@ async fn a_save_with_a_key_and_no_device_is_refused() {
         .save_layout(
             "mine",
             lines(&["output", "editor below main"]),
+            None,
             None,
             Some("alpha/aria"),
         )
@@ -1506,7 +1526,7 @@ async fn a_save_gives_the_new_version() {
     let server = start(dir.path()).await;
     let saved = server
         .client()
-        .save_layout("mine", lines(TWO_LINES), None, None)
+        .save_layout("mine", lines(TWO_LINES), None, None, None)
         .await
         .expect("the save")
         .expect("a version");

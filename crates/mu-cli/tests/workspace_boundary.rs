@@ -135,6 +135,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
         "mu-client",
         &[
             "backon",
+            "base64",
             "buffa",
             "connectrpc",
             "futures",
