@@ -1,6 +1,7 @@
 //! The modal: one box that the client draws over its panes. It is chrome, not a block of the
 //! layout, so no pane moves for it. While it is open, the keys go to its own key context.
 
+use mu_config::ansi::PLACEHOLDER;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
@@ -9,7 +10,6 @@ use crate::completion::{Anchor, Menu};
 use crate::entry_view::{DETAIL_ROWS, EntryView, Row};
 use crate::history_search::{self, Search};
 use crate::pane::page_step;
-use crate::text::PLACEHOLDER;
 
 /// The columns that the entry view leaves free on the left and on the right of the screen.
 const MARGIN_X: u16 = 2;

@@ -1,79 +1,120 @@
-//! The output panes of the client, by the key of each pane.
+//! The output panes of the client: the lines of each pane, and what each pane shows of them.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use super::PaneKey;
+use mu_config::theme::Theme;
+use mu_model::{Bounds, LineKind, Owner, PaneId, PaneKey, StyledText};
+
 use crate::pane::{Caps, PaneState};
+use crate::window::{Look, Source};
 
-/// The handle of an output pane. A [`PaneKey`] names the pane that it stands for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct PaneId(usize);
-
-/// The handle of the pane of `main` of no world, which the model makes at its start.
-pub(crate) const CLIENT_MAIN: PaneId = PaneId(0);
-
-/// The output panes: the state of each pane, and the handle of each pane by its key. A new
-/// handle comes only from [`Panes::make`], and [`CLIENT_MAIN`] is the handle of the first pane. No
-/// pane goes away, so each handle names a state.
+/// The output panes: their lines, and the state of each pane by its id.
 #[derive(Debug)]
 pub(crate) struct Panes {
-    /// The state of each pane, at the index of its handle.
-    states: Vec<PaneState>,
-    keys: HashMap<PaneKey, PaneId>,
+    lines: Arc<Mutex<mu_model::Panes>>,
+    states: HashMap<PaneId, PaneState>,
+}
+
+/// What each pane needs to draw a line.
+fn look(key: &PaneKey, theme: &Arc<Theme>, caps: &Caps) -> Look {
+    Look {
+        theme: Arc::clone(theme),
+        truecolor: caps.truecolor,
+        all_worlds: key.owner == Owner::All,
+    }
+}
+
+/// One past the newest line of `bounds`.
+fn end(bounds: Bounds) -> u64 {
+    bounds.newest.map_or(bounds.oldest, |newest| newest + 1)
 }
 
 impl Panes {
     /// The pane of `main` of no world alone.
-    pub(crate) fn new() -> Self {
-        Self {
-            states: vec![PaneState::default()],
-            keys: HashMap::from([(PaneKey::main(None), CLIENT_MAIN)]),
-        }
+    pub(crate) fn new(theme: &Arc<Theme>, caps: &Arc<Caps>) -> Self {
+        let mut panes = Self {
+            lines: Arc::new(Mutex::new(mu_model::Panes::new())),
+            states: HashMap::new(),
+        };
+        panes.make(&PaneKey::main(None), theme, caps);
+        panes
     }
 
-    /// The handle of the pane of `key`, or none for a pane that does not exist yet.
+    fn lines(&self) -> MutexGuard<'_, mu_model::Panes> {
+        self.lines.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The id of the pane of `key`, or none for a pane that does not exist yet.
     pub(crate) fn id(&self, key: &PaneKey) -> Option<PaneId> {
-        self.keys.get(key).copied()
+        self.lines().id(key)
     }
 
-    /// The handle of the pane of `key`, made with `caps` if it does not exist yet.
-    pub(crate) fn make(&mut self, key: &PaneKey, caps: &Arc<Caps>) -> PaneId {
-        if let Some(pane) = self.keys.get(key) {
-            return *pane;
+    /// The id of the pane of `key`, which this makes if it does not exist yet.
+    pub(crate) fn make(&mut self, key: &PaneKey, theme: &Arc<Theme>, caps: &Arc<Caps>) -> PaneId {
+        let id = self.lines().make(key);
+        self.states.entry(id).or_insert_with(|| {
+            let lines = Arc::clone(&self.lines);
+            let source = Source::new(move |before, count| {
+                let lines = lines.lock().unwrap_or_else(PoisonError::into_inner);
+                lines.page(id, before, count)
+            });
+            PaneState::of(source, look(key, theme, caps), Arc::clone(caps))
+        });
+        id
+    }
+
+    /// Adds a line of `owner` at the bottom of the pane `id`.
+    pub(crate) fn push(&mut self, id: PaneId, owner: &Owner, kind: LineKind, text: &StyledText) {
+        let mut lines = self.lines();
+        let line = lines.push(id, owner, kind, text);
+        let oldest = lines.bounds(id).map(|bounds| bounds.oldest);
+        drop(lines);
+        if let (Some(state), Some(line), Some(oldest)) = (self.states.get_mut(&id), line, oldest) {
+            state.append(oldest, vec![line]);
         }
-        let pane = PaneId(self.states.len());
-        self.states.push(PaneState::with_caps(Arc::clone(caps)));
-        self.keys.insert(key.clone(), pane);
-        pane
     }
 
-    /// The state of the pane of `key`, made with `caps` if it does not exist yet.
-    pub(crate) fn at(&mut self, key: &PaneKey, caps: &Arc<Caps>) -> &mut PaneState {
-        let pane = self.make(key, caps);
-        &mut self.states[pane.0]
+    /// Shows `text` as the unfinished line of the pane `id`.
+    pub(crate) fn set_unfinished(&mut self, id: PaneId, text: &StyledText) {
+        self.lines().set_unfinished(id, text);
+        if let Some(state) = self.states.get_mut(&id) {
+            state.set_unfinished(Some(text));
+        }
     }
 
     /// The state of the pane `id`.
     pub(crate) fn get(&self, id: PaneId) -> Option<&PaneState> {
-        self.states.get(id.0)
+        self.states.get(&id)
     }
 
     /// The state of the pane `id`, to change.
     pub(crate) fn get_mut(&mut self, id: PaneId) -> Option<&mut PaneState> {
-        self.states.get_mut(id.0)
+        self.states.get_mut(&id)
     }
 
-    /// The state of each pane, to change.
-    pub(crate) fn states_mut(&mut self) -> impl Iterator<Item = &mut PaneState> {
-        self.states.iter_mut()
+    /// Draws each pane with `theme` for a terminal with `caps`.
+    pub(crate) fn draw_with(&mut self, theme: &Arc<Theme>, caps: &Arc<Caps>) {
+        let lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
+        let looks: Vec<(PaneId, Look)> = lines
+            .iter()
+            .map(|(id, key, _)| (id, look(key, theme, caps)))
+            .collect();
+        drop(lines);
+        for (id, look) in looks {
+            if let Some(state) = self.states.get_mut(&id) {
+                state.set_caps(Arc::clone(caps));
+                state.set_look(look);
+            }
+        }
     }
 
     /// Clears each pane whose key `wanted` takes.
     pub(crate) fn clear_where(&mut self, wanted: impl Fn(&PaneKey) -> bool) {
-        for (key, pane) in &self.keys {
-            if wanted(key) {
-                self.states[pane.0].clear();
+        let mut lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
+        for id in lines.clear_where(wanted) {
+            if let (Some(state), Some(bounds)) = (self.states.get_mut(&id), lines.bounds(id)) {
+                state.clear(end(bounds));
             }
         }
     }

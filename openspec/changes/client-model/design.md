@@ -162,7 +162,7 @@ Alternative: the core keeps the leader and the style in the line, as today. To a
 
 ### D9: The terminal client holds a window of copied lines
 
-`PaneState` reads its lines from a new type, `Window`, in place of `LineStore`. A window holds lines in a row for one pane. If a wrap, a scroll or a copy needs a line outside the window, the window asks the core for the page that holds it. If the first number of a change follows the last line of the window, the window adds the lines to its end. Otherwise the window asks the core for the lines between them. So a dropped change leaves no hole. A window at the bottom keeps at most 2000 lines.
+`PaneState` reads its lines from a new type, `Window`, in place of `LineStore`. A window holds lines in a row for one pane. If a wrap, a scroll or a copy needs a line outside the window, the window asks the core for the page that holds it. If the first number of a change follows the last line of the window, the window adds the lines to its end. Otherwise the window starts again at the new lines, and a read of an older line loads the page that holds it. So a dropped change leaves no hole. A window keeps at most 2000 lines, also while the pane shows older ones.
 
 The scroll bar counts lines with the two numbers of the snapshot. The selection and the copy use line numbers, as today.
 

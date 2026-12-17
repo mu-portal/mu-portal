@@ -12,14 +12,15 @@ use std::sync::Arc;
 use mu_config::layout::{BlockId, BlockKind, Layout};
 use mu_config::stream::StreamName;
 use mu_config::{Choice, KeyContext, Label, Segment};
+use mu_model::{CLIENT_MAIN, LineKind, StyledText};
+pub use mu_model::{Level, Owner, PaneId, PaneKey};
 use mu_proto::World as ProtoWorld;
-use ratatui::style::{Modifier, Style};
 
 use crate::config::Echo;
 use crate::editor::EditorState;
 use crate::keymap::Keymap;
 use crate::pane::{Caps, PaneState};
-use crate::text::Kind;
+use crate::window::{led, part_of};
 
 mod editors;
 mod edits;
@@ -44,95 +45,9 @@ use layout_set::LayoutSet;
 pub(crate) use layout_set::WorldLayouts;
 pub use notices::NO_OUTPUT_MAX;
 use notices::{Kept, Notices, Shown};
-pub use panes::PaneId;
-use panes::{CLIENT_MAIN, Panes};
+use panes::Panes;
 use session::Session;
 pub(crate) use session::{Inserted, World};
-
-/// Who a pane, an editor or a line belongs to.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum Owner {
-    /// One world, by its id.
-    World(String),
-    /// No world.
-    Client,
-    /// Every world: the pane of an output of all worlds.
-    All,
-}
-
-impl Owner {
-    /// The owner `World` of `world`, or `Client` for no world.
-    #[must_use]
-    pub fn of(world: Option<&str>) -> Self {
-        world.map_or(Self::Client, |id| Self::World(id.to_owned()))
-    }
-
-    /// The owner of the pane of an output in the layout of `world`: `All` for an output of
-    /// all worlds, and the owner of `world` for each other output. This is the one
-    /// rule of the owner of an output pane.
-    #[must_use]
-    pub fn of_output(all_worlds: bool, world: Option<&str>) -> Self {
-        if all_worlds {
-            Self::All
-        } else {
-            Self::of(world)
-        }
-    }
-
-    /// The world of the owner `World`, and none for each other owner.
-    #[must_use]
-    pub fn world(&self) -> Option<&str> {
-        match self {
-            Self::World(id) => Some(id),
-            Self::Client | Self::All => None,
-        }
-    }
-}
-
-/// The name of an output pane or an editor: its owner and the id of its block.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct PaneKey {
-    /// The owner.
-    pub owner: Owner,
-    /// The id of the block.
-    pub id: BlockId,
-}
-
-impl PaneKey {
-    /// The key of the block `id` of `owner`.
-    #[must_use]
-    pub const fn new(owner: Owner, id: BlockId) -> Self {
-        Self { owner, id }
-    }
-
-    /// The key of the output `main` of `world`, or of no world.
-    #[must_use]
-    pub fn main(world: Option<&str>) -> Self {
-        Self::new(Owner::of(world), BlockId::of(BlockKind::Output))
-    }
-}
-
-/// The level of a notice of the client.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Level {
-    /// A fact that the user can read or skip.
-    Info,
-    /// The client or the server refused what the user asked, or a result does not show.
-    Warning,
-    /// A call to the server failed, the server sent bad data, or the event stream ended.
-    Error,
-}
-
-impl Level {
-    /// The kind of the line of a notice of the level.
-    pub(crate) const fn kind(self) -> Kind {
-        match self {
-            Self::Info => Kind::Info,
-            Self::Warning => Kind::Warning,
-            Self::Error => Kind::Error,
-        }
-    }
-}
 
 /// The text `1 line` or `<count> lines`.
 pub(crate) fn line_count(count: usize) -> String {
@@ -171,7 +86,7 @@ pub struct Model {
     /// What the terminal can draw, which every pane shares.
     pub(crate) caps: Arc<Caps>,
     /// The style of each part of the chrome.
-    pub(crate) theme: Theme,
+    pub(crate) theme: Arc<Theme>,
     /// The editors, the input focus and the completion.
     pub(crate) editors: Editors,
     /// The layouts, and the block in front of each stack.
@@ -215,13 +130,14 @@ impl Model {
     #[must_use]
     pub fn new(worlds: impl IntoIterator<Item = String>) -> Self {
         let caps = Arc::default();
+        let theme = Arc::new(Theme::builtin());
         let mut model = Self {
             session: Session::new(),
-            panes: Panes::new(),
+            panes: Panes::new(&theme, &caps),
             editors: Editors::new(&caps),
             layouts: LayoutSet::new(),
             caps,
-            theme: Theme::builtin(),
+            theme,
             keys: Keys::new(),
             modal: None,
             label: Label::default(),
@@ -647,9 +563,10 @@ impl Model {
         notices.replay(|kept| {
             let owner = kept.owner();
             let (keys, _) = route(layouts, owner.world(), &notices_stream());
-            let (line, spans) = line_of(theme, caps, kept.level().kind(), kept.text());
+            let kind = LineKind::Notice(kept.level());
             for key in keys.iter().filter(|key| !kept.is_in(key)) {
-                push_to(panes, caps, key, owner, &line, &spans);
+                let id = panes.make(key, theme, caps);
+                panes.push(id, owner, kind, &kept.text().into());
             }
             keys
         });
@@ -668,7 +585,7 @@ impl Model {
 
     /// The pane of `key`, made if it does not exist yet.
     pub(crate) fn pane_at(&mut self, key: &PaneKey) -> PaneId {
-        self.panes.make(key, &self.caps)
+        self.panes.make(key, &self.theme, &self.caps)
     }
 
     /// Where a line of the streams `names` of `world` goes, as the function `route` says.
@@ -680,15 +597,16 @@ impl Model {
         route(&self.layouts, world, names)
     }
 
-    /// Adds the line `text` of `owner` to the pane of `key`, as the function `push_to` says.
+    /// Adds the line `text` of `owner`, a world or `Client`, at the bottom of the pane of `key`.
     pub(crate) fn push_to(
         &mut self,
         key: &PaneKey,
         owner: &Owner,
-        text: &str,
-        spans: &[(usize, Style)],
+        kind: LineKind,
+        text: &StyledText,
     ) {
-        push_to(&mut self.panes, &self.caps, key, owner, text, spans);
+        let id = self.pane_at(key);
+        self.panes.push(id, owner, kind, text);
     }
 
     /// The pane of the `output` `id` of the world in focus.
@@ -726,7 +644,7 @@ impl Model {
 
     /// The theme of the chrome.
     #[must_use]
-    pub const fn theme(&self) -> &Theme {
+    pub fn theme(&self) -> &Theme {
         &self.theme
     }
 
@@ -735,18 +653,22 @@ impl Model {
         crate::theme::style(self.theme.style(part), self.caps.truecolor)
     }
 
-    /// The line of `text` of `kind`, with the leader and the style of its part.
-    pub(crate) fn line_of(&self, kind: Kind, text: &str) -> (String, Vec<(usize, Style)>) {
-        line_of(&self.theme, &self.caps, kind, text)
+    /// The text of a notice of `level` after the leader of its part.
+    pub(crate) fn led(&self, level: Level, text: &str) -> String {
+        led(&self.theme, part_of(level), mu_model::clean(text))
     }
 
     /// Wraps and draws every pane for a terminal with `caps`.
     pub(crate) fn set_caps(&mut self, caps: Caps) {
         self.caps = Arc::new(caps);
-        for pane in self.panes.states_mut() {
-            pane.set_caps(Arc::clone(&self.caps));
-        }
+        self.panes.draw_with(&self.theme, &self.caps);
         self.editors.set_caps(&self.caps);
+    }
+
+    /// Draws the chrome and each line of the client with `theme`.
+    pub(crate) fn set_theme(&mut self, theme: Theme) {
+        self.theme = Arc::new(theme);
+        self.panes.draw_with(&self.theme, &self.caps);
     }
 
     /// The state of the pane `id`.
@@ -790,7 +712,7 @@ impl Model {
     /// of the world in focus. A reply shows only in the outputs of that stream.
     pub(crate) fn reply(&mut self, text: &str) {
         let owner = Owner::of(self.focused());
-        self.add_line(&owner, Kind::Info, text);
+        self.add_line(&owner, Level::Info, text);
     }
 
     /// Adds the notice `text` of `level` as a line of the stream `notices` of `owner`, and
@@ -803,16 +725,15 @@ impl Model {
         text: &str,
     ) -> HashSet<PaneKey> {
         self.notices.place(owner, level, text, self.now_ms);
-        self.add_line(owner, level.kind(), text)
+        self.add_line(owner, level, text)
     }
 
-    /// Adds the line `text` of `kind` to the stream `notices` of `owner`, and gives the keys of
+    /// Adds the line `text` of `level` to the stream `notices` of `owner`, and gives the keys of
     /// the panes that took it.
-    fn add_line(&mut self, owner: &Owner, kind: Kind, text: &str) -> HashSet<PaneKey> {
+    fn add_line(&mut self, owner: &Owner, level: Level, text: &str) -> HashSet<PaneKey> {
         let (keys, _) = self.route(owner.world(), &notices_stream());
-        let (line, spans) = self.line_of(kind, text);
         for key in &keys {
-            self.push_to(key, owner, &line, &spans);
+            self.push_to(key, owner, LineKind::Notice(level), &text.into());
         }
         keys.into_iter().collect()
     }
@@ -854,48 +775,4 @@ fn route(
         Vec::new()
     };
     (keys, missing)
-}
-
-/// The line of `text` of `kind`, with the leader and the style of its part.
-fn line_of(theme: &Theme, caps: &Caps, kind: Kind, text: &str) -> (String, Vec<(usize, Style)>) {
-    let style = theme.style(kind.part());
-    let drawn = crate::theme::style(style, caps.truecolor);
-    crate::text::of_kind(style.leader.as_deref(), drawn, text)
-}
-
-/// Adds the line `text` of `owner`, a world or `Client`, with `spans` at the bottom of the pane
-/// of `key`. The owner of `key` is `owner` or `All`. A pane of all worlds puts the dim name of
-/// the owner in front of the line.
-fn push_to(
-    panes: &mut Panes,
-    caps: &Arc<Caps>,
-    key: &PaneKey,
-    owner: &Owner,
-    text: &str,
-    spans: &[(usize, Style)],
-) {
-    debug_assert!(
-        key.owner == Owner::All || key.owner == *owner,
-        "a line of {owner:?} in a pane of {:?}",
-        key.owner
-    );
-    let state = panes.at(key, caps);
-    if key.owner == Owner::All {
-        let (text, spans) = prefixed(owner.world().unwrap_or("client"), text, spans);
-        state.push_styled(&text, &spans);
-    } else {
-        state.push_styled(text, spans);
-    }
-}
-
-/// The line `text` with the dim prefix `<owner>: ` in front, and `spans` moved past it.
-fn prefixed(owner: &str, text: &str, spans: &[(usize, Style)]) -> (String, Vec<(usize, Style)>) {
-    let prefix = format!("{owner}: ");
-    let start = prefix.len();
-    let mut moved = vec![(0, Style::default().add_modifier(Modifier::DIM))];
-    if spans.first().is_none_or(|(offset, _)| *offset != 0) {
-        moved.push((start, Style::default()));
-    }
-    moved.extend(spans.iter().map(|(offset, style)| (offset + start, *style)));
-    (prefix + text, moved)
 }

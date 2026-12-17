@@ -17,8 +17,9 @@ use crate::geometry::{TITLE_GAP, anchor_in, front, model_input, solved_now, titl
 use crate::history_search::{self, Search};
 use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model};
 use crate::pane::{OutputPane, draw_text};
-use crate::text::clean;
 use crate::width::Profile;
+use crate::window::part_of;
+use mu_model::clean;
 
 /// The function that draws the pane of one kind of block.
 type Draw = fn(&mut Model, &Placed, &mut Frame);
@@ -558,14 +559,13 @@ fn draw_alert_bar(model: &Model, solved: &Solved, frame: &mut Frame) {
         height: content(pane).height.min(1),
         ..content(pane)
     };
-    let kind = level.kind();
-    let (text, _) = model.line_of(kind, &text);
+    let text = model.led(level, &text);
     let text = model
         .caps
         .profile
         .cut(&text, usize::from(row.width), false)
         .0;
-    let style = model.part(kind.part()).add_modifier(Modifier::REVERSED);
+    let style = model.part(part_of(level)).add_modifier(Modifier::REVERSED);
     frame.render_widget(Clear, rect(row));
     frame.render_widget(Paragraph::new(text.to_owned()).style(style), rect(row));
 }

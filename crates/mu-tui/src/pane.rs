@@ -1,13 +1,16 @@
 //! The output pane: a widget, and its state that the model keeps by pane id.
 //!
-//! The state holds the line store, the scroll anchor and the selection. The scroll position is
+//! The state holds a window of the lines, the scroll anchor and the selection. The scroll position is
 //! an anchor, a line and a byte: the top row is the row that holds the anchor byte. A pane with
 //! no anchor is at the bottom and follows new lines. Each render stores the map from the screen
 //! rows to the lines, so a mouse position turns into a line and a byte.
 
+use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
+use mu_config::ansi::PLACEHOLDER;
+use mu_model::{Line, StyledText, clean_styled};
 use ratatui::buffer::{Buffer, CellDiffOption};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
@@ -17,10 +20,63 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::diacritics::DIACRITICS;
 use crate::probe::Outcome;
-use crate::store::{CAPACITY, Image, LineId, LineStore};
-use crate::text::{PLACEHOLDER, clean_styled};
+use crate::theme::spans_of;
 use crate::width::{Class, Profile};
+use crate::window::{Look, Shown, Source, Window};
 use crate::wrap::{Row, wrap};
+
+/// The number of a line in its pane. The first line of a pane has the number 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct LineId(pub u64);
+
+/// The most rows and the most columns of an image: the number of kitty diacritics.
+pub const IMAGE_CELLS: u16 = 297;
+
+const _: () = assert!(IMAGE_CELLS as usize == DIACRITICS.len());
+
+/// The ids of an image: the foreground color of a placeholder holds the id in 24 bits, and 0
+/// means no image.
+pub const IMAGE_IDS: std::ops::RangeInclusive<u32> = 1..=0x00FF_FFFF;
+
+/// The kitty image of an image line: its id and its size in cells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Image {
+    id: u32,
+    rows: u16,
+    columns: u16,
+}
+
+impl Image {
+    /// An image with the id `id` of `rows` and `columns` cells, or none for an id outside
+    /// [`IMAGE_IDS`]. A size of 0 becomes 1, and a size above [`IMAGE_CELLS`] becomes
+    /// [`IMAGE_CELLS`].
+    #[must_use]
+    pub fn new(id: u32, rows: u16, columns: u16) -> Option<Self> {
+        IMAGE_IDS.contains(&id).then(|| Self {
+            id,
+            rows: rows.clamp(1, IMAGE_CELLS),
+            columns: columns.clamp(1, IMAGE_CELLS),
+        })
+    }
+
+    /// The id, in [`IMAGE_IDS`].
+    #[must_use]
+    pub const fn id(self) -> u32 {
+        self.id
+    }
+
+    /// The rows that the image takes.
+    #[must_use]
+    pub const fn rows(self) -> u16 {
+        self.rows
+    }
+
+    /// The columns that the image takes.
+    #[must_use]
+    pub const fn columns(self) -> u16 {
+        self.columns
+    }
+}
 
 /// A place in the text of a pane: a line and a byte in that line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -76,103 +132,106 @@ impl From<&Outcome> for Caps {
     }
 }
 
-/// A text with its styles.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Styled {
-    /// The text.
-    pub text: String,
-    /// Pairs of a byte offset in `text` and the style that starts there, in order.
-    pub spans: Vec<(usize, Style)>,
-}
-
-impl From<&str> for Styled {
-    /// Text with no style.
-    fn from(text: &str) -> Self {
-        Self {
-            text: text.to_owned(),
-            spans: Vec::new(),
-        }
-    }
-}
-
 /// The state of one output pane.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct PaneState {
-    store: LineStore,
+    window: Window,
+    /// The image of each image line. The text of the line is the URL of the image.
+    images: BTreeMap<LineId, Image>,
     /// The top row holds this byte. None at the bottom.
     anchor: Option<Position>,
     /// The two ends of the selection, in the order of the drag.
     selection: Option<(Position, Position)>,
     /// The cell of the press of a drag that has not ended.
     pressed: Option<Position>,
-    unfinished: Option<Styled>,
+    unfinished: Option<Shown>,
     caps: Arc<Caps>,
     drawn: Vec<DrawnRow>,
     /// The text area at the last render, with no scroll bar column and no unfinished row.
     geometry: Option<Geometry>,
 }
 
-impl Default for PaneState {
-    fn default() -> Self {
-        Self::new(CAPACITY)
-    }
-}
-
 impl PaneState {
-    /// An empty pane that keeps at most `capacity` lines.
+    /// A pane that draws the lines of `source` with `look`, for a terminal with `caps`.
     #[must_use]
-    pub fn new(capacity: usize) -> Self {
+    pub fn of(source: Source, look: Look, caps: Arc<Caps>) -> Self {
         Self {
-            store: LineStore::new(capacity),
-            anchor: None,
-            selection: None,
-            pressed: None,
-            unfinished: None,
-            caps: Arc::default(),
-            drawn: Vec::new(),
-            geometry: None,
+            window: Window::new(source, look),
+            ..Self::with_caps(caps)
         }
     }
 
-    /// The lines of the pane.
+    /// An empty pane with no source, which holds its lines alone, for a terminal with `caps`.
     #[must_use]
-    pub const fn store(&self) -> &LineStore {
-        &self.store
+    pub fn with_caps(caps: Arc<Caps>) -> Self {
+        Self {
+            caps,
+            ..Self::default()
+        }
     }
 
-    /// Removes the unfinished line, then adds a line with no style at the bottom.
-    pub fn push(&mut self, text: &str) {
-        self.push_styled(text, &[]);
+    /// The oldest line of the pane. In an empty pane, it is the next line.
+    #[must_use]
+    pub const fn first(&self) -> LineId {
+        LineId(self.window.first())
     }
 
-    /// Removes the unfinished line, then adds a line at the bottom. `spans` are pairs of a byte
-    /// offset and a style, which the pane keeps in the order of their offset. If the store drops
-    /// its oldest line, an anchor, a press or a selection end on that line moves to the start of
-    /// the oldest live line, and a selection with both ends on dropped lines goes.
-    pub fn push_styled(&mut self, text: &str, spans: &[(usize, Style)]) {
+    /// One past the newest line of the pane.
+    const fn end(&self) -> LineId {
+        LineId(self.window.end())
+    }
+
+    /// The text of `line` as the pane draws it, if the pane has the line.
+    pub fn text_of(&mut self, line: LineId) -> Option<&str> {
+        self.window.line(line.0).map(|shown| shown.text.as_str())
+    }
+
+    /// Removes the unfinished line, and takes the new lines `lines` of a pane whose oldest line is
+    /// `oldest`.
+    pub(crate) fn append(&mut self, oldest: u64, lines: Vec<Line>) {
         self.unfinished = None;
-        self.store.push(text, spans);
+        self.window.append(oldest, lines);
         self.keep_live();
+    }
+
+    /// Removes the unfinished line, then adds a line with no style at the bottom of a pane with
+    /// no source.
+    pub fn push(&mut self, text: &str) {
+        self.push_styled(&text.into());
+    }
+
+    /// Removes the unfinished line, then adds the line `text` at the bottom of a pane with no
+    /// source.
+    pub fn push_styled(&mut self, text: &StyledText) {
+        self.unfinished = None;
+        self.window.push(shown(text));
     }
 
     /// Removes the unfinished line, then adds an image line at the bottom, as
     /// [`Self::push_styled`] does.
     pub fn push_image(&mut self, url: &str, image: Image) {
-        self.unfinished = None;
-        self.store.push_image(url, image);
-        self.keep_live();
+        self.images.insert(self.end(), image);
+        self.push(url);
     }
 
-    /// Drops the `count` oldest lines, or every line if the pane holds fewer, as the store
-    /// does at its capacity.
+    /// Drops the `count` oldest lines, or every line if the pane holds fewer.
     pub fn trim(&mut self, count: usize) {
-        self.store.trim(count);
+        let first = self.first().0.saturating_add(count as u64);
+        self.set_bounds(first.min(self.end().0), self.end().0);
+    }
+
+    /// Takes the numbers of the pane: its oldest line, and one past its newest line. If the pane
+    /// lost its oldest line, an anchor, a press or a selection end on that line moves to the start
+    /// of the oldest live line, and a selection with both ends on dropped lines goes.
+    pub(crate) fn set_bounds(&mut self, first: u64, end: u64) {
+        self.window.set_bounds(first, end);
         self.keep_live();
     }
 
-    /// Moves each position on a line that the store dropped to the oldest live line.
+    /// Moves each position on a line that the pane lost to the oldest live line.
     fn keep_live(&mut self) {
-        let first = self.store.first_id();
+        let first = self.first();
+        self.images = self.images.split_off(&first);
         let keep = |position: Position| {
             if position.line < first {
                 Position {
@@ -192,20 +251,29 @@ impl PaneState {
         };
     }
 
-    /// Removes every line, the unfinished line, the selection and the scroll position.
-    pub fn clear(&mut self) {
-        let caps = Arc::clone(&self.caps);
-        *self = Self::new(self.store.capacity());
-        self.caps = caps;
+    /// Removes every line, the unfinished line, the selection and the scroll position. The numbers
+    /// of the lines go on from `end`.
+    pub(crate) fn clear(&mut self, end: u64) {
+        self.window.set_bounds(end, end);
+        self.images.clear();
+        self.unfinished = None;
+        self.anchor = None;
+        self.drawn.clear();
+        self.geometry = None;
+        self.clear_selection();
     }
 
-    /// An empty pane that wraps and draws for a terminal with `caps`.
-    #[must_use]
-    pub fn with_caps(caps: Arc<Caps>) -> Self {
-        Self {
-            caps,
-            ..Self::default()
+    /// Draws each line with `look` from now on. A position stays on its line. If the line is now
+    /// shorter, the position moves to its end.
+    pub(crate) fn set_look(&mut self, look: Look) {
+        if !self.window.set_look(look) {
+            return;
         }
+        self.anchor = self.anchor.and_then(|position| self.live(position));
+        self.pressed = self.pressed.and_then(|position| self.live(position));
+        self.selection = self
+            .selection
+            .and_then(|(from, to)| self.live(from).zip(self.live(to)));
     }
 
     /// Wraps and draws for a terminal with `caps`.
@@ -215,14 +283,8 @@ impl PaneState {
 
     /// Shows `text` with its styles as the unfinished line after the newest line, or no
     /// unfinished line. Each control character of the text shows as U+FFFD.
-    pub fn set_unfinished(&mut self, text: Option<Styled>) {
-        self.unfinished = text.map(|line| {
-            let (text, spans) = clean_styled(&line.text, &line.spans);
-            Styled {
-                text: text.into_owned(),
-                spans: spans.into_owned(),
-            }
-        });
+    pub fn set_unfinished(&mut self, text: Option<&StyledText>) {
+        self.unfinished = text.map(shown);
     }
 
     /// The scroll anchor: the position that the top row holds. None at the bottom.
@@ -242,10 +304,9 @@ impl PaneState {
     /// and a byte past the end of a text line or inside a char moves to the end of the line or
     /// the start of the char. A byte on an image line stays as it is. None if the pane holds no
     /// line.
-    fn live(&self, position: Position) -> Option<Position> {
-        let first = self.store.first_id();
-        let end = self.store.end_id();
-        if self.store.is_empty() {
+    fn live(&mut self, position: Position) -> Option<Position> {
+        let first = self.first();
+        if self.window.is_empty() {
             return None;
         }
         if position.line < first {
@@ -254,14 +315,15 @@ impl PaneState {
                 byte: 0,
             });
         }
-        let line = LineId(position.line.0.min(end.0 - 1));
-        let text = self.store.line(line)?;
+        let line = LineId(position.line.0.min(self.end().0 - 1));
+        let image = self.images.contains_key(&line);
+        let text = self.text_of(line)?;
         let byte = if line != position.line {
-            text.text.len()
-        } else if text.image.is_some() {
+            text.len()
+        } else if image {
             position.byte
         } else {
-            text.text.floor_char_boundary(position.byte)
+            text.floor_char_boundary(position.byte)
         };
         Some(Position { line, byte })
     }
@@ -269,7 +331,7 @@ impl PaneState {
     /// Selects from `from` to `to`, each moved to the live position nearest to it. A selection
     /// with both ends on dropped lines, or in a pane with no line, is no selection.
     pub fn select(&mut self, from: Position, to: Position) {
-        let first = self.store.first_id();
+        let first = self.first();
         self.selection = if from.line < first && to.line < first {
             None
         } else {
@@ -317,35 +379,27 @@ impl PaneState {
     }
 
     /// The position after the grapheme at `position`, or `position` at the end of its line.
-    fn after(&self, position: Position) -> Position {
-        let line = self.store.line(position.line);
-        if let Some(line) = line.filter(|line| line.image.is_some()) {
-            return Position {
-                byte: line.text.len(),
-                ..position
-            };
-        }
-        let len = line
-            .and_then(|line| line.text.get(position.byte..))
-            .and_then(|rest| rest.graphemes(true).next())
-            .map_or(0, str::len);
-        Position {
-            byte: position.byte + len,
-            ..position
-        }
+    fn after(&mut self, position: Position) -> Position {
+        let image = self.images.contains_key(&position.line);
+        let text = self.text_of(position.line).unwrap_or_default();
+        let byte = if image {
+            text.len()
+        } else {
+            let rest = text.get(position.byte..).unwrap_or_default();
+            position.byte + rest.graphemes(true).next().map_or(0, str::len)
+        };
+        Position { byte, ..position }
     }
 
     /// The selected text of each line, with one LF between lines and no style. The text of an
     /// image line is its whole URL.
-    #[must_use]
-    pub fn copy_text(&self) -> Option<String> {
+    pub fn copy_text(&mut self) -> Option<String> {
         let (a, b) = self.selection?;
         let (from, to) = if a <= b { (a, b) } else { (b, a) };
         let mut copy = String::new();
         for id in from.line.0..=to.line.0 {
-            let line = self.store.line(LineId(id))?;
-            let text = line.text;
-            let whole = line.image.is_some();
+            let whole = self.images.contains_key(&LineId(id));
+            let text = self.text_of(LineId(id))?;
             let start = if id == from.line.0 && !whole {
                 from.byte
             } else {
@@ -378,27 +432,28 @@ impl PaneState {
     /// Scrolls to the oldest line, at the size of the last render. If every line fits on the
     /// screen, the pane stays at the bottom.
     pub fn to_top(&mut self) {
-        if self.store.is_empty() {
+        if self.window.is_empty() {
             return;
         }
         let top = Position {
-            line: self.store.first_id(),
+            line: self.first(),
             byte: 0,
         };
-        self.anchor = match self.geometry {
-            Some(geometry) if self.bottom_shows((top.line, 0), geometry) => None,
-            _ => Some(top),
-        };
+        let fits = self
+            .geometry
+            .is_some_and(|geometry| self.bottom_shows((top.line, 0), geometry));
+        self.anchor = (!fits).then_some(top);
     }
 
     /// The rows of `line` at `width`. With kitty graphics, the rows of an image line are its
     /// row indexes, `n..n + 1` for the row `n`. Without, an image line is one row of its URL.
-    fn rows_of(&self, line: LineId, width: u16) -> Vec<Row> {
+    fn rows_of(&mut self, line: LineId, width: u16) -> Vec<Row> {
         let mut rows = Vec::new();
-        let Some(text) = self.store.line(line).filter(|_| width > 0) else {
+        let image = self.images.get(&line).copied();
+        let Some(shown) = self.window.line(line.0).filter(|_| width > 0) else {
             return rows;
         };
-        match text.image {
+        match image {
             Some(image) if self.caps.graphics => {
                 rows.extend((0..usize::from(image.rows())).map(|n| Row {
                     start: n,
@@ -407,16 +462,16 @@ impl PaneState {
             }
             Some(_) => rows.push(Row {
                 start: 0,
-                end: text.text.len(),
+                end: shown.text.len(),
             }),
-            None => wrap(text.text, width, &self.caps.profile, &mut rows),
+            None => wrap(&shown.text, width, &self.caps.profile, &mut rows),
         }
         rows
     }
 
     /// The top row as a line and the index of a row in that line, at `geometry`.
-    fn top_row(&self, geometry: Geometry) -> Option<(LineId, usize)> {
-        if self.store.is_empty() || geometry.width == 0 {
+    fn top_row(&mut self, geometry: Geometry) -> Option<(LineId, usize)> {
+        if self.window.is_empty() || geometry.width == 0 {
             return None;
         }
         if let Some(anchor) = self.anchor {
@@ -424,8 +479,8 @@ impl PaneState {
             return Some((anchor.line, row_index(&rows, anchor.byte)));
         }
         let mut need = usize::from(geometry.height).max(1);
-        let mut line = self.store.end_id().0;
-        while line > self.store.first_id().0 {
+        let mut line = self.end().0;
+        while line > self.first().0 {
             line -= 1;
             let count = self.rows_of(LineId(line), geometry.width).len();
             if count >= need {
@@ -433,14 +488,14 @@ impl PaneState {
             }
             need -= count;
         }
-        Some((self.store.first_id(), 0))
+        Some((self.first(), 0))
     }
 
     /// True if, with `top` as the top row, the last row of the newest line is on the screen.
-    fn bottom_shows(&self, top: (LineId, usize), geometry: Geometry) -> bool {
+    fn bottom_shows(&mut self, top: (LineId, usize), geometry: Geometry) -> bool {
         let mut left = usize::from(geometry.height);
         let (mut line, mut index) = top;
-        while line < self.store.end_id() {
+        while line < self.end() {
             let count = self.rows_of(line, geometry.width).len();
             let take = count.saturating_sub(index);
             if take > left {
@@ -468,7 +523,7 @@ impl PaneState {
             if delta < 0 {
                 if index > 0 {
                     index -= 1;
-                } else if line > self.store.first_id() {
+                } else if line > self.first() {
                     line = LineId(line.0 - 1);
                     rows = self.rows_of(line, geometry.width);
                     index = rows.len().saturating_sub(1);
@@ -477,7 +532,7 @@ impl PaneState {
                 }
             } else if index + 1 < rows.len() {
                 index += 1;
-            } else if line.0 + 1 < self.store.end_id().0 {
+            } else if line.0 + 1 < self.end().0 {
                 line = LineId(line.0 + 1);
                 rows = self.rows_of(line, geometry.width);
                 index = 0;
@@ -509,8 +564,7 @@ impl PaneState {
     /// gives the start of that grapheme, and a cell past the end of the text gives the end of
     /// the row. A cell of the scroll bar or of the unfinished line gives none. A row of a line
     /// that the pane dropped after the render gives the start of the oldest live line.
-    #[must_use]
-    pub fn position(&self, x: u16, y: u16) -> Option<Position> {
+    pub fn position(&mut self, x: u16, y: u16) -> Option<Position> {
         let geometry = self.geometry?;
         if x < geometry.x || x - geometry.x >= geometry.width {
             return None;
@@ -519,17 +573,16 @@ impl PaneState {
         let Drawn::Text { line, row } = drawn.drawn else {
             return None;
         };
-        if line < self.store.first_id() {
+        if line < self.first() {
             return Some(Position {
-                line: self.store.first_id(),
+                line: self.first(),
                 byte: 0,
             });
         }
-        let text = self.store.line(line)?;
-        if text.image.is_some() && self.caps.graphics {
+        if self.images.contains_key(&line) && self.caps.graphics {
             return Some(Position { line, byte: 0 });
         }
-        let text = text.text;
+        let text = &self.window.line(line.0)?.text;
         let column = usize::from(x - geometry.x);
         let mut cells = 0;
         for (at, grapheme) in text.get(row.start..row.end)?.grapheme_indices(true) {
@@ -565,10 +618,21 @@ fn cell_width(profile: &Profile, grapheme: &str, width: u16) -> usize {
     }
 }
 
-/// The span that holds `byte`: the last span of `spans` that starts at or before it. `spans` are
-/// in the order of their start, and `start` gives the start of a span.
-fn span_at<T>(spans: &[T], byte: usize, start: impl Fn(&T) -> usize) -> Option<&T> {
-    spans[..spans.partition_point(|span| start(span) <= byte)].last()
+/// The style at `byte`: the one of the last span that starts at or before it. `spans` are in the
+/// order of their start.
+fn style_of(spans: &[(usize, Style)], byte: usize) -> Style {
+    spans[..spans.partition_point(|(start, _)| *start <= byte)]
+        .last()
+        .map_or_else(Style::default, |(_, style)| *style)
+}
+
+/// `text` as a pane draws it.
+fn shown(text: &StyledText) -> Shown {
+    let text = clean_styled(text);
+    Shown {
+        text: text.text.clone(),
+        spans: spans_of(&text.runs),
+    }
 }
 
 /// True if `position` is inside `selection`, from its first end up to its last end.
@@ -586,13 +650,13 @@ pub struct OutputPane;
 
 impl OutputPane {
     /// The rows to show from the top row, at most `geometry.height`.
-    fn rows(state: &PaneState, geometry: Geometry) -> Vec<(LineId, Row)> {
+    fn rows(state: &mut PaneState, geometry: Geometry) -> Vec<(LineId, Row)> {
         let mut shown = Vec::new();
         let Some((mut line, mut index)) = state.top_row(geometry) else {
             return shown;
         };
         let height = usize::from(geometry.height);
-        while shown.len() < height && line < state.store.end_id() {
+        while shown.len() < height && line < state.end() {
             let rows = state.rows_of(line, geometry.width);
             shown.extend(rows.iter().skip(index).map(|row| (line, *row)));
             line = LineId(line.0 + 1);
@@ -603,14 +667,19 @@ impl OutputPane {
     }
 
     /// True if every row fits at `geometry` with no anchor.
-    fn fits(state: &PaneState, geometry: Geometry) -> bool {
+    fn fits(state: &mut PaneState, geometry: Geometry) -> bool {
         state.anchor.is_none() && Self::all_fit(state, geometry)
     }
 
     /// True if the rows of every line fit at `geometry`.
-    fn all_fit(state: &PaneState, geometry: Geometry) -> bool {
+    fn all_fit(state: &mut PaneState, geometry: Geometry) -> bool {
+        // Each line takes a row, so more lines than rows do not fit. This spares the window a load of
+        // the newest lines while the pane shows older ones.
+        if geometry.width > 0 && state.window.len() > usize::from(geometry.height) {
+            return false;
+        }
         let mut left = usize::from(geometry.height);
-        for line in (state.store.first_id().0..state.store.end_id().0).rev() {
+        for line in (state.first().0..state.end().0).rev() {
             let count = state.rows_of(LineId(line), geometry.width).len();
             if count > left {
                 return false;
@@ -621,27 +690,26 @@ impl OutputPane {
     }
 
     fn draw_row(
-        state: &PaneState,
+        state: &mut PaneState,
         line: LineId,
         row: Row,
         at: (u16, u16),
         width: u16,
         buf: &mut Buffer,
     ) {
-        let Some(text) = state.store.line(line) else {
-            return;
-        };
-        if let Some(image) = text.image.filter(|_| state.caps.graphics) {
-            draw_placeholders(image, row.start, at, width, buf);
+        if let Some(image) = state.images.get(&line).filter(|_| state.caps.graphics) {
+            draw_placeholders(*image, row.start, at, width, buf);
             return;
         }
-        let Some(row_text) = text.text.get(row.start..row.end) else {
+        let Some(shown) = state.window.line(line.0) else {
+            return;
+        };
+        let Some(row_text) = shown.text.get(row.start..row.end) else {
             return;
         };
         let style_at = |offset: usize| {
             let byte = row.start + offset;
-            let style = span_at(text.spans, byte, |span| span.start)
-                .map_or_else(Style::default, |span| state.store.style(span.style));
+            let style = style_of(&shown.spans, byte);
             if selected(state.selection, Position { line, byte }) {
                 style.add_modifier(Modifier::REVERSED)
             } else {
@@ -760,13 +828,9 @@ impl StatefulWidget for OutputPane {
         }
         if let Some(unfinished) = state.unfinished.as_ref().filter(|_| unfinished_row == 1) {
             let y = area.y + full.height;
-            let style_at = |offset: usize| {
-                span_at(&unfinished.spans, offset, |(start, _)| *start)
-                    .map_or_else(Style::default, |(_, style)| *style)
-            };
             draw_text(
                 &unfinished.text,
-                style_at,
+                |offset| style_of(&unfinished.spans, offset),
                 (area.x, y),
                 area.width,
                 &state.caps.profile,
@@ -779,9 +843,9 @@ impl StatefulWidget for OutputPane {
         }
         if bar {
             let top = state.top_row(geometry).map_or(0, |(line, _)| {
-                usize::try_from(line.0 - state.store.first_id().0).unwrap_or(usize::MAX)
+                usize::try_from(line.0 - state.first().0).unwrap_or(usize::MAX)
             });
-            let mut bar_state = ScrollbarState::new(state.store.len()).position(top);
+            let mut bar_state = ScrollbarState::new(state.window.len()).position(top);
             let bar_area = Rect {
                 height: full.height,
                 ..area

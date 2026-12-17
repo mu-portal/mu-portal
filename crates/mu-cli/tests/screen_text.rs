@@ -25,7 +25,7 @@ fn game_char() -> impl Strategy<Value = char> {
     ]
 }
 
-fn screen_text(line: &str) -> mu_model::Converted {
+fn screen_text(line: &str) -> mu_model::StyledText {
     mu_model::convert(line, &mut mu_model::TextStyle::default())
 }
 

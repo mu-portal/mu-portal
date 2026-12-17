@@ -7,16 +7,7 @@
 use mu_config::ansi::{SCREEN, Sink, walk};
 use mu_config::theme::Color;
 
-use crate::edge::{StyleRun, TextStyle};
-
-/// The text of a game line with no control character, and the runs of its styles.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Converted {
-    /// The printable text.
-    pub text: String,
-    /// The runs of `text` with a style other than the default one, in order.
-    pub runs: Vec<StyleRun>,
-}
+use crate::edge::{StyleRun, StyledText, TextStyle};
 
 /// `length` as the offset of a run. A text of 4 GiB cannot come in one message, so the largest
 /// offset is never used.
@@ -26,7 +17,7 @@ pub(crate) fn offset(length: usize) -> u32 {
 
 struct Converter<'a> {
     style: &'a mut TextStyle,
-    out: Converted,
+    out: StyledText,
 }
 
 impl Sink for Converter<'_> {
@@ -53,10 +44,10 @@ impl Sink for Converter<'_> {
 }
 
 /// Converts `input` from the style `style`, and leaves in `style` the style at its end.
-pub fn convert(input: &str, style: &mut TextStyle) -> Converted {
+pub fn convert(input: &str, style: &mut TextStyle) -> StyledText {
     let mut converter = Converter {
         style,
-        out: Converted::default(),
+        out: StyledText::default(),
     };
     walk(input, &SCREEN, &mut converter);
     converter.out

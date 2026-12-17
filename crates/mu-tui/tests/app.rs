@@ -2895,7 +2895,7 @@ proptest! {
         text in prop_oneof![any::<String>(), "[a-z \\t\\x01\\x1b\\x7f\\u{10EEEE}é]{0,40}"],
         line_break in "[^\\p{Cc}]{1,16}",
     ) {
-        let rows = mu_tui::echo_rows(&text, Some(&line_break));
+        let rows = mu_model::echo_rows(&text, Some(&line_break));
         prop_assert!(rows[0].starts_with("> "));
         let parts: Vec<&str> = rows
             .iter()
@@ -4373,6 +4373,73 @@ fn a_plain_theme_draws_a_plain_hover_and_hint() {
             && buffer[(55, 5)].symbol() == "│"
             && rows.iter().any(|row| row.contains("No worlds yet")),
         "{styled:?}\n{rows:#?}"
+    );
+}
+
+/// Gives `app` the built-in theme with the entries `entries`.
+fn with_theme(app: &mut Model, entries: &[(&str, &str)]) {
+    let mut config = config_with(&["output", "editor below main"], &[], "{world}", &[], &[]);
+    config.revision = format!("{entries:?}");
+    for (key, value) in entries {
+        config.theme.insert((*key).to_owned(), (*value).to_owned());
+    }
+    app.apply_config(config);
+}
+
+#[test]
+fn a_change_of_the_theme_changes_an_older_notice() {
+    let mut app = app(&["alpha/aria"]);
+    run_command(&mut app, "/nosuch");
+    support::dismiss(&mut app);
+    let before = rows(&mut app);
+    with_theme(
+        &mut app,
+        &[
+            ("notice-warning.leader", "\"!!\""),
+            ("notice-warning.fg", "\"magenta\""),
+        ],
+    );
+    let after = rows(&mut app);
+    let colors: Vec<Color> = cells_of(&mut app, "!! unknown command /nosuch")
+        .iter()
+        .map(|cell| cell.fg)
+        .collect();
+    assert_eq!(
+        (before, after, colors),
+        (
+            vec![support::warning("unknown command /nosuch")],
+            vec!["!! unknown command /nosuch".to_owned()],
+            vec![Color::Magenta; 26]
+        )
+    );
+}
+
+#[test]
+fn a_change_of_the_theme_leaves_a_game_line() {
+    let mut app = app(&["alpha/aria"]);
+    on_event(&mut app, game("alpha/aria", "\u{1b}[31mred"));
+    let before = looks(&cells_of(&mut app, "red"));
+    with_theme(&mut app, &[("system.fg", "\"magenta\"")]);
+    let after = looks(&cells_of(&mut app, "red"));
+    let red = vec![(Color::Red, Modifier::empty()); 3];
+    assert_eq!((before, after), (red.clone(), red));
+}
+
+#[test]
+fn a_longer_leader_wraps_again() {
+    let mut app = app(&["alpha/aria"]);
+    // The leader with its space takes 3 cells and the text takes 77, so the line fills its row.
+    let command = format!("/{}", "x".repeat(60));
+    run_command(&mut app, &command);
+    support::dismiss(&mut app);
+    let before = rows(&mut app);
+    with_theme(&mut app, &[("notice-warning.leader", "\"!!!!\"")]);
+    assert_eq!(
+        (before, rows(&mut app)),
+        (
+            vec![support::warning(&format!("unknown command {command}"))],
+            vec!["!!!! unknown command".to_owned(), command]
+        )
     );
 }
 

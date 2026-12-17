@@ -110,7 +110,7 @@ impl Model {
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
         match Theme::from_reply(&theme) {
-            Ok(theme) => self.theme = theme,
+            Ok(theme) => self.set_theme(theme),
             Err((path, error)) => {
                 self.notice(
                     Level::Error,

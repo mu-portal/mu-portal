@@ -9,8 +9,8 @@ use mu_client::{
 };
 use mu_config::KeyContext;
 use mu_config::stream::{StreamName, Streams};
+use mu_model::{LineKind, Sender, StyleRun, StyledText, TextStyle, echo_rows};
 use mu_proto::{EventKind, Source, World as ProtoWorld};
-use ratatui::style::{Modifier, Style};
 use ratatui_textarea::{CursorMove, Input, Key};
 use termina::Event as TermEvent;
 use termina::escape::csi::{Csi, DecPrivateMode, DecPrivateModeCode, Device, Mode};
@@ -29,12 +29,10 @@ use crate::model::{
     Ended, HintForm, Inserted, Level, Model, Owner, PaneKey, Release, Stepped, Taken, TickWait,
     World, line_count,
 };
-use crate::pane::{Caps, PaneState, Styled};
+use crate::pane::{Caps, Image, PaneState};
 use crate::probe::{self, Outcome};
 use crate::registry::{ArgKind, EntryId, candidates};
-use crate::store::Image;
-use crate::text::{Kind, clean_paste, echo_rows};
-use crate::theme::spans_of;
+use crate::text::clean_paste;
 use mu_config::Choice;
 use mu_config::layout::{BlockId, BlockKind};
 use mu_model::command::{self, Parse};
@@ -1987,58 +1985,60 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
         Streams::from_wire(&event.streams)
     };
     let (keys, missing) = model.route(Some(&id), streams.names());
-    let system = model.part(Kind::System.part());
+    let owner = Owner::World(id.clone());
     let world = model.session.at_mut(index);
     let prompt = event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT);
-    let rows: Vec<(String, Vec<(usize, Style)>)> = match event.source.as_known() {
+    let (kind, rows): (LineKind, Vec<StyledText>) = match event.source.as_known() {
         Some(Source::SOURCE_PLAYER) => {
-            let spans = match model.echo {
-                Echo::Show => Vec::new(),
-                Echo::Dim => vec![(0, Style::default().add_modifier(Modifier::DIM))],
+            let dim = match model.echo {
+                Echo::Show => false,
+                Echo::Dim => true,
                 Echo::Hide => return effects,
             };
-            echo_rows(&event.text, world.line_break())
-                .into_iter()
-                .map(|row| (row, spans.clone()))
-                .collect()
+            let rows = echo_rows(&event.text, world.line_break())
+                .iter()
+                .map(|row| {
+                    if dim {
+                        dimmed(row)
+                    } else {
+                        row.as_str().into()
+                    }
+                })
+                .collect();
+            (LineKind::Echo(Sender::Player), rows)
         }
         // The setting `model.echo` is about the lines of the user, so `Echo::Hide` does not hide
         // this one.
-        Some(Source::SOURCE_SYSTEM) if echo => echo_rows(&event.text, world.line_break())
-            .into_iter()
-            .map(|row| (row, vec![(0, system)]))
-            .collect(),
+        Some(Source::SOURCE_SYSTEM) if echo => {
+            let rows = echo_rows(&event.text, world.line_break())
+                .iter()
+                .map(|row| row.as_str().into())
+                .collect();
+            (LineKind::Echo(Sender::System), rows)
+        }
         Some(Source::SOURCE_SYSTEM | Source::SOURCE_CREDENTIAL) => {
-            vec![model.line_of(Kind::System, &event.text)]
+            (LineKind::System, vec![event.text.as_str().into()])
         }
         _ if prompt => {
             // A prompt is the unfinished line of each pane of its world that shows one of its
             // streams. A pane of all worlds is shared, so it shows no prompt.
-            let mut style = world.style();
-            let converted = mu_model::convert(&event.text, &mut style);
-            let spans = spans_of(&converted.runs);
+            let text = mu_model::convert(&event.text, &mut world.style());
             for key in keys.iter().filter(|key| key.owner != Owner::All) {
-                model
-                    .panes
-                    .at(key, &model.caps)
-                    .set_unfinished(Some(Styled {
-                        text: converted.text.clone(),
-                        spans: spans.clone(),
-                    }));
+                let pane = model.pane_at(key);
+                model.panes.set_unfinished(pane, &text);
             }
-            Vec::new()
+            (LineKind::Game, Vec::new())
         }
         _ => {
             let mut style = world.style();
-            let converted = mu_model::convert(&event.text, &mut style);
+            let text = mu_model::convert(&event.text, &mut style);
             world.end_line(style);
-            vec![(converted.text, spans_of(&converted.runs))]
+            (LineKind::Game, vec![text])
         }
     };
-    let owner = Owner::World(id.clone());
     for key in &keys {
-        for (text, spans) in &rows {
-            model.push_to(key, &owner, text, spans);
+        for text in &rows {
+            model.push_to(key, &owner, kind, text);
         }
     }
     // A line that any output shows gives no hint, and a quiet stream of the layout of its world
@@ -2058,6 +2058,21 @@ fn on_event(model: &mut Model, event: &mu_proto::Event) -> Vec<Effect> {
         }
     }
     effects
+}
+
+/// `text` in the dim attribute.
+fn dimmed(text: &str) -> StyledText {
+    StyledText {
+        text: text.to_owned(),
+        runs: vec![StyleRun {
+            start: 0,
+            end: u32::try_from(text.len()).unwrap_or(u32::MAX),
+            style: TextStyle {
+                dim: true,
+                ..TextStyle::default()
+            },
+        }],
+    }
 }
 
 /// The answer of the server to the released send of a world. After a send that the server

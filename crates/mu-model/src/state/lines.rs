@@ -1,0 +1,383 @@
+//! The output panes and their lines. A pane keeps its lines in chunks of a fixed number of lines.
+//!
+//! The number of a line is never used again, so a position stays valid after the pane drops its
+//! oldest lines. A chunk holds the text of its lines in one string, the runs of their styles in
+//! one list, and one record for each line.
+
+use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
+
+use crate::edge::{Line, LineKind, Owner, Page, PaneId, PaneKey, StyleRun, StyledText, TextStyle};
+use crate::text::clean_styled;
+
+#[cfg(test)]
+mod tests;
+
+/// The number of lines in one chunk.
+const CHUNK_LINES: usize = 4096;
+
+/// The number of lines that a pane keeps.
+pub const CAPACITY: usize = 100_000;
+
+/// The most lines of one page, so that one call holds the lock for a short time.
+pub const PAGE_MAX: u32 = 1000;
+
+/// The pane of `main` of no world, which is there from the start.
+pub const CLIENT_MAIN: PaneId = PaneId::FIRST;
+
+/// The id of a style in the style table of a store.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct StyleId(u16);
+
+impl StyleId {
+    /// The default style. Every store has it.
+    const DEFAULT: Self = Self(0);
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Run {
+    start: u32,
+    end: u32,
+    style: StyleId,
+}
+
+#[derive(Clone, Debug)]
+struct Record {
+    text_end: usize,
+    run_end: usize,
+    kind: LineKind,
+    owner: Option<Arc<str>>,
+}
+
+#[derive(Debug, Default)]
+struct Chunk {
+    text: String,
+    runs: Vec<Run>,
+    records: Vec<Record>,
+}
+
+/// The lines of one pane.
+#[derive(Debug)]
+struct LineStore {
+    chunks: VecDeque<Chunk>,
+    /// The number of the first record of the first chunk.
+    base: u64,
+    /// The number of the oldest line that the store keeps.
+    first: u64,
+    /// One past the number of the newest line.
+    end: u64,
+    capacity: usize,
+    styles: Vec<TextStyle>,
+    style_ids: HashMap<TextStyle, StyleId>,
+    /// The owner of the newest line that has one. The lines of one owner share its text.
+    owner: Option<Arc<str>>,
+}
+
+impl LineStore {
+    /// A store with no line that keeps at most `capacity` lines. A capacity of 0 counts as 1.
+    fn new(capacity: usize) -> Self {
+        Self {
+            chunks: VecDeque::new(),
+            base: 0,
+            first: 0,
+            end: 0,
+            capacity: capacity.max(1),
+            styles: vec![TextStyle::default()],
+            style_ids: HashMap::from([(TextStyle::default(), StyleId::DEFAULT)]),
+            owner: None,
+        }
+    }
+
+    fn bounds(&self) -> Bounds {
+        Bounds {
+            oldest: self.first,
+            newest: (self.end > self.first).then(|| self.end - 1),
+        }
+    }
+
+    fn style(&self, id: StyleId) -> TextStyle {
+        self.styles
+            .get(usize::from(id.0))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// The id of `style`, which this adds to the table if it is new. When the table is full, a
+    /// new style gets the default style.
+    fn intern(&mut self, style: TextStyle) -> StyleId {
+        if let Some(&id) = self.style_ids.get(&style) {
+            return id;
+        }
+        let Ok(index) = u16::try_from(self.styles.len()) else {
+            return StyleId::DEFAULT;
+        };
+        let id = StyleId(index);
+        self.styles.push(style);
+        self.style_ids.insert(style, id);
+        id
+    }
+
+    fn shared(&mut self, owner: &str) -> Arc<str> {
+        match &self.owner {
+            Some(shared) if **shared == *owner => Arc::clone(shared),
+            _ => Arc::clone(self.owner.insert(owner.into())),
+        }
+    }
+
+    /// Adds a line at the end, and drops the oldest line if the store is then over its
+    /// capacity. Gives the number of the line.
+    fn push(&mut self, owner: Option<&str>, kind: LineKind, text: &StyledText) -> u64 {
+        let runs: Vec<Run> = text
+            .runs
+            .iter()
+            .map(|run| Run {
+                start: run.start,
+                end: run.end,
+                style: self.intern(run.style),
+            })
+            .collect();
+        let owner = owner.map(|owner| self.shared(owner));
+        if self
+            .chunks
+            .back()
+            .is_none_or(|chunk| chunk.records.len() == CHUNK_LINES)
+        {
+            self.chunks.push_back(Chunk {
+                records: Vec::with_capacity(CHUNK_LINES),
+                ..Chunk::default()
+            });
+        }
+        if let Some(chunk) = self.chunks.back_mut() {
+            chunk.text.push_str(&text.text);
+            chunk.runs.extend(runs);
+            chunk.records.push(Record {
+                text_end: chunk.text.len(),
+                run_end: chunk.runs.len(),
+                kind,
+                owner,
+            });
+        }
+        let number = self.end;
+        self.end += 1;
+        self.drop_to(self.end.saturating_sub(self.capacity as u64));
+        number
+    }
+
+    /// Drops each line before the line `first`, and frees each chunk with no live line.
+    fn drop_to(&mut self, first: u64) {
+        self.first = self.first.max(first).min(self.end);
+        while let Some(front) = self.chunks.front() {
+            let front_end = self.base + front.records.len() as u64;
+            if front_end > self.first {
+                break;
+            }
+            self.base = front_end;
+            self.chunks.pop_front();
+        }
+        if self.chunks.is_empty() {
+            self.base = self.end;
+        }
+    }
+
+    /// Drops every line. The next line gets the next number.
+    fn clear(&mut self) {
+        // A chunk that is not full stays in front of the next line, because its records give the
+        // place of each line. So the chunks go here too.
+        self.chunks.clear();
+        self.first = self.end;
+        self.base = self.end;
+    }
+
+    /// The line `number`, if the store keeps it.
+    fn line(&self, number: u64) -> Option<Line> {
+        if number < self.first || number >= self.end {
+            return None;
+        }
+        let offset = usize::try_from(number - self.base).ok()?;
+        let chunk = self.chunks.get(offset / CHUNK_LINES)?;
+        let index = offset % CHUNK_LINES;
+        let record = chunk.records.get(index)?;
+        let (text_start, run_start) = match index.checked_sub(1) {
+            Some(previous) => {
+                let previous = chunk.records.get(previous)?;
+                (previous.text_end, previous.run_end)
+            }
+            None => (0, 0),
+        };
+        let runs = chunk.runs.get(run_start..record.run_end)?;
+        Some(Line {
+            number,
+            owner: record.owner.as_deref().map(str::to_owned),
+            kind: record.kind,
+            text: chunk.text.get(text_start..record.text_end)?.to_owned(),
+            runs: runs
+                .iter()
+                .map(|run| StyleRun {
+                    start: run.start,
+                    end: run.end,
+                    style: self.style(run.style),
+                })
+                .collect(),
+        })
+    }
+
+    /// At most `count` lines directly before the line `before`, oldest first.
+    fn before(&self, before: u64, count: u32) -> Vec<Line> {
+        let end = before.min(self.end);
+        let start = end
+            .saturating_sub(u64::from(count.min(PAGE_MAX)))
+            .max(self.first);
+        (start..end)
+            .filter_map(|number| self.line(number))
+            .collect()
+    }
+}
+
+#[derive(Debug)]
+struct Pane {
+    key: PaneKey,
+    lines: LineStore,
+    unfinished: Option<StyledText>,
+}
+
+impl Pane {
+    fn new(key: PaneKey) -> Self {
+        Self {
+            key,
+            lines: LineStore::new(CAPACITY),
+            unfinished: None,
+        }
+    }
+}
+
+/// The numbers of the lines that a pane holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bounds {
+    /// The number of the oldest line. In a pane with no line, it is the number of the next line.
+    pub oldest: u64,
+    /// The number of the newest line, or none in a pane with no line.
+    pub newest: Option<u64>,
+}
+
+/// The output panes, and the id of each pane by its key. A new id comes only from
+/// [`Panes::make`], and [`CLIENT_MAIN`] is the id of the first pane. No pane goes away, so an id
+/// names one pane.
+#[derive(Debug)]
+pub struct Panes {
+    /// Each pane, at the index of its id.
+    panes: Vec<Pane>,
+    ids: HashMap<PaneKey, PaneId>,
+}
+
+impl Default for Panes {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Panes {
+    /// The pane of `main` of no world alone.
+    #[must_use]
+    pub fn new() -> Self {
+        let key = PaneKey::main(None);
+        Self {
+            panes: vec![Pane::new(key.clone())],
+            ids: HashMap::from([(key, CLIENT_MAIN)]),
+        }
+    }
+
+    fn get(&self, id: PaneId) -> Option<&Pane> {
+        self.panes.get(id.index())
+    }
+
+    fn get_mut(&mut self, id: PaneId) -> Option<&mut Pane> {
+        self.panes.get_mut(id.index())
+    }
+
+    /// The id of the pane of `key`, or none for a pane that does not exist yet.
+    #[must_use]
+    pub fn id(&self, key: &PaneKey) -> Option<PaneId> {
+        self.ids.get(key).copied()
+    }
+
+    /// The id of the pane of `key`, which this makes if it does not exist yet.
+    pub fn make(&mut self, key: &PaneKey) -> PaneId {
+        if let Some(id) = self.id(key) {
+            return id;
+        }
+        let id = PaneId::at(self.panes.len());
+        self.panes.push(Pane::new(key.clone()));
+        self.ids.insert(key.clone(), id);
+        id
+    }
+
+    /// Each pane, with its id, its key and the numbers of its lines.
+    pub fn iter(&self) -> impl Iterator<Item = (PaneId, &PaneKey, Bounds)> {
+        self.panes
+            .iter()
+            .enumerate()
+            .map(|(index, pane)| (PaneId::at(index), &pane.key, pane.lines.bounds()))
+    }
+
+    /// The numbers of the lines of the pane `id`.
+    #[must_use]
+    pub fn bounds(&self, id: PaneId) -> Option<Bounds> {
+        self.get(id).map(|pane| pane.lines.bounds())
+    }
+
+    /// Adds a line of `owner` at the bottom of the pane `id`, and removes its unfinished line.
+    /// Only a pane of all worlds keeps the owner. Gives the line as the pane holds it.
+    pub fn push(
+        &mut self,
+        id: PaneId,
+        owner: &Owner,
+        kind: LineKind,
+        text: &StyledText,
+    ) -> Option<Line> {
+        let pane = self.get_mut(id)?;
+        debug_assert!(
+            pane.key.owner == Owner::All || pane.key.owner == *owner,
+            "a line of {owner:?} in a pane of {:?}",
+            pane.key.owner
+        );
+        pane.unfinished = None;
+        let owner = owner.world().filter(|_| pane.key.owner == Owner::All);
+        let number = pane.lines.push(owner, kind, &clean_styled(text));
+        pane.lines.line(number)
+    }
+
+    /// Shows `text` as the unfinished line of the pane `id`.
+    pub fn set_unfinished(&mut self, id: PaneId, text: &StyledText) {
+        if let Some(pane) = self.get_mut(id) {
+            pane.unfinished = Some(clean_styled(text).into_owned());
+        }
+    }
+
+    /// The page of at most `count` lines directly before the line `before`, or of the newest
+    /// lines. The page of the newest lines also holds the unfinished line. A pane that is not
+    /// there gives an empty page.
+    #[must_use]
+    pub fn page(&self, id: PaneId, before: Option<u64>, count: u32) -> Page {
+        let Some(pane) = self.get(id).filter(|_| count > 0) else {
+            return Page::default();
+        };
+        Page {
+            lines: pane.lines.before(before.unwrap_or(u64::MAX), count),
+            unfinished: pane.unfinished.clone().filter(|_| before.is_none()),
+        }
+    }
+
+    /// Clears each pane whose key `wanted` takes: its lines and its unfinished line go, and the
+    /// numbers of its lines go on. Gives the ids of these panes.
+    pub fn clear_where(&mut self, wanted: impl Fn(&PaneKey) -> bool) -> Vec<PaneId> {
+        let mut cleared = Vec::new();
+        for (index, pane) in self.panes.iter_mut().enumerate() {
+            if wanted(&pane.key) {
+                pane.lines.clear();
+                pane.unfinished = None;
+                cleared.push(PaneId::at(index));
+            }
+        }
+        cleared
+    }
+}

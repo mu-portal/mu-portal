@@ -9,8 +9,14 @@ pub mod history;
 pub mod names;
 mod plan;
 pub mod rank;
+mod state;
+mod text;
 
-pub use convert::{Converted, convert};
+pub use convert::convert;
 pub use drive::system_ms;
-pub use edge::{Level, Line, LineKind, Sender, StyleRun, TextStyle};
+pub use edge::{
+    Level, Line, LineKind, Owner, Page, PaneId, PaneKey, Sender, StyleRun, StyledText, TextStyle,
+};
 pub use plan::{layout_file, plan_message};
+pub use state::lines::{Bounds, CAPACITY, CLIENT_MAIN, PAGE_MAX, Panes};
+pub use text::{clean, clean_styled, echo_rows};

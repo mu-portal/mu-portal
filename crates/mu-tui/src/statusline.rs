@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use crate::keymap::Hint;
 use crate::model::Model;
-use crate::text::{Kind, clean};
+use mu_model::{Level, clean};
 
 /// The text between two segments of one side.
 const BETWEEN: &str = " | ";
@@ -33,7 +33,7 @@ fn value(model: &Model, segment: Segment) -> Option<String> {
     if segment == Segment::Notice {
         return model
             .status_notice()
-            .map(|shown| model.line_of(Kind::Info, shown.text()).0);
+            .map(|shown| model.led(Level::Info, shown.text()));
     }
     let world = model.session.focused()?;
     match segment {

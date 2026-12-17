@@ -5,8 +5,8 @@ use mu_proto::{Event, EventKind, Source};
 use std::num::NonZeroU16;
 use std::time::Duration;
 
+use mu_model::CAPACITY;
 use mu_tui::probe::{Outcome, PENDING_MAX};
-use mu_tui::store::CAPACITY;
 use mu_tui::width::Profile;
 use mu_tui::{
     ControlError, Effect, LOADING_FRAME, Level, Model, Msg, Position, Timer, needs_frame, start,
@@ -156,7 +156,7 @@ fn press_after_a_trim() {
     );
     let pane = model.pane(model.focused_pane()).unwrap();
     let oldest = Position {
-        line: pane.store().first_id(),
+        line: pane.first(),
         byte: 0,
     };
     assert_eq!(pane.selection(), Some((oldest, oldest)));
