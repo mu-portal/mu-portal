@@ -39,13 +39,23 @@ pub enum Input {
     /// The names of the layouts after an [`Effect::ListLayouts`], or the reason that the call
     /// failed.
     Layouts {
-        /// Whether the core then uses the next layout.
-        next: bool,
+        /// The start of the step, if the core then uses the next layout.
+        next: Option<NextLayout>,
         /// The names, in their order.
         names: Result<Vec<String>, String>,
     },
     /// Time passed, so a notice can go.
     Tick,
+}
+
+/// Where a step to the next layout starts: what the screen had at the command. The answer of the
+/// server can come after a move of the focus or after another layout.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NextLayout {
+    /// The name of the layout, which the next one comes after.
+    pub after: String,
+    /// The choice that takes the name of the next one.
+    pub choice: Choice,
 }
 
 /// Why a connect, a disconnect or a request for the players of a world did not happen.
@@ -113,7 +123,7 @@ pub enum Effect {
     },
     /// Ask the server for the names of the layouts, and give them back as an [`Input::Layouts`].
     ListLayouts {
-        /// Whether the core then uses the next layout. If not, it shows the names.
-        next: bool,
+        /// The start of the step, if the core then uses the next layout. If not, it shows the names.
+        next: Option<NextLayout>,
     },
 }

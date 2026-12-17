@@ -276,10 +276,9 @@ impl LayoutSet {
         self.names = names;
     }
 
-    /// The name after the name of the layout of `world`, in the order of the server. After the
-    /// last name, and for a layout that the server does not know, it is the first one.
-    pub(crate) fn name_after(&self, world: Option<&str>) -> Option<&str> {
-        let now = self.name_of(world);
+    /// The name after `now`, in the order of the server. After the last name, and for a layout that
+    /// the server does not know, it is the first one.
+    pub(crate) fn name_after(&self, now: &str) -> Option<&str> {
         let place = self.names.iter().position(|name| name == now);
         let next = place.map_or(0, |place| (place + 1) % self.names.len());
         self.names.get(next).map(String::as_str)

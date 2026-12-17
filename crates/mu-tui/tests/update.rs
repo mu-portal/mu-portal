@@ -79,7 +79,7 @@ fn a_tick_follows_while_a_quit_is_armed() {
     let first = update_at(&mut model, 0, ctrl_c());
     // An error has no end, so only the arm keeps the tick.
     let error = Msg::Layouts {
-        next: false,
+        next: None,
         names: Err("boom".to_owned()),
     };
     update_at(&mut model, 500, error);
@@ -1252,7 +1252,7 @@ fn a_layout_argument_lists_the_layouts() {
     update(
         &mut model,
         Msg::Layouts {
-            next: false,
+            next: None,
             names: Ok(vec!["default".to_owned(), "mine".to_owned()]),
         },
     );
@@ -1393,7 +1393,7 @@ fn layout_list_asks_the_server() {
     let mut model = laptop();
     assert_eq!(
         run_command(&mut model, "/layout list"),
-        [Effect::ListLayouts { next: false }]
+        [Effect::ListLayouts { next: None }]
     );
 }
 
@@ -1403,7 +1403,7 @@ fn a_list_for_show_makes_no_use_call() {
     let effects = update(
         &mut model,
         Msg::Layouts {
-            next: false,
+            next: None,
             names: Ok(vec!["default".to_owned(), "focus".to_owned()]),
         },
     );
@@ -1415,10 +1415,14 @@ fn the_next_layout_wraps() {
     let mut model = laptop();
     let names = vec!["default".to_owned(), "focus".to_owned()];
     let next = |model: &mut Client| {
+        let asked = run_command(model, "/layout next");
+        let [Effect::ListLayouts { next: Some(next) }] = &asked[..] else {
+            panic!("{asked:?}");
+        };
         update(
             model,
             Msg::Layouts {
-                next: true,
+                next: Some(next.clone()),
                 names: Ok(names.clone()),
             },
         )
@@ -1525,7 +1529,7 @@ fn kept_notice(model: &mut Client, reason: &str) {
     update(
         model,
         Msg::Layouts {
-            next: false,
+            next: None,
             names: Err(reason.to_owned()),
         },
     );
@@ -2422,7 +2426,7 @@ fn no_mark() {
     update(
         &mut model,
         Msg::Layouts {
-            next: false,
+            next: None,
             names: Ok(vec!["default".to_owned()]),
         },
     );
@@ -2478,7 +2482,7 @@ fn the_list_of_the_layouts() {
     update(
         &mut model,
         Msg::Layouts {
-            next: false,
+            next: None,
             names: Ok(vec!["default".to_owned()]),
         },
     );

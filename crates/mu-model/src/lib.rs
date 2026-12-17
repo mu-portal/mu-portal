@@ -37,7 +37,7 @@ pub use edge::{
     PaneKey, Returned, ReturnedFor, Seen, SendMode, Sender, Sent, Snapshot, StatePart, StyleRun,
     StyledText, TextStyle, WorldInfo, WorldStatus,
 };
-pub use input::{ControlError, Effect, Input};
+pub use input::{ControlError, Effect, Input, NextLayout};
 pub use plan::{layout_file, plan_message};
 pub use state::lines::CAPACITY;
 pub use state::notices::NO_OUTPUT_MAX;

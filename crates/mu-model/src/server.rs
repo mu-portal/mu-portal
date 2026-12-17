@@ -8,7 +8,7 @@ use mu_proto::{Event, EventKind, Source, World as ProtoWorld};
 
 use crate::convert::{convert, offset};
 use crate::edge::{Level, LineKind, Owner, Sender, StatePart, StyleRun, StyledText, TextStyle};
-use crate::input::{ControlError, Effect, Input};
+use crate::input::{ControlError, Effect, Input, NextLayout};
 use crate::load::Load;
 use crate::state::State;
 use crate::state::session::{Inserted, Returns};
@@ -322,7 +322,7 @@ impl State {
     }
 
     /// The names of the layouts from the server. The state shows them, or uses the next one.
-    fn on_layouts(&mut self, next: bool, names: Result<Vec<String>, String>) {
+    fn on_layouts(&mut self, next: Option<NextLayout>, names: Result<Vec<String>, String>) {
         match names {
             Err(reason) => self.notice(
                 Level::Error,
@@ -330,8 +330,8 @@ impl State {
             ),
             Ok(names) => {
                 self.layouts.learn_names(names);
-                if next {
-                    self.layout_after();
+                if let Some(next) = next {
+                    self.layout_after(next);
                 } else {
                     let names = self.layouts.names().join(", ");
                     self.reply(&format!("layouts: {names}"));

@@ -3,12 +3,13 @@
 mod support;
 
 use mu_client::ClientEvent;
-use mu_config::Kind;
+use mu_config::{Choice, Kind};
 use mu_model::{
-    AlertId, Command, ControlError, Effect, Input, Level, NoticeInfo, Sent, Setup, StatePart,
+    AlertId, Command, ControlError, Effect, Front, Input, Level, NextLayout, NoticeInfo, Seen,
+    Sent, Setup, StatePart,
 };
 use mu_proto::{GetClientConfigResponse, NamedLayout};
-use support::{ARIA, BRYN, Rig, notice, parts, reply, world_layout};
+use support::{ARIA, BRYN, Rig, block, notice, parts, plan, reply, world_layout};
 
 const GIL: &str = "gamma/gil";
 
@@ -36,6 +37,11 @@ fn serve_all(rig: &Rig, world_layouts: Vec<NamedLayout>) {
         world_layouts,
         ..reply(&COUNT.get().to_string())
     };
+    apply(rig, config);
+}
+
+/// Gives the configuration `config` to the core, as the fetch after a new store hash does.
+fn apply(rig: &Rig, config: GetClientConfigResponse) {
     rig.feed(ClientEvent::StoreHash(config.store_hash.clone().into()));
     rig.port.feed(Input::Config(Ok(Box::new(config))));
 }
@@ -371,5 +377,280 @@ fn a_step_with_no_other_world_changes_nothing() {
     assert_eq!(
         (rig.changed(), focus(&rig).as_deref()),
         (vec![], Some(ARIA))
+    );
+}
+
+/// The warning of a layout command that stops.
+const STOPPED: &str = "the layout on the screen changed first, so this command changed nothing";
+
+const RIGHT: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as side right of main",
+];
+const LEFT: &[&str] = &["output", "editor below main", "output as side left of main"];
+
+/// Each command that needs the shown layout and warns, with an argument that is good for the layouts
+/// [`RIGHT`] and [`LEFT`].
+fn layout_commands() -> Vec<Command> {
+    let text = str::to_owned;
+    vec![
+        Command::Place(text("output as west above main")),
+        Command::PaneHide(text("side")),
+        Command::PaneSize(text("side 30%")),
+        Command::Output(text("side worlds all")),
+        Command::Quiet(Some(text("pages"))),
+        Command::LayoutInsert(text("3 output as west above main")),
+        Command::LayoutDelete(text("3")),
+        Command::LayoutEdit(text("3 output as side above main")),
+        Command::LayoutSave(text("evening")),
+        Command::LayoutHere(Some(text("mine"))),
+        Command::LayoutNext,
+    ]
+}
+
+/// Whether `command` of a client that showed `seen` stopped with the warning: no call goes to the
+/// server, and the layout stays.
+fn stops(rig: &Rig, seen: &Seen, command: Command) -> bool {
+    let before = rig.snapshot().layout;
+    rig.take();
+    rig.core.run(seen.clone(), command);
+    let effects = rig.take().0;
+    let after = rig.snapshot().layout;
+    (effects, after, rig.alert()) == (vec![], before, Some(warning(STOPPED)))
+}
+
+#[test]
+fn each_layout_command_stops_after_a_change_of_the_layout() {
+    let bad = Command::LayoutDelete("0".to_owned());
+    for command in layout_commands().into_iter().chain([bad]) {
+        let rig = Rig::new();
+        serve(&rig, "mine", RIGHT);
+        let seen = rig.seen();
+        serve(&rig, "mine", LEFT);
+        assert!(stops(&rig, &seen, command.clone()), "{command:?}");
+    }
+}
+
+#[test]
+fn each_layout_command_stops_after_a_move_of_the_focus() {
+    for command in layout_commands() {
+        let rig = Rig::new();
+        let both = [ARIA, BRYN].map(|world| world_layout(world, "mine", RIGHT));
+        serve_all(&rig, both.to_vec());
+        let seen = rig.seen();
+        rig.focus(BRYN);
+        assert_eq!(seen.layout, rig.seen().layout);
+        assert!(stops(&rig, &seen, command.clone()), "{command:?}");
+    }
+}
+
+#[test]
+fn each_layout_command_runs_on_the_shown_layout() {
+    for command in layout_commands() {
+        let rig = Rig::new();
+        serve(&rig, "mine", LEFT);
+        rig.take();
+        rig.run(command.clone());
+        assert_eq!((rig.take().0.len(), rig.alert()), (1, None), "{command:?}");
+    }
+}
+
+#[test]
+fn a_typed_layout_command_stays_in_the_editor() {
+    let rig = Rig::new();
+    serve(&rig, "mine", RIGHT);
+    let seen = rig.seen();
+    serve(&rig, "mine", LEFT);
+    let layout = rig.layout();
+    assert_eq!(rig.send_seen(&seen, "/layout delete 3"), Sent::Refused);
+    assert_eq!(
+        (rig.layout(), rig.alert()),
+        (layout, Some(warning(STOPPED)))
+    );
+    assert_eq!(rig.core.history(ARIA.to_owned()), [""; 0]);
+}
+
+#[test]
+fn a_typed_layout_command_with_no_shown_world_stays_in_the_editor() {
+    let rig = with_worlds(&[]);
+    let seen = rig.seen();
+    rig.list(&[ARIA]);
+    assert_eq!(rig.send_seen(&seen, "/layout delete 2"), Sent::Refused);
+    assert_eq!(rig.alert(), Some(warning(STOPPED)));
+}
+
+#[test]
+fn a_layout_of_the_device_needs_no_shown_layout() {
+    let rig = Rig::new();
+    let seen = rig.seen();
+    serve(&rig, "mine", RIGHT);
+    rig.take();
+    rig.core.run(seen, Command::LayoutUse("mine".to_owned()));
+    assert_eq!(rig.take().0, [use_of("mine", Choice::Default)]);
+    assert_ne!(rig.alert(), Some(warning(STOPPED)));
+}
+
+#[test]
+fn a_line_and_an_unseen_mark_stop_no_layout_command() {
+    let rig = Rig::new();
+    let seen = rig.seen();
+    rig.line(ARIA, "hi");
+    rig.line(BRYN, "hi");
+    assert!(rig.snapshot().world(BRYN).expect("a world").unseen);
+    rig.take();
+    rig.core.run(
+        seen,
+        Command::Place("output as side right of main".to_owned()),
+    );
+    let effects = rig.take().0;
+    assert!(
+        matches!(&effects[..], [Effect::SaveLayout { .. }]),
+        "{effects:?}"
+    );
+    assert!(holds_side(&rig));
+}
+
+/// Whether the layout on the screen holds the output `side`.
+fn holds_side(rig: &Rig) -> bool {
+    rig.layout()
+        .lines()
+        .iter()
+        .any(|line| line.contains("side"))
+}
+
+#[test]
+fn a_layout_that_came_back_stops_no_command() {
+    let rig = Rig::new();
+    serve(&rig, "mine", RIGHT);
+    let seen = rig.seen();
+    serve(&rig, "mine", LEFT);
+    serve(&rig, "mine", RIGHT);
+    rig.core.run(seen, Command::PaneHide("side".to_owned()));
+    assert!(!holds_side(&rig));
+}
+
+#[test]
+fn a_command_that_prints_needs_no_shown_layout() {
+    let commands = [
+        Command::LayoutPlan,
+        Command::Quiet(None),
+        Command::Output("side".to_owned()),
+    ];
+    for command in commands {
+        let rig = Rig::new();
+        serve(&rig, "mine", TALL);
+        let seen = rig.seen();
+        serve(&rig, "mine", LEFT);
+        let before = rig.notices(ARIA, Level::Info);
+        rig.core.run(seen, command.clone());
+        let after = rig.notices(ARIA, Level::Info);
+        assert!(after.len() > before.len(), "{command:?}");
+        assert_eq!(rig.alert(), None, "{command:?}");
+    }
+}
+
+const STACK_BELOW: &[&str] = &["output", "editor below main", "output as pages with main"];
+const STACK_ABOVE: &[&str] = &["output", "editor above main", "output as pages with main"];
+
+#[test]
+fn a_stack_stays_after_a_change_of_the_layout() {
+    let front = Front {
+        stack: block("main"),
+        shown: block("pages"),
+    };
+    for command in [Command::PaneNext, Command::PaneFront(front)] {
+        let rig = Rig::new();
+        serve(&rig, "mine", STACK_BELOW);
+        let seen = rig.seen();
+        serve(&rig, "mine", STACK_ABOVE);
+        let before = rig.snapshot().layout;
+        rig.take();
+        rig.core.run(seen, command.clone());
+        assert_eq!(rig.changed(), [], "{command:?}");
+        assert_eq!(rig.snapshot().layout, before, "{command:?}");
+    }
+}
+
+#[test]
+fn a_stack_steps_with_the_shown_layout() {
+    let rig = Rig::new();
+    serve(&rig, "mine", STACK_BELOW);
+    rig.run(Command::PaneNext);
+    let front = Front {
+        stack: block("main"),
+        shown: block("pages"),
+    };
+    assert_eq!(rig.snapshot().layout.fronts, [front]);
+}
+
+/// The call that sets `name` for `choice`.
+fn use_of(name: &str, choice: Choice) -> Effect {
+    Effect::UseLayout {
+        device: "laptop".to_owned(),
+        name: Some(name.to_owned()),
+        choice,
+    }
+}
+
+/// Runs `layout-next`, and gives the start of the step that goes to the server.
+fn ask_next(rig: &Rig) -> NextLayout {
+    rig.take();
+    rig.run(Command::LayoutNext);
+    match &rig.take().0[..] {
+        [Effect::ListLayouts { next: Some(next) }] => next.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The server answers with `names`. The result is each call that the core then makes.
+fn answer_next(rig: &Rig, next: NextLayout, names: &[&str]) -> Vec<Effect> {
+    rig.take();
+    rig.port.feed(Input::Layouts {
+        next: Some(next),
+        names: Ok(names.iter().map(ToString::to_string).collect()),
+    });
+    rig.take().0
+}
+
+#[test]
+fn the_next_layout_keeps_the_world_of_the_key_press() {
+    let rig = Rig::new();
+    serve(&rig, "default", TALL);
+    let next = ask_next(&rig);
+    rig.focus(BRYN);
+    let entry = Choice::Entry(ARIA.parse().expect("a key"));
+    assert_eq!(
+        answer_next(&rig, next, &["default", "mine"]),
+        [use_of("mine", entry)]
+    );
+}
+
+#[test]
+fn the_next_layout_keeps_the_layout_of_the_key_press() {
+    let rig = Rig::new();
+    let next = ask_next(&rig);
+    apply(
+        &rig,
+        GetClientConfigResponse {
+            layout_name: "mine".to_owned(),
+            layout: plan(TALL, &[]).into(),
+            ..reply("2")
+        },
+    );
+    assert_eq!(rig.snapshot().layout.name, "mine");
+    assert_eq!(
+        answer_next(&rig, next, &["default", "mine", "wide"]),
+        [use_of("mine", Choice::Default)]
+    );
+}
+
+#[test]
+fn the_next_layout_of_the_device() {
+    let rig = Rig::new();
+    let next = ask_next(&rig);
+    assert_eq!(
+        answer_next(&rig, next, &["default", "mine"]),
+        [use_of("mine", Choice::Default)]
     );
 }

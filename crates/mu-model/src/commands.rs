@@ -5,7 +5,7 @@ use crate::command::{self, Parse};
 use crate::edge::{
     Arg, ArgKind, Command, EntryCall, EntryInfo, Front, Level, Seen, SendMode, Sent,
 };
-use crate::input::Effect;
+use crate::input::{Effect, NextLayout};
 use crate::state::State;
 use crate::texts::{no_world, unknown_world};
 
@@ -262,6 +262,56 @@ pub fn arity(
     }
 }
 
+/// What a command needs of the layout on the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Needs {
+    /// The command runs with each layout.
+    Nothing,
+    /// The command runs only on the layout that the client showed. If it does not run, it says
+    /// nothing.
+    Layout,
+    /// The command runs only on the layout that the client showed. If it does not run, a warning
+    /// says so.
+    LayoutOrWarning,
+}
+
+impl Needs {
+    /// What `command` needs. The match names each command, so the author of a new one has to decide.
+    fn of(command: &Command) -> Self {
+        match command {
+            Command::Output(text) if text.split_whitespace().nth(1).is_some() => {
+                Self::LayoutOrWarning
+            }
+            Command::Quiet(Some(text)) if !text.trim().is_empty() => Self::LayoutOrWarning,
+            Command::Place(_)
+            | Command::PaneHide(_)
+            | Command::PaneSize(_)
+            | Command::LayoutInsert(_)
+            | Command::LayoutDelete(_)
+            | Command::LayoutEdit(_)
+            | Command::LayoutSave(_)
+            | Command::LayoutHere(_)
+            | Command::LayoutNext => Self::LayoutOrWarning,
+            Command::PaneNext | Command::PaneFront(_) => Self::Layout,
+            // An output or a quiet with no value prints, and a use names its layout.
+            Command::Output(_)
+            | Command::Quiet(_)
+            | Command::LayoutList
+            | Command::LayoutPlan
+            | Command::LayoutUse(_)
+            | Command::FocusNext
+            | Command::FocusPrev
+            | Command::FocusIndex(_)
+            | Command::Focus(_)
+            | Command::AlertDismiss
+            | Command::Connect(_)
+            | Command::Disconnect(_)
+            | Command::RefreshPlayerNames(_)
+            | Command::ListWorlds => Self::Nothing,
+        }
+    }
+}
+
 impl State {
     /// Takes each of `entries` whose name is new as an entry of the client.
     pub(crate) fn add_entries(&mut self, entries: Vec<EntryInfo>) {
@@ -279,12 +329,18 @@ impl State {
         let sent = match command::parse(text, text.len()) {
             None => self.send_text(world, text, mode).map(|()| Sent::Taken),
             Some(parse) => self.check(world, &parse).map(|checked| {
+                // The text of a command that stops stays in its editor.
+                if let Checked::Run(command) = &checked
+                    && !self.has_its_layout(seen, command)
+                {
+                    return Sent::Refused;
+                }
                 if let Some(index) = world.and_then(|world| self.session.find(world)) {
                     self.session.at_mut(index).record(text);
                 }
                 match checked {
                     Checked::Run(command) => {
-                        self.run(seen, command);
+                        self.perform(seen, command);
                         Sent::Taken
                     }
                     Checked::Entry(call) => Sent::Entry(call),
@@ -378,6 +434,31 @@ impl State {
 
     /// Runs `command` of a client that showed `seen`.
     pub(crate) fn run(&mut self, seen: &Seen, command: Command) {
+        if self.has_its_layout(seen, &command) {
+            self.perform(seen, command);
+        }
+    }
+
+    /// Whether the layout that `command` needs is still on the screen: the focus and the id of the
+    /// layout are the ones of `seen`. If not, a warning can say so.
+    fn has_its_layout(&mut self, seen: &Seen, command: &Command) -> bool {
+        let needs = Needs::of(command);
+        if needs == Needs::Nothing
+            || (self.focused() == seen.focus.as_deref() && self.layout_id() == seen.layout)
+        {
+            return true;
+        }
+        if needs == Needs::LayoutOrWarning {
+            self.hint(
+                Level::Warning,
+                "the layout on the screen changed first, so this command changed nothing",
+            );
+        }
+        false
+    }
+
+    /// Runs `command` of a client that showed `seen`, after the check of [`Self::has_its_layout`].
+    fn perform(&mut self, seen: &Seen, command: Command) {
         match command {
             Command::FocusNext => self.move_focus(seen, true),
             Command::FocusPrev => self.move_focus(seen, false),
@@ -413,8 +494,14 @@ impl State {
             }
             Command::LayoutUse(name) => self.layout_use(&name),
             Command::LayoutSave(name) => self.layout_save(&name),
-            Command::LayoutList => self.outbox.effect(Effect::ListLayouts { next: false }),
-            Command::LayoutNext => self.outbox.effect(Effect::ListLayouts { next: true }),
+            Command::LayoutList => self.outbox.effect(Effect::ListLayouts { next: None }),
+            Command::LayoutNext => {
+                let next = NextLayout {
+                    after: self.layouts.name_of(self.focused()).to_owned(),
+                    choice: self.choice(),
+                };
+                self.outbox.effect(Effect::ListLayouts { next: Some(next) });
+            }
             Command::LayoutPlan => self.layout_plan(),
             Command::LayoutInsert(text) => self.layout_insert(&text),
             Command::LayoutDelete(line) => self.layout_delete(&line),
