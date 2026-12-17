@@ -34,7 +34,7 @@ sidebar:
 
 ## The boundary test
 
-The test file `crates/mu-cli/tests/workspace_boundary.rs` enforces the workspace rules. It has three allowlists. The first is the source of the dependency rule between crates. The second, `ALLOWED_DEV_EDGES`, names the edges that only a `[dev-dependencies]` table can use. The integration tests of `mu-core` use the fake games this way, although `mu-fake-server` depends on `mu-core`. The tests of `mu-tui` use `mu-client` and `mu-proto` this way, to give the events of a server to `mu-model`. The third names the third-party crates that each crate can use. The [crate layout](/architecture/crate-layout/) view is a copy.
+The test file `crates/mu-cli/tests/workspace_boundary.rs` enforces the workspace rules. It has three allowlists. The first is the source of the dependency rule between crates. The second, `ALLOWED_DEV_EDGES`, names the edges that only a `[dev-dependencies]` table can use. The integration tests of `mu-core` use the fake games this way, although `mu-fake-server` depends on `mu-core`. The tests of `mu-server` use its certificates for a local host of pictures. The tests of `mu-tui` use `mu-client` and `mu-proto` this way, to give the events of a server to `mu-model`. The third names the third-party crates that each crate can use. The [crate layout](/architecture/crate-layout/) view is a copy.
 
 The test fails for each of these:
 

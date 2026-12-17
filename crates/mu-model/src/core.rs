@@ -9,10 +9,12 @@ use mu_config::layout::Layout;
 use tokio::sync::Notify;
 
 use crate::edge::{
-    Change, Command, EditId, EditKind, EntryInfo, Held, Level, Matches, Page, PaneId, Returned,
-    Seen, SendMode, Sent, Snapshot,
+    Change, Command, EditId, EditKind, EntryInfo, Held, Level, Matches, Page, PaneId,
+    PictureAnswer, Returned, Seen, SendMode, Sent, Snapshot,
 };
+use crate::input::Effect;
 use crate::state::State;
+use crate::state::pictures::Request;
 
 /// The screen rules of one client. A clone is another handle to the same core.
 ///
@@ -163,6 +165,34 @@ impl Core {
     #[must_use]
     pub fn take_returned(&self, held: Vec<Held>) -> Vec<Returned> {
         self.act(|state| state.take_returned(held))
+    }
+
+    /// Says that this client draws pictures. From then on, each picture that a line names gets a
+    /// line of the kind [`Image`](crate::LineKind::Image). The client calls this before the first
+    /// event comes, because the lines before this call get none.
+    pub fn draw_pictures(&self) {
+        self.shared.state().pictures.draw();
+    }
+
+    /// Asks the server for the picture at `url`, which the event `event` names.
+    /// [`Self::take_pictures`] gives the answer. If a call for `url` runs already, or its answer
+    /// waits, this makes no second call. False if 4 calls run or wait, so the client must ask again
+    /// after it took an answer.
+    #[must_use]
+    pub fn ask_picture(&self, event: u64, url: String) -> bool {
+        self.act(|state| {
+            let request = state.pictures.ask(&url);
+            if request == Request::New {
+                state.outbox.effect(Effect::AskPicture { event, url });
+            }
+            request != Request::Refused
+        })
+    }
+
+    /// Takes the answers for pictures, each one time, the oldest first.
+    #[must_use]
+    pub fn take_pictures(&self) -> Vec<PictureAnswer> {
+        self.act(|state| state.pictures.take())
     }
 
     /// Starts an edit of the layout on the screen. None while another edit runs.

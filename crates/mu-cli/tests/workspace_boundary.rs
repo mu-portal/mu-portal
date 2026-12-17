@@ -43,10 +43,11 @@ const ALLOWED_EDGES: &[(&str, &[&str])] = &[
 
 /// Each member and the members that only its `[dev-dependencies]` can name.
 /// Cargo accepts a cycle through a dev-dependency, so the integration tests
-/// of `mu-core` can use the fake games that depend on `mu-core`. The tests of `mu-tui` give the
-/// events of the server to the core.
+/// of `mu-core` can use the fake games that depend on `mu-core`. The tests of `mu-server` use
+/// their certificates. The tests of `mu-tui` give the events of the server to the core.
 const ALLOWED_DEV_EDGES: &[(&str, &[&str])] = &[
     ("mu-core", &["mu-fake-server"]),
+    ("mu-server", &["mu-fake-server"]),
     ("mu-tui", &["mu-client", "mu-proto"]),
 ];
 
@@ -111,14 +112,26 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
         "mu-server",
         &[
             "axum",
+            "axum-server",
             "buffa",
             "connectrpc",
             "futures",
+            "governor",
+            "hex",
+            "hyper",
+            "image",
+            "linkify",
+            "moka",
             "notify",
             "notify-debouncer-mini",
             "process-wrap",
             "proptest",
+            "reqwest",
+            "reqwest-ssrf-guard",
+            "rusqlite",
+            "rusqlite_migration",
             "rustix",
+            "rustls",
             "security-framework",
             "serde_json",
             "sha2",
@@ -128,6 +141,8 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "tokio",
             "toml_edit",
             "tracing",
+            "tracing-subscriber",
+            "url",
             "uuid",
         ],
     ),

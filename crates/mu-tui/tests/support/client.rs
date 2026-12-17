@@ -71,6 +71,9 @@ pub enum Effect {
         image: Image,
         png: Vec<u8>,
     },
+    DeleteImage {
+        id: u32,
+    },
     Send(Send),
     ListWorlds,
     Connect {
@@ -97,6 +100,10 @@ pub enum Effect {
     ListLayouts {
         next: Option<NextLayout>,
     },
+    AskPicture {
+        event: u64,
+        url: String,
+    },
 }
 
 /// What an [`Effect::Wait`] is for.
@@ -122,6 +129,7 @@ impl From<mu_tui::Effect> for Effect {
             },
             mu_tui::Effect::ClipboardWrite(text) => Self::ClipboardWrite(text),
             mu_tui::Effect::TransmitImage { image, png } => Self::TransmitImage { image, png },
+            mu_tui::Effect::DeleteImage { id } => Self::DeleteImage { id },
         }
     }
 }
@@ -161,6 +169,7 @@ impl From<mu_model::Effect> for Effect {
                 choice,
             },
             Core::ListLayouts { next } => Self::ListLayouts { next },
+            Core::AskPicture { event, url } => Self::AskPicture { event, url },
         }
     }
 }

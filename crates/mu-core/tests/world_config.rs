@@ -12,11 +12,12 @@ use mu_core::rules::{ErrorKind, RuleState, Rules};
 use mu_core::secret::SecretRef;
 use mu_core::world::{
     AntiIdleFields, BUILT_IN_TYPES, CharacterSettings, ConfigError, DirSnapshot, FIELD_PATHS,
-    FieldError, Layer, LayerFields, LayerKey, LayerOrigin, LayerSource, LineBreak, LoginFields,
-    MatchKib, NamesFields, NewGame, NewLogin, ResolvedWorld, TlsFields, Trust, WhoFields,
-    WorldLoad, built_in_layers, character_path, character_text, game_path, parse_quirks, resolve,
+    FieldError, ImagesFields, Layer, LayerFields, LayerKey, LayerOrigin, LayerSource, LineBreak,
+    LoginFields, MatchKib, NamesFields, NewGame, NewLogin, ResolvedWorld, TlsFields, Trust,
+    WhoFields, WorldLoad, built_in_layers, character_path, character_text, game_path, parse_quirks,
+    resolve,
 };
-use mu_core::{AntiIdleMode, TlsSettings};
+use mu_core::{AntiIdleMode, ImagesMode, TlsSettings};
 use proptest::prelude::*;
 
 /// A source that gives fixed layers.
@@ -305,6 +306,17 @@ fn plugin_cannot_set_the_anti_idle_line() {
     for (field, fields) in cases {
         plugin_cannot_set(field, fields);
     }
+}
+
+#[test]
+fn a_shared_plugin_cannot_turn_on_images() {
+    let fields = LayerFields {
+        images: Some(ImagesFields {
+            mode: Some(ImagesMode::Fetch),
+        }),
+        ..LayerFields::default()
+    };
+    plugin_cannot_set("images.mode", fields);
 }
 
 #[test]

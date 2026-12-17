@@ -24,7 +24,9 @@ use waitpid_any::WaitHandle;
 
 use crate::build_info::{binary_mark, version_line};
 use crate::config::{ConfigArgs, shown_dir};
-use crate::journal::{Choice, JournalArgs, check_journal, journal_path, open_journal};
+use crate::journal::{
+    Choice, JournalArgs, check_journal, default_pictures, journal_path, open_journal,
+};
 use crate::restart::{self, RESTART_ENV};
 use crate::server_config::{self, SecretsSettings};
 use crate::server_control::{self, Action};
@@ -393,7 +395,11 @@ fn load_worlds(
         .server_check(check)
         .notices(Box::new(|notice| crate::warn("server", notice)))
         .fake_ids(args.fake_worlds.iter().map(|fake| fake.id.clone()))
-        .script_watch(args.script_watch == ScriptWatch::On);
+        .script_watch(args.script_watch == ScriptWatch::On)
+        .picture_file(default_pictures(
+            std::env::var_os("XDG_CACHE_HOME"),
+            std::env::var_os("HOME"),
+        ));
     // A restart after a restore keeps the flag, and its journal then holds events: the wait
     // was for the restore that already happened.
     let mut wait_for_restore = args.wait_for_restore;

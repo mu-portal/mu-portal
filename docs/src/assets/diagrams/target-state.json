@@ -386,7 +386,7 @@
     },
     {
       "id": "imgcache",
-      "type": "cloud",
+      "type": "backend",
       "icon": "database",
       "label": "Image cache",
       "pos": [

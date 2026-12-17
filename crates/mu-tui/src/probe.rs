@@ -43,8 +43,11 @@ pub const GRAPHEMES: &[&str] = &[
     "\u{200B}",
 ];
 
-/// The key of the id in the kitty graphics query and its answer.
-const GRAPHICS_ID: &str = "i=31";
+/// The id in the kitty graphics query and its answer.
+const GRAPHICS_ID: u32 = 31;
+
+/// The message of a kitty graphics answer after a success.
+pub(crate) const GRAPHICS_OK: &str = "OK";
 
 /// The kitty graphics query: one RGB pixel, sent directly, with the query action.
 const GRAPHICS_QUERY: &str = "\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\";
@@ -420,10 +423,16 @@ fn broken(bytes: &[u8]) -> Vec<Event> {
 }
 
 fn graphics(body: &str) -> Option<Answer> {
+    let (id, message) = graphics_answer(body)?;
+    (id == GRAPHICS_ID).then(|| Answer::Graphics(message == GRAPHICS_OK))
+}
+
+/// The image id and the message of `body`, the text of a kitty graphics answer between ESC `_` and
+/// ESC `\`.
+pub(crate) fn graphics_answer(body: &str) -> Option<(u32, &str)> {
     let (keys, message) = body.strip_prefix('G')?.split_once(';')?;
-    keys.split(',')
-        .any(|key| key == GRAPHICS_ID)
-        .then(|| Answer::Graphics(message == "OK"))
+    let id = keys.split(',').find_map(|key| key.strip_prefix("i="))?;
+    Some((id.parse().ok()?, message))
 }
 
 /// How the terminal reports keys.

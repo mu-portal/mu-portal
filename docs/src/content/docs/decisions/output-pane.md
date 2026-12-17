@@ -16,10 +16,12 @@ The line store has this shape:
 - The store keeps lines in chunks of a fixed number of lines. A line id is absolute and never used again, so a position stays valid after the store drops its oldest chunks.
 - A chunk holds the text of its lines in one string, the style spans in one list, and one small record for each line. The record holds the end of the text, the end of the spans, the display width and flags.
 - A style span is a byte offset and an id in a table of styles. At the arrival of a line, the client converts its game colors to spans. The text holds no control characters.
-- An image is one line of its own. It takes a fixed number of rows at every width, and it is never wrapped.
+- An image is one line of its own. Until the terminal holds the picture, and after a failure, it is one row with the URL. With the picture, it takes a fixed number of rows at every width. It is never wrapped.
 - A selection is a pair of logical positions, a line and a byte. A copy gives the lines of the game, not the wrapped rows. The copy goes to the clipboard through OSC 52.
 
-The pane shows an image with kitty unicode placeholders and a virtual placement. Each placeholder cell carries its row mark and its column mark, and the image id is the foreground color.
+The pane shows an image with kitty unicode placeholders and a virtual placement. Each placeholder cell carries its row mark and its column mark, and the image id is the foreground color. The decision [Inline images](/decisions/inline-images/) says where the pictures come from.
+
+An image line can change its number of rows when its picture comes or goes. A pane at the bottom stays there, and a scrolled pane keeps its top line. If the image line is the top line, its first row becomes the top row. For a selection, an image line is one unit, and its copy is the URL.
 
 ## Reason
 

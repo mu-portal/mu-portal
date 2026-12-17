@@ -7,10 +7,14 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::Arc;
 
 use mu_client::{ClientError, PortalClient, SendAnswer, Sends};
+use mu_config::Kind;
 use mu_fake_server::{Listening, Script, ScriptedGame};
+use mu_model::{Change, Core, Listener, Setup};
 use tempfile::TempDir;
+use tokio::sync::mpsc;
 
 pub mod process;
 
@@ -36,6 +40,27 @@ impl SendText for PortalClient {
     }
 }
 
+/// A listener that gives each change to a channel.
+struct Heard(mpsc::UnboundedSender<Change>);
+
+impl Listener for Heard {
+    fn changed(&self, change: Change) {
+        let _ = self.0.send(change);
+    }
+}
+
+/// A core with the world `alpha/aria` whose driver uses `client`, and the changes that its
+/// listener gets.
+pub fn driven(client: PortalClient) -> (Core, mpsc::UnboundedReceiver<Change>) {
+    let (core, port) = mu_model::core(Setup {
+        worlds: Some(vec!["alpha/aria".to_owned()]),
+        ..Setup::new(Kind::Tui, "laptop".to_owned())
+    });
+    let (sender, receiver) = mpsc::unbounded_channel();
+    tokio::spawn(mu_model::drive(port, client, Arc::new(Heard(sender))));
+    (core, receiver)
+}
+
 /// The root of the repository.
 pub fn repo_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
@@ -53,7 +78,8 @@ pub const STOP_WITH_PID: &str = "MU_STOP_WITH_PID";
 /// empty directory, so that the socket, the server, the device and the configuration of the
 /// developer never reach a test, and the host name of the machine is never the device. They also
 /// remove each variable whose name starts with `OTEL_`, so that the telemetry of the developer
-/// never reaches a test, and `COLORTERM`, so that each test of 24-bit colors sets it. They set
+/// never reaches a test, and `COLORTERM`, so that each test of 24-bit colors sets it. They point
+/// `XDG_CACHE_HOME` at a directory of the tests. They set
 /// [`STOP_WITH_PID`] to the id of the test process, so that each server stops when the test ends.
 pub fn test_env() -> Vec<(OsString, Option<OsString>)> {
     let mut changes: Vec<(OsString, Option<OsString>)> = vec![
@@ -74,6 +100,8 @@ pub fn test_env() -> Vec<(OsString, Option<OsString>)> {
             "MU_CONFIG".into(),
             Some(empty_config_dir().into_os_string()),
         ),
+        // No test reads or writes the pictures of the developer.
+        ("XDG_CACHE_HOME".into(), Some(cache_dir().into_os_string())),
         // Each server that a test starts, also through a client or `mu server start`, stops
         // when the test process ends, also when the test runner kills it.
         (
@@ -88,6 +116,13 @@ pub fn test_env() -> Vec<(OsString, Option<OsString>)> {
             .map(|name| (name, None)),
     );
     changes
+}
+
+/// A directory under the temporary directory of the target, for `XDG_CACHE_HOME`.
+fn cache_dir() -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cache");
+    fs::create_dir_all(&dir).expect("the cache directory is created");
+    dir
 }
 
 /// An empty directory under the temporary directory of the target, for `MU_CONFIG`.

@@ -23,8 +23,10 @@ pub use mu_model::{Level, Owner, PaneId, PaneKey};
 use crate::editor::EditorState;
 use crate::keymap::Keymap;
 use crate::pane::{Caps, PaneState};
+use crate::update::Effect;
 use crate::window::{led, part_of};
 
+mod album;
 mod editors;
 mod edits;
 mod keys;
@@ -33,6 +35,7 @@ mod panes;
 #[cfg(test)]
 mod tests;
 
+use album::Album;
 use editors::Editors;
 use edits::Edits;
 pub(crate) use edits::{Ended, Release};
@@ -81,6 +84,8 @@ pub struct Model {
     pub(crate) caps: Arc<Caps>,
     /// The style of each part of the chrome.
     pub(crate) theme: Arc<Theme>,
+    /// The pictures of the image lines.
+    pub(crate) album: Album,
     /// The editors, the input focus and the completion.
     pub(crate) editors: Editors,
     /// The keymaps, the key sequence that waits, and the armed quit.
@@ -115,6 +120,7 @@ impl Model {
             seen: core.snapshot(),
             core,
             panes: Panes::default(),
+            album: Album::default(),
             editors: Editors::new(&caps),
             caps,
             theme: Arc::new(Theme::builtin()),
@@ -164,7 +170,9 @@ impl Model {
         let now = self.core.snapshot();
         let last = std::mem::replace(&mut self.seen, now);
         for info in &self.seen.panes {
-            self.panes.follow(&self.core, info, &self.theme, &self.caps);
+            let pictures = self.album.pictures();
+            self.panes
+                .follow(&self.core, info, &self.theme, &self.caps, pictures);
         }
         let loads = last.loads != self.seen.loads;
         if loads {
@@ -566,6 +574,47 @@ impl Model {
         self.caps = Arc::new(caps);
         self.panes.draw_with(&self.theme, &self.caps);
         self.editors.set_caps(&self.caps);
+    }
+
+    /// Whether the client has to ask for a picture of the last frame. The loop then gives the model
+    /// a [`Msg::Drawn`](crate::update::Msg::Drawn).
+    #[must_use]
+    pub fn wants_pictures(&self) -> bool {
+        self.caps.graphics && self.album.wants(self.now_ms)
+    }
+
+    /// Asks the core for the pictures of the last frame that need a request.
+    pub(crate) fn ask_pictures(&mut self) {
+        if self.wants_pictures() {
+            self.album.ask(&self.core, self.now_ms);
+            self.panes.set_pictures(self.album.pictures());
+        }
+    }
+
+    /// Takes the answers for pictures from the core. Gives the effects that bring the terminal to
+    /// the new state.
+    pub(crate) fn take_pictures(&mut self) -> Vec<Effect> {
+        let answers = self.core.take_pictures();
+        if answers.is_empty() {
+            return Vec::new();
+        }
+        let mut effects = Vec::new();
+        for answer in answers {
+            effects.extend(self.album.take(answer, self.now_ms));
+        }
+        for effect in &effects {
+            if matches!(effect, Effect::TransmitImage { .. }) {
+                self.late.sent();
+            }
+        }
+        self.panes.set_pictures(self.album.pictures());
+        effects
+    }
+
+    /// Takes the error `message` of the terminal for the picture `id`.
+    pub(crate) fn refuse_picture(&mut self, id: u32, message: &str) {
+        self.album.refuse(id, message);
+        self.panes.set_pictures(self.album.pictures());
     }
 
     /// Draws the chrome and each line of the client with `theme`.

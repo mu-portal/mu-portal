@@ -113,6 +113,7 @@ fn movable(model: &Model, border: &Border) -> bool {
 pub fn view(model: &mut Model, frame: &mut Frame) {
     let area = frame.area();
     model.resize(area.width, area.height);
+    model.album.start_frame();
     if model.too_small() {
         draw_too_small(model, frame);
         return;
@@ -684,6 +685,7 @@ fn draw_output(model: &mut Model, pane: &Placed, frame: &mut Frame) {
         .and_then(|pane| model.panes.get_mut(pane))
     {
         frame.render_stateful_widget(OutputPane, rect(area), state);
+        model.album.saw(state.images_on_screen());
     }
 }
 

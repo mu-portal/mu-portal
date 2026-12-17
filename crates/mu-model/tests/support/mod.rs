@@ -9,7 +9,8 @@ use mu_config::Kind;
 use mu_config::layout::{BlockId, Change as LayoutChange, Layout, LayoutFile};
 use mu_model::{
     Change, Changed, Command, Core, Effect, Held, Input, Level, LineKind, NoticeInfo, PaneId,
-    PaneKey, Port, Returned, Seen, SendMode, Sent, Setup, Snapshot, StatePart, core,
+    PaneKey, PictureAnswer, PictureFailure, PictureResult, Port, Returned, Seen, SendMode, Sent,
+    Setup, Snapshot, StatePart, core,
 };
 use mu_proto::{Event, EventKind, GetClientConfigResponse, NamedLayout, Source, World};
 
@@ -92,6 +93,36 @@ impl Rig {
             streams: streams.iter().map(ToString::to_string).collect(),
             ..Default::default()
         }));
+    }
+
+    /// The line `text` of the game of `world` in `streams`, which names the pictures `urls`. Gives
+    /// the number of its event.
+    pub fn pictures_in(&self, world: &str, text: &str, streams: &[&str], urls: &[&str]) -> u64 {
+        self.seq.set(self.seq.get() + 1);
+        self.feed(ClientEvent::Event(Event {
+            seq: self.seq.get(),
+            world: world.to_owned(),
+            kind: EventKind::EVENT_KIND_LINE.into(),
+            source: Source::SOURCE_GAME.into(),
+            text: text.to_owned(),
+            streams: streams.iter().map(ToString::to_string).collect(),
+            image_urls: urls.iter().map(ToString::to_string).collect(),
+            ..Default::default()
+        }));
+        self.seq.get()
+    }
+
+    /// The server answers the request for `url` with `result`.
+    pub fn give(&self, url: &str, result: PictureResult) {
+        self.port.feed(Input::Picture(PictureAnswer {
+            url: url.to_owned(),
+            result,
+        }));
+    }
+
+    /// The server has no picture for `url`.
+    pub fn give_failure(&self, url: &str, reason: &str, can_retry: bool) {
+        self.give(url, failure(reason, can_retry));
     }
 
     /// The line `text` of the game of `world` in the stream `main`.
@@ -278,6 +309,24 @@ pub fn send_of(effects: &[Effect]) -> Option<Send> {
     effects.iter().find_map(|effect| match effect {
         Effect::Send(send) => Some(send.clone()),
         _ => None,
+    })
+}
+
+/// The event and the URL of each picture that `effects` ask for.
+pub fn pictures_of(effects: &[Effect]) -> Vec<(u64, String)> {
+    effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::AskPicture { event, url } => Some((*event, url.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+pub fn failure(reason: &str, can_retry: bool) -> PictureResult {
+    PictureResult::Failure(PictureFailure {
+        reason: reason.to_owned(),
+        can_retry,
     })
 }
 

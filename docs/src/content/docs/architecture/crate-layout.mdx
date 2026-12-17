@@ -21,7 +21,7 @@ The workspace holds the crates of the product. `mu-tui` does not depend on `mu-c
 
 `mu-config` depends on no other crate of the workspace. `mu-server` checks each client layer with it. `mu-model` checks the layouts with it, and `mu-tui` turns its key names into terminal keys. `mu-cli` checks the device name, the kind and the OS with it. `mu-core` and `mu-model` read the stream names and the walk of game text from it, so the server and each client read a stream name and a color code the same way. `mu-server` and `mu-tui` reach the key grammar only through `mu-config`, so the server and the terminal client read a key name the same way.
 
-`mu-fake-server` holds the fake games. It depends on `mu-core`, and only the tests of `mu-core` depend on it. Cargo accepts that cycle for a dev-dependency. The `--fake-world` flag of `mu-cli` also uses it.
+`mu-fake-server` holds the fake games. It depends on `mu-core`, and the tests of `mu-core` and `mu-server` depend on it. Cargo accepts the cycle with `mu-core` for a dev-dependency. The `--fake-world` flag of `mu-cli` also uses it.
 
 This view is a copy of the allowlist in `crates/mu-cli/tests/workspace_boundary.rs`. The test is the source of the rule. The [workspace layout](/contributing/workspace/) page explains how to change both.
 

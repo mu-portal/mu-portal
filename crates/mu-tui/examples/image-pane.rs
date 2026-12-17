@@ -10,18 +10,15 @@ use std::io::{self, Write};
 use std::sync::Arc;
 use std::{env, fs};
 
-use mu_tui::Image;
+use mu_model::{Line, LineKind};
+use mu_tui::pictures::{CELL, Pictures, size_in_cells};
 use mu_tui::screen::{self, Restore, Screen};
-use mu_tui::{Caps, OutputPane, PaneState, kitty, probe};
-use ratatui::layout::Size;
+use mu_tui::{Caps, Image, OutputPane, PaneState, kitty, probe};
 use termina::event::{KeyCode, KeyEventKind, Modifiers};
 use termina::{Event, EventReader};
 
 /// The id of the one image.
 const ID: u32 = 1;
-
-/// The cell size in pixels when the terminal does not report its pixel size.
-const CELL: Size = Size::new(10, 20);
 
 /// The width and the height in pixels from the IHDR chunk of a PNG file.
 fn png_size(png: &[u8]) -> Option<(u32, u32)> {
@@ -31,10 +28,6 @@ fn png_size(png: &[u8]) -> Option<(u32, u32)> {
     }
     let number = |at: usize| Some(u32::from_be_bytes(header.get(at..at + 4)?.try_into().ok()?));
     Some((number(16)?, number(20)?))
-}
-
-fn cells(pixels: u32, cell: u16) -> u16 {
-    u16::try_from(pixels.div_ceil(u32::from(cell.max(1)))).unwrap_or(u16::MAX)
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -64,15 +57,24 @@ fn session(
     let (outcome, _early) = probe::run(terminal.backend_mut(), probe::WAIT)?;
     restore.set_grapheme_mode(outcome.resets_grapheme_mode());
     let graphics = outcome.graphics;
-    let size = cell.unwrap_or(CELL);
-    let image = Image::new(ID, cells(height, size.height), cells(width, size.width))
+    let size = size_in_cells(width, height, cell.unwrap_or(CELL));
+    let image = Image::new(ID, size.height, size.width)
         .ok_or_else(|| io::Error::other("the image id is out of range"))?;
 
     let mut pane = PaneState::with_caps(Caps::from(&outcome).into());
     for n in 1..=200 {
         pane.push(&format!("line {n} before the image"));
     }
-    pane.push_image(path, image);
+    pane.push_line(Line {
+        number: 0,
+        owner: None,
+        kind: LineKind::Image { event: 0 },
+        text: path.to_owned(),
+        runs: Vec::new(),
+    });
+    let mut pictures = Pictures::default();
+    pictures.show(path, image);
+    pane.set_pictures(pictures.into());
     for n in 1..=5 {
         pane.push(&format!("line {n} after the image"));
     }

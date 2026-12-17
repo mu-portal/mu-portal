@@ -56,18 +56,28 @@ futures = "0.3.34"
 governor = { version = "0.10.4", default-features = false, features = ["std"] }
 hex = "0.4.3"
 http = "1.5.0"
+# The errors of `reqwest` hold an error of this crate, so both need the same major version.
+hyper = { version = "1.13.1", default-features = false }
 # The adapter `TokioIo` is behind the feature `tokio`.
 hyper-util = { version = "0.1.22", default-features = false, features = [
   "tokio",
 ] }
+image = { version = "0.25.10", default-features = false, features = [
+  "gif",
+  "jpeg",
+  "png",
+  "webp",
+] }
 insta = "1.49.0"
 # No network and no file reads: a test checks the backup lines against one schema file.
 jsonschema = { version = "0.66.1", default-features = false }
+linkify = "0.12.0"
 miniz_oxide = "0.9.1"
 mlua = { version = "0.12.3", default-features = false, features = [
   "luau",
   "send",
 ] }
+moka = { version = "0.12.16", features = ["future"] }
 notify = { version = "9.0.0", default-features = false, features = [
   "macos_fsevent",
 ] }
@@ -123,6 +133,8 @@ reqwest = { version = "0.13.5", default-features = false, features = [
   "blocking",
   "rustls-no-provider",
 ] }
+# The check of the addresses of a fetch. A new version needs a security review, so the pin is exact.
+reqwest-ssrf-guard = "=0.3.0"
 rand_core = "0.10.1"
 rpassword = "7.5.5"
 rusqlite = { version = "0.43.0", default-features = false, features = [
@@ -243,4 +255,23 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.salsa20]
+opt-level = 3
+
+# A large picture takes many seconds to decode without optimization.
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.png]
+opt-level = 3
+
+[profile.dev.package.fdeflate]
+opt-level = 3
+
+[profile.dev.package.gif]
+opt-level = 3
+
+[profile.dev.package.weezl]
+opt-level = 3
+
+[profile.dev.package.color_quant]
 opt-level = 3

@@ -15,6 +15,10 @@ The first message of each stream names the journal id and the oldest number that
 
 <LikeC4View viewId="serverAndClients" />
 
+## The image cache
+
+The event of a line names the URLs of its pictures. The server fetches a picture only when a client asks for it with the call `GetImage`. The call takes the number of the event and the URL, so a client can get only a picture that a game line names. The image cache refuses each address that is not public. It writes the picture again as a small PNG file, and keeps it in memory and in one file on the disk. The guide [The server process](/guides/server/) tells where that file is.
+
 ## How a game session reads telnet
 
 A game session gives the bytes of each read to a framer. The telnet framer passes them to the telnet parser, which does no I/O. The parser reads the telnet commands, answers the option requests of the game and unpacks MCCP2 compression. The framer then gives the session lines, prompts, replies to send, the answers to marks, GMCP messages and protocol errors. A prompt is text with no line end at the end of a read, or text before GA or EOR. The framer reads the text of a world in UTF-8 or ISO-8859-1. The [telnet engine decision](/decisions/telnet-engine/) explains the choice of this design.

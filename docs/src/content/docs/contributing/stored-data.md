@@ -5,11 +5,11 @@ sidebar:
   order: 9
 ---
 
-This page states the rules for the data that mu keeps between two runs. Stored data is the event journal, the configuration files, and the secret items that the server makes.
+This page states the rules for the data that mu keeps between two runs. Stored data is the event journal, the configuration files, the secret items that the server makes, and the file of the pictures.
 
 ## Who writes stored data
 
-In mu, only the server writes the configuration files and the secret items. A client and a verb ask the server through the API, and the server writes. A person can still edit a configuration file by hand. The decision [Configuration ownership](/decisions/configuration-ownership/) gives the reason.
+In mu, only the server writes the configuration files, the secret items and the file of the pictures. A client and a verb ask the server through the API, and the server writes. A person can still edit a configuration file by hand. The decision [Configuration ownership](/decisions/configuration-ownership/) gives the reason.
 
 No password goes into a file. A file of mu holds only a secret reference, the short text that names the place of a secret. The guide [Secrets and passwords](/guides/secrets/) lists the forms of a reference.
 
@@ -33,6 +33,12 @@ A plan review checks the design for the four items. The design rule in `openspec
 ### A backup is an export
 
 A backup of `mu journal backup` is a file that the player keeps, and mu does not open it by itself. So a backup is not stored data, and a change to its format ships no migration. One duty stays: `mu journal restore` reads each kind of backup that a release wrote. These kinds are each version of the lines, as plain text and encrypted. The header of a backup holds the version of the lines. The encryption wraps the lines and does not change that version.
+
+### The pictures are a cache
+
+The file `images.db` keeps the pictures that the server got from the hosts. Each picture can come from its host again, so the server makes no copy of the file. It replaces a damaged file and a file of a later format with a new one.
+
+The format of the file still moves with a migration. The crate `rusqlite_migration` runs the list in `crates/mu-server/src/images/store.rs`. To change the schema, add one migration to the end of that list.
 
 ### How a migration runs
 

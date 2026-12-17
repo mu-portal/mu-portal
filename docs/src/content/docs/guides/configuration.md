@@ -73,6 +73,7 @@ secret = "env:ARIA_PW"
 | `names.commands` | The commands of the game that take a list of players, such as `page` |
 | `names.patterns` | The patterns that find the sender of a page or a whisper |
 | `names.who` | How mu asks the game for its players, and how it reads the reply |
+| `images.mode` | Whether mu shows the pictures whose URLs stand in the text of the game |
 | `rules` | The line rules: one table `[rules.<id>]` for each rule |
 | `disable.rules`, `disable.scripts` | The ids of the inherited rules and of the inherited scripts to remove |
 
@@ -472,6 +473,30 @@ The layers of a world together set all of `command`, `first`, `row` and `last`, 
 mu sends `command` after the login, and when you ask with [`/refresh-player-names`](/guides/client/#the-names-of-players). A world with no login gets the command only when you ask. You see the command in the stream `sent`. The reply goes to the stream `__player_names` and to no other stream. Line rules and scripts do not run on it. To read the reply, show that stream in an output by its exact name. A stream whose name starts with `__` belongs to mu, so a rule or a script cannot name it.
 
 A reply ends at its last line, after 500 lines, or 10 seconds after its first line. If a hidden reply ends with no last line, the server records one script error that names `names.who.last`. If no first line comes within 10 seconds, mu stops waiting. A `command` that you type yourself shows its reply as usual.
+
+## Pictures
+
+A line of a game can hold the URL of a picture. The client can show the picture under the line, in a terminal that supports the kitty graphics protocol. This is off until you turn it on. To turn it on for all worlds, add this table to `global.toml`:
+
+```toml
+# global.toml
+[images]
+mode = "fetch"
+```
+
+| `images.mode` | Meaning |
+|---|---|
+| `"off"` | The default. The server asks no host for a picture, and the line shows only its text |
+| `"fetch"` | The server gets a picture when a client shows its line |
+
+You can set the mode in the file of a type, a game or a character too. A shared plugin cannot set it. `mu config reload` applies a change at once, also to the lines that a client reads again.
+
+Think about these points before you turn it on:
+
+- Another player can write the URL. The host of the picture sees the network address of the machine where your server runs, and the moment when you first look at the line.
+- The server refuses a private, a local and a reserved address. It cannot see that a public address belongs to a machine in your own network. Such a machine can get a request if it answers `https` on port 443 with a certificate that your system trusts.
+
+The server takes only an `https` URL on port 443 with no user name and no password, and the path must end in `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp`. It takes the first 4 such URLs of a line. The guide [The server process](/guides/server/) tells where the server keeps the pictures.
 
 ## Lua scripts
 

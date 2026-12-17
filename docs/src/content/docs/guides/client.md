@@ -5,7 +5,7 @@ sidebar:
   order: 5
 ---
 
-This guide shows how `mu client` finds its server and how long it waits for it. It also shows how to change the keys, the echo line and the tab label of the client. The guide [Layouts](/guides/layouts/) shows how to change the screen. The echo line is the row that shows each text that you send, after `> `.
+This guide shows how `mu client` finds its server and how long it waits for it. It also shows how to change the keys, the echo line and the tab label of the client, and when the client shows pictures. The guide [Layouts](/guides/layouts/) shows how to change the screen. The echo line is the row that shows each text that you send, after `> `.
 
 The server owns the configuration. The client reads no configuration file. It gets its keys, its echo line, its layout, its tab label and its statusline from the server that it attaches to.
 
@@ -125,6 +125,28 @@ The server reads the layers at its start. If you change a layer while the server
 The echo line is in the stream `sent`. The output `main` does not show it, and the layout `default` shows it in no pane. To see the echo line, add an output for `sent` to the layout, for example with the command `/place output as sent right of main`. The guide [Layouts](/guides/layouts/#quiet-streams) shows how.
 
 With `show`, the echo line has the normal style. With `dim`, it has the dim style. With `hide`, the client shows no echo line. The game can still show your text in its own words, such as `You say, "hello"`.
+
+## Pictures
+
+The client can show a picture whose URL stands in a game line. The picture comes under the line.
+
+Your terminal must support the kitty graphics protocol with Unicode placeholders, as kitty and Ghostty do. The client asks the terminal at its start. In any other terminal, the client shows only the text of the line, and it asks for no picture.
+
+Pictures are off until you turn them on, because the host of a picture then sees the network address of your server. The guide [The configuration files](/guides/configuration/#pictures) shows the setting and tells what to think about first.
+
+A URL counts if it starts with `https://`, its path ends in `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp`, and it has no user name, no password and no other port. The client shows the first 4 such URLs of a line. Of a moving picture, it shows the first frame.
+
+Until the picture comes, its row shows the URL. The client asks for a picture only when its row is on the screen. A picture takes at most 40 columns and 20 rows. If you copy a picture with the mouse, you get its URL.
+
+If the row starts with `no picture`, the client could not show the picture. The row then gives the reason and the URL, for example:
+
+```text
+no picture, the host answered with the status 404: https://example.com/map.png
+```
+
+If the reason can pass, such as a host that does not answer, the client asks again when the row is on the screen at least a minute later. For any other reason, such as an address in a private network, it does not ask again while it remembers the failure. If the reason is `the terminal refused it`, the text in the parentheses is the error of your terminal.
+
+The terminal holds at most 64 pictures of the client. If more are on the screen, the other rows show their URL. If you scroll back to an older picture, its row can show the URL until the picture comes again.
 
 ## The tab label
 

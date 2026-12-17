@@ -2,7 +2,7 @@
 //! of the engine, over TCP or over an in-memory duplex stream.
 
 use std::io;
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -14,11 +14,28 @@ use rustls::{NamedGroup, ServerConfig};
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _, ReadHalf};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, spawn_blocking};
 use tokio::time::Instant;
 use tokio_rustls::TlsAcceptor;
 
 const BUFFER: usize = 64 * 1024;
+
+/// A listener on a free port of `127.0.0.1`, for a client that connects to `localhost`. The client
+/// can also try `::1`, so a port that another program serves there is not free.
+///
+/// # Errors
+///
+/// Returns the error of the bind.
+pub fn local_listener() -> io::Result<std::net::TcpListener> {
+    loop {
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let port = listener.local_addr()?.port();
+        if TcpStream::connect((Ipv6Addr::LOCALHOST, port)).is_err() {
+            listener.set_nonblocking(true)?;
+            return Ok(listener);
+        }
+    }
+}
 
 /// One step of a [`Script`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -238,7 +255,7 @@ impl ScriptedGame {
     ///
     /// Returns the error of the bind.
     pub async fn listen(&self) -> io::Result<Listening> {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let listener = TcpListener::from_std(spawn_blocking(local_listener).await??)?;
         let addr = listener.local_addr()?;
         let game = self.clone();
         let task = tokio::spawn(async move {
@@ -259,7 +276,7 @@ impl ScriptedGame {
     ///
     /// Returns the error of the bind.
     pub async fn listen_tls(&self, config: Arc<ServerConfig>) -> io::Result<Listening> {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let listener = TcpListener::from_std(spawn_blocking(local_listener).await??)?;
         let addr = listener.local_addr()?;
         let game = self.clone();
         let acceptor = TlsAcceptor::from(config);

@@ -1,4 +1,5 @@
-//! The journal of `mu server`: a file by default, or memory on request.
+//! The journal of `mu server`: a file by default, or memory on request. Also the path of the
+//! file that keeps the pictures.
 
 use std::ffi::OsString;
 use std::fs;
@@ -84,6 +85,16 @@ pub fn default_journal(data_home: Option<OsString>, home: Option<OsString>) -> O
         .map(|base| base.join("mu"))
         .or_else(|| xdg_base(home).map(|home| home.join(".local").join("share").join("mu")))
         .map(|dir| dir.join("journal.db"))
+}
+
+/// The file of the pictures: `mu/images.db` under the value `cache_home` of `XDG_CACHE_HOME`,
+/// else `.cache/mu/images.db` under the value `home` of `HOME`. An empty or relative value counts
+/// as unset.
+#[must_use]
+pub fn default_pictures(cache_home: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
+    xdg_base(cache_home)
+        .or_else(|| xdg_base(home).map(|home| home.join(".cache")))
+        .map(|base| base.join("mu").join("images.db"))
 }
 
 /// The absolute path of the journal file of `choice`, or none for a journal in memory.
@@ -235,6 +246,21 @@ mod tests {
             );
         }
         assert_eq!(default_journal(None, None), None);
+    }
+
+    #[test]
+    fn the_cache_file_follows_xdg() {
+        assert_eq!(
+            default_pictures(Some("/cache".into()), Some("/home/a".into())),
+            Some(PathBuf::from("/cache/mu/images.db"))
+        );
+        for cache in [None, Some("".into()), Some("cache".into())] {
+            assert_eq!(
+                default_pictures(cache, Some("/home/a".into())),
+                Some(PathBuf::from("/home/a/.cache/mu/images.db"))
+            );
+        }
+        assert_eq!(default_pictures(None, None), None);
     }
 
     #[test]

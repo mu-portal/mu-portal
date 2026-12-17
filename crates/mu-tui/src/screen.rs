@@ -2,9 +2,10 @@
 //! the sequences that undo them, the synchronized update of each frame, and [`finish`], which
 //! keeps the first error when a restore also fails.
 
+use std::collections::BTreeSet;
 use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use tokio::sync::Notify;
 
@@ -12,11 +13,14 @@ use ratatui::Terminal;
 use ratatui::backend::{Backend, TerminaBackend, WindowSize};
 use ratatui::layout::Size;
 use termina::escape::csi::{
-    Csi, DecPrivateMode, DecPrivateModeCode, Keyboard, KittyKeyboardFlags, Mode,
+    Csi, DecPrivateMode, DecPrivateModeCode, Device, Keyboard, KittyKeyboardFlags, Mode,
 };
 use termina::{EventReader, PlatformTerminal, Terminal as _};
 
 use mu_model::{Call, Panic};
+
+use crate::kitty;
+use crate::pane::Image;
 
 /// The ratatui terminal on the Termina backend.
 pub type Screen = Terminal<TerminaBackend<PlatformTerminal>>;
@@ -39,13 +43,15 @@ const MOUSE: [DecPrivateModeCode; 4] = [
     DecPrivateModeCode::SGRMouse,
 ];
 
-/// The modes that the client set after the alternate screen, which the exit must undo, whether
-/// a leave already wrote, and the panic that the hook recorded. The loop and the panic hook
-/// share one value.
+/// The modes that the client set after the alternate screen and the images that it sent, which the
+/// exit must undo, whether a leave already wrote, and the panic that the hook recorded. The loop
+/// and the panic hook share one value.
 #[derive(Debug, Default)]
 pub struct Restore {
     grapheme_mode: AtomicBool,
     keyboard_flag: AtomicBool,
+    /// The ids of the images that the terminal holds.
+    images: Mutex<BTreeSet<u32>>,
     left: AtomicBool,
     panicked: OnceLock<Panic>,
     hook_ran: AtomicBool,
@@ -61,6 +67,12 @@ impl Restore {
     /// Sets whether the exit pops one entry of the kitty keyboard flags.
     pub fn set_keyboard_flag(&self, on: bool) {
         self.keyboard_flag.store(on, Ordering::Relaxed);
+    }
+
+    /// The ids of the images that the terminal holds. No lock outlives its statement, so the panic
+    /// hook never waits for the thread that it runs on.
+    fn images(&self) -> MutexGuard<'_, BTreeSet<u32>> {
+        self.images.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Records the task that panics now. The panic hook calls it first, so that no frame and
@@ -138,6 +150,42 @@ pub fn push_keyboard_flag(out: &mut impl Write, restore: &Restore) -> io::Result
     out.flush()
 }
 
+/// Sends the PNG `png` to the terminal as `image`, and records it in `restore` so the exit deletes
+/// it. The query of the device attributes follows. Each terminal answers it in order, so an error
+/// for `image` can come only before that answer.
+///
+/// # Errors
+///
+/// An I/O error of the terminal.
+pub fn send_image(
+    out: &mut impl Write,
+    restore: &Restore,
+    image: Image,
+    png: &[u8],
+) -> io::Result<()> {
+    // The record comes first, so a write that failed in the middle still gets its delete.
+    restore.images().insert(image.id());
+    out.write_all(&kitty::transmit(image, png))?;
+    write!(
+        out,
+        "{}",
+        Csi::Device(Device::RequestPrimaryDeviceAttributes)
+    )?;
+    out.flush()
+}
+
+/// Deletes the image `id` from the terminal, and removes it from `restore`.
+///
+/// # Errors
+///
+/// An I/O error of the terminal.
+pub fn delete_image(out: &mut impl Write, restore: &Restore, id: u32) -> io::Result<()> {
+    out.write_all(&kitty::delete(id))?;
+    out.flush()?;
+    restore.images().remove(&id);
+    Ok(())
+}
+
 /// Begins a synchronized update (mode 2026) if `on`, else ends it, and flushes. While the update
 /// lasts, the terminal keeps the last screen that it painted. A terminal that does not know the
 /// mode ignores it.
@@ -154,11 +202,11 @@ pub fn synchronize(out: &mut impl Write, on: bool) -> io::Result<()> {
     out.flush()
 }
 
-/// Ends any synchronized update, then turns off mouse capture and bracketed paste, and each mode
-/// of `restore`, then leaves the alternate screen and shows the cursor. After one leave wrote
-/// each sequence, a later leave with `restore` writes nothing: after the panic hook left the
-/// screen, the leave of the loop writes nothing to the main screen. A leave that failed counts as
-/// no leave.
+/// Ends any synchronized update and deletes each image of `restore`, then turns off mouse capture
+/// and bracketed paste, and each mode of `restore`, then leaves the alternate screen and shows the
+/// cursor. After one leave wrote each sequence, a later leave with `restore` writes nothing: after
+/// the panic hook left the screen, the leave of the loop writes nothing to the main screen. A leave
+/// that failed counts as no leave.
 ///
 /// # Errors
 ///
@@ -174,6 +222,10 @@ pub fn leave(out: &mut impl Write, restore: &Restore) -> io::Result<()> {
         "{}",
         private_mode(DecPrivateModeCode::SynchronizedOutput, false)
     )?;
+    let images: Vec<u32> = restore.images().iter().copied().collect();
+    for id in images {
+        out.write_all(&kitty::delete(id))?;
+    }
     for mode in MOUSE.into_iter().rev() {
         write!(out, "{}", private_mode(mode, false))?;
     }

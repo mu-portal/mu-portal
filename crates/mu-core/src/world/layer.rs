@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::id::WorldId;
 
 use super::error::ConfigError;
-use super::{AntiIdleMode, KeepaliveMode, ReconnectMode};
+use super::{AntiIdleMode, ImagesMode, KeepaliveMode, ReconnectMode};
 
 /// What a layer configures.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -31,8 +31,8 @@ pub enum LayerKey {
 pub enum Trust {
     /// A layer of the owner, which sets any field.
     Owner,
-    /// A layer of a shared plugin, which cannot set the connection, the login, the list of players or the
-    /// anti-idle line.
+    /// A layer of a shared plugin, which cannot set the connection, the login, the list of players, the
+    /// anti-idle line or the mode of the images.
     SharedPlugin,
 }
 
@@ -146,6 +146,9 @@ pub struct LayerFields {
     /// The table `names`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub names: Option<NamesFields>,
+    /// The table `images`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub images: Option<ImagesFields>,
     /// The table `rules`: the table of each rule by its id, in the order of the file.
     #[serde(skip)]
     pub rules: toml::Table,
@@ -257,6 +260,15 @@ pub struct NamesFields {
     pub who: Option<WhoFields>,
 }
 
+/// The fields of the table `images`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImagesFields {
+    /// Whether the server fetches the pictures that the lines name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<ImagesMode>,
+}
+
 /// The fields of the table `names.who`: the list of the players of a game.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -303,6 +315,8 @@ pub(crate) struct LayerFile {
     reconnect: Option<ReconnectFields>,
     #[serde(default, deserialize_with = "table")]
     names: Option<NamesFields>,
+    #[serde(default, deserialize_with = "table")]
+    images: Option<ImagesFields>,
     #[serde(default)]
     rules: toml::Table,
     #[serde(default, deserialize_with = "table")]
@@ -327,6 +341,7 @@ impl LayerFile {
             anti_idle: self.anti_idle,
             reconnect: self.reconnect,
             names: self.names,
+            images: self.images,
             rules: self.rules,
             scripts: Vec::new(),
             disable: self.disable.unwrap_or_default(),

@@ -9,4 +9,4 @@ pub mod memory;
 pub mod scripted;
 
 pub use memory::{ConnectGate, FakeGame, FakeTransport, WRONG_LOGIN};
-pub use scripted::{Handshake, Listening, Script, ScriptedGame, Step};
+pub use scripted::{Handshake, Listening, Script, ScriptedGame, Step, local_listener};

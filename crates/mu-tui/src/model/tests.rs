@@ -34,8 +34,10 @@ fn a_graphics_answer_takes_256_keys() {
         .map(|c| late.take(text_key(c)))
         .collect();
     assert_eq!(text, vec![Taken::Part; 256]);
-    let next = text_key('y');
-    assert_eq!(late.take(next), Taken::Keys(vec![start, next]));
+    assert_eq!(late.take(text_key('y')), Taken::Part);
+    let end = KeyEvent::new(KeyCode::Char('\\'), Modifiers::ALT);
+    let body = format!("G{}", "x".repeat(255));
+    assert_eq!(late.take(end), Taken::Graphics(body));
 }
 
 /// A key or a wheel step of the player.

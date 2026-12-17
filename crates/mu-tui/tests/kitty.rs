@@ -1,14 +1,14 @@
-//! The kitty graphics command that sends an image.
+//! The kitty graphics commands that send an image and delete it.
 
 use mu_tui::Image;
-use mu_tui::kitty::transmit;
+use mu_tui::kitty::{delete, transmit};
 
 #[test]
 fn small_image_is_one_chunk() {
     let command = transmit(Image::new(7, 2, 3).unwrap(), b"PNG");
     assert_eq!(
         command,
-        b"\x1b_Ga=T,U=1,f=100,i=7,c=3,r=2,m=0,q=2;UE5H\x1b\\"
+        b"\x1b_Ga=T,U=1,f=100,i=7,c=3,r=2,m=0,q=1;UE5H\x1b\\"
     );
 }
 
@@ -27,8 +27,13 @@ fn large_image_is_chunks_of_4096() {
     assert_eq!(
         chunks,
         [
-            ("\x1b_Ga=T,U=1,f=100,i=7,c=3,r=2,m=1,q=2", 4096),
-            ("\x1b_Gm=0,q=2", 4),
+            ("\x1b_Ga=T,U=1,f=100,i=7,c=3,r=2,m=1,q=1", 4096),
+            ("\x1b_Gm=0,q=1", 4),
         ]
     );
+}
+
+#[test]
+fn a_delete_names_one_picture() {
+    assert_eq!(delete(300), b"\x1b_Ga=d,d=I,i=300,q=2\x1b\\");
 }

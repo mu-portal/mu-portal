@@ -7,6 +7,7 @@ use mu_config::theme::Theme;
 use mu_model::{Core, NewLines, Owner, PaneId, PaneInfo, PaneKey};
 
 use crate::pane::{Caps, PaneState};
+use crate::pictures::Pictures;
 use crate::window::{Look, Source};
 
 /// An output pane.
@@ -40,14 +41,18 @@ impl Panes {
         info: &PaneInfo,
         theme: &Arc<Theme>,
         caps: &Arc<Caps>,
+        pictures: &Arc<Pictures>,
     ) {
         let id = info.id;
         let pane = self.panes.entry(id).or_insert_with(|| {
             let core = core.clone();
             let source = Source::new(move |before, count| core.lines(id, before, count));
+            let look = look(&info.key, theme, caps);
+            let mut state = PaneState::of(source, look, Arc::clone(caps));
+            state.set_pictures(Arc::clone(pictures));
             Pane {
                 key: info.key.clone(),
-                state: PaneState::of(source, look(&info.key, theme, caps), Arc::clone(caps)),
+                state,
             }
         });
         let state = &mut pane.state;
@@ -76,6 +81,13 @@ impl Panes {
     /// The state of the pane `id`, to change.
     pub(crate) fn get_mut(&mut self, id: PaneId) -> Option<&mut PaneState> {
         self.panes.get_mut(&id).map(|pane| &mut pane.state)
+    }
+
+    /// Draws each image line with `pictures`.
+    pub(crate) fn set_pictures(&mut self, pictures: &Arc<Pictures>) {
+        for pane in self.panes.values_mut() {
+            pane.state.set_pictures(Arc::clone(pictures));
+        }
     }
 
     /// Draws each pane with `theme` for a terminal with `caps`.

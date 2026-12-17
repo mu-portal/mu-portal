@@ -127,6 +127,7 @@ pub struct HostBuilder {
     fake_ids: Vec<WorldId>,
     script_watch: bool,
     wait_for_restore: bool,
+    picture_file: Option<PathBuf>,
 }
 
 impl HostBuilder {
@@ -145,6 +146,7 @@ impl HostBuilder {
             fake_ids: Vec::new(),
             script_watch: false,
             wait_for_restore: false,
+            picture_file: None,
         }
     }
 
@@ -218,6 +220,14 @@ impl HostBuilder {
         self
     }
 
+    /// The file where the server keeps the pictures of the games. The server makes it with the
+    /// first picture. The default is none, and the server then keeps them in memory alone.
+    #[must_use]
+    pub fn picture_file(mut self, file: Option<PathBuf>) -> Self {
+        self.picture_file = file;
+        self
+    }
+
     /// Opens the store and resolves the configured worlds.
     ///
     /// # Errors
@@ -264,6 +274,7 @@ impl HostBuilder {
             record: BTreeMap::new(),
             script_watch: self.script_watch,
             wait_for_restore: self.wait_for_restore,
+            picture_file: self.picture_file,
         })
     }
 }
@@ -309,6 +320,7 @@ pub struct Host {
     record: BTreeMap<WorldId, bool>,
     script_watch: bool,
     wait_for_restore: bool,
+    picture_file: Option<PathBuf>,
 }
 
 impl Host {
@@ -419,6 +431,7 @@ impl Host {
             script_watch: self.script_watch,
             secrets: self.secrets,
             wait_for_restore: self.wait_for_restore,
+            picture_file: self.picture_file,
         };
         serve::serve(socket, parts, Arc::new(control), shutdown).await
     }
