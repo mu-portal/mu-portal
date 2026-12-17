@@ -17,10 +17,8 @@ anstyle-lossy = { workspace = true }
 anstyle-query = { workspace = true }
 base64 = { workspace = true }
 futures = { workspace = true }
-mu-client = { path = "../mu-client" }
 mu-config = { path = "../mu-config" }
 mu-model = { path = "../mu-model" }
-mu-proto = { path = "../mu-proto" }
 ratatui = { workspace = true }
 ratatui-textarea = { workspace = true }
 rustix = { workspace = true, features = ["termios"] }
@@ -31,5 +29,7 @@ unicode-width = { workspace = true }
 
 [dev-dependencies]
 insta = { workspace = true }
+mu-client = { path = "../mu-client" }
+mu-proto = { path = "../mu-proto" }
 proptest = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }

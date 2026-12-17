@@ -25,10 +25,7 @@ const ALLOWED_EDGES: &[(&str, &[&str])] = &[
     ("mu-server", &["mu-config", "mu-core", "mu-proto"]),
     ("mu-client", &["mu-proto"]),
     ("mu-model", &["mu-client", "mu-config", "mu-proto"]),
-    (
-        "mu-tui",
-        &["mu-client", "mu-config", "mu-model", "mu-proto"],
-    ),
+    ("mu-tui", &["mu-config", "mu-model"]),
     (
         "mu-cli",
         &[
@@ -46,8 +43,12 @@ const ALLOWED_EDGES: &[(&str, &[&str])] = &[
 
 /// Each member and the members that only its `[dev-dependencies]` can name.
 /// Cargo accepts a cycle through a dev-dependency, so the integration tests
-/// of `mu-core` can use the fake games that depend on `mu-core`.
-const ALLOWED_DEV_EDGES: &[(&str, &[&str])] = &[("mu-core", &["mu-fake-server"])];
+/// of `mu-core` can use the fake games that depend on `mu-core`. The tests of `mu-tui` give the
+/// events of the server to the core.
+const ALLOWED_DEV_EDGES: &[(&str, &[&str])] = &[
+    ("mu-core", &["mu-fake-server"]),
+    ("mu-tui", &["mu-client", "mu-proto"]),
+];
 
 /// Each member and the third-party crates that it can use, in any dependency table.
 /// `mu-core`, `mu-model` and `mu-tui` get no crate of the wire format.
@@ -779,6 +780,21 @@ fn dev_edge_refuses_normal_dependency() {
         violations(fixture.root()),
         forbidden("mu-core", "mu-fake-server")
     );
+}
+
+#[test]
+fn tui_to_client_fails() {
+    let fixture = fixture().append("mu-tui", "mu-client = { path = \"../mu-client\" }\n");
+    assert_eq!(violations(fixture.root()), forbidden("mu-tui", "mu-client"));
+}
+
+#[test]
+fn a_test_of_the_tui_names_the_client() {
+    let fixture = fixture().append(
+        "mu-tui",
+        "\n[dev-dependencies]\nmu-client = { path = \"../mu-client\" }\nmu-proto = { path = \"../mu-proto\" }\n",
+    );
+    assert_eq!(violations(fixture.root()), vec![]);
 }
 
 #[test]
