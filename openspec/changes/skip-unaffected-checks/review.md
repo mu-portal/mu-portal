@@ -1,10 +1,10 @@
 ---
 verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-17T15:16:05+00:00
-head: e07b55ab538f58ff285690ecc09e70aadcb6f72a
-round: 4
-next_id: 26
+reviewed_at: 2026-12-17T15:50:40+00:00
+head: 55729075cc3328b7851289e9444601f28ce5c80b
+round: 5
+next_id: 27
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,19 +19,8 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-13 | verify | blocker | in-change | The modified requirement says that the hook before a push calls docs:check if the push changes docs/ or architecture/. The step docs has a glob, and hk gives that glob no deleted file, so a push that only deletes a page does not call the task. proposal.md leaves this step out of the change, but the delta spec still states the rule with no exception, and Not covered of design.md does not list the input. | specs/developer-workflow/spec.md > Requirement: Hooks call the tasks — "and the `docs:check` task if the push changes `docs/` or `architecture/`" | Keep the step docs as it is, as the proposal says. Make the spec agree: say in the requirement that the push adds or changes a file under docs/ or architecture/, or list a push that only deletes such files under Not covered of design.md. |  | severity? should-fix 0.76 | unmet-requirement |
-| R-14 | verify | blocker | in-change | Task 4.1 is not done. No run on GitHub yet shows that a change of only OpenSpec files skips rust and passes ci-ok, and that a Rust change runs rust. | tasks.md > 4. The proof and the checks — "- [ ] 4.1 Open the pull request of the change. Then open two draft pull requests whose base is the branch of the change" | Open the pull request and the two drafts, record the results and the time of the job affected, close the drafts, and tick task 4.1. |  |  | unmet-requirement |
-| R-15 | verify | blocker | in-change | Task 4.2 is not done in tasks.md. Its command, mise run check, has exit code 0 in verification-runs.txt, so only the box is open. | tasks.md > 4. The proof and the checks — "- [ ] 4.2 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none" | Run mise run check again after the fixes of this review, and tick task 4.2 when it exits with 0. |  |  | unmet-requirement |
-| R-24 | verify | blocker | in-change | the requirement 'The push hook skips the Rust check for a push that cannot break it' is PARTIAL: The code holds. The only test of the scenario "The condition asks git for the pushed changes" does not read the function pathspecs, so a pathspecs that drops a read path skips the check for that page and fails no test (ver-1). | review > requirement — "The push hook skips the Rust check for a push that cannot break it" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-25 | verify | blocker | in-change | the requirement 'Hooks call the tasks' is PARTIAL: Two parts do not hold. First, the sentence "the `docs:check` task if the push changes `docs/` or `architecture/`" is wrong for a push that only deletes a page: the glob of the step docs gets no deleted file, so the task does not run (ver-2). Second, no test and no verification run reads the plan of the scenario "The explicit hook keeps the top-level steps". Add `hk run pre-commit --all --plan --json` with a check of fmt, specs, audit and secrets to the verification runs. | review > requirement — "Hooks call the tasks" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-16 | verify | should-fix | in-change | hooks_call_the_tasks holds the text of the condition and of pushDiff, but not the function pathspecs, which turns the two lists into the paths that git compares. If pathspecs drops a path, for example with `paths.take(1).map(`, a push of only guides/client.md skips the check, and every test still passes. one_path_list_decides_the_skip reads the lists only, not their use. | crates/mu-cli/tests/repo_config.rs:624 — "if condition != Some(PUSH_CONDITION)" | In hook_gaps, compare the text of the function pathspecs with a constant, as for pushDiff. Add the function to the steps text of the test, and add a negative case to hooks_call_the_tasks in which pathspecs drops a path. |  |  | false-test |
-| R-17 | verify | should-fix | in-change | covered row 'The ruleset names the aggregate check' has no verification run | review > not-run — "The ruleset names the aggregate check" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
-| R-18 | verify | should-fix | in-change | covered row 'The build task builds and places the binary' has no verification run | review > not-run — "The build task builds and places the binary" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
-| R-19 | verify | should-fix | in-change | covered row 'A failed step keeps the older file' has no verification run | review > not-run — "A failed step keeps the older file" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
-| R-20 | verify | should-fix | in-change | covered row 'An unchanged build stays in place' has no verification run | review > not-run — "An unchanged build stays in place" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
-| R-21 | verify | should-fix | in-change | covered row 'A change places a new build' has no verification run | review > not-run — "A change places a new build" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
-| R-22 | verify | should-fix | in-change | covered row 'A checksum that fails stops the task' has no verification run | review > not-run — "A checksum that fails stops the task" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
-| R-23 | verify | should-fix | in-change | covered row 'A failed write of the stamp' has no verification run | review > not-run — "A failed write of the stamp" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-25 | verify | blocker | in-change | the requirement 'Hooks call the tasks' is PARTIAL: Two parts do not hold. First, the sentence "the `docs:check` task if it adds or edits a file in `docs/` or `architecture/`" is wrong for a push that only edits docs/public/social.png: the glob of the step docs gets no binary file, so the task does not run (ver-1). Second, no run proves the scenario "The explicit hook keeps the top-level steps": `hk run pre-commit --all --plan` is recorded with its exit code alone, which is 0 for a plan without those steps too. Record a run that reads the plan, such as the `--plan --json` output with a `jq -e` test for fmt, specs, audit and secrets. R-25 asked for this, and the earlier change workflow-config recorded such a run. | review > requirement — "Hooks call the tasks" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
+| R-26 | verify | blocker | in-change | The modified requirement says that the hook before a push calls docs:check if the push adds or edits a file in docs/ or architecture/. The step docs has only a glob, and hk gives a glob no binary file by default. So a push that only edits docs/public/social.png does not run docs:check, although its brand check reads that picture. The change records this gap of a glob for the step check, but not for the step docs. | specs/developer-workflow/spec.md > Requirement: Hooks call the tasks — "and the `docs:check` task if it adds or edits a file in `docs/` or `architecture/`" | The proposal leaves the step docs out of the change, so state the limit: write "adds or edits a text file" in the requirement and in the hook table of build.md, and name the binary file beside the deleted file in the proposal. If the owner wants the step fixed instead, set `allow_binary = true` on it. |  | severity? should-fix 0.84 | unmet-requirement |
 
 ## Repeats
 
@@ -49,63 +38,58 @@ None.
 | 2 | plan | pass | a5bb58aa6f9d79660c3c71d7570e5214fa25184f | 5b6de59511ae88a42db9028ccc2d9e26173d4c44e1806b352ef367a7fc0e0547 | 4aced66d48ae | changes-requested | 10 | 0 | 0 | 2 | The owner asked for a review of the plan, and round 1 stopped at the spec check before an agent ran. |
 | 3 | plan | check | e22cd31c7c5526e33c8df8a4dc5ebebd4f3bb17c | 00e60589a8554d11e957d423f75be0f4b18052e0e547fe9f968e1bb9e53db038 | deae0e323bb3 | approve | 0 | 0 | 0 | 0 |  |
 | 4 | implementation | pass | e07b55ab538f58ff285690ecc09e70aadcb6f72a | 737ac2813a59b73f6fd1f1f607e286846008a64c8151b3d679cb4543725ad86d | deae0e323bb3 | changes-requested | 13 | 0 | 0 | 10 |  |
+| 5 | implementation | pass | 55729075cc3328b7851289e9444601f28ce5c80b | 6487fe7d7e73b4e3c5945afbbb6b14cd5a50c7853e57882ee08ebc729e07eb75 | df93027282d7 | changes-requested | 1 | 0 | 1 | 12 |  |
 
 ## Judge
 
-judge: 8 questions, 0.000 USD
+judge: 2 questions, 0.000 USD
 
 ## Requirements
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| One list of paths decides the skip of the Rust check | MET | hk.pkl:7 — "local skippedPaths = List("openspec/changes/**", "openspec/specs/**", "architecture/**", "docs/**")"; .github/workflows/ci.yml:41 — "- '!openspec/changes/**'"; crates/mu-cli/tests/repo_config.rs:1315 — "assert_eq!(path_list_gaps(&ci, &hk), none);" |  | 4 |
-| CI skips the Rust job for a change that cannot break it | MET | .github/workflows/ci.yml:27 — "${{ steps.filter.outputs.other != 'false'"; .github/workflows/ci.yml:53 — "if: needs.affected.outputs.rust != 'false'"; crates/mu-cli/tests/repo_config.rs:1390 — "assert_eq!(decision_gaps(&ci), none);" |  | 4 |
-| The Rust job has no skipped file | MET | .github/workflows/ci.yml:65 — "sparse-checkout-cone-mode: false"; .github/workflows/ci.yml:71 — "!docs/**"; crates/mu-cli/tests/repo_config.rs:1370 — "assert_eq!(path_list_gaps(&ci.replace(from, to), &hk), [gap], "{case}");" |  | 4 |
-| The push hook skips the Rust check for a push that cannot break it | PARTIAL | hk.pkl:72 — "step_condition ="; hk.pkl:13 — "local function pathspecs(magic: String, paths: List<String>): String ="; crates/mu-cli/tests/repo_config.rs:1166 — "assert_eq!(hook_gaps(&repo_file("hk.pkl")), none);" | The code holds. The only test of the scenario "The condition asks git for the pushed changes" does not read the function pathspecs, so a pathspecs that drops a read path skips the check for that page and fails no test (ver-1). | 4 |
-| Hooks call the tasks | PARTIAL | hk.pkl:79 — "glob = List("docs/**", "architecture/**")"; hk.pkl:58 — "["secrets"] = (Builtins.gitleaks) { scan = "staged" }"; crates/mu-cli/tests/repo_config.rs:1268 — "assert_eq!(hook_gaps(&pkl(&steps, &hooks)), [gap], "{case}");" | Two parts do not hold. First, the sentence "the `docs:check` task if the push changes `docs/` or `architecture/`" is wrong for a push that only deletes a page: the glob of the step docs gets no deleted file, so the task does not run (ver-2). Second, no test and no verification run reads the plan of the scenario "The explicit hook keeps the top-level steps". Add `hk run pre-commit --all --plan --json` with a check of fmt, specs, audit and secrets to the verification runs. | 4 |
-| The main branch requires the checks | MET | .github/workflows/ci.yml:123 — "needs: [affected, rust, docs, hooks, commits]"; .github/workflows/ci.yml:131 — "allowed-skips: commits${{ needs.affected.outputs.rust == 'false' && ', rust' \|\| '' }}"; crates/mu-cli/tests/repo_config.rs:1625 — "assert_eq!(aggregate_gaps(&changed), [other_skips], "{case}");"; crates/mu-cli/tests/repo_config.rs:1535 — "assert!(ruleset_requires_aggregate(" |  | 4 |
-| One task builds mu for use | MET | .github/workflows/ci.yml:78 — "- run: mise run build"; mise.toml:76 — "mv -f "$new/mu" target/local/mu"; crates/mu-cli/tests/repo_config.rs:1104 — "assert_eq!(build_job_gaps(&job_with(&decided)), none);"; crates/mu-cli/tests/build_task.rs:107 — "assert_eq!(workspace.placed(), "new signed");" |  | 4 |
+| One list of paths decides the skip of the Rust check | MET | hk.pkl:7 — "local skippedPaths = List("openspec/changes/**", "openspec/specs/**", "architecture/**", "docs/**")"; .github/workflows/ci.yml:40 — "- '!openspec/changes/**'"; .github/workflows/ci.yml:67 — "!openspec/changes/**"; crates/mu-cli/tests/repo_config.rs:1344 — "assert_eq!(path_list_gaps(&ci, &hk), none);"; crates/mu-cli/tests/repo_config.rs:1399 — "assert_eq!(path_list_gaps(&ci.replace(from, to), &hk), [gap], "{case}");" |  | 5 |
+| CI skips the Rust job for a change that cannot break it | MET | .github/workflows/ci.yml:24 — "rust: ${{ steps.filter.outputs.other != 'false' \|\| steps.filter.outputs.read != 'false' }}"; .github/workflows/ci.yml:29 — "if: github.event_name == 'pull_request'"; .github/workflows/ci.yml:52 — "if: needs.affected.outputs.rust != 'false'"; crates/mu-cli/tests/repo_config.rs:1438 — "assert_eq!(decision_gaps(&ci), none);"; crates/mu-cli/tests/repo_config.rs:1504 — "assert_eq!(decision_gaps(&ci.replace(from, to)), [gap], "{case}");" |  | 5 |
+| The Rust job has no skipped file | MET | .github/workflows/ci.yml:64 — "sparse-checkout-cone-mode: false"; .github/workflows/ci.yml:66 — "/*"; crates/mu-cli/tests/repo_config.rs:539 — "if sparse != patterns {"; crates/mu-cli/tests/repo_config.rs:1386 — ""a read path before the skipped paths"," |  | 5 |
+| The push hook skips the Rust check for a push that cannot break it | MET | hk.pkl:78 — ""hook_stdin matches '\\\\n.' or not exec_ok('\\(pushDiff) . \\(pathspecs("exclude,glob", skippedPaths))')"; hk.pkl:14 — "paths.map((path) -> "\\":(\\(magic))\\(path)\\"").join(" ")"; crates/mu-cli/tests/repo_config.rs:1184 — "assert_eq!(hook_gaps(&repo_file("hk.pkl")), none);"; crates/mu-cli/tests/repo_config.rs:1294 — "("one path of each list", "paths.map(", "paths.take(1).map("),"; crates/mu-cli/tests/repo_config.rs:1319 — "["the push check can miss a change"]," |  | 5 |
+| Hooks call the tasks | PARTIAL | hk.pkl:79 — "check = "mise run check""; hk.pkl:84 — "glob = List("docs/**", "architecture/**")"; crates/mu-cli/tests/repo_config.rs:1184 — "assert_eq!(hook_gaps(&repo_file("hk.pkl")), none);" | Two parts do not hold. First, the sentence "the `docs:check` task if it adds or edits a file in `docs/` or `architecture/`" is wrong for a push that only edits docs/public/social.png: the glob of the step docs gets no binary file, so the task does not run (ver-1). Second, no run proves the scenario "The explicit hook keeps the top-level steps": `hk run pre-commit --all --plan` is recorded with its exit code alone, which is 0 for a plan without those steps too. Record a run that reads the plan, such as the `--plan --json` output with a `jq -e` test for fmt, specs, audit and secrets. R-25 asked for this, and the earlier change workflow-config recorded such a run. | 5 |
+| The main branch requires the checks | MET | .github/workflows/ci.yml:122 — "needs: [affected, rust, docs, hooks, commits]"; .github/workflows/ci.yml:130 — "allowed-skips: commits${{ needs.affected.outputs.rust == 'false' && ', rust' \|\| '' }}"; .github/rulesets/main.json:40 — ""context": "ci-ok""; crates/mu-cli/tests/repo_config.rs:1616 — "assert_eq!(aggregate_gaps(&repo_file(".github/workflows/ci.yml")), none);"; crates/mu-cli/tests/repo_config.rs:1668 — "assert_eq!(aggregate_gaps(&changed), [other_skips], "{case}");"; crates/mu-cli/tests/repo_config.rs:1578 — "assert!(ruleset_requires_aggregate(" |  | 5 |
+| One task builds mu for use | MET | mise.toml:33 — "cargo build -p mu-cli --locked --target-dir "${CARGO_TARGET_DIR:-target}""; mise.toml:76 — "mv -f "$new/mu" target/local/mu"; .github/workflows/ci.yml:77 — "- run: mise run build"; crates/mu-cli/tests/repo_config.rs:1122 — "assert_eq!(build_job_gaps(&job_with(&decided)), none);"; crates/mu-cli/tests/build_task.rs:107 — "assert_eq!(workspace.placed(), "new signed");"; crates/mu-cli/tests/build_task.rs:162 — "assert_eq!(workspace.placed(), "old", "{tool} {script}");"; crates/mu-cli/tests/build_task.rs:214 — "assert_eq!(workspace.placed_at(), first);" |  | 5 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| The copies of the list are equal | crates/mu-cli/tests/repo_config.rs: one_path_list_decides_the_skip | covered | pass | 4 |
-| A copy with another path fails | crates/mu-cli/tests/repo_config.rs: one_path_list_decides_the_skip | covered | pass | 4 |
-| The decision is to run unless the answer is no | crates/mu-cli/tests/repo_config.rs: ci_skips_rust_by_the_decision_only | covered | pass | 4 |
-| A push to main runs the job | crates/mu-cli/tests/repo_config.rs: ci_skips_rust_by_the_decision_only | covered | pass | 4 |
-| The job rust follows the decision | crates/mu-cli/tests/repo_config.rs: ci_skips_rust_by_the_decision_only | covered | pass | 4 |
-| The checkout leaves the skipped paths out | crates/mu-cli/tests/repo_config.rs: one_path_list_decides_the_skip | covered | pass | 4 |
-| The condition asks git for the pushed changes | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | partial | pass | 4 |
-| A push of two refs | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 4 |
-| A forced push that drops a commit | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 4 |
-| A weaker condition fails | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 4 |
-| A file filter in place of the condition fails | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 4 |
-| The hook file wires the tasks | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 4 |
-| The hook file wires the new checks | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 4 |
-| A scan or a docs check in the wrong place fails | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 4 |
-| The explicit hook keeps the top-level steps | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | partial | pass | 4 |
-| The ruleset names the aggregate check | crates/mu-cli/tests/repo_config.rs: ruleset_requires_ci_ok | covered | not-run | 4 |
-| The aggregate check covers every job | crates/mu-cli/tests/repo_config.rs: ci_ok_covers_every_job | covered | pass | 4 |
-| The aggregate check accepts a decided skip only | crates/mu-cli/tests/repo_config.rs: ci_ok_covers_every_job | covered | pass | 4 |
-| A skip of rust with no decision fails | crates/mu-cli/tests/repo_config.rs: ci_ok_covers_every_job | covered | pass | 4 |
-| The build task builds and places the binary | crates/mu-cli/tests/build_task.rs: build_task_builds_signs_and_places_mu, build_task_places_the_mu_that_cargo_built | covered | not-run | 4 |
-| A failed step keeps the older file | crates/mu-cli/tests/build_task.rs: build_task_keeps_the_older_mu_after_a_failure | covered | not-run | 4 |
-| CI runs the build task | crates/mu-cli/tests/repo_config.rs: ci_runs_the_build_task | covered | pass | 4 |
-| An unchanged build stays in place | crates/mu-cli/tests/build_task.rs: build_task_leaves_an_unchanged_build | covered | not-run | 4 |
-| A change places a new build | crates/mu-cli/tests/build_task.rs: build_task_places_a_changed_build | covered | not-run | 4 |
-| A checksum that fails stops the task | crates/mu-cli/tests/build_task.rs: build_task_stops_on_a_failed_checksum | covered | not-run | 4 |
-| A failed write of the stamp | crates/mu-cli/tests/build_task.rs: build_task_warns_on_a_failed_stamp | covered | not-run | 4 |
+| The copies of the list are equal | crates/mu-cli/tests/repo_config.rs: one_path_list_decides_the_skip | covered | pass | 5 |
+| A copy with another path fails | crates/mu-cli/tests/repo_config.rs: one_path_list_decides_the_skip | covered | pass | 5 |
+| The decision is to run unless the answer is no | crates/mu-cli/tests/repo_config.rs: ci_skips_rust_by_the_decision_only | covered | pass | 5 |
+| A push to main runs the job | crates/mu-cli/tests/repo_config.rs: ci_skips_rust_by_the_decision_only | covered | pass | 5 |
+| The job rust follows the decision | crates/mu-cli/tests/repo_config.rs: ci_skips_rust_by_the_decision_only | covered | pass | 5 |
+| The checkout leaves the skipped paths out | crates/mu-cli/tests/repo_config.rs: one_path_list_decides_the_skip | covered | pass | 5 |
+| The condition asks git for the pushed changes | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 5 |
+| A push of two refs | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 5 |
+| A forced push that drops a commit | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 5 |
+| A weaker condition fails | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 5 |
+| A file filter in place of the condition fails | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 5 |
+| The hook file wires the tasks | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 5 |
+| The hook file wires the new checks | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 5 |
+| A scan or a docs check in the wrong place fails | crates/mu-cli/tests/repo_config.rs: hooks_call_the_tasks | covered | pass | 5 |
+| The explicit hook keeps the top-level steps | verification-runs.txt: hk run pre-commit --all --plan | partial | pass | 5 |
+| The ruleset names the aggregate check | crates/mu-cli/tests/repo_config.rs: ruleset_requires_ci_ok | covered | pass | 5 |
+| The aggregate check covers every job | crates/mu-cli/tests/repo_config.rs: ci_ok_covers_every_job | covered | pass | 5 |
+| The aggregate check accepts a decided skip only | crates/mu-cli/tests/repo_config.rs: ci_ok_covers_every_job | covered | pass | 5 |
+| A skip of rust with no decision fails | crates/mu-cli/tests/repo_config.rs: ci_ok_covers_every_job | covered | pass | 5 |
+| The build task builds and places the binary | crates/mu-cli/tests/build_task.rs: build_task_builds_signs_and_places_mu | covered | pass | 5 |
+| A failed step keeps the older file | crates/mu-cli/tests/build_task.rs: build_task_keeps_the_older_mu_after_a_failure | covered | pass | 5 |
+| CI runs the build task | crates/mu-cli/tests/repo_config.rs: ci_runs_the_build_task | covered | pass | 5 |
+| An unchanged build stays in place | crates/mu-cli/tests/build_task.rs: build_task_leaves_an_unchanged_build | covered | pass | 5 |
+| A change places a new build | crates/mu-cli/tests/build_task.rs: build_task_places_a_changed_build | covered | pass | 5 |
+| A checksum that fails stops the task | crates/mu-cli/tests/build_task.rs: build_task_stops_on_a_failed_checksum | covered | pass | 5 |
+| A failed write of the stamp | crates/mu-cli/tests/build_task.rs: build_task_warns_on_a_failed_stamp | covered | pass | 5 |
 
 ### Not run
 
-- The ruleset names the aggregate check: no verification run names this row
-- The build task builds and places the binary: no verification run names build_task_builds_signs_and_places_mu
-- A failed step keeps the older file: no verification run names this row
-- An unchanged build stays in place: no verification run names this row
-- A change places a new build: no verification run names this row
-- A checksum that fails stops the task: no verification run names this row
-- A failed write of the stamp: no verification run names this row
+None.
 
 ## Verification runs
 
@@ -119,6 +103,16 @@ judge: 8 questions, 0.000 USD
 - exit 0: `wt hook pre-start --dry-run project:`
 - exit 0: `mise run docs:check`
 - exit 0: `gh issue view 592 --comments`
+- exit 0: `hk run pre-commit --all --plan`
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=ruleset_requires_ci_ok)'`
+- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_builds_signs_and_places_mu)'`
+- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_places_the_mu_that_cargo_built)'`
+- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_keeps_the_older_mu_after_a_failure)'`
+- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_leaves_an_unchanged_build)'`
+- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_places_a_changed_build)'`
+- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_stops_on_a_failed_checksum)'`
+- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_warns_on_a_failed_stamp)'`
+- exit 0: `gh pr checks`
 - exit 0: `mise run check`
 
 ## Dropped
@@ -127,12 +121,11 @@ None.
 
 ## Lens notes
 
-- verify: Tasks 4.1 and 4.2 are in the final task group. The apply guidance of openspec/config.yaml puts this review before that group, and the pull request after the review. The rule of this agent still makes each open task outside a Post-merge group a finding, so the operator decides if ver-3 and ver-4 hold the change here.
-- verify: The fixed rows R-3 to R-12 of prior.json are gone at head: the delta modifies the build requirement, the range has two dots for a known branch, the Pkl names are not keywords, the requirement on the checkout speaks of files opened by their path, D8 has its new reasons, and each missing negative case is in the tests.
-- verify: The read check of task 3.1 holds: docs/src/content/docs/contributing/build.md states the skipped paths and the read paths, the step for a test that reads a skipped file, and the copy of the build through worktrunk.
-- verify: The tests in repo_config.rs read ci.yml and hk.pkl as text. These two files are the behavior that this change ships, and openspec/config.yaml says that a test covers the configuration of the project, so this is no not-our-code finding.
-- verify: The behavior of dorny/paths-filter 4.0.3, hk and worktrunk rests on the trials and the sources that design.md names. This review did not read the source of those tools.
-- verify: The case of a failed copy in build_task_keeps_the_older_mu_after_a_failure has no built file, so the checksum fails before cp runs. This script and this test are older than the change.
+- verify: The binary of hk 2.16.0 that mise installed holds the text of its configuration schema, with `allow_binary: Boolean = false`. This agrees with the fact about binary files in the Context of design.md. I ran no push to show it for the step docs.
+- verify: build_task_keeps_the_older_mu_after_a_failure has no case where only the copy fails: with no built file, the checksum before `cp` ends the script first. The other cases prove the rule of the scenario, and the change touches neither the script nor the test.
+- verify: The tests of hk.pkl and ci.yml read configuration text. The scenarios ask for a test of the repository configuration, and openspec/config.yaml counts the configuration as owned by the project, so they get no not-our-code finding.
+- verify: Tasks 2.3, 2.4, 3.2 and 4.1 have results on GitHub only. I judged them by their boxes and by the exit codes in verification-runs.txt, and read no pull request or issue.
+- verify: The read check of task 3.1 holds: build.md states which changes skip the Rust check, what to do for a new test that reads a skipped file, and how a new worktree gets a warm build.
 
 ## Ledger
 
@@ -150,35 +143,36 @@ None.
 | R-10 | 2 | 4 | should-fix | in-change | false-test | ["artifact",["specs/developer-workflow/spec.md","Scenario: The condition asks git for the pushed changes"],"that no file under the read paths changed"] | resolved | resolved in round 4 from fixed 4133086b278b45158173dabedccd245506d52b28 | 2 |  |  | No planned case of the hook has a condition that leaves out the comparison of the read paths. `one_path_list_decides_the_skip` compares the lists, so a list in `hk.pkl` that the condition does not use passes it, and a push of only `guides/client.md` then skips its test. |
 | R-11 | 2 | 4 | should-fix | in-change | false-test | ["artifact",["specs/developer-workflow/spec.md","Scenario: The decision is to run unless the answer is no"],"a pull request with 3,000 changed files or more gives true"] | resolved | resolved in round 4 from fixed 4133086b278b45158173dabedccd245506d52b28 | 2 |  |  | The planned case is an output with no limit at all. An output with `> 3000` gives false for exactly 3,000 files, and no planned case holds that edge. |
 | R-12 | 2 | 4 | should-fix | in-change | false-test | ["artifact",["specs/developer-workflow/spec.md","Scenario: The decision is to run unless the answer is no"],"false for a file under the read paths"] | resolved | resolved in round 4 from fixed 4133086b278b45158173dabedccd245506d52b28 | 2 |  |  | No planned case of `ci_skips_rust_by_the_decision_only` has an output that reads only one of the two answers. An output that reads only `other` skips `rust` for a change of only a read path such as `guides/client.md`. |
-| R-13 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["specs/developer-workflow/spec.md","Requirement: Hooks call the tasks"],"and the `docs:check` task if the push changes `docs/` or `architecture/`"] | fixed | ff72a5acea80ad80729831c102f484cc76bb3fa1 | 4 |  | severity? should-fix 0.76 | The modified requirement says that the hook before a push calls docs:check if the push changes docs/ or architecture/. The step docs has a glob, and hk gives that glob no deleted file, so a push that only deletes a page does not call the task. proposal.md leaves this step out of the change, but the delta spec still states the rule with no exception, and Not covered of design.md does not list the input. |
-| R-14 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","4. The proof and the checks"],"- [ ] 4.1 Open the pull request of the change. Then open two draft pull requests whose base is the branch of the change"] | fixed | 019fea35f1a6df67548d44f5b858c134efd97508 | 4 |  |  | Task 4.1 is not done. No run on GitHub yet shows that a change of only OpenSpec files skips rust and passes ci-ok, and that a Rust change runs rust. |
-| R-15 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","4. The proof and the checks"],"- [ ] 4.2 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none"] | fixed | 019fea35f1a6df67548d44f5b858c134efd97508 | 4 |  |  | Task 4.2 is not done in tasks.md. Its command, mise run check, has exit code 0 in verification-runs.txt, so only the box is open. |
-| R-16 | 4 | 4 | should-fix | in-change | false-test | ["path","crates/mu-cli/tests/repo_config.rs",624] | fixed | ff72a5acea80ad80729831c102f484cc76bb3fa1 | 4 |  |  | hooks_call_the_tasks holds the text of the condition and of pushDiff, but not the function pathspecs, which turns the two lists into the paths that git compares. If pathspecs drops a path, for example with `paths.take(1).map(`, a push of only guides/client.md skips the check, and every test still passes. one_path_list_decides_the_skip reads the lists only, not their use. |
-| R-17 | 4 | 4 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"The ruleset names the aggregate check"] | fixed | e1375c3800ca24a0a1e692ba06903d00c59a6a5d | 4 |  |  | covered row 'The ruleset names the aggregate check' has no verification run |
-| R-18 | 4 | 4 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"The build task builds and places the binary"] | fixed | e1375c3800ca24a0a1e692ba06903d00c59a6a5d | 4 |  |  | covered row 'The build task builds and places the binary' has no verification run |
-| R-19 | 4 | 4 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A failed step keeps the older file"] | fixed | e1375c3800ca24a0a1e692ba06903d00c59a6a5d | 4 |  |  | covered row 'A failed step keeps the older file' has no verification run |
-| R-20 | 4 | 4 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"An unchanged build stays in place"] | fixed | e1375c3800ca24a0a1e692ba06903d00c59a6a5d | 4 |  |  | covered row 'An unchanged build stays in place' has no verification run |
-| R-21 | 4 | 4 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A change places a new build"] | fixed | e1375c3800ca24a0a1e692ba06903d00c59a6a5d | 4 |  |  | covered row 'A change places a new build' has no verification run |
-| R-22 | 4 | 4 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A checksum that fails stops the task"] | fixed | e1375c3800ca24a0a1e692ba06903d00c59a6a5d | 4 |  |  | covered row 'A checksum that fails stops the task' has no verification run |
-| R-23 | 4 | 4 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A failed write of the stamp"] | fixed | e1375c3800ca24a0a1e692ba06903d00c59a6a5d | 4 |  |  | covered row 'A failed write of the stamp' has no verification run |
-| R-24 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The push hook skips the Rust check for a push that cannot break it"] | fixed | ff72a5acea80ad80729831c102f484cc76bb3fa1 | 4 |  |  | the requirement 'The push hook skips the Rust check for a push that cannot break it' is PARTIAL: The code holds. The only test of the scenario "The condition asks git for the pushed changes" does not read the function pathspecs, so a pathspecs that drops a read path skips the check for that page and fails no test (ver-1). |
-| R-25 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Hooks call the tasks"] | fixed | ff72a5acea80ad80729831c102f484cc76bb3fa1 | 4 |  |  | the requirement 'Hooks call the tasks' is PARTIAL: Two parts do not hold. First, the sentence "the `docs:check` task if the push changes `docs/` or `architecture/`" is wrong for a push that only deletes a page: the glob of the step docs gets no deleted file, so the task does not run (ver-2). Second, no test and no verification run reads the plan of the scenario "The explicit hook keeps the top-level steps". Add `hk run pre-commit --all --plan --json` with a check of fmt, specs, audit and secrets to the verification runs. |
+| R-13 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["specs/developer-workflow/spec.md","Requirement: Hooks call the tasks"],"and the `docs:check` task if the push changes `docs/` or `architecture/`"] | resolved | resolved in round 5 from fixed ff72a5acea80ad80729831c102f484cc76bb3fa1 | 4 |  | severity? should-fix 0.76 | The modified requirement says that the hook before a push calls docs:check if the push changes docs/ or architecture/. The step docs has a glob, and hk gives that glob no deleted file, so a push that only deletes a page does not call the task. proposal.md leaves this step out of the change, but the delta spec still states the rule with no exception, and Not covered of design.md does not list the input. |
+| R-14 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","4. The proof and the checks"],"- [ ] 4.1 Open the pull request of the change. Then open two draft pull requests whose base is the branch of the change"] | resolved | resolved in round 5 from fixed 019fea35f1a6df67548d44f5b858c134efd97508 | 4 |  |  | Task 4.1 is not done. No run on GitHub yet shows that a change of only OpenSpec files skips rust and passes ci-ok, and that a Rust change runs rust. |
+| R-15 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","4. The proof and the checks"],"- [ ] 4.2 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none"] | resolved | resolved in round 5 from fixed 019fea35f1a6df67548d44f5b858c134efd97508 | 4 |  |  | Task 4.2 is not done in tasks.md. Its command, mise run check, has exit code 0 in verification-runs.txt, so only the box is open. |
+| R-16 | 4 | 5 | should-fix | in-change | false-test | ["path","crates/mu-cli/tests/repo_config.rs",624] | resolved | resolved in round 5 from fixed ff72a5acea80ad80729831c102f484cc76bb3fa1 | 4 |  |  | hooks_call_the_tasks holds the text of the condition and of pushDiff, but not the function pathspecs, which turns the two lists into the paths that git compares. If pathspecs drops a path, for example with `paths.take(1).map(`, a push of only guides/client.md skips the check, and every test still passes. one_path_list_decides_the_skip reads the lists only, not their use. |
+| R-17 | 4 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"The ruleset names the aggregate check"] | resolved | resolved in round 5 from fixed e1375c3800ca24a0a1e692ba06903d00c59a6a5d | 4 |  |  | covered row 'The ruleset names the aggregate check' has no verification run |
+| R-18 | 4 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"The build task builds and places the binary"] | resolved | resolved in round 5 from fixed e1375c3800ca24a0a1e692ba06903d00c59a6a5d | 4 |  |  | covered row 'The build task builds and places the binary' has no verification run |
+| R-19 | 4 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A failed step keeps the older file"] | resolved | resolved in round 5 from fixed e1375c3800ca24a0a1e692ba06903d00c59a6a5d | 4 |  |  | covered row 'A failed step keeps the older file' has no verification run |
+| R-20 | 4 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"An unchanged build stays in place"] | resolved | resolved in round 5 from fixed e1375c3800ca24a0a1e692ba06903d00c59a6a5d | 4 |  |  | covered row 'An unchanged build stays in place' has no verification run |
+| R-21 | 4 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A change places a new build"] | resolved | resolved in round 5 from fixed e1375c3800ca24a0a1e692ba06903d00c59a6a5d | 4 |  |  | covered row 'A change places a new build' has no verification run |
+| R-22 | 4 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A checksum that fails stops the task"] | resolved | resolved in round 5 from fixed e1375c3800ca24a0a1e692ba06903d00c59a6a5d | 4 |  |  | covered row 'A checksum that fails stops the task' has no verification run |
+| R-23 | 4 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A failed write of the stamp"] | resolved | resolved in round 5 from fixed e1375c3800ca24a0a1e692ba06903d00c59a6a5d | 4 |  |  | covered row 'A failed write of the stamp' has no verification run |
+| R-24 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The push hook skips the Rust check for a push that cannot break it"] | resolved | resolved in round 5 from fixed ff72a5acea80ad80729831c102f484cc76bb3fa1 | 4 |  |  | the requirement 'The push hook skips the Rust check for a push that cannot break it' is PARTIAL: The code holds. The only test of the scenario "The condition asks git for the pushed changes" does not read the function pathspecs, so a pathspecs that drops a read path skips the check for that page and fails no test (ver-1). |
+| R-25 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Hooks call the tasks"] | fixed | 23bf7baa49c6ae2c3ce983fe1b8c9980feab2e21 | 5 |  |  | the requirement 'Hooks call the tasks' is PARTIAL: Two parts do not hold. First, the sentence "the `docs:check` task if the push changes `docs/` or `architecture/`" is wrong for a push that only deletes a page: the glob of the step docs gets no deleted file, so the task does not run (ver-2). Second, no test and no verification run reads the plan of the scenario "The explicit hook keeps the top-level steps". Add `hk run pre-commit --all --plan --json` with a check of fmt, specs, audit and secrets to the verification runs. |
+| R-26 | 5 | 5 | blocker | in-change | unmet-requirement | ["artifact",["specs/developer-workflow/spec.md","Requirement: Hooks call the tasks"],"and the `docs:check` task if it adds or edits a file in `docs/` or `architecture/`"] | fixed | 23bf7baa49c6ae2c3ce983fe1b8c9980feab2e21 | 5 |  | severity? should-fix 0.84 | The modified requirement says that the hook before a push calls docs:check if the push adds or edits a file in docs/ or architecture/. The step docs has only a glob, and hk gives a glob no binary file by default. So a push that only edits docs/public/social.png does not run docs:check, although its brand check reads that picture. The change records this gap of a glob for the step check, but not for the step docs. |
 
 ## Reviewed files
 
 | path | content | patch |
 |---|---|---|
-| .config/wt.toml | de8d6d7f7817f229f004ce2c59bf6d36c8d1f2c5 | sha256:73f7a9e92e69b83435b706f76c3446d518d0d5a383b37b54c953e1ca4b29cad2 |
-| .github/workflows/ci.yml | 3f40367cee73aa5aef6c6f33a4aefc1bbda33f56 | sha256:28aad7fdad320b5937ea7a33fe75ea485268ae4a0922b5ac7d9927d412c6bbd6 |
-| crates/mu-cli/tests/repo_config.rs | 8d0bc764330057e10ddb15747bc6ca605dddf45b | sha256:6596fcb7e15e61371ac32d1753074b481846a3e8fb074b695ebb42b279481456 |
-| docs/src/content/docs/contributing/build.md | 197909f6161aace4026b6f71803a923c4064a6c0 | sha256:dbb5474ee8293ba1708b82310743e904143a8b845cb5ccab2dc607ef31264cbb |
-| hk.pkl | a1afc85f13bf3ed5c222a3e9b0008e8f2e2337c0 | sha256:d2d76ae633a4aea8d650773dcf318b704285d4bba2dfcb523bd6df3714a042ba |
+| .config/wt.toml | 1b4660c2447f076af92728ee4df3eb714bf3178a | sha256:7d17eb5ba4da5130155d0fc80cbfb055356121bc1870a59c5a8e6920d1b96b66 |
+| .github/workflows/ci.yml | 0d7324c1d8393d0a1514f31bb696753a0d6c7642 | sha256:2d8033ff617d99531c73c94dc114480f5450451810431533ea272d285bf589c4 |
+| crates/mu-cli/tests/repo_config.rs | c189374c4d9a015b61c00dc1da949a09afdf729b | sha256:3e115655c4e4a621bff2f26f7d1d50c286f773bc34477a1f9d70543a1a77666f |
+| docs/src/content/docs/contributing/build.md | 679d7b7a7e6571da508ba53d6beba4d7e935eda3 | sha256:a5cd02bc7c4646c22c4aaf0b5280cd06e13179b3edd0430fdcf926fc2b90e06a |
+| hk.pkl | 339163876ba613de08e07bb30ed78171475c0bac | sha256:289694318224111a89934fdfeb01d844b3dff59415b96acdf4dd166ae57f63e8 |
 | openspec/changes/skip-unaffected-checks/.openspec.yaml | 002ef433a85ff7eeb3749f533a5d7320124f928c |  |
 | openspec/changes/skip-unaffected-checks/clarify.md | 41ffb1d2e22ae4a0538f551ee0f7cb6a8bc0b8a4 |  |
-| openspec/changes/skip-unaffected-checks/design.md | 7ba9655c21abbec7289dc42d1b2ba949eb332999 |  |
-| openspec/changes/skip-unaffected-checks/proposal.md | d67bf1fc41be3cb7c7e77e693147178d833d20d5 |  |
-| openspec/changes/skip-unaffected-checks/specs/developer-workflow/spec.md | c3d8ed779da066527aa8aa09a56bf79f0f0beccf |  |
-| openspec/changes/skip-unaffected-checks/tasks.md | sha256:490cf1c368621f05eb1897214b7e19a3577a835ab63a9d5fb589cd098e8cb459 |  |
+| openspec/changes/skip-unaffected-checks/design.md | 491434c4f92020accdb73687370654a83619c7e1 |  |
+| openspec/changes/skip-unaffected-checks/proposal.md | f312e47e1a6103beb668ff532dfa3a86136c21b4 |  |
+| openspec/changes/skip-unaffected-checks/specs/developer-workflow/spec.md | 361a5e838135ee6e5f79ea00674cd1f5d3715708 |  |
+| openspec/changes/skip-unaffected-checks/tasks.md | sha256:8af1e2122958739b9a2a693c20b1b9027790024e51cfbf0475803edb6eaced6e |  |
 | openspec/review.json | absent |  |
 
 ## Plan review (2026-12-17)
