@@ -27,7 +27,8 @@ use crate::secrets::{
     self, ItemInfo, NewPassword, PasswordStore as _, SecretRouter, check_secret_name, store_name_of,
 };
 use crate::store::{
-    AddWorld, ClientPart, NamedLayout, Notice, Reloaded, Store, WorldChange, WriteError,
+    AddWorld, ClientPart, LayoutVersion, NamedLayout, Notice, Reloaded, Store, WorldChange,
+    WriteError,
 };
 use mu_config::layout::{
     BlockId, Change, Layout, LayoutFile, LineRef, Step, TableChange, TableFile, describe,
@@ -269,6 +270,7 @@ pub fn client_config(
         notices: config.notices.iter().map(notice).collect(),
         layout_name: config.layout_name,
         layout: plan(config.layout).into(),
+        layout_version: version_text(config.layout_version.as_ref()),
         tab_label: config.tab_label,
         statusline_left: config.statusline_left,
         statusline_right: config.statusline_right,
@@ -286,9 +288,15 @@ fn binding((key, entry): (String, String)) -> proto::Binding {
     }
 }
 
+/// The text of `version` in a message: an empty text for no file.
+fn version_text(version: Option<&LayoutVersion>) -> String {
+    version.map_or_else(String::new, |version| version.as_str().to_owned())
+}
+
 fn named_layout(layout: NamedLayout) -> proto::NamedLayout {
     proto::NamedLayout {
         key: layout.key.unwrap_or_default(),
+        version: version_text(layout.version.as_ref()),
         name: layout.name,
         plan: plan(layout.plan).into(),
         built_in: layout.built_in,
@@ -984,7 +992,8 @@ impl proto::PortalService for PortalApi {
             let request = request.to_owned_message();
             let device = (!request.device.is_empty()).then_some(request.device.as_str());
             let key = (!request.key.is_empty()).then_some(request.key.as_str());
-            self.store
+            let version = self
+                .store
                 .save_layout(
                     &request.name,
                     layout_file(request.plan.into_option().unwrap_or_default()),
@@ -993,7 +1002,10 @@ impl proto::PortalService for PortalApi {
                 )
                 .await
                 .map_err(|error| write_status(&error))?;
-            Response::ok(proto::SaveLayoutResponse::default())
+            Response::ok(proto::SaveLayoutResponse {
+                version: version.as_str().to_owned(),
+                ..Default::default()
+            })
         })
         .await
     }
@@ -1017,6 +1029,7 @@ impl proto::PortalService for PortalApi {
                 name: edited.name,
                 plan: plan(edited.plan).into(),
                 rewritten: edited.rewritten,
+                version: edited.version.as_str().to_owned(),
                 ..Default::default()
             })
         })

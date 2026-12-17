@@ -15,6 +15,7 @@ use tracing::Instrument as _;
 
 use crate::ClientError;
 use crate::SendAnswer;
+use crate::config::LayoutVersion;
 use crate::events::HashItems;
 use crate::limit::{CALL_LIMIT, within};
 use crate::telemetry::{Opened, call_span, ended, no_answer, open_span, opened};
@@ -528,7 +529,8 @@ impl PortalClient {
     }
 
     /// Writes the layout file `name` with `plan`. With `device`, the layer of that device then
-    /// names the layout, for the entry `key` if one is given.
+    /// names the layout, for the entry `key` if one is given. It gives the version of the file
+    /// that the server wrote, or none from a server that sends no version.
     ///
     /// # Errors
     ///
@@ -539,7 +541,7 @@ impl PortalClient {
         plan: proto::Plan,
         device: Option<&str>,
         key: Option<&str>,
-    ) -> Result<(), ClientError> {
+    ) -> Result<Option<LayoutVersion>, ClientError> {
         let request = proto::SaveLayoutRequest {
             name: name.to_owned(),
             plan: plan.into(),
@@ -547,9 +549,11 @@ impl PortalClient {
             key: key.unwrap_or_default().to_owned(),
             ..Default::default()
         };
-        self.call("SaveLayout", world_of(key), self.inner.save_layout(request))
-            .await?;
-        Ok(())
+        let reply = self
+            .call("SaveLayout", world_of(key), self.inner.save_layout(request))
+            .await?
+            .into_owned();
+        Ok(LayoutVersion::named(reply.version))
     }
 
     /// Sets the layout of `device` to `name`. With `key`, a world id or the name of a game, it

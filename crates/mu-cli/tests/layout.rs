@@ -1395,3 +1395,120 @@ async fn forget_of_an_entry_that_is_not_there_fails() {
     assert!(stderr(&output).contains("alpha/ari"), "{}", stderr(&output));
     assert!(!dir.path().join("clients/devices/laptop.toml").exists());
 }
+
+// The version of a layout file.
+
+/// The version of the one row `name` of `ListLayouts`.
+async fn version_of(server: &ServerProcess, name: &str) -> String {
+    let listed = server.client().list_layouts().await.expect("the layouts");
+    let versions: Vec<&str> = listed
+        .layouts
+        .iter()
+        .filter(|layout| layout.name == name)
+        .map(|layout| layout.version.as_str())
+        .collect();
+    let [version] = versions[..] else {
+        panic!("not one layout {name}: {versions:?}");
+    };
+    version.to_owned()
+}
+
+/// The configuration of the terminal client of the device `laptop`.
+async fn config_of(server: &ServerProcess) -> mu_proto::GetClientConfigResponse {
+    server
+        .client()
+        .client_config("tui", "linux", "laptop")
+        .await
+        .expect("the configuration")
+}
+
+#[tokio::test]
+async fn the_version_stays_across_a_restart() {
+    let dir = mine(TWO_LINES);
+    let first = start(dir.path()).await;
+    let before = version_of(&first, "mine").await;
+    drop(first);
+    let second = start(dir.path()).await;
+    let after = version_of(&second, "mine").await;
+    assert!(!before.is_empty() && before == after, "{before} {after}");
+}
+
+#[tokio::test]
+async fn a_comment_gives_another_version() {
+    let dir = mine(TWO_LINES);
+    let server = start(dir.path()).await;
+    let before = version_of(&server, "mine").await;
+    let path = dir.path().join(FILE);
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("{text}# mine\n")).unwrap();
+    let url = server_url(server.socket());
+    let reload = mu_async(&["config", "reload", "--server", &url], &[]).await;
+    assert!(reload.status.success(), "{}", stderr(&reload));
+    assert_ne!(before, version_of(&server, "mine").await);
+}
+
+#[tokio::test]
+async fn each_reply_gives_the_same_version() {
+    let dir = mine(TWO_LINES).file(
+        "clients/global.toml",
+        "layout = \"mine\"\n[world-layouts]\n\"alpha/aria\" = \"mine\"\n",
+    );
+    let server = start(dir.path()).await;
+    let listed = version_of(&server, "mine").await;
+    let config = config_of(&server).await;
+    let entries: Vec<&str> = config
+        .world_layouts
+        .iter()
+        .map(|entry| entry.version.as_str())
+        .collect();
+    assert_ne!(listed, "");
+    assert_eq!(
+        (config.layout_version.as_str(), entries),
+        (listed.as_str(), vec![listed.as_str()])
+    );
+}
+
+#[tokio::test]
+async fn a_built_in_layout_has_no_version() {
+    let dir = ConfigDir::empty();
+    let server = start(dir.path()).await;
+    let config = config_of(&server).await;
+    assert_eq!(
+        (config.layout_name.as_str(), config.layout_version.as_str()),
+        ("default", "")
+    );
+    assert_eq!(version_of(&server, "default").await, "");
+}
+
+#[tokio::test]
+async fn an_edit_gives_the_new_version() {
+    let dir = mine(TWO_LINES);
+    let server = start(dir.path()).await;
+    let before = version_of(&server, "mine").await;
+    let request = mu_proto::EditLayoutRequest {
+        name: "mine".to_owned(),
+        change: Some(EditChange::Place("tabs at top".to_owned())),
+        ..Default::default()
+    };
+    let edited = server
+        .client()
+        .edit_layout(request)
+        .await
+        .expect("the edit");
+    let after = version_of(&server, "mine").await;
+    assert_ne!(before, after);
+    assert_eq!(edited.version, after);
+}
+
+#[tokio::test]
+async fn a_save_gives_the_new_version() {
+    let dir = ConfigDir::empty();
+    let server = start(dir.path()).await;
+    let saved = server
+        .client()
+        .save_layout("mine", lines(TWO_LINES), None, None)
+        .await
+        .expect("the save")
+        .expect("a version");
+    assert_eq!(saved.as_str(), version_of(&server, "mine").await);
+}

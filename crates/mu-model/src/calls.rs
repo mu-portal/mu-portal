@@ -242,6 +242,7 @@ async fn save_layout(
         client
             .save_layout(&name, plan, device, key)
             .await
+            .map(drop)
             .map_err(|error| text_of(&error, UNKNOWN_RESULT))
     };
     Input::LayoutSaved(call.await)

@@ -31,6 +31,24 @@ impl std::fmt::Display for StoreHash {
     }
 }
 
+/// The version of a layout file, as the server gives it. A layout with no file has none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LayoutVersion(String);
+
+impl LayoutVersion {
+    /// The version in a message of the server, or none for an empty text.
+    #[must_use]
+    pub fn named(text: String) -> Option<Self> {
+        (!text.is_empty()).then_some(Self(text))
+    }
+
+    /// The version as the server gives it.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 /// What a client does after a failed fetch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Failure {
