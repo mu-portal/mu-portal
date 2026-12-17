@@ -65,7 +65,7 @@ Alternatives:
 
 `Snapshot::alert` becomes an `AlertInfo` with an `id` of the type `AlertId` and a `notice` of the type `NoticeInfo`. The notice of the statusline and the kept notices stay a `NoticeInfo`, because no command names them.
 
-`Notices::place` gives the next id to each warning and each error. `AlertId` is a counter in an opaque type in the form of `EditId`. The state stays free of a clock and of randomness, so a test gets the same ids each time. A later change can put another value into the type, and no client notices.
+`Notices::place` gives the next id to each warning and each error. `AlertId` is a counter in an opaque type, as `EditId` is. `EditId`, `AlertId` and `LayoutId` of D3 have the same form, so one small private macro in `edge.rs` defines the three types with `NONE` and `next`. They stay three types, so the compiler refuses an id of the wrong kind. The state stays free of a clock and of randomness, so a test gets the same ids each time. A later change can put another value into the type, and no client notices.
 
 `Notices::dismiss` takes the id and removes the alert with that id, whatever world has the focus. With no such alert, it changes nothing.
 
@@ -73,7 +73,7 @@ Alternatives:
 
 ### D3: The layout has an id that changes with its name or its content
 
-`Snapshot` gets the field `layout_id` of the type `LayoutId`, also a counter in an opaque type. `LayoutSet` keeps the last id with the name and the layout that it stands for. Its new method `stamp` takes the world in focus, compares the name and the layout of that world with the kept ones, and takes the next id if they differ.
+`Snapshot` gets the field `layout_id` of the type `LayoutId`, which the macro of D2 defines too. `LayoutSet` keeps the last id with the name and the layout that it stands for. Its new method `stamp` takes the world in focus, compares the name and the layout of that world with the kept ones, and takes the next id if they differ.
 
 Two places call `stamp`: `State::snapshot`, and the check of D6. So a layout that came and went with no snapshot between keeps the old id, and a command then runs. That is right, because the screen shows the same layout.
 
@@ -97,7 +97,7 @@ A typed command is checked before it runs, so its refusal leaves the text in the
 
 `focus-1` to `focus-9` take the world at that place of `seen.worlds`. If it does not show now, the warning is the one of `unknown_world`. A place past the end does nothing, as today.
 
-`focus-next` and `focus-prev` find `seen.focus` in `seen.worlds`. From there they go through the list in their direction, over the end too, and take the first other world that shows now. If none is left, or if the client showed no focus, nothing happens. `Session::beside` goes away, because nothing else uses it.
+`focus-next` and `focus-prev` find `seen.focus` in `seen.worlds`, also if that world left the list. From there they go through the list in their direction, over the end too, and take the first other world that shows now. If none is left, or if the client showed no focus, nothing happens. `Session::beside` goes away, because nothing else uses it.
 
 `focus` with a name does not change. The text names the target.
 
@@ -113,9 +113,9 @@ A typed command is checked before it runs, so its refusal leaves the text in the
 
 For the first two answers, the core compares `seen.focus` with its focus and `seen.layout` with the id that `stamp` gives. If one differs, the command does not run. The check comes before the core reads the argument. So a command with a bad argument also gets the warning about the layout if the layout changed.
 
-`LayoutUse` needs nothing, because it names the layout and sets the field of the device, whatever the screen shows. `LayoutList` and `LayoutPlan` only print. They print what the core holds now, which is the newer answer.
+`LayoutUse` needs nothing, because it names the layout and sets the field of the device, whatever the screen shows. The owner agreed to this exception. `LayoutList` and `LayoutPlan` only print. They print what the core holds now, which is the newer answer.
 
-A typed command that stops here counts as taken. So the client clears its editor, and the text is in the history of the shown world. The refusals of a layout command work in this way today.
+`State::send` asks the same question before it puts the text into the history. If the command stops, the core answers `Sent::Refused`, also for a quiet stop. So the text stays in the editor, and the user presses Enter to run it again. This holds too if the client showed no world, and such a text has no history to go to. A typed command for a world that left the list works in the same way.
 
 The alternative is to do the command on the shown layout if it still exists. But then the command changes a layout that is not on the screen, and the user does not see the result.
 
@@ -150,7 +150,7 @@ The change has no new entry, no new exit and no new seam, so it adds no span and
 ## Risks / Trade-offs
 
 - [A client gives a fresh snapshot in place of the one that it showed] → The type cannot hold that. The documentation of `Seen` says it, and two tests of the terminal client hold it for that client.
-- [A stale layout command surprises the user] → The warning says that nothing changed, and Up brings a typed command back.
+- [A stale layout command surprises the user] → The warning says that nothing changed, and a typed command stays in the editor.
 - [The compare of two layouts costs time in each snapshot] → A layout is a short list of sentences, and a copy of it is already in each snapshot. Task 5.1 runs the example `copy_cost` again.
 - [Another device changes the layout, and this core does not know it yet] → This change does not close that case. #626 does.
 
@@ -168,7 +168,7 @@ The change has no new entry, no new exit and no new seam, so it adds no span and
 
 ## Reuse
 
-- `AlertId` and `LayoutId`: the form of `EditId` in `crates/mu-model/src/edge.rs`.
+- `AlertId` and `LayoutId`: the form of `EditId` in `crates/mu-model/src/edge.rs`, through one macro for the three types.
 - `Snapshot::seen`: beside the other methods of `Snapshot` in `crates/mu-model/src/key.rs`.
 - The texts of the refusals of a world: `no_world` and `unknown_world` in `crates/mu-model/src/texts.rs`.
 - The warning of a layout command: `State::hint` in `crates/mu-model/src/state.rs`, because it is about one moment.

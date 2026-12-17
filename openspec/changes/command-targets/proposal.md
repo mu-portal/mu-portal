@@ -13,14 +13,14 @@ The change is tracked by issue #620. It comes before the Mac app (#555), because
 - `alert-dismiss` removes the alert that the client showed, and no other one.
 - `connect`, `disconnect` and `refresh-player-names` with no world act on the world that the client showed in focus.
 - `focus-1` to `focus-9`, `focus-next` and `focus-prev` count in the list of the worlds that the client showed.
-- A command that changes, saves or chooses the layout of the screen runs only if the client showed the layout that the core holds now.
+- A command that changes, saves or chooses the layout of the screen runs only if the client showed the layout that the core holds now. `/layout use` is no such command: it names its layout and sets the one of the device, so it runs in each case.
 - `layout-next` keeps the world and the layout of the key press until the server answers with the names of the layouts.
 - The page "Client layers" gets the three rules of the issue.
 
 What you notice, each time only if something changed in the moment before your key:
 
-- A command for a world that just left the list does nothing. The warning is `no world is named alpha/aria`, the same text as for a typed line. This also holds for `focus-3`.
-- A layout command does nothing after the focus or the layout changed. The warning is `the layout on the screen changed first, so this command changed nothing`. The text is in the history, so Up brings it back. These commands are `/place`, `/pane hide`, `/pane size`, `/output` and `/quiet` with a new value, `/layout insert`, `/layout delete`, `/layout edit`, `/layout save`, `/layout here` and `layout-next`.
+- A command for a world that just left the list does nothing. The warning is `no world is named alpha/aria`, the same text as for a typed command that names such a world. This also holds for `focus-3`.
+- A layout command does nothing after the focus or the layout changed. The warning is `the layout on the screen changed first, so this command changed nothing`. A typed command stays in the editor, so you press Enter to run it again. These commands are `/place`, `/pane hide`, `/pane size`, `/output` and `/quiet` with a new value, `/layout insert`, `/layout delete`, `/layout edit`, `/layout save`, `/layout here` and `layout-next`.
 - `pane-next` and a click on a title do nothing in that case, with no warning. You press the key again.
 - A dismiss of an alert that is gone does nothing, with no notice. A newer alert stays until you dismiss it too.
 - Nothing else changes: no key, command, default or limit.
