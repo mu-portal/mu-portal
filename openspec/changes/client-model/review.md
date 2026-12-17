@@ -1,10 +1,10 @@
 ---
 verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-17T12:25:13+00:00
-head: 4646883c148ef1be95721d97ddc21bdf02ef6885
-round: 7
-next_id: 27
+reviewed_at: 2026-12-17T13:05:13+00:00
+head: c6e0a1e82543d237edfce70fd303f09e377751b8
+round: 8
+next_id: 29
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -15,20 +15,12 @@ lenses:
 ---
 # Review
 
-## Escalation
-
-Round 7 is retry 2 of 2, and these still fail:
-
-- New lines come with their text: PARTIAL
-
-For each one, decide whether the spec, the code or the test is wrong. Change the delta spec, which starts a new pass, or fix the code or the test and run a pass with --full --reason.
-
 ## Findings
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-24 | verify | blocker | in-change | the requirement 'New lines come with their text' is PARTIAL: The four scenarios hold, and each has a test that fails without its behavior. The sentence "WHEN a pane gets lines, the core SHALL give the listener one change with the pane and the new lines" does not hold for one line that is no event of the journal. Input: an edit in arrange mode runs, then a Reset to 1 event, then that event. The last event ends the load, and end_load adds the notice `the journal loaded again, so arrange mode ended with no save` to the pane. Wrong result: the listener gets only the change that names the load, the notices and the pane, and no change with the notice line. The load requirement excepts only an event of the journal. See ver-1. | review > requirement — "New lines come with their text" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
-| R-26 | verify | blocker | in-change | One line that is no event of the journal still comes with no text: the notice of an edit that a load ended. Input: arrange mode runs in alpha/aria, then a Reset to 1 event, then that event. State::take adds the line of the event, and end_load then adds the notice `the journal loaded again, so arrange mode ended with no save`. The step is an event, so gather_lines drops the text of both lines. The listener gets one change that names the load, the notices and the pane, and no change with the notice line. If a Resumed ends the same load, the same notice comes with its text. The case of R-26 with the text /nosuch is fixed. | crates/mu-model/src/state.rs:174 — "self.outbox.gather_lines();" | In the arm ClientEvent::Event of on_client, call self.outbox.gather_lines() between on_event and move_load while a load runs, and remove the is_event branch with gather_lines from State::step. The lines of the event then wait, and flush_load gives the notice after the change of the end. Add a test to crates/mu-model/tests/load.rs: begin an edit, Reset to 1 event, send the line, and assert the change of the load and then the change with the notice text. If the owner wants the notice without its text, state that exception in the requirement and in D6 instead. | regression | severity? should-fix 0.68 | unmet-requirement |
+| R-28 | verify | blocker | in-change | the requirement 'An edit of the layout has one owner' is PARTIAL: The code holds: State::set_focus drops the edit before it moves the focus, so the layout from before the edit goes back under alpha/aria. But the scenario 'The focus moves during an edit' has no test that fails without that behavior. a_move_of_the_focus_ends_an_edit compares the layout of beta/bryn, which is on the screen after the move, with the layout from before the edit. Both worlds share one layout there, so a core that put the layout back under beta/bryn passes too (ver-1). The other four scenarios are covered. | review > requirement — "An edit of the layout has one owner" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-27 | verify | should-fix | in-change | The test of the scenario 'The focus moves during an edit' checks the layout on the screen after the move, and that is the layout of beta/bryn. The Rig has no world layout, so both worlds share one layout, and the test cannot tell whether the core put the layout back under alpha/aria. Suppose State::set_focus called drop_edit after focus_on. Then the layout from before the edit would go to beta/bryn, and with a world layout for alpha/aria that world would keep the edited layout. This test would still pass. The old test a_focus_move_ends_arrange_mode_and_puts_the_layout_back in crates/mu-tui/tests/arrange.rs has the same gap, and says so in its comment. | crates/mu-model/tests/layout_edit.rs:31 — "assert_eq!((snapshot.edit, &snapshot.layout.layout), (None, before));" | In a_move_of_the_focus_ends_an_edit, give alpha/aria a world layout of its own in the configuration of the Rig. After the move, also assert that beta/bryn shows its own layout. Then give the focus back to alpha/aria, and assert that its layout is the one from before the edit. |  |  | false-test |
 
 ## Repeats
 
@@ -51,6 +43,7 @@ None.
 | 5 | implementation | pass | db94f312be06b86f5a231ddc2bcf6b8ba0340d52 | d2d7ee84c778b455f0371a9fde73daddee86d9a8364b24b9f73a00001650120e | decb166a2a20 | changes-requested | 5 | 0 | 0 | 0 |  |
 | 6 | implementation | retry | d48a737ce9653c03776b84c04d89413d3d3f45ef | 635d12803650b350a09b44d56610c542d5a84df1e8837b1ae8c1d0b974253963 | decb166a2a20 | changes-requested | 1 | 0 | 1 | 20 |  |
 | 7 | implementation | retry | 4646883c148ef1be95721d97ddc21bdf02ef6885 | fba10d76d325067cf19e52d09cec6ffb9c6bc433c2e5f51e62cc0b33f1bb664f | decb166a2a20 | changes-requested | 0 | 0 | 2 | 0 | escalated: the operator picks spec, code or test |
+| 8 | implementation | pass | c6e0a1e82543d237edfce70fd303f09e377751b8 | 1b75616378a1bcd5c321e03b1849616959b7ad9dd0e8e5bc337e331da32f5f93 | 377b5b185231 | changes-requested | 2 | 0 | 0 | 2 |  |
 
 ## Judge
 
@@ -60,137 +53,142 @@ judge: 2 questions, 0.000 USD
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| The verbs take the client rules from the client library | MET | crates/mu-cli/tests/source_rules.rs:69 — "const TUI_PARTS: [&str; 1] = ["run"];"; crates/mu-cli/src/client.rs:175 — "match mu_tui::run(core, mu_model::system_ms, drive).await {"; crates/mu-cli/src/client.rs:79 — "mu_client::within(wait, call)"; crates/mu-cli/src/client.rs:12 — "use mu_client::{ClientError, PortalClient};"; crates/mu-cli/src/client.rs:161 — ".client_config(Kind::Tui.name(), Os::current().name(), device.as_str())"; crates/mu-cli/src/config_verb.rs:220 — "let file = mu_model::layout_file(&reply.layout);"; crates/mu-cli/src/layout_verb.rs:339 — "let file = mu_model::layout_file(&layout.plan);"; crates/mu-cli/tests/source_rules.rs:884 — "[tui_hit(1, "mu_tui::layout_file")]"; crates/mu-cli/tests/source_rules.rs:892 — "[tui_hit(1, "mu_tui::system_ms")]"; crates/mu-cli/tests/source_rules.rs:599 — ".flat_map(\|(name, text)\| scan(&format!("crates/mu-cli/{name}"), text, Rules::MU_CLI))" |  | 5 |
-| A snapshot gives the present state | MET | crates/mu-model/src/state.rs:246 — "pub(crate) fn snapshot(&mut self) -> Snapshot {"; crates/mu-model/src/state/lines.rs:96 — "newest: (self.end > self.first).then(\|\| self.end - 1),"; crates/mu-model/tests/snapshot.rs:16 — "fn a_world_with_lines() {"; crates/mu-model/tests/snapshot.rs:68 — "fn a_pane_that_a_reset_cleared() {"; crates/mu-model/tests/snapshot.rs:111 — "assert_eq!((rig.pane("side"), with_the_id), (side, 1));" |  | 5 |
-| A page gives lines by their number | MET | crates/mu-model/src/state/lines.rs:227 — "fn before(&self, before: u64, count: u32) -> Vec<Line> {"; crates/mu-model/src/state/lines.rs:164 — "self.drop_to(self.end.saturating_sub(self.capacity as u64));"; crates/mu-model/tests/lines.rs:87 — "assert_eq!(world.lines(Some(12), 5), each(10..=11));"; crates/mu-model/tests/lines.rs:93 — "assert_eq!(world.lines(None, 5000), each(1000..=1999));"; crates/mu-model/tests/lines.rs:135 — "assert_eq!(world.lines(None, 1000), each([10]));" |  | 5 |
-| The newest page holds the unfinished line | MET | crates/mu-model/src/state/lines.rs:359 — "unfinished: pane.unfinished.clone().filter(\|_\| before.is_none()),"; crates/mu-model/src/state/lines.rs:333 — "pane.unfinished = None;"; crates/mu-model/tests/lines.rs:148 — "(Some("HP: 10>".to_owned()), each([0]))"; crates/mu-model/tests/lines.rs:160 — "(None, vec![(1, "You rest.".to_owned())])" |  | 5 |
-| A line has a kind and no part of the theme | MET | crates/mu-model/src/server.rs:224 — "fn rows(&mut self, index: usize, event: &Event) -> Option<(LineKind, Vec<StyledText>)> {"; crates/mu-model/src/state/lines.rs:334 — "let owner = owner.world().filter(\|_\| pane.key.owner == Owner::All);"; crates/mu-model/tests/lines.rs:171 — "(LineKind::Notice(Level::Warning), "unknown command /nosuch")"; crates/mu-model/tests/lines.rs:188 — "assert_eq!((line.text.as_str(), line.runs), ("ab", vec![red]));"; crates/mu-model/tests/lines.rs:208 — "(Some(ARIA), "hi")" |  | 5 |
-| Each change has the next revision number | MET | crates/mu-model/src/outbox.rs:151 — "self.revision += 1;"; crates/mu-model/src/outbox.rs:53 — "pub(crate) const fn close(&mut self) -> u64 {"; crates/mu-model/tests/changes.rs:53 — "assert_eq!(numbers, [revision + 1, revision + 2]);"; crates/mu-model/tests/changes.rs:83 — "assert_eq!(rig.changed(), []);"; crates/mu-model/tests/changes.rs:522 — "prop_assert_eq!(state, want);" |  | 5 |
-| New lines come with their text | PARTIAL | crates/mu-model/src/outbox.rs:102 — "for (pane, oldest, line) in lines {"; crates/mu-model/src/outbox.rs:151 — "let last = self.changes.back_mut().filter(\|_\| !self.closed);"; crates/mu-model/src/state.rs:174 — "self.outbox.gather_lines();"; crates/mu-model/tests/changes.rs:98 — "assert_eq!(got, [west, east].map(\|pane\| Some((pane, vec!["hi"]))));"; crates/mu-model/tests/changes.rs:122 — "assert_eq!(got, [Some((rig.main(ARIA), vec!["one", "two", "three"]))]);"; crates/mu-model/tests/load.rs:86 — "assert_eq!(lines, [Some((main, vec!["unknown command /nosuch"]))]);" | The four scenarios hold, and each has a test that fails without its behavior. The sentence "WHEN a pane gets lines, the core SHALL give the listener one change with the pane and the new lines" does not hold for one line that is no event of the journal. Input: an edit in arrange mode runs, then a Reset to 1 event, then that event. The last event ends the load, and end_load adds the notice `the journal loaded again, so arrange mode ended with no save` to the pane. Wrong result: the listener gets only the change that names the load, the notices and the pane, and no change with the notice line. The load requirement excepts only an event of the journal. See ver-1. | 7 |
-| Each other change names its parts | MET | crates/mu-model/src/state.rs:572 — "fn differs(part: StatePart, a: &Snapshot, b: &Snapshot) -> bool {"; crates/mu-model/src/state/notices.rs:47 — "self.lasts.is_none_or(\|lasts\| now - self.since < lasts)"; crates/mu-model/tests/changes.rs:155 — "[parts(&[StatePart::Worlds, StatePart::Focus])]"; crates/mu-model/tests/changes.rs:163 — "assert_eq!(rig.changed(), [parts(&[StatePart::Pane(rig.main(ARIA))])]);"; crates/mu-model/tests/changes.rs:176 — "assert_eq!(rig.changed(), [parts(&[StatePart::Configuration])]);"; crates/mu-model/tests/changes.rs:197 — "(10_000, vec![parts(&[StatePart::Notices])], None)" |  | 5 |
-| The load of a journal gives one change for its lines | MET | crates/mu-model/src/state.rs:171 — "(true, true) if is_event => self.outbox.gather(),"; crates/mu-model/src/outbox.rs:110 — "pub(crate) fn flush_load(&mut self, differs: &dyn Fn(StatePart) -> bool) {"; crates/mu-model/src/server.rs:129 — "self.loads += 1;"; crates/mu-model/tests/load.rs:27 — "(vec![parts(&[StatePart::Load])], vec![parts(&end)])"; crates/mu-model/tests/load.rs:37 — "assert_eq!(rig.snapshot().load, Some(LoadInfo { read: 2, all: 3 }));"; crates/mu-model/tests/load.rs:47 — "assert_eq!((after.load, after.loads), (None, before + 1));"; crates/mu-model/tests/load.rs:59 — "assert_eq!(got, [Some((rig.main(ARIA), vec!["two"]))]);"; crates/mu-model/tests/load.rs:96 — "parts(&[StatePart::Worlds, StatePart::Returned])," |  | 5 |
-| A call does not wait for the listener | MET | crates/mu-model/src/drive.rs:154 — "listener.changed(change);"; crates/mu-model/src/outbox.rs:41 — "self.changes.pop_front()"; crates/mu-model/tests/drive.rs:100 — "assert_eq!((first, focus.as_deref()), (1, Some(ARIA)));"; crates/mu-model/tests/drive.rs:119 — "assert_eq!(receiver.recv().await, Some((1, 1, Some(BRYN.to_owned()))));"; crates/mu-model/tests/drive.rs:134 — "assert_eq!(revisions, (1..=last).collect::<Vec<_>>());" |  | 5 |
-| A text runs a command or goes to the world in focus | MET | crates/mu-model/src/commands.rs:278 — "None => self.send_text(world, text, mode).map(\|()\| Sent::Taken),"; crates/mu-model/src/texts.rs:39 — "self.session.at_mut(index).record(text);"; crates/mu-model/tests/commands.rs:41 — "assert_eq!(sends, [(ARIA.to_owned(), "look".to_owned())]);"; crates/mu-model/tests/commands.rs:91 — "(Sent::Taken, Some(BRYN))"; crates/mu-model/tests/commands.rs:102 — "Some(notice(Level::Warning, "unknown command /nosuch"))"; crates/mu-model/tests/commands.rs:114 — "assert!(alert.text.contains("the line goes nowhere"), "{alert:?}");" |  | 5 |
-| A client adds its own commands | MET | crates/mu-model/src/commands.rs:236 — "Self::Own(_) => Checked::Entry(EntryCall { name, arg }),"; crates/mu-model/src/matches.rs:112 — "own.chain(shared).collect()"; crates/mu-model/tests/commands.rs:124 — "assert_eq!(rig.send("/scroll-top"), Sent::Entry(call));"; crates/mu-model/tests/commands.rs:134 — "Some(notice(Level::Warning, "/scroll-top takes no argument"))"; crates/mu-model/tests/commands.rs:146 — "Some(notice(Level::Warning, "unknown command /scroll-top"))"; crates/mu-model/tests/commands.rs:156 — "["editor-next", "focus-next"]" |  | 5 |
-| A refused text waits for the client | MET | crates/mu-model/src/server.rs:390 — "self.give_back(Returns::Refused {"; crates/mu-model/src/state.rs:294 — "editors: self.editors_of(&world),"; crates/mu-model/src/texts.rs:147 — "world.take_back(&held, rest)"; crates/mu-model/tests/texts.rs:36 — "assert_eq!(rig.take_returned(&[(ARIA, "three")]), [pair(ARIA, "one")]);"; crates/mu-model/tests/texts.rs:78 — "assert_eq!((rig.changed(), returned(&rig)), (vec![], vec![]));"; crates/mu-model/tests/texts.rs:93 — "[vec!["down".to_owned()], vec!["gone".to_owned()]]"; crates/mu-model/tests/texts.rs:114 — "assert_eq!(rig.take_returned(&[(ARIA, "")]), [pair(ARIA, "two")]);"; crates/mu-tui/tests/update.rs:5200 — "assert_eq!(model.input_of("alpha/aria").as_deref(), Some("hi"));" |  | 5 |
-| The core walks the history of a world | MET | crates/mu-model/src/history.rs:57 — "pub fn older(&mut self, draft: impl FnOnce() -> String) -> Option<&str> {"; crates/mu-model/src/texts.rs:161 — "history.older(\|\| draft).map(str::to_owned)"; crates/mu-model/tests/texts.rs:135 — "(Some("two".to_owned()), Some("draft".to_owned()))"; crates/mu-model/tests/texts.rs:173 — "Rig::new().core.older(ARIA.to_owned(), "draft".to_owned()),"; crates/mu-model/tests/history.rs:19 — "assert_eq!((past.len(), past.get(0)), (1000, Some("1")));" |  | 5 |
-| A text and a walk name their world | MET | crates/mu-model/src/texts.rs:37 — "let index = self.session.find_shown(&id);"; crates/mu-model/src/texts.rs:160 — "let history = self.history_mut(world)?;"; crates/mu-tui/src/update.rs:1290 — "let sent = model.core().send(world, text, mode);"; crates/mu-model/tests/commands.rs:53 — "(Some(ARIA), vec![])"; crates/mu-model/tests/commands.rs:67 — ""no world is named alpha/aria, so the line goes nowhere""; crates/mu-model/tests/texts.rs:147 — "(Some("/focus beta/bryn"), None)" |  | 5 |
-| An edit of the layout has one owner | MET | crates/mu-model/src/state.rs:396 — "self.drop_edit()"; crates/mu-model/src/configure.rs:38 — "let ended = self.drop_edit();"; crates/mu-model/src/server.rs:127 — "load.ended = self.drop_edit().or(before);"; crates/mu-model/src/server.rs:314 — "self.say_ended("the server did not take the change", ended);"; crates/mu-model/src/state/layout_set.rs:229 — "if self.edit().is_some_and(\|edit\| edit.id == id) {"; crates/mu-model/tests/layout_edit.rs:31 — "assert_eq!((snapshot.edit, &snapshot.layout.layout), (None, before));"; crates/mu-model/tests/layout_edit.rs:50 — "assert_eq!(plans, [with_side(&before).file()]);"; crates/mu-model/tests/layout_edit.rs:58 — "assert_eq!((rig.layout(), saves(&rig)), (before, vec![]));"; crates/mu-model/tests/layout_edit.rs:106 — "assert_eq!((rig.layout(), rig.changed()), (before, vec![]));"; crates/mu-model/tests/layout_edit.rs:120 — "(before, Some(second))" |  | 5 |
-| The interface holds only owned values | MET | crates/mu-model/src/core.rs:88 — "pub fn send(&self, world: Option<String>, text: String, mode: SendMode) -> Sent {"; crates/mu-model/src/core.rs:191 — "fn changed(&self, change: Change);"; crates/mu-cli/tests/source_rules.rs:1331 — "assert_eq!(interface_hits("src/core.rs", text), ["send(text): &"]);"; crates/mu-cli/tests/source_rules.rs:1337 — "assert_eq!(interface_hits("src/core.rs", text), ["send: <T>"]);"; crates/mu-cli/tests/source_rules.rs:1343 — "assert_eq!(interface_hits("src/core.rs", text), ["changes: impl"]);"; crates/mu-cli/tests/source_rules.rs:1351 — "["Snapshot.plan: mu_proto"]"; crates/mu-cli/tests/source_rules.rs:1405 — "assert_eq!(hits, Vec::<&Hit>::new());" |  | 5 |
-| The core counts the changes for the listener | MET | crates/mu-model/src/telemetry.rs:15 — ""monotonic_counter.mu.client.changes" = 1_u64,"; crates/mu-model/src/telemetry.rs:21 — ""histogram.mu.client.listener.duration" = took.as_secs_f64() * 1000.0,"; crates/mu-cli/tests/client_library.rs:569 — "(Some(1), Some(1), 2)"; crates/mu-cli/tests/client_library.rs:613 — "assert!(!metrics.contains("secret"), "{metrics}");" |  | 5 |
-| An older line takes the theme in use | MET | crates/mu-tui/src/model.rs:560 — "self.panes.draw_with(&self.theme, &self.caps);"; crates/mu-tui/src/window.rs:283 — "pub(crate) fn set_look(&mut self, look: Look) -> bool {"; crates/mu-tui/src/window.rs:73 — "LineKind::Game \| LineKind::Echo(Sender::Player) => (line.text, spans_of(&line.runs)),"; crates/mu-tui/src/window.rs:81 — "(led(&self.theme, part, line.text), of_part(part))"; crates/mu-tui/tests/app.rs:4411 — "vec![Color::Magenta; 26]"; crates/mu-tui/tests/app.rs:4424 — "assert_eq!((before, after), (red.clone(), red));"; crates/mu-tui/tests/app.rs:4440 — "vec!["!!!! unknown command".to_owned(), command]" |  | 5 |
-| The alert bar and the statusline notice do not come back | MET | crates/mu-model/src/server.rs:72 — "self.replay_notices();"; crates/mu-model/src/state.rs:483 — "let kind = LineKind::Notice(kept.level());"; crates/mu-model/src/server.rs:80 — "self.return_waiting(STARTED_AGAIN);"; crates/mu-model/src/server.rs:301 — "self.notice(Level::Error, &format!("{world}: {reason}"));"; crates/mu-tui/tests/update.rs:2505 — "count(&rows, \|row\| row == support::warning("down")),"; crates/mu-tui/tests/update.rs:2536 — "assert_eq!((before, model.shows_an_alert()), (false, false));"; crates/mu-tui/tests/update.rs:2523 — "&& top.contains("2 lines that waited"),"; crates/mu-tui/tests/update.rs:2610 — "count(&rows, \|row\| row == support::error("alpha/aria: boom"))," |  | 6 |
-| The sub-models of the terminal client keep their fields private | MET | crates/mu-cli/tests/source_rules.rs:375 — "fn open_fields(after: &[TokenTree]) -> Vec<(usize, String)> {"; crates/mu-model/src/state/session.rs:303 — "pub(crate) struct Session {"; crates/mu-cli/tests/source_rules.rs:1094 — "assert_eq!(open_fields_of("mu-tui", "src/model/", &sub_models), []);"; crates/mu-cli/tests/source_rules.rs:1100 — "assert_eq!(open_fields_of("mu-model", "src/state/", &sub_models), []);"; crates/mu-cli/tests/source_rules.rs:1111 — "[field_hit(file, "focus")]" |  | 5 |
-| The terminal client changes its model without the view | MET | crates/mu-tui/src/run.rs:24 — "use crate::view::view;"; crates/mu-cli/tests/source_rules.rs:79 — "const VIEW_USERS: [&str; 2] = ["src/run.rs", "src/lib.rs"];"; crates/mu-cli/tests/source_rules.rs:988 — "fn source_of_mu_tui_names_no_view() {"; crates/mu-cli/tests/source_rules.rs:1031 — "[view_hit("src/model/keys.rs", "super::view")]" |  | 5 |
-| The crate of the screen rules links no terminal | MET | crates/mu-model/Cargo.toml:14 — "[dependencies]"; crates/mu-cli/tests/workspace_boundary.rs:1352 — ".filter(\|library\| links(&graph, "mu-model", library))"; crates/mu-cli/tests/workspace_boundary.rs:1354 — "assert_eq!(linked, Vec::<&str>::new());"; crates/mu-cli/tests/workspace_boundary.rs:900 — "forbidden_crate("mu-model", "ratatui")" |  | 5 |
-| The terminal client reaches the server through the screen rules | MET | crates/mu-tui/Cargo.toml:21 — "mu-model = { path = "../mu-model" }"; crates/mu-cli/tests/workspace_boundary.rs:28 — "("mu-tui", &["mu-config", "mu-model"]),"; crates/mu-cli/tests/workspace_boundary.rs:50 — "("mu-tui", &["mu-client", "mu-proto"]),"; crates/mu-cli/tests/workspace_boundary.rs:661 — "assert_eq!(violations(support::repo_root()), vec![]);"; crates/mu-cli/tests/workspace_boundary.rs:789 — "assert_eq!(violations(fixture.root()), forbidden("mu-tui", "mu-client"));" |  | 5 |
+| The verbs take the client rules from the client library | MET | crates/mu-cli/src/client.rs:175 — "match mu_tui::run(core, mu_model::system_ms, drive).await {"; crates/mu-cli/src/config_verb.rs:220 — "let file = mu_model::layout_file(&reply.layout);"; crates/mu-cli/src/layout_verb.rs:339 — "let file = mu_model::layout_file(&layout.plan);"; crates/mu-cli/src/client.rs:79 — "mu_client::within(wait, call)"; crates/mu-cli/tests/source_rules.rs:69 — "const TUI_PARTS: [&str; 1] = ["run"];"; crates/mu-cli/tests/source_rules.rs:883 — "[tui_hit(1, "mu_tui::layout_file")]"; crates/mu-cli/tests/source_rules.rs:891 — "[tui_hit(1, "mu_tui::system_ms")]"; crates/mu-cli/tests/source_rules.rs:598 — ".flat_map(\|(name, text)\| scan(&format!("crates/mu-cli/{name}"), text, Rules::MU_CLI))" |  | 8 |
+| A snapshot gives the present state | MET | crates/mu-model/src/state.rs:248 — "revision: self.outbox.close(),"; crates/mu-model/src/state/lines.rs:96 — "newest: (self.end > self.first).then(\|\| self.end - 1),"; crates/mu-model/src/state/lines.rs:189 — "self.first = self.end;"; crates/mu-model/tests/snapshot.rs:68 — "fn a_pane_that_a_reset_cleared() {"; crates/mu-model/tests/snapshot.rs:111 — "assert_eq!((rig.pane("side"), with_the_id), (side, 1));" |  | 8 |
+| A page gives lines by their number | MET | crates/mu-model/src/state/lines.rs:230 — ".saturating_sub(u64::from(count.min(PAGE_MAX)))"; crates/mu-model/src/state/lines.rs:354 — "let Some(pane) = self.get(id).filter(\|_\| count > 0) else {"; crates/mu-model/src/state/lines.rs:22 — "pub const CAPACITY: usize = 100_000;"; crates/mu-model/tests/lines.rs:87 — "assert_eq!(world.lines(Some(12), 5), each(10..=11));"; crates/mu-model/tests/lines.rs:93 — "assert_eq!(world.lines(None, 5000), each(1000..=1999));" |  | 8 |
+| The newest page holds the unfinished line | MET | crates/mu-model/src/state/lines.rs:333 — "pane.unfinished = None;"; crates/mu-model/src/state/lines.rs:359 — "unfinished: pane.unfinished.clone().filter(\|_\| before.is_none()),"; crates/mu-model/tests/lines.rs:148 — "(Some("HP: 10>".to_owned()), each([0]))"; crates/mu-model/tests/lines.rs:160 — "(None, vec![(1, "You rest.".to_owned())])" |  | 8 |
+| A line has a kind and no part of the theme | MET | crates/mu-model/src/state.rs:565 — "self.push_to(key, owner, LineKind::Notice(level), &text.into());"; crates/mu-model/src/state/lines.rs:334 — "let owner = owner.world().filter(\|_\| pane.key.owner == Owner::All);"; crates/mu-model/tests/lines.rs:171 — "(LineKind::Notice(Level::Warning), "unknown command /nosuch")"; crates/mu-model/tests/lines.rs:188 — "assert_eq!((line.text.as_str(), line.runs), ("ab", vec![red]));" |  | 8 |
+| Each change has the next revision number | MET | crates/mu-model/src/outbox.rs:178 — "self.revision += 1;"; crates/mu-model/src/state.rs:234 — "end(&mut self.outbox, &\|part\| differs(part, &seen, &self.seen));"; crates/mu-model/tests/changes.rs:53 — "assert_eq!(numbers, [revision + 1, revision + 2]);"; crates/mu-model/tests/changes.rs:86 — "assert_eq!(rig.changed(), []);"; crates/mu-model/tests/changes.rs:531 — "prop_assert_eq!(state, want);" |  | 8 |
+| New lines come with their text | MET | crates/mu-model/src/outbox.rs:99 — "parts.append(&mut self.made);"; crates/mu-model/src/outbox.rs:159 — "let last = self.changes.back_mut().filter(\|_\| !self.closed);"; crates/mu-model/tests/changes.rs:97 — "assert_eq!(changed[0], parts(&[west, east].map(StatePart::Pane)));"; crates/mu-model/tests/changes.rs:110 — "let want = [(west, "one"), (east, "one"), (west, "two"), (east, "two")];"; crates/mu-model/tests/changes.rs:122 — "assert_eq!(got, [Some((rig.main(ARIA), vec!["one", "two", "three"]))]);" |  | 8 |
+| Each other change names its parts | MET | crates/mu-model/src/state.rs:582 — "StatePart::Notices => a.status != b.status \|\| a.alert != b.alert,"; crates/mu-model/src/state.rs:203 — "let due = now < self.now \|\| self.next_end().is_some_and(\|end\| end <= now);"; crates/mu-model/tests/changes.rs:154 — "[parts(&[StatePart::Worlds, StatePart::Focus])]"; crates/mu-model/tests/changes.rs:192 — "assert_eq!((rig.changed(), rig.snapshot().alert), (vec![], warning));"; crates/mu-model/tests/changes.rs:175 — "assert_eq!(rig.changed(), [parts(&[StatePart::Configuration])]);" |  | 8 |
+| The load of a journal gives one change for its lines | MET | crates/mu-model/src/state.rs:171 — "(true, true) if is_event => self.outbox.gather(),"; crates/mu-model/src/server.rs:116 — "self.outbox.gather_panes();"; crates/mu-model/src/load.rs:52 — "let count = \|seq: u64\| seq.saturating_add(1).saturating_sub(self.first);"; crates/mu-model/tests/load.rs:27 — "(vec![parts(&[StatePart::Load])], vec![parts(&end)])"; crates/mu-model/tests/load.rs:37 — "assert_eq!(rig.snapshot().load, Some(LoadInfo { read: 2, all: 3 }));"; crates/mu-model/tests/load.rs:152 — "parts(&[StatePart::Worlds, StatePart::Returned])," |  | 8 |
+| The cause of a notice decides when it comes during a load | MET | crates/mu-model/src/server.rs:116 — "self.outbox.gather_panes();"; crates/mu-model/src/outbox.rs:100 — "parts.extend(got.intersection(&self.gathered));"; crates/mu-model/src/state.rs:174 — "self.flush(Outbox::flush_load);"; crates/mu-model/tests/load.rs:136 — "assert_eq!((during, rig.changed()), (vec![], vec![parts(&end)]));"; crates/mu-model/tests/load.rs:86 — "assert_eq!(lines, [Some((main, vec!["unknown command /nosuch"]))]);"; crates/mu-model/tests/load.rs:120 — "assert_eq!(lines, [Some((main, vec![notice]))]);" |  | 8 |
+| A call does not wait for the listener | MET | crates/mu-model/src/drive.rs:147 — "let Taken { effects, change } = port.take();"; crates/mu-model/src/drive.rs:154 — "listener.changed(change);"; crates/mu-model/tests/drive.rs:100 — "assert_eq!((first, focus.as_deref()), (1, Some(ARIA)));"; crates/mu-model/tests/drive.rs:119 — "assert_eq!(receiver.recv().await, Some((1, 1, Some(BRYN.to_owned()))));"; crates/mu-model/tests/drive.rs:134 — "assert_eq!(revisions, (1..=last).collect::<Vec<_>>());" |  | 8 |
+| A text runs a command or goes to the world in focus | MET | crates/mu-model/src/commands.rs:277 — "let sent = match command::parse(text, text.len()) {"; crates/mu-model/src/texts.rs:39 — "self.session.at_mut(index).record(text);"; crates/mu-model/tests/commands.rs:42 — "assert_eq!(rig.core.history(ARIA.to_owned()), ["look"]);"; crates/mu-model/tests/commands.rs:91 — "(Sent::Taken, Some(BRYN))"; crates/mu-model/tests/commands.rs:102 — "Some(notice(Level::Warning, "unknown command /nosuch"))"; crates/mu-model/tests/commands.rs:114 — "assert!(alert.text.contains("the line goes nowhere"), "{alert:?}");" |  | 8 |
+| A client adds its own commands | MET | crates/mu-model/src/commands.rs:236 — "Self::Own(_) => Checked::Entry(EntryCall { name, arg }),"; crates/mu-model/src/commands.rs:334 — "let given = arity(entry.arg(), given.map(str::to_owned), &shown)?;"; crates/mu-model/tests/commands.rs:124 — "assert_eq!(rig.send("/scroll-top"), Sent::Entry(call));"; crates/mu-model/tests/commands.rs:134 — "Some(notice(Level::Warning, "/scroll-top takes no argument"))"; crates/mu-model/tests/commands.rs:146 — "Some(notice(Level::Warning, "unknown command /scroll-top"))"; crates/mu-model/tests/commands.rs:156 — "["editor-next", "focus-next"]" |  | 8 |
+| A refused text waits for the client | MET | crates/mu-model/src/texts.rs:146 — "let held = world.history_mut().end_walk().unwrap_or(typed);"; crates/mu-model/src/texts.rs:96 — "&format!("{reason}{}", in_history(kept)),"; crates/mu-model/tests/texts.rs:36 — "assert_eq!(rig.take_returned(&[(ARIA, "three")]), [pair(ARIA, "one")]);"; crates/mu-model/tests/texts.rs:49 — "assert_eq!(returned(&with_a_refusal()), [ARIA]);"; crates/mu-model/tests/texts.rs:78 — "assert_eq!((rig.changed(), returned(&rig)), (vec![], vec![]));"; crates/mu-model/tests/texts.rs:93 — "[vec!["down".to_owned()], vec!["gone".to_owned()]]"; crates/mu-tui/tests/update.rs:5258 — "assert_eq!(model.input_of("alpha/aria").as_deref(), Some("hi"));" |  | 8 |
+| The core walks the history of a world | MET | crates/mu-model/src/texts.rs:161 — "history.older(\|\| draft).map(str::to_owned)"; crates/mu-model/src/texts.rs:166 — "self.history_mut(world)?.newer()"; crates/mu-model/tests/texts.rs:135 — "(Some("two".to_owned()), Some("draft".to_owned()))"; crates/mu-model/tests/texts.rs:173 — "Rig::new().core.older(ARIA.to_owned(), "draft".to_owned())," |  | 8 |
+| A text and a walk name their world | MET | crates/mu-model/src/texts.rs:37 — "let index = self.session.find_shown(&id);"; crates/mu-model/src/texts.rs:160 — "let history = self.history_mut(world)?;"; crates/mu-model/tests/commands.rs:53 — "(Some(ARIA), vec![])"; crates/mu-model/tests/commands.rs:67 — ""no world is named alpha/aria, so the line goes nowhere""; crates/mu-model/tests/texts.rs:147 — "(Some("/focus beta/bryn"), None)" |  | 8 |
+| An edit of the layout has one owner | PARTIAL | crates/mu-model/src/layouts.rs:75 — "if self.layouts.edit().is_none_or(\|edit\| edit.id != id) {"; crates/mu-model/src/state.rs:396 — "self.drop_edit()"; crates/mu-model/tests/layout_edit.rs:50 — "assert_eq!(plans, [with_side(&before).file()]);"; crates/mu-model/tests/layout_edit.rs:120 — "(before, Some(second))"; crates/mu-model/tests/layout_edit.rs:31 — "assert_eq!((snapshot.edit, &snapshot.layout.layout), (None, before));" | The code holds: State::set_focus drops the edit before it moves the focus, so the layout from before the edit goes back under alpha/aria. But the scenario 'The focus moves during an edit' has no test that fails without that behavior. a_move_of_the_focus_ends_an_edit compares the layout of beta/bryn, which is on the screen after the move, with the layout from before the edit. Both worlds share one layout there, so a core that put the layout back under beta/bryn passes too (ver-1). The other four scenarios are covered. | 8 |
+| The interface holds only owned values | MET | crates/mu-cli/tests/source_rules.rs:72 — "const INTERFACE: [&str; 2] = ["src/core.rs", "src/edge.rs"];"; crates/mu-model/src/core.rs:88 — "pub fn send(&self, world: Option<String>, text: String, mode: SendMode) -> Sent {"; crates/mu-cli/tests/source_rules.rs:1330 — "assert_eq!(interface_hits("src/core.rs", text), ["send(text): &"]);"; crates/mu-cli/tests/source_rules.rs:1342 — "assert_eq!(interface_hits("src/core.rs", text), ["changes: impl"]);"; crates/mu-cli/tests/source_rules.rs:1404 — "assert_eq!(hits, Vec::<&Hit>::new());" |  | 8 |
+| The core counts the changes for the listener | MET | crates/mu-model/src/telemetry.rs:15 — ""monotonic_counter.mu.client.changes" = 1_u64,"; crates/mu-model/src/telemetry.rs:21 — ""histogram.mu.client.listener.duration" = took.as_secs_f64() * 1000.0,"; crates/mu-cli/tests/client_library.rs:569 — "(Some(1), Some(1), 2)"; crates/mu-cli/tests/client_library.rs:613 — "assert!(!metrics.contains("secret"), "{metrics}");" |  | 8 |
+| An older line takes the theme in use | MET | crates/mu-tui/src/window.rs:79 — "LineKind::Notice(level) => {"; crates/mu-tui/src/window.rs:73 — "LineKind::Game \| LineKind::Echo(Sender::Player) => (line.text, spans_of(&line.runs)),"; crates/mu-tui/src/window.rs:287 — "self.look = look;"; crates/mu-tui/src/model.rs:574 — "self.panes.draw_with(&self.theme, &self.caps);"; crates/mu-tui/tests/app.rs:4411 — "vec![Color::Magenta; 26]"; crates/mu-tui/tests/app.rs:4424 — "assert_eq!((before, after), (red.clone(), red));"; crates/mu-tui/tests/app.rs:4440 — "vec!["!!!! unknown command".to_owned(), command]" |  | 8 |
+| The alert bar and the statusline notice do not come back | MET | crates/mu-model/src/server.rs:72 — "self.replay_notices();"; crates/mu-model/src/state.rs:485 — "push_to(panes, outbox, key, owner, kind, &kept.text().into());"; crates/mu-model/src/server.rs:306 — "self.notice(Level::Error, &format!("{world}: {reason}"));"; crates/mu-model/src/texts.rs:93 — "self.keep_notice("; crates/mu-tui/tests/update.rs:2511 — "(1, false),"; crates/mu-tui/tests/update.rs:2526 — "&& top.contains("2 lines that waited"),"; crates/mu-tui/tests/update.rs:2613 — "count(&rows, \|row\| row == support::error("alpha/aria: boom"))," |  | 8 |
+| The sub-models of the terminal client keep their fields private | MET | crates/mu-cli/tests/source_rules.rs:331 — "if rules.private_fields && name == "struct" {"; crates/mu-cli/tests/source_rules.rs:1080 — "files.iter().any(\|(name, _)\| *name == file),"; crates/mu-cli/tests/source_rules.rs:1098 — "let sub_models = ["session", "layout_set", "notices", "lines"];"; crates/mu-cli/tests/source_rules.rs:1110 — "[field_hit(file, "focus")]" |  | 8 |
+| The terminal client changes its model without the view | MET | crates/mu-cli/tests/source_rules.rs:79 — "const VIEW_USERS: [&str; 2] = ["src/run.rs", "src/lib.rs"];"; crates/mu-cli/tests/source_rules.rs:146 — "parts: Parts::Forbidden(&["view"]),"; crates/mu-cli/tests/source_rules.rs:988 — "let hits: Vec<Hit> = mu_tui_sources()"; crates/mu-cli/tests/source_rules.rs:1001 — "[view_hit("src/update.rs", "crate::view")]" |  | 8 |
+| The crate of the screen rules links no terminal | MET | crates/mu-model/Cargo.toml:16 — "mu-client = { path = "../mu-client" }"; crates/mu-cli/tests/workspace_boundary.rs:152 — ""mu-model","; crates/mu-cli/tests/workspace_boundary.rs:900 — "forbidden_crate("mu-model", "ratatui")"; crates/mu-cli/tests/workspace_boundary.rs:1352 — ".filter(\|library\| links(&graph, "mu-model", library))" |  | 8 |
+| The terminal client reaches the server through the screen rules | MET | crates/mu-tui/Cargo.toml:21 — "mu-model = { path = "../mu-model" }"; crates/mu-cli/tests/workspace_boundary.rs:28 — "("mu-tui", &["mu-config", "mu-model"]),"; crates/mu-cli/tests/workspace_boundary.rs:50 — "("mu-tui", &["mu-client", "mu-proto"]),"; crates/mu-cli/tests/workspace_boundary.rs:789 — "assert_eq!(violations(fixture.root()), forbidden("mu-tui", "mu-client"));"; crates/mu-cli/tests/workspace_boundary.rs:886 — "assert_eq!(violations(fixture.root()), forbidden("mu-model", "mu-tui"));" |  | 8 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| A client rule from the terminal client | crates/mu-cli/tests/source_rules.rs: a_client_rule_from_mu_tui_is_reported | covered | pass | 5 |
-| A client rule in a group of imports | crates/mu-cli/tests/source_rules.rs: a_grouped_use_of_a_client_rule_is_reported | covered | pass | 5 |
-| An import of each name | crates/mu-cli/tests/source_rules.rs: a_glob_of_mu_tui_is_reported | covered | pass | 5 |
-| Another name for the terminal client | crates/mu-cli/tests/source_rules.rs: a_rename_of_mu_tui_is_reported | covered | pass | 5 |
-| Another name inside a group | crates/mu-cli/tests/source_rules.rs: a_self_rename_in_a_group_is_reported | covered | pass | 5 |
-| A part that the verbs can name | crates/mu-cli/tests/source_rules.rs: the_allowed_parts_of_mu_tui_pass | covered | pass | 5 |
-| The writer of a layout file from the terminal client | crates/mu-cli/tests/source_rules.rs: the_writer_of_a_layout_file_from_mu_tui_is_reported | covered | pass | 5 |
-| The clock from the terminal client | crates/mu-cli/tests/source_rules.rs: the_clock_from_mu_tui_is_reported | covered | pass | 5 |
-| The source as it is | crates/mu-cli/tests/source_rules.rs: source_of_mu_cli_keeps_its_rules | covered | pass | 5 |
-| A world with lines | crates/mu-model/tests/snapshot.rs: a_world_with_lines | covered | pass | 5 |
-| No world | crates/mu-model/tests/snapshot.rs: no_world | covered | pass | 5 |
-| A pane with no line | crates/mu-model/tests/snapshot.rs: a_pane_that_a_reset_cleared | covered | pass | 5 |
-| A pane that the layout hides and shows again | crates/mu-model/tests/snapshot.rs: a_hidden_pane_keeps_its_id | covered | pass | 5 |
-| A world without the focus gets a line | crates/mu-model/tests/snapshot.rs: an_unseen_world | covered | pass | 5 |
-| The newest lines | crates/mu-model/tests/lines.rs: the_newest_lines | covered | pass | 5 |
-| The lines before a line | crates/mu-model/tests/lines.rs: the_lines_before_a_line | covered | pass | 5 |
-| Fewer lines than the client asks for | crates/mu-model/tests/lines.rs: fewer_lines_than_the_count | covered | pass | 5 |
-| The oldest lines are gone | crates/mu-model/tests/lines.rs: the_oldest_lines_are_gone | covered | pass | 5 |
-| A page before the oldest line | crates/mu-model/tests/lines.rs: a_page_before_the_oldest_line_is_empty | covered | pass | 5 |
-| A page before the first line | crates/mu-model/tests/lines.rs: a_page_before_line_0_is_empty | covered | pass | 5 |
-| A page with no line | crates/mu-model/tests/lines.rs: a_count_of_0_gives_an_empty_page | covered | pass | 5 |
-| A large page | crates/mu-model/tests/lines.rs: a_page_holds_at_most_1000_lines | covered | pass | 5 |
-| A line number past the end | crates/mu-model/tests/lines.rs: a_number_past_the_end | covered | pass | 5 |
-| A pane that the core does not hold | crates/mu-model/tests/lines.rs: an_unknown_pane_has_an_empty_page | covered | pass | 5 |
-| The numbers after a reset | crates/mu-model/tests/lines.rs: the_numbers_go_on_after_a_reset | covered | pass | 5 |
-| A prompt | crates/mu-model/tests/lines.rs: a_prompt_is_the_unfinished_line | covered | pass | 5 |
-| The line after a prompt | crates/mu-model/tests/lines.rs: the_next_line_removes_the_prompt | covered | pass | 5 |
-| A notice | crates/mu-model/tests/lines.rs: a_notice_has_its_kind | covered | pass | 5 |
-| A line with a color of the game | crates/mu-model/tests/lines.rs: a_game_color_is_a_run | covered | pass | 5 |
-| A pane of all worlds | crates/mu-model/tests/lines.rs: a_line_names_its_owner | covered | pass | 5 |
-| Two changes | crates/mu-model/tests/changes.rs: two_changes_have_two_numbers | covered | pass | 5 |
-| A snapshot includes a change that the listener did not get yet | crates/mu-model/tests/changes.rs: a_snapshot_holds_a_waiting_change | covered | pass | 5 |
-| A state from a snapshot and the later changes | crates/mu-model/tests/changes.rs: a_snapshot_and_the_later_changes_give_the_state | covered | pass | 5 |
-| A command that changes nothing | crates/mu-model/tests/changes.rs: a_command_with_no_effect_gives_no_change | covered | pass | 5 |
-| A line in two panes | crates/mu-model/tests/changes.rs: a_line_in_two_panes | covered | pass | 7 |
-| Lines that wait for the listener | crates/mu-model/tests/changes.rs: waiting_lines_are_one_change | covered | pass | 7 |
-| Two lines in two panes | crates/mu-model/tests/changes.rs: two_lines_in_two_panes_are_four_changes | covered | pass | 7 |
-| A snapshot between two lines | crates/mu-model/tests/changes.rs: a_snapshot_closes_a_change | covered | pass | 7 |
-| The focus moves | crates/mu-model/tests/changes.rs: a_move_of_the_focus_names_its_parts | covered | pass | 5 |
-| A prompt changes | crates/mu-model/tests/changes.rs: a_prompt_names_its_pane | covered | pass | 5 |
-| The theme changes | crates/mu-model/tests/changes.rs: a_theme_names_the_configuration | covered | pass | 5 |
-| A notice goes after its time | crates/mu-model/tests/changes.rs: an_expired_notice_names_the_notices | covered | pass | 5 |
-| A notice shows until its time | crates/mu-model/tests/changes.rs: an_expired_notice_names_the_notices | covered | pass | 5 |
-| A journal with 3 events | crates/mu-model/tests/load.rs: a_load_gives_one_change_at_its_end | covered | pass | 5 |
-| A refused text during the load | crates/mu-model/tests/load.rs: a_refused_text_during_a_load | covered | pass | 5 |
-| A snapshot during the load | crates/mu-model/tests/load.rs: a_snapshot_counts_the_load | covered | pass | 5 |
-| A load between two snapshots | crates/mu-model/tests/load.rs: a_snapshot_after_the_load_counts_it | covered | pass | 5 |
-| The first line after the load | crates/mu-model/tests/load.rs: the_first_line_after_the_load | covered | pass | 5 |
-| A listener that does not return | crates/mu-model/tests/drive.rs: a_call_returns_while_the_listener_waits | covered | pass | 5 |
-| A listener that takes a snapshot | crates/mu-model/tests/drive.rs: a_listener_takes_a_snapshot | covered | pass | 5 |
-| A line for the game | crates/mu-model/tests/commands.rs: a_line_goes_to_the_world_in_focus | covered | pass | 5 |
-| A command that every client has | crates/mu-model/tests/commands.rs: a_shared_command_runs | covered | pass | 5 |
-| A bad command | crates/mu-model/tests/commands.rs: an_unknown_command_is_refused | covered | pass | 5 |
-| No world has the focus | crates/mu-model/tests/commands.rs: a_line_with_no_world_is_refused | covered | pass | 5 |
-| A command of the client | crates/mu-model/tests/commands.rs: an_entry_of_the_client_comes_back | covered | pass | 5 |
-| An argument that a command of the client does not take | crates/mu-model/tests/commands.rs: an_entry_of_the_client_takes_no_argument | covered | pass | 5 |
-| A command that another client has | crates/mu-model/tests/commands.rs: an_entry_of_another_client_is_unknown | covered | pass | 5 |
-| The matches of a command | crates/mu-model/tests/commands.rs: the_matches_hold_both_tables | covered | pass | 5 |
-| The server refuses a line | crates/mu-model/tests/texts.rs: a_refused_text_goes_to_the_editor | covered | pass | 5 |
-| A client that missed the change | crates/mu-model/tests/texts.rs: a_snapshot_names_a_returned_text | covered | pass | 5 |
-| A refused text of a world that left the list | crates/mu-tui/tests/update.rs: a_returned_text_waits_in_an_editor_of_the_layout_of_its_world | covered | pass | 5 |
-| A second take | crates/mu-model/tests/texts.rs: a_second_take_gives_nothing | covered | pass | 5 |
-| Two refusals before one take | crates/mu-model/tests/texts.rs: two_worlds_in_one_take | covered | pass | 5 |
-| One step back and forward | crates/mu-model/tests/texts.rs: a_walk_gives_the_draft_back | covered | pass | 5 |
-| No older text | crates/mu-model/tests/texts.rs: an_empty_history_gives_no_text | covered | pass | 5 |
-| The focus moved before the line came | crates/mu-model/tests/commands.rs: a_line_goes_to_the_world_of_its_editor | covered | pass | 5 |
-| A line of a world that left the list | crates/mu-model/tests/commands.rs: a_line_of_a_world_that_left_the_list_is_refused | covered | pass | 5 |
-| The focus moved before a step of the history | crates/mu-model/tests/texts.rs: a_walk_is_in_the_named_world | covered | pass | 5 |
-| An edit that the client saves | crates/mu-model/tests/layout_edit.rs: an_edit_ends_with_a_save | covered | pass | 5 |
-| An edit that the client gives up | crates/mu-model/tests/layout_edit.rs: an_edit_ends_with_no_save | covered | pass | 5 |
-| The focus moves during an edit | crates/mu-model/tests/layout_edit.rs: a_move_of_the_focus_ends_an_edit | covered | pass | 5 |
-| A late step during a new edit | crates/mu-model/tests/layout_edit.rs: a_late_step_leaves_a_new_edit | covered | pass | 5 |
-| A late step | crates/mu-model/tests/layout_edit.rs: a_late_step_changes_nothing | covered | pass | 5 |
-| A borrowed argument | crates/mu-cli/tests/source_rules.rs: a_borrowed_argument_is_reported | covered | pass | 5 |
-| A generic call | crates/mu-cli/tests/source_rules.rs: a_type_parameter_is_reported | covered | pass | 5 |
-| A stream as a result | crates/mu-cli/tests/source_rules.rs: a_stream_is_reported | covered | pass | 5 |
-| A field with a type of the API | crates/mu-cli/tests/source_rules.rs: a_field_of_the_api_is_reported | covered | pass | 5 |
-| The interface as it is | crates/mu-cli/tests/source_rules.rs: the_interface_of_mu_model_holds_owned_values | covered | pass | 5 |
-| A line and a move of the focus | crates/mu-cli/tests/client_library.rs: a_change_is_counted | covered | pass | 5 |
-| The text of a line stays out | crates/mu-cli/tests/client_library.rs: no_metric_holds_a_text | covered | pass | 5 |
-| A change of the theme changes an older line | crates/mu-tui/tests/app.rs: a_change_of_the_theme_changes_an_older_notice | covered | pass | 5 |
-| A change of the theme leaves the text of a game | crates/mu-tui/tests/app.rs: a_change_of_the_theme_leaves_a_game_line | covered | pass | 5 |
-| A longer leader wraps an older line again | crates/mu-tui/tests/app.rs: a_longer_leader_wraps_again | covered | pass | 5 |
-| A Reset after a dismiss | crates/mu-tui/tests/update.rs: a_reset_after_a_dismiss | covered | pass | 6 |
-| A Reset while lines wait | crates/mu-tui/tests/update.rs: a_reset_while_lines_wait | covered | pass | 6 |
-| A failed connect after a Reset | crates/mu-tui/tests/update.rs: a_failed_control_comes_back_after_a_reset | covered | pass | 6 |
-| The sub-models keep the rule | crates/mu-cli/tests/source_rules.rs: sub_models_of_mu_tui_keep_their_fields_private, sub_models_of_mu_model_keep_their_fields_private | covered | pass | 5 |
-| An open field is reported | crates/mu-cli/tests/source_rules.rs: an_open_field_is_reported | covered | pass | 5 |
-| An open field of a tuple struct is reported | crates/mu-cli/tests/source_rules.rs: an_open_field_of_a_tuple_struct_is_reported | covered | pass | 5 |
-| An open method passes | crates/mu-cli/tests/source_rules.rs: an_open_method_passes | covered | pass | 5 |
-| The source of mu-tui keeps the rule | crates/mu-cli/tests/source_rules.rs: source_of_mu_tui_names_no_view | covered | pass | 5 |
-| A path to the view is reported | crates/mu-cli/tests/source_rules.rs: a_path_to_the_view_is_reported | covered | pass | 5 |
-| The view in a group of imports is reported | crates/mu-cli/tests/source_rules.rs: the_view_in_a_group_is_reported | covered | pass | 5 |
-| A path from a parent module is reported | crates/mu-cli/tests/source_rules.rs: a_super_path_to_the_view_is_reported | covered | pass | 5 |
-| Another name for the view is reported | crates/mu-cli/tests/source_rules.rs: another_name_for_the_view_is_reported | covered | pass | 5 |
-| The event loop names the view | crates/mu-cli/tests/source_rules.rs: the_event_loop_names_the_view | covered | pass | 5 |
-| A variable with the name of the view passes | crates/mu-cli/tests/source_rules.rs: a_variable_named_view_passes | covered | pass | 5 |
-| A terminal crate in the screen rules | crates/mu-cli/tests/workspace_boundary.rs: model_to_ratatui_fails | covered | pass | 5 |
-| The crates that the screen rules link | crates/mu-cli/tests/workspace_boundary.rs: mu_model_links_no_terminal | covered | pass | 5 |
-| An edge to the client library | crates/mu-cli/tests/workspace_boundary.rs: tui_to_client_fails | covered | pass | 5 |
-| A test that names the client library | crates/mu-cli/tests/workspace_boundary.rs: a_test_of_the_tui_names_the_client | covered | pass | 5 |
-| An edge from the screen rules to the terminal client | crates/mu-cli/tests/workspace_boundary.rs: model_to_tui_fails | covered | pass | 5 |
+| A client rule from the terminal client | crates/mu-cli/tests/source_rules.rs: a_client_rule_from_mu_tui_is_reported | covered | pass | 8 |
+| A client rule in a group of imports | crates/mu-cli/tests/source_rules.rs: a_grouped_use_of_a_client_rule_is_reported | covered | pass | 8 |
+| An import of each name | crates/mu-cli/tests/source_rules.rs: a_glob_of_mu_tui_is_reported | covered | pass | 8 |
+| Another name for the terminal client | crates/mu-cli/tests/source_rules.rs: a_rename_of_mu_tui_is_reported | covered | pass | 8 |
+| Another name inside a group | crates/mu-cli/tests/source_rules.rs: a_self_rename_in_a_group_is_reported | covered | pass | 8 |
+| A part that the verbs can name | crates/mu-cli/tests/source_rules.rs: the_allowed_parts_of_mu_tui_pass | covered | pass | 8 |
+| The writer of a layout file from the terminal client | crates/mu-cli/tests/source_rules.rs: the_writer_of_a_layout_file_from_mu_tui_is_reported | covered | pass | 8 |
+| The clock from the terminal client | crates/mu-cli/tests/source_rules.rs: the_clock_from_mu_tui_is_reported | covered | pass | 8 |
+| The source as it is | crates/mu-cli/tests/source_rules.rs: source_of_mu_cli_keeps_its_rules | covered | pass | 8 |
+| A world with lines | crates/mu-model/tests/snapshot.rs: a_world_with_lines | covered | pass | 8 |
+| No world | crates/mu-model/tests/snapshot.rs: no_world | covered | pass | 8 |
+| A pane with no line | crates/mu-model/tests/snapshot.rs: a_pane_that_a_reset_cleared | covered | pass | 8 |
+| A pane that the layout hides and shows again | crates/mu-model/tests/snapshot.rs: a_hidden_pane_keeps_its_id | covered | pass | 8 |
+| A world without the focus gets a line | crates/mu-model/tests/snapshot.rs: an_unseen_world | covered | pass | 8 |
+| The newest lines | crates/mu-model/tests/lines.rs: the_newest_lines | covered | pass | 8 |
+| The lines before a line | crates/mu-model/tests/lines.rs: the_lines_before_a_line | covered | pass | 8 |
+| Fewer lines than the client asks for | crates/mu-model/tests/lines.rs: fewer_lines_than_the_count | covered | pass | 8 |
+| The oldest lines are gone | crates/mu-model/tests/lines.rs: the_oldest_lines_are_gone | covered | pass | 8 |
+| A page before the oldest line | crates/mu-model/tests/lines.rs: a_page_before_the_oldest_line_is_empty | covered | pass | 8 |
+| A page before the first line | crates/mu-model/tests/lines.rs: a_page_before_line_0_is_empty | covered | pass | 8 |
+| A page with no line | crates/mu-model/tests/lines.rs: a_count_of_0_gives_an_empty_page | covered | pass | 8 |
+| A large page | crates/mu-model/tests/lines.rs: a_page_holds_at_most_1000_lines | covered | pass | 8 |
+| A line number past the end | crates/mu-model/tests/lines.rs: a_number_past_the_end | covered | pass | 8 |
+| A pane that the core does not hold | crates/mu-model/tests/lines.rs: an_unknown_pane_has_an_empty_page | covered | pass | 8 |
+| The numbers after a reset | crates/mu-model/tests/lines.rs: the_numbers_go_on_after_a_reset | covered | pass | 8 |
+| A prompt | crates/mu-model/tests/lines.rs: a_prompt_is_the_unfinished_line | covered | pass | 8 |
+| The line after a prompt | crates/mu-model/tests/lines.rs: the_next_line_removes_the_prompt | covered | pass | 8 |
+| A notice | crates/mu-model/tests/lines.rs: a_notice_has_its_kind | covered | pass | 8 |
+| A line with a color of the game | crates/mu-model/tests/lines.rs: a_game_color_is_a_run | covered | pass | 8 |
+| A pane of all worlds | crates/mu-model/tests/lines.rs: a_line_names_its_owner | covered | pass | 8 |
+| Two changes | crates/mu-model/tests/changes.rs: two_changes_have_two_numbers | covered | pass | 8 |
+| A snapshot includes a change that the listener did not get yet | crates/mu-model/tests/changes.rs: a_snapshot_holds_a_waiting_change | covered | pass | 8 |
+| A state from a snapshot and the later changes | crates/mu-model/tests/changes.rs: a_snapshot_and_the_later_changes_give_the_state | covered | pass | 8 |
+| A command that changes nothing | crates/mu-model/tests/changes.rs: a_command_with_no_effect_gives_no_change | covered | pass | 8 |
+| A line in two panes | crates/mu-model/tests/changes.rs: a_line_in_two_panes | covered | pass | 8 |
+| The first line of a new pane | crates/mu-model/tests/changes.rs: a_line_in_two_panes | covered | pass | 8 |
+| Lines that wait for the listener | crates/mu-model/tests/changes.rs: waiting_lines_are_one_change | covered | pass | 8 |
+| Two lines in two panes | crates/mu-model/tests/changes.rs: two_lines_in_two_panes_are_four_changes | covered | pass | 8 |
+| A snapshot between two lines | crates/mu-model/tests/changes.rs: a_snapshot_closes_a_change | covered | pass | 8 |
+| The focus moves | crates/mu-model/tests/changes.rs: a_move_of_the_focus_names_its_parts | covered | pass | 8 |
+| A prompt changes | crates/mu-model/tests/changes.rs: a_prompt_names_its_pane | covered | pass | 8 |
+| The theme changes | crates/mu-model/tests/changes.rs: a_theme_names_the_configuration | covered | pass | 8 |
+| A notice goes after its time | crates/mu-model/tests/changes.rs: an_expired_notice_names_the_notices | covered | pass | 8 |
+| A notice shows until its time | crates/mu-model/tests/changes.rs: an_expired_notice_names_the_notices | covered | pass | 8 |
+| A journal with 3 events | crates/mu-model/tests/load.rs: a_load_gives_one_change_at_its_end | covered | pass | 8 |
+| A refused text during the load | crates/mu-model/tests/load.rs: a_refused_text_during_a_load | covered | pass | 8 |
+| A snapshot during the load | crates/mu-model/tests/load.rs: a_snapshot_counts_the_load | covered | pass | 8 |
+| A load between two snapshots | crates/mu-model/tests/load.rs: a_snapshot_after_the_load_counts_it | covered | pass | 8 |
+| The first line after the load | crates/mu-model/tests/load.rs: the_first_line_after_the_load | covered | pass | 8 |
+| A hint about a line of the journal | crates/mu-model/tests/load.rs: a_hint_about_a_line_of_the_journal_waits_for_the_end | covered | pass | 8 |
+| A command during the load | crates/mu-model/tests/load.rs: a_notice_during_a_load_names_a_pane_that_the_load_filled | covered | pass | 8 |
+| An edit that the load ended | crates/mu-model/tests/load.rs: the_notice_of_an_edit_that_a_load_ended_comes_with_its_text | covered | pass | 8 |
+| A listener that does not return | crates/mu-model/tests/drive.rs: a_call_returns_while_the_listener_waits | covered | pass | 8 |
+| A listener that takes a snapshot | crates/mu-model/tests/drive.rs: a_listener_takes_a_snapshot | covered | pass | 8 |
+| A line for the game | crates/mu-model/tests/commands.rs: a_line_goes_to_the_world_in_focus | covered | pass | 8 |
+| A command that every client has | crates/mu-model/tests/commands.rs: a_shared_command_runs | covered | pass | 8 |
+| A bad command | crates/mu-model/tests/commands.rs: an_unknown_command_is_refused | covered | pass | 8 |
+| No world has the focus | crates/mu-model/tests/commands.rs: a_line_with_no_world_is_refused | covered | pass | 8 |
+| A command of the client | crates/mu-model/tests/commands.rs: an_entry_of_the_client_comes_back | covered | pass | 8 |
+| An argument that a command of the client does not take | crates/mu-model/tests/commands.rs: an_entry_of_the_client_takes_no_argument | covered | pass | 8 |
+| A command that another client has | crates/mu-model/tests/commands.rs: an_entry_of_another_client_is_unknown | covered | pass | 8 |
+| The matches of a command | crates/mu-model/tests/commands.rs: the_matches_hold_both_tables | covered | pass | 8 |
+| The server refuses a line | crates/mu-model/tests/texts.rs: a_refused_text_goes_to_the_editor | covered | pass | 8 |
+| A client that missed the change | crates/mu-model/tests/texts.rs: a_snapshot_names_a_returned_text | covered | pass | 8 |
+| A refused text of a world that left the list | crates/mu-tui/tests/update.rs: a_returned_text_waits_in_an_editor_of_the_layout_of_its_world | covered | pass | 8 |
+| A second take | crates/mu-model/tests/texts.rs: a_second_take_gives_nothing | covered | pass | 8 |
+| Two refusals before one take | crates/mu-model/tests/texts.rs: two_worlds_in_one_take | covered | pass | 8 |
+| One step back and forward | crates/mu-model/tests/texts.rs: a_walk_gives_the_draft_back | covered | pass | 8 |
+| No older text | crates/mu-model/tests/texts.rs: an_empty_history_gives_no_text | covered | pass | 8 |
+| The focus moved before the line came | crates/mu-model/tests/commands.rs: a_line_goes_to_the_world_of_its_editor | covered | pass | 8 |
+| A line of a world that left the list | crates/mu-model/tests/commands.rs: a_line_of_a_world_that_left_the_list_is_refused | covered | pass | 8 |
+| The focus moved before a step of the history | crates/mu-model/tests/texts.rs: a_walk_is_in_the_named_world | covered | pass | 8 |
+| An edit that the client saves | crates/mu-model/tests/layout_edit.rs: an_edit_ends_with_a_save | covered | pass | 8 |
+| An edit that the client gives up | crates/mu-model/tests/layout_edit.rs: an_edit_ends_with_no_save | covered | pass | 8 |
+| The focus moves during an edit | crates/mu-model/tests/layout_edit.rs: a_move_of_the_focus_ends_an_edit | partial | pass | 8 |
+| A late step during a new edit | crates/mu-model/tests/layout_edit.rs: a_late_step_leaves_a_new_edit | covered | pass | 8 |
+| A late step | crates/mu-model/tests/layout_edit.rs: a_late_step_changes_nothing | covered | pass | 8 |
+| A borrowed argument | crates/mu-cli/tests/source_rules.rs: a_borrowed_argument_is_reported | covered | pass | 8 |
+| A generic call | crates/mu-cli/tests/source_rules.rs: a_type_parameter_is_reported | covered | pass | 8 |
+| A stream as a result | crates/mu-cli/tests/source_rules.rs: a_stream_is_reported | covered | pass | 8 |
+| A field with a type of the API | crates/mu-cli/tests/source_rules.rs: a_field_of_the_api_is_reported | covered | pass | 8 |
+| The interface as it is | crates/mu-cli/tests/source_rules.rs: the_interface_of_mu_model_holds_owned_values | covered | pass | 8 |
+| A line and a move of the focus | crates/mu-cli/tests/client_library.rs: a_change_is_counted | covered | pass | 8 |
+| The text of a line stays out | crates/mu-cli/tests/client_library.rs: no_metric_holds_a_text | covered | pass | 8 |
+| A change of the theme changes an older line | crates/mu-tui/tests/app.rs: a_change_of_the_theme_changes_an_older_notice | covered | pass | 8 |
+| A change of the theme leaves the text of a game | crates/mu-tui/tests/app.rs: a_change_of_the_theme_leaves_a_game_line | covered | pass | 8 |
+| A longer leader wraps an older line again | crates/mu-tui/tests/app.rs: a_longer_leader_wraps_again | covered | pass | 8 |
+| A Reset after a dismiss | crates/mu-tui/tests/update.rs: a_reset_after_a_dismiss | covered | pass | 8 |
+| A Reset while lines wait | crates/mu-tui/tests/update.rs: a_reset_while_lines_wait | covered | pass | 8 |
+| A failed connect after a Reset | crates/mu-tui/tests/update.rs: a_failed_control_comes_back_after_a_reset | covered | pass | 8 |
+| The sub-models keep the rule | crates/mu-cli/tests/source_rules.rs: sub_models_of_mu_tui_keep_their_fields_private, sub_models_of_mu_model_keep_their_fields_private | covered | pass | 8 |
+| An open field is reported | crates/mu-cli/tests/source_rules.rs: an_open_field_is_reported | covered | pass | 8 |
+| An open field of a tuple struct is reported | crates/mu-cli/tests/source_rules.rs: an_open_field_of_a_tuple_struct_is_reported | covered | pass | 8 |
+| An open method passes | crates/mu-cli/tests/source_rules.rs: an_open_method_passes | covered | pass | 8 |
+| The source of mu-tui keeps the rule | crates/mu-cli/tests/source_rules.rs: source_of_mu_tui_names_no_view | covered | pass | 8 |
+| A path to the view is reported | crates/mu-cli/tests/source_rules.rs: a_path_to_the_view_is_reported | covered | pass | 8 |
+| The view in a group of imports is reported | crates/mu-cli/tests/source_rules.rs: the_view_in_a_group_is_reported | covered | pass | 8 |
+| A path from a parent module is reported | crates/mu-cli/tests/source_rules.rs: a_super_path_to_the_view_is_reported | covered | pass | 8 |
+| Another name for the view is reported | crates/mu-cli/tests/source_rules.rs: another_name_for_the_view_is_reported | covered | pass | 8 |
+| The event loop names the view | crates/mu-cli/tests/source_rules.rs: the_event_loop_names_the_view | covered | pass | 8 |
+| A variable with the name of the view passes | crates/mu-cli/tests/source_rules.rs: a_variable_named_view_passes | covered | pass | 8 |
+| A terminal crate in the screen rules | crates/mu-cli/tests/workspace_boundary.rs: model_to_ratatui_fails | covered | pass | 8 |
+| The crates that the screen rules link | crates/mu-cli/tests/workspace_boundary.rs: mu_model_links_no_terminal | covered | pass | 8 |
+| An edge to the client library | crates/mu-cli/tests/workspace_boundary.rs: tui_to_client_fails | covered | pass | 8 |
+| A test that names the client library | crates/mu-cli/tests/workspace_boundary.rs: a_test_of_the_tui_names_the_client | covered | pass | 8 |
+| An edge from the screen rules to the terminal client | crates/mu-cli/tests/workspace_boundary.rs: model_to_tui_fails | covered | pass | 8 |
 
 ### Not run
 
@@ -296,11 +294,14 @@ None.
 - exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=the_next_line_removes_the_prompt)'`
 - exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=the_numbers_go_on_after_a_reset)'`
 - exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=the_oldest_lines_are_gone)'`
+- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_hint_about_a_line_of_the_journal_waits_for_the_end)'`
 - exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_load_gives_one_change_at_its_end)'`
+- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_notice_during_a_load_names_a_pane_that_the_load_filled)'`
 - exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_refused_text_during_a_load)'`
 - exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_snapshot_after_the_load_counts_it)'`
 - exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_snapshot_counts_the_load)'`
 - exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=the_first_line_after_the_load)'`
+- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=the_notice_of_an_edit_that_a_load_ended_comes_with_its_text)'`
 - exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=a_hidden_pane_keeps_its_id)'`
 - exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=a_pane_that_a_reset_cleared)'`
 - exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=a_world_with_lines)'`
@@ -327,10 +328,26 @@ None.
 
 ## Lens notes
 
-- verify: R-24 is gone: flush names a new pane first and then gives its first line with the text, and the two tests of `pages` start from the GIVEN of their scenarios with no extra line.
-- verify: The two tests of `pages` also see one change that names the two new panes before the changes with lines. D5 states that change, so it lowers no grade.
-- verify: A client that reads a named pane again still shows the notice of ver-1, and a_load_ends_an_edit proves that the pane holds it. The defect is in what the listener gets. The property test cannot see it, because its follower reads each named pane again.
-- verify: The hint of a stream with no output, for an event of the journal, also comes with no text during a load. It is a result of that event, so the load requirement covers it.
+- verify: Batch 1 read the read checks of tasks 7.1, 7.2, 7.3 and 7.5. Each document makes its statement: client-layers.md gives the Apple M4 Max machine and the times of a page of 200 lines, a snapshot and a change; its Screen rules row names mu-model only; workspace.md lists mu-model in the crate table; the Screen rules node of target-state.json has the type backend, which the legend names Built.
+- verify: apply.json lists all 33 tasks as done, so there is no open-task finding.
+- verify: The source of mu-cli names mu_tui only at crates/mu-cli/src/client.rs:175 (mu_tui::run). The clock and the layout writer come from mu_model (client.rs:175, config_verb.rs:220, layout_verb.rs:339). The time limit wraps mu_client::within (client.rs:79), the errors are mu_client::ClientError, and the configuration fetch is PortalClient::client_config.
+- verify: Each probe test asserts the exact hit list, so a TUI_PARTS that also held layout_file, system_ms or timed, or an empty TUI_PARTS, fails one of them. The probes run the scan of the test file itself, which the requirement names as its subject; source_of_mu_cli_keeps_its_rules runs that scan on the real source of mu-cli.
+- verify: R-24 is gone at head: Outbox::flush names the panes that the step made (outbox.rs:99) before their lines, and a_line_in_two_panes and two_lines_in_two_panes_are_four_changes now start with no pane of west or east and assert the change of the made panes and then the line changes. Without the made set, the change of the panes would come after the lines and changed[0] would fail.
+- verify: R-26 is gone at head: Outbox::flush keeps the lines and adds the gathered panes that got lines to the first change (outbox.rs:100), so a line that no event adds comes with its text after a change that names its pane. a_notice_during_a_load_names_a_pane_that_the_load_filled asserts both changes, and each_line_comes_with_its_text excepts only lines of journal events.
+- verify: During a load, a client call or a non-event input whose clock passes the end of a notice gives two changes: move_clock flushes the Notices part at state.rs:207-208, and the flush of the step then names the parts of the input. D5 says parts of one step go out as one change. This breaks no requirement of this batch, and the order still gives the present state, so it is a note only.
+- verify: Read checks of tasks.md are for batch 1, so this batch wrote no unstated-document finding.
+- verify: No new or changed test of this batch waits on another component: the tests of mu-model in this batch drive Core and Port directly, with a thread-local clock.
+- verify: The row R-26 of prior.json (a new line of a pane that the load touched came with no text) is fixed at head: Outbox::flush names the pane first and then adds the line, and a_notice_during_a_load_names_a_pane_that_the_load_filled asserts the warning line with its text.
+- verify: Wait in a_change_is_counted: Memory::run uses a current-thread runtime, and drive calls telemetry::heard right after listener.changed with no await between them. So both counts exist before the test task resumes on the second change. No race.
+- verify: Wait in a_call_returns_while_the_listener_waits: the test waits for a signal that the listener sends from inside changed, so the listener holds the first change when the test calls the core. No race.
+- verify: The scenario 'A command that changes nothing' and the other requirements outside this batch were not graded here.
+- verify: R-25 (resolved) stays fixed: a_reset_after_a_dismiss, a_reset_shows_no_alert and a_failed_control_comes_back_after_a_reset now send a first Reset, so the second Reset makes Session::reset give true, and State::on_client clears the panes of the worlds and calls replay_notices.
+- verify: The theme reaches the window through the real path in the tests: Client::apply_config feeds the configuration to the port, and the change reaches Model::set_theme through config.rs, Panes::draw_with and Window::set_look.
+- verify: unlisted-edge: crates/mu-tui/src/lib.rs re-exports items of the view at the crate root (pub use view::{catalog_blocks, drawn_blocks, view}). A file such as src/update.rs can call crate::drawn_blocks without the module name view, and the rule of the view reports nothing. The requirement names the module only, so this is no defect.
+- verify: The tests of the private fields and of the view probe the scanner in crates/mu-cli/tests/source_rules.rs. The requirements make that scanner the subject (The test of the source rules SHALL read each file as tokens), so these tests are not graded not-our-code.
+- verify: Checked against the code: D1 (ALLOWED_EDGES, ALLOWED_DEV_EDGES and the ALLOWED_CRATES list of mu-model match the table and the list of D1; nucleo-matcher is off the list of mu-tui), D3 (the rule reads src/state of mu-model and src/model of mu-tui), and I6 (mu_model_links_no_terminal exists in its Enforced file). The source rule of the three files is gone from source_rules.rs, as the REMOVED requirement says.
+- verify: The source of mu-tui names mu_client and mu_proto only in the #[cfg(test)] module of crates/mu-tui/src/window.rs, which only builds with the dev-dependencies.
+- verify: Verification runs 1 (workspace_boundary) and 9 (source_rules) passed. All tasks of apply.json are done. This batch reads no read check.
 
 ## Ledger
 
@@ -358,9 +375,11 @@ None.
 | R-20 | 5 | 6 | blocker | in-change | unmet-requirement | ["artifact",["specs/client-model/spec.md","Requirement: New lines come with their text"],"WHEN a pane gets lines, the core SHALL give the listener one change with the pane and the new lines."] | resolved | resolved in round 6 from fixed de944ede71654187030457d2cd5eb38253e260a1 | 5 |  | severity? should-fix 0.81 | The first line of an output other than `main` gives the listener no change with that line. The line makes the pane, the new pane is marked as a part, and the flush then drops the line and names the pane. So with the GIVEN of the scenario `A line in two panes`, the listener gets one change that names both panes and holds no text. The scenario `Two lines in two panes` gives three changes and not four. Both tests first send an extra line that the scenarios do not state, so they do not show it. |
 | R-21 | 5 | 6 | should-fix | in-change | drift | ["artifact",["design.md","D9: The terminal client holds a window of copied lines"],"Otherwise the window starts again at the new lines, and a read of an older line loads the page that holds it."] | resolved | resolved in round 6 from fixed 2f7997f35aef4b0a8a86ae4db3bcb705b0418ed1 | 5 |  |  | ver-1.1: D9 says that a window restarts at the new lines whenever they do not follow its last line. The code does that only for a window that reaches the newest line. A window of older lines stays where it is, and design.md does not record that exception.; ver-4.1: D9 says that a window starts again at new lines that do not follow its last line. The code has a third case that D9 does not name: a window that shows older lines stays where it is and takes only the new end number. |
 | R-22 | 5 | 6 | should-fix | in-change | wrong-behaviour | ["path","crates/mu-tui/src/update.rs",831] | resolved | resolved in round 6 from fixed 51f15ce9fb4ac11a4d46ba14868d78d8459d885e | 5 |  |  | The first move of a border drag can begin an edit on a core whose focus or configuration changed after the press, and the terminal client then shows the layout of the press there. Order of events: a press on a border in the layout of `alpha/aria`; the core moves the focus to `beta/bryn`, or applies a new configuration; the loop takes the mouse event before the change. `begin_edit` starts the edit on the new layout and syncs, and `drag_left` still gives the step that it built from the old layout to `show_edit`. After a move of the focus, `follow_focus` already dropped the drag, so the release ends nothing: the layout of `alpha/aria` stays on the screen of `beta/bryn`, the edit stays open, and the next drag or arrange save stores it. After a new configuration, the drag goes on, and its release saves the old layout over the new one. |
-| R-24 | 5 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"New lines come with their text"] | fixed | 46ee6e44aff8db2bd4bbb3495e68468901ee6344 | 7 |  |  | the requirement 'New lines come with their text' is PARTIAL: The sentence "WHEN a pane gets lines, the core SHALL give the listener one change with the pane and the new lines" does not hold for the first line of an output other than `main`. Input: a layout with the outputs `west` and `east` that show `pages`, and one game line in `pages`. Result: one change that names the two panes, with no line. The tests of `A line in two panes` and `Two lines in two panes` send an extra line first, so they do not test the GIVEN of the scenarios. The join of waiting lines and the close by a snapshot hold. |
+| R-24 | 5 | 8 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"New lines come with their text"] | resolved | resolved in round 8 from fixed 46ee6e44aff8db2bd4bbb3495e68468901ee6344 | 7 |  |  | the requirement 'New lines come with their text' is PARTIAL: The sentence "WHEN a pane gets lines, the core SHALL give the listener one change with the pane and the new lines" does not hold for the first line of an output other than `main`. Input: a layout with the outputs `west` and `east` that show `pages`, and one game line in `pages`. Result: one change that names the two panes, with no line. The tests of `A line in two panes` and `Two lines in two panes` send an extra line first, so they do not test the GIVEN of the scenarios. The join of waiting lines and the close by a snapshot hold. |
 | R-25 | 5 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The alert bar and the statusline notice do not come back"] | resolved | resolved in round 6 from fixed 5f377cd67ec5027a2e2b46832f8055ff8e6a8b74 | 5 |  |  | the requirement 'The alert bar and the statusline notice do not come back' is PARTIAL: The code holds. Two scenarios have no test that fails without their behavior. The tests a_reset_after_a_dismiss and a_failed_control_comes_back_after_a_reset send one Reset to a client that got no event. Session::reset gives false for that first Reset, so State::on_client clears no pane and calls no replay_notices. The line from before the Reset just stays. The first test passes with a replay that puts the notice into the alert bar again, and with a refusal that is not kept. The second test passes when on_control_error calls hint in place of notice. No other test covers these: the tests with a real replay use errors of a list and assert nothing about the alert bar. To fix it, send one Reset or one game line at the start of each of the two tests, and of a_reset_shows_no_alert, as hint_does_not_come_back_after_a_reset does. |
-| R-26 | 6 | 7 | blocker | in-change | unmet-requirement | ["path","crates/mu-model/src/outbox.rs",93] | fixed | 46ee6e44aff8db2bd4bbb3495e68468901ee6344 | 7 |  | severity? should-fix 0.68 | While a journal loads, a new line that is no event of the journal comes with no text if the load already touched its pane. The flush moves such a line out of the lines and only names its pane. The requirement gives each pane that gets lines a change with the new lines, and the load requirement excepts only an event of the journal. Neither the specs nor design.md state this exception. Example: a Reset to 3 events, one line of alpha/aria, then the text /nosuch. The listener gets one change that names the notices and the pane, and no change with the warning line. |
+| R-26 | 6 | 8 | blocker | in-change | unmet-requirement | ["path","crates/mu-model/src/outbox.rs",93] | resolved | resolved in round 8 from fixed 46ee6e44aff8db2bd4bbb3495e68468901ee6344 | 7 |  | severity? should-fix 0.68 | While a journal loads, a new line that is no event of the journal comes with no text if the load already touched its pane. The flush moves such a line out of the lines and only names its pane. The requirement gives each pane that gets lines a change with the new lines, and the load requirement excepts only an event of the journal. Neither the specs nor design.md state this exception. Example: a Reset to 3 events, one line of alpha/aria, then the text /nosuch. The listener gets one change that names the notices and the pane, and no change with the warning line. |
+| R-27 | 8 | 8 | should-fix | in-change | false-test | ["path","crates/mu-model/tests/layout_edit.rs",31] | fixed | c576e572678b003338f91bab8f9093b140bbbe1d | 8 |  |  | The test of the scenario 'The focus moves during an edit' checks the layout on the screen after the move, and that is the layout of beta/bryn. The Rig has no world layout, so both worlds share one layout, and the test cannot tell whether the core put the layout back under alpha/aria. Suppose State::set_focus called drop_edit after focus_on. Then the layout from before the edit would go to beta/bryn, and with a world layout for alpha/aria that world would keep the edited layout. This test would still pass. The old test a_focus_move_ends_arrange_mode_and_puts_the_layout_back in crates/mu-tui/tests/arrange.rs has the same gap, and says so in its comment. |
+| R-28 | 8 | 8 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"An edit of the layout has one owner"] | fixed | c576e572678b003338f91bab8f9093b140bbbe1d | 8 |  |  | the requirement 'An edit of the layout has one owner' is PARTIAL: The code holds: State::set_focus drops the edit before it moves the focus, so the layout from before the edit goes back under alpha/aria. But the scenario 'The focus moves during an edit' has no test that fails without that behavior. a_move_of_the_focus_ends_an_edit compares the layout of beta/bryn, which is on the screen after the move, with the layout from before the edit. Both worlds share one layout there, so a core that put the layout back under beta/bryn passes too (ver-1). The other four scenarios are covered. |
 
 ## Reviewed files
 
@@ -382,7 +401,7 @@ None.
 | crates/mu-cli/tests/fixtures/base/crates/mu-tui/Cargo.toml | b021533e71703f513b5fdf332887a97ae1846641 | sha256:5445eb11014050047a6cba1dacdac7e4f6a3569a87bf946be95744dc3308b1a0 |
 | crates/mu-cli/tests/layout.rs | 4bfc0d6357bf7e00d03f6df00c6ca3f26a67686e | sha256:a234db56373eab6d13ad464009939791925118349d34c4fa3f7221cbe2aeb969 |
 | crates/mu-cli/tests/screen_text.rs | 61803116ae300d45bf6bfc753dea9744d5977a95 | sha256:8272cf020f6a7f7d6f3c16dd0b0d86bd35c4cb17885eb06353008f19676e7de5 |
-| crates/mu-cli/tests/source_rules.rs | 20ca178fbbabdc04b12bff35148481aef040a3a8 | sha256:6405a7e1dd0b18c49149ddf39a0bd7c11d0bca65654a211354ae58b2d70c5a31 |
+| crates/mu-cli/tests/source_rules.rs | 5bb3937fa248f9d3f01db03f36139b12db1a3874 | sha256:13aa36ea9e9e4db58f3a9ebc2e66c748a53a88d4331c8dcdfb3aef74a1489f15 |
 | crates/mu-cli/tests/workspace_boundary.rs | dcfe47de59f685bca9e098575af4e50ea0005615 | sha256:e3798c31110a0569d8ad728f19241eb45f90de7060277b89fabe8579a1af042d |
 | crates/mu-config/src/theme.rs | 4b2061bbc7cfbbc8b3920996fea8257cdf3ab42e | sha256:a1bf6317e0dd4393df64b2246b7e254bd4ed9cd37932b072a030a8ab315b0256 |
 | crates/mu-model/Cargo.toml | e2751e0be4d2d661ce14d780c94f06fb4a23dd23 | sha256:91494697072e852738dfff3aa7532c5b6d3e19183c7157f812fd0a7bdb5bd89c |
@@ -403,11 +422,11 @@ None.
 | crates/mu-model/src/load.rs | a56433ad76b762bb2b06e0f9069d171e868114a7 | sha256:2b3ba7eb99e9547ca3d1ad068aaa6ea712f3a1fc23298d127b36bfbad24f05a3 |
 | crates/mu-model/src/matches.rs | 9d14244dd367c28647e0b0fb2aa438525e1b3753 | sha256:4018eeced0060dad4ec10bc99437126b18b4d7c05758206eced87d209d20aed9 |
 | crates/mu-model/src/names.rs | 3e514149b5808e9e0e1b4a665ba7355ba9acbd47 | sha256:4cca8d2426f43b01c988bc82a01b815095520d321a95b46691e774cb25d42daf |
-| crates/mu-model/src/outbox.rs | b52d5ee05b8a70d0ce6a2729086a16fb723e54a6 | sha256:77973c6621c82fa28f0eb91fccb098020b50cbbd7295d2d5fca7bb1b2809c77f |
+| crates/mu-model/src/outbox.rs | bfdaf219fe36acd8ba8ee49cb8db3faa75c0e6a3 | sha256:3bedcc2501624b98fabe83051542c1a46807494d05abae7769c8dcb449eee15a |
 | crates/mu-model/src/plan.rs | 2d172cb26af2700ed76235a3dfc4deee65c1cd83 | sha256:dec36f4af212c877e094aa9e53efa2c90f6a0032bff417e9e0ceff5be46d64fb |
 | crates/mu-model/src/rank.rs | 3dc1cbf197c687878324656bf3de0ab77def930c | sha256:30319068156ba7c4807546835c1f4ec7cb9a532f0cfb8260a4171c10929a4105 |
-| crates/mu-model/src/server.rs | 9b4a67a26ee223fd33c8eaab132eb7d1617d0e1d | sha256:7b0c2180ffe9db25a402a646a009afa884bf960fc2888abd1d575fbdaca2ee28 |
-| crates/mu-model/src/state.rs | cc05d46c551266f6e7f44aa832f7d1d5e6cdaa4b | sha256:577354a972dd2e0c8ebba5296e5a68b8b64b533d01c58d0bb718a42baf9a435e |
+| crates/mu-model/src/server.rs | 8b0fe5c0dfffce526fa9b20d13f063a62505eb55 | sha256:e9620f43e655f2985eacbef0de12b1afe8dca96a2a9ece10ca58ce58280a028f |
+| crates/mu-model/src/state.rs | 6f2438e495b03ee3149665df62434b6c6b0a6e6a | sha256:a73c123efcc24a656ac44154785a8c935db75a57d5d5b9170ea24a58e58d45ae |
 | crates/mu-model/src/state/layout_set.rs | b03fca70ee6fa19b795b2c79ffc22ae330a93cbe | sha256:563c87f35f0230548d6a1803480920180093352b18dd83ca6ebda7d34e6c0813 |
 | crates/mu-model/src/state/layout_set/tests.rs | 59e57a139c25a76a19fa6c3b0b6f56bb29277d8b | sha256:177432f95db383baf4ff15b0ab43598c556e8a86d18a552578abae23dd436159 |
 | crates/mu-model/src/state/lines.rs | 328ca53d857f3bf9fd6425045a330649ef446777 | sha256:57ca383529713f10eb47a9e52c79b3cc4c5b25a4f3a729a0183045a558e70f3d |
@@ -419,7 +438,7 @@ None.
 | crates/mu-model/src/text.rs | db591a74419a89da1297022590aab11ad0ae913c | sha256:6f9441e0505561313506e109cc101ef968561a3646af1e2d28c880400b0755ab |
 | crates/mu-model/src/texts.rs | 902789deb6b1f833f9dc7a82c106668bb72959bf | sha256:2085b24ffd88218c74e4ae3698d199cdc4af7614fcdf7502cd5493bdf1fd2d23 |
 | crates/mu-model/tests/changes.proptest-regressions | c8f7d9cb86ef4d0c8cc8a3b8e96cff05b61875f8 | sha256:c053623e62895312a242b5d4f067804222f73cf03fadfbb08636ae3237e650fc |
-| crates/mu-model/tests/changes.rs | 2e591c3345efe0405d8931161cd22784e039920a | sha256:85fe8b563a00f7c6797f3ca7d3421e86f35b779629c9c58e444de04aa60c92a8 |
+| crates/mu-model/tests/changes.rs | 72124d4bb99bee3d44bb86b7fc43676dc1b68fc7 | sha256:bb02c2d1dacd0776651e88920c25d3eb545b4b1ff9a71d6b3d8e1e577c70d784 |
 | crates/mu-model/tests/command.rs | 4dc9c63a6fef8da8b1a4fae9be5881fd53549dd9 | sha256:39540c8504a101ae24a7eaa1aa82bfc15c84c3eed8be2b1bcc76c24bb240997f |
 | crates/mu-model/tests/commands.rs | 03ce47ff0af2824cc2bd6afbfdb94a11957a8ebf | sha256:5b4dbf068da3cf55739c313294b2cd31c07aeef904fc93c4d6d6701c12a8a702 |
 | crates/mu-model/tests/convert.rs | 0d8d2130b2fb5e9fe43478e2a65d09de864bb14e | sha256:274d83c7efeae5db5f4a0e09d3db37f69c429d84ef1d55aaad57babd7646a12c |
@@ -428,7 +447,7 @@ None.
 | crates/mu-model/tests/history.rs | 871e19d9fbd9607e24bc583bd849d398844cb3e8 | sha256:c9c988946a5ba7992f6f079e632b52f9537705967cbc2626fecd1a3e47ba4552 |
 | crates/mu-model/tests/layout_edit.rs | c9436d1f307bfe4fab1f21332616ed4d1d3178e3 | sha256:ae2b239ae4213a96f38f798df390fa22faae44b74b1d1c8b728dc901d7ec5ca0 |
 | crates/mu-model/tests/lines.rs | 7cf32865bb6f8f02c0bfc2c89efebf6dae7da7bc | sha256:4e52e63ef147f565a938391061420d2384777166aa875cbbc06d691363568ffb |
-| crates/mu-model/tests/load.rs | 5c7ddc3f53356c7aa1c1d206875b730a12822d8d | sha256:360b6b4016e0039b9e5e1bc3087b6da92056378f814b50c6feb5284443934973 |
+| crates/mu-model/tests/load.rs | 64160003aa4a8218dcbf4616ce9aefe56f0af7d5 | sha256:6c85a12208b2b36ccdc3fb012c4cebcaf44e2237319c1e824de7488336a9e3ee |
 | crates/mu-model/tests/snapshot.rs | a3d46b93d8e1962ea77015e64747c1776ac5ce06 | sha256:117206c9adf6584f49594cac0b850c506dcbf74736cf4a9e5b71ba98c7821490 |
 | crates/mu-model/tests/support/mod.rs | 0690b1988cb59adecb0e2478c5d8c3938e7cf336 | sha256:997577d9c53cf8d22d7a8142483037770afb13bbcac6e628e409b298f856b8a8 |
 | crates/mu-model/tests/texts.rs | 8cf8d91727825e540a7ed85f01144ae961e46390 | sha256:6004249f29ccff81df1fd6e9d19355de4f080e81e103d7d7dd7ad59a39eb7c21 |
@@ -482,7 +501,7 @@ None.
 | crates/mu-tui/tests/store.rs | absent | sha256:b89f27f22cc4545a0d0dfda9d95918b1264d0510f5375c0979ff16ff49219cf6 |
 | crates/mu-tui/tests/support/client.rs | 2da9c47767f5422f71cd9116370d6a8692d5d3b8 | sha256:27e82bd2d77ed9cf47f868f41196c6d84a40595f8b532c225ad6ea9c95449fb4 |
 | crates/mu-tui/tests/support/mod.rs | f858aaef6fc78dc5099bb5c67e3857fa5c016582 | sha256:3c82749526f7f37f88a6a01dcf0cae5fe95e6656500d2221a5e2af1ee1ae0b29 |
-| crates/mu-tui/tests/update.rs | 87246f31ec2a41568397c72a38e43a65674d8fb8 | sha256:8252db3e989e4a605348820ab2c20ac4463ececc58b7c961f2321e58b10a8a7a |
+| crates/mu-tui/tests/update.rs | ff4695d18e9ad3cf40338ab758c82c106a69663d | sha256:305a03a9789bd4a2fac55790a5a84d2115485a882ce7f9ef8882ed2adbfd0e6d |
 | docs/src/assets/diagrams/target-state.dark.svg | b1e9137fa8b97247553c2b799c59a4da5e0873f2 | sha256:d8223ccd3cf31d846127773879ab32809eabb8cd99aa50d30ba5b842d937fb78 |
 | docs/src/assets/diagrams/target-state.json | 357042eddce854a8e345a098820f87ec983e8536 | sha256:a5ee65dc8aa95f471b04cd9d08dfd0e99c61360a03b9dcdcfb38f455b6d4c734 |
 | docs/src/assets/diagrams/target-state.light.svg | f53ead48a2c6f748b6c0608e9c948d01bbbbe054 | sha256:d8223ccd3cf31d846127773879ab32809eabb8cd99aa50d30ba5b842d937fb78 |
@@ -495,13 +514,13 @@ None.
 | docs/src/content/docs/decisions/terminal-client-architecture.md | c603c327241a3b93f7f5020eaa3f7cea2696300a | sha256:cc689abd7be6876f90dfae38f2932293d41c8f11d188b0828af36ded444a61c1 |
 | openspec/changes/client-model/.openspec.yaml | 5ff7b065149c5a61837eceb16fb35df6a9223137 |  |
 | openspec/changes/client-model/clarify.md | 765721280e0516c1fc8a90d805f6f77f78f429df |  |
-| openspec/changes/client-model/design.md | b18f2a59609d0ef583b505849958f67e1d19463c |  |
+| openspec/changes/client-model/design.md | dd2f80cf8c6cdaee78351cd8c850ee6ed8ed7edd |  |
 | openspec/changes/client-model/proposal.md | 325f21fe9053d9f08598852a8260233afc708bd3 |  |
 | openspec/changes/client-model/specs/client-connection/spec.md | 19a932182dd822faa76f590e0d1cc9209b15e9ba |  |
-| openspec/changes/client-model/specs/client-model/spec.md | 3d2dae251d0e3a94585c640ee9be195a7460c558 |  |
+| openspec/changes/client-model/specs/client-model/spec.md | ebd53a8a8ba2a6a0d34873fa6ed1978b0ac030a9 |  |
 | openspec/changes/client-model/specs/client-notices/spec.md | 0d938f44adad723e7e50c3e98048a50a42398f3b |  |
 | openspec/changes/client-model/specs/developer-workflow/spec.md | 88aa479c022d261ab63608b337aa5437cc5a154c |  |
-| openspec/changes/client-model/tasks.md | sha256:b681e1192f0eeb9ae21e27f480d7cd4f8e916d0671e7b85f5d9952dc902d2cd4 |  |
+| openspec/changes/client-model/tasks.md | sha256:9a59d14ad0e37abe3bd618fe76b76b79e5bdadcefc60d98ac59716d5a3b5f9ff |  |
 | openspec/config.yaml | e9b4b86ff3e212c98d7b5fc74bf4d9b9b9b95937 | sha256:ba73fde47cea4911df32588ca74debbf340e1a417f8e551085b9053219c27cee |
 | openspec/review.json | absent |  |
 
