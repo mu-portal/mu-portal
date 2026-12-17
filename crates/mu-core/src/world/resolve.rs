@@ -14,8 +14,8 @@ use super::builtin::built_in_layers;
 use super::check::{SERVER_SECRET, check_first_wait, check_layer};
 use super::error::ConfigError;
 use super::layer::{
-    AntiIdleFields, DisableFields, KeepaliveFields, Layer, LayerFields, LayerKey, LayerOrigin,
-    LayerSource, LoginFields, NamesFields, ReconnectFields, TlsFields, WhoFields,
+    AntiIdleFields, DisableFields, ImagesFields, KeepaliveFields, Layer, LayerFields, LayerKey,
+    LayerOrigin, LayerSource, LoginFields, NamesFields, ReconnectFields, TlsFields, WhoFields,
 };
 use super::merge::merge_layers;
 use super::{
@@ -55,6 +55,7 @@ pub const FIELD_PATHS: &[&str] = &[
     "names.who.row",
     "names.who.last",
     "names.who.auto",
+    "images.mode",
 ];
 
 /// The field of the ids of the rules that a layer disables.
@@ -300,6 +301,9 @@ fn defaults() -> LayerFields {
                 auto: Some(true),
                 ..WhoFields::default()
             }),
+        }),
+        images: Some(ImagesFields {
+            mode: Some(defaults.images_mode),
         }),
         ..LayerFields::default()
     }
@@ -607,6 +611,10 @@ fn finish(
         anti_idle,
         reconnect,
         names,
+        images: merged
+            .images
+            .and_then(|images| images.mode)
+            .unwrap_or(defaults.images_mode),
         rules,
         scripts,
         types,

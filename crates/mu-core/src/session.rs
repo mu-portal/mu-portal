@@ -40,7 +40,8 @@ use crate::transport::Refused;
 use crate::transport::{ByteStream, Transport};
 use crate::who::{ListReader, PendingList};
 use crate::world::{
-    AntiIdle, Keepalive, LineBreak, Login, MatchKib, Reconnect, ResolvedWorld, idle_deadline,
+    AntiIdle, ImagesMode, Keepalive, LineBreak, Login, MatchKib, Reconnect, ResolvedWorld,
+    idle_deadline,
 };
 
 /// The state of a world.
@@ -283,6 +284,8 @@ pub(crate) struct Settings {
     /// What a `NameFinder` needs for the events of the world. The session publishes it, and reads
     /// the list of the game from it.
     pub(crate) names: Arc<NameSettings>,
+    /// Whether the server gives the pictures that the lines name.
+    pub(crate) images: ImagesMode,
     pub(crate) handlers: Vec<Arc<dyn Handler>>,
 }
 
@@ -291,6 +294,7 @@ pub(crate) struct Settings {
 pub(crate) struct Published {
     pub(crate) line_break: Option<LineBreak>,
     pub(crate) names: Arc<NameSettings>,
+    pub(crate) images: ImagesMode,
 }
 
 impl Settings {
@@ -299,6 +303,7 @@ impl Settings {
         Published {
             line_break: self.line_break.clone(),
             names: Arc::clone(&self.names),
+            images: self.images,
         }
     }
 
@@ -323,6 +328,7 @@ impl Settings {
             rules,
             match_kib,
             names,
+            images,
             handlers,
         } = new;
         // The open connection is still logged in with its old login, so keep that login name.
@@ -339,6 +345,7 @@ impl Settings {
         self.reconnect = *reconnect;
         self.rules = rules.clone();
         self.match_kib = *match_kib;
+        self.images = *images;
         self.handlers.clone_from(handlers);
     }
 
