@@ -27,7 +27,7 @@ hk install --mise
 |---|---|
 | Before a commit | The formatting, the workflows, the change notes, the TOML and YAML files and merge marks. The specs of OpenSpec, if a file under `openspec/` changed. The tests of the tracking audit, if a file of that skill changed. A scan of the staged content for secrets, with `gitleaks` |
 | The commit message | The Conventional Commits format |
-| Before a push | `mise run check`, if the push can break it. The part [Changes that skip the Rust check](#changes-that-skip-the-rust-check) gives the rule. Also `mise run docs:check`, if a pushed commit adds or edits a file under `docs/` or `architecture/` |
+| Before a push | `mise run check`, if the push can break it. The part [Changes that skip the Rust check](#changes-that-skip-the-rust-check) gives the rule. Also `mise run docs:check`, if a pushed commit adds or edits a text file under `docs/` or `architecture/` |
 
 The task `lint:specs` validates the specs in `openspec/specs/` in strict mode. It does not read the changes, because a draft change is not valid until its work starts. The task `test:audit` runs the tests of the tracking audit skill. CI runs both through the hook checks.
 

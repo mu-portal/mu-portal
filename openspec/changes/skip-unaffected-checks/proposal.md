@@ -39,7 +39,7 @@ Not in this change:
 
 - A check of only the crates that a Rust change affects, #623. That change can add an output to the job `affected`.
 - The check of the issue line in a pull request, #197. It adds a job beside `commits`, and both changes edit the `needs` list of `ci-ok`.
-- The step `docs` of the hook before a push. It has a `glob`, and `hk` gives that glob no deleted file. So a push that only deletes a page does not run `docs:check`. CI still runs it.
+- The step `docs` of the hook before a push. It has a `glob`, and `hk` gives that glob no deleted file and no binary file. So a push that only deletes a page or only changes a picture does not run `docs:check`. CI still runs it.
 - The ruleset of `main`. It stays as it is.
 
 Not tested: no test runs GitHub Actions or `hk`. Tasks 4.1 and 2.3 show both by hand.
