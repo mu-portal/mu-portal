@@ -140,6 +140,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "tokio",
             "toml_edit",
             "tracing",
+            "tracing-subscriber",
             "url",
             "uuid",
         ],
