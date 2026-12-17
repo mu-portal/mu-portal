@@ -15,6 +15,7 @@ The change is tracked by issue #570. The changes #291 and #294 prepared it: the 
 - `mu-tui` loses its edges to `mu-client` and to `mu-proto`. Its tests keep both as dev-dependencies, because they give the core the messages of a server.
 - `mu-cli` starts the core and gives it to the terminal client.
 - The entries of the groups Worlds, Panes and Layouts move, except the start of arrange mode. The entries that move the focus between worlds and `alert-dismiss` move too. A client adds its own entries to the same table, so one parser gives each refusal.
+- BREAKING for a contributor, not for a user: the rule for the three files of the screen rules goes. The rule that replaces it reads the graph of the crates, so the whole crate `mu-model` links no terminal.
 
 What you notice:
 
