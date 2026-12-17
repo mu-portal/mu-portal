@@ -5,11 +5,16 @@ mod support;
 use mu_client::ClientEvent;
 use mu_config::layout::Layout;
 use mu_model::{EditId, EditKind, Effect, Input, Level};
-use support::{ARIA, BRYN, Rig, reply, with_side};
+use mu_proto::GetClientConfigResponse;
+use support::{ARIA, BRYN, Rig, reply, with_side, world_layout};
 
 /// A core where an edit showed a layout with `side`, with the layout from before it.
 fn editing() -> (Rig, EditId, Layout) {
-    let rig = Rig::new();
+    editing_in(Rig::new())
+}
+
+/// The edit of [`editing`] in the core of `rig`.
+fn editing_in(rig: Rig) -> (Rig, EditId, Layout) {
     let before = rig.layout();
     let edit = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
     rig.core.show_edit(edit, with_side(&before));
@@ -66,9 +71,18 @@ fn an_edit_runs_alone() {
 
 #[test]
 fn a_move_of_the_focus_ends_an_edit() {
-    let (rig, _, before) = editing();
+    let layouts = vec![world_layout(ARIA, "tall", &["output", "editor above main"])];
+    let (rig, _, before) = editing_in(Rig::with_config(GetClientConfigResponse {
+        world_layouts: layouts,
+        ..reply("1")
+    }));
     rig.focus(BRYN);
-    assert_dropped(&rig, &before, BRYN, "the focus moved");
+    // The world that gets the focus keeps its own layout.
+    let other = rig.layout();
+    assert_ne!(other, before);
+    assert_dropped(&rig, &other, BRYN, "the focus moved");
+    rig.focus(ARIA);
+    assert_eq!(rig.layout(), before);
 }
 
 #[test]
