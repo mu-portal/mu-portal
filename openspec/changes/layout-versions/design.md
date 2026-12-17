@@ -64,7 +64,7 @@ An empty `base_version` means "no file may exist", and not "no check". So a call
 
 ### D3: The server compares directly before the write
 
-`write.rs` gets a function that reads the target by the link rules of `resolved`: none for a missing file, the bytes for a regular file, and the errors of today for a link to nothing and for a link to something else. It looks at the kind of the file before it opens it, so a FIFO gives `is no regular file, so the server does not write it` and does not block. If a directory on the path is a file, it gives none, and `ensure_dirs` then gives its error of today.
+`write.rs` gets a function that reads the target by the link rules of `resolved`: none for a missing file, the bytes for a regular file, and the errors of today for a link to nothing and for a link to something else. It looks at the kind of the file before it opens it, so a FIFO gives `is no regular file, so the server does not write it` and does not block. Each other error of the read, such as a missing right, is an error of the call, and never counts as a missing file. The rename needs no right to read the file, so without this rule a save with no version replaces a file that the server cannot read. If a directory on the path is a file, it gives none, and `ensure_dirs` then gives its error of today.
 
 `put_layout` takes the base version, reads the file, compares, and only then calls `ensure_dirs` and `write_whole`. It gives the version of the bytes that it wrote. It stays the only writer of a layout file, so no caller can leave the check out.
 
@@ -106,12 +106,19 @@ A new part of the state, `LayoutWrites` in `crates/mu-model/src/state/layout_wri
 
 The screen still shows each change at once.
 
-`LayoutSet` gets the known version of each layout name. A configuration sets it when the core takes the layout, and the answer to a save sets it. A layout that the core refuses as bad sets none, so a version and its content stay together.
+`LayoutSet` gets the known version of each layout name. A configuration sets it when the core takes the layout, and a save that the server took sets it. Nothing else does. A layout that the core refuses as bad leaves the known version as it is, because the screen keeps the old content. A conflict leaves it too, because its version stands for a content that the core does not have yet. So a version and its content stay together.
 
-The base of a save is chosen when the save goes out, and not when the user makes the change:
+Each save carries a mark from the moment of the change, before `show_as` puts a new name on the screen:
 
-- A save under the name of the layout on the screen takes the known version of that name. So the second of two quick saves takes the version of the first answer.
-- A save under another name takes none, or the version of D8.
+- Shown: its name is the one of the layout that was on the screen. The change started from that content.
+- New: its name is another one. That is a change of a built-in layout, or `/layout save` with another name.
+
+The mark stays with the save. The screen can show the new name or another world when the save goes out, so the core does not ask the screen again. Only the version is looked up when the save goes out:
+
+- A shown save takes the known version of its name. So the second of two quick saves takes the version of the first answer.
+- A new save takes none, or the version of D8. That holds also if the core knows a version of that name, such as from the entry of another world or from a layout that was on the screen before.
+
+The second of two quick changes of a built-in layout is a shown save, because the first one put the new name on the screen.
 
 When the server took a save, the core also puts its layout, its name and its choice into `served`. So `restore` after a later refusal gives the newest state that the server confirmed. `save_as` also gives the new layout to each other entry with that name, because the known version now stands for the new content.
 
@@ -127,9 +134,11 @@ A refused choice changed nothing on the screen. The core gives its warning, and 
 
 | Result of a save | Warning |
 |---|---|
-| Conflict, the save is under the name on the screen, and a file exists | `the layout mine changed on the server first, so this change is not saved` |
-| Conflict, the save is under another name, and a file exists | `a layout named laptop exists. Do the same again to replace it, or use /layout save <name>` |
+| Conflict, the save has the mark "shown", and a file exists | `the layout mine changed on the server first, so this change is not saved` |
+| Conflict, the save has the mark "new", and a file exists | `a layout named laptop exists. Do the same again to replace it, or use /layout save <name>` |
 | Each other one | `the server did not take the change of the layout: ` and the reason, as today |
+
+The mark is the one of D6, and not what the screen shows when the result comes.
 
 The core does not make the change again by itself. It can have another meaning on the new layout, and the user does not see that it was made twice.
 
@@ -154,7 +163,7 @@ A reply can also be older than the write: the core asked for it before the write
 
 While the core holds, it drops each reply and each failure of such a call with no notice, and a new store hash or the end of a wait starts no call. When the hold ends, the core asks for the configuration once. That holds after a save that the server took and after a refusal.
 
-After a save that the server took, the core owes the screen one configuration. It applies the next one also with the revision of the last one, and until then each store hash starts a call. Otherwise a change that another device took back stays on the screen, because the revision and the hash are the old ones again.
+After a save that the server took, the core owes the screen one configuration. It applies the next one also with the revision of the last one. `ConfigFollow` also forgets the hash that the client applied last, so the configuration counts as stale until the next one applies. Then each store hash starts a call, and a failed call is tried again after the waits of today. Otherwise a change that another device took back stays on the screen, because the revision and the hash are the old ones again.
 
 A call has a time limit of 30 seconds, so the hold ends also if the server does not answer.
 
@@ -219,12 +228,14 @@ The change adds no entry, no exit and no seam. The span of each call already rec
 - I3: A client has at most one write of a layout out, and its writes go out in the order of the user. Enforced: `crates/mu-model/src/state/layout_writes.rs`. Test: `the_layout_writes_go_one_after_the_other`.
 - I4: No configuration applies while a write runs or waits, and the core asks for one after the last write ends. Enforced: `crates/mu-model/src/state/layout_writes.rs`. Test: `no_configuration_applies_while_a_write_is_out`.
 - I5: A save that the server refuses for its version writes no file. Enforced: `crates/mu-server/src/store.rs`. Test: `a_refused_version_leaves_the_device_file`.
-- I6: The interface of the core still holds only owned values. Enforced: `crates/mu-cli/tests/source_rules.rs`. Test: `the_interface_of_mu_model_holds_owned_values`.
+- I6: A save that lands replaces only the content that its change started from, or the content that a warning named. Enforced: `crates/mu-model/src/state/layout_writes.rs`. Test: `each_save_names_the_version_of_its_content`.
+- I7: The interface of the core still holds only owned values. Enforced: `crates/mu-cli/tests/source_rules.rs`. Test: `the_interface_of_mu_model_holds_owned_values`.
 
 ## Not covered
 
 - A hand edit in the moment between the read of the server and its rename. No lock stops an editor. The moment is as short as one write of a small file.
 - A save with no answer in 30 seconds. The server can still do it later. The next configuration then shows it, and the warning already says that the server can have the change or not.
+- A save of a new layout that writes the layout file and then fails on the device file. The warning says that the layout file is written. The same change again finds that file and asks for the confirmation, although the client wrote it. The confirmation then lands the change. `mu layout` needs `--replace` in the same case.
 - `UseLayout` for a file that the server did not reload. It is refused as an unknown layout, as today.
 - Two clients with one device name that both choose a layout. The last choice wins.
 - A line number in `mu layout insert`, `edit` and `delete` after a change of the plan by another person. The owner decided it, and the guide names the way with an id.
