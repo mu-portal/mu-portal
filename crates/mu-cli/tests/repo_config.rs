@@ -2563,3 +2563,4 @@ fn games_workflow_is_not_required() {
         assert_eq!(required_jobs(&ruleset, workflow), ["ci-ok"], "{case}");
     }
 }
+// A line for the proof.
