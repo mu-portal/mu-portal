@@ -20,6 +20,9 @@ const URLS_MAX: usize = 64;
 /// The most refused pictures that the client remembers.
 const REFUSED_MAX: usize = 512;
 
+/// The most deleted pictures whose error the client still takes.
+const DELETED_MAX: usize = 64;
+
 /// The wait in milliseconds before a request that can work later.
 const RETRY_MS: i64 = 60_000;
 
@@ -55,6 +58,9 @@ pub(crate) struct Album {
     held: Vec<Held>,
     /// The content id of each picture that the terminal refused, with the reason, oldest first.
     refused: VecDeque<(String, String)>,
+    /// The id and the content id of each picture that the client deleted, oldest first. The error
+    /// of the terminal for it can still come.
+    deleted: VecDeque<(u32, String)>,
     /// The number of the last frame.
     frame: u64,
     /// The image lines of the last frame.
@@ -71,6 +77,7 @@ impl Default for Album {
             next_id: FIRST_ID,
             held: Vec::new(),
             refused: VecDeque::new(),
+            deleted: VecDeque::new(),
             frame: 0,
             on_screen: Vec::new(),
             waits: false,
@@ -235,7 +242,16 @@ impl Album {
         let (at, _) = held
             .filter(|(_, held)| held.seen < self.frame)
             .min_by_key(|(_, held)| (held.seen, held.image.id()))?;
-        let Held { image, urls, .. } = self.held.remove(at);
+        let Held {
+            content,
+            image,
+            urls,
+            ..
+        } = self.held.remove(at);
+        self.deleted.push_back((image.id(), content));
+        if self.deleted.len() > DELETED_MAX {
+            self.deleted.pop_front();
+        }
         let pictures = Arc::make_mut(&mut self.pictures);
         for url in &urls {
             pictures.forget(url);
@@ -244,10 +260,17 @@ impl Album {
     }
 
     /// Takes the error `message` of the terminal for the picture `id`. Its lines show the error,
-    /// and the client does not send the picture again. An id that the terminal does not hold
-    /// changes nothing.
+    /// and the client does not send the picture again, also if it deleted the picture before the
+    /// error came. An unknown id changes nothing.
     pub(crate) fn refuse(&mut self, id: u32, message: &str) {
-        let Some(at) = self.held.iter().position(|held| held.image.id() == id) else {
+        let held = self.held.iter().position(|held| held.image.id() == id);
+        let deleted = self.deleted.iter().position(|(deleted, _)| *deleted == id);
+        let (content, urls) = if let Some(at) = held {
+            let Held { content, urls, .. } = self.held.remove(at);
+            (content, urls)
+        } else if let Some((_, content)) = deleted.and_then(|at| self.deleted.remove(at)) {
+            (content, VecDeque::new())
+        } else {
             return;
         };
         let message: String = message
@@ -256,7 +279,6 @@ impl Album {
             .take(MESSAGE_MAX)
             .collect();
         let reason = format!("the terminal refused it ({message})");
-        let Held { content, urls, .. } = self.held.remove(at);
         let pictures = Arc::make_mut(&mut self.pictures);
         for url in &urls {
             pictures.fail_until(url, &reason, None);

@@ -35,6 +35,9 @@ pub const IMAGE_CELLS: u16 = 297;
 
 const _: () = assert!(IMAGE_CELLS as usize == DIACRITICS.len());
 
+/// The fewest cells that the reason of a failed picture keeps before its URL.
+const REASON_MIN: usize = 40;
+
 /// The ids of an image: the foreground color of a placeholder holds the id in 24 bits, and 0
 /// means no image.
 pub const IMAGE_IDS: std::ops::RangeInclusive<u32> = 1..=0x00FF_FFFF;
@@ -635,13 +638,23 @@ fn image_of(shown: &Shown, pictures: &Pictures, caps: &Caps) -> Option<Image> {
     pictures.image(&link.url)
 }
 
-/// The text of `shown` as the pane draws it. After a failure, the reason comes before the URL.
-fn text_of<'a>(shown: &'a Shown, pictures: &Pictures) -> Cow<'a, str> {
+/// The text of `shown` as the pane draws it in a row of `width` cells. After a failure, the
+/// reason comes before the URL. A long reason loses its end, so that the URL fits, but it keeps at
+/// least [`REASON_MIN`] cells.
+fn text_of<'a>(
+    shown: &'a Shown,
+    pictures: &Pictures,
+    width: usize,
+    profile: &Profile,
+) -> Cow<'a, str> {
     let text = &shown.text;
     let failed = shown.link.as_ref().and_then(|link| {
         let reason = pictures.reason(&link.url)?;
         let (owner, url) = text.split_at_checked(link.start)?;
-        Some(format!("{owner}no picture, {reason}: {url}"))
+        let row = |reason: &str| format!("{owner}no picture, {reason}: {url}");
+        let room = width.saturating_sub(profile.width_of(&row("")));
+        let (reason, _) = profile.cut(reason, room.max(REASON_MIN), false);
+        Some(row(reason))
     });
     failed.map_or(Cow::Borrowed(text), Cow::Owned)
 }
@@ -766,7 +779,7 @@ impl OutputPane {
                     style
                 }
             };
-            let text = text_of(shown, &state.pictures);
+            let text = text_of(shown, &state.pictures, usize::from(width), profile);
             draw_text(&text, style_at, at, width, profile, buf);
             return;
         }

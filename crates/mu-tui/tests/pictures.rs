@@ -430,11 +430,14 @@ fn a_long_answer_of_the_terminal_types_nothing() {
         let mut rig = with_picture();
         rig.types(&error(256, &"x".repeat(length)));
         rig.types(DA1);
-        let row = format!("the terminal refused it ({}): {A}", "x".repeat(64));
         let shown = rig.rows().join("");
         assert_eq!(
-            (shown.contains(&row[..80 - 12]), rig.client.input()),
-            (true, String::new()),
+            (
+                shown.contains("no picture, the terminal refused it (xxxxx"),
+                shown.contains(&format!("x: {A}")),
+                rig.client.input()
+            ),
+            (true, true, String::new()),
             "{length} characters"
         );
     }
@@ -466,7 +469,8 @@ fn a_refused_picture_is_not_sent_again() {
         (
             other_url,
             rig.asked.iter().filter(|url| *url == A).count(),
-            rig.shows(reason),
+            // The scroll bar takes a column, so the reason loses its last character for the URL.
+            rig.shows(&format!("the terminal refused it (ENOMEM:no space: {A}")),
             rig.written(b"\x1b_Ga=T"),
         ),
         (true, 2, true, 1)
@@ -511,6 +515,26 @@ fn the_picture_seen_the_longest_time_ago_goes() {
             rig.written(delete.as_bytes())
         ),
         (Some(&256), 1, 1)
+    );
+}
+
+#[test]
+fn an_error_for_a_deleted_picture_stays_known() {
+    let mut rig = with_64_pictures();
+    let id = rig.ids().into_iter().max().unwrap() + 1;
+    let number = usize::try_from(id - 256).unwrap();
+    rig.give(&url(64), "64");
+    rig.types(&error(id, "ENOMEM:no space"));
+    rig.run("scroll-page-down");
+    let sent = rig.written(b"\x1b_Ga=T");
+    rig.give(&url(number), &number.to_string());
+    let shown = rig.rows().join("");
+    assert_eq!(
+        (
+            shown.contains("(ENOMEM:no space"),
+            rig.written(b"\x1b_Ga=T") - sent
+        ),
+        (true, 0)
     );
 }
 
