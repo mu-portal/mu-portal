@@ -1,54 +1,52 @@
 //! The pages of lines of a pane.
 
+mod support;
+
 use std::collections::HashMap;
 
-use mu_model::{CLIENT_MAIN, LineKind, Owner, Page, PaneId, PaneKey, Panes};
+use mu_config::theme::Color;
+use mu_model::{Level, Line, LineKind, Page, PaneId, Setup, StyleRun, TextStyle};
 use proptest::prelude::*;
+use support::{ARIA, Rig};
 
-/// The panes of one core, with the pane of `main` of one world.
+/// A core with the pane of `main` of one world.
 struct World {
-    panes: Panes,
+    rig: Rig,
     main: PaneId,
 }
-
-const WORLD: &str = "alpha/aria";
 
 impl World {
     /// A pane that got `count` lines, whose texts are their numbers.
     fn with_lines(count: u64) -> Self {
-        let mut panes = Panes::new();
-        let main = panes.make(&PaneKey::main(Some(WORLD)));
-        let mut world = Self { panes, main };
+        let rig = Rig::new();
+        // Only a Reset after the first one clears a pane.
+        rig.reset(0);
+        let world = Self {
+            main: rig.main(ARIA),
+            rig,
+        };
         for number in 0..count {
             world.game(&number.to_string());
         }
         world
     }
 
-    fn game(&mut self, text: &str) {
-        self.panes.push(
-            self.main,
-            &Owner::of(Some(WORLD)),
-            LineKind::Game,
-            &text.into(),
-        );
-    }
-
-    fn prompt(&mut self, text: &str) {
-        self.panes.set_unfinished(self.main, &text.into());
-    }
-
-    fn reset(&mut self) {
-        self.panes.clear_where(|key| key.owner != Owner::Client);
+    fn game(&self, text: &str) {
+        self.rig.line(ARIA, text);
     }
 
     fn page(&self, before: Option<u64>, count: u32) -> Page {
-        self.panes.page(self.main, before, count)
+        self.rig.core.lines(self.main, before, count)
     }
 
     /// The number and the text of each line of a page.
     fn lines(&self, before: Option<u64>, count: u32) -> Vec<(u64, String)> {
         numbered(self.page(before, count))
+    }
+
+    /// The newest line.
+    fn last(&self) -> Line {
+        self.page(None, 1).lines.remove(0)
     }
 }
 
@@ -123,25 +121,23 @@ fn a_count_of_0_gives_an_empty_page() {
 
 #[test]
 fn an_unknown_pane_has_an_empty_page() {
-    let mut other = World::with_lines(0);
-    let unknown = other.panes.make(&PaneKey::main(Some("beta/bryn")));
-    let mut panes = Panes::new();
-    panes.push(CLIENT_MAIN, &Owner::Client, LineKind::Game, &"a".into());
-    assert_eq!(panes.page(unknown, None, 5), Page::default());
+    let other = World::with_lines(1);
+    let rig = Rig::of(Setup::new("laptop".to_owned()));
+    assert_eq!(rig.core.lines(other.main, None, 5), Page::default());
 }
 
 #[test]
 fn the_numbers_go_on_after_a_reset() {
-    let mut world = World::with_lines(10);
-    world.reset();
+    let world = World::with_lines(10);
+    world.rig.reset(0);
     world.game("10");
     assert_eq!(world.lines(None, 1000), each([10]));
 }
 
 #[test]
 fn a_prompt_is_the_unfinished_line() {
-    let mut world = World::with_lines(1);
-    world.prompt("HP: 10>");
+    let world = World::with_lines(1);
+    world.rig.prompt(ARIA, "HP: 10>");
     let page = world.page(None, 10);
     assert_eq!(
         (
@@ -154,13 +150,61 @@ fn a_prompt_is_the_unfinished_line() {
 
 #[test]
 fn the_next_line_removes_the_prompt() {
-    let mut world = World::with_lines(1);
-    world.prompt("HP: 10>");
+    let world = World::with_lines(1);
+    world.rig.prompt(ARIA, "HP: 10>");
     world.game("You rest.");
     let page = world.page(None, 1);
     assert_eq!(
         (page.unfinished.clone(), numbered(page)),
         (None, vec![(1, "You rest.".to_owned())])
+    );
+}
+
+#[test]
+fn a_notice_has_its_kind() {
+    let world = World::with_lines(0);
+    world.rig.send("/nosuch");
+    let line = world.last();
+    assert_eq!(
+        (line.kind, line.text.as_str()),
+        (LineKind::Notice(Level::Warning), "unknown command /nosuch")
+    );
+}
+
+#[test]
+fn a_game_color_is_a_run() {
+    let world = World::with_lines(0);
+    world.game("a\x1b[31mb");
+    let line = world.last();
+    let red = StyleRun {
+        start: 1,
+        end: 2,
+        style: TextStyle {
+            fg: Color::Named(1),
+            ..TextStyle::default()
+        },
+    };
+    assert_eq!((line.text.as_str(), line.runs), ("ab", vec![red]));
+}
+
+#[test]
+fn a_line_names_its_owner() {
+    let rig = Rig::with_layout(
+        &[
+            "output",
+            "output as pages right of main",
+            "editor below main",
+        ],
+        &[
+            ("main", &["main", "notices"], false),
+            ("pages", &["pages"], true),
+        ],
+    );
+    rig.line_in(ARIA, "hi", &["pages"]);
+    let line = rig.core.lines(rig.pane("pages"), None, 1).lines.remove(0);
+    assert_eq!(
+        (line.owner.as_deref(), line.text.as_str()),
+        (Some(ARIA), "hi")
     );
 }
 
@@ -182,7 +226,7 @@ proptest! {
         ),
         before in prop::collection::vec(0..60_000u64, 4),
     ) {
-        let mut world = World::with_lines(0);
+        let world = World::with_lines(0);
         let mut seen: HashMap<u64, String> = HashMap::new();
         let mut text = 0_u32;
         for step in steps {
@@ -191,7 +235,7 @@ proptest! {
                     world.game(&format!("line {text}"));
                     text += 1;
                 },
-                Step::Reset => world.reset(),
+                Step::Reset => world.rig.reset(0),
             }
             let places = before.iter().copied().map(Some).chain([None]);
             for (number, line) in places.flat_map(|before| world.lines(before, 1000)) {

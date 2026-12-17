@@ -1,0 +1,119 @@
+//! What the state takes from the program that drives it, and what the program must do for it.
+
+use std::time::Duration;
+
+use mu_client::{ClientEvent, Send, SendAnswer, SendId};
+use mu_config::{Choice, layout::LayoutFile};
+use mu_proto::{GetClientConfigResponse, World};
+
+/// One input of the state: an item of the stream, the answer of a call, or the end of a wait.
+#[derive(Clone, Debug)]
+pub enum Input {
+    /// An item of the event stream of the server, or of the watch of the configuration.
+    Event(ClientEvent),
+    /// The answer to an [`Effect::Send`].
+    Answer {
+        /// The send that the answer is for.
+        send: SendId,
+        /// The answer of the server.
+        answer: SendAnswer,
+    },
+    /// The list of the worlds after an [`Effect::ListWorlds`], or the reason that it failed.
+    Listed(Result<Vec<World>, String>),
+    /// The result of an [`Effect::Connect`], an [`Effect::Disconnect`] or an
+    /// [`Effect::RefreshPlayerNames`].
+    Control {
+        /// The world of the call.
+        world: String,
+        /// `Ok` if the server took the call, else why it did not.
+        result: Result<(), ControlError>,
+    },
+    /// The client configuration after an [`Effect::FetchConfig`], or the reason that the call
+    /// failed.
+    Config(Result<Box<GetClientConfigResponse>, String>),
+    /// The wait of an [`Effect::RetryConfig`] ended.
+    RetryConfig,
+    /// The result of an [`Effect::SaveLayout`] or an [`Effect::UseLayout`]: the reason, if it
+    /// failed.
+    LayoutSaved(Result<(), String>),
+    /// The names of the layouts after an [`Effect::ListLayouts`], or the reason that the call
+    /// failed.
+    Layouts {
+        /// Whether the core then uses the next layout.
+        next: bool,
+        /// The names, in their order.
+        names: Result<Vec<String>, String>,
+    },
+    /// Time passed, so a notice can go.
+    Tick,
+}
+
+/// Why a connect or a disconnect did not happen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ControlError {
+    /// The server refused the call, for example for a world that it does not know.
+    Refused(String),
+    /// The call failed: an error of the connection, an error of the server, or no answer in
+    /// time.
+    Failed(String),
+}
+
+/// What the program must do for the state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Effect {
+    /// Make the send to its world, and give the answer back as an [`Input::Answer`].
+    Send(Send),
+    /// Ask the server for the list of the worlds, and give it back as an [`Input::Listed`].
+    ListWorlds,
+    /// Ask the server to connect `world`, and give the result back as an [`Input::Control`].
+    Connect {
+        /// The world to connect.
+        world: String,
+    },
+    /// Ask the server to disconnect `world`, and give the result back as an [`Input::Control`].
+    Disconnect {
+        /// The world to disconnect.
+        world: String,
+    },
+    /// Ask the server for the list of the players of `world`, and give the result back as an
+    /// [`Input::Control`].
+    RefreshPlayerNames {
+        /// The world of the list.
+        world: String,
+    },
+    /// Ask the server for the client configuration, and give it back as an [`Input::Config`].
+    FetchConfig,
+    /// Wait `after`, then give back an [`Input::RetryConfig`].
+    RetryConfig {
+        /// The wait.
+        after: Duration,
+    },
+    /// Ask the server to write the layout file `name` with `plan`, and give the result back as
+    /// an [`Input::LayoutSaved`].
+    SaveLayout {
+        /// The name of the layout file.
+        name: String,
+        /// The plan, the quiet streams and the tables.
+        plan: LayoutFile,
+        /// The name of this device.
+        device: String,
+        /// The choice of the device layer that then names the layout, or none if the layers
+        /// stay as they are.
+        then: Option<Choice>,
+    },
+    /// Ask the server to set a layout choice of the device layer, and give the result back as an
+    /// [`Input::LayoutSaved`].
+    UseLayout {
+        /// The name of this device.
+        device: String,
+        /// The name of the layout, or none to remove the entry.
+        name: Option<String>,
+        /// The choice that takes the name.
+        choice: Choice,
+    },
+    /// Ask the server for the names of the layouts, and give them back as an [`Input::Layouts`].
+    ListLayouts {
+        /// Whether the core then uses the next layout. If not, it shows the names.
+        next: bool,
+    },
+}

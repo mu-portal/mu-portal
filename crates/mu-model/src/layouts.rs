@@ -1,0 +1,388 @@
+//! The commands that change or show the layout. Each change shows on the screen at once, and an
+//! effect saves it on the server.
+
+use mu_config::layout::{
+    Block, BlockId, BlockKind, Change, Layout, LineRef, REWRITTEN, Step, TableChange, list_text,
+};
+use mu_config::stream::Patterns;
+use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target};
+
+use crate::edge::{EditId, EditKind, Level};
+use crate::input::Effect;
+use crate::state::State;
+use crate::state::session::World;
+
+/// The change that the words after the id of `/output <id>` give.
+fn table_change(field: &str, value: &str) -> Result<TableChange, String> {
+    let list = || Patterns::read(value).map_err(|(word, reason)| format!("{word}: {reason}"));
+    match (field, value) {
+        ("show", _) => Ok(TableChange {
+            show: Some(list()?),
+            ..TableChange::default()
+        }),
+        ("omit", _) => Ok(TableChange {
+            omit: Some(list()?),
+            ..TableChange::default()
+        }),
+        ("worlds", "all" | "focus") => Ok(TableChange {
+            all_worlds: Some(value == "all"),
+            ..TableChange::default()
+        }),
+        _ => Err("give show, omit, worlds all or worlds focus".to_owned()),
+    }
+}
+
+impl State {
+    /// Puts `layout` on the screen under the new name `name`, and saves it. The choice in use then
+    /// names it.
+    fn save_as(&mut self, name: &LayoutName, layout: Layout) {
+        let plan = layout.file();
+        let then = Some(self.choice());
+        let world = self.session.focused().map(World::id);
+        self.layouts
+            .show_as(world, name.as_str().to_owned(), layout);
+        self.outbox.effect(Effect::SaveLayout {
+            name: name.as_str().to_owned(),
+            plan,
+            device: self.device.clone(),
+            then,
+        });
+    }
+
+    /// The entry or the field that gives the layout on the screen.
+    fn choice(&self) -> Choice {
+        self.layouts.choice(self.focused())
+    }
+
+    /// Starts an edit of the layout on the screen, unless one runs.
+    pub(crate) fn begin_edit(&mut self, kind: EditKind) -> Option<EditId> {
+        let world = self.session.focused().map(World::id);
+        self.layouts.begin_edit(world, kind)
+    }
+
+    /// Shows `layout`, a step of the edit `id`, and saves nothing. With another edit, or with
+    /// none, nothing changes.
+    pub(crate) fn show_edit(&mut self, id: EditId, layout: Layout) {
+        let world = self.session.focused().map(World::id);
+        self.layouts.show_edit(world, id, layout);
+    }
+
+    /// Ends the edit `id`. With `save`, it saves the layout, unless the edit changed nothing.
+    /// Otherwise it puts back the layout from before the edit. With another edit, or with none,
+    /// nothing changes.
+    pub(crate) fn end_edit(&mut self, id: EditId, save: bool) {
+        if self.layouts.edit().is_none_or(|edit| edit.id != id) {
+            return;
+        }
+        if !save {
+            self.drop_edit();
+            return;
+        }
+        let world = self.session.focused().map(World::id);
+        if self.layouts.close_edit(world) {
+            self.save_shown();
+        }
+    }
+
+    /// Saves the layout on the screen. A player layout keeps its name, and each
+    /// world that uses it gets the change. A built-in layout gives a new layout, and the choice
+    /// in use then names it.
+    fn save_shown(&mut self) {
+        let name = self.layouts.name_of(self.focused()).to_owned();
+        let layout = self.layout().clone();
+        let file = layout.file();
+        match save_target(&self.choice(), &name, Some(&self.device)) {
+            Ok(SaveTarget::Same(name)) => {
+                self.layouts.show_saved(name.as_str(), &layout);
+                self.outbox.effect(Effect::SaveLayout {
+                    name: name.as_str().to_owned(),
+                    plan: file,
+                    device: self.device.clone(),
+                    then: None,
+                });
+            }
+            Ok(SaveTarget::New(target)) => self.save_as(&target, layout),
+            Err(error) => {
+                self.notice(
+                    Level::Warning,
+                    &format!("the layout is not saved: {error}. Use /layout save <name>"),
+                );
+            }
+        }
+    }
+
+    /// Applies `change` to the layout on the screen and saves the result. A change that the
+    /// layout rules refuse changes nothing and gives a notice.
+    fn change_layout(&mut self, change: Change) {
+        match self.layout().apply(change) {
+            // A change that gives the same plan changes nothing, so it saves nothing.
+            Ok(changed) if &changed.layout == self.layout() => {}
+            Ok(changed) => {
+                // The notice goes to an output of the new layout, so it shows after the change.
+                let world = self.session.focused().map(World::id);
+                self.layouts.show(world, changed.layout);
+                if changed.rewritten {
+                    self.notice(Level::Info, REWRITTEN);
+                }
+                self.save_shown();
+            }
+            Err(error) => {
+                self.notice(Level::Warning, &error.to_string());
+            }
+        }
+    }
+
+    /// The change of `/place <sentence>`.
+    pub(crate) fn place(&mut self, sentence: &str) {
+        match Change::place(sentence) {
+            Ok(change) => self.change_layout(change),
+            Err(error) => {
+                self.notice(Level::Warning, &format!("{sentence}: {error}"));
+            }
+        }
+    }
+
+    /// The change of `/pane hide <id>`.
+    pub(crate) fn pane_hide(&mut self, id: &str) {
+        match BlockId::new(id) {
+            Ok(id) => self.change_layout(Change::Hide(id)),
+            Err(reason) => {
+                self.notice(Level::Warning, &format!("{id}: {reason}"));
+            }
+        }
+    }
+
+    /// The change of `/pane size <id> <size>`. The size `fill` removes the size.
+    pub(crate) fn pane_size(&mut self, text: &str) {
+        let Some((id, size)) = text.split_once(' ') else {
+            self.notice(
+                Level::Warning,
+                "/pane size needs the id of a block and a size",
+            );
+            return;
+        };
+        let change = BlockId::new(id)
+            .map_err(str::to_owned)
+            .and_then(|id| Change::sized(id, size).map_err(|error| error.to_string()));
+        match change {
+            Ok(change) => self.change_layout(change),
+            Err(reason) => {
+                self.notice(Level::Warning, &format!("{text}: {reason}"));
+            }
+        }
+    }
+
+    /// Shows the next block of the first stack of the screen, in the order of the tree.
+    pub(crate) fn pane_next(&mut self) {
+        let mut stacks: Vec<Vec<Block>> = Vec::new();
+        collect_stacks(self.layout().tree(), &mut stacks);
+        let Some(stack) = stacks.first() else {
+            self.hint(Level::Warning, "the layout has no stack");
+            return;
+        };
+        let first = stack[0].id.clone();
+        let front = self
+            .layouts
+            .front_of(stack)
+            .map_or(&first, |block| &block.id);
+        let place = stack
+            .iter()
+            .position(|block| &block.id == front)
+            .unwrap_or(0);
+        let next = stack[(place + 1) % stack.len()].id.clone();
+        self.layouts.bring_to_front(first, next);
+    }
+
+    /// The replies of `/layout plan`: each line with its number, then the quiet streams and
+    /// the tables.
+    pub(crate) fn layout_plan(&mut self) {
+        let layout = self.layout();
+        let lines: Vec<String> = layout
+            .numbered()
+            .into_iter()
+            .chain(layout.tables_text())
+            .collect();
+        for line in lines {
+            self.reply(&line);
+        }
+    }
+
+    /// `/output <id>`, which prints the table, or `/output <id> <field> <value>`, which changes
+    /// one field of it.
+    pub(crate) fn output(&mut self, text: &str) {
+        let mut words = text.trim().splitn(3, char::is_whitespace);
+        let id = words.next().unwrap_or_default();
+        let field = words.next();
+        let value = words.next().unwrap_or_default().trim();
+        let id = match BlockId::new(id) {
+            Ok(id) => id,
+            Err(reason) => {
+                self.notice(Level::Warning, &format!("{text}: {reason}"));
+                return;
+            }
+        };
+        let Some(field) = field else {
+            let layout = self.layout();
+            if !layout.holds(BlockKind::Output, &id) && !layout.outputs().contains_key(&id) {
+                self.notice(
+                    Level::Warning,
+                    &format!("{id}: no output of the layout has this id"),
+                );
+                return;
+            }
+            for line in layout.table(&id).text(&id) {
+                self.reply(&line);
+            }
+            return;
+        };
+        match table_change(field, value) {
+            Ok(change) => self.change_layout(Change::Output(id, change)),
+            Err(reason) => {
+                self.notice(Level::Warning, &format!("{text}: {reason}"));
+            }
+        }
+    }
+
+    /// `/quiet`, which prints the quiet streams, or `/quiet <patterns>`, which sets them.
+    pub(crate) fn quiet(&mut self, text: Option<&str>) {
+        let Some(text) = text.map(str::trim).filter(|text| !text.is_empty()) else {
+            let line = list_text("quiet", self.layout().quiet());
+            self.reply(&line);
+            return;
+        };
+        match Patterns::read(text) {
+            Ok(quiet) => self.change_layout(Change::Quiet(quiet)),
+            Err((word, reason)) => {
+                self.notice(Level::Warning, &format!("{word}: {reason}"));
+            }
+        }
+    }
+
+    /// The change of `/layout insert <number> <sentence>`.
+    pub(crate) fn layout_insert(&mut self, text: &str) {
+        let parsed = text.split_once(' ').and_then(|(number, sentence)| {
+            Some((number.parse::<usize>().ok()?, Step::parse(sentence.trim())))
+        });
+        match parsed {
+            Some((number, Ok(new))) => self.change_layout(Change::Insert(number, new)),
+            Some((_, Err(error))) => {
+                self.notice(Level::Warning, &format!("{text}: {error}"));
+            }
+            None => {
+                self.notice(
+                    Level::Warning,
+                    "/layout insert needs the number of the new line and a sentence",
+                );
+            }
+        }
+    }
+
+    /// The change of `/layout delete <line>`.
+    pub(crate) fn layout_delete(&mut self, line: &str) {
+        match LineRef::parse(line.trim()) {
+            Ok(line) => self.change_layout(Change::Delete(line)),
+            Err(reason) => {
+                self.notice(Level::Warning, &format!("{line}: {reason}"));
+            }
+        }
+    }
+
+    /// The change of `/layout edit <line> <sentence>`.
+    pub(crate) fn layout_edit(&mut self, text: &str) {
+        let Some((line, sentence)) = text.split_once(' ') else {
+            self.notice(Level::Warning, "/layout edit needs a line and a sentence");
+            return;
+        };
+        let change = LineRef::parse(line)
+            .map_err(str::to_owned)
+            .and_then(|line| {
+                Step::parse(sentence.trim())
+                    .map(|new| Change::Replace(line, new))
+                    .map_err(|error| error.to_string())
+            });
+        match change {
+            Ok(change) => self.change_layout(change),
+            Err(reason) => {
+                self.notice(Level::Warning, &format!("{text}: {reason}"));
+            }
+        }
+    }
+
+    /// `/layout use <name>`: the field `layout` of the device layer takes `name`.
+    pub(crate) fn layout_use(&mut self, name: &str) {
+        if self.choice() != Choice::Default {
+            self.notice(
+                Level::Warning,
+                "this world has a layout of its own, so the screen does not change. Use /layout here <name>",
+            );
+        }
+        self.outbox.effect(Effect::UseLayout {
+            device: self.device.clone(),
+            name: Some(name.to_owned()),
+            choice: Choice::Default,
+        });
+    }
+
+    /// `/layout here <name>`, or `/layout here` with no name.
+    pub(crate) fn layout_here(&mut self, name: Option<&str>) {
+        let Some(world) = self.focused().map(str::to_owned) else {
+            self.notice(
+                Level::Warning,
+                "no world has the focus, so /layout here sets no layout",
+            );
+            return;
+        };
+        let Ok(key) = world.parse::<WorldKey>() else {
+            self.notice(
+                Level::Warning,
+                &format!("{world} is no world id, so /layout here sets no layout"),
+            );
+            return;
+        };
+        self.outbox.effect(Effect::UseLayout {
+            device: self.device.clone(),
+            name: name.map(str::to_owned),
+            choice: Choice::Entry(key),
+        });
+    }
+
+    /// `/layout save <name>`: the layout on the screen under `name`, which the
+    /// choice in use then names.
+    pub(crate) fn layout_save(&mut self, name: &str) {
+        match LayoutName::new(name) {
+            Ok(name) => {
+                let layout = self.layout().clone();
+                self.save_as(&name, layout);
+            }
+            Err(error) => {
+                self.notice(Level::Warning, &error.to_string());
+            }
+        }
+    }
+
+    /// Uses the next layout after the one on the screen, in the order of the server.
+    pub(crate) fn layout_after(&mut self) {
+        let name = self.layouts.name_after(self.focused()).map(str::to_owned);
+        let Some(name) = name else {
+            return;
+        };
+        self.outbox.effect(Effect::UseLayout {
+            device: self.device.clone(),
+            name: Some(name),
+            choice: self.choice(),
+        });
+    }
+}
+
+/// Each pane of `node` with more than one block, in the order of the tree.
+fn collect_stacks(node: &mu_config::layout::Node, stacks: &mut Vec<Vec<Block>>) {
+    match node {
+        mu_config::layout::Node::Pane(blocks) if blocks.len() > 1 => stacks.push(blocks.clone()),
+        mu_config::layout::Node::Pane(_) => {}
+        mu_config::layout::Node::Split { parts, .. } => {
+            for part in parts {
+                collect_stacks(&part.node, stacks);
+            }
+        }
+    }
+}

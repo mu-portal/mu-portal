@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, HashMap};
 use mu_config::layout::{BUILT_IN, Block, BlockId, BuiltIn, DEFAULT_LAYOUT, Layout, LayoutFile};
 use mu_config::{Choice, WorldId, layout_for};
 
+use crate::edge::{EditId, EditInfo, EditKind, Front};
+
 /// The plan of the default layout if the built-in default does not build. Its quiet stream is
 /// `sent`.
 pub const FALLBACK_LAYOUT: &[&str] = &["output", "editor below main"];
@@ -39,6 +41,18 @@ pub struct LayoutSet {
     /// The names of the layouts that the server knows, or the built-in names before the first
     /// list of them.
     names: Vec<String>,
+    /// The edit that runs.
+    edit: Option<Edit>,
+    /// The id of the last edit, so each edit has an id of its own.
+    last_edit: EditId,
+}
+
+/// An edit of the layout on the screen.
+#[derive(Debug)]
+struct Edit {
+    info: EditInfo,
+    /// The layout from before the edit.
+    before: Layout,
 }
 
 /// The layout of the field `layout`, and the layouts of the entries of `[world-layouts]`.
@@ -86,6 +100,8 @@ impl LayoutSet {
             served: None,
             fronts: HashMap::new(),
             names: BUILT_IN.iter().map(|each| each.name.to_owned()).collect(),
+            edit: None,
+            last_edit: EditId::NONE,
         }
     }
 
@@ -172,6 +188,60 @@ impl LayoutSet {
     /// Makes `block` the block that shows in the stack whose first block is `first`.
     pub fn bring_to_front(&mut self, first: BlockId, block: BlockId) {
         self.fronts.insert(first, block);
+    }
+
+    /// The block in front of each stack, by the first block of the stack.
+    pub fn fronts(&self) -> Vec<Front> {
+        let mut fronts: Vec<Front> = self
+            .fronts
+            .iter()
+            .map(|(stack, shown)| Front {
+                stack: stack.clone(),
+                shown: shown.clone(),
+            })
+            .collect();
+        fronts.sort();
+        fronts
+    }
+
+    /// The edit that runs.
+    pub fn edit(&self) -> Option<EditInfo> {
+        self.edit.as_ref().map(|edit| edit.info)
+    }
+
+    /// Starts an edit of the layout of `world`, unless one runs.
+    pub fn begin_edit(&mut self, world: Option<&str>, kind: EditKind) -> Option<EditId> {
+        if self.edit.is_some() {
+            return None;
+        }
+        let id = self.last_edit.next();
+        self.last_edit = id;
+        self.edit = Some(Edit {
+            info: EditInfo { id, kind },
+            before: self.of(world).clone(),
+        });
+        Some(id)
+    }
+
+    /// Shows `layout`, a step of the edit `id` of the layout of `world`. With another edit, or
+    /// with none, nothing changes.
+    pub fn show_edit(&mut self, world: Option<&str>, id: EditId, layout: Layout) {
+        if self.edit().is_some_and(|edit| edit.id == id) {
+            self.show(world, layout);
+        }
+    }
+
+    /// Ends the edit that runs and leaves its layout. The result is whether the layout changed.
+    pub fn close_edit(&mut self, world: Option<&str>) -> bool {
+        let edit = self.edit.take();
+        edit.is_some_and(|edit| edit.before != *self.of(world))
+    }
+
+    /// Ends the edit that runs, and puts back the layout of `world` from before it.
+    pub fn drop_edit(&mut self, world: Option<&str>) -> Option<EditKind> {
+        let edit = self.edit.take()?;
+        self.show(world, edit.before);
+        Some(edit.info.kind)
     }
 
     /// The names of the layouts that the server knows.

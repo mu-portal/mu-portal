@@ -339,11 +339,15 @@ impl Panes {
         pane.lines.line(number)
     }
 
-    /// Shows `text` as the unfinished line of the pane `id`.
-    pub fn set_unfinished(&mut self, id: PaneId, text: &StyledText) {
-        if let Some(pane) = self.get_mut(id) {
-            pane.unfinished = Some(clean_styled(text).into_owned());
-        }
+    /// Shows `text` as the unfinished line of the pane `id`. `true` if the pane changed.
+    pub fn set_unfinished(&mut self, id: PaneId, text: &StyledText) -> bool {
+        let Some(pane) = self.get_mut(id) else {
+            return false;
+        };
+        let text = Some(clean_styled(text).into_owned());
+        let changed = pane.unfinished != text;
+        pane.unfinished = text;
+        changed
     }
 
     /// The page of at most `count` lines directly before the line `before`, or of the newest
@@ -361,11 +365,12 @@ impl Panes {
     }
 
     /// Clears each pane whose key `wanted` takes: its lines and its unfinished line go, and the
-    /// numbers of its lines go on. Gives the ids of these panes.
+    /// numbers of its lines go on. Gives the ids of the panes that were not empty.
     pub fn clear_where(&mut self, wanted: impl Fn(&PaneKey) -> bool) -> Vec<PaneId> {
         let mut cleared = Vec::new();
         for (index, pane) in self.panes.iter_mut().enumerate() {
-            if wanted(&pane.key) {
+            let empty = pane.lines.bounds().newest.is_none() && pane.unfinished.is_none();
+            if !empty && wanted(&pane.key) {
                 pane.lines.clear();
                 pane.unfinished = None;
                 cleared.push(PaneId::at(index));

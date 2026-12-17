@@ -1,0 +1,123 @@
+//! The edits of the layout.
+
+mod support;
+
+use mu_client::ClientEvent;
+use mu_config::layout::Layout;
+use mu_model::{EditId, EditKind, Effect, Input, Level};
+use support::{ARIA, BRYN, Rig, reply, with_side};
+
+/// A core where an edit showed a layout with `side`, with the layout from before it.
+fn editing() -> (Rig, EditId, Layout) {
+    let rig = Rig::new();
+    let before = rig.layout();
+    let edit = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
+    rig.core.show_edit(edit, with_side(&before));
+    assert_eq!(rig.layout(), with_side(&before));
+    rig.take();
+    (rig, edit, before)
+}
+
+fn saves(rig: &Rig) -> Vec<Effect> {
+    let mut effects = rig.take().0;
+    effects.retain(|effect| matches!(effect, Effect::SaveLayout { .. }));
+    effects
+}
+
+/// Whether the core ended the edit with no save, with the layout from before it and the cause
+/// `why` in a notice of `world`.
+fn assert_dropped(rig: &Rig, before: &Layout, world: &str, why: &str) {
+    let snapshot = rig.snapshot();
+    assert_eq!((snapshot.edit, &snapshot.layout.layout), (None, before));
+    assert_eq!(
+        rig.notices(world, Level::Info),
+        [format!("{why}, so arrange mode ended with no save")]
+    );
+    assert_eq!(saves(rig), []);
+}
+
+#[test]
+fn an_edit_ends_with_a_save() {
+    let (rig, edit, before) = editing();
+    rig.core.end_edit(edit, true);
+    let plans: Vec<_> = saves(&rig)
+        .into_iter()
+        .map(|effect| match effect {
+            Effect::SaveLayout { plan, .. } => plan,
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(plans, [with_side(&before).file()]);
+    assert_eq!(rig.snapshot().edit, None);
+}
+
+#[test]
+fn an_edit_ends_with_no_save() {
+    let (rig, edit, before) = editing();
+    rig.core.end_edit(edit, false);
+    assert_eq!((rig.layout(), saves(&rig)), (before, vec![]));
+}
+
+#[test]
+fn an_edit_runs_alone() {
+    let (rig, _, _) = editing();
+    assert_eq!(rig.core.begin_edit(EditKind::Drag), None);
+}
+
+#[test]
+fn a_move_of_the_focus_ends_an_edit() {
+    let (rig, _, before) = editing();
+    rig.focus(BRYN);
+    assert_dropped(&rig, &before, BRYN, "the focus moved");
+}
+
+#[test]
+fn a_configuration_ends_an_edit() {
+    let (rig, _, before) = editing();
+    rig.feed(ClientEvent::StoreHash("hash 2".to_owned().into()));
+    rig.port.feed(Input::Config(Ok(Box::new(reply("2")))));
+    assert_dropped(&rig, &before, ARIA, "the configuration changed");
+}
+
+#[test]
+fn a_load_ends_an_edit() {
+    let (rig, _, before) = editing();
+    rig.reset(1);
+    assert_eq!((rig.layout(), rig.snapshot().edit), (before.clone(), None));
+    // The load fills the panes, so the notice comes after it.
+    rig.line(ARIA, "a line");
+    assert_dropped(&rig, &before, ARIA, "the journal loaded again");
+}
+
+#[test]
+fn a_refused_layout_ends_an_edit() {
+    let (rig, _, before) = editing();
+    rig.port
+        .feed(Input::LayoutSaved(Err("the disk is full".to_owned())));
+    assert_dropped(&rig, &before, ARIA, "the server did not take the change");
+}
+
+#[test]
+fn a_late_step_changes_nothing() {
+    let (rig, edit, before) = editing();
+    rig.focus(BRYN);
+    rig.take();
+    rig.core.show_edit(edit, with_side(&before));
+    assert_eq!((rig.layout(), rig.changed()), (before, vec![]));
+}
+
+#[test]
+fn a_late_step_leaves_a_new_edit() {
+    let (rig, first, before) = editing();
+    rig.focus(BRYN);
+    let second = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
+    rig.take();
+    rig.core.show_edit(first, with_side(&before));
+    rig.core.end_edit(first, true);
+    let snapshot = rig.snapshot();
+    assert_eq!(
+        (snapshot.layout.layout, snapshot.edit.map(|edit| edit.id)),
+        (before, Some(second))
+    );
+    assert_eq!(saves(&rig), []);
+}

@@ -193,6 +193,17 @@ impl Notices {
         }
     }
 
+    /// The time of the next end of a notice after `now`, also of a notice of a world without the
+    /// focus.
+    pub fn next_end(&self, now: i64) -> Option<i64> {
+        self.status
+            .iter()
+            .chain(self.alerts.values())
+            .filter_map(|shown| Some(shown.since.saturating_add(shown.lasts?)))
+            .filter(|end| *end > now)
+            .min()
+    }
+
     /// Whether a notice goes at a time after `now`. A notice of a world without the focus
     /// counts too.
     pub fn ends_later(&self, now: i64) -> bool {

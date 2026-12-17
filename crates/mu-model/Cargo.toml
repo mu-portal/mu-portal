@@ -16,6 +16,7 @@ mu-client = { path = "../mu-client" }
 mu-config = { path = "../mu-config" }
 mu-proto = { path = "../mu-proto" }
 nucleo-matcher = { workspace = true }
+tokio = { workspace = true }
 unicode-segmentation = { workspace = true }
 
 [dev-dependencies]

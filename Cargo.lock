@@ -3354,6 +3354,7 @@ dependencies = [
  "mu-proto",
  "nucleo-matcher",
  "proptest",
+ "tokio",
  "unicode-segmentation",
 ]
 
