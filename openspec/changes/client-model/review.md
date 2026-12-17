@@ -69,8 +69,8 @@ None.
 
 | id | first | last | severity | scope | consequence | location | disposition | basis | fixed_after | override | judge | claim |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| R-1 | 1 | 1 | blocker | in-change | unmet-requirement | ["artifact",["review","spec-check"],"verify tasks.md 7.5 a read check holds `Verify by a read of`, a path in backticks, a colon and a statement"] |  |  |  |  |  | spec_check.py: verify tasks.md 7.5 a read check holds `Verify by a read of`, a path in backticks, a colon and a statement |
-| R-2 | 1 | 1 | blocker | in-change | unmet-requirement | ["artifact",["review","spec-check"],"breaking proposal.md - the change removes The screen rules of the terminal client name no terminal and proposal.md marks nothing BREAKING"] |  |  |  |  |  | spec_check.py: breaking proposal.md - the change removes The screen rules of the terminal client name no terminal and proposal.md marks nothing BREAKING |
+| R-1 | 1 | 1 | blocker | in-change | unmet-requirement | ["artifact",["review","spec-check"],"verify tasks.md 7.5 a read check holds `Verify by a read of`, a path in backticks, a colon and a statement"] | fixed | 92eabf372c18a38cbec38767e820ecce0d12b6d6 | 1 |  |  | spec_check.py: verify tasks.md 7.5 a read check holds `Verify by a read of`, a path in backticks, a colon and a statement |
+| R-2 | 1 | 1 | blocker | in-change | unmet-requirement | ["artifact",["review","spec-check"],"breaking proposal.md - the change removes The screen rules of the terminal client name no terminal and proposal.md marks nothing BREAKING"] | fixed | 92eabf372c18a38cbec38767e820ecce0d12b6d6 | 1 |  |  | spec_check.py: breaking proposal.md - the change removes The screen rules of the terminal client name no terminal and proposal.md marks nothing BREAKING |
 
 ## Reviewed files
 
