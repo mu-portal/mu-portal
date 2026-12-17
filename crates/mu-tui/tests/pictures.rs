@@ -337,6 +337,19 @@ fn the_cell_size_of_the_terminal_gives_the_rows() {
 }
 
 #[test]
+fn a_terminal_with_no_cell_size_gets_a_cell_of_10_by_20_pixels() {
+    let mut rig = Rig::new(true);
+    rig.line(&[A.to_owned()]);
+    rig.settle();
+    rig.answer(A, "a", 100, 100);
+    rig.settle();
+    assert_eq!(
+        (rig.written(b"c=10,r=5,"), rig.ids(), rig.shows(A)),
+        (1, vec![256; 5], false)
+    );
+}
+
+#[test]
 fn one_picture_at_two_urls_goes_one_time() {
     let mut rig = Rig::new(true);
     rig.line(&[A.to_owned(), B.to_owned()]);

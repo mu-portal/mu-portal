@@ -218,7 +218,10 @@ async fn the_binary_refuses_a_local_name_and_uses_no_proxy() {
     let proxy = TcpListener::bind("127.0.0.1:0").unwrap();
     proxy.set_nonblocking(true).unwrap();
     let proxy_url = format!("http://{}", proxy.local_addr().unwrap());
-    let env = ["HTTPS_PROXY", "https_proxy", "ALL_PROXY"].map(|name| (name, proxy_url.as_str()));
+    let proxies =
+        ["HTTPS_PROXY", "https_proxy", "ALL_PROXY"].map(|name| (name, proxy_url.as_str()));
+    // A list of hosts without the proxy in the environment of the test would hide the proxy.
+    let env = [proxies.as_slice(), &[("NO_PROXY", ""), ("no_proxy", "")]].concat();
     let url = "https://localhost/a.png";
     let mut world = World::sends(url, tempfile::tempdir().unwrap(), &env).await;
     let failure = world.picture(url).await.unwrap().unwrap_err();
