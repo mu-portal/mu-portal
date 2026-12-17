@@ -1,0 +1,282 @@
+# Spec Delta
+
+## Purpose
+
+Gives each client the pictures that the lines of a game name, through one fetch of the server that an untrusted URL cannot turn against the player or the network of the player.
+
+## ADDED Requirements
+
+### Requirement: An event names the pictures of its line
+WHERE a world has `images.mode = "fetch"`, the server SHALL name in the event of a line from the game the URL of each picture in the visible text, in the order of the text. A picture is an `https` URL with no user name, no password and no port but 443, and its path SHALL end in `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp`, in any case. The text of the event SHALL NOT change.
+
+#### Scenario: A URL in a line
+- **GIVEN** a world with `images.mode = "fetch"`
+- **WHEN** the game sends `Image: https://example.com/aria.jpg`
+- **THEN** the event has that text, and it names the picture `https://example.com/aria.jpg`
+
+#### Scenario: Punctuation around a URL
+- **GIVEN** a world with `images.mode = "fetch"`
+- **WHEN** the game sends `(see https://example.com/a.png), or <https://example.com/b.GIF?size=2>.`
+- **THEN** the event names `https://example.com/a.png` and `https://example.com/b.GIF?size=2`
+
+#### Scenario: A color inside a URL
+- **GIVEN** a world with `images.mode = "fetch"`
+- **WHEN** the game sends `https://example.com/` ESC `[31maria.png` ESC `[0m`
+- **THEN** the event names `https://example.com/aria.png`
+
+#### Scenario: URLs that are no pictures
+- **GIVEN** a world with `images.mode = "fetch"`
+- **WHEN** the game sends one line for each of `http://example.com/a.png`, `https://example.com/a`, `https://example.com/?f=a.png`, `https://u:p@example.com/a.png`, `https://example.com:8443/a.png` and `example.com/a.png`
+- **THEN** no event names a picture
+
+#### Scenario: The setting is off
+- **GIVEN** a world with `images.mode = "off"`
+- **WHEN** the game sends `https://example.com/aria.png`
+- **THEN** the event names no picture
+
+#### Scenario: A line that the player sent
+- **GIVEN** a world with `images.mode = "fetch"`
+- **WHEN** a client sends `say https://example.com/aria.png`
+- **THEN** the event of the sent line names no picture
+
+#### Scenario: A row of the hidden list of players
+- **GIVEN** a world with `images.mode = "fetch"` whose server reads the list of the players
+- **WHEN** a row of that list holds `https://example.com/aria.png`
+- **THEN** the event of that row names no picture
+
+#### Scenario: A replay after a change of the setting
+- **GIVEN** the journal holds the line `https://example.com/aria.png` from a time with `images.mode = "off"`
+- **WHEN** the user sets `images.mode = "fetch"`, runs `mu config reload`, and a client reads the journal from its start
+- **THEN** the event of the line names the picture
+
+### Requirement: The pictures of one line have a limit
+The server SHALL name at most 4 pictures for one line, each one time. It SHALL look only at the first 8 KiB of the visible text, and it SHALL leave out a URL of more than 2048 bytes.
+
+#### Scenario: Five URLs
+- **GIVEN** a world with `images.mode = "fetch"`
+- **WHEN** the game sends a line with five different URLs of pictures
+- **THEN** the event names the first four
+
+#### Scenario: The same URL two times
+- **GIVEN** a world with `images.mode = "fetch"`
+- **WHEN** the game sends a line that holds one URL of a picture two times
+- **THEN** the event names it one time
+
+#### Scenario: A long URL
+- **GIVEN** a world with `images.mode = "fetch"`
+- **WHEN** the game sends a URL of a picture with 2049 bytes
+- **THEN** the event names no picture
+
+#### Scenario: A URL after 8 KiB
+- **GIVEN** a world with `images.mode = "fetch"`
+- **WHEN** the game sends 8192 letters, a space and `https://example.com/a.png`
+- **THEN** the event names no picture
+
+### Requirement: A client gets a picture by the event that names it
+WHEN a client calls `GetImage` with the number of an event and a URL that the event names, the server SHALL answer with the picture as a PNG, its width and height in pixels, and its content id. The content id SHALL be the SHA-256 of the PNG as lowercase hex. The server SHALL fetch no URL that the event does not name.
+
+#### Scenario: A picture
+- **GIVEN** an event names a URL whose host serves a JPEG of 300 by 200 pixels
+- **WHEN** a client calls `GetImage` for it
+- **THEN** the answer holds a PNG of 300 by 200 pixels, that width and height, and the SHA-256 of the PNG
+
+#### Scenario: A URL that the event does not name
+- **GIVEN** an event that names `https://example.com/a.png`
+- **WHEN** a client calls `GetImage` for that event and `https://example.com/b.png`
+- **THEN** the call fails with `not_found`, and no host gets a request
+
+#### Scenario: An event that the journal does not hold
+- **WHEN** a client calls `GetImage` with a number past the last event
+- **THEN** the call fails with `not_found`
+
+#### Scenario: The setting went off after the event
+- **GIVEN** a client holds an event that names a picture
+- **WHEN** the user sets `images.mode = "off"`, runs `mu config reload`, and the client calls `GetImage` for it
+- **THEN** the call fails with `failed_precondition`, its message names `images.mode`, and no host gets a request
+
+### Requirement: The server fetches only on a request of a client
+The server SHALL contact the host of a picture only for a call of `GetImage`.
+
+#### Scenario: A line with no request
+- **GIVEN** a world with `images.mode = "fetch"` and a client that reads the events
+- **WHEN** the game sends the URL of a picture, and the client makes no call
+- **THEN** the host of the picture gets no connection
+
+### Requirement: A fetch reaches only a public address
+IF an address of the host is private, loopback, link-local, shared, multicast or reserved, THEN the server SHALL NOT connect to it. This SHALL hold for an address in the URL, an address from DNS, each target of a redirect, and an IPv6 address that holds such an IPv4 address. The server SHALL connect only to an address that it checked, and it SHALL use no proxy.
+
+#### Scenario: A local address in the URL
+- **GIVEN** the `mu` binary, and an event that names `https://127.0.0.1/a.png`
+- **WHEN** a client calls `GetImage` for it
+- **THEN** the answer is a failure that says that the address is not public
+
+#### Scenario: Each kind of address
+- **GIVEN** the rules of the released server
+- **WHEN** the server checks URLs with the hosts `10.0.0.1`, `172.16.0.1`, `192.168.1.1`, `127.0.0.1`, `169.254.169.254`, `100.64.0.1`, `198.18.0.1`, `0.0.0.0`, `224.0.0.1`, `255.255.255.255`, `[::1]`, `[fc00::1]`, `[fe80::1]`, `[::ffff:10.0.0.1]` and `[64:ff9b::a00:1]`
+- **THEN** it refuses each one
+
+#### Scenario: A name with a local address
+- **WHEN** a client asks for a picture whose host is `localhost`
+- **THEN** the answer is a failure that says that the address is not public
+
+#### Scenario: A redirect to a local address
+- **GIVEN** a host that the server can reach answers with a redirect to `https://10.0.0.1/a.png`
+- **WHEN** a client asks for the picture
+- **THEN** the answer is a failure that says that the address is not public
+
+#### Scenario: A proxy in the environment
+- **GIVEN** the `mu` binary started with `HTTPS_PROXY` set to a local listener, and an event that names `https://localhost/a.png`
+- **WHEN** a client calls `GetImage` for it
+- **THEN** the listener gets no connection
+
+### Requirement: A redirect follows the rules of the first URL
+The server SHALL follow at most 3 redirects for one picture. IF the target of a redirect is not `https`, has a port other than 443, or holds a user name or a password, THEN the server SHALL NOT follow it.
+
+#### Scenario: Three redirects
+- **GIVEN** a URL that gives the picture after 3 redirects
+- **WHEN** a client asks for the picture
+- **THEN** the answer holds the picture
+
+#### Scenario: Four redirects
+- **GIVEN** a URL that gives the picture after 4 redirects
+- **WHEN** a client asks for the picture
+- **THEN** the answer is a failure that says that there are too many redirects
+
+#### Scenario: A redirect to http
+- **GIVEN** a URL that redirects to a `http` URL
+- **WHEN** a client asks for the picture
+- **THEN** the answer is a failure, and the target gets no connection
+
+### Requirement: A request tells the host little
+A request for a picture SHALL be a `GET` with the header `User-Agent: mu`. It SHALL hold no cookie, no referrer, no name of the world and no version of `mu`.
+
+#### Scenario: The headers of a request
+- **GIVEN** a host that set a cookie in the answer to an earlier picture and then redirects
+- **WHEN** the server fetches another picture from it
+- **THEN** each request has `User-Agent: mu`, and none has the header `Cookie` or `Referer`
+
+### Requirement: A fetch has a size limit and a time limit
+IF the body of a picture has more than 8 MiB, THEN the server SHALL stop the read there and answer with a failure. IF a fetch needs more than 20 seconds, with each redirect, the read and the decode in that time, THEN the server SHALL stop it and answer with a failure.
+
+#### Scenario: A length over the limit
+- **GIVEN** a host that announces a body of 9 MiB
+- **WHEN** a client asks for the picture
+- **THEN** the answer is a failure that names the limit of 8 MiB
+
+#### Scenario: A body with no length
+- **GIVEN** a host that announces no length and sends bytes with no end
+- **WHEN** a client asks for the picture
+- **THEN** the answer is a failure that names the limit of 8 MiB, and the connection closes
+
+#### Scenario: A slow host
+- **GIVEN** a host that sends one byte each second
+- **WHEN** a client asks for the picture
+- **THEN** after 20 seconds the answer is a failure that names the time limit
+
+### Requirement: The content decides the type
+The server SHALL decide the type of a file from its first bytes, and not from its name or its headers. IF the file is no PNG, JPEG, GIF or WebP, or if it does not decode, THEN the answer SHALL be a failure.
+
+#### Scenario: A false header
+- **GIVEN** a URL that ends in `.jpg`, whose host sends a PNG with the type `text/html`
+- **WHEN** a client asks for the picture
+- **THEN** the answer holds the picture
+
+#### Scenario: A page in place of a picture
+- **GIVEN** a URL that ends in `.png`, whose host sends an HTML page with the type `image/png`
+- **WHEN** a client asks for the picture
+- **THEN** the answer is a failure that says that the file is no picture
+
+#### Scenario: A status that is no success
+- **GIVEN** a host that answers with the status 404 and the bytes of a PNG
+- **WHEN** a client asks for the picture
+- **THEN** the answer is a failure that names the status 404
+
+#### Scenario: A cut file
+- **GIVEN** a host that sends the first half of a PNG
+- **WHEN** a client asks for the picture
+- **THEN** the answer is a failure, and the next call for another picture works
+
+### Requirement: A picture has a size limit after the decode
+IF the header of a file names a picture of more than 128 MiB after the decode, THEN the server SHALL NOT decode it, and the answer SHALL be a failure. The server SHALL decode at most one picture at a time.
+
+#### Scenario: A small file with a huge picture
+- **GIVEN** a PNG of a few KiB whose header names 30000 by 30000 pixels
+- **WHEN** a client asks for the picture
+- **THEN** the answer is a failure that names the limit, and the server did not decode the file
+
+### Requirement: The server gives a clean and small picture
+The server SHALL write each picture again as a PNG and give no byte of the file itself. It SHALL make a larger picture smaller to fit 960 by 960 pixels with its proportions, and it SHALL NOT make one larger. It SHALL turn a picture as its orientation tag says. For an animation, it SHALL give the first frame.
+
+#### Scenario: A large picture
+- **GIVEN** a host that serves a picture of 4000 by 2000 pixels
+- **WHEN** a client asks for it
+- **THEN** the answer holds a PNG of 960 by 480 pixels
+
+#### Scenario: A picture on its side
+- **GIVEN** a JPEG of 400 by 200 pixels whose orientation tag says a quarter turn
+- **WHEN** a client asks for it
+- **THEN** the answer holds a PNG of 200 by 400 pixels
+
+#### Scenario: An animation
+- **GIVEN** a GIF with a red frame and then a blue frame
+- **WHEN** a client asks for it
+- **THEN** the answer holds a red PNG
+
+#### Scenario: The worst case fits one answer
+- **GIVEN** a picture of 960 by 960 pixels of random colors with transparency
+- **WHEN** a client asks for it through the API
+- **THEN** the client gets the picture
+
+### Requirement: The server keeps the pictures in its memory
+The server SHALL keep a picture by its URL for at most 24 hours and a failure for at most 10 minutes. While it keeps one, it SHALL NOT fetch that URL again. The kept pictures SHALL take at most 64 MiB. The server SHALL write no picture to a file.
+
+#### Scenario: Two clients
+- **GIVEN** two clients that hold the same event
+- **WHEN** both ask for its picture at the same time
+- **THEN** both get it, and the host gets one request
+
+#### Scenario: A failure stays
+- **GIVEN** a host that answered with the status 404
+- **WHEN** a client asks for the same URL after 9 minutes and again after 11 minutes
+- **THEN** the host gets no request for the first call and one request for the second
+
+#### Scenario: A picture gets old
+- **GIVEN** the server fetched a picture
+- **WHEN** a client asks for it after 25 hours
+- **THEN** the host gets a second request
+
+### Requirement: The fetches of a world have a rate limit
+The server SHALL start at most 30 fetches in one minute for each world. WHEN a call needs a fetch past that limit, the server SHALL answer with a failure that says that a later call can work. It SHALL NOT keep that failure.
+
+#### Scenario: Many URLs
+- **GIVEN** a world whose game sent 31 URLs of pictures
+- **WHEN** a client asks for all of them in one second
+- **THEN** the hosts get 30 requests, and the last answer says that a later call can work
+
+#### Scenario: After the limit
+- **GIVEN** a world that reached its limit
+- **WHEN** a client asks for the refused picture again after one minute
+- **THEN** the answer holds the picture
+
+#### Scenario: Another world
+- **GIVEN** the world `alpha/aria` reached its limit
+- **WHEN** a client asks for a picture of `beta/bryn`
+- **THEN** the answer holds the picture
+
+#### Scenario: A kept picture
+- **GIVEN** a world that reached its limit
+- **WHEN** a client asks for a picture that the server keeps
+- **THEN** the answer holds the picture
+
+### Requirement: The server runs few fetches at the same time
+The server SHALL run at most 4 fetches at the same time for all worlds. IF a fetch cannot start in 5 seconds because of that limit, THEN the server SHALL answer with a failure that says that a later call can work. It SHALL NOT keep that failure.
+
+#### Scenario: A fifth fetch waits
+- **GIVEN** 4 fetches that run
+- **WHEN** a client asks for a fifth picture, and one of the 4 ends after 1 second
+- **THEN** the answer holds the fifth picture
+
+#### Scenario: A fifth fetch waits too long
+- **GIVEN** 4 fetches from hosts that do not answer
+- **WHEN** a client asks for a fifth picture
+- **THEN** after 5 seconds the answer says that a later call can work, and the host of the fifth picture got no connection

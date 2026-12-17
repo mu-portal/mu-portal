@@ -1,0 +1,14 @@
+schema: spec-driven-reviewed
+created: 2026-12-17
+goal: |
+  Issue #13, inline images in the terminal client. Issue #414 is now part of it. The output pane can
+  draw an image line, but nothing makes one. The goal is that a player sees the pictures that a game
+  offers.
+
+  A URL in game text comes from an untrusted person. Another player can write it. The plan must
+  cover these cases:
+  - A fetch tells the host of the image the network address of the player.
+  - A URL can name a private or local address, directly, through DNS or through a redirect.
+  - A file can be too large, too slow, of a false type, or small on disk and huge after the decode.
+  - A game can send many URLs in a short time.
+  - A transmit to the terminal can fail. Issue #13 names the two review items for this.
