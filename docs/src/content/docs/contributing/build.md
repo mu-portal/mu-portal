@@ -49,7 +49,9 @@ The build writes the binary to `target/debug/mu`. The checks do not sign it.
 
 ### The first check in a new worktree
 
-A new Git worktree has no `target/` directory, so its first check compiles every dependency. If you make the worktree with [worktrunk](https://worktrunk.dev), this is not necessary. The file `.config/wt.toml` tells worktrunk to copy `target/debug/` from the main checkout into the new worktree. The first check then compiles only the crates of this project again, and the dependencies that changed.
+A new Git worktree has no `target/` directory, so its first check compiles every dependency. If you make the worktree with [worktrunk](https://worktrunk.dev), this is not necessary. The file `.config/wt.toml` tells worktrunk to copy `target/debug/` from the main checkout into the new worktree. If the build there is current, the first check then compiles only the crates of this project again.
+
+An old build in the main checkout helps little, because `cargo` compiles each dependency that changed, and each crate that uses it. So run `mise run check` in the main checkout after a change of `Cargo.lock` or of the Rust release.
 
 The copy shares its blocks on the disk with the original, so it is fast and needs almost no space. If the file system cannot share blocks, worktrunk copies nothing.
 

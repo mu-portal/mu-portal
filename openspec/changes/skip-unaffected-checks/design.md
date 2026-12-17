@@ -218,10 +218,13 @@ Worktrunk then copies `target/debug/` of the main checkout before a new worktree
 | Cold, second run | 122 s | 6, 36, 29 | 9.6 GB |
 | Again in the same worktree | 47 s | 12, 15, 15 | 9.5 GB |
 | A new worktree with a copy | 78 s: 4 s for the copy and 74 s for the check | 17, 36, 28 | 12 GB, shared with the source |
+| A new worktree with a copy from the main checkout, through `.config/wt.toml` | 118 s: 3 s for the copy and 115 s for the check | 10, 23, 20 | 19 GB, the most of it shared with the source |
 | `sccache` 0.21.0 with an empty cache | 121 s | 27, 47, 37 | 9.6 GB, and 0.7 GB for the cache |
 | A new worktree with a filled `sccache` | 88 s | 37, 37, 29 | 8.8 GB, and 0.8 GB for the cache |
 
-Other agents used the machine, so the load was not equal. The first cold run had almost twice the time of the second one, because of the load. The second cold run had the lowest load at its start, so it is the careful number to compare with. The copy then saves about 45 s of 122 s, and `sccache` about 35 s. The copy had its best case, because its source was at the same commit. It also copied the other ignored files of that worktree, and not only `target/debug/`.
+Other agents used the machine, so the load was not equal. The first cold run had almost twice the time of the second one, because of the load. The second cold run had the lowest load at its start, so it is the careful number to compare with. The first copy then saves about 45 s of 122 s, and `sccache` about 35 s. The first copy had its best case, because its source was a worktree at the same commit with a current build. It also copied the other ignored files of that worktree, and not only `target/debug/`.
+
+The copy from the main checkout saved almost nothing. Its last build was 4 days old, and `Cargo.lock` changed after that build. So cargo compiled 253 crates again, of the 476 of a cold build. The copy is as useful as the build of the main checkout is current.
 
 The gain is small on a free machine. It is the proposal all the same, because it costs one small file, it removes most of the compile work of a new worktree, and compile work is what becomes slow under load.
 
@@ -231,7 +234,7 @@ The gain is small on a free machine. It is the proposal all the same, because it
 - The copy leaves out `target/local/`, so a new worktree does not hold the `mu` of another branch. It also leaves out `docs/node_modules/` and each `.env` file.
 - The hook blocks, so no build starts in the new worktree before the copy ends. `post-start` is the usual place, but it runs in the background.
 - Worktrunk asks each person once to approve a hook of a repository. Until then, it runs no hook for that operation. So the owner approves it once on the machine with `wt config approvals add`.
-- If the main checkout has no build, the step copies nothing and succeeds. If its build is old, cargo compiles the dependencies that changed.
+- If the main checkout has no build, the step copies nothing and succeeds. If its build is old, cargo compiles the dependencies that changed, and each crate that uses them. So a person who wants the gain runs `mise run check` in the main checkout after a change of `Cargo.lock` or of the Rust release. The page says this.
 
 Alternative: `sccache`. It saves less than the copy here, because it does not keep the crates that link, such as our test programs and the macros. It also needs configuration of the machine: an installed tool, `RUSTC_WRAPPER`, and the root of each checkout in `SCCACHE_BASEDIRS` of its server. With that last setting, a hit can hold the value of `CARGO_MANIFEST_DIR` from another checkout, as the documentation of `sccache` says. Our tests find the files of the repository with that variable, so a test can read the files of another branch.
 

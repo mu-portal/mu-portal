@@ -14,7 +14,7 @@ The change is tracked by issues #467 and #592. It closes both.
 - The step `check` of the hook before a push does not run for a push that cannot break the Rust check.
 - CI and the hook use one list of paths. The list has two parts, the skipped paths and the read paths. A test compares the copies of the list.
 - The job `rust` checks out the repository without the skipped paths. So a new test that opens a skipped file fails in CI, in the pull request that adds the test.
-- A new file, `.config/wt.toml`, makes worktrunk copy `target/debug/` of the main checkout into each new worktree. So the first check of the worktree compiles only our own crates.
+- A new file, `.config/wt.toml`, makes worktrunk copy `target/debug/` of the main checkout into each new worktree. If the main checkout has a current build, the first check of the worktree compiles only our own crates.
 - The page `contributing/build.md` states the rule, the list, and what to do when a new test reads a skipped file. It also says how a new worktree gets a warm build.
 
 What you notice:
