@@ -302,6 +302,20 @@ impl Model {
         self.edit.is_some()
     }
 
+    /// Starts the edit of the drag at its first move. The core can have a newer state than the one
+    /// of the press. If the drag ended with that state, or if it moves a border of an older layout,
+    /// the edit ends with no change and the drag goes.
+    pub(crate) fn begin_drag(&mut self) {
+        let pressed = self.seen.layout.layout.clone();
+        if self.edit.is_none()
+            && self.begin_edit(EditKind::Drag)
+            && (self.edits.drag().is_none() || self.seen.layout.layout != pressed)
+        {
+            self.edits.end();
+            self.end_edit(false);
+        }
+    }
+
     /// Puts `layout` on the screen and saves nothing: a step of a drag, or of arrange mode.
     pub(crate) fn show_edit(&mut self, layout: Layout) {
         if let Some(edit) = self.edit {

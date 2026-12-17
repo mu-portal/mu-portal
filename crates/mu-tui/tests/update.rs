@@ -4661,6 +4661,57 @@ fn a_press_on_the_border_moves_it_with_no_catch_up() {
     assert_ne!(model.layout().lines(), before);
 }
 
+/// Presses the border, gives `news` to the core alone, and drags and releases the button before
+/// the model takes the change of `news`. Asserts that the drag moves and saves nothing.
+fn assert_no_drag_behind(news: Vec<mu_model::Input>) {
+    let (mut model, border) = bordered();
+    let to = (border.0 - 9, border.1);
+    let left = MouseButton::Left;
+    update(&mut model, mouse_at(MouseEventKind::Down(left), border));
+    for input in news {
+        model.port.feed(input);
+    }
+    let core = model.core.clone();
+    let before = core.snapshot().layout.layout.lines();
+    let Msg::Terminal(drag) = mouse_at(MouseEventKind::Drag(left), to) else {
+        unreachable!("a report of the mouse")
+    };
+    mu_tui::update_at(&mut model, 0, mu_tui::Msg::Terminal(drag));
+    let effects = update(&mut model, mouse_at(MouseEventKind::Up(left), to));
+    let after = core.snapshot();
+    assert_eq!(
+        (after.edit, after.layout.layout.lines()),
+        (None, before.clone())
+    );
+    assert_eq!(model.layout().lines(), before);
+    let saves = |effect: &Effect| matches!(effect, Effect::SaveLayout { .. });
+    assert!(!effects.iter().any(saves), "{effects:?}");
+}
+
+#[test]
+fn a_drag_behind_a_moved_focus_moves_nothing() {
+    let worlds = vec![world_of("beta/bryn")];
+    assert_no_drag_behind(vec![mu_model::Input::Listed(Ok(worlds))]);
+}
+
+#[test]
+fn a_drag_behind_a_new_configuration_moves_nothing() {
+    let lines = [
+        "output",
+        "editor below main",
+        "output as west right of main",
+    ];
+    let config = GetClientConfigResponse {
+        store_hash: "h9".to_owned(),
+        revision: "r9".to_owned(),
+        ..layouts(&lines, &[])
+    };
+    assert_no_drag_behind(vec![
+        mu_model::Input::Event(ClientEvent::StoreHash("h9".to_owned().into())),
+        mu_model::Input::Config(Ok(Box::new(config))),
+    ]);
+}
+
 /// An input of a catch-up that is not a quit, with more of the inputs that act on a screen with
 /// the border at `border`.
 fn input_of_a_catch_up(border: (u16, u16)) -> impl proptest::strategy::Strategy<Value = Msg> {

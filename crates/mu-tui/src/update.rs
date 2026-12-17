@@ -7,7 +7,7 @@ use std::time::Duration;
 use mu_config::KeyContext;
 use mu_config::layout::{BlockId, BlockKind};
 use mu_model::command;
-use mu_model::{Change, Command, EditKind, Front, Level, Owner, PaneKey, SendMode, Sent};
+use mu_model::{Change, Command, Front, Level, Owner, PaneKey, SendMode, Sent};
 use ratatui_textarea::{CursorMove, Input, Key};
 use termina::Event as TermEvent;
 use termina::escape::csi::{Csi, DecPrivateMode, DecPrivateModeCode, Device, Mode};
@@ -828,7 +828,7 @@ fn drag_left(model: &mut Model, column: u16, row: u16) {
     if let Some(drag) = model.edits.drag_mut() {
         let layout = drag.move_to(column, row);
         if drag.moved() {
-            model.begin_edit(EditKind::Drag);
+            model.begin_drag();
         }
         if let Some(layout) = layout {
             model.show_edit(layout);
