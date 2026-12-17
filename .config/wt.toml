@@ -1,0 +1,8 @@
+# Worktrunk copies the build of the main checkout into each new worktree, so that the first check
+# compiles only the crates of this workspace.
+[step.copy-ignored]
+include = ["/target/debug/"]
+reflink-only = true
+
+[pre-start]
+target = "wt step copy-ignored"
