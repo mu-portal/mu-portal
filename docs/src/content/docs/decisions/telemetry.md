@@ -27,7 +27,7 @@ At the stop, each provider shuts down on a helper thread of its own, so a slow t
 
 | Name | Kind | Attributes |
 |---|---|---|
-| `mu.v1.PortalService/<method>` | span | `rpc.system`, `rpc.service`, `rpc.method`, `mu.world`, `rpc.connect_rpc.error_code` |
+| `mu.v1.PortalService/<method>` | span | `rpc.system`, `rpc.service`, `rpc.method`, `mu.world`, `rpc.connect_rpc.error_code`, `mu.search.examined`, `mu.search.matches`, `mu.search.indexed` |
 | `command` | span | `mu.world`, `mu.command`, `mu.origin`, `mu.depth` |
 | `world.connection` | span | `mu.world`, `mu.connection.end` |
 | `journal.migration` | span | `mu.journal.format.from`, `mu.journal.format.to` |
@@ -63,6 +63,8 @@ For each fetch of a picture from a host, the server makes one `image.fetch` span
 Only the server starts the export today, so no process of a client exports the names of `mu-client` and `mu-model` yet.
 
 An API span has `mu.world` only for a call that names a world. The span of a command is a child of the span of its caller. A request to a world carries the span of its caller across the queue of the world. A failed API call sets the status `ERROR` on its span, and `rpc.connect_rpc.error_code` to the name of its Connect error code. The message of the error stays out.
+
+Only the span of the call `SearchLines` has the three `mu.search` fields. `mu.search.examined` is the count of the lines that the call examined. `mu.search.matches` is the count of the lines of its reply. `mu.search.indexed` is true when the index of the journal file gave the lines to examine. The query stays out.
 
 ### No text in a field
 
