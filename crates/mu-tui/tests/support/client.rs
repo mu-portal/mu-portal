@@ -324,6 +324,14 @@ impl Client {
         }
     }
 
+    /// This client with `zone` as the time zone of the times that it shows.
+    pub fn with_time_zone(self, zone: jiff::tz::TimeZone) -> Self {
+        Self {
+            model: self.model.with_time_zone(zone),
+            ..self
+        }
+    }
+
     pub fn with_modal_keymap(self, keymap: Keymap) -> Self {
         Self {
             model: self.model.with_modal_keymap(keymap),

@@ -15,7 +15,8 @@ use crate::entry_view::filter_line;
 use crate::geometry::{TITLE_GAP, anchor_in, front, model_input, solved_now, title_cells};
 use crate::history_search::{self, Search};
 use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model};
-use crate::pane::{OutputPane, draw_text};
+use crate::pane::{OutputPane, draw_text, style_of};
+use crate::search_view::{self, SearchView};
 use crate::width::Profile;
 use crate::window::part_of;
 use mu_model::{LoadInfo, WorldInfo, clean};
@@ -277,9 +278,19 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
         return;
     };
     let area = open.area(screen);
+    if let Some(view) = open.search_view_mut() {
+        // The frame and one column of padding on each side.
+        view.wrap_to(area.width.saturating_sub(4), &model.caps.profile);
+    }
     let rows = open.rows_in_view(screen);
     open.fit(rows);
     let offset = open.offset();
+    if let Some(view) = open.search_view() {
+        let profile = &model.caps.profile;
+        let list_styles = (lines, border, title, selected);
+        draw_search(frame, view, (area, offset), profile, &styles, list_styles);
+        return;
+    }
     if let Some(menu) = open.menu() {
         draw_menu(frame, menu, area, offset, (lines, border, title, selected));
         return;
@@ -487,6 +498,122 @@ fn draw_history(
     draw_line(frame, &filter_line(text, styles), row, profile);
     let used = u16::try_from(used).unwrap_or(u16::MAX);
     frame.set_cursor_position((row.x.saturating_add(2).saturating_add(used), row.y));
+}
+
+/// The search view in `area`: a rounded frame, whose top row holds the title and
+/// [`SearchView::header`] and whose bottom row holds [`SearchView::footer`]. The list of the
+/// search shows its rows from the row `offset`, on the search row, as [`draw_history`] shows a
+/// list. With no row, it shows `searching` while a call runs, and else `no match`. The lines around
+/// a line take each row inside the frame, with no search row and no cursor. The selected line takes
+/// the style `modal-selected`. No backdrop.
+fn draw_search(
+    frame: &mut Frame,
+    view: &SearchView,
+    (area, offset): (Rect, usize),
+    profile: &Profile,
+    styles: &crate::entry_view::Styles,
+    (lines, border, title, selected): (Style, Style, Style, Style),
+) {
+    if area.width < 5 || area.height < 4 {
+        return;
+    }
+    let around = view.shows_around();
+    let rows = usize::from(area.height.saturating_sub(if around { 2 } else { 3 }));
+    let top = Line::from(vec![
+        Span::styled(search_view::TITLE, title),
+        Span::styled(view.header(), border),
+    ]);
+    let mut block = Boxed::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(border)
+        .title(top);
+    let bottom = view.footer(rows);
+    if !bottom.is_empty() {
+        block = block.title_bottom(Line::styled(bottom, border).right_aligned());
+    }
+    let inner = block.inner(area);
+    frame.render_widget(Clear, area);
+    frame.render_widget(block, area);
+    frame.buffer_mut().set_style(padded(inner), lines);
+    let waits = if view.reads() {
+        search_view::SEARCHING
+    } else {
+        crate::completion::NO_MATCH
+    };
+    if around {
+        draw_around(frame, view, inner, profile, (waits, selected));
+        return;
+    }
+    let count = view.lines().len();
+    let held = u16::try_from(count.saturating_sub(offset).min(rows)).unwrap_or(u16::MAX);
+    let row = Rect {
+        y: inner.bottom().saturating_sub(1),
+        height: 1,
+        ..inner
+    };
+    let list = Rect {
+        y: row.y.saturating_sub(held.max(1)),
+        height: held.max(1),
+        ..inner
+    };
+    let width = usize::from(padded(list).width);
+    let shown: Vec<Line<'static>> = if count == 0 {
+        vec![Line::raw(waits)]
+    } else {
+        (offset..count)
+            .take(rows)
+            .map(|at| view.row(at, styles, width, profile))
+            .collect()
+    };
+    for (line, area) in shown.iter().zip(padded(list).rows()) {
+        draw_line(frame, line, area, profile);
+    }
+    mark_selected(frame, list, view.selected(), offset, selected);
+    let row = padded(row);
+    // The columns of `> ` and of the cursor.
+    let room = usize::from(row.width.saturating_sub(3));
+    let (text, used) = profile.cut(view.text(), room, true);
+    draw_line(frame, &filter_line(text, styles), row, profile);
+    let used = u16::try_from(used).unwrap_or(u16::MAX);
+    frame.set_cursor_position((row.x.saturating_add(2).saturating_add(used), row.y));
+}
+
+/// The lines around a line of `view` inside the frame `inner`: each line with the styles of its
+/// text and with its wrap, from the top. Each row of the selected line takes the style `selected`.
+/// With no line yet, the one row holds `waits`.
+fn draw_around(
+    frame: &mut Frame,
+    view: &SearchView,
+    inner: Rect,
+    profile: &Profile,
+    (waits, selected): (&str, Style),
+) {
+    let list = padded(inner);
+    let shown = view.shown_rows(usize::from(list.height));
+    if shown.is_empty() {
+        frame.render_widget(Paragraph::new(waits), list);
+        return;
+    }
+    for (row, area) in shown.iter().zip(list.rows()) {
+        let style_at = |offset: usize| style_of(row.spans, row.start + offset);
+        let at = (area.x, area.y);
+        draw_text(
+            row.text,
+            style_at,
+            at,
+            area.width,
+            profile,
+            frame.buffer_mut(),
+        );
+        if Some(row.line) == view.selected() {
+            let whole = Rect {
+                y: area.y,
+                height: 1,
+                ..inner
+            };
+            frame.buffer_mut().set_style(whole, selected);
+        }
+    }
 }
 
 /// Draws the spans of `line` on the row `area`, with the widths of `profile`.

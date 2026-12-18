@@ -93,6 +93,8 @@ pub struct Entry {
 enum Build {
     /// The action of an entry that only this client has.
     Own(Action),
+    /// The action of an entry that only this client has, from its argument.
+    OwnWith(fn(Option<String>) -> Action),
     /// The command of an entry that each client has, from its argument.
     Shared(fn(Option<String>) -> Command),
 }
@@ -115,6 +117,7 @@ impl Entry {
     pub fn action(&self, arg: Option<String>) -> Action {
         match &self.build {
             Build::Own(action) => action.clone(),
+            Build::OwnWith(action) => action(arg),
             Build::Shared(command) => Action::Shared(command(arg)),
         }
     }
@@ -392,6 +395,17 @@ pub static ENTRIES: &[Entry] = &[
         false,
         Action::ScrollBottom,
     ),
+    Entry {
+        group: Group::Scroll,
+        name: "search",
+        description: "search the lines of the world in the journal, also of an earlier day",
+        arg: Some(Arg {
+            kind: ArgKind::Text,
+            required: false,
+        }),
+        edits: false,
+        build: Build::OwnWith(Action::Search),
+    },
     shared(Group::Focus, "focus-1"),
     shared(Group::Focus, "focus-2"),
     shared(Group::Focus, "focus-3"),
@@ -602,6 +616,20 @@ pub static ENTRIES: &[Entry] = &[
         "remove the last character of the filter",
         false,
         Action::ModalErase,
+    ),
+    plain(
+        Group::Modal,
+        "search-kinds",
+        "in the search view, show all lines, then the lines of the game, then the sent lines",
+        false,
+        Action::SearchKinds,
+    ),
+    plain(
+        Group::Modal,
+        "search-worlds",
+        "in the search view, search all worlds, or again only the world in focus",
+        false,
+        Action::SearchWorlds,
     ),
     plain(
         Group::Client,

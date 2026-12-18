@@ -678,7 +678,7 @@ fn cell_width(profile: &Profile, grapheme: &str, width: u16) -> usize {
 
 /// The style at `byte`: the one of the last span that starts at or before it. `spans` are in the
 /// order of their start.
-fn style_of(spans: &[(usize, Style)], byte: usize) -> Style {
+pub(crate) fn style_of(spans: &[(usize, Style)], byte: usize) -> Style {
     spans[..spans.partition_point(|(start, _)| *start <= byte)]
         .last()
         .map_or_else(Style::default, |(_, style)| *style)
