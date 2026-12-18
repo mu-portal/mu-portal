@@ -1835,6 +1835,13 @@ impl mu_core::Journal for NoRename {
         self.0.read_world(world, from, limit)
     }
 
+    fn search(
+        &self,
+        request: &mu_core::SearchRequest,
+    ) -> Result<mu_core::SearchPage, mu_core::JournalError> {
+        self.0.search(request)
+    }
+
     fn rename_world(
         &self,
         _old: &mu_core::WorldId,

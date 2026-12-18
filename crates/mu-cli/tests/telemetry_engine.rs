@@ -9,8 +9,8 @@ use mu_core::world::{Names, WhoFields};
 use mu_core::{
     AntiIdle, AntiIdleMode, Backoff, Command, Event, EventKind, Hook, HookAction, Journal,
     JournalError, Keepalive, LogLevel, MemoryJournal, NewEvent, Note, NoteKind, Opened, Page,
-    PlayerLine, Portal, Reconnect, ResolvedWorld, Seq, Source, Subscription, WorldId, WorldSetup,
-    WorldState,
+    PlayerLine, Portal, Reconnect, ResolvedWorld, SearchPage, SearchRequest, Seq, Source,
+    Subscription, WorldId, WorldSetup, WorldState,
 };
 use mu_fake_server::{Script, ScriptedGame};
 use opentelemetry::KeyValue;
@@ -292,6 +292,10 @@ impl Journal for Counted {
         limit: usize,
     ) -> Result<Vec<Event>, JournalError> {
         self.journal.read_world(world, from, limit)
+    }
+
+    fn search(&self, request: &SearchRequest) -> Result<SearchPage, JournalError> {
+        self.journal.search(request)
     }
 
     fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), JournalError> {

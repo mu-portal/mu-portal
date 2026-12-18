@@ -21,7 +21,7 @@ use ulid::Ulid;
 use super::migrate::{self, Rekey, State};
 use super::{
     Chain, DEFAULT_CAPACITY, Head, Journal, JournalError, Opened, Page, Restore, RestoreError,
-    StoredEvent,
+    SearchPage, SearchRequest, SearchRun, SearchStart, StoredEvent,
 };
 use crate::event::{Event, EventKind, NewEvent, Seq, Source};
 use crate::id::WorldId;
@@ -506,6 +506,69 @@ impl Inner {
             &sql,
             params![sql_seq(from.max(self.first)), limit_of(limit)],
         )
+    }
+
+    /// Gives `run` the rows of the world with the key `key`, or of each world, from `start`
+    /// in its direction, while `run` is open. True if the rows ran out.
+    fn read_in_steps(
+        &self,
+        path: &Path,
+        key: Option<Ulid>,
+        start: SearchStart,
+        run: &mut SearchRun<'_>,
+    ) -> Result<bool, JournalError> {
+        let (bound, range, order) = match start {
+            SearchStart::Newest => (Seq(u64::MAX), "<", "DESC"),
+            SearchStart::Before(seq) => (seq, "<", "DESC"),
+            SearchStart::After(seq) => (seq, ">", "ASC"),
+        };
+        let world = if key.is_some() {
+            "e.world_key = ?3 AND "
+        } else {
+            ""
+        };
+        let sql = format!(
+            "SELECT {COLUMNS} FROM {TABLES} WHERE {world}e.seq {range} ?1 \
+             ORDER BY e.seq {order} LIMIT ?2"
+        );
+        let bound = sql_seq(bound);
+        let step = limit_of(run.step());
+        let key = key.map(|key| key.to_bytes());
+        match &key {
+            Some(key) => self.examine(path, &sql, params![bound, step, &key[..]], run),
+            None => self.examine(path, &sql, params![bound, step], run),
+        }
+    }
+
+    /// Gives `run` the rows of the statement `sql`, in its order, while `run` is open. True
+    /// if the rows ran out.
+    fn examine(
+        &self,
+        path: &Path,
+        sql: &str,
+        params: impl rusqlite::Params,
+        run: &mut SearchRun<'_>,
+    ) -> Result<bool, JournalError> {
+        let failed = at_file(path);
+        let mut statement = self
+            .conn
+            .prepare_cached(sql)
+            .map_err(|error| failed(error.into()))?;
+        let mut rows = statement
+            .query_map(params, event_of)
+            .map_err(|error| failed(error.into()))?;
+        while run.open() {
+            let Some(row) = rows.next() else {
+                return Ok(true);
+            };
+            let event = row
+                .map_err(|error| failed(error.into()))?
+                .map_err(|error| failed(error.into()))?;
+            if run.examine(&event) {
+                run.keep(event);
+            }
+        }
+        Ok(false)
     }
 
     /// Inserts `event` and moves the end of the chain to it. A world with no key yet gets the
@@ -1136,6 +1199,21 @@ impl Journal for FileJournal {
         )
     }
 
+    fn search(&self, request: &SearchRequest) -> Result<SearchPage, JournalError> {
+        let inner = self.lock();
+        let mut run = SearchRun::new(request, false);
+        let key = match &request.world {
+            None => None,
+            Some(world) => match inner.worlds.get(world) {
+                Some(key) => Some(*key),
+                // A world with no key has no event.
+                None => return Ok(run.finish(true)),
+            },
+        };
+        let ran_out = inner.read_in_steps(&self.path, key, request.start, &mut run)?;
+        Ok(run.finish(ran_out))
+    }
+
     fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), JournalError> {
         let failed = at_file(&self.path);
         let mut inner = self.lock();
@@ -1623,6 +1701,10 @@ mod tests {
             limit: usize,
         ) -> Result<Vec<Event>, JournalError> {
             self.journal.read_world(world, from, limit)
+        }
+
+        fn search(&self, request: &SearchRequest) -> Result<SearchPage, JournalError> {
+            self.journal.search(request)
         }
 
         fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), JournalError> {

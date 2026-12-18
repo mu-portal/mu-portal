@@ -1695,6 +1695,13 @@ mod tests {
             Err(disk_full())
         }
 
+        fn search(
+            &self,
+            _: &mu_core::SearchRequest,
+        ) -> Result<mu_core::SearchPage, mu_core::JournalError> {
+            Err(disk_full())
+        }
+
         fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), mu_core::JournalError> {
             self.0.rename_world(old, new)
         }

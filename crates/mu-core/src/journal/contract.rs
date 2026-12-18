@@ -11,11 +11,13 @@
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 
+use mu_config::ansi::plain;
+use mu_config::matching::Query;
 use mu_config::stream::Streams;
 use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
 
-use super::{Journal, Subscription};
+use super::{Journal, LineKinds, SearchPage, SearchRequest, SearchStart, Subscription};
 use crate::error::PortalError;
 use crate::event::{Event, EventKind, NewEvent, Seq, Source};
 use crate::id::WorldId;
@@ -49,7 +51,17 @@ macro_rules! journal_contract {
             an_id_with_events_is_refused,
             a_world_with_no_event_into_an_id_with_events_is_refused,
             an_append_under_the_new_id_after_a_rename,
-            a_world_with_no_event_renames
+            a_world_with_no_event_renames,
+            a_search_gives_what_the_match_rule_gives,
+            a_search_stops_at_its_step,
+            a_search_changes_no_event,
+            a_search_reads_one_world_or_each_world,
+            a_search_filters_the_kinds,
+            a_search_reads_before_and_after_a_number,
+            a_search_reads_the_text_with_no_color,
+            the_pages_of_a_search_give_each_line_one_time,
+            a_search_that_ends_at_its_step,
+            a_search_reads_each_character_as_itself
         );
     };
     (@each $make:expr, $($name:ident),+) => {
@@ -531,5 +543,451 @@ pub fn streams_never_skip_with(make: Make<'_>, page: NonZeroUsize, operations: &
                 None => assert!(watch.from > last),
             }
         }
+    }
+}
+
+/// A line that the player sent to `world`.
+fn sent(world: &str, text: &str) -> NewEvent {
+    NewEvent {
+        kind: EventKind::Input,
+        source: Source::Player,
+        ..new_event(world, text)
+    }
+}
+
+/// A search for `query` in the lines of `world`, or of each world: both kinds, from the newest
+/// line, with a limit of 100 lines and a step of 20,000 rows.
+fn search_for(world: Option<&str>, query: &str) -> SearchRequest {
+    SearchRequest {
+        world: world.map(|world| world.parse().unwrap()),
+        query: Query::new(query),
+        kinds: LineKinds::BOTH,
+        start: SearchStart::Newest,
+        limit: 100,
+        step: 20_000,
+    }
+}
+
+/// Each page of `request` on `journal`: the first call, and then one call from each `next`, in
+/// the direction of the request, until the read runs out.
+fn pages(journal: &dyn Journal, request: &SearchRequest) -> Vec<SearchPage> {
+    let mut request = request.clone();
+    let mut pages = Vec::new();
+    loop {
+        let page = journal.search(&request).unwrap();
+        let next = page.next;
+        pages.push(page);
+        let Some(next) = next else {
+            return pages;
+        };
+        request.start = match request.start {
+            SearchStart::After(_) => SearchStart::After(next),
+            SearchStart::Newest | SearchStart::Before(_) => SearchStart::Before(next),
+        };
+        assert!(pages.len() < 10_000, "the search does not end");
+    }
+}
+
+/// The text of each line that `request` finds on `journal`, over each page, in the order of
+/// the read.
+fn found(journal: &dyn Journal, request: &SearchRequest) -> Vec<String> {
+    pages(journal, request)
+        .into_iter()
+        .flat_map(|page| page.events)
+        .map(|event| event.text)
+        .collect()
+}
+
+/// The text of each line of the game for `alpha/aria` that the query `query` finds, among
+/// `lines`, in the order of `lines`.
+fn found_among(make: Make<'_>, lines: &[&str], query: &str) -> Vec<String> {
+    let journal = make();
+    for line in lines {
+        journal.append(&new_event("alpha/aria", line)).unwrap();
+    }
+    let mut found = found(&*journal, &search_for(Some("alpha/aria"), query));
+    found.reverse();
+    found
+}
+
+/// The parts of the texts of [`a_search_gives_what_the_match_rule_gives`]: letters in both
+/// cases, three characters that are special in a query language, a letter with an accent, an
+/// accent of its own, a space and a color code.
+const PARTS: [&str; 10] = [
+    "a",
+    "b",
+    "B",
+    "\"",
+    "*",
+    "%",
+    "é",
+    "\u{301}",
+    " ",
+    "\u{1b}[31m",
+];
+
+/// The worlds of [`a_search_gives_what_the_match_rule_gives`].
+const WORLDS: [&str; 2] = ["alpha/aria", "beta/bryn"];
+
+/// One event of [`a_search_gives_what_the_match_rule_gives`]: the place of its world in
+/// [`WORLDS`], its kind and its text. The kind 0 is a line of the game, 1 is a sent line, and 2
+/// is a prompt, which is no line.
+type Drawn = (usize, usize, String);
+
+fn drawn_events() -> impl Strategy<Value = Vec<Drawn>> {
+    let text = prop::collection::vec(prop::sample::select(&PARTS[..]), 0..10)
+        .prop_map(|parts| parts.concat());
+    prop::collection::vec((0..WORLDS.len(), 0_usize..3, text), 0..12)
+}
+
+fn drawn_start() -> impl Strategy<Value = SearchStart> {
+    prop_oneof![
+        Just(SearchStart::Newest),
+        (0_u64..14).prop_map(|seq| SearchStart::Before(Seq(seq))),
+        (0_u64..14).prop_map(|seq| SearchStart::After(Seq(seq))),
+    ]
+}
+
+/// A word of 1 to 5 characters for each cut, from the text of an event as the screen shows it.
+/// A cut of white space only gives no word.
+fn cut_words(
+    events: &[Drawn],
+    cuts: &[(prop::sample::Index, prop::sample::Index, usize)],
+) -> String {
+    let words: Vec<String> = cuts
+        .iter()
+        .filter(|_| !events.is_empty())
+        .filter_map(|(event, start, len)| {
+            let text: Vec<char> = plain(&event.get(events).2).chars().collect();
+            if text.is_empty() {
+                return None;
+            }
+            let word: String = text[start.index(text.len())..]
+                .iter()
+                .take(*len)
+                .filter(|c| !c.is_whitespace())
+                .collect();
+            (!word.is_empty()).then_some(word)
+        })
+        .collect();
+    words.join(" ")
+}
+
+/// For each query, each scope and each start, the pages of a search hold exactly the lines for
+/// which the match rule gives places, each one time, in the order of the read. No page holds
+/// more lines than the limit, and no call examines more rows than the step.
+pub fn a_search_gives_what_the_match_rule_gives(make: Make<'_>) {
+    let cuts = prop::collection::vec(
+        (
+            any::<prop::sample::Index>(),
+            any::<prop::sample::Index>(),
+            1_usize..=5,
+        ),
+        0..=3,
+    );
+    let scope = (
+        prop::option::of(0..WORLDS.len()),
+        any::<(bool, bool)>(),
+        drawn_start(),
+    );
+    let mut runner = TestRunner::default();
+    runner
+        .run(
+            &(drawn_events(), cuts, scope, 1_usize..=4, 1_usize..=5),
+            |(events, cuts, (world, (game, sent), start), step, limit)| {
+                let journal = make();
+                for (world, kind, text) in &events {
+                    let (kind, source) = match kind {
+                        0 => (EventKind::Line, Source::Game),
+                        1 => (EventKind::Input, Source::Player),
+                        _ => (EventKind::Prompt, Source::Game),
+                    };
+                    let event = NewEvent {
+                        kind,
+                        source,
+                        ..new_event(WORLDS[*world], text)
+                    };
+                    journal.append(&event).unwrap();
+                }
+                let query = Query::new(&cut_words(&events, &cuts));
+                let world: Option<WorldId> = world.map(|world| WORLDS[world].parse().unwrap());
+                let request = SearchRequest {
+                    world: world.clone(),
+                    query: query.clone(),
+                    kinds: LineKinds { game, sent },
+                    start,
+                    limit,
+                    step,
+                };
+                let mut expected: Vec<u64> = journal
+                    .read(Seq(1), usize::MAX)
+                    .unwrap()
+                    .events
+                    .iter()
+                    .filter(|event| match start {
+                        SearchStart::Newest => true,
+                        SearchStart::Before(seq) => event.seq < seq,
+                        SearchStart::After(seq) => event.seq > seq,
+                    })
+                    .filter(|event| world.as_ref().is_none_or(|world| *world == event.world))
+                    .filter(|event| match (event.kind, event.source) {
+                        (EventKind::Line, Source::Game) => game,
+                        (EventKind::Input, Source::Player) => sent,
+                        _ => false,
+                    })
+                    .filter(|event| query.find(&plain(&event.text)).is_some())
+                    .map(|event| event.seq.0)
+                    .collect();
+                if !matches!(start, SearchStart::After(_)) {
+                    expected.reverse();
+                }
+                let pages = pages(&*journal, &request);
+                for page in &pages {
+                    prop_assert!(page.events.len() <= limit, "{} lines", page.events.len());
+                    prop_assert!(page.examined <= step, "{} rows", page.examined);
+                }
+                let found: Vec<u64> = pages.iter().flat_map(|page| seqs(&page.events)).collect();
+                prop_assert_eq!(found, expected, "{:?}", request);
+                Ok(())
+            },
+        )
+        .unwrap();
+}
+
+/// A call examines at most as many rows as its step, and the calls together examine each row.
+pub fn a_search_stops_at_its_step(make: Make<'_>) {
+    let journal = journal_of(make, 10);
+    let request = SearchRequest {
+        step: 3,
+        ..search_for(Some("alpha/aria"), "zz")
+    };
+    let pages = pages(&*journal, &request);
+    let examined: Vec<usize> = pages.iter().map(|page| page.examined).collect();
+    let next: Vec<Option<Seq>> = pages.iter().map(|page| page.next).collect();
+    assert_eq!(
+        (examined, next),
+        (
+            vec![3, 3, 3, 1],
+            vec![Some(Seq(8)), Some(Seq(5)), Some(Seq(2)), None]
+        )
+    );
+}
+
+/// A search changes no event, and it adds none.
+pub fn a_search_changes_no_event(make: Make<'_>) {
+    let journal = make();
+    journal
+        .append(&new_event("alpha/aria", "a dragon"))
+        .unwrap();
+    journal.append(&sent("alpha/aria", "look dragon")).unwrap();
+    journal.append(&new_event("beta/bryn", "no match")).unwrap();
+    let before = journal.read(Seq(1), 10).unwrap();
+    for query in ["dragon", "dr", ""] {
+        pages(&*journal, &search_for(None, query));
+        pages(&*journal, &search_for(Some("alpha/aria"), query));
+    }
+    assert_eq!(journal.read(Seq(1), 10).unwrap(), before);
+}
+
+/// A search of one world gives only its lines. A search of each world gives the lines of each
+/// world, the newest first. A world with no event has no line.
+pub fn a_search_reads_one_world_or_each_world(make: Make<'_>) {
+    let journal = make();
+    journal
+        .append(&new_event("alpha/aria", "a dragon"))
+        .unwrap();
+    journal
+        .append(&new_event("beta/bryn", "two dragons"))
+        .unwrap();
+    let lines = |world: Option<&str>| -> Vec<(String, String)> {
+        pages(&*journal, &search_for(world, "dragon"))
+            .into_iter()
+            .flat_map(|page| page.events)
+            .map(|event| (event.world.to_string(), event.text))
+            .collect()
+    };
+    assert_eq!(lines(Some("alpha/aria")), [pair("alpha/aria", "a dragon")]);
+    assert_eq!(
+        lines(None),
+        [
+            pair("beta/bryn", "two dragons"),
+            pair("alpha/aria", "a dragon")
+        ]
+    );
+    assert_eq!(lines(Some("gamma/gil")), []);
+}
+
+/// A search reads the lines of the game and the sent lines, by the kinds of its request, and
+/// no other event.
+pub fn a_search_filters_the_kinds(make: Make<'_>) {
+    let journal = make();
+    journal
+        .append(&new_event("alpha/aria", "Bob waves."))
+        .unwrap();
+    journal.append(&sent("alpha/aria", "wave bob")).unwrap();
+    for (kind, source) in [
+        (EventKind::Prompt, Source::Game),
+        (EventKind::Login, Source::Credential),
+        (EventKind::Input, Source::Script),
+        (EventKind::Echo, Source::Script),
+        (EventKind::Line, Source::System),
+    ] {
+        let event = NewEvent {
+            kind,
+            source,
+            ..new_event("alpha/aria", "bob is no line")
+        };
+        journal.append(&event).unwrap();
+    }
+    let lines = |game: bool, sent: bool| {
+        let request = SearchRequest {
+            kinds: LineKinds { game, sent },
+            ..search_for(Some("alpha/aria"), "bob")
+        };
+        found(&*journal, &request)
+    };
+    assert_eq!(lines(true, true), ["wave bob", "Bob waves."]);
+    assert_eq!(lines(true, false), ["Bob waves."]);
+    assert_eq!(lines(false, true), ["wave bob"]);
+}
+
+/// A search with no start reads from the newest line. A search before a number reads the lines
+/// below it, the newest first. A search after a number reads the lines above it, the oldest
+/// first.
+pub fn a_search_reads_before_and_after_a_number(make: Make<'_>) {
+    let journal = make();
+    for text in ["one", "two", "three", "four"] {
+        journal.append(&new_event("alpha/aria", text)).unwrap();
+    }
+    let lines = |start: SearchStart| {
+        let request = SearchRequest {
+            start,
+            ..search_for(Some("alpha/aria"), "")
+        };
+        let page = journal.search(&request).unwrap();
+        assert_eq!(page.next, None);
+        page.events
+            .into_iter()
+            .map(|event| event.text)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(lines(SearchStart::Newest), ["four", "three", "two", "one"]);
+    assert_eq!(lines(SearchStart::Before(Seq(3))), ["two", "one"]);
+    assert_eq!(lines(SearchStart::After(Seq(2))), ["three", "four"]);
+    assert_eq!(lines(SearchStart::Before(Seq(1))), [""; 0]);
+    assert_eq!(lines(SearchStart::After(Seq(4))), [""; 0]);
+}
+
+/// The match reads the text of a line as the screen shows it, and the line that the search
+/// gives keeps its codes.
+pub fn a_search_reads_the_text_with_no_color(make: Make<'_>) {
+    let colored = "a dra\u{1b}[31mgon\u{1b}[0m";
+    assert_eq!(found_among(make, &[colored], "dragon"), [colored]);
+    assert_eq!(found_among(make, &["\u{1b}[31ma dragon"], "31m"), [""; 0]);
+}
+
+/// A page holds at most as many lines as its limit, and the next call goes on after its last
+/// line, in both directions.
+pub fn the_pages_of_a_search_give_each_line_one_time(make: Make<'_>) {
+    let journal = journal_of(make, 7);
+    let seqs_of = |start: SearchStart| -> Vec<(Vec<u64>, Option<Seq>)> {
+        let request = SearchRequest {
+            start,
+            limit: 3,
+            ..search_for(Some("alpha/aria"), "")
+        };
+        pages(&*journal, &request)
+            .iter()
+            .map(|page| (seqs(&page.events), page.next))
+            .collect()
+    };
+    assert_eq!(
+        seqs_of(SearchStart::Newest),
+        [
+            (vec![7, 6, 5], Some(Seq(5))),
+            (vec![4, 3, 2], Some(Seq(2))),
+            (vec![1], None)
+        ]
+    );
+    assert_eq!(
+        seqs_of(SearchStart::After(Seq(0))),
+        [
+            (vec![1, 2, 3], Some(Seq(3))),
+            (vec![4, 5, 6], Some(Seq(6))),
+            (vec![7], None)
+        ]
+    );
+}
+
+/// A call that stopped at its step or at its limit names the last row that it examined, also if
+/// no row is left after it. Only a read that ran out of rows names none.
+pub fn a_search_that_ends_at_its_step(make: Make<'_>) {
+    let next_of = |count: u64, query: &str, step: usize, limit: usize| -> Vec<Option<Seq>> {
+        let journal = make();
+        for i in 1..=count {
+            journal
+                .append(&new_event("alpha/aria", &format!("dragon {i}")))
+                .unwrap();
+        }
+        let request = SearchRequest {
+            limit,
+            step,
+            ..search_for(Some("alpha/aria"), query)
+        };
+        pages(&*journal, &request)
+            .iter()
+            .map(|page| page.next)
+            .collect()
+    };
+    // No line holds `zz`, so only the step stops a call.
+    assert_eq!(next_of(3, "zz", 4, 100), [None]);
+    assert_eq!(next_of(4, "zz", 4, 100), [Some(Seq(1)), None]);
+    assert_eq!(next_of(5, "zz", 4, 100), [Some(Seq(2)), None]);
+    // Each line holds `dragon`, so only the limit stops a call.
+    assert_eq!(next_of(3, "dragon", 100, 4), [None]);
+    assert_eq!(next_of(4, "dragon", 100, 4), [Some(Seq(1)), None]);
+    assert_eq!(next_of(5, "dragon", 100, 4), [Some(Seq(2)), None]);
+}
+
+/// The match ignores case unless the query holds an uppercase letter, and each other character
+/// stands for itself.
+pub fn a_search_reads_each_character_as_itself(make: Make<'_>) {
+    let cases: [(&[&str], &str, &[&str]); 13] = [
+        (&["wave Bob", "wave bob"], "bob", &["wave Bob", "wave bob"]),
+        (&["wave Bob", "wave bob"], "Bob", &["wave Bob"]),
+        (&["Bob waves", "Bob Waves"], "Bob waves", &["Bob waves"]),
+        (&["page Šarka"], "šarka", &["page Šarka"]),
+        (&["one café", "one cafe"], "cafe", &["one cafe"]),
+        (&["cafe\u{301}"], "cafe", &[]),
+        (
+            &["100% sure", "100 sure", "a_b", "axb"],
+            "100%",
+            &["100% sure"],
+        ),
+        (&["100% sure", "100 sure", "a_b", "axb"], "a_b", &["a_b"]),
+        (
+            &["Bob says \"now\"", "bob's hat", "a*b", "page bob"],
+            "\"now\"",
+            &["Bob says \"now\""],
+        ),
+        (
+            &["Bob says \"now\"", "bob's hat", "a*b", "page bob"],
+            "b's",
+            &["bob's hat"],
+        ),
+        (
+            &["Bob says \"now\"", "bob's hat", "a*b", "page bob"],
+            "a*b",
+            &["a*b"],
+        ),
+        (
+            &["Bob says \"now\"", "bob's hat", "a*b", "page bob"],
+            "!bob",
+            &[],
+        ),
+        (&["a AND b", "a b"], "AND", &["a AND b"]),
+    ];
+    for (lines, query, expected) in cases {
+        assert_eq!(found_among(make, lines, query), expected, "{query}");
     }
 }
