@@ -33,7 +33,7 @@ What you notice:
 - A search text has at most 1024 bytes. The search view takes no more, and the server refuses a longer query.
 - A search for a text of 1 or 2 characters reads the lines one by one, because the index needs 3 characters. It fills the list from the newest line down.
 - The search view needs 4 rows next to the editor. With less room, Ctrl+F does nothing. The help view lists `search` in the group `Scroll`.
-- For a caller of the API: a call of `SearchLines` gives at most 200 lines, and 100 with no limit named. It examines at most 20,000 lines, and its reply says where the next call goes on. It refuses a world that the server does not have, a limit above 200, and a query of more than 1024 bytes.
+- For a caller of the API: a call of `SearchLines` gives at most 200 lines, and 100 with no limit named. It examines at most 20,000 lines, and its reply says where the next call goes on. It refuses a world that the server does not have, a limit above 200, a query of more than 1024 bytes, and a kind of line that the API does not have.
 - A client from before this change works with the new server. It has no search.
 
 Not tested:

@@ -63,13 +63,31 @@ WHILE a search runs and no line of it is loaded, the list SHALL show the one row
 - **THEN** the list shows the one row `searching`
 
 ### Requirement: The search row holds the search text
-The last row inside the frame SHALL be the search row. It SHALL show `> ` and the search text, or `type to filter` in the style of `modal-filter` with an empty search text. Typed text, a paste and `modal-erase` SHALL edit the search text as they edit the search text of the history search. The search text SHALL hold at most 1024 bytes, and a character past that SHALL NOT go into it.
+The last row inside the frame SHALL be the search row. It SHALL show `> ` and the search text, or `type to filter` in the style of `modal-filter` with an empty search text. Typed text, a paste and `modal-erase` SHALL edit the search text as they edit the search text of the history search.
 
 #### Scenario: A paste goes to the search text
 - **GIVEN** the search view is open with an empty search text
 - **WHEN** the user pastes `dragon`, a line break and `x`
 - **THEN** the search row holds `> dragon`
 - **AND** after Esc the editor is empty
+
+### Requirement: The search text has a limit
+The search text SHALL hold at most 1024 bytes. IF a typed character, a paste or the text of the command `search` does not fit, THEN the view SHALL take the longest part from its start that fits and that ends at the end of a character, and it SHALL drop the rest.
+
+#### Scenario: A wide character at the limit
+- **GIVEN** the search view is open, and the search text holds 1023 letters `a`
+- **WHEN** the user types `é`, and then `b`
+- **THEN** the search text holds 1023 letters `a` and then `b`, and no `é`
+
+#### Scenario: A paste past the limit
+- **GIVEN** the search view is open with an empty search text
+- **WHEN** the user pastes 1100 letters `a`
+- **THEN** the search text holds 1024 letters `a`
+
+#### Scenario: A long text of the command
+- **GIVEN** the world `alpha/aria` has the focus
+- **WHEN** the user runs `/search` with a text of 1100 letters `a`
+- **THEN** the search view is open, and the search text holds 1024 letters `a`
 
 #### Scenario: A search text at the limit
 - **GIVEN** the search view is open, and the search text holds 1024 letters `a`
@@ -251,12 +269,12 @@ In the view of the lines around a line, `modal-up` and `modal-down` SHALL move t
 
 
 ### Requirement: The view reads older and newer lines from the journal
-WHEN the view of the lines around a line opens, it SHALL load 100 lines before the chosen line and 100 lines after it. WHEN the selection reaches the oldest loaded line, and the journal holds older lines, the view SHALL load 100 more of them. WHEN a move entry that moves down runs with the newest loaded line selected, the view SHALL ask the journal for 100 newer lines. It SHALL hold at most 1000 lines.
+WHEN the view of the lines around a line opens, it SHALL load the 100 lines that end with the chosen line, and the 100 lines after it. WHEN the selection reaches the oldest loaded line, and the journal holds older lines, the view SHALL load 100 more of them. WHEN a move entry that moves down runs with the newest loaded line selected, the view SHALL ask the journal for 100 newer lines. It SHALL hold at most 1000 lines.
 
 #### Scenario: Older lines
 - **GIVEN** the journal holds the lines `t1` to `t300` of the game for `alpha/aria`, in this order, and the user opened the lines around `t250`
 - **WHEN** the user presses Home, and after the next lines come, Home again
-- **THEN** the row of `t150` is selected first, and then the row of `t50`
+- **THEN** the row of `t151` is selected first, and then the row of `t51`
 
 #### Scenario: Newer lines than the search
 - **GIVEN** the user opened the lines around `t1`, the newest line of `alpha/aria`, and then the game of `alpha/aria` sent the line `t2`

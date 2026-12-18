@@ -37,7 +37,22 @@ The match SHALL read the text of a line with no color code and no other code tha
 - **THEN** the reply holds no line
 
 ### Requirement: A line is a line of the game or a sent line
-The call SHALL read the events of the kind `line` from the game, and the events of the kind `input` from the player. It SHALL read no other event. The request SHALL name the kinds that it wants: the lines of the game, the sent lines, or both. A request that names no kind SHALL get both.
+The call SHALL read the events of the kind `line` from the game, and the events of the kind `input` from the player. It SHALL read no other event. The request SHALL name the kinds that it wants: the lines of the game, the sent lines, or both. A request that names no kind SHALL get both. IF a request names the kind `LINE_KIND_UNSPECIFIED`, or a kind that the API does not have, THEN the call SHALL fail with `invalid_argument`.
+
+#### Scenario: Two kinds named
+- **GIVEN** the game of `alpha/aria` sent the line `Bob waves.`, and a client called `Send` for `alpha/aria` with the text `wave bob`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `bob` and the kinds `LINE_KIND_GAME` and `LINE_KIND_SENT`
+- **THEN** the reply holds both lines
+
+#### Scenario: An unspecified kind
+- **GIVEN** a server with the fake world `alpha/aria`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the kind `LINE_KIND_UNSPECIFIED`
+- **THEN** the call fails with `invalid_argument`
+
+#### Scenario: An unknown kind
+- **GIVEN** a server with the fake world `alpha/aria`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the kind 7, which the API does not have
+- **THEN** the call fails with `invalid_argument`
 
 #### Scenario: A sent line
 - **GIVEN** a client called `Send` for `alpha/aria` with the text `say marker-11`
@@ -97,7 +112,7 @@ A request with no start SHALL read from the newest line to older lines. A reques
 
 
 ### Requirement: The lines come in pages
-The reply SHALL hold at most as many lines as the limit of the request. A limit of 0 SHALL mean 100. IF the limit is above 200, THEN the call SHALL fail with `invalid_argument`. IF the read stopped before the end of the journal, THEN the field `next` of the reply SHALL hold the number that the next request gives as its start, in the same direction. Otherwise `next` SHALL be 0.
+The reply SHALL hold at most as many lines as the limit of the request. A limit of 0 SHALL mean 100. IF the limit is above 200, THEN the call SHALL fail with `invalid_argument`. IF the reply holds as many lines as the limit, THEN its field `next` SHALL hold the number of its last line, also if no line is left after it. The next request gives that number as its start, in the same direction. IF the read ran out of lines first, THEN `next` SHALL be 0.
 
 #### Scenario: Two pages
 - **GIVEN** the journal of a server holds 150 lines of the game for `alpha/aria`, and each holds `dragon`
@@ -110,13 +125,30 @@ The reply SHALL hold at most as many lines as the limit of the request. A limit 
 - **WHEN** a client calls `SearchLines` for `alpha/aria` with the limit 201
 - **THEN** the call fails with `invalid_argument`
 
+#### Scenario: A limit of 200
+- **GIVEN** the journal of a server holds 250 lines of the game for `alpha/aria`, and each holds `dragon`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `dragon` and the limit 200
+- **THEN** the reply holds the 200 newest lines, and its `next` is the sequence number of its last line
+
+#### Scenario: As many lines as the limit
+- **GIVEN** the journal of a server holds 100 lines of the game for `alpha/aria`, and each holds `dragon`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `dragon` and the limit 0, and then again with `before` equal to the `next` of the first reply
+- **THEN** the first reply holds the 100 lines, and its `next` is the sequence number of its last line
+- **AND** the second reply holds no event, and its `next` is 0
+
 ### Requirement: A call examines a limited count of lines
-A call SHALL examine at most 20,000 lines of the journal. IF it reaches that count, THEN it SHALL stop and give the lines that it found, with `next` as the number of the last line that it examined. The reply SHALL hold the time of the last line that the call examined, or 0 if it examined none.
+A call SHALL examine at most 20,000 lines of the journal. IF it examined that count, THEN it SHALL stop and give the lines that it found, with `next` as the number of the last line that it examined, also if no line is left after it. The reply SHALL hold the time of the last line that the call examined, or 0 if it examined none.
 
 #### Scenario: A long read stops and goes on
 - **GIVEN** `<dir>/j.db` is a journal file with 20,001 lines of the game for `alpha/aria`, and no line holds `zz`
 - **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `zz`, and then again with `before` equal to the `next` of the first reply
 - **THEN** the first reply holds no event, its `next` is the sequence number of the second line of the file, and its time is the time of that line
+- **AND** the second reply holds no event, and its `next` is 0
+
+#### Scenario: A journal with as many lines as the count
+- **GIVEN** `<dir>/j.db` is a journal file with 20,000 lines of the game for `alpha/aria` and no other event, and no line holds `zz`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `zz`, and then again with `before` equal to the `next` of the first reply
+- **THEN** the first reply holds no event, and its `next` is the sequence number of the first line of the file
 - **AND** the second reply holds no event, and its `next` is 0
 
 ### Requirement: A query has a limit

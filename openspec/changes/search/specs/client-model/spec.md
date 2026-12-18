@@ -48,12 +48,16 @@ The core SHALL have at most one call of a search open. WHEN a client starts a se
 - **AND** no page of the search holds a line of the answer for `d`
 
 ### Requirement: A search reads on to 100 lines
-A search SHALL ask the server for 100 lines. IF an answer says that the read did not reach the end, and the search holds fewer than 100 lines of this step, THEN the core SHALL call again from the place that the answer names. After each answer the core SHALL give a change. The search SHALL say whether it still reads, whether older lines can match, and the time of the oldest line that it read.
+A search SHALL ask the server for 100 lines. IF an answer says that the read did not reach the end, and the search holds fewer than 100 lines of this step, THEN the core SHALL call again from the place that the answer names, with the count of lines that the step still needs as the limit. After each answer the core SHALL give a change. The search SHALL say whether it still reads, whether older lines can match, and the time of the oldest line that it read.
 
 #### Scenario: A read in two calls
 - **WHEN** the client starts a search, and the server answers with no line, the next number 7 and a time
 - **THEN** the server gets a second call with `before` equal to 7
 - **AND** the search says that it still reads, and it gives that time
+
+#### Scenario: A step in two calls asks for the rest
+- **WHEN** the client starts a search, and the server answers with 30 lines and the next number 7
+- **THEN** the server gets a second call with `before` equal to 7 and the limit 70
 
 #### Scenario: The end of the journal
 - **WHEN** the client starts a search, and the server answers with 3 lines and the next number 0
@@ -61,12 +65,17 @@ A search SHALL ask the server for 100 lines. IF an answer says that the read did
 
 
 ### Requirement: A client asks for more lines of a search
-WHEN the client asks for more lines of a search, the core SHALL read 100 more lines in the same way. A search SHALL hold at most 1000 lines, and a request for more past that SHALL make no call.
+WHEN the client asks for more lines of a search, the core SHALL read 100 more lines in the same way. A search SHALL hold at most 1000 lines. A call SHALL ask for no more lines than the search can still hold, and a request for more with 1000 lines SHALL make no call.
 
 #### Scenario: More lines
 - **GIVEN** a search holds 100 lines, and the last answer named the next number 40
 - **WHEN** the client asks for more lines
 - **THEN** the server gets one call with `before` equal to 40 and the limit 100
+
+#### Scenario: More lines near the limit
+- **GIVEN** a search holds 950 lines, and the last answer named the next number 40
+- **WHEN** the client asks for more lines
+- **THEN** the server gets one call with `before` equal to 40 and the limit 50
 
 #### Scenario: The limit of a search
 - **GIVEN** a search holds 1000 lines, and older lines can match
@@ -74,7 +83,7 @@ WHEN the client asks for more lines of a search, the core SHALL read 100 more li
 - **THEN** the server gets no call
 
 ### Requirement: The core reads the lines around a line
-WHEN a client opens the lines around an event of a world, the core SHALL call the server for the 100 lines up to that event, and then for the 100 lines after it. Each call SHALL have an empty query and both kinds of line. The core SHALL give a change that names the lines around a line. The core SHALL hold the lines around one line, and they SHALL NOT end a search.
+WHEN a client opens the lines around an event of a world, the core SHALL call the server for the 100 lines that end with that event, and then for the 100 lines after it. Each call SHALL have an empty query and both kinds of line. The core SHALL give a change that names the lines around a line. The core SHALL hold the lines around one line, and they SHALL NOT end a search.
 
 #### Scenario: The two calls
 - **WHEN** the client opens the lines around the event 50 of `alpha/aria`

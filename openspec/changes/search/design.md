@@ -91,9 +91,9 @@ pub struct SearchPage {
 }
 ```
 
-A call examines at most `step` rows under one hold of the lock. If it has `limit` lines before that, it stops there. Each row that the journal read to decide counts as examined, also a row of another world or of another kind. If the call stopped before the end, `next` is the number of the last row that it examined. The server gives the step 20,000. A contract test gives a small step.
+A call examines at most `step` rows under one hold of the lock. If it has `limit` lines before that, it stops there. Each row that the journal read to decide counts as examined, also a row of another world or of another kind. If the call stopped at `step` or at `limit`, `next` is the number of the last row that it examined, also if no row is left after it. `next` is `None` only if the read ran out of rows first, so no extra read decides it. The server gives the step 20,000. A contract test gives a small step.
 
-If `request.query.find(&plain(&event.text))` gives places, the line matches. `plain` stays in `mu-core`, because the client gets the plain text from its own walk of the same code in `mu-config`.
+If `request.query.find(&plain(&event.text))` gives places, the line matches. `plain` and its sink `Plain` move from `crates/mu-core/src/rules.rs` to `crates/mu-config/src/ansi.rs`, beside `walk` and `SCREEN`. `mu-core` and `mu-model` both call that one function, so the server and the client match the same text.
 
 `MemoryJournal` walks its events. `FileJournal` uses D4.
 
@@ -125,13 +125,15 @@ Three paths write an event into a journal file, and each one writes the entry in
 
 One function, `index_line`, makes the entry, and the three paths call it.
 
-If a word of the query has 3 characters or more after the fold, the search uses the index. For each such word, the journal takes its windows of 3 characters. It quotes each window, doubles each `"` inside, and joins the windows with `AND`. It takes at most 32 windows, because FTS5 limits the size of an expression. Fewer windows give more candidates and never fewer, so the result does not change. The statement gives candidates in the order of the read, with no filter by world:
+If a word of the query has 3 characters or more after the fold, the search uses the index. For each such word, the journal takes its windows of 3 characters. It quotes each window, doubles each `"` inside, and joins the windows with `AND`. It takes at most 32 windows, to limit the cost of one statement. The limit guards no refusal: FTS5 took an expression of 1022 windows in a test with SQLite 3.49.1. Fewer windows give more candidates and never fewer, so the result does not change. The statement gives candidates in the order of the read, with no filter by world:
 
 ```sql
 SELECT e.* FROM line_index i JOIN events e ON e.seq = i.rowid
 WHERE line_index MATCH ?1 AND i.rowid < ?2
 ORDER BY i.rowid DESC LIMIT ?3
 ```
+
+A read with the start `After` uses the same statement in the other direction, with `i.rowid > ?2 ORDER BY i.rowid ASC`.
 
 The journal then drops a candidate of another world or kind, and it decides each other one with `Query::find` on the plain text of the event. So the index only chooses what to read, and the match rule decides. A query in which no word has 3 characters reads the rows of `events` in steps, through the index `events_world` for one world and through the primary key for all worlds.
 
@@ -141,12 +143,12 @@ The migration follows the four items of the page contributing/stored-data:
 
 1. The migration: from the format 2 to the format 3. Each value of the format 2 stays as it is. The format 3 adds the index, which the migration fills from the events. A file of the format 1 runs both migrations in one move.
 2. The library: `rusqlite_migration`, with `M::up_with_hook(FORMAT_3, fill_index)` as the third entry of the list in `crates/mu-core/src/journal/migrate.rs`.
-3. The copy: `<file>.format-<n>`, where `<n>` is the format of the old file. `COPY_SUFFIX` becomes a function of that format.
+3. The copy: `<file>.format-<n>`, where `<n>` is the format of the old file. `COPY_SUFFIX` becomes a function of that format. The move has two more ties to the format 1. It reads the chain of the old file with `Chain::V1`, and it writes its unfinished copy to `<file>.format-1.part`. Both take the format of the old file. A file of the format 1 has the chain `Chain::V1`. A file of the format 2 has the chain `Chain::V2`, and the format 3 keeps that chain, so the read of the new file does not change.
 4. The test with old data: `crates/mu-cli/tests/fixtures/journal-format-2.db.hex` (new), a file with the same five events that the build of the commit before this change made, by the steps at the head of `crates/mu-cli/tests/journal_migration.rs`, beside `crates/mu-cli/tests/fixtures/journal-format-1.db.hex`. The tests of `crates/mu-cli/tests/journal_migration.rs` open both with the new build.
 
 A backup holds only the events, so its format does not change.
 
-The facts about FTS5 come from its documentation and from a test with Python and SQLite 3.49.1 (explore.md, A1 and A2). The build has another version of SQLite, so task 1.1 reads the documentation again, and the contract tests of D3 hold the behavior.
+The facts about FTS5 come from its documentation and from a test with Python and SQLite 3.49.1 (explore.md, A1 and A2). The build has another version of SQLite, so task 2.1 reads the documentation again, and the contract tests of D3 hold the behavior.
 
 Alternatives:
 
@@ -185,7 +187,9 @@ message SearchLinesResponse {
 }
 ```
 
-The handler in `crates/mu-server/src/service.rs` checks the request, runs `Journal::search` through the helper `blocking`, and turns the events with the code of `crates/mu-server/src/convert.rs` that `Subscribe` uses. The refusals are `not_found` for a world that the server does not have, and `invalid_argument` for a query of more than 1024 bytes, a limit above 200, or the kind `LINE_KIND_UNSPECIFIED`.
+The handler in `crates/mu-server/src/service.rs` checks the request, runs `Journal::search` with `tokio::task::spawn_blocking`, and turns the events with the code of `crates/mu-server/src/convert.rs` that `Subscribe` uses. The helper `blocking` of `crates/mu-server/src/store/worlds.rs` is private to the store and gives the error of a write, so the handler does not use it. A task that fails gives the status `internal`. The refusals are `not_found` for a world that the server does not have, and `invalid_argument` for a query of more than 1024 bytes, a limit above 200, the kind `LINE_KIND_UNSPECIFIED`, or a number that the enum does not name. Proto3 lets a client send such a number, so the handler refuses each kind that is not one of the two named ones.
+
+A failed search writes no message of SQLite and no text of the request into a span or a log line. The span gets the error code only, as `failed` in the same file records it.
 
 `crates/mu-client/src/client.rs` gets `PortalClient::search_lines`, in the form of its other unary calls.
 
@@ -200,9 +204,15 @@ The new file `crates/mu-model/src/state/search.rs` holds two states, in the form
 - `Search`: the scope, the search text, the kinds, the lines, the next number, the time that the read reached, and whether a call runs.
 - `Around`: the world, the chosen event, the lines, and the next number of each side.
 
-The core interface in `crates/mu-model/src/core.rs` gets these calls: `search`, `search_more`, `search_page`, `search_close`, `around`, `around_more`, `around_page`, `around_close` and `take_search_failure`. Each one holds only owned values. `Changed` in `crates/mu-model/src/edge.rs` gets `Search` and `Around`. `Effect` in `crates/mu-model/src/input.rs` gets `SearchLines`, and `Input` gets its answer. `crates/mu-model/src/calls.rs` makes the call.
+The core interface in `crates/mu-model/src/core.rs` gets these calls: `search`, `search_more`, `search_page`, `search_close`, `around`, `around_more`, `around_page`, `around_close` and `take_search_failure`. Each one holds only owned values. `StatePart` in `crates/mu-model/src/edge.rs` gets `Search` and `Around`, as it has `Pictures`. A change of a search is a `Changed::Parts` that names the part, so `Changed` gets no variant. `Effect` in `crates/mu-model/src/input.rs` gets `SearchLines`, and `Input` gets its answer. `crates/mu-model/src/calls.rs` makes the call.
 
-The two states share one slot for a call, so the core has at most one call of `SearchLines` out. A request that comes while a call runs waits in the slot, and a newer request replaces it. When the answer comes, the core drops it if a newer search waits, and it sends the request of the slot.
+The two states share one slot for a call, so the core has at most one call of `SearchLines` out. A request that comes while a call runs waits in the slot, and a newer request replaces it. When a call ends, the core looks at the request that waits:
+
+- A newer search waits. The core drops the answer of the older search, and it sends the newer search.
+- A request for the lines around a line waits. The core keeps the answer of the search, because the search stays open beside those lines. The search then says that it does not read, and its read goes on after a request for more lines. Then the core sends the request that waits.
+- The call failed. The core gives the reason one time and empties the slot, so the server gets no further call until the client asks again.
+
+The limit of a call is the lower of two counts: 100 minus the lines that this step has, and 1000 minus the lines that the state holds.
 
 A line of a search is made by the code that makes a line of a pane, in `crates/mu-model/src/convert.rs` and `crates/mu-model/src/text.rs`. The matched characters come from `Query::find` on the plain text of the line. The server used the same function on the same text, so the client marks what the server matched.
 
@@ -214,26 +224,26 @@ Alternative: the terminal client calls the server by itself. The Mac app then ne
 
 The new file `crates/mu-tui/src/search_view.rs` holds the third kind of modal, beside `crates/mu-tui/src/entry_view.rs` and `crates/mu-tui/src/history_search.rs`. It holds the search text, the selection, the kinds, the scope, and which of the two lists shows. It draws what the core gives.
 
-- The entries `search`, `search-kinds` and `search-worlds` go into `crates/mu-tui/src/registry.rs`. `search` takes an optional text, as `quiet` does.
+- The entries `search`, `search-kinds` and `search-worlds` go into `crates/mu-tui/src/registry.rs`. `search` takes an optional text, as `quiet` does. Their names also go into `ENTRY_NAMES` of `crates/mu-config/src/entries.rs`, which the configuration reads to accept a `[keys]` table: `search` with `plain`, for the context of the panes, and `search-kinds` and `search-worlds` with `modal`.
 - The defaults go into `crates/mu-tui/src/keymap.rs`: Ctrl+F in the panes, Tab and Ctrl+A in the modal context.
 - The search row and the paste use the code of the history search.
 - The place of the box uses the code that places the history search, with no limit of 10 rows.
 - The list of the lines around a line wraps each line with `crates/mu-tui/src/wrap.rs`, as a pane does.
 
-The view gets the time zone as a value. At the start, `crates/mu-tui/src/run.rs` reads the zone of the system one time, with `jiff`. If the system gives none, the zone is UTC. A test gives a fixed offset. `jiff` goes into `crates/mu-tui/Cargo.toml` and into the list of allowed crates. Its license is MIT or Unlicense.
+The view gets the time zone as a value. At the start, `crates/mu-tui/src/run.rs` reads the zone of the system one time, with `jiff`. If the system gives none, the zone is UTC. A test gives a fixed offset. `jiff` goes into `crates/mu-tui/Cargo.toml` at the version 1, which `Cargo.lock` holds as 1.1.1, and into the list of allowed crates. Its license is MIT or Unlicense.
 
 Alternatives:
 
-- `chrono` or `time`. Both are in `Cargo.lock` too. `time` cannot read the zone of the system in a program with threads, and `chrono` needs a second crate for the names of the zones.
+- `chrono` or `time`. Both are in `Cargo.lock` too. `time` cannot read the zone of the system in a program with threads. `chrono` can read it. But with `chrono`, the zone of the system and a fixed offset are two types, so the view needs a type of its own to hold either one. With `jiff`, one type holds both. Task 5.1 reads the documentation of `jiff` for this.
 - UTC in each row. The owner searches for "last Tuesday evening", and that is a local time.
 
 ### D8: The spans and the metrics
 
-- The server makes the span `mu.v1.PortalService/SearchLines` by the rule for each call of the API. The handler adds `mu.search.examined`, `mu.search.matches` and `mu.search.indexed`. No field holds the query.
+- The server makes the span `mu.v1.PortalService/SearchLines` by the rule for each call of the API. The handler adds `mu.search.examined`, `mu.search.matches` and `mu.search.indexed`. `call_span` in `crates/mu-server/src/service.rs` declares a fixed set of fields, and `tracing` drops a record of a field that the span did not declare. So `call_span` declares the three fields as empty, as it declares `mu.world`, and only the handler of `SearchLines` fills them. No field holds the query.
 - `Journal::search` gets no span of its own. It runs inside the span of the call, and its counts are on that span.
 - The record of an event is a hot path, so the entry of the index adds no span. `mu.journal.events` counts the records as before.
 - The migration has the span `journal.migration` already, and it now carries the formats 2 and 3.
-- The client makes the span of the kind client for the call by the rule of `crates/mu-client/src/telemetry.rs`. The core counts its changes by the rule of `crates/mu-model/src/telemetry.rs`, and the two new kinds of change are counted there.
+- The client makes the span of the kind client for the call by the rule of `crates/mu-client/src/telemetry.rs`. The core counts its changes by the rule of `crates/mu-model/src/telemetry.rs`. The change adds two parts of the state and no kind of change.
 - No new metric. A search is an action of a user, and the span holds each number that a metric can hold.
 
 ### D9: The documentation and the model
@@ -241,9 +251,9 @@ Alternatives:
 - `docs/src/content/docs/guides/client.md`: a part on the search view, the new rows of the tables of the default keys, and the new match rule where the page explains Ctrl+R and the list of commands.
 - `docs/src/content/docs/guides/first-run.md` and `docs/src/content/docs/decisions/input-editor.md`: the rows of Ctrl+R, and a row for Ctrl+F.
 - `docs/src/content/docs/guides/journal-backup.md`: the name of the copy, `<file>.format-<n>`.
-- `docs/src/content/docs/decisions/journal-storage.md`: the index, why it holds no text, and the measured cost of a record and of the move.
+- `docs/src/content/docs/decisions/journal-storage.md`: the index, why it holds no text, and the measured cost of a record and of the move. The steps of the move that name the format 1 then name the format of the old file.
 - `docs/src/content/docs/architecture/terminal-client.mdx`: the search view beside the history search.
-- `docs/src/content/docs/architecture/server-and-clients.mdx`: the row of `SearchLines` in the table of the calls.
+- `docs/src/content/docs/architecture/server-and-clients.mdx`: a paragraph on `SearchLines` after the paragraph on `GetImage`. The one table of the page lists the calls for the configuration, so the call gets no row there.
 - `architecture/model.c4`: the description of the element of `mu-model` names the search. The change adds no crate, no edge and no element, so no view changes.
 
 The search is no planned part of `architecture/target.c4`, so the target model does not change.
@@ -269,7 +279,8 @@ The search is no planned part of `architecture/target.c4`, so the target model d
 - [The first start after the update takes long, and it needs disk for a second file] → The owner accepted it with the measured cost. The server writes its line of the migration, and the guide names the copy.
 - [The index gets out of step, and a search misses a line with no error] → The entry and the event share one transaction, and one function makes each entry (I2).
 - [The fold of the index differs from the fold of the match, and the index hides a line] → One function, `fold`, makes both (I1). The tokenizer is case-sensitive, so SQLite folds nothing.
-- [A long query makes an expression that FTS5 refuses] → At most 32 windows go into the expression.
+- [A long query makes a costly expression] → At most 32 windows go into the expression.
+- [A query of common windows makes FTS5 read long lists before the first candidate, and the step does not bound that work] → Task 2.6 measures such a query on 1 million lines. If one call holds the lock for more than 100 ms, the task stops for the owner.
 - [A search for each typed character floods the server] → The core has one call out, and only the newest text goes on (I5).
 - [The owner misses the loose match in the list of commands] → The owner chose one rule, and the proposal lists what no longer matches.
 - [A number of a line means another line after a restore] → A new journal id closes the search (the requirement "A new journal ends a search").
@@ -300,6 +311,7 @@ The server moves the journal file at its first start with the new build. No step
 | The newest line is at the bottom | D6, D7 |
 | A list with no line says why | D6, D7 |
 | The search row holds the search text | D7 |
+| The search text has a limit | D7 |
 | Typed text searches while the user types | D6, D7 |
 | A row shows the time and the kind of a line | D6, D7 |
 | A row shows the text of a line in one row | D1, D7 |
@@ -355,14 +367,14 @@ The server moves the journal file at its first start with the new build. No step
 - The match function: `crates/mu-config/src/matching.rs` (new) takes the grapheme code, `reads_case`, `folded` and `start_score` of `crates/mu-model/src/rank.rs`, and `unicode-segmentation`, which `crates/mu-config/Cargo.toml` names.
 - The rank of a list: `rank_words` and `add_tier` in `crates/mu-model/src/rank.rs`.
 - The search of a journal: the trait and `MemoryJournal` in `crates/mu-core/src/journal.rs`, `FileJournal` in `crates/mu-core/src/journal/file.rs`, and the contract tests in `crates/mu-core/src/journal/contract.rs`.
-- The plain text of a line: `plain` in `crates/mu-core/src/rules.rs`.
+- The plain text of a line: `plain` of `crates/mu-core/src/rules.rs`, which moves to `crates/mu-config/src/ansi.rs`, beside `walk`.
 - The index: FTS5 of the SQLite that `rusqlite` bundles. The migration: `rusqlite_migration` and the form of `rekey_rows` in `crates/mu-core/src/journal/migrate.rs`.
 - The old data: `crates/mu-cli/tests/fixtures/journal-format-1.db.hex`, `crates/mu-cli/tests/fixtures/journal-format-2.db.hex` (new), and the helpers of `crates/mu-cli/tests/journal_migration.rs`.
 - The call: the unary calls of `crates/mu-proto/proto/mu/v1/portal.proto`, their handlers in `crates/mu-server/src/service.rs`, the events of `crates/mu-server/src/convert.rs`, and the calls of `crates/mu-client/src/client.rs`.
 - The tests of the call: `crates/mu-cli/tests/search.rs` (new), in the form of `crates/mu-cli/tests/journal.rs`, with the helpers of `crates/mu-cli/tests/support/mod.rs`.
 - The state of the core: `crates/mu-model/src/state/search.rs` (new), in the form of `crates/mu-model/src/state/pictures.rs`. The effect and the input: `crates/mu-model/src/input.rs` and `crates/mu-model/src/calls.rs`.
 - The tests of the core: `crates/mu-model/tests/search.rs` (new), in the form of `crates/mu-model/tests/pictures.rs`, with the helper of `crates/mu-model/tests/support/mod.rs`.
-- The view: `crates/mu-tui/src/search_view.rs` (new), in the form of `crates/mu-tui/src/history_search.rs`, with the frame of `crates/mu-tui/src/modal.rs` and the wrap of `crates/mu-tui/src/wrap.rs`.
+- The view: `crates/mu-tui/src/search_view.rs` (new), in the form of `crates/mu-tui/src/history_search.rs`, with the frame of `crates/mu-tui/src/modal.rs` and the wrap of `crates/mu-tui/src/wrap.rs`. The names of the entries: `ENTRY_NAMES` in `crates/mu-config/src/entries.rs`.
 - The tests of the view: `crates/mu-tui/tests/search_view.rs` (new), in the form of `crates/mu-tui/tests/history_search.rs`, with the helper of `crates/mu-tui/tests/support/mod.rs`.
 - The time of a row: `jiff`, which `Cargo.lock` holds already.
 - The telemetry tests: `crates/mu-cli/tests/telemetry.rs` and the collector of `crates/mu-cli/tests/support/collector.rs`.

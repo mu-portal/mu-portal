@@ -36,6 +36,12 @@ No span, attribute, event, metric, resource or log line SHALL hold the password 
 - **THEN** no byte sequence of any request that the collector got holds `marker-9c2e`
 - **AND** no line of stderr holds `marker-9c2e`
 
+#### Scenario: The query of a refused search stays out
+- **GIVEN** a server with the fake world `alpha/aria` that exports to a fake collector
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with a query of `marker-9c2e` and then 1020 letters `a`, and the server gets SIGTERM
+- **THEN** the call fails with `invalid_argument`
+- **AND** no byte sequence of any request that the collector got holds `marker-9c2e`, and no line of stderr holds it
+
 ### Requirement: A span for a migration of the journal
 WHEN the server moves a journal file to a new format, it SHALL make one span named `journal.migration`. The span SHALL carry `mu.journal.format.from` and `mu.journal.format.to`, as numbers. The span of a migration that fails SHALL have the status `error`. The span SHALL NOT carry the path of the file or the text of an event.
 
