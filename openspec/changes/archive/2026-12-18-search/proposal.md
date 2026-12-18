@@ -2,9 +2,11 @@
 
 ## Why
 
+The change is tracked by issue #546.
+
 The journal keeps each line of each world, but a client can only read the lines that it loaded. So the user has no way to find a line from an earlier day. This is the last change that the acceptance of Phase 2 (#548) needs.
 
-The change is tracked by issue #546. It also prepares three later changes and builds none of them: the shared input history (#165), the jump of a pane to a line (#428), and the selection of lines to send again (#504, which also needs #142).
+The change also prepares three later changes and builds none of them: the shared input history (#165), the jump of a pane to a line (#428), and the selection of lines to send again (#504, which also needs #142).
 
 ## What Changes
 
