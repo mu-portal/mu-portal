@@ -230,7 +230,7 @@ The same key closes its layout, and the other key changes the layout. The view k
 
 ### The filter
 
-The first row of the view is the filter row. Type to filter the entries. The view shows each entry whose name or description holds the typed characters, and it marks the characters that match. An entry whose name holds the text comes first, then an entry whose name holds the characters in order, then the same two for the description. A paste adds its first line to the filter. Backspace removes the last character. The editor keeps its text while the view is open.
+The first row of the view is the filter row. Type to filter the entries. The filter is a list of words. An entry matches if its name holds each word as one piece, in the order of the filter, so `foc nex` finds `focus-next`. An entry also matches if its name with its description after it holds the words in that way. Scattered letters do not match, so `fcsnx` finds nothing. The view marks the characters that match. An entry whose name matches comes first: a name equal to the filter, then each name that starts with it, then each other name. The entries that match only with their description come after them. A paste adds its first line to the filter. Backspace removes the last character. The editor keeps its text while the view is open.
 
 A letter that `[keys.modal]` binds runs its entry and does not go to the filter. With no match, the view shows one row that says so.
 
@@ -268,11 +268,11 @@ The table `[keys.modal]` changes these keys. A mouse click does nothing.
 
 ## Completion of a command
 
-A command is a line that starts with `/`, such as `/focus beta/bryn`. While you type a command, the client can complete the name and the argument. The word under the cursor is the name, or the argument if the cursor is after the name. A name matches the entries that run as a command. An argument matches the worlds, the block ids of the layout in use, or the layout names, as the entry takes. The client ranks the matches as the list of commands does. A name equal to the word comes first. Then come the matches that hold the word, with the prefixes first. The loose matches come last.
+A command is a line that starts with `/`, such as `/focus beta/bryn`. While you type a command, the client can complete the name and the argument. The word under the cursor is the name, or the argument if the cursor is after the name. A name matches the entries that run as a command. An argument matches the worlds, the block ids of the layout in use, or the layout names, as the entry takes. The client matches and ranks them as the list of commands does. A name equal to the word comes first, then each name that starts with the word, then each name that holds it at another place. Scattered letters do not match, so `/fon` does not find `focus-next`.
 
 ### The ghost text
 
-If you stop typing for 250 ms, the editor shows the best match after the cursor in gray text. This ghost text is not part of the text of the editor, and Enter does not send it. If the match starts with the word, the ghost text is the rest of the match. Otherwise it is an arrow and the match, such as `/fon → focus-next`. The ghost text needs the cursor at the end of a text of one line, and 2 or more characters in the word. The next key hides it.
+If you stop typing for 250 ms, the editor shows the best match after the cursor in gray text. This ghost text is not part of the text of the editor, and Enter does not send it. If the match starts with the word, the ghost text is the rest of the match. Otherwise it is an arrow and the match, such as `/isconn → disconnect`. The ghost text needs the cursor at the end of a text of one line, and 2 or more characters in the word. The next key hides it.
 
 If the name is the whole name of an entry and you typed no argument, the editor shows at once the argument and the description of the entry. For example, `/focus ` shows `<world>  give the focus to a world`. An argument in angle brackets is required, and an argument in square brackets is optional.
 
@@ -326,14 +326,15 @@ The last row of the search is the search row. If the editor holds one line, the 
 
 ### What matches
 
-Type to narrow the list. The best match is at the bottom, and the selection starts there. The texts rank in this order, from the best to the last:
+Type to narrow the list. The search text is a list of words. A text matches if it holds each word as one piece, in the order of the search text. So `page bob` finds `page ann and bob`, but `bob page` does not find it. Scattered letters do not match, so `pgb` does not find `page bob`.
+
+The best match is at the bottom, and the selection starts there. The texts that match rank in this order, from the best to the last:
 
 1. A text equal to the search text.
 2. A text that starts with the search text.
-3. A text that holds each word of the search text, in any order. The start of a word counts more than its middle.
-4. A loose match: a text that holds the characters in order, such as `page bob` for `pgb`.
+3. Each other text. A word at the start of a word of the text counts more than a word in its middle.
 
-The newer of two equal matches is nearer to the bottom. The search reads the whole text, with every line of a pose. A loose match is possible only for a text of at most 256 bytes.
+The newer of two equal matches is nearer to the bottom. The search reads the whole text, with every line of a pose.
 
 The search ignores case, unless the search text holds an uppercase letter. An accent counts, so `cafe` does not find `café`.
 
