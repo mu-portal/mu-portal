@@ -19,7 +19,7 @@ use linkify::{LinkFinder, LinkKind};
 use moka::future::Cache;
 use moka::policy::EvictionPolicy;
 use mu_core::tls::{self, Roots};
-use mu_core::{Event, EventKind, Source, TokioClock, WorldId, rules};
+use mu_core::{Event, EventKind, Source, TokioClock, WorldId};
 use reqwest::dns::{Name, Resolve, Resolving};
 use reqwest::redirect::Policy;
 use reqwest_ssrf_guard::{Acl, AclError};
@@ -169,7 +169,7 @@ impl Rules {
 
     /// The URLs of the pictures in the visible text of `text`, in their order and each one time.
     fn find(&self, text: &str) -> Vec<String> {
-        let visible = rules::plain(text);
+        let visible = mu_config::ansi::plain(text);
         let start = &visible[..visible.floor_char_boundary(TEXT_MAX)];
         let is_cut = start.len() < visible.len();
         let mut found: Vec<String> = Vec::new();

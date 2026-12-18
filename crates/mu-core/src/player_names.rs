@@ -7,11 +7,12 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use fancy_regex::{Captures, Regex};
+use mu_config::ansi::plain;
 use mu_config::{NameList, PlayerName};
 
 use crate::event::{Event, EventKind, Source};
 use crate::id::WorldId;
-use crate::rules::{ErrorKind, Guard, MatchGuard, RuleError, Watch, cut, plain};
+use crate::rules::{ErrorKind, Guard, MatchGuard, RuleError, Watch, cut};
 use crate::who::ListReader;
 use crate::world::{MatchKib, Names};
 

@@ -1,6 +1,8 @@
 //! The walk of game text.
 
-use mu_config::ansi::{SCREEN, Sink, walk};
+use std::borrow::Cow;
+
+use mu_config::ansi::{SCREEN, Sink, plain, walk};
 
 #[derive(Default)]
 struct Seen {
@@ -55,4 +57,19 @@ fn the_walk_drops_other_escape_sequences() {
 #[test]
 fn the_walk_maps_the_control_characters() {
     assert_eq!(seen("a\tb\u{7}c\u{10EEEE}").text, "a b\u{fffd}c\u{fffd}");
+}
+
+#[test]
+fn plain_removes_color_codes() {
+    assert_eq!(plain("\u{1b}[1m[Public]\u{1b}[0m hi"), "[Public] hi");
+}
+
+#[test]
+fn plain_shows_a_tab_as_a_space() {
+    assert_eq!(plain("a\tb"), "a b");
+}
+
+#[test]
+fn plain_borrows_a_line_with_no_escape() {
+    assert!(matches!(plain("[Public] hi"), Cow::Borrowed(_)));
 }
