@@ -5,7 +5,7 @@
 //! no anchor is at the bottom and follows new lines. Each render stores the map from the screen
 //! rows to the lines, so a mouse position turns into a line and a byte.
 
-use std::collections::BTreeMap;
+use std::borrow::Cow;
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
@@ -19,6 +19,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 use crate::diacritics::DIACRITICS;
+use crate::pictures::Pictures;
 use crate::probe::Outcome;
 use crate::theme::spans_of;
 use crate::width::{Class, Profile};
@@ -33,6 +34,9 @@ pub struct LineId(pub u64);
 pub const IMAGE_CELLS: u16 = 297;
 
 const _: () = assert!(IMAGE_CELLS as usize == DIACRITICS.len());
+
+/// The fewest cells that the reason of a failed picture keeps before its URL.
+const REASON_MIN: usize = 40;
 
 /// The ids of an image: the foreground color of a placeholder holds the id in 24 bits, and 0
 /// means no image.
@@ -136,8 +140,8 @@ impl From<&Outcome> for Caps {
 #[derive(Debug, Default)]
 pub struct PaneState {
     window: Window,
-    /// The image of each image line. The text of the line is the URL of the image.
-    images: BTreeMap<LineId, Image>,
+    /// What each image line shows in place of its URL.
+    pictures: Arc<Pictures>,
     /// The top row holds this byte. None at the bottom.
     anchor: Option<Position>,
     /// The two ends of the selection, in the order of the drag.
@@ -207,11 +211,11 @@ impl PaneState {
         self.window.push(shown(text));
     }
 
-    /// Removes the unfinished line, then adds an image line at the bottom, as
-    /// [`Self::push_styled`] does.
-    pub fn push_image(&mut self, url: &str, image: Image) {
-        self.images.insert(self.end(), image);
-        self.push(url);
+    /// Removes the unfinished line, then adds `line` with the look of the pane at the bottom of a
+    /// pane with no source. The line gets the next number of the pane.
+    pub fn push_line(&mut self, line: Line) {
+        self.unfinished = None;
+        self.window.push_line(line);
     }
 
     /// Drops the `count` oldest lines, or every line if the pane holds fewer.
@@ -231,7 +235,6 @@ impl PaneState {
     /// Moves each position on a line that the pane lost to the oldest live line.
     fn keep_live(&mut self) {
         let first = self.first();
-        self.images = self.images.split_off(&first);
         let keep = |position: Position| {
             if position.line < first {
                 Position {
@@ -255,7 +258,6 @@ impl PaneState {
     /// of the lines go on from `end`.
     pub(crate) fn clear(&mut self, end: u64) {
         self.window.set_bounds(end, end);
-        self.images.clear();
         self.unfinished = None;
         self.anchor = None;
         self.drawn.clear();
@@ -279,6 +281,40 @@ impl PaneState {
     /// Wraps and draws for a terminal with `caps`.
     pub fn set_caps(&mut self, caps: Arc<Caps>) {
         self.caps = caps;
+    }
+
+    /// Draws each image line with `pictures` from now on. If the top line is an image line that now
+    /// shows something else, its first row is the top row.
+    pub fn set_pictures(&mut self, pictures: Arc<Pictures>) {
+        if let Some(anchor) = self.anchor.as_mut()
+            && let Some(shown) = self.window.line(anchor.line.0)
+            && let Some(link) = &shown.link
+            && self.pictures.image(&link.url) != pictures.image(&link.url)
+        {
+            anchor.byte = 0;
+        }
+        self.pictures = pictures;
+    }
+
+    /// The image lines on the screen of the last render, each one time: the event that names the
+    /// picture, and the URL.
+    pub(crate) fn images_on_screen(&mut self) -> Vec<(u64, String)> {
+        let mut lines: Vec<LineId> = self
+            .drawn
+            .iter()
+            .filter_map(|row| match row.drawn {
+                Drawn::Text { line, .. } => Some(line),
+                Drawn::Unfinished => None,
+            })
+            .collect();
+        lines.dedup();
+        lines
+            .into_iter()
+            .filter_map(|line| {
+                let link = self.window.line(line.0)?.link.as_ref()?;
+                Some((link.event, link.url.clone()))
+            })
+            .collect()
     }
 
     /// Shows `text` with its styles as the unfinished line after the newest line, or no
@@ -316,14 +352,13 @@ impl PaneState {
             });
         }
         let line = LineId(position.line.0.min(self.end().0 - 1));
-        let image = self.images.contains_key(&line);
-        let text = self.text_of(line)?;
+        let shown = self.window.line(line.0)?;
         let byte = if line != position.line {
-            text.len()
-        } else if image {
+            shown.text.len()
+        } else if shown.link.is_some() {
             position.byte
         } else {
-            text.floor_char_boundary(position.byte)
+            shown.text.floor_char_boundary(position.byte)
         };
         Some(Position { line, byte })
     }
@@ -378,16 +413,16 @@ impl PaneState {
         }
     }
 
-    /// The position after the grapheme at `position`, or `position` at the end of its line.
+    /// The position after the grapheme at `position`, or `position` at the end of its line. An image
+    /// line is one unit, so the position after it is its end.
     fn after(&mut self, position: Position) -> Position {
-        let image = self.images.contains_key(&position.line);
-        let text = self.text_of(position.line).unwrap_or_default();
-        let byte = if image {
-            text.len()
-        } else {
-            let rest = text.get(position.byte..).unwrap_or_default();
+        let byte = self.window.line(position.line.0).map_or(0, |shown| {
+            if shown.link.is_some() {
+                return shown.text.len();
+            }
+            let rest = shown.text.get(position.byte..).unwrap_or_default();
             position.byte + rest.graphemes(true).next().map_or(0, str::len)
-        };
+        });
         Position { byte, ..position }
     }
 
@@ -398,22 +433,18 @@ impl PaneState {
         let (from, to) = if a <= b { (a, b) } else { (b, a) };
         let mut copy = String::new();
         for id in from.line.0..=to.line.0 {
-            let whole = self.images.contains_key(&LineId(id));
-            let text = self.text_of(LineId(id))?;
-            let start = if id == from.line.0 && !whole {
-                from.byte
+            let Shown { text, link, .. } = self.window.line(id)?;
+            let (start, end) = if let Some(link) = link {
+                (link.start, text.len())
             } else {
-                0
-            };
-            let end = if id == to.line.0 && !whole {
-                to.byte
-            } else {
-                text.len()
+                let start = if id == from.line.0 { from.byte } else { 0 };
+                let end = if id == to.line.0 { to.byte } else { text.len() };
+                (start.min(end), end)
             };
             if id > from.line.0 {
                 copy.push('\n');
             }
-            copy.push_str(text.get(start.min(end)..end)?);
+            copy.push_str(text.get(start..end)?);
         }
         Some(copy)
     }
@@ -445,26 +476,25 @@ impl PaneState {
         self.anchor = (!fits).then_some(top);
     }
 
-    /// The rows of `line` at `width`. With kitty graphics, the rows of an image line are its
-    /// row indexes, `n..n + 1` for the row `n`. Without, an image line is one row of its URL.
+    /// The rows of `line` at `width`. The rows of a line that shows its picture are its row
+    /// indexes, `n..n + 1` for the row `n`. Any other image line is one row.
     fn rows_of(&mut self, line: LineId, width: u16) -> Vec<Row> {
         let mut rows = Vec::new();
-        let image = self.images.get(&line).copied();
         let Some(shown) = self.window.line(line.0).filter(|_| width > 0) else {
             return rows;
         };
-        match image {
-            Some(image) if self.caps.graphics => {
-                rows.extend((0..usize::from(image.rows())).map(|n| Row {
-                    start: n,
-                    end: n + 1,
-                }));
-            }
-            Some(_) => rows.push(Row {
+        if let Some(image) = image_of(shown, &self.pictures, &self.caps) {
+            rows.extend((0..usize::from(image.rows())).map(|n| Row {
+                start: n,
+                end: n + 1,
+            }));
+        } else if shown.link.is_some() {
+            rows.push(Row {
                 start: 0,
                 end: shown.text.len(),
-            }),
-            None => wrap(&shown.text, width, &self.caps.profile, &mut rows),
+            });
+        } else {
+            wrap(&shown.text, width, &self.caps.profile, &mut rows);
         }
         rows
     }
@@ -562,8 +592,9 @@ impl PaneState {
 
     /// The position of the screen cell `x`, `y` at the last render. A cell of a wide grapheme
     /// gives the start of that grapheme, and a cell past the end of the text gives the end of
-    /// the row. A cell of the scroll bar or of the unfinished line gives none. A row of a line
-    /// that the pane dropped after the render gives the start of the oldest live line.
+    /// the row. Each cell of an image line gives its start. A cell of the scroll bar or of the
+    /// unfinished line gives none. A row of a line that the pane dropped after the render gives the
+    /// start of the oldest live line.
     pub fn position(&mut self, x: u16, y: u16) -> Option<Position> {
         let geometry = self.geometry?;
         if x < geometry.x || x - geometry.x >= geometry.width {
@@ -579,10 +610,10 @@ impl PaneState {
                 byte: 0,
             });
         }
-        if self.images.contains_key(&line) && self.caps.graphics {
+        let Shown { text, link, .. } = self.window.line(line.0)?;
+        if link.is_some() {
             return Some(Position { line, byte: 0 });
         }
-        let text = &self.window.line(line.0)?.text;
         let column = usize::from(x - geometry.x);
         let mut cells = 0;
         for (at, grapheme) in text.get(row.start..row.end)?.grapheme_indices(true) {
@@ -600,6 +631,33 @@ impl PaneState {
             byte: row.end,
         })
     }
+}
+
+/// The image that the pane draws in place of the text of `shown`.
+fn image_of(shown: &Shown, pictures: &Pictures, caps: &Caps) -> Option<Image> {
+    let link = shown.link.as_ref().filter(|_| caps.graphics)?;
+    pictures.image(&link.url)
+}
+
+/// The text of `shown` as the pane draws it in a row of `width` cells. After a failure, the
+/// reason comes before the URL. A long reason loses its end, so that the URL fits, but it keeps at
+/// least [`REASON_MIN`] cells.
+fn text_of<'a>(
+    shown: &'a Shown,
+    pictures: &Pictures,
+    width: usize,
+    profile: &Profile,
+) -> Cow<'a, str> {
+    let text = &shown.text;
+    let failed = shown.link.as_ref().and_then(|link| {
+        let reason = pictures.reason(&link.url)?;
+        let (owner, url) = text.split_at_checked(link.start)?;
+        let row = |reason: &str| format!("{owner}no picture, {reason}: {url}");
+        let room = width.saturating_sub(profile.width_of(&row("")));
+        let (reason, _) = profile.cut(reason, room.max(REASON_MIN), false);
+        Some(row(reason))
+    });
+    failed.map_or(Cow::Borrowed(text), Cow::Owned)
 }
 
 /// The index of the row of `rows` that holds `byte`, or the last row.
@@ -632,6 +690,7 @@ fn shown(text: &StyledText) -> Shown {
     Shown {
         text: text.text.clone(),
         spans: spans_of(&text.runs),
+        link: None,
     }
 }
 
@@ -641,6 +700,11 @@ fn selected(selection: Option<(Position, Position)>, position: Position) -> bool
         let (from, to) = if a <= b { (a, b) } else { (b, a) };
         position >= from && position < to
     })
+}
+
+/// True if `selection` holds a part of the line `line`.
+fn touches(selection: Option<(Position, Position)>, line: LineId) -> bool {
+    selection.is_some_and(|(a, b)| a != b && (a.min(b).line..=a.max(b).line).contains(&line))
 }
 
 /// Draws a [`PaneState`]: its rows from the anchor, or the newest rows at the bottom, a scroll
@@ -697,13 +761,29 @@ impl OutputPane {
         width: u16,
         buf: &mut Buffer,
     ) {
-        if let Some(image) = state.images.get(&line).filter(|_| state.caps.graphics) {
-            draw_placeholders(*image, row.start, at, width, buf);
-            return;
-        }
         let Some(shown) = state.window.line(line.0) else {
             return;
         };
+        if let Some(image) = image_of(shown, &state.pictures, &state.caps) {
+            draw_placeholders(image, row.start, at, width, buf);
+            return;
+        }
+        let profile = &state.caps.profile;
+        if shown.link.is_some() {
+            // The copy of an image line is its whole URL, so the whole row shows as selected.
+            let reversed = touches(state.selection, line);
+            let style_at = |offset: usize| {
+                let style = style_of(&shown.spans, offset);
+                if reversed {
+                    style.add_modifier(Modifier::REVERSED)
+                } else {
+                    style
+                }
+            };
+            let text = text_of(shown, &state.pictures, usize::from(width), profile);
+            draw_text(&text, style_at, at, width, profile, buf);
+            return;
+        }
         let Some(row_text) = shown.text.get(row.start..row.end) else {
             return;
         };
@@ -716,7 +796,7 @@ impl OutputPane {
                 style
             }
         };
-        draw_text(row_text, style_at, at, width, &state.caps.profile, buf);
+        draw_text(row_text, style_at, at, width, profile, buf);
     }
 }
 

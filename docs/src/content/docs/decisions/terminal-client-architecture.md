@@ -10,7 +10,7 @@ sidebar:
 The terminal client uses the Elm architecture (TEA) at the top level, on the Termina backend of ratatui.
 
 - The state has two halves. The crate `mu-model` holds the half that each client of the player shares, such as the worlds, the lines and the layouts. The model of `mu-tui` holds the half of the terminal, such as the typed texts and the scroll positions. The decision [Client layers](/decisions/client-layers/) gives the reason.
-- The model of `mu-tui` holds a handle to `mu-model` and the last snapshot that it took. Most of its own state is in five parts, the sub-models, and each one owns the rules of its state.
+- The model of `mu-tui` holds a handle to `mu-model` and the last snapshot that it took. Most of its own state is in parts, the sub-models, and each one owns the rules of its state.
 - Every input becomes a `Msg`: a terminal event, a change of `mu-model` or a reply to a terminal query.
 - A keymap is a table from a key with its modifiers to an entry of the registry. The registry is one table of the entries that the player can run, and a client command chooses an entry too. `update` builds the `Action` of the entry. `mu-model` runs the entries that each client shares, such as `focus-next`. The client builds the default keymap in code. The client layers of the server can change it, and the client gets them with `GetClientConfig`. The [configuration ownership decision](/decisions/configuration-ownership/) gives the reason.
 - One `update` function changes the model and returns a list of effects. It does no I/O. The event loop performs each effect: a write to the terminal, a wait, or the end of the loop.
@@ -27,7 +27,7 @@ The backend is Termina, through the `termina` feature of ratatui. The client doe
 
 ### The sub-models
 
-A sub-model is a file in `crates/mu-model/src/state/` or in `crates/mu-tui/src/model/`. Its fields are private, so the rest of the crate can only call its methods, and each rule has one place. A sub-model does not know another sub-model, and it returns no effect. In `mu-model`, the methods of `State` join the sub-models. In `mu-tui`, the methods of `Model` join them.
+A sub-model is a file in `crates/mu-model/src/state/` or in `crates/mu-tui/src/model/`. Its fields are private, so the rest of the crate can only call its methods, and each rule has one place. A sub-model does not know another sub-model, and it returns no effect. Only `Album` returns effects, because it alone knows which picture the terminal has to get or to delete. In `mu-model`, the methods of `State` join the sub-models. In `mu-tui`, the methods of `Model` join them.
 
 | Sub-model | The rules that it owns | Crate |
 |---|---|---|
@@ -35,10 +35,12 @@ A sub-model is a file in `crates/mu-model/src/state/` or in `crates/mu-tui/src/m
 | `Panes` of `lines.rs` | Which output pane a world and a block have, the lines of each pane with their numbers, and the unfinished line | `mu-model` |
 | `LayoutSet` | Which layout each world uses, which layouts come back after a refused save or an edit, and which block is in front of each stack | `mu-model` |
 | `Notices` | Which notices the statusline and the alert bar show, when a notice ends, and where a notice of no world goes | `mu-model` |
+| `Pictures` | Which pictures the client waits for, how many requests run at the same time, and the answers that the client still has to take | `mu-model` |
 | `Panes` of `panes.rs` | What each output pane shows: its window of lines, its scroll position and its selection | `mu-tui` |
 | `Editors` | The editor of each world and block, the input focus, the completion, and the send that the client holds after a catch-up dropped text | `mu-tui` |
 | `Keys` | The keymap of each key context, the key sequence that waits, the name of the key that runs, and the armed quit | `mu-tui` |
 | `LateReplies` | Which keys are part of a late answer of the terminal, and whether one can still come | `mu-tui` |
+| `Album` | Which pictures the terminal holds, which URL shows which picture or which reason, when the client asks again, and which pictures the terminal refused | `mu-tui` |
 | `Edits` | Arrange mode, the drag of a border, and the press and the cell of the mouse | `mu-tui` |
 
 Some state is in no sub-model. `State` holds the catch-up and the last configuration, and `Model` holds the theme, the open modal and the size of the last frame.

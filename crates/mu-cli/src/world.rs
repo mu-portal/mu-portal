@@ -613,6 +613,7 @@ fn value_of(world: &ResolvedWorld, path: &str) -> Option<toml::Value> {
         "names.who.row" => world.names.who()?.row().as_str().into(),
         "names.who.last" => world.names.who()?.last().as_str().into(),
         "names.who.auto" => world.names.who()?.auto().into(),
+        "images.mode" => toml::Value::try_from(world.images).ok()?,
         _ => return None,
     })
 }

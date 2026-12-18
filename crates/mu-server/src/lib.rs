@@ -4,6 +4,7 @@ mod backup;
 pub mod control;
 pub mod convert;
 pub mod host;
+pub mod images;
 pub mod secrets;
 pub mod serve;
 pub mod service;

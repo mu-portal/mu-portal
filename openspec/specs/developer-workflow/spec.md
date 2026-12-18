@@ -449,7 +449,7 @@ The page on stored data SHALL state who writes stored data, that no password goe
 - **THEN** they state the rule for planned parts, the trait rule, the `client` task with its warning about an older server, and the rule for spans and metrics of new code
 
 ### Requirement: The sub-models of the terminal client keep their fields private
-No struct in a Rust file of the folders `crates/mu-tui/src/model` and `crates/mu-model/src/state` SHALL have a field with the word `pub` in any form. Each folder holds one file for each sub-model. The sub-models of `mu-tui` are the panes, the editors, the keys, the late answers of the probe and the edits. The sub-models of `mu-model` are the session, the layouts, the notices and the lines. The test of the source rules SHALL read each file as tokens.
+No struct in a Rust file of the folders `crates/mu-tui/src/model` and `crates/mu-model/src/state` SHALL have a field with the word `pub` in any form. Each folder holds one file for each sub-model. The sub-models of `mu-tui` are the panes, the editors, the keys, the late answers of the probe, the edits and the album of the pictures. The sub-models of `mu-model` are the session, the layouts, the notices, the lines and the pictures. The test of the source rules SHALL read each file as tokens.
 
 #### Scenario: The sub-models keep the rule
 - **GIVEN** the Rust files of the two folders in the repository, where each folder holds the file of each of its sub-models

@@ -4,10 +4,11 @@ use std::num::NonZeroU16;
 use std::sync::Arc;
 
 use mu_config::theme::Color as TextColor;
-use mu_model::{StyleRun, StyledText, TextStyle};
+use mu_model::{Line, LineKind, StyleRun, StyledText, TextStyle};
+use mu_tui::pictures::Pictures;
 use mu_tui::probe::Outcome;
 use mu_tui::width::Profile;
-use mu_tui::{Caps, Image, LineId, OutputPane, PaneState, Position};
+use mu_tui::{Caps, Image, LineId, Look, OutputPane, PaneState, Position, Source};
 use ratatui::buffer::{Buffer, CellDiffOption};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -417,6 +418,30 @@ fn image_pane(graphics: bool) -> PaneState {
     }))
 }
 
+/// Adds an image line of `alpha/aria` for `url` at the bottom of `pane`.
+fn push_url(pane: &mut PaneState, url: &str) {
+    pane.push_line(Line {
+        number: 0,
+        owner: Some("alpha/aria".to_owned()),
+        kind: LineKind::Image { event: 1 },
+        text: url.to_owned(),
+        runs: Vec::new(),
+    });
+}
+
+/// Shows `image` in the lines of `url`.
+fn show(pane: &mut PaneState, url: &str, image: Image) {
+    let mut pictures = Pictures::default();
+    pictures.show(url, image);
+    pane.set_pictures(pictures.into());
+}
+
+/// Adds an image line for `url` that shows `image` at the bottom of `pane`.
+fn push_image(pane: &mut PaneState, url: &str, image: Image) {
+    push_url(pane, url);
+    show(pane, url, image);
+}
+
 fn is_placeholder(buf: &Buffer, x: u16, y: u16) -> bool {
     buf[(x, y)].symbol().starts_with('\u{10EEEE}')
 }
@@ -436,7 +461,7 @@ fn placeholder_size(buf: &Buffer) -> (usize, usize) {
 #[test]
 fn image_rows_do_not_wrap() {
     let mut pane = image_pane(true);
-    pane.push_image(MAP, Image::new(7, 4, 10).unwrap());
+    push_image(&mut pane, MAP, Image::new(7, 4, 10).unwrap());
     let rows: Vec<usize> = [40, 20]
         .map(|width| placeholder_size(&render(&mut pane, width, 10)).0)
         .to_vec();
@@ -446,7 +471,7 @@ fn image_rows_do_not_wrap() {
 #[test]
 fn image_placeholder_cells() {
     let mut pane = image_pane(true);
-    pane.push_image(MAP, Image::new(7, 4, 10).unwrap());
+    push_image(&mut pane, MAP, Image::new(7, 4, 10).unwrap());
     let buf = render(&mut pane, 40, 10);
     let cell = &buf[(2, 1)];
     assert_eq!(
@@ -458,7 +483,7 @@ fn image_placeholder_cells() {
 #[test]
 fn a_backdrop_keeps_the_image_id() {
     let mut pane = image_pane(true);
-    pane.push_image(MAP, Image::new(7, 4, 10).unwrap());
+    push_image(&mut pane, MAP, Image::new(7, 4, 10).unwrap());
     let mut buf = render(&mut pane, 40, 10);
     mu_tui::modal::lay_backdrop(&mut buf, Style::default().fg(Color::Red));
     assert_eq!(
@@ -473,7 +498,7 @@ fn image_rows_capped_at_297() {
         .into_iter()
         .map(|(rows, columns)| {
             let mut pane = image_pane(true);
-            pane.push_image(MAP, Image::new(7, rows, columns).unwrap());
+            push_image(&mut pane, MAP, Image::new(7, rows, columns).unwrap());
             placeholder_size(&render(&mut pane, 300, 400))
         })
         .collect();
@@ -483,7 +508,7 @@ fn image_rows_capped_at_297() {
 #[test]
 fn image_id_above_255() {
     let mut pane = image_pane(true);
-    pane.push_image(MAP, Image::new(256, 2, 3).unwrap());
+    push_image(&mut pane, MAP, Image::new(256, 2, 3).unwrap());
     let buf = render(&mut pane, 10, 4);
     let colors: Vec<Color> = (0..2)
         .flat_map(|y| (0..3).map(move |x| (x, y)))
@@ -495,7 +520,7 @@ fn image_id_above_255() {
 #[test]
 fn image_wider_than_the_pane() {
     let mut pane = image_pane(true);
-    pane.push_image(MAP, Image::new(7, 2, 10).unwrap());
+    push_image(&mut pane, MAP, Image::new(7, 2, 10).unwrap());
     let buf = render(&mut pane, 5, 4);
     let cells: Vec<String> = (0..2)
         .flat_map(|y| (0..5).map(move |x| (x, y)))
@@ -512,14 +537,18 @@ fn image_wider_than_the_pane() {
 #[test]
 fn image_url_fallback() {
     let mut pane = image_pane(false);
-    pane.push_image(MAP, Image::new(7, 4, 10).unwrap());
+    push_image(&mut pane, MAP, Image::new(7, 4, 10).unwrap());
     assert_eq!(rows(&render(&mut pane, 40, 3)), [MAP, "", ""]);
 }
 
 #[test]
 fn url_with_control_characters() {
     let mut pane = image_pane(false);
-    pane.push_image("https://x/\x1b[2J\x07", Image::new(7, 4, 10).unwrap());
+    push_image(
+        &mut pane,
+        "https://x/\x1b[2J\x07",
+        Image::new(7, 4, 10).unwrap(),
+    );
     assert_eq!(
         rows(&render(&mut pane, 40, 1)),
         ["https://x/\u{FFFD}[2J\u{FFFD}"]
@@ -530,7 +559,7 @@ fn url_with_control_characters() {
 fn image_copies_its_url() {
     let mut pane = image_pane(true);
     pane.push("before");
-    pane.push_image(MAP, Image::new(7, 2, 10).unwrap());
+    push_image(&mut pane, MAP, Image::new(7, 2, 10).unwrap());
     pane.push("after");
     render(&mut pane, 40, 6);
     let press = pane.position(1, 1).unwrap();
@@ -538,6 +567,183 @@ fn image_copies_its_url() {
     pane.press(press);
     pane.drag(end);
     assert_eq!(pane.release().as_deref(), Some(MAP));
+}
+
+#[test]
+fn a_line_shows_its_url_until_the_picture_comes() {
+    let mut pane = image_pane(true);
+    push_url(&mut pane, MAP);
+    let before = rows(&render(&mut pane, 40, 3));
+    show(&mut pane, MAP, Image::new(300, 2, 5).unwrap());
+    let after = placeholder_size(&render(&mut pane, 40, 3));
+    assert_eq!(
+        (before, after),
+        (vec![MAP.to_owned(), String::new(), String::new()], (2, 5))
+    );
+}
+
+#[test]
+fn a_failed_line_shows_the_reason_first() {
+    let mut pane = image_pane(true);
+    push_url(&mut pane, MAP);
+    let mut pictures = Pictures::default();
+    pictures.fail(MAP, "the host answered with the status 404");
+    pane.set_pictures(pictures.into());
+    let shown = rows(&render(&mut pane, 90, 1));
+    let press = pane.position(3, 0).unwrap();
+    pane.press(press);
+    pane.drag(press);
+    assert_eq!(
+        (shown, pane.release().as_deref()),
+        (
+            vec![format!(
+                "no picture, the host answered with the status 404: {MAP}"
+            )],
+            Some(MAP)
+        )
+    );
+}
+
+#[test]
+fn a_reason_with_control_characters() {
+    let mut pane = image_pane(true);
+    push_url(&mut pane, MAP);
+    let mut pictures = Pictures::default();
+    pictures.fail(MAP, "bad\x1b[2J\x07");
+    pane.set_pictures(pictures.into());
+    assert_eq!(
+        rows(&render(&mut pane, 90, 1)),
+        [format!("no picture, bad\u{FFFD}[2J\u{FFFD}: {MAP}")]
+    );
+}
+
+#[test]
+fn a_selected_image_line_is_in_reverse() {
+    use ratatui::style::Modifier;
+    let mut pane = image_pane(true);
+    push_url(&mut pane, MAP);
+    render(&mut pane, 40, 1);
+    let press = pane.position(3, 0).unwrap();
+    pane.press(press);
+    pane.drag(press);
+    let buf = render(&mut pane, 40, 1);
+    let reversed = (0..40)
+        .filter(|x| buf[(*x, 0)].modifier.contains(Modifier::REVERSED))
+        .count();
+    assert_eq!(reversed, MAP.len());
+}
+
+#[test]
+fn a_pane_at_the_bottom_stays_there() {
+    let mut pane = image_pane(true);
+    for line in numbers(1..=10) {
+        pane.push(&line);
+    }
+    push_url(&mut pane, MAP);
+    render(&mut pane, 40, 6);
+    show(&mut pane, MAP, Image::new(300, 5, 10).unwrap());
+    let buf = render(&mut pane, 40, 6);
+    let last = buf[(0, 5)].symbol().to_owned();
+    assert_eq!(
+        (rows(&buf)[0].as_str(), last.as_str()),
+        ("10", "\u{10EEEE}\u{0312}\u{0305}")
+    );
+}
+
+/// A pane with the lines 1 to 5, `first`, an image line for [`MAP`], and the lines 11 to 20.
+fn pane_around_an_image() -> PaneState {
+    let mut pane = image_pane(true);
+    for line in numbers(1..=5) {
+        pane.push(&line);
+    }
+    pane.push("first");
+    push_url(&mut pane, MAP);
+    for line in numbers(11..=20) {
+        pane.push(&line);
+    }
+    pane
+}
+
+#[test]
+fn a_scrolled_pane_keeps_its_top_line() {
+    let mut pane = pane_around_an_image();
+    render(&mut pane, 40, 4);
+    pane.scroll_rows(-8);
+    let before = rows(&render(&mut pane, 40, 4));
+    show(&mut pane, MAP, Image::new(300, 5, 10).unwrap());
+    let after = rows(&render(&mut pane, 40, 4));
+    assert_eq!(
+        (&before[..2], after[0].as_str()),
+        (&["first".to_owned(), MAP.to_owned()][..], "first")
+    );
+}
+
+#[test]
+fn the_image_line_at_the_top_stays_at_the_top() {
+    let mut pane = pane_around_an_image();
+    show(&mut pane, MAP, Image::new(300, 5, 10).unwrap());
+    render(&mut pane, 40, 4);
+    pane.scroll_rows(-8);
+    let top = render(&mut pane, 40, 4)[(0, 0)].symbol().to_owned();
+    pane.set_pictures(Arc::default());
+    let after = rows(&render(&mut pane, 40, 4));
+    show(&mut pane, MAP, Image::new(301, 5, 10).unwrap());
+    let back = render(&mut pane, 40, 4)[(0, 0)].symbol().to_owned();
+    assert_eq!(
+        (top.as_str(), after[0].as_str(), back.as_str()),
+        (
+            "\u{10EEEE}\u{0310}\u{0305}",
+            MAP,
+            "\u{10EEEE}\u{0305}\u{0305}"
+        )
+    );
+}
+
+#[test]
+fn an_image_line_in_a_pane_of_all_worlds() {
+    let look = Look {
+        all_worlds: true,
+        ..Look::default()
+    };
+    let caps = Caps {
+        graphics: true,
+        ..Caps::default()
+    };
+    let source = Source::new(|_, _| mu_model::Page::default());
+    let mut pane = PaneState::of(source, look, caps.into());
+    push_url(&mut pane, MAP);
+    let copy = |pane: &mut PaneState| {
+        let press = pane.position(1, 0).unwrap();
+        pane.press(press);
+        pane.drag(press);
+        pane.release()
+    };
+    let before = rows(&render(&mut pane, 50, 1));
+    let first = copy(&mut pane);
+    show(&mut pane, MAP, Image::new(300, 1, 5).unwrap());
+    let after = placeholder_size(&render(&mut pane, 50, 1));
+    let url = Some(MAP.to_owned());
+    assert_eq!(
+        (before, first, after, copy(&mut pane)),
+        (vec![format!("alpha/aria: {MAP}")], url.clone(), (1, 5), url)
+    );
+}
+
+#[test]
+fn a_selection_keeps_its_copy_text() {
+    let mut pane = pane_around_an_image();
+    let (from, to) = (id_of(&mut pane, "first"), id_of(&mut pane, "11"));
+    pane.select(
+        Position {
+            line: from,
+            byte: 2,
+        },
+        Position { line: to, byte: 1 },
+    );
+    let before = pane.copy_text();
+    show(&mut pane, MAP, Image::new(300, 5, 10).unwrap());
+    let want = Some(format!("rst\n{MAP}\n1"));
+    assert_eq!((before, pane.copy_text()), (want.clone(), want));
 }
 
 #[test]

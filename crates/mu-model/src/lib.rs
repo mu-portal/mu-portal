@@ -34,8 +34,9 @@ pub use edge::{
     AlertId, AlertInfo, Arg, ArgKind, Bounds, Change, Changed, Command, Configuration, EditId,
     EditInfo, EditKind, EntryCall, EntryInfo, Front, Held, KeyBinding, LayoutId, LayoutInfo, Level,
     Line, LineKind, LoadInfo, Match, Matches, NewLines, NoticeInfo, Owner, Page, PaneId, PaneInfo,
-    PaneKey, Returned, ReturnedFor, Seen, SendMode, Sender, Sent, Snapshot, StatePart, StyleRun,
-    StyledText, TextStyle, WorldInfo, WorldStatus,
+    PaneKey, Picture, PictureAnswer, PictureFailure, PictureResult, Returned, ReturnedFor, Seen,
+    SendMode, Sender, Sent, Snapshot, StatePart, StyleRun, StyledText, TextStyle, WorldInfo,
+    WorldStatus,
 };
 pub use input::{ControlError, Effect, Input, LayoutError, NextLayout};
 pub use plan::{layout_file, plan_message};

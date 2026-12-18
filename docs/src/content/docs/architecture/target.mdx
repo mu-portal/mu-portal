@@ -36,7 +36,9 @@ The server stays one process for one person, and it holds every game connection 
 
 ## The server
 
-The API stays the only way into the server. Read the path of a request from this view. A request enters at a listener, and the caller and scope layer gives it a caller and a scope before the handler runs. The view also shows the new parts behind the API: the pairing and device registry, presence, the image cache and the alert sender.
+The API stays the only way into the server. Read the path of a request from this view. A request enters at a listener, and the caller and scope layer gives it a caller and a scope before the handler runs. The view also shows the new parts behind the API: the pairing and device registry, presence and the alert sender.
+
+The image cache exists today. When a client asks for a picture that a line names, the server fetches it from its host and keeps it. The next client then gets the same picture with no new fetch.
 
 <LikeC4View viewId="targetServer" />
 

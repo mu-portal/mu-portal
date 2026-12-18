@@ -18,6 +18,7 @@ use tokio::sync::{oneshot, watch};
 
 use crate::control::{Control, Ending, Kind, records};
 use crate::host::WorldRecipe;
+use crate::images::Images;
 use crate::service::{PortalApi, Shown};
 use crate::store::Store;
 
@@ -116,6 +117,8 @@ pub(crate) struct Parts {
     pub secrets: Arc<SecretRouter>,
     /// Whether the server waits for a restore before any world connects or records.
     pub wait_for_restore: bool,
+    /// The file of the pictures, or none to keep them in memory alone.
+    pub picture_file: Option<PathBuf>,
 }
 
 /// Runs steps 3 to 7 of the server: lock, clear, bind with mode 0600, write the line on
@@ -169,6 +172,7 @@ pub(crate) async fn serve(
         script_watch,
         secrets,
         wait_for_restore,
+        picture_file,
     } = parts;
     let portal = if wait_for_restore {
         // The release after a restore connects the worlds of the start.
@@ -197,7 +201,8 @@ pub(crate) async fn serve(
         shown,
         Arc::clone(&control),
     )
-    .with_secrets(secrets);
+    .with_secrets(secrets)
+    .with_images(Images::new(picture_file));
     let (ending_sender, ending) = oneshot::channel();
     let served = axum::serve(listener, api.router())
         .with_graceful_shutdown(async move {

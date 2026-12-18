@@ -310,6 +310,7 @@ impl Follower {
             StatePart::Load => (mine.load, mine.loads) = (now.load, now.loads),
             StatePart::Configuration => mine.configuration.clone_from(&now.configuration),
             StatePart::Returned => mine.returned.clone_from(&now.returned),
+            StatePart::Pictures => mine.pictures = now.pictures,
             StatePart::Pane(id) => {
                 let pane = now.panes.iter().find(|pane| pane.id == id);
                 let bounds = pane.expect("a named pane").bounds;
@@ -376,6 +377,9 @@ enum Act {
         refuse: bool,
     },
     TakeReturned,
+    AskPicture(&'static str),
+    GivePicture,
+    TakePictures,
     BeginEdit(EditKind),
     ShowEdit {
         late: bool,
@@ -499,6 +503,9 @@ fn act() -> impl Strategy<Value = Act> {
         3 => (command, back).prop_map(|(command, back)| Act::Run { command, back }),
         3 => any::<bool>().prop_map(|refuse| Act::Answer { refuse }),
         1 => Just(Act::TakeReturned),
+        1 => prop::sample::select(vec!["a", "b"]).prop_map(Act::AskPicture),
+        1 => Just(Act::GivePicture),
+        1 => Just(Act::TakePictures),
         1 => kind.prop_map(Act::BeginEdit),
         1 => any::<bool>().prop_map(|late| Act::ShowEdit { late }),
         1 => any::<(bool, bool)>().prop_map(|(late, save)| Act::EndEdit { late, save }),
@@ -512,6 +519,8 @@ struct Run {
     lines: u32,
     /// The send that is with the server.
     sent: Option<Send>,
+    /// The URLs of the pictures that the server did not answer.
+    pictures: Vec<String>,
     edits: Vec<EditId>,
     /// The snapshot directly before each command.
     before: Vec<Snapshot>,
@@ -539,6 +548,7 @@ impl Run {
             now: 0,
             lines: 0,
             sent: None,
+            pictures: Vec::new(),
             edits: Vec::new(),
             before: Vec::new(),
             store: two_pages(),
@@ -596,27 +606,10 @@ impl Run {
         self.before[at].clone()
     }
 
-    /// Does `act`. For a command or a text, the result is what its client showed.
-    fn act(&mut self, act: Act) -> Option<Snapshot> {
-        let shown = match act {
-            Act::Send { world, back, .. } => Some(Snapshot {
-                focus: world.map(str::to_owned),
-                ..self.shown(back)
-            }),
-            Act::Run { back, .. } => Some(self.shown(back)),
-            _ => None,
-        };
-        let seen = shown.as_ref().map(Snapshot::seen);
+    /// Does `act`, a step of the server or of another writer of the configuration.
+    fn serve(&mut self, act: &Act) {
         let rig = &self.rig;
-        match act {
-            Act::Line(world, stream) => {
-                self.lines += 1;
-                rig.line_in(world, &format!("line {}", self.lines), &[stream]);
-            }
-            Act::Prompt(world) => rig.prompt(world, "HP>"),
-            Act::Reset(events) => rig.reset(events),
-            Act::Resume => rig.resume(),
-            Act::Lose => rig.lose(),
+        match *act {
             Act::Elsewhere(Elsewhere::Put(name, lines)) => self.store.put(name, lines),
             Act::Elsewhere(Elsewhere::Remove(name)) => self.store.remove(name),
             Act::Elsewhere(Elsewhere::Use(name)) => {
@@ -649,11 +642,37 @@ impl Run {
                     rig.port.feed(Input::Config(result));
                 }
             }
-            Act::EndWait => {
-                if std::mem::take(&mut self.waits) {
-                    rig.port.feed(Input::RetryConfig);
-                }
+            Act::EndWait if std::mem::take(&mut self.waits) => rig.port.feed(Input::RetryConfig),
+            _ => {}
+        }
+    }
+
+    /// Does `act`. For a command or a text, the result is what its client showed.
+    fn act(&mut self, act: Act) -> Option<Snapshot> {
+        let shown = match act {
+            Act::Send { world, back, .. } => Some(Snapshot {
+                focus: world.map(str::to_owned),
+                ..self.shown(back)
+            }),
+            Act::Run { back, .. } => Some(self.shown(back)),
+            _ => None,
+        };
+        let seen = shown.as_ref().map(Snapshot::seen);
+        let rig = &self.rig;
+        match act {
+            Act::Line(world, stream) => {
+                self.lines += 1;
+                rig.line_in(world, &format!("line {}", self.lines), &[stream]);
             }
+            Act::Prompt(world) => rig.prompt(world, "HP>"),
+            Act::Reset(events) => rig.reset(events),
+            Act::Resume => rig.resume(),
+            Act::Lose => rig.lose(),
+            act @ (Act::Elsewhere(_)
+            | Act::Watch
+            | Act::EndWrite(_)
+            | Act::EndConfig { .. }
+            | Act::EndWait) => self.serve(&act),
             Act::Tick(time) => {
                 self.now += i64::from(time);
                 rig.tick(self.now);
@@ -676,6 +695,17 @@ impl Run {
             }
             Act::TakeReturned => {
                 rig.take_returned(&[(ARIA, "held"), (BRYN, "")]);
+            }
+            Act::AskPicture(url) => {
+                let _ = rig.core.ask_picture(1, url.to_owned());
+            }
+            Act::GivePicture => {
+                if let Some(url) = self.pictures.pop() {
+                    rig.give_failure(&url, "down", true);
+                }
+            }
+            Act::TakePictures => {
+                let _ = rig.core.take_pictures();
             }
             Act::BeginEdit(kind) => self.edits.extend(rig.core.begin_edit(kind)),
             Act::ShowEdit { late } => {
@@ -719,6 +749,11 @@ impl Run {
                 _ => {}
             }
         }
+        self.pictures.extend(
+            support::pictures_of(&effects)
+                .into_iter()
+                .map(|(_, url)| url),
+        );
         (effects, changes)
     }
 }

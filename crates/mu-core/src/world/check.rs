@@ -50,19 +50,20 @@ pub(crate) fn check_layer(layer: &Layer) -> Result<(), ConfigError> {
         return Err(ConfigError::field(
             &layer.origin,
             field,
-            "a shared plugin cannot set the connection, the login, the anti-idle line or \
-             the list of players",
+            "a shared plugin cannot set the connection, the login, the anti-idle line, \
+             the list of players or the mode of the images",
         ));
     }
     Ok(())
 }
 
-/// The first field of the connection, the login, the anti-idle line or the list of players that
-/// `fields` sets.
+/// The first field of the connection, the login, the anti-idle line, the list of players or the
+/// images that `fields` sets.
 fn owner_field(fields: &LayerFields) -> Option<&'static str> {
     let login = fields.login.clone().unwrap_or_default();
     let tls = fields.tls.clone().unwrap_or_default();
     let anti_idle = fields.anti_idle.clone().unwrap_or_default();
+    let images = fields.images.clone().unwrap_or_default();
     let who = fields
         .names
         .as_ref()
@@ -85,6 +86,7 @@ fn owner_field(fields: &LayerFields) -> Option<&'static str> {
         ("names.who.row", who.row.is_some()),
         ("names.who.last", who.last.is_some()),
         ("names.who.auto", who.auto.is_some()),
+        ("images.mode", images.mode.is_some()),
     ]
     .into_iter()
     .find_map(|(field, set)| set.then_some(field))

@@ -7,6 +7,7 @@ use mu_client::{ClientError, LayoutVersion, PortalClient, SaveError};
 use mu_config::{Choice, Kind, Os};
 use tokio::sync::mpsc;
 
+use crate::edge::{Picture, PictureAnswer, PictureFailure, PictureResult};
 use crate::input::{ControlError, Effect, Input, LayoutError};
 use crate::plan::plan_message;
 
@@ -27,6 +28,8 @@ pub enum Call {
     Config,
     /// A save, a choice or a list of the layouts.
     Layout,
+    /// A request for a picture.
+    Picture,
     /// The wait before the next fetch of the configuration of the client.
     Timer,
 }
@@ -41,6 +44,7 @@ impl fmt::Display for Call {
             Self::RefreshPlayerNames => "refresh-player-names",
             Self::Config => "config",
             Self::Layout => "layout",
+            Self::Picture => "picture",
             Self::Timer => "timer",
         })
     }
@@ -217,6 +221,9 @@ impl Calls {
                     .map_err(|error| error.to_string());
                 Input::Layouts { next, names }
             }),
+            Effect::AskPicture { event, url } => {
+                self.spawn(Call::Picture, picture_of(client, event, url));
+            }
         }
     }
 
@@ -322,6 +329,28 @@ async fn config_of(client: PortalClient, kind: Kind, device: String) -> Input {
     Input::Config(call.await)
 }
 
+/// The answer for the picture at `url`, which the event `event` names. After a call that failed, a
+/// later one can work.
+async fn picture_of(client: PortalClient, event: u64, url: String) -> Input {
+    let result = match client.image(event, &url).await {
+        Ok(Ok(image)) => PictureResult::Picture(Picture {
+            content_id: image.content_id,
+            width: image.width,
+            height: image.height,
+            png: image.png,
+        }),
+        Ok(Err(failure)) => PictureResult::Failure(PictureFailure {
+            reason: failure.reason,
+            can_retry: failure.can_retry,
+        }),
+        Err(error) => PictureResult::Failure(PictureFailure {
+            reason: error.reason(),
+            can_retry: true,
+        }),
+    };
+    Input::Picture(PictureAnswer { url, result })
+}
+
 /// The [`ControlError`] of a control call, such as a connect, that gave `error`: a refusal of what the
 /// user asked, else a failed call. The reason is [`ClientError::reason`].
 fn control_error(error: &ClientError) -> ControlError {
@@ -381,6 +410,7 @@ mod tests {
             (Call::Disconnect, "disconnect"),
             (Call::Config, "config"),
             (Call::Layout, "layout"),
+            (Call::Picture, "picture"),
             (Call::Timer, "timer"),
         ];
         for (call, word) in words {

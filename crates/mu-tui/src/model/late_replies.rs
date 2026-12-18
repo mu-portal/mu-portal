@@ -6,30 +6,35 @@ use termina::event::{KeyCode, KeyEvent, Modifiers};
 
 use crate::probe::{self, PENDING_MAX};
 
-/// The most keys of a late graphics reply. A reply that is longer ends here.
+/// The most keys that the client keeps of the text of a graphics answer. The rest of a longer
+/// answer does nothing.
 const GRAPHICS_KEYS: usize = 256;
 
-/// The wait for the late answers of the probe, and what they gave.
+/// The wait for the late answers of the probe and for the answers to the pictures, and what the
+/// answers of the probe gave.
 #[derive(Debug, Default)]
 pub(crate) struct LateReplies {
     late: Late,
+    /// The count of the answers to DA1 that still have to come.
+    attributes: usize,
     /// True if a late answer gave mode 2027 as set before the probe.
     keeps_grapheme_mode: bool,
 }
 
-/// The wait for the probe answers that came after the probe stopped reading. Termina gives the
+/// The wait for the answers that come after the probe stopped reading. Termina gives a
 /// kitty graphics answer as keys: Alt+`_`, the keys of its text, then Alt+`\`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 enum Late {
-    /// Every answer came, or the probe did not stop early.
+    /// Every answer came.
     #[default]
     None,
-    /// The answers after the probe end with DA1.
+    /// The answers end with DA1.
     Waiting,
-    /// A graphics answer started with Alt+`_`, and `keys` of its text came.
-    Graphics { keys: usize },
-    /// A graphics answer started with Alt+`_`, and the key Escape came. A `\` key ends the answer.
-    GraphicsEscape,
+    /// A graphics answer started with Alt+`_`, and this text came, at most [`GRAPHICS_KEYS`]
+    /// characters of it.
+    Graphics(String),
+    /// A graphics answer with this text, and the key Escape came. A `\` key ends the answer.
+    GraphicsEscape(String),
     /// The probe stopped inside a CSI answer, or after the ESC of one. The held bytes start with
     /// ESC, and the keys of the rest of the answer add to them until the final byte. At most
     /// [`PENDING_MAX`] bytes.
@@ -43,6 +48,8 @@ pub(crate) enum Taken {
     Part,
     /// The player pressed these keys, in this order.
     Keys(Vec<KeyEvent>),
+    /// The key ended a graphics answer with this text.
+    Graphics(String),
     /// The key ended a cut answer, which holds these events.
     Events(Vec<Event>),
 }
@@ -55,15 +62,35 @@ fn text(key: KeyEvent) -> Option<char> {
     }
 }
 
+/// Alt+`_` and `key`, when `key` shows that they are no answer. The keys between them are lost.
+fn no_answer(key: KeyEvent) -> Taken {
+    Taken::Keys(vec![KeyEvent::new(KeyCode::Char('_'), Modifiers::ALT), key])
+}
+
 impl LateReplies {
-    /// Waits for the late answers until [`Self::end`].
+    /// Waits for the late answers of the probe until [`Self::end`].
     pub(crate) fn wait(&mut self) {
+        self.attributes += 1;
         self.late = Late::Waiting;
     }
 
-    /// Ends the wait: DA1 came, which is the last answer.
+    /// Waits for the answer to a picture until [`Self::end`]. An answer that started goes on.
+    pub(crate) fn sent(&mut self) {
+        self.attributes += 1;
+        if self.late == Late::None {
+            self.late = Late::Waiting;
+        }
+    }
+
+    /// Takes the answer to one DA1. It ends an answer that did not end, and the wait if no other
+    /// answer to DA1 has to come.
     pub(crate) fn end(&mut self) {
-        self.late = Late::None;
+        self.attributes = self.attributes.saturating_sub(1);
+        self.late = if self.attributes == 0 {
+            Late::None
+        } else {
+            Late::Waiting
+        };
     }
 
     /// Holds `bytes`, the start of a CSI answer that the probe cut, and rebuilds the answer from
@@ -99,35 +126,30 @@ impl LateReplies {
     /// Takes `key`, and says whether it is a part of a late answer or a key of the player.
     pub(crate) fn take(&mut self, key: KeyEvent) -> Taken {
         let alt = |c: char| key.code == KeyCode::Char(c) && key.modifiers == Modifiers::ALT;
-        let next = match &mut self.late {
-            Late::Waiting if alt('_') => Late::Graphics { keys: 0 },
-            Late::None | Late::Waiting => return Taken::Keys(vec![key]),
-            Late::Graphics { .. } if alt('\\') => Late::Waiting,
-            Late::Graphics { .. } if key.code == KeyCode::Escape && key.modifiers.is_empty() => {
-                Late::GraphicsEscape
+        let escape = key.code == KeyCode::Escape && key.modifiers.is_empty();
+        let (late, taken) = match std::mem::take(&mut self.late) {
+            Late::Waiting if alt('_') => (Late::Graphics(String::new()), Taken::Part),
+            late @ (Late::None | Late::Waiting) => (late, Taken::Keys(vec![key])),
+            Late::Graphics(body) if alt('\\') => (Late::Waiting, Taken::Graphics(body)),
+            Late::Graphics(body) if escape => (Late::GraphicsEscape(body), Taken::Part),
+            Late::GraphicsEscape(body) if text(key) == Some('\\') => {
+                (Late::Waiting, Taken::Graphics(body))
             }
-            // A graphics reply starts with `G`. Any other key after Alt+`_` is the user's.
-            Late::Graphics { keys }
-                if text(key).is_some()
-                    && (*keys > 0 || key.code == KeyCode::Char('G'))
-                    && *keys < GRAPHICS_KEYS =>
-            {
-                Late::Graphics { keys: *keys + 1 }
-            }
-            Late::GraphicsEscape if text(key) == Some('\\') => Late::Waiting,
-            Late::Graphics { .. } | Late::GraphicsEscape => {
-                // The answer did not go on, so the Alt+`_` that started it is the user's too.
-                self.late = Late::Waiting;
-                let start = KeyEvent::new(KeyCode::Char('_'), Modifiers::ALT);
-                return Taken::Keys(vec![start, key]);
-            }
-            Late::Csi(bytes) => {
-                let bytes = std::mem::take(bytes);
-                return self.take_cut(bytes, key);
-            }
+            Late::Graphics(mut body) => match text(key) {
+                // A graphics answer starts with `G`. Any other key after Alt+`_` is the user's.
+                Some(c) if !body.is_empty() || c == 'G' => {
+                    if body.chars().count() < GRAPHICS_KEYS {
+                        body.push(c);
+                    }
+                    (Late::Graphics(body), Taken::Part)
+                }
+                _ => (Late::Waiting, no_answer(key)),
+            },
+            Late::GraphicsEscape(_) => (Late::Waiting, no_answer(key)),
+            Late::Csi(bytes) => return self.take_cut(bytes, key),
         };
-        self.late = next;
-        Taken::Part
+        self.late = late;
+        taken
     }
 
     /// Takes `key` while `bytes` of an answer that the probe cut wait for their rest. A key that is
@@ -142,7 +164,7 @@ impl LateReplies {
         self.late = Late::Waiting;
         match byte {
             Some(b'_') if bytes.len() == 1 => {
-                self.late = Late::Graphics { keys: 0 };
+                self.late = Late::Graphics(String::new());
                 Taken::Part
             }
             Some(byte) if bytes.len() < PENDING_MAX && (bytes.len() > 1 || byte == b'[') => {
@@ -162,7 +184,7 @@ impl LateReplies {
     pub(crate) const fn held(&self) -> usize {
         match &self.late {
             Late::Csi(bytes) => bytes.len(),
-            Late::None | Late::Waiting | Late::Graphics { .. } | Late::GraphicsEscape => 0,
+            Late::None | Late::Waiting | Late::Graphics(_) | Late::GraphicsEscape(_) => 0,
         }
     }
 }

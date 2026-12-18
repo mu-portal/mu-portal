@@ -19,7 +19,7 @@ use crate::script::{Handler, Hook, Note};
 use crate::secret::{Secret, SecretSource};
 use crate::session::{self, Reply, Request, SessionParts, Settings, WorldState, WorldStatus};
 use crate::transport::Transport;
-use crate::world::{LineBreak, ResolvedWorld};
+use crate::world::{ImagesMode, LineBreak, ResolvedWorld};
 
 /// One world with the source of its password, its transport and its scripts.
 pub struct WorldSetup {
@@ -143,6 +143,7 @@ impl WorldSetup {
             rules: self.world.rules,
             match_kib: self.world.match_kib,
             names: Arc::new(names),
+            images: self.world.images,
             handlers: self.handlers,
         };
         (self.world.id, settings)
@@ -403,6 +404,16 @@ impl Portal {
             .read()
             .get(world)
             .map(|entry| Arc::clone(&entry.published.borrow().names))
+    }
+
+    /// Whether the session of `world` gives the pictures of its lines, or none for a world that
+    /// is not listed.
+    #[must_use]
+    pub fn images(&self, world: &WorldId) -> Option<ImagesMode> {
+        self.router
+            .read()
+            .get(world)
+            .map(|entry| entry.published.borrow().images)
     }
 
     /// The journal of the server.

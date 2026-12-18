@@ -16,12 +16,23 @@ axum = { workspace = true }
 buffa = { workspace = true }
 connectrpc = { workspace = true }
 futures = { workspace = true }
+governor = { workspace = true }
+hex = { workspace = true }
+hyper = { workspace = true }
+image = { workspace = true }
+linkify = { workspace = true }
+moka = { workspace = true }
 mu-config = { path = "../mu-config" }
 mu-core = { path = "../mu-core" }
 mu-proto = { path = "../mu-proto" }
 notify = { workspace = true }
 notify-debouncer-mini = { workspace = true }
 process-wrap = { workspace = true }
+reqwest = { workspace = true }
+reqwest-ssrf-guard = { workspace = true }
+rusqlite = { workspace = true }
+rusqlite_migration = { workspace = true }
+rustls = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 tempfile = { workspace = true }
@@ -29,14 +40,18 @@ thiserror = { workspace = true }
 tokio = { workspace = true }
 toml_edit = { workspace = true }
 tracing = { workspace = true }
+url = { workspace = true }
 uuid = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = { workspace = true }
 
 [dev-dependencies]
+axum-server = { workspace = true }
 mu-core = { path = "../mu-core", features = ["contract"] }
+mu-fake-server = { path = "../mu-fake-server", features = ["certificates"] }
 proptest = { workspace = true }
 rustix = { workspace = true }
 testcontainers = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
+tracing-subscriber = { workspace = true }

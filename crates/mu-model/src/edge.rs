@@ -102,6 +102,12 @@ pub enum LineKind {
     System,
     /// A notice of the client.
     Notice(Level),
+    /// A picture that a line of the game names. Its line comes after the text of that line, and the
+    /// text of this line is the URL.
+    Image {
+        /// The number of the event, which [`Core::ask_picture`](crate::Core::ask_picture) needs.
+        event: u64,
+    },
 }
 
 /// The style that a text has of its own: two colors and the attributes.
@@ -219,6 +225,8 @@ pub struct Snapshot {
     /// The worlds with a returned text, which [`Core::take_returned`](crate::Core::take_returned)
     /// gives.
     pub returned: Vec<ReturnedFor>,
+    /// The count of the answers that [`Core::take_pictures`](crate::Core::take_pictures) gives.
+    pub pictures: u32,
 }
 
 /// What a client showed when its user gave a command. The state of the core can be newer, and a
@@ -454,6 +462,8 @@ pub enum StatePart {
     Configuration,
     /// The returned texts.
     Returned,
+    /// The answers for pictures that wait for the client.
+    Pictures,
     /// A pane: it is new, its lines went, its unfinished line changed, or it got lines during a load
     /// of the journal. The change holds none of the lines, so a client reads the pane again.
     Pane(PaneId),
@@ -620,6 +630,46 @@ pub struct Returned {
     pub world: String,
     /// The text.
     pub text: String,
+}
+
+/// The answer to a request for a picture.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PictureAnswer {
+    /// The URL of the request.
+    pub url: String,
+    /// The picture, or why there is none.
+    pub result: PictureResult,
+}
+
+/// What a request for a picture gave.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PictureResult {
+    /// The picture.
+    Picture(Picture),
+    /// No picture.
+    Failure(PictureFailure),
+}
+
+/// A picture.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Picture {
+    /// The id of the content. Two URLs with the same picture have the same id.
+    pub content_id: String,
+    /// The width in pixels.
+    pub width: u32,
+    /// The height in pixels.
+    pub height: u32,
+    /// The bytes of the picture, a PNG file.
+    pub png: Vec<u8>,
+}
+
+/// Why a request gave no picture.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PictureFailure {
+    /// The reason, for the user. It can hold a control character of the server.
+    pub reason: String,
+    /// Whether a later request can give the picture.
+    pub can_retry: bool,
 }
 
 /// The id of the layout on the screen. A layout with another name or another content has another id.

@@ -11,14 +11,14 @@ use futures::future::BoxFuture;
 use futures::stream::FuturesUnordered;
 use mu_model::{Change, Core, Listener, Panic};
 use ratatui::Terminal;
-use termina::EventStream;
+use ratatui::layout::Size;
 use termina::escape::osc::{Osc, Selection};
+use termina::{Event, EventStream};
 use tokio::sync::{Notify, mpsc};
 use tokio::task::JoinSet;
 
-use crate::kitty;
 use crate::model::Model;
-use crate::probe;
+use crate::probe::{self, Outcome};
 use crate::screen::{self, Restore, Screen};
 use crate::update::{Effect, Msg, Timer, update_at};
 use crate::view::view;
@@ -127,15 +127,11 @@ where
         Ok(probed)
     });
     let result = match probed {
-        Ok((mut outcome, input)) => {
+        Ok((outcome, input)) => {
             restore.set_grapheme_mode(outcome.resets_grapheme_mode());
-            let open = std::mem::take(&mut outcome.open);
-            // The probe result goes first, then the input that came during the probe, then the
-            // bytes of a cut answer. The input came before those bytes.
-            let early = std::iter::once(Msg::Probe(outcome))
-                .chain(input.into_iter().map(Msg::Terminal))
-                .chain((!open.is_empty()).then_some(Msg::CutReply(open)))
-                .collect();
+            let cell = screen::cell(&mut terminal).ok().flatten();
+            // The core adds the image lines, so it learns of the terminal before its driver starts.
+            let early = first_msgs(model.core(), cell, outcome, input);
             let (queue, changes) = queue(CHANGES_MAX);
             // The end of the loop drops the set, which stops the driver.
             let mut driver = JoinSet::new();
@@ -159,6 +155,28 @@ where
     // Dropping the backend returns the terminal to cooked mode.
     let left = screen::leave(terminal.backend_mut(), &restore);
     screen::finish(result, left)
+}
+
+/// The messages of the start, in order: the size of a cell, the probe result, the input that came
+/// during the probe, and the bytes of a cut answer. The input came before those bytes. If the
+/// terminal draws images, `core` adds a line for each picture from now on, so this comes before the
+/// driver of `core`.
+#[must_use]
+pub fn first_msgs(
+    core: &Core,
+    cell: Option<Size>,
+    mut outcome: Outcome,
+    input: Vec<Event>,
+) -> VecDeque<Msg> {
+    if outcome.graphics {
+        core.draw_pictures();
+    }
+    let open = std::mem::take(&mut outcome.open);
+    [Msg::Cell(cell), Msg::Probe(outcome)]
+        .into_iter()
+        .chain(input.into_iter().map(Msg::Terminal))
+        .chain((!open.is_empty()).then_some(Msg::CutReply(open)))
+        .collect()
 }
 
 /// The longest wait of the client for the end of the panic hook.
@@ -215,45 +233,97 @@ async fn event_loop(
 ) -> io::Result<()> {
     // The model takes the time of the clock before the first frame.
     early.push_back(Msg::Clock(clock()));
-    // Whether a message since the last frame needs a frame.
-    let mut frame = true;
+    let mut pending = Pending {
+        msgs: early,
+        frame: true,
+    };
     loop {
-        // No frame is drawn while an early message waits.
-        let Some(msg) = early.pop_front() else {
-            if std::mem::take(&mut frame) {
-                draw_frame(terminal, model, restore)?;
-            }
-            // The panic hook wakes the loop, so a panic ends a loop that waits for a key.
-            let goes_on = tokio::select! {
-                biased;
-                error = restore.woken() => return Err(error),
-                goes_on = sources.next(&mut early) => goes_on?,
-            };
-            if !goes_on {
-                return Ok(());
-            }
-            continue;
+        let Some(waits) = pending.settle(terminal, model, &clock, restore)? else {
+            return Ok(());
         };
-        let loading = matches!(msg, Msg::Loading);
-        let effects = take(model, &clock, msg, restore)?;
-        frame |= needs_frame(model, loading);
-        for effect in effects {
-            match effect {
-                Effect::Quit => return Ok(()),
-                Effect::TransmitImage { image, png } => {
-                    let out = terminal.backend_mut();
-                    out.write_all(&kitty::transmit(image, &png))?;
-                    out.flush()?;
+        for (after, then) in waits {
+            sources.timers.push(Box::pin(async move {
+                tokio::time::sleep(after).await;
+                ended(then, clock)
+            }));
+        }
+        // The panic hook wakes the loop, so a panic ends a loop that waits for a key.
+        let goes_on = tokio::select! {
+            biased;
+            error = restore.woken() => return Err(error),
+            goes_on = sources.next(&mut pending.msgs) => goes_on?,
+        };
+        if !goes_on {
+            return Ok(());
+        }
+        let resized = |msg: &Msg| matches!(msg, Msg::Terminal(Event::WindowResized(_)));
+        if pending.msgs.iter().any(resized) {
+            let cell = screen::cell(terminal).ok().flatten();
+            pending.msgs.push_front(Msg::Cell(cell));
+        }
+    }
+}
+
+/// What the loop still has to do before it waits for its sources.
+#[derive(Debug, Default)]
+pub struct Pending {
+    /// The messages that the model did not take yet.
+    pub msgs: VecDeque<Msg>,
+    /// Whether a message since the last frame needs a frame.
+    pub frame: bool,
+}
+
+impl Pending {
+    /// Gives each message to `model` at the time of `clock`, and writes each effect for `terminal`
+    /// before the next frame. Then it draws the frame, so no frame is drawn while a message waits.
+    /// Gives the waits to start, in order, or `None` if the client quits.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`take`] and [`draw_frame`], or an I/O error of the terminal.
+    pub fn settle<B>(
+        &mut self,
+        terminal: &mut Terminal<B>,
+        model: &mut Model,
+        clock: &impl Fn() -> i64,
+        restore: &Restore,
+    ) -> io::Result<Option<Vec<(Duration, Timer)>>>
+    where
+        B: ratatui::backend::Backend + Write,
+        B::Error: std::error::Error + Send + Sync + 'static,
+    {
+        let mut waits = Vec::new();
+        loop {
+            let Some(msg) = self.msgs.pop_front() else {
+                if !std::mem::take(&mut self.frame) {
+                    return Ok(Some(waits));
                 }
-                Effect::ClipboardWrite(text) => {
-                    let out = terminal.backend_mut();
-                    write!(out, "{}", Osc::SetSelection(Selection::CLIPBOARD, &text))?;
-                    out.flush()?;
+                draw_frame(terminal, model, restore)?;
+                if model.wants_pictures() {
+                    self.msgs.push_back(Msg::Drawn);
                 }
-                Effect::Wait { after, then } => sources.timers.push(Box::pin(async move {
-                    tokio::time::sleep(after).await;
-                    ended(then, clock)
-                })),
+                continue;
+            };
+            let loading = matches!(msg, Msg::Loading);
+            // A request can change the row of a failed picture back to its URL. That waits for the
+            // next frame, so a frame alone never causes another one.
+            let drawn = matches!(msg, Msg::Drawn);
+            let effects = take(model, clock, msg, restore)?;
+            self.frame |= !drawn && needs_frame(model, loading);
+            let out = terminal.backend_mut();
+            for effect in effects {
+                match effect {
+                    Effect::Quit => return Ok(None),
+                    Effect::Wait { after, then } => waits.push((after, then)),
+                    Effect::TransmitImage { image, png } => {
+                        screen::send_image(out, restore, image, &png)?;
+                    }
+                    Effect::DeleteImage { id } => screen::delete_image(out, restore, id)?,
+                    Effect::ClipboardWrite(text) => {
+                        write!(out, "{}", Osc::SetSelection(Selection::CLIPBOARD, &text))?;
+                        io::Write::flush(out)?;
+                    }
+                }
             }
         }
     }

@@ -132,11 +132,6 @@ model {
       description 'Planned. For each device and surface, it holds the attach state, the last activity, the focus and the read cursors of each world and stream. The unread mark comes from the cursors of all devices.'
     }
 
-    images = part 'Image cache' {
-      #proposed
-      description 'Proposed. The server fetches an image one time, and each client gets it from the server.'
-    }
-
     alerts = part 'Alert sender' {
       #proposed
       description 'Proposed. If no surface is attached and in focus, it sends an alert through the Apple Push Notification service.'
@@ -172,9 +167,6 @@ model {
   }
   mu.server.presence -> mu.server.api 'the unread marks' {
     #planned
-  }
-  mu.server.api -> mu.server.images 'gets an image for a client' {
-    #proposed
   }
   mu.server.journal -> mu.server.alerts 'each event' {
     #proposed

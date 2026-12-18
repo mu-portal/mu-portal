@@ -30,8 +30,9 @@ pub(crate) use check::check_login;
 pub use dir::{SERVER_FILE, TomlDirSource, WorldLoad};
 pub use error::{ConfigError, FieldError};
 pub use layer::{
-    AntiIdleFields, KeepaliveFields, Layer, LayerFields, LayerKey, LayerOrigin, LayerSource,
-    LoginFields, NamesFields, ReconnectFields, ScriptFile, TlsFields, Trust, WhoFields,
+    AntiIdleFields, ImagesFields, KeepaliveFields, Layer, LayerFields, LayerKey, LayerOrigin,
+    LayerSource, LoginFields, NamesFields, ReconnectFields, ScriptFile, TlsFields, Trust,
+    WhoFields,
 };
 pub use merge::merge_layers;
 pub use names::{Names, WhoList};
@@ -76,12 +77,14 @@ pub struct WorldDefaults {
     pub anti_idle_seconds: u32,
     /// The waits of the reconnect, whose mode is [`ReconnectMode::Backoff`].
     pub reconnect: Backoff,
+    /// The mode of the images.
+    pub images_mode: ImagesMode,
 }
 
 impl Default for WorldDefaults {
     /// The settings of [`TelnetSettings::default`], no TLS, [`DEFAULT_LOGIN_TEMPLATE`], no
-    /// autoconnect, a keepalive after 60 seconds, the anti-idle mode `off` with 600 seconds, and
-    /// a reconnect from 1 to 60 seconds that stops after 30 attempts.
+    /// autoconnect, a keepalive after 60 seconds, the anti-idle mode `off` with 600 seconds, a
+    /// reconnect from 1 to 60 seconds that stops after 30 attempts, and the images mode `off`.
     fn default() -> Self {
         let telnet = TelnetSettings::default();
         Self {
@@ -101,6 +104,7 @@ impl Default for WorldDefaults {
                 max: 60,
                 attempts: 30,
             },
+            images_mode: ImagesMode::Off,
         }
     }
 }
@@ -299,6 +303,18 @@ pub enum AntiIdleMode {
     Off,
     /// After the set seconds with no line to the game.
     Idle,
+}
+
+/// Whether the server gives the pictures that the lines of a world name: the value of
+/// `images.mode`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ImagesMode {
+    /// Never. No event names a picture, and the server asks no host.
+    #[default]
+    Off,
+    /// The server fetches a picture when a client asks for it.
+    Fetch,
 }
 
 /// The anti-idle of a world: its mode, its command and its seconds, from 1 to 86400. The
@@ -588,6 +604,8 @@ pub struct ResolvedWorld {
     pub reconnect: Reconnect,
     /// The commands that take names, and the patterns that find a sender.
     pub names: Names,
+    /// Whether the server gives the pictures that the lines name.
+    pub images: ImagesMode,
     /// The rules, in the order of the check: the character, a plugin, the game, the user types
     /// from the type of the game, the global layer, and then the built-in types. The rules of
     /// one layer are in the order of its file. A rule that replaces an inherited rule has the
@@ -629,6 +647,7 @@ impl ResolvedWorld {
             anti_idle: AntiIdle::default(),
             reconnect: Reconnect::Backoff(defaults.reconnect),
             names: Names::default(),
+            images: defaults.images_mode,
             rules: Rules::default(),
             scripts: Vec::new(),
             types: Vec::new(),
@@ -668,6 +687,7 @@ impl ResolvedWorld {
             anti_idle,
             reconnect,
             names,
+            images,
             rules,
             scripts: _,
             types: _,
@@ -682,6 +702,7 @@ impl ResolvedWorld {
             || *anti_idle != old.anti_idle
             || *reconnect != old.reconnect
             || *names != old.names
+            || *images != old.images
             || !rules.same_tables(&old.rules);
         Changes {
             live,

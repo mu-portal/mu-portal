@@ -64,13 +64,36 @@ pub(crate) struct Shown {
     pub(crate) text: String,
     /// Pairs of a byte offset in `text` and the style that starts there, in order.
     pub(crate) spans: Vec<(usize, Style)>,
+    /// The picture of an image line.
+    pub(crate) link: Option<Link>,
+}
+
+/// The picture that an image line stands for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Link {
+    /// The event that names the picture.
+    pub(crate) event: u64,
+    /// The URL as the event names it.
+    pub(crate) url: String,
+    /// The byte offset of the URL in the text of the line. The text before it is the owner.
+    pub(crate) start: usize,
 }
 
 impl Look {
     fn line(&self, line: Line) -> Shown {
         let of_part = |part: Part| vec![(0, style(self.theme.style(part), self.truecolor))];
+        let mut image = None;
         let (text, spans) = match line.kind {
             LineKind::Game | LineKind::Echo(Sender::Player) => (line.text, spans_of(&line.runs)),
+            LineKind::Image { event } => {
+                let text = clean(&line.text);
+                image = Some(Link {
+                    event,
+                    url: line.text,
+                    start: 0,
+                });
+                (text, Vec::new())
+            }
             LineKind::Echo(Sender::System) => (line.text, of_part(Part::System)),
             LineKind::System => (
                 led(&self.theme, Part::System, line.text),
@@ -81,10 +104,15 @@ impl Look {
                 (led(&self.theme, part, line.text), of_part(part))
             }
         };
+        let shown = Shown {
+            text,
+            spans,
+            link: image,
+        };
         if self.all_worlds {
-            prefixed(line.owner.as_deref().unwrap_or("client"), &text, &spans)
+            prefixed(line.owner.as_deref().unwrap_or("client"), shown)
         } else {
-            Shown { text, spans }
+            shown
         }
     }
 }
@@ -107,8 +135,9 @@ pub(crate) fn led(theme: &Theme, part: Part, text: String) -> String {
     }
 }
 
-/// The line `text` with the dim prefix `<owner>: ` in front, and `spans` moved past it.
-fn prefixed(owner: &str, text: &str, spans: &[(usize, Style)]) -> Shown {
+/// The line `shown` with the dim prefix `<owner>: ` in front, and each of its offsets moved past it.
+fn prefixed(owner: &str, shown: Shown) -> Shown {
+    let Shown { text, spans, link } = shown;
     let prefix = format!("{}: ", clean(owner));
     let start = prefix.len();
     let mut moved = vec![(0, Style::default().add_modifier(Modifier::DIM))];
@@ -117,8 +146,12 @@ fn prefixed(owner: &str, text: &str, spans: &[(usize, Style)]) -> Shown {
     }
     moved.extend(spans.iter().map(|(offset, style)| (offset + start, *style)));
     Shown {
-        text: prefix + text,
+        text: prefix + &text,
         spans: moved,
+        link: link.map(|link| Link {
+            start: link.start + start,
+            ..link
+        }),
     }
 }
 
@@ -211,6 +244,11 @@ impl Window {
     pub(crate) fn push(&mut self, shown: Shown) {
         self.lines.push_back(shown);
         self.end += 1;
+    }
+
+    /// Adds `line` as [`Self::push`] does, with the look of the window.
+    pub(crate) fn push_line(&mut self, line: Line) {
+        self.push(self.look.line(line));
     }
 
     /// Drops the oldest lines over the most lines of a window.
@@ -387,7 +425,11 @@ mod tests {
     #[test]
     fn an_owner_gives_no_control_character() {
         let owner = "a\u{1b}]0;x\u{7}";
-        let Shown { text, spans } = prefixed(owner, "hi", &[]);
+        let line = Shown {
+            text: "hi".to_owned(),
+            ..Shown::default()
+        };
+        let Shown { text, spans, .. } = prefixed(owner, line);
         assert!(!text.contains(char::is_control), "{text:?}");
         assert_eq!(&text[spans[1].0..], "hi");
     }

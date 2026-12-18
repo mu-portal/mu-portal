@@ -57,6 +57,18 @@ The server does not start, and exits with status 1, in these cases. The error na
 
 The server does not change a file that it refuses, or its `-wal` file. If you do not need the old events, move the file away and start the server again. The [journal storage decision](/decisions/journal-storage/) describes the file and its hash chain. The [backup guide](/guides/journal-backup/) tells how to keep a copy of the events, and how to restore it.
 
+## The pictures
+
+If you turn the pictures of the games on, the server keeps each picture that it gets, so that it asks the host only one time. The guide [Configuration](/guides/configuration/#pictures) tells how to turn them on.
+
+The pictures are in the file `mu/images.db` under `XDG_CACHE_HOME`. If `XDG_CACHE_HOME` is unset, empty or relative, the file is `.cache/mu/images.db` under `HOME`. The server makes the file with the first picture, so there is no file if the pictures are off. Only you can read it, because it has the mode 0600. The journal kind `memory` does not change this.
+
+The file holds at most 512 MiB of pictures and 10000 URLs. When it is full, the server drops what nobody looked at for the longest time. The server never shows a picture 30 days or more after it got it. It then asks the host again. It deletes such an old picture from the file when it next opens the file or adds a picture.
+
+You can delete the file. Stop the server first, and delete `images.db` with the files `images.db-wal` and `images.db-shm`, if they are there. The server makes a new file and asks the hosts again for the pictures that you look at.
+
+If the file is damaged, or a newer `mu` made it, the server logs one warning and starts a new file. If the server cannot write the file, it logs one warning and keeps the pictures in memory until it stops. At most 32 MiB of pictures are in memory.
+
 ## Secrets
 
 The table `[secrets]` of `server.toml` sets where the server stores the password of a world. `mu secret` keeps the secrets of the server itself, such as the token of 1Password. The guide [Secrets and passwords](/guides/secrets/) tells both.

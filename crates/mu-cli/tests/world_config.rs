@@ -1219,6 +1219,40 @@ fn anti_idle_with_the_command_of_the_type() {
 }
 
 #[test]
+fn images_are_off_by_default() {
+    let text = succeeds(&Config::base().show("alpha/aria"));
+    let line = "mode = \"off\" # default";
+    assert!(lines_under(&text, "images").contains(&line), "{text}");
+}
+
+#[test]
+fn images_come_from_the_global_layer() {
+    let config = Config::base()
+        .file("global.toml", "[images]\nmode = \"fetch\"\n")
+        .file("games/beta.toml", &game(&[], ""))
+        .file("characters/beta/bryn.toml", "[images]\nmode = \"off\"\n");
+    for (world, line) in [
+        ("alpha/aria", "mode = \"fetch\" # global.toml"),
+        ("beta/bryn", "mode = \"off\" # characters/beta/bryn.toml"),
+    ] {
+        let text = succeeds(&config.show(world));
+        assert!(
+            lines_under(&text, "images").contains(&line),
+            "{world}: {text}"
+        );
+    }
+}
+
+#[test]
+fn a_bad_images_mode_names_the_field() {
+    let config = Config::base().file("games/alpha.toml", &game(&[], "[images]\nmode = \"on\"\n"));
+    fails_naming(
+        &config.show("alpha/aria"),
+        &["games/alpha.toml", "images.mode"],
+    );
+}
+
+#[test]
 fn world_that_logs_in_by_hand() {
     let text = succeeds(&Config::base().show("alpha/aria"));
     assert!(!text.contains("[login]"), "{text}");
