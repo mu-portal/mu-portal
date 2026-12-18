@@ -529,6 +529,31 @@ fn each_character_narrows_the_list() {
 }
 
 #[test]
+fn the_rows_stay_while_a_call_finds_no_line() {
+    let journal = two_dragons();
+    let mut app = searched(&journal, "dra");
+    press(&mut app, KeyCode::Char('g'), Modifiers::NONE);
+    // The first call for `drag` stopped before the event 2, and it found no line.
+    let answer = SearchLinesResponse {
+        journal_id: "j".to_owned(),
+        next: 2,
+        reached_time_ms: 2000,
+        ..Default::default()
+    };
+    let second = update(&mut app, Msg::Searched(Ok(Box::new(answer))));
+    let kept: Vec<String> = texts(&app).into_iter().map(str::to_owned).collect();
+    assert_eq!(serve(&mut app, &journal, second), []);
+    assert_eq!(
+        (kept, texts(&app), selected(&app)),
+        (
+            vec!["a dragon".to_owned(), "a drake".to_owned()],
+            vec!["a dragon"],
+            Some("a dragon")
+        )
+    );
+}
+
+#[test]
 fn backspace_widens_the_list() {
     let journal = two_dragons();
     let mut app = searched(&journal, "drag");
@@ -845,15 +870,21 @@ fn a_line_of_another_world() {
 
 #[test]
 fn the_pane_stays() {
-    let journal = three_lines();
+    // The pane holds more lines than it has rows, so a scroll to the line `t7` changes its rows.
+    let journal = Journal::numbered(1, 60);
     let mut app = client();
-    for text in ["one", "two", "three"] {
-        update(&mut app, game_line(ARIA, text, &[]));
+    for event in &journal.events {
+        update(&mut app, game_line(ARIA, &event.text, &[]));
     }
     let before = support::block_rows(&mut app, "main");
-    assert_eq!(before.last().map(String::as_str), Some("three"));
+    // A row holds its line and the scrollbar of the pane.
+    let line = |row: &String| row.split_whitespace().next().map(str::to_owned);
+    let lines: Vec<_> = before.iter().filter_map(line).collect();
+    assert_eq!(lines.last().map(String::as_str), Some("t60"));
+    assert!(!lines.iter().any(|line| line == "t7"), "{lines:?}");
     ctrl(&mut app, &journal, 'f');
-    key(&mut app, &journal, KeyCode::Up);
+    typed(&mut app, &journal, "t7");
+    assert_eq!(selected(&app), Some("t7"));
     key(&mut app, &journal, KeyCode::Enter);
     assert!(found(&app).shows_around());
     key(&mut app, &journal, KeyCode::Escape);
@@ -985,6 +1016,26 @@ fn older_lines() {
     assert_eq!(found(&app).selected_event(), Some(151));
     key(&mut app, &journal, KeyCode::Home);
     assert_eq!(found(&app).selected_event(), Some(51));
+}
+
+#[test]
+fn older_lines_while_the_newer_side_reads() {
+    let journal = Journal::numbered(1, 300);
+    let mut app = searched(&journal, "t250");
+    let older = press(&mut app, KeyCode::Enter, Modifiers::NONE);
+    let [older] = older.as_slice() else {
+        panic!("one call for the older side: {older:?}");
+    };
+    let answer = Box::new(journal.answer(older));
+    let newer = update(&mut app, Msg::Searched(Ok(answer)));
+    // The call for the newer side runs, so the request for older lines waits behind it.
+    let during = press(&mut app, KeyCode::Home, Modifiers::NONE);
+    assert_eq!(serve(&mut app, &journal, newer), []);
+    press(&mut app, KeyCode::Home, Modifiers::NONE);
+    assert_eq!(
+        (during, found(&app).selected_event()),
+        (Vec::new(), Some(51))
+    );
 }
 
 #[test]

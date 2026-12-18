@@ -220,10 +220,7 @@ pub struct SearchView {
     /// The place of the first line on the screen.
     offset: usize,
     info: SearchInfo,
-    /// The count of the answers of the core at the last take of the lines, or none before the
-    /// first take.
-    answers: Option<u64>,
-    /// Whether no answer for the search text, the kinds and the scope came yet.
+    /// Whether no line for the search text, the kinds and the scope came yet.
     fresh: bool,
     /// Whether the core does not have the search text, the kinds and the scope yet.
     changed: bool,
@@ -251,9 +248,9 @@ impl SearchView {
                 reading: true,
                 more: false,
                 reached_ms: None,
+                earlier: true,
                 answers: 0,
             },
-            answers: None,
             fresh: true,
             changed: true,
             want: None,
@@ -419,9 +416,8 @@ impl SearchView {
     /// Takes the lines of the search from the core. The first lines of a changed search select
     /// the last row. Else the selected line stays selected, and stays on its row of the screen.
     pub(crate) fn set_lines(&mut self, lines: Vec<FoundLine>, info: SearchInfo) {
-        let first = self.fresh && self.answers.is_some_and(|seen| seen != info.answers);
+        let first = self.fresh && !info.earlier;
         self.fresh &= !first;
-        self.answers = Some(info.answers);
         let held = self.selected_line().map(|line| line.seq);
         let before = self.selected;
         self.lines = lines;

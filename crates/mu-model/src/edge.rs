@@ -280,6 +280,9 @@ pub struct SearchInfo {
     pub more: bool,
     /// The time of the oldest line that the search read, in milliseconds since the Unix epoch.
     pub reached_ms: Option<i64>,
+    /// Whether the lines are still the ones of the search before, because no line of this search
+    /// came yet.
+    pub earlier: bool,
     /// The count of the answers that the search took, so each answer changes this value.
     pub answers: u64,
 }

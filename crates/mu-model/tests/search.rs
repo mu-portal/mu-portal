@@ -305,6 +305,59 @@ fn the_newest_search_wins() {
 }
 
 #[test]
+fn a_search_that_waits_goes_before_the_lines_around_a_line() {
+    let rig = Rig::new();
+    search(&rig, "d");
+    search(&rig, "dr");
+    rig.core.around(ARIA.to_owned(), 5);
+    rig.take();
+    rig.found(vec![game_line(ARIA, 1, "d")], 0, 1);
+    let second = calls(&rig);
+    rig.found(vec![game_line(ARIA, 2, "dr")], 0, 1);
+    assert_eq!(
+        (second, calls(&rig), texts(&rig)),
+        (
+            vec![call("dr", SearchFrom::Newest, 100)],
+            vec![call("", SearchFrom::Before(6), 100)],
+            vec!["dr".to_owned()]
+        )
+    );
+}
+
+#[test]
+fn the_lines_of_the_search_before_stay_until_a_line_comes() {
+    let rig = three_lines();
+    search(&rig, "drag");
+    rig.take();
+    // The call read to the event 7 and found no line, so the read goes on.
+    rig.found(Vec::new(), 7, 1);
+    let (kept, info) = (seqs(&rig), info(&rig));
+    let next = calls(&rig);
+    rig.found(vec![game_line(ARIA, 2, "two dragons")], 0, 1);
+    assert_eq!(
+        (kept, info.earlier, next, seqs(&rig)),
+        (
+            vec![1, 2, 3],
+            true,
+            vec![call("drag", SearchFrom::Before(7), 100)],
+            vec![2]
+        )
+    );
+}
+
+#[test]
+fn the_lines_of_the_search_before_go_at_the_end_of_the_journal() {
+    let rig = three_lines();
+    search(&rig, "drake");
+    rig.found(Vec::new(), 0, 1);
+    let info = info(&rig);
+    assert_eq!(
+        (seqs(&rig), info.earlier, info.reading),
+        (Vec::new(), false, false)
+    );
+}
+
+#[test]
 fn a_read_in_two_calls() {
     let rig = Rig::new();
     search(&rig, "dragon");
@@ -463,6 +516,40 @@ fn the_two_calls_of_the_lines_around_a_line() {
             vec![call("", SearchFrom::Before(51), 100)],
             vec![call("", SearchFrom::After(50), 100)]
         )
+    );
+}
+
+#[test]
+fn a_search_waits_between_the_two_calls_of_the_lines_around_a_line() {
+    let rig = Rig::new();
+    rig.core.around(ARIA.to_owned(), 50);
+    search(&rig, "dragon");
+    rig.take();
+    rig.found(game_lines([50, 49]), 0, 1);
+    let second = calls(&rig);
+    rig.found(Vec::new(), 0, 1);
+    assert_eq!(
+        (second, calls(&rig)),
+        (
+            vec![call("dragon", SearchFrom::Newest, 100)],
+            vec![call("", SearchFrom::After(50), 100)]
+        )
+    );
+}
+
+#[test]
+fn a_request_for_older_lines_waits_behind_the_newer_side() {
+    let rig = Rig::new();
+    rig.core.around(ARIA.to_owned(), 250);
+    rig.found(game_lines((151..=250).rev()), 151, 1);
+    rig.take();
+    // The call for the newer side runs.
+    rig.core.around_more(Toward::Older);
+    let during = calls(&rig);
+    rig.found(game_lines(251..=300), 0, 1);
+    assert_eq!(
+        (during, calls(&rig)),
+        (Vec::new(), vec![call("", SearchFrom::Before(151), 100)])
     );
 }
 
@@ -668,14 +755,17 @@ fn a_search_answer_while_the_lines_around_wait() {
     search(&rig, "dragon");
     rig.core.around(ARIA.to_owned(), 5);
     rig.take();
-    // The read of the search did not reach the end, so it has a next call.
+    // The read of the search did not reach the end, so it goes on behind the request that waits.
     rig.found(vec![game_line(ARIA, 9, "a dragon")], 7, 1);
+    let (second, reading) = (calls(&rig), info(&rig).reading);
+    rig.found(game_lines([5, 4]), 0, 1);
     assert_eq!(
-        (texts(&rig), calls(&rig), info(&rig).reading),
+        (texts(&rig), second, reading, calls(&rig)),
         (
             vec!["a dragon".to_owned()],
             vec![call("", SearchFrom::Before(6), 100)],
-            false
+            true,
+            vec![call("dragon", SearchFrom::Before(7), 99)]
         )
     );
 }

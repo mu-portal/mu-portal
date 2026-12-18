@@ -35,15 +35,17 @@ struct Out {
 
 /// The search, the lines around a line, and their call.
 ///
-/// The server has at most one call out. A request that comes while a call runs waits, and a newer
-/// request replaces it. A state reads while its call runs or its request waits.
+/// The server has at most one call out. A request that comes while a call runs waits. Each state
+/// has at most one request that waits, and a newer request of that state replaces it. A state
+/// reads while its call runs or its request waits.
 #[derive(Debug, Default)]
 pub(crate) struct Searches {
     search: Option<Search>,
     around: Option<Around>,
     out: Option<Out>,
-    /// The state whose request waits for the end of the call that runs.
-    waits: Option<Target>,
+    /// The states whose requests wait for the end of the call that runs, in the order of the
+    /// requests. Each state is there at most one time.
+    waits: VecDeque<Target>,
     /// The reason of a failed call that the client did not take.
     failure: Option<String>,
     /// The id of the journal of the lines.
@@ -57,8 +59,11 @@ struct Search {
     text: String,
     query: Query,
     kinds: SearchKinds,
-    /// The lines, oldest first. Until the first answer, they are the lines of the search before.
+    /// The lines, oldest first.
     lines: Vec<FoundLine>,
+    /// Whether the lines are the ones of the search before. They stay until an answer holds a line
+    /// of this search, or says that the read reached the oldest line.
+    earlier: bool,
     /// Whether an answer for this search text came.
     answered: bool,
     /// Where the next call starts, or none if the read reached the oldest line.
@@ -86,7 +91,7 @@ struct Around {
 
 impl Searches {
     /// Starts a search, which replaces the search before it. The lines of that search stay until
-    /// the first answer.
+    /// the first line of this one comes.
     #[must_use]
     pub(crate) fn search(
         &mut self,
@@ -100,6 +105,7 @@ impl Searches {
             query: Query::new(&text),
             text,
             kinds,
+            earlier: true,
             answered: false,
             step: 0,
             ..before.unwrap_or_else(Search::empty)
@@ -146,18 +152,27 @@ impl Searches {
         self.ask(Target::Around)
     }
 
-    /// Reads one more step of the lines on the side `toward`, if no read runs.
+    /// Reads one more step of the lines on the side `toward`. While a read runs, the step waits
+    /// behind it, unless the read already holds that side.
     #[must_use]
     pub(crate) fn around_more(&mut self, toward: Toward) -> Option<Effect> {
-        if self.reads(Target::Around) {
-            return None;
-        }
+        let reads = self.reads(Target::Around);
         let around = self.around.as_mut()?;
         if toward == Toward::Older && around.older.is_none() {
             return None;
         }
-        around.sides = [(toward, STEP)].into();
-        self.ask(Target::Around)
+        if !reads {
+            around.sides.clear();
+        }
+        if around.sides.iter().any(|&(side, _)| side == toward) {
+            return None;
+        }
+        around.sides.push_back((toward, STEP));
+        if reads {
+            None
+        } else {
+            self.ask(Target::Around)
+        }
     }
 
     /// Closes the lines around a line.
@@ -185,7 +200,7 @@ impl Searches {
         let answer = match result {
             Ok(answer) => answer,
             Err(reason) => {
-                self.waits = None;
+                self.waits.clear();
                 if self.search.is_some() || self.around.is_some() {
                     self.failure = Some(reason);
                 }
@@ -213,11 +228,11 @@ impl Searches {
             }
             .unwrap_or(false);
         }
-        match self.waits.take() {
-            Some(waits) => self.send(waits),
-            None if goes_on => self.send(out.target),
-            None => None,
+        if goes_on {
+            // The step goes on behind the requests that wait.
+            self.wait(out.target);
         }
+        self.send_next()
     }
 
     /// Notes the journal `id` of the event stream. Another journal than the one before closes the
@@ -262,6 +277,7 @@ impl Searches {
             reading: self.reads(Target::Search),
             more: search.next.is_some(),
             reached_ms: search.reached_ms,
+            earlier: search.earlier,
             answers: search.answers,
         })
     }
@@ -281,16 +297,34 @@ impl Searches {
         let runs = self
             .out
             .is_some_and(|out| out.target == target && out.takes);
-        runs || self.waits == Some(target)
+        runs || self.waits.contains(&target)
     }
 
     /// Sends the request of `target`, or lets it wait for the end of the call that runs.
     fn ask(&mut self, target: Target) -> Option<Effect> {
         if self.out.is_some() {
-            self.waits = Some(target);
+            self.wait(target);
             return None;
         }
         self.send(target)
+    }
+
+    /// Lets the request of `target` wait, behind the requests that wait already.
+    fn wait(&mut self, target: Target) {
+        if !self.waits.contains(&target) {
+            self.waits.push_back(target);
+        }
+    }
+
+    /// Sends the first request that waits and still needs a call.
+    fn send_next(&mut self) -> Option<Effect> {
+        while let Some(target) = self.waits.pop_front() {
+            let effect = self.send(target);
+            if effect.is_some() {
+                return effect;
+            }
+        }
+        None
     }
 
     fn send(&mut self, target: Target) -> Option<Effect> {
@@ -318,9 +352,7 @@ impl Searches {
     /// goes too.
     fn end(&mut self, target: Target) {
         self.drop_answer(target);
-        if self.waits == Some(target) {
-            self.waits = None;
-        }
+        self.waits.retain(|waits| *waits != target);
         if self.search.is_none() && self.around.is_none() {
             self.failure = None;
         }
@@ -342,6 +374,7 @@ impl Search {
             query: Query::new(""),
             kinds: SearchKinds::All,
             lines: Vec::new(),
+            earlier: true,
             answered: false,
             next: None,
             reached_ms: None,
@@ -353,18 +386,23 @@ impl Search {
     /// Starts a new step, if the search can get more lines: no answer came yet, or older lines can
     /// match and the search holds fewer lines than it can.
     fn start_step(&mut self) -> bool {
-        let more = !self.answered || (self.next.is_some() && self.lines.len() < LINES_MAX);
+        let more = !self.answered || (self.next.is_some() && self.held() < LINES_MAX);
         if more {
             self.step = 0;
         }
         more
     }
 
+    /// The count of the lines of this search.
+    const fn held(&self) -> usize {
+        if self.earlier { 0 } else { self.lines.len() }
+    }
+
     /// The next call, or none if the search needs no line.
     fn call(&self) -> Option<Effect> {
         let (from, held) = match (self.answered, self.next) {
             (false, _) => (SearchFrom::Newest, 0),
-            (true, Some(next)) => (SearchFrom::Before(next), self.lines.len()),
+            (true, Some(next)) => (SearchFrom::Before(next), self.held()),
             (true, None) => return None,
         };
         let limit = (STEP - self.step.min(STEP)).min(LINES_MAX - held.min(LINES_MAX));
@@ -380,21 +418,27 @@ impl Search {
     /// Takes `answer`, whose lines are the newest first. `true` if the step goes on.
     fn take(&mut self, answer: &SearchLinesResponse, line_breaks: LineBreaks<'_>) -> bool {
         if !self.answered {
-            self.lines.clear();
             self.reached_ms = None;
             self.answered = true;
         }
         self.answers += 1;
+        self.next = (answer.next != 0).then_some(answer.next);
+        if answer.reached_time_ms != 0 {
+            self.reached_ms = Some(answer.reached_time_ms);
+        }
+        if self.earlier {
+            if answer.events.is_empty() && self.next.is_some() {
+                return self.call().is_some();
+            }
+            self.lines.clear();
+            self.earlier = false;
+        }
         self.step += answer.events.len();
         let found = answer.events.iter().rev();
         self.lines.splice(
             0..0,
             found.map(|event| line(event, Some(&self.query), line_breaks)),
         );
-        self.next = (answer.next != 0).then_some(answer.next);
-        if answer.reached_time_ms != 0 {
-            self.reached_ms = Some(answer.reached_time_ms);
-        }
         self.call().is_some()
     }
 }

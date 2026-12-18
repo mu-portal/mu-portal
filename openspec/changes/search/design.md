@@ -206,10 +206,11 @@ The new file `crates/mu-model/src/state/search.rs` holds two states, in the form
 
 The core interface in `crates/mu-model/src/core.rs` gets these calls: `search`, `search_more`, `search_page`, `search_close`, `around`, `around_more`, `around_page`, `around_close` and `take_search_failure`. Each one holds only owned values. `StatePart` in `crates/mu-model/src/edge.rs` gets `Search` and `Around`, as it has `Pictures`. A change of a search is a `Changed::Parts` that names the part, so `Changed` gets no variant. `Effect` in `crates/mu-model/src/input.rs` gets `SearchLines`, and `Input` gets its answer. `crates/mu-model/src/calls.rs` makes the call.
 
-The two states share one slot for a call, so the core has at most one call of `SearchLines` out. A request that comes while a call runs waits in the slot, and a newer request replaces it. When a call ends, the core looks at the request that waits:
+The two states share one slot for a call, so the core has at most one call of `SearchLines` out. A request that comes while a call runs waits. Each state has at most one request that waits, and a newer request of that state replaces it. A request of one state never replaces the request of the other state. When a call ends, the core sends the requests that wait, in the order in which they came:
 
 - A newer search waits. The core drops the answer of the older search, and it sends the newer search.
-- A request for the lines around a line waits. The core keeps the answer of the search, because the search stays open beside those lines. The search then says that it does not read, and its read goes on after a request for more lines. Then the core sends the request that waits.
+- A request of the other state waits. The core keeps the answer of the call that ended. If the step of that call needs more lines, the step goes on after the requests that wait. So a search stays open and reads on beside the lines around a line, and the second call of the lines around a line is not lost when a search starts between the two.
+- A request for more lines around a line comes while a read of those lines runs. The core reads that side after the read, unless the read holds that side already.
 - The call failed. The core gives the reason one time and empties the slot, so the server gets no further call until the client asks again.
 
 The limit of a call is the lower of two counts: 100 minus the lines that this step has, and 1000 minus the lines that the state holds.
