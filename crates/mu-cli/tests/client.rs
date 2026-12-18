@@ -5151,6 +5151,36 @@ async fn a_client_sees_the_new_id() {
         .await;
 }
 
+/// Waits until the top row of the search view holds `text`.
+async fn search_view_shows(client: &PtyClient, text: &str) {
+    let what = format!("the search view with {text}");
+    client
+        .wait_rows(&what, |rows| {
+            let mut rows = rows.iter();
+            rows.any(|row| row.contains("╭Search") && row.contains(text))
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn another_key_opens_the_search_view() {
+    let (_session, mut client, _config) =
+        with_layer(&["alpha/aria"], "[keys]\n\"alt+s\" = \"search\"\n").await;
+    client.send(b"\x1bs");
+    search_view_shows(&client, "all lines").await;
+}
+
+#[tokio::test]
+async fn another_key_for_the_kinds_of_the_search_view() {
+    let (_session, mut client, _config) =
+        with_layer(&["alpha/aria"], "[keys.modal]\n\"f2\" = \"search-kinds\"\n").await;
+    // Ctrl+F.
+    client.send(b"\x06");
+    search_view_shows(&client, "all lines").await;
+    client.send(F2);
+    search_view_shows(&client, "game lines").await;
+}
+
 #[tokio::test]
 async fn the_search_view_finds_a_line_of_an_earlier_run() {
     const DRAGON: &str = "The dragon enters the cave.";
