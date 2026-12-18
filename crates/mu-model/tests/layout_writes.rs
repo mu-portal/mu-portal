@@ -539,6 +539,16 @@ fn another_content_asks_again() {
 }
 
 #[test]
+fn a_save_under_a_taken_name_shows_the_old_layout_again() {
+    let rig = Rig::new();
+    rig.run(Command::LayoutSave("evening".to_owned()));
+    assert_eq!(rig.snapshot().layout.name, "evening");
+    conflict(&rig, "v9");
+    assert_eq!(rig.snapshot().layout.name, "default");
+    assert_eq!(lines(&rig), DEFAULT);
+}
+
+#[test]
 fn another_name_asks_again() {
     let rig = Rig::new();
     let save_as = |name: &str| rig.run(Command::LayoutSave(name.to_owned()));
