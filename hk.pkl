@@ -1,5 +1,5 @@
-amends "package://github.com/jdx/hk/releases/download/v2.16.0/hk@2.16.0#/Config.pkl"
-import "package://github.com/jdx/hk/releases/download/v2.16.0/hk@2.16.0#/Builtins.pkl"
+amends "package://github.com/jdx/hk/releases/download/v2.17.0/hk@2.17.0#/Config.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.17.0/hk@2.17.0#/Builtins.pkl"
 
 // A push that changes only files under the skipped paths, and none under the read paths, cannot
 // break the Rust check. A Rust test reads each of the read paths. The workflow ci.yml holds the
