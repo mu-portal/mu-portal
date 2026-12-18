@@ -179,6 +179,9 @@ fn client_in(zone: TimeZone, worlds: &[&str]) -> Client {
     app
 }
 
+/// The warning of a call that failed because the server is gone.
+const FAILED: &str = "the search failed: the server is gone";
+
 /// The model of `worlds` on a screen of 80 by 24.
 fn client_of(worlds: &[&str]) -> Client {
     client_in(TimeZone::UTC, worlds)
@@ -1307,14 +1310,52 @@ fn the_server_is_gone() {
     assert_eq!(texts(&app), ["a dragon"]);
     let rows = list_rows(&mut app);
     assert!(rows[0].ends_with("a dragon"), "{rows:?}");
+    // The view covers the warning line, so its bottom row holds the warning too.
+    let bottom = bottom_row(&mut app);
+    assert!(bottom.contains(FAILED), "{bottom}");
 
     // The next change of the search text searches again.
     key(&mut app, &journal, KeyCode::Backspace);
     assert_eq!(texts(&app), ["a dragon"]);
+    let bottom = bottom_row(&mut app);
+    assert!(!bottom.contains(FAILED), "{bottom}");
     key(&mut app, &journal, KeyCode::Escape);
     let rows = support::block_rows(&mut app, "main");
     let warning = support::warning("the search failed: the server is gone");
     assert!(rows.contains(&warning), "{rows:?}");
+}
+
+#[test]
+fn a_failed_first_search_is_not_no_match() {
+    let mut app = client();
+    let effects = press(&mut app, KeyCode::Char('f'), Modifiers::CONTROL);
+    assert!(
+        matches!(effects.as_slice(), [Effect::SearchLines { .. }]),
+        "{effects:?}"
+    );
+    assert_eq!(list_rows(&mut app), ["searching"]);
+    let failed = Msg::Searched(Err("the server is gone".to_owned()));
+    assert_eq!(update(&mut app, failed), []);
+    assert_eq!(list_rows(&mut app), [FAILED]);
+}
+
+#[test]
+fn a_failed_read_of_the_lines_around_a_line() {
+    let journal = Journal::default().game(ARIA, "a dragon");
+    let mut app = searched(&journal, "dragon");
+    let effects = press(&mut app, KeyCode::Enter, Modifiers::NONE);
+    assert!(
+        matches!(effects.as_slice(), [Effect::SearchLines { .. }]),
+        "{effects:?}"
+    );
+    let failed = Msg::Searched(Err("the server is gone".to_owned()));
+    assert_eq!(update(&mut app, failed), []);
+    assert_eq!(around_rows(&mut app), [FAILED]);
+
+    // The list of the search has no warning of that read.
+    key(&mut app, &journal, KeyCode::Escape);
+    let bottom = bottom_row(&mut app);
+    assert!(!bottom.contains(FAILED), "{bottom}");
 }
 
 #[test]

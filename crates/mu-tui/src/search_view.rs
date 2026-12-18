@@ -214,7 +214,8 @@ pub struct SearchView {
     /// Whether the search reads the lines of each world.
     all: bool,
     /// The lines of the search, the newest last. After a change of the search, they are the lines
-    /// of the search before until the first answer comes.
+    /// of the search before, until a line of the new search comes or its read reaches the oldest
+    /// line.
     lines: Vec<FoundLine>,
     selected: Option<usize>,
     /// The place of the first line on the screen.
@@ -226,6 +227,8 @@ pub struct SearchView {
     changed: bool,
     want: Option<Want>,
     around: Option<Around>,
+    /// The warning of the last call, if it failed and no call ran after it.
+    failed: Option<String>,
     anchor: Anchor,
     zone: TimeZone,
 }
@@ -255,6 +258,7 @@ impl SearchView {
             changed: true,
             want: None,
             around: None,
+            failed: None,
             anchor,
             zone,
         };
@@ -352,6 +356,22 @@ impl SearchView {
         }
     }
 
+    /// Shows the warning `text` of a failed call until the next call runs.
+    pub(crate) fn fail(&mut self, text: String) {
+        self.failed = Some(text);
+    }
+
+    /// The one row of a list with no line: the warning of a failed call, `searching` while a call
+    /// runs, and else `no match`.
+    #[must_use]
+    pub(crate) fn waits(&self) -> &str {
+        match &self.failed {
+            Some(failed) => failed,
+            None if self.reads() => SEARCHING,
+            None => crate::completion::NO_MATCH,
+        }
+    }
+
     /// Adds `text` to the end of the search text, with one space for each tab and each line
     /// break. A text that does not fit in [`TEXT_MAX`] bytes loses its end. The lines around a line
     /// take no text.
@@ -394,6 +414,7 @@ impl SearchView {
     fn ask(&mut self) {
         self.changed = true;
         self.fresh = true;
+        self.failed = None;
         self.selected = self.lines.len().checked_sub(1);
     }
 
@@ -418,6 +439,9 @@ impl SearchView {
     pub(crate) fn set_lines(&mut self, lines: Vec<FoundLine>, info: SearchInfo) {
         let first = self.fresh && !info.earlier;
         self.fresh &= !first;
+        if info.reading {
+            self.failed = None;
+        }
         let held = self.selected_line().map(|line| line.seq);
         let before = self.selected;
         self.lines = lines;
@@ -434,6 +458,9 @@ impl SearchView {
     /// Takes the lines around the line from the core.
     pub(crate) fn set_around(&mut self, lines: &[FoundLine], info: AroundInfo) {
         if let Some(around) = self.around.as_mut() {
+            if info.reading {
+                self.failed = None;
+            }
             around.set_lines(lines, info);
         }
     }
@@ -446,6 +473,7 @@ impl SearchView {
         }
         let line = self.selected_line()?;
         let (world, event) = (line.world.clone(), line.seq);
+        self.failed = None;
         self.around = Some(Around {
             world: world.clone(),
             event,
@@ -467,7 +495,11 @@ impl SearchView {
     /// Goes back from the lines around a line to the list of the search. Gives `false` if the
     /// view shows that list already.
     pub(crate) fn leave(&mut self) -> bool {
-        self.around.take().is_some()
+        let left = self.around.take().is_some();
+        if left {
+            self.failed = None;
+        }
+        left
     }
 
     /// Wraps the lines around a line to `width` cells, if the last wrap had another width.
@@ -531,8 +563,16 @@ impl SearchView {
     /// line on the screen and the count of the loaded lines. For the search, `+` and the date of
     /// the oldest line that it read follow if older lines can match, and `narrow the search` at
     /// the most lines. For the lines around a line, `+` follows if the journal holds older ones.
+    /// After a failed call, a list with lines has the warning of that call here.
     #[must_use]
     pub fn footer(&self, rows: usize) -> String {
+        let held = self
+            .around
+            .as_ref()
+            .map_or(self.lines.len(), |it| it.lines.len());
+        if let Some(failed) = self.failed.as_ref().filter(|_| held > 0) {
+            return failed.clone();
+        }
         if let Some(around) = &self.around {
             let count = around.lines.len();
             if count == 0 {

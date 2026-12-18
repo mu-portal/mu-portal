@@ -503,7 +503,7 @@ fn draw_history(
 /// The search view in `area`: a rounded frame, whose top row holds the title and
 /// [`SearchView::header`] and whose bottom row holds [`SearchView::footer`]. The list of the
 /// search shows its rows from the row `offset`, on the search row, as [`draw_history`] shows a
-/// list. With no row, it shows `searching` while a call runs, and else `no match`. The lines around
+/// list. With no row, it shows [`SearchView::waits`]. The lines around
 /// a line take each row inside the frame, with no search row and no cursor. The selected line takes
 /// the style `modal-selected`. No backdrop.
 fn draw_search(
@@ -535,11 +535,7 @@ fn draw_search(
     frame.render_widget(Clear, area);
     frame.render_widget(block, area);
     frame.buffer_mut().set_style(padded(inner), lines);
-    let waits = if view.reads() {
-        search_view::SEARCHING
-    } else {
-        crate::completion::NO_MATCH
-    };
+    let waits = view.waits();
     if around {
         draw_around(frame, view, inner, profile, (waits, selected));
         return;
@@ -558,7 +554,7 @@ fn draw_search(
     };
     let width = usize::from(padded(list).width);
     let shown: Vec<Line<'static>> = if count == 0 {
-        vec![Line::raw(waits)]
+        vec![Line::raw(waits.to_owned())]
     } else {
         (offset..count)
             .take(rows)

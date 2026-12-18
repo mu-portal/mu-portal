@@ -207,7 +207,7 @@ impl Model {
     /// Follows the search of the core. An open search view takes the lines that changed. It goes
     /// back to its list when the core closed the lines around a line, and it closes when the core
     /// closed the search: after a new journal, or when its world left. A failed call gives a
-    /// warning.
+    /// warning, which an open search view shows too.
     fn follow_search(&mut self, last: &Snapshot) {
         let (search, around) = (self.seen.search, self.seen.around);
         if let Some(view) = self.modal.as_mut().and_then(Modal::search_view_mut) {
@@ -232,11 +232,11 @@ impl Model {
         if self.seen.search_failed
             && let Some(reason) = self.core.take_search_failure()
         {
-            self.say(
-                Level::Warning,
-                &format!("the search failed: {reason}"),
-                false,
-            );
+            let warning = format!("the search failed: {reason}");
+            self.say(Level::Warning, &warning, false);
+            if let Some(view) = self.modal.as_mut().and_then(Modal::search_view_mut) {
+                view.fail(warning);
+            }
         }
     }
 
@@ -276,8 +276,9 @@ impl Model {
     }
 
     /// Follows the focus to another world, or to no world. Each edit, the matches, the completion
-    /// menu, the history search and the search view belong to the world that had it. With `first`, no world had the
-    /// focus, so the text of each loose editor moves into the editor of the world in focus.
+    /// menu, the history search and the search view belong to the world that had it. With `first`,
+    /// no world had the focus, so the text of each loose editor moves into the editor of the world
+    /// in focus.
     fn follow_focus(&mut self, first: bool) {
         self.edits.end();
         self.editors.completion_mut().edited();

@@ -414,7 +414,7 @@ A paste adds its first line to the search text. The section [The keys of a modal
 
 The view sits above the editor and takes each row there. If its frame, one line and the search row do not fit there, it sits below the editor. They need 4 rows. If they fit in neither place, Ctrl+F does nothing. If a resize leaves an open view no room, the view closes, and the editor keeps its text. The view also closes when the focus moves to another world, and when the server starts a new journal. The next search starts with an empty search text and with all lines.
 
-If the server does not answer a search, the client shows a warning that starts with `the search failed:`. The list keeps its rows, and the client does not try again by itself. The next change of the search text, of the kinds or of the scope searches again.
+If the server does not answer a search, the client shows a warning that starts with `the search failed:`. The view shows it too: in the bottom row of its frame, or as the one row of a list with no line. The list keeps its rows, and the client does not try again by itself. The next change of the search text, of the kinds or of the scope searches again.
 
 ## The theme
 
