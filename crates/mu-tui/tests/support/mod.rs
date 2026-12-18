@@ -20,7 +20,9 @@ use termina::event::{KeyCode, KeyEvent, Modifiers};
 
 mod client;
 
-pub use client::{Client, ControlError, Effect, Msg, Reply, Timer, start, step, update, update_at};
+pub use client::{
+    Client, ControlError, Effect, LayoutError, Msg, Reply, Timer, start, step, update, update_at,
+};
 
 /// Gives `model` the key bindings of `tables` through a reply of the server. Each table is a
 /// key context and its pairs of a key name and an entry, as a client layer writes them.

@@ -1,16 +1,19 @@
 //! What the state does with each input: an event of the server, the answer of a call, or the end of
 //! a wait.
 
-use mu_client::{Answered, ClientError, ClientEvent, LostCause, Send, SendAnswer, SendId};
+use mu_client::{
+    Answered, ClientError, ClientEvent, LayoutVersion, LostCause, Send, SendAnswer, SendId,
+};
 use mu_config::Echo;
 use mu_config::stream::{StreamName, Streams};
-use mu_proto::{Event, EventKind, Source, World as ProtoWorld};
+use mu_proto::{Event, EventKind, GetClientConfigResponse, Source, World as ProtoWorld};
 
 use crate::convert::{convert, offset};
 use crate::edge::{Level, LineKind, Owner, Sender, StatePart, StyleRun, StyledText, TextStyle};
-use crate::input::{ControlError, Effect, Input, NextLayout};
+use crate::input::{ControlError, Effect, Input, LayoutError, NextLayout};
 use crate::load::Load;
 use crate::state::State;
+use crate::state::layout_writes::{Save, Start, Write};
 use crate::state::session::{Inserted, Returns};
 use crate::text::echo_rows;
 
@@ -20,6 +23,11 @@ const STARTED_AGAIN: &str = "the server started again";
 /// Why the texts that waited came back after the end of the stream.
 const LOST_SERVER: &str = "the client lost the server";
 
+/// The warning of a write of a layout that the server did not take, for `reason`.
+fn not_taken(reason: &str) -> String {
+    format!("the server did not take the change of the layout: {reason}")
+}
+
 impl State {
     /// Changes the state for `input`.
     pub(crate) fn take(&mut self, input: Input) {
@@ -28,26 +36,18 @@ impl State {
             Input::Answer { send, answer } => self.on_answer(send, &answer),
             Input::Listed(listed) => self.on_listed(listed),
             // The events of the server give the result of a call that it took.
-            Input::Control { result: Ok(()), .. }
-            // The watch of the store brings the configuration of a save that is done.
-            | Input::LayoutSaved(Ok(()))
-            | Input::Tick => {}
+            Input::Control { result: Ok(()), .. } | Input::Tick => {}
             Input::Control {
                 world,
                 result: Err(error),
             } => self.on_control_error(&world, error),
-            Input::Config(Ok(reply)) => {
-                if self.follow.fetched(&reply.store_hash.clone().into()) {
-                    self.apply(*reply);
-                }
-            }
-            Input::Config(Err(reason)) => self.config_failed(&reason),
+            Input::Config(reply) => self.on_config(reply),
             Input::Picture(answer) => self.pictures.answered(answer),
             Input::RetryConfig => {
                 let stale = self.follow.wait_ended();
                 self.fetch_if(stale);
             }
-            Input::LayoutSaved(Err(reason)) => self.on_layout_refused(&reason),
+            Input::LayoutSaved(result) => self.on_layout_saved(result),
             Input::Layouts { next, names } => self.on_layouts(next, names),
         }
     }
@@ -321,17 +321,70 @@ impl State {
         }
     }
 
-    /// A change of the layout that the server did not take, for `reason`. The screen goes back to
-    /// what the server holds, and the next fetch confirms it.
-    fn on_layout_refused(&mut self, reason: &str) {
-        self.notice(
-            Level::Warning,
-            &format!("the server did not take the change of the layout: {reason}"),
-        );
+    /// The end of the write of a layout that is with the server. The next write then goes out.
+    fn on_layout_saved(&mut self, result: Result<Option<LayoutVersion>, LayoutError>) {
+        let Some(write) = self.writes.ended() else {
+            return;
+        };
+        match (write, result) {
+            (Write::Save(save), Ok(version)) => {
+                self.layouts
+                    .confirm(save.name(), save.layout(), save.then(), version);
+                // The last configuration is older than the save. So the next one applies whole,
+                // and the core asks until one applies.
+                self.owes_configuration = true;
+                self.follow.forget_applied();
+            }
+            (Write::Use { .. }, Ok(_)) => {}
+            (Write::Save(save), Err(error)) => self.on_save_refused(save, error),
+            // The screen did not change with the choice, so it stays as it is.
+            (
+                Write::Use { .. },
+                Err(LayoutError::Failed(reason) | LayoutError::Conflict { reason, .. }),
+            ) => self.notice(Level::Warning, &not_taken(&reason)),
+        }
+        self.send_write();
+        self.ask_after_writes();
+    }
+
+    /// The save `save`, which the server did not take. Each save that waits goes away with it, of
+    /// any layout. The screen goes back to the layouts of the last configuration, with the saves
+    /// that the server took, and the next fetch replaces them.
+    fn on_save_refused(&mut self, save: Save, error: LayoutError) {
+        self.writes.drop_saves();
+        let name = save.name();
+        let text = match (error, save.start()) {
+            (
+                LayoutError::Conflict {
+                    existing: Some(_), ..
+                },
+                Start::Shown,
+            ) => {
+                format!(
+                    "the layout {name} changed on the server first, so this change is not saved"
+                )
+            }
+            (
+                LayoutError::Conflict {
+                    existing: Some(existing),
+                    ..
+                },
+                Start::New { .. },
+            ) => {
+                let text = format!(
+                    "a layout named {name} exists. Do the same again to replace it, or use /layout save <name>"
+                );
+                self.writes.await_confirmation(save, existing);
+                text
+            }
+            (LayoutError::Conflict { reason, .. } | LayoutError::Failed(reason), _) => {
+                not_taken(&reason)
+            }
+        };
+        self.notice(Level::Warning, &text);
         let ended = self.drop_edit();
         self.say_ended("the server did not take the change", ended);
         self.layouts.restore();
-        self.outbox.effect(Effect::FetchConfig);
     }
 
     /// The names of the layouts from the server. The state shows them, or uses the next one.
@@ -353,11 +406,40 @@ impl State {
         }
     }
 
-    /// A fetch of the configuration if `stale`.
+    /// A fetch of the configuration if `stale`. While a write of a layout runs or waits, the
+    /// fetch after the last write takes its place.
     fn fetch_if(&mut self, stale: bool) {
-        if stale {
-            self.outbox.effect(Effect::FetchConfig);
+        if stale && !self.writes.holds() {
+            self.fetch_config();
         }
+    }
+
+    fn fetch_config(&mut self) {
+        self.writes.ask();
+        self.outbox.effect(Effect::FetchConfig);
+    }
+
+    /// The one fetch of the configuration after the last write of a layout.
+    fn ask_after_writes(&mut self) {
+        if self.writes.must_ask() {
+            self.fetch_config();
+        }
+    }
+
+    /// The end of a fetch of the configuration. A reply or a failure from before the last write of
+    /// a layout, or while one runs or waits, changes nothing and gives no notice.
+    fn on_config(&mut self, reply: Result<Box<GetClientConfigResponse>, String>) {
+        if self.writes.answered() {
+            match reply {
+                Ok(reply) => {
+                    if self.follow.fetched(&reply.store_hash.clone().into()) {
+                        self.apply(*reply);
+                    }
+                }
+                Err(reason) => self.config_failed(&reason),
+            }
+        }
+        self.ask_after_writes();
     }
 
     /// A failed fetch of the configuration, for `reason`: a notice of the first failure while the

@@ -11,7 +11,8 @@ use crate::state::layout_set::WorldLayouts;
 
 impl State {
     /// Applies the client configuration `reply`. A reply with the revision of the last applied
-    /// one changes only the store hash. For a reply with another revision:
+    /// one changes only the store hash, unless the server took a save of this client since then.
+    /// For another reply:
     ///
     /// - The echo takes its echo if [`Echo::named`] knows the name. Else the echo stays, and a
     ///   notice names it.
@@ -24,8 +25,8 @@ impl State {
     pub(crate) fn apply(&mut self, reply: GetClientConfigResponse) {
         self.follow.applied(reply.store_hash.clone().into());
         self.configuration.store_hash.clone_from(&reply.store_hash);
-        let first = !std::mem::replace(&mut self.configured, true);
-        if !first && self.configuration.revision == reply.revision {
+        let owed = std::mem::take(&mut self.owes_configuration);
+        if !owed && self.configuration.revision == reply.revision {
             return;
         }
         match Echo::named(&reply.echo) {
@@ -71,7 +72,11 @@ impl State {
     fn apply_layouts(&mut self, reply: &GetClientConfigResponse) {
         if !reply.layout.lines.is_empty() {
             match Layout::from_file(&layout_file(&reply.layout)) {
-                Ok(layout) => self.layouts.serve_default(&reply.layout_name, layout),
+                Ok(layout) => {
+                    self.layouts.serve_default(&reply.layout_name, layout);
+                    self.layouts
+                        .learn_version(&reply.layout_name, &reply.layout_version);
+                }
                 Err(error) => self.notice(
                     Level::Error,
                     &format!(
@@ -85,6 +90,7 @@ impl State {
         for entry in &reply.world_layouts {
             match Layout::from_file(&layout_file(&entry.plan)) {
                 Ok(layout) => {
+                    self.layouts.learn_version(&entry.name, &entry.version);
                     worlds.insert(entry.key.clone(), (entry.name.clone(), layout));
                 }
                 Err(error) => self.notice(

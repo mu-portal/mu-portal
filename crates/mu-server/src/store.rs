@@ -125,6 +125,8 @@ pub struct ClientConfig {
     pub layout_name: String,
     /// The plan of that layout.
     pub layout: LayoutFile,
+    /// The version of the file of that layout. None for a built-in layout.
+    pub layout_version: Option<LayoutVersion>,
     /// The layout of a world or of a game, for each entry of `[world-layouts]` with a good
     /// layout.
     pub world_layouts: Vec<NamedLayout>,
@@ -150,6 +152,8 @@ struct Chosen {
     name: String,
     /// Its plan, quiet streams and tables.
     plan: LayoutFile,
+    /// The version of its file. None for a built-in layout.
+    version: Option<LayoutVersion>,
     /// The layout of each world entry with a good layout.
     worlds: Vec<NamedLayout>,
     /// Each layout name that the layers give, good or not.
@@ -168,6 +172,32 @@ pub struct NamedLayout {
     pub plan: LayoutFile,
     /// Whether mu ships the layout.
     pub built_in: bool,
+    /// The version of the layout file. None for a built-in layout.
+    pub version: Option<LayoutVersion>,
+}
+
+/// The version of a layout file, which comes from its bytes alone. Two files with the same bytes
+/// have the same version.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LayoutVersion(String);
+
+impl LayoutVersion {
+    /// The version of a file that holds `bytes`.
+    fn of(bytes: &[u8]) -> Self {
+        Self(digest(bytes))
+    }
+
+    /// The version that a client names, or none for an empty text.
+    #[must_use]
+    pub fn named(text: &str) -> Option<Self> {
+        (!text.is_empty()).then(|| Self(text.to_owned()))
+    }
+
+    /// The version as the API gives it.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 /// The content of one entry of the input of a hash.
@@ -479,13 +509,17 @@ impl ClientPart {
             .collect()
     }
 
-    /// The content of the good layout `name`, and whether mu ships it.
-    fn layout_named(&self, name: &str) -> Option<(LayoutFile, bool)> {
+    /// The content of the good layout `name`, and the version of its file. A layout that mu ships
+    /// has no version.
+    fn layout_named(&self, name: &str) -> Option<(LayoutFile, Option<LayoutVersion>)> {
         if let Some(built_in) = BuiltIn::named(name) {
-            return Some((built_in.file(), true));
+            return Some((built_in.file(), None));
         }
-        match self.states.get(&layout_path(name)) {
-            Some(State::Layout(layout)) => Some((layout.file(), false)),
+        let path = layout_path(name);
+        match (self.states.get(&path), self.entries.get(&path)) {
+            (Some(State::Layout(layout)), Some(SnapEntry::File(bytes))) => {
+                Some((layout.file(), Some(LayoutVersion::of(bytes))))
+            }
             _ => None,
         }
     }
@@ -511,12 +545,13 @@ impl ClientPart {
         let layouts = names
             .into_iter()
             .filter_map(|name| {
-                let (plan, built_in) = self.layout_named(name)?;
+                let (plan, version) = self.layout_named(name)?;
                 Some(NamedLayout {
                     key: None,
                     name: name.to_owned(),
                     plan,
-                    built_in,
+                    built_in: version.is_none(),
+                    version,
                 })
             })
             .collect();
@@ -552,8 +587,8 @@ impl ClientPart {
     ) -> Chosen {
         let wanted = layout.unwrap_or_else(|| DEFAULT_LAYOUT.to_owned());
         let mut files = vec![wanted.clone()];
-        let (name, plan) = if let Some((plan, _)) = self.layout_named(&wanted) {
-            (wanted, plan)
+        let (name, plan, version) = if let Some((plan, version)) = self.layout_named(&wanted) {
+            (wanted, plan, version)
         } else {
             let source = sources.insert("layout".to_owned(), "default".to_owned());
             notices.push(Notice::new(
@@ -565,18 +600,19 @@ impl ClientPart {
             let plan = self
                 .layout_named(DEFAULT_LAYOUT)
                 .map_or_else(Default::default, |(plan, _)| plan);
-            (DEFAULT_LAYOUT.to_owned(), plan)
+            (DEFAULT_LAYOUT.to_owned(), plan, None)
         };
         let mut worlds = Vec::new();
         for (key, entry) in entries {
             files.push(entry.clone());
             let path = keyed_path(WORLD_LAYOUTS_TABLE, &key);
-            if let Some((plan, built_in)) = self.layout_named(&entry) {
+            if let Some((plan, version)) = self.layout_named(&entry) {
                 worlds.push(NamedLayout {
                     key: Some(key),
                     name: entry,
                     plan,
-                    built_in,
+                    built_in: version.is_none(),
+                    version,
                 });
             } else {
                 let source = sources.remove(&path);
@@ -591,6 +627,7 @@ impl ClientPart {
         Chosen {
             name,
             plan,
+            version,
             worlds,
             files,
         }
@@ -690,6 +727,7 @@ impl ClientPart {
             shadowed_keys,
             layout_name: chosen.name,
             layout: chosen.plan,
+            layout_version: chosen.version,
             world_layouts: chosen.worlds,
             tab_label: tabs.label.unwrap_or_else(|| LABEL_DEFAULT.to_owned()),
             statusline_left: segments(statusline.left, &Segment::LEFT_DEFAULT),
@@ -1477,14 +1515,61 @@ pub enum WriteError {
     /// The request is one that the rules refuse. The store checks a request before its first
     /// write, so it wrote no file and made no directory.
     Refused(String),
+    /// The layout file is not the one that the request replaces. The store wrote no file.
+    Conflict(LayoutConflict),
     /// The server could not write.
     Failed(String),
+}
+
+/// A layout file that is not the one that a save replaces.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LayoutConflict {
+    /// The name of the layout.
+    pub name: String,
+    /// What the store found.
+    pub kind: ConflictKind,
+}
+
+/// What the store found in place of the file that a save replaces.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConflictKind {
+    /// A file with this version, for a save of a new layout.
+    Exists(LayoutVersion),
+    /// A file with this version, which is not the one that the save names.
+    Changed(LayoutVersion),
+    /// No file, for a save that names a version.
+    Gone,
+}
+
+impl LayoutConflict {
+    /// The version of the file that exists.
+    #[must_use]
+    pub const fn existing(&self) -> Option<&LayoutVersion> {
+        match &self.kind {
+            ConflictKind::Exists(version) | ConflictKind::Changed(version) => Some(version),
+            ConflictKind::Gone => None,
+        }
+    }
+}
+
+impl fmt::Display for LayoutConflict {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let name = &self.name;
+        match self.kind {
+            ConflictKind::Exists(_) => write!(f, "a layout named {name} exists"),
+            ConflictKind::Changed(_) => {
+                write!(f, "the layout {name} changed first, so nothing is saved")
+            }
+            ConflictKind::Gone => write!(f, "the layout {name} is gone, so nothing is saved"),
+        }
+    }
 }
 
 impl fmt::Display for WriteError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Refused(reason) | Self::Failed(reason) => f.write_str(reason),
+            Self::Conflict(conflict) => conflict.fmt(f),
         }
     }
 }
@@ -1504,6 +1589,8 @@ pub struct Edited {
     pub plan: LayoutFile,
     /// Whether mu wrote the whole plan again.
     pub rewritten: bool,
+    /// The version of the file that the edit wrote.
+    pub version: LayoutVersion,
 }
 
 /// Makes the directories of the client configuration under `root`.
@@ -1517,11 +1604,39 @@ fn ensure_dirs(root: &Path) -> Result<(), WriteError> {
     Ok(())
 }
 
-/// Writes the layout file `name` of `layout` under `root`.
-fn put_layout(root: &Path, name: &LayoutName, layout: &Layout) -> Result<(), WriteError> {
+/// The bytes of the layout file `name` under `root` now, or none if no file exists.
+fn layout_bytes(root: &Path, name: &LayoutName) -> Result<Option<Vec<u8>>, WriteError> {
+    let path = layout_path(name.as_str());
+    write::read_whole(&root.join(&path), &path).map_err(WriteError::Failed)
+}
+
+/// Writes the layout file `name` of `layout` under `root` over the file with the version `base`, or
+/// as a new file for no version. It gives the version of the file that it wrote. If another file
+/// is there, or none for a version, it writes nothing.
+fn put_layout(
+    root: &Path,
+    name: &LayoutName,
+    layout: &Layout,
+    base: Option<&LayoutVersion>,
+) -> Result<LayoutVersion, WriteError> {
+    let found = layout_bytes(root, name)?.map(|bytes| LayoutVersion::of(&bytes));
+    let conflict = match (base, found) {
+        (None, Some(found)) => Some(ConflictKind::Exists(found)),
+        (Some(base), Some(found)) if *base != found => Some(ConflictKind::Changed(found)),
+        (Some(_), None) => Some(ConflictKind::Gone),
+        (None, None) | (Some(_), Some(_)) => None,
+    };
+    if let Some(kind) = conflict {
+        return Err(WriteError::Conflict(LayoutConflict {
+            name: name.as_str().to_owned(),
+            kind,
+        }));
+    }
     ensure_dirs(root)?;
     let path = layout_path(name.as_str());
-    write::write_whole(&root.join(&path), &path, &layout.file_text()).map_err(WriteError::Failed)
+    let text = layout.file_text();
+    write::write_whole(&root.join(&path), &path, &text).map_err(WriteError::Failed)?;
+    Ok(LayoutVersion::of(text.as_bytes()))
 }
 
 /// A checked change of a device layer that is not written yet.
@@ -1548,7 +1663,7 @@ impl ChoiceEdit {
             WriteError::Failed(reason) => {
                 WriteError::Failed(format!("{reason}. The layout file {layout} is written"))
             }
-            refused @ WriteError::Refused(_) => refused,
+            refused @ (WriteError::Refused(_) | WriteError::Conflict(_)) => refused,
         })
     }
 }
@@ -1605,9 +1720,31 @@ fn choice_edit(
 /// The error of a request that names the layout `name`, which is no good layout. It holds the
 /// notice of a layout file with that name that is bad.
 fn no_layout(part: &ClientPart, name: &str) -> WriteError {
-    match part.layout_notice(name) {
-        Some(notice) => WriteError::Refused(notice.text),
-        None => WriteError::Refused(format!("no good layout is named {name:?}")),
+    part.layout_notice(name).map_or_else(
+        || unknown_layout(name),
+        |notice| WriteError::Refused(notice.text),
+    )
+}
+
+fn unknown_layout(name: &str) -> WriteError {
+    WriteError::Refused(format!("no good layout is named {name:?}"))
+}
+
+/// The layout file `name` under `root` as it is now, and its version. `part` gives the notice of
+/// a file whose name is no layout name.
+fn layout_now(
+    root: &Path,
+    part: &ClientPart,
+    name: &str,
+) -> Result<(Layout, LayoutVersion), WriteError> {
+    // A name that is no name of a layout can lead to another directory.
+    let file = LayoutName::new(name).map_err(|_| no_layout(part, name))?;
+    let bytes = layout_bytes(root, &file)?.ok_or_else(|| unknown_layout(name))?;
+    let version = LayoutVersion::of(&bytes);
+    match layout_state(&layout_path(name), name, &SnapEntry::File(bytes)) {
+        State::Layout(layout) => Ok((layout, version)),
+        State::Bad(notice) => Err(WriteError::Refused(notice.text)),
+        State::Good(_) => Err(unknown_layout(name)),
     }
 }
 
@@ -1662,21 +1799,24 @@ impl Store {
         }
     }
 
-    /// Writes the layout file `name` with `plan`. With `device`, the layer of that device then
-    /// names it: in the field `layout`, or with `key` in the entry of that key of
-    /// `[world-layouts]`.
+    /// Writes the layout file `name` with `plan` over the file with the version `base`, or as a new
+    /// file for no version. With `device`, the layer of that device then names it: in the field
+    /// `layout`, or with `key` in the entry of that key of `[world-layouts]`. It gives the version
+    /// of the file that it wrote.
     ///
     /// # Errors
     ///
     /// A [`WriteError`] for a bad name, a bad plan, a bad device, a bad key, a key with no
-    /// device, a bad device layer, and for a failed write.
+    /// device, a bad device layer, a layout file that is not the one of `base`, and for a failed
+    /// write.
     pub async fn save_layout(
         self: &Arc<Self>,
         name: &str,
         plan: LayoutFile,
+        base: Option<LayoutVersion>,
         device: Option<&str>,
         key: Option<&str>,
-    ) -> Result<(), WriteError> {
+    ) -> Result<LayoutVersion, WriteError> {
         let name = LayoutName::new(name).map_err(|error| refused(&error))?;
         // The file holds the layout as mu writes it, not the text of the request.
         let layout =
@@ -1696,10 +1836,11 @@ impl Store {
             let chosen = device
                 .map(|device| choice_edit(root, part, &device, &choice, Some(name.as_str())))
                 .transpose()?;
-            put_layout(root, &name, &layout)?;
-            chosen.map_or(Ok(()), |edit| {
-                edit.write_after(root, &layout_path(name.as_str()))
-            })
+            let version = put_layout(root, &name, &layout, base.as_ref())?;
+            if let Some(edit) = chosen {
+                edit.write_after(root, &layout_path(name.as_str()))?;
+            }
+            Ok(version)
         })
         .await
     }
@@ -1737,20 +1878,22 @@ impl Store {
         .await
     }
 
-    /// Applies `change` to the layout `name` and saves the result. A change of a built-in layout
-    /// needs `device`: it saves a new layout, and the choice of that device then names it. With
-    /// `world`, the choice is the one that gives the layout of that world.
+    /// Applies `change` to the layout `name`, as its file is now, and saves the result. A change of
+    /// a built-in layout needs `device`: it saves a new layout, and the choice of that device then
+    /// names it. If a layout file has the name of the new layout, only `replace` writes over it.
+    /// With `world`, the choice is the one that gives the layout of that world.
     ///
     /// # Errors
     ///
-    /// A [`WriteError`] for an unknown layout, a change that the layout rules refuse, a bad
-    /// device, a bad world, and a failed write.
+    /// A [`WriteError`] for an unknown layout, a bad layout file, a change that the layout rules
+    /// refuse, a bad device, a bad world, a new layout whose name is taken, and a failed write.
     pub async fn edit_layout(
         self: &Arc<Self>,
         name: &str,
         change: Change,
         device: Option<&str>,
         world: Option<&str>,
+        replace: bool,
     ) -> Result<Edited, WriteError> {
         let device = device
             .map(DeviceName::new)
@@ -1762,10 +1905,16 @@ impl Store {
             .map_err(|error| refused(&error))?;
         let name = name.to_owned();
         self.write(move |root, part| {
-            let Some((plan, built_in)) = part.layout_named(&name) else {
-                return Err(no_layout(part, &name));
+            let (layout, version) = match BuiltIn::named(&name) {
+                Some(built_in) => {
+                    let layout = Layout::from_file(&built_in.file());
+                    (layout.map_err(|error| refused(&error))?, None)
+                }
+                None => {
+                    layout_now(root, part, &name).map(|(layout, found)| (layout, Some(found)))?
+                }
             };
-            let layout = Layout::from_file(&plan).map_err(|error| refused(&error))?;
+            let built_in = version.is_none();
             let changed = layout.apply(change).map_err(|error| refused(&error))?;
             let entries: BTreeMap<String, String> = match &device {
                 Some(device) if built_in => part
@@ -1792,7 +1941,14 @@ impl Store {
                 }
                 _ => None,
             };
-            put_layout(root, target.name(), &changed.layout)?;
+            let base = match &target {
+                SaveTarget::New(new) if replace => {
+                    layout_bytes(root, new)?.map(|bytes| LayoutVersion::of(&bytes))
+                }
+                SaveTarget::New(_) => None,
+                SaveTarget::Same(_) => version,
+            };
+            let version = put_layout(root, target.name(), &changed.layout, base.as_ref())?;
             if let Some(edit) = chosen {
                 edit.write_after(root, &layout_path(target.name().as_str()))?;
             }
@@ -1801,6 +1957,7 @@ impl Store {
                 name: saved,
                 plan: changed.layout.file(),
                 rewritten: changed.rewritten,
+                version,
             })
         })
         .await

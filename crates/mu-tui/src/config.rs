@@ -73,7 +73,8 @@ impl Model {
     }
 
     /// Leaves what a screen under the minimum cannot show, as [`Self::leave_edits`] says, and puts
-    /// back the layout from before the edit. [`Model::grow`] says what ended.
+    /// back the layout from before the edit, or the one of the last save while the edit ran.
+    /// [`Model::grow`] says what ended.
     pub(crate) fn shrink(&mut self) {
         let ended = self.leave_edits();
         self.edits.keep_ended_small(ended);

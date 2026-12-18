@@ -1,6 +1,6 @@
 //! `update` for keys, mouse presses, client events, the probe result and late terminal replies.
 
-use mu_client::ClientEvent;
+use mu_client::{ClientEvent, LayoutVersion};
 use mu_proto::{Event, EventKind, Source};
 use std::num::NonZeroU16;
 use std::time::Duration;
@@ -32,8 +32,8 @@ fn timeless() -> Client {
 }
 
 use support::{
-    Client, ControlError, Effect, Msg, Timer, block, block_rows, game_line, numbered, press,
-    reset_to, run_command, start, type_text, update, update_at, world_of,
+    Client, ControlError, Effect, LayoutError, Msg, Timer, block, block_rows, game_line, numbered,
+    press, reset_to, run_command, start, type_text, update, update_at, world_of,
 };
 
 mod support;
@@ -1276,6 +1276,7 @@ fn a_save_from_a_built_in_layout_takes_the_device_name() {
                 "statusline below editor",
                 r#"quiet = ["sent"]"#,
             ]),
+            base: None,
             device: "laptop".to_owned(),
             then: Some(Choice::Default),
         }]
@@ -1301,6 +1302,7 @@ fn a_save_from_the_built_in_layout_of_a_world_sets_its_entry() {
                 "statusline below editor",
                 r#"quiet = ["sent"]"#,
             ]),
+            base: None,
             device: "laptop".to_owned(),
             then: Some(aria_entry()),
         }]
@@ -1322,6 +1324,7 @@ fn a_save_to_a_player_layout_keeps_its_name() {
         [Effect::SaveLayout {
             name: "mine".to_owned(),
             plan: support::layout_file(&["output", "editor below main", "tabs at top"]),
+            base: None,
             device: "laptop".to_owned(),
             then: None,
         }]
@@ -1338,7 +1341,9 @@ fn a_failed_save_puts_the_layout_back() {
     assert_eq!(model.layout_name(), "laptop");
     let effects = update(
         &mut model,
-        Msg::LayoutSaved(Err("clients/devices/laptop.toml: bad".to_owned())),
+        Msg::LayoutSaved(Err(LayoutError::Failed(
+            "clients/devices/laptop.toml: bad".to_owned(),
+        ))),
     );
     // The screen shows what the server holds, and the client asks for it again.
     assert_eq!(effects, [Effect::FetchConfig]);
@@ -1354,7 +1359,10 @@ fn a_change_after_a_failed_save_sets_the_choice_again() {
     "default".clone_into(&mut config.layout_name);
     configure(&mut model, config);
     run_command(&mut model, "/pane hide tabs");
-    update(&mut model, Msg::LayoutSaved(Err("down".to_owned())));
+    update(
+        &mut model,
+        Msg::LayoutSaved(Err(LayoutError::Failed("down".to_owned()))),
+    );
     // The layout is the built-in one again, so the next save sets the choice of the device.
     let effects = run_command(&mut model, "/pane hide tabs");
     assert!(
@@ -1370,7 +1378,10 @@ fn a_change_after_a_failed_save_sets_the_choice_again() {
 fn a_failed_save_with_no_configuration_gives_the_default_layout() {
     let mut model = laptop();
     run_command(&mut model, "/pane hide tabs");
-    let effects = update(&mut model, Msg::LayoutSaved(Err("down".to_owned())));
+    let effects = update(
+        &mut model,
+        Msg::LayoutSaved(Err(LayoutError::Failed("down".to_owned()))),
+    );
     assert_eq!(effects, [Effect::FetchConfig]);
     assert_eq!(model.layout_name(), "default");
     assert_eq!(model.layout().lines(), DEFAULT[..4]);
@@ -1433,6 +1444,7 @@ fn the_next_layout_wraps() {
         choice: Choice::Default,
     };
     assert_eq!(next(&mut model), [use_of("focus")]);
+    update(&mut model, Msg::LayoutSaved(Ok(None)));
     let mut config = layout_config(&["output", "editor below main"], &[], &["world"], &[]);
     "focus".clone_into(&mut config.layout_name);
     configure(&mut model, config);
@@ -1450,6 +1462,7 @@ fn layout_here_sets_the_entry_of_the_world_in_focus() {
             choice: aria_entry(),
         }]
     );
+    update(&mut model, Msg::LayoutSaved(Ok(None)));
     assert_eq!(
         run_command(&mut model, "/layout here"),
         [Effect::UseLayout {
@@ -1499,7 +1512,10 @@ fn the_last_good_layout_comes_back() {
     update(&mut model, Msg::Config(Ok(Box::new(bad))));
     assert_eq!(model.layout().lines(), DEFAULT[..4]);
     run_command(&mut model, "/pane hide tabs");
-    update(&mut model, Msg::LayoutSaved(Err("down".to_owned())));
+    update(
+        &mut model,
+        Msg::LayoutSaved(Err(LayoutError::Failed("down".to_owned()))),
+    );
     assert_eq!(model.layout().lines(), DEFAULT[..4]);
     assert_eq!(model.layout_name(), "default");
     // The notice of the bad layout shows one time, not again at the restore.
@@ -4976,6 +4992,8 @@ fn a_bad_table_from_the_server_keeps_the_layout() {
 fn name_the_streams_of_a_new_pane() {
     let mut model = laptop();
     run_command(&mut model, "/place output as comms right of main");
+    let version = LayoutVersion::named("v1".to_owned());
+    update(&mut model, Msg::LayoutSaved(Ok(version)));
     let effects = run_command(&mut model, "/output comms show chan-*, pages");
     let saved = effects.iter().find_map(|effect| match effect {
         Effect::SaveLayout { plan, .. } => plan.outputs.get("comms"),

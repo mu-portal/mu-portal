@@ -3,8 +3,15 @@
 use std::fmt;
 use std::time::Duration;
 
-use connectrpc::ConnectError;
+use base64::engine::DecodePaddingMode;
+use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig};
+use base64::{Engine as _, alphabet};
+use buffa::{Message as _, MessageName as _};
+use connectrpc::{ConnectError, ErrorDetail};
+use mu_proto::LayoutConflict;
 use thiserror::Error;
+
+use crate::config::LayoutVersion;
 
 /// A failed call. Its kind is a refusal of what the user asked, a failed call, or no answer in
 /// time.
@@ -77,6 +84,51 @@ impl From<ConnectError> for ClientError {
             },
         }
     }
+}
+
+/// Why a save of a layout did not happen.
+#[derive(Clone, Debug, Error, PartialEq, Eq)]
+pub enum SaveError {
+    /// The server holds another version of the layout file than the one that the save started
+    /// from, so it wrote nothing.
+    #[error("{message}")]
+    Conflict {
+        /// The version of the file that exists, or none if no file exists.
+        existing: Option<LayoutVersion>,
+        /// The message of the server, which names the layout.
+        message: String,
+    },
+    /// The call failed for another cause.
+    #[error(transparent)]
+    Call(#[from] ClientError),
+}
+
+impl SaveError {
+    /// The conflict that a detail of `error` holds, if one does.
+    pub(crate) fn conflict(error: &ConnectError) -> Option<Self> {
+        let conflict = error.details.iter().find_map(conflict_of)?;
+        Some(Self::Conflict {
+            existing: LayoutVersion::named(conflict.version),
+            message: error.message.clone().unwrap_or_default(),
+        })
+    }
+}
+
+/// The base64 form of a detail: the Connect protocol sends no padding, and reads a detail with or
+/// without it.
+const DETAIL: GeneralPurpose = GeneralPurpose::new(
+    &alphabet::STANDARD,
+    GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent),
+);
+
+/// The [`LayoutConflict`] that `detail` holds. None for another message and for bytes that are
+/// no such message.
+fn conflict_of(detail: &ErrorDetail) -> Option<LayoutConflict> {
+    if detail.type_url != LayoutConflict::FULL_NAME {
+        return None;
+    }
+    let bytes = DETAIL.decode(detail.value.as_deref()?).ok()?;
+    LayoutConflict::decode_from_slice(&bytes).ok()
 }
 
 /// The text of a limit: whole seconds, or milliseconds for a limit that is not whole seconds.
@@ -266,6 +318,63 @@ mod tests {
     fn a_failed_call_shows_the_whole_text() {
         let error = error_of(ErrorCode::Unavailable, "connection refused");
         assert_eq!(error.reason(), "unavailable: connection refused");
+    }
+
+    /// The error of a save that the server refused, with a detail of the type `type_url`.
+    fn refused_save(type_url: &str, value: Option<String>) -> ConnectError {
+        let detail = ErrorDetail {
+            type_url: type_url.to_owned(),
+            value,
+            debug: None,
+        };
+        ConnectError::new(ErrorCode::AlreadyExists, "a layout named mine exists")
+            .with_detail(detail)
+    }
+
+    /// The error of a save whose detail says that the file `mine` has the version `version`.
+    fn conflict_with(version: &str) -> ConnectError {
+        let conflict = LayoutConflict {
+            name: "mine".to_owned(),
+            version: version.to_owned(),
+            ..Default::default()
+        };
+        let detail = ErrorDetail::from_message(LayoutConflict::FULL_NAME, &conflict);
+        refused_save(LayoutConflict::FULL_NAME, detail.value)
+    }
+
+    #[test]
+    fn a_detail_gives_the_existing_version() {
+        assert_eq!(
+            SaveError::conflict(&conflict_with("0123456789abcdef")),
+            Some(SaveError::Conflict {
+                existing: LayoutVersion::named("0123456789abcdef".to_owned()),
+                message: "a layout named mine exists".to_owned(),
+            })
+        );
+    }
+
+    #[test]
+    fn a_detail_with_no_version_says_that_no_file_exists() {
+        assert!(matches!(
+            SaveError::conflict(&conflict_with("")),
+            Some(SaveError::Conflict { existing: None, .. })
+        ));
+    }
+
+    #[test]
+    fn a_bad_detail_gives_the_error_of_the_call() {
+        let good = conflict_with("v").details.remove(0).value;
+        let errors = [
+            refused_save("mu.v1.Plan", good),
+            refused_save(LayoutConflict::FULL_NAME, None),
+            refused_save(LayoutConflict::FULL_NAME, Some("no base64!".to_owned())),
+            // A field with a length of 5 bytes and no byte after it.
+            refused_save(LayoutConflict::FULL_NAME, Some("CgU".to_owned())),
+            ConnectError::new(ErrorCode::AlreadyExists, "no detail"),
+        ];
+        for error in errors {
+            assert_eq!(SaveError::conflict(&error), None, "{error:?}");
+        }
     }
 
     #[test]

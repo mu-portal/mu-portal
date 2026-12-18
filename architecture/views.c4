@@ -77,14 +77,14 @@ views {
 
   dynamic view layoutSave {
     title 'A save of the layout'
-    description 'A change of the layout in the client goes to the server, which writes the file and gives each attached client the result.'
+    description 'A change of the layout in the client goes to the server, which writes the file if it still holds the version that the change started from. Each attached client gets the result.'
     player -> mu.terminal.loop 'a command, a drag or Enter in arrange mode'
     mu.terminal.loop -> mu.terminal.update 'the command or the edit'
     mu.terminal.update -> mu.terminal.core 'changes the plan of the layout'
     mu.terminal.loop -> mu.terminal.render 'draws the new layout at once'
-    mu.terminal.core -> mu.server.api 'SaveLayout or UseLayout'
-    mu.server.api -> mu.server.store 'checks the plan, writes the file whole, and reads the directory again'
-    mu.terminal.core <- mu.server.api 'the result of the save'
+    mu.terminal.core -> mu.server.api 'SaveLayout with the version that the change started from, or UseLayout'
+    mu.server.api -> mu.server.store 'checks the plan, compares the version with the file, writes the file whole, and reads the directory again'
+    mu.terminal.core <- mu.server.api 'the new version, or the refusal with the version of the file'
     mu.server.store -> mu.server.api 'a new store hash'
     mu.terminal.core <- mu.server.api 'the new store hash on WatchConfig'
     mu.terminal.core -> mu.server.api 'GetClientConfig'

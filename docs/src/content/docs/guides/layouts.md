@@ -368,6 +368,20 @@ If the new name is not a good layout name, the client does not save, and a notic
 
 If the server refuses a save, a notice gives the reason, and the screen goes back to the layout that the server holds.
 
+### A layout that changed first
+
+Another client, `mu layout` or an editor can change a layout file after your client read it. The client names the version of the layout that your change started from. If the file holds another version, the server does not save your change. So your change never takes away a change that you did not see.
+
+The notice says `the layout evening changed on the server first, so this change is not saved`, with the name of your layout. The screen then shows the layout of the server. Look at it, and make your change again if you still want it.
+
+If the layout file is gone, the server does not make it again, and a notice says so.
+
+### A name that is taken
+
+A change of a built-in layout and `/layout save <name>` make a new layout. If a layout with that name exists, the server does not replace it. The notice says `a layout named evening exists. Do the same again to replace it, or use /layout save <name>`.
+
+Make the same change again to replace the existing layout. The client asks again if you make another change or choose another layout first, or if the existing layout changed after the notice.
+
 A layout file or a device file can be a symbolic link to a regular file. A save then writes the linked file and keeps the link. The server refuses a save through a link to anything else.
 
 A line of a plan has at most 256 characters, and names an anchor only once.
@@ -398,6 +412,12 @@ For example, `mu layout output sidebar comms --show 'chan-*,pages'` sets the str
 Each command takes `--server` and `--device` as `mu client` does. No command starts a server.
 
 You cannot change a built-in layout. A change of one saves a new layout with the name of the device, and the layer of that device then names it. With `--world`, the new layout has the name `<device>.<game>.<character>`, and only the entry of that world names it.
+
+If a layout with the new name exists, the command changes nothing and exits with an error. Add `--replace` to replace that layout. The flag has no effect on a change of one of your own layouts, because that change goes into the same file.
+
+The server reads the layout file again before each change. So a change from the shell keeps what you wrote into the file by hand, also with no `mu config reload`.
+
+If two people or two scripts change one layout, name a line by the id of its block and not by its number. Another change can move the lines, and the number then names another line. The id still names the same block.
 
 A change keeps your other lines where it can. If no change of one line gives the screen, mu writes the whole plan again and says so. Each block keeps its id.
 

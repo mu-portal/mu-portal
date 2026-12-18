@@ -6,10 +6,10 @@ use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
 use std::time::Duration;
 
-use mu_client::{ClientEvent, Send, SendAnswer, SendId};
+use mu_client::{ClientEvent, LayoutVersion, Send, SendAnswer, SendId};
 use mu_config::layout::LayoutFile;
 use mu_config::{Choice, Echo, Kind};
-pub use mu_model::ControlError;
+pub use mu_model::{ControlError, LayoutError};
 use mu_model::{Core, Input, NextLayout, Port, Setup};
 use mu_proto::{GetClientConfigResponse, World};
 use mu_tui::probe::Outcome;
@@ -44,7 +44,7 @@ pub enum Msg {
         result: Result<(), ControlError>,
     },
     Config(Result<Box<GetClientConfigResponse>, String>),
-    LayoutSaved(Result<(), String>),
+    LayoutSaved(Result<Option<LayoutVersion>, LayoutError>),
     Layouts {
         next: Option<NextLayout>,
         names: Result<Vec<String>, String>,
@@ -89,6 +89,7 @@ pub enum Effect {
     SaveLayout {
         name: String,
         plan: LayoutFile,
+        base: Option<LayoutVersion>,
         device: String,
         then: Option<Choice>,
     },
@@ -151,11 +152,13 @@ impl From<mu_model::Effect> for Effect {
             Core::SaveLayout {
                 name,
                 plan,
+                base,
                 device,
                 then,
             } => Self::SaveLayout {
                 name,
                 plan,
+                base,
                 device,
                 then,
             },

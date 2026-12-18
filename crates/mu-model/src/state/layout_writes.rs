@@ -1,0 +1,189 @@
+//! The writes of the layouts: the saves and the choices that go to the server one after the other,
+//! and the calls for the configuration that must wait for them.
+
+use std::collections::VecDeque;
+
+use mu_client::LayoutVersion;
+use mu_config::Choice;
+use mu_config::layout::Layout;
+
+/// A write of a layout, in the order in which the user made it.
+#[derive(Clone, Debug)]
+pub(crate) enum Write {
+    /// A save of a layout.
+    Save(Save),
+    /// A choice of a layout: the name, or none to remove the entry, and the choice that takes it.
+    Use {
+        name: Option<String>,
+        choice: Choice,
+    },
+}
+
+/// A save of a layout.
+#[derive(Clone, Debug)]
+pub(crate) struct Save {
+    name: String,
+    layout: Layout,
+    then: Option<Choice>,
+    start: Start,
+}
+
+impl Save {
+    /// The name of the layout file.
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The content of the file.
+    pub(crate) const fn layout(&self) -> &Layout {
+        &self.layout
+    }
+
+    /// The choice that then names the layout, or none if the layers stay as they are.
+    pub(crate) const fn then(&self) -> Option<&Choice> {
+        self.then.as_ref()
+    }
+
+    /// What the change started from.
+    pub(crate) const fn start(&self) -> &Start {
+        &self.start
+    }
+}
+
+/// What the change of a save started from. The core records it at the change, because the screen
+/// can show another layout when the save goes out or when its result comes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Start {
+    /// The layout on the screen, which had the name of the save.
+    Shown,
+    /// A layout with another name. The save makes a new layout, or replaces the version that the
+    /// user confirmed.
+    New { replaces: Option<LayoutVersion> },
+}
+
+/// A save that the server refused because its name is taken. The same save again confirms it.
+#[derive(Clone, Debug)]
+struct Refused {
+    name: String,
+    layout: Layout,
+    then: Option<Choice>,
+    /// The version that the user was warned about.
+    existing: LayoutVersion,
+}
+
+/// The writes of the layouts. At most one is with the server.
+#[derive(Debug, Default)]
+pub(crate) struct LayoutWrites {
+    /// The write that is with the server.
+    out: Option<Write>,
+    /// The writes that wait, the oldest first.
+    waiting: VecDeque<Write>,
+    /// The save that waits for a confirmation.
+    refused: Option<Refused>,
+    /// The count of the calls for the configuration that are with the server.
+    asked: usize,
+    /// Whether each of those calls began before the last write. While it is true, no new call
+    /// begins.
+    old: bool,
+    /// Whether a write went out since the last call for the configuration.
+    wants: bool,
+}
+
+impl LayoutWrites {
+    /// Adds a save of `layout` under `name`, behind the writes that wait. `shown` says whether the
+    /// layout on the screen has that name.
+    pub(crate) fn save(&mut self, name: String, layout: Layout, then: Option<Choice>, shown: bool) {
+        let confirmed = self
+            .refused
+            .take()
+            .filter(|last| last.name == name && last.layout == layout && last.then == then);
+        let start = if shown {
+            Start::Shown
+        } else {
+            Start::New {
+                replaces: confirmed.map(|last| last.existing),
+            }
+        };
+        self.waiting.push_back(Write::Save(Save {
+            name,
+            layout,
+            then,
+            start,
+        }));
+    }
+
+    /// Adds a choice of a layout, behind the writes that wait.
+    pub(crate) fn choose(&mut self, name: Option<String>, choice: Choice) {
+        self.refused = None;
+        self.waiting.push_back(Write::Use { name, choice });
+    }
+
+    /// The next write, which goes to the server now. None while one is there. Each call for the
+    /// configuration that is out began before this write.
+    pub(crate) fn release(&mut self) -> Option<&Write> {
+        if self.out.is_some() {
+            return None;
+        }
+        self.out = Some(self.waiting.pop_front()?);
+        self.old = self.asked > 0;
+        self.wants = true;
+        self.out.as_ref()
+    }
+
+    /// Takes the end of the write that is with the server.
+    pub(crate) fn ended(&mut self) -> Option<Write> {
+        self.out.take()
+    }
+
+    /// Drops each save that waits. The choices stay, because a choice names no content.
+    pub(crate) fn drop_saves(&mut self) {
+        self.waiting
+            .retain(|write| matches!(write, Write::Use { .. }));
+    }
+
+    /// Keeps `save`, whose name the layout with the version `existing` has, so that the same save
+    /// again replaces that version. A choice that waits comes between the two saves, so with one
+    /// it keeps nothing.
+    pub(crate) fn await_confirmation(&mut self, save: Save, existing: LayoutVersion) {
+        if self
+            .waiting
+            .iter()
+            .any(|write| matches!(write, Write::Use { .. }))
+        {
+            return;
+        }
+        self.refused = Some(Refused {
+            name: save.name,
+            layout: save.layout,
+            then: save.then,
+            existing,
+        });
+    }
+
+    /// Whether no configuration applies now: a write runs or waits, or a call for the
+    /// configuration from before the last write is out.
+    pub(crate) fn holds(&self) -> bool {
+        self.out.is_some() || !self.waiting.is_empty() || self.old
+    }
+
+    /// Counts a call for the configuration, which goes to the server now.
+    pub(crate) fn ask(&mut self) {
+        self.asked += 1;
+        self.wants = false;
+    }
+
+    /// Takes the end of a call for the configuration. The result is whether its reply counts: no
+    /// write went out after the call, and none waits.
+    pub(crate) fn answered(&mut self) -> bool {
+        let counts = !self.holds();
+        self.asked = self.asked.saturating_sub(1);
+        self.old &= self.asked > 0;
+        counts
+    }
+
+    /// Whether the core must ask for the configuration now: a write went out since the last call,
+    /// and nothing holds the configuration any more.
+    pub(crate) fn must_ask(&self) -> bool {
+        self.wants && !self.holds()
+    }
+}

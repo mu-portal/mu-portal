@@ -14,12 +14,13 @@ use mu_proto as proto;
 use proto::__buffa::oneof::get_image_response::Result as GetImageResult;
 use tracing::Instrument as _;
 
-use crate::ClientError;
 use crate::SendAnswer;
+use crate::config::LayoutVersion;
 use crate::events::HashItems;
 use crate::limit::{CALL_LIMIT, within};
 use crate::telemetry::{Opened, call_span, ended, no_answer, open_span, opened};
 use crate::transport::{ApiStream, ApiTransport, UnixTransport};
+use crate::{ClientError, SaveError};
 
 pub(crate) type Transport = SharedHttp2Connection;
 pub(crate) type Events = ServerStream<
@@ -558,29 +559,42 @@ impl PortalClient {
             .into_owned())
     }
 
-    /// Writes the layout file `name` with `plan`. With `device`, the layer of that device then
-    /// names the layout, for the entry `key` if one is given.
+    /// Writes the layout file `name` with `plan`, which started from the version `base` of the
+    /// file, or from no file. With `device`, the layer of that device then
+    /// names the layout, for the entry `key` if one is given. It gives the version of the file
+    /// that the server wrote, or none from a server that sends no version.
     ///
     /// # Errors
     ///
-    /// A [`ClientError`] if the call fails.
+    /// A [`SaveError::Conflict`] if the server holds another version of the file than `base`, and a
+    /// [`SaveError::Call`] if the call fails for another cause.
     pub async fn save_layout(
         &self,
         name: &str,
         plan: proto::Plan,
+        base: Option<&LayoutVersion>,
         device: Option<&str>,
         key: Option<&str>,
-    ) -> Result<(), ClientError> {
+    ) -> Result<Option<LayoutVersion>, SaveError> {
         let request = proto::SaveLayoutRequest {
             name: name.to_owned(),
             plan: plan.into(),
             device: device.unwrap_or_default().to_owned(),
             key: key.unwrap_or_default().to_owned(),
+            base_version: base.map_or_else(String::new, |base| base.as_str().to_owned()),
             ..Default::default()
         };
-        self.call("SaveLayout", world_of(key), self.inner.save_layout(request))
-            .await?;
-        Ok(())
+        // A `ClientError` holds no detail, so the call reads the detail of the error first.
+        let mut conflict = None;
+        let call = async {
+            let answer = self.inner.save_layout(request).await;
+            conflict = answer.as_ref().err().and_then(SaveError::conflict);
+            answer
+        };
+        match self.call("SaveLayout", world_of(key), call).await {
+            Ok(reply) => Ok(LayoutVersion::named(reply.into_owned().version)),
+            Err(error) => Err(conflict.unwrap_or(SaveError::Call(error))),
+        }
     }
 
     /// Sets the layout of `device` to `name`. With `key`, a world id or the name of a game, it

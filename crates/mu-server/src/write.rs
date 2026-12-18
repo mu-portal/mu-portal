@@ -60,6 +60,39 @@ fn resolved(target: &Path) -> Result<PathBuf, String> {
     }
 }
 
+/// The bytes of the file that a write to `target` replaces, or none if no file is there.
+///
+/// # Errors
+///
+/// The text of the error of the read, with `shown`, the path relative to the configuration
+/// directory. Something at `target` that is no regular file is an error too, and it is not opened.
+pub fn read_whole(target: &Path, shown: &str) -> Result<Option<Vec<u8>>, String> {
+    let failed = |error: &dyn std::fmt::Display| format!("{shown}: {error}");
+    // With a file in place of a directory of the path, no file is at `target`.
+    let missing = |error: &io::Error| {
+        matches!(
+            error.kind(),
+            io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+        )
+    };
+    let target = resolved(target).map_err(|error| failed(&error))?;
+    match fs::metadata(&target) {
+        Ok(found) if found.is_file() => {}
+        Ok(_) => {
+            return Err(failed(
+                &"is no regular file, so the server does not write it",
+            ));
+        }
+        Err(error) if missing(&error) => return Ok(None),
+        Err(error) => return Err(failed(&error)),
+    }
+    match fs::read(&target) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if missing(&error) => Ok(None),
+        Err(error) => Err(failed(&error)),
+    }
+}
+
 /// Writes `text` to `target` as a whole.
 ///
 /// # Errors

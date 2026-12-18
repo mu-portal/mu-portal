@@ -50,7 +50,7 @@ multiple-versions = "warn"
 # duplicate that is not listed here still warns. The reason names the crates
 # that pull the skipped copy.
 skip = [
-  { crate = "base64@0.22", reason = "buffa, connectrpc, termwiz and tonic use 0.22; mu-tui, reqwest, hyper-util, pem and serde-saphyr use 0.23" },
+  { crate = "base64@0.22", reason = "buffa, connectrpc, termwiz and tonic use 0.22; mu-client, mu-tui, reqwest, hyper-util, pem and serde-saphyr use 0.23" },
   { crate = "foldhash@0.1", reason = "buffa and hashbrown 0.15 use 0.1; hashbrown 0.16 and 0.17 use 0.2" },
   { crate = "getrandom@0.2", reason = "ring uses 0.2; rand 0.10 and uuid use 0.4" },
   { crate = "getrandom@0.3", reason = "rand_core 0.9 (opentelemetry_sdk), tempfile and wezterm-blob-leases use 0.3; rand 0.10 and uuid use 0.4" },

@@ -3,12 +3,12 @@
 use std::fmt;
 use std::io;
 
-use mu_client::{ClientError, PortalClient};
+use mu_client::{ClientError, LayoutVersion, PortalClient, SaveError};
 use mu_config::{Choice, Kind, Os};
 use tokio::sync::mpsc;
 
 use crate::edge::{Picture, PictureAnswer, PictureFailure, PictureResult};
-use crate::input::{ControlError, Effect, Input};
+use crate::input::{ControlError, Effect, Input, LayoutError};
 use crate::plan::plan_message;
 
 /// The kind of a task of the client: a call to the server, or a timer of the client.
@@ -197,11 +197,12 @@ impl Calls {
             Effect::SaveLayout {
                 name,
                 plan,
+                base,
                 device,
                 then,
             } => self.spawn(
                 Call::Layout,
-                save_layout(client, name, plan_message(plan), device, then),
+                save_layout(client, name, plan_message(plan), base, device, then),
             ),
             Effect::UseLayout {
                 device,
@@ -210,7 +211,7 @@ impl Calls {
             } => self.spawn(Call::Layout, async move {
                 let name = name.as_deref().unwrap_or_default();
                 let used = client.use_layout(&device, name, key_of(&choice)).await;
-                Input::LayoutSaved(used.map_err(|error| text_of(&error, UNKNOWN_RESULT)))
+                Input::LayoutSaved(used.map(|()| None).map_err(|error| failed(&error)))
             }),
             Effect::ListLayouts { next } => self.spawn(Call::Layout, async move {
                 let names = client
@@ -231,12 +232,13 @@ impl Calls {
     }
 }
 
-/// The save of the layout `name` with `plan`. The device layer of `device` then names the
+/// The save of the layout `name` with `plan` over the version `base`. The device layer of `device` then names the
 /// layout as `then` says.
 async fn save_layout(
     client: PortalClient,
     name: String,
     plan: mu_proto::Plan,
+    base: Option<LayoutVersion>,
     device: String,
     then: Option<Choice>,
 ) -> Input {
@@ -247,9 +249,15 @@ async fn save_layout(
     };
     let call = async {
         client
-            .save_layout(&name, plan, device, key)
+            .save_layout(&name, plan, base.as_ref(), device, key)
             .await
-            .map_err(|error| text_of(&error, UNKNOWN_RESULT))
+            .map_err(|error| match error {
+                SaveError::Conflict { existing, message } => LayoutError::Conflict {
+                    existing,
+                    reason: message,
+                },
+                SaveError::Call(error) => failed(&error),
+            })
     };
     Input::LayoutSaved(call.await)
 }
@@ -257,6 +265,11 @@ async fn save_layout(
 /// The end of the text of a save or a choice of a layout that got no answer in time. The
 /// server can still do the write.
 const UNKNOWN_RESULT: &str = ", so the server can have the change or not";
+
+/// The error of a write of a layout that failed with `error`.
+fn failed(error: &ClientError) -> LayoutError {
+    LayoutError::Failed(text_of(error, UNKNOWN_RESULT))
+}
 
 /// The key of the entry of `choice`, or none for the field `layout`.
 fn key_of(choice: &Choice) -> Option<&str> {

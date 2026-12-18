@@ -279,6 +279,8 @@ message GetClientConfigResponse {
   // Each key of `[keys]`, by its canonical name, that a later layer replaced because the two
   // clash. The client removes each default that clashes with it.
   repeated string shadowed_keys = 17;
+  // The version of `layout`, as in `NamedLayout`. Empty for a built-in layout.
+  string layout_version = 18;
 }
 
 // A whole layout: its lines, its quiet streams and the tables of its outputs.
@@ -327,6 +329,9 @@ message NamedLayout {
   Plan plan = 3;
   // Whether mu ships the layout.
   bool built_in = 4;
+  // The version of the layout file, which comes from its bytes. Empty for a built-in layout,
+  // because it has no file.
+  string version = 5;
 }
 
 message Binding {
@@ -406,9 +411,24 @@ message SaveLayoutRequest {
   // A world id or the name of a game. With a device, the entry of this key of `[world-layouts]`
   // then names the layout. Empty for the field `layout`.
   string key = 4;
+  // The version of the layout file that the save started from. Empty for a new layout: no file
+  // with this name may exist then.
+  string base_version = 5;
 }
 
-message SaveLayoutResponse {}
+message SaveLayoutResponse {
+  // The version of the layout file that the save wrote. Never empty.
+  string version = 1;
+}
+
+// The detail of the error of a `SaveLayout` or an `EditLayout` that the server refused because
+// of the version of the layout file.
+message LayoutConflict {
+  // The name of the layout.
+  string name = 1;
+  // The version of the file that exists. Empty if no file exists.
+  string version = 2;
+}
 
 message UseLayoutRequest {
   string device = 1;
@@ -447,6 +467,8 @@ message EditLayoutRequest {
     // Set the quiet streams. An empty list leaves none.
     PatternList quiet_streams = 11;
   }
+  // Whether a change of a built-in layout may replace a layout file that has the new name.
+  bool replace_existing = 12;
 }
 
 message SizeChange {
@@ -477,6 +499,8 @@ message EditLayoutResponse {
   Plan plan = 2;
   // Whether mu wrote the whole plan again, because no edit of one line gave the screen.
   bool rewritten = 3;
+  // The version of the layout file that the edit wrote. Never empty.
+  string version = 4;
 }
 
 message ReloadConfigRequest {}

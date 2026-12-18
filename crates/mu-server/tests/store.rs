@@ -12,7 +12,10 @@ use std::sync::{Arc, Mutex as StdMutex};
 use mu_config::{DeviceName, Echo, Kind, Os};
 use mu_core::world::{DirSnapshot, SnapEntry};
 use mu_server::service::add_request;
-use mu_server::store::{AddWorld, ClientConfig, ClientPart, Content, Store, WriteError, framed};
+use mu_server::store::{
+    AddWorld, ClientConfig, ClientPart, ConflictKind, Content, LayoutVersion, Store, WriteError,
+    framed,
+};
 use proptest::prelude::*;
 
 fn write(root: &Path, path: &str, text: &str) {
@@ -748,6 +751,7 @@ async fn a_refused_save_writes_no_layout_file() {
         .save_layout(
             "mine",
             lines_of(&["output", "editor below main"]),
+            None,
             Some("laptop"),
             None,
         )
@@ -760,25 +764,41 @@ async fn a_refused_save_writes_no_layout_file() {
 
 #[tokio::test]
 async fn a_refused_save_keeps_the_old_layout_file() {
-    let dir = world_dir();
+    let text = "place = [\"editor\"]\n";
+    let (dir, store, version) = with_mine(text).await;
     write(dir.path(), "clients/devices/laptop.toml", BAD_LAYER);
+    let plan = lines_of(&["output", "editor below main"]);
+    let error = store
+        .save_layout("mine", plan, Some(version), Some("laptop"), None)
+        .await
+        .expect_err("the device layer is bad")
+        .to_string();
+    assert!(error.contains("clients/devices/laptop.toml"), "{error}");
+    assert_eq!(mine_of(&dir), text);
+}
+
+#[tokio::test]
+async fn an_edit_of_a_file_with_a_bad_name_gives_its_notice() {
+    use mu_config::layout::{BlockId, Change};
+    let dir = world_dir();
     write(
         dir.path(),
-        "clients/layouts/mine.toml",
-        "place = [\"editor\"]\n",
+        "clients/layouts/Mine.toml",
+        "place = [\"output\"]\n",
     );
+    let notice = part(dir.path())
+        .notices()
+        .into_iter()
+        .find(|notice| notice.path == "clients/layouts/Mine.toml")
+        .expect("a notice of the file");
     let store = open(dir.path());
-    store
-        .save_layout(
-            "mine",
-            lines_of(&["output", "editor below main"]),
-            Some("laptop"),
-            None,
-        )
+    let hide = Change::Hide(BlockId::new("tabs").expect("an id"));
+    let error = store
+        .edit_layout("Mine", hide, None, None, false)
         .await
-        .expect_err("the device layer is bad");
-    let text = fs::read_to_string(dir.path().join("clients/layouts/mine.toml")).unwrap();
-    assert_eq!(text, "place = [\"editor\"]\n");
+        .expect_err("Mine is no layout name")
+        .to_string();
+    assert!(error.contains(&notice.text), "{error}");
 }
 
 #[tokio::test]
@@ -789,7 +809,7 @@ async fn a_refused_edit_of_a_built_in_layout_writes_no_layout_file() {
     let store = open(dir.path());
     let hide = Change::Hide(BlockId::new("tabs").expect("an id"));
     store
-        .edit_layout("default", hide, Some("laptop"), None)
+        .edit_layout("default", hide, Some("laptop"), None, false)
         .await
         .expect_err("the device layer is bad");
     assert!(
@@ -817,6 +837,7 @@ async fn a_device_file_that_the_server_cannot_read_writes_no_layout_file() {
         .save_layout(
             "mine",
             lines_of(&["output", "editor below main"]),
+            None,
             Some("laptop"),
             None,
         )
@@ -835,6 +856,7 @@ async fn a_save_stores_the_lines_as_mu_writes_them() {
             lines_of(&["  output  ", "editor   below   main"]),
             None,
             None,
+            None,
         )
         .await
         .expect("the save");
@@ -850,7 +872,7 @@ async fn a_line_over_256_characters_is_refused() {
     let long = format!("editor{}", " ".repeat(251));
     assert_eq!(long.chars().count(), 257);
     let error = store
-        .save_layout("mine", lines_of(&[&long]), None, None)
+        .save_layout("mine", lines_of(&[&long]), None, None, None)
         .await
         .expect_err("a long line")
         .to_string();
@@ -980,6 +1002,7 @@ async fn a_save_that_makes_a_good_layer_bad_writes_no_layout_file() {
         .save_layout(
             "mine",
             lines_of(&["output", "editor below main"]),
+            None,
             Some("laptop"),
             None,
         )
@@ -1034,6 +1057,7 @@ async fn a_link_to_a_directory_is_not_written() {
             lines_of(&["output", "editor below main"]),
             None,
             None,
+            None,
         )
         .await
         .expect_err("a link to a directory")
@@ -1065,12 +1089,195 @@ async fn a_link_to_nothing_is_not_written() {
             lines_of(&["output", "editor below main"]),
             None,
             None,
+            None,
         )
         .await
         .expect_err("a link to nothing")
         .to_string();
     assert!(error.contains("a link to nothing"), "{error}");
     assert!(!dir.path().join("gone.toml").exists());
+}
+
+// The version that a save names.
+
+const MINE: &str = "clients/layouts/mine.toml";
+const TWO_LINES: &[&str] = &["output", "editor below main"];
+
+/// Saves the layout `mine` with `lines` over the version `base`.
+async fn save_mine(
+    store: &Arc<Store>,
+    lines: &[&str],
+    base: Option<LayoutVersion>,
+) -> Result<LayoutVersion, WriteError> {
+    store
+        .save_layout("mine", lines_of(lines), base, None, None)
+        .await
+}
+
+/// The kind of the conflict that `result` holds.
+fn conflict(result: Result<LayoutVersion, WriteError>) -> ConflictKind {
+    match result {
+        Err(WriteError::Conflict(conflict)) if conflict.name == "mine" => conflict.kind,
+        other => panic!("no conflict of mine: {other:?}"),
+    }
+}
+
+fn mine_of(dir: &tempfile::TempDir) -> String {
+    fs::read_to_string(dir.path().join(MINE)).expect("the layout file")
+}
+
+/// A store whose layout `mine` is the text `text`, and the version of it. The store can lack the
+/// layout because the file is bad, so the version comes from a refused save.
+async fn with_mine(text: &str) -> (tempfile::TempDir, Arc<Store>, LayoutVersion) {
+    let dir = world_dir();
+    write(dir.path(), MINE, text);
+    let store = open(dir.path());
+    let ConflictKind::Exists(version) = conflict(save_mine(&store, TWO_LINES, None).await) else {
+        panic!("the file exists");
+    };
+    (dir, store, version)
+}
+
+#[tokio::test]
+async fn a_save_with_the_last_version_lands() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    let first = save_mine(&store, TWO_LINES, None).await.expect("the first");
+    save_mine(&store, &["output", "editor above main"], Some(first))
+        .await
+        .expect("the second");
+    assert!(mine_of(&dir).contains("editor above main"));
+}
+
+#[tokio::test]
+async fn a_save_from_an_older_version_is_refused() {
+    let (dir, store, old) = with_mine("place = [\"editor\"]\n").await;
+    let tabs = ["output", "editor below main", "tabs at top"];
+    let newer = save_mine(&store, &tabs, Some(old.clone()))
+        .await
+        .expect("the first client");
+    let refused = save_mine(&store, TWO_LINES, Some(old)).await;
+    assert_eq!(conflict(refused), ConflictKind::Changed(newer));
+    assert!(mine_of(&dir).contains("tabs at top"));
+}
+
+#[tokio::test]
+async fn a_save_over_a_hand_edit_is_refused() {
+    let text = "place = [\"output\", \"editor below main\"]\n";
+    let (dir, store, version) = with_mine(text).await;
+    let edited = "place = [\"output\", \"editor below main\", \"tabs at top\"]\n";
+    write(dir.path(), MINE, edited);
+    let refused = save_mine(&store, &["output", "editor above main"], Some(version)).await;
+    assert!(matches!(conflict(refused), ConflictKind::Changed(_)));
+    assert_eq!(mine_of(&dir), edited);
+    // The refused save read the directory again.
+    let (layouts, _) = store.client().layouts();
+    let served = layouts.iter().find(|layout| layout.name == "mine");
+    assert!(served.is_some_and(|mine| mine.plan.place.contains(&"tabs at top".to_owned())));
+}
+
+#[tokio::test]
+async fn a_save_with_no_version_replaces_nothing() {
+    let text = "place = [\"output\", \"editor above main\"]\n";
+    let (dir, store, version) = with_mine(text).await;
+    let refused = save_mine(&store, TWO_LINES, None).await;
+    assert_eq!(conflict(refused), ConflictKind::Exists(version));
+    assert_eq!(mine_of(&dir), text);
+}
+
+#[tokio::test]
+async fn a_bad_file_has_a_version_too() {
+    let (dir, store, version) = with_mine("place = ").await;
+    assert_eq!(mine_of(&dir), "place = ");
+    save_mine(&store, TWO_LINES, Some(version))
+        .await
+        .expect("a save that names the version");
+    assert!(mine_of(&dir).contains("editor below main"));
+}
+
+#[tokio::test]
+async fn a_save_of_a_gone_layout_is_refused() {
+    let (dir, store, version) = with_mine("place = [\"editor\"]\n").await;
+    fs::remove_file(dir.path().join(MINE)).expect("the file");
+    let refused = save_mine(&store, TWO_LINES, Some(version)).await;
+    assert_eq!(conflict(refused), ConflictKind::Gone);
+    assert!(!dir.path().join(MINE).exists());
+}
+
+#[tokio::test]
+async fn a_refused_version_leaves_the_device_file() {
+    let (dir, store, _) = with_mine("place = [\"editor\"]\n").await;
+    let refused = store
+        .save_layout("mine", lines_of(TWO_LINES), None, Some("laptop"), None)
+        .await;
+    assert!(matches!(conflict(refused), ConflictKind::Exists(_)));
+    assert!(!dir.path().join("clients/devices/laptop.toml").exists());
+}
+
+#[tokio::test]
+async fn two_saves_at_the_same_time() {
+    let (dir, store, version) = with_mine("place = [\"editor\"]\n").await;
+    let contents = [
+        ["output", "editor above main"],
+        ["output", "editor below main"],
+    ];
+    let [first, second] = contents.each_ref().map(|lines| {
+        let base = Some(version.clone());
+        save_mine(&store, lines, base)
+    });
+    let (first, second) = tokio::join!(first, second);
+    let landed = match (first, second) {
+        (Ok(version), refused) | (refused, Ok(version)) => {
+            assert_eq!(conflict(refused), ConflictKind::Changed(version.clone()));
+            version
+        }
+        other => panic!("no save landed: {other:?}"),
+    };
+    let (layouts, _) = store.client().layouts();
+    let served = layouts.iter().find(|layout| layout.name == "mine");
+    assert_eq!(
+        served.and_then(|mine| mine.version.clone()),
+        Some(landed),
+        "{}",
+        mine_of(&dir)
+    );
+}
+
+#[tokio::test]
+async fn a_save_to_a_fifo_is_refused() {
+    let dir = world_dir();
+    fs::create_dir_all(dir.path().join("clients/layouts")).unwrap();
+    let status = std::process::Command::new("mkfifo")
+        .arg(dir.path().join(MINE))
+        .status()
+        .expect("mkfifo");
+    assert!(status.success());
+    let store = open(dir.path());
+    let error = save_mine(&store, TWO_LINES, None)
+        .await
+        .expect_err("a FIFO")
+        .to_string();
+    assert!(
+        error.contains(MINE) && error.contains("no regular file"),
+        "{error}"
+    );
+}
+
+#[tokio::test]
+async fn a_save_to_a_file_that_the_server_cannot_read_is_refused() {
+    let dir = world_dir();
+    let text = "place = [\"editor\"]\n";
+    write(dir.path(), MINE, text);
+    let path = dir.path().join(MINE);
+    lock(&path);
+    let store = open(dir.path());
+    let result = save_mine(&store, TWO_LINES, None).await;
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(
+        matches!(&result, Err(WriteError::Failed(error)) if error.contains(MINE)),
+        "{result:?}"
+    );
+    assert_eq!(mine_of(&dir), text);
 }
 
 #[tokio::test]
@@ -1083,6 +1290,7 @@ async fn a_write_whose_caller_goes_away_still_ends_with_a_reload() {
         let save = store.save_layout(
             "mine",
             lines_of(&["output", "editor below main"]),
+            None,
             None,
             None,
         );

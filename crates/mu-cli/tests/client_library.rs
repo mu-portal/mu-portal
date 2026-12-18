@@ -666,6 +666,7 @@ fn a_layout_entry_of_a_world_marks_its_span() {
             .save_layout(
                 "mine",
                 mu_proto::Plan::default(),
+                None,
                 Some("laptop"),
                 Some("alpha/aria"),
             )

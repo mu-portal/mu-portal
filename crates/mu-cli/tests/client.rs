@@ -2616,6 +2616,156 @@ async fn attached_as(worlds: &[&str], config: &ConfigDir, device: &str) -> (Sess
     (session, client)
 }
 
+// A save that the server refuses because the layout file is another one.
+
+/// The lines of a layout with tabs.
+const WITH_TABS: &[&str] = &["output", "tabs above main", "editor below main"];
+/// The lines of the built-in layout with no tabs.
+const NO_TABS: &[&str] = &["output", "editor below main", "statusline below editor"];
+
+/// Waits until `count` rows hold `text`, and the tabs are on the screen or not, as `tabs` says.
+/// The warning that came last shows two times: in the alert bar and in the pane.
+async fn wait_warning(client: &PtyClient, text: &str, count: usize, tabs: bool) {
+    client
+        .wait_rows(&format!("{count} rows with {text:?}"), |rows| {
+            rows.iter().filter(|row| row.contains(text)).count() == count
+                && rows[0].starts_with("[alpha/aria]") == tabs
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn a_hand_edit_wins_over_a_change() {
+    let config = layout_dir(WITH_TABS, "");
+    let (session, mut client) = attached_showing(&["alpha/aria"], &config).await;
+    let hand = ["output", "editor below main"];
+    let config = config.file("clients/layouts/mine.toml", &layout_file(&hand));
+    let side = "output as side right of main";
+    command(&mut client, &format!("/place {side}"));
+    // The layout of the server is on the screen, with no tabs and no second pane.
+    wait_warning(
+        &client,
+        "the layout mine changed on the server first",
+        2,
+        false,
+    )
+    .await;
+    assert!(!client.rows().iter().any(|row| row.contains('│')));
+    assert_eq!(place_of(config.path(), "mine"), hand);
+    after_save(
+        &session,
+        &mut client,
+        format!("/place {side}\r").as_bytes(),
+        "the change after the hand edit",
+        |shown| shown.contains(side),
+    )
+    .await;
+    assert_eq!(
+        place_of(config.path(), "mine"),
+        [&hand[..], &[side]].concat()
+    );
+}
+
+#[tokio::test]
+async fn a_gone_layout_is_not_written_again() {
+    let config = layout_dir(WITH_TABS, "");
+    let (_session, mut client) = attached_showing(&["alpha/aria"], &config).await;
+    let file = config.path().join("clients/layouts/mine.toml");
+    std::fs::remove_file(&file).unwrap();
+    command(&mut client, "/pane hide tabs");
+    client
+        .wait_rows("the warning and the built-in layout", |rows| {
+            joined(rows).contains("the layout mine is gone")
+                && rows[0].starts_with("[alpha/aria]")
+                && rows[23].contains("alpha/aria")
+        })
+        .await;
+    assert!(!file.exists());
+}
+
+/// A client on a server whose layout file `laptop` has the lines of [`BARE`]. It shows the
+/// built-in layout, and the warning that `laptop` exists, after `/pane hide tabs`.
+async fn warned() -> (Session, PtyClient, ConfigDir) {
+    let config = ConfigDir::empty().file("clients/layouts/laptop.toml", &layout_file(BARE));
+    let (session, mut client) = attached_showing(&["alpha/aria"], &config).await;
+    command(&mut client, "/pane hide tabs");
+    wait_warning(&client, "a layout named laptop exists", 2, true).await;
+    (session, client, config)
+}
+
+/// Runs `/pane hide tabs`, and waits until the layout of the device is `laptop`.
+async fn replace_laptop(session: &Session, client: &mut PtyClient) {
+    after_save(
+        session,
+        client,
+        b"/pane hide tabs\r",
+        "the layout of the device",
+        |shown| has_config_line(shown, "layout = \"laptop\" # clients/devices/laptop.toml"),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_taken_name_is_replaced_by_the_same_change() {
+    let (session, mut client, config) = warned().await;
+    assert_eq!(place_of(config.path(), "laptop"), BARE);
+    assert!(!config.path().join("clients/devices/laptop.toml").exists());
+    replace_laptop(&session, &mut client).await;
+    assert_eq!(place_of(config.path(), "laptop"), NO_TABS);
+}
+
+#[tokio::test]
+async fn a_layout_that_changed_after_the_warning_stays() {
+    let (session, mut client, config) = warned().await;
+    let url = server_url(session.server.socket());
+    let args = ["layout", "place", "laptop", "tabs at top", "--server", &url];
+    let edit = mu_async(&args, &[]).await;
+    assert!(edit.status.success(), "{}", support::stderr(&edit));
+    let other = [BARE, &["tabs at top"]].concat();
+    dismiss(&mut client).await;
+    command(&mut client, "/pane hide tabs");
+    wait_warning(&client, "a layout named laptop exists", 3, true).await;
+    assert_eq!(place_of(config.path(), "laptop"), other);
+    replace_laptop(&session, &mut client).await;
+    assert_eq!(place_of(config.path(), "laptop"), NO_TABS);
+}
+
+#[tokio::test]
+async fn a_save_under_a_taken_name() {
+    let config = ConfigDir::empty().file("clients/layouts/evening.toml", &layout_file(BARE));
+    let (session, mut client) = attached_showing(&["alpha/aria"], &config).await;
+    command(&mut client, "/layout save evening");
+    wait_warning(&client, "a layout named evening exists", 2, true).await;
+    assert_eq!(place_of(config.path(), "evening"), BARE);
+    let shown = config_of(&session).await;
+    assert!(
+        has_config_line(&shown, "layout = \"default\" # default"),
+        "{shown}"
+    );
+}
+
+#[tokio::test]
+async fn two_quick_changes_both_land() {
+    let config = layout_dir(WITH_TABS, "");
+    let (session, mut client) = attached_showing(&["alpha/aria"], &config).await;
+    after_save(
+        &session,
+        &mut client,
+        b"/pane hide tabs\r/place output as side right of main\r",
+        "the second change",
+        |shown| shown.contains("output as side right of main"),
+    )
+    .await;
+    assert_eq!(
+        place_of(config.path(), "mine"),
+        [
+            "output",
+            "editor below main",
+            "output as side right of main"
+        ]
+    );
+}
+
 /// The rows as one text, with a space between two rows. A long notice wraps over several rows.
 fn joined(rows: &[String]) -> String {
     rows.iter()
