@@ -9,6 +9,7 @@ use std::time::Duration;
 use futures::StreamExt as _;
 use futures::future::BoxFuture;
 use futures::stream::FuturesUnordered;
+use jiff::tz::TimeZone;
 use mu_model::{Change, Core, Listener, Panic};
 use ratatui::Terminal;
 use ratatui::layout::Size;
@@ -104,7 +105,9 @@ pub async fn run<D>(
 where
     D: Future<Output = Panic> + Send + 'static,
 {
-    let mut model = Model::new(core);
+    // The system gives no zone in a container with no zone data, so the times are in UTC there.
+    let zone = TimeZone::try_system().unwrap_or(TimeZone::UTC);
+    let mut model = Model::new(core).with_time_zone(zone);
     // The probe sets mode 2027, so a panic before its replies turns the mode off.
     let restore = Arc::new(Restore::default());
     restore.set_grapheme_mode(true);

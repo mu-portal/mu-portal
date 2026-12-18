@@ -12,6 +12,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use jiff::tz::TimeZone;
 use mu_config::KeyContext;
 use mu_config::layout::{BlockId, BlockKind, Layout};
 use mu_config::theme::{Part, Theme};
@@ -22,7 +23,9 @@ pub use mu_model::{Level, Owner, PaneId, PaneKey};
 
 use crate::editor::EditorState;
 use crate::keymap::Keymap;
+use crate::modal::Modal;
 use crate::pane::{Caps, PaneState};
+use crate::search_view::{LINES_MAX, SearchView};
 use crate::update::Effect;
 use crate::window::{led, part_of};
 
@@ -108,6 +111,8 @@ pub struct Model {
     pub(crate) edits: Edits,
     /// The edit of the core that arrange mode or a drag runs.
     edit: Option<EditId>,
+    /// The time zone of the times that the client shows.
+    pub(crate) zone: TimeZone,
 }
 
 impl Model {
@@ -134,6 +139,7 @@ impl Model {
             screen: None,
             edits: Edits::default(),
             edit: None,
+            zone: TimeZone::UTC,
         };
         // Before the first configuration, the client has its built-in theme and default keys.
         if model.seen.configuration != Configuration::default() {
@@ -194,7 +200,68 @@ impl Model {
         if (loads || last.load.is_some()) && self.seen.load.is_none() {
             self.end_load();
         }
+        self.follow_search(&last);
         self.take_returned();
+    }
+
+    /// Follows the search of the core. An open search view takes the lines that changed. It goes
+    /// back to its list when the core closed the lines around a line, and it closes when the core
+    /// closed the search: after a new journal, or when its world left. A failed call gives a
+    /// warning, which an open search view shows too.
+    fn follow_search(&mut self, last: &Snapshot) {
+        let (search, around) = (self.seen.search, self.seen.around);
+        if let Some(view) = self.modal.as_mut().and_then(Modal::search_view_mut) {
+            match (search, around) {
+                (None, _) => self.modal = None,
+                (Some(search), around) => {
+                    if last.search != Some(search) {
+                        view.set_lines(self.core.search_page(None, LINES_MAX), search);
+                    }
+                    match around {
+                        None => {
+                            view.leave();
+                        }
+                        Some(around) if last.around != Some(around) => {
+                            view.set_around(&self.core.around_page(None, LINES_MAX), around);
+                        }
+                        Some(_) => {}
+                    }
+                }
+            }
+        }
+        if self.seen.search_failed
+            && let Some(reason) = self.core.take_search_failure()
+        {
+            let warning = format!("the search failed: {reason}");
+            self.say(Level::Warning, &warning, false);
+            if let Some(view) = self.modal.as_mut().and_then(Modal::search_view_mut) {
+                view.fail(warning);
+            }
+        }
+    }
+
+    /// Closes the search of the core, and its lines around a line, if no search view shows them.
+    pub(crate) fn end_search(&mut self) {
+        let view = self.modal.as_ref().and_then(Modal::search_view);
+        let shows_around = view.is_some_and(SearchView::shows_around);
+        let ends_search = view.is_none() && self.seen.search.is_some();
+        let ends_around = !shows_around && self.seen.around.is_some();
+        if ends_search {
+            self.core.search_close();
+        }
+        if ends_around {
+            self.core.around_close();
+        }
+        if ends_search || ends_around {
+            self.sync();
+        }
+    }
+
+    /// This model with `zone` as the time zone of the times that it shows.
+    #[must_use]
+    pub fn with_time_zone(mut self, zone: TimeZone) -> Self {
+        self.zone = zone;
+        self
     }
 
     /// Leaves arrange mode or the drag whose edit the core ended. A press on a border that moved
@@ -209,16 +276,15 @@ impl Model {
     }
 
     /// Follows the focus to another world, or to no world. Each edit, the matches, the completion
-    /// menu and the history search belong to the world that had it. With `first`, no world had the
-    /// focus, so the text of each loose editor moves into the editor of the world in focus.
+    /// menu, the history search and the search view belong to the world that had it. With `first`,
+    /// no world had the focus, so the text of each loose editor moves into the editor of the world
+    /// in focus.
     fn follow_focus(&mut self, first: bool) {
         self.edits.end();
         self.editors.completion_mut().edited();
-        if self
-            .modal
-            .as_ref()
-            .is_some_and(|modal| modal.menu().is_some() || modal.search().is_some())
-        {
+        if self.modal.as_ref().is_some_and(|modal| {
+            modal.menu().is_some() || modal.search().is_some() || modal.search_view().is_some()
+        }) {
             self.modal = None;
         }
         if first && let Some(world) = &self.seen.focus {

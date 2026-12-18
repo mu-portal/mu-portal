@@ -5,10 +5,12 @@ use std::io;
 
 use mu_client::{ClientError, LayoutVersion, PortalClient, SaveError};
 use mu_config::{Choice, Kind, Os};
+use mu_proto::__buffa::oneof::search_lines_request::Start;
+use mu_proto::{LineKind, SearchLinesRequest};
 use tokio::sync::mpsc;
 
-use crate::edge::{Picture, PictureAnswer, PictureFailure, PictureResult};
-use crate::input::{ControlError, Effect, Input, LayoutError};
+use crate::edge::{Picture, PictureAnswer, PictureFailure, PictureResult, SearchKinds};
+use crate::input::{ControlError, Effect, Input, LayoutError, SearchFrom};
 use crate::plan::plan_message;
 
 /// The kind of a task of the client: a call to the server, or a timer of the client.
@@ -30,6 +32,8 @@ pub enum Call {
     Layout,
     /// A request for a picture.
     Picture,
+    /// A read of lines of the journal.
+    Search,
     /// The wait before the next fetch of the configuration of the client.
     Timer,
 }
@@ -45,6 +49,7 @@ impl fmt::Display for Call {
             Self::Config => "config",
             Self::Layout => "layout",
             Self::Picture => "picture",
+            Self::Search => "search",
             Self::Timer => "timer",
         })
     }
@@ -224,6 +229,17 @@ impl Calls {
             Effect::AskPicture { event, url } => {
                 self.spawn(Call::Picture, picture_of(client, event, url));
             }
+            Effect::SearchLines {
+                world,
+                query,
+                kinds,
+                from,
+                limit,
+            } => self.spawn(Call::Search, async move {
+                let request = search_request(world, query, kinds, from, limit);
+                let found = client.search_lines(request).await;
+                Input::Searched(found.map(Box::new).map_err(|error| error.reason()))
+            }),
         }
     }
 
@@ -351,6 +367,33 @@ async fn picture_of(client: PortalClient, event: u64, url: String) -> Input {
     Input::Picture(PictureAnswer { url, result })
 }
 
+/// The request of `SearchLines` for the lines of `world` that match `query`.
+fn search_request(
+    world: Option<String>,
+    query: String,
+    kinds: SearchKinds,
+    from: SearchFrom,
+    limit: u32,
+) -> SearchLinesRequest {
+    SearchLinesRequest {
+        world: world.unwrap_or_default(),
+        query,
+        // No kind means both kinds.
+        kinds: match kinds {
+            SearchKinds::All => Vec::new(),
+            SearchKinds::Game => vec![LineKind::LINE_KIND_GAME.into()],
+            SearchKinds::Sent => vec![LineKind::LINE_KIND_SENT.into()],
+        },
+        start: match from {
+            SearchFrom::Newest => None,
+            SearchFrom::Before(seq) => Some(Start::Before(seq)),
+            SearchFrom::After(seq) => Some(Start::After(seq)),
+        },
+        limit,
+        ..Default::default()
+    }
+}
+
 /// The [`ControlError`] of a control call, such as a connect, that gave `error`: a refusal of what the
 /// user asked, else a failed call. The reason is [`ClientError::reason`].
 fn control_error(error: &ClientError) -> ControlError {
@@ -411,6 +454,7 @@ mod tests {
             (Call::Config, "config"),
             (Call::Layout, "layout"),
             (Call::Picture, "picture"),
+            (Call::Search, "search"),
             (Call::Timer, "timer"),
         ];
         for (call, word) in words {

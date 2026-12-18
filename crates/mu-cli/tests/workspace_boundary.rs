@@ -169,12 +169,10 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
         &[
             "futures",
             "hex",
-            "nucleo-matcher",
             "proptest",
             "tokio",
             "tracing",
             "tracing-subscriber",
-            "unicode-segmentation",
         ],
     ),
     (
@@ -186,6 +184,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "base64",
             "futures",
             "insta",
+            "jiff",
             "proptest",
             "ratatui",
             "ratatui-textarea",

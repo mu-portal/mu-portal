@@ -6,10 +6,12 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
+use mu_config::ansi::plain;
+use mu_config::matching::Query;
 use thiserror::Error;
 use tokio::sync::broadcast;
 
-use crate::event::{Event, NewEvent, Seq};
+use crate::event::{Event, EventKind, NewEvent, Seq, Source};
 use crate::id::WorldId;
 use crate::world::Exponential;
 use ulid::Ulid;
@@ -88,14 +90,166 @@ pub struct Opened {
     pub events: Vec<Event>,
 }
 
+/// The kinds of line that a search reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LineKinds {
+    /// The lines of the game: the events of the kind `line` from the game.
+    pub game: bool,
+    /// The sent lines: the events of the kind `input` from the player.
+    pub sent: bool,
+}
+
+impl LineKinds {
+    /// The lines of the game and the sent lines.
+    pub const BOTH: Self = Self {
+        game: true,
+        sent: true,
+    };
+
+    /// Whether `event` is a line of one of these kinds. No other event is a line.
+    #[must_use]
+    pub fn holds(self, event: &Event) -> bool {
+        match (event.kind, event.source) {
+            (EventKind::Line, Source::Game) => self.game,
+            (EventKind::Input, Source::Player) => self.sent,
+            _ => false,
+        }
+    }
+}
+
+/// Where a search starts, and its direction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchStart {
+    /// From the newest event to older events.
+    Newest,
+    /// The events with a number below this one, the newest first.
+    Before(Seq),
+    /// The events with a number above this one, the oldest first.
+    After(Seq),
+}
+
+/// What a search of the journal reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SearchRequest {
+    /// The world whose lines the search reads, or none for the lines of each world.
+    pub world: Option<WorldId>,
+    /// The search text. A line matches if [`Query::find`] gives places for its text as the
+    /// screen shows it.
+    pub query: Query,
+    /// The kinds of line.
+    pub kinds: LineKinds,
+    /// The start and the direction of the read.
+    pub start: SearchStart,
+    /// The most lines of the page. 0 counts as 1.
+    pub limit: usize,
+    /// The most rows that the call examines. 0 counts as 1.
+    pub step: usize,
+}
+
+impl SearchRequest {
+    /// Whether `event` is a line that this search gives.
+    #[must_use]
+    pub fn takes(&self, event: &Event) -> bool {
+        self.world
+            .as_ref()
+            .is_none_or(|world| *world == event.world)
+            && self.kinds.holds(event)
+            && self.query.find(&plain(&event.text)).is_some()
+    }
+}
+
+/// The lines that one call of a search found.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SearchPage {
+    /// The lines that match, in the order of the read.
+    pub events: Vec<Event>,
+    /// The number of the last row that the call examined, if the call stopped at its limit or at
+    /// its step. The next call starts there, in the same direction. None if the read ran out of
+    /// rows.
+    pub next: Option<Seq>,
+    /// The time of the last row that the call examined, or none if it examined no row.
+    pub reached: Option<SystemTime>,
+    /// The count of rows that the call examined.
+    pub examined: usize,
+    /// Whether an index chose the rows that the call examined.
+    pub indexed: bool,
+}
+
+/// The page of one call of a search while the call reads its rows.
+pub(crate) struct SearchRun<'a> {
+    request: &'a SearchRequest,
+    page: SearchPage,
+    /// The number of the last row that the call examined.
+    last: Option<Seq>,
+}
+
+impl<'a> SearchRun<'a> {
+    pub(crate) fn new(request: &'a SearchRequest, indexed: bool) -> Self {
+        Self {
+            request,
+            page: SearchPage {
+                events: Vec::new(),
+                next: None,
+                reached: None,
+                examined: 0,
+                indexed,
+            },
+            last: None,
+        }
+    }
+
+    /// The most rows that the call examines.
+    pub(crate) fn step(&self) -> usize {
+        self.request.step.max(1)
+    }
+
+    /// Whether the call examines one more row: it has fewer lines than its limit, and it
+    /// examined fewer rows than its step.
+    pub(crate) fn open(&self) -> bool {
+        self.page.events.len() < self.request.limit.max(1) && self.page.examined < self.step()
+    }
+
+    /// Counts `event` as examined. True if it is a line that the search gives, which the caller
+    /// then gives to [`Self::keep`].
+    pub(crate) fn examine(&mut self, event: &Event) -> bool {
+        self.page.examined += 1;
+        self.page.reached = Some(event.time);
+        self.last = Some(event.seq);
+        self.request.takes(event)
+    }
+
+    pub(crate) fn keep(&mut self, event: Event) {
+        self.page.events.push(event);
+    }
+
+    /// Examines the events of `events` while the call is open. True if `events` ran out.
+    fn walk<'e>(&mut self, mut events: impl Iterator<Item = &'e Event>) -> bool {
+        while self.open() {
+            let Some(event) = events.next() else {
+                return true;
+            };
+            if self.examine(event) {
+                self.keep(event.clone());
+            }
+        }
+        false
+    }
+
+    /// The page. `ran_out` says that the read had no row left, and not that the call stopped.
+    pub(crate) fn finish(mut self, ran_out: bool) -> SearchPage {
+        self.page.next = if ran_out { None } else { self.last };
+        self.page
+    }
+}
+
 /// The encoding of a hash chain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Chain {
     /// The chain of the journal format 1 and of a backup of the version 1. Each hash covers
     /// the id of the world of its event.
     V1,
-    /// The chain of the journal format 2 and of a backup of the version 2. Each hash covers
-    /// the key of the world of its event.
+    /// The chain of the journal format 2, of each later format, and of a backup of the version 2.
+    /// Each hash covers the key of the world of its event.
     V2,
 }
 
@@ -222,6 +376,15 @@ pub trait Journal: Send + Sync + 'static {
         from: Seq,
         limit: usize,
     ) -> Result<Vec<Event>, JournalError>;
+
+    /// The lines that `request` asks for. One call examines at most `request.step` rows under
+    /// one hold of the lock, and it stops before that with `request.limit` lines. A search
+    /// changes nothing in the journal.
+    ///
+    /// # Errors
+    ///
+    /// [`JournalError`] when the journal cannot read.
+    fn search(&self, request: &SearchRequest) -> Result<SearchPage, JournalError>;
 
     /// Gives the events of the world `old` to the id `new`, so a read of `new` gives them and
     /// a read of `old` gives none. A world with no event is a success. No event is recorded.
@@ -428,6 +591,26 @@ impl Journal for MemoryJournal {
         limit: usize,
     ) -> Result<Vec<Event>, JournalError> {
         Ok(self.lock().from(from, limit, |event| event.world == *world))
+    }
+
+    fn search(&self, request: &SearchRequest) -> Result<SearchPage, JournalError> {
+        let inner = self.lock();
+        let first = inner.first().0;
+        // The count of the events with a number below `seq`.
+        let below = |seq: u64| {
+            usize::try_from(seq.saturating_sub(first))
+                .unwrap_or(usize::MAX)
+                .min(inner.events.len())
+        };
+        let mut run = SearchRun::new(request, false);
+        let ran_out = match request.start {
+            SearchStart::Newest => run.walk(inner.events.iter().rev()),
+            SearchStart::Before(seq) => run.walk(inner.events.range(..below(seq.0)).rev()),
+            SearchStart::After(seq) => {
+                run.walk(inner.events.range(below(seq.0.saturating_add(1))..))
+            }
+        };
+        Ok(run.finish(ran_out))
     }
 
     fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), JournalError> {

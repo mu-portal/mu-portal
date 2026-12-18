@@ -214,7 +214,7 @@ WHILE the scope is all worlds, each row SHALL show the id of the world of its li
 - **THEN** the last two rows of the list hold `2026-12-17 20:03  alpha/aria  a dragon` and `2026-12-17 20:03  beta/bryn  two dragons`, from top to bottom
 
 ### Requirement: Enter shows a line among the lines around it
-WHEN the user runs `modal-run` on a selected row of the list, the view SHALL show the lines of the world of that line, from the journal, with that line selected. It SHALL show the lines of the game and the sent lines, in the order of the journal, with the oldest at the top. The pane of the world SHALL NOT scroll. IF no row is selected, THEN `modal-run` SHALL do nothing.
+WHEN the user runs `modal-run` on a selected row of the list, the view SHALL show the lines of the world of that line, from the journal, with that line selected. It SHALL show the lines of the game and the sent lines, in the order of the journal, with the oldest at the top. The pane of the world SHALL NOT scroll. IF no row is selected, THEN `modal-run` SHALL do nothing. IF the server no longer has the world of the selected line, THEN `modal-run` SHALL do nothing.
 
 #### Scenario: The lines around a line
 - **GIVEN** the client runs in the time zone UTC, and the journal holds the lines `one`, `a dragon` and `three` of the game for `alpha/aria`, in this order
@@ -227,6 +227,12 @@ WHEN the user runs `modal-run` on a selected row of the list, the view SHALL sho
 - **GIVEN** `alpha/aria` has the focus, the journal holds the lines `two dragons` and `a cave` for `beta/bryn`, and the search view shows `two dragons` with all worlds
 - **WHEN** the user selects the row of `two dragons` and presses Enter
 - **THEN** the view shows the rows `two dragons` and `a cave`, and the top row of the frame holds `beta/bryn`
+
+#### Scenario: A line of a world that the server no longer has
+- **GIVEN** the journal holds the lines `two dragons` and `a cave` for `beta/bryn`, and the search view shows them with all worlds
+- **AND** the server no longer lists `beta/bryn`
+- **WHEN** the user selects the row of `two dragons` and presses Enter
+- **THEN** the server gets no call, and the view still shows the 2 rows of the search
 
 #### Scenario: The pane stays
 - **GIVEN** the output pane of `alpha/aria` shows its newest line `three`, and the search view is open

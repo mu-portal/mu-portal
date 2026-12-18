@@ -4,9 +4,9 @@ use std::time::Duration;
 
 use mu_client::{ClientEvent, LayoutVersion, Send, SendAnswer, SendId};
 use mu_config::{Choice, layout::LayoutFile};
-use mu_proto::{GetClientConfigResponse, World};
+use mu_proto::{GetClientConfigResponse, SearchLinesResponse, World};
 
-use crate::edge::PictureAnswer;
+use crate::edge::{PictureAnswer, SearchKinds};
 
 /// One input of the state: an item of the stream, the answer of a call, or the end of a wait.
 #[derive(Clone, Debug)]
@@ -48,6 +48,8 @@ pub enum Input {
     },
     /// The answer to an [`Effect::AskPicture`].
     Picture(PictureAnswer),
+    /// The answer to an [`Effect::SearchLines`], or the reason that the call failed.
+    Searched(Result<Box<SearchLinesResponse>, String>),
     /// Time passed, so a notice can go.
     Tick,
 }
@@ -84,6 +86,17 @@ pub enum ControlError {
     /// The call failed: an error of the connection, an error of the server, or no answer in
     /// time.
     Failed(String),
+}
+
+/// Where a call of `SearchLines` starts, and its direction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchFrom {
+    /// From the newest line to older lines.
+    Newest,
+    /// The lines with a sequence number below this one, the newest first.
+    Before(u64),
+    /// The lines with a sequence number above this one, the oldest first.
+    After(u64),
 }
 
 /// What the program must do for the state.
@@ -152,5 +165,19 @@ pub enum Effect {
         event: u64,
         /// The URL of the picture.
         url: String,
+    },
+    /// Ask the server for lines of the journal, and give the answer back as an
+    /// [`Input::Searched`]. The state has at most one of these calls out.
+    SearchLines {
+        /// The world of the lines, or none for the lines of each world.
+        world: Option<String>,
+        /// The search text. An empty text matches each line.
+        query: String,
+        /// The kinds of line.
+        kinds: SearchKinds,
+        /// Where the read starts.
+        from: SearchFrom,
+        /// The most lines of the answer.
+        limit: u32,
     },
 }

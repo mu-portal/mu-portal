@@ -33,6 +33,11 @@ impl Outbox {
         self.effects.push_back(effect);
     }
 
+    /// Adds each effect of `effects` for the driver.
+    pub(crate) fn effects(&mut self, effects: impl IntoIterator<Item = Effect>) {
+        self.effects.extend(effects);
+    }
+
     /// Takes out the effects, in their order.
     pub(crate) fn take_effects(&mut self) -> Vec<Effect> {
         self.effects.drain(..).collect()

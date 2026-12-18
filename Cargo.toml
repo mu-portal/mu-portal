@@ -69,6 +69,8 @@ image = { version = "0.25.10", default-features = false, features = [
   "webp",
 ] }
 insta = "1.49.0"
+# The time zone of the system, for the time of a line in the terminal client.
+jiff = "1.1.1"
 # No network and no file reads: a test checks the backup lines against one schema file.
 jsonschema = { version = "0.66.1", default-features = false }
 linkify = "0.12.0"
@@ -84,7 +86,6 @@ notify = { version = "9.0.0", default-features = false, features = [
 notify-debouncer-mini = { version = "0.8.0", default-features = false, features = [
   "macos_fsevent",
 ] }
-nucleo-matcher = "0.3.1"
 opentelemetry = { version = "0.33.1", default-features = false, features = [
   "internal-logs",
   "metrics",

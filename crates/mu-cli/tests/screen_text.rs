@@ -34,7 +34,7 @@ proptest! {
     fn the_rules_see_the_text_of_the_screen(chars in prop::collection::vec(game_char(), 0..64)) {
         let line: String = chars.into_iter().collect();
         let screen = screen_text(&line);
-        let plain = mu_core::rules::plain(&line);
+        let plain = mu_config::ansi::plain(&line);
         prop_assert_eq!(plain.as_ref(), screen.text.as_str());
     }
 }

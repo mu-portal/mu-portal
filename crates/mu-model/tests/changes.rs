@@ -9,12 +9,15 @@ use mu_config::layout::Change as LayoutChange;
 use mu_config::{Choice, Kind};
 use mu_model::{
     Bounds, Change, Changed, Command, Core, EditId, EditKind, Effect, Input, LayoutError, Level,
-    Line, NewLines, PaneId, SendMode, Setup, Snapshot, StatePart, StyledText,
+    Line, NewLines, PaneId, SearchKinds, SendMode, Setup, Snapshot, StatePart, StyledText, Toward,
 };
 use mu_proto::GetClientConfigResponse;
 use proptest::prelude::*;
 use support::store::{Store, content, version};
-use support::{ARIA, BRYN, Rig, notice, parts, reply, send_of, texts, with_side};
+use support::{
+    ARIA, BRYN, Rig, game_line, game_lines, notice, parts, reply, searches_of, send_of, texts,
+    with_side,
+};
 
 /// The store whose layout `mine` has two outputs that show the stream `pages`.
 fn two_pages() -> Store {
@@ -192,6 +195,16 @@ fn apply(rig: &Rig, reply: GetClientConfigResponse) {
 }
 
 #[test]
+fn the_lines_of_a_search_come() {
+    let rig = Rig::new();
+    rig.core
+        .search(Some(ARIA.to_owned()), "dragon".to_owned(), SearchKinds::All);
+    rig.take();
+    rig.found(vec![game_line(ARIA, 1, "a dragon")], 0, 1);
+    assert_eq!(rig.changed(), [parts(&[StatePart::Search])]);
+}
+
+#[test]
 fn an_expired_notice_names_the_notices() {
     let rig = Rig::new();
     rig.send("/nosuch");
@@ -311,6 +324,10 @@ impl Follower {
             StatePart::Configuration => mine.configuration.clone_from(&now.configuration),
             StatePart::Returned => mine.returned.clone_from(&now.returned),
             StatePart::Pictures => mine.pictures = now.pictures,
+            StatePart::Search => {
+                (mine.search, mine.search_failed) = (now.search, now.search_failed);
+            }
+            StatePart::Around => mine.around = now.around,
             StatePart::Pane(id) => {
                 let pane = now.panes.iter().find(|pane| pane.id == id);
                 let bounds = pane.expect("a named pane").bounds;
@@ -339,9 +356,35 @@ fn numbers(core: &Core) -> BTreeMap<(PaneId, u64), String> {
     lines.collect()
 }
 
+/// A step of the search of the journal or of the lines around a line, from the client or the
+/// server.
+#[derive(Clone, Copy, Debug)]
+enum Searching {
+    /// A search of `alpha/aria`, or of each world.
+    Start {
+        text: &'static str,
+        all: bool,
+    },
+    More,
+    Close,
+    Around(u64),
+    AroundMore(Toward),
+    AroundClose,
+    /// The answer to the call that is out: `lines` lines, the place of the next call, and whether
+    /// another journal gave it.
+    Give {
+        lines: u64,
+        next: u64,
+        other: bool,
+    },
+    Fail,
+    TakeFailure,
+}
+
 /// One input of the core, from its server or its client.
 #[derive(Clone, Debug)]
 enum Act {
+    Searching(Searching),
     Line(&'static str, &'static str),
     Prompt(&'static str),
     Reset(u64),
@@ -458,6 +501,23 @@ fn layout_act() -> impl Strategy<Value = Act> {
     ]
 }
 
+fn searching() -> impl Strategy<Value = Searching> {
+    let toward = prop::sample::select(vec![Toward::Older, Toward::Newer]);
+    prop_oneof![
+        3 => (prop::sample::select(vec!["", "t", "T"]), any::<bool>())
+            .prop_map(|(text, all)| Searching::Start { text, all }),
+        1 => Just(Searching::More),
+        1 => Just(Searching::Close),
+        2 => (0..9u64).prop_map(Searching::Around),
+        1 => toward.prop_map(Searching::AroundMore),
+        1 => Just(Searching::AroundClose),
+        6 => (0..3u64, 0..9u64, prop::bool::weighted(0.1))
+            .prop_map(|(lines, next, other)| Searching::Give { lines, next, other }),
+        1 => Just(Searching::Fail),
+        1 => Just(Searching::TakeFailure),
+    ]
+}
+
 fn act() -> impl Strategy<Value = Act> {
     let world = prop::sample::select(vec![ARIA, BRYN, "gamma/gil"]);
     let stream = prop::sample::select(vec!["main", "pages", "other"]);
@@ -493,6 +553,7 @@ fn act() -> impl Strategy<Value = Act> {
     prop_oneof![
         8 => (world.clone(), stream).prop_map(|(world, stream)| Act::Line(world, stream)),
         2 => world.clone().prop_map(Act::Prompt),
+        4 => searching().prop_map(Act::Searching),
         2 => (0..6u64).prop_map(Act::Reset),
         1 => Just(Act::Resume),
         1 => Just(Act::Lose),
@@ -521,6 +582,8 @@ struct Run {
     sent: Option<Send>,
     /// The URLs of the pictures that the server did not answer.
     pictures: Vec<String>,
+    /// Whether a call of `SearchLines` is with the server.
+    searches: bool,
     edits: Vec<EditId>,
     /// The snapshot directly before each command.
     before: Vec<Snapshot>,
@@ -549,6 +612,7 @@ impl Run {
             lines: 0,
             sent: None,
             pictures: Vec::new(),
+            searches: false,
             edits: Vec::new(),
             before: Vec::new(),
             store: two_pages(),
@@ -665,6 +729,7 @@ impl Run {
                 rig.line_in(world, &format!("line {}", self.lines), &[stream]);
             }
             Act::Prompt(world) => rig.prompt(world, "HP>"),
+            Act::Searching(step) => self.searching(step),
             Act::Reset(events) => rig.reset(events),
             Act::Resume => rig.resume(),
             Act::Lose => rig.lose(),
@@ -727,9 +792,44 @@ impl Run {
         shown
     }
 
+    /// Does `step` of the search or of the lines around a line.
+    fn searching(&mut self, step: Searching) {
+        let core = &self.rig.core;
+        match step {
+            Searching::Start { text, all } => {
+                let world = (!all).then(|| ARIA.to_owned());
+                core.search(world, text.to_owned(), SearchKinds::All);
+            }
+            Searching::More => core.search_more(),
+            Searching::Close => core.search_close(),
+            Searching::Around(event) => core.around(BRYN.to_owned(), event),
+            Searching::AroundMore(toward) => core.around_more(toward),
+            Searching::AroundClose => core.around_close(),
+            Searching::Give { lines, next, other } => {
+                if std::mem::take(&mut self.searches) {
+                    let journal = if other { "other" } else { support::JOURNAL };
+                    let events = game_lines((next + 1..=next + lines).rev());
+                    self.rig.found_in(journal, events, next, 5);
+                }
+            }
+            Searching::Fail => {
+                if std::mem::take(&mut self.searches) {
+                    self.rig.search_fails("down");
+                }
+            }
+            Searching::TakeFailure => {
+                let _ = core.take_search_failure();
+            }
+        }
+    }
+
     /// Takes the effects and the changes of the core.
     fn take(&mut self) -> (Vec<Effect>, Vec<Change>) {
         let (effects, changes) = self.rig.take();
+        let calls = searches_of(&effects).len();
+        // The core has at most one call of a search out.
+        assert!(calls <= usize::from(!self.searches), "{effects:?}");
+        self.searches |= calls > 0;
         if let Some(send) = send_of(&effects) {
             self.sent = Some(send);
         }

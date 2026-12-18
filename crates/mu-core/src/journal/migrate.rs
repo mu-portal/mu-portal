@@ -16,10 +16,10 @@ use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
 use rusqlite_migration::{HookError, HookResult, M, Migrations};
 use ulid::Ulid;
 
-use super::Chain;
 use super::file::{
-    self, APPLICATION_ID, FORMAT, Hash, OpenError, Origin, beside, genesis, hash_of, leftover,
-    link, link_v1, open_flags, plain_file, pragma, private, remove, remove_new, sync_dir,
+    self, APPLICATION_ID, COLUMNS, FORMAT, Hash, OpenError, Origin, TABLES, beside, genesis,
+    hash_of, leftover, link, link_v1, open_flags, plain_file, pragma, private, remove, remove_new,
+    sync_dir,
 };
 use crate::event::{Event, Seq};
 use crate::id::WorldId;
@@ -78,12 +78,30 @@ ALTER TABLE events_2 RENAME TO events;
 CREATE INDEX events_world ON events (world_key, seq);
 ";
 
-/// The suffix of the copy that a migration keeps of a file of the format 1.
-const COPY_SUFFIX: &str = ".format-1";
+/// The table of the format 3, before the hook fills it: the index of the lines. Its row id is
+/// the number of an event, and it stores the index only, with no text.
+const FORMAT_3: &str = "
+CREATE VIRTUAL TABLE line_index USING fts5(
+    text,
+    content = '',
+    columnsize = 0,
+    detail = none,
+    tokenize = 'trigram case_sensitive 1'
+);
+";
+
+/// The suffix of the copy that a migration keeps of a file of the format `from`.
+fn copy_suffix(from: i64) -> String {
+    format!(".format-{from}")
+}
 
 /// The migrations of a journal file, one for each format.
 pub(super) fn migrations() -> Migrations<'static> {
-    Migrations::new(vec![M::up(FORMAT_1), M::up_with_hook(FORMAT_2, rekey_rows)])
+    Migrations::new(vec![
+        M::up(FORMAT_1),
+        M::up_with_hook(FORMAT_2, rekey_rows),
+        M::up_with_hook(FORMAT_3, fill_index),
+    ])
 }
 
 /// Runs each migration that the file of `conn` lacks. An error names the journal file `path`.
@@ -177,9 +195,9 @@ pub struct Migrated {
 /// The caller holds the lock of the file, and `_lock` proves it.
 ///
 /// The run checks the hash chain of the old file with no write. It then writes the new journal
-/// to `<path>.new`, checks its chain, keeps a copy of the old file as `<path>.format-1`, and
-/// last puts the new file in the place of the journal file with one rename. A failure before
-/// that rename leaves the journal file as it was.
+/// to `<path>.new`, checks its chain, keeps a copy of the old file as `<path>.format-<n>` with
+/// the format `<n>` of the old file, and last puts the new file in the place of the journal file
+/// with one rename. A failure before that rename leaves the journal file as it was.
 ///
 /// # Errors
 ///
@@ -196,9 +214,10 @@ pub fn run(path: &Path, _lock: &FileLock) -> Result<Option<Migrated>, OpenError>
         otel.status_code = tracing::field::Empty,
     );
     let new = beside(path, ".new");
-    let part = beside(path, ".format-1.part");
+    let copy = beside(path, &copy_suffix(from));
+    let part = beside(&copy, ".part");
     let not_synced = span.in_scope(|| {
-        let moved = migrate(path, &new, &part);
+        let moved = migrate(path, from, &new, &copy, &part);
         if moved.is_err() {
             span.record("otel.status_code", "ERROR");
             // The next open removes what these calls leave.
@@ -212,7 +231,7 @@ pub fn run(path: &Path, _lock: &FileLock) -> Result<Option<Migrated>, OpenError>
     tracing::warn!(
         "the journal {} moved from format {from} to format {to}, and the copy of the old file is {}",
         path.display(),
-        beside(path, COPY_SUFFIX).display()
+        copy.display()
     );
     if let Some(error) = not_synced {
         tracing::warn!("the moved journal is in place, but its directory did not sync: {error}");
@@ -220,9 +239,16 @@ pub fn run(path: &Path, _lock: &FileLock) -> Result<Option<Migrated>, OpenError>
     Ok(Some(Migrated { from, to }))
 }
 
-/// The steps of [`run`] for a file of the format 1. After the new file is in the place of the
-/// journal file, an error of the sync of the directory is a value, not a failure.
-fn migrate(path: &Path, new: &Path, part: &Path) -> Result<Option<OpenError>, OpenError> {
+/// The steps of [`run`] for a file of the format `from`, with the copy `copy` of the old file.
+/// After the new file is in the place of the journal file, an error of the sync of the
+/// directory is a value, not a failure.
+fn migrate(
+    path: &Path,
+    from: i64,
+    new: &Path,
+    copy: &Path,
+    part: &Path,
+) -> Result<Option<OpenError>, OpenError> {
     let sqlite = |at: &Path| {
         let at = at.to_owned();
         move |source| OpenError::Sqlite {
@@ -244,7 +270,20 @@ fn migrate(path: &Path, new: &Path, part: &Path) -> Result<Option<OpenError>, Op
     // A refused file keeps its bytes: its close copies no WAL into it.
     old.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
         .map_err(sqlite(path))?;
-    let before = file::walk(&old, path, Chain::V1)?;
+    let before = file::walk(&old, path, from)?;
+    // A copy of another file refuses the move here, before the WAL goes into the file, so the
+    // file and its WAL keep their bytes. A file whose WAL holds frames is not the file of a copy.
+    let kept = match fs::symlink_metadata(copy) {
+        Ok(_) if wal_is_empty(path)? && same_bytes(path, copy)? => true,
+        Ok(_) => {
+            return Err(OpenError::Copy {
+                path: path.to_owned(),
+                copy: copy.to_owned(),
+            });
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+        Err(source) => return Err(io(copy)(source)),
+    };
     // The file must hold each page before its copy, so this close copies the WAL into it.
     old.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, false)
         .map_err(sqlite(path))?;
@@ -262,24 +301,12 @@ fn migrate(path: &Path, new: &Path, part: &Path) -> Result<Option<OpenError>, Op
 
     remove_new(new)?;
     remove(part)?;
-    let copy = beside(path, COPY_SUFFIX);
-    let kept = match fs::symlink_metadata(&copy) {
-        Ok(_) if same_bytes(path, &copy)? => true,
-        Ok(_) => {
-            return Err(OpenError::Copy {
-                path: path.to_owned(),
-                copy,
-            });
-        }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => false,
-        Err(source) => return Err(io(&copy)(source)),
-    };
 
     fs::copy(path, new).map_err(io(new))?;
     let mut conn = Connection::open_with_flags(new, open_flags()).map_err(sqlite(new))?;
     pragma(&conn, new, "locking_mode", "EXCLUSIVE", "exclusive")?;
     to_latest(&mut conn, path)?;
-    let after = file::walk(&conn, new, Chain::V2)?;
+    let after = file::walk(&conn, new, FORMAT)?;
     if (after.id, after.first, after.last) != (before.id, before.first, before.last) {
         return Err(OpenError::Migrated {
             path: new.to_owned(),
@@ -304,12 +331,22 @@ fn migrate(path: &Path, new: &Path, part: &Path) -> Result<Option<OpenError>, Op
         io::copy(&mut from, &mut to)
             .and_then(|_| to.sync_all())
             .map_err(io(part))?;
-        fs::rename(part, &copy).map_err(io(&copy))?;
+        fs::rename(part, copy).map_err(io(copy))?;
     }
     fs::rename(new, path).map_err(io(path))?;
     // The journal file has the new format from here on, so a directory that does not sync is
     // no failure of the migration.
     Ok(sync_dir(path).err())
+}
+
+/// Whether the `-wal` file of `path` has no byte or does not exist.
+fn wal_is_empty(path: &Path) -> Result<bool, OpenError> {
+    let wal = beside(path, "-wal");
+    match fs::metadata(&wal) {
+        Ok(metadata) => Ok(metadata.len() == 0),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
+        Err(source) => Err(OpenError::Io { path: wal, source }),
+    }
 }
 
 /// Whether the plain files `one` and `other` hold the same bytes. A thing at `other` that is
@@ -394,6 +431,18 @@ fn rekey_rows(tx: &Transaction<'_>) -> HookResult {
         )?;
     }
     tx.execute_batch(FORMAT_2_END)?;
+    Ok(())
+}
+
+/// The hook of the migration to the format 3. It writes the entry of each line that the file
+/// holds into the index.
+fn fill_index(tx: &Transaction<'_>) -> HookResult {
+    let mut select = tx.prepare(&format!("SELECT {COLUMNS} FROM {TABLES} ORDER BY e.seq"))?;
+    let mut rows = select.query([])?;
+    while let Some(row) = rows.next()? {
+        let event = file::event_of(row)?.map_err(|bad| HookError::Hook(bad.to_string()))?;
+        file::index_line(tx, &event)?;
+    }
     Ok(())
 }
 
@@ -653,8 +702,11 @@ mod tests {
         assert_eq!(journal.head().unwrap().worlds.len(), 2);
         drop(journal);
         assert_eq!(state(&old.path).unwrap(), State::Current);
-        assert_eq!(fs::read(beside(&old.path, COPY_SUFFIX)).unwrap(), before);
-        // The second open checks the chain of the format 2 again, and migrates nothing.
+        assert_eq!(
+            fs::read(beside(&old.path, &copy_suffix(1))).unwrap(),
+            before
+        );
+        // The second open checks the chain again, and migrates nothing.
         assert_eq!(FileJournal::open(&old.path).unwrap().last(), Seq(5));
     }
 
@@ -676,7 +728,7 @@ mod tests {
         let journal = FileJournal::open(&old.path).unwrap();
         assert_eq!(journal.read(Seq(1), 100).unwrap().events, old.events);
         drop(journal);
-        let copy = Connection::open(beside(&old.path, COPY_SUFFIX)).unwrap();
+        let copy = Connection::open(beside(&old.path, &copy_suffix(1))).unwrap();
         let kept: i64 = copy
             .query_row("SELECT count(*) FROM events", [], |row| row.get(0))
             .unwrap();
@@ -696,7 +748,7 @@ mod tests {
             .expect("the open is refused");
         assert!(matches!(error, OpenError::Chain { seq: 3, .. }), "{error}");
         assert_eq!(fs::read(&old.path).unwrap(), before);
-        assert!(!beside(&old.path, COPY_SUFFIX).exists());
+        assert!(!beside(&old.path, &copy_suffix(1)).exists());
         assert!(!beside(&old.path, ".new").exists());
     }
 
@@ -716,11 +768,11 @@ mod tests {
                 .pragma_update(None, "user_version", version)
                 .unwrap();
         };
-        set(3);
+        set(FORMAT + 1);
         assert_eq!(
             state(&current).unwrap(),
             State::TooNew {
-                found: 3,
+                found: FORMAT + 1,
                 supported: FORMAT
             }
         );

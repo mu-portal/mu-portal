@@ -14,7 +14,7 @@ use crate::input::{ControlError, Effect, Input, LayoutError, NextLayout};
 use crate::load::Load;
 use crate::state::State;
 use crate::state::layout_writes::{Save, Start, Write};
-use crate::state::session::{Inserted, Returns};
+use crate::state::session::{Inserted, Returns, World};
 use crate::text::echo_rows;
 
 /// Why the texts that waited came back after a Reset.
@@ -43,6 +43,15 @@ impl State {
             } => self.on_control_error(&world, error),
             Input::Config(reply) => self.on_config(reply),
             Input::Picture(answer) => self.pictures.answered(answer),
+            Input::Searched(result) => {
+                let session = &self.session;
+                let line_break = |id: &str| {
+                    let world = session.find(id).map(|index| session.at(index));
+                    world.and_then(World::line_break)
+                };
+                let next = self.searches.answered(result, &line_break);
+                self.outbox.effects(next);
+            }
             Input::RetryConfig => {
                 let stale = self.follow.wait_ended();
                 self.fetch_if(stale);
@@ -58,10 +67,11 @@ impl State {
     fn on_client(&mut self, item: ClientEvent) {
         match item {
             ClientEvent::Reset {
+                journal_id,
                 first_seq,
                 last_seq,
-                ..
             } => {
+                self.searches.journal(journal_id.as_str());
                 // The replay of the journal fills the panes of the worlds again. The panes of no
                 // world keep their lines, so their notices are still there. Before the first Reset
                 // no pane holds a line of a journal, and a command can come before that Reset.
@@ -300,6 +310,9 @@ impl State {
     /// gone until a later list holds it.
     fn learn(&mut self, worlds: Vec<ProtoWorld>) {
         self.session.learn(&worlds);
+        let session = &self.session;
+        self.searches
+            .keep_worlds(|id| session.shown().any(|(_, world)| world.id() == id));
         for listed in worlds {
             let index = self.world(&listed.id).index();
             self.session.at_mut(index).learn(listed);

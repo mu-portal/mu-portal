@@ -13,8 +13,8 @@ use std::time::Duration;
 use futures::future::BoxFuture;
 use mu_core::{
     ByteStream, Command, Event, EventKind, Handler, Journal, JournalError, LineBreak, MatchKib,
-    MemoryJournal, NewEvent, Opened, Page, Portal, PortalError, Reconnect, ResolvedWorld, Secret,
-    Seq, Transport, WorldId, WorldSetup, WorldState,
+    MemoryJournal, NewEvent, Opened, Page, Portal, PortalError, Reconnect, ResolvedWorld,
+    SearchPage, SearchRequest, Secret, Seq, Transport, WorldId, WorldSetup, WorldState,
 };
 use mu_fake_server::{FakeGame, FakeTransport};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
@@ -543,6 +543,11 @@ impl Journal for FlakyJournal {
     ) -> Result<Vec<Event>, JournalError> {
         self.read_fails()?;
         self.inner.read_world(world, from, limit)
+    }
+
+    fn search(&self, request: &SearchRequest) -> Result<SearchPage, JournalError> {
+        self.read_fails()?;
+        self.inner.search(request)
     }
 
     fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), JournalError> {

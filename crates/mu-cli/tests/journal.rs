@@ -1174,12 +1174,28 @@ async fn an_older_format_passes_the_check() {
 }
 
 #[tokio::test]
+async fn the_format_2_passes_the_check() {
+    let dir = shared_dir();
+    let path = fixture(&dir, "journal-format-2.db");
+    let before = fs::read(&path).unwrap();
+    let output = ServerBuilder::new()
+        .in_dir(&dir)
+        .journal_file(&path)
+        .arg("--check")
+        .output()
+        .await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(fs::read(&path).unwrap(), before);
+    assert!(!dir.path().join("j.db.format-2").exists());
+}
+
+#[tokio::test]
 async fn a_later_format_fails_the_check() {
     let dir = shared_dir();
     let path = five_events(&dir).await;
     Connection::open(&path)
         .unwrap()
-        .pragma_update(None, "user_version", 3)
+        .pragma_update(None, "user_version", 4)
         .unwrap();
     let before = fs::read(&path).unwrap();
     let output = ServerBuilder::new()
@@ -1191,7 +1207,7 @@ async fn a_later_format_fails_the_check() {
     let text = stderr(&output);
     assert_eq!(output.status.code(), Some(1), "{text}");
     assert!(
-        text.contains(&path.display().to_string()) && text.contains("format 3"),
+        text.contains(&path.display().to_string()) && text.contains("format 4"),
         "{text}"
     );
     assert_eq!(fs::read(&path).unwrap(), before);

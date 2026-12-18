@@ -29,6 +29,7 @@ pub(crate) mod layout_writes;
 pub(crate) mod lines;
 pub(crate) mod notices;
 pub(crate) mod pictures;
+pub(crate) mod search;
 pub(crate) mod session;
 #[cfg(test)]
 mod tests;
@@ -38,6 +39,7 @@ use layout_writes::LayoutWrites;
 use lines::Panes;
 use notices::{Notices, Shown};
 use pictures::Pictures;
+use search::Searches;
 use session::{Inserted, Session, World};
 
 /// The text `1 line` or `<count> lines`.
@@ -64,6 +66,8 @@ pub(crate) struct State {
     pub(crate) notices: Notices,
     /// The calls for pictures and their answers.
     pub(crate) pictures: Pictures,
+    /// The search of the journal, the lines around a line, and their call.
+    pub(crate) searches: Searches,
     /// The store hashes of the configuration, and the retry of its fetch.
     pub(crate) follow: ConfigFollow,
     /// The configuration that the state applied last.
@@ -125,6 +129,9 @@ impl State {
             configuration: Configuration::default(),
             returned: Vec::new(),
             pictures: 0,
+            search: None,
+            around: None,
+            search_failed: false,
         };
         let mut state = Self {
             session,
@@ -133,6 +140,7 @@ impl State {
             writes: LayoutWrites::default(),
             notices: Notices::default(),
             pictures: Pictures::default(),
+            searches: Searches::default(),
             follow: ConfigFollow::new(),
             configuration: Configuration::default(),
             owes_configuration: true,
@@ -236,6 +244,8 @@ impl State {
             StatePart::Configuration,
             StatePart::Returned,
             StatePart::Pictures,
+            StatePart::Search,
+            StatePart::Around,
         ] {
             self.outbox.mark(part);
         }
@@ -325,6 +335,9 @@ impl State {
                 })
                 .collect(),
             pictures: count(self.pictures.waiting()),
+            search: self.searches.search_info(),
+            around: self.searches.around_info(),
+            search_failed: self.searches.failed(),
         }
     }
 
@@ -616,6 +629,8 @@ fn differs(part: StatePart, a: &Snapshot, b: &Snapshot) -> bool {
         StatePart::Configuration => a.configuration != b.configuration,
         StatePart::Returned => a.returned != b.returned,
         StatePart::Pictures => a.pictures != b.pictures,
+        StatePart::Search => a.search != b.search || a.search_failed != b.search_failed,
+        StatePart::Around => a.around != b.around,
         StatePart::Pane(_) => true,
     }
 }

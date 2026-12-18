@@ -25,6 +25,7 @@ use crate::model::{HintForm, Model, Release, Stepped, Taken, TickWait, line_coun
 use crate::pane::{Caps, Image, PaneState};
 use crate::probe::{self, Outcome};
 use crate::registry::{EntryId, candidates};
+use crate::search_view::{SearchView, Want};
 use crate::text::clean_paste;
 
 /// One input of the model.
@@ -169,6 +170,12 @@ pub enum Action {
     HistoryNext,
     /// Open the search of the history of the world in focus.
     HistorySearch,
+    /// Open the search view, with this search text.
+    Search(Option<String>),
+    /// In the list of the search view, show the next kinds of line.
+    SearchKinds,
+    /// In the list of the search view, search all worlds, or again only the world of the view.
+    SearchWorlds,
 }
 
 /// What the loop must do after an update.
@@ -232,6 +239,7 @@ pub fn update_at(model: &mut Model, now_ms: i64, msg: Msg) -> Vec<Effect> {
 /// effect is that wait.
 pub fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
     let mut effects = step(model, msg);
+    model.end_search();
     effects.extend(model.take_pictures());
     if model.tick == TickWait::Idle && model.needs_tick() {
         model.tick = TickWait::Waiting;
@@ -372,6 +380,7 @@ fn on_paste(model: &mut Model, text: &str) -> Vec<Effect> {
     }
     if let Some(open) = model.modal.as_mut() {
         open.type_text(clean.split('\n').next().unwrap_or_default());
+        follow_search(model);
         fit_modal(model);
         return Vec::new();
     }
@@ -458,6 +467,7 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
         Some(open) => {
             if let Some(c) = printable(&key) {
                 open.type_text(c.encode_utf8(&mut [0; 4]));
+                follow_search(model);
                 fit_modal(model);
             }
         }
@@ -500,25 +510,24 @@ fn drop_text(model: &mut Model) {
 }
 
 /// The entry that `key` runs in the modal context. A key that the panes bind to `history-search`
-/// moves the selection of an open history search up, unless it is a printable character or the
-/// modal context binds exactly that key.
+/// moves the selection of an open history search up, and a key that the panes bind to `search`
+/// does nothing in an open search view. Neither is true of a printable character, nor of a key
+/// that the modal context binds exactly.
 fn modal_entry(model: &Model, key: &KeyEvent) -> Option<EntryId> {
-    let search_key = model
-        .modal
-        .as_ref()
-        .is_some_and(|open| open.search().is_some())
-        && printable(key).is_none()
-        && model.keymap().get_exact(key) == Some(EntryId::of("history-search"));
-    if search_key
-        && model
-            .keys
-            .keymap(KeyContext::Modal)
-            .get_exact(key)
-            .is_none()
-    {
+    let keys = model.keys.keymap(KeyContext::Modal);
+    let opens = |entry: &str| {
+        printable(key).is_none()
+            && model.keymap().get_exact(key) == Some(EntryId::of(entry))
+            && keys.get_exact(key).is_none()
+    };
+    let open = model.modal.as_ref()?;
+    if open.search().is_some() && opens("history-search") {
         return Some(EntryId::of("modal-up"));
     }
-    model.keys.keymap(KeyContext::Modal).get(key)
+    if open.search_view().is_some() && opens("search") {
+        return None;
+    }
+    keys.get(key)
 }
 
 /// Runs `entry`, which the single key `key` runs, or the last key of a sequence with `None`. In
@@ -636,6 +645,54 @@ fn open_history_search(model: &mut Model) {
     model.editors.completion_mut().forget();
     model.modal = Some(search);
     fit_modal(model);
+}
+
+/// Opens the search view of the world in focus, or of all worlds with no world in focus, above or
+/// below the editor with the input focus. The search text is `text`. With no room for the frame,
+/// the search row and one row next to the editor, it does nothing.
+fn open_search(model: &mut Model, text: Option<&str>) {
+    if model.arranges() || model.modal.is_some() {
+        return;
+    }
+    let anchor = crate::geometry::menu_anchor(model);
+    let world = model.seen.focus.clone();
+    let view = SearchView::new(world, text.unwrap_or_default(), model.zone.clone(), anchor);
+    let view = Modal::journal(view);
+    if !view.has_room(model.screen_rect()) {
+        return;
+    }
+    model.editors.completion_mut().forget();
+    model.modal = Some(view);
+    follow_search(model);
+    fit_modal(model);
+}
+
+/// Gives the core what an open search view asks for: a new search after a change of the search
+/// text, the kinds or the scope, and more lines after a move of the selection to an end of its
+/// list.
+fn follow_search(model: &mut Model) {
+    let Some(view) = model.modal.as_mut().and_then(Modal::search_view_mut) else {
+        return;
+    };
+    let (query, want) = (view.take_query(), view.take_want());
+    if let Some((world, text, kinds)) = query {
+        model.core().search(world, text, kinds);
+    }
+    match want {
+        Some(Want::Search) => model.core().search_more(),
+        Some(Want::Around(toward)) => model.core().around_more(toward),
+        None => {}
+    }
+    model.sync();
+}
+
+/// A change of the kinds or of the scope of an open search view.
+fn act_search(model: &mut Model, change: impl FnOnce(&mut SearchView)) {
+    if let Some(view) = model.modal.as_mut().and_then(Modal::search_view_mut) {
+        change(view);
+        follow_search(model);
+        fit_modal(model);
+    }
 }
 
 /// Records a change of the text or the cursor of the editor, and asks for the pause before the
@@ -1018,12 +1075,13 @@ fn act_modal(model: &mut Model, action: &Action) -> Vec<Effect> {
         Action::Help => open_view(model, Layout::Help),
         Action::Palette => open_view(model, Layout::Palette),
         Action::ModalClose => {
-            // On the page or in the argument step, the close returns to the list.
-            let left = model
-                .modal
-                .as_mut()
-                .and_then(Modal::view_mut)
-                .is_some_and(EntryView::leave);
+            // On the page, in the argument step and in the lines around a line, the close returns
+            // to the list.
+            let open = model.modal.as_mut();
+            let left = open.is_some_and(|open| {
+                open.view_mut().is_some_and(EntryView::leave)
+                    || open.search_view_mut().is_some_and(SearchView::leave)
+            });
             if !left {
                 model.modal = None;
             }
@@ -1035,6 +1093,7 @@ fn act_modal(model: &mut Model, action: &Action) -> Vec<Effect> {
                 let rows = open.rows_in_view(screen);
                 open.move_selection(step, rows);
             }
+            follow_search(model);
         }
         Action::ModalErase => {
             if model
@@ -1048,6 +1107,7 @@ fn act_modal(model: &mut Model, action: &Action) -> Vec<Effect> {
             if let Some(open) = model.modal.as_mut() {
                 open.erase();
             }
+            follow_search(model);
             fit_modal(model);
         }
         Action::ModalRun => return modal_run(model),
@@ -1057,7 +1117,8 @@ fn act_modal(model: &mut Model, action: &Action) -> Vec<Effect> {
 }
 
 /// Enter in a modal. In the completion menu, it puts the selected match in the editor. In the
-/// history search, it runs [`search_run`]. In the help, it opens the page of the selected entry.
+/// history search, it runs [`search_run`]. In the search view, it opens the lines around the
+/// selected line, if the world of that line shows. In the help, it opens the page of the selected entry.
 /// In the palette, it opens the argument step of the selected entry, or closes the view and runs
 /// the entry as a key runs it.
 fn modal_run(model: &mut Model) -> Vec<Effect> {
@@ -1078,6 +1139,20 @@ fn modal_run(model: &mut Model) -> Vec<Effect> {
     if let Some(search) = open.search() {
         let place = search.selected_place();
         return search_run(model, place);
+    }
+    if let Some(view) = open.search_view() {
+        // The core opens no lines around a line of a world that does not show.
+        let line = view.selected_line();
+        if line.is_some_and(|line| model.seen.world(&line.world).is_none()) {
+            return Vec::new();
+        }
+        let view = model.modal.as_mut().and_then(Modal::search_view_mut);
+        if let Some((world, event)) = view.and_then(SearchView::enter) {
+            model.core().around(world, event);
+            model.sync();
+            fit_modal(model);
+        }
+        return Vec::new();
     }
     let Some(view) = open.view() else {
         return Vec::new();
@@ -1204,6 +1279,18 @@ fn act(model: &mut Model, action: Action, press: Option<&str>) -> Vec<Effect> {
         }
         Action::HistorySearch => {
             open_history_search(model);
+            Vec::new()
+        }
+        Action::Search(text) => {
+            open_search(model, text.as_deref());
+            Vec::new()
+        }
+        Action::SearchKinds => {
+            act_search(model, SearchView::next_kinds);
+            Vec::new()
+        }
+        Action::SearchWorlds => {
+            act_search(model, SearchView::switch_worlds);
             Vec::new()
         }
         // Each other action acts on the view or on the layout.

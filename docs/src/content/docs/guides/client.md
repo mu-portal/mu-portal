@@ -230,7 +230,7 @@ The same key closes its layout, and the other key changes the layout. The view k
 
 ### The filter
 
-The first row of the view is the filter row. Type to filter the entries. The view shows each entry whose name or description holds the typed characters, and it marks the characters that match. An entry whose name holds the text comes first, then an entry whose name holds the characters in order, then the same two for the description. A paste adds its first line to the filter. Backspace removes the last character. The editor keeps its text while the view is open.
+The first row of the view is the filter row. Type to filter the entries. The filter is a list of words. An entry matches if its name holds each word as one piece, in the order of the filter, so `foc nex` finds `focus-next`. An entry also matches if its name with its description after it holds the words in that way. Scattered letters do not match, so `fcsnx` finds nothing. The view marks the characters that match. An entry whose name matches comes first: a name equal to the filter, then each name that starts with it, then each other name. The entries that match only with their description come after them. A paste adds its first line to the filter. Backspace removes the last character. The editor keeps its text while the view is open.
 
 A letter that `[keys.modal]` binds runs its entry and does not go to the filter. With no match, the view shows one row that says so.
 
@@ -268,11 +268,11 @@ The table `[keys.modal]` changes these keys. A mouse click does nothing.
 
 ## Completion of a command
 
-A command is a line that starts with `/`, such as `/focus beta/bryn`. While you type a command, the client can complete the name and the argument. The word under the cursor is the name, or the argument if the cursor is after the name. A name matches the entries that run as a command. An argument matches the worlds, the block ids of the layout in use, or the layout names, as the entry takes. The client ranks the matches as the list of commands does. A name equal to the word comes first. Then come the matches that hold the word, with the prefixes first. The loose matches come last.
+A command is a line that starts with `/`, such as `/focus beta/bryn`. While you type a command, the client can complete the name and the argument. The word under the cursor is the name, or the argument if the cursor is after the name. A name matches the entries that run as a command. An argument matches the worlds, the block ids of the layout in use, or the layout names, as the entry takes. The client matches and ranks them as the list of commands does. A name equal to the word comes first, then each name that starts with the word, then each name that holds it at another place. Scattered letters do not match, so `/fon` does not find `focus-next`.
 
 ### The ghost text
 
-If you stop typing for 250 ms, the editor shows the best match after the cursor in gray text. This ghost text is not part of the text of the editor, and Enter does not send it. If the match starts with the word, the ghost text is the rest of the match. Otherwise it is an arrow and the match, such as `/fon → focus-next`. The ghost text needs the cursor at the end of a text of one line, and 2 or more characters in the word. The next key hides it.
+If you stop typing for 250 ms, the editor shows the best match after the cursor in gray text. This ghost text is not part of the text of the editor, and Enter does not send it. If the match starts with the word, the ghost text is the rest of the match. Otherwise it is an arrow and the match, such as `/isconn → disconnect`. The ghost text needs the cursor at the end of a text of one line, and 2 or more characters in the word. The next key hides it.
 
 If the name is the whole name of an entry and you typed no argument, the editor shows at once the argument and the description of the entry. For example, `/focus ` shows `<world>  give the focus to a world`. An argument in angle brackets is required, and an argument in square brackets is optional.
 
@@ -326,14 +326,15 @@ The last row of the search is the search row. If the editor holds one line, the 
 
 ### What matches
 
-Type to narrow the list. The best match is at the bottom, and the selection starts there. The texts rank in this order, from the best to the last:
+Type to narrow the list. The search text is a list of words. A text matches if it holds each word as one piece, in the order of the search text. So `page bob` finds `page ann and bob`, but `bob page` does not find it. Scattered letters do not match, so `pgb` does not find `page bob`.
+
+The best match is at the bottom, and the selection starts there. The texts that match rank in this order, from the best to the last:
 
 1. A text equal to the search text.
 2. A text that starts with the search text.
-3. A text that holds each word of the search text, in any order. The start of a word counts more than its middle.
-4. A loose match: a text that holds the characters in order, such as `page bob` for `pgb`.
+3. Each other text. A word at the start of a word of the text counts more than a word in its middle.
 
-The newer of two equal matches is nearer to the bottom. The search reads the whole text, with every line of a pose. A loose match is possible only for a text of at most 256 bytes.
+The newer of two equal matches is nearer to the bottom. The search reads the whole text, with every line of a pose.
 
 The search ignores case, unless the search text holds an uppercase letter. An accent counts, so `cafe` does not find `café`.
 
@@ -358,6 +359,62 @@ After Enter, the cursor is at the end of the text. Up and Down then walk through
 A paste adds its first line to the search text. The section [The keys of a modal](#the-keys-of-a-modal) tells how to change these keys.
 
 The search sits above the editor. If its frame, one text and the search row do not fit there, it sits below the editor. They need 4 rows. If they fit in neither place, Ctrl+R does nothing. If a resize leaves an open search no room, the search closes, and the editor keeps its text. The search also closes if its world leaves the list of worlds.
+
+## The search view
+
+Press Ctrl+F to search the lines of the world in focus. The search reads the journal of the server. So it also finds a line of an earlier day, and a line that the pane does not hold anymore. With no world in focus, it searches the lines of all worlds. The command `/search` opens the view too. A text after the command is the search text, as in `/search dragon cave`. You can also open the view from the list of commands.
+
+The search view is a modal with the title `Search`, as wide as the screen. The last row inside its frame is the search row. After Ctrl+F, the search text is empty, and the view shows the newest lines. The text of the editor stays in the editor.
+
+### What the search finds
+
+Type to search. The client searches again after each change of the search text, so no key starts the search. The list keeps its rows until the first lines for the new text come.
+
+The search text is a list of words. A line matches if it holds each word as one piece, in the order of the search text. So `drag cav` finds `The dragon enters the cave.`, but `cav drag` does not find it. Scattered letters do not match. The search ignores case, unless the search text holds an uppercase letter. An accent counts, so `cafe` does not find `café`. The search text holds at most 1024 bytes, and the view drops what does not fit.
+
+The search reads the lines of the game and the lines that you sent. Tab changes the kinds of line: all lines, then the lines of the game, then the lines that you sent, then all lines again. Ctrl+A searches all worlds, and Ctrl+A again searches only the world in focus. The top row of the frame shows the world or `all worlds`, and then `all lines`, `game lines` or `sent lines`.
+
+### The rows of the search
+
+Each line takes one row. The newest line is at the bottom, and the selection starts there. A row holds these parts, in this order:
+
+1. The date and the time of the line, in the time zone of your computer, such as `2026-11-29 21:14`.
+2. In a search of all worlds, the id of the world of the line.
+3. The sign `> `, if you sent the line.
+4. The text of the line, with no color of the game.
+
+A line break shows as `⏎`. If the text is too long for the row, the row shows a part that holds the first character that matches, with `…` at each end that it cuts. The view marks the characters that match.
+
+The view loads the 100 newest lines that match. When the selection reaches the oldest of them, the view loads 100 more. The bottom row of the frame shows the rows in view and the count of the loaded lines, such as `1-19/100`. A `+` after the count means that older lines can match, and `back to` gives the date of the oldest line that the search read. The view loads at most 1000 lines. Then the bottom row shows `narrow the search`. Add a word to the search text to find an older line.
+
+While the client waits for the first lines, the list shows `searching`. If no line matches, it shows `no match`. The view shows the lines that the journal held when the search ran. A line that comes later does not show until the search text, the kinds or the scope change.
+
+### The lines around a line
+
+Press Enter on a row to read that line among the lines around it. The view then shows the lines of the world of that line from the journal, with the oldest at the top and the chosen line selected. It shows the lines of the game and the lines that you sent. If the server no longer has the world of a line, Enter on that line does nothing. Each line shows as the pane shows it, with the colors of the game and with its wrap. The top row of the frame shows the world, and the date and the time of the selected line. This view has no search row, and typed text does nothing.
+
+The view loads the 100 lines that end with the chosen line and the 100 lines after it. When the selection reaches the oldest of them, the view loads 100 older lines. Down on the newest of them asks for 100 newer lines. The view holds at most 1000 lines. The pane of the world does not scroll.
+
+Esc goes back to the list, with the same search text, the same rows and the same selection. A second Esc closes the search view.
+
+### The keys of the search view
+
+| Key | What it does |
+|---|---|
+| Enter | Show the lines around the selected line. In those lines, it does nothing |
+| Esc | Go back from the lines around a line to the list, or close the search view |
+| Up, Down, the mouse wheel | Move the selection by one row, or by one line |
+| PageUp, PageDown | Move the selection by one page |
+| Home, End | Move the selection to the first or the last loaded line |
+| Tab | Change the kinds of line. In the lines around a line, it does nothing |
+| Ctrl+A | Search all worlds, or again only the world in focus. In the lines around a line, it does nothing |
+| Backspace | Remove the last character of the search text |
+
+A paste adds its first line to the search text. The section [The keys of a modal](#the-keys-of-a-modal) tells how to change these keys.
+
+The view sits above the editor and takes each row there. If its frame, one line and the search row do not fit there, it sits below the editor. They need 4 rows. If they fit in neither place, Ctrl+F does nothing. If a resize leaves an open view no room, the view closes, and the editor keeps its text. The view also closes when the focus moves to another world, and when the server starts a new journal. The next search starts with an empty search text and with all lines.
+
+If the server does not answer a search, the client shows a warning that starts with `the search failed:`. The view shows it too: in the bottom row of its frame, or as the one row of a list with no line. The list keeps its rows, and the client does not try again by itself. The next change of the search text, of the kinds or of the scope searches again.
 
 ## The theme
 
@@ -392,8 +449,8 @@ underline = true
 | `modal-heading` | The name of a group in the help |
 | `modal-key` | The keys of an entry in the help and in the detail area |
 | `modal-match` | Each character that matches the filter or the search text. Its fields add to the style of the cell |
-| `modal-selected` | The selected row, also in the completion menu and the history search. Its fields add to the style of each cell of the row |
-| `modal-filter` | The text `type to filter` in an empty filter row or search row, the labels `group` and `keys` on the page of an entry, and the sign `⏎` in the history search |
+| `modal-selected` | The selected row, also in the completion menu, the history search and the search view. Its fields add to the style of each cell of the row |
+| `modal-filter` | The text `type to filter` in an empty filter row or search row, the labels `group` and `keys` on the page of an entry, and the sign `⏎` in the history search and the search view |
 | `modal-name` | The name of an entry, and a value of the argument step |
 | `modal-argument` | The text of the argument of an entry, such as `[world]` |
 | `modal-description` | The description of an entry |
@@ -482,7 +539,7 @@ An entry that needs a world, such as `focus`, cannot go on a key. Run it as a co
 
 ### The keys of a modal
 
-A modal is a box that the client draws over its panes, such as the help. While a modal is open, the keys of `[keys]` do not apply. The table `[keys.modal]` binds the keys of the help, the list of commands and the history search instead. It uses the same key names and the value `none`, and it merges key by key, as `[keys]` does.
+A modal is a box that the client draws over its panes, such as the help. While a modal is open, the keys of `[keys]` do not apply. The table `[keys.modal]` binds the keys of the help, the list of commands, the history search and the search view instead. It uses the same key names and the value `none`, and it merges key by key, as `[keys]` does.
 
 ```toml
 # clients/global.toml
@@ -496,11 +553,13 @@ A modal is a box that the client draws over its panes, such as the help. While a
 | Entry | What it does |
 |---|---|
 | `modal-close` | Close the modal, or leave the page of an entry or the argument step |
-| `modal-run` | Open the page of the selected entry in the help, run it in the list of commands, or put the selected text of the history search in the editor |
+| `modal-run` | Open the page of the selected entry in the help, run it in the list of commands, put the selected text of the history search in the editor, or show the lines around the selected line of the search view |
 | `modal-erase` | Remove the last character of the filter or the search text |
 | `modal-up`, `modal-down` | Move the selection by one row |
 | `modal-page-up`, `modal-page-down` | Move the selection by one page |
 | `modal-top`, `modal-bottom` | Move the selection to the first or the last row |
+| `search-kinds` | In the search view, change the kinds of line |
+| `search-worlds` | In the search view, search all worlds, or again only the world in focus |
 | `help` | Open or close the help |
 | `commands` | Open or close the list of commands |
 | `quit` | Leave the client, as in `[keys]` |
@@ -508,6 +567,8 @@ A modal is a box that the client draws over its panes, such as the help. While a
 The modal entries do not run as commands, and `[keys]` cannot bind them. If a layer removes every key of `modal-close`, no key closes a modal. If `[keys.modal]` binds a plain letter, such as `q` above, you cannot type that letter in the filter or the search text.
 
 One key of `[keys]` still applies in the history search. The key of `history-search` moves the selection up by one row. If `[keys.modal]` binds the same key, that binding wins. A key that types a character, such as `~`, goes to the search text instead.
+
+In the search view, the key of `search` does nothing, unless `[keys.modal]` binds the same key. A key of `search` that types a character goes to the search text.
 
 ### The keys of the completion menu
 
@@ -579,6 +640,7 @@ The keys of the panes, which `[keys]` changes:
 | `up` | `history-prev` |
 | `down` | `history-next` |
 | `ctrl+r` | `history-search` |
+| `ctrl+f` | `search` |
 | `pageup` | `scroll-page-up` |
 | `pagedown` | `scroll-page-down` |
 | `alt+home` | `scroll-top` |
@@ -627,6 +689,8 @@ The keys of a modal, which `[keys.modal]` changes:
 | `end` | `modal-bottom` |
 | `enter` | `modal-run` |
 | `backspace` | `modal-erase` |
+| `tab` | `search-kinds` |
+| `ctrl+a` | `search-worlds` |
 | `f1` | `help` |
 | `ctrl+shift+p` | `commands` |
 | `ctrl+c` | `quit` |

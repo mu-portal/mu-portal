@@ -9,9 +9,10 @@ use connectrpc::{
     ServiceStream,
 };
 use futures::StreamExt as _;
+use mu_config::matching::Query;
 use mu_core::{
-    Found, ImagesMode, Journal, NameFinder, NameSettings, Portal, PortalError, Seq, StreamError,
-    Subscription, WorldId,
+    Found, ImagesMode, Journal, LineKinds, NameFinder, NameSettings, Portal, PortalError,
+    SearchRequest, SearchStart, Seq, StreamError, Subscription, WorldId,
 };
 use mu_proto as proto;
 use proto::__buffa::oneof::subscribe_response::Message;
@@ -46,6 +47,7 @@ use mu_core::{
 use proto::__buffa::oneof::edit_layout_request::Change as EditChange;
 use proto::__buffa::oneof::get_image_response::Result as GetImageResult;
 use proto::__buffa::oneof::new_login::Password as LoginPassword;
+use proto::__buffa::oneof::search_lines_request::Start as SearchFrom;
 
 /// The API of one server instance.
 pub struct PortalApi {
@@ -473,7 +475,9 @@ fn refused(answer: Answer) -> (Vec<String>, Option<String>) {
 }
 
 /// The span of one call of `method`. The caller records `mu.world` and the status where they
-/// apply. A failed call also records the name of its Connect error code, never its message.
+/// apply, and a search records its two counts and whether it read the index. A span drops a field that this function does
+/// not declare. A failed call also records the name of its Connect error code, never its
+/// message.
 fn call_span(method: &'static str) -> Span {
     let service = proto::PORTAL_SERVICE_SERVICE_NAME;
     tracing::info_span!(
@@ -483,6 +487,9 @@ fn call_span(method: &'static str) -> Span {
         rpc.service = service,
         rpc.method = method,
         mu.world = tracing::field::Empty,
+        mu.search.examined = tracing::field::Empty,
+        mu.search.matches = tracing::field::Empty,
+        mu.search.indexed = tracing::field::Empty,
         otel.status_code = tracing::field::Empty,
         rpc.connect_rpc.error_code = tracing::field::Empty,
     )
@@ -708,6 +715,79 @@ fn named_world(text: &str) -> Result<WorldId, ConnectError> {
 fn world(text: &str) -> Result<WorldId, ConnectError> {
     text.parse()
         .map_err(|_| ConnectError::not_found(format!("unknown world {text:?}")))
+}
+
+/// The most bytes of the query of a search.
+const QUERY_BYTES: usize = 1024;
+/// The lines of one reply of a search for a request that names no limit.
+const SEARCH_LIMIT: usize = 100;
+/// The most lines of one reply of a search.
+const SEARCH_LIMIT_MOST: usize = 200;
+/// The most rows that one call of a search examines. The journal is locked for that time.
+const SEARCH_STEP: usize = 20_000;
+
+/// The search of the journal that `request` asks for, or why the call refuses it. A message of
+/// a refusal never holds the query.
+fn search_of(
+    request: &proto::SearchLinesRequest,
+    portal: &Portal,
+) -> Result<SearchRequest, ConnectError> {
+    let world = if request.world.is_empty() {
+        None
+    } else {
+        let world = named_world(&request.world)?;
+        portal
+            .state(&world)
+            .map_err(|error| convert::status(&error))?;
+        Some(world)
+    };
+    let bytes = request.query.len();
+    if bytes > QUERY_BYTES {
+        return Err(ConnectError::invalid_argument(format!(
+            "the query has {bytes} bytes, and the most is {QUERY_BYTES}"
+        )));
+    }
+    let limit = match usize::try_from(request.limit) {
+        Ok(0) => SEARCH_LIMIT,
+        Ok(limit) if limit <= SEARCH_LIMIT_MOST => limit,
+        _ => {
+            return Err(ConnectError::invalid_argument(format!(
+                "the limit is {}, and the most is {SEARCH_LIMIT_MOST}",
+                request.limit
+            )));
+        }
+    };
+    let mut kinds = LineKinds {
+        game: false,
+        sent: false,
+    };
+    for kind in &request.kinds {
+        match kind.as_known() {
+            Some(proto::LineKind::LINE_KIND_GAME) => kinds.game = true,
+            Some(proto::LineKind::LINE_KIND_SENT) => kinds.sent = true,
+            Some(proto::LineKind::LINE_KIND_UNSPECIFIED) | None => {
+                return Err(ConnectError::invalid_argument(format!(
+                    "{} is no kind of line",
+                    kind.to_i32()
+                )));
+            }
+        }
+    }
+    if request.kinds.is_empty() {
+        kinds = LineKinds::BOTH;
+    }
+    Ok(SearchRequest {
+        world,
+        query: Query::new(&request.query),
+        kinds,
+        start: match request.start {
+            None => SearchStart::Newest,
+            Some(SearchFrom::Before(seq)) => SearchStart::Before(Seq(seq)),
+            Some(SearchFrom::After(seq)) => SearchStart::After(Seq(seq)),
+        },
+        limit,
+        step: SEARCH_STEP,
+    })
 }
 
 #[expect(
@@ -1439,6 +1519,58 @@ impl proto::PortalService for PortalApi {
         .await
     }
 
+    async fn search_lines(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, proto::SearchLinesRequest>,
+    ) -> ServiceResult<proto::SearchLinesResponse> {
+        traced("SearchLines", async {
+            let search = search_of(&request.to_owned_message(), &self.portal)?;
+            let journal = Arc::clone(self.portal.journal());
+            let journal_id = journal.journal_id();
+            // A search reads the file of the journal, so it runs off the threads of the calls.
+            let page = tokio::task::spawn_blocking(move || journal.search(&search))
+                .await
+                .map_err(|_| ConnectError::internal("the search of the journal stopped"))?
+                .map_err(|error| {
+                    ConnectError::unavailable(format!("the journal failed: {}", error.cause()))
+                })?;
+            // The span gets the counts of the search and whether it read the index, and never its
+            // query.
+            // The export gives an `i64` as a number, and each other integer as text.
+            let count = |count: usize| i64::try_from(count).unwrap_or(i64::MAX);
+            let span = Span::current();
+            span.record("mu.search.examined", count(page.examined));
+            span.record("mu.search.matches", count(page.events.len()));
+            span.record("mu.search.indexed", page.indexed);
+            // The names and the pictures of a line come from its world, as for a stream.
+            let mut finder = NameFinder::default();
+            let events = page
+                .events
+                .iter()
+                .map(|event| {
+                    let found = self
+                        .portal
+                        .names(&event.world)
+                        .map_or_else(Found::default, |names| finder.event(event, &names));
+                    let image_urls = match self.portal.images(&event.world) {
+                        Some(ImagesMode::Fetch) => self.images.of_event(event),
+                        Some(ImagesMode::Off) | None => Vec::new(),
+                    };
+                    convert::event(event, &found, image_urls)
+                })
+                .collect();
+            Response::ok(proto::SearchLinesResponse {
+                journal_id: journal_id.to_string(),
+                events,
+                next: page.next.map_or(0, |seq| seq.0),
+                reached_time_ms: page.reached.map_or(0, convert::time_ms),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
     async fn check_secret(
         &self,
         _ctx: RequestContext,
@@ -1692,6 +1824,13 @@ mod tests {
             _: Seq,
             _: usize,
         ) -> Result<Vec<mu_core::Event>, mu_core::JournalError> {
+            Err(disk_full())
+        }
+
+        fn search(
+            &self,
+            _: &mu_core::SearchRequest,
+        ) -> Result<mu_core::SearchPage, mu_core::JournalError> {
             Err(disk_full())
         }
 

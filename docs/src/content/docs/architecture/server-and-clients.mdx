@@ -19,6 +19,12 @@ The first message of each stream names the journal id and the oldest number that
 
 The event of a line names the URLs of its pictures. The server fetches a picture only when a client asks for it with the call `GetImage`. The call takes the number of the event and the URL, so a client can get only a picture that a game line names. The image cache refuses each address that is not public. It writes the picture again as a small PNG file, and keeps it in memory and in one file on the disk. The guide [The server process](/guides/server/) tells where that file is.
 
+## The search of the journal
+
+A client finds a line of an earlier day with the call `SearchLines`. The call reads the lines of the journal: the lines of a game, and the lines that the player sent. It reads the lines of one world or of each world, and a client can ask for one kind of line only. A line matches if it holds each word of the search text, in the order of the search text. The reply holds the events of the journal themselves, with each field that a stream gives for them. So a client can show a found line as it shows any other line, and it can read the lines around it by their numbers.
+
+The call reads in pages. A reply holds at most 200 lines, and it names the number where the next call goes on. A call reads from the newest line to older lines, or from a number that the request names, in one of the two directions. One call examines at most 20,000 lines, because a search holds the lock of the journal and a record waits for that lock. A call that stops at that count gives the lines that it found and the number to go on from, and the client calls again. A journal file has an index of its lines, so that a search reads only the lines that can match. The decision [Journal storage](/decisions/journal-storage/) tells what the index holds.
+
 ## How a game session reads telnet
 
 A game session gives the bytes of each read to a framer. The telnet framer passes them to the telnet parser, which does no I/O. The parser reads the telnet commands, answers the option requests of the game and unpacks MCCP2 compression. The framer then gives the session lines, prompts, replies to send, the answers to marks, GMCP messages and protocol errors. A prompt is text with no line end at the end of a read, or text before GA or EOR. The framer reads the text of a world in UTF-8 or ISO-8859-1. The [telnet engine decision](/decisions/telnet-engine/) explains the choice of this design.

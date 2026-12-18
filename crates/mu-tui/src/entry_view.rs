@@ -587,8 +587,8 @@ pub(crate) fn erase_last(text: &mut String) -> bool {
 }
 
 /// The places of `ids` that match `filter`, with their matched places in `<name>
-/// <description>`, in four tiers: the two tiers of [`rank_words`] on the name, then the two
-/// tiers on the text `<name> <description>`. An entry is in its first tier only.
+/// <description>`, in two tiers: the rank of [`rank_words`] on the name, then its rank on the
+/// text `<name> <description>`. An entry is in its first tier only.
 fn rank_entries(filter: &str, ids: &[EntryId]) -> Vec<(usize, Vec<u32>)> {
     let names: Vec<&str> = ids.iter().map(|id| id.entry().name).collect();
     let texts: Vec<String> = ids.iter().map(|id| search_text(*id)).collect();

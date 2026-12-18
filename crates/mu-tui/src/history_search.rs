@@ -16,9 +16,9 @@ use mu_model::rank::rank_words;
 /// The title of the history search, on the top row of its frame.
 pub(crate) const TITLE: &str = "History";
 /// The sign of a line break in a row.
-const BREAK: &str = "\u{23ce}";
+pub(crate) const BREAK: &str = "\u{23ce}";
 /// The end of a row that does not show its whole text.
-const ELLIPSIS: &str = "\u{2026}";
+pub(crate) const ELLIPSIS: &str = "\u{2026}";
 
 /// A text of the history, at its newest place.
 #[derive(Clone, Debug)]

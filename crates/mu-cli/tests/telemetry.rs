@@ -2,8 +2,9 @@
 
 use std::process::{Command, ExitStatus, Output};
 
+use mu_client::{ClientError, Refusal};
 use mu_fake_server::{Script, ScriptedGame};
-use mu_proto::EventKind;
+use mu_proto::{EventKind, LineKind, SearchLinesRequest};
 use opentelemetry_proto::tonic::common::v1::KeyValue;
 use opentelemetry_proto::tonic::common::v1::any_value::Value;
 use opentelemetry_proto::tonic::metrics::v1::metric::Data;
@@ -871,34 +872,52 @@ fn on_journal(collector: &Collector, path: &std::path::Path) -> Setup {
     setup
 }
 
-#[tokio::test]
-async fn span_of_a_migration() {
+/// The span of the move of the journal fixture `name` by a server that exports to a collector.
+async fn span_of_the_move(name: &str) -> Span {
     let collector = Collector::start(Mode::Http).await;
     let dir = support::process::private_tempdir();
     let path = dir.path().join("j.db");
-    support::write_journal_fixture("journal-format-1.db", &path);
+    support::write_journal_fixture(name, &path);
     let run = on_journal(&collector, &path).one_send().await;
     assert!(run.status.success(), "{:?}", run.stderr);
-    let span = one_span(&collector, "journal.migration");
-    // Each format is a number, not its text.
+    one_span(&collector, "journal.migration")
+}
+
+/// The formats that the span of a migration carries, each as a number and not as its text.
+fn formats(span: &Span) -> (Option<Value>, Option<Value>) {
     let number = |key: &str| {
         span.attributes
             .iter()
             .find(|attribute| attribute.key == key)
             .and_then(|attribute| attribute.value.as_ref()?.value.clone())
     };
+    (
+        number("mu.journal.format.from"),
+        number("mu.journal.format.to"),
+    )
+}
+
+#[tokio::test]
+async fn span_of_a_migration() {
+    let span = span_of_the_move("journal-format-1.db").await;
     assert_eq!(
-        (
-            number("mu.journal.format.from"),
-            number("mu.journal.format.to")
-        ),
-        (Some(Value::IntValue(1)), Some(Value::IntValue(2)))
+        formats(&span),
+        (Some(Value::IntValue(1)), Some(Value::IntValue(3)))
     );
     // The span names no path and no text of an event, in its attributes and in its events.
     let shown = format!("{:?} {:?}", span.attributes, span.events);
     assert!(
         !shown.contains("j.db") && !shown.contains("Welcome"),
         "{shown}"
+    );
+}
+
+#[tokio::test]
+async fn the_span_of_a_move_from_the_format_2() {
+    let span = span_of_the_move("journal-format-2.db").await;
+    assert_eq!(
+        formats(&span),
+        (Some(Value::IntValue(2)), Some(Value::IntValue(3)))
     );
 }
 
@@ -1239,6 +1258,113 @@ async fn line_text_stays_out() {
         !in_a_body(&collector, "marker-7f3a"),
         "a body holds the line"
     );
+}
+
+/// A request for the lines of `alpha/aria` that match `query`.
+fn search_for(query: &str) -> SearchLinesRequest {
+    SearchLinesRequest {
+        world: "alpha/aria".to_owned(),
+        query: query.to_owned(),
+        ..Default::default()
+    }
+}
+
+/// The value of the attribute `key` of `span`, with its type.
+fn value(span: &Span, key: &str) -> Option<Value> {
+    let attribute = span.attributes.iter().find(|it| it.key == key)?;
+    attribute.value.as_ref()?.value.clone()
+}
+
+/// The span of one search by a server with a journal file that exports to a collector. The
+/// client sends `sent` to `alpha/aria` first.
+async fn span_of_a_search_for(sent: &str, request: SearchLinesRequest) -> Span {
+    let collector = Collector::start(Mode::Http).await;
+    let dir = support::process::private_tempdir();
+    let session = on_journal(&collector, &dir.path().join("j.db"))
+        .start()
+        .await;
+    session.client.send_text("alpha/aria", sent).await.unwrap();
+    session.client.search_lines(request).await.unwrap();
+    let run = stop(session.server).await;
+    assert!(run.status.success(), "{:?}", run.stderr);
+    one_span(&collector, "mu.v1.PortalService/SearchLines")
+}
+
+#[tokio::test]
+async fn the_span_of_a_search() {
+    // The fake game answers a sent line with a line that holds the same words. The search reads
+    // the sent lines only, so its count does not depend on the time of that answer.
+    let request = SearchLinesRequest {
+        kinds: vec![LineKind::LINE_KIND_SENT.into()],
+        ..search_for("marker-5")
+    };
+    let span = span_of_a_search_for("say marker-5", request).await;
+    assert_eq!(attribute(&span, "mu.world").as_deref(), Some("alpha/aria"));
+    assert_eq!(
+        (
+            value(&span, "mu.search.matches"),
+            value(&span, "mu.search.indexed")
+        ),
+        (Some(Value::IntValue(1)), Some(Value::BoolValue(true)))
+    );
+    let examined = value(&span, "mu.search.examined");
+    assert!(
+        matches!(examined, Some(Value::IntValue(1..))),
+        "{examined:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_search_with_a_short_word() {
+    let span = span_of_a_search_for("say hello", search_for("ox")).await;
+    assert_eq!(
+        value(&span, "mu.search.indexed"),
+        Some(Value::BoolValue(false))
+    );
+}
+
+/// Makes sure that no export and no line of stderr holds `text`.
+#[track_caller]
+fn stays_out(collector: &Collector, run: &Run, text: &str) {
+    assert!(!collector.requests().is_empty());
+    assert!(!in_a_body(collector, text), "a body holds {text}");
+    assert!(
+        run.stderr.iter().all(|line| !line.contains(text)),
+        "{:?}",
+        run.stderr
+    );
+}
+
+#[tokio::test]
+async fn the_query_stays_out() {
+    let collector = Collector::start(Mode::Http).await;
+    let session = Setup::endpoint(&collector.url()).start().await;
+    let search = session.client.search_lines(search_for("marker-9c2e"));
+    search.await.unwrap();
+    let run = stop(session.server).await;
+    one_span(&collector, "mu.v1.PortalService/SearchLines");
+    stays_out(&collector, &run, "marker-9c2e");
+}
+
+#[tokio::test]
+async fn the_query_of_a_refused_search_stays_out() {
+    let collector = Collector::start(Mode::Http).await;
+    let session = Setup::endpoint(&collector.url()).start().await;
+    let query = format!("marker-9c2e{}", "a".repeat(1020));
+    let refused = session.client.search_lines(search_for(&query)).await;
+    assert!(
+        matches!(
+            refused,
+            Err(ClientError::Refused {
+                refusal: Refusal::InvalidArgument,
+                ..
+            })
+        ),
+        "{refused:?}"
+    );
+    let run = stop(session.server).await;
+    one_span(&collector, "mu.v1.PortalService/SearchLines");
+    stays_out(&collector, &run, "marker-9c2e");
 }
 
 /// The number of calls that make more than twice the spans of the default queue of the batch

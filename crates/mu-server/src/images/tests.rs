@@ -156,7 +156,7 @@ proptest! {
         prop_assert!(found.len() <= 4);
         for url in &found {
             prop_assert!(Rules::public().allowed(&Url::parse(url).unwrap()), "{url}");
-            prop_assert!(rules::plain(&line).contains(url.as_str()), "{url}");
+            prop_assert!(mu_config::ansi::plain(&line).contains(url.as_str()), "{url}");
         }
     }
 }

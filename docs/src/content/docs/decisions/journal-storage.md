@@ -9,7 +9,7 @@ sidebar:
 
 The server keeps its journal in one SQLite file. The file keeps every event with no limit. The default file is `mu/journal.db` under `XDG_DATA_HOME`, and not under `XDG_STATE_HOME`, because the journal is user data that a backup and an export read. XDG keeps the state directory for logs and history that a user can lose. A journal in memory is still there for tests and on request, with `--journal-kind memory`. `--journal-file` names the file, and only with the kind `db`. A magic file name such as `memory` takes a name away from the files, so the kind has its own flag.
 
-The crate `rusqlite` holds the database code, with the SQLite that it bundles. So Linux and macOS run the same SQLite release, with FTS5 for a later search.
+The crate `rusqlite` holds the database code, with the SQLite that it bundles. So Linux and macOS run the same SQLite release, with FTS5 for the index of the search.
 
 Each event of the file carries a SHA3-512 hash. The hash of one event covers the hash of the event before it, so the events form a chain. At each start, the server computes the chain again. A file that does not match stops the start.
 
@@ -17,7 +17,7 @@ Each journal has a journal id, a ULID. A ULID is an id of 26 characters, and ULI
 
 ## The file
 
-The file is a SQLite database. Its `application_id` is `0x6d756a6c`, the bytes `mujl`, and its `user_version` is 2, the format. The server refuses a database with another application id or a later format. It moves a file of the format 1 to the format 2 before it serves, as [The move of an older format](#the-move-of-an-older-format) tells.
+The file is a SQLite database. Its `application_id` is `0x6d756a6c`, the bytes `mujl`, and its `user_version` is 3, the format. The server refuses a database with another application id or a later format. It moves a file of an older format to the format 3 before it serves, as [The move of an older format](#the-move-of-an-older-format) tells.
 
 The format is the count of the schema migrations that the file holds. The crate `rusqlite_migration` runs the migrations and keeps that count in `user_version`. A new file runs each migration on an empty database, so a new file and a moved file have the same schema.
 
@@ -64,7 +64,55 @@ The file stores the kind and the source by name, and not by number. So a new ord
 
 An event that the server records has its own journal id and its own number as its origin. An import keeps the origin of the source, so the hash of an imported event still names where it came from.
 
-Each append writes the event, `last_seq` and `last_hash` in one transaction. So a deleted last row breaks the check at the next start.
+Each append writes the event, `last_seq`, `last_hash` and the entry of the index in one transaction. So a deleted last row breaks the check at the next start.
+
+## The index of the lines
+
+A search for a text in the lines of a journal reads the table `line_index`. It is an FTS5 table, and the format 3 added it. FTS5 is the full-text search of SQLite.
+
+The index has one entry for each line. A line is a line of the game or a line that the player sent. Each other event has no entry. The row id of an entry is the sequence number of its event, so an entry points back to its event.
+
+An entry holds the text of the line as the screen shows it, with no color code, in lowercase. FTS5 cuts that text into windows of 3 characters, and it keeps a list of the lines that hold each window. It keeps the case of each character as the server gives it, and it changes no accent.
+
+The table stores no text. The table `events` holds the text of each line already, and a second copy makes the file larger for no use. The entry also differs from the text of the event, because it has no color code and no uppercase letter. So a search gives the event itself, with its codes, and the index only finds it.
+
+Three paths write an event into a journal file: a record, the restore of a backup, and the move of an older format. Each one writes the entry in the transaction of the event. The hash chain does not cover the index, because the index holds nothing that the events do not hold. The move of an older format can build it again from the events.
+
+### What the index decides
+
+The index does not decide which line matches. It only chooses the rows that the server reads.
+
+For each word of the search text that has 3 characters or more, the server takes the windows of 3 characters of the word in lowercase. It asks the index for the lines that hold each window, at most 32 windows in one statement. A line that matches holds each window. But a line that holds each window does not always match, because the index does not know the case of a letter, the order of the words or the end of a word. So the server reads each line that the index gives, and the [match rule](/guides/client/#what-matches) decides it. Fewer windows give more lines to read, and never fewer matches.
+
+A word of 1 or 2 characters has no window. If no word of the search text has a window, the server does not use the index. It reads the rows of `events` in order and decides each line with the match rule.
+
+One call reads at most 20,000 rows, and then it gives the lock of the journal back. A record waits for that lock, so a long search cannot hold back the worlds for long.
+
+### What the index costs
+
+These numbers come from one run with a release build on a laptop with an Apple M4 Max. The journal file held 1 million lines of 80 characters in 4 worlds. The lines were made of English words, and some words were common: the most common word was in 30 % of the lines. One line in ten was a sent line. Each record was one transaction, as in the server.
+
+| What | Time |
+|---|---|
+| A record of a line, on average | 85 microseconds |
+| A record of a line, the median | 50 microseconds |
+| A record of a line, 99 of 100 records | less than 1.3 milliseconds |
+| A record of an event with no entry, on average | 26 microseconds |
+| The start of the server with the move from the format 2 | 11 seconds |
+| The start of the server on a file of the format 3 | 1.1 seconds |
+| The first 100 lines for two common words | 2 milliseconds |
+| Each later call for two common words | 4 milliseconds |
+| The first 100 lines for the most common word | 0.5 milliseconds |
+| A word that no line holds | 0.1 milliseconds |
+| One call for a word of 2 characters that no line holds, 20,000 rows | 17 milliseconds |
+| The whole journal for that word, in 51 calls | 0.8 seconds |
+| The longest call: 20,000 lines hold each window, and none matches | 86 milliseconds |
+
+So the index adds about 60 microseconds to a record, and the server records more than 10,000 lines a second. Some records take longer, because FTS5 then merges parts of the index.
+
+The file of the format 2 had 299 MB, and the file of the format 3 had 386 MB. So the index is about as large as the text of the lines, which was 80 MB.
+
+The longest call is a search text of common words in an order that no line holds. The index then gives 20,000 lines to one call, and the match rule refuses each one. The step of 20,000 rows is the limit of that case.
 
 ## The hash chain
 
@@ -133,21 +181,23 @@ The server writes in WAL mode with `synchronous = NORMAL`. A crash of the proces
 
 ## The move of an older format
 
-The server moves a file of the format 1 to the format 2 at its open, with no flag and no question. It holds the lock of the file for the whole move. The move has these steps:
+The server moves a file of the format 1 or of the format 2 to the format 3 at its open, with no flag and no question. It holds the lock of the file for the whole move. In the steps, `<n>` is the format of the old file. The move has these steps:
 
-1. The server checks the chain of the old file by the rules of the format 1. A chain that does not check stops the start, and the server writes nothing.
+1. The server checks the chain of the old file by the rules of the format `<n>`. A chain that does not check stops the start, and the server writes nothing.
 2. The server copies the WAL of the old file into the file, and closes it.
-3. The server removes a `<file>.new` and a `<file>.format-1.part` that an earlier try left.
-4. If a `<file>.format-1` exists, the server compares its bytes with the old file. If they differ, the start stops, and the error says to move the copy away. The server never replaces a copy.
-5. The server copies the old file to `<file>.new`, and runs the migrations there in one transaction. The migration gives each world id a new world key, and writes each event with its new hash. The journal id, the creation time, each number, each event id and each origin stay.
+3. The server removes a `<file>.new` and a `<file>.format-<n>.part` that an earlier try left.
+4. If a `<file>.format-<n>` exists, the server compares its bytes with the old file. If they differ, the start stops, and the error says to move the copy away. The server never replaces a copy.
+5. The server copies the old file to `<file>.new`, and runs each migration that the file lacks there, in one transaction. The journal id, the creation time, each number, each event id and each origin stay.
 6. The server checks the chain of `<file>.new`. It makes sure that the new file holds the same journal id and the same first and last number as the old file.
-7. If no copy exists, the server copies the old file to `<file>.format-1.part` with the mode 0600, and renames it to `<file>.format-1`.
+7. If no copy exists, the server copies the old file to `<file>.format-<n>.part` with the mode 0600, and renames it to `<file>.format-<n>`.
 8. The server renames `<file>.new` to the file. This rename is the only step that changes the journal file.
 9. The server writes one line to stderr. The line names the file, the two formats and the copy.
 
+The migration to the format 2 gives each world id a new world key, and it writes each event with its new hash. The migration to the format 3 changes no event and no hash. It adds the index of the lines, and it fills the index from the events of the file. A file of the format 1 runs both migrations in one move.
+
 A failure before step 8 leaves the journal file with the bytes of the old file, and the next start runs the move again. The move needs free space for three files of the size of the journal: the old file, the new file and the copy.
 
-The server never deletes `<file>.format-1`. An older build of mu reads that copy, but it does not read the moved file.
+The server never deletes `<file>.format-<n>`. An older build of mu reads that copy, but it does not read the moved file. A copy of an earlier move stays too: after two moves, a directory can hold `<file>.format-1` and `<file>.format-2`.
 
 An anchor above 0 keeps its hash, because the events before it are not in the file. The server cannot compute that hash again in the new encoding.
 
@@ -161,7 +211,6 @@ Later changes build these readers. Each one reads data that the file already hol
 | Export | The events in order, the journal id and the anchor | Each row holds every field of an event and its hash. A reader computes the chain again |
 | Import | An export | The ULID of each event finds a duplicate. An import gives each event a new number in the chain of the target, and keeps its origin |
 | Archive by age | The events from the anchor to a number k | The archive is an export of that range. The file then sets `anchor_seq` to k and `anchor_hash` to the hash of k, and deletes the rows. The check already starts at the anchor |
-| Search | `text`, by `seq` | An FTS5 table that a later change builds from `events` and can build again |
 | Text and HTML logs | The events of one world | The index `events_world` |
 | Signatures | The hash of the last event | An ML-DSA signature over the journal id, a number and its hash signs each event up to that number |
 
@@ -206,4 +255,4 @@ The check of the chain reads the whole file at each start. SHA3-512 hashes hundr
 
 ## Source
 
-The OpenSpec change `journal-on-disk` recorded it. The OpenSpec change `world-rename` recorded the format 2, the world keys and the move of an older format. The OpenSpec change `journal-backup-age` recorded the encryption of a backup.
+The OpenSpec change `journal-on-disk` recorded it. The OpenSpec change `world-rename` recorded the format 2, the world keys and the move of an older format. The OpenSpec change `search` recorded the format 3 and the index of the lines. The OpenSpec change `journal-backup-age` recorded the encryption of a backup.

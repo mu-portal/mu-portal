@@ -1,6 +1,8 @@
 //! The one walk of game text: the printable characters and the SGR sequences, with every other
 //! escape sequence dropped. The client draws from it, and the rules match on it.
 
+use std::borrow::Cow;
+
 use vte::{Params, Parser, Perform};
 
 use crate::ControlMap;
@@ -52,4 +54,26 @@ impl<S: Sink> Perform for Walker<'_, S> {
 pub fn walk(text: &str, map: &ControlMap, sink: &mut impl Sink) {
     let mut walker = Walker { map, sink };
     Parser::new().advance(&mut walker, text.as_bytes());
+}
+
+struct Plain(String);
+
+impl Sink for Plain {
+    fn char(&mut self, c: char) {
+        self.0.push(c);
+    }
+
+    fn sgr(&mut self, _groups: &[&[u16]]) {}
+}
+
+/// The text of `line` as the screen shows it, without its colors. A line that the screen shows
+/// as it is comes back borrowed. The rules of a world and each search match on this text.
+#[must_use]
+pub fn plain(line: &str) -> Cow<'_, str> {
+    if SCREEN.keeps(line) {
+        return Cow::Borrowed(line);
+    }
+    let mut sink = Plain(String::with_capacity(line.len()));
+    walk(line, &SCREEN, &mut sink);
+    Cow::Owned(sink.0)
 }

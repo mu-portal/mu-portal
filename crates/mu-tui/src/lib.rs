@@ -23,6 +23,7 @@ pub mod probe;
 mod registry;
 mod run;
 pub mod screen;
+pub mod search_view;
 pub mod statusline;
 mod text;
 mod theme;

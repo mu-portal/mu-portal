@@ -184,11 +184,11 @@ Make a backup with the `mu` of the same build as the server. An older `mu` write
 
 A new build of mu can change the format of the journal file. The server then moves the file to the new format at its next start. You do not run a command for this.
 
-Before the move, the server checks the old file. After the move, it keeps a copy of the old file beside the journal, as `<file>.format-1` for a journal of the format 1. The server writes one line to stderr that names the journal, the two formats and the copy.
+Before the move, the server checks the old file. After the move, it keeps a copy of the old file beside the journal. The name of the copy is `<file>.format-<n>`, where `<n>` is the format of the old file: `<file>.format-1` for a journal of the format 1, and `<file>.format-2` for a journal of the format 2. The server writes one line to stderr that names the journal, the two formats and the copy.
 
 The move needs free disk space of three times the size of the journal file. If the move fails, the journal file is as it was, and the next start tries again.
 
-Make a new backup after the move. A backup from before the move has the version 1. It still restores, but the restored journal gets new world keys and new hashes.
+After a move from the format 1, make a new backup. A backup from before that move has the version 1. It still restores, but the restored journal gets new world keys and new hashes. A move from the format 2 changes no event and no hash, so a backup from before it stays as good as a new one.
 
 The server never deletes the copy. If you go back to the older build, move the journal file away and put the copy in its place. The older build does not read the moved file, and it does not have the events that the new build recorded. After you no longer need the older build, you can delete the copy.
 

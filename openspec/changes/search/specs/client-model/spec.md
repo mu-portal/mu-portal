@@ -19,7 +19,7 @@ WHEN a client starts a search with a scope, a search text and the kinds of line,
 
 
 ### Requirement: A page gives the lines of a search
-A client SHALL read the lines of a search in pages, with the newest line last. Each line SHALL hold the sequence number of its event, its world, its time, whether the player sent it, its text with no code of a color, the runs of its colors, and the matched characters.
+A client SHALL read the lines of a search in pages, with the newest line last. Each line SHALL hold the sequence number of its event, its world, its time, whether the player sent it, its text with no code of a color, the runs of its colors, and the matched characters. The text of a line that the player sent SHALL hold a line feed in place of each line break of its world.
 
 #### Scenario: The fields of a line
 - **WHEN** the client starts a search for `alpha/aria` with the text `dragon`, and the server answers with the line `a dragon` of the game
@@ -37,6 +37,12 @@ A client SHALL read the lines of a search in pages, with the newest line last. E
 #### Scenario: A line with a color
 - **WHEN** the client starts a search, and the server answers with a line that holds the code for red and the text `a dragon`
 - **THEN** the text of the line of the page is `a dragon`, and its runs give red for each character
+
+#### Scenario: A sent text of two lines
+- **GIVEN** the world `alpha/aria` has the line break `%r`
+- **WHEN** the client starts a search with the text `sits`, and the server answers with an event of the kind `input` from the player with the text `Aria waves.%rShe sits down.`
+- **THEN** the text of the line of the page is `Aria waves.`, a line feed and `She sits down.`
+- **AND** the matched characters are the characters of `sits`
 
 ### Requirement: The newest search wins
 The core SHALL have at most one call of a search open. WHEN a client starts a search while a call runs, the core SHALL make no second call. WHEN that call ends, the core SHALL drop its answer, and it SHALL call the server for the newest search only.
@@ -83,12 +89,17 @@ WHEN the client asks for more lines of a search, the core SHALL read 100 more li
 - **THEN** the server gets no call
 
 ### Requirement: The core reads the lines around a line
-WHEN a client opens the lines around an event of a world, the core SHALL call the server for the 100 lines that end with that event, and then for the 100 lines after it. Each call SHALL have an empty query and both kinds of line. The core SHALL give a change that names the lines around a line. The core SHALL hold the lines around one line, and they SHALL NOT end a search.
+WHEN a client opens the lines around an event of a world, the core SHALL call the server for the 100 lines that end with that event, and then for the 100 lines after it. Each call SHALL have an empty query and both kinds of line. The core SHALL give a change that names the lines around a line. The core SHALL hold the lines around one line, and they SHALL NOT end a search. IF the world does not show, THEN the core SHALL make no call and SHALL keep the lines around a line as they are.
 
 #### Scenario: The two calls
 - **WHEN** the client opens the lines around the event 50 of `alpha/aria`
 - **THEN** the server gets a call for `alpha/aria` with an empty query, `before` equal to 51 and the limit 100
 - **AND** after its answer, the server gets a call with `after` equal to 50 and the limit 100
+
+#### Scenario: A world that does not show
+- **GIVEN** the server no longer lists `beta/bryn`
+- **WHEN** the client opens the lines around the event 50 of `beta/bryn`
+- **THEN** the server gets no call, and the snapshot holds no lines around a line
 
 #### Scenario: The search stays
 - **GIVEN** a search holds 3 lines

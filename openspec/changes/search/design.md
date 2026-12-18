@@ -115,7 +115,7 @@ CREATE VIRTUAL TABLE line_index USING fts5(
 );
 ```
 
-The row id of an entry is the sequence number of its event. The entry is made from `fold(plain(text))` of a line. Other events get no entry. The table is contentless, so it stores only the index, and a read of its text column fails.
+The row id of an entry is the sequence number of its event. The entry is made from `fold(plain(text))` of a line. Other events get no entry. The table is contentless, so it stores only the index. A read of its text column gives NULL, and a statement on the table with no `MATCH` fails.
 
 Three paths write an event into a journal file, and each one writes the entry in the same transaction:
 
@@ -206,13 +206,16 @@ The new file `crates/mu-model/src/state/search.rs` holds two states, in the form
 
 The core interface in `crates/mu-model/src/core.rs` gets these calls: `search`, `search_more`, `search_page`, `search_close`, `around`, `around_more`, `around_page`, `around_close` and `take_search_failure`. Each one holds only owned values. `StatePart` in `crates/mu-model/src/edge.rs` gets `Search` and `Around`, as it has `Pictures`. A change of a search is a `Changed::Parts` that names the part, so `Changed` gets no variant. `Effect` in `crates/mu-model/src/input.rs` gets `SearchLines`, and `Input` gets its answer. `crates/mu-model/src/calls.rs` makes the call.
 
-The two states share one slot for a call, so the core has at most one call of `SearchLines` out. A request that comes while a call runs waits in the slot, and a newer request replaces it. When a call ends, the core looks at the request that waits:
+The two states share one slot for a call, so the core has at most one call of `SearchLines` out. A request that comes while a call runs waits. Each state has at most one request that waits, and a newer request of that state replaces it. A request of one state never replaces the request of the other state. When a call ends, the core sends the requests that wait, in the order in which they came:
 
 - A newer search waits. The core drops the answer of the older search, and it sends the newer search.
-- A request for the lines around a line waits. The core keeps the answer of the search, because the search stays open beside those lines. The search then says that it does not read, and its read goes on after a request for more lines. Then the core sends the request that waits.
+- A request of the other state waits. The core keeps the answer of the call that ended. If the step of that call needs more lines, the step goes on after the requests that wait. So a search stays open and reads on beside the lines around a line, and the second call of the lines around a line is not lost when a search starts between the two.
+- A request for more lines around a line comes while a read of those lines runs. The core reads that side after the read, unless the read holds that side already.
 - The call failed. The core gives the reason one time and empties the slot, so the server gets no further call until the client asks again.
 
 The limit of a call is the lower of two counts: 100 minus the lines that this step has, and 1000 minus the lines that the state holds.
+
+The journal holds a sent text as it went to the game, so a text of two lines holds the line break of its world, such as `%r`. The core knows the line break of each world from the list of the worlds. In a line that the player sent, the core puts a line feed in place of each line break, and the search view shows a line feed as `⏎`. The matched characters come from the match rule on that text. A line of the game keeps its text.
 
 A line of a search is made by the code that makes a line of a pane, in `crates/mu-model/src/convert.rs` and `crates/mu-model/src/text.rs`. The matched characters come from `Query::find` on the plain text of the line. The server used the same function on the same text, so the client marks what the server matched.
 
@@ -394,7 +397,7 @@ The server moves the journal file at its first start with the new build. No step
 
 - A hand edit of the table of the index. The hash chain covers the events and not the index, so the server does not find it. A search can then miss a line.
 - Two forms of one letter. A text with `é` as one character does not match a search text with `e` and the accent as a second character. The match does no normalization.
-- The lines of a world that the server no longer has. A search of that world fails with `not_found`. A search of all worlds finds them.
+- The lines of a world that the server no longer has. A search of that world fails with `not_found`. A search of all worlds finds them, and the lines around one of them do not open.
 - A line that comes between two calls of one read. A read to older lines never gives it. A read to newer lines gives it.
 - A change of the time zone of the system while the client runs. The client reads the zone one time.
 - A search during a migration or a restore. The server does not serve then.

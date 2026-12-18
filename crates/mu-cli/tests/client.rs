@@ -5150,3 +5150,69 @@ async fn a_client_sees_the_new_id() {
         })
         .await;
 }
+
+/// Waits until the top row of the search view holds `text`.
+async fn search_view_shows(client: &PtyClient, text: &str) {
+    let what = format!("the search view with {text}");
+    client
+        .wait_rows(&what, |rows| {
+            let mut rows = rows.iter();
+            rows.any(|row| row.contains("╭Search") && row.contains(text))
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn another_key_opens_the_search_view() {
+    let (_session, mut client, _config) =
+        with_layer(&["alpha/aria"], "[keys]\n\"alt+s\" = \"search\"\n").await;
+    client.send(b"\x1bs");
+    search_view_shows(&client, "all lines").await;
+}
+
+#[tokio::test]
+async fn another_key_for_the_kinds_of_the_search_view() {
+    let (_session, mut client, _config) =
+        with_layer(&["alpha/aria"], "[keys.modal]\n\"f2\" = \"search-kinds\"\n").await;
+    // Ctrl+F.
+    client.send(b"\x06");
+    search_view_shows(&client, "all lines").await;
+    client.send(F2);
+    search_view_shows(&client, "game lines").await;
+}
+
+#[tokio::test]
+async fn the_search_view_finds_a_line_of_an_earlier_run() {
+    const DRAGON: &str = "The dragon enters the cave.";
+    // The world does not connect at the start of a server, so only the first run gets the line.
+    let game = ScriptedGame::new(Script::new().send(format!("{DRAGON}\r\n")));
+    let listening = game.listen().await.unwrap();
+    let conf = ConfigDir::tcp_world(listening.addr().port(), "");
+    let dir = std::sync::Arc::new(private_tempdir());
+    let server = || {
+        let builder = ServerBuilder::new().arg("--config").arg(conf.path());
+        builder.in_dir(&dir).journal_in(dir.path())
+    };
+    let mut session = Session::start(server()).await;
+    session.client.connect("alpha/aria").await.unwrap();
+    session.line("alpha/aria", DRAGON).await;
+    session.server.signal(rustix::process::Signal::TERM);
+    session.server.wait_exit().await;
+
+    let session = Session::start(server()).await;
+    let mut client = PtyClient::start(session.server.socket(), session.server.dir().path());
+    client
+        .wait_top("the world", |top| top.contains("alpha/aria"))
+        .await;
+    client.send(b"/search drag cav\r");
+    // A row of the search view starts with its frame, and then holds the time of the line.
+    let found = |row: &String| row.starts_with('│') && row.contains(&format!("  {DRAGON}"));
+    client
+        .wait_rows("the row of the line in the search view", |rows| {
+            rows.iter().any(found) && rows.iter().any(|row| row.contains("> drag cav"))
+        })
+        .await;
+    let rows = client.rows();
+    let top = rows.first().expect("the top row");
+    assert!(top.contains("Search: alpha/aria, all lines"), "{top}");
+}

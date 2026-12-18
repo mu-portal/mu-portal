@@ -1,5 +1,6 @@
 //! The task of one world: its transport, framer, hooks and handlers.
 
+use mu_config::ansi::plain;
 use mu_config::stream::Streams;
 use std::borrow::Cow;
 use std::collections::VecDeque;
@@ -26,9 +27,7 @@ use crate::id::WorldId;
 use crate::journal::{Journal, RETRY, RETRY_TOTAL};
 use crate::player_names::NameSettings;
 use crate::registry::Router;
-use crate::rules::{
-    ErrorKind, MatchGuard, RuleError, RuleState, Rules, Watch, cut as cut_text, plain,
-};
+use crate::rules::{ErrorKind, MatchGuard, RuleError, RuleState, Rules, Watch, cut as cut_text};
 use crate::script::{
     DEPTH_LIMIT, Handler, Hook, IDLE_LINE_BREAK_ERROR, IdleSend, LINE_BREAK_ERROR, LOG_KIND,
     LogLevel, Note, PlayerLine, PlayerSend, RATE_PER_SECOND, run_game_hooks, run_idle_hooks,

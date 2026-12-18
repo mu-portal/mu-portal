@@ -4,7 +4,6 @@
 //! [`HookAction::Change`](crate::HookAction::Change)).
 
 use std::any::Any;
-use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::panic::{self, UnwindSafe};
@@ -12,7 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use fancy_regex::{Captures, Regex, RegexBuilder};
-use mu_config::ansi::{SCREEN, Sink, walk};
+use mu_config::ansi::plain;
 use mu_config::stream::{NOTICES, SENT, STREAMS_MAX, StreamName, Streams};
 
 use crate::world::{ConfigError, Entry, FieldError, MatchKib};
@@ -766,28 +765,6 @@ fn engine_error(noun: &str, subject: &str, error: &fancy_regex::Error) -> (Error
     }
 }
 
-struct Plain(String);
-
-impl Sink for Plain {
-    fn char(&mut self, c: char) {
-        self.0.push(c);
-    }
-
-    fn sgr(&mut self, _groups: &[&[u16]]) {}
-}
-
-/// The text of `line` as the screen shows it, without its colors. A line that the screen shows
-/// as it is comes back borrowed.
-#[must_use]
-pub fn plain(line: &str) -> Cow<'_, str> {
-    if SCREEN.keeps(line) {
-        return Cow::Borrowed(line);
-    }
-    let mut sink = Plain(String::with_capacity(line.len()));
-    walk(line, &SCREEN, &mut sink);
-    Cow::Owned(sink.0)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -870,23 +847,6 @@ mod tests {
             compile(&format!("pattern = 'x'\nstream = [{list}]")),
             Ok(Some(_))
         ));
-    }
-
-    // The text that a pattern sees.
-
-    #[test]
-    fn plain_removes_color_codes() {
-        assert_eq!(plain("\u{1b}[1m[Public]\u{1b}[0m hi"), "[Public] hi");
-    }
-
-    #[test]
-    fn plain_shows_a_tab_as_a_space() {
-        assert_eq!(plain("a\tb"), "a b");
-    }
-
-    #[test]
-    fn plain_borrows_a_line_with_no_escape() {
-        assert!(matches!(plain("[Public] hi"), Cow::Borrowed(_)));
     }
 
     // The order of the rules.

@@ -10,6 +10,7 @@ use crate::completion::{Anchor, Menu};
 use crate::entry_view::{DETAIL_ROWS, EntryView, Row};
 use crate::history_search::{self, Search};
 use crate::pane::page_step;
+use crate::search_view::{self, SearchView};
 
 /// The columns that the entry view leaves free on the left and on the right of the screen.
 const MARGIN_X: u16 = 2;
@@ -31,6 +32,8 @@ pub enum ModalKind {
     Completion,
     /// The history search above or below the editor.
     History,
+    /// The search view above or below the editor.
+    Search,
 }
 
 /// The content of a modal.
@@ -42,6 +45,8 @@ enum Content {
     Completion(Menu),
     /// The history search.
     History(Search),
+    /// The search view.
+    Search(SearchView),
 }
 
 /// A move of the selection of a modal.
@@ -139,6 +144,17 @@ impl Modal {
         }
     }
 
+    /// The modal of the search view `view`.
+    #[must_use]
+    pub const fn journal(view: SearchView) -> Self {
+        Self {
+            content: Content::Search(view),
+            offset: 0,
+            width: 0,
+            height: 0,
+        }
+    }
+
     /// What the modal shows.
     #[must_use]
     pub const fn kind(&self) -> ModalKind {
@@ -146,6 +162,7 @@ impl Modal {
             Content::Entries(_) => ModalKind::Entries,
             Content::Completion(_) => ModalKind::Completion,
             Content::History(_) => ModalKind::History,
+            Content::Search(_) => ModalKind::Search,
         }
     }
 
@@ -156,6 +173,7 @@ impl Modal {
             Content::Entries(view) => view.title(),
             Content::Completion(menu) => menu.title(),
             Content::History(_) => history_search::TITLE,
+            Content::Search(_) => search_view::TITLE,
         }
     }
 
@@ -164,7 +182,7 @@ impl Modal {
     pub const fn view(&self) -> Option<&EntryView> {
         match &self.content {
             Content::Entries(view) => Some(view),
-            Content::Completion(_) | Content::History(_) => None,
+            _ => None,
         }
     }
 
@@ -172,7 +190,7 @@ impl Modal {
     pub(crate) const fn view_mut(&mut self) -> Option<&mut EntryView> {
         match &mut self.content {
             Content::Entries(view) => Some(view),
-            Content::Completion(_) | Content::History(_) => None,
+            _ => None,
         }
     }
 
@@ -181,7 +199,7 @@ impl Modal {
     pub const fn menu(&self) -> Option<&Menu> {
         match &self.content {
             Content::Completion(menu) => Some(menu),
-            Content::Entries(_) | Content::History(_) => None,
+            _ => None,
         }
     }
 
@@ -190,7 +208,7 @@ impl Modal {
     pub const fn search(&self) -> Option<&Search> {
         match &self.content {
             Content::History(search) => Some(search),
-            Content::Entries(_) | Content::Completion(_) => None,
+            _ => None,
         }
     }
 
@@ -198,7 +216,24 @@ impl Modal {
     pub(crate) const fn search_mut(&mut self) -> Option<&mut Search> {
         match &mut self.content {
             Content::History(search) => Some(search),
-            Content::Entries(_) | Content::Completion(_) => None,
+            _ => None,
+        }
+    }
+
+    /// The search view, if the modal shows one.
+    #[must_use]
+    pub const fn search_view(&self) -> Option<&SearchView> {
+        match &self.content {
+            Content::Search(view) => Some(view),
+            _ => None,
+        }
+    }
+
+    /// The search view, to change.
+    pub(crate) const fn search_view_mut(&mut self) -> Option<&mut SearchView> {
+        match &mut self.content {
+            Content::Search(view) => Some(view),
+            _ => None,
         }
     }
 
@@ -208,16 +243,19 @@ impl Modal {
             Content::Entries(_) => {}
             Content::Completion(menu) => menu.set_anchor(anchor),
             Content::History(search) => search.set_anchor(anchor),
+            Content::Search(view) => view.set_anchor(anchor),
         }
     }
 
     /// Adds `text`, which holds no line break, to the filter of the entry view with no tab, or to
-    /// the search text of the history search. The completion menu has no filter.
+    /// the search text of the history search or of the search view. The completion menu has no
+    /// filter.
     pub(crate) fn type_text(&mut self, text: &str) {
         match &mut self.content {
             Content::Entries(view) => view.type_text(&text.replace('\t', "")),
             Content::Completion(_) => {}
             Content::History(search) => search.type_text(text),
+            Content::Search(view) => view.type_text(text),
         }
     }
 
@@ -228,6 +266,7 @@ impl Modal {
             Content::Entries(view) => view.erase(),
             Content::Completion(_) => {}
             Content::History(search) => search.erase(),
+            Content::Search(view) => view.erase(),
         }
     }
 
@@ -242,6 +281,7 @@ impl Modal {
             Content::Entries(view) => view.rows().len(),
             Content::Completion(menu) => menu.rows().len(),
             Content::History(search) => search.row_count(),
+            Content::Search(view) => view.row_count(),
         }
     }
 
@@ -251,6 +291,7 @@ impl Modal {
             Content::Entries(view) => view.selected(),
             Content::Completion(menu) => menu.selected(),
             Content::History(search) => search.selected(),
+            Content::Search(view) => view.selected(),
         }
     }
 
@@ -294,6 +335,7 @@ impl Modal {
             Content::Entries(_) => None,
             Content::Completion(menu) => menu_area(menu, screen),
             Content::History(search) => search_area(search, screen),
+            Content::Search(view) => lines_area(view, screen),
         }
     }
 
@@ -321,20 +363,27 @@ impl Modal {
     }
 
     /// The rows of the list that the modal shows on a screen of `screen`: the rows inside the
-    /// frame less the filter row and the detail area, and at least 1. The completion menu has no
-    /// filter row and no detail area.
+    /// frame less the filter row and the detail area, and at least 1. The completion menu and the
+    /// lines around a line of the search view have no filter row and no detail area.
     #[must_use]
     pub fn rows_in_view(&self, screen: Rect) -> usize {
         let inner = usize::from(self.area(screen).height.saturating_sub(CHROME_Y));
-        if self.kind() == ModalKind::Completion {
+        let no_filter = self.search_view().is_some_and(SearchView::shows_around);
+        if self.kind() == ModalKind::Completion || no_filter {
             return inner.max(1);
         }
         inner.saturating_sub(1 + self.detail_rows(screen)).max(1)
     }
 
     /// Moves the offset by the fewest rows that bring the selected row into `rows` rows, then
-    /// keeps it in the range from 0 to the last offset.
+    /// keeps it in the range from 0 to the last offset. The search view has its own rule,
+    /// [`SearchView::fit`].
     pub(crate) fn fit(&mut self, rows: usize) {
+        if let Content::Search(view) = &mut self.content {
+            view.fit(rows);
+            self.offset = view.offset();
+            return;
+        }
         if let Some(selected) = self.selected() {
             if selected < self.offset {
                 // The heading of a group shows with its first entry, if two rows fit.
@@ -358,6 +407,7 @@ impl Modal {
             Content::Entries(view) => view.move_selection(step, rows),
             Content::Completion(menu) => menu.move_selection(step, rows),
             Content::History(search) => search.move_selection(step, rows),
+            Content::Search(view) => view.move_selection(step, rows),
         }
         self.fit(rows);
     }
@@ -388,6 +438,17 @@ fn search_area(search: &Search, screen: Rect) -> Option<Rect> {
     };
     let wanted = (screen.width, CHROME_Y + 1 + rows.clamp(1, SEARCH_ROWS));
     beside_editor(anchor, wanted, CHROME_Y + 2, screen)
+}
+
+/// The box of the search view on a screen of `screen`, or none with no room. It is as wide as the
+/// screen, and it takes each row of its side of the editor. It needs the rows of its frame, the
+/// search row and one row of the list.
+fn lines_area(view: &SearchView, screen: Rect) -> Option<Rect> {
+    let anchor = Anchor {
+        x: screen.x,
+        ..view.anchor()
+    };
+    beside_editor(anchor, (screen.width, u16::MAX), CHROME_Y + 2, screen)
 }
 
 /// The box of the size `wanted`, in columns and rows, next to the editor of `anchor` on a screen

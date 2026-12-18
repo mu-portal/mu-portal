@@ -17,6 +17,10 @@
 //! 5. `xxd -p -c 32 <file>` wrote each journal file as hexadecimal text, to the file
 //!    `<name>.hex`. The repository holds text only, so that a review can read each file.
 //!
+//! The file `journal-format-2.db.hex` is old data too. The last build that writes the journal
+//! format 2 made it, by the steps 1, 3 and 5, with the same five events. That file is
+//! `journal-format-2.db`.
+//!
 //! The worlds and each text are made up. Each test works on a copy in a temporary directory.
 
 use std::fs;
@@ -27,6 +31,7 @@ use std::sync::Arc;
 use mu_proto::__buffa::oneof::subscribe_response::Message;
 use mu_proto::{EventKind, Hello, Source};
 use rusqlite::Connection;
+use rusqlite::config::DbConfig;
 use rustix::process::Signal;
 use sha3::{Digest as _, Sha3_512};
 use tempfile::TempDir;
@@ -50,6 +55,11 @@ fn copy_of(name: &str) -> (Arc<TempDir>, PathBuf) {
 /// A new private directory with the format 1 journal of five events as `j.db`.
 fn format_1() -> (Arc<TempDir>, PathBuf) {
     copy_of("journal-format-1.db")
+}
+
+/// A new private directory with the format 2 journal of five events as `j.db`.
+fn format_2() -> (Arc<TempDir>, PathBuf) {
+    copy_of("journal-format-2.db")
 }
 
 /// The path `<path><suffix>`.
@@ -147,16 +157,31 @@ struct OldRow {
 /// The rows of the format 1 file at `path`, in order. The read works on a copy, so the file
 /// keeps its bytes.
 fn old_rows(path: &Path) -> Vec<OldRow> {
+    rows_with(
+        path,
+        "SELECT seq, id, origin_journal, origin_seq, world, kind, source, text, time_ns, \
+         depth, streams, hash FROM events ORDER BY seq",
+    )
+}
+
+/// The rows of the format 2 file at `path`, in order, each with the id of its world. The read
+/// works on a copy, so the file keeps its bytes.
+fn rows_of_format_2(path: &Path) -> Vec<OldRow> {
+    rows_with(
+        path,
+        "SELECT e.seq, e.id, e.origin_journal, e.origin_seq, w.name, e.kind, e.source, e.text, \
+         e.time_ns, e.depth, e.streams, e.hash \
+         FROM events e JOIN worlds w ON w.key = e.world_key ORDER BY e.seq",
+    )
+}
+
+/// The rows that the statement `sql` gives for a copy of the file at `path`.
+fn rows_with(path: &Path, sql: &str) -> Vec<OldRow> {
     let dir = private_tempdir();
     let copy = dir.path().join("read.db");
     fs::copy(path, &copy).unwrap();
     let conn = Connection::open(&copy).unwrap();
-    let mut statement = conn
-        .prepare(
-            "SELECT seq, id, origin_journal, origin_seq, world, kind, source, text, time_ns, \
-             depth, streams, hash FROM events ORDER BY seq",
-        )
-        .unwrap();
+    let mut statement = conn.prepare(sql).unwrap();
     statement
         .query_map([], |row| {
             Ok(OldRow {
@@ -262,7 +287,15 @@ async fn a_journal_of_the_format_1_opens() {
     // The server wrote the new journal beside the file: only the rename of another file into
     // the place of the journal file gives that path another inode.
     assert_ne!(fs::metadata(&path).unwrap().ino(), inode);
-    let seen = events(&server).await;
+    held_by(&server, &old).await;
+    stop(server).await;
+    assert_eq!(format_of(&path), 3);
+}
+
+/// Checks that the stream of `server` gives five events, and that each one has the number, the
+/// id, the world, the kind, the source, the text and the time of its row of `old`.
+async fn held_by(server: &ServerProcess, old: &[OldRow]) {
+    let seen = events(server).await;
     assert_eq!(seen.len(), 5);
     for (row, event) in old.iter().zip(&seen) {
         assert_eq!(
@@ -288,8 +321,6 @@ async fn a_journal_of_the_format_1_opens() {
             row.seq
         );
     }
-    stop(server).await;
-    assert_eq!(format_of(&path), 2);
 }
 
 /// A copy of the format 1 fixture in `dir` that a test reads with SQLite.
@@ -297,6 +328,18 @@ fn fixture_copy_for_read(dir: &TempDir) -> PathBuf {
     let copy = dir.path().join("read.db");
     write_journal_fixture("journal-format-1.db", &copy);
     copy
+}
+
+#[tokio::test]
+async fn a_journal_of_the_format_2() {
+    let (dir, path) = format_2();
+    let id = journal_id(&path);
+    let old = rows_of_format_2(&path);
+    let server = on(&dir, &path).start().await;
+    assert_eq!(hello(&server).await.journal_id, id);
+    held_by(&server, &old).await;
+    stop(server).await;
+    assert_eq!(format_of(&path), 3);
 }
 
 #[tokio::test]
@@ -322,7 +365,7 @@ async fn an_empty_journal_of_the_format_1_opens() {
     let hello = hello(&server).await;
     assert_eq!((hello.journal_id, hello.last_seq), (id, 0));
     stop(server).await;
-    assert_eq!(format_of(&path), 2);
+    assert_eq!(format_of(&path), 3);
 }
 
 // A migration checks the old chain first
@@ -370,14 +413,31 @@ async fn the_copy_of_a_migration() {
 }
 
 #[tokio::test]
+async fn the_copy_of_a_file_of_the_format_2() {
+    let (dir, path) = format_2();
+    let server = on(&dir, &path).start().await;
+    stop(server).await;
+    let copy = beside(&path, ".format-2");
+    assert_eq!(mode(&copy), 0o600);
+    assert_eq!(
+        fs::read(&copy).unwrap(),
+        journal_fixture("journal-format-2.db")
+    );
+    let read = dir.path().join("read.db");
+    fs::copy(&copy, &read).unwrap();
+    assert_eq!(format_of(&read), 2);
+    assert!(!beside(&path, ".format-1").exists());
+}
+
+#[tokio::test]
 async fn the_copy_outlives_a_restart() {
-    let (dir, path) = format_1();
+    let (dir, path) = format_2();
     let server = on(&dir, &path).fake_worlds(&[WORLD]).start().await;
     holds(&server, 6).await;
     stop(server).await;
-    let copy = beside(&path, ".format-1");
+    let copy = beside(&path, ".format-2");
     let before = fs::read(&copy).unwrap();
-    assert_eq!(before, journal_fixture("journal-format-1.db"));
+    assert_eq!(before, journal_fixture("journal-format-2.db"));
     let server = on(&dir, &path).start().await;
     stop(server).await;
     assert_eq!(fs::read(&copy).unwrap(), before);
@@ -393,6 +453,54 @@ async fn a_copy_of_another_journal_stops_the_start() {
     let text = refused(on(&dir, &path), &path).await;
     assert!(text.contains(&copy.display().to_string()), "{text}");
     assert_eq!(fs::read_to_string(&copy).unwrap(), "keep");
+}
+
+#[tokio::test]
+async fn a_copy_of_another_journal_beside_a_file_of_the_format_2() {
+    let (dir, path) = format_2();
+    let copy = beside(&path, ".format-2");
+    fs::write(&copy, "keep").unwrap();
+    let text = refused(on(&dir, &path), &path).await;
+    assert!(text.contains(&copy.display().to_string()), "{text}");
+    assert_eq!(fs::read_to_string(&copy).unwrap(), "keep");
+}
+
+/// Leaves the last change of the journal file `path` in its `-wal` file, as a server does that
+/// stops with no clean close.
+fn leave_a_wal(path: &Path) {
+    let conn = Connection::open(path).unwrap();
+    let mode: String = conn
+        .query_row("PRAGMA journal_mode = wal", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(mode, "wal");
+    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
+        .unwrap();
+    conn.execute("UPDATE events SET text = text WHERE seq = 5", [])
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_copy_of_another_journal_beside_a_file_with_a_wal() {
+    let (dir, path) = format_2();
+    leave_a_wal(&path);
+    let wal = beside(&path, "-wal");
+    let frames = fs::read(&wal).unwrap();
+    let copy = beside(&path, ".format-2");
+    fs::write(&copy, "keep").unwrap();
+    let text = refused(on(&dir, &path), &path).await;
+    assert!(text.contains(&copy.display().to_string()), "{text}");
+    assert_eq!(fs::read(&wal).unwrap(), frames);
+}
+
+#[tokio::test]
+async fn the_copy_of_an_older_move_stays() {
+    let (dir, path) = format_2();
+    let older = beside(&path, ".format-1");
+    fs::write(&older, "keep").unwrap();
+    let server = on(&dir, &path).start().await;
+    assert_eq!(hello(&server).await.last_seq, 5);
+    stop(server).await;
+    assert_eq!(fs::read_to_string(&older).unwrap(), "keep");
 }
 
 #[tokio::test]
@@ -438,7 +546,7 @@ async fn a_migration_that_fails_on_the_new_file_keeps_the_old_file() {
         .unwrap();
     let text = refused(on(&dir, &path), &path).await;
     assert!(
-        text.contains(&format!("{}: ", path.display())) && text.contains("format 2"),
+        text.contains(&format!("{}: ", path.display())) && text.contains("format 3"),
         "{text}"
     );
     assert!(!beside(&path, ".format-1").exists());
@@ -505,7 +613,7 @@ async fn a_directory_that_does_not_sync_keeps_the_line() {
     let lines = server.stderr();
     let moved: Vec<&String> = lines
         .iter()
-        .filter(|line| line.contains("format 1") && line.contains("format 2"))
+        .filter(|line| line.contains("format 1") && line.contains("format 3"))
         .collect();
     assert_eq!(moved.len(), 1, "{lines:?}");
     assert!(
@@ -530,7 +638,29 @@ async fn the_line_of_a_migration() {
     let line = &lines[0];
     assert!(
         line.contains(&path.display().to_string())
-            && line.contains("format 2")
+            && line.contains("format 3")
+            && line.contains(&copy.display().to_string()),
+        "{line}"
+    );
+}
+
+#[tokio::test]
+async fn the_line_of_a_move_from_the_format_2() {
+    let (dir, path) = format_2();
+    let mut server = on(&dir, &path).start().await;
+    server.signal(Signal::TERM);
+    server.wait_exit().await;
+    let copy = beside(&path, ".format-2");
+    let lines: Vec<String> = server
+        .stderr()
+        .into_iter()
+        .filter(|line| line.contains("format 2"))
+        .collect();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    let line = &lines[0];
+    assert!(
+        line.contains(&path.display().to_string())
+            && line.contains("format 3")
             && line.contains(&copy.display().to_string()),
         "{line}"
     );
@@ -548,10 +678,10 @@ async fn no_line_for_a_current_file() {
     let lines: Vec<String> = server
         .stderr()
         .into_iter()
-        .filter(|line| line.contains("format 1"))
+        .filter(|line| line.contains("format 2"))
         .collect();
     assert_eq!(lines, Vec::<String>::new());
-    assert!(!beside(&path, ".format-1").exists());
+    assert!(!beside(&path, ".format-2").exists());
 }
 
 // A journal file of a later format stops the start
@@ -564,13 +694,13 @@ async fn a_journal_of_a_later_format_stops_the_start() {
     stop(server).await;
     Connection::open(&path)
         .unwrap()
-        .pragma_update(None, "user_version", 3)
+        .pragma_update(None, "user_version", 4)
         .unwrap();
     let text = refused(on(&dir, &path), &path).await;
     assert!(
         text.contains(&path.display().to_string())
-            && text.contains("format 3")
-            && text.contains("format 2"),
+            && text.contains("format 4")
+            && text.contains("format 3"),
         "{text}"
     );
 }
