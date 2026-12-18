@@ -14,10 +14,15 @@ use mu_model::{
     PaneKey, PictureAnswer, PictureFailure, PictureResult, Port, Returned, Seen, SendMode, Sent,
     Setup, Snapshot, StatePart, core,
 };
-use mu_proto::{Event, EventKind, GetClientConfigResponse, NamedLayout, Source, World};
+use mu_proto::{
+    Event, EventKind, GetClientConfigResponse, NamedLayout, SearchLinesResponse, Source, World,
+};
 
 pub const ARIA: &str = "alpha/aria";
 pub const BRYN: &str = "beta/bryn";
+
+/// The id of the journal of [`Rig::reset`] and of [`Rig::found`].
+pub const JOURNAL: &str = "i";
 
 thread_local! {
     /// The time that the clock of a core of this test gives.
@@ -143,12 +148,41 @@ impl Rig {
 
     /// A Reset to a journal with `events` events.
     pub fn reset(&self, events: u64) {
+        self.reset_to(JOURNAL, events);
+    }
+
+    /// A Reset to the journal `journal` with `events` events.
+    pub fn reset_to(&self, journal: &str, events: u64) {
         self.seq.set(0);
         self.feed(ClientEvent::Reset {
-            journal_id: "i".to_owned().into(),
+            journal_id: journal.to_owned().into(),
             first_seq: events.min(1),
             last_seq: events,
         });
+    }
+
+    /// The answer to the call of `SearchLines`: `events` of the journal of [`Self::reset`], the
+    /// place `next` of the next call, and the time `reached_ms` of the last line that the call
+    /// read.
+    pub fn found(&self, events: Vec<Event>, next: u64, reached_ms: i64) {
+        self.found_in(JOURNAL, events, next, reached_ms);
+    }
+
+    /// The answer of [`Self::found`] from the journal `journal`.
+    pub fn found_in(&self, journal: &str, events: Vec<Event>, next: u64, reached_ms: i64) {
+        self.port
+            .feed(Input::Searched(Ok(Box::new(SearchLinesResponse {
+                journal_id: journal.to_owned(),
+                events,
+                next,
+                reached_time_ms: reached_ms,
+                ..Default::default()
+            }))));
+    }
+
+    /// The call of `SearchLines` failed for `reason`.
+    pub fn search_fails(&self, reason: &str) {
+        self.port.feed(Input::Searched(Err(reason.to_owned())));
     }
 
     /// The stream is back on the journal, whose last event the core did not read yet.
@@ -312,6 +346,35 @@ pub fn send_of(effects: &[Effect]) -> Option<Send> {
         Effect::Send(send) => Some(send.clone()),
         _ => None,
     })
+}
+
+/// The calls of `SearchLines` of `effects`.
+pub fn searches_of(effects: &[Effect]) -> Vec<Effect> {
+    let calls = effects.iter();
+    calls
+        .filter(|effect| matches!(effect, Effect::SearchLines { .. }))
+        .cloned()
+        .collect()
+}
+
+/// The line `text` of the game of `world`, the event `seq` of the journal at the time `seq`.
+pub fn game_line(world: &str, seq: u64, text: &str) -> Event {
+    Event {
+        seq,
+        world: world.to_owned(),
+        time_ms: i64::try_from(seq).expect("a small number"),
+        kind: EventKind::EVENT_KIND_LINE.into(),
+        source: Source::SOURCE_GAME.into(),
+        text: text.to_owned(),
+        ..Default::default()
+    }
+}
+
+/// The lines `t<seq>` of the game of `alpha/aria` for the events `seqs`, in that order.
+pub fn game_lines(seqs: impl IntoIterator<Item = u64>) -> Vec<Event> {
+    let seqs = seqs.into_iter();
+    seqs.map(|seq| game_line(ARIA, seq, &format!("t{seq}")))
+        .collect()
 }
 
 /// The event and the URL of each picture that `effects` ask for.

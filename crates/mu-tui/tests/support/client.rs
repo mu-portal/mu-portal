@@ -10,8 +10,8 @@ use mu_client::{ClientEvent, LayoutVersion, Send, SendAnswer, SendId};
 use mu_config::layout::LayoutFile;
 use mu_config::{Choice, Echo, Kind};
 pub use mu_model::{ControlError, LayoutError};
-use mu_model::{Core, Input, NextLayout, Port, Setup};
-use mu_proto::{GetClientConfigResponse, World};
+use mu_model::{Core, Input, NextLayout, Port, SearchFrom, SearchKinds, Setup};
+use mu_proto::{GetClientConfigResponse, SearchLinesResponse, World};
 use mu_tui::probe::Outcome;
 use mu_tui::{EntryId, Image, Keymap, Level, Model, PaneId};
 use termina::Event as TermEvent;
@@ -49,6 +49,7 @@ pub enum Msg {
         next: Option<NextLayout>,
         names: Result<Vec<String>, String>,
     },
+    Searched(Result<Box<SearchLinesResponse>, String>),
 }
 
 /// The answer to an [`Effect::Send`].
@@ -104,6 +105,13 @@ pub enum Effect {
     AskPicture {
         event: u64,
         url: String,
+    },
+    SearchLines {
+        world: Option<String>,
+        query: String,
+        kinds: SearchKinds,
+        from: SearchFrom,
+        limit: u32,
     },
 }
 
@@ -173,6 +181,19 @@ impl From<mu_model::Effect> for Effect {
             },
             Core::ListLayouts { next } => Self::ListLayouts { next },
             Core::AskPicture { event, url } => Self::AskPicture { event, url },
+            Core::SearchLines {
+                world,
+                query,
+                kinds,
+                from,
+                limit,
+            } => Self::SearchLines {
+                world,
+                query,
+                kinds,
+                from,
+                limit,
+            },
         }
     }
 }
@@ -492,5 +513,6 @@ fn input_of(msg: Msg) -> Result<Input, mu_tui::Msg> {
         Msg::Config(config) => Input::Config(config),
         Msg::LayoutSaved(saved) => Input::LayoutSaved(saved),
         Msg::Layouts { next, names } => Input::Layouts { next, names },
+        Msg::Searched(found) => Input::Searched(found),
     })
 }

@@ -43,6 +43,10 @@ impl State {
             } => self.on_control_error(&world, error),
             Input::Config(reply) => self.on_config(reply),
             Input::Picture(answer) => self.pictures.answered(answer),
+            Input::Searched(result) => {
+                let next = self.searches.answered(result);
+                self.outbox.effects(next);
+            }
             Input::RetryConfig => {
                 let stale = self.follow.wait_ended();
                 self.fetch_if(stale);
@@ -58,10 +62,11 @@ impl State {
     fn on_client(&mut self, item: ClientEvent) {
         match item {
             ClientEvent::Reset {
+                journal_id,
                 first_seq,
                 last_seq,
-                ..
             } => {
+                self.searches.journal(journal_id.as_str());
                 // The replay of the journal fills the panes of the worlds again. The panes of no
                 // world keep their lines, so their notices are still there. Before the first Reset
                 // no pane holds a line of a journal, and a command can come before that Reset.
@@ -300,6 +305,9 @@ impl State {
     /// gone until a later list holds it.
     fn learn(&mut self, worlds: Vec<ProtoWorld>) {
         self.session.learn(&worlds);
+        let session = &self.session;
+        self.searches
+            .keep_worlds(|id| session.shown().any(|(_, world)| world.id() == id));
         for listed in worlds {
             let index = self.world(&listed.id).index();
             self.session.at_mut(index).learn(listed);

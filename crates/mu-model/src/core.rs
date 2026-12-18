@@ -9,8 +9,8 @@ use mu_config::layout::Layout;
 use tokio::sync::Notify;
 
 use crate::edge::{
-    Change, Command, EditId, EditKind, EntryInfo, Held, Level, Matches, Page, PaneId,
-    PictureAnswer, Returned, Seen, SendMode, Sent, Snapshot,
+    Change, Command, EditId, EditKind, EntryInfo, FoundLine, Held, Level, Matches, Page, PaneId,
+    PictureAnswer, Returned, SearchKinds, Seen, SendMode, Sent, Snapshot, Toward,
 };
 use crate::input::Effect;
 use crate::state::State;
@@ -193,6 +193,81 @@ impl Core {
     #[must_use]
     pub fn take_pictures(&self) -> Vec<PictureAnswer> {
         self.act(|state| state.pictures.take())
+    }
+
+    /// Starts a search of the journal for the lines of `world` that match `text`, or for the lines
+    /// of each world for none. An empty text matches each line. The search replaces the one
+    /// before it, whose lines stay until the first answer of the server. A step of the read gives
+    /// 100 lines, the newest ones first, and each answer is a change of
+    /// [`Search`](crate::StatePart::Search). The core has at most one call of a search out, so
+    /// only the newest of some quick searches goes to the server.
+    pub fn search(&self, world: Option<String>, text: String, kinds: SearchKinds) {
+        self.act(|state| {
+            let call = state.searches.search(world, text, kinds);
+            state.outbox.effects(call);
+        });
+    }
+
+    /// Reads 100 more lines of the search, older ones. It does nothing while the search reads, if
+    /// no older line can match, and if the search holds 1000 lines. After a failed call, it makes
+    /// that call again.
+    pub fn search_more(&self) {
+        self.act(|state| {
+            let call = state.searches.search_more();
+            state.outbox.effects(call);
+        });
+    }
+
+    /// At most `count` lines of the search directly before the event `before`, or its newest
+    /// lines for none. The newest line is the last one. With no search, the page is empty.
+    #[must_use]
+    pub fn search_page(&self, before: Option<u64>, count: u32) -> Vec<FoundLine> {
+        self.shared.state().searches.search_page(before, count)
+    }
+
+    /// Closes the search.
+    pub fn search_close(&self) {
+        self.act(|state| state.searches.search_close());
+    }
+
+    /// Opens the lines around the event `event` of `world`: the 100 lines that end with it, and
+    /// then the 100 lines after it. They replace the lines around another line, and the search
+    /// stays. Each answer is a change of [`Around`](crate::StatePart::Around).
+    pub fn around(&self, world: String, event: u64) {
+        self.act(|state| {
+            let call = state.searches.around(world, event);
+            state.outbox.effects(call);
+        });
+    }
+
+    /// Reads 100 more lines around the line, on the side `toward`. The core holds at most 1000 of
+    /// these lines, and drops lines of the other side past that. It does nothing while a read
+    /// runs, and for older lines if the journal holds none.
+    pub fn around_more(&self, toward: Toward) {
+        self.act(|state| {
+            let call = state.searches.around_more(toward);
+            state.outbox.effects(call);
+        });
+    }
+
+    /// At most `count` of the lines around a line directly before the event `before`, or the
+    /// newest ones for none, in the order of the journal. No line has a matched character. With no
+    /// open lines, the page is empty.
+    #[must_use]
+    pub fn around_page(&self, before: Option<u64>, count: u32) -> Vec<FoundLine> {
+        self.shared.state().searches.around_page(before, count)
+    }
+
+    /// Closes the lines around a line.
+    pub fn around_close(&self) {
+        self.act(|state| state.searches.around_close());
+    }
+
+    /// Takes the reason of a failed call of the search or of the lines around a line, one time.
+    /// The lines stay, and the core makes no call again until the client asks.
+    #[must_use]
+    pub fn take_search_failure(&self) -> Option<String> {
+        self.act(|state| state.searches.take_failure())
     }
 
     /// Starts an edit of the layout on the screen. None while another edit runs.

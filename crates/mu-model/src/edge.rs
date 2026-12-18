@@ -227,6 +227,82 @@ pub struct Snapshot {
     pub returned: Vec<ReturnedFor>,
     /// The count of the answers that [`Core::take_pictures`](crate::Core::take_pictures) gives.
     pub pictures: u32,
+    /// The search of the journal, if one is open.
+    pub search: Option<SearchInfo>,
+    /// The lines around a line of the journal, if they are open.
+    pub around: Option<AroundInfo>,
+    /// Whether the reason of a failed call of the search or of the lines around a line waits for
+    /// [`Core::take_search_failure`](crate::Core::take_search_failure).
+    pub search_failed: bool,
+}
+
+/// The kinds of line that a search reads.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SearchKinds {
+    /// The lines of the game and the lines that the player sent.
+    #[default]
+    All,
+    /// The lines of the game.
+    Game,
+    /// The lines that the player sent.
+    Sent,
+}
+
+/// A line of the journal: one that a search found, or one of the lines around a line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FoundLine {
+    /// The sequence number of the event of the line.
+    pub seq: u64,
+    /// The world of the line.
+    pub world: String,
+    /// The time of the line, in milliseconds since the Unix epoch.
+    pub time_ms: i64,
+    /// Whether the player sent the line. If not, the game sent it.
+    pub sent: bool,
+    /// The text, with no control character and no code of a color.
+    pub text: String,
+    /// The runs of the text with a style, in order.
+    pub runs: Vec<StyleRun>,
+    /// The places of the characters that match the search text, in order. A place counts the
+    /// graphemes of the text. One of the lines around a line has none.
+    pub matched: Vec<u32>,
+}
+
+/// What the search of the journal holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SearchInfo {
+    /// The count of its lines.
+    pub lines: u32,
+    /// Whether a call of the search runs or waits.
+    pub reading: bool,
+    /// Whether older lines can match.
+    pub more: bool,
+    /// The time of the oldest line that the search read, in milliseconds since the Unix epoch.
+    pub reached_ms: Option<i64>,
+    /// The count of the answers that the search took, so each answer changes this value.
+    pub answers: u64,
+}
+
+/// What the lines around a line of the journal hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AroundInfo {
+    /// The count of the lines.
+    pub lines: u32,
+    /// Whether a call for these lines runs or waits.
+    pub reading: bool,
+    /// Whether the journal can hold older lines than these.
+    pub older: bool,
+    /// The count of the answers that these lines took, so each answer changes this value.
+    pub answers: u64,
+}
+
+/// A side of the lines around a line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Toward {
+    /// The lines before the oldest line.
+    Older,
+    /// The lines after the newest line.
+    Newer,
 }
 
 /// What a client showed when its user gave a command. The state of the core can be newer, and a
@@ -464,6 +540,12 @@ pub enum StatePart {
     Returned,
     /// The answers for pictures that wait for the client.
     Pictures,
+    /// The search of the journal: it opened or closed, it got lines, its read started or ended, or
+    /// the reason of a failed call waits. The change holds none of the lines.
+    Search,
+    /// The lines around a line of the journal: they opened or closed, they got lines, or their
+    /// read started or ended. The change holds none of the lines.
+    Around,
     /// A pane: it is new, its lines went, its unfinished line changed, or it got lines during a load
     /// of the journal. The change holds none of the lines, so a client reads the pane again.
     Pane(PaneId),

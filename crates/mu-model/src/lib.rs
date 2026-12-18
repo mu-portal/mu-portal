@@ -31,14 +31,14 @@ pub use convert::convert;
 pub use core::{Core, Listener};
 pub use drive::{Port, Setup, Taken, core, drive, system_ms};
 pub use edge::{
-    AlertId, AlertInfo, Arg, ArgKind, Bounds, Change, Changed, Command, Configuration, EditId,
-    EditInfo, EditKind, EntryCall, EntryInfo, Front, Held, KeyBinding, LayoutId, LayoutInfo, Level,
-    Line, LineKind, LoadInfo, Match, Matches, NewLines, NoticeInfo, Owner, Page, PaneId, PaneInfo,
-    PaneKey, Picture, PictureAnswer, PictureFailure, PictureResult, Returned, ReturnedFor, Seen,
-    SendMode, Sender, Sent, Snapshot, StatePart, StyleRun, StyledText, TextStyle, WorldInfo,
-    WorldStatus,
+    AlertId, AlertInfo, Arg, ArgKind, AroundInfo, Bounds, Change, Changed, Command, Configuration,
+    EditId, EditInfo, EditKind, EntryCall, EntryInfo, FoundLine, Front, Held, KeyBinding, LayoutId,
+    LayoutInfo, Level, Line, LineKind, LoadInfo, Match, Matches, NewLines, NoticeInfo, Owner, Page,
+    PaneId, PaneInfo, PaneKey, Picture, PictureAnswer, PictureFailure, PictureResult, Returned,
+    ReturnedFor, SearchInfo, SearchKinds, Seen, SendMode, Sender, Sent, Snapshot, StatePart,
+    StyleRun, StyledText, TextStyle, Toward, WorldInfo, WorldStatus,
 };
-pub use input::{ControlError, Effect, Input, LayoutError, NextLayout};
+pub use input::{ControlError, Effect, Input, LayoutError, NextLayout, SearchFrom};
 pub use plan::{layout_file, plan_message};
 pub use state::lines::CAPACITY;
 pub use state::notices::NO_OUTPUT_MAX;
