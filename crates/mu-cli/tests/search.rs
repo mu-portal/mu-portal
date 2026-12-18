@@ -700,11 +700,14 @@ async fn a_line_after_a_restart() {
     let games = Games::new(script, Script::new()).await;
     let dir = dir();
     let mut session = Session::start(games.server_on(&dir)).await;
-    connect(&mut session, ARIA, "The ox sleeps.").await;
+    let first = connect(&mut session, ARIA, "The ox sleeps.").await;
     stop(session.server).await;
 
     let mut session = Session::start(games.server_on(&dir)).await;
     session.client.connect(ARIA).await.unwrap();
+    // The server takes a line only for a connected world.
+    let connected = EventKind::EVENT_KIND_CONNECTED;
+    session.kind(ARIA, connected, first.seq).await;
     session.client.send_text(ARIA, "more").await.unwrap();
     session.line(ARIA, "An oxcart passes.").await;
     let reply = search(&session.server, lines_of(ARIA, "oxc")).await;
