@@ -5876,6 +5876,48 @@ fn the_look_of_the_palette() {
     insta::assert_snapshot!(text_rows(&buffer).join("\n"));
 }
 
+/// The first row of the list of commands on `buffer`, below the row of the filter.
+fn first_palette_row(app: &Client, buffer: &Buffer) -> String {
+    let area = modal_area(app, buffer);
+    support::row_of(buffer, area.y + 2, area.x + 2..area.right() - 2)
+}
+
+#[test]
+fn two_words_of_a_name() {
+    let mut app = two_worlds();
+    let buffer = palette_on(&mut app, 80, 24, "foc nex");
+    let row = first_palette_row(&app, &buffer);
+    assert!(row.starts_with("focus-next "), "{row}");
+}
+
+#[test]
+fn no_loose_match_in_the_list_of_commands() {
+    let mut app = two_worlds();
+    let buffer = palette_on(&mut app, 80, 24, "fcsnx");
+    assert_eq!(first_palette_row(&app, &buffer).trim_end(), "no match");
+}
+
+#[test]
+fn a_name_that_starts_with_the_filter() {
+    let mut app = two_worlds();
+    let buffer = palette_on(&mut app, 80, 24, "conn");
+    let (connect, _) = modal_row(&app, &buffer, "connect ");
+    let (disconnect, _) = modal_row(&app, &buffer, "disconnect ");
+    assert!(connect < disconnect, "{connect} {disconnect}");
+}
+
+#[test]
+fn an_equal_name() {
+    let mut app = two_worlds();
+    let buffer = palette_on(&mut app, 80, 24, "focus");
+    let row = first_palette_row(&app, &buffer);
+    let (next, _) = modal_row(&app, &buffer, "focus-next ");
+    assert!(
+        row.starts_with("focus ") && next > modal_area(&app, &buffer).y + 2,
+        "{row} {next}"
+    );
+}
+
 // Completion of a command: Tab, Shift+Tab, the ghost text and the argument hint.
 
 /// Types `text` and returns the generation of the last pause that a key asked for.
@@ -6414,6 +6456,16 @@ fn undo_is_no_completion() {
     let mut app = app(&["alpha/aria"]);
     draw(&mut app);
     type_text(&mut app, "/und");
+    ctrl_space(&mut app);
+    let shown = screen(&mut app).iter().any(|row| row.contains("no match"));
+    assert_eq!((menu_rows(&app), shown), (Some(Vec::new()), true));
+}
+
+#[test]
+fn no_loose_match_of_a_name() {
+    let mut app = app(&["alpha/aria"]);
+    draw(&mut app);
+    type_text(&mut app, "/fon");
     ctrl_space(&mut app);
     let shown = screen(&mut app).iter().any(|row| row.contains("no match"));
     assert_eq!((menu_rows(&app), shown), (Some(Vec::new()), true));
