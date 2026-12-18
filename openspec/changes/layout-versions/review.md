@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-18T00:05:31+00:00
-head: a566b7f5ee633f4fcb519b32c1f1ae68b5fb909c
-round: 5
+reviewed_at: 2026-12-18T00:32:26+00:00
+head: 06dcc26990ac3373b5b1204a8a009c488e299d16
+round: 6
 next_id: 17
 lenses:
   spec-lint: not-applicable
@@ -19,8 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-16 | verify | blocker | in-change | the requirement 'A new layout with a taken name waits for a confirmation' is PARTIAL: The code holds, but the scenario A save under a taken name has no test that fails when the screen keeps `evening`: its AND clause, the layout of the screen is still `default`, is asserted only through the device choice of the server, which a refused save never changes (ver-1). | review > requirement — "A new layout with a taken name waits for a confirmation" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-15 | verify | should-fix | in-change | The scenario A save under a taken name says the layout of the screen is still default, but its only test asserts the device choice that `mu config show` reads from the server. A refused save never writes the device file, so that line says default whatever the client shows. `save_as` puts `evening`, with the content of `default`, on the screen before the save goes out, and only `restore` in `on_save_refused` takes it off. Without it the screen keeps `evening` with the same tabs, and both the wait for the tabs and the config line still pass. The model test `another_name_asks_again` asserts no layout name either. | crates/mu-cli/tests/client.rs:2742 — "has_config_line(&shown, "layout = \\"default\\" # default")," | Add a model test in crates/mu-model/tests/layout_writes.rs that runs `/layout save evening` on `default`, feeds a conflict, and asserts that the snapshot layout name is `default`. Or assert the same in `another_name_asks_again` after the first conflict. |  |  | false-test |
 
 ## Repeats
 
@@ -39,10 +37,11 @@ None.
 | 3 | implementation | pass | bf1af362a9cae860b96135bb031c763d60d7af8b | c71869d34308135d5103db1ddc540d595a7ba8aacb0ffb343f35436ebbf7ddfc | 749af78439ee | changes-requested | 1 | 0 | 0 | 13 |  |
 | 4 | implementation | retry | a1e511bd55eba74a42f55853d6908eba5a7d8b0d | c71869d34308135d5103db1ddc540d595a7ba8aacb0ffb343f35436ebbf7ddfc | 749af78439ee | approve | 0 | 0 | 0 | 1 |  |
 | 5 | implementation | pass | a566b7f5ee633f4fcb519b32c1f1ae68b5fb909c | c71869d34308135d5103db1ddc540d595a7ba8aacb0ffb343f35436ebbf7ddfc | 749af78439ee | changes-requested | 2 | 0 | 0 | 0 |  |
+| 6 | implementation | retry | 06dcc26990ac3373b5b1204a8a009c488e299d16 | c71869d34308135d5103db1ddc540d595a7ba8aacb0ffb343f35436ebbf7ddfc | 749af78439ee | approve | 0 | 0 | 0 | 2 |  |
 
 ## Judge
 
-judge: 2 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -56,7 +55,7 @@ judge: 2 questions, 0.000 USD
 | SaveLayout writes a layout file | MET | crates/mu-server/src/store.rs:1820 — "let name = LayoutName::new(name).map_err(\|error\| refused(&error))?;"; crates/mu-server/src/store.rs:1839 — "let version = put_layout(root, &name, &layout, base.as_ref())?;"; crates/mu-server/src/store.rs:1638 — "write::write_whole(&root.join(&path), &path, &text).map_err(WriteError::Failed)?;"; crates/mu-cli/tests/layout.rs:608 — "place_of(dir.path(), "mine"),"; crates/mu-cli/tests/layout.rs:629 — "assert!(error.contains("editor"), "{error}");"; crates/mu-cli/tests/layout.rs:643 — "assert!(error.contains("default"), "{error}");"; crates/mu-cli/tests/layout.rs:655 — "assert!(!dir.path().join("clients").exists());"; crates/mu-cli/tests/layout.rs:675 — "assert!(error.contains(".."), "{error}");"; crates/mu-cli/tests/layout.rs:1147 — "for line in ["quiet = [\\"sent\\"]", "[outputs.main]", "omit = [\\"pages\\"]"] {" |  | 5 |
 | EditLayout refuses what it cannot save | MET | crates/mu-server/src/store.rs:1929 — "if built_in && device.is_none() {"; crates/mu-server/src/store.rs:1918 — "let changed = layout.apply(change).map_err(\|error\| refused(&error))?;"; crates/mu-cli/tests/layout.rs:917 — "file.lines().any(\|line\| line == "quiet = [\\"sent\\"]"),"; crates/mu-cli/tests/layout.rs:924 — ".any(\|line\| line == "layout = \\"laptop\\" # clients/devices/laptop.toml"),"; crates/mu-cli/tests/layout.rs:966 — "output.status.code() == Some(1) && stderr(&output).contains("editor"),"; crates/mu-cli/tests/layout.rs:970 — "assert_eq!(place_of(dir.path(), "mine"), TWO_LINES);" |  | 5 |
 | A change of an older layout is not saved | MET | crates/mu-model/src/server.rs:351 — ""the layout {name} changed on the server first, so this change is not saved""; crates/mu-model/src/server.rs:374 — "self.layouts.restore();"; crates/mu-model/tests/layout_writes.rs:406 — "assert_eq!(warnings(&rig), [CHANGED_FIRST]);"; crates/mu-model/tests/layout_writes.rs:408 — "assert_eq!(asked(&rig), [Asked::Config]);"; crates/mu-cli/tests/client.rs:2654 — "assert_eq!(place_of(config.path(), "mine"), hand);"; crates/mu-cli/tests/client.rs:2683 — "assert!(!file.exists());" |  | 5 |
-| A new layout with a taken name waits for a confirmation | PARTIAL | crates/mu-model/src/server.rs:362 — ""a layout named {name} exists. Do the same again to replace it, or use /layout save <name>""; crates/mu-model/src/layouts.rs:42 — "let shown = self.layouts.name_of(self.focused()) == name.as_str();"; crates/mu-cli/tests/client.rs:2711 — "assert_eq!(place_of(config.path(), "laptop"), BARE);"; crates/mu-cli/tests/client.rs:2742 — "has_config_line(&shown, "layout = \\"default\\" # default")," | The code holds, but the scenario A save under a taken name has no test that fails when the screen keeps `evening`: its AND clause, the layout of the screen is still `default`, is asserted only through the device choice of the server, which a refused save never changes (ver-1). | 5 |
+| A new layout with a taken name waits for a confirmation | MET | crates/mu-server/src/store.rs:1624 — "(None, Some(found)) => Some(ConflictKind::Exists(found)),"; crates/mu-model/src/server.rs:362 — ""a layout named {name} exists. Do the same again to replace it, or use /layout save <name>""; crates/mu-model/src/server.rs:374 — "self.layouts.restore();"; crates/mu-model/src/layouts.rs:42 — "let shown = self.layouts.name_of(self.focused()) == name.as_str();"; crates/mu-model/tests/layout_writes.rs:547 — "assert_eq!(rig.snapshot().layout.name, "default");"; crates/mu-cli/tests/client.rs:2738 — "wait_warning(&client, "a layout named evening exists", 2, true).await;"; crates/mu-cli/tests/client.rs:2712 — "assert!(!config.path().join("clients/devices/laptop.toml").exists());"; crates/mu-model/tests/layout_writes.rs:508 — "assert_eq!(warnings(&rig), [LAPTOP_EXISTS]);" |  | 6 |
 | The same save again replaces the layout | MET | crates/mu-model/src/state/layout_writes.rs:99 — ".filter(\|last\| last.name == name && last.layout == layout && last.then == then);"; crates/mu-model/src/state/layout_writes.rs:117 — "self.refused = None;"; crates/mu-model/tests/layout_writes.rs:590 — "assert_eq!(asked(&rig), [save("laptop", NO_TABS, "v10")]);"; crates/mu-cli/tests/client.rs:2728 — "assert_eq!(place_of(config.path(), "laptop"), other);"; crates/mu-cli/tests/client.rs:2730 — "assert_eq!(place_of(config.path(), "laptop"), NO_TABS);" |  | 5 |
 | A choice that fails changes nothing on the screen | MET | crates/mu-model/src/server.rs:331 — ") => self.notice(Level::Warning, &not_taken(&reason)),"; crates/mu-model/src/server.rs:333 — "self.send_write();"; crates/mu-model/tests/layout_writes.rs:462 — "assert_eq!(asked(&rig), [save("mine", &changed, "v1")]);"; crates/mu-model/tests/layout_writes.rs:463 — "assert_eq!(lines(&rig), changed);" |  | 5 |
 | The saves of one client go in their order | MET | crates/mu-model/src/state/layout_writes.rs:124 — "if self.out.is_some() {"; crates/mu-model/src/state/layout_writes.rs:141 — ".retain(\|write\| matches!(write, Write::Use { .. }));"; crates/mu-model/src/layouts.rs:66 — "Start::Shown => self.layouts.version_of(save.name()).cloned(),"; crates/mu-model/tests/layout_writes.rs:165 — "assert_eq!(asked(&rig), [save("mine", &both, "v2")]);"; crates/mu-model/tests/layout_writes.rs:433 — "assert_eq!(asked(&rig), [choice("bare")]);"; crates/mu-cli/tests/client.rs:2760 — "place_of(config.path(), "mine")," |  | 5 |
@@ -107,10 +106,10 @@ judge: 2 questions, 0.000 USD
 | A hand edit came first | crates/mu-cli/tests/client.rs: a_hand_edit_wins_over_a_change | covered | pass | 5 |
 | The change again | crates/mu-cli/tests/client.rs: a_hand_edit_wins_over_a_change | covered | pass | 5 |
 | The layout is gone | crates/mu-cli/tests/client.rs: a_gone_layout_is_not_written_again | covered | pass | 5 |
-| A change of a built-in layout | crates/mu-cli/tests/client.rs: a_taken_name_is_replaced_by_the_same_change | covered | pass | 5 |
-| A save under a taken name | crates/mu-cli/tests/client.rs: a_save_under_a_taken_name | partial | pass | 5 |
-| A save under the name on the screen | crates/mu-model/tests/layout_writes.rs: a_save_under_the_name_on_the_screen_asks_nothing | covered | pass | 5 |
-| The end of arrange mode | crates/mu-model/tests/layout_writes.rs: a_taken_name_ends_arrange_mode_with_a_warning | covered | pass | 5 |
+| A change of a built-in layout | crates/mu-cli/tests/client.rs: a_taken_name_is_replaced_by_the_same_change (warned waits for the warning with the tabs on the screen, then asserts laptop.toml holds BARE and no device file exists) | covered | pass | 6 |
+| A save under a taken name | crates/mu-cli/tests/client.rs: a_save_under_a_taken_name (warning and file); crates/mu-model/tests/layout_writes.rs: a_save_under_a_taken_name_shows_the_old_layout_again (screen name back to default) | covered | pass | 6 |
+| A save under the name on the screen | crates/mu-model/tests/layout_writes.rs: a_save_under_the_name_on_the_screen_asks_nothing; crates/mu-server/tests/store.rs: a_save_with_the_last_version_lands | covered | pass | 6 |
+| The end of arrange mode | crates/mu-model/tests/layout_writes.rs: a_taken_name_ends_arrange_mode_with_a_warning | covered | pass | 6 |
 | The same change again | crates/mu-cli/tests/client.rs: a_taken_name_is_replaced_by_the_same_change | covered | pass | 5 |
 | The same name with another content | crates/mu-model/tests/layout_writes.rs: another_content_asks_again | covered | pass | 5 |
 | A choice in between | crates/mu-model/tests/layout_writes.rs: a_choice_in_between_asks_again | covered | pass | 5 |
@@ -220,6 +219,7 @@ None.
 - exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(/^a_refused_save_gives_the_existing_version$/)'`
 - exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(/^two_quick_changes_both_land$/)'`
 - exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(/^a_save_from_a_built_in_layout_takes_the_device_name$/)'`
+- exit 0: `cargo nextest run -p mu-model --test layout_writes --locked -E 'test(/^a_save_under_a_taken_name_shows_the_old_layout_again$/)'`
 
 ## Dropped
 
@@ -227,18 +227,9 @@ None.
 
 ## Lens notes
 
-- verify: The read checks of tasks 5.1, 5.2 and 5.3 hold: layouts.md (sections A layout that changed first, A name that is taken, --replace, the id of a block), client-layers.md row of the layout writes with its property tests, configuration-ownership.md section A write of a layout and its Reason on a lease, and server-and-clients.mdx section A save of the layout.
-- verify: I4 of design.md is enforced in crates/mu-model/src/state/layout_writes.rs (holds, answered, must_ask) and its test no_configuration_applies_while_a_write_is_out exists in crates/mu-model/tests/changes.rs:856.
-- verify: The choice part of the SHALL sentence and the ask after a refusal have no scenario test of their own, and the property test no_configuration_applies_while_a_write_is_out drives LayoutUse commands and failed writes, and asserts no call while a write is out and a call after the last write.
-- verify: All tasks of apply.json are done, and the 77 verification runs passed. The tests of this requirement are state tests with no wait, so no wait is graded.
-- verify: The verification runs show 0 failures. Run 8 covers crates/mu-server/tests/store.rs, and runs 2, 3 and 9 cover crates/mu-cli/tests/layout.rs.
-- verify: The scenario A save over a hand edit checks its ListLayouts step through store.client().layouts(), the same data that ListLayouts serves at crates/mu-server/src/service.rs:941.
-- verify: The store version of A new layout with a taken name gets its expected version from an earlier refusal (with_mine). The CLI test a_refused_save_gives_the_existing_version compares the conflict version with the ListLayouts row, so a wrong digest still fails a test.
-- verify: The server watches only scripts/ (crates/mu-server/src/watch.rs), so the no-reload steps of the edit and save scenarios are not hidden by an automatic reload.
-- verify: Prior row R-14 is gone at head: a_refused_save_keeps_the_old_layout_file now passes Some(version), crates/mu-server/tests/store.rs:772.
-- verify: unlisted-edge: a confirmed save (mark New with the kept version) whose target file was deleted after the warning gets a conflict with no existing version, so it falls to the generic warning the server did not take the change of the layout, and the next same save makes a new file. No scenario names it, and no stated requirement gives a wrong result on it.
-- verify: Waits of the new tests in crates/mu-cli/tests/client.rs: attached_showing waits for the greeting, and crates/mu-cli/src/client.rs fetches the first configuration before the core starts, so the known version is set. The server watcher reloads only on scripts/, so a hand edit is not picked up before the command. wait_warning with tabs false in a_hand_edit_wins_over_a_change can only pass after the configuration with the hand edit applied, since restore puts the tabs back first. No unproven wait found.
-- verify: The requirement texts of this batch were checked against crates/mu-model/src/server.rs on_layout_saved and on_save_refused, crates/mu-model/src/state/layout_writes.rs and crates/mu-model/src/layouts.rs send_write. D6, D7 and D8 match the code with no drift found.
+- verify: R-15 and R-16: the new model test a_save_under_a_taken_name_shows_the_old_layout_again asserts the screen name is evening after save_as and default after the conflict. Without self.layouts.restore() in on_save_refused (crates/mu-model/src/server.rs:374) the name stays evening and the test fails, so the AND clause of the scenario now has a test that fails without its behavior.
+- verify: The running-client test a_save_under_a_taken_name still checks the screen layout only through the device line of mu config show; the model test carries that clause, so no finding.
+- verify: The fix commit 329aee39 (a choice that waits ends the confirmation, await_confirmation in crates/mu-model/src/state/layout_writes.rs:147) belongs to the requirement The same save again replaces the layout, which this retry does not grade; on the graded requirement it still gives the warning and restores the layouts.
 
 ## Ledger
 
@@ -258,8 +249,8 @@ None.
 | R-12 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","D9: No configuration applies while a write is out"],"After a save that the server took, the core owes the screen one configuration."] | resolved | resolved in round 3 from fixed 67ad0f548f3d0541f97a5ade1aea1b6f788e5572 | 1 |  | severity? should-fix 0.78 | The one call for the configuration after a save can fail while the newest store hash is the applied one, as after another device took the change back. `ConfigFollow::failed` then asks for no wait, so the core never asks again and the screen keeps a layout that the server does not hold. No scenario and no line of `Not covered` names it. |
 | R-13 | 1 | 3 | suggestion | in-change |  | ["path","crates/mu-server/src/store.rs",1549] | resolved | resolved in round 3 from fixed 67ad0f548f3d0541f97a5ade1aea1b6f788e5572 | 1 |  | severity? should-fix 0.65 | A save of a new layout can write the layout file and then fail on the device file. The same change again then finds the layout `laptop` that the client itself wrote, and the warning asks to replace a layout that the user never made. `mu layout` ends with `--replace` in the same case. No artifact names it. |
 | R-14 | 3 | 4 | blocker | in-change | false-test | ["path","crates/mu-server/tests/store.rs",779] | resolved | resolved in round 4 from fixed 25ac47822f602dbfe45e1b06af34a9c54576e303 | 3 |  | severity? should-fix 0.73 | The test `a_refused_save_keeps_the_old_layout_file` now passes `None` as the base while `mine.toml` exists. If the check of the device layer goes away or moves behind the write, the version compare in `put_layout` refuses the save with `Exists`. The file then stays and the bare `expect_err` still passes, so the test no longer proves that a bad device layer keeps an existing layout file. |
-| R-15 | 5 | 5 | should-fix | in-change | false-test | ["path","crates/mu-cli/tests/client.rs",2742] | fixed | fd0346c9cd16c47bccfad3cde58fb75574591047 | 5 |  |  | The scenario A save under a taken name says the layout of the screen is still default, but its only test asserts the device choice that `mu config show` reads from the server. A refused save never writes the device file, so that line says default whatever the client shows. `save_as` puts `evening`, with the content of `default`, on the screen before the save goes out, and only `restore` in `on_save_refused` takes it off. Without it the screen keeps `evening` with the same tabs, and both the wait for the tabs and the config line still pass. The model test `another_name_asks_again` asserts no layout name either. |
-| R-16 | 5 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A new layout with a taken name waits for a confirmation"] | fixed | fd0346c9cd16c47bccfad3cde58fb75574591047 | 5 |  |  | the requirement 'A new layout with a taken name waits for a confirmation' is PARTIAL: The code holds, but the scenario A save under a taken name has no test that fails when the screen keeps `evening`: its AND clause, the layout of the screen is still `default`, is asserted only through the device choice of the server, which a refused save never changes (ver-1). |
+| R-15 | 5 | 6 | should-fix | in-change | false-test | ["path","crates/mu-cli/tests/client.rs",2742] | resolved | resolved in round 6 from fixed fd0346c9cd16c47bccfad3cde58fb75574591047 | 5 |  |  | The scenario A save under a taken name says the layout of the screen is still default, but its only test asserts the device choice that `mu config show` reads from the server. A refused save never writes the device file, so that line says default whatever the client shows. `save_as` puts `evening`, with the content of `default`, on the screen before the save goes out, and only `restore` in `on_save_refused` takes it off. Without it the screen keeps `evening` with the same tabs, and both the wait for the tabs and the config line still pass. The model test `another_name_asks_again` asserts no layout name either. |
+| R-16 | 5 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A new layout with a taken name waits for a confirmation"] | resolved | resolved in round 6 from fixed fd0346c9cd16c47bccfad3cde58fb75574591047 | 5 |  |  | the requirement 'A new layout with a taken name waits for a confirmation' is PARTIAL: The code holds, but the scenario A save under a taken name has no test that fails when the screen keeps `evening`: its AND clause, the layout of the screen is still `default`, is asserted only through the device choice of the server, which a refused save never changes (ver-1). |
 
 ## Reviewed files
 
@@ -291,7 +282,7 @@ None.
 | crates/mu-model/src/state/layout_writes.rs | 0d00cc3896bf8dd0c1e614393434947107851472 | sha256:d69eeb416665676acdd7e334b0dc66fe906b09d1f722653efe91f402c70e68b6 |
 | crates/mu-model/tests/changes.rs | 3b4945f747784e88eaf0cda8189cf1914770adaa | sha256:f3fa332c3534b69cda7ce144f482c1b2643cffcd1ecd00a5f948cb74b67ceaad |
 | crates/mu-model/tests/layout_edit.rs | 3c38510dd70f53865ede41824945024be197bf69 | sha256:75957bc1bb76d645a8ecd6e07e9b2686b007c1a95a9d6310d69c9b81fb5a08fd |
-| crates/mu-model/tests/layout_writes.rs | a3ac444bf4b0a00c7298e2717cb967cccbf618d7 | sha256:232b57e093de609a89879f36027ce5869e7f0c03c99955bbb7430bbf1d0da76b |
+| crates/mu-model/tests/layout_writes.rs | 8eac19d094d7b206128324407d23a683e77a8ab6 | sha256:30893987c7e180a9dd64ad9b832fab7a817af3b7b8a2c6df7f86ad688d66faeb |
 | crates/mu-model/tests/support/mod.rs | 617f5f4d6a4193c114393e4e4bc36c250fcb8329 | sha256:16032ab565b2082e440743f3d33274fd2c65e26deac15dd57271fe325759ed5c |
 | crates/mu-model/tests/support/store.rs | 545dccbb98f97a555761de9142fee5dac0a57e74 | sha256:d348bd4b7a59ac24aa0ce8b0ef8037560cb06b7922a098906b06301832393aca |
 | crates/mu-proto/proto/mu/v1/portal.proto | 72deb00246544d973dc30af2fe820331b221ef1e | sha256:96e1375838d92eb99cd66cee15d3fa5e2c23c376b043c7521388be5ed4578cf3 |
