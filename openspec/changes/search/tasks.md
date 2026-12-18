@@ -44,7 +44,7 @@ A test that decides one scenario has the name of that scenario in lowercase, wit
 ## 6. The whole workspace
 
 - [x] 6.1 Add two change notes with `changie new`: one of the kind `Added` for the search, and one of the kind `Changed` for the match rule of the lists and for the move of the journal file to the format 3 at the first start. Make sure that the check of the change notes passes. Verify with `mise run lint:changes`. Covers: none
-- [ ] 6.2 Run every check of the workspace and the documentation. Make sure that both commands pass. Verify with `mise run check && mise run docs:check`. Covers: none
+- [x] 6.2 Run every check of the workspace and the documentation. Make sure that both commands pass. Verify with `mise run check && mise run docs:check`. Covers: none
 
 ## Workflow follow-up
 
