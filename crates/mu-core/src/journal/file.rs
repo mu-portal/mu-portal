@@ -390,26 +390,25 @@ pub(super) fn index_line(tx: &Connection, event: &Event) -> rusqlite::Result<()>
 }
 
 /// The expression of the index for `query`: the windows of 3 characters of each word in
-/// lowercase, at most [`WINDOWS`] of them, and none if no word has a window. A line that
-/// matches `query` holds each window, so the expression never leaves out a line that matches.
+/// lowercase, each one time, at most [`WINDOWS`] of them, and none if no word has a window. A
+/// line that matches `query` holds each window, so the expression never leaves out a line that
+/// matches.
 fn index_expression(query: &Query) -> Option<String> {
-    let windows: Vec<String> = query
-        .pieces()
-        .iter()
-        .flat_map(|piece| {
-            let chars: Vec<char> = piece.chars().collect();
-            chars
-                .windows(3)
-                // The index skips the character NUL in a text, and an expression ends at it.
-                .filter(|window| !window.contains(&'\0'))
-                .map(|window| {
-                    let window: String = window.iter().collect();
-                    format!("\"{}\"", window.replace('"', "\"\""))
-                })
-                .collect::<Vec<_>>()
-        })
-        .take(WINDOWS)
-        .collect();
+    let mut windows: Vec<String> = Vec::new();
+    for piece in query.pieces() {
+        let chars: Vec<char> = piece.chars().collect();
+        for window in chars.windows(3) {
+            // The index skips the character NUL in a text, and an expression ends at it.
+            if window.contains(&'\0') {
+                continue;
+            }
+            let window: String = window.iter().collect();
+            let quoted = format!("\"{}\"", window.replace('"', "\"\""));
+            if windows.len() < WINDOWS && !windows.contains(&quoted) {
+                windows.push(quoted);
+            }
+        }
+    }
     (!windows.is_empty()).then(|| windows.join(" AND "))
 }
 
@@ -2565,6 +2564,14 @@ mod tests {
         assert_eq!(
             (lines(&page), page.indexed, page.examined),
             (vec![word], true, 2)
+        );
+    }
+
+    #[test]
+    fn a_window_goes_into_the_expression_one_time() {
+        assert_eq!(
+            index_expression(&Query::new("bonbon Bonbon")).as_deref(),
+            Some(r#""bon" AND "onb" AND "nbo""#)
         );
     }
 
