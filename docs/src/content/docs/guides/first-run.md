@@ -68,6 +68,7 @@ If the server has no world, the top row shows `no worlds`, and the output shows 
 | Alt+1 to Alt+9 | Moves the focus to that world of the top row |
 | Up, Down | Walks through the texts that you sent to the world in focus |
 | Ctrl+R | Searches the texts that you sent to the world in focus, for the words that you type, in their order. Enter puts the selected text in the pose editor |
+| Ctrl+F | Searches the lines of the world in focus in the journal, also the lines of an earlier day, for the words that you type, in their order. Enter shows the selected line among the lines around it |
 | Esc | Dismisses the warning or the error in the alert bar |
 | Alt+Home, Alt+End | Scrolls the lines to the oldest line, or back to the bottom |
 | Ctrl+C, Ctrl+D | Quits the client when you press the key two times within 2 seconds. The first press shows a hint. The server and its worlds keep running. If lines are not sent yet, the hint also shows their count, and the second press drops them. |
