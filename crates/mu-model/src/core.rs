@@ -233,9 +233,13 @@ impl Core {
 
     /// Opens the lines around the event `event` of `world`: the 100 lines that end with it, and
     /// then the 100 lines after it. They replace the lines around another line, and the search
-    /// stays. Each answer is a change of [`Around`](crate::StatePart::Around).
+    /// stays. Each answer is a change of [`Around`](crate::StatePart::Around). It does nothing for
+    /// a world that does not show, because the server has no lines of it to give.
     pub fn around(&self, world: String, event: u64) {
         self.act(|state| {
+            if state.session.find_shown(&world).is_none() {
+                return;
+            }
             let call = state.searches.around(world, event);
             state.outbox.effects(call);
         });

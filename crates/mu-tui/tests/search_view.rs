@@ -872,6 +872,21 @@ fn a_line_of_another_world() {
 }
 
 #[test]
+fn a_line_of_a_world_that_the_server_no_longer_has() {
+    let journal = Journal::default()
+        .game(BRYN, "two dragons")
+        .game(BRYN, "a cave");
+    let mut app = searched_in_two(&journal, "");
+    ctrl(&mut app, &journal, 'a');
+    update(&mut app, Msg::Listed(Ok(vec![world_of(ARIA)])));
+    key(&mut app, &journal, KeyCode::Up);
+    assert_eq!(selected(&app), Some("two dragons"));
+    assert_eq!(press(&mut app, KeyCode::Enter, Modifiers::NONE), []);
+    assert!(!found(&app).shows_around());
+    assert_eq!(list_rows(&mut app).len(), 2);
+}
+
+#[test]
 fn the_pane_stays() {
     // The pane holds more lines than it has rows, so a scroll to the line `t7` changes its rows.
     let journal = Journal::numbered(1, 60);

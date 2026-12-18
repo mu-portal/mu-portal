@@ -554,6 +554,16 @@ fn a_request_for_older_lines_waits_behind_the_newer_side() {
 }
 
 #[test]
+fn a_world_that_does_not_show() {
+    let rig = Rig::new();
+    rig.list(&[ARIA]);
+    rig.take();
+    rig.core.around(BRYN.to_owned(), 50);
+    assert_eq!(calls(&rig), []);
+    assert_eq!(rig.core.snapshot().around, None);
+}
+
+#[test]
 fn the_search_stays() {
     let rig = three_lines();
     rig.core.around(ARIA.to_owned(), 2);

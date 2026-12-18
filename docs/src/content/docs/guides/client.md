@@ -391,7 +391,7 @@ While the client waits for the first lines, the list shows `searching`. If no li
 
 ### The lines around a line
 
-Press Enter on a row to read that line among the lines around it. The view then shows the lines of the world of that line from the journal, with the oldest at the top and the chosen line selected. It shows the lines of the game and the lines that you sent. Each line shows as the pane shows it, with the colors of the game and with its wrap. The top row of the frame shows the world, and the date and the time of the selected line. This view has no search row, and typed text does nothing.
+Press Enter on a row to read that line among the lines around it. The view then shows the lines of the world of that line from the journal, with the oldest at the top and the chosen line selected. It shows the lines of the game and the lines that you sent. If the server no longer has the world of a line, Enter on that line does nothing. Each line shows as the pane shows it, with the colors of the game and with its wrap. The top row of the frame shows the world, and the date and the time of the selected line. This view has no search row, and typed text does nothing.
 
 The view loads the 100 lines that end with the chosen line and the 100 lines after it. When the selection reaches the oldest of them, the view loads 100 older lines. Down on the newest of them asks for 100 newer lines. The view holds at most 1000 lines. The pane of the world does not scroll.
 

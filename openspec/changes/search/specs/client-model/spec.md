@@ -89,12 +89,17 @@ WHEN the client asks for more lines of a search, the core SHALL read 100 more li
 - **THEN** the server gets no call
 
 ### Requirement: The core reads the lines around a line
-WHEN a client opens the lines around an event of a world, the core SHALL call the server for the 100 lines that end with that event, and then for the 100 lines after it. Each call SHALL have an empty query and both kinds of line. The core SHALL give a change that names the lines around a line. The core SHALL hold the lines around one line, and they SHALL NOT end a search.
+WHEN a client opens the lines around an event of a world, the core SHALL call the server for the 100 lines that end with that event, and then for the 100 lines after it. Each call SHALL have an empty query and both kinds of line. The core SHALL give a change that names the lines around a line. The core SHALL hold the lines around one line, and they SHALL NOT end a search. IF the world does not show, THEN the core SHALL make no call and SHALL keep the lines around a line as they are.
 
 #### Scenario: The two calls
 - **WHEN** the client opens the lines around the event 50 of `alpha/aria`
 - **THEN** the server gets a call for `alpha/aria` with an empty query, `before` equal to 51 and the limit 100
 - **AND** after its answer, the server gets a call with `after` equal to 50 and the limit 100
+
+#### Scenario: A world that does not show
+- **GIVEN** the server no longer lists `beta/bryn`
+- **WHEN** the client opens the lines around the event 50 of `beta/bryn`
+- **THEN** the server gets no call, and the snapshot holds no lines around a line
 
 #### Scenario: The search stays
 - **GIVEN** a search holds 3 lines

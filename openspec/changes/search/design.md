@@ -397,7 +397,7 @@ The server moves the journal file at its first start with the new build. No step
 
 - A hand edit of the table of the index. The hash chain covers the events and not the index, so the server does not find it. A search can then miss a line.
 - Two forms of one letter. A text with `é` as one character does not match a search text with `e` and the accent as a second character. The match does no normalization.
-- The lines of a world that the server no longer has. A search of that world fails with `not_found`. A search of all worlds finds them.
+- The lines of a world that the server no longer has. A search of that world fails with `not_found`. A search of all worlds finds them, and the lines around one of them do not open.
 - A line that comes between two calls of one read. A read to older lines never gives it. A read to newer lines gives it.
 - A change of the time zone of the system while the client runs. The client reads the zone one time.
 - A search during a migration or a restore. The server does not serve then.
