@@ -547,10 +547,16 @@ The check mode of a restart SHALL check the directories of the journal file and 
 - **THEN** the exit status is 0
 - **AND** `<dir>/j.db` holds the same bytes as before the run, and no file `<dir>/j.db.format-1` exists
 
-#### Scenario: A later format fails the check
-- **GIVEN** `<dir>/j.db` is a journal file of the format 2, and a test set its format to 3
+#### Scenario: The format 2 passes the check
+- **GIVEN** `<dir>/j.db` is a journal file of the format 2
 - **WHEN** the user runs `mu server --socket <dir>/s.sock --journal-file <dir>/j.db --check`
-- **THEN** stderr contains `<dir>/j.db` and `format 3`, and the exit status is 1
+- **THEN** the exit status is 0
+- **AND** `<dir>/j.db` holds the same bytes as before the run, and no file `<dir>/j.db.format-2` exists
+
+#### Scenario: A later format fails the check
+- **GIVEN** `<dir>/j.db` is a journal file of the format 3, and a test set its format to 4
+- **WHEN** the user runs `mu server --socket <dir>/s.sock --journal-file <dir>/j.db --check`
+- **THEN** stderr contains `<dir>/j.db` and `format 4`, and the exit status is 1
 
 ### Requirement: Each world of the file has a world key
 Each world with an event in a journal file SHALL have a world key, a ULID. The journal SHALL make the key at the first event of that world. The file SHALL hold the key and the current id of each world, and no two worlds SHALL have the same id. Each event SHALL store the key of its world. The key of a world SHALL never change.

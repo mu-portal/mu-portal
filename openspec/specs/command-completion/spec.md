@@ -7,7 +7,7 @@ Defines the completion of a client command and of the name of a player in the ed
 ## Requirements
 
 ### Requirement: Completion offers names and then values
-IF the cursor is in the name of a command, THEN the word under the cursor SHALL be the name. Otherwise it SHALL be the argument. A name SHALL match the entries that run as a command. An argument SHALL match the values of the argument of the named entry: the worlds, the block ids of the layout in use, or the layout names. The client SHALL rank them as the palette ranks names: a name equal to the word, then the other matches that hold the word with the prefixes first, then the fuzzy matches.
+IF the cursor is in the name of a command, THEN the word under the cursor SHALL be the name. Otherwise it SHALL be the argument. A name SHALL match the entries that run as a command. An argument SHALL match the values of the argument of the named entry: the worlds, the block ids of the layout in use, or the layout names. The client SHALL match them by the rule of `text-match`, and rank them as the palette ranks names.
 
 #### Scenario: Names that run as a command
 - **GIVEN** the client runs with the fake world `alpha/aria`
@@ -34,6 +34,11 @@ IF the cursor is in the name of a command, THEN the word under the cursor SHALL 
 - **WHEN** the user types `/disc` and presses Ctrl+Space
 - **THEN** the first row of the completion menu holds `disconnect`
 
+#### Scenario: No loose match of a name
+- **GIVEN** the client runs with the fake world `alpha/aria`
+- **WHEN** the user types `/fon` and presses Ctrl+Space
+- **THEN** the completion menu shows `no match`
+
 ### Requirement: The ghost text shows the best match
 WHEN no key came for 250 ms in a command, the editor SHALL show the best match after the cursor in the style of `completion-ghost`. This needs the cursor at the end of the text and at least 2 characters in the word. If the match starts with the word, the ghost text SHALL be the rest of the match. Otherwise it SHALL be ` → ` and the match. The ghost text SHALL NOT be part of the text of the editor.
 
@@ -46,8 +51,8 @@ WHEN no key came for 250 ms in a command, the editor SHALL show the best match a
 
 #### Scenario: A match that is not a prefix
 - **GIVEN** the client runs with the fake world `alpha/aria`
-- **WHEN** the user types `/fon` and no key comes for 250 ms
-- **THEN** the editor row shows `/fon → focus-next`
+- **WHEN** the user types `/isconn` and no key comes for 250 ms
+- **THEN** the editor row shows `/isconn → disconnect`
 
 #### Scenario: The rest of a value
 - **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`
@@ -150,9 +155,9 @@ WHEN `complete` runs in a command, the client SHALL put the best match in place 
 
 #### Scenario: A match that is not a prefix
 - **GIVEN** the client runs with the fake world `alpha/aria`
-- **WHEN** the user types `/fon` and presses Tab
-- **THEN** the editor holds `/focus-next`
-- **AND** one Ctrl+Z gives back `/fon`
+- **WHEN** the user types `/isconn` and presses Tab
+- **THEN** the editor holds `/disconnect ` with one trailing space
+- **AND** one Ctrl+Z gives back `/isconn`
 
 #### Scenario: An empty argument
 - **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`
