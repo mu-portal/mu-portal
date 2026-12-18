@@ -215,7 +215,7 @@ fn the_fields_of_a_line() {
 }
 
 #[test]
-fn the_newest_line_is_the_last_one() {
+fn the_newest_line_last() {
     let rig = Rig::new();
     search(&rig, "");
     rig.found(game_lines([9, 7, 4]), 0, 1);
@@ -505,7 +505,7 @@ fn more_after_a_failure_makes_the_call_again() {
 }
 
 #[test]
-fn the_two_calls_of_the_lines_around_a_line() {
+fn the_two_calls() {
     let rig = Rig::new();
     rig.core.around(ARIA.to_owned(), 50);
     let first = calls(&rig);
@@ -554,7 +554,7 @@ fn a_request_for_older_lines_waits_behind_the_newer_side() {
 }
 
 #[test]
-fn the_search_stays_beside_the_lines_around_a_line() {
+fn the_search_stays() {
     let rig = three_lines();
     rig.core.around(ARIA.to_owned(), 2);
     rig.core.around_close();
@@ -562,7 +562,7 @@ fn the_search_stays_beside_the_lines_around_a_line() {
 }
 
 #[test]
-fn the_lines_around_a_line_are_in_the_order_of_the_journal() {
+fn the_order_of_the_journal() {
     let rig = Rig::new();
     rig.core.around(ARIA.to_owned(), 50);
     rig.found(game_lines([50, 49]), 0, 1);
@@ -617,7 +617,7 @@ fn no_older_line_makes_no_call() {
 }
 
 #[test]
-fn the_limit_of_the_lines_around_a_line() {
+fn the_limit_of_the_lines() {
     let rig = around_a_thousand();
     let before = around_seqs(&rig);
     rig.core.around_more(Toward::Older);

@@ -62,7 +62,7 @@ fn a_word_at_the_end_of_a_text() {
 fn a_word_that_starts_with_digits() {
     let texts = ["meet at 10pm", "meet at 10PM", "meet at 11pm"];
     assert_eq!(ranked("10pm", &texts), texts[..2]);
-    // No loose match helps a long text.
+    // A long text matches by the same rule.
     let long = texts.map(|text| format!("{}{text}", "x ".repeat(200)));
     let long: Vec<&str> = long.iter().map(String::as_str).collect();
     assert_eq!(ranked("10pm", &long), long[..2]);
@@ -122,7 +122,7 @@ fn a_backslash_before_a_space() {
 }
 
 #[test]
-fn a_loose_match_stops_at_256_bytes() {
+fn the_limit_of_a_loose_match() {
     let (short, long) = (padded("page bob", 256), padded("page bob", 257));
     assert_eq!((short.len(), long.len()), (256, 257));
     let texts = [short.as_str(), &long];

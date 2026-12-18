@@ -195,7 +195,7 @@ fn apply(rig: &Rig, reply: GetClientConfigResponse) {
 }
 
 #[test]
-fn the_lines_of_a_search_name_the_search() {
+fn the_lines_of_a_search_come() {
     let rig = Rig::new();
     rig.core
         .search(Some(ARIA.to_owned()), "dragon".to_owned(), SearchKinds::All);

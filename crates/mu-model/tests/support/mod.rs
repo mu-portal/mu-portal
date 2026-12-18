@@ -357,7 +357,7 @@ pub fn searches_of(effects: &[Effect]) -> Vec<Effect> {
         .collect()
 }
 
-/// The line `text` of the game of `world`, the event `seq` of the journal at the time `seq`.
+/// The event `seq` of the journal: the line `text` of the game of `world`. Its time is `seq` too.
 pub fn game_line(world: &str, seq: u64, text: &str) -> Event {
     Event {
         seq,
