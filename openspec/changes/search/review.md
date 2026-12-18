@@ -1,10 +1,10 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-18T20:24:59+00:00
-head: 707863de28b95bd182daf76e5bf4e7a944b0aa81
-round: 5
-next_id: 42
+reviewed_at: 2026-12-18T20:37:29+00:00
+head: 5a7f7b5413743593a3d00e3241cd5bfefdeed224
+round: 6
+next_id: 43
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,13 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-35 | verify | blocker | in-change | a_name_that_starts_with_the_filter still passes when the rank that puts a name that starts with the filter first is removed. The registry lists connect (line 429) before disconnect (line 430), and the stable sort keeps the registry order, so with no part 1 and no start score, or with no sort at all, connect is still above disconnect. start_score also gives connect 2 and disconnect 0, so the part 1 of rank_words alone is never tested by this input. No other test of the entry view discriminates either: the filters of the_tiers_of_the_ranking (lay, next, edit, line, sc, top, world) all have their prefix names before their other names in the registry already. | crates/mu-tui/tests/app.rs:5903 — "    let buffer = palette_on(&mut app, 80, 24, "conn");" | Keep the scenario test, and add to it (or beside it) a palette filter whose prefix name comes after a name that holds it in the registry, for example `sear`: assert that the row of `search` (registry line 400) is above the row of `history-search` (line 351). |  |  | false-test |
-| R-36 | verify | blocker | in-change | ctrl_f_in_the_view still passes when the check in modal_entry that makes a key bound to `search` do nothing is removed. The default modal keymap binds neither Ctrl+F nor a plain `f`, so keys.get gives None for Ctrl+F with or without the check. That check only matters for a key whose plain fallback the modal binds. Example: with `"alt+up" = "search"` in [keys] and no check, Alt+Up in the view falls back to Up and runs modal-up. That breaks the sentence 'A key other than a printable character that `[keys]` binds to `search` SHALL do nothing', and no test catches it. | crates/mu-tui/tests/search_view.rs:1128 — "fn ctrl_f_in_the_view() {" | Add a test that binds `"alt+up" = "search"` in the panes with bind_keys, opens the view on three lines, presses Alt+Up, and asserts that the last row stays selected and that the press gives no effect. It must fail when the `opens("search")` branch of modal_entry is removed. |  |  | false-test |
-| R-37 | verify | blocker | in-change | the_scope_with_no_world_in_focus still passes when the `self.world.is_some()` guard of switch_worlds is removed. With no world, scope() gives None for either value of `all`, so the header still says `all worlds`. Without the guard, Ctrl+A flips `all`, calls ask(), sends a new SearchLines call and selects the last row again. That breaks 'With no world in focus, `search-worlds` SHALL do nothing'. The ctrl helper serves the extra call, so the test never sees it. | crates/mu-tui/tests/search_view.rs:817 — "fn the_scope_with_no_world_in_focus() {" | In that test, after the view's first search is answered, assert that `press(&mut app, KeyCode::Char('a'), Modifiers::CONTROL)` gives no effect, and that a selection moved up before the press stays where it is. |  |  | false-test |
-| R-40 | verify | blocker | in-change | the requirement 'A name that is nearer to the filter ranks first' is PARTIAL: The code holds: rank_words ranks an equal text (part 0), then a text that starts with the filter (part 1), then the others by the sum of the start scores, and rank_entries ranks the names and then the names with their descriptions by that one rank. The scenario An equal name has a test that fails without its behavior, because focus-1 to focus-9 and focus-next come before focus in the registry. The scenario A name that starts with the filter has no such test: a_name_that_starts_with_the_filter passes with the rank removed, because connect is before disconnect in the registry (ver-1). | review > requirement — "A name that is nearer to the filter ranks first" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-41 | verify | blocker | in-change | the requirement 'The search view uses the modal context' is PARTIAL: The code holds: modal_entry gives None for a key that the panes bind to search, unless the modal table binds it exactly. The scenario Ctrl+F in the view has no test that fails without that behavior. ctrl_f_in_the_view passes with the branch removed, because the modal keymap binds neither Ctrl+F nor a plain f, so the branch never runs (ver-1). Typed text does not reach the editor is covered. | review > requirement — "The search view uses the modal context" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-38 | verify | should-fix | in-change | D5 says a failed search writes no SQLite message into a span or a log line, but the handler of SearchLines logs the journal error inside the call span. The cause is AtFile, which prints the file path and the SQLite message, and an event inside a span goes to the collector with that span. The JoinError text of a panicked search is logged the same way at line 1535. | design.md > D5: The call `SearchLines` — "A failed search writes no message of SQLite and no text of the request into a span or a log line. The span gets the erro" | In search_lines, drop the cause and the JoinError text from both warn! lines (or remove the lines), so the span gets only the error code that `failed` records, as D5 states. If the operator needs the cause, record a deviation in D5 first. |  |  | drift |
-| R-39 | verify | should-fix | in-change | D5 says a failed search writes no message of SQLite into a log line, but the handler of SearchLines writes the cause of the JournalError at warn level. For a file journal that cause is AtFile, which formats the path and the rusqlite error text, so the SQLite message goes into a log line. No deviation is recorded in design.md. | design.md > D5: The call `SearchLines` — "A failed search writes no message of SQLite and no text of the request into a span or a log line." | Log a fixed text with no cause in the warn line of search_lines at crates/mu-server/src/service.rs:1540, as the span keeps only the error code. Or record in D5 why the log line may hold the SQLite message. |  | scope? deviates-design 0.67 | drift |
 
 ## Repeats
 
@@ -44,10 +37,11 @@ None.
 | 3 | implementation | pass | 55d281d0507f9117fce8f791b7311a975b213e6b | 32386d4cc01904f1934061b3e4df88b4f2f64e570b71d69ec13706cc9d948bb4 | 088fa1bb39ec | changes-requested | 14 | 0 | 0 | 19 |  |
 | 4 | implementation | retry | 85ce9b3f40742cdc54dca4a8efa775205e15bfd8 | 5773ac4d888eb1291f662678054db5493008087f351c0aed71bf7504f364e3ed | 088fa1bb39ec | approve | 0 | 0 | 0 | 14 |  |
 | 5 | implementation | pass | 707863de28b95bd182daf76e5bf4e7a944b0aa81 | 71fe335a96a1b2facc4531c7c725f037b86cb1f5c440b1c59116267b4980cca9 | 0722d247c340 | changes-requested | 7 | 0 | 0 | 0 |  |
+| 6 | implementation | retry | 5a7f7b5413743593a3d00e3241cd5bfefdeed224 | 71fe335a96a1b2facc4531c7c725f037b86cb1f5c440b1c59116267b4980cca9 | 0722d247c340 | approve | 0 | 0 | 0 | 7 |  |
 
 ## Judge
 
-judge: 10 questions, 0.001 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -68,7 +62,7 @@ judge: 10 questions, 0.001 USD
 | Completion offers names and then values | MET | crates/mu-model/src/matches.rs:72 — "rank_words(word.text, &refs)"; crates/mu-model/src/rank.rs:19 — "let Some(places) = query.find(text) else {"; crates/mu-tui/tests/app.rs:6471 — "assert_eq!((menu_rows(&app), shown), (Some(Vec::new()), true));"; crates/mu-tui/tests/app.rs:6893 — "assert_eq!(app.input(), "/focus ");" |  | 5 |
 | The ghost text shows the best match | MET | crates/mu-tui/src/completion.rs:46 — ".map_or_else(\|\| format!(" \\u{2192} {text}"), str::to_owned);"; crates/mu-tui/src/completion.rs:172 — "matches_at_end(model, GHOST_WORD).is_some_and(\|found\| !found.found.is_empty())"; crates/mu-tui/tests/app.rs:6195 — "assert_eq!(editor_row(&mut app), "/isconn \\u{2192} disconnect");"; crates/mu-tui/tests/app.rs:6187 — "("/disconnect", vec![ghost_fg(); 6], 5, "/disc".to_owned())"; crates/mu-tui/tests/app.rs:6202 — "assert_eq!(editor_row(&mut app), "/focus beta/bryn");" |  | 5 |
 | Complete accepts the best match | MET | crates/mu-tui/src/completion.rs:208 — "held.or_else(\|\| matches(model, &text, cursor).map(\|found\| (found, 0)))"; crates/mu-model/src/matches.rs:85 — "let after = if spaced && takes { " " } else { "" };"; crates/mu-tui/tests/app.rs:5983 — "assert_eq!(app.input(), "/disconnect ");"; crates/mu-tui/tests/app.rs:6040 — "assert_eq!(undone, ["/isconn", "/disc"]);"; crates/mu-tui/tests/app.rs:5999 — "assert_eq!(app.input(), "/focus alpha/aria");"; crates/mu-tui/tests/app.rs:6006 — "assert_eq!(press(&mut app, key(KeyCode::Tab)), []);" |  | 5 |
-| A name that is nearer to the filter ranks first | PARTIAL | crates/mu-model/src/rank.rs:23 — "        let part = if text == query.text() {"; crates/mu-model/src/rank.rs:25 — "        } else if text.starts_with(query.text()) {"; crates/mu-tui/src/entry_view.rs:597 — "    add_tier(&mut ranked, rank_words(filter, &texts));"; crates/mu-tui/tests/app.rs:5916 — "        row.starts_with("focus ") && next > modal_area(&app, &buffer).y + 2,"; crates/mu-tui/tests/app.rs:5906 — "    assert!(connect < disconnect, "{connect} {disconnect}");" | The code holds: rank_words ranks an equal text (part 0), then a text that starts with the filter (part 1), then the others by the sum of the start scores, and rank_entries ranks the names and then the names with their descriptions by that one rank. The scenario An equal name has a test that fails without its behavior, because focus-1 to focus-9 and focus-next come before focus in the registry. The scenario A name that starts with the filter has no such test: a_name_that_starts_with_the_filter passes with the rank removed, because connect is before disconnect in the registry (ver-1). | 5 |
+| A name that is nearer to the filter ranks first | MET | crates/mu-model/src/rank.rs:23 — "let part = if text == query.text() {"; crates/mu-model/src/rank.rs:30 — "found.push((place, (part, Reverse(places.score)), places.marked));"; crates/mu-tui/src/entry_view.rs:597 — "add_tier(&mut ranked, rank_words(filter, &texts));"; crates/mu-tui/tests/app.rs:5913 — "assert!(search < history, "{search} {history}");"; crates/mu-tui/tests/app.rs:5923 — "row.starts_with("focus ") && next > modal_area(&app, &buffer).y + 2," |  | 6 |
 | The filter ranks the entries that match | MET | crates/mu-tui/src/entry_view.rs:516 — "            let ranked = rank_entries(&self.filter, &ids);"; crates/mu-tui/src/entry_view.rs:596 — "    let mut ranked = rank_words(filter, &names);"; crates/mu-tui/src/entry_view.rs:629 — "    format!("{} {}", entry.name, entry.description)"; crates/mu-config/src/matching.rs:35 — "        let reads_case = text.chars().any(char::is_uppercase);"; crates/mu-model/src/rank.rs:32 — "    found.sort_by_key(\|(_, rank, _)\| *rank);"; crates/mu-tui/tests/update.rs:3395 — "        first_entry(&model).starts_with("disconnect") && !rows.iter().any(\|row\| row.contains("──")),"; crates/mu-tui/tests/update.rs:3411 — "        upper == ["no match"] && first_entry(&model).starts_with("undo "),"; crates/mu-tui/tests/app.rs:5890 — "    assert!(row.starts_with("focus-next "), "{row}");"; crates/mu-tui/tests/app.rs:5897 — "    assert_eq!(first_palette_row(&app, &buffer).trim_end(), "no match");" |  | 5 |
 | The check of a restart reads the journal file | MET | crates/mu-cli/src/journal.rs:180 — "FileJournal::check_header(path).map_err(\|error\| error.to_string())"; crates/mu-core/src/journal/file.rs:776 — "State::Missing \| State::Current \| State::Pending { .. } => Ok(()),"; crates/mu-core/src/journal/migrate.rs:177 — "Some(found) if found > FORMAT => State::TooNew {"; crates/mu-core/src/journal/file.rs:36 — "pub const FORMAT: i64 = 3;"; crates/mu-cli/tests/journal.rs:1210 — "text.contains(&path.display().to_string()) && text.contains("format 4"),"; crates/mu-cli/tests/journal.rs:1188 — "assert_eq!(fs::read(&path).unwrap(), before);"; crates/mu-cli/tests/journal.rs:1189 — "assert!(!dir.path().join("j.db.format-2").exists());"; crates/mu-cli/tests/journal.rs:1150 — "assert_eq!(fs::read_to_string(&path).unwrap(), "not a journal");"; crates/mu-cli/tests/journal.rs:1227 — "assert!(!mu.exists());" |  | 5 |
 | The best match is at the bottom | MET | crates/mu-model/src/rank.rs:19 — "let Some(places) = query.find(text) else {"; crates/mu-model/src/rank.rs:30 — "found.push((place, (part, Reverse(places.score)), places.marked));"; crates/mu-tui/src/history_search.rs:210 — "self.rows = rank_words(&self.filter, &texts)"; crates/mu-tui/tests/history_search.rs:296 — "assert_eq!(found(&texts, "wave"), ["wave ann", "wave bob"]);"; crates/mu-tui/tests/history_search.rs:136 — "assert_eq!(ranked("bob", &texts), ["say bob", "a-bob", "kabob"]);"; crates/mu-tui/tests/history_search.rs:145 — "assert_eq!(list_rows(&app, &buffer), ["no match"]);" |  | 5 |
@@ -106,7 +100,7 @@ judge: 10 questions, 0.001 USD
 | The lines around a line move with the selection | MET | crates/mu-tui/src/search_view.rs:379 — "if self.around.is_none() && push_limited(&mut self.text, &one_line(text)) {"; crates/mu-tui/src/search_view.rs:471 — "if self.around.is_some() {"; crates/mu-tui/tests/search_view.rs:990 — "fn up_and_down_in_the_lines() {"; crates/mu-tui/tests/search_view.rs:1001 — "fn typed_text_and_enter() {" |  | 5 |
 | The view reads older and newer lines from the journal | MET | crates/mu-tui/src/search_view.rs:202 — "(self.selected == Some(0) && self.info.older).then_some(Want::Around(Toward::Older))"; crates/mu-model/src/state/search.rs:146 — "older: Some(event.saturating_add(1)),"; crates/mu-tui/tests/search_view.rs:1028 — "fn older_lines() {"; crates/mu-tui/tests/search_view.rs:1060 — "fn newer_lines_than_the_search() {" |  | 5 |
 | Esc goes back and then closes | MET | crates/mu-tui/src/update.rs:1083 — "\|\| open.search_view_mut().is_some_and(SearchView::leave)"; crates/mu-tui/src/model.rs:250 — "self.core.search_close();"; crates/mu-tui/tests/search_view.rs:1072 — "fn back_to_the_list() {"; crates/mu-tui/tests/search_view.rs:1089 — "fn a_second_esc() {"; crates/mu-tui/tests/search_view.rs:1103 — "fn a_new_search_starts_empty() {" |  | 5 |
-| The search view uses the modal context | PARTIAL | crates/mu-tui/src/update.rs:527 — "if open.search_view().is_some() && opens("search") {"; crates/mu-tui/tests/search_view.rs:1118 — "fn typed_text_does_not_reach_the_editor() {"; crates/mu-tui/tests/search_view.rs:1128 — "fn ctrl_f_in_the_view() {" | The code holds: modal_entry gives None for a key that the panes bind to search, unless the modal table binds it exactly. The scenario Ctrl+F in the view has no test that fails without that behavior. ctrl_f_in_the_view passes with the branch removed, because the modal keymap binds neither Ctrl+F nor a plain f, so the branch never runs (ver-1). Typed text does not reach the editor is covered. | 5 |
+| The search view uses the modal context | MET | crates/mu-tui/src/update.rs:527 — "if open.search_view().is_some() && opens("search") {"; crates/mu-tui/src/update.rs:521 — "&& keys.get_exact(key).is_none()"; crates/mu-tui/src/update.rs:468 — "if let Some(c) = printable(&key) {"; crates/mu-tui/src/update.rs:382 — "open.type_text(clean.split('\\n').next().unwrap_or_default());"; crates/mu-tui/tests/search_view.rs:1151 — "assert_eq!(press(&mut app, KeyCode::Up, Modifiers::ALT), []);"; crates/mu-tui/tests/search_view.rs:1165 — "ctrl(&mut app, &journal, 'f');"; crates/mu-tui/tests/search_view.rs:1138 — "assert_eq!(search_row(&mut app), "> dragon");"; crates/mu-tui/tests/search_view.rs:1130 — "assert_eq!((title(&app), app.input()), (None, String::new()));"; crates/mu-tui/tests/search_view.rs:472 — "assert_eq!(search_row(&mut app), "> dragon");" |  | 6 |
 | The keys move the selection of the list | MET | crates/mu-tui/src/search_view.rs:539 — "self.selected = step.target(self.selected, self.lines.len(), rows);"; crates/mu-tui/tests/search_view.rs:1150 — "fn up_and_down() {" |  | 5 |
 | The kinds and the scope have modal entries | MET | crates/mu-config/src/entries.rs:259 — "modal("search-kinds"),"; crates/mu-tui/src/registry.rs:621 — "Group::Modal,"; crates/mu-cli/tests/client.rs:5174 — "async fn another_key_for_the_kinds_of_the_search_view() {"; crates/mu-tui/tests/search_view.rs:1174 — "fn a_modal_entry_is_no_command() {" |  | 5 |
 | The search view takes the room next to the editor | MET | crates/mu-tui/src/modal.rs:451 — "beside_editor(anchor, (screen.width, u16::MAX), CHROME_Y + 2, screen)"; crates/mu-tui/src/update.rs:661 — "if !view.has_room(model.screen_rect()) {"; crates/mu-tui/tests/search_view.rs:1211 — "fn above_the_editor() {"; crates/mu-tui/tests/search_view.rs:1225 — "fn no_room() {"; crates/mu-tui/tests/search_view.rs:1232 — "fn a_resize_closes_the_view() {" |  | 5 |
@@ -171,8 +165,6 @@ judge: 10 questions, 0.001 USD
 | A match that is not a prefix | crates/mu-tui/tests/app.rs: tab_completes_a_match_that_is_not_a_prefix; crates/mu-tui/tests/app.rs: one_undo_removes_a_completion | covered | pass | 5 |
 | An empty argument | crates/mu-tui/tests/app.rs: tab_takes_the_first_value_of_an_empty_argument | covered | pass | 5 |
 | No match | crates/mu-tui/tests/app.rs: tab_with_no_match_keeps_the_text | covered | pass | 5 |
-| A name that starts with the filter | crates/mu-tui/tests/app.rs: a_name_that_starts_with_the_filter | partial | pass | 5 |
-| An equal name | crates/mu-tui/tests/app.rs: an_equal_name | covered | pass | 5 |
 | A filter in the help | crates/mu-tui/tests/update.rs: a_filter_in_the_help | covered | pass | 5 |
 | Case does not matter | crates/mu-tui/tests/update.rs: case_does_not_matter | covered | pass | 5 |
 | Two words of a name | crates/mu-tui/tests/app.rs: two_words_of_a_name | covered | pass | 5 |
@@ -286,8 +278,6 @@ judge: 10 questions, 0.001 USD
 | Back to the list | crates/mu-tui/tests/search_view.rs: back_to_the_list | covered | pass | 5 |
 | A second Esc | crates/mu-tui/tests/search_view.rs: a_second_esc | covered | pass | 5 |
 | A new search starts empty | crates/mu-tui/tests/search_view.rs: a_new_search_starts_empty | covered | pass | 5 |
-| Typed text does not reach the editor | crates/mu-tui/tests/search_view.rs: typed_text_does_not_reach_the_editor | covered | pass | 5 |
-| Ctrl+F in the view | crates/mu-tui/tests/search_view.rs: ctrl_f_in_the_view | partial | pass | 5 |
 | Up and Down | crates/mu-tui/tests/search_view.rs: up_and_down | covered | pass | 5 |
 | Another key for the kinds | crates/mu-cli/tests/client.rs: another_key_for_the_kinds_of_the_search_view | covered | pass | 5 |
 | A modal entry is no command | crates/mu-tui/tests/search_view.rs: a_modal_entry_is_no_command | covered | pass | 5 |
@@ -325,6 +315,10 @@ judge: 10 questions, 0.001 USD
 | Quotes, a star and an exclamation mark | crates/mu-cli/tests/search.rs: quotes_a_star_and_an_exclamation_mark | covered | pass | 5 |
 | A place at the start of a word | crates/mu-tui/tests/history_search.rs: a_place_at_the_start_of_a_word | covered | pass | 5 |
 | A place that leaves room for the next word | crates/mu-tui/tests/history_search.rs: a_place_that_leaves_room_for_the_next_word | covered | pass | 5 |
+| A name that starts with the filter | crates/mu-tui/tests/app.rs: a_name_that_starts_with_the_filter | covered | pass | 6 |
+| An equal name | crates/mu-tui/tests/app.rs: an_equal_name | covered | pass | 6 |
+| Typed text does not reach the editor | crates/mu-tui/tests/search_view.rs: typed_text_does_not_reach_the_editor | covered | pass | 6 |
+| Ctrl+F in the view | crates/mu-tui/tests/search_view.rs: ctrl_f_in_the_view, a_key_of_search_with_a_modal_key_under_it, the_modal_table_wins_over_the_key_of_the_view | covered | pass | 6 |
 
 ### Not run
 
@@ -332,226 +326,232 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-config --locked -E 'test(matching)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model -p mu-tui -p mu-cli --locked -E 'package(mu-model) + package(mu-tui) + binary(workspace_boundary)' && mise run deny` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --locked` (round 5)
-- exit 0: `mise run docs:check` (round 5)
-- exit 0: `cargo nextest run -p mu-config -p mu-core --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(journal_migration) + (binary(journal) & test(the_check))'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(telemetry) & test(migration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(telemetry)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model -p mu-cli --locked -E 'package(mu-model) + test(the_interface_of_mu_model_holds_owned_values)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(workspace_boundary)' && mise run deny` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(search_view)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(client) & test(the_search_view_finds_a_line_of_an_earlier_run)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(the_guide_lists_every_default_key)' && mise run docs:check` (round 5)
-- exit 0: `mise run lint:changes` (round 5)
-- exit 0: `mise run check && mise run docs:check` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_search)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_search_of_all_worlds)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_new_search_replaces_the_one_before_it)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_fields_of_a_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_newest_line_last)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_sent_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_line_with_a_color)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_sent_text_of_two_lines)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_newest_search_wins)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_read_in_two_calls)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_step_in_two_calls_asks_for_the_rest)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_end_of_the_journal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=more_lines)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=more_lines_near_the_limit)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_limit_of_a_search)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_two_calls)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_world_that_does_not_show)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_search_stays)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_order_of_the_journal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=newer_lines)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_limit_of_the_lines)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_restored_journal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=an_answer_of_another_journal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_server_is_gone)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=an_open_search)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=a_move_of_the_focus_names_its_parts)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=a_prompt_names_its_pane)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=a_theme_names_the_configuration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=an_expired_notice_names_the_notices)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test pictures --locked -E 'test(=a_picture_names_its_part)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=the_lines_of_a_search_come)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=undo_is_no_completion)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=tab_completes_a_world)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_completes_a_block_id)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_takes_a_whole_name_first)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_whole_name_ranks_first)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=enter_in_the_menu_accepts_and_does_not_run)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_prefix_ranks_first)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=no_loose_match_of_a_name)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_ghost_text_shows_the_rest_of_a_name)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_ghost_text_names_a_match_that_is_not_a_prefix)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_ghost_text_shows_the_rest_of_a_value)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_adds_a_space_after_a_name_with_an_argument)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=tab_completes_before_the_pause)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_completes_a_match_that_is_not_a_prefix)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=one_undo_removes_a_completion)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_takes_the_first_value_of_an_empty_argument)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_with_no_match_keeps_the_text)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_name_that_starts_with_the_filter)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_equal_name)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_filter_in_the_help)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=case_does_not_matter)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=two_words_of_a_name)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=no_loose_match_in_the_list_of_commands)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=the_check_of_a_restart_reads_the_file)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_missing_directory_passes_the_check)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=an_older_format_passes_the_check)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=the_format_2_passes_the_check)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_later_format_fails_the_check)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_newer_of_two_equal_matches)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=an_equal_text_before_a_newer_text)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_text_that_starts_with_two_words)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_backslash_before_a_space)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_word_start_before_the_middle_of_a_word)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_loose_match)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_words_in_another_order)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_word_on_the_second_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=two_words_on_two_lines)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_word_at_the_end_of_a_long_pose)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_limit_of_a_loose_match)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=spaces_in_the_search_text)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_very_long_word_in_the_editor)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_journal_of_the_format_1_opens)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_journal_of_the_format_2)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_journal_goes_on_after_a_migration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=an_empty_journal_of_the_format_1_opens)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_copy_of_a_migration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_copy_of_a_file_of_the_format_2)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_copy_outlives_a_restart)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_copy_of_another_journal_stops_the_start)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_copy_of_another_journal_beside_a_file_of_the_format_2)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=an_equal_copy_of_an_earlier_try)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_copy_of_an_older_move_stays)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_line_of_a_migration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_line_of_a_move_from_the_format_2)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=no_line_for_a_current_file)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_journal_of_a_later_format_stops_the_start)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_of_an_earlier_run_of_the_server)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_line_keeps_its_colors)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_reply_names_the_journal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_color_in_the_middle_of_a_word)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_digits_of_a_color_code)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=two_kinds_named)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=an_unspecified_kind)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=an_unknown_kind)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_sent_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=only_the_lines_of_the_game)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=only_the_sent_lines_from_the_newest_one)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_prompt_is_no_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_login_line_is_no_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=one_world)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=each_world)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=an_unknown_world)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_newest_line_first)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_lines_after_a_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=two_pages)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_limit_above_200)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_limit_of_200)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=as_many_lines_as_the_limit)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_long_read_stops_and_goes_on)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_journal_with_as_many_lines_as_the_count)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_query_of_1025_bytes)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_query_of_1024_bytes)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_journal_in_memory)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_short_word_in_a_journal_file)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_of_a_file_of_the_format_2)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_of_a_file_of_the_format_1)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_of_a_restored_journal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_after_a_restart)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=ctrl_f_opens_the_view)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_command_gives_the_text)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=another_key_opens_the_search_view)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_list_of_commands_opens_the_view)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_text_of_the_editor_stays)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_world_in_focus)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=an_empty_search_text)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_match)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_search_that_still_runs)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_paste_goes_to_the_search_text)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_wide_character_at_the_limit)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_paste_past_the_limit)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_long_text_of_the_command)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_search_text_at_the_limit)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=each_character_narrows_the_list)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=backspace_widens_the_list)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_time_of_a_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_sent_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_matched_characters)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_match_at_the_end_of_a_long_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_sent_text_of_two_lines)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_scope_and_the_kinds)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_search_that_reached_the_oldest_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=older_lines_can_match)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_next_100_lines)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_limit_of_the_loaded_lines)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=three_steps)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=tab_in_the_list_of_commands)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=all_worlds_and_back)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_rows_of_two_worlds)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_lines_around_a_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_line_of_another_world)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_line_of_a_world_that_the_server_no_longer_has)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_pane_stays)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_colors_of_the_game)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_date_follows_the_selection)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_long_line_wraps)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=up_and_down_in_the_lines)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=typed_text_and_enter)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=older_lines)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=newer_lines_than_the_search)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=back_to_the_list)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_second_esc)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_new_search_starts_empty)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=typed_text_does_not_reach_the_editor)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=ctrl_f_in_the_view)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=up_and_down)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=another_key_for_the_kinds_of_the_search_view)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_modal_entry_is_no_command)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=above_the_editor)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_room)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_resize_closes_the_view)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_new_line_does_not_come_into_the_list)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_world_leaves_the_list)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_new_journal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_server_is_gone)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=f1_in_the_search_view)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_span_of_a_search)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=a_search_with_a_short_word)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=password_stays_out)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=line_text_stays_out)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_query_stays_out)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_query_of_a_refused_search_stays_out)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_migration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_span_of_a_move_from_the_format_2)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=no_migration_span_for_a_current_file)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_words_in_the_order_of_the_search_text)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_word_is_one_piece)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_piece_in_the_middle_of_a_word)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=two_pieces_share_no_character)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_same_word_two_times)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=spaces_around_the_words)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_search_text_with_no_word)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=no_uppercase_letter)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=an_uppercase_letter)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=an_uppercase_letter_in_one_word)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_capital_letter_with_an_accent)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=an_accent_in_a_text)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=an_accent_as_a_character_of_its_own)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_percent_sign_and_an_underscore)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=quotes_a_star_and_an_exclamation_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_place_at_the_start_of_a_word)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_place_that_leaves_room_for_the_next_word)'` (round 5)
+- exit 0: `cargo nextest run -p mu-config --locked -E 'test(matching)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model -p mu-tui -p mu-cli --locked -E 'package(mu-model) + package(mu-tui) + binary(workspace_boundary)' && mise run deny` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --locked` (round 6)
+- exit 0: `mise run docs:check` (round 6)
+- exit 0: `cargo nextest run -p mu-config -p mu-core --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(journal_migration) + (binary(journal) & test(the_check))'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(telemetry) & test(migration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(telemetry)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model -p mu-cli --locked -E 'package(mu-model) + test(the_interface_of_mu_model_holds_owned_values)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(workspace_boundary)' && mise run deny` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(search_view)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(client) & test(the_search_view_finds_a_line_of_an_earlier_run)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(the_guide_lists_every_default_key)' && mise run docs:check` (round 6)
+- exit 0: `mise run lint:changes` (round 6)
+- exit 0: `mise run check && mise run docs:check` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_search)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_search_of_all_worlds)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_new_search_replaces_the_one_before_it)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_fields_of_a_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_newest_line_last)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_sent_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_line_with_a_color)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_sent_text_of_two_lines)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_newest_search_wins)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_read_in_two_calls)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_step_in_two_calls_asks_for_the_rest)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_end_of_the_journal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=more_lines)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=more_lines_near_the_limit)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_limit_of_a_search)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_two_calls)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_world_that_does_not_show)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_search_stays)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_order_of_the_journal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=newer_lines)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_limit_of_the_lines)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_restored_journal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=an_answer_of_another_journal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_server_is_gone)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=an_open_search)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=a_move_of_the_focus_names_its_parts)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=a_prompt_names_its_pane)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=a_theme_names_the_configuration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=an_expired_notice_names_the_notices)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test pictures --locked -E 'test(=a_picture_names_its_part)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=the_lines_of_a_search_come)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=undo_is_no_completion)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=tab_completes_a_world)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_completes_a_block_id)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_takes_a_whole_name_first)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_whole_name_ranks_first)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=enter_in_the_menu_accepts_and_does_not_run)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_prefix_ranks_first)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=no_loose_match_of_a_name)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_ghost_text_shows_the_rest_of_a_name)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_ghost_text_names_a_match_that_is_not_a_prefix)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_ghost_text_shows_the_rest_of_a_value)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_adds_a_space_after_a_name_with_an_argument)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=tab_completes_before_the_pause)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_completes_a_match_that_is_not_a_prefix)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=one_undo_removes_a_completion)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_takes_the_first_value_of_an_empty_argument)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_with_no_match_keeps_the_text)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_name_that_starts_with_the_filter)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_equal_name)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_filter_in_the_help)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=case_does_not_matter)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=two_words_of_a_name)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=no_loose_match_in_the_list_of_commands)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=the_check_of_a_restart_reads_the_file)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_missing_directory_passes_the_check)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=an_older_format_passes_the_check)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=the_format_2_passes_the_check)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_later_format_fails_the_check)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_newer_of_two_equal_matches)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=an_equal_text_before_a_newer_text)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_text_that_starts_with_two_words)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_backslash_before_a_space)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_word_start_before_the_middle_of_a_word)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_loose_match)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_words_in_another_order)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_word_on_the_second_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=two_words_on_two_lines)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_word_at_the_end_of_a_long_pose)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_limit_of_a_loose_match)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=spaces_in_the_search_text)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_very_long_word_in_the_editor)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_journal_of_the_format_1_opens)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_journal_of_the_format_2)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_journal_goes_on_after_a_migration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=an_empty_journal_of_the_format_1_opens)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_copy_of_a_migration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_copy_of_a_file_of_the_format_2)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_copy_outlives_a_restart)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_copy_of_another_journal_stops_the_start)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_copy_of_another_journal_beside_a_file_of_the_format_2)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=an_equal_copy_of_an_earlier_try)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_copy_of_an_older_move_stays)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_line_of_a_migration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_line_of_a_move_from_the_format_2)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=no_line_for_a_current_file)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_journal_of_a_later_format_stops_the_start)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_of_an_earlier_run_of_the_server)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_line_keeps_its_colors)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_reply_names_the_journal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_color_in_the_middle_of_a_word)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_digits_of_a_color_code)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=two_kinds_named)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=an_unspecified_kind)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=an_unknown_kind)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_sent_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=only_the_lines_of_the_game)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=only_the_sent_lines_from_the_newest_one)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_prompt_is_no_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_login_line_is_no_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=one_world)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=each_world)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=an_unknown_world)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_newest_line_first)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_lines_after_a_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=two_pages)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_limit_above_200)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_limit_of_200)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=as_many_lines_as_the_limit)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_long_read_stops_and_goes_on)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_journal_with_as_many_lines_as_the_count)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_query_of_1025_bytes)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_query_of_1024_bytes)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_journal_in_memory)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_short_word_in_a_journal_file)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_of_a_file_of_the_format_2)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_of_a_file_of_the_format_1)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_of_a_restored_journal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_after_a_restart)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=ctrl_f_opens_the_view)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_command_gives_the_text)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=another_key_opens_the_search_view)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_list_of_commands_opens_the_view)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_text_of_the_editor_stays)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_world_in_focus)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=an_empty_search_text)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_match)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_search_that_still_runs)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_paste_goes_to_the_search_text)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_wide_character_at_the_limit)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_paste_past_the_limit)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_long_text_of_the_command)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_search_text_at_the_limit)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=each_character_narrows_the_list)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=backspace_widens_the_list)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_time_of_a_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_sent_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_matched_characters)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_match_at_the_end_of_a_long_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_sent_text_of_two_lines)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_scope_and_the_kinds)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_search_that_reached_the_oldest_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=older_lines_can_match)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_next_100_lines)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_limit_of_the_loaded_lines)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=three_steps)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=tab_in_the_list_of_commands)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=all_worlds_and_back)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_rows_of_two_worlds)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_lines_around_a_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_line_of_another_world)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_line_of_a_world_that_the_server_no_longer_has)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_pane_stays)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_colors_of_the_game)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_date_follows_the_selection)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_long_line_wraps)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=up_and_down_in_the_lines)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=typed_text_and_enter)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=older_lines)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=newer_lines_than_the_search)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=back_to_the_list)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_second_esc)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_new_search_starts_empty)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=typed_text_does_not_reach_the_editor)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=ctrl_f_in_the_view)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=up_and_down)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=another_key_for_the_kinds_of_the_search_view)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_modal_entry_is_no_command)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=above_the_editor)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_room)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_resize_closes_the_view)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_new_line_does_not_come_into_the_list)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_world_leaves_the_list)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_new_journal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_server_is_gone)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=f1_in_the_search_view)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_span_of_a_search)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=a_search_with_a_short_word)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=password_stays_out)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=line_text_stays_out)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_query_stays_out)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_query_of_a_refused_search_stays_out)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_migration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_span_of_a_move_from_the_format_2)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=no_migration_span_for_a_current_file)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_words_in_the_order_of_the_search_text)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_word_is_one_piece)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_piece_in_the_middle_of_a_word)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=two_pieces_share_no_character)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_same_word_two_times)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=spaces_around_the_words)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_search_text_with_no_word)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=no_uppercase_letter)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=an_uppercase_letter)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=an_uppercase_letter_in_one_word)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_capital_letter_with_an_accent)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=an_accent_in_a_text)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=an_accent_as_a_character_of_its_own)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_percent_sign_and_an_underscore)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=quotes_a_star_and_an_exclamation_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_place_at_the_start_of_a_word)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_place_that_leaves_room_for_the_next_word)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_name_that_starts_with_the_filter)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_equal_name)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=typed_text_does_not_reach_the_editor)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=ctrl_f_in_the_view)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_key_of_search_with_a_modal_key_under_it)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_modal_table_wins_over_the_key_of_the_view)'` (round 6)
 
 ## Dropped
 
@@ -559,53 +559,15 @@ None.
 
 ## Lens notes
 
-- verify: Read checks of tasks 1.4, 2.6 (journal-storage.md and journal-backup.md), 3.4, 4.3 and 5.5 hold at head: client.md lines 329, 365-396; journal-storage.md lines 71-113; journal-backup.md line 187; server-and-clients.mdx lines 24-26; architecture/model.c4 line 158.
-- verify: Read check of task 2.1 (design.md D4 agrees with the FTS5 and rusqlite_migration documentation) was judged on design.md alone: this agent has no access to that outside documentation. One D4 sentence to confirm against it is 'a statement on the table with no MATCH fails' (design.md line 118); no contradiction is asserted.
-- verify: unlisted-edge: Searches::search keeps a failure reason that the client did not take (crates/mu-model/src/state/search.rs:96-115 does not clear self.failure), so a reason of the search before can come after a new search starts. No scenario covers it and Not covered does not list it.
-- verify: unlisted-edge: until the first answer of a new search, SearchInfo.more and reached_ms keep the values of the search before (the struct update ..before at crates/mu-model/src/state/search.rs:111), next to earlier = true. The view shows the rows of the search before then, so the values describe the rows that show.
-- verify: The tests of this batch are synchronous tests of the core through Port::feed, with no wait, so no wait was judged.
-- verify: a_prefix_ranks_first in crates/mu-tui/tests/update.rs still passes if the prefix part of rank_words (rank.rs line 25) is removed, because start_score gives `anx` 2 and `xan` 0. For a name or a value of completion, which hold no white space, the prefix part and the start score always agree, so the scenario cannot tell them apart. The test fails if the rank is wrong (a prefix after a middle match). No finding.
-- verify: Only `disconnect` holds `disc` among the command names, so the scenario A prefix ranks first does not exercise a choice between matches. The spec states it so, and the code produces it.
-- verify: D1 and D2 hold at head: rank_words calls Query::find, the loose tier and nucleo-matcher are gone from the workspace, and entry_view.rs and history_search.rs changed only in comments and the visibility of two constants.
-- verify: Batch 2 reads no read check of tasks.md, as a verify batch other than 1.
-- verify: unlisted-edge: a palette filter with a space before or after the word, such as `focus ` with a trailing space, ranks focus-1 to focus-9 and focus-next above focus, because rank_words compares the name with the folded filter text, spaces included (crates/mu-model/src/rank.rs:23). The match ignores the spaces, but the requirement names a name equal to the filter, so this is no defect.
-- verify: For entry names, the part 1 of rank_words (a name that starts with the filter) never decides an order that the start score does not decide already: a name holds no white space, so a prefix name always scores 2 for a filter of one word, and no name starts with a filter of two words.
-- verify: Batch 3 reads no read check of tasks.md, and every task of apply.json is done.
-- verify: The fixture crates/mu-cli/tests/fixtures/journal-format-2.db.hex holds user_version 2 at byte 60 and the application id at byte 68 of its header, so the_format_2_passes_the_check reads a real file of the format 2 through migrate::state, which gives State::Pending for it.
-- verify: a_later_format_fails_the_check builds its file with five_events, which stops the server with SIGTERM and waits for its exit before the test sets user_version, so no wait races the server.
-- verify: Run 7 of verification-runs.txt (binary(journal) & test(the_check)) selects all five tests of the matrix, and it passed.
-- verify: unlisted-edge: rank_words compares the whole cased text with query.text() including its white space (crates/mu-model/src/rank.rs:23-25), so with the search text `look ` (a trailing space) the text `look bob` takes the starts-with tier and `look` the last tier, and the order of the two flips against the search text `look`. No scenario covers a trailing or doubled space in the rank, and the match itself is unaffected.
-- verify: Both requirements rest on Query::find of crates/mu-config/src/matching.rs, which rank_words calls for each text, and on Search::build of crates/mu-tui/src/history_search.rs, which reverses the stable rank of the entries (newest first) so the best match and, in a tie, the newer text sit at the bottom.
-- verify: nucleo-matcher has no reference left outside openspec/, as D2 asks.
-- verify: unlisted-edge: an equal copy `<file>.format-<n>` with a mode other than 0600 (for example a copy made by hand with cp under umask 022) is kept as it is, because migrate() writes the copy with mode 0600 only when no copy exists (crates/mu-core/src/journal/migrate.rs:323-335). No scenario covers it, and `## Not covered` does not list it. The sentence of 'A migration never replaces a copy' says the migration goes on with that copy, so it is read as no defect.
-- verify: R-22 (prior, resolved): the defect is gone. migrate() compares the copy at crates/mu-core/src/journal/migrate.rs:276-286 before the checkpoint at line 291, with NO_CKPT_ON_CLOSE set at line 271, and a_copy_of_another_journal_beside_a_file_with_a_wal asserts that j.db and its -wal keep their bytes.
-- verify: R-29 (prior, resolved): the requirement 'A migration never replaces a copy' now holds for a file whose -wal holds frames, by the same lines as R-22.
-- verify: The provenance of crates/mu-cli/tests/fixtures/journal-format-2.db.hex (made by the build before this change) was not checked against git history. the_copy_of_a_file_of_the_format_2 asserts that the copy of the fixture has the format 2.
-- verify: Waits: the migration line is written before the serving line that start() waits for, and stderr is one pipe read in order, so server.stderr() after wait_exit() holds the line in the_line_of_a_migration, the_line_of_a_move_from_the_format_2 and no_line_for_a_current_file. holds() polls the Hello of the server itself, so the event 6 is in the journal before stop().
-- verify: The waits of the new tests of crates/mu-cli/tests/search.rs hold: Session::line and Session::kind read a stream from the first event, which gives an event after the journal recorded it, and Portal::send answers with the Seq of the recorded input (crates/mu-core/src/portal.rs:498), so a search after send_text sees the sent line.
-- verify: The part of the sentence of 'A call examines a limited count of lines' that gives a time of 0 for a call that examined no line holds in the code (service.rs:1572, page.reached.map_or(0, ...)), but no test asserts reached_time_ms of 0. No scenario states it, so the grade stays MET.
-- verify: On the index path a call counts as examined only the candidates of the index, and on the step path of one world the SQL filter on world_key keeps rows of other worlds out of the count. Both read fewer rows than the step and agree with D4; Not covered of design.md lists the read in steps of a world with few lines.
-- verify: The finding ver-1 was read against D5 only; whether the logged SQLite text can hold a part of the query (an FTS5 error on the MATCH expression) belongs to the requirements of telemetry in another batch.
-- verify: Batch 8 reads no read check of tasks.md: only batch 1 does.
-- verify: The fake server of crates/mu-tui/tests/search_view.rs (Journal::answer) filters with Query::find on plain, the functions the server uses. The tests assert literal rows, and the view and the core under test send the query and turn the answer into rows, so no tautology or mock-echo finding.
-- verify: Wait not proven, no finding: another_key_opens_the_search_view (crates/mu-cli/tests/client.rs:5169) sends Alt+S after wait_greeting, which waits for the greeting row and not for the [keys] layer in the keymap of the client. I could not find in the core whether the config reply always comes before the greeting is drawn, so I cannot name a failing order. The tests at client.rs:1535 and 1597 use the same pattern.
-- verify: unlisted-edge: a sent line whose journal text holds a raw line feed and whose world has no line break goes through plain, which maps the line feed to U+FFFD, so the row shows U+FFFD and not the break mark. No scenario covers it and Not covered does not list it.
-- verify: a_line_of_a_world_that_the_server_no_longer_has: the scenario has two guards, the check in modal_run (crates/mu-tui/src/update.rs:1146) and the find_shown check of Core::around (crates/mu-model/src/core.rs:240). Without the first, follow_search calls view.leave() when the core opens no lines around. The behavior holds when either guard is removed, so no finding.
-- verify: a_new_journal uses a Reset with last_seq 0, so no load starts and leave_edits does not close the modal. The test therefore proves that the close comes from the journal id.
-- verify: another_key_for_the_kinds_of_the_search_view (crates/mu-cli/tests/client.rs) appears in no targeted verification run. It is counted as passed through run 18, 'mise run check', which the repository says runs every check of the Rust workspace.
-- verify: The wait in another_key_for_the_kinds_of_the_search_view holds: the client gets its configuration before it starts (crates/mu-cli/src/client.rs:171), and F2 goes out only after the screen shows the search view.
-- verify: the_server_is_gone (crates/mu-tui/tests/search_view.rs:1332) says that the next change of the search text searches again, but its asserts after Backspace would also hold with no new call: the rows stay from before and SearchView::ask clears the warning by itself. The call itself (follow_search to core.search) runs in every test that types a search text, and crates/mu-model/tests/search.rs more_after_a_failure_makes_the_call_again covers the call after a failure in the core.
-- verify: Help replaces the search view: the sentence also names `commands`. The code holds for it (Ctrl+Shift+P is bound to `commands` in the modal keymap, crates/mu-tui/src/keymap.rs:516, and open_view builds a new EntryView when the modal is the search view, crates/mu-tui/src/update.rs:1367), but no test presses it in the search view. No scenario names it, so the grade stays.
-- verify: f1_in_the_search_view opens the search view with an empty search text, so a change that put the search text into the filter of the help would still pass it. The code at head builds the entry view with EntryView::new and an empty filter.
-- verify: Batch 10 reads no read check of tasks.md, as the batch rule says.
-- verify: the_span_of_a_search asks for the kind SENT only, where the scenario names no kind. The comment of the test says the fake game echoes the words, so with both kinds the count of matches depends on the time of the echo. The code path for mu.search.matches is the same, so the row stays covered.
-- verify: unlisted-edge: FileJournal::search for a world with no key returns at file.rs:1285 with indexed set from the expression, so a 3-character query of a world with no events gives mu.search.indexed true with no row examined. No scenario covers it, and the sentence does not clearly decide it.
-- verify: The migration test of the format 2 does not check that the span holds no path. span_of_a_migration checks it for the format 1, and both go through the one span of migrate.rs:210, so the sentence is tested.
-- verify: Tests span_of_a_migration and no_migration_span_for_a_current_file keep their older names, not the scenario names of the naming rule of tasks.md. That is no defect of behavior.
-- verify: Each text-match test of crates/mu-cli/tests/search.rs starts its server through server_on, which sets journal_in, so every query with a word of 3 characters reads through the FTS5 index of the file journal; the prior concern of R-7 holds no more.
-- verify: The wait of the helper found in crates/mu-cli/tests/search.rs is session.line on the exact text of the last line, read from the Subscribe stream that the journal feeds after its append, so the journal holds every line before the search; no unproven wait.
-- verify: unlisted-edge: a titlecase letter such as U+01C5 is not char::is_uppercase, so a search text that holds only such a capital ignores the case; no scenario and no line of Not covered names it.
-- verify: unlisted-edge: a line that holds the character NUL; index_expression skips a window with NUL on the comment that the index skips NUL in a text, and no test records such a line through the index.
+- verify: R-35 and R-40: the fix adds the filter `sear` to a_name_that_starts_with_the_filter. The registry lists history-search (crates/mu-tui/src/registry.rs:351) before search (line 400), and EntryId::all() keeps that order, so with no rank the stable sort puts history-search first and the assertion at app.rs:5913 fails. The defect of R-35 is gone.
+- verify: The part 1 of rank_words alone (crates/mu-model/src/rank.rs:25) is not observable in the entry view: a name has no white space, so a name that starts with a one-word filter has the start score 2 and every other name 1 or 0. Removing part 1 alone leaves the order of the view as the requirement states it, so no test of the entry view can fail on it, and this is no masked check of the requirement's behavior.
+- verify: R-38 and R-39: the handler of SearchLines (crates/mu-server/src/service.rs:1532-1537) writes no log line. The cause goes only into the message of the status to the client, and traced/failed (service.rs:499-502) record the error code alone in the span, as D5 states. Both defects are gone.
+- verify: R-36, R-37 and R-41 belong to requirements of search-view outside this batch, so this batch did not read them.
+- verify: Retry: the read checks of tasks.md were not read again, because no document that they name changed for the fixes of this round.
+- verify: R-36 is gone: a_key_of_search_with_a_modal_key_under_it binds alt+up to search in the panes and asserts that Alt+Up leaves the selection on `a cave` with no effect. Without the branch at crates/mu-tui/src/update.rs:527, Keymap::get falls back to plain Up (keymap.rs:573-577, modal-up not in NO_FALLBACK) and runs modal-up, so the test fails.
+- verify: The 'unless [keys.modal] binds that key' part is covered by the_modal_table_wins_over_the_key_of_the_view: without the get_exact check at update.rs:521, Ctrl+F bound to modal-close would do nothing and the view would stay open.
+- verify: ctrl_f_in_the_view alone still passes without the branch, because the default modal keymap binds no Ctrl+F; the scenario THEN holds through either path, and the new test covers the branch, so no finding.
+- verify: The rows R-35, R-37, R-38, R-39 and R-40 belong to requirements of other batches and were not read here.
 
 ## Ledger
 
@@ -644,13 +606,13 @@ None.
 | R-32 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Enter shows a line among the lines around it"] | resolved | resolved in round 4 from fixed 28593229924e130d8ea64396cf973fa47ae6b6ff | 3 |  |  | the requirement 'Enter shows a line among the lines around it' is PARTIAL: The code holds: modal_run opens the lines around with kinds All and touches no pane. The scenario The pane stays has no test that fails when Enter scrolls the pane: the pane of the_pane_stays holds three lines and cannot scroll (ver-2). |
 | R-33 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The view reads older and newer lines from the journal"] | resolved | resolved in round 4 from fixed 28593229924e130d8ea64396cf973fa47ae6b6ff | 3 |  |  | the requirement 'The view reads older and newer lines from the journal' is PARTIAL: The sentence says: WHEN the selection reaches the oldest loaded line, and the journal holds older lines, the view SHALL load 100 more of them. Input: the lines around t250 of t1..t300; the older side answers, Home selects t151 while the newer side still reads; around_more drops the ask and the newer answer ends the step, so no older lines load (ver-1). The scenarios Older lines and Newer lines than the search are tested. |
 | R-34 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The kinds and the scope have modal entries"] | resolved | resolved in round 4 from fixed 0d34057eb95991665bb4a1d6f84439cc2ea215fa | 3 |  |  | the requirement 'The kinds and the scope have modal entries' is PARTIAL: The code holds: both entries are in the group Modal and are modal in ENTRY_NAMES. The scenario Another key for the kinds starts from clients/global.toml, but another_key_for_the_kinds gives the client the binding through bind_keys, past the context check of crates/mu-config/src/layer.rs:427; with search-kinds as plain in ENTRY_NAMES the file is refused and every test still passes. Add a test that loads [keys.modal] with "f2" = "search-kinds" through mu-config (or a mu-cli client test with the file). |
-| R-35 | 5 | 5 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/app.rs",5903] | fixed | a3a07f680a90f43d32040a21a4a9e286eb7acb0a | 5 |  |  | a_name_that_starts_with_the_filter still passes when the rank that puts a name that starts with the filter first is removed. The registry lists connect (line 429) before disconnect (line 430), and the stable sort keeps the registry order, so with no part 1 and no start score, or with no sort at all, connect is still above disconnect. start_score also gives connect 2 and disconnect 0, so the part 1 of rank_words alone is never tested by this input. No other test of the entry view discriminates either: the filters of the_tiers_of_the_ranking (lay, next, edit, line, sc, top, world) all have their prefix names before their other names in the registry already. |
-| R-36 | 5 | 5 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/search_view.rs",1128] | fixed | a3a07f680a90f43d32040a21a4a9e286eb7acb0a | 5 |  |  | ctrl_f_in_the_view still passes when the check in modal_entry that makes a key bound to `search` do nothing is removed. The default modal keymap binds neither Ctrl+F nor a plain `f`, so keys.get gives None for Ctrl+F with or without the check. That check only matters for a key whose plain fallback the modal binds. Example: with `"alt+up" = "search"` in [keys] and no check, Alt+Up in the view falls back to Up and runs modal-up. That breaks the sentence 'A key other than a printable character that `[keys]` binds to `search` SHALL do nothing', and no test catches it. |
-| R-37 | 5 | 5 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/search_view.rs",817] | fixed | a3a07f680a90f43d32040a21a4a9e286eb7acb0a | 5 |  |  | the_scope_with_no_world_in_focus still passes when the `self.world.is_some()` guard of switch_worlds is removed. With no world, scope() gives None for either value of `all`, so the header still says `all worlds`. Without the guard, Ctrl+A flips `all`, calls ask(), sends a new SearchLines call and selects the last row again. That breaks 'With no world in focus, `search-worlds` SHALL do nothing'. The ctrl helper serves the extra call, so the test never sees it. |
-| R-38 | 5 | 5 | should-fix | in-change | drift | ["artifact",["design.md","D5: The call `SearchLines`"],"A failed search writes no message of SQLite and no text of the request into a span or a log line. The span gets the error code only"] | fixed | ed99f89ba75e30176c878222046f463fab9798b4 | 5 |  |  | D5 says a failed search writes no SQLite message into a span or a log line, but the handler of SearchLines logs the journal error inside the call span. The cause is AtFile, which prints the file path and the SQLite message, and an event inside a span goes to the collector with that span. The JoinError text of a panicked search is logged the same way at line 1535. |
-| R-39 | 5 | 5 | should-fix | in-change | drift | ["artifact",["design.md","D5: The call `SearchLines`"],"A failed search writes no message of SQLite and no text of the request into a span or a log line."] | fixed | ed99f89ba75e30176c878222046f463fab9798b4 | 5 |  | scope? deviates-design 0.67 | D5 says a failed search writes no message of SQLite into a log line, but the handler of SearchLines writes the cause of the JournalError at warn level. For a file journal that cause is AtFile, which formats the path and the rusqlite error text, so the SQLite message goes into a log line. No deviation is recorded in design.md. |
-| R-40 | 5 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A name that is nearer to the filter ranks first"] | fixed | a3a07f680a90f43d32040a21a4a9e286eb7acb0a | 5 |  |  | the requirement 'A name that is nearer to the filter ranks first' is PARTIAL: The code holds: rank_words ranks an equal text (part 0), then a text that starts with the filter (part 1), then the others by the sum of the start scores, and rank_entries ranks the names and then the names with their descriptions by that one rank. The scenario An equal name has a test that fails without its behavior, because focus-1 to focus-9 and focus-next come before focus in the registry. The scenario A name that starts with the filter has no such test: a_name_that_starts_with_the_filter passes with the rank removed, because connect is before disconnect in the registry (ver-1). |
-| R-41 | 5 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The search view uses the modal context"] | fixed | a3a07f680a90f43d32040a21a4a9e286eb7acb0a | 5 |  |  | the requirement 'The search view uses the modal context' is PARTIAL: The code holds: modal_entry gives None for a key that the panes bind to search, unless the modal table binds it exactly. The scenario Ctrl+F in the view has no test that fails without that behavior. ctrl_f_in_the_view passes with the branch removed, because the modal keymap binds neither Ctrl+F nor a plain f, so the branch never runs (ver-1). Typed text does not reach the editor is covered. |
+| R-35 | 5 | 6 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/app.rs",5903] | resolved | resolved in round 6 from fixed a3a07f680a90f43d32040a21a4a9e286eb7acb0a | 5 |  |  | a_name_that_starts_with_the_filter still passes when the rank that puts a name that starts with the filter first is removed. The registry lists connect (line 429) before disconnect (line 430), and the stable sort keeps the registry order, so with no part 1 and no start score, or with no sort at all, connect is still above disconnect. start_score also gives connect 2 and disconnect 0, so the part 1 of rank_words alone is never tested by this input. No other test of the entry view discriminates either: the filters of the_tiers_of_the_ranking (lay, next, edit, line, sc, top, world) all have their prefix names before their other names in the registry already. |
+| R-36 | 5 | 6 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/search_view.rs",1128] | resolved | resolved in round 6 from fixed a3a07f680a90f43d32040a21a4a9e286eb7acb0a | 5 |  |  | ctrl_f_in_the_view still passes when the check in modal_entry that makes a key bound to `search` do nothing is removed. The default modal keymap binds neither Ctrl+F nor a plain `f`, so keys.get gives None for Ctrl+F with or without the check. That check only matters for a key whose plain fallback the modal binds. Example: with `"alt+up" = "search"` in [keys] and no check, Alt+Up in the view falls back to Up and runs modal-up. That breaks the sentence 'A key other than a printable character that `[keys]` binds to `search` SHALL do nothing', and no test catches it. |
+| R-37 | 5 | 6 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/search_view.rs",817] | resolved | resolved in round 6 from fixed a3a07f680a90f43d32040a21a4a9e286eb7acb0a | 5 |  |  | the_scope_with_no_world_in_focus still passes when the `self.world.is_some()` guard of switch_worlds is removed. With no world, scope() gives None for either value of `all`, so the header still says `all worlds`. Without the guard, Ctrl+A flips `all`, calls ask(), sends a new SearchLines call and selects the last row again. That breaks 'With no world in focus, `search-worlds` SHALL do nothing'. The ctrl helper serves the extra call, so the test never sees it. |
+| R-38 | 5 | 6 | should-fix | in-change | drift | ["artifact",["design.md","D5: The call `SearchLines`"],"A failed search writes no message of SQLite and no text of the request into a span or a log line. The span gets the error code only"] | resolved | resolved in round 6 from fixed ed99f89ba75e30176c878222046f463fab9798b4 | 5 |  |  | D5 says a failed search writes no SQLite message into a span or a log line, but the handler of SearchLines logs the journal error inside the call span. The cause is AtFile, which prints the file path and the SQLite message, and an event inside a span goes to the collector with that span. The JoinError text of a panicked search is logged the same way at line 1535. |
+| R-39 | 5 | 6 | should-fix | in-change | drift | ["artifact",["design.md","D5: The call `SearchLines`"],"A failed search writes no message of SQLite and no text of the request into a span or a log line."] | resolved | resolved in round 6 from fixed ed99f89ba75e30176c878222046f463fab9798b4 | 5 |  | scope? deviates-design 0.67 | D5 says a failed search writes no message of SQLite into a log line, but the handler of SearchLines writes the cause of the JournalError at warn level. For a file journal that cause is AtFile, which formats the path and the rusqlite error text, so the SQLite message goes into a log line. No deviation is recorded in design.md. |
+| R-40 | 5 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A name that is nearer to the filter ranks first"] | resolved | resolved in round 6 from fixed a3a07f680a90f43d32040a21a4a9e286eb7acb0a | 5 |  |  | the requirement 'A name that is nearer to the filter ranks first' is PARTIAL: The code holds: rank_words ranks an equal text (part 0), then a text that starts with the filter (part 1), then the others by the sum of the start scores, and rank_entries ranks the names and then the names with their descriptions by that one rank. The scenario An equal name has a test that fails without its behavior, because focus-1 to focus-9 and focus-next come before focus in the registry. The scenario A name that starts with the filter has no such test: a_name_that_starts_with_the_filter passes with the rank removed, because connect is before disconnect in the registry (ver-1). |
+| R-41 | 5 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The search view uses the modal context"] | resolved | resolved in round 6 from fixed a3a07f680a90f43d32040a21a4a9e286eb7acb0a | 5 |  |  | the requirement 'The search view uses the modal context' is PARTIAL: The code holds: modal_entry gives None for a key that the panes bind to search, unless the modal table binds it exactly. The scenario Ctrl+F in the view has no test that fails without that behavior. ctrl_f_in_the_view passes with the branch removed, because the modal keymap binds neither Ctrl+F nor a plain f, so the branch never runs (ver-1). Typed text does not reach the editor is covered. |
 
 ## Reviewed files
 
@@ -702,7 +664,7 @@ None.
 | crates/mu-proto/proto/mu/v1/portal.proto | c1ff195966f8b0dea7bcb51b31de4c2446ba3fba | sha256:f0775f0338f7a17ac98f050b4b5c2738a164150fa3d1b1b8a142a514a8f140cf |
 | crates/mu-server/src/images.rs | 44f00f21fd3a12dcdd4b5636243477d2d44ecb42 | sha256:36746a9c84308d283af30266e7aa950d56f5b1eb0523de85932496d74e46c17e |
 | crates/mu-server/src/images/tests.rs | ff75f276a6e760616ab254539309d45a03548807 | sha256:2bbcf49f7de7b0367b368050d88d9142d352e7d553337fb1f40a208f20707593 |
-| crates/mu-server/src/service.rs | c74de6109030dc16daa4e4cdfd03b708d3c50d85 | sha256:737a148238fddb244d30ed78d5867344bce43545cff7863b3eabe348ccba7841 |
+| crates/mu-server/src/service.rs | da9acc73724492a47a707058d067c6efee70a4d5 | sha256:b62a4526005d104c255792d9e0cc5dbb1c722329e5b1e3f8a7882546aea40254 |
 | crates/mu-server/tests/store.rs | 5d49e73ffcc62390c95e10b54bbb2b4ec29ce47b | sha256:981ab08ce7d731e8d1047d1655b2e86efa7410e91ef07d32b40ea8a01c892507 |
 | crates/mu-tui/Cargo.toml | 611ab5722ee645d9c5283855090720828036ec7e | sha256:1ccc5bd6ba9d1b7474e47b7a56680886ba8acff4683f6150e4a9d28eac845a22 |
 | crates/mu-tui/src/entry_view.rs | 74b139e6f767c5e99452d4bee0c93fd3eaa50d29 | sha256:212da1160b70cc34f26e9389e2504759a10439869476fd89cb8606af7632f544 |
@@ -717,9 +679,9 @@ None.
 | crates/mu-tui/src/search_view.rs | 4e9281de47d12177ee0ba250b154ab6900d1cbe8 | sha256:64fa2ae753cf48787f806d3f03684de93dde14806229ee8a865fe15d6d0328e9 |
 | crates/mu-tui/src/update.rs | 0b8493cc3f4cd701b4bc88a972d245f12648a37b | sha256:37b049189f05ff9c1af62263817c344c73d3c6d472c07596296c2b52ad21e48a |
 | crates/mu-tui/src/view.rs | 988b97adc3199ef845b04afca28fcc738382c24e | sha256:c9e03950e23048dd3f9358bce4213def4457198cb2f9625823b7b9c840945762 |
-| crates/mu-tui/tests/app.rs | f863abe9180267811f8c0fe96c85f75b5b0b818a | sha256:0b979187950ed917c37f55e4fcfb0a6182132056382f12c2d8f12346fda41aeb |
+| crates/mu-tui/tests/app.rs | bc757383665660378ee006afce56d7ea053e46db | sha256:351820559e2a6118ec4820e4004d57810b02e0da47710b101f6eb5287cdad58a |
 | crates/mu-tui/tests/history_search.rs | 78252ca9d1fa9e4f05b6f4dd2803ca72b935fceb | sha256:0562f80d84e9bfb6e966b728b27048a32c91785dabbc96fd46dbf3213da26beb |
-| crates/mu-tui/tests/search_view.rs | 3ac227e9d08e40fe14d9f15987b1baf46fe34b10 | sha256:20282af7774caad7d73012b8d0969c11a0398c49d62829a160afec728f3f964d |
+| crates/mu-tui/tests/search_view.rs | 7f2acbda593de43b338c98a18dfdedeb1f9567be | sha256:efdde33af84b3433d9b652383d1dc397d94abb9b94b545104240b9fae3a3fa72 |
 | crates/mu-tui/tests/snapshots/app__the_look_of_a_small_help_modal.snap | f3fa15a20328a3f6ee7c0ebc39213a532b68e144 | sha256:3406f340b6e4d96c8fdca8824b760530f6711180ad0a5c31f2f9671aab9d3e95 |
 | crates/mu-tui/tests/snapshots/app__the_look_of_the_help_modal.snap | 31a2d4be2c028d4ab86cfa13d064d63dc9568151 | sha256:eeeb37179b99e96b8a340ba3d904b3d1a2ff0c6a141c7fc6b2b0edd8772d0a7b |
 | crates/mu-tui/tests/snapshots/app__the_look_of_the_palette.snap | 83dc906227fa0991a3f8e1cc129f73a2271d4cd0 | sha256:ca60bc3864180e4500c010be2300851ca33b81300098a47ef10f63b5cda5062a |
