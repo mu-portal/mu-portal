@@ -110,8 +110,8 @@ operations:
         merges, run /sb-agent-skills:openspec-review <change> implementation and
         treat changes-requested as a blocker
       - After the implementation review passes and before you open a pull
-        request, run /sb:suite-review on the branch, and fix or triage each
-        blocker and major finding
+        request, run /sb-agent-skills:suite-review on the branch, and fix or
+        triage each blocker and major finding
   archive:
     guidance:
       - Archive only with an implementation-phase review.md whose verdict is not
