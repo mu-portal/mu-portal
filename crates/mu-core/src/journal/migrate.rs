@@ -271,6 +271,19 @@ fn migrate(
     old.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
         .map_err(sqlite(path))?;
     let before = file::walk(&old, path, from)?;
+    // A copy of another file refuses the move here, before the WAL goes into the file, so the
+    // file and its WAL keep their bytes. A file whose WAL holds frames is not the file of a copy.
+    let kept = match fs::symlink_metadata(copy) {
+        Ok(_) if wal_is_empty(path)? && same_bytes(path, copy)? => true,
+        Ok(_) => {
+            return Err(OpenError::Copy {
+                path: path.to_owned(),
+                copy: copy.to_owned(),
+            });
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+        Err(source) => return Err(io(copy)(source)),
+    };
     // The file must hold each page before its copy, so this close copies the WAL into it.
     old.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, false)
         .map_err(sqlite(path))?;
@@ -288,17 +301,6 @@ fn migrate(
 
     remove_new(new)?;
     remove(part)?;
-    let kept = match fs::symlink_metadata(copy) {
-        Ok(_) if same_bytes(path, copy)? => true,
-        Ok(_) => {
-            return Err(OpenError::Copy {
-                path: path.to_owned(),
-                copy: copy.to_owned(),
-            });
-        }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => false,
-        Err(source) => return Err(io(copy)(source)),
-    };
 
     fs::copy(path, new).map_err(io(new))?;
     let mut conn = Connection::open_with_flags(new, open_flags()).map_err(sqlite(new))?;
@@ -339,6 +341,16 @@ fn migrate(
 
 /// Whether the plain files `one` and `other` hold the same bytes. A thing at `other` that is
 /// not a plain file does not.
+/// Whether the `-wal` file of `path` holds no frame: it has no byte, or it does not exist.
+fn wal_is_empty(path: &Path) -> Result<bool, OpenError> {
+    let wal = beside(path, "-wal");
+    match fs::metadata(&wal) {
+        Ok(metadata) => Ok(metadata.len() == 0),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
+        Err(source) => Err(OpenError::Io { path: wal, source }),
+    }
+}
+
 fn same_bytes(one: &Path, other: &Path) -> Result<bool, OpenError> {
     let io = |at: &Path| {
         let at = at.to_owned();

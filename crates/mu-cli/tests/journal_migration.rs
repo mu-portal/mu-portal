@@ -31,6 +31,7 @@ use std::sync::Arc;
 use mu_proto::__buffa::oneof::subscribe_response::Message;
 use mu_proto::{EventKind, Hello, Source};
 use rusqlite::Connection;
+use rusqlite::config::DbConfig;
 use rustix::process::Signal;
 use sha3::{Digest as _, Sha3_512};
 use tempfile::TempDir;
@@ -462,6 +463,33 @@ async fn a_copy_of_another_journal_beside_a_file_of_the_format_2() {
     let text = refused(on(&dir, &path), &path).await;
     assert!(text.contains(&copy.display().to_string()), "{text}");
     assert_eq!(fs::read_to_string(&copy).unwrap(), "keep");
+}
+
+/// Leaves the last change of the journal file `path` in its `-wal` file, as a server does that
+/// stops with no clean close.
+fn leave_a_wal(path: &Path) {
+    let conn = Connection::open(path).unwrap();
+    let mode: String = conn
+        .query_row("PRAGMA journal_mode = wal", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(mode, "wal");
+    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
+        .unwrap();
+    conn.execute("UPDATE events SET text = text WHERE seq = 5", [])
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_copy_of_another_journal_beside_a_file_with_a_wal() {
+    let (dir, path) = format_2();
+    leave_a_wal(&path);
+    let wal = beside(&path, "-wal");
+    let frames = fs::read(&wal).unwrap();
+    let copy = beside(&path, ".format-2");
+    fs::write(&copy, "keep").unwrap();
+    let text = refused(on(&dir, &path), &path).await;
+    assert!(text.contains(&copy.display().to_string()), "{text}");
+    assert_eq!(fs::read(&wal).unwrap(), frames);
 }
 
 #[tokio::test]
