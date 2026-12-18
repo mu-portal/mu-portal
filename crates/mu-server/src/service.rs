@@ -475,7 +475,7 @@ fn refused(answer: Answer) -> (Vec<String>, Option<String>) {
 }
 
 /// The span of one call of `method`. The caller records `mu.world` and the status where they
-/// apply, and a search records its three counts. A span drops a field that this function does
+/// apply, and a search records its two counts and whether it read the index. A span drops a field that this function does
 /// not declare. A failed call also records the name of its Connect error code, never its
 /// message.
 fn call_span(method: &'static str) -> Span {
@@ -1531,11 +1531,17 @@ impl proto::PortalService for PortalApi {
             // A search reads the file of the journal, so it runs off the threads of the calls.
             let page = tokio::task::spawn_blocking(move || journal.search(&search))
                 .await
-                .map_err(|_| ConnectError::internal("the search of the journal stopped"))?
                 .map_err(|error| {
-                    ConnectError::unavailable(format!("the journal failed: {}", error.cause()))
+                    tracing::warn!("the search of the journal stopped: {error}");
+                    ConnectError::internal("the search of the journal stopped")
+                })?
+                .map_err(|error| {
+                    let cause = error.cause();
+                    tracing::warn!("a search failed because the journal failed to read: {cause}");
+                    ConnectError::unavailable(format!("the journal failed: {cause}"))
                 })?;
-            // The span gets the counts of the search, and never its query.
+            // The span gets the counts of the search and whether it read the index, and never its
+            // query.
             // The export gives an `i64` as a number, and each other integer as text.
             let count = |count: usize| i64::try_from(count).unwrap_or(i64::MAX);
             let span = Span::current();
