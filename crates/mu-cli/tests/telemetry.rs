@@ -871,34 +871,52 @@ fn on_journal(collector: &Collector, path: &std::path::Path) -> Setup {
     setup
 }
 
-#[tokio::test]
-async fn span_of_a_migration() {
+/// The span of the move of the journal fixture `name` by a server that exports to a collector.
+async fn span_of_the_move(name: &str) -> Span {
     let collector = Collector::start(Mode::Http).await;
     let dir = support::process::private_tempdir();
     let path = dir.path().join("j.db");
-    support::write_journal_fixture("journal-format-1.db", &path);
+    support::write_journal_fixture(name, &path);
     let run = on_journal(&collector, &path).one_send().await;
     assert!(run.status.success(), "{:?}", run.stderr);
-    let span = one_span(&collector, "journal.migration");
-    // Each format is a number, not its text.
+    one_span(&collector, "journal.migration")
+}
+
+/// The formats that the span of a migration carries, each as a number and not as its text.
+fn formats(span: &Span) -> (Option<Value>, Option<Value>) {
     let number = |key: &str| {
         span.attributes
             .iter()
             .find(|attribute| attribute.key == key)
             .and_then(|attribute| attribute.value.as_ref()?.value.clone())
     };
+    (
+        number("mu.journal.format.from"),
+        number("mu.journal.format.to"),
+    )
+}
+
+#[tokio::test]
+async fn span_of_a_migration() {
+    let span = span_of_the_move("journal-format-1.db").await;
     assert_eq!(
-        (
-            number("mu.journal.format.from"),
-            number("mu.journal.format.to")
-        ),
-        (Some(Value::IntValue(1)), Some(Value::IntValue(2)))
+        formats(&span),
+        (Some(Value::IntValue(1)), Some(Value::IntValue(3)))
     );
     // The span names no path and no text of an event, in its attributes and in its events.
     let shown = format!("{:?} {:?}", span.attributes, span.events);
     assert!(
         !shown.contains("j.db") && !shown.contains("Welcome"),
         "{shown}"
+    );
+}
+
+#[tokio::test]
+async fn the_span_of_a_move_from_the_format_2() {
+    let span = span_of_the_move("journal-format-2.db").await;
+    assert_eq!(
+        formats(&span),
+        (Some(Value::IntValue(2)), Some(Value::IntValue(3)))
     );
 }
 

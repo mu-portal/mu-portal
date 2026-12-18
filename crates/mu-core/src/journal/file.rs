@@ -10,6 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
+use mu_config::ansi::plain;
+use mu_config::matching::{Query, fold};
 use mu_config::stream::{StreamName, Streams};
 use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags, Row, Statement, params};
@@ -20,8 +22,8 @@ use ulid::Ulid;
 
 use super::migrate::{self, Rekey, State};
 use super::{
-    Chain, DEFAULT_CAPACITY, Head, Journal, JournalError, Opened, Page, Restore, RestoreError,
-    SearchPage, SearchRequest, SearchRun, SearchStart, StoredEvent,
+    Chain, DEFAULT_CAPACITY, Head, Journal, JournalError, LineKinds, Opened, Page, Restore,
+    RestoreError, SearchPage, SearchRequest, SearchRun, SearchStart, StoredEvent,
 };
 use crate::event::{Event, EventKind, NewEvent, Seq, Source};
 use crate::id::WorldId;
@@ -31,7 +33,7 @@ use crate::lock::{FileLock, LockError, lock_file};
 pub const APPLICATION_ID: i64 = 0x6d75_6a6c;
 
 /// The format of a journal file, as its `user_version`.
-pub const FORMAT: i64 = 2;
+pub const FORMAT: i64 = 3;
 
 /// The text at the start of the genesis hash.
 pub const GENESIS_TAG: &[u8] = b"mu-journal-v2";
@@ -42,12 +44,15 @@ const GENESIS_TAG_V1: &[u8] = b"mu-journal-v1";
 /// A SHA3-512 hash.
 pub type Hash = [u8; 64];
 
+/// The most windows of 3 characters in one statement of the index.
+const WINDOWS: usize = 32;
+
 /// The columns of an event in a read of [`TABLES`]. The world is its current id.
-const COLUMNS: &str =
+pub(super) const COLUMNS: &str =
     "e.seq, e.id, w.name, e.kind, e.source, e.text, e.time_ns, e.depth, e.streams";
 
 /// The events with the id of their world.
-const TABLES: &str = "events e JOIN worlds w ON w.key = e.world_key";
+pub(super) const TABLES: &str = "events e JOIN worlds w ON w.key = e.world_key";
 
 /// Each event of a file of the format 1 with its origin and its hash, in order.
 pub(super) const SELECT_V1: &str = "SELECT seq, id, world, kind, source, text, time_ns, depth, \
@@ -185,7 +190,7 @@ pub enum OpenError {
 /// A row that does not read as an event.
 #[derive(Debug, Error)]
 #[error("event {seq} does not read as an event: {reason}")]
-struct BadRow {
+pub(super) struct BadRow {
     seq: i64,
     reason: String,
 }
@@ -331,7 +336,7 @@ fn ulid_of(value: &[u8]) -> Result<Ulid, String> {
 
 /// Reads one event from a row of [`COLUMNS`]. A world that is null is a key with no row in
 /// the table `worlds`.
-fn event_of(row: &Row<'_>) -> rusqlite::Result<Result<Event, BadRow>> {
+pub(super) fn event_of(row: &Row<'_>) -> rusqlite::Result<Result<Event, BadRow>> {
     let seq: i64 = row.get(0)?;
     let id: Vec<u8> = row.get(1)?;
     let Some(world) = row.get::<_, Option<String>>(2)? else {
@@ -371,6 +376,50 @@ pub(super) fn stored_of(row: &Row<'_>) -> rusqlite::Result<Result<(Event, Origin
         (_, Err(_)) => return Ok(Err(format!("the origin number {origin_seq}"))),
     };
     Ok(hash_of(&hash).map(|hash| (event, origin, hash)))
+}
+
+/// Writes the entry of `event` into the index, if the event is a line. The entry is the text of
+/// the line as the screen shows it, in lowercase, under the number of the event. Each path that
+/// writes an event into a journal file calls this in the transaction of the event.
+pub(super) fn index_line(tx: &Connection, event: &Event) -> rusqlite::Result<()> {
+    if LineKinds::BOTH.holds(event) {
+        tx.prepare_cached("INSERT INTO line_index (rowid, text) VALUES (?1, ?2)")?
+            .execute(params![sql_seq(event.seq), fold(&plain(&event.text))])?;
+    }
+    Ok(())
+}
+
+/// The expression of the index for `query`: the windows of 3 characters of each word in
+/// lowercase, at most [`WINDOWS`] of them, and none if no word has a window. A line that
+/// matches `query` holds each window, so the expression never leaves out a line that matches.
+fn index_expression(query: &Query) -> Option<String> {
+    let windows: Vec<String> = query
+        .pieces()
+        .iter()
+        .flat_map(|piece| {
+            let chars: Vec<char> = piece.chars().collect();
+            chars
+                .windows(3)
+                // The index skips the character NUL in a text, and an expression ends at it.
+                .filter(|window| !window.contains(&'\0'))
+                .map(|window| {
+                    let window: String = window.iter().collect();
+                    format!("\"{}\"", window.replace('"', "\"\""))
+                })
+                .collect::<Vec<_>>()
+        })
+        .take(WINDOWS)
+        .collect();
+    (!windows.is_empty()).then(|| windows.join(" AND "))
+}
+
+/// The bound, the comparison and the order of a read from `start`.
+const fn direction(start: SearchStart) -> (Seq, &'static str, &'static str) {
+    match start {
+        SearchStart::Newest => (Seq(u64::MAX), "<", "DESC"),
+        SearchStart::Before(seq) => (seq, "<", "DESC"),
+        SearchStart::After(seq) => (seq, ">", "ASC"),
+    }
 }
 
 /// The statement that inserts one event into `table`.
@@ -517,11 +566,7 @@ impl Inner {
         start: SearchStart,
         run: &mut SearchRun<'_>,
     ) -> Result<bool, JournalError> {
-        let (bound, range, order) = match start {
-            SearchStart::Newest => (Seq(u64::MAX), "<", "DESC"),
-            SearchStart::Before(seq) => (seq, "<", "DESC"),
-            SearchStart::After(seq) => (seq, ">", "ASC"),
-        };
+        let (bound, range, order) = direction(start);
         let world = if key.is_some() {
             "e.world_key = ?3 AND "
         } else {
@@ -538,6 +583,29 @@ impl Inner {
             Some(key) => self.examine(path, &sql, params![bound, step, &key[..]], run),
             None => self.examine(path, &sql, params![bound, step], run),
         }
+    }
+
+    /// Gives `run` the lines that the index holds for `expression`, of each world, from `start`
+    /// in its direction, while `run` is open. True if the lines ran out.
+    fn read_index(
+        &self,
+        path: &Path,
+        expression: &str,
+        start: SearchStart,
+        run: &mut SearchRun<'_>,
+    ) -> Result<bool, JournalError> {
+        let (bound, range, order) = direction(start);
+        let sql = format!(
+            "SELECT {COLUMNS} FROM line_index i JOIN events e ON e.seq = i.rowid \
+             JOIN worlds w ON w.key = e.world_key \
+             WHERE line_index MATCH ?1 AND i.rowid {range} ?2 ORDER BY i.rowid {order} LIMIT ?3"
+        );
+        self.examine(
+            path,
+            &sql,
+            params![expression, sql_seq(bound), limit_of(run.step())],
+            run,
+        )
     }
 
     /// Gives `run` the rows of the statement `sql`, in its order, while `run` is open. True
@@ -588,6 +656,7 @@ impl Inner {
         let mut insert = tx.prepare_cached(&insert_sql("events"))?;
         insert_event(&mut insert, event, key, origin, hash)?;
         drop(insert);
+        index_line(tx, event)?;
         tx.prepare_cached("UPDATE meta SET value = ?1 WHERE key = 'last_seq'")?
             .execute(params![sql_seq(event.seq)])?;
         tx.prepare_cached("UPDATE meta SET value = ?1 WHERE key = 'last_hash'")?
@@ -958,11 +1027,17 @@ fn read_meta(conn: &Connection, path: &Path) -> Result<Meta, OpenError> {
 
 /// Checks the format and the hash chain of an existing file of this format, with no write.
 fn check(conn: &Connection, path: &Path) -> Result<Checked, OpenError> {
-    walk(conn, path, Chain::V2)
+    walk(conn, path, FORMAT)
 }
 
-/// Makes sure that the file of `conn` is a journal of mu with the format of `chain`.
-fn check_format(conn: &Connection, path: &Path, chain: Chain) -> Result<(), OpenError> {
+/// The encoding of the hash chain of a journal file of the format `format`. The format 2
+/// changed the chain, and each later format keeps it.
+const fn chain_of(format: i64) -> Chain {
+    if format == 1 { Chain::V1 } else { Chain::V2 }
+}
+
+/// Makes sure that the file of `conn` is a journal of mu with the format `wanted`.
+fn check_format(conn: &Connection, path: &Path, wanted: i64) -> Result<(), OpenError> {
     let sqlite = |source| OpenError::Sqlite {
         path: path.to_owned(),
         source,
@@ -976,10 +1051,6 @@ fn check_format(conn: &Connection, path: &Path, chain: Chain) -> Result<(), Open
     let format: i64 = conn
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .map_err(sqlite)?;
-    let wanted = match chain {
-        Chain::V1 => 1,
-        Chain::V2 => FORMAT,
-    };
     if format == wanted {
         Ok(())
     } else {
@@ -990,9 +1061,10 @@ fn check_format(conn: &Connection, path: &Path, chain: Chain) -> Result<(), Open
     }
 }
 
-/// Checks the format and the hash chain of an existing file whose chain has the encoding
-/// `chain`, with no write.
-pub(super) fn walk(conn: &Connection, path: &Path, chain: Chain) -> Result<Checked, OpenError> {
+/// Checks the format and the hash chain of an existing file of the format `format`, with no
+/// write.
+pub(super) fn walk(conn: &Connection, path: &Path, format: i64) -> Result<Checked, OpenError> {
+    let chain = chain_of(format);
     let sqlite = |source| OpenError::Sqlite {
         path: path.to_owned(),
         source,
@@ -1001,7 +1073,7 @@ pub(super) fn walk(conn: &Connection, path: &Path, chain: Chain) -> Result<Check
         path: path.to_owned(),
         seq,
     };
-    check_format(conn, path, chain)?;
+    check_format(conn, path, format)?;
     let Meta {
         id,
         anchor_seq,
@@ -1201,7 +1273,9 @@ impl Journal for FileJournal {
 
     fn search(&self, request: &SearchRequest) -> Result<SearchPage, JournalError> {
         let inner = self.lock();
-        let mut run = SearchRun::new(request, false);
+        // A word of 3 characters or more lets the index choose the rows.
+        let expression = index_expression(&request.query);
+        let mut run = SearchRun::new(request, expression.is_some());
         let key = match &request.world {
             None => None,
             Some(world) => match inner.worlds.get(world) {
@@ -1210,7 +1284,12 @@ impl Journal for FileJournal {
                 None => return Ok(run.finish(true)),
             },
         };
-        let ran_out = inner.read_in_steps(&self.path, key, request.start, &mut run)?;
+        let ran_out = match &expression {
+            Some(expression) => {
+                inner.read_index(&self.path, expression, request.start, &mut run)?
+            }
+            None => inner.read_in_steps(&self.path, key, request.start, &mut run)?,
+        };
         Ok(run.finish(ran_out))
     }
 
@@ -1677,7 +1756,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::journal::contract::new_event;
+    use crate::journal::contract::{new_event, search_for, sent};
 
     /// A file journal that keeps its temporary directory as long as it lives.
     struct InTemp {
@@ -1888,16 +1967,16 @@ mod tests {
     #[test]
     fn another_format_is_refused() {
         let (_dir, path) = file_of(1);
-        edit(&path, "PRAGMA user_version = 3");
+        edit(&path, "PRAGMA user_version = 4");
         let before = fs::read(&path).unwrap();
         let error = FileJournal::open(&path).err().expect("the open is refused");
         assert!(
-            matches!(error, OpenError::Format { found: 3, .. }),
+            matches!(error, OpenError::Format { found: 4, .. }),
             "{error}"
         );
         let text = error.to_string();
         assert!(
-            text.contains("format 3") && text.contains("format 2"),
+            text.contains("format 4") && text.contains("format 3"),
             "{text}"
         );
         assert_eq!(fs::read(&path).unwrap(), before);
@@ -2280,10 +2359,10 @@ mod tests {
         let _open = FileJournal::open(&held).unwrap();
         assert!(FileJournal::check_header(&held).is_ok());
         let (_format_dir, format) = file_of(1);
-        edit(&format, "PRAGMA user_version = 3");
+        edit(&format, "PRAGMA user_version = 4");
         assert!(matches!(
             FileJournal::check_header(&format),
-            Err(OpenError::Format { found: 3, .. })
+            Err(OpenError::Format { found: 4, .. })
         ));
         let (_older_dir, older) = file_of(1);
         edit(&older, "PRAGMA user_version = 1");
@@ -2391,6 +2470,131 @@ mod tests {
             restore.event(stored)?;
         }
         restore.finish()
+    }
+
+    /// The number of each entry of the index of the file at `path` that holds `window`.
+    fn index_rows(path: &Path, window: &str) -> Vec<i64> {
+        let conn = Connection::open(path).unwrap();
+        let mut statement = conn
+            .prepare("SELECT rowid FROM line_index WHERE line_index MATCH ?1 ORDER BY rowid")
+            .unwrap();
+        statement
+            .query_map([format!("\"{window}\"")], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+
+    /// The text of each line of `page`.
+    fn lines(page: &SearchPage) -> Vec<&str> {
+        page.events
+            .iter()
+            .map(|event| event.text.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn each_path_into_the_file_fills_the_index() {
+        // A record. The line of the game has a color code and uppercase letters, and the
+        // prompt is no line.
+        let (_dir, path) = file_of(0);
+        let journal = FileJournal::open(&path).unwrap();
+        journal
+            .append(&new_event("alpha/aria", "A D\u{1b}[31mRA\u{1b}[0mgon"))
+            .unwrap();
+        journal.append(&sent("alpha/aria", "look dragon")).unwrap();
+        let prompt = NewEvent {
+            kind: EventKind::Prompt,
+            ..new_event("alpha/aria", "dragon>")
+        };
+        journal.append(&prompt).unwrap();
+        drop(journal);
+        assert_eq!(index_rows(&path, "dra"), [1, 2]);
+
+        // A restore of a backup.
+        let (head, stored) = backup_of(&path);
+        let (_target_dir, target) = file_of(0);
+        let journal = FileJournal::open(&target).unwrap();
+        restore_all(&journal, &head, &stored).unwrap();
+        drop(journal);
+        assert_eq!(index_rows(&target, "dra"), [1, 2]);
+
+        // A move of a file of the format 2, which has no index.
+        edit(&path, "DROP TABLE line_index; PRAGMA user_version = 2;");
+        drop(FileJournal::open(&path).unwrap());
+        assert_eq!(index_rows(&path, "dra"), [1, 2]);
+    }
+
+    #[test]
+    fn a_short_word_reads_in_steps() {
+        let (_dir, path) = file_of(0);
+        let journal = FileJournal::open(&path).unwrap();
+        for text in ["The ox sleeps.", "The cow sleeps."] {
+            journal.append(&new_event("alpha/aria", text)).unwrap();
+        }
+        let short = journal
+            .search(&search_for(Some("alpha/aria"), "ox"))
+            .unwrap();
+        assert_eq!(
+            (lines(&short), short.indexed, short.examined),
+            (vec!["The ox sleeps."], false, 2)
+        );
+        let long = journal
+            .search(&search_for(Some("alpha/aria"), "cow"))
+            .unwrap();
+        assert_eq!(
+            (lines(&long), long.indexed, long.examined),
+            (vec!["The cow sleeps."], true, 1)
+        );
+    }
+
+    #[test]
+    fn a_long_query_takes_at_most_32_windows() {
+        let word = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJ";
+        let expression = index_expression(&Query::new(word)).unwrap();
+        assert_eq!(expression.matches(" AND ").count() + 1, WINDOWS);
+        // The first 34 characters hold each window of the expression, and not the word.
+        let (_dir, path) = file_of(0);
+        let journal = FileJournal::open(&path).unwrap();
+        for text in [&word[..34], word] {
+            journal.append(&new_event("alpha/aria", text)).unwrap();
+        }
+        let page = journal
+            .search(&search_for(Some("alpha/aria"), word))
+            .unwrap();
+        assert_eq!(
+            (lines(&page), page.indexed, page.examined),
+            (vec![word], true, 2)
+        );
+    }
+
+    #[test]
+    fn an_indexed_search_reads_after_a_number() {
+        let (_dir, path) = file_of(0);
+        let journal = FileJournal::open(&path).unwrap();
+        for i in 1..=5 {
+            journal
+                .append(&new_event("alpha/aria", &format!("dragon {i}")))
+                .unwrap();
+        }
+        let after = |seq: u64| {
+            let request = SearchRequest {
+                start: SearchStart::After(Seq(seq)),
+                step: 2,
+                ..search_for(Some("alpha/aria"), "dragon")
+            };
+            journal.search(&request).unwrap()
+        };
+        let first = after(2);
+        assert_eq!(
+            (lines(&first), first.next, first.indexed),
+            (vec!["dragon 3", "dragon 4"], Some(Seq(4)), true)
+        );
+        let second = after(4);
+        assert_eq!(
+            (lines(&second), second.next, second.indexed),
+            (vec!["dragon 5"], None, true)
+        );
     }
 
     #[test]

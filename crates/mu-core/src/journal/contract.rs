@@ -547,7 +547,12 @@ pub fn streams_never_skip_with(make: Make<'_>, page: NonZeroUsize, operations: &
 }
 
 /// A line that the player sent to `world`.
-fn sent(world: &str, text: &str) -> NewEvent {
+///
+/// # Panics
+///
+/// If `world` is not a world id.
+#[must_use]
+pub fn sent(world: &str, text: &str) -> NewEvent {
     NewEvent {
         kind: EventKind::Input,
         source: Source::Player,
@@ -557,7 +562,12 @@ fn sent(world: &str, text: &str) -> NewEvent {
 
 /// A search for `query` in the lines of `world`, or of each world: both kinds, from the newest
 /// line, with a limit of 100 lines and a step of 20,000 rows.
-fn search_for(world: Option<&str>, query: &str) -> SearchRequest {
+///
+/// # Panics
+///
+/// If `world` is not a world id.
+#[must_use]
+pub fn search_for(world: Option<&str>, query: &str) -> SearchRequest {
     SearchRequest {
         world: world.map(|world| world.parse().unwrap()),
         query: Query::new(query),
