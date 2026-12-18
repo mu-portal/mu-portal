@@ -27,6 +27,10 @@ service PortalService {
   // or it gives the one that it keeps.
   rpc GetImage(GetImageRequest) returns (GetImageResponse);
 
+  // Returns the lines of the journal that match a query: the lines of the game and the lines
+  // that the player sent. The call changes nothing.
+  rpc SearchLines(SearchLinesRequest) returns (SearchLinesResponse);
+
   // Connects one world.
   rpc Connect(ConnectRequest) returns (ConnectResponse);
 
@@ -737,6 +741,53 @@ message GetImageResponse {
     Image image = 1;
     ImageFailure failure = 2;
   }
+}
+
+// A kind of line that `SearchLines` reads.
+enum LineKind {
+  // No kind. A request that names it is `invalid_argument`.
+  LINE_KIND_UNSPECIFIED = 0;
+  // A line of the game: an event of the kind `line` from the game.
+  LINE_KIND_GAME = 1;
+  // A line that the player sent: an event of the kind `input` from the player.
+  LINE_KIND_SENT = 2;
+}
+
+// A world that the server does not have is `not_found`. A query of more than 1024 bytes, a limit
+// above 200 and a kind that is not `LINE_KIND_GAME` or `LINE_KIND_SENT` are `invalid_argument`.
+message SearchLinesRequest {
+  // The id of the world to read. Empty means each world of the journal.
+  string world = 1;
+  // The words to find. A line matches if it holds each word, in the order of the query, with
+  // any text between them. A word in lowercase matches each case, and a word with an uppercase
+  // letter matches that case only. Empty means each line.
+  string query = 2;
+  // The kinds of line to read. An empty list means both kinds.
+  repeated LineKind kinds = 3;
+  // Where the read starts. With no start, it reads from the newest line to older lines.
+  oneof start {
+    // Reads the lines with a sequence number below this one, the newest first.
+    uint64 before = 4;
+    // Reads the lines with a sequence number above this one, the oldest first.
+    uint64 after = 5;
+  }
+  // The most lines of the reply, at most 200. 0 means 100.
+  uint32 limit = 6;
+}
+
+message SearchLinesResponse {
+  // The id of the journal that the call read, a ULID.
+  string journal_id = 1;
+  // The lines that match, in the order of the read. Each one is the event of the journal, as
+  // `Subscribe` gives it.
+  repeated Event events = 2;
+  // The sequence number to start the next call from, in the same direction: the last line of
+  // the reply if the reply is full, or the last line that the call examined if it stopped at
+  // its count of 20,000 lines. 0 means that the read reached the end of the journal.
+  uint64 next = 3;
+  // The time of the last line that the call examined, in milliseconds since the Unix epoch.
+  // 0 means that the call examined no line.
+  int64 reached_time_ms = 4;
 }
 
 message Image {

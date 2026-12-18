@@ -276,6 +276,27 @@ impl PortalClient {
         })
     }
 
+    /// The lines of the journal that `request` asks for: one page of a search.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails, such as `not_found` for a world that the server does
+    /// not have, or `invalid_argument` for a query above its limit.
+    pub async fn search_lines(
+        &self,
+        request: proto::SearchLinesRequest,
+    ) -> Result<proto::SearchLinesResponse, ClientError> {
+        let world = (!request.world.is_empty()).then(|| request.world.clone());
+        let reply = self
+            .call(
+                "SearchLines",
+                world.as_deref(),
+                self.inner.search_lines(request),
+            )
+            .await?;
+        Ok(reply.into_owned())
+    }
+
     /// Disconnects `world`.
     ///
     /// # Errors
