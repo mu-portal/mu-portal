@@ -214,6 +214,8 @@ The two states share one slot for a call, so the core has at most one call of `S
 
 The limit of a call is the lower of two counts: 100 minus the lines that this step has, and 1000 minus the lines that the state holds.
 
+The journal holds a sent text as it went to the game, so a text of two lines holds the line break of its world, such as `%r`. The core knows the line break of each world from the list of the worlds. In a line that the player sent, the core puts a line feed in place of each line break, and the search view shows a line feed as `⏎`. The matched characters come from the match rule on that text. A line of the game keeps its text.
+
 A line of a search is made by the code that makes a line of a pane, in `crates/mu-model/src/convert.rs` and `crates/mu-model/src/text.rs`. The matched characters come from `Query::find` on the plain text of the line. The server used the same function on the same text, so the client marks what the server matched.
 
 The search text, the selection and the scroll place stay in each client.

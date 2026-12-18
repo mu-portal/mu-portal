@@ -17,6 +17,7 @@ anstyle-lossy = { workspace = true }
 anstyle-query = { workspace = true }
 base64 = { workspace = true }
 futures = { workspace = true }
+jiff = { workspace = true }
 mu-config = { path = "../mu-config" }
 mu-model = { path = "../mu-model" }
 ratatui = { workspace = true }

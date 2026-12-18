@@ -14,7 +14,7 @@ use crate::input::{ControlError, Effect, Input, LayoutError, NextLayout};
 use crate::load::Load;
 use crate::state::State;
 use crate::state::layout_writes::{Save, Start, Write};
-use crate::state::session::{Inserted, Returns};
+use crate::state::session::{Inserted, Returns, World};
 use crate::text::echo_rows;
 
 /// Why the texts that waited came back after a Reset.
@@ -44,7 +44,12 @@ impl State {
             Input::Config(reply) => self.on_config(reply),
             Input::Picture(answer) => self.pictures.answered(answer),
             Input::Searched(result) => {
-                let next = self.searches.answered(result);
+                let session = &self.session;
+                let line_break = |id: &str| {
+                    let world = session.find(id).map(|index| session.at(index));
+                    world.and_then(World::line_break)
+                };
+                let next = self.searches.answered(result, &line_break);
                 self.outbox.effects(next);
             }
             Input::RetryConfig => {

@@ -259,9 +259,10 @@ pub struct FoundLine {
     pub time_ms: i64,
     /// Whether the player sent the line. If not, the game sent it.
     pub sent: bool,
-    /// The text, with no control character and no code of a color.
+    /// The text, with no code of a color. A sent line holds a line feed for each line break of
+    /// its world, and the text holds no other control character.
     pub text: String,
-    /// The runs of the text with a style, in order.
+    /// The runs of the text with a style, in order. A sent line has none.
     pub runs: Vec<StyleRun>,
     /// The places of the characters that match the search text, in order. A place counts the
     /// graphemes of the text. One of the lines around a line has none.

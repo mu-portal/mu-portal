@@ -184,6 +184,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "base64",
             "futures",
             "insta",
+            "jiff",
             "proptest",
             "ratatui",
             "ratatui-textarea",

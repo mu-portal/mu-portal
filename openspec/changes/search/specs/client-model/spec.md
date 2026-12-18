@@ -19,7 +19,7 @@ WHEN a client starts a search with a scope, a search text and the kinds of line,
 
 
 ### Requirement: A page gives the lines of a search
-A client SHALL read the lines of a search in pages, with the newest line last. Each line SHALL hold the sequence number of its event, its world, its time, whether the player sent it, its text with no code of a color, the runs of its colors, and the matched characters.
+A client SHALL read the lines of a search in pages, with the newest line last. Each line SHALL hold the sequence number of its event, its world, its time, whether the player sent it, its text with no code of a color, the runs of its colors, and the matched characters. The text of a line that the player sent SHALL hold a line feed in place of each line break of its world.
 
 #### Scenario: The fields of a line
 - **WHEN** the client starts a search for `alpha/aria` with the text `dragon`, and the server answers with the line `a dragon` of the game
@@ -37,6 +37,12 @@ A client SHALL read the lines of a search in pages, with the newest line last. E
 #### Scenario: A line with a color
 - **WHEN** the client starts a search, and the server answers with a line that holds the code for red and the text `a dragon`
 - **THEN** the text of the line of the page is `a dragon`, and its runs give red for each character
+
+#### Scenario: A sent text of two lines
+- **GIVEN** the world `alpha/aria` has the line break `%r`
+- **WHEN** the client starts a search with the text `sits`, and the server answers with an event of the kind `input` from the player with the text `Aria waves.%rShe sits down.`
+- **THEN** the text of the line of the page is `Aria waves.`, a line feed and `She sits down.`
+- **AND** the matched characters are the characters of `sits`
 
 ### Requirement: The newest search wins
 The core SHALL have at most one call of a search open. WHEN a client starts a search while a call runs, the core SHALL make no second call. WHEN that call ends, the core SHALL drop its answer, and it SHALL call the server for the newest search only.

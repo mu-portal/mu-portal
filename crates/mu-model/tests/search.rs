@@ -5,12 +5,12 @@ mod support;
 
 use mu_config::theme::Color;
 use mu_model::{
-    Changed, Effect, FoundLine, SearchFrom, SearchInfo, SearchKinds, StatePart, StyleRun,
+    Changed, Effect, FoundLine, Input, SearchFrom, SearchInfo, SearchKinds, StatePart, StyleRun,
     TextStyle, Toward,
 };
-use mu_proto::{Event, EventKind, Source};
+use mu_proto::{Event, EventKind, Source, World};
 
-use support::{ARIA, BRYN, Rig, game_line, game_lines, parts, searches_of};
+use support::{ARIA, BRYN, Rig, game_line, game_lines, listed, parts, searches_of};
 
 /// Starts a search of `alpha/aria` for `text`.
 fn search(rig: &Rig, text: &str) {
@@ -96,6 +96,16 @@ fn holding(count: u64, next: u64) -> Rig {
         }
     }
     rig.take();
+    rig
+}
+
+/// A core whose world `alpha/aria` has the line break `%r`.
+fn with_a_line_break() -> Rig {
+    let rig = Rig::new();
+    rig.port.feed(Input::Listed(Ok(vec![World {
+        line_break: Some("%r".to_owned()),
+        ..listed(ARIA)
+    }])));
     rig
 }
 
@@ -229,6 +239,31 @@ fn a_sent_line() {
         ..game_line(ARIA, 1, "say dragon")
     };
     assert!(found(event).sent);
+}
+
+#[test]
+fn a_sent_text_of_two_lines() {
+    let rig = with_a_line_break();
+    search(&rig, "sits");
+    let event = Event {
+        kind: EventKind::EVENT_KIND_INPUT.into(),
+        source: Source::SOURCE_PLAYER.into(),
+        ..game_line(ARIA, 1, "Aria waves.%rShe sits down.")
+    };
+    rig.found(vec![event], 0, 1);
+    let [line] = <[FoundLine; 1]>::try_from(rig.core.search_page(None, 1)).expect("one line");
+    assert_eq!(
+        (line.text.as_str(), line.matched),
+        ("Aria waves.\nShe sits down.", vec![16, 17, 18, 19])
+    );
+}
+
+#[test]
+fn a_line_of_the_game_keeps_the_text_of_a_line_break() {
+    let rig = with_a_line_break();
+    search(&rig, "");
+    rig.found(vec![game_line(ARIA, 1, "say %r")], 0, 1);
+    assert_eq!(texts(&rig), ["say %r"]);
 }
 
 #[test]

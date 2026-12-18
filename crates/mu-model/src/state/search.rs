@@ -173,11 +173,13 @@ impl Searches {
         lines.map_or_else(Vec::new, |lines| page(lines, before, count))
     }
 
-    /// Takes the answer of the call that runs, and gives the next call.
+    /// Takes the answer of the call that runs, and gives the next call. `line_breaks` gives the
+    /// line break of a world.
     #[must_use]
     pub(crate) fn answered(
         &mut self,
         result: Result<Box<SearchLinesResponse>, String>,
+        line_breaks: LineBreaks<'_>,
     ) -> Option<Effect> {
         let out = self.out.take()?;
         let answer = match result {
@@ -200,8 +202,14 @@ impl Searches {
                 return None;
             }
             goes_on = match out.target {
-                Target::Search => self.search.as_mut().map(|search| search.take(&answer)),
-                Target::Around => self.around.as_mut().map(|around| around.take(&answer)),
+                Target::Search => {
+                    let search = self.search.as_mut();
+                    search.map(|search| search.take(&answer, line_breaks))
+                }
+                Target::Around => {
+                    let around = self.around.as_mut();
+                    around.map(|around| around.take(&answer, line_breaks))
+                }
             }
             .unwrap_or(false);
         }
@@ -370,7 +378,7 @@ impl Search {
     }
 
     /// Takes `answer`, whose lines are the newest first. `true` if the step goes on.
-    fn take(&mut self, answer: &SearchLinesResponse) -> bool {
+    fn take(&mut self, answer: &SearchLinesResponse, line_breaks: LineBreaks<'_>) -> bool {
         if !self.answered {
             self.lines.clear();
             self.reached_ms = None;
@@ -379,8 +387,10 @@ impl Search {
         self.answers += 1;
         self.step += answer.events.len();
         let found = answer.events.iter().rev();
-        self.lines
-            .splice(0..0, found.map(|event| line(event, Some(&self.query))));
+        self.lines.splice(
+            0..0,
+            found.map(|event| line(event, Some(&self.query), line_breaks)),
+        );
         self.next = (answer.next != 0).then_some(answer.next);
         if answer.reached_time_ms != 0 {
             self.reached_ms = Some(answer.reached_time_ms);
@@ -408,13 +418,16 @@ impl Around {
 
     /// Takes `answer` for the first side of the step. Its lines are the newest first for the older
     /// side, and the oldest first for the newer side. `true` if the step goes on.
-    fn take(&mut self, answer: &SearchLinesResponse) -> bool {
+    fn take(&mut self, answer: &SearchLinesResponse, line_breaks: LineBreaks<'_>) -> bool {
         self.answers += 1;
         let Some((toward, need)) = self.sides.pop_front() else {
             return false;
         };
         let next = (answer.next != 0).then_some(answer.next);
-        let found = answer.events.iter().map(|event| line(event, None));
+        let found = answer
+            .events
+            .iter()
+            .map(|event| line(event, None, line_breaks));
         match toward {
             Toward::Older => {
                 self.lines.splice(0..0, found.rev());
@@ -443,18 +456,31 @@ impl Around {
     }
 }
 
+/// The line break of a world by its id, if the core knows one.
+type LineBreaks<'a> = &'a dyn Fn(&str) -> Option<&'a str>;
+
 /// The line of `event`, with the characters that `query` matches. The text is the one that
-/// [`plain`] gives, which the server matches on.
-fn line(event: &Event, query: Option<&Query>) -> FoundLine {
-    let styled = convert(&event.text, &mut TextStyle::default());
-    let places = query.and_then(|query| query.find(&plain(&event.text)));
+/// [`plain`] gives, which the server matches on. A sent line gets a line feed for each line break
+/// of its world, and no run.
+fn line(event: &Event, query: Option<&Query>, line_breaks: LineBreaks<'_>) -> FoundLine {
+    let sent = event.kind.as_known() == Some(EventKind::EVENT_KIND_INPUT);
+    let text = plain(&event.text);
+    let (text, runs) = if sent {
+        let line_break = line_breaks(&event.world).filter(|text| !text.is_empty());
+        let text = line_break.map_or_else(|| text.to_string(), |it| text.replace(it, "\n"));
+        (text, Vec::new())
+    } else {
+        let runs = convert(&event.text, &mut TextStyle::default()).runs;
+        (text.into_owned(), runs)
+    };
+    let places = query.and_then(|query| query.find(&text));
     FoundLine {
         seq: event.seq,
         world: event.world.clone(),
         time_ms: event.time_ms,
-        sent: event.kind.as_known() == Some(EventKind::EVENT_KIND_INPUT),
-        text: styled.text,
-        runs: styled.runs,
+        sent,
+        text,
+        runs,
         matched: places.map_or_default(|places| places.marked),
     }
 }
