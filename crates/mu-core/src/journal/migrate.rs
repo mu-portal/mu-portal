@@ -196,8 +196,8 @@ pub struct Migrated {
 ///
 /// The run checks the hash chain of the old file with no write. It then writes the new journal
 /// to `<path>.new`, checks its chain, keeps a copy of the old file as `<path>.format-<n>` with
-/// the format `<n>` of the old file, and last puts the new file in the place of the journal file with one rename. A failure before
-/// that rename leaves the journal file as it was.
+/// the format `<n>` of the old file, and last puts the new file in the place of the journal file
+/// with one rename. A failure before that rename leaves the journal file as it was.
 ///
 /// # Errors
 ///
@@ -339,9 +339,7 @@ fn migrate(
     Ok(sync_dir(path).err())
 }
 
-/// Whether the plain files `one` and `other` hold the same bytes. A thing at `other` that is
-/// not a plain file does not.
-/// Whether the `-wal` file of `path` holds no frame: it has no byte, or it does not exist.
+/// Whether the `-wal` file of `path` has no byte or does not exist.
 fn wal_is_empty(path: &Path) -> Result<bool, OpenError> {
     let wal = beside(path, "-wal");
     match fs::metadata(&wal) {
@@ -351,6 +349,8 @@ fn wal_is_empty(path: &Path) -> Result<bool, OpenError> {
     }
 }
 
+/// Whether the plain files `one` and `other` hold the same bytes. A thing at `other` that is
+/// not a plain file does not.
 fn same_bytes(one: &Path, other: &Path) -> Result<bool, OpenError> {
     let io = |at: &Path| {
         let at = at.to_owned();
@@ -706,7 +706,7 @@ mod tests {
             fs::read(beside(&old.path, &copy_suffix(1))).unwrap(),
             before
         );
-        // The second open checks the chain of the format 2 again, and migrates nothing.
+        // The second open checks the chain again, and migrates nothing.
         assert_eq!(FileJournal::open(&old.path).unwrap().last(), Seq(5));
     }
 

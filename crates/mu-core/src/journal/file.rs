@@ -380,7 +380,9 @@ pub(super) fn stored_of(row: &Row<'_>) -> rusqlite::Result<Result<(Event, Origin
 
 /// Writes the entry of `event` into the index, if the event is a line. The entry is the text of
 /// the line as the screen shows it, in lowercase, under the number of the event. Each path that
-/// writes an event into a journal file calls this in the transaction of the event.
+/// writes an event into a journal file with an index calls this in the transaction of the event.
+/// The file stores what `fold` and `plain` give, so a change of one of them, or of the kinds of
+/// line that get an entry, needs a new format of the journal whose move builds the index again.
 pub(super) fn index_line(tx: &Connection, event: &Event) -> rusqlite::Result<()> {
     if LineKinds::BOTH.holds(event) {
         tx.prepare_cached("INSERT INTO line_index (rowid, text) VALUES (?1, ?2)")?
@@ -1029,8 +1031,8 @@ fn check(conn: &Connection, path: &Path) -> Result<Checked, OpenError> {
     walk(conn, path, FORMAT)
 }
 
-/// The encoding of the hash chain of a journal file of the format `format`. The format 2
-/// changed the chain, and each later format keeps it.
+/// The encoding of the hash chain of a journal file of the format `format`. The format 1 has
+/// its own chain, and each later format has the chain of the format 2.
 const fn chain_of(format: i64) -> Chain {
     if format == 1 { Chain::V1 } else { Chain::V2 }
 }

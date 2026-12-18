@@ -197,10 +197,11 @@ impl Core {
 
     /// Starts a search of the journal for the lines of `world` that match `text`, or for the lines
     /// of each world for none. An empty text matches each line. The search replaces the one
-    /// before it, whose lines stay until the first answer of the server. A step of the read gives
-    /// 100 lines, the newest ones first, and each answer is a change of
-    /// [`Search`](crate::StatePart::Search). The core has at most one call of a search out, so
-    /// only the newest of some quick searches goes to the server.
+    /// before it, whose lines stay until a line of this search comes or its read reaches the
+    /// oldest line. A step of the read gives 100 lines, the newest ones first, and each answer is
+    /// a change of [`Search`](crate::StatePart::Search). The search and the lines around a line
+    /// have at most one call out together. A search that comes while a call runs waits, and a
+    /// newer search replaces the one that waits.
     pub fn search(&self, world: Option<String>, text: String, kinds: SearchKinds) {
         self.act(|state| {
             let call = state.searches.search(world, text, kinds);
@@ -241,8 +242,9 @@ impl Core {
     }
 
     /// Reads 100 more lines around the line, on the side `toward`. The core holds at most 1000 of
-    /// these lines, and drops lines of the other side past that. It does nothing while a read
-    /// runs, and for older lines if the journal holds none.
+    /// these lines, and drops lines of the other side past that. While a read runs, the step
+    /// waits behind it, unless the read already holds that side. It does nothing for older lines
+    /// if the journal holds none.
     pub fn around_more(&self, toward: Toward) {
         self.act(|state| {
             let call = state.searches.around_more(toward);

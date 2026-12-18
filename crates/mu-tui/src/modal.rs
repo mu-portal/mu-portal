@@ -376,7 +376,8 @@ impl Modal {
     }
 
     /// Moves the offset by the fewest rows that bring the selected row into `rows` rows, then
-    /// keeps it in the range from 0 to the last offset.
+    /// keeps it in the range from 0 to the last offset. The search view has its own rule,
+    /// [`SearchView::fit`].
     pub(crate) fn fit(&mut self, rows: usize) {
         if let Content::Search(view) = &mut self.content {
             view.fit(rows);

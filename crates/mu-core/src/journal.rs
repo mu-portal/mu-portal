@@ -248,8 +248,8 @@ pub enum Chain {
     /// The chain of the journal format 1 and of a backup of the version 1. Each hash covers
     /// the id of the world of its event.
     V1,
-    /// The chain of the journal format 2 and of a backup of the version 2. Each hash covers
-    /// the key of the world of its event.
+    /// The chain of the journal format 2, of each later format, and of a backup of the version 2.
+    /// Each hash covers the key of the world of its event.
     V2,
 }
 

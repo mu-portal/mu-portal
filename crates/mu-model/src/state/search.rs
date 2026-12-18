@@ -35,7 +35,7 @@ struct Out {
 
 /// The search, the lines around a line, and their call.
 ///
-/// The server has at most one call out. A request that comes while a call runs waits. Each state
+/// The two states have at most one call out together. A request that comes while a call runs waits. Each state
 /// has at most one request that waits, and a newer request of that state replaces it. A state
 /// reads while its call runs or its request waits.
 #[derive(Debug, Default)]
@@ -505,7 +505,8 @@ type LineBreaks<'a> = &'a dyn Fn(&str) -> Option<&'a str>;
 
 /// The line of `event`, with the characters that `query` matches. The text is the one that
 /// [`plain`] gives, which the server matches on. A sent line gets a line feed for each line break
-/// of its world, and no run.
+/// of its world, and no run. Its match runs on the text with the line feeds, so a word of the
+/// search text that holds the line break of the world marks no character of a sent line.
 fn line(event: &Event, query: Option<&Query>, line_breaks: LineBreaks<'_>) -> FoundLine {
     let sent = event.kind.as_known() == Some(EventKind::EVENT_KIND_INPUT);
     let text = plain(&event.text);
