@@ -1,0 +1,3 @@
+kind: Changed
+body: 'The help, the list of commands, the completion of a command and the history search (Ctrl+R) match with one rule: a text matches if it holds each word of the search text as one piece, in the order of the search text. Words in another order and scattered letters do not match anymore, so `fn` does not find `focus-next`, and `foc nex` finds it. The first start with this version takes longer one time, because the server moves the journal file to the format 3, which has an index for the search. The file grows, and the server keeps the old file as `<file>.format-2`.'
+time: 2026-12-18T13:54:29.35157-05:00
