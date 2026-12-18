@@ -1,0 +1,4 @@
+schema: spec-driven-reviewed
+created: 2026-12-17
+goal: |
+  A search over the lines of a world that finds a line from an earlier day and shows it.

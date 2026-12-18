@@ -1,0 +1,166 @@
+## Purpose
+
+Defines the call `SearchLines` of the API, which finds lines of the journal: the lines that it reads, the order and the pages of its reply, its limits and its refusals.
+
+## ADDED Requirements
+
+### Requirement: SearchLines gives the lines that match
+The API SHALL have the unary call `SearchLines`. Its request SHALL name a world or none, a query, the kinds of line, the number of an event to start from or none, and a limit. The call SHALL read the lines of the journal and give each line that matches the query by the rule of the capability `text-match`. Its reply SHALL hold the journal id and the lines. Each line SHALL be the event of the journal, with each field that `Subscribe` gives for that event. The call SHALL NOT change the journal.
+
+#### Scenario: A line of an earlier run of the server
+- **GIVEN** a server with `--journal-file <dir>/j.db` recorded the line `The dragon enters the cave.` of the game for `alpha/aria`, and the server restarted on the same file
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `drag cav`
+- **THEN** the reply holds one event with the kind `line`, the source `game` and the text `The dragon enters the cave.`
+- **AND** the event has the sequence number, the id and the time that a stream from sequence 1 gives for that line
+
+#### Scenario: The line keeps its colors
+- **GIVEN** the game of `alpha/aria` sent a line with the text `a `, the code for red, `red`, the code that ends the color, and ` dragon`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `dragon`
+- **THEN** the text of the event in the reply holds both codes
+
+#### Scenario: The reply names the journal
+- **GIVEN** a server with the fake world `alpha/aria`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query
+- **THEN** the journal id of the reply equals the journal id of the first message of a stream
+
+### Requirement: The match reads the text as the screen shows it
+The match SHALL read the text of a line with no color code and no other code that the screen does not show.
+
+#### Scenario: A color in the middle of a word
+- **GIVEN** the game of `alpha/aria` sent a line with the text `a dra`, the code for red and `gon`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `dragon`
+- **THEN** the reply holds that line
+
+#### Scenario: The digits of a color code
+- **GIVEN** the game of `alpha/aria` sent a line with the code for red and the text `a dragon`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `31m`
+- **THEN** the reply holds no line
+
+### Requirement: A line is a line of the game or a sent line
+The call SHALL read the events of the kind `line` from the game, and the events of the kind `input` from the player. It SHALL read no other event. The request SHALL name the kinds that it wants: the lines of the game, the sent lines, or both. A request that names no kind SHALL get both.
+
+#### Scenario: A sent line
+- **GIVEN** a client called `Send` for `alpha/aria` with the text `say marker-11`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `marker-11` and no kind
+- **THEN** the reply holds one event with the kind `input`, the source `player` and the text `say marker-11`
+
+#### Scenario: Only the lines of the game
+- **GIVEN** the game of `alpha/aria` sent the line `Bob waves.`, and a client called `Send` for `alpha/aria` with the text `wave bob`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `bob` and the kind of the lines of the game
+- **THEN** the reply holds the line `Bob waves.` and no other line
+
+#### Scenario: Only the sent lines, from the newest one
+- **GIVEN** the game of `alpha/aria` sent the line `Bob waves.`, and a client called `Send` for `alpha/aria` with `one` and then with `two`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and the kind of the sent lines
+- **THEN** the reply holds the events `two` and `one`, in this order, and no other event
+
+#### Scenario: A prompt is no line
+- **GIVEN** the game of `alpha/aria` sent the prompt `HP 20>` with no line end
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `HP 20`
+- **THEN** the reply holds no event
+
+#### Scenario: The login line is no line
+- **GIVEN** the fake world `alpha/aria` reads its password from `ALPHA_PW`, and the world logged in
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and no kind
+- **THEN** no event of the reply has the kind `login`
+
+### Requirement: A search reads one world or each world
+A request that names a world SHALL get only the lines of that world. A request that names no world SHALL get the lines of each world of the journal. IF the server has no world with the id of the request, THEN the call SHALL fail with `not_found`.
+
+#### Scenario: One world
+- **GIVEN** the game of `alpha/aria` sent the line `a dragon`, and the game of `beta/bryn` sent the line `two dragons`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `dragon`
+- **THEN** the reply holds the line `a dragon` and no other line
+
+#### Scenario: Each world
+- **GIVEN** the game of `alpha/aria` sent the line `a dragon`, and then the game of `beta/bryn` sent the line `two dragons`
+- **WHEN** a client calls `SearchLines` with no world and the query `dragon`
+- **THEN** the reply holds the event `two dragons` with the world `beta/bryn`, and then the event `a dragon` with the world `alpha/aria`
+
+#### Scenario: An unknown world
+- **GIVEN** a server with the fake world `alpha/aria`
+- **WHEN** a client calls `SearchLines` for `zeta/zed`
+- **THEN** the call fails with `not_found`
+
+### Requirement: A request names where the read starts
+A request with no start SHALL read from the newest line to older lines. A request with the start `before` SHALL read the lines with a sequence number below that number, the newest first. A request with the start `after` SHALL read the lines with a sequence number above that number, the oldest first. The reply SHALL hold the lines in the order of the read.
+
+#### Scenario: The newest line first
+- **GIVEN** the game of `alpha/aria` sent the lines `dragon 1`, `dragon 2` and `dragon 3`, in this order
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `dragon`
+- **THEN** the reply holds `dragon 3`, `dragon 2` and `dragon 1`, in this order, and `next` is 0
+
+#### Scenario: The lines after a line
+- **GIVEN** the game of `alpha/aria` sent the lines `one`, `two`, `three` and `four`, in this order
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `after` equal to the sequence number of `two`
+- **THEN** the reply holds `three` and `four`, in this order
+
+
+### Requirement: The lines come in pages
+The reply SHALL hold at most as many lines as the limit of the request. A limit of 0 SHALL mean 100. IF the limit is above 200, THEN the call SHALL fail with `invalid_argument`. IF the read stopped before the end of the journal, THEN the field `next` of the reply SHALL hold the number that the next request gives as its start, in the same direction. Otherwise `next` SHALL be 0.
+
+#### Scenario: Two pages
+- **GIVEN** the journal of a server holds 150 lines of the game for `alpha/aria`, and each holds `dragon`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `dragon` and the limit 0, and then again with `before` equal to the `next` of the first reply
+- **THEN** the first reply holds the 100 newest lines, and its `next` is the sequence number of its last line
+- **AND** the second reply holds the 50 other lines, and its `next` is 0
+
+#### Scenario: A limit above 200
+- **GIVEN** a server with the fake world `alpha/aria`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the limit 201
+- **THEN** the call fails with `invalid_argument`
+
+### Requirement: A call examines a limited count of lines
+A call SHALL examine at most 20,000 lines of the journal. IF it reaches that count, THEN it SHALL stop and give the lines that it found, with `next` as the number of the last line that it examined. The reply SHALL hold the time of the last line that the call examined, or 0 if it examined none.
+
+#### Scenario: A long read stops and goes on
+- **GIVEN** `<dir>/j.db` is a journal file with 20,001 lines of the game for `alpha/aria`, and no line holds `zz`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `zz`, and then again with `before` equal to the `next` of the first reply
+- **THEN** the first reply holds no event, its `next` is the sequence number of the second line of the file, and its time is the time of that line
+- **AND** the second reply holds no event, and its `next` is 0
+
+### Requirement: A query has a limit
+IF the query has more than 1024 bytes, THEN the call SHALL fail with `invalid_argument`, and its message SHALL name the limit.
+
+#### Scenario: A query of 1025 bytes
+- **GIVEN** a server with the fake world `alpha/aria`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with a query of 1025 letters `a`
+- **THEN** the call fails with `invalid_argument`, and the message holds `1024`
+
+#### Scenario: A query of 1024 bytes
+- **GIVEN** the game of `alpha/aria` sent a line of 1024 letters `a`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with a query of 1024 letters `a`
+- **THEN** the reply holds that line
+
+### Requirement: A search finds each line of the journal
+A search SHALL give the same lines for a journal in memory and for a journal file. It SHALL find a line however the journal file got it: from a record, from a move of an older format, or from a restore of a backup. A word of 1 or 2 characters SHALL find its lines too.
+
+#### Scenario: A journal in memory
+- **GIVEN** a server with no `--journal-file`, and the game of `alpha/aria` sent the line `The dragon enters the cave.`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `drag cav`
+- **THEN** the reply holds that line
+
+#### Scenario: A short word in a journal file
+- **GIVEN** a server with `--journal-file <dir>/j.db`, and the game of `alpha/aria` sent the lines `The ox sleeps.` and `The cow sleeps.`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `ox`
+- **THEN** the reply holds the line `The ox sleeps.` and no other line
+
+#### Scenario: A line of a file of the format 2
+- **GIVEN** `<dir>/j.db` is a journal file of the format 2 with the line `Welcome, aria.` of the game and the sent line `look` for `alpha/aria`
+- **WHEN** the user runs `mu server --socket <dir>/s.sock --journal-file <dir>/j.db`, and a client calls `SearchLines` for `alpha/aria` with the query `welc ari`, and then with the query `look`
+- **THEN** the first reply holds the line `Welcome, aria.`, and the second reply holds the sent line `look`
+
+#### Scenario: A line of a file of the format 1
+- **GIVEN** `<dir>/j.db` is a journal file of the format 1 with the line `Welcome, aria.` of the game and the sent line `look` for `alpha/aria`
+- **WHEN** the user runs `mu server --socket <dir>/s.sock --journal-file <dir>/j.db`, and a client calls `SearchLines` for `alpha/aria` with the query `welc ari`, and then with the query `look`
+- **THEN** the first reply holds the line `Welcome, aria.`, and the second reply holds the sent line `look`
+
+#### Scenario: A line of a restored journal
+- **GIVEN** a backup of a journal that holds the line `The dragon enters the cave.` of the game for `alpha/aria`, and the user restored it to `<dir>/j.db`
+- **WHEN** the user runs `mu server --socket <dir>/s.sock --journal-file <dir>/j.db`, and a client calls `SearchLines` for `alpha/aria` with the query `drag cav`
+- **THEN** the reply holds that line
+
+#### Scenario: A line after a restart
+- **GIVEN** a server with `--journal-file <dir>/j.db` recorded the line `The ox sleeps.` of the game for `alpha/aria`, and the server restarted on the same file
+- **WHEN** the game of `alpha/aria` sends the line `An oxcart passes.`, and a client calls `SearchLines` for `alpha/aria` with the query `oxc`
+- **THEN** the reply holds the line `An oxcart passes.` and no other line
