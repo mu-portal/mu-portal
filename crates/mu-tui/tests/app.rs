@@ -5904,6 +5904,13 @@ fn a_name_that_starts_with_the_filter() {
     let (connect, _) = modal_row(&app, &buffer, "connect ");
     let (disconnect, _) = modal_row(&app, &buffer, "disconnect ");
     assert!(connect < disconnect, "{connect} {disconnect}");
+
+    // The registry has `history-search` before `search`, so only the rank puts `search` first.
+    let mut app = two_worlds();
+    let buffer = palette_on(&mut app, 80, 24, "sear");
+    let (search, _) = modal_row(&app, &buffer, "search ");
+    let (history, _) = modal_row(&app, &buffer, "history-search ");
+    assert!(search < history, "{search} {history}");
 }
 
 #[test]

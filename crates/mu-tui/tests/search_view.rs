@@ -815,10 +815,16 @@ fn the_rows_of_two_worlds() {
 
 #[test]
 fn the_scope_with_no_world_in_focus() {
-    let journal = Journal::default().game(ARIA, "a dragon");
+    let journal = Journal::default()
+        .game(ARIA, "a dragon")
+        .game(ARIA, "a cave");
     let mut app = client_of(&[]);
     ctrl(&mut app, &journal, 'f');
-    ctrl(&mut app, &journal, 'a');
+    key(&mut app, &journal, KeyCode::Up);
+    assert_eq!(selected(&app), Some("a dragon"));
+    // The key starts no search, and the selection stays.
+    assert_eq!(press(&mut app, KeyCode::Char('a'), Modifiers::CONTROL), []);
+    assert_eq!(selected(&app), Some("a dragon"));
     assert!(top_row(&mut app).contains("all worlds"));
 }
 
@@ -1130,6 +1136,20 @@ fn ctrl_f_in_the_view() {
     let mut app = searched(&journal, "dragon");
     ctrl(&mut app, &journal, 'f');
     assert_eq!(search_row(&mut app), "> dragon");
+}
+
+#[test]
+fn a_key_of_search_with_a_modal_key_under_it() {
+    // Alt+Up has no modal entry, so without the rule of the view it would run Up.
+    let journal = Journal::default()
+        .game(ARIA, "a dragon")
+        .game(ARIA, "a cave");
+    let mut app = client();
+    bind_keys(&mut app, &[(KeyContext::Panes, &[("alt+up", "search")])]);
+    ctrl(&mut app, &journal, 'f');
+    assert_eq!(selected(&app), Some("a cave"));
+    assert_eq!(press(&mut app, KeyCode::Up, Modifiers::ALT), []);
+    assert_eq!(selected(&app), Some("a cave"));
 }
 
 #[test]
