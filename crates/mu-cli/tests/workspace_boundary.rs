@@ -169,12 +169,10 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
         &[
             "futures",
             "hex",
-            "nucleo-matcher",
             "proptest",
             "tokio",
             "tracing",
             "tracing-subscriber",
-            "unicode-segmentation",
         ],
     ),
     (

@@ -3564,7 +3564,7 @@ fn a_prefix_ranks_first() {
         .into_iter()
         .map(|(place, _)| texts[place])
         .collect();
-    assert_eq!(order, ["anx", "xan", "a-n"]);
+    assert_eq!(order, ["anx", "xan"]);
 }
 
 #[test]
@@ -3576,7 +3576,7 @@ fn the_argument_step_ranks_prefixes_first() {
     ]));
     run_in_palette(&mut model, "focus", "focus");
     type_text(&mut model, "an");
-    assert_eq!(row_texts(&model), ["anx/x", "xan/x", "a-n/x"]);
+    assert_eq!(row_texts(&model), ["anx/x", "xan/x"]);
 }
 
 #[test]
@@ -3718,24 +3718,17 @@ fn up_selects_the_last_value() {
     );
 }
 
-/// The tier of `entry` for the lowercase `filter`: 0 for a name that starts with it, 1 for a
-/// name that holds it, 2 for a name that holds its characters in order, 3 for a description that
-/// holds it, and 4 for the rest.
+/// The tier of `entry` for the lowercase `filter` of one word: 0 for a name that starts with it,
+/// 1 for a name that holds it, 2 for a description that holds it, and 3 for the rest.
 fn tier(entry: &mu_tui::Entry, filter: &str) -> u8 {
-    let in_order = |text: &str| {
-        let mut chars = text.chars();
-        filter.chars().all(|wanted| chars.any(|c| c == wanted))
-    };
     if entry.name.starts_with(filter) {
         0
     } else if entry.name.contains(filter) {
         1
-    } else if in_order(entry.name) {
-        2
     } else if entry.description.contains(filter) {
-        3
+        2
     } else {
-        4
+        3
     }
 }
 
@@ -3905,18 +3898,21 @@ fn editor_next(model: &mut Client) {
 fn editor_next_forgets_the_completion() {
     // The completion takes two steps of the history of its editor, and one undo takes both back.
     let after_undo = |typed: &str, completes: bool| {
-        let mut model = two_editors("/focus-next");
+        let mut model = two_editors("/disconnect ");
         type_text(&mut model, typed);
         if completes {
             press(&mut model, KeyCode::Tab, Modifiers::NONE);
         }
-        assert_eq!(model.input(), "/focus-next");
+        assert_eq!(model.input(), "/disconnect ");
         editor_next(&mut model);
         assert_eq!(model.input_id().to_string(), "scratch");
         press(&mut model, KeyCode::Char('z'), Modifiers::CONTROL);
         model.input()
     };
-    assert_eq!(after_undo("/fon", true), after_undo("/focus-next", false));
+    assert_eq!(
+        after_undo("/isconn", true),
+        after_undo("/disconnect ", false)
+    );
 }
 
 #[test]

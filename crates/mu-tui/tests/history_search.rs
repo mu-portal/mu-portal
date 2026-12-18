@@ -126,8 +126,8 @@ fn a_loose_match_stops_at_256_bytes() {
     let (short, long) = (padded("page bob", 256), padded("page bob", 257));
     assert_eq!((short.len(), long.len()), (256, 257));
     let texts = [short.as_str(), &long];
-    assert_eq!(ranked("pgb", &texts), [short.as_str()]);
-    assert_eq!(ranked("bob", &texts), texts);
+    assert_eq!(ranked("pgb", &texts), [""; 0]);
+    assert_eq!(ranked("page b", &texts), texts);
 }
 
 #[test]
@@ -139,10 +139,15 @@ fn a_word_start_before_the_middle_of_a_word() {
 
 #[test]
 fn the_words_in_another_order() {
-    assert_eq!(
-        places("bob page", "page bob"),
-        Some(vec![0, 1, 2, 3, 5, 6, 7])
-    );
+    let mut app = opened(&["page bob=hi"]);
+    type_text(&mut app, "bob page");
+    let buffer = draw(&mut app);
+    assert_eq!(list_rows(&app, &buffer), ["no match"]);
+    for _ in "bob page".chars() {
+        key(&mut app, KeyCode::Backspace);
+    }
+    type_text(&mut app, "page bob");
+    assert_eq!(listed(&app), ["page bob=hi"]);
 }
 
 /// Graphemes of several scripts. No join of two of them makes another grapheme.
@@ -172,18 +177,26 @@ proptest! {
         picks in proptest::collection::vec((any::<proptest::sample::Index>(), 1usize..12), 1..5),
         lowercase in any::<bool>(),
     ) {
-        let words: Vec<String> = picks
+        // The words are in the order of the text, and no two of them share a place.
+        let mut starts: Vec<(usize, usize)> = picks
             .iter()
-            .map(|(start, len)| {
-                text[start.index(text.len())..]
-                    .iter()
-                    .take(*len)
-                    .take_while(|part| !part.trim().is_empty())
-                    .copied()
-                    .collect::<String>()
-            })
-            .filter(|word| !word.is_empty())
+            .map(|(start, len)| (start.index(text.len()), *len))
             .collect();
+        starts.sort_unstable();
+        let mut from = 0;
+        let mut words: Vec<String> = Vec::new();
+        for (start, len) in starts {
+            let parts: Vec<&str> = text[start.max(from)..]
+                .iter()
+                .take(len)
+                .take_while(|part| !part.trim().is_empty())
+                .copied()
+                .collect();
+            if !parts.is_empty() {
+                from = start.max(from) + parts.len();
+                words.push(parts.concat());
+            }
+        }
         let mut filter = words.join(" ");
         if lowercase {
             filter = filter.to_lowercase();
@@ -196,16 +209,20 @@ proptest! {
         prop_assert!(matched.is_some(), "{filter:?}");
         let matched: Vec<usize> = matched.unwrap().into_iter().map(|at| at as usize).collect();
         prop_assert!(matched.is_sorted_by(|a, b| a < b), "{matched:?}");
+        let held = words.iter().map(|word| word.graphemes(true).count()).sum::<usize>();
+        prop_assert_eq!(matched.len(), held);
+        // Each word took one run of places, in the order of the search text.
+        let mut rest = matched.as_slice();
         for word in filter.split_whitespace() {
             let word: Vec<&str> = word.graphemes(true).collect();
-            let found = (0..whole.len()).any(|at| {
-                whole[at..].iter().take(word.len()).eq(word.iter())
-                    && (at..at + word.len()).all(|place| matched.contains(&place))
-            });
-            prop_assert!(found, "{word:?} in {matched:?}");
+            let (run, later) = rest.split_at(word.len());
+            prop_assert!(run.windows(2).all(|pair| pair[1] == pair[0] + 1), "{run:?}");
+            prop_assert!(
+                run.iter().map(|at| whole[*at].as_str()).eq(word.iter().copied()),
+                "{word:?} at {run:?}"
+            );
+            rest = later;
         }
-        let held = words.iter().map(|word| word.graphemes(true).count()).sum::<usize>();
-        prop_assert!(matched.len() <= held);
     }
 }
 
@@ -287,7 +304,10 @@ fn an_equal_text_before_a_newer_text() {
 
 #[test]
 fn a_loose_match() {
-    assert_eq!(found(&["page bob", "look"], "pgb"), ["page bob"]);
+    let mut app = opened(&["page bob"]);
+    type_text(&mut app, "pgb");
+    let buffer = draw(&mut app);
+    assert_eq!(list_rows(&app, &buffer), ["no match"]);
 }
 
 #[test]
@@ -301,6 +321,12 @@ fn case_in_the_search_text() {
 fn a_word_on_the_second_line() {
     let pose = "Aria waves.\nShe sits down.";
     assert_eq!(found(&[pose, "look"], "sits"), [pose]);
+}
+
+#[test]
+fn two_words_on_two_lines() {
+    let pose = "Aria waves.\nShe sits down.";
+    assert_eq!(found(&[pose, "look"], "waves sits"), [pose]);
 }
 
 #[test]
@@ -1448,6 +1474,34 @@ fn the_matched_characters_have_their_style() {
         .map(|cell| cell.fg == xterm(0x61, 0xaf, 0xef) && cell.modifier.contains(Modifier::BOLD))
         .collect();
     assert_eq!(matched[..6], [false, false, true, true, true, false]);
+}
+
+/// Whether each cell of the last row of the list of `app` has the style of a matched character.
+fn marked_cells(app: &mut Client) -> Vec<bool> {
+    let buffer = draw(app);
+    last_cells(app, &buffer)
+        .iter()
+        .map(|cell| cell.fg == xterm(0x61, 0xaf, 0xef) && cell.modifier.contains(Modifier::BOLD))
+        .collect()
+}
+
+#[test]
+fn a_place_at_the_start_of_a_word() {
+    let mut app = opened(&["kabob bob"]);
+    type_text(&mut app, "bob");
+    let mut expected = [false; 10];
+    expected[6..9].fill(true);
+    assert_eq!(marked_cells(&mut app)[..10], expected);
+}
+
+#[test]
+fn a_place_that_leaves_room_for_the_next_word() {
+    let mut app = opened(&["cab ab"]);
+    type_text(&mut app, "ab b");
+    assert_eq!(
+        marked_cells(&mut app)[..7],
+        [false, true, true, false, false, true, false]
+    );
 }
 
 #[test]

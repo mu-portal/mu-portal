@@ -16,10 +16,8 @@ futures = { workspace = true }
 mu-client = { path = "../mu-client" }
 mu-config = { path = "../mu-config" }
 mu-proto = { path = "../mu-proto" }
-nucleo-matcher = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
-unicode-segmentation = { workspace = true }
 
 [dev-dependencies]
 hex = { workspace = true }

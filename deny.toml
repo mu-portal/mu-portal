@@ -34,12 +34,10 @@ confidence-threshold = 0.93
 unused-allowed-license = "allow"
 # rustls-platform-verifier pulls webpki-root-certs only for wasm32, which
 # mu never builds. The graph covers each target, so the crate is listed.
-# nucleo-matcher, the matcher of the entry view, is the one crate under MPL-2.0.
 # notify, the file watcher of the scripts, is the one crate under CC0-1.0.
 # xxhash-rust, a dependency of notify, is the one crate under BSL-1.0.
 exceptions = [
   { crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
-  { crate = "nucleo-matcher", allow = ["MPL-2.0"] },
   { crate = "notify", allow = ["CC0-1.0"] },
   { crate = "xxhash-rust", allow = ["BSL-1.0"] },
 ]

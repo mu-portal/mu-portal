@@ -5936,9 +5936,9 @@ fn tab_completes_a_block_id() {
 #[test]
 fn tab_completes_a_match_that_is_not_a_prefix() {
     let mut app = app(&["alpha/aria"]);
-    type_text(&mut app, "/fon");
+    type_text(&mut app, "/isconn");
     press(&mut app, key(KeyCode::Tab));
-    assert_eq!(app.input(), "/focus-next");
+    assert_eq!(app.input(), "/disconnect ");
 }
 
 #[test]
@@ -5985,7 +5985,7 @@ fn tab_on_a_slash_alone_keeps_its_effect() {
 
 #[test]
 fn one_undo_removes_a_completion() {
-    let undone: Vec<String> = ["/fon", "/disc"]
+    let undone: Vec<String> = ["/isconn", "/disc"]
         .iter()
         .map(|typed| {
             let mut app = app(&["alpha/aria"]);
@@ -5995,20 +5995,20 @@ fn one_undo_removes_a_completion() {
             app.input()
         })
         .collect();
-    assert_eq!(undone, ["/fon", "/disc"]);
+    assert_eq!(undone, ["/isconn", "/disc"]);
 }
 
 #[test]
 fn one_redo_puts_a_completion_back() {
     let mut app = app(&["alpha/aria"]);
-    type_text(&mut app, "/fon");
+    type_text(&mut app, "/isconn");
     press(&mut app, key(KeyCode::Tab));
     press(&mut app, ctrl('z'));
     press(
         &mut app,
         KeyEvent::new(KeyCode::Char('z'), Modifiers::CONTROL | Modifiers::SHIFT),
     );
-    assert_eq!(app.input(), "/focus-next");
+    assert_eq!(app.input(), "/disconnect ");
 }
 
 proptest! {
@@ -6149,8 +6149,8 @@ fn the_ghost_text_shows_the_rest_of_a_name() {
 #[test]
 fn the_ghost_text_names_a_match_that_is_not_a_prefix() {
     let mut app = app(&["alpha/aria"]);
-    type_and_pause(&mut app, "/fon");
-    assert_eq!(editor_row(&mut app), "/fon \u{2192} focus-next");
+    type_and_pause(&mut app, "/isconn");
+    assert_eq!(editor_row(&mut app), "/isconn \u{2192} disconnect");
 }
 
 #[test]
