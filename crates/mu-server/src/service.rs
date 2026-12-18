@@ -1531,14 +1531,9 @@ impl proto::PortalService for PortalApi {
             // A search reads the file of the journal, so it runs off the threads of the calls.
             let page = tokio::task::spawn_blocking(move || journal.search(&search))
                 .await
+                .map_err(|_| ConnectError::internal("the search of the journal stopped"))?
                 .map_err(|error| {
-                    tracing::warn!("the search of the journal stopped: {error}");
-                    ConnectError::internal("the search of the journal stopped")
-                })?
-                .map_err(|error| {
-                    let cause = error.cause();
-                    tracing::warn!("a search failed because the journal failed to read: {cause}");
-                    ConnectError::unavailable(format!("the journal failed: {cause}"))
+                    ConnectError::unavailable(format!("the journal failed: {}", error.cause()))
                 })?;
             // The span gets the counts of the search and whether it read the index, and never its
             // query.
