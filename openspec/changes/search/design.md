@@ -115,7 +115,7 @@ CREATE VIRTUAL TABLE line_index USING fts5(
 );
 ```
 
-The row id of an entry is the sequence number of its event. The entry is made from `fold(plain(text))` of a line. Other events get no entry. The table is contentless, so it stores only the index, and a read of its text column fails.
+The row id of an entry is the sequence number of its event. The entry is made from `fold(plain(text))` of a line. Other events get no entry. The table is contentless, so it stores only the index. A read of its text column gives NULL, and a statement on the table with no `MATCH` fails.
 
 Three paths write an event into a journal file, and each one writes the entry in the same transaction:
 
