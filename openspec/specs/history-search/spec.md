@@ -117,7 +117,7 @@ The last row inside the frame SHALL be the search row. It SHALL show `> ` and th
 - **THEN** the search row ends with `end`, and the cursor of the terminal is right after it
 
 ### Requirement: The best match is at the bottom
-The client SHALL rank the texts as it ranks the names in the list of commands, with the best match in the last row. A text equal to the search text SHALL rank first, then each text that starts with it, then each text that holds each word of it, then each loose match. Among the texts that hold each word, a word at the start of a word of the text SHALL rank before a word in its middle. Between two texts of the same rank and score, the newer text SHALL be nearer to the bottom.
+The client SHALL match the texts by the rule of the capability `text-match`. It SHALL rank the texts that match as it ranks the names in the list of commands, with the best match in the last row. A text equal to the search text SHALL rank first, then each text that starts with it, then each other text. Among the other texts, a word at the start of a word of the text SHALL rank before a word in its middle. Between two texts of the same rank and score, the newer text SHALL be nearer to the bottom.
 
 #### Scenario: The newer of two equal matches
 - **GIVEN** the user sent `wave ann`, `wave bob` and `look` to the world in focus
@@ -147,7 +147,13 @@ The client SHALL rank the texts as it ranks the names in the list of commands, w
 #### Scenario: A loose match
 - **GIVEN** the history of the world in focus holds `page bob`
 - **WHEN** the user presses Ctrl+R and types `pgb`
-- **THEN** the list shows `page bob`
+- **THEN** the list shows the one row `no match`
+
+#### Scenario: The words in another order
+- **GIVEN** the history of the world in focus holds `page bob=hi`
+- **WHEN** the user presses Ctrl+R and types `bob page`, and then removes it and types `page bob`
+- **THEN** after `bob page` the list shows the one row `no match`
+- **AND** after `page bob` the list shows `page bob=hi`
 
 ### Requirement: Case and accents in the match
 The match SHALL ignore case, unless the search text holds an uppercase letter. This rule SHALL read the whole search text, and not each word alone. A letter with an accent SHALL NOT match the same letter with no accent. The characters `!`, `^`, `$` and `'` SHALL have no special meaning in the search text.
@@ -183,11 +189,16 @@ The match SHALL ignore case, unless the search text holds an uppercase letter. T
 - **THEN** the list shows the one row `no match`
 
 ### Requirement: The match covers the whole text
-The match SHALL read the whole text of an entry, whatever its length and its count of lines. A text that holds each word of the search text SHALL match. A text of more than 256 bytes SHALL NOT match in another way. White space SHALL only separate words, and a search text of only white space SHALL match each text.
+The match SHALL read the whole text of an entry, whatever its length and its count of lines. White space SHALL only separate the words of the search text, and a search text of only white space SHALL match each text.
 
 #### Scenario: A word on the second line
 - **GIVEN** the history of the world in focus holds a text with the lines `Aria waves.` and `She sits down.`
 - **WHEN** the user presses Ctrl+R and types `sits`
+- **THEN** the list shows the row `Aria waves.⏎She sits down.`
+
+#### Scenario: Two words on two lines
+- **GIVEN** the history of the world in focus holds a text with the lines `Aria waves.` and `She sits down.`
+- **WHEN** the user presses Ctrl+R and types `waves sits`
 - **THEN** the list shows the row `Aria waves.⏎She sits down.`
 
 #### Scenario: A word at the end of a long pose
@@ -198,8 +209,9 @@ The match SHALL read the whole text of an entry, whatever its length and its cou
 
 #### Scenario: The limit of a loose match
 - **GIVEN** the history of the world in focus holds a text of 256 bytes and a text of 257 bytes, and each starts with `page bob`
-- **WHEN** the user presses Ctrl+R and types `pgb`
-- **THEN** the list shows only the text of 256 bytes
+- **WHEN** the user presses Ctrl+R and types `pgb`, and then removes it and types `page b`
+- **THEN** after `pgb` the list shows the one row `no match`
+- **AND** after `page b` the list shows both texts
 
 #### Scenario: Spaces in the search text
 - **GIVEN** the history of the world in focus holds `page bob` and `look`
