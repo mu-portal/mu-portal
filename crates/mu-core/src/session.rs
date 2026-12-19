@@ -27,7 +27,9 @@ use crate::id::WorldId;
 use crate::journal::{Journal, RETRY, RETRY_TOTAL};
 use crate::player_names::NameSettings;
 use crate::registry::Router;
-use crate::rules::{ErrorKind, MatchGuard, RuleError, RuleState, Rules, Watch, cut as cut_text};
+use crate::rules::{
+    ErrorKind, MatchGuard, RuleError, RuleState, Rules, UNTIL_CONNECT, Watch, cut as cut_text,
+};
 use crate::script::{
     DEPTH_LIMIT, Handler, Hook, IDLE_LINE_BREAK_ERROR, IdleSend, LINE_BREAK_ERROR, LOG_KIND,
     LogLevel, Note, PlayerLine, PlayerSend, RATE_PER_SECOND, run_game_hooks, run_idle_hooks,
@@ -1584,7 +1586,7 @@ impl Session {
             last_keepalive: None,
             last_anti_idle: None,
             list: None,
-            list_guard: MatchGuard::new("pattern"),
+            list_guard: MatchGuard::new("pattern", UNTIL_CONNECT),
             list_cut_told: false,
         });
         self.set_state(WorldState::Connected);

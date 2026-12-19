@@ -6,13 +6,13 @@
 WHERE a request of `SearchLines` sets the field `ic`, the call SHALL give only IC lines. An IC line is a line of the game with the one stream `main`, which no exclude pattern of its world matches. The reply SHALL NOT hold a sent line. A request that does not set the field SHALL get the lines that it got before the field existed.
 
 #### Scenario: A line with another stream
-- **GIVEN** `global.toml` has the rule `pages` with `pattern = '^Bob pages'` and `stream = "pages"`, and a server runs with `--config <dir>` and the fake world `alpha/aria`
+- **GIVEN** `global.toml` has the rule `pages` with `pattern = '^Bob pages'` and `stream = "pages"`, and a server runs with `--config <dir>` and the world `alpha/aria`
 - **AND** the game of `alpha/aria` sent the lines `Bob pages: hi` and `Bob waves.`, and a client called `Send` for `alpha/aria` with the text `wave bob`
 - **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
 - **THEN** the reply holds the line `Bob waves.` and no other event
 
 #### Scenario: A line with the stream main and another stream
-- **GIVEN** `global.toml` has the rule `both` with `pattern = '^Bob says'` and `stream = ["main", "talk"]`, and a server runs with `--config <dir>` and the fake world `alpha/aria`
+- **GIVEN** `global.toml` has the rule `both` with `pattern = '^Bob says'` and `stream = ["main", "talk"]`, and a server runs with `--config <dir>` and the world `alpha/aria`
 - **AND** the game of `alpha/aria` sent the line `Bob says hi`
 - **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
 - **THEN** the reply holds no event
@@ -31,7 +31,7 @@ WHERE a request of `SearchLines` sets the field `ic`, the call SHALL give only I
 The call SHALL match each exclude pattern of `quote.exclude` of the world of a line against the text of that line with no code of a color. It SHALL give the pattern only the first `match_kib` KiB of that text, as a line rule gets it. A line that one pattern matches SHALL NOT be an IC line. The patterns SHALL be those of the configuration that the server holds at the call, so they also apply to a line that the journal got before them.
 
 #### Scenario: A pattern drops a line
-- **GIVEN** `global.toml` sets `quote.exclude = ['^<OOC>', 'has connected\.$']`, and a server runs with `--config <dir>` and the fake world `alpha/aria`
+- **GIVEN** `global.toml` sets `quote.exclude = ['^<OOC>', 'has connected\.$']`, and a server runs with `--config <dir>` and the world `alpha/aria`
 - **AND** the game of `alpha/aria` sent the lines `<OOC> Bob says hi`, `Bob has connected.` and `Bob waves.`
 - **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
 - **THEN** the reply holds the line `Bob waves.` and no other event

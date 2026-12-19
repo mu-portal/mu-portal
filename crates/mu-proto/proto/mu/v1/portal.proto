@@ -790,6 +790,11 @@ message SearchLinesRequest {
   }
   // The most lines of the reply, at most 200. 0 means 100.
   uint32 limit = 6;
+  // Reads only the IC lines: the lines of the game whose one stream is `main`, and which no
+  // exclude pattern of the configuration of their world matches. A request with this field
+  // names no kind or only LINE_KIND_GAME. False means the lines of the kinds, as before the
+  // field existed.
+  bool ic = 7;
 }
 
 message SearchLinesResponse {

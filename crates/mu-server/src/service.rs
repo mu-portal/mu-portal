@@ -38,6 +38,8 @@ use mu_config::layout::{
     BlockId, Change, Layout, LayoutFile, LineRef, Step, TableChange, TableFile, describe,
 };
 use mu_config::stream::Patterns;
+use mu_core::journal::{JournalError, SearchPage, search_dropping};
+use mu_core::rules::drop_test;
 use mu_core::secret::SecretRef;
 use mu_core::tls::Fingerprint;
 use mu_core::world::{Changes, CharacterSettings, Login, NewLogin, character_path};
@@ -776,6 +778,17 @@ fn search_of(
     if request.kinds.is_empty() {
         kinds = LineKinds::BOTH;
     }
+    if request.ic {
+        if kinds.sent && !request.kinds.is_empty() {
+            return Err(ConnectError::invalid_argument(
+                "a search for the IC lines names no kind, or only the lines of the game",
+            ));
+        }
+        kinds = LineKinds {
+            game: true,
+            sent: false,
+        };
+    }
     Ok(SearchRequest {
         world,
         query: Query::new(&request.query),
@@ -787,8 +800,27 @@ fn search_of(
         },
         limit,
         step: SEARCH_STEP,
-        only_main: false,
+        only_main: request.ic,
     })
+}
+
+/// The page of `search` on `journal`. A search for the IC lines drops each line that an exclude
+/// pattern of its world matches, with the patterns that `portal` holds at this call. It writes
+/// each error of a pattern to the log, with the id of the world and with no text of a line.
+fn search_page(
+    portal: &Portal,
+    journal: &dyn Journal,
+    search: &SearchRequest,
+) -> Result<SearchPage, JournalError> {
+    if !search.only_main {
+        return journal.search(search);
+    }
+    let mut test = drop_test(|world| portal.exclude(world));
+    let page = search_dropping(journal, search, &mut |event| test.judge(event));
+    for (world, error) in test.take_errors() {
+        tracing::warn!(mu.world = %world, "{}", error.text);
+    }
+    page
 }
 
 #[expect(
@@ -1530,13 +1562,15 @@ impl proto::PortalService for PortalApi {
             let search = search_of(&request.to_owned_message(), &self.portal)?;
             let journal = Arc::clone(self.portal.journal());
             let journal_id = journal.journal_id();
+            let portal = self.portal.clone();
             // A search reads the file of the journal, so it runs off the threads of the calls.
-            let page = tokio::task::spawn_blocking(move || journal.search(&search))
-                .await
-                .map_err(|_| ConnectError::internal("the search of the journal stopped"))?
-                .map_err(|error| {
-                    ConnectError::unavailable(format!("the journal failed: {}", error.cause()))
-                })?;
+            let page =
+                tokio::task::spawn_blocking(move || search_page(&portal, &*journal, &search))
+                    .await
+                    .map_err(|_| ConnectError::internal("the search of the journal stopped"))?
+                    .map_err(|error| {
+                        ConnectError::unavailable(format!("the journal failed: {}", error.cause()))
+                    })?;
             // The span gets the counts of the search and whether it read the index, and never its
             // query.
             // The export gives an `i64` as a number, and each other integer as text.
