@@ -1,10 +1,10 @@
 ---
 verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-19T17:20:38+00:00
-head: bfa0be0a8a486c977cdf8d23e325aeea6f489500
-round: 8
-next_id: 46
+reviewed_at: 2026-12-19T17:37:34+00:00
+head: 9318f22090ba000c058cb6e13d1a8d3f2a6eeb49
+round: 9
+next_id: 47
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,17 +19,8 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-35 | verify | blocker | in-change | A read of the newest lines whose first answer holds no line but names a next place leaves Around.newer at 0. Only that first answer counts as the newest read, so the later answer with lines does not set newer. A read of newer lines then calls After(0), which gives the oldest lines of the world and appends them after the newest ones, out of the order of the journal. | crates/mu-model/src/state/search.rs:665 — "let newest = toward == Toward::Older && self.older == Some(SearchFrom::Newest);" | In the Older branch of Around::take, set newer from the newest held line when the read is of the newest lines and newer is still 0, so that the first answer that brings lines sets it (for example, test self.newer == 0 in place of newest). Add a test to crates/mu-model/tests/search.rs: around_newest, an answer with no event and next 60, an answer with the events 50 to 1, then around_more(Toward::Newer) gives After(50). |  | severity? should-fix 0.67 | wrong-behaviour |
-| R-36 | verify | blocker | in-change | a_mark_key_in_an_open_range still passes when the range guard of SearchView::mark is removed. Without the guard, Ctrl+T on t8 adds a mark to t8, but t8 is also in the open range t9..t8, and marked_count and is_marked count a line that is marked and in the range one time. So the bottom row still holds 2 marked and the marked rows are still t8 and t9. The rule that search-mark does nothing while a range is open has no test that fails without it. | crates/mu-tui/tests/search_view.rs:1484 — "assert_eq!(marked(&mut app), Some(2));" | After the Ctrl+T in a_mark_key_in_an_open_range, press Esc and assert that the bottom row holds no `marked` and that marked_rows is empty. With the guard, Esc drops the range and no line keeps a mark. Without it, t8 keeps its mark. |  |  | false-test |
-| R-37 | verify | blocker | in-change | The view reads older lines only when a move entry lands on the oldest held line. A find that selects a held line ends with no read, and set_lines asks for nothing. Example: the journal holds t1 to t300 of alpha/aria, and the view holds t201 to t300. The user types t201. The find gives t201, which the view holds, so it selects place 0 and loads no older lines, though t1 to t200 exist. The first Up then only starts the read and does not move the selection. The requirement says the view SHALL load 100 more lines when the selection reaches the oldest loaded line. | specs/search-view/spec.md > Requirement: The view reads older and newer lines from the journal — "WHEN the selection reaches the oldest loaded line, and the journal holds older lines, the view SHALL load 100 more of th" | After set_lines selects place 0, with info.older, no read running and a range of at most 900 lines, ask for More(Toward::Older). Hand that ask to the core from Model::follow_search after set_lines. Add a test where a typed text finds the oldest held line and the older lines then load. |  | severity? should-fix 0.73 | wrong-behaviour |
-| R-38 | verify | blocker | in-change | a_marked_row_in_24_bit_color sends Ctrl+T and Up as soon as the frame title 'Search: alpha/aria' shows. That title is drawn in the first frame after Ctrl+F, while the view still shows 'loading' and has no selected line, because Core::around_newest only puts a SearchLines call in the outbox. The page comes later through the changes of the driver, and follow_search gives it to the view with set_lines. Order in which the test fails with correct code: Ctrl+F opens the view, the loop draws the frame with the title and 'loading', the test sees the title and writes Ctrl+T and Up, the select of the loop takes these terminal events before the change with the page, SearchView::mark finds no selected line and returns, the page then arrives and selects the answer with no mark, and wait_cells times out. | crates/mu-cli/tests/client.rs:3779 — "rows.iter().any(\|row\| row.contains("Search: alpha/aria"))" | Before the send of Ctrl+T, wait until the view shows its lines: for example wait until a row inside the frame holds the answer of the game and no row holds 'loading'. The modal covers the output pane, so only a loaded view row can show the answer. |  | severity? should-fix 0.70 | false-test |
-| R-39 | verify | blocker | in-change | The test a_second_paced_send_to_the_same_world still passes when the check self.paced.runs(world) of paced_refusal is removed. The test starts the first paced send with the wait 0 and never answers `one`, so `one` is the released send of alpha/aria in Sends. The second check of the same line, sends().released(world).is_some(), then refuses the second start with the same warning `a send to alpha/aria still runs`. The check of a running paced send is needed only while the paced send waits between two texts, with no text at the server. Without it, PacedSends::start inserts a new Paced over the old one, and the texts that are left and the typed texts that it keeps are lost. The test of the quote, a_world_with_a_running_send in crates/mu-model/tests/quote.rs, has the same order (a text at the server), and the property test a_paced_send_loses_no_typed_text asserts no refusal and no warning, so no test fails deterministically without the check. | crates/mu-model/tests/paced.rs:157 — "started(&rig, ARIA, &["one", "two"], 0);" | In a_second_paced_send_to_the_same_world, start the first paced send with a wait such as 1000 ms and accept `one`, so that the paced send waits with no text at the server, before the second start to alpha/aria. Keep the assertions of the refusal, the warning and the start of beta/bryn. |  | severity? should-fix 0.65 | false-test |
-| R-40 | verify | blocker | in-change | With an empty search text and an open range, Enter, Ctrl+P or Ctrl+N keeps the range as marks and closes it. SearchView::find calls keep_range before it checks the empty text. The requirement says that with an empty search text these entries do nothing. Example: the rows t1 to t9, a range opened at t9, the selection at t7 and no search text. Enter closes the range, so a later Up still shows 3 marked and not 4. The range requirement of another batch says that these entries keep an open range, so the spec gives two results for this input. D6 says the view keeps the range 'before it asks the core' for a find, and here no find is asked. | crates/mu-tui/src/search_view.rs:638 — "if self.in_review() \|\| !self.keep_range() \|\| self.text.trim().is_empty() {" | Settle which rule wins. By D6, check the empty search text before keep_range in SearchView::find, and add to the range requirement that with an empty search text these entries keep no range. Add a test in crates/mu-tui/tests/search_view.rs: an open range, an empty text and Enter, then Up, and assert that the count of marks grows. If the range rule wins instead, change the sentence of 'The keys go to the next match' and add the same test with the kept count. |  | severity? should-fix 0.64 | unmet-requirement |
-| R-41 | verify | blocker | in-change | the requirement 'The core opens the newest lines of a world' is PARTIAL: The sentence says: 'These lines SHALL be the lines around a line of the core, and each rule of the lines around a line SHALL hold for them.' Input: around_newest of alpha/aria, a first answer with no event and next 60, then an answer with the events 50 to 1. Around.newer stays 0, so a read of newer lines calls After(0) in place of After(50), and the oldest lines of the world land after the newest ones (ver-1). The other parts hold: one call with no start and the limit 100, and no call for a world that does not show. | review > requirement — "The core opens the newest lines of a world" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-42 | verify | blocker | in-change | the requirement 'A world has one paced send at a time' is PARTIAL: The code holds the sentence: paced_refusal refuses a world with a paced send or a released send, and a paced text never waits behind another text. But the only test of the scenario 'A second paced send to the same world' keeps the first paced text at the server, so the check of a released send refuses the second start by itself, and the test passes with the check of a running paced send removed (ver-1). | review > requirement — "A world has one paced send at a time" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-43 | verify | blocker | in-change | the requirement 'The keys go to the next match' is PARTIAL: The sentence 'With an empty search text, these entries SHALL do nothing.' does not hold for one input: an empty search text, an open range from t9 to t7, and Enter. SearchView::find runs keep_range before the check of the empty text, so the range closes and its lines get marks (ver-1). The finds with a text hold, and each scenario has a test that fails without its behavior. The range requirement of another batch asks for the opposite on this input, so the spec has to settle which rule wins. | review > requirement — "The keys go to the next match" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-44 | verify | blocker | in-change | the requirement 'A key starts a range and keeps it' is PARTIAL: The code holds the whole sentence: range() opens a range at the selected line or keeps it, range_lines leaves out sent lines, and mark() returns while a range is open. But the only test of the scenario 'A mark key in an open range' still passes when that guard is removed, because a line that is marked and in the range counts one time (ver-1). So no test fails without the rule that search-mark does nothing in an open range. | review > requirement — "A key starts a range and keeps it" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-45 | verify | blocker | in-change | the requirement 'The view reads older and newer lines from the journal' is PARTIAL: The sentence says: 'WHEN the selection reaches the oldest loaded line, and the journal holds older lines, the view SHALL load 100 more of them.' The view asks for older lines only in move_selection. With t1 to t300 in the journal and t201 to t300 held, typing t201 finds the held line t201 and selects place 0, and no read of t101 to t200 starts (ver-1). The three scenarios hold, and their tests assert them. | review > requirement — "The view reads older and newer lines from the journal" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-41 | verify | blocker | in-change | the requirement 'The core opens the newest lines of a world' is PARTIAL: The sentence says: 'These lines SHALL be the lines around a line of the core, and each rule of the lines around a line SHALL hold for them.' Input: around_newest of alpha/aria, the first call fails, then a read of newer lines and a read of older lines. The newer read calls After(0) and gets the oldest lines, and the older read then splices the newest lines in front of them, so a page breaks the order of the journal (ver-1). The three scenarios hold, and each has a test that fails without its behavior, the R-35 order included. | review > requirement — "The core opens the newest lines of a world" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
+| R-46 | verify | blocker | in-change | The fix of R-35 sets Around.newer only when a line comes. So a read of the newest lines whose call fails before its first line still has newer 0. The failure keeps the state and allows a later ask for more. A read of newer lines then calls After(0) and gets the oldest lines of the world. Example: around_newest of alpha/aria, the first call fails, the client asks for newer lines and gets the events 1 to 100. It then asks for older lines, and older is still SearchFrom::Newest. The newest events, such as 201 to 300, are spliced before 1 to 100, so a page is not in the order of the journal. The same holds after an answer with no line and next 60 followed by a failed call (older Before(60)). The terminal client does not reach this, because it asks for newer lines only with a selected line. A client of the core can. | crates/mu-model/src/state/search.rs:673 — "if self.newer == 0 {" | Give a read of newer lines no After(0) while the read of the newest lines has no place yet. For example, in Searches::around_more of crates/mu-model/src/state/search.rs, when toward is Newer, newer is 0 and the lines are empty, push the older side instead, so that the read goes on from the place in `older`. Add a test to crates/mu-model/tests/search.rs: around_newest, search_fails, around_more(Toward::Newer), and assert the call from SearchFrom::Newest. |  | severity? should-fix 0.65 | wrong-behaviour |
 
 ## Repeats
 
@@ -51,10 +42,11 @@ None.
 | 6 | implementation | retry | b66a531c86b9f167bf6497f1453b9d8dff822047 | 427f34133dddf07dff36ac93d5812d8b6a209504b0a3f62e6af17dda4e61a637 | 3bfb15596ca9 | changes-requested | 1 | 0 | 1 | 8 |  |
 | 7 | implementation | retry | 89564b9ed4f0dd137e246474c2a5ae525b50f336 | 427f34133dddf07dff36ac93d5812d8b6a209504b0a3f62e6af17dda4e61a637 | 3bfb15596ca9 | approve | 0 | 0 | 0 | 2 |  |
 | 8 | implementation | pass | bfa0be0a8a486c977cdf8d23e325aeea6f489500 | efb5abba1ef6a42da79f8eebf922773630519ffd35f7d1907253814faa6d6d24 | f34484a183f2 | changes-requested | 11 | 0 | 0 | 0 |  |
+| 9 | implementation | retry | 9318f22090ba000c058cb6e13d1a8d3f2a6eeb49 | efb5abba1ef6a42da79f8eebf922773630519ffd35f7d1907253814faa6d6d24 | f34484a183f2 | changes-requested | 1 | 0 | 1 | 10 |  |
 
 ## Judge
 
-judge: 12 questions, 0.001 USD
+judge: 2 questions, 0.000 USD
 
 ## Requirements
 
@@ -62,7 +54,7 @@ judge: 12 questions, 0.001 USD
 |---|---|---|---|---|
 | A search can ask for the IC lines | MET | crates/mu-model/src/calls.rs:392 — "ic: kinds == SearchKinds::Ic,"; crates/mu-model/src/calls.rs:388 — "SearchKinds::All \| SearchKinds::Ic => Vec::new(),"; crates/mu-model/src/state/search.rs:534 — "kinds: self.kinds,"; crates/mu-model/tests/search.rs:879 — "[call_of(SearchKinds::Ic, "", SearchFrom::Before(101), 100)]"; crates/mu-model/src/calls.rs:452 — "(true, vec![])," |  | 8 |
 | The lines around a line have kinds | MET | crates/mu-model/src/state/search.rs:594 — "kinds: self.kinds,"; crates/mu-model/src/state/search.rs:606 — "kinds: self.kinds,"; crates/mu-model/tests/search.rs:906 — "vec![call_of(SearchKinds::Ic, "", SearchFrom::After(50), 100)]"; crates/mu-model/tests/search.rs:922 — "[call_of(SearchKinds::Ic, "", SearchFrom::Before(40), 100)]" |  | 8 |
-| The core opens the newest lines of a world | PARTIAL | crates/mu-model/src/state/search.rs:578 — "self.older = Some(SearchFrom::Newest);"; crates/mu-model/src/core.rs:289 — "if state.session.find_shown(&world).is_none() {"; crates/mu-model/src/state/search.rs:676 — "self.newer = self.lines.last().map_or(0, \|last\| last.seq);"; crates/mu-model/tests/search.rs:961 — "assert_eq!(calls(&rig), [call("", SearchFrom::After(50), 100)]);" | The sentence says: 'These lines SHALL be the lines around a line of the core, and each rule of the lines around a line SHALL hold for them.' Input: around_newest of alpha/aria, a first answer with no event and next 60, then an answer with the events 50 to 1. Around.newer stays 0, so a read of newer lines calls After(0) in place of After(50), and the oldest lines of the world land after the newest ones (ver-1). The other parts hold: one call with no start and the limit 100, and no call for a world that does not show. | 8 |
+| The core opens the newest lines of a world | PARTIAL | crates/mu-model/src/core.rs:289 — "if state.session.find_shown(&world).is_none() {"; crates/mu-model/src/state/search.rs:578 — "self.older = Some(SearchFrom::Newest);"; crates/mu-model/src/state/search.rs:673 — "if self.newer == 0 {"; crates/mu-model/tests/search.rs:947 — "vec![call("", SearchFrom::Newest, 100)],"; crates/mu-model/tests/search.rs:961 — "assert_eq!(calls(&rig), [call("", SearchFrom::After(50), 100)]);"; crates/mu-model/tests/search.rs:978 — "vec![call("", SearchFrom::After(50), 100)]"; crates/mu-model/tests/search.rs:989 — "assert_eq!((calls(&rig), rig.snapshot().around), (vec![], None));" | The sentence says: 'These lines SHALL be the lines around a line of the core, and each rule of the lines around a line SHALL hold for them.' Input: around_newest of alpha/aria, the first call fails, then a read of newer lines and a read of older lines. The newer read calls After(0) and gets the oldest lines, and the older read then splices the newest lines in front of them, so a page breaks the order of the journal (ver-1). The three scenarios hold, and each has a test that fails without its behavior, the R-35 order included. | 9 |
 | The lines around a line take a search text | MET | crates/mu-model/src/state/search.rs:221 — "around.answers += 1;"; crates/mu-model/src/state/search.rs:286 — "line.matched = around.matched(&line.text);"; crates/mu-model/tests/search.rs:990 — "vec![parts(&[StatePart::Around])],"; crates/mu-model/tests/search.rs:1021 — "Some(("two dragons".to_owned(), vec![4, 5, 6, 7, 8, 9]))" |  | 8 |
 | The core finds the next line that matches | MET | crates/mu-model/src/state/search.rs:608 — "limit: 1,"; crates/mu-model/src/state/search.rs:233 — "if around.query.text().trim().is_empty() {"; crates/mu-model/src/state/search.rs:636 — "self.open(Some(event.seq));"; crates/mu-model/tests/search.rs:1063 — "vec![call("", SearchFrom::Before(8), 100)],"; crates/mu-model/tests/search.rs:1097 — "(false, Some(FindResult::NoLine(Toward::Older)))," |  | 8 |
 | A find reads on and the newest find wins | MET | crates/mu-model/src/state/search.rs:626 — "Toward::Older => SearchFrom::Before(answer.next),"; crates/mu-model/src/state/search.rs:244 — "self.drop_answer(Target::Find);"; crates/mu-model/src/state/search.rs:274 — "self.end_find();"; crates/mu-model/tests/search.rs:1171 — "vec![call("dra", SearchFrom::Before(50), 1)]"; crates/mu-model/tests/search.rs:1149 — "vec![call("dragon", SearchFrom::Before(30), 1)]," |  | 8 |
@@ -92,7 +84,7 @@ judge: 12 questions, 0.001 USD
 | A quote group of the size limit comes back whole | MET | crates/mu-core/src/world/types/tinymux.toml:39 — "max_bytes = 3000"; crates/mu-core/src/session.rs:1935 — ".map(\|line_break\| text.replace('\\n', line_break.as_str()))"; crates/mu-server/tests/live_games.rs:493 — "text.replace('\\n', line_break).len(),"; crates/mu-server/tests/live_games.rs:503 — "line(event) && visible(&event.text) == *expected" |  | 8 |
 | A paced send gives its texts in order with a wait | MET | crates/mu-model/src/state/paced.rs:213 — "if paced.wait.is_zero() {"; crates/mu-model/src/server.rs:529 — "self.outbox.effect(Effect::PacedWait { world, run, after });"; crates/mu-model/src/calls.rs:204 — "tokio::time::sleep(after).await;"; crates/mu-model/tests/paced.rs:83 — "fn the_wait_after_the_answer() {"; crates/mu-model/src/calls.rs:502 — "async fn a_paced_wait_gives_its_input_after_its_time() {"; crates/mu-model/tests/paced.rs:101 — "fn no_wait() {" |  | 8 |
 | A paced send has limits | MET | crates/mu-model/src/texts.rs:126 — "if !(1..=TEXTS_MAX).contains(&count) {"; crates/mu-model/src/texts.rs:131 — "if wait_ms > WAIT_MAX_MS {"; crates/mu-model/tests/paced.rs:124 — "fn the_edges_of_the_count() {"; crates/mu-model/tests/paced.rs:142 — "fn the_edges_of_the_wait() {" |  | 8 |
-| A world has one paced send at a time | PARTIAL | crates/mu-model/src/texts.rs:143 — "if self.paced.runs(world) \|\| self.session.sends().released(world).is_some() {"; crates/mu-model/tests/paced.rs:155 — "fn a_second_paced_send_to_the_same_world() {"; crates/mu-model/tests/paced.rs:173 — "fn a_typed_text_with_no_answer() {" | The code holds the sentence: paced_refusal refuses a world with a paced send or a released send, and a paced text never waits behind another text. But the only test of the scenario 'A second paced send to the same world' keeps the first paced text at the server, so the check of a released send refuses the second start by itself, and the test passes with the check of a running paced send removed (ver-1). | 8 |
+| A world has one paced send at a time | MET | crates/mu-model/src/texts.rs:143 — "if self.paced.runs(world) \|\| self.session.sends().released(world).is_some() {"; crates/mu-model/src/texts.rs:144 — "return Some(format!("a send to {world} still runs"));"; crates/mu-model/src/texts.rs:51 — "if self.paced.runs(&id) {"; crates/mu-model/src/texts.rs:152 — "if self.session.sends().released(world).is_none()"; crates/mu-model/tests/paced.rs:157 — "// The server took `one`, so only the paced send that waits holds the world."; crates/mu-model/tests/paced.rs:164 — "assert_eq!(begun, [false, true]);"; crates/mu-model/tests/paced.rs:185 — "Some(notice(Level::Warning, "a send to alpha/aria still runs"))," |  | 9 |
 | A paced send needs a connected world | MET | crates/mu-model/src/texts.rs:137 — "return Some(unknown_world(world));"; crates/mu-model/src/texts.rs:139 — "if self.session.at(index).state() != WorldStatus::Connected {"; crates/mu-model/tests/paced.rs:192 — "fn a_world_that_is_down() {"; crates/mu-model/tests/paced.rs:208 — "fn a_world_that_the_core_does_not_have() {" |  | 8 |
 | A text of a paced send is no command and no history | MET | crates/mu-model/src/texts.rs:153 — "&& let Some(send) = self.session.send(world, [text])"; crates/mu-model/tests/paced.rs:224 — "fn a_text_that_starts_with_a_slash() {"; crates/mu-model/tests/paced.rs:234 — "fn the_history() {" |  | 8 |
 | A typed text waits for the end of a paced send | MET | crates/mu-model/src/texts.rs:52 — "self.paced.keep(&id, texts);"; crates/mu-model/src/texts.rs:170 — "if let Some(send) = self.session.send(&world, kept) {"; crates/mu-model/tests/paced.rs:256 — "fn a_typed_line_during_a_paced_send() {"; crates/mu-model/tests/paced.rs:273 — "fn another_world() {"; crates/mu-model/tests/paced.rs:281 — "fn a_command_during_a_paced_send() {" |  | 8 |
@@ -104,7 +96,7 @@ judge: 12 questions, 0.001 USD
 | The search view shows the lines of one world | MET | crates/mu-tui/src/search_view.rs:709 — "self.lines = lines.iter().map(Shown::of).collect();"; crates/mu-tui/src/view.rs:592 — "for (row, y) in shown.iter().zip(top..) {"; crates/mu-tui/tests/search_view.rs:515 — "assert_eq!(list_rows(&mut app), ["a dragon", "two", "a drake"]);"; crates/mu-tui/tests/search_view.rs:534 — "assert_eq!(colors(&draw(&mut app)), of_the_pane);" |  | 8 |
 | A view with no line says why | MET | crates/mu-tui/src/search_view.rs:370 — "None if self.info.reading => LOADING,"; crates/mu-tui/src/search_view.rs:371 — "None => NO_LINE,"; crates/mu-tui/tests/search_view.rs:628 — "assert_eq!(list_rows(&mut app), ["no line"]);"; crates/mu-tui/tests/search_view.rs:606 — "assert_eq!(list_rows(&mut app), ["loading"]);" |  | 8 |
 | Typed text finds while the user types | MET | crates/mu-tui/src/search_view.rs:629 — "let from = self.selected_line().map(\|line\| line.seq.saturating_add(1));"; crates/mu-tui/tests/search_view.rs:649 — "(Some("a drake"), Some("a dragon"))"; crates/mu-tui/tests/search_view.rs:689 — "assert_eq!(selected(&app), Some("two dragons"));" |  | 8 |
-| The keys go to the next match | PARTIAL | crates/mu-tui/src/search_view.rs:638 — "if self.in_review() \|\| !self.keep_range() \|\| self.text.trim().is_empty() {"; crates/mu-tui/src/search_view.rs:641 — "let from = self.selected_line().map(\|line\| line.seq);"; crates/mu-tui/tests/search_view.rs:723 — "assert_eq!(calls, [vec![], vec![], vec![]]);" | The sentence 'With an empty search text, these entries SHALL do nothing.' does not hold for one input: an empty search text, an open range from t9 to t7, and Enter. SearchView::find runs keep_range before the check of the empty text, so the range closes and its lines get marks (ver-1). The finds with a text hold, and each scenario has a test that fails without its behavior. The range requirement of another batch asks for the opposite on this input, so the spec has to settle which rule wins. | 8 |
+| The keys go to the next match | MET | crates/mu-tui/src/search_view.rs:638 — "if self.in_review() \|\| self.text.trim().is_empty() \|\| !self.keep_range() {"; crates/mu-tui/src/search_view.rs:641 — "let from = self.selected_line().map(\|line\| line.seq);"; crates/mu-tui/src/update.rs:1220 — "act_search(model, \|view\| view.find(Toward::Older));"; crates/mu-tui/src/registry.rs:658 — "Action::SearchFind(Toward::Newer),"; crates/mu-tui/tests/search_view.rs:698 — "assert_eq!(selected(&app), Some("a dragon"));"; crates/mu-tui/tests/search_view.rs:723 — "assert_eq!(calls, [vec![], vec![], vec![]]);"; crates/mu-tui/tests/search_view.rs:1511 — "assert_eq!(marked(&mut app), Some(4));" |  | 9 |
 | The bottom row of the frame shows the state of a find | MET | crates/mu-tui/src/search_view.rs:871 — "Some(Toward::Older) => Some("no older match"),"; crates/mu-tui/src/search_view.rs:803 — "self.note = None;"; crates/mu-tui/tests/search_view.rs:741 — "assert!(bottom.contains("searching"), "{bottom}");"; crates/mu-tui/tests/search_view.rs:762 — "assert!(bottom.contains("no newer match"), "{bottom}");" |  | 8 |
 | The matched characters show in each line | MET | crates/mu-tui/src/view.rs:596 — "if row.matched.iter().any(\|each\| each.contains(&byte)) {"; crates/mu-tui/tests/search_view.rs:782 — "assert_eq!(matched(&buffer, "drag"), [true; 4]);"; crates/mu-tui/tests/search_view.rs:795 — "assert_eq!(matched(&buffer, "two dragon")[4..], [true; 6]);"; crates/mu-tui/tests/search_view.rs:807 — "assert_eq!(matched(&buffer, "a dragon"), [false; 8]);" |  | 8 |
 | The top row of the frame names the world, the kinds and the time | MET | crates/mu-tui/src/search_view.rs:850 — "let mut text = format!(": {}, {kinds}", self.world);"; crates/mu-tui/src/search_view.rs:56 — "const MINUTE: &str = "%Y-%m-%d %H:%M";"; crates/mu-tui/tests/search_view.rs:946 — "assert!(top.contains("2026-11-29 21:14"), "{top}");"; crates/mu-tui/tests/search_view.rs:961 — "assert!(second.contains("2026-11-28 09:30"), "{second}");" |  | 8 |
@@ -114,7 +106,7 @@ judge: 12 questions, 0.001 USD
 | The entry search-worlds stays and does nothing | MET | crates/mu-tui/src/update.rs:1331 — "Action::Ignore \| Action::SearchWorlds => Vec::new(),"; crates/mu-config/src/entries.rs:262 — "modal("search-worlds"),"; crates/mu-tui/tests/search_view.rs:1188 — "assert!(first.contains("alpha/aria, all lines"), "{first}");"; crates/mu-tui/tests/search_view.rs:1203 — "assert_eq!(search_row(&mut app), "> dra");" |  | 8 |
 | The entry quote opens the search view on the IC lines | MET | crates/mu-tui/src/update.rs:1353 — "open_search(model, "quote", SearchKinds::Ic, text.as_deref());"; crates/mu-tui/src/registry.rs:410 — "group: Group::Scroll,"; crates/mu-tui/tests/search_view.rs:480 — "assert!(top.contains("alpha/aria, IC lines"), "{top}");"; crates/mu-tui/tests/search_view.rs:502 — "let warning = support::warning("quote needs a world in focus");" |  | 8 |
 | A key marks a line of the game | MET | crates/mu-tui/src/search_view.rs:566 — "if self.marks.remove(&line.seq).is_some() {"; crates/mu-tui/src/search_view.rs:570 — "self.warning = Some(ONLY_GAME);"; crates/mu-tui/tests/search_view.rs:1414 — "assert_eq!((second, marked(&mut app)), (Some(2), Some(1)));"; crates/mu-tui/tests/search_view.rs:1426 — "assert!(warned_after_close(&mut app, &journal, text));" |  | 8 |
-| A key starts a range and keeps it | PARTIAL | crates/mu-tui/src/search_view.rs:587 — "self.range = self.selected_line().map(\|line\| line.seq);"; crates/mu-tui/src/search_view.rs:517 — "!line.sent && ends.as_ref().is_some_and(\|ends\| ends.contains(&line.seq))"; crates/mu-tui/tests/search_view.rs:1463 — "assert_eq!(marked_rows(&mut app), ["t3", "t5", "t6", "t7", "t8", "t9"]);"; crates/mu-tui/tests/search_view.rs:1484 — "assert_eq!(marked(&mut app), Some(2));" | The code holds the whole sentence: range() opens a range at the selected line or keeps it, range_lines leaves out sent lines, and mark() returns while a range is open. But the only test of the scenario 'A mark key in an open range' still passes when that guard is removed, because a line that is marked and in the range counts one time (ver-1). So no test fails without the rule that search-mark does nothing in an open range. | 8 |
+| A key starts a range and keeps it | MET | crates/mu-tui/src/search_view.rs:560 — "if self.range.is_some() \|\| self.in_review() {"; crates/mu-tui/src/search_view.rs:587 — "self.range = self.selected_line().map(\|line\| line.seq);"; crates/mu-tui/src/search_view.rs:517 — "!line.sent && ends.as_ref().is_some_and(\|ends\| ends.contains(&line.seq))"; crates/mu-tui/tests/search_view.rs:1498 — "assert_eq!(marked(&mut app), Some(1));"; crates/mu-tui/tests/search_view.rs:1473 — "assert_eq!(marked_rows(&mut app), ["t3", "t5", "t6", "t7", "t8", "t9"]);"; crates/mu-tui/tests/search_view.rs:1487 — "assert_eq!(marked_rows(&mut app), ["one", "two"]);" |  | 9 |
 | A find or a change of the kinds keeps an open range as marks | MET | crates/mu-tui/src/search_view.rs:493 — "if push_limited(&mut next, &one_line(text)) && self.keep_range() {"; crates/mu-tui/src/search_view.rs:638 — "if self.in_review() \|\| !self.keep_range() \|\| self.text.trim().is_empty() {"; crates/mu-tui/src/search_view.rs:651 — "if self.in_review() \|\| !self.keep_range() {"; crates/mu-tui/tests/search_view.rs:1515 — "assert_eq!((selected(&app), count), (Some("t1"), Some(3)));"; crates/mu-tui/tests/search_view.rs:1534 — "assert_eq!(search_row(&mut app), "> type to find");" |  | 8 |
 | The marks stay until the view closes | MET | crates/mu-tui/src/search_view.rs:228 — "marks: BTreeMap<u64, FoundLine>,"; crates/mu-tui/src/update.rs:689 — "let view = SearchView::new(world, kinds, text, model.zone.clone(), anchor);"; crates/mu-tui/tests/search_view.rs:1571 — "assert_eq!(marked_rows(&mut app), ["t1500"]);"; crates/mu-tui/tests/search_view.rs:1584 — "assert_eq!(marked_rows(&mut app), [] as [&str; 0]);" |  | 8 |
 | The frame counts the marked lines | MET | crates/mu-tui/src/search_view.rs:542 — "self.marks.len() + new.count()"; crates/mu-tui/src/search_view.rs:876 — "let marked = (count > 0).then(\|\| format!("{count} marked"));"; crates/mu-tui/tests/search_view.rs:1596 — "assert_eq!(marked(&mut app), Some(3));" |  | 8 |
@@ -130,7 +122,7 @@ judge: 12 questions, 0.001 USD
 | The newest line is at the bottom | MET | crates/mu-tui/src/search_view.rs:276 — "asks: vec![Ask::Newest(kinds)],"; crates/mu-tui/src/view.rs:582 — "let top = inner.bottom().saturating_sub(held);"; crates/mu-tui/src/search_view.rs:630 — "self.ask(Ask::Find(from, Toward::Older));"; crates/mu-tui/tests/search_view.rs:587 — "assert_eq!(rows, ["one", "two", "three"]);"; crates/mu-tui/tests/search_view.rs:595 — "assert_eq!((reversed(two), reversed(three)), (false, true));" |  | 8 |
 | The search row holds the search text | MET | crates/mu-tui/src/view.rs:557 — "Span::styled(view.hint(), styles.filter),"; crates/mu-tui/src/update.rs:394 — "open.type_text(clean.split('\\n').next().unwrap_or_default());"; crates/mu-tui/tests/search_view.rs:889 — "assert_eq!(search_row(&mut app), "> dragon");"; crates/mu-tui/tests/search_view.rs:891 — "assert_eq!((title(&app), app.input()), (None, String::new()));" |  | 8 |
 | A key cycles the kinds of line | MET | crates/mu-tui/src/search_view.rs:655 — "SearchKinds::All => SearchKinds::Game,"; crates/mu-tui/src/search_view.rs:664 — "Some(line) => Ask::Around(line.seq, self.kinds),"; crates/mu-tui/src/search_view.rs:727 — "self.selected = end.map(\|_\| after.saturating_sub(1));"; crates/mu-tui/tests/search_view.rs:832 — "assert_eq!(selected(&app), Some("Bob pages: hi"));"; crates/mu-tui/tests/search_view.rs:841 — "assert_eq!(selected(&app), Some("wave bob"));"; crates/mu-tui/tests/search_view.rs:871 — "assert_eq!(selected(&app), Some("t20"));"; crates/mu-tui/tests/search_view.rs:879 — "assert_eq!(search_row(&mut app), "> bob");" |  | 8 |
-| The view reads older and newer lines from the journal | PARTIAL | crates/mu-tui/src/search_view.rs:819 — "} else if self.selected == Some(0) && self.info.older {"; crates/mu-tui/src/search_view.rs:817 — "self.ask(Ask::More(Toward::Newer));"; crates/mu-tui/tests/search_view.rs:1005 — "assert_eq!(selected(&app), Some("t101"));"; crates/mu-tui/tests/search_view.rs:1013 — "assert_eq!(list_rows(&mut app), ["t1", "t2"]);"; crates/mu-tui/tests/search_view.rs:1023 — "assert_eq!(selected(&app), Some("t1500"));" | The sentence says: 'WHEN the selection reaches the oldest loaded line, and the journal holds older lines, the view SHALL load 100 more of them.' The view asks for older lines only in move_selection. With t1 to t300 in the journal and t201 to t300 held, typing t201 finds the held line t201 and selects place 0, and no read of t101 to t200 starts (ver-1). The three scenarios hold, and their tests assert them. | 8 |
+| The view reads older and newer lines from the journal | MET | crates/mu-tui/src/search_view.rs:750 — "let came = self.selected == Some(0) && then != Some((0, self.held));"; crates/mu-tui/src/search_view.rs:753 — "self.ask(Ask::More(Toward::Older));"; crates/mu-tui/src/search_view.rs:827 — "self.ask(Ask::More(Toward::Newer));"; crates/mu-model/src/state/search.rs:18 — "const LINES_MAX: usize = 1000;"; crates/mu-tui/tests/search_view.rs:1005 — "assert_eq!(selected(&app), Some("t101"));"; crates/mu-tui/tests/search_view.rs:1015 — "assert_eq!(selected(&app), Some("t200"));"; crates/mu-tui/tests/search_view.rs:1033 — "assert_eq!(selected(&app), Some("t1500"));" |  | 9 |
 | The search view uses the modal context | MET | crates/mu-tui/src/update.rs:551 — "if open.search_view().is_some() && bound.is_none() && opens("search") {"; crates/mu-tui/src/update.rs:481 — "open.type_text(c.encode_utf8(&mut [0; 4]));"; crates/mu-tui/tests/search_view.rs:1071 — "assert_eq!((title(&app), app.input()), (None, String::new()));"; crates/mu-tui/tests/search_view.rs:1079 — "assert_eq!(search_row(&mut app), "> dragon");"; crates/mu-tui/tests/search_view.rs:1093 — "assert_eq!(selected(&app), Some("a cave"));" |  | 8 |
 | The search view takes the room next to the editor | MET | crates/mu-tui/src/modal.rs:450 — "beside_editor(anchor, (screen.width, u16::MAX), CHROME_Y + 2, screen)"; crates/mu-tui/src/update.rs:691 — "if !view.has_room(model.screen_rect()) {"; crates/mu-tui/src/view.rs:153 — ".is_some_and(\|open\| !open.has_room(area))"; crates/mu-tui/tests/search_view.rs:1241 — "assert_eq!(area.bottom() + 1, editor.y);"; crates/mu-tui/tests/search_view.rs:1251 — "assert_eq!((title(&app), app.input()), (None, "a\\nb".to_owned()));"; crates/mu-tui/tests/search_view.rs:1261 — "assert_eq!((title(&app), app.input()), (None, "a\\nb".to_owned()));" |  | 8 |
 | A failed search says so | MET | crates/mu-tui/src/model.rs:225 — "let warning = format!("the search failed: {reason}");"; crates/mu-model/src/state/search.rs:311 — "return None;"; crates/mu-tui/src/search_view.rs:672 — "self.failed = None;"; crates/mu-tui/tests/search_view.rs:2083 — "assert_eq!(selected(&app), Some("t500"));"; crates/mu-tui/tests/search_view.rs:2094 — "assert!(warnings(&mut app).contains(&support::warning(FAILED)));" |  | 8 |
@@ -156,9 +148,6 @@ judge: 12 questions, 0.001 USD
 | The IC lines around an event | crates/mu-model/tests/search.rs: the_ic_lines_around_an_event | covered | pass | 8 |
 | Older IC lines | crates/mu-model/tests/search.rs: older_ic_lines | covered | pass | 8 |
 | The sent lines around an event | crates/mu-model/tests/search.rs: the_sent_lines_around_an_event | covered | pass | 8 |
-| The newest lines | crates/mu-model/tests/search.rs: the_newest_lines | covered | pass | 8 |
-| Newer lines after the newest | crates/mu-model/tests/search.rs: newer_lines_after_the_newest | covered | pass | 8 |
-| The newest lines of a world that does not show | crates/mu-model/tests/search.rs: the_newest_lines_of_a_world_that_does_not_show | covered | pass | 8 |
 | The matched characters of a held line | crates/mu-model/tests/search.rs: the_matched_characters_of_a_held_line | covered | pass | 8 |
 | An empty search text | crates/mu-model/tests/search.rs: an_empty_search_text | covered | pass | 8 |
 | The text stays for new lines | crates/mu-model/tests/search.rs: the_text_stays_for_new_lines | covered | pass | 8 |
@@ -250,8 +239,6 @@ judge: 12 questions, 0.001 USD
 | The focus moves | crates/mu-model/tests/paced.rs: the_focus_moves | covered | pass | 8 |
 | The edges of the count | crates/mu-model/tests/paced.rs: the_edges_of_the_count | covered | pass | 8 |
 | The edges of the wait | crates/mu-model/tests/paced.rs: the_edges_of_the_wait | covered | pass | 8 |
-| A second paced send to the same world | crates/mu-model/tests/paced.rs: a_second_paced_send_to_the_same_world | partial | pass | 8 |
-| A typed text with no answer | crates/mu-model/tests/paced.rs: a_typed_text_with_no_answer | covered | pass | 8 |
 | A world that is down | crates/mu-model/tests/paced.rs: a_world_that_is_down | covered | pass | 8 |
 | A world that the core does not have | crates/mu-model/tests/paced.rs: a_world_that_the_core_does_not_have | covered | pass | 8 |
 | A text that starts with a slash | crates/mu-model/tests/paced.rs: a_text_that_starts_with_a_slash | covered | pass | 8 |
@@ -282,9 +269,6 @@ judge: 12 questions, 0.001 USD
 | No line matches | crates/mu-tui/tests/search_view.rs: no_line_matches | covered | pass | 8 |
 | A match far before the loaded lines | crates/mu-tui/tests/search_view.rs: a_match_far_before_the_loaded_lines | covered | pass | 8 |
 | The selected line matches | crates/mu-tui/tests/search_view.rs: the_selected_line_matches | covered | pass | 8 |
-| Enter goes to the older match | crates/mu-tui/tests/search_view.rs: enter_goes_to_the_older_match | covered | pass | 8 |
-| Ctrl+P and Ctrl+N | crates/mu-tui/tests/search_view.rs: ctrl_p_and_ctrl_n | covered | pass | 8 |
-| Enter with an empty search text | crates/mu-tui/tests/search_view.rs: enter_with_an_empty_search_text | covered | pass | 8 |
 | A find that still runs | crates/mu-tui/tests/search_view.rs: a_find_that_still_runs | covered | pass | 8 |
 | No older match | crates/mu-tui/tests/search_view.rs: no_older_match | covered | pass | 8 |
 | No newer match | crates/mu-tui/tests/search_view.rs: no_newer_match | covered | pass | 8 |
@@ -312,12 +296,6 @@ judge: 12 questions, 0.001 USD
 | No world has the focus | crates/mu-tui/tests/search_view.rs: no_world_has_the_focus | covered | pass | 8 |
 | A mark and its removal | crates/mu-tui/tests/search_view.rs: a_mark_and_its_removal | covered | pass | 8 |
 | A mark on a sent line | crates/mu-tui/tests/search_view.rs: a_mark_on_a_sent_line | covered | pass | 8 |
-| A range that grows and shrinks | crates/mu-tui/tests/search_view.rs: a_range_that_grows_and_shrinks | covered | pass | 8 |
-| A range upward and downward of its start | crates/mu-tui/tests/search_view.rs: a_range_upward_and_downward_of_its_start | covered | pass | 8 |
-| A kept range | crates/mu-tui/tests/search_view.rs: a_kept_range | covered | pass | 8 |
-| A range over sent lines | crates/mu-tui/tests/search_view.rs: a_range_over_sent_lines | covered | pass | 8 |
-| A mark key in an open range | crates/mu-tui/tests/search_view.rs: a_mark_key_in_an_open_range | partial | pass | 8 |
-| A range in the IC lines | crates/mu-tui/tests/search_view.rs: a_range_in_the_ic_lines | covered | pass | 8 |
 | Typed text during a range | crates/mu-tui/tests/search_view.rs: typed_text_during_a_range | covered | pass | 8 |
 | A find key during a range | crates/mu-tui/tests/search_view.rs: a_find_key_during_a_range | covered | pass | 8 |
 | Tab during a range | crates/mu-tui/tests/search_view.rs: tab_during_a_range | covered | pass | 8 |
@@ -364,9 +342,6 @@ judge: 12 questions, 0.001 USD
 | The place stays | crates/mu-tui/tests/search_view.rs: the_place_stays | covered | pass | 8 |
 | The search text stays | crates/mu-tui/tests/search_view.rs: the_search_text_stays | covered | pass | 8 |
 | Tab in the list of commands | crates/mu-tui/tests/search_view.rs: tab_in_the_list_of_commands | covered | pass | 8 |
-| Older lines | crates/mu-tui/tests/search_view.rs: older_lines | covered | pass | 8 |
-| Newer lines than the search | crates/mu-tui/tests/search_view.rs: newer_lines_than_the_search | covered | pass | 8 |
-| Back to the newest line | crates/mu-tui/tests/search_view.rs: back_to_the_newest_line | covered | pass | 8 |
 | Typed text does not reach the editor | crates/mu-tui/tests/search_view.rs: typed_text_does_not_reach_the_editor | covered | pass | 8 |
 | Ctrl+F in the view | crates/mu-tui/tests/search_view.rs: ctrl_f_in_the_view | covered | pass | 8 |
 | Above the editor | crates/mu-tui/tests/search_view.rs: above_the_editor | covered | pass | 8 |
@@ -403,6 +378,23 @@ judge: 12 questions, 0.001 USD
 | A client learns the new prefix | crates/mu-cli/tests/world_reload.rs: a_client_learns_the_new_prefix | covered | pass | 8 |
 | The global layer sets a prefix | crates/mu-cli/tests/worlds.rs: the_global_layer_sets_a_prefix | covered | pass | 8 |
 | No configuration directory | crates/mu-cli/tests/worlds.rs: no_configuration_directory | covered | pass | 8 |
+| The newest lines | crates/mu-model/tests/search.rs: the_newest_lines | covered | pass | 9 |
+| Newer lines after the newest | crates/mu-model/tests/search.rs: newer_lines_after_the_newest; newer_lines_after_an_answer_with_no_line | covered | pass | 9 |
+| The newest lines of a world that does not show | crates/mu-model/tests/search.rs: the_newest_lines_of_a_world_that_does_not_show | covered | pass | 9 |
+| A second paced send to the same world | crates/mu-model/tests/paced.rs: a_second_paced_send_to_the_same_world | covered | pass | 9 |
+| A typed text with no answer | crates/mu-model/tests/paced.rs: a_typed_text_with_no_answer | covered | pass | 9 |
+| Enter goes to the older match | crates/mu-tui/tests/search_view.rs: enter_goes_to_the_older_match | covered | pass | 9 |
+| Ctrl+P and Ctrl+N | crates/mu-tui/tests/search_view.rs: ctrl_p_and_ctrl_n | covered | pass | 9 |
+| Enter with an empty search text | crates/mu-tui/tests/search_view.rs: enter_with_an_empty_search_text | covered | pass | 9 |
+| A range that grows and shrinks | crates/mu-tui/tests/search_view.rs: a_range_that_grows_and_shrinks | covered | pass | 9 |
+| A range upward and downward of its start | crates/mu-tui/tests/search_view.rs: a_range_upward_and_downward_of_its_start | covered | pass | 9 |
+| A kept range | crates/mu-tui/tests/search_view.rs: a_kept_range | covered | pass | 9 |
+| A range over sent lines | crates/mu-tui/tests/search_view.rs: a_range_over_sent_lines | covered | pass | 9 |
+| A mark key in an open range | crates/mu-tui/tests/search_view.rs: a_mark_key_in_an_open_range | covered | pass | 9 |
+| A range in the IC lines | crates/mu-tui/tests/search_view.rs: a_range_in_the_ic_lines | covered | pass | 9 |
+| Older lines | crates/mu-tui/tests/search_view.rs: older_lines | covered | pass | 9 |
+| Newer lines than the search | crates/mu-tui/tests/search_view.rs: newer_lines_than_the_search | covered | pass | 9 |
+| Back to the newest line | crates/mu-tui/tests/search_view.rs: back_to_the_newest_line | covered | pass | 9 |
 
 ### Not run
 
@@ -410,280 +402,283 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(world_config)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli -p mu-core --locked -E 'binary(world_config)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli -p mu-core --locked -E 'binary(worlds) | binary(world_reload) | test(a_change_of_each_quote_field_is_live)'` (round 8)
-- exit 0: `mise run test:games` (round 8)
-- exit 0: `mise run docs:check` (round 8)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(journal)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli -p mu-core --locked -E 'binary(search) | test(a_call_that_passes_the_limit) | test(a_slow_pattern_is_off_for_the_rest_of_the_call)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(paced)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model -p mu-tui --locked -E 'binary(paced) | binary(texts) | binary(keymap)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(quote)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(search) | binary(changes)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui -p mu-cli --locked -E 'binary(search_view) | binary(client) | binary(keymap)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(search_view) | binary(app) | binary(keymap)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui -p mu-cli --locked -E 'binary(search_view) | binary(config_store) | binary(history_search)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(search_view)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(send)'` (round 8)
-- exit 0: `mise run lint:change-note` (round 8)
-- exit 0: `mise run check && mise run docs:check && openspec validate quote-log --strict` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_part_shows_with_its_source)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_with_a_color)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_with_another_stream)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_with_the_stream_main_and_another_stream)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_pattern_drops_a_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_pattern_sees_only_the_first_kib)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_pattern_that_backtracks_too_much)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_pattern_that_comes_after_the_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_request_with_no_field)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_search_through_dropped_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_world_that_the_configuration_no_longer_has)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=each_world_has_its_own_patterns)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_kinds_with_the_field)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_query_still_applies)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_bad_exclude_pattern)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_character_turns_the_groups_off)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_field_that_the_table_does_not_have)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_game_with_its_own_escape)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_type_with_no_quote_value)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=built_in_type_that_extends_another)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=global_preference_is_not_hidden_by_a_type)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_defaults_of_quote)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_an_entry)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_the_list)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_the_numbers)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_the_prefix)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_the_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_family_of_tinymux)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_values_of_tinymux)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=user_type_with_a_built_in_name)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_reload --locked -E 'test(=a_client_learns_the_new_prefix)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_reload --locked -E 'test(=new_values_after_a_reload)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=a_wait_of_zero)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=a_world_of_the_type_tinymux)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=a_world_with_no_quote_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=no_configuration_directory)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_global_layer_sets_a_prefix)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/(^|::)a_match_outside_the_lock$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/(^|::)a_call_that_passes_the_limit$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/(^|::)a_slow_pattern_is_off_for_the_rest_of_the_call$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --test world_config --locked -E 'test(=a_built_in_type_sets_no_wait_and_no_exclude_pattern)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --test world_config --locked -E 'test(=built_in_type_extends_only_a_built_in_type)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --test world_config --locked -E 'test(=built_in_types_hold_only_quirks_rules_and_scripts)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)a_call_for_the_ic_lines_sets_ic_and_names_no_kind$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)a_paced_wait_gives_its_input_after_its_time$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_change_for_each_step)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_command_during_a_paced_send)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_second_paced_send_to_the_same_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_stop_between_two_texts)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_stop_with_a_text_at_the_server)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_text_that_starts_with_a_slash)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_typed_line_during_a_paced_send)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_typed_text_with_no_answer)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_world_that_is_down)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_world_that_the_core_does_not_have)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=another_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=no_answer_in_time)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=no_paced_send)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=no_wait)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_edges_of_the_count)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_edges_of_the_wait)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_focus_moves)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_history)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_last_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_paced_send_of_another_world_goes_on)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_second_of_three_texts)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_server_refuses_the_second_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_server_stops)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_stream_ends_with_a_text_at_the_server)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_wait_after_the_answer)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=a_character_with_no_key)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=a_line_of_another_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=a_long_line_between_two_short_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=a_sent_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=a_size_limit_and_no_line_break)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=a_size_that_equals_the_limit)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=a_world_with_a_running_send)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=a_world_with_no_quote_value)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=a_world_with_the_wait_0)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=an_empty_line_at_the_edge_of_a_group)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=an_empty_line_between_two_paragraphs)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=an_empty_line_inside_a_group_counts)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=an_escape_of_the_space)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=no_color)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=one_byte_over_the_limit)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=only_empty_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=the_count_of_the_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=the_escape_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=the_order_of_the_journal)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=the_plan_of_a_quote)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=the_prefix)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=the_size_counts_bytes_after_the_escape)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=the_texts_go_with_the_wait_of_the_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=three_lines_and_an_empty_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=two_groups)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_closed_view_drops_the_find)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_for_the_ic_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_in_two_calls)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_that_fails)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_that_gives_a_held_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_that_gives_a_line_far_away)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_that_gives_no_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_toward_newer_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_toward_older_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_with_an_empty_search_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_with_no_event)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_search_for_kinds_stays_as_it_was)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_world_that_does_not_show)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=an_empty_search_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=an_open_search)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=newer_lines_after_the_newest)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=older_ic_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=open_lines_with_no_find)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_call_of_a_search_for_ic_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_ic_lines_around_an_event)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_matched_characters_of_a_held_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_newest_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_newest_lines_of_a_world_that_does_not_show)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_next_page)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_order_of_the_journal)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_search_stays)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_sent_lines_around_an_event)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_server_is_gone)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_text_stays_for_new_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_two_calls)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=three_quick_finds)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test live_games --locked --run-ignored only --profile games -E 'test(=tinymux)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=each_default_chord_still_works)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_a_quote)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_the_help)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_stops_a_send)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=top_row_counts_the_sends_that_wait)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_leader_starts_arrange_mode)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_key_of_the_search_view_under_the_key_of_the_search)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_move_stops_at_each_end)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_move_with_no_match)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_page_and_the_ends_of_the_list)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_printable_key_types_its_character)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=another_key_moves_the_selection)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=ctrl_r_again_moves_up)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_key_of_the_search_wins_over_a_plain_letter)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_modal_table_wins_over_the_key_of_the_search)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=up_and_down)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_find_key_during_a_range)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_find_that_still_runs)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_kept_range)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_key_of_search_with_a_modal_key_under_it)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_key_of_the_panes_in_the_view)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_layer_sets_the_part)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_layer_that_binds_the_entry)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_line_of_two_rows)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_long_line_with_a_color)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_long_line_wraps)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_mark_and_its_removal)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_mark_entry_is_no_command)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_mark_far_from_the_selection)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_mark_key_in_an_open_range)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_mark_on_a_sent_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_marked_line_in_a_range)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_marked_row_and_the_selected_row)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_marked_row_that_is_selected)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_match_far_before_the_loaded_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_match_in_a_line_that_is_not_selected)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_modal_entry_is_no_command)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_move_clears_the_note)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_new_journal)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_new_line_does_not_come_into_the_view)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_new_search_starts_empty)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_new_view_has_no_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_paste_goes_to_the_search_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_quote_of_two_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_range_in_the_ic_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_range_of_the_size_of_the_view)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_range_of_the_size_of_the_view_toward_newer_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_range_over_sent_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_range_past_1000_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_range_that_grows_and_shrinks)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_range_upward_and_downward_of_its_start)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_read_that_still_runs)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_resize_closes_the_view)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_typed_prefix_changes_the_counts)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_world_with_a_running_send)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_world_with_no_sent_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=above_the_editor)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=an_empty_prefix)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=an_empty_search_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=an_erased_search_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=another_key_for_the_kinds)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=another_key_for_the_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=another_key_for_the_older_match)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=another_key_opens_the_view)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=another_kind_and_back)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=back_to_the_newest_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=backspace_keeps_the_selection)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=ctrl_a_with_the_built_in_keys)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=ctrl_f_in_the_view)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=ctrl_f_opens_the_view)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=ctrl_p_and_ctrl_n)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=down_and_up)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=each_character_moves_the_selection)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=enter_goes_to_the_older_match)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=enter_with_an_empty_search_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=esc_drops_an_open_range)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=esc_in_the_review_step)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=newer_lines_than_the_search)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_line_matches)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_marked_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_newer_match)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_older_match)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_room)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_selected_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_world_has_the_focus)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_world_in_focus)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=older_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=one_esc)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=one_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=tab_during_a_range)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=tab_in_the_list_of_commands)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_colors_of_the_game)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_command_gives_the_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_command_opens_the_view)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_date_follows_the_selection)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_find_keys_in_the_list_of_commands)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_fourth_step)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_keys_in_the_list_of_commands)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_keys_of_the_marks_in_the_review_step)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_limit_of_the_prefix)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_line_1001)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_lines_between_two_matches)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_list_of_commands_opens_the_view)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_marked_lines_in_the_order_of_the_journal)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_matched_characters)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_pane_stays)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_place_stays)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_prefix_of_the_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_prefix_stays_after_a_step_back)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_quote_command_gives_the_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_review_key_with_a_range_past_1000_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_search_text_stays)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_selected_line_matches)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_sent_lines_show_with_the_game_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_server_is_gone)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_text_of_the_editor_stays)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_time_of_a_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_world_and_the_kinds)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_world_leaves_the_list)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=three_steps)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=two_groups)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=typed_text_does_not_reach_the_editor)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=typed_text_during_a_range)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=typed_text_with_a_range_past_1000_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=up_and_down)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test send --locked -E 'test(=a_typed_line_behind_a_paced_send)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test send --locked -E 'test(=a_world_that_is_not_in_focus)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test send --locked -E 'test(=the_steps_of_a_quote_of_two_texts)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_marked_row_in_24_bit_color)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(world_config)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli -p mu-core --locked -E 'binary(world_config)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli -p mu-core --locked -E 'binary(worlds) | binary(world_reload) | test(a_change_of_each_quote_field_is_live)'` (round 9)
+- exit 0: `mise run test:games` (round 9)
+- exit 0: `mise run docs:check` (round 9)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(journal)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli -p mu-core --locked -E 'binary(search) | test(a_call_that_passes_the_limit) | test(a_slow_pattern_is_off_for_the_rest_of_the_call)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(paced)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model -p mu-tui --locked -E 'binary(paced) | binary(texts) | binary(keymap)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(quote)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(search) | binary(changes)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui -p mu-cli --locked -E 'binary(search_view) | binary(client) | binary(keymap)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(search_view) | binary(app) | binary(keymap)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui -p mu-cli --locked -E 'binary(search_view) | binary(config_store) | binary(history_search)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(search_view)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(send)'` (round 9)
+- exit 0: `mise run lint:change-note` (round 9)
+- exit 0: `mise run check && mise run docs:check && openspec validate quote-log --strict` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_part_shows_with_its_source)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_with_a_color)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_with_another_stream)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_with_the_stream_main_and_another_stream)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_pattern_drops_a_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_pattern_sees_only_the_first_kib)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_pattern_that_backtracks_too_much)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_pattern_that_comes_after_the_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_request_with_no_field)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_search_through_dropped_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_world_that_the_configuration_no_longer_has)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=each_world_has_its_own_patterns)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_kinds_with_the_field)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_query_still_applies)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_bad_exclude_pattern)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_character_turns_the_groups_off)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_field_that_the_table_does_not_have)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_game_with_its_own_escape)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_type_with_no_quote_value)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=built_in_type_that_extends_another)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=global_preference_is_not_hidden_by_a_type)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_defaults_of_quote)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_an_entry)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_the_list)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_the_numbers)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_the_prefix)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_the_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_family_of_tinymux)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_values_of_tinymux)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=user_type_with_a_built_in_name)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_reload --locked -E 'test(=a_client_learns_the_new_prefix)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_reload --locked -E 'test(=new_values_after_a_reload)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=a_wait_of_zero)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=a_world_of_the_type_tinymux)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=a_world_with_no_quote_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=no_configuration_directory)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_global_layer_sets_a_prefix)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/(^|::)a_match_outside_the_lock$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/(^|::)a_call_that_passes_the_limit$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/(^|::)a_slow_pattern_is_off_for_the_rest_of_the_call$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --test world_config --locked -E 'test(=a_built_in_type_sets_no_wait_and_no_exclude_pattern)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --test world_config --locked -E 'test(=built_in_type_extends_only_a_built_in_type)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --test world_config --locked -E 'test(=built_in_types_hold_only_quirks_rules_and_scripts)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)a_call_for_the_ic_lines_sets_ic_and_names_no_kind$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)a_paced_wait_gives_its_input_after_its_time$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_change_for_each_step)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_command_during_a_paced_send)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_second_paced_send_to_the_same_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_stop_between_two_texts)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_stop_with_a_text_at_the_server)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_text_that_starts_with_a_slash)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_typed_line_during_a_paced_send)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_typed_text_with_no_answer)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_world_that_is_down)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=a_world_that_the_core_does_not_have)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=another_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=no_answer_in_time)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=no_paced_send)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=no_wait)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_edges_of_the_count)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_edges_of_the_wait)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_focus_moves)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_history)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_last_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_paced_send_of_another_world_goes_on)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_second_of_three_texts)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_server_refuses_the_second_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_server_stops)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_stream_ends_with_a_text_at_the_server)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test paced --locked -E 'test(=the_wait_after_the_answer)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=a_character_with_no_key)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=a_line_of_another_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=a_long_line_between_two_short_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=a_sent_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=a_size_limit_and_no_line_break)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=a_size_that_equals_the_limit)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=a_world_with_a_running_send)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=a_world_with_no_quote_value)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=a_world_with_the_wait_0)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=an_empty_line_at_the_edge_of_a_group)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=an_empty_line_between_two_paragraphs)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=an_empty_line_inside_a_group_counts)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=an_escape_of_the_space)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=no_color)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=one_byte_over_the_limit)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=only_empty_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=the_count_of_the_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=the_escape_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=the_order_of_the_journal)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=the_plan_of_a_quote)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=the_prefix)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=the_size_counts_bytes_after_the_escape)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=the_texts_go_with_the_wait_of_the_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=three_lines_and_an_empty_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test quote --locked -E 'test(=two_groups)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_closed_view_drops_the_find)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_for_the_ic_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_in_two_calls)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_that_fails)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_that_gives_a_held_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_that_gives_a_line_far_away)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_that_gives_no_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_toward_newer_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_toward_older_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_with_an_empty_search_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_find_with_no_event)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_search_for_kinds_stays_as_it_was)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=a_world_that_does_not_show)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=an_empty_search_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=an_open_search)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=newer_lines_after_the_newest)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=older_ic_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=open_lines_with_no_find)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_call_of_a_search_for_ic_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_ic_lines_around_an_event)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_matched_characters_of_a_held_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_newest_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_newest_lines_of_a_world_that_does_not_show)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_next_page)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_order_of_the_journal)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_search_stays)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_sent_lines_around_an_event)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_server_is_gone)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_text_stays_for_new_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=the_two_calls)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=three_quick_finds)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test live_games --locked --run-ignored only --profile games -E 'test(=tinymux)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=each_default_chord_still_works)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_a_quote)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_the_help)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_stops_a_send)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=top_row_counts_the_sends_that_wait)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_leader_starts_arrange_mode)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_key_of_the_search_view_under_the_key_of_the_search)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_move_stops_at_each_end)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_move_with_no_match)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_page_and_the_ends_of_the_list)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_printable_key_types_its_character)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=another_key_moves_the_selection)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=ctrl_r_again_moves_up)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_key_of_the_search_wins_over_a_plain_letter)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_modal_table_wins_over_the_key_of_the_search)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=up_and_down)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_find_key_during_a_range)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_find_that_still_runs)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_kept_range)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_key_of_search_with_a_modal_key_under_it)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_key_of_the_panes_in_the_view)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_layer_sets_the_part)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_layer_that_binds_the_entry)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_line_of_two_rows)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_long_line_with_a_color)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_long_line_wraps)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_mark_and_its_removal)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_mark_entry_is_no_command)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_mark_far_from_the_selection)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_mark_key_in_an_open_range)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_mark_on_a_sent_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_marked_line_in_a_range)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_marked_row_and_the_selected_row)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_marked_row_that_is_selected)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_match_far_before_the_loaded_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_match_in_a_line_that_is_not_selected)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_modal_entry_is_no_command)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_move_clears_the_note)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_new_journal)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_new_line_does_not_come_into_the_view)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_new_search_starts_empty)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_new_view_has_no_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_paste_goes_to_the_search_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_quote_of_two_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_range_in_the_ic_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_range_of_the_size_of_the_view)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_range_of_the_size_of_the_view_toward_newer_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_range_over_sent_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_range_past_1000_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_range_that_grows_and_shrinks)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_range_upward_and_downward_of_its_start)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_read_that_still_runs)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_resize_closes_the_view)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_typed_prefix_changes_the_counts)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_world_with_a_running_send)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_world_with_no_sent_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=above_the_editor)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=an_empty_prefix)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=an_empty_search_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=an_erased_search_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=another_key_for_the_kinds)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=another_key_for_the_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=another_key_for_the_older_match)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=another_key_opens_the_view)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=another_kind_and_back)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=back_to_the_newest_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=backspace_keeps_the_selection)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=ctrl_a_with_the_built_in_keys)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=ctrl_f_in_the_view)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=ctrl_f_opens_the_view)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=ctrl_p_and_ctrl_n)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=down_and_up)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=each_character_moves_the_selection)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=enter_goes_to_the_older_match)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=enter_with_an_empty_search_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=esc_drops_an_open_range)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=esc_in_the_review_step)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=newer_lines_than_the_search)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_line_matches)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_marked_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_newer_match)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_older_match)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_room)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_selected_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_world_has_the_focus)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=no_world_in_focus)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=older_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=one_esc)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=one_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=tab_during_a_range)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=tab_in_the_list_of_commands)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_colors_of_the_game)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_command_gives_the_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_command_opens_the_view)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_date_follows_the_selection)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_find_keys_in_the_list_of_commands)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_fourth_step)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_keys_in_the_list_of_commands)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_keys_of_the_marks_in_the_review_step)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_limit_of_the_prefix)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_line_1001)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_lines_between_two_matches)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_list_of_commands_opens_the_view)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_marked_lines_in_the_order_of_the_journal)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_matched_characters)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_pane_stays)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_place_stays)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_prefix_of_the_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_prefix_stays_after_a_step_back)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_quote_command_gives_the_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_review_key_with_a_range_past_1000_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_search_text_stays)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_selected_line_matches)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_sent_lines_show_with_the_game_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_server_is_gone)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_text_of_the_editor_stays)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_time_of_a_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_world_and_the_kinds)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_world_leaves_the_list)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=three_steps)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=two_groups)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=typed_text_does_not_reach_the_editor)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=typed_text_during_a_range)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=typed_text_with_a_range_past_1000_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=up_and_down)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test send --locked -E 'test(=a_typed_line_behind_a_paced_send)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test send --locked -E 'test(=a_world_that_is_not_in_focus)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test send --locked -E 'test(=the_steps_of_a_quote_of_two_texts)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_marked_row_in_24_bit_color)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test search --locked -E 'test(=newer_lines_after_an_answer_with_no_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_find_on_the_oldest_loaded_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_find_key_with_no_search_text_during_a_range)'` (round 9)
 
 ## Dropped
 
@@ -691,63 +686,16 @@ None.
 
 ## Lens notes
 
-- verify: Each task of apply.json is done, so no open-task finding.
-- verify: The read checks of tasks 1.6, 2.3, 2.4, 3.3, 4.3 and 5.6 hold: configuration.md, journal-storage.md, server-and-clients.mdx, model.c4 and client.md each make their statement.
-- verify: Read check of task 1.1: D8 of design.md states the facts of TinyMUX, PennMUSH and RhostMUSH and gives a source for each. No repository file contradicts it. The documentation of the games is outside the repository, so this review could not compare D8 with it.
-- verify: I12 and I13 name crates/mu-model/src/state/search.rs and their tests three_quick_finds and a_find_that_gives_a_line_far_away. Both tests exist, and both passed.
-- verify: The tests of this batch compare an Effect with SearchKinds::Ic. The unit test a_call_for_the_ic_lines_sets_ic_and_names_no_kind of calls.rs proves that Ic becomes ic with no kind, so the IC scenarios rest on both tests.
-- verify: journal-storage.md records 4 of 91 runs in which an append waited more than 100 ms while the second call ran. Task 2.3 says to stop and tell the owner in that case. The page explains the result, and the task is done. This review cannot see whether the owner was told.
-- verify: Prior rows R-30 and R-31 are gone at head: crates/mu-cli/tests/client.rs a_marked_row_in_24_bit_color runs with COLORTERM truecolor and asserts the 24-bit color of the marked row, so a draw that ignores truecolor for modal-marked (view.rs:277) fails it.
-- verify: a_layer_sets_the_part gives the client the theme fields modal-marked.bold and modal-marked.underline through apply_config, as the server sends them, and not through a clients/global.toml file. The layer parse of [theme] is generic over Part::ALL, which holds ModalMarked (crates/mu-config/src/theme.rs:100).
-- verify: Task 5.3 names crates/mu-tui/src/theme.rs for the part, but that file maps each part generically through patch(), so it needs no change; the behaviour holds.
-- verify: This one entry grades both requirements named 'The keys move the selection': the ADDED one of specs/search-view/spec.md and the MODIFIED one of specs/history-search/spec.md.
-- verify: Search view: the selection is an index into the held lines (SearchView::move_selection), so modal-up and modal-down move by one line, and a line of several wrap rows takes one step. The other move entries use the same ModalMove::target as the entry view, with page_step of the rows in view. A move to the oldest held line asks for older lines, and a move down from the newest held line asks for newer lines, so a move stops only at the ends of the journal; back_to_the_newest_line walks 1500 lines to t1 and back to t1500.
-- verify: R-27 is gone: a_line_of_two_rows now draws at 80 by 24 before Up and asserts that the view has 3 rows, so the line of 100 letters fills two rows when Up runs.
-- verify: The scenario 'A line of two rows' selects the wrapped line and presses Up. A move by row that starts from the top row of the selected line would give the same result; only Down from a wrapped line would tell the two apart. The test follows the scenario as written, so this is a remark on the scenario and no finding.
-- verify: History search: modal_entry in update.rs treats a modal key bound to one of the seven entries of SEARCH_VIEW_ENTRIES as not bound, so Ctrl+R (search-range by default) and Ctrl+T (search-mark by default) under history-search run modal-up. ctrl_r_again_moves_up and a_key_of_the_search_view_under_the_key_of_the_search each fail without that rule, because the modal keymap then gives an entry that does nothing in the history search.
-- verify: The tests of this requirement run synchronously through serve() and wait on no other component, so they have no wait to check.
-- verify: the_default_sequences_follow_the_leader in crates/mu-tui/tests/keymap.rs compares the bound sequences with Keymap::DEFAULT_SEQUENCES itself, so it proves 'and no other' against the constant, not the list of the requirement. The list of the constant matches the 16 sequences of the requirement at head, and each new sequence has a behaviour test, so this lowers no grade.
-- verify: The test of 'The leader opens a quote' reads SearchView::header, the text that the frame draws after the title, and not the drawn top row of the frame.
-- verify: unlisted-edge: quote.rs checks the 1000-line limit on the given entries before it removes duplicate sequence numbers, so 1001 entries that hold 1000 distinct lines are refused. D4 puts the limit in step 1 before the dedup of step 2, so the code follows the design. The search view gives each marked line once.
-- verify: The scenario 'The plan of a quote' gives the same prefix as the prefix of the world, so it cannot tell the two apart. The code returns the prefix of the world (texts.rs:119), and the terminal client asks for the plan with an empty prefix and takes plan.prefix (crates/mu-tui/src/update.rs:719), so a plan that echoed the given prefix would fail the search-view test the_prefix_of_the_world.
-- verify: The test no_color gives a FoundLine whose text holds a raw SGR code. A page of the core already gives the text with no color code (edge.rs:267), so plain() in quote.rs is a second guard. The test fails without it.
-- verify: Invariants I1, I2 and I3 are enforced in crates/mu-model/src/quote.rs, and their property tests a_group_is_under_the_limit_or_one_line, the_texts_hold_each_line_in_order and the_plan_counts_the_texts_of_the_quote exist in crates/mu-model/tests/quote.rs, with white-space escape keys and blank lines inside groups in the generator.
-- verify: The 500 ms wait of 'The texts go with the wait of the world' is asserted as the after value of Effect::PacedWait. The sleep itself is the unit test a_paced_wait_gives_its_input_after_its_time in crates/mu-model/src/calls.rs:502, which a verification run passed. The test of the scenario feeds Input::PacedWait directly and relies on no real wait.
-- verify: a_pattern_that_comes_after_the_line now waits for SETTINGS_APPLIED, which on_replace records after publish (session.rs:1001-1021), so the wait proves the published patterns that Portal::exclude reads. Prior R-28 is fixed.
-- verify: a_pattern_that_backtracks_too_much reaches the Failed path: the decision page journal-storage.md line 131 records that this pattern on 40 letters a passes the backtrack limit of rules.rs BACKTRACK_LIMIT. Its input does not show that the drop test goes on with the next pattern on the same failed line, since ^zzz does not match that line. The code does go on (rules.rs:845-856, judge returns None and the loop continues), so no grade is lowered.
-- verify: a_match_outside_the_lock proves I10 by structure: Journal::search takes no drop test, and search_dropping calls judge only on the events of a finished journal call (journal.rs:214-234).
-- verify: The live test builds its texts with its own helper quote_text (live_games.rs:420), not with the function of crates/mu-model/src/quote.rs. The requirements ask the live test to prove the quote values of the type, and task 1.5 asks for this helper, so this is no finding. The live test proves the values, and the tests of crates/mu-model/tests/quote.rs prove the function.
-- verify: The world of the live test extends the built-in type tinymux and sets no quote field (live_games.rs:633-647), so world.quote at line 281 holds the values of tinymux.toml. An empty escape table, an empty prefix or max_bytes 0 each make the test fail: the unescaped [add(1,2)] evaluates, a text with no prefix runs as a command, and lines_of_the_limit underflows at line 441.
-- verify: The group of the limit: prefix 6 bytes, 41 lines of 70 characters, 41 line breaks %r of 2 bytes, and a last line of 42 characters give 3000 bytes. Line 492 asserts this before the send. The rows of prior R-5 (a group that stayed under the limit) no longer hold.
-- verify: The verification runs of mise run test:games and of the test tinymux with --run-ignored only both exited 0.
-- verify: D11 says CI runs the live test for a change of a built-in type: .github/workflows/games.yml:18 lists crates/mu-core/src/world/types/** and line 53 runs mise run test:games.
-- verify: Prior rows R-1, R-3, R-15, R-16, R-21 and R-29 were read against head: the late set of PacedSends keeps a paced text out of the editor after the end of the stream, paced_refusal refuses a world with a released send, the property test a_paced_send_loses_no_typed_text exists, a_world_that_the_core_does_not_have exists, and I14 now names crates/mu-model/src/texts.rs. None is raised again.
-- verify: Invariants I4, I5, I6, I7 and I14 of design.md: each Enforced path holds the check, and each named test exists in crates/mu-model/tests/paced.rs.
-- verify: a_change_for_each_step: at the start and at the end the count unsent of the part Worlds changes anyway, but at the second text unsent stays 1, so that step of the test depends on the paced info of the snapshot.
-- verify: The scenario 'No answer in time' feeds the refusal NoAnswer that the driver gives at the time limit of a call. The 30 s limit itself is code of mu-client from before this change.
-- verify: Batch 9 reads no read check of tasks.md, as a batch other than 1.
-- verify: a_key_of_the_panes_in_the_view cannot fail if Ctrl+N had no binding in the modal context. With the built-in keys, Ctrl+N of the panes is history-next, which moves no focus, and a key of the panes does not reach a modal. The binding itself is proven by ctrl_p_and_ctrl_n and no_newer_match, so the requirement keeps its grade.
-- verify: The helper matched() of crates/mu-tui/tests/search_view.rs counts a cell as matched only with the color #61afef and bold. So the negative checks of 'The matched characters' and 'An erased search text' would pass for a cell with that color and no bold. The view patches the style of modal-match as one style, so that failure is unlikely.
-- verify: unlisted-edge: a search text of white space only. SearchView::text_changed and Core::around_find start no find for it, so the selection stays and no note shows. No scenario covers it, and Not covered of design.md does not list it.
-- verify: unlisted-edge: a move of the selection while a find runs. The answer of the find then still selects its line, over the move. No scenario covers it, and Not covered of design.md does not list it.
-- verify: The tests of this batch run the real core of mu-model inside the client, with a fake server in the test (Journal::answer). They have no waits: each answer goes in synchronously through serve().
-- verify: The review step draws its rows with no style of modal-marked: is_marked returns false in the review step (crates/mu-tui/src/search_view.rs:548). The sentence 'A marked line that the view shows SHALL have the style of modal-marked' can be read to cover the review step. D6 says the review step shows the copies 'as plain text', so this is read as the decided form and raises no finding.
-- verify: With marks and no selected line, for example after Tab to sent lines in a world with none, search-quote does nothing and shows no warning (search_view.rs:412). 'A key opens the review step' says the review step shows WHEN at least one line is marked, but 'The marks have modal entries' says each mark entry does nothing with no selected line. The code follows the second requirement. The spec could state which rule wins.
-- verify: The tests of this batch run the client synchronously through serve() in crates/mu-tui/tests/search_view.rs, so no wait is involved.
-- verify: No row of prior.json falls on the requirements of this batch with its defect still present: R-25 and R-34 (the review-step guards) are fixed by the Esc checks of the_keys_of_the_marks_in_the_review_step at lines 1970-1976, and R-8 and R-20 are covered by the tests of the 1000 limit and of both range sizes.
-- verify: three_steps, the_command_opens_the_view and the IC rows of this batch get their IC filter from the fake server of crates/mu-tui/tests/search_view.rs, which reads SearchKinds::Ic from the effect. The view sends the IC kinds and draws the answer. The conversion of SearchKinds::Ic to the field ic in crates/mu-model/src/calls.rs belongs to another batch.
-- verify: ctrl_f_in_the_view would also pass without the rule at crates/mu-tui/src/update.rs:551, because the modal keymap binds neither Ctrl+F nor F. The test is older than this change. The rule itself has a test that fails without it: a_key_of_search_with_a_modal_key_under_it.
-- verify: unlisted-edge: an Up at place 0 that only starts the read of older lines does not move the selection once the lines come, because only a move down keeps a pending move. Inside the normal flow the read starts when the selection reaches place 0, so the user does not see it. ver-1 names the path where the user does.
-- verify: Task 5.5 asks each test of crates/mu-tui/tests/send.rs to set its wait in global.toml. The helper quoted() sets wait_ms 500 in the QuoteValues of the ListWorlds reply instead (send.rs:78). The terminal client never reads global.toml, so the scenarios lose nothing; recorded here only.
-- verify: The count of the waiting texts is Sends::waiting plus PacedSends::kept (crates/mu-model/src/state.rs:356). With the refusal of D5 that keeps Sends at one paced text (texts.rs:143) and the keep of typed texts during a paced send (texts.rs:51), no text of a paced send enters the count. the_steps_of_a_quote_of_two_texts asserts the exact row with a second text left, so a count that held paced texts fails it.
-- verify: The tests of this batch drive the model synchronously: the end of the paced wait is a message the test delivers itself (send.rs:105), so no test of this batch relies on a wait.
-- verify: The sentence of 'A later layer replaces a field of quote' also covers the list exclude. No scenario or test replaces an exclude list across layers. The code holds: the merge uses Figment merge, which replaces an array whole (figment2 coalesce.rs, Order::Merge => other), as names.patterns already relies on.
-- verify: The test the_values_of_tinymux checks the count of 12 escape entries and the entry for % only, as its scenario says. The other 11 entries of tinymux.toml match the sentence by a read, and the live test of task 1.5 sends each escaped character.
-- verify: The value -1 of quote.max_bytes and quote.wait_ms is refused by the u32 parse and not by check_quote_numbers. The scenario asks only that the error names the file and the field, and the test asserts both.
-- verify: Decisions D3 (the fields in LayerFile, the limits in check.rs, the merge, Quirks taking prefix, escape and max_bytes only, show printing five fields) and D8 (the values in tinymux.toml, no quote value in pennmush.toml and rhostmush.toml) match the code at head.
-- verify: The wait of new_values_after_a_reload and of a_client_learns_the_new_prefix is proven: only Session::publish (session.rs:768) and an added or removed world bump list_changes, and the store hash of the watch covers only clients/ and notices, so a change of games/alpha.toml moves the watch only after the session published its new quote values.
-- verify: The doc comment of Portal::list_changes (crates/mu-core/src/portal.rs:384) names a new line break or new NameSettings as a change of the list, but a publish of new quote values or images now also counts. No behaviour depends on the comment.
-- verify: A fake world takes the global quote table only at the start of the server, as it takes the global rules and scripts. No requirement of this batch asks a reload to change a fake world.
+- verify: R-35 is gone for its named input: an answer with no line and next 60, then an answer with the events 50 to 1, now sets newer to 50 (search.rs:673-677). The test newer_lines_after_an_answer_with_no_line asserts Before(60) and then After(50), and it fails with After(0) if the fix is removed. ver-1 is another input of the same rule: a failed call before the first line.
+- verify: The rows R-36 to R-40 belong to requirements outside this batch, and were not read, as the retry rules say. R-38 (the wait of a_marked_row_in_24_bit_color) names no requirement of a retry requirements line of this batch; if no batch grades 'A marked row of the search view has a style', no agent reads it in this round.
+- verify: This is a retry, so the read checks of tasks.md were not read again: their documents did not change for the fixes.
+- verify: R-39 is gone: a_second_paced_send_to_the_same_world now has the server take `one` before the second start (paced.rs:158-159), so Sends holds no text of alpha/aria and only self.paced.runs(world) at texts.rs:143 refuses the start. Without that check, PacedSends::start (state/paced.rs:133) inserts a new send and returns `three`, so begun[0] is true and the asserted [false, true] fails.
+- verify: R-42 is gone with R-39: each scenario of 'A world has one paced send at a time' now has a test that fails without its check. a_typed_text_with_no_answer fails without the released check of texts.rs:143, because send_paced then returns true.
+- verify: Only three places give a text to Sends (texts.rs:53, 153, 170). A typed text during a paced send is kept (texts.rs:51), the next paced text goes only when Sends holds no text of the world (texts.rs:152), and the kept texts go only after the paced send ended, so no paced text waits behind another text of its world.
+- verify: R-36, R-37, R-40, R-43, R-44 and R-45 are gone at head: SearchView::find checks the empty text before keep_range (search_view.rs:638), a_mark_key_in_an_open_range now moves Down after Ctrl+T so a mark of t8 would show (search_view.rs tests:1497), and set_lines asks for older lines when a find or new lines bring the selection to place 0 (search_view.rs:750-753), with a_find_on_the_oldest_loaded_line as its test.
+- verify: The new tests a_find_on_the_oldest_loaded_line and a_find_key_with_no_search_text_during_a_range each fail with the code of round 8: without the ask in set_lines, Up at place 0 only starts the read and t201 stays selected; with keep_range before the empty check, Enter closes the range and the later Up still counts 3.
+- verify: The spec text is still in conflict for one input, though the code now picks the side that D6 supports. 'A find or a change of the kinds keeps an open range as marks' still says that search-older, search-newer and modal-run keep an open range, with no exception for an empty search text. 'The keys go to the next match' says that these entries do nothing with an empty search text. That requirement is graded in another batch. Its spec sentence could add the exception so that the two requirements agree.
+- verify: The follow_search recursion in crates/mu-tui/src/update.rs:742 stops: after Ask::More the core reads, so set_lines sees reading and asks nothing, and a later set_lines at place 0 with the same line has then equal to (0, held).
 
 ## Ledger
 
@@ -787,17 +735,18 @@ None.
 | R-32 | 5 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The keys move the selection"] | resolved | resolved in round 6 from fixed 7abe7b10c0fd371340c6e173aef3e8a594e2453c | 5 |  |  | the requirement 'The keys move the selection' is PARTIAL: This entry grades both requirements with this name. History search: the code and the tests hold for each scenario. Search view: the code moves the selection by one journal line, so the sentence holds. But the only test of 'A line of two rows' presses Up before any draw, so the line is not wrapped and fills one row. The test cannot fail for a move by row (ver-1). |
 | R-33 | 5 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Enter in the review step sends the quote"] | resolved | resolved in round 7 from fixed 5fa61cc969d618ac27babacb1a60c38b4d6463f2 | 6 |  |  | the requirement 'Enter in the review step sends the quote' is PARTIAL: The code holds: send_quote gives the core the quote and closes the view only when the core took it, and mark, range, next_kinds, find and review return in the review step. But the only test of the scenario "The keys of the marks in the review step" passes with those guards removed, because the review step draws no state that they change (ver-1). So no test fails without the rule that these entries do nothing in the review step. |
 | R-34 | 6 | 7 | blocker | in-change | false-test | ["path","crates/mu-tui/src/search_view.rs",412] | resolved | resolved in round 7 from fixed 5fa61cc969d618ac27babacb1a60c38b4d6463f2 | 6 |  |  | the_keys_of_the_marks_in_the_review_step still passes when the in_review guard of SearchView::review is removed. A second Alt+Enter in the review step then runs review again: it builds the same review lines from the marks, selects row 0 and gets the same plan synchronously in follow_search, so the draw is equal. It also overwrites `behind` with the review lines, so after Esc the view holds only the plain copies of `two` and `four`. The checks after Esc pass anyway: the kinds, the search text and the marks are unchanged, the selected row 0 is `two` because the oldest mark is also the selected line of the view, marked_rows draws `two` and `four`, and Up at row 0 marks nothing. No assertion reads the rows of the view after Esc, so the rule that search-quote does nothing in the review step has no test that fails without it. |
-| R-35 | 8 | 8 | blocker | in-change | wrong-behaviour | ["path","crates/mu-model/src/state/search.rs",665] | fixed | 0f698300701a1bce7360f74b77e1b31a25d55f26 | 8 |  | severity? should-fix 0.67 | A read of the newest lines whose first answer holds no line but names a next place leaves Around.newer at 0. Only that first answer counts as the newest read, so the later answer with lines does not set newer. A read of newer lines then calls After(0), which gives the oldest lines of the world and appends them after the newest ones, out of the order of the journal. |
-| R-36 | 8 | 8 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/search_view.rs",1484] | fixed | 1f80178cc0f97e06ae881b5656cecaea29e131c0 | 8 |  |  | a_mark_key_in_an_open_range still passes when the range guard of SearchView::mark is removed. Without the guard, Ctrl+T on t8 adds a mark to t8, but t8 is also in the open range t9..t8, and marked_count and is_marked count a line that is marked and in the range one time. So the bottom row still holds 2 marked and the marked rows are still t8 and t9. The rule that search-mark does nothing while a range is open has no test that fails without it. |
-| R-37 | 8 | 8 | blocker | in-change | wrong-behaviour | ["artifact",["specs/search-view/spec.md","Requirement: The view reads older and newer lines from the journal"],"WHEN the selection reaches the oldest loaded line, and the journal holds older lines, the view SHALL load 100 more of them."] | fixed | 1f80178cc0f97e06ae881b5656cecaea29e131c0 | 8 |  | severity? should-fix 0.73 | The view reads older lines only when a move entry lands on the oldest held line. A find that selects a held line ends with no read, and set_lines asks for nothing. Example: the journal holds t1 to t300 of alpha/aria, and the view holds t201 to t300. The user types t201. The find gives t201, which the view holds, so it selects place 0 and loads no older lines, though t1 to t200 exist. The first Up then only starts the read and does not move the selection. The requirement says the view SHALL load 100 more lines when the selection reaches the oldest loaded line. |
-| R-38 | 8 | 8 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/client.rs",3779] | fixed | eef3f8c38ed6bb236acb32763254de45a9efff84 | 8 |  | severity? should-fix 0.70 | a_marked_row_in_24_bit_color sends Ctrl+T and Up as soon as the frame title 'Search: alpha/aria' shows. That title is drawn in the first frame after Ctrl+F, while the view still shows 'loading' and has no selected line, because Core::around_newest only puts a SearchLines call in the outbox. The page comes later through the changes of the driver, and follow_search gives it to the view with set_lines. Order in which the test fails with correct code: Ctrl+F opens the view, the loop draws the frame with the title and 'loading', the test sees the title and writes Ctrl+T and Up, the select of the loop takes these terminal events before the change with the page, SearchView::mark finds no selected line and returns, the page then arrives and selects the answer with no mark, and wait_cells times out. |
-| R-39 | 8 | 8 | blocker | in-change | false-test | ["path","crates/mu-model/tests/paced.rs",157] | fixed | eef3f8c38ed6bb236acb32763254de45a9efff84 | 8 |  | severity? should-fix 0.65 | The test a_second_paced_send_to_the_same_world still passes when the check self.paced.runs(world) of paced_refusal is removed. The test starts the first paced send with the wait 0 and never answers `one`, so `one` is the released send of alpha/aria in Sends. The second check of the same line, sends().released(world).is_some(), then refuses the second start with the same warning `a send to alpha/aria still runs`. The check of a running paced send is needed only while the paced send waits between two texts, with no text at the server. Without it, PacedSends::start inserts a new Paced over the old one, and the texts that are left and the typed texts that it keeps are lost. The test of the quote, a_world_with_a_running_send in crates/mu-model/tests/quote.rs, has the same order (a text at the server), and the property test a_paced_send_loses_no_typed_text asserts no refusal and no warning, so no test fails deterministically without the check. |
-| R-40 | 8 | 8 | blocker | in-change | unmet-requirement | ["path","crates/mu-tui/src/search_view.rs",638] | fixed | 1f80178cc0f97e06ae881b5656cecaea29e131c0 | 8 |  | severity? should-fix 0.64 | With an empty search text and an open range, Enter, Ctrl+P or Ctrl+N keeps the range as marks and closes it. SearchView::find calls keep_range before it checks the empty text. The requirement says that with an empty search text these entries do nothing. Example: the rows t1 to t9, a range opened at t9, the selection at t7 and no search text. Enter closes the range, so a later Up still shows 3 marked and not 4. The range requirement of another batch says that these entries keep an open range, so the spec gives two results for this input. D6 says the view keeps the range 'before it asks the core' for a find, and here no find is asked. |
-| R-41 | 8 | 8 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The core opens the newest lines of a world"] | fixed | 0f698300701a1bce7360f74b77e1b31a25d55f26 | 8 |  |  | the requirement 'The core opens the newest lines of a world' is PARTIAL: The sentence says: 'These lines SHALL be the lines around a line of the core, and each rule of the lines around a line SHALL hold for them.' Input: around_newest of alpha/aria, a first answer with no event and next 60, then an answer with the events 50 to 1. Around.newer stays 0, so a read of newer lines calls After(0) in place of After(50), and the oldest lines of the world land after the newest ones (ver-1). The other parts hold: one call with no start and the limit 100, and no call for a world that does not show. |
-| R-42 | 8 | 8 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A world has one paced send at a time"] | fixed | eef3f8c38ed6bb236acb32763254de45a9efff84 | 8 |  |  | the requirement 'A world has one paced send at a time' is PARTIAL: The code holds the sentence: paced_refusal refuses a world with a paced send or a released send, and a paced text never waits behind another text. But the only test of the scenario 'A second paced send to the same world' keeps the first paced text at the server, so the check of a released send refuses the second start by itself, and the test passes with the check of a running paced send removed (ver-1). |
-| R-43 | 8 | 8 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The keys go to the next match"] | fixed | 1f80178cc0f97e06ae881b5656cecaea29e131c0 | 8 |  |  | the requirement 'The keys go to the next match' is PARTIAL: The sentence 'With an empty search text, these entries SHALL do nothing.' does not hold for one input: an empty search text, an open range from t9 to t7, and Enter. SearchView::find runs keep_range before the check of the empty text, so the range closes and its lines get marks (ver-1). The finds with a text hold, and each scenario has a test that fails without its behavior. The range requirement of another batch asks for the opposite on this input, so the spec has to settle which rule wins. |
-| R-44 | 8 | 8 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A key starts a range and keeps it"] | fixed | 1f80178cc0f97e06ae881b5656cecaea29e131c0 | 8 |  |  | the requirement 'A key starts a range and keeps it' is PARTIAL: The code holds the whole sentence: range() opens a range at the selected line or keeps it, range_lines leaves out sent lines, and mark() returns while a range is open. But the only test of the scenario 'A mark key in an open range' still passes when that guard is removed, because a line that is marked and in the range counts one time (ver-1). So no test fails without the rule that search-mark does nothing in an open range. |
-| R-45 | 8 | 8 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The view reads older and newer lines from the journal"] | fixed | 1f80178cc0f97e06ae881b5656cecaea29e131c0 | 8 |  |  | the requirement 'The view reads older and newer lines from the journal' is PARTIAL: The sentence says: 'WHEN the selection reaches the oldest loaded line, and the journal holds older lines, the view SHALL load 100 more of them.' The view asks for older lines only in move_selection. With t1 to t300 in the journal and t201 to t300 held, typing t201 finds the held line t201 and selects place 0, and no read of t101 to t200 starts (ver-1). The three scenarios hold, and their tests assert them. |
+| R-35 | 8 | 9 | blocker | in-change | wrong-behaviour | ["path","crates/mu-model/src/state/search.rs",665] | resolved | resolved in round 9 from fixed 0f698300701a1bce7360f74b77e1b31a25d55f26 | 8 |  | severity? should-fix 0.67 | A read of the newest lines whose first answer holds no line but names a next place leaves Around.newer at 0. Only that first answer counts as the newest read, so the later answer with lines does not set newer. A read of newer lines then calls After(0), which gives the oldest lines of the world and appends them after the newest ones, out of the order of the journal. |
+| R-36 | 8 | 9 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/search_view.rs",1484] | resolved | resolved in round 9 from fixed 1f80178cc0f97e06ae881b5656cecaea29e131c0 | 8 |  |  | a_mark_key_in_an_open_range still passes when the range guard of SearchView::mark is removed. Without the guard, Ctrl+T on t8 adds a mark to t8, but t8 is also in the open range t9..t8, and marked_count and is_marked count a line that is marked and in the range one time. So the bottom row still holds 2 marked and the marked rows are still t8 and t9. The rule that search-mark does nothing while a range is open has no test that fails without it. |
+| R-37 | 8 | 9 | blocker | in-change | wrong-behaviour | ["artifact",["specs/search-view/spec.md","Requirement: The view reads older and newer lines from the journal"],"WHEN the selection reaches the oldest loaded line, and the journal holds older lines, the view SHALL load 100 more of them."] | resolved | resolved in round 9 from fixed 1f80178cc0f97e06ae881b5656cecaea29e131c0 | 8 |  | severity? should-fix 0.73 | The view reads older lines only when a move entry lands on the oldest held line. A find that selects a held line ends with no read, and set_lines asks for nothing. Example: the journal holds t1 to t300 of alpha/aria, and the view holds t201 to t300. The user types t201. The find gives t201, which the view holds, so it selects place 0 and loads no older lines, though t1 to t200 exist. The first Up then only starts the read and does not move the selection. The requirement says the view SHALL load 100 more lines when the selection reaches the oldest loaded line. |
+| R-38 | 8 | 9 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/client.rs",3779] | resolved | resolved in round 9 from fixed eef3f8c38ed6bb236acb32763254de45a9efff84 | 8 |  | severity? should-fix 0.70 | a_marked_row_in_24_bit_color sends Ctrl+T and Up as soon as the frame title 'Search: alpha/aria' shows. That title is drawn in the first frame after Ctrl+F, while the view still shows 'loading' and has no selected line, because Core::around_newest only puts a SearchLines call in the outbox. The page comes later through the changes of the driver, and follow_search gives it to the view with set_lines. Order in which the test fails with correct code: Ctrl+F opens the view, the loop draws the frame with the title and 'loading', the test sees the title and writes Ctrl+T and Up, the select of the loop takes these terminal events before the change with the page, SearchView::mark finds no selected line and returns, the page then arrives and selects the answer with no mark, and wait_cells times out. |
+| R-39 | 8 | 9 | blocker | in-change | false-test | ["path","crates/mu-model/tests/paced.rs",157] | resolved | resolved in round 9 from fixed eef3f8c38ed6bb236acb32763254de45a9efff84 | 8 |  | severity? should-fix 0.65 | The test a_second_paced_send_to_the_same_world still passes when the check self.paced.runs(world) of paced_refusal is removed. The test starts the first paced send with the wait 0 and never answers `one`, so `one` is the released send of alpha/aria in Sends. The second check of the same line, sends().released(world).is_some(), then refuses the second start with the same warning `a send to alpha/aria still runs`. The check of a running paced send is needed only while the paced send waits between two texts, with no text at the server. Without it, PacedSends::start inserts a new Paced over the old one, and the texts that are left and the typed texts that it keeps are lost. The test of the quote, a_world_with_a_running_send in crates/mu-model/tests/quote.rs, has the same order (a text at the server), and the property test a_paced_send_loses_no_typed_text asserts no refusal and no warning, so no test fails deterministically without the check. |
+| R-40 | 8 | 9 | blocker | in-change | unmet-requirement | ["path","crates/mu-tui/src/search_view.rs",638] | resolved | resolved in round 9 from fixed 1f80178cc0f97e06ae881b5656cecaea29e131c0 | 8 |  | severity? should-fix 0.64 | With an empty search text and an open range, Enter, Ctrl+P or Ctrl+N keeps the range as marks and closes it. SearchView::find calls keep_range before it checks the empty text. The requirement says that with an empty search text these entries do nothing. Example: the rows t1 to t9, a range opened at t9, the selection at t7 and no search text. Enter closes the range, so a later Up still shows 3 marked and not 4. The range requirement of another batch says that these entries keep an open range, so the spec gives two results for this input. D6 says the view keeps the range 'before it asks the core' for a find, and here no find is asked. |
+| R-41 | 8 | 9 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The core opens the newest lines of a world"] | fixed | 9f2ad4453f444363526f0bb4c60e126310a7c134 | 9 |  |  | the requirement 'The core opens the newest lines of a world' is PARTIAL: The sentence says: 'These lines SHALL be the lines around a line of the core, and each rule of the lines around a line SHALL hold for them.' Input: around_newest of alpha/aria, a first answer with no event and next 60, then an answer with the events 50 to 1. Around.newer stays 0, so a read of newer lines calls After(0) in place of After(50), and the oldest lines of the world land after the newest ones (ver-1). The other parts hold: one call with no start and the limit 100, and no call for a world that does not show. |
+| R-42 | 8 | 9 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A world has one paced send at a time"] | resolved | resolved in round 9 from fixed eef3f8c38ed6bb236acb32763254de45a9efff84 | 8 |  |  | the requirement 'A world has one paced send at a time' is PARTIAL: The code holds the sentence: paced_refusal refuses a world with a paced send or a released send, and a paced text never waits behind another text. But the only test of the scenario 'A second paced send to the same world' keeps the first paced text at the server, so the check of a released send refuses the second start by itself, and the test passes with the check of a running paced send removed (ver-1). |
+| R-43 | 8 | 9 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The keys go to the next match"] | resolved | resolved in round 9 from fixed 1f80178cc0f97e06ae881b5656cecaea29e131c0 | 8 |  |  | the requirement 'The keys go to the next match' is PARTIAL: The sentence 'With an empty search text, these entries SHALL do nothing.' does not hold for one input: an empty search text, an open range from t9 to t7, and Enter. SearchView::find runs keep_range before the check of the empty text, so the range closes and its lines get marks (ver-1). The finds with a text hold, and each scenario has a test that fails without its behavior. The range requirement of another batch asks for the opposite on this input, so the spec has to settle which rule wins. |
+| R-44 | 8 | 9 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A key starts a range and keeps it"] | resolved | resolved in round 9 from fixed 1f80178cc0f97e06ae881b5656cecaea29e131c0 | 8 |  |  | the requirement 'A key starts a range and keeps it' is PARTIAL: The code holds the whole sentence: range() opens a range at the selected line or keeps it, range_lines leaves out sent lines, and mark() returns while a range is open. But the only test of the scenario 'A mark key in an open range' still passes when that guard is removed, because a line that is marked and in the range counts one time (ver-1). So no test fails without the rule that search-mark does nothing in an open range. |
+| R-45 | 8 | 9 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The view reads older and newer lines from the journal"] | resolved | resolved in round 9 from fixed 1f80178cc0f97e06ae881b5656cecaea29e131c0 | 8 |  |  | the requirement 'The view reads older and newer lines from the journal' is PARTIAL: The sentence says: 'WHEN the selection reaches the oldest loaded line, and the journal holds older lines, the view SHALL load 100 more of them.' The view asks for older lines only in move_selection. With t1 to t300 in the journal and t201 to t300 held, typing t201 finds the held line t201 and selects place 0, and no read of t101 to t200 starts (ver-1). The three scenarios hold, and their tests assert them. |
+| R-46 | 9 | 9 | blocker | in-change | wrong-behaviour | ["path","crates/mu-model/src/state/search.rs",673] | fixed | 9f2ad4453f444363526f0bb4c60e126310a7c134 | 9 |  | severity? should-fix 0.65 | The fix of R-35 sets Around.newer only when a line comes. So a read of the newest lines whose call fails before its first line still has newer 0. The failure keeps the state and allows a later ask for more. A read of newer lines then calls After(0) and gets the oldest lines of the world. Example: around_newest of alpha/aria, the first call fails, the client asks for newer lines and gets the events 1 to 100. It then asks for older lines, and older is still SearchFrom::Newest. The newest events, such as 201 to 300, are spliced before 1 to 100, so a page is not in the order of the journal. The same holds after an answer with no line and next 60 followed by a failed call (older Before(60)). The terminal client does not reach this, because it asks for newer lines only with a selected line. A client of the core can. |
 
 ## Reviewed files
 
@@ -808,7 +757,7 @@ None.
 | architecture/model.c4 | 3677d4c718743f95bb906dd950b9b518b08f05f2 | sha256:09a7ac0f33706faa70a5b0991c4cdf9701d423bdcb23747adf49014194138445 |
 | crates/mu-cli/src/server.rs | 090af0bd1cfd281426ab6dff49262c78162fc6b8 | sha256:a6cc69eed4472fe8fc8982a5b840c20bd64f06c32417ae9ff9ea63bd80035155 |
 | crates/mu-cli/src/world.rs | 3301f69e758178050336128277507bc0581f910d | sha256:c3c817476f76356d9bcb3ba529755a3a85d88a5e86657841b1c33c82fe8f970b |
-| crates/mu-cli/tests/client.rs | f0fe8ed6ed8ff380e63491f212957e51f610d9da | sha256:bfa5337244ec5efa9871fe49c47e2b8f49c10fb4b8a64520502460ec8987d29e |
+| crates/mu-cli/tests/client.rs | f46357a8d3896a4d962bbc785c129d2d22a667be | sha256:fa8bbd1ad692d7a046b097577c34aaecd1699bb5b8d9e12ca925e459660a0395 |
 | crates/mu-cli/tests/config_store.rs | 568b80f5ea9f720a17a6c2233ee90bd8394a76ed | sha256:6381aa41878c4749d4d64d2dda24428b481caa1580dc6b8f572e3a3aad6d2572 |
 | crates/mu-cli/tests/search.rs | 0f3b517b3e6ce1d6834ea4c6131063e8be822526 | sha256:49537f0d06fed92c390f9269e1f1377bfdc74f59bb75443571b71a1a6e8d7c17 |
 | crates/mu-cli/tests/world_config.rs | d53c94f58521a3738ce49dd98f39049142fea55a | sha256:80283e415e40adbfa7ad1a09cc41cdf42ba4ec94d6f556b00ac235e95da11d5c |
@@ -843,13 +792,13 @@ None.
 | crates/mu-model/src/server.rs | 24b0cf0d72a1a2d0066ad3ced7e2d751ad087796 | sha256:ad3d826b937b0c12b099189882305510c4da41db98ce7f749ec21fb7e516ce3f |
 | crates/mu-model/src/state.rs | ebef4cf863eeeedf5d40c3f6f83a86b070fbb95f | sha256:481300fa2ee4e8a9de2eb6a97f3ae9720b7de619bc08683b5d1eb61b888e8635 |
 | crates/mu-model/src/state/paced.rs | 12e26131f72a75c5540e3487897e1f56fcab9ce2 | sha256:b1d93178707e96ea5a7ce76f1c4aed9623e9b7cfc07da3f4edb6a2df47382083 |
-| crates/mu-model/src/state/search.rs | cd7c92858e16aa2ce3faf7731baa0ee2d80e44ea | sha256:6f07c9574ace45b21e60e504d2ebdf4b059c26c21ac3d7066a2ad3db424b34a8 |
+| crates/mu-model/src/state/search.rs | 3c9ed068249b780e0e5626d28b1690e3c21a2dde | sha256:424fac7a64935031a50b3c580ed20bfae21fd0b0321207aa0487e834deca935e |
 | crates/mu-model/src/state/session.rs | 33a114196997b1f4d378562f7e6cbcf174c9f4bb | sha256:ff012110b5571f3dcd23399680250121538fa6b2b127ee821e1ac1745781d453 |
 | crates/mu-model/src/texts.rs | 57a347b0174d2fa5fb16c56e97c73273d3e81a1e | sha256:95071debf6d2bf2bb2a0f4daa5d7be976983fae8b0d9547fa7d3b78b19c7cdd4 |
 | crates/mu-model/tests/changes.rs | 9dad7572265540f83c13a8cab4aedf4ac976c225 | sha256:311c717cb7852dbbf4d7f95fdb484a0f42f6ec8a50a233318e26b10522295d5a |
-| crates/mu-model/tests/paced.rs | f4542f69c891ab4402e57f81465da5f685536bc4 | sha256:8e6163b7b6c1d5a74f379c3eab3b1953a2998992aa403f0fac4becd9a049fdc5 |
+| crates/mu-model/tests/paced.rs | fd581a7b76e057283bd0b8c1249c36c9f393ae16 | sha256:9a8e3447d6bc62dde5a4e680f2687e1b4c96265708d20262b86b76ce975f8bfc |
 | crates/mu-model/tests/quote.rs | 0c9a495e75e235eabab600d09a30915881923b10 | sha256:1fc9e3885d56dfec65aa842cfc780091619362615f45995d7d9dd1306efce148 |
-| crates/mu-model/tests/search.rs | 2f3c79fd9abd8d1b8532284065fc19d480258f61 | sha256:b74010768d11a6fe02802f1985bd36947ee8d9c9de8cfa423beab6f2d9fe37e5 |
+| crates/mu-model/tests/search.rs | 01b40e6d0aa40e87279ab55e715737245093e2d8 | sha256:7d54f1781eb2bb17fafcb555687b520b107e7943ec5acba5ae2c0f9238acb516 |
 | crates/mu-model/tests/support/mod.rs | 3023b16ff9e3a56065ac533661613f1d8e9912ed | sha256:fea1ba3793b2f45c74e2bdd71935614f9079cce4b10b2a5d56328d94d0cacd61 |
 | crates/mu-proto/proto/mu/v1/portal.proto | 3e94e01b3d3ddceb60649aad9bf98a6e3096807d | sha256:0cbda4f99b8c832add86a5bf646be96b372341462600a74bcf841d0e9ad63396 |
 | crates/mu-server/src/convert.rs | e71b1836ac0e0536db5f5500f7fb7ab3005dd23e | sha256:08edbcaf7b38a0f6f4497f6947194042e7f49ea86c8101eaad233d4eeb0ef922 |
@@ -861,13 +810,13 @@ None.
 | crates/mu-tui/src/modal.rs | e7665f7ce527037e2b6cd22aea36adfd3bbf641f | sha256:4ae511e98578e2a5ed00355f26cc372b0ccd2f82115b9f77a64c5009903e0c6e |
 | crates/mu-tui/src/model.rs | e1edc9eb2939863d577b6cc259f6ab4973d89fc5 | sha256:965830296a5cee5477d9b1f3081eb1005871d1c6c3a32e1b02f28306f7d5ab2b |
 | crates/mu-tui/src/registry.rs | 6dbc7badb5671c4b01d1a39dc3a891d475e3d906 | sha256:3f44d0fddc40028b78cf45357bebf1014d1788a54b495df914b1506c95f2dcc4 |
-| crates/mu-tui/src/search_view.rs | faac02937e99a15a27de1182ff64e3ed86074181 | sha256:2db59e05ed429cf42356bac31ac5279c407ed95fc4d3eb5e564e5433f3cc7622 |
-| crates/mu-tui/src/update.rs | 327b865ee1d9a273060a8481394fcb6afc87b0cc | sha256:ae0dd68e8dd17fa8667f2fd4c726f3bb2dadf2d5d5d06c88ba4df7d617441b46 |
+| crates/mu-tui/src/search_view.rs | 9c300d891ca4687d61dc116483c44e27563d5762 | sha256:c4bf1c445cf7be3f690d1dfcd901d4fe13699f75ca308d02f8c5cb4dc414d045 |
+| crates/mu-tui/src/update.rs | 6429e496e93dbab5829e354ca00818230520761b | sha256:a47c5799712a3b3ccb1ca6e0cde05c213d8866560de92c0036210f313978de37 |
 | crates/mu-tui/src/view.rs | bfadc1203148dd36352591bdaa7c71722cd10f22 | sha256:91f2f351d1e8820e91192db6a49fe765c6217ca823467a67705f75d10b31ca0c |
 | crates/mu-tui/tests/app.rs | c8f53137848b0e6599eb14dc36840843e7ed2499 | sha256:708cf097810f74b0d689e553c94f5be6c4857fc25a0f3c6bb2cd47a91545ab80 |
 | crates/mu-tui/tests/history_search.rs | 937e77ef843bb9aefde97ff2c833f822a81b8bc3 | sha256:d1c97d33ad67835709fcf3ac27d4b5845bf1748ee297e4e605f854593828b3f6 |
 | crates/mu-tui/tests/keymap.rs | f7ec96c4c5c1823f6d08fc37b063ba44c010594a | sha256:cf073da75fc5a1eb01a2fa57b70d815081a3b308a25826a2ca7cae4f4682920f |
-| crates/mu-tui/tests/search_view.rs | f5299cbdfd40e92fbd4f046d6054b6c37d2fb6cb | sha256:7ef45e7296c28c40ae2817725fc8f65d255f85be1d0de848e20fa8e0932e8a1b |
+| crates/mu-tui/tests/search_view.rs | a0325f28981140da19c7e0606a5bd7482f7f8d20 | sha256:c9c19cf351f946e162e9bdf3369321e8ad2b2d9cd7eb4a8f023d86a84bc7a348 |
 | crates/mu-tui/tests/send.rs | 0ad47830e079d9ced6b923b9daa3627da7de35a8 | sha256:73d733ed96e3f9ef768bb59b9c42ff4649090ef8883fb1c0417a5c8ed3ad6d55 |
 | crates/mu-tui/tests/snapshots/app__the_look_of_a_small_help_modal.snap | 87c482e8469284953e64de1b2e2f4e78837afdc7 | sha256:7b85fc1d931c8de93bfd6753f513084d5b291c4a2da2f7acca141a6875ed45a6 |
 | crates/mu-tui/tests/snapshots/app__the_look_of_the_help_modal.snap | fd69c043de0fc774f5a849163baf430e4338cf4e | sha256:fea34d746c3b616cf0ed2d38827e86c872f5e2b7558c66832325feda3ed1b692 |
