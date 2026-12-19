@@ -246,11 +246,18 @@ impl Searches {
     }
 
     /// Reads one more step of the lines on the side `toward`. While a read runs, the step waits
-    /// behind it, unless the read already holds that side.
+    /// behind it, unless the read already holds that side. Until the read of the newest lines
+    /// gives its first line, the newer lines are the newest ones, so the step goes on with
+    /// that read.
     #[must_use]
     pub(crate) fn around_more(&mut self, toward: Toward) -> Option<Effect> {
         let reads = self.reads(Target::Around);
         let around = self.around.as_mut()?;
+        let toward = if around.newer == 0 && around.older.is_some() {
+            Toward::Older
+        } else {
+            toward
+        };
         if toward == Toward::Older && around.older.is_none() {
             return None;
         }

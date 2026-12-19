@@ -981,6 +981,27 @@ fn newer_lines_after_an_answer_with_no_line() {
 }
 
 #[test]
+fn newer_lines_after_a_failed_read_of_the_newest_lines() {
+    let rig = Rig::new();
+    rig.core.around_newest(ARIA.to_owned(), SearchKinds::All);
+    rig.take();
+    rig.search_fails("no journal");
+    rig.core.around_more(Toward::Newer);
+    let first = calls(&rig);
+    rig.found(Vec::new(), 60, 1);
+    rig.take();
+    rig.search_fails("no journal");
+    rig.core.around_more(Toward::Newer);
+    assert_eq!(
+        (first, calls(&rig)),
+        (
+            vec![call("", SearchFrom::Newest, 100)],
+            vec![call("", SearchFrom::Before(60), 100)]
+        )
+    );
+}
+
+#[test]
 fn the_newest_lines_of_a_world_that_does_not_show() {
     let rig = Rig::new();
     rig.list(&[ARIA]);
