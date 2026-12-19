@@ -13,11 +13,14 @@ use std::sync::Arc;
 
 use mu_config::ansi::plain;
 use mu_config::matching::Query;
-use mu_config::stream::Streams;
+use mu_config::stream::{StreamName, Streams};
 use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
 
-use super::{Journal, LineKinds, SearchPage, SearchRequest, SearchStart, Subscription};
+use super::{
+    Journal, Judged, LineKinds, SearchPage, SearchRequest, SearchStart, Subscription,
+    search_dropping,
+};
 use crate::error::PortalError;
 use crate::event::{Event, EventKind, NewEvent, Seq, Source};
 use crate::id::WorldId;
@@ -61,7 +64,15 @@ macro_rules! journal_contract {
             a_search_reads_the_text_with_no_color,
             the_pages_of_a_search_give_each_line_one_time,
             a_search_that_ends_at_its_step,
-            a_search_reads_each_character_as_itself
+            a_search_reads_each_character_as_itself,
+            a_search_for_ic_lines_reads_only_main,
+            a_line_of_another_stream_counts_as_examined,
+            a_search_asks_the_drop_test_for_each_line_of_main,
+            a_dropped_line_counts_as_examined,
+            a_drop_test_with_a_query,
+            a_small_limit_reads_on_through_dropped_lines,
+            a_stop_names_the_last_judged_line,
+            a_match_outside_the_lock
         );
     };
     (@each $make:expr, $($name:ident),+) => {
@@ -575,6 +586,7 @@ pub fn search_for(world: Option<&str>, query: &str) -> SearchRequest {
         start: SearchStart::Newest,
         limit: 100,
         step: 20_000,
+        only_main: false,
     }
 }
 
@@ -728,6 +740,7 @@ pub fn a_search_gives_what_the_match_rule_gives(make: Make<'_>) {
                     start,
                     limit,
                     step,
+                    only_main: false,
                 };
                 let mut expected: Vec<u64> = journal
                     .read(Seq(1), usize::MAX)
@@ -1000,4 +1013,231 @@ pub fn a_search_reads_each_character_as_itself(make: Make<'_>) {
     for (lines, query, expected) in cases {
         assert_eq!(found_among(make, lines, query), expected, "{query}");
     }
+}
+
+/// A line of the game of `alpha/aria` with `text` and the streams `streams`.
+fn line_in(text: &str, streams: &[&str]) -> NewEvent {
+    let names = streams.iter().map(|name| StreamName::new(name).unwrap());
+    NewEvent {
+        streams: Streams::new(names).unwrap(),
+        ..new_event("alpha/aria", text)
+    }
+}
+
+/// A search for the lines of the game of `alpha/aria` whose one stream is `main`, from the
+/// newest line.
+fn ic_search() -> SearchRequest {
+    SearchRequest {
+        kinds: LineKinds {
+            game: true,
+            sent: false,
+        },
+        only_main: true,
+        ..search_for(Some("alpha/aria"), "")
+    }
+}
+
+/// A journal with one line of the game of `alpha/aria` in the stream `main` for each text.
+fn main_lines(make: Make<'_>, texts: &[&str]) -> Arc<dyn Journal> {
+    let journal = make();
+    for text in texts {
+        journal.append(&new_event("alpha/aria", text)).unwrap();
+    }
+    journal
+}
+
+/// The texts of the lines of `page`, in the order of the read.
+fn page_texts(page: &SearchPage) -> Vec<&str> {
+    page.events
+        .iter()
+        .map(|event| event.text.as_str())
+        .collect()
+}
+
+/// A drop test that drops each line whose text `dropped` holds, and stops after no line.
+fn dropping<'a>(dropped: &'a [&'a str]) -> impl FnMut(&Event) -> Judged + 'a {
+    |event| Judged {
+        dropped: dropped.contains(&event.text.as_str()),
+        stop: false,
+    }
+}
+
+/// A search with `only_main` gives a line whose one stream is `main`, and no line of another
+/// stream or of two streams. It changes no event.
+pub fn a_search_for_ic_lines_reads_only_main(make: Make<'_>) {
+    let journal = make();
+    for event in [
+        line_in("Bob pages: hi", &["pages"]),
+        line_in("Bob waves.", &["main"]),
+        line_in("Bob says hi", &["main", "talk"]),
+        sent("alpha/aria", "wave bob"),
+    ] {
+        journal.append(&event).unwrap();
+    }
+    let before = journal.read(Seq(1), 10).unwrap();
+    assert_eq!(found(&*journal, &ic_search()), ["Bob waves."]);
+    assert_eq!(journal.read(Seq(1), 10).unwrap(), before);
+}
+
+/// A line of another stream counts against the step of a search with `only_main`.
+pub fn a_line_of_another_stream_counts_as_examined(make: Make<'_>) {
+    let journal = make();
+    for event in [
+        line_in("one", &["main"]),
+        line_in("two", &["pages"]),
+        line_in("three", &["pages"]),
+    ] {
+        journal.append(&event).unwrap();
+    }
+    let whole = journal.search(&ic_search()).unwrap();
+    let request = SearchRequest {
+        step: 2,
+        ..ic_search()
+    };
+    let stepped = journal.search(&request).unwrap();
+    assert_eq!(
+        (whole.examined, page_texts(&whole), whole.next),
+        (3, vec!["one"], None)
+    );
+    assert_eq!(
+        (stepped.examined, page_texts(&stepped), stepped.next),
+        (2, vec![], Some(Seq(2)))
+    );
+}
+
+/// The drop test gets each line that the search finds, and no other event.
+pub fn a_search_asks_the_drop_test_for_each_line_of_main(make: Make<'_>) {
+    let journal = make();
+    for event in [
+        line_in("a", &["main"]),
+        line_in("b", &["pages"]),
+        line_in("c", &["main"]),
+        sent("alpha/aria", "d"),
+        new_event("beta/bryn", "e"),
+    ] {
+        journal.append(&event).unwrap();
+    }
+    let mut asked = Vec::new();
+    let page = search_dropping(&*journal, &ic_search(), &mut |event| {
+        asked.push(event.text.clone());
+        Judged::default()
+    })
+    .unwrap();
+    assert_eq!(
+        (asked, page_texts(&page)),
+        (vec!["c".to_owned(), "a".to_owned()], vec!["c", "a"])
+    );
+}
+
+/// A line that the drop test drops counts against the step of the call.
+pub fn a_dropped_line_counts_as_examined(make: Make<'_>) {
+    let journal = main_lines(make, &["1", "2", "3", "4", "5"]);
+    let dropped = ["2", "3", "4", "5"];
+    let whole = search_dropping(&*journal, &ic_search(), &mut dropping(&dropped)).unwrap();
+    let request = SearchRequest {
+        step: 3,
+        ..ic_search()
+    };
+    let stepped = search_dropping(&*journal, &request, &mut dropping(&dropped)).unwrap();
+    assert_eq!(
+        (whole.examined, page_texts(&whole), whole.next),
+        (5, vec!["1"], None)
+    );
+    assert_eq!(
+        (stepped.examined, page_texts(&stepped), stepped.next),
+        (3, vec![], Some(Seq(3)))
+    );
+}
+
+/// The drop test gets only a line that the query of the search finds.
+pub fn a_drop_test_with_a_query(make: Make<'_>) {
+    let journal = main_lines(make, &["a dragon", "x dragon", "a cat"]);
+    let request = SearchRequest {
+        query: Query::new("dragon"),
+        ..ic_search()
+    };
+    let mut asked = Vec::new();
+    let page = search_dropping(&*journal, &request, &mut |event| {
+        asked.push(event.text.clone());
+        Judged {
+            dropped: event.text.starts_with('x'),
+            stop: false,
+        }
+    })
+    .unwrap();
+    assert_eq!(
+        (asked, page_texts(&page)),
+        (
+            vec!["x dragon".to_owned(), "a dragon".to_owned()],
+            vec!["a dragon"]
+        )
+    );
+}
+
+/// A call with a small limit reads on until its page is full, also through dropped lines.
+pub fn a_small_limit_reads_on_through_dropped_lines(make: Make<'_>) {
+    let journal = main_lines(make, &["1", "2", "3", "4", "5", "6"]);
+    let request = SearchRequest {
+        limit: 1,
+        ..ic_search()
+    };
+    let page = search_dropping(&*journal, &request, &mut dropping(&["4", "5", "6"])).unwrap();
+    assert_eq!(
+        (page_texts(&page), page.examined, page.next),
+        (vec!["3"], 4, Some(Seq(3)))
+    );
+}
+
+/// A call that the drop test stops names the last line that the test saw, and the next call
+/// goes on after that line.
+pub fn a_stop_names_the_last_judged_line(make: Make<'_>) {
+    let journal = main_lines(make, &["1", "2", "3", "4", "5"]);
+    let mut asked = Vec::new();
+    let first = search_dropping(&*journal, &ic_search(), &mut |event| {
+        asked.push(event.text.clone());
+        Judged {
+            dropped: false,
+            stop: event.text == "4",
+        }
+    })
+    .unwrap();
+    let request = SearchRequest {
+        start: SearchStart::Before(first.next.unwrap()),
+        ..ic_search()
+    };
+    let second = search_dropping(&*journal, &request, &mut dropping(&[])).unwrap();
+    assert_eq!(
+        (asked, page_texts(&first), first.next),
+        (
+            vec!["5".to_owned(), "4".to_owned()],
+            vec!["5", "4"],
+            Some(Seq(4))
+        )
+    );
+    assert_eq!(
+        (page_texts(&second), second.next),
+        (vec!["3", "2", "1"], None)
+    );
+}
+
+/// The drop test does not run under the lock of the journal: an append inside it succeeds.
+pub fn a_match_outside_the_lock(make: Make<'_>) {
+    let journal = main_lines(make, &["a1"]);
+    let request = SearchRequest {
+        start: SearchStart::After(Seq(0)),
+        ..ic_search()
+    };
+    let mut appended = None;
+    let page = search_dropping(&*journal, &request, &mut |event| {
+        if event.text == "a1" {
+            appended = Some(journal.append(&new_event("alpha/aria", "a2")).map(|_| ()));
+        }
+        Judged::default()
+    })
+    .unwrap();
+    assert!(
+        matches!(appended, Some(Ok(()))),
+        "the append in the drop test"
+    );
+    assert_eq!((page_texts(&page), journal.last()), (vec!["a1"], Seq(2)));
 }

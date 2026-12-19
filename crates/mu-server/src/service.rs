@@ -787,6 +787,7 @@ fn search_of(
         },
         limit,
         step: SEARCH_STEP,
+        only_main: false,
     })
 }
 
