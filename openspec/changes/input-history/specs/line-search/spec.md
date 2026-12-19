@@ -50,6 +50,15 @@ The call SHALL read the events of the kinds `line` from the game, `input` from t
 - **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and the kind `LINE_KIND_TYPED`
 - **THEN** the reply holds one event, with the kind `typed`, the source `player` and the text `//me waves`
 
+#### Scenario: A query finds a typed text
+- **GIVEN** a client called `RecordTyped` for `alpha/aria` with `//me waves`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `waves` and the kind `LINE_KIND_TYPED`
+- **THEN** the reply holds the `typed` event `//me waves`
+
+#### Scenario: IC lines with the typed kind
+- **WHEN** a client calls `SearchLines` with `ic` and the kind `LINE_KIND_TYPED`
+- **THEN** the call fails with `invalid_argument`
+
 #### Scenario: No kind gives no typed text
 - **GIVEN** a client called `RecordTyped` for `alpha/aria` with `look`, and no client sent a line
 - **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and no kind

@@ -34,9 +34,13 @@ The state of today:
 
 `EventKind::Typed` in `crates/mu-core/src/event.rs` has the stored name `typed`. `Source::of` gives it the source of its origin, as for `input` and `echo`, so a `typed` event from a client has the source `player`. The new variant `Command::Typed { world, text }` of `crates/mu-core/src/command.rs` follows `Command::Echo`: the session of the world records the event with the stream `main` and sends nothing to the game. It runs no hook and needs no connection. `Command::name` gives `typed`, and no telemetry field holds the text.
 
-The call `RecordTyped(RecordTypedRequest { world, text }) returns (RecordTypedResponse { seq })` goes into `crates/mu-proto/proto/mu/v1/portal.proto`, beside `Send`. Its handler in `crates/mu-server/src/service.rs` checks the text, submits the command with the origin `Player` through `Portal::submit` of `crates/mu-core/src/portal.rs`, and answers with the number. The checks: an unknown world is `not_found`, as `Send` does. An empty text, a text of more than 65,536 bytes and a text with a control character other than LF are `invalid_argument`. The editor holds no other control character, and 65,536 bytes is far above a long pose.
+The call `RecordTyped(RecordTypedRequest { world, text }) returns (RecordTypedResponse { seq })` goes into `crates/mu-proto/proto/mu/v1/portal.proto`, beside `Send`. Its handler in `crates/mu-server/src/service.rs` checks the text, submits the command with the origin `Player` through `Portal::submit` of `crates/mu-core/src/portal.rs`, and answers with the number. The checks: an unknown world is `not_found`, as `Send` does. An empty text, a text of more than 65,536 bytes and a text with a control character other than LF and tab are `invalid_argument`. The editor holds LF and a tab from a paste (`crates/mu-tui/src/text.rs`), and no other control character, and 65,536 bytes is far above a long pose.
 
-`EVENT_KIND_TYPED` and `LINE_KIND_TYPED` get the next free numbers. `crates/mu-server/src/convert.rs` converts the kind both ways. The search of the journal in `crates/mu-core/src/journal.rs` gets the kind `typed` beside `game` and `sent`, and the handler of `SearchLines` maps `LINE_KIND_TYPED` to it. A request with no kind keeps the two old kinds, so the search view shows no typed text.
+The session records the event through the same path as each other event, so the mask that it puts on the stored password of the world in each event applies to a `typed` event as well. The change adds no mask and no filter of its own, and treats no typed text as a password.
+
+`EVENT_KIND_TYPED` and `LINE_KIND_TYPED` get the next free numbers. `crates/mu-server/src/convert.rs` converts the kind both ways. The search of the journal in `crates/mu-core/src/journal.rs` gets the kind `typed` beside `game` and `sent`, and the handler of `SearchLines` maps `LINE_KIND_TYPED` to it. A request with no kind keeps the two old kinds, so the search view shows no typed text. A request with `ic` that names a kind other than `LINE_KIND_GAME` is `invalid_argument`, so `ic` never turns a request for typed texts into a request for game lines.
+
+The file journal keeps no index entry for a `typed` event, because an entry would change the format of the file (D2). So the search of `crates/mu-core/src/journal/file.rs` reads in steps, and not through `line_index`, when the kinds of a request hold `typed`. A query then finds a typed text in both journals.
 
 In the scope table of #296, `RecordTyped` writes the journal of a world, as `Send` does, so its scope is `play`.
 
@@ -52,21 +56,25 @@ The schema of the journal file, its `user_version` and its hash chain do not cha
 
 ### D4: The own events of a client
 
-The core keeps for each world the numbers of the `typed` events that this client wrote, from the answers of D3, and the count of its `RecordTyped` calls that have no answer yet. An event of the kind `typed`, from the fill or from the stream, whose number is in that set is dropped, and its number leaves the set. While a call of a world has no answer, the core holds each `typed` event of the stream of that world, and the answer of a step of its fill, in order. When the last answer comes, the core takes the held items in order. A Reset clears the set, the count and the held items. This holds because each answer names the event of its own call, so no rule of text equality decides it.
+The core keeps for each world a set of taken numbers: the numbers of the `typed` events that this client wrote, from the answers of D3, and the numbers of the `typed` events of other clients that joined the history from the stream (D6). It also keeps the count of its `RecordTyped` calls that have no answer yet. An event of the kind `typed`, from the fill or from the stream, whose number is in the set is dropped. A number stays in the set until a Reset, so a fill that runs again after a failure adds no text a second time. While a call of a world has no answer, the core holds each `typed` event of the stream of that world, and the answer of a step of its fill, in order. When the last answer comes, the core takes the held items in order.
+
+The core counts its Resets, and each `RecordTyped` call and each step of a fill carries the count of its start. A Reset clears the set, the count of calls and the held items. An answer that carries an earlier count changes nothing, so an answer that comes after a Reset cannot lower the count of calls below zero or drop an event of the new journal. This holds because each answer names the event of its own call, so no rule of text equality decides it.
 
 ### D5: The fill is one more user of the call slot of the search
 
-`Searches` gets a fourth target, `Target::Fill`, and the state `Fill` in `crates/mu-model/src/state/fill.rs`. `Fill` holds a queue of worlds that wait, and for the world that runs: its bound, its phase (`Typed` or `Sent`), the texts that it kept, the text before them, and where the next call starts. `Searches::send_next` takes a request of the search, the lines around a line and the find before a step of the fill (C14). A step asks for `SearchLines` with the world, an empty query, the kind of its phase, `before` one more than its bound and then its `next`, and a limit of 200. `SearchKinds` gets the internal variant `Typed`, which no key of the search view reaches.
+`Searches` gets a fourth target, `Target::Fill`, and the state `Fill` in `crates/mu-model/src/state/fill.rs`. `Fill` holds a queue of worlds that wait, and for the world that runs: its bound, its phase (`Typed` or `Sent`), the texts that it kept, the text before them, and where the next call starts. `Searches::send_next` takes a request of the search, the lines around a line and the find before a step of the fill (C14). A step asks for `SearchLines` with the world, an empty query, the kind of its phase, `before` one more than its bound and then its `next`, and a limit of 200. The kind of a step is a private type of `crates/mu-model/src/state/fill.rs`, which `crates/mu-model/src/calls.rs` maps to `LINE_KIND_TYPED` or `LINE_KIND_SENT`. The public `SearchKinds` of the edge does not change, so no client can ask the search view for typed texts.
 
 The answer of a step keeps each text by the rules of the fill (C11): the read goes from newer to older, so a text equal to the one that the read kept last is dropped, and so is an empty text. The step stops at 1000 kept texts or at `next` equal to 0. In the phase `Typed`, a read that ends with no `typed` event moves to the phase `Sent` and reads again from the bound (C16). The phase `Sent` converts each text with `line` of `crates/mu-model/src/state/search.rs` and then gives a text of one line that starts with `/` a second `/`.
 
-When a fill ends, the state puts the texts into the history with `History::prepend`, and marks the part `History`. A Reset of `Searches::journal` drops the fill and its queue. A world that leaves the list leaves the queue.
+When a fill ends, the state puts the texts into the history with `History::prepend`, and marks the part `History`. Each Reset drops the fill, its queue and its open call, whatever the journal id, and an answer of a step that carries an earlier count of Resets (D4) changes nothing. A world that leaves the list leaves the queue.
 
-The fill and its read of the whole journal use the same call that the search view uses. They need no new call and no new state machine of calls.
+`Searches::answered` routes a failed call by its target. A failed call of the search, the lines around a line or the find keeps a waiting step of the fill. A failed step of the fill goes to the warning of D6, and the search shows no failure for it.
+
+The fill and its read of the whole journal use the same call that the search view uses. They need no new call. The only change to the call slot is the routing of a failure by its target.
 
 ### D6: When a fill starts, and its bound
 
-The core keeps the number of the last event that it read. After a start or a Reset, `World::learn` of `crates/mu-model/src/state/session.rs` notes the first list that gives a world, and the core then queues the fill of that world with that number as its bound. A `typed` event of the stream for a world with a queued or running fill and a number above its bound joins the history at once (D7). A `typed` event at or below the bound, or of a world whose fill did not start, changes nothing, because its fill reads it. A resume starts no fill (C2). A failed step drops the fill of its world, shows the warning of the requirement, and notes the world, so that the next `Resumed` or `Reset` queues its fill again with a new bound (C6).
+The core keeps the number of the last event that it read, and the `last_seq` of the last Reset, which is the end of its replay. After a start or a Reset, `World::learn` of `crates/mu-model/src/state/session.rs` notes the first list that gives a world, and the core then queues the fill of that world. Its bound is the greater of the two numbers, so a list that comes before the replay ends still gives a fill that reads the whole replay. A `typed` event of the stream for a world with a queued or running fill and a number above its bound joins the history at once (D7), and its number joins the taken set of D4. A `typed` event at or below the bound, or of a world whose fill did not start, changes nothing, because its fill reads it. A resume starts no fill (C2). A failed step drops the fill of its world, shows the warning of the requirement, and notes the world, so that the next `Resumed` or `Reset` queues its fill again with a new bound (C6). The taken set of D4 keeps that fill from adding a text that the history already holds.
 
 ### D7: The history keeps an open walk
 
@@ -88,7 +96,7 @@ The place of the walk is the only state that names an entry, so each method that
 
 ### D11: The documentation and the model
 
-`docs/src/content/docs/guides/client.md` says in the part on the history search that the server keeps the typed texts of each world, that each client has the same history after a start, and that a password that you typed as a line stays in the journal too. `docs/src/content/docs/architecture/terminal-client.mdx` replaces the sentence that the history lives in the core of the client and not on the server, and says how the core fills it. `docs/src/content/docs/architecture/server-and-clients.mdx` gets the row `RecordTyped` in the table of the calls, and the kind `typed` in the paragraph on `SearchLines`.
+`docs/src/content/docs/guides/client.md` says in the part on the history search that the server keeps the typed texts of each world, that each client has the same history after a start, and that a text comes back as it was typed. `docs/src/content/docs/architecture/terminal-client.mdx` replaces the sentence that the history lives in the core of the client and not on the server, and says how the core fills it. `docs/src/content/docs/architecture/server-and-clients.mdx` gets the row `RecordTyped` in the table of the calls, and the kind `typed` in the paragraph on `SearchLines`.
 
 The target architecture has no planned part for the history, and no part changes its state. `architecture/model.c4` already names the history in the description of `mu-model`, so it does not change.
 
@@ -100,6 +108,8 @@ The target architecture has no planned part for the history, and no part changes
 | A draft, a returned text and a paced send write no `typed` event | The tests `a_command_with_no_world_in_focus`, `a_quote_is_no_typed_text` and `a_draft_writes_no_typed_text` of task 3.1 |
 | `RecordTyped` writes one event and sends nothing to the game | The tests of task 1.3 |
 | `RecordTyped` refuses a bad request and writes nothing | The tests of task 1.3 |
+| A typed text with a tab is kept, and `ic` with a kind other than the game is refused | The tests `a_tab_is_kept` of task 1.3 and the extended `the_kinds_with_the_field` |
+| A query finds a typed text in both journals | The contract test `a_search_for_typed_texts_with_a_query` of task 1.2 |
 | A request of `SearchLines` with no kind gets no typed text | The test `no_kind_gives_no_typed_text`, and the contract tests of task 1.2 for both journals |
 | A typed text shows in no pane | The test `a_typed_text_of_another_client` of task 3.2 |
 | The fill keeps at most 1000 texts and the rule of no repeat | The tests of task 4.1, and the property test `a_fill_equals_the_pushes` |
@@ -116,7 +126,6 @@ The target architecture has no planned part for the history, and no part changes
 - [A world with fewer than 1000 typed texts reads to its oldest event at each start] → The same cost as above. Each call stays within the limits of `SearchLines`.
 - [The journal holds each sent text twice] → A typed text is short next to the lines of the game. The owner chose the original text (clarify Q4).
 - [An older client of the same server shows a `typed` event as an unknown kind] → The server and its clients come from one release. Before 1.0 the API can change in a minor release.
-- [A typed password stays in the journal] → The decision of the owner on typed passwords (engram zvtgrwe9b3). The guide says so.
 
 ## Migration Plan
 

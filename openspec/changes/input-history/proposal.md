@@ -25,7 +25,7 @@ The change does not build these things:
 - A typed text that is not sent yet, across a restart or from one surface to another (#378). A draft that a send during a walk pushes into the history stays in the memory of the client, and so do the texts that a refused send gives back.
 - A history for each device or each pane, and a search across them. The history stays one list for each world. A later change can store the device of each `typed` event once pairing gives a device an id, and add a filter by device to Ctrl+R.
 - A mark of a quoted send in the journal. A quote is a paced send and no typed text, so it never gets a `typed` event.
-- A mask or a filter for a typed text. The decision of the owner on typed passwords stands, so the journal keeps each typed text as it was typed.
+- A mask or a filter of its own for a typed text. A `typed` event gets the mask that the session already puts on the stored password of the world in each event, and nothing more.
 - The jump of a pane to a line (#428), and the selection of lines to send again (#504). The follow-ups #660, #674 and #675 of the search and the quote.
 - A migration of the journal. The schema, the hash chain and the rows of an old journal do not change. The design states why.
 

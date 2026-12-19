@@ -49,7 +49,7 @@ WHEN a client calls `RecordTyped` with a world and a text, the server SHALL writ
 - **THEN** the answer holds the sequence number of a `typed` event with that text
 
 ### Requirement: RecordTyped refuses a bad request
-IF a request of `RecordTyped` names a world that the server does not have, THEN the call SHALL fail with `not_found`. IF its text is empty, has more than 65,536 bytes, or holds a control character other than LF, THEN the call SHALL fail with `invalid_argument`. A refused call SHALL write no event.
+IF a request of `RecordTyped` names a world that the server does not have, THEN the call SHALL fail with `not_found`. IF its text is empty, has more than 65,536 bytes, or holds a control character other than LF and tab, THEN the call SHALL fail with `invalid_argument`. A refused call SHALL write no event.
 
 #### Scenario: An unknown world
 - **GIVEN** a server with the fake world `alpha/aria`
@@ -68,6 +68,10 @@ IF a request of `RecordTyped` names a world that the server does not have, THEN 
 - **WHEN** a client calls `RecordTyped` for `alpha/aria` with `one`, CR and `two`
 - **THEN** the call fails with `invalid_argument`
 
+#### Scenario: A tab is kept
+- **WHEN** a client calls `RecordTyped` for `alpha/aria` with `a`, a tab and `b`
+- **THEN** the journal holds a `typed` event with that text, tab included
+
 ### Requirement: A typed text shows in no pane
 WHEN the stream gives a `typed` event, the core SHALL add no line to a pane, SHALL NOT mark its world as unseen, and SHALL NOT change the names, the state or the times of its world.
 
@@ -77,7 +81,7 @@ WHEN the stream gives a `typed` event, the core SHALL add no line to a pane, SHA
 - **THEN** the panes of `alpha/aria` show the same lines, and `alpha/aria` is not marked as unseen
 
 ### Requirement: The core fills the history from the journal
-WHEN the list of the worlds first gives a world after a start of the client or after a Reset, the core SHALL read the `typed` events of that world through `SearchLines`, up to the last event that it read, newest first. When the read ends, the core SHALL put the texts before each entry of the history in one step.
+WHEN the list of the worlds first gives a world after a start of the client or after a Reset, the core SHALL read the `typed` events of that world through `SearchLines`, newest first, up to the end of the replay of the stream or the last event that it read, whichever is later. When the read ends, the core SHALL put the texts before each entry of the history in one step.
 
 #### Scenario: A start of the client
 - **GIVEN** the journal holds the `typed` events `one` and then `two` for `alpha/aria`
@@ -88,6 +92,11 @@ WHEN the list of the worlds first gives a world after a start of the client or a
 - **GIVEN** the journal holds the `typed` event `one` for `alpha/aria`, and the client started
 - **WHEN** the user sends `two` before the answer of the fill comes, and then the answer comes
 - **THEN** the history of `alpha/aria` holds `one` and then `two`, each one time
+
+#### Scenario: The list comes before the replay
+- **GIVEN** the journal holds the sent line `one%rtwo` and no `typed` event for `alpha/aria`, whose `line_break` is `%r`
+- **WHEN** the client starts, and the list of the worlds comes before any event of the replay
+- **THEN** after the fill the history of `alpha/aria` holds the text `one`, a line feed and `two`
 
 #### Scenario: A world that joins the list later
 - **GIVEN** the client runs and the journal holds the `typed` event `look` for `beta/bryn`, a world that the list does not give
@@ -160,7 +169,17 @@ WHEN the event stream resumes on the same journal, the core SHALL NOT read the j
 - **THEN** the history of `alpha/aria` ends with `+who`, and the core made no call of `SearchLines` for the history
 
 ### Requirement: A new journal fills the history again
-WHEN the stream gives a Reset, the core SHALL drop each entry and the walk of each history, add the texts that the Reset gives back, and fill each history again from the new journal.
+WHEN the stream gives a Reset, with the same journal id or another, the core SHALL drop each running fill and the answers of its calls, drop each entry and the walk of each history, add the texts that the Reset gives back, and fill each history again from the new journal.
+
+#### Scenario: A Reset to the same journal during a fill
+- **GIVEN** the journal holds the `typed` event `one` for `alpha/aria`, and a call of its fill runs
+- **WHEN** the stream gives a Reset with the same journal id, the answer of the old call comes, and the new fill ends
+- **THEN** the history of `alpha/aria` holds `one` one time
+
+#### Scenario: An answer of RecordTyped after a Reset
+- **GIVEN** the user sent `look` to `alpha/aria`, and the answer of its `RecordTyped` did not come
+- **WHEN** the stream gives a Reset, then the answer comes with the number of a `typed` event `+who` of another client in the new journal, and the fill ends
+- **THEN** the history of `alpha/aria` holds `+who`
 
 #### Scenario: Another journal
 - **GIVEN** the history of `alpha/aria` holds `old`, and the new journal holds the `typed` event `new` for it
@@ -168,7 +187,7 @@ WHEN the stream gives a Reset, the core SHALL drop each entry and the walk of ea
 - **THEN** the history of `alpha/aria` holds only `new`
 
 ### Requirement: A failed fill gives a warning and runs again
-IF a call of the fill of a world fails, THEN the core SHALL show the warning `the input history of <world> did not load: <reason>`, SHALL keep the entries of the history, and SHALL run the fill of that world again after the next resume or Reset of the stream.
+IF a call of the fill of a world fails, THEN the core SHALL show the warning `the input history of <world> did not load: <reason>`, SHALL keep the entries of the history, and SHALL run the fill of that world again after the next resume or Reset of the stream. That fill SHALL NOT add a `typed` event that the history already took.
 
 #### Scenario: The server refuses the read
 - **GIVEN** the history of `alpha/aria` holds `two`, which the user sent after the start
@@ -180,8 +199,18 @@ IF a call of the fill of a world fails, THEN the core SHALL show the warning `th
 - **WHEN** the stream resumes
 - **THEN** the core reads the `typed` events of `alpha/aria` again
 
+#### Scenario: A fill that runs again adds no text twice
+- **GIVEN** the fill of `alpha/aria` failed, the user then sent `two`, and another client then recorded `+who`, and the stream gave both `typed` events
+- **WHEN** the stream resumes, and the fill that runs again ends
+- **THEN** the history of `alpha/aria` holds `two` one time and `+who` one time
+
 ### Requirement: The fill waits behind a search
 WHILE a request of the search view or of the lines around a line waits, the core SHALL send it before the next call of a fill. The fills of the worlds SHALL run one after the other.
+
+#### Scenario: A search fails during a fill
+- **GIVEN** a call of the search runs, and the fill of `alpha/aria` waits
+- **WHEN** the call of the search fails
+- **THEN** the search shows its failure, and the next call is the call of the fill
 
 #### Scenario: A search during a fill
 - **GIVEN** a call of the fill of `alpha/aria` runs, and the fill of `beta/bryn` waits
