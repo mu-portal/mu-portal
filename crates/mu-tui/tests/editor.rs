@@ -302,7 +302,7 @@ fn world_editors_use_the_probed_widths() {
     );
     type_text(&mut app, &format!("{FAMILY}x"));
     assert_eq!(column_of(&mut app, "x"), Some(8));
-    press(&mut app, KeyCode::Char('n'), Modifiers::CONTROL);
+    press(&mut app, KeyCode::Right, Modifiers::ALT);
     type_text(&mut app, &format!("{FAMILY}y"));
     assert_eq!(column_of(&mut app, "y"), Some(8));
 }

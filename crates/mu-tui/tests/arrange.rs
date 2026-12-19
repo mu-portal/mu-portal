@@ -593,7 +593,7 @@ fn an_entry_of_the_panes_does_nothing_in_arrange_mode() {
     let mut app = laptop();
     let focused = app.focused().map(str::to_owned);
     arrange(&mut app);
-    assert_eq!(key(&mut app, KeyCode::Char('n'), Modifiers::CONTROL), []);
+    assert_eq!(key(&mut app, KeyCode::Right, Modifiers::ALT), []);
     assert!(app.arranges() && app.focused().map(str::to_owned) == focused);
 }
 

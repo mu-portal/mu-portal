@@ -136,7 +136,8 @@ impl Chord {
 }
 
 /// The entries that a key with modifiers never takes from the same key with no modifier. So
-/// Shift+Up and Ctrl+Up reach the editor, and only plain Up and Down walk the history.
+/// Shift+Up and Ctrl+Up reach the editor, and only plain Up and Down, and Ctrl+P and Ctrl+N, walk
+/// the history.
 const NO_FALLBACK: [&str; 2] = ["history-prev", "history-next"];
 
 /// One step of the mouse wheel.
@@ -626,9 +627,10 @@ impl Keymap {
 }
 
 impl Default for Keymap {
-    /// Ctrl+C and Ctrl+D quit, Ctrl+N and Ctrl+P move the focus, and Alt+1 to Alt+9 give it to
-    /// the world at that place. F1 opens the help, and Ctrl+Shift+P the list of commands. Alt+E
-    /// gives the input focus to the next editor, and Alt+L starts arrange mode. Ctrl+G starts a
+    /// Ctrl+C and Ctrl+D quit. Alt+Right and Alt+Down move the focus to the next world, Alt+Left
+    /// and Alt+Up to the world before, and Alt+1 to Alt+9 give it to the world at that place. F1
+    /// opens the help, and Ctrl+Shift+P the list of commands. Alt+E gives the input focus to the
+    /// next editor, and Alt+L starts arrange mode. Ctrl+G starts a
     /// leader sequence, and [`Keymap::DEFAULT_SEQUENCES`] lists the sequences after it. Alt+Home
     /// and Alt+End scroll the pane to its ends. The page keys scroll one page, and each step of
     /// the mouse wheel scrolls three rows.
@@ -640,7 +642,7 @@ impl Default for Keymap {
     /// Ctrl+F opens the search view of the lines of the journal.
     ///
     /// Up on the first line and Down on the last line walk the input history, and Ctrl+R opens
-    /// the search of it.
+    /// the search of it. Ctrl+P runs what Up runs, and Ctrl+N what Down runs, as in readline.
     ///
     /// In a command or a list of names, Tab completes the word under the cursor, Shift+Tab shows the
     /// next match, and Ctrl+Space opens the completion menu.
@@ -653,9 +655,7 @@ impl Default for Keymap {
         keymap.bind(Chord::ctrl('d'), EntryId::of("quit"));
         keymap.bind(Chord::plain(KeyCode::Function(1)), EntryId::of("help"));
         keymap.bind(Self::palette_chord(), EntryId::of("commands"));
-        keymap.bind(Chord::ctrl('n'), EntryId::of("focus-next"));
         keymap.bind(Chord::plain(KeyCode::Escape), EntryId::of("alert-dismiss"));
-        keymap.bind(Chord::ctrl('p'), EntryId::of("focus-prev"));
         keymap.bind(
             Chord::with(KeyCode::Char('e'), Modifiers::ALT),
             EntryId::of("editor-next"),
@@ -697,6 +697,8 @@ impl Default for Keymap {
         keymap.bind(Self::ctrl_space(), EntryId::of("complete-menu"));
         keymap.bind(Chord::plain(KeyCode::Up), EntryId::of("history-prev"));
         keymap.bind(Chord::plain(KeyCode::Down), EntryId::of("history-next"));
+        keymap.bind(Chord::ctrl('p'), EntryId::of("history-prev"));
+        keymap.bind(Chord::ctrl('n'), EntryId::of("history-next"));
         keymap.bind(Chord::ctrl('r'), EntryId::of("history-search"));
         keymap.bind(Chord::ctrl('f'), EntryId::of("search"));
         keymap.bind(Chord::plain(KeyCode::PageUp), EntryId::of("scroll-page-up"));
@@ -704,6 +706,14 @@ impl Default for Keymap {
             Chord::plain(KeyCode::PageDown),
             EntryId::of("scroll-page-down"),
         );
+        for (code, entry) in [
+            (KeyCode::Right, "focus-next"),
+            (KeyCode::Down, "focus-next"),
+            (KeyCode::Left, "focus-prev"),
+            (KeyCode::Up, "focus-prev"),
+        ] {
+            keymap.bind(Chord::with(code, Modifiers::ALT), EntryId::of(entry));
+        }
         for digit in '1'..='9' {
             keymap.bind(
                 Chord::with(KeyCode::Char(digit), Modifiers::ALT),

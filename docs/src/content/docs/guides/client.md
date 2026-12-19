@@ -92,7 +92,6 @@ echo = "show"
 
 [keys]
 "alt+n" = "focus-next"
-"ctrl+n" = "none"
 ```
 
 ```toml
@@ -613,7 +612,15 @@ A key with modifiers and no binding runs the binding of the same key with no mod
 
 ### Default keys
 
-These are the keys of the client before any layer changes them. A row that starts with `leader` is a key sequence after Ctrl+G, as the part [Key sequences](#key-sequences) describes. Up on the first line of the editor and Down on its last line walk the history. A table also lists each step of the mouse wheel that its context binds, as `wheel-up` and `wheel-down`. In the panes, each step scrolls the pane three rows.
+These are the keys of the client before any layer changes them. A row that starts with `leader` is a key sequence after Ctrl+G, as the part [Key sequences](#key-sequences) describes. Up on the first line of the editor and Down on its last line walk the history. Ctrl+P does what Up does, and Ctrl+N does what Down does. Each one moves the cursor one line, and on the first or the last line it walks the history. Alt+Right and Alt+Down move the focus to the next world, and Alt+Left and Alt+Up move it to the world before. Earlier versions of the client moved the focus with Ctrl+N and Ctrl+P. To get those keys back, bind them in `[keys]`:
+
+```toml
+[keys]
+"ctrl+n" = "focus-next"
+"ctrl+p" = "focus-prev"
+```
+
+A table also lists each step of the mouse wheel that its context binds, as `wheel-up` and `wheel-down`. In the panes, each step scrolls the pane three rows.
 
 The keys of the panes, which `[keys]` changes:
 
@@ -639,14 +646,18 @@ The keys of the panes, which `[keys]` changes:
 | `ctrl+space` | `complete-menu` |
 | `up` | `history-prev` |
 | `down` | `history-next` |
+| `ctrl+p` | `history-prev` |
+| `ctrl+n` | `history-next` |
 | `ctrl+r` | `history-search` |
 | `ctrl+f` | `search` |
 | `pageup` | `scroll-page-up` |
 | `pagedown` | `scroll-page-down` |
 | `alt+home` | `scroll-top` |
 | `alt+end` | `scroll-bottom` |
-| `ctrl+n` | `focus-next` |
-| `ctrl+p` | `focus-prev` |
+| `alt+right` | `focus-next` |
+| `alt+down` | `focus-next` |
+| `alt+left` | `focus-prev` |
+| `alt+up` | `focus-prev` |
 | `alt+1` | `focus-1` |
 | `alt+2` | `focus-2` |
 | `alt+3` | `focus-3` |
@@ -801,7 +812,7 @@ leader: f Focus  w Worlds  p Panes  l Layouts  s Scroll  h help  c commands
 
 A key that is not a next key ends the wait. The client then drops that key, so it does nothing else. Esc, Ctrl+C and Ctrl+D also end the wait and do nothing else. So to quit during a wait, press Ctrl+C two more times. A press of a mouse button, a step of the mouse wheel and a paste also end the wait. Then they act as they do with no wait. A move of the mouse and output from a world do not end the wait. A later key of a sequence can have a modifier held, such as Shift+F. If no sequence names it, it runs as the same key with no modifier.
 
-The help lists each sequence of an entry after its single keys, such as `ctrl+n, ctrl+g f n`. The help shows the word `leader` as the key that runs `leader`.
+The help lists each sequence of an entry after its single keys, such as `alt+right, alt+down, ctrl+g f n`. The help shows the word `leader` as the key that runs `leader`.
 
 Only `[keys]` takes a key sequence. These key sequences make their layer bad:
 
@@ -828,7 +839,9 @@ The key Alt+E runs `editor-next`, which gives the input focus to the next editor
 
 Some terminals do not send each key. In Terminal.app on macOS, the Option key types a character unless the setting "Use Option as Meta key" is on. So Alt+1 to Alt+9, Alt+Home and Alt+End do not reach the client. Terminal.app also sends Ctrl+Shift+Z as Ctrl+Z, so the key runs undo and not redo. In such a terminal, bind those entries to other keys in `[keys]`.
 
-A terminal without the kitty keyboard protocol sends Ctrl+Shift+P as Ctrl+P, so the key runs `focus-prev` and does not open the list of commands. In such a terminal, run `/commands`, or bind `commands` to another key in `[keys]` and `[keys.modal]`.
+Terminal.app and Ghostty on macOS send Option+Left and Option+Right as the word moves Esc B and Esc F by default. So these keys move the cursor by one word in the editor, and do not move the focus. In such a terminal, Alt+Up and Alt+Down, and the sequences `leader f n` and `leader f p`, still move the focus. The client reads Alt and an arrow only from the code `CSI 1;3` and the letter of the arrow, which most terminals send. A terminal that sends Esc and then the code of the arrow gives the client Esc and some typed text.
+
+A terminal without the kitty keyboard protocol sends Ctrl+Shift+P as Ctrl+P, so the key runs `history-prev` and does not open the list of commands. In such a terminal, run `/commands`, or bind `commands` to another key in `[keys]` and `[keys.modal]`.
 
 ## A bad layer
 
