@@ -7,7 +7,7 @@ The client core turns lines of the journal and the quote values of a world into 
 ## ADDED Requirements
 
 ### Requirement: A quote takes lines of the game of one world
-A client SHALL give the core a world, lines of a search or of the lines around a line, and a prefix. The core SHALL take each line one time, in the order of the sequence numbers, whatever the order of the client is. IF a line is a line that the player sent, or a line of another world, THEN the core SHALL NOT take the quote, and it SHALL send nothing.
+A client SHALL give the core a world, lines that a page of the core gave, and a prefix. The core SHALL take each line one time, in the order of the sequence numbers, whatever the order of the client is. IF a line is a line that the player sent, or a line of another world, THEN the core SHALL NOT take the quote, and it SHALL send nothing.
 
 #### Scenario: The order of the journal
 - **GIVEN** the world `alpha/aria` has no quote value

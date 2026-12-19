@@ -10,6 +10,8 @@ The change `search` built the base: the call `SearchLines`, the search of the cl
 - `Journal::search` reads the journal in steps and stops after 20,000 examined rows, and it holds the lock of the journal for the whole read. So the server must drop the lines that are no IC lines, or a page of a search for IC lines can be empty for many calls. A match of a pattern must run outside that lock, because one match can take more than 250 ms.
 - The core sends each typed text through the queue `Sends` of `crates/mu-client/src/sends.rs`. The queue has one text of a world with the server at a time. A refused text goes back to the editor or into the history.
 
+The search view of that base has two screens: a list with one cut row for each line that matches, and behind Enter the lines around one row in full text. The owner used it and chose to keep only the second screen. D12 says how.
+
 A client `Send` has no rate limit on the server. The limit of 20 sends a second applies to a send of a script only. So the wait of a paced send is the only pace.
 
 The owner decided that the rules of a quote and the paced send belong to the core, and that the marks, the selection and the typed prefix stay in each client.
@@ -21,12 +23,14 @@ The owner decided that the rules of a quote and the paced send belong to the cor
 - One place in the core turns lines into the texts of a quote, and one place sends texts with a pace. Issue #142 calls both with other input.
 - A search for IC lines pages as each other search does, and it applies the exclude patterns of today to the lines of each earlier day.
 - No change of the format of the journal, and no new call of the API.
+- The search view is one screen, and a configuration file from before the change stays good.
 
 **Non-Goals:**
 
 - A paced send that the server runs, or that goes on after the client stops.
 - A quote that is exact for each game. The built-in values cover the TinyMUX family, and a live test proves them for TinyMUX only.
 - A stored mark that tells a quoted group from a typed line in the journal.
+- A search of all worlds in the terminal client. The call `SearchLines` and the search of the core keep it for a later caller.
 
 ## Decisions
 
@@ -118,23 +122,25 @@ Alternatives. A paced send on the server, in a new call: a stop of the client do
 
 ### D6: The marks are a state of the terminal client
 
-`crates/mu-tui/src/search_view.rs` holds the marks: a map from the sequence number of a line to a copy of the line as the page of the core gave it. The copy lets a mark outlive a new search text, which drops the line from the lists of the core.
+`crates/mu-tui/src/search_view.rs` holds the marks: a map from the sequence number of a line to a copy of the line as the page of the core gave it. The copy lets a mark outlive a find or a change of the kinds, which can replace the lines that the core holds.
 
-The view holds one open range: the sequence number of its start. The lines of the range are the lines of the shown list from the start to the selection. Nothing copies them until the range is kept. A kept range becomes marks.
+The view holds one open range: the sequence number of its start. The lines of the range are the held lines from the start to the selection. Nothing copies them until the range is kept. A kept range becomes marks. A find and a change of the kinds can replace the held lines. So with an open range, the view keeps the range as marks before it asks the core for one of them. If the marks then pass 1000 lines, the view shows the warning of the limit and asks the core for nothing.
 
-The core holds at most 1000 lines around a line, and past that count it drops lines of the other side. So during a range, the view asks for more lines only while it holds at most 900 lines. No line of an open range then leaves the list.
+The core holds at most 1000 lines around a line, and past that count it drops lines of the other side. So during a range, the view asks for more lines only while the range holds at most 900 lines. A read of 100 lines then drops only lines outside the range, and no line of an open range leaves the held lines.
 
-The review step is a third screen of the view. It shows the copies of the marked lines as plain text, asks `Core::quote_plan` for the counts after each change of the prefix, and calls `Core::quote` on `modal-run`. If the core took the quote, the view closes. If not, the review step stays open.
+The review step is the second screen of the view. It shows the copies of the marked lines as plain text, asks `Core::quote_plan` for the counts after each change of the prefix, and calls `Core::quote` on `modal-run`. If the core took the quote, the view closes. If not, the review step stays open.
 
 ### D7: The kinds, the entries, the keys and the theme part
 
-The kinds of the view become a value of four: all lines, game lines, IC lines, sent lines. The first, the second and the fourth give a list of kinds to the search of the core as before. The third starts the search for IC lines of `crates/mu-model/src/state/search.rs`, which sets `ic` in each call of the search and of the lines around a line.
+The kinds of the view become a value of four: all lines, game lines, IC lines, sent lines. The view gives its kinds to the lines around a line of the core, as D12 says.
 
-The entry `quote` is an entry of the terminal client in `crates/mu-tui/src/registry.rs`, as `search` is, because it opens a view. `send-stop` is a command of the core, and the registry lists it as a shared entry, as D5 says. `search-mark`, `search-range` and `search-quote` are modal entries. `ENTRY_NAMES` of `crates/mu-config/src/entries.rs` gets the five names. `crates/mu-tui/src/keymap.rs` gets the default keys and the two leader sequences.
+The entry `quote` is an entry of the terminal client in `crates/mu-tui/src/registry.rs`, as `search` is, because it opens a view. `send-stop` is a command of the core, and the registry lists it as a shared entry, as D5 says. `search-mark`, `search-range`, `search-quote`, `search-older` and `search-newer` are modal entries. `ENTRY_NAMES` of `crates/mu-config/src/entries.rs` gets the seven names. `crates/mu-tui/src/keymap.rs` gets the default keys and the two leader sequences, and it loses the default key Ctrl+A of the modal context.
+
+Ctrl+P and Ctrl+N are free in the modal context. In the panes they run `focus-prev` and `focus-next`, and a key of the panes does not reach a modal. So the view can take both with no change of the keys of the panes.
 
 A terminal with no key protocol sends Ctrl+Enter as Enter. In such a terminal Ctrl+Enter runs `modal-run`, and Alt+Enter opens the review step.
 
-`crates/mu-config/src/theme.rs` gets the part `modal-marked`, by the pattern of `modal-selected`. The view draws the style of a marked row first and the style of the selected row on top of it.
+`crates/mu-config/src/theme.rs` gets the part `modal-marked`, by the pattern of `modal-selected`. The view draws the colors of the game first, then the style of `modal-match` on the matched characters, then the style of a marked row, and the style of the selected row on top.
 
 ### D8: The built-in values of the TinyMUX family
 
@@ -177,8 +183,38 @@ No text of a line, of a prefix or of a pattern goes into a log or a span. The wa
 | A text of a paced send enters no history and no editor | The tests `the_history`, `the_server_refuses_the_second_text`, `the_stream_ends_with_a_text_at_the_server` and `a_refused_typed_text_before_a_paced_send`, and the property test `a_paced_send_loses_no_typed_text` |
 | The built-in values of `tinymux` give back each line as it was | The live test of task 1.5, which CI runs for a change of a built-in type |
 | The built-in values fit PennMUSH and RhostMUSH | Review alone, with the read of task 1.1. No test sends a quote to such a game |
+| The newest find wins, and an answer of an older find changes nothing | The test `three_quick_finds` of `crates/mu-model/tests/search.rs` |
+| A client layer that binds `search-worlds` stays good | The test `a_layer_that_binds_the_entry` of `crates/mu-tui/tests/search_view.rs` |
+| No line of an open range leaves the held lines | The tests `a_range_of_the_size_of_the_view`, `a_find_key_during_a_range` and `typed_text_with_a_range_past_1000_lines` |
 | A page under `docs/` names no issue and no commit | Review alone |
 | A mark and a typed prefix stay in the client, and the rules of a quote in the core | The crate edges of `crates/mu-cli/tests/workspace_boundary.rs`, and review |
+
+### D12: The search view is one screen over the lines around a line
+
+The view keeps one screen, and it reads only the lines around a line of the core: `Around` of `crates/mu-model/src/state/search.rs`. That part holds lines in the order of the journal, reads older and newer lines in steps of 100, and holds at most 1000 lines. `draw_around` of `crates/mu-tui/src/view.rs` draws them as a pane draws a line. The change keeps both, and it removes the list of the view: its rows, its cut of a text, its reach in the bottom row and its scope.
+
+The core changes in four places.
+
+- The kinds. `SearchKinds` of `crates/mu-model/src/edge.rs` gets a fourth value for the IC lines. `Effect::SearchLines` carries the kinds as before, and `crates/mu-model/src/calls.rs` turns the fourth value into `ic` and no kind. So the search and the lines around a line get the IC lines by one path. `Core::around` takes the kinds, and `Around` keeps them for each later call.
+- The newest lines. `Core::around_newest(world, kinds)` opens the lines around a line with one call from `SearchFrom::Newest`. The lines around a line belong to one world, so the view needs a world in focus.
+- The search text. `Core::around_text(text)` keeps a `Query` in `Around`. `around_page` gives it to the function `line` of `crates/mu-model/src/state/search.rs`, which computes the matched characters of a line of a search today. So the style of a match needs no call, and the rule of a match is that of `crates/mu-config/src/matching.rs` on each side.
+- The find. `Core::around_find(from, toward)` is a third target of the one call that the search state has out, beside the search and the lines around a line. It gives `Effect::SearchLines` with the text as the query, the kinds, the start `Before(from)`, `After(from)` or `Newest`, and the limit 1. An answer with no line that names a next place makes the next call from that place. An answer with a line that `Around` holds ends the find. An answer with another line opens the lines around that line, by the path of `Core::around`, and keeps the text. `Around` keeps the result of the last find, and `AroundInfo` gives it to the snapshot: whether a find runs, the found event, or the side that had no match. A new find replaces a find that waits, and the state drops the answer of a find that is no longer the newest.
+
+The view asks for a find after each change of the search text, with `Before` one above the number of the selected line, so the selected line can be the match. `modal-run` and `search-older` ask with `Before` the number of the selected line, and `search-newer` asks with `After`. With no selected line the view asks with no start. When the snapshot names a found event, the view selects that line.
+
+If a held line matches, a find still calls the server. One rule then covers each case. The call has the limit 1, so it ends at the first row that matches.
+
+A find for a text that no line matches reads the journal to its end, in calls of at most 20,000 examined rows. The search of the change `search` does the same for a text with fewer than 100 matches. A newer find or a close of the view ends the series, and the view shows `searching` in between.
+
+A find for IC lines has the limit 1 and the exclude patterns of the world. That is the third call that task 2.3 measures.
+
+On `search-kinds` the view opens the lines around the selected line with the new kinds, through `Core::around`. With no selected line it opens the newest lines. Then it selects the line of that event, or the newest held line that is older, or the oldest held line.
+
+The entry `search-worlds` stays in `ENTRY_NAMES` and in the registry, with an action that does nothing and a description that says so. The rule of the project on stored data covers the configuration files: a new build must open the files of an older build. A layer that names an unknown entry is a bad layer, and the project has no migration of a client layer. So the name stays, and only its default key goes.
+
+The search of the core stays as it is: `Core::search`, `Core::search_more` and `Core::search_page`, for one world or for all worlds, with their requirements and their tests. The terminal client no longer calls it. The owner asked to leave what exists for a search of all worlds, for a later caller such as an MCP server.
+
+Alternatives. The first plan of this change, marks on both screens: the owner used the view and chose one screen. A filter on the one screen, which hides each line that does not match: a range then takes lines that the player does not see, or the poses lose the lines between them. A find that looks in the held lines first: two paths then give one result, and each needs its tests. No entry `search-worlds`: a client layer that binds it becomes bad, and the change then needs a migration of configuration files. No search in the core: the owner asked to leave it.
 
 ## Risks / Trade-offs
 
@@ -189,6 +225,9 @@ No text of a line, of a prefix or of a pattern goes into a log or a span. The wa
 - [The client stops in the middle of a paced send] → The rest does not go, and no record of it stays. The guide says so. The player sees in the game which lines arrived.
 - [A game changes a line on the way back: it compresses spaces, or it adds a name before the text] → Not solved. A quote goes as the prefix sends it, and the review step shows the lines before the send.
 - [A pattern of `quote.exclude` drops a line that the player wants] → The kind `game lines` still shows each line of the game, and a mark works there.
+- [A player who knows the list misses the overview of each match] → Enter and Ctrl+P walk the matches, each in its context. A list of matches can come back later as a view of the search of the core, which stays.
+- [A find for a text with no match reads a large journal to its end] → Each call examines at most 20,000 rows, the view shows `searching`, and the next key ends the find. The decision page of the journal has the measured time of such a read.
+- [A client layer binds `search-worlds`] → The name stays an entry that does nothing, so the layer stays good.
 - [A terminal sends Ctrl+Enter as Enter] → Alt+Enter is the second default key, and `[keys.modal]` takes another key.
 
 ## Migration Plan
@@ -235,16 +274,42 @@ None. The change alters no stored data: the journal keeps its format, and the tw
 | The entry send-stop ends the paced send of the world in focus | D5, D7 |
 | A paced send that ends by itself gives no notice | D5 |
 | A snapshot names each paced send | D5 |
-| A search can ask for the IC lines | D7 |
-| The core reads the lines around a line | D7 |
+| A search can ask for the IC lines | D12 |
+| The lines around a line have kinds | D12 |
+| The core opens the newest lines of a world | D12 |
+| The lines around a line take a search text | D12 |
+| The core finds the next line that matches | D12 |
+| A find reads on and the newest find wins | D12 |
+| The core reads the lines around a line | D12 |
+| A page gives the lines around a line | D12 |
+| A failed call of a search gives its reason | D12 |
+| A snapshot says what a search holds | D12 |
+| The entry search opens the search view | D12 |
+| The search view shows the lines of one world | D12 |
+| The newest line is at the bottom | D12 |
+| A view with no line says why | D12 |
+| The search row holds the search text | D12 |
+| Typed text finds while the user types | D12 |
+| The keys go to the next match | D7, D12 |
+| The bottom row of the frame shows the state of a find | D12 |
+| The matched characters show in each line | D7, D12 |
+| The top row of the frame names the world, the kinds and the time | D12 |
+| The keys move the selection | D12 |
+| The view reads older and newer lines from the journal | D12 |
+| Esc closes the search view | D12 |
+| The search view closes with its world and its journal | D12 |
+| The search view uses the modal context | D7, D12 |
+| The search view takes the room next to the editor | D12 |
+| A failed search says so | D12 |
+| The kinds and the finds have modal entries | D7 |
+| The entry search-worlds stays and does nothing | D12 |
 | The entry quote opens the search view on the IC lines | D7 |
 | A key marks a line of the game | D6 |
 | A key starts a range and keeps it | D6 |
-| A change of the lines keeps an open range as marks | D6 |
+| A find or a change of the kinds keeps an open range as marks | D6 |
 | The marks stay until the view closes | D6 |
 | The frame counts the marked lines | D6 |
 | A quote holds at most 1000 marked lines | D6 |
-| The IC lines show alone around a line | D7 |
 | A key opens the review step | D6 |
 | The review step names what goes to the game | D4, D6 |
 | The review step edits the prefix | D6 |
@@ -252,10 +317,7 @@ None. The change alters no stored data: the journal keeps its format, and the tw
 | The review step moves with the selection | D6 |
 | Esc drops an open range and leaves the review step | D6 |
 | The marks have modal entries | D7 |
-| The top row of the frame names the scope and the kinds | D7 |
-| A key cycles the kinds of line | D7 |
-| Enter shows a line among the lines around it | D7 |
-| Esc goes back and then closes | D6 |
+| A key cycles the kinds of line | D7, D12 |
 | The top row counts the sends that wait | D5 |
 | The top row shows a paced send | D5 |
 | A marked row of the search view has a style | D7 |
@@ -272,7 +334,10 @@ None. The change alters no stored data: the journal keeps its format, and the tw
 - The rules of a quote are the new module `crates/mu-model/src/quote.rs` (new). It follows `crates/mu-model/src/texts.rs`, the module of the core that turns the text of an editor into sends.
 - The paced send is the new module `crates/mu-model/src/state/paced.rs` (new). It sends through `Sends` of `crates/mu-client/src/sends.rs`, and its timer follows `Effect::RetryConfig` in `crates/mu-model/src/input.rs` and `crates/mu-model/src/calls.rs`.
 - The command `send-stop` follows `disconnect` in `crates/mu-model/src/commands.rs` and in the shared entries of `crates/mu-tui/src/registry.rs`. A text of a paced send leaves a list of `Sends` in `crates/mu-model/src/server.rs`, where the core handles each answer.
-- The marks, the range and the review step go into `crates/mu-tui/src/search_view.rs`, and reuse its list and its view of the lines around a line. The mark of the top row goes beside the count of the waiting sends in `crates/mu-tui/src/view.rs`.
+- The one screen of the search view is the view of the lines around a line that `crates/mu-tui/src/search_view.rs` and `draw_around` of `crates/mu-tui/src/view.rs` have. The change removes the list beside it and adds no second way to draw a line.
+- The kinds, the newest lines, the search text and the find go into `Around` of `crates/mu-model/src/state/search.rs`. They use its one call `Effect::SearchLines` of `crates/mu-model/src/input.rs`, `SearchFrom::Newest` of that file, the function `line` that computes the matched characters, and `Query` of `crates/mu-config/src/matching.rs`. The find adds no call of the API.
+- The entries `search-older` and `search-newer` follow `search-kinds` in `crates/mu-tui/src/registry.rs`, `crates/mu-config/src/entries.rs` and `crates/mu-tui/src/keymap.rs`.
+- The marks, the range and the review step go into `crates/mu-tui/src/search_view.rs`, on that one screen. The mark of the top row goes beside the count of the waiting sends in `crates/mu-tui/src/view.rs`.
 - The part `modal-marked` follows `modal-selected` in `crates/mu-config/src/theme.rs` and `crates/mu-tui/src/theme.rs`.
 - The tests of the core go into `crates/mu-model/tests/quote.rs` (new) and `crates/mu-model/tests/paced.rs` (new), with the fake server of `crates/mu-model/tests/support/mod.rs`. The property tests use `proptest`, which the workspace has. The property test of the paced send follows the steps of the property test of `Sends` in `crates/mu-client/src/sends.rs`.
 - The live test goes into `crates/mu-server/tests/live_games.rs`.
@@ -290,6 +355,8 @@ None. The change alters no stored data: the journal keeps its format, and the tw
 - I9: A failed match of an exclude pattern never fails a call and never drops a line. Enforced: `crates/mu-core/src/rules.rs`. Test: `a_pattern_that_backtracks_too_much` in `crates/mu-cli/tests/search.rs`.
 - I10: No match of an exclude pattern runs while the lock of the journal is held. Enforced: `crates/mu-core/src/journal.rs`. Test: `a_match_outside_the_lock` in `crates/mu-core/src/journal/contract.rs`.
 - I11: A call of `search_dropping` examines one line or more, and the next call starts after the last line that this call judged, so a search always moves on and skips no line. Enforced: `crates/mu-core/src/journal.rs`. Test: `a_call_that_passes_the_limit` in `crates/mu-core/src/rules.rs`.
+- I12: If a find is not the newest find, or the lines around a line are closed, its answer changes nothing. Enforced: `crates/mu-model/src/state/search.rs`. Test: `three_quick_finds` in `crates/mu-model/tests/search.rs`.
+- I13: Each line that a find selects matches the search text, has the kinds of the view, and lies on the asked side of the line that the find started from. Enforced: `crates/mu-model/src/state/search.rs`. Test: `a_find_that_gives_a_line_far_away` in `crates/mu-model/tests/search.rs`.
 
 ## Not covered
 
@@ -300,7 +367,10 @@ None. The change alters no stored data: the journal keeps its format, and the tw
 - A paced send across a restart of the client. The rest does not go, and nothing records it.
 - A world that reconnects during a wait. If the world is connected at the end of the wait, the next text goes. If not, the server refuses it, and the paced send ends.
 - A pattern of `quote.exclude` that is slow on each line. The search for IC lines of that world then moves by a few lines for each call, and no part of the client says why. The log of the server names the pattern.
-- A range that starts in the list and ends in the view of the lines around a line. A move to the other screen keeps the range as marks.
+- A search of all worlds in the terminal client. The player gives another world the focus and searches there.
+- A count of the matches, and a list of them. The view shows one match at a time in its context.
+- A find that goes on from the oldest line to the newest line, or the other way. A find stops at the end of the journal with a note.
+- A range across a find. A find keeps the open range as marks first, and the player starts a new range at the found line.
 - A mark on a line that a restore of the journal removed. A new journal closes the view, and the marks go with it.
 - Marks in a second client. Each client has its own marks.
 - A top row that is too narrow for the mark of a paced send. The top row cuts its text as it does today.

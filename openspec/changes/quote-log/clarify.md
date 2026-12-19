@@ -18,11 +18,11 @@ The session recommended a filter for lines with no stream other than `main`, wit
 
 **Answer:** The owner: "Need to be able to specify a range as well. Think of the typical ux: find a point in time and mark a line somewhere nearby, then go back .. 5-20 poses to provide 'context', and quote that in". The owner then chose the live range: one key starts a range at the selected line, each line between the start and the selection shows as marked while the player moves, the same key keeps the range as marks, and Esc drops an open range first. The entries of an earlier round that mark with Shift and a move key are not in the change, because the live range does their work.
 
-### Q4: What does the view of the lines around a line show during a quote?
+### Q4: Does the search view keep its two screens?
 
-That view shows each line of the world in the order of the journal: poses, pages, channel lines and the commands of the player.
+The change `search` built a list with one cut row for each line that matches, and behind Enter the lines around one row in full text. The first plan of this change put the marks on both screens.
 
-**Answer:** The owner chose that on the kind `IC lines` the view shows only IC lines, so a range takes the lines that the player sees. On the other kinds the view stays as it is, and a range takes each line of the game between its ends.
+**Answer:** The owner, after use of the view: "i wonder if we didn't over complicate the full screen search with the two different layers. Why wouldn't we want to just keep the second layer?" And then: "yup, one layer. we can add an 'all worlds' search later - in fact if there's api there we should leave it, mcp probably will want it". So the view is one screen with the lines of one world in full text. The search text finds and marks, and it hides no line. The view has no search of all worlds, and `SearchLines` and the search of the core keep theirs. The owner accepted Enter, Ctrl+P and Ctrl+N as the keys of the next match, and noted that the keys of the panes for the focus between worlds can move to another key later. This change does not move them. An earlier answer holds on the one screen: in the kind `IC lines` the view shows only IC lines, so a range takes the lines that the player sees.
 
 ### Q5: What happens to a line that the player types while a paced send runs?
 
