@@ -1186,8 +1186,8 @@ fn act_modal(model: &mut Model, action: &Action) -> Vec<Effect> {
 }
 
 /// Enter in a modal. In the completion menu, it puts the selected match in the editor. In the
-/// history search, it runs [`search_run`]. In the search view, it opens the lines around the
-/// selected line, if the world of that line shows. In the help, it opens the page of the selected entry.
+/// history search, it runs [`search_run`]. In the search view, it goes to the next older match,
+/// or sends the quote of the review step. In the help, it opens the page of the selected entry.
 /// In the palette, it opens the argument step of the selected entry, or closes the view and runs
 /// the entry as a key runs it.
 fn modal_run(model: &mut Model) -> Vec<Effect> {

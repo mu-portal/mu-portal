@@ -11,7 +11,9 @@ use std::time::UNIX_EPOCH;
 
 use mu_client::{ClientError, Refusal};
 use mu_config::stream::Streams;
-use mu_core::{EventKind as Kind, FileJournal, Journal as _, NewEvent, Source as From};
+use mu_core::{
+    EventKind as Kind, FileJournal, Journal as _, NewEvent, SETTINGS_APPLIED, Source as From,
+};
 use mu_fake_server::{Listening, Script, ScriptedGame};
 use mu_proto::__buffa::oneof::search_lines_request::Start;
 use mu_proto::__buffa::oneof::subscribe_response::Message;
@@ -929,12 +931,15 @@ async fn a_line_with_a_color() {
 #[tokio::test]
 async fn a_pattern_that_comes_after_the_line() {
     let games = Games::of_aria(&["<OOC> hi"]).await;
-    let session = games.with_aria("<OOC> hi").await;
+    let mut session = games.with_aria("<OOC> hi").await;
     let before = search(&session.server, ic_lines_of(ARIA, "")).await;
     let port = games.listening[0].addr().port();
     let game = game_file("127.0.0.1", port, &excluding("['^<OOC>']"));
     fs::write(games.config.path().join("games/alpha.toml"), game).unwrap();
     reload(session.server.socket()).await;
+    // The reload answers before the session of the world has the new patterns.
+    let applied = |event: &Event| event.world == ARIA && event.text == SETTINGS_APPLIED;
+    session.until("the new settings", applied).await;
     let after = search(&session.server, ic_lines_of(ARIA, "")).await;
     assert_eq!((texts(&before), texts(&after)), (vec!["<OOC> hi"], vec![]));
 }

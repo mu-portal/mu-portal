@@ -278,10 +278,11 @@ pub struct FoundLine {
 /// What a quote sends, before it goes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QuotePlan {
-    /// The count of the lines that go. It is 0 for a quote that the core does not take.
+    /// The count of the lines that go. It is 0 if the lines or the prefix break a rule of a
+    /// quote.
     pub lines: u32,
-    /// The count of the texts that go to the game. It is 0 for a quote that the core does not
-    /// take.
+    /// The count of the texts that go to the game. It is 0 if the lines or the prefix break a
+    /// rule of a quote.
     pub texts: u32,
     /// The wait between two texts, in milliseconds.
     pub wait_ms: u32,

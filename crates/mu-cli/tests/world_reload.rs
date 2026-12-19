@@ -262,8 +262,20 @@ async fn new_values_after_a_reload() {
     let dir = ConfigDir::tcp_world(4201, "").file("games/alpha.toml", &game("say "));
     let server = serving(&dir).start().await;
     let before = prefix(&server).await;
+    // The reload answers before the session of the world publishes its new values. That publish
+    // is a change of the list.
+    let mut watch = server.client().watch_config().await.unwrap();
+    let mut changes = async || {
+        wait_until(BOUND, "message of the watch", watch.next())
+            .await
+            .unwrap()
+            .expect("an open watch")
+            .list_changes
+    };
+    let start = changes().await;
     let dir = dir.file("games/alpha.toml", &game("pose "));
     reload(server.socket()).await;
+    while changes().await == start {}
     assert_eq!(
         (before.as_str(), prefix(&server).await.as_str()),
         ("say ", "pose ")

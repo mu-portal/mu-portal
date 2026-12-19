@@ -3742,6 +3742,31 @@ async fn the_tab_in_focus() {
 }
 
 #[tokio::test]
+async fn a_marked_row_in_24_bit_color() {
+    const SAID: &str = "You say, \"one\"";
+    let (_session, mut client, _config) = themed(&["alpha/aria"], None, TRUECOLOR).await;
+    client.send(b"one\r");
+    client
+        .wait_rows("the answer of the game", |rows| {
+            rows.iter().any(|row| row.contains(SAID))
+        })
+        .await;
+    // Ctrl+F opens the search view with the answer selected.
+    client.send(b"\x06");
+    client
+        .wait_rows("the search view", |rows| {
+            rows.iter().any(|row| row.contains("Search: alpha/aria"))
+        })
+        .await;
+    // Ctrl+T marks the answer, and Up moves the selection to the line above it.
+    client.send(b"\x14\x1b[A");
+    wait_cells(&client, SAID, |look| {
+        look.fg == rgb(229, 192, 123) && look.bold
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn the_rules_and_the_statusline() {
     let (_session, client, _config) = themed(&["alpha/aria"], None, TRUECOLOR).await;
     wait_row(&client, 24, "the statusline", |row| {

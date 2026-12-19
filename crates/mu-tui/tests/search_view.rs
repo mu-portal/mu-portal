@@ -986,6 +986,9 @@ fn a_line_of_two_rows() {
         .game(ARIA, "one")
         .game(ARIA, &"a".repeat(100));
     let mut app = opened(&journal);
+    // The draw wraps the long line, so it takes two rows of the view.
+    let rows = list_rows(&mut app);
+    assert_eq!(rows.len(), 3, "{rows:?}");
     key(&mut app, &journal, KeyCode::Up);
     assert_eq!(selected(&app), Some("one"));
 }
@@ -1936,7 +1939,17 @@ fn a_world_with_a_running_send() {
 
 #[test]
 fn the_keys_of_the_marks_in_the_review_step() {
-    let (mut app, journal) = reviewed(&["one", "two"], "", 0, 0);
+    // The marks `two` and `four`, the search text `o`, and the selection on `two`. Without the
+    // rule, each key below changes a mark, the kinds or the selection behind the review step.
+    let journal = ["one", "two", "three", "four"]
+        .iter()
+        .fold(Journal::default(), |journal, text| journal.game(ARIA, text));
+    let mut app = opened(&journal);
+    ctrl(&mut app, &journal, 't');
+    keys(&mut app, &journal, KeyCode::Up, 2);
+    ctrl(&mut app, &journal, 't');
+    typed(&mut app, &journal, "o");
+    alt_enter(&mut app, &journal);
     let before = draw(&mut app);
     ctrl(&mut app, &journal, 't');
     ctrl(&mut app, &journal, 'r');
@@ -1944,8 +1957,19 @@ fn the_keys_of_the_marks_in_the_review_step() {
     ctrl(&mut app, &journal, 'p');
     ctrl(&mut app, &journal, 'n');
     alt_enter(&mut app, &journal);
-    assert_eq!(list_rows(&mut app), ["one", "two"]);
     assert_eq!(draw(&mut app), before);
+
+    // The lines of the view are as they were before the review step.
+    key(&mut app, &journal, KeyCode::Escape);
+    let (top, bottom) = (top_row(&mut app), bottom_row(&mut app));
+    assert!(top.contains("all lines"), "{top}");
+    assert!(!bottom.contains("match"), "{bottom}");
+    assert_eq!(search_row(&mut app), "> o");
+    assert_eq!(selected(&app), Some("two"));
+    assert_eq!(marked_rows(&mut app), ["two", "four"]);
+    // No range is open, so a move marks no other line.
+    key(&mut app, &journal, KeyCode::Up);
+    assert_eq!(marked(&mut app), Some(2));
 }
 
 #[test]
