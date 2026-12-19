@@ -1,9 +1,9 @@
 ---
-verdict: approve-with-notes
+verdict: approve
 phase: plan
-reviewed_at: 2026-12-19T20:43:54+00:00
-head: c05a209f25041215b0077e1e025e6037821ffd33
-round: 4
+reviewed_at: 2026-12-19T20:49:54+00:00
+head: 5453d0f02c2e1ab29f75f3cffe0fd7c07ac23fcd
+round: 5
 next_id: 26
 lenses:
   spec-lint: ok
@@ -43,16 +43,6 @@ None.
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-16 | plan-edges | should-fix | in-change | No planned test gives a failed answer of RecordTyped. D4 holds each typed event of the stream and each fill answer of the world while a call has no answer, so a failure path that does not lower the count of calls holds them until the next Reset, and the texts of other clients never join. | design.md > D4: The own events of a client — "While a call of a world has no answer, the core holds each `typed` event of the stream of that world, and the answer of " | In task 4.2, add the step 'a failed answer of RecordTyped' to the property test own_events_enter_once, and add the test a_failed_record_releases_the_held_texts to crates/mu-model/tests/fill.rs: after the fill ended, the user sends look, the stream gives a typed event +who of another client, RecordTyped answers with unavailable, and the history holds look and then +who. |  |  | wrong-behaviour |
-| R-17 | plan-edges | should-fix | in-change | The fallback adds a second slash only to a sent text of one line. Only the one-line side is tested. A sent line `/a%rb` must come back as `/a`, LF, `b` with one slash, because the send keeps the slash of a text with a line break. A fill that escapes each text that starts with a slash passes every planned test. | specs/input-history/spec.md > Requirement: A journal with no typed text fills from the sent lines — "SHALL put a second `/` before a text of one line that starts with `/`" | In task 4.1, add the test a_sent_text_of_two_lines_keeps_its_slash to crates/mu-model/tests/fill.rs: alpha/aria has the line_break %r, the journal holds the sent line /a%rb and no typed event, and after the fill the history holds /a, a line feed and b. |  |  | wrong-behaviour |
-| R-18 | plan-edges | should-fix | in-change | The drop of an empty text and of a repeat is tested only in the Typed phase, where RecordTyped refuses an empty text. Only the Sent phase can read an empty text, because an empty Enter reaches the server. The spec's 'next older text of the read' keeps both `a` of the sent lines `a`, empty, `a`. The design and C11 keep one, as pushes do, and no test decides it. | specs/input-history/spec.md > Requirement: The fill keeps the rules of the history — "It SHALL drop an empty text and a text equal to the next older text of the read." | In task 4.1, let a_fill_equals_the_pushes also run the Sent phase on sent lines with the empty text, or add the test sent_lines_with_an_empty_line to crates/mu-model/tests/fill.rs: the sent lines a, the empty text and a, and no typed event, give a history that holds a one time. Reword the spec rule to 'a text equal to the text that the read kept last'. |  |  | wrong-behaviour |
-| R-19 | plan-edges | should-fix | in-change | No test covers a fill that runs again, over a journal with old sent lines, whose Typed read holds only typed events that the taken set drops. If the code counts kept texts as the typed events of D5, the fill moves to the Sent phase. It then adds the old sent lines, and the sent line of the own text a second time. The world has a typed event, so the spec forbids both. | specs/input-history/spec.md > Requirement: A journal with no typed text fills from the sent lines — "A world with one `typed` event or more SHALL get no sent line." | In task 4.2, add the test a_fill_that_runs_again_reads_no_sent_line to crates/mu-model/tests/fill.rs: the journal holds the sent line old and no typed event, the fill fails, the user sends two, its typed and input events come, the stream resumes, and after the second fill the history holds only two, one time. |  |  | wrong-behaviour |
-| R-20 | plan-edges | should-fix | in-change | Today on_event inserts a world that the client does not hold and asks for the list before any other step. D9 says a typed event does neither, but the one planned test uses a world that the client holds. A typed event of an unheld world, such as beta/bryn before a reload, is the edge, and nothing tests it. | design.md > D9: A typed text shows in no pane — "and no list of the worlds for a world that it did not hold" | In task 3.2, add the test a_typed_text_of_an_unheld_world to crates/mu-model/tests/fill.rs: the stream gives a typed event look for beta/bryn, which the client does not hold, and the core holds no world beta/bryn and gives no ListWorlds effect. |  |  | wrong-behaviour |
-| R-21 | plan-edges | should-fix | in-change | The requirement adds the texts that a Reset gives back after it drops the entries. No scenario or test runs a Reset while a send waits, so the order of History::clear and take_back has no test. A clear after return_waiting loses the returned text. | specs/input-history/spec.md > Requirement: A new journal fills the history again — "drop each entry and the walk of each history, add the texts that the Reset gives back, and fill each history again from " | In task 4.1, add the test a_reset_gives_back_a_waiting_text to crates/mu-model/tests/fill.rs: the history holds old, a send of wait waits at the Reset, the new journal holds the typed event new, and after the fill the history holds new and then wait, and no old. |  |  | wrong-behaviour |
-| R-22 | plan-edges | should-fix | in-change | A live typed event at the bound must change nothing, and one above it joins. No test puts a typed event at the bound. That happens when the list comes before the replay and the replay then gives a typed event at last_seq. The only such scenario has no typed event, so a `>=` comparison passes every planned test and the text enters twice. | design.md > D6: When a fill starts, and its bound — "A `typed` event at or below the bound, or of a world whose fill did not start, changes nothing, because its fill reads i" | In task 4.1, add the test a_replayed_typed_text_at_the_bound to crates/mu-model/tests/fill.rs: the journal ends with the typed event one, the list comes before the replay, the replay then gives one, the fill answers with one, and the history holds one, one time. |  |  | wrong-behaviour |
-| R-23 | plan-edges | should-fix | in-change | In the test of task 5.2, the first client quits after /search dragon with no state to wait for. RecordTyped calls are spawned tasks, and no screen shows their end. The quit returns at once, so the last record can be lost, and the second client then waits for a text that the journal never got. The test can fail with the behaviour intact. | tasks.md > 5. The terminal client and the end-to-end proof — "runs `/search dragon` with one client, quits it, starts a second client on the same server" | In task 5.2, before the first client quits, poll SearchLines with LINE_KIND_TYPED through PortalClient until the journal holds the three typed events, and assert their texts. |  |  | false-test |
-| R-24 | plan-approach | suggestion | in-change | D5 makes the kind of a fill step a private type of fill.rs that calls.rs maps, but a step reaches calls.rs only as an Effect. Effect is a public enum that lib.rs re-exports, and Effect::SearchLines carries the public SearchKinds. So the step needs a new public variant or field, and D5 names neither. The tests of crates/mu-model/tests/fill.rs read effects through the public API alone. | design.md > D5: The fill is one more user of the call slot of the search — "The kind of a step is a private type of `crates/mu-model/src/state/fill.rs`, which `crates/mu-model/src/calls.rs` maps t" | In D5, name the Effect that carries a fill step (for example a new variant `Effect::FillStep` with a public kind of the fill), and say that SearchKinds stays unchanged. |  |  |  |
-| R-25 | plan-approach | suggestion | in-change | A text that waits behind a send gets its RecordTyped at once (D3). A Reset gives it back into the history, and D4 clears the taken set at the Reset. After a Reset to the same journal, the new fill reads the typed event of that text again, so the history holds it twice. No scenario covers this, and Not covered does not list it. | design.md > D4: The own events of a client — "A Reset clears the set, the count of calls and the held items." | Let the fill drop a text that the Reset gave back once, or list the case under Not covered. |  | severity? should-fix 0.65 |  |
 
 ## Repeats
 
@@ -75,10 +65,11 @@ None.
 | 2 | plan | check | 7d1ba23abc6df4669f72940b4e28276f7785d1fc | 500d1b9ca2e27c80c1c8e1a9242fb7bcbf0484926f6e8c13fe8cc193f1031007 | 8f7975bdf441 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | plan | check | 37eb25112765c65309a1bf3353731172e16ec5f0 | bcfb43906c152cf552f7c8bea724533f9da89fe3d26b4f4c3898bf73344e1842 | 8f7975bdf441 | approve | 0 | 0 | 0 | 0 |  |
 | 4 | plan | pass | c05a209f25041215b0077e1e025e6037821ffd33 | bcfb43906c152cf552f7c8bea724533f9da89fe3d26b4f4c3898bf73344e1842 | 8f7975bdf441 | approve-with-notes | 10 | 0 | 0 | 11 | the owner asked for an independent read of the blocker fixes of round 2, which changed the design and added requirements |
+| 5 | plan | check | 5453d0f02c2e1ab29f75f3cffe0fd7c07ac23fcd | b658adafadb6b61804376d449fc83f4e9ed6850d39683c8b3ca5a7c6210e398d | e90dcf2509ad | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
-judge: 20 questions, 0.001 USD
+judge: 0 questions, 0.000 USD
 
 ## Coverage matrix
 
@@ -96,26 +87,6 @@ None.
 ## Dropped
 
 None.
-
-## Lens notes
-
-- plan-approach: Each row of the Requirement map was read against its decisions. D1, D3, D5, D6, D7, D8, D9 and D11 were checked against the cited code and pages at head, and their cited facts hold apart from pap-1.
-- plan-approach: The deferred rows R-11, R-13, R-14 and R-15 were not raised again. The fixed rows R-1 to R-10 and R-12 were checked, and their defects are no longer in the plan.
-- plan-edges: I1: A text of this client and a typed event of another client each enter the history one time, in journal order after the fill \| enforced at crates/mu-model/src/state/fill.rs (taken set of D4) \| boundary test own_events_enter_once (has no failed RecordTyped answer, ped-1)
-- plan-edges: I2: The texts of a fill equal 1000 pushes of the same events in journal order \| enforced at crates/mu-model/src/state/fill.rs \| boundary test a_fill_equals_the_pushes, Typed phase only (ped-3)
-- plan-edges: I3: An open walk stays on its entry through prepend and arrive \| enforced at crates/mu-model/src/history.rs \| boundary test a_walk_keeps_its_entry, arrive_at_the_limit_moves_the_walk
-- plan-edges: I4: A history holds at most 1000 entries \| enforced at crates/mu-model/src/history.rs \| boundary test more_than_1000_texts (1001), prepend_drops_the_oldest_past_1000, property test up to 1100
-- plan-edges: I5: A typed event never becomes a pane line \| enforced at crates/mu-model/src/server.rs on_event \| boundary test a_typed_text_of_another_client, held world only (ped-5)
-- plan-edges: I6: SearchLines with no kind gives no typed event \| enforced at crates/mu-core/src/journal.rs LineKinds::BOTH \| boundary test no_kind_gives_no_typed_text and contract a_search_with_no_kind_reads_no_typed_text
-- plan-edges: I7: A typed event gets no line_index entry, so the file format does not change (D1, D2) \| enforced at crates/mu-core/src/journal/file.rs index_line through LineKinds::BOTH.holds \| boundary test none that reads line_index after a typed event. The tests catch it only through I6
-- plan-edges: I8: RecordTyped refuses an empty text, more than 65,536 bytes and a control character other than LF and tab, and writes nothing \| enforced at crates/mu-server/src/service.rs handler (planned) \| boundary test typed.rs: empty, 65,536 and 65,537, CR, tab. The rest of the control characters are R-11, deferred
-- plan-edges: I9: ic with a kind other than LINE_KIND_GAME is invalid_argument \| enforced at crates/mu-server/src/service.rs search request (planned change of the guard at line 782) \| boundary test the_kinds_with_the_field with [TYPED] and [GAME, TYPED], ic_lines_with_the_typed_kind
-- plan-edges: I10: A live typed event joins only above the bound, and one at or below it changes nothing \| enforced at crates/mu-model/src/state/fill.rs (D6) \| boundary test none at the bound (ped-7)
-- plan-edges: I11: An answer of a RecordTyped call or a fill step that started before a Reset changes nothing \| enforced at the count of Resets of D4 \| boundary test an_answer_of_recordtyped_after_a_reset, a_reset_to_the_same_journal_during_a_fill
-- plan-edges: No enforcement point exists as a script, so no probe ran. Each enforcement point is Rust code that the change adds.
-- plan-edges: D2 says that a_journal_from_before_the_change opens a file that the code of today wrote. Task 5.2 writes the sent lines through PortalClient::send on the new build. The format does not change, so the rows are the same, but the test does not prove the claim as D2 states it.
-- plan-edges: The scenarios 'A sent text with an escaped slash' and 'A sent text with a line break' also name the input event. The tests of task 3.1 assert only RecordTyped, and the existing tests of crates/mu-model/tests/texts.rs, which must pass unchanged, keep the send half. That is the class of R-13, deferred, so no finding.
-- plan-fit: Each Reuse row names the closest pattern: Command::Echo, the Send handler, Effect::SearchLines, Searches call slot and the line conversion. No library row applies. Control-character check on the RecordTyped text has no shared helper in the repository (each site checks on its own), so no collapse target exists.
 
 ## Ledger
 
@@ -153,12 +124,12 @@ None.
 |---|---|---|
 | openspec/changes/input-history/.openspec.yaml | 2761d35ba5e378b427bd8e159064aa06d5ce5abe |  |
 | openspec/changes/input-history/clarify.md | 3b3b6de45ab0fbe82b8c8f1c470aaf104e981277 |  |
-| openspec/changes/input-history/design.md | 51b27ccd393ad905b2b172a706979dbf21b4545f |  |
+| openspec/changes/input-history/design.md | 5af5919e22d4fda1153d45e6d849faec4678409c |  |
 | openspec/changes/input-history/explore.md | c277dfc5e979a2236392ce0ea881291956b6bac9 |  |
 | openspec/changes/input-history/proposal.md | 7d5713c6460b27292d7c760cc5ee925d286218c6 |  |
 | openspec/changes/input-history/specs/client-model/spec.md | 243c1cc1b121ca57cbdfdb249fca5fe304bdf87c |  |
 | openspec/changes/input-history/specs/event-journal/spec.md | c969dd26f52febc6b1bcc9a8a4d0bf1a79ae981d |  |
 | openspec/changes/input-history/specs/history-search/spec.md | 5aa41e4e0f1433f82526a0b3f4f25d693ac03757 |  |
-| openspec/changes/input-history/specs/input-history/spec.md | e032cc643ea5c69e58011e7317005ece3117d368 |  |
+| openspec/changes/input-history/specs/input-history/spec.md | 653ba3083e5bdf1892088c2365aa6697ffd083ba |  |
 | openspec/changes/input-history/specs/line-search/spec.md | 5ab8c0aba05ff90c9c35e9fd49994dbdc4d00dca |  |
-| openspec/changes/input-history/tasks.md | sha256:7f52a3e31ffaaec3886c853bee92ea289565da36b0e5f10ff599a6242830ccc1 |  |
+| openspec/changes/input-history/tasks.md | sha256:7356c4c322228ba1aeb8afee07318b01a69714c8f1bcff2690f1cecabd36e41e |  |
