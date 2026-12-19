@@ -136,7 +136,8 @@ impl Chord {
 }
 
 /// The entries that a key with modifiers never takes from the same key with no modifier. So
-/// Shift+Up and Ctrl+Up reach the editor, and only plain Up and Down walk the history.
+/// Shift+Up and Ctrl+Up reach the editor, and only plain Up and Down, and Ctrl+P and Ctrl+N, walk
+/// the history.
 const NO_FALLBACK: [&str; 2] = ["history-prev", "history-next"];
 
 /// One step of the mouse wheel.
@@ -627,8 +628,9 @@ impl Keymap {
 
 impl Default for Keymap {
     /// Ctrl+C and Ctrl+D quit. Alt+Right and Alt+Down move the focus to the next world, Alt+Left
-    /// and Alt+Up to the world before, and Alt+1 to Alt+9 give it to the world at that place. F1 opens the help, and Ctrl+Shift+P the list of commands. Alt+E
-    /// gives the input focus to the next editor, and Alt+L starts arrange mode. Ctrl+G starts a
+    /// and Alt+Up to the world before, and Alt+1 to Alt+9 give it to the world at that place. F1
+    /// opens the help, and Ctrl+Shift+P the list of commands. Alt+E gives the input focus to the
+    /// next editor, and Alt+L starts arrange mode. Ctrl+G starts a
     /// leader sequence, and [`Keymap::DEFAULT_SEQUENCES`] lists the sequences after it. Alt+Home
     /// and Alt+End scroll the pane to its ends. The page keys scroll one page, and each step of
     /// the mouse wheel scrolls three rows.

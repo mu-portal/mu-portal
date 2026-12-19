@@ -1584,6 +1584,16 @@ async fn a_binding_replaces_a_default() {
 }
 
 #[tokio::test]
+async fn alt_down_moves_the_focus_in_a_terminal() {
+    key_gives_focus(THREE_WORLDS, "", ALT_DOWN, "beta/bryn").await;
+}
+
+#[tokio::test]
+async fn alt_up_moves_the_focus_back_in_a_terminal() {
+    key_gives_focus(THREE_WORLDS, "", ALT_UP, "gamma/gil").await;
+}
+
+#[tokio::test]
 async fn a_layer_brings_back_the_old_focus_keys() {
     key_gives_focus(
         TWO_WORLDS,
@@ -1605,7 +1615,7 @@ async fn editor_holds(client: &PtyClient, text: &str) {
 async fn a_removed_binding() {
     let (_session, mut client, _config) =
         with_layer(TWO_WORLDS, "[keys]\n\"alt+right\" = \"none\"\n").await;
-    client.send(b"\x1b[1;3Cx");
+    client.send(&[ALT_RIGHT, b"x"].concat());
     // The `x` after Alt+Right shows that the client read the key.
     editor_holds(&client, "x").await;
     assert!(
@@ -3301,7 +3311,7 @@ async fn a_refused_line_of_a_world_that_lost_the_focus() {
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
     // The focus moves before the reply to the send comes back.
-    client.send(b"hi\r\x1b[1;3C");
+    client.send(&[b"hi\r", ALT_RIGHT].concat());
     client
         .wait_rows("the focus on beta/bryn", |rows| {
             rows.iter().any(|row| row.contains("[beta/bryn]"))
@@ -4157,9 +4167,12 @@ async fn the_leader_and_the_style_of_a_warning() {
 const F1: &[u8] = b"\x1bOP";
 const F2: &[u8] = b"\x1bOQ";
 const DOWN: &[u8] = b"\x1b[B";
-/// Alt+Right and Alt+Left, in the code with a modifier that most terminals send.
+// The Alt arrows as most terminals send them: CSI 1;3 and the letter of the arrow, where 3 is
+// the Alt modifier.
 const ALT_RIGHT: &[u8] = b"\x1b[1;3C";
 const ALT_LEFT: &[u8] = b"\x1b[1;3D";
+const ALT_UP: &[u8] = b"\x1b[1;3A";
+const ALT_DOWN: &[u8] = b"\x1b[1;3B";
 const UP: &[u8] = b"\x1b[A";
 const END: &[u8] = b"\x1b[F";
 
@@ -4360,8 +4373,11 @@ async fn the_keys_of_a_layer() {
     client.send(b"focus-next");
     client
         .wait_rows("both keys of focus-next", |rows| {
-            entry_row(rows, "focus-next")
-                .is_some_and(|row| row.contains("alt+right") && row.contains("alt+n"))
+            entry_row(rows, "focus-next").is_some_and(|row| {
+                ["alt+right", "alt+down", "alt+n"]
+                    .iter()
+                    .all(|key| row.contains(key))
+            })
         })
         .await;
 }
