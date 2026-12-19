@@ -267,16 +267,50 @@ impl Core {
         self.act(|state| state.searches.search_close());
     }
 
-    /// Opens the lines around the event `event` of `world`: the 100 lines that end with it, and
-    /// then the 100 lines after it. They replace the lines around another line, and the search
-    /// stays. Each answer is a change of [`Around`](crate::StatePart::Around). It does nothing for
-    /// a world that does not show, because the server has no lines of it to give.
-    pub fn around(&self, world: String, event: u64) {
+    /// Opens the lines of `kinds` around the event `event` of `world`: the 100 lines that end with
+    /// it, and then the 100 lines after it. They replace the lines around another line, whose
+    /// search text stays and whose find ends. The search stays. Each answer is a change of
+    /// [`Around`](crate::StatePart::Around). It does nothing for a world that does not show,
+    /// because the server has no lines of it to give.
+    pub fn around(&self, world: String, event: u64, kinds: SearchKinds) {
+        self.open_around(world, Some(event), kinds);
+    }
+
+    /// Opens the 100 newest lines of `kinds` of `world`, as the lines around a line. Each rule of
+    /// [`Self::around`] holds for them.
+    pub fn around_newest(&self, world: String, kinds: SearchKinds) {
+        self.open_around(world, None, kinds);
+    }
+
+    /// Opens the lines around `event` of `world`, or its newest lines for no event.
+    fn open_around(&self, world: String, event: Option<u64>, kinds: SearchKinds) {
         self.act(|state| {
             if state.session.find_shown(&world).is_none() {
                 return;
             }
-            let call = state.searches.around(world, event);
+            let call = state.searches.around(world, event, kinds);
+            state.outbox.effects(call);
+        });
+    }
+
+    /// Gives the open lines around a line the search text `text`. Each line of a page then holds
+    /// the characters that match it, by the rule of a search, and an empty text marks none. The
+    /// core makes no call for it, and it is a change of [`Around`](crate::StatePart::Around). A
+    /// find for the text before ends, and its answer changes nothing.
+    pub fn around_text(&self, text: String) {
+        self.act(|state| state.searches.around_text(text));
+    }
+
+    /// Starts a find in the lines around a line: a read of the journal for the next line that
+    /// matches their search text and has their kinds. It goes from the event `from` to the side
+    /// `toward`, or from the newest line to older lines for no event. If the core does not hold
+    /// the line that the find gives, it opens the lines around that line, with the same kinds and
+    /// the same text. [`AroundInfo`](crate::AroundInfo) says whether a find runs and what the last
+    /// one gave. A find replaces the find before it, whose answer then changes nothing. With an
+    /// empty search text and with no open lines, it does nothing.
+    pub fn around_find(&self, from: Option<u64>, toward: Toward) {
+        self.act(|state| {
+            let call = state.searches.around_find(from, toward);
             state.outbox.effects(call);
         });
     }
@@ -293,8 +327,8 @@ impl Core {
     }
 
     /// At most `count` of the lines around a line directly before the event `before`, or the
-    /// newest ones for none, in the order of the journal. No line has a matched character. With no
-    /// open lines, the page is empty.
+    /// newest ones for none, in the order of the journal. Each line holds the characters that match
+    /// the search text of [`Self::around_text`]. With no open lines, the page is empty.
     #[must_use]
     pub fn around_page(&self, before: Option<u64>, count: u32) -> Vec<FoundLine> {
         self.shared.state().searches.around_page(before, count)

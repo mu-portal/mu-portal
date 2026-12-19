@@ -248,6 +248,9 @@ pub enum SearchKinds {
     Game,
     /// The lines that the player sent.
     Sent,
+    /// The IC lines: the lines of the game in the stream `main`, without the lines that an
+    /// exclude pattern of their world matches.
+    Ic,
 }
 
 /// A line of the journal: one that a search found, or one of the lines around a line.
@@ -267,7 +270,8 @@ pub struct FoundLine {
     /// The runs of the text with a style, in order. A sent line has none.
     pub runs: Vec<StyleRun>,
     /// The places of the characters that match the search text, in order. A place counts the
-    /// graphemes of the text. One of the lines around a line has none.
+    /// graphemes of the text. For one of the lines around a line, the search text is the one of
+    /// those lines.
     pub matched: Vec<u32>,
 }
 
@@ -312,8 +316,22 @@ pub struct AroundInfo {
     pub reading: bool,
     /// Whether the journal can hold older lines than these.
     pub older: bool,
-    /// The count of the answers that these lines took, so each answer changes this value.
+    /// The count of the answers that these lines and their finds took, and of the changes of
+    /// their search text. So each answer and each new search text changes this value.
     pub answers: u64,
+    /// Whether a find runs or waits.
+    pub finding: bool,
+    /// What the last find gave. None before the first find, and while a find runs.
+    pub found: Option<FindResult>,
+}
+
+/// What a find in the lines around a line gave.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FindResult {
+    /// The line of the event with this sequence number, which the lines around a line hold.
+    Line(u64),
+    /// No line on this side.
+    NoLine(Toward),
 }
 
 /// A side of the lines around a line.

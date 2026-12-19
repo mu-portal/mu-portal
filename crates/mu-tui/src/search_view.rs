@@ -396,7 +396,7 @@ impl SearchView {
         self.kinds = match self.kinds {
             SearchKinds::All => SearchKinds::Game,
             SearchKinds::Game => SearchKinds::Sent,
-            SearchKinds::Sent => SearchKinds::All,
+            SearchKinds::Sent | SearchKinds::Ic => SearchKinds::All,
         };
         self.ask();
     }
@@ -487,6 +487,8 @@ impl SearchView {
                 reading: true,
                 older: true,
                 answers: 0,
+                finding: false,
+                found: None,
             },
         });
         Some((world, event))
@@ -550,6 +552,7 @@ impl SearchView {
                 SearchKinds::All => "all lines",
                 SearchKinds::Game => "game lines",
                 SearchKinds::Sent => "sent lines",
+                SearchKinds::Ic => "IC lines",
             };
             return format!(": {}, {kinds}", self.scope().unwrap_or("all worlds"));
         };

@@ -368,7 +368,13 @@ enum Searching {
     More,
     Close,
     Around(u64),
+    /// The newest lines, as the lines around a line.
+    AroundNewest,
     AroundMore(Toward),
+    /// A search text for the lines around a line.
+    AroundText(&'static str),
+    /// A find from an event, or from the newest line.
+    AroundFind(Option<u64>, Toward),
     AroundClose,
     /// The answer to the call that is out: `lines` lines, the place of the next call, and whether
     /// another journal gave it.
@@ -509,7 +515,11 @@ fn searching() -> impl Strategy<Value = Searching> {
         1 => Just(Searching::More),
         1 => Just(Searching::Close),
         2 => (0..9u64).prop_map(Searching::Around),
-        1 => toward.prop_map(Searching::AroundMore),
+        1 => Just(Searching::AroundNewest),
+        1 => toward.clone().prop_map(Searching::AroundMore),
+        2 => prop::sample::select(vec!["", "t", "t1"]).prop_map(Searching::AroundText),
+        3 => (prop::option::of(0..9u64), toward)
+            .prop_map(|(from, toward)| Searching::AroundFind(from, toward)),
         1 => Just(Searching::AroundClose),
         6 => (0..3u64, 0..9u64, prop::bool::weighted(0.1))
             .prop_map(|(lines, next, other)| Searching::Give { lines, next, other }),
@@ -802,8 +812,11 @@ impl Run {
             }
             Searching::More => core.search_more(),
             Searching::Close => core.search_close(),
-            Searching::Around(event) => core.around(BRYN.to_owned(), event),
+            Searching::Around(event) => core.around(BRYN.to_owned(), event, SearchKinds::All),
+            Searching::AroundNewest => core.around_newest(BRYN.to_owned(), SearchKinds::All),
             Searching::AroundMore(toward) => core.around_more(toward),
+            Searching::AroundText(text) => core.around_text(text.to_owned()),
+            Searching::AroundFind(from, toward) => core.around_find(from, toward),
             Searching::AroundClose => core.around_close(),
             Searching::Give { lines, next, other } => {
                 if std::mem::take(&mut self.searches) {

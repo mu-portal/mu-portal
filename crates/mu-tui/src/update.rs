@@ -1148,7 +1148,9 @@ fn modal_run(model: &mut Model) -> Vec<Effect> {
         }
         let view = model.modal.as_mut().and_then(Modal::search_view_mut);
         if let Some((world, event)) = view.and_then(SearchView::enter) {
-            model.core().around(world, event);
+            model
+                .core()
+                .around(world, event, mu_model::SearchKinds::All);
             model.sync();
             fit_modal(model);
         }

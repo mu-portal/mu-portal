@@ -383,12 +383,13 @@ fn search_request(
     SearchLinesRequest {
         world: world.unwrap_or_default(),
         query,
-        // No kind means both kinds.
+        // No kind means both kinds. A call for the IC lines names no kind.
         kinds: match kinds {
-            SearchKinds::All => Vec::new(),
+            SearchKinds::All | SearchKinds::Ic => Vec::new(),
             SearchKinds::Game => vec![LineKind::LINE_KIND_GAME.into()],
             SearchKinds::Sent => vec![LineKind::LINE_KIND_SENT.into()],
         },
+        ic: kinds == SearchKinds::Ic,
         start: match from {
             SearchFrom::Newest => None,
             SearchFrom::Before(seq) => Some(Start::Before(seq)),
@@ -437,6 +438,22 @@ mod tests {
                 ControlError::Failed(format!("{code}: m"))
             );
         }
+    }
+
+    #[test]
+    fn a_call_for_the_ic_lines_sets_ic_and_names_no_kind() {
+        let request = |kinds| {
+            let request = search_request(None, String::new(), kinds, SearchFrom::Newest, 1);
+            (request.ic, request.kinds)
+        };
+        assert_eq!(
+            [SearchKinds::Ic, SearchKinds::Game, SearchKinds::All].map(request),
+            [
+                (true, vec![]),
+                (false, vec![LineKind::LINE_KIND_GAME.into()]),
+                (false, vec![])
+            ]
+        );
     }
 
     #[test]

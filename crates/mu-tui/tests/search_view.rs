@@ -107,7 +107,7 @@ impl Journal {
             let sent = event.kind.as_known() == Some(EventKind::EVENT_KIND_INPUT);
             let kind = match kinds {
                 SearchKinds::All => true,
-                SearchKinds::Game => !sent,
+                SearchKinds::Game | SearchKinds::Ic => !sent,
                 SearchKinds::Sent => sent,
             };
             let world = world.as_ref().is_none_or(|world| *world == event.world);

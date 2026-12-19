@@ -1,5 +1,5 @@
 //! The search of the journal and the lines around a line: what each one holds, and the one call
-//! to the server that both share.
+//! to the server that they share with the find of the lines around a line.
 
 use std::collections::VecDeque;
 
@@ -8,7 +8,7 @@ use mu_config::matching::Query;
 use mu_proto::{Event, EventKind, SearchLinesResponse};
 
 use crate::convert::convert;
-use crate::edge::{AroundInfo, FoundLine, SearchInfo, SearchKinds, TextStyle, Toward};
+use crate::edge::{AroundInfo, FindResult, FoundLine, SearchInfo, SearchKinds, TextStyle, Toward};
 use crate::input::{Effect, SearchFrom};
 
 /// The lines that one step of a read asks for.
@@ -17,11 +17,12 @@ const STEP: usize = 100;
 /// The most lines that the search holds, and the most lines around a line.
 const LINES_MAX: usize = 1000;
 
-/// One of the two states.
+/// What a call is for: one of the two states, or the find of the lines around a line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Target {
     Search,
     Around,
+    Find,
 }
 
 /// The call that runs.
@@ -33,11 +34,11 @@ struct Out {
     takes: bool,
 }
 
-/// The search, the lines around a line, and their call.
+/// The search, the lines around a line with their find, and their call.
 ///
-/// The two states have at most one call out together. A request that comes while a call runs waits. Each state
-/// has at most one request that waits, and a newer request of that state replaces it. A state
-/// reads while its call runs or its request waits.
+/// The three have at most one call out together. A request that comes while a call runs waits.
+/// Each of them has at most one request that waits, and a newer request of the same one replaces
+/// it. A state reads while its call runs or its request waits.
 #[derive(Debug, Default)]
 pub(crate) struct Searches {
     search: Option<Search>,
@@ -78,15 +79,49 @@ struct Search {
 #[derive(Debug)]
 struct Around {
     world: String,
+    /// The kinds of each call for these lines and of each find.
+    kinds: SearchKinds,
+    /// The search text, whose matched characters a page gives, and which a find looks for.
+    text: String,
+    query: Query,
     /// The lines, oldest first.
     lines: Vec<FoundLine>,
     /// Where the next call for older lines starts, or none if the read reached the oldest line.
-    older: Option<u64>,
+    older: Option<SearchFrom>,
     /// Where the next call for newer lines starts.
     newer: u64,
     /// The sides that this step still reads, each with the count of the lines that it needs.
     sides: VecDeque<(Toward, usize)>,
+    /// The find that waits or runs.
+    find: Option<Find>,
+    /// The line that a find gave and that these lines did not hold, with the side of the find.
+    /// The lines around it are on the way, and the find ends when they came.
+    landing: Option<(u64, Toward)>,
+    /// What the last find gave.
+    found: Option<FindResult>,
+    /// The count of the answers that these lines and their finds took, and of the changes of the
+    /// search text.
     answers: u64,
+}
+
+/// A find: the read for the next line that matches the search text.
+#[derive(Clone, Copy, Debug)]
+struct Find {
+    /// Where the next call starts.
+    from: SearchFrom,
+    /// The side of the lines that the find reads.
+    toward: Toward,
+}
+
+/// What follows the answer of a find.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AfterFind {
+    /// The find ended.
+    Done,
+    /// The find reads on from the place that the answer named.
+    Again,
+    /// The find gave a line that the lines do not hold, so the lines around it open.
+    Open,
 }
 
 impl Searches {
@@ -136,20 +171,78 @@ impl Searches {
         lines.map_or_else(Vec::new, |lines| page(lines, before, count))
     }
 
-    /// Opens the lines around the event `event` of `world`, in place of the ones before.
+    /// Opens the lines of `kinds` around the event `event` of `world`, in place of the ones
+    /// before. For no event, it opens the newest lines. The search text of the lines before stays,
+    /// and their find ends.
     #[must_use]
-    pub(crate) fn around(&mut self, world: String, event: u64) -> Option<Effect> {
-        let answers = self.around.as_ref().map_or(0, |around| around.answers);
-        self.around = Some(Around {
+    pub(crate) fn around(
+        &mut self,
+        world: String,
+        event: Option<u64>,
+        kinds: SearchKinds,
+    ) -> Option<Effect> {
+        let before = self.around.take();
+        let (text, answers) = before.map_or_else(
+            || (String::new(), 0),
+            |before| (before.text, before.answers),
+        );
+        let mut around = Around {
             world,
+            kinds,
+            query: Query::new(&text),
+            text,
             lines: Vec::new(),
-            older: Some(event.saturating_add(1)),
-            newer: event,
-            sides: [(Toward::Older, STEP), (Toward::Newer, STEP)].into(),
+            older: None,
+            newer: 0,
+            sides: VecDeque::new(),
+            find: None,
+            landing: None,
+            found: None,
             answers,
-        });
+        };
+        around.open(event);
+        self.around = Some(around);
+        self.end_find();
         self.drop_answer(Target::Around);
         self.ask(Target::Around)
+    }
+
+    /// Gives the lines around a line the search text `text`. A page then gives the characters of
+    /// each line that match it. A find for the text before ends.
+    pub(crate) fn around_text(&mut self, text: String) {
+        let Some(around) = &mut self.around else {
+            return;
+        };
+        if around.text == text {
+            return;
+        }
+        around.query = Query::new(&text);
+        around.text = text;
+        around.answers += 1;
+        around.find = None;
+        around.landing = None;
+        self.end_find();
+    }
+
+    /// Starts a find for the next line that matches the search text: from the event `from` to the
+    /// side `toward`, or from the newest line to older lines for no event. It replaces the find
+    /// before it, whose answer changes nothing. With an empty search text, it does nothing.
+    #[must_use]
+    pub(crate) fn around_find(&mut self, from: Option<u64>, toward: Toward) -> Option<Effect> {
+        let around = self.around.as_mut()?;
+        if around.query.text().trim().is_empty() {
+            return None;
+        }
+        let (from, toward) = match (from, toward) {
+            (None, _) => (SearchFrom::Newest, Toward::Older),
+            (Some(event), Toward::Older) => (SearchFrom::Before(event), Toward::Older),
+            (Some(event), Toward::Newer) => (SearchFrom::After(event), Toward::Newer),
+        };
+        around.find = Some(Find { from, toward });
+        around.landing = None;
+        around.found = None;
+        self.drop_answer(Target::Find);
+        self.ask(Target::Find)
     }
 
     /// Reads one more step of the lines on the side `toward`. While a read runs, the step waits
@@ -175,17 +268,24 @@ impl Searches {
         }
     }
 
-    /// Closes the lines around a line.
+    /// Closes the lines around a line, and ends their find.
     pub(crate) fn around_close(&mut self) {
         self.around = None;
+        self.end_find();
         self.end(Target::Around);
     }
 
     /// At most `count` of the lines around a line directly before the event `before`, or the
-    /// newest ones for none.
+    /// newest ones for none. Each line has the characters that match the search text.
     pub(crate) fn around_page(&self, before: Option<u64>, count: u32) -> Vec<FoundLine> {
-        let lines = self.around.as_ref().map(|around| &around.lines);
-        lines.map_or_else(Vec::new, |lines| page(lines, before, count))
+        let Some(around) = &self.around else {
+            return Vec::new();
+        };
+        let mut lines = page(&around.lines, before, count);
+        for line in &mut lines {
+            line.matched = around.matched(&line.text);
+        }
+        lines
     }
 
     /// Takes the answer of the call that runs, and gives the next call. `line_breaks` gives the
@@ -201,6 +301,10 @@ impl Searches {
             Ok(answer) => answer,
             Err(reason) => {
                 self.waits.clear();
+                if let Some(around) = &mut self.around {
+                    around.find = None;
+                    around.landing = None;
+                }
                 if self.search.is_some() || self.around.is_some() {
                     self.failure = Some(reason);
                 }
@@ -224,6 +328,15 @@ impl Searches {
                 Target::Around => {
                     let around = self.around.as_mut();
                     around.map(|around| around.take(&answer, line_breaks))
+                }
+                Target::Find => {
+                    let around = self.around.as_mut();
+                    let after = around.map(|around| around.take_find(&answer));
+                    if after == Some(AfterFind::Open) {
+                        // No call of the lines is out, because this call was the one call.
+                        self.wait(Target::Around);
+                    }
+                    Some(after == Some(AfterFind::Again))
                 }
             }
             .unwrap_or(false);
@@ -289,6 +402,8 @@ impl Searches {
             reading: self.reads(Target::Around),
             older: around.older.is_some(),
             answers: around.answers,
+            finding: around.find.is_some() || around.landing.is_some(),
+            found: around.found,
         })
     }
 
@@ -331,6 +446,7 @@ impl Searches {
         let effect = match target {
             Target::Search => self.search.as_ref().and_then(Search::call),
             Target::Around => self.around.as_ref().and_then(Around::call),
+            Target::Find => self.around.as_ref().and_then(Around::find_call),
         }?;
         self.out = Some(Out {
             target,
@@ -346,6 +462,12 @@ impl Searches {
         {
             out.takes = false;
         }
+    }
+
+    /// Ends the call and the request of a find, so that its answer changes nothing.
+    fn end_find(&mut self) {
+        self.drop_answer(Target::Find);
+        self.waits.retain(|waits| *waits != Target::Find);
     }
 
     /// Ends the requests of `target`, whose state closed. With no open state, a reason that waits
@@ -444,20 +566,92 @@ impl Search {
 }
 
 impl Around {
+    /// Drops the lines, and starts the read of the lines around `event`: the lines that end with
+    /// it, and then the lines after it. For no event, the read of the newest lines.
+    fn open(&mut self, event: Option<u64>) {
+        self.lines.clear();
+        if let Some(event) = event {
+            self.older = Some(SearchFrom::Before(event.saturating_add(1)));
+            self.newer = event;
+            self.sides = [(Toward::Older, STEP), (Toward::Newer, STEP)].into();
+        } else {
+            self.older = Some(SearchFrom::Newest);
+            self.newer = 0;
+            self.sides = [(Toward::Older, STEP)].into();
+        }
+    }
+
     /// The next call, or none if the step needs no line.
     fn call(&self) -> Option<Effect> {
         let &(toward, need) = self.sides.front()?;
         let from = match toward {
-            Toward::Older => SearchFrom::Before(self.older?),
+            Toward::Older => self.older?,
             Toward::Newer => SearchFrom::After(self.newer),
         };
         Some(Effect::SearchLines {
             world: Some(self.world.clone()),
             query: String::new(),
-            kinds: SearchKinds::All,
+            kinds: self.kinds,
             from,
             limit: count(need),
         })
+    }
+
+    /// The next call of the find, or none with no find.
+    fn find_call(&self) -> Option<Effect> {
+        let find = self.find?;
+        Some(Effect::SearchLines {
+            world: Some(self.world.clone()),
+            query: self.text.clone(),
+            kinds: self.kinds,
+            from: find.from,
+            limit: 1,
+        })
+    }
+
+    /// Takes `answer` for the find. A line that these lines hold ends the find. Another line opens
+    /// the lines around it, and the find ends when they came. With no line, the find reads on from
+    /// the place that the answer names, or ends at the end of the journal.
+    fn take_find(&mut self, answer: &SearchLinesResponse) -> AfterFind {
+        let Some(find) = self.find.take() else {
+            return AfterFind::Done;
+        };
+        self.answers += 1;
+        let Some(event) = answer.events.first() else {
+            if answer.next == 0 {
+                self.found = Some(FindResult::NoLine(find.toward));
+                return AfterFind::Done;
+            }
+            let from = match find.toward {
+                Toward::Older => SearchFrom::Before(answer.next),
+                Toward::Newer => SearchFrom::After(answer.next),
+            };
+            self.find = Some(Find { from, ..find });
+            return AfterFind::Again;
+        };
+        if self.holds(event.seq) {
+            self.found = Some(FindResult::Line(event.seq));
+            return AfterFind::Done;
+        }
+        self.open(Some(event.seq));
+        self.landing = Some((event.seq, find.toward));
+        AfterFind::Open
+    }
+
+    /// Whether the lines hold the line of the event `seq`.
+    fn holds(&self, seq: u64) -> bool {
+        self.lines
+            .binary_search_by_key(&seq, |line| line.seq)
+            .is_ok()
+    }
+
+    /// The places of the characters of `text` that match the search text.
+    fn matched(&self, text: &str) -> Vec<u32> {
+        if self.query.text().trim().is_empty() {
+            return Vec::new();
+        }
+        let places = self.query.find(text);
+        places.map_or_default(|places| places.marked)
     }
 
     /// Takes `answer` for the first side of the step. Its lines are the newest first for the older
@@ -467,6 +661,8 @@ impl Around {
         let Some((toward, need)) = self.sides.pop_front() else {
             return false;
         };
+        // The read of the newest lines is the first call of the older side.
+        let newest = toward == Toward::Older && self.older == Some(SearchFrom::Newest);
         let next = (answer.next != 0).then_some(answer.next);
         let found = answer
             .events
@@ -475,7 +671,10 @@ impl Around {
         match toward {
             Toward::Older => {
                 self.lines.splice(0..0, found.rev());
-                self.older = next;
+                self.older = next.map(SearchFrom::Before);
+                if newest {
+                    self.newer = self.lines.last().map_or(0, |last| last.seq);
+                }
                 if self.lines.len() > LINES_MAX {
                     self.lines.truncate(LINES_MAX);
                     self.newer = self.lines.last().map_or(self.newer, |last| last.seq);
@@ -488,7 +687,8 @@ impl Around {
                 let over = self.lines.len().saturating_sub(LINES_MAX);
                 if over > 0 {
                     self.lines.drain(..over);
-                    self.older = self.lines.first().map(|first| first.seq);
+                    let oldest = self.lines.first().map(|first| first.seq);
+                    self.older = oldest.map(SearchFrom::Before);
                 }
             }
         }
@@ -496,7 +696,16 @@ impl Around {
         if next.is_some() && left > 0 {
             self.sides.push_front((toward, left));
         }
-        self.call().is_some()
+        let goes_on = self.call().is_some();
+        if !goes_on && let Some((event, toward)) = self.landing.take() {
+            // The lines around the line of a find came, so the find ends.
+            self.found = Some(if self.holds(event) {
+                FindResult::Line(event)
+            } else {
+                FindResult::NoLine(toward)
+            });
+        }
+        goes_on
     }
 }
 
