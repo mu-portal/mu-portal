@@ -1,0 +1,4 @@
+schema: spec-driven-reviewed
+created: 2026-12-19
+goal: |
+  Today the input history of a world (Up, Down, Ctrl+R, and Ctrl+P and Ctrl+N in the panes) is a list in the memory of the client, so it is empty after each start of the client. I want the input history filled/working all the time. fresh client connect, world reconnect, server restart, client restart, client re-attach.
