@@ -1274,8 +1274,13 @@ impl Journal for FileJournal {
 
     fn search(&self, request: &SearchRequest) -> Result<SearchPage, JournalError> {
         let inner = self.lock();
-        // A word of 3 characters or more lets the index choose the rows.
-        let expression = index_expression(&request.query);
+        // A word of 3 characters or more lets the index choose the rows. The index holds no
+        // typed text, because an entry for one would change the format of the file.
+        let expression = if request.kinds.typed {
+            None
+        } else {
+            index_expression(&request.query)
+        };
         let mut run = SearchRun::new(request, expression.is_some());
         let key = match &request.world {
             None => None,

@@ -60,6 +60,9 @@ macro_rules! journal_contract {
             a_search_changes_no_event,
             a_search_reads_one_world_or_each_world,
             a_search_filters_the_kinds,
+            a_search_for_typed_texts_reads_only_typed_texts,
+            a_search_with_no_kind_reads_no_typed_text,
+            a_search_for_typed_texts_with_a_query,
             a_search_reads_before_and_after_a_number,
             a_search_reads_the_text_with_no_color,
             the_pages_of_a_search_give_each_line_one_time,
@@ -736,7 +739,11 @@ pub fn a_search_gives_what_the_match_rule_gives(make: Make<'_>) {
                 let request = SearchRequest {
                     world: world.clone(),
                     query: query.clone(),
-                    kinds: LineKinds { game, sent },
+                    kinds: LineKinds {
+                        game,
+                        sent,
+                        typed: false,
+                    },
                     start,
                     limit,
                     step,
@@ -864,7 +871,11 @@ pub fn a_search_filters_the_kinds(make: Make<'_>) {
     }
     let lines = |game: bool, sent: bool| {
         let request = SearchRequest {
-            kinds: LineKinds { game, sent },
+            kinds: LineKinds {
+                game,
+                sent,
+                typed: false,
+            },
             ..search_for(Some("alpha/aria"), "bob")
         };
         found(&*journal, &request)
@@ -872,6 +883,58 @@ pub fn a_search_filters_the_kinds(make: Make<'_>) {
     assert_eq!(lines(true, true), ["wave bob", "Bob waves."]);
     assert_eq!(lines(true, false), ["Bob waves."]);
     assert_eq!(lines(false, true), ["wave bob"]);
+}
+
+/// A text that the player typed in `world`.
+///
+/// # Panics
+///
+/// If `world` is not a world id.
+#[must_use]
+pub fn typed(world: &str, text: &str) -> NewEvent {
+    NewEvent {
+        kind: EventKind::Typed,
+        source: Source::Player,
+        ..new_event(world, text)
+    }
+}
+
+/// The journal of `make` with a line of the game, a sent line and a typed text of `alpha/aria`.
+fn with_each_kind(make: Make<'_>) -> Arc<dyn Journal> {
+    let journal = make();
+    journal
+        .append(&new_event("alpha/aria", "Bob waves."))
+        .unwrap();
+    journal.append(&sent("alpha/aria", "/me waves")).unwrap();
+    journal.append(&typed("alpha/aria", "//me waves")).unwrap();
+    journal
+}
+
+/// A search for the typed texts reads the events of the kind `typed`, and no line.
+pub fn a_search_for_typed_texts_reads_only_typed_texts(make: Make<'_>) {
+    let journal = with_each_kind(make);
+    let request = SearchRequest {
+        kinds: LineKinds::TYPED,
+        ..search_for(Some("alpha/aria"), "")
+    };
+    assert_eq!(found(&*journal, &request), ["//me waves"]);
+}
+
+/// A search for the lines of the game and the sent lines reads no typed text.
+pub fn a_search_with_no_kind_reads_no_typed_text(make: Make<'_>) {
+    let journal = with_each_kind(make);
+    let request = search_for(Some("alpha/aria"), "");
+    assert_eq!(found(&*journal, &request), ["/me waves", "Bob waves."]);
+}
+
+/// A query with a word that the index of a file could read finds a typed text.
+pub fn a_search_for_typed_texts_with_a_query(make: Make<'_>) {
+    let journal = with_each_kind(make);
+    let request = SearchRequest {
+        kinds: LineKinds::TYPED,
+        ..search_for(Some("alpha/aria"), "waves")
+    };
+    assert_eq!(found(&*journal, &request), ["//me waves"]);
 }
 
 /// A search with no start reads from the newest line. A search before a number reads the lines
@@ -1031,6 +1094,7 @@ fn ic_search() -> SearchRequest {
         kinds: LineKinds {
             game: true,
             sent: false,
+            typed: false,
         },
         only_main: true,
         ..search_for(Some("alpha/aria"), "")

@@ -337,6 +337,72 @@ async fn a_sent_line() {
     );
 }
 
+/// A server of the fake world `alpha/aria` whose client sent `/me waves` and recorded the typed
+/// text `//me waves`.
+async fn sent_and_typed() -> Session {
+    let session = Session::with_worlds(&[ARIA]).await;
+    session.client.send_text(ARIA, "/me waves").await.unwrap();
+    session
+        .client
+        .record_typed(ARIA, "//me waves")
+        .await
+        .unwrap();
+    session
+}
+
+#[tokio::test]
+async fn only_the_typed_texts() {
+    let session = sent_and_typed().await;
+    let request = SearchLinesRequest {
+        kinds: vec![LineKind::LINE_KIND_TYPED.into()],
+        ..lines_of(ARIA, "")
+    };
+    let reply = search(&session.server, request).await;
+    let lines: Vec<_> = reply
+        .events
+        .iter()
+        .map(|event| (event.kind, event.source, event.text.as_str()))
+        .collect();
+    assert_eq!(
+        lines,
+        [(
+            EventKind::EVENT_KIND_TYPED.into(),
+            Source::SOURCE_PLAYER.into(),
+            "//me waves"
+        )]
+    );
+}
+
+#[tokio::test]
+async fn a_query_finds_a_typed_text() {
+    let session = sent_and_typed().await;
+    let request = SearchLinesRequest {
+        kinds: vec![LineKind::LINE_KIND_TYPED.into()],
+        ..lines_of(ARIA, "waves")
+    };
+    let reply = search(&session.server, request).await;
+    assert_eq!(texts(&reply), ["//me waves"]);
+}
+
+#[tokio::test]
+async fn ic_lines_with_the_typed_kind() {
+    let session = Session::with_worlds(&[ARIA]).await;
+    let request = SearchLinesRequest {
+        kinds: vec![LineKind::LINE_KIND_TYPED.into()],
+        ..ic_lines_of(ARIA, "")
+    };
+    let (refusal, _) = refused(&session.server, request).await;
+    assert_eq!(refusal, Refusal::InvalidArgument);
+}
+
+#[tokio::test]
+async fn no_kind_gives_no_typed_text() {
+    let session = Session::with_worlds(&[ARIA]).await;
+    session.client.record_typed(ARIA, "look").await.unwrap();
+    let reply = search(&session.server, lines_of(ARIA, "look")).await;
+    assert_eq!(texts(&reply), [""; 0]);
+}
+
 #[tokio::test]
 async fn only_the_lines_of_the_game() {
     let (_games, session) = bob_waves(&["wave bob"]).await;
@@ -999,9 +1065,20 @@ async fn a_pattern_that_backtracks_too_much() {
 #[tokio::test]
 async fn the_kinds_with_the_field() {
     let session = Session::with_worlds(&[ARIA]).await;
-    let (game, sent) = (LineKind::LINE_KIND_GAME, LineKind::LINE_KIND_SENT);
+    let (game, sent, typed) = (
+        LineKind::LINE_KIND_GAME,
+        LineKind::LINE_KIND_SENT,
+        LineKind::LINE_KIND_TYPED,
+    );
     let mut results = Vec::new();
-    for kinds in [vec![], vec![game], vec![sent], vec![game, sent]] {
+    for kinds in [
+        vec![],
+        vec![game],
+        vec![sent],
+        vec![game, sent],
+        vec![typed],
+        vec![game, typed],
+    ] {
         let request = SearchLinesRequest {
             kinds: kinds.into_iter().map(Into::into).collect(),
             ..ic_lines_of(ARIA, "")
@@ -1014,7 +1091,7 @@ async fn the_kinds_with_the_field() {
         });
     }
     let refused = Some(Refusal::InvalidArgument);
-    assert_eq!(results, [None, None, refused, refused]);
+    assert_eq!(results, [None, None, refused, refused, refused, refused]);
 }
 
 // The limits of a call count the lines that a pattern drops

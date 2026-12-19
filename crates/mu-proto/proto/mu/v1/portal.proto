@@ -23,12 +23,16 @@ service PortalService {
   // Sends one line to one world.
   rpc Send(SendRequest) returns (SendResponse);
 
+  // Records a text that the player typed in a client and sent or ran as a client command, for the
+  // input history of the world. The game never gets it, and the world can be disconnected.
+  rpc RecordTyped(RecordTypedRequest) returns (RecordTypedResponse);
+
   // Returns one picture that a line of a game names. The server gets it from the host of its URL,
   // or it gives the one that it keeps.
   rpc GetImage(GetImageRequest) returns (GetImageResponse);
 
-  // Returns the lines of the journal that match a query: the lines of the game and the lines
-  // that the player sent. The call changes nothing.
+  // Returns the lines of the journal that match a query: the lines of the game, the lines that
+  // the player sent and the texts that the player typed. The call changes nothing.
   rpc SearchLines(SearchLinesRequest) returns (SearchLinesResponse);
 
   // Connects one world.
@@ -166,6 +170,8 @@ enum EventKind {
   EVENT_KIND_LOGIN = 8;
   EVENT_KIND_CUSTOM = 9;
   EVENT_KIND_SCRIPT_ERROR = 10;
+  // A text that the player typed in a client, as the editor held it. The game never gets it.
+  EVENT_KIND_TYPED = 11;
 }
 
 enum Source {
@@ -232,6 +238,19 @@ message SendRequest {
 // No `seq` means that a hook gagged the line.
 message SendResponse {
   optional uint64 seq = 1;
+}
+
+// A world that the server does not have is `not_found`. An empty text, a text of more than
+// 65,536 bytes and a text with a control character other than LF and tab are `invalid_argument`.
+message RecordTypedRequest {
+  string world = 1;
+  // The text as the editor held it. LF separates its lines.
+  string text = 2;
+}
+
+message RecordTypedResponse {
+  // The sequence number of the `typed` event.
+  uint64 seq = 1;
 }
 
 message ConnectRequest {
@@ -768,10 +787,13 @@ enum LineKind {
   LINE_KIND_GAME = 1;
   // A line that the player sent: an event of the kind `input` from the player.
   LINE_KIND_SENT = 2;
+  // A text that the player typed: an event of the kind `typed` from the player.
+  LINE_KIND_TYPED = 3;
 }
 
 // A world that the server does not have is `not_found`. A query of more than 1024 bytes, a limit
-// above 200 and a kind that is not `LINE_KIND_GAME` or `LINE_KIND_SENT` are `invalid_argument`.
+// above 200 and a kind that is not `LINE_KIND_GAME`, `LINE_KIND_SENT` or `LINE_KIND_TYPED` are
+// `invalid_argument`.
 message SearchLinesRequest {
   // The id of the world to read. Empty means each world of the journal.
   string world = 1;
@@ -779,7 +801,7 @@ message SearchLinesRequest {
   // any text between them. A word in lowercase matches each case, and a word with an uppercase
   // letter matches that case only. Empty means each line.
   string query = 2;
-  // The kinds of line to read. An empty list means both kinds.
+  // The kinds of line to read. An empty list means the lines of the game and the sent lines.
   repeated LineKind kinds = 3;
   // Where the read starts. With no start, it reads from the newest line to older lines.
   oneof start {

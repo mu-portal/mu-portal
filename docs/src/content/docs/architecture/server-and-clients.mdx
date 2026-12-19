@@ -27,6 +27,12 @@ A request with the field `ic` gets only the IC lines. An IC line is a line of th
 
 The call reads in pages. A reply holds at most 200 lines, and it names the number where the next call goes on. A call reads from the newest line to older lines, or from a number that the request names, in one of the two directions. One call examines at most 20,000 lines, because a search holds the lock of the journal and a record waits for that lock. A call that stops at that count gives the lines that it found and the number to go on from, and the client calls again. A journal file has an index of its lines, so that a search reads only the lines that can match. The decision [Journal storage](/decisions/journal-storage/) tells what the index holds.
 
+## The typed texts
+
+A client records each text that the player typed and sent, or ran as a client command, with the call `RecordTyped`. The server writes the text into the journal as an event of the kind `typed` from the player, exactly as the editor of the client held it. The game never gets that event, and the world does not need to be connected. The answer gives the number of the event. The server refuses an empty text, a text of more than 65,536 bytes, and a text with a control character other than a line feed or a tab.
+
+`SearchLines` gives the typed texts only to a request that names the kind `LINE_KIND_TYPED`. A request with no kind gets the lines of the game and the sent lines, so the search view shows no typed text. A client reads the typed texts of a world to fill its input history, and it adds the typed texts that other clients record as the event stream gives them. The index of a journal file holds no typed text, so a search for typed texts reads the events of the world in order.
+
 ## How a game session reads telnet
 
 A game session gives the bytes of each read to a framer. The telnet framer passes them to the telnet parser, which does no I/O. The parser reads the telnet commands, answers the option requests of the game and unpacks MCCP2 compression. The framer then gives the session lines, prompts, replies to send, the answers to marks, GMCP messages and protocol errors. A prompt is text with no line end at the end of a read, or text before GA or EOR. The framer reads the text of a world in UTF-8 or ISO-8859-1. The [telnet engine decision](/decisions/telnet-engine/) explains the choice of this design.

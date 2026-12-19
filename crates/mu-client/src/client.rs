@@ -212,6 +212,25 @@ impl PortalClient {
         }
     }
 
+    /// Records `text`, which the player typed and sent or ran as a client command, in the input
+    /// history of `world`, and gives the number of its event. The game never gets it.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails, such as `not_found` for a world that the server does
+    /// not have, or `invalid_argument` for a text that the server refuses.
+    pub async fn record_typed(&self, world: &str, text: &str) -> Result<u64, ClientError> {
+        let request = proto::RecordTypedRequest {
+            world: world.to_owned(),
+            text: text.to_owned(),
+            ..Default::default()
+        };
+        let reply = self
+            .call("RecordTyped", Some(world), self.inner.record_typed(request))
+            .await?;
+        Ok(reply.into_owned().seq)
+    }
+
     /// Connects `world`.
     ///
     /// # Errors
