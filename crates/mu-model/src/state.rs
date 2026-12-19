@@ -24,6 +24,7 @@ use crate::key::key_of;
 use crate::load::Load;
 use crate::outbox::Outbox;
 
+pub(crate) mod fill;
 pub(crate) mod layout_set;
 pub(crate) mod layout_writes;
 pub(crate) mod lines;
@@ -35,6 +36,7 @@ pub(crate) mod session;
 #[cfg(test)]
 mod tests;
 
+use fill::Fills;
 use layout_set::LayoutSet;
 use layout_writes::LayoutWrites;
 use lines::Panes;
@@ -72,6 +74,8 @@ pub(crate) struct State {
     pub(crate) pictures: Pictures,
     /// The search of the journal, the lines around a line, and their call.
     pub(crate) searches: Searches,
+    /// The fills of the histories from the journal, and the `typed` events of each world.
+    pub(crate) fills: Fills,
     /// The store hashes of the configuration, and the retry of its fetch.
     pub(crate) follow: ConfigFollow,
     /// The configuration that the state applied last.
@@ -146,6 +150,7 @@ impl State {
             notices: Notices::default(),
             pictures: Pictures::default(),
             searches: Searches::default(),
+            fills: Fills::default(),
             follow: ConfigFollow::new(),
             configuration: Configuration::default(),
             owes_configuration: true,
@@ -639,7 +644,8 @@ fn differs(part: StatePart, a: &Snapshot, b: &Snapshot) -> bool {
         StatePart::Pictures => a.pictures != b.pictures,
         StatePart::Search => a.search != b.search || a.search_failed != b.search_failed,
         StatePart::Around => a.around != b.around,
-        StatePart::Pane(_) => true,
+        // The snapshot holds no history, so a mark is a change.
+        StatePart::History | StatePart::Pane(_) => true,
     }
 }
 

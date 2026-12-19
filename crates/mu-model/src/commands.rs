@@ -342,8 +342,11 @@ impl State {
                 {
                     return Sent::Refused;
                 }
-                if let Some(index) = world.and_then(|world| self.session.find(world)) {
-                    self.session.at_mut(index).record(text);
+                if let Some(index) = world.and_then(|world| self.session.find(world))
+                    && let Some(typed) = self.session.at_mut(index).record(text)
+                {
+                    let id = self.session.at(index).id().to_owned();
+                    self.record_typed(&id, typed);
                 }
                 match checked {
                     Checked::Run(command) => {

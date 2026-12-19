@@ -1,0 +1,480 @@
+//! The input history of each world from the journal: the fill that reads the typed texts of a
+//! world, and the `typed` events of this client and of other clients that the stream gives.
+//!
+//! A text that this client typed goes into its history at once, and the server records it. Its
+//! `typed` event then comes from the stream, and the fill can read it too. The numbers of those
+//! events keep each one from entering the history a second time.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+
+use mu_proto::{Event, SearchLinesResponse};
+
+use crate::edge::{Level, Owner, StatePart};
+use crate::history::HISTORY_LIMIT;
+use crate::input::{Effect, FillKind};
+use crate::state::State;
+use crate::state::search::{Answered, line};
+
+/// The most events of one step of a fill.
+const STEP: u32 = 200;
+
+/// The fills of the histories, and the `typed` events of each world.
+#[derive(Debug, Default)]
+pub(crate) struct Fills {
+    /// The count of the Resets of the stream.
+    resets: u64,
+    /// The number of the last event that the stream gave since the last Reset.
+    last_read: u64,
+    /// The last event of the replay of the last Reset.
+    replay_end: u64,
+    worlds: HashMap<String, Own>,
+    /// The worlds whose fill waits, in order.
+    queue: VecDeque<String>,
+    /// The fill that runs.
+    running: Option<Running>,
+}
+
+/// What the fills know of one world since the last Reset.
+#[derive(Debug, Default)]
+struct Own {
+    status: Status,
+    /// The numbers of the `typed` events that the history holds: the ones that this client
+    /// recorded, and the ones of other clients that joined from the stream.
+    taken: HashSet<u64>,
+    /// The count of the calls of `RecordTyped` with no answer.
+    open: usize,
+    /// The `typed` events and the answer of a step that wait for the answers of those calls.
+    held: VecDeque<Held>,
+}
+
+/// Where the fill of a world is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Status {
+    /// The fill did not start.
+    #[default]
+    None,
+    /// The fill waits, runs or ended. It reads the events up to `bound`, and the stream gives
+    /// each newer one.
+    Started { bound: u64 },
+    /// A step of the fill failed. The next resume or Reset starts it again.
+    Failed,
+}
+
+/// An item of the stream or of the fill that waits for the answers of `RecordTyped`.
+#[derive(Debug)]
+enum Held {
+    Event { seq: u64, text: String },
+    Step(Box<SearchLinesResponse>),
+}
+
+/// The fill that runs.
+#[derive(Debug)]
+struct Running {
+    world: String,
+    bound: u64,
+    kind: FillKind,
+    /// The kept texts, the newest first.
+    kept: Vec<String>,
+    /// Whether the read of the kind `Typed` found an event.
+    found: bool,
+    /// The next step reads the events below this number.
+    before: u64,
+    step: Step,
+}
+
+/// Where the step of the running fill is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Step {
+    /// The next step must go.
+    Due,
+    /// The step waits for the call or runs.
+    Asked,
+    /// The answer of the step waits for the answers of `RecordTyped`.
+    Held,
+}
+
+/// What a step of the fill gave.
+enum Stepped {
+    /// The fill reads on.
+    More,
+    /// The fill ended with these texts, the newest first.
+    Done(String, Vec<String>),
+}
+
+impl Fills {
+    /// The count of the Resets of the stream.
+    pub(crate) const fn resets(&self) -> u64 {
+        self.resets
+    }
+
+    /// Notes that the stream gave the event `seq`.
+    pub(crate) fn read(&mut self, seq: u64) {
+        self.last_read = self.last_read.max(seq);
+    }
+
+    /// Forgets each fill, each held item and each number, for a new replay that ends with the
+    /// event `last_seq`.
+    pub(crate) fn reset(&mut self, last_seq: u64) {
+        *self = Self {
+            resets: self.resets + 1,
+            replay_end: last_seq,
+            ..Self::default()
+        };
+    }
+
+    /// The bound of a fill that starts now: the end of the replay, or the last event that the
+    /// stream gave if it is later.
+    const fn bound(&self) -> u64 {
+        if self.replay_end > self.last_read {
+            self.replay_end
+        } else {
+            self.last_read
+        }
+    }
+
+    /// Lets the fill of `world` wait, if it did not start since the last Reset.
+    pub(crate) fn listed(&mut self, world: &str) {
+        let bound = self.bound();
+        let own = self.worlds.entry(world.to_owned()).or_default();
+        if own.status == Status::None {
+            own.status = Status::Started { bound };
+            self.queue.push_back(world.to_owned());
+        }
+    }
+
+    /// Takes `world` out of the queue, because it left the list of the worlds.
+    pub(crate) fn unlisted(&mut self, world: &str) {
+        if let Some(at) = self.queue.iter().position(|each| each == world) {
+            self.queue.remove(at);
+            if let Some(own) = self.worlds.get_mut(world) {
+                own.status = Status::None;
+            }
+        }
+    }
+
+    /// Lets the fill of each world whose fill failed wait again.
+    pub(crate) fn resume(&mut self) {
+        let bound = self.bound();
+        let mut failed: Vec<&String> = self
+            .worlds
+            .iter()
+            .filter(|(_, own)| own.status == Status::Failed)
+            .map(|(world, _)| world)
+            .collect();
+        failed.sort();
+        let failed: Vec<String> = failed.into_iter().cloned().collect();
+        for world in failed {
+            if let Some(own) = self.worlds.get_mut(&world) {
+                own.status = Status::Started { bound };
+            }
+            self.queue.push_back(world);
+        }
+    }
+
+    /// Notes a call of `RecordTyped` for `world`.
+    pub(crate) fn call(&mut self, world: &str) {
+        self.worlds.entry(world.to_owned()).or_default().open += 1;
+    }
+
+    /// Takes the answer of a call of `RecordTyped` for `world` that started at the count of
+    /// Resets `resets`, with the number of its event, or none if the call failed. Gives the held
+    /// items when no call of the world waits any more.
+    fn answered(&mut self, world: &str, resets: u64, seq: Option<u64>) -> Vec<Held> {
+        if resets != self.resets {
+            return Vec::new();
+        }
+        let Some(own) = self.worlds.get_mut(world) else {
+            return Vec::new();
+        };
+        own.open = own.open.saturating_sub(1);
+        if let Some(seq) = seq {
+            own.taken.insert(seq);
+        }
+        if own.open == 0 {
+            own.held.drain(..).collect()
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Holds the `typed` event `seq` of `world` while a call of the world has no answer. `true` if
+    /// it holds it.
+    fn hold_event(&mut self, world: &str, seq: u64, text: &str) -> bool {
+        let Some(own) = self.worlds.get_mut(world).filter(|own| own.open > 0) else {
+            return false;
+        };
+        own.held.push_back(Held::Event {
+            seq,
+            text: text.to_owned(),
+        });
+        true
+    }
+
+    /// Whether the `typed` event `seq` of `world` joins the history: the history does not hold
+    /// it, and the fill of the world started and does not read it. A joined event is noted.
+    fn joins(&mut self, world: &str, seq: u64) -> bool {
+        let Some(own) = self.worlds.get_mut(world) else {
+            return false;
+        };
+        let reads = match own.status {
+            Status::Started { bound } => seq <= bound,
+            Status::None | Status::Failed => true,
+        };
+        if reads || own.taken.contains(&seq) {
+            return false;
+        }
+        own.taken.insert(seq);
+        true
+    }
+
+    /// The next step of the running fill, or of the next world in the queue. A world with no
+    /// event before its bound ends with no step.
+    fn next_step(&mut self) -> Option<Effect> {
+        loop {
+            if self.running.is_none() {
+                let world = self.queue.pop_front()?;
+                let Some(Status::Started { bound }) = self.worlds.get(&world).map(|own| own.status)
+                else {
+                    continue;
+                };
+                if bound == 0 {
+                    continue;
+                }
+                self.running = Some(Running {
+                    world,
+                    bound,
+                    kind: FillKind::Typed,
+                    kept: Vec::new(),
+                    found: false,
+                    before: bound + 1,
+                    step: Step::Due,
+                });
+            }
+            let running = self.running.as_mut()?;
+            if running.step != Step::Due {
+                return None;
+            }
+            running.step = Step::Asked;
+            return Some(Effect::FillStep {
+                world: running.world.clone(),
+                kind: running.kind,
+                before: running.before,
+                limit: STEP,
+            });
+        }
+    }
+
+    /// Holds `answer` if a call of the world of the running fill has no answer. Else it gives
+    /// `answer` back.
+    fn hold_step(
+        &mut self,
+        answer: Box<SearchLinesResponse>,
+    ) -> Option<(String, Box<SearchLinesResponse>)> {
+        let running = self.running.as_mut()?;
+        let world = running.world.clone();
+        match self.worlds.get_mut(&world).filter(|own| own.open > 0) {
+            Some(own) => {
+                running.step = Step::Held;
+                own.held.push_back(Held::Step(answer));
+                None
+            }
+            None => Some((world, answer)),
+        }
+    }
+
+    /// Takes `answer` for the running fill. `convert` gives the text of a sent line.
+    fn take_step(
+        &mut self,
+        answer: &SearchLinesResponse,
+        convert: impl Fn(&Event) -> String,
+    ) -> Option<Stepped> {
+        let running = self.running.as_mut()?;
+        let taken = self.worlds.get(&running.world).map(|own| &own.taken);
+        for event in &answer.events {
+            running.found = true;
+            if taken.is_some_and(|taken| taken.contains(&event.seq)) {
+                continue;
+            }
+            let text = match running.kind {
+                FillKind::Typed => event.text.clone(),
+                FillKind::Sent => convert(event),
+            };
+            // A push in the order of the journal drops a text that equals the newest entry, so a
+            // read from the newest event drops a text that equals the one that it kept last.
+            if text.is_empty() || running.kept.last() == Some(&text) {
+                continue;
+            }
+            running.kept.push(text);
+            if running.kept.len() == HISTORY_LIMIT {
+                break;
+            }
+        }
+        if running.kept.len() < HISTORY_LIMIT && answer.next != 0 {
+            running.before = answer.next;
+            running.step = Step::Due;
+            return Some(Stepped::More);
+        }
+        if running.kind == FillKind::Typed && !running.found {
+            running.kind = FillKind::Sent;
+            running.before = running.bound + 1;
+            running.step = Step::Due;
+            return Some(Stepped::More);
+        }
+        let running = self.running.take()?;
+        Some(Stepped::Done(running.world, running.kept))
+    }
+
+    /// Ends the running fill after a failed step, and gives its world.
+    fn fail(&mut self) -> Option<String> {
+        let running = self.running.take()?;
+        if let Some(own) = self.worlds.get_mut(&running.world) {
+            own.status = Status::Failed;
+        }
+        Some(running.world)
+    }
+}
+
+impl State {
+    /// Adds the effect that records `text`, which the player typed for `world`.
+    pub(crate) fn record_typed(&mut self, world: &str, text: String) {
+        self.fills.call(world);
+        self.outbox.effect(Effect::RecordTyped {
+            world: world.to_owned(),
+            text,
+            resets: self.fills.resets(),
+        });
+    }
+
+    /// The answer of a call of `RecordTyped`. A failed call gives no notice.
+    pub(crate) fn on_typed(&mut self, world: &str, resets: u64, result: Result<u64, String>) {
+        for held in self.fills.answered(world, resets, result.ok()) {
+            match held {
+                Held::Event { seq, text } => self.typed_event(world, seq, &text),
+                Held::Step(answer) => self.fill_step(world, &answer),
+            }
+        }
+        self.ask_fill();
+    }
+
+    /// A `typed` event of the stream. It shows in no pane, and changes no other state of its
+    /// world.
+    pub(crate) fn on_typed_event(&mut self, event: &Event) {
+        if self.session.find(&event.world).is_none() {
+            return;
+        }
+        if !self.fills.hold_event(&event.world, event.seq, &event.text) {
+            self.typed_event(&event.world, event.seq, &event.text);
+        }
+    }
+
+    /// A `typed` event that no call holds: a text of another client joins the history.
+    fn typed_event(&mut self, world: &str, seq: u64, text: &str) {
+        if !self.fills.joins(world, seq) {
+            return;
+        }
+        if let Some(index) = self.session.find(world)
+            && self.session.at_mut(index).history_mut().arrive(text)
+        {
+            self.outbox.mark(StatePart::History);
+        }
+    }
+
+    /// Lets the fill of each world of a list wait, unless it started.
+    pub(crate) fn fill_listed(&mut self, listed: &[String]) {
+        for world in listed {
+            self.fills.listed(world);
+        }
+        self.ask_fill();
+    }
+
+    /// Takes `world` out of the queue of the fills.
+    pub(crate) fn fill_unlisted(&mut self, world: &str) {
+        self.fills.unlisted(world);
+    }
+
+    /// Drops each fill and each history for a new replay that ends with the event `last_seq`.
+    pub(crate) fn fill_reset(&mut self, last_seq: u64) {
+        self.fills.reset(last_seq);
+        self.searches.drop_fill();
+        self.session.clear_histories();
+    }
+
+    /// Starts the fill of each world whose fill failed, after the stream resumed.
+    pub(crate) fn fill_resume(&mut self) {
+        self.fills.resume();
+        self.ask_fill();
+    }
+
+    /// The answer of a step of the fill.
+    pub(crate) fn on_fill(&mut self, result: Result<Box<SearchLinesResponse>, String>) {
+        match result {
+            Ok(answer) => {
+                if let Some((world, answer)) = self.fills.hold_step(answer) {
+                    self.fill_step(&world, &answer);
+                }
+            }
+            Err(reason) => {
+                if let Some(world) = self.fills.fail() {
+                    let text = format!("the input history of {world} did not load: {reason}");
+                    self.show_notice(&Owner::World(world), Level::Warning, &text);
+                }
+            }
+        }
+        self.ask_fill();
+    }
+
+    /// Takes the answer of a step of the fill of `world`.
+    fn fill_step(&mut self, world: &str, answer: &SearchLinesResponse) {
+        let session = &self.session;
+        let line_break = |id: &str| {
+            let world = session.find(id).map(|index| session.at(index));
+            world.and_then(|world| world.line_break())
+        };
+        let convert = |event: &Event| {
+            let text = line(event, None, &line_break).text;
+            if !text.contains('\n') && text.starts_with('/') {
+                format!("/{text}")
+            } else {
+                text
+            }
+        };
+        let Some(Stepped::Done(done, mut kept)) = self.fills.take_step(answer, convert) else {
+            return;
+        };
+        debug_assert_eq!(done, world, "the step of another fill");
+        let Some(index) = self.session.find(&done) else {
+            return;
+        };
+        let history = self.session.at_mut(index).history_mut();
+        // The newest text of the journal and the oldest entry are neighbors, so a text that
+        // equals that entry is one push.
+        if !kept.is_empty() && kept.first().map(String::as_str) == history.get(0) {
+            kept.remove(0);
+        }
+        kept.reverse();
+        if history.prepend(kept) > 0 {
+            self.outbox.mark(StatePart::History);
+        }
+    }
+
+    /// Gives the next step of the fill to the call of the search, or the next call of the search
+    /// if the call is free.
+    fn ask_fill(&mut self) {
+        let step = self.fills.next_step();
+        let next = self.searches.fill(step);
+        self.outbox.effects(next);
+    }
+
+    /// The answer of the call of the search or of the fill.
+    pub(crate) fn on_searched(&mut self, result: Result<Box<SearchLinesResponse>, String>) {
+        let session = &self.session;
+        let line_break = |id: &str| {
+            let world = session.find(id).map(|index| session.at(index));
+            world.and_then(|world| world.line_break())
+        };
+        match self.searches.answered(result, &line_break) {
+            Answered::Next(next) => self.outbox.effects(next),
+            Answered::Fill(result) => self.on_fill(result),
+        }
+    }
+}

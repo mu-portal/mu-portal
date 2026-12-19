@@ -39,7 +39,9 @@ impl State {
         let id = world.ok_or_else(|| no_world(nowhere))?.to_owned();
         let index = self.session.find_shown(&id);
         let index = index.ok_or_else(|| format!("{}, so {nowhere}", unknown_world(&id)))?;
-        self.session.at_mut(index).record(text);
+        if let Some(typed) = self.session.at_mut(index).record(text) {
+            self.record_typed(&id, typed);
+        }
         let text = match text.strip_prefix('/') {
             Some(rest) if rest.starts_with('/') && !text.contains('\n') => rest,
             _ => text,

@@ -17,12 +17,23 @@ const STEP: usize = 100;
 /// The most lines that the search holds, and the most lines around a line.
 const LINES_MAX: usize = 1000;
 
-/// What a call is for: one of the two states, or the find of the lines around a line.
+/// What a call is for: one of the two states, the find of the lines around a line, or a step of
+/// the fill of a history.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Target {
     Search,
     Around,
     Find,
+    Fill,
+}
+
+/// What the answer of the call that ran gives.
+#[derive(Debug)]
+pub(crate) enum Answered {
+    /// The next call, if one goes.
+    Next(Option<Effect>),
+    /// The answer of a step of the fill. No call goes until the fill gives its next step.
+    Fill(Result<Box<SearchLinesResponse>, String>),
 }
 
 /// The call that runs.
@@ -34,11 +45,13 @@ struct Out {
     takes: bool,
 }
 
-/// The search, the lines around a line with their find, and their call.
+/// The search, the lines around a line with their find, the steps of the fill of a history, and
+/// their call.
 ///
-/// The three have at most one call out together. A request that comes while a call runs waits.
+/// The four have at most one call out together. A request that comes while a call runs waits.
 /// Each of them has at most one request that waits, and a newer request of the same one replaces
-/// it. A state reads while its call runs or its request waits.
+/// it. A state reads while its call runs or its request waits. A step of the fill goes after
+/// each other request that waits.
 #[derive(Debug, Default)]
 pub(crate) struct Searches {
     search: Option<Search>,
@@ -51,6 +64,8 @@ pub(crate) struct Searches {
     failure: Option<String>,
     /// The id of the journal of the lines.
     journal: Option<String>,
+    /// The step of the fill that waits.
+    fill: Option<Effect>,
 }
 
 /// The search of the journal.
@@ -295,19 +310,48 @@ impl Searches {
         lines
     }
 
+    /// Lets `step`, a step of the fill, wait behind the other requests, and gives the next call if
+    /// none runs. With no step, it only gives that call.
+    #[must_use]
+    pub(crate) fn fill(&mut self, step: Option<Effect>) -> Option<Effect> {
+        if step.is_some() {
+            self.fill = step;
+            self.wait(Target::Fill);
+        }
+        if self.out.is_some() {
+            return None;
+        }
+        self.send_next()
+    }
+
+    /// Ends the step of the fill that waits or runs, so that its answer changes nothing.
+    pub(crate) fn drop_fill(&mut self) {
+        self.fill = None;
+        self.end(Target::Fill);
+    }
+
     /// Takes the answer of the call that runs, and gives the next call. `line_breaks` gives the
-    /// line break of a world.
+    /// line break of a world. The answer of a step of the fill goes to the fill, and a failed
+    /// call of another state keeps the step of the fill that waits.
     #[must_use]
     pub(crate) fn answered(
         &mut self,
         result: Result<Box<SearchLinesResponse>, String>,
         line_breaks: LineBreaks<'_>,
-    ) -> Option<Effect> {
-        let out = self.out.take()?;
+    ) -> Answered {
+        let Some(out) = self.out.take() else {
+            return Answered::Next(None);
+        };
+        if out.target == Target::Fill {
+            if out.takes {
+                return Answered::Fill(result);
+            }
+            return Answered::Next(self.send_next());
+        }
         let answer = match result {
             Ok(answer) => answer,
             Err(reason) => {
-                self.waits.clear();
+                self.waits.retain(|waits| *waits == Target::Fill);
                 if let Some(around) = &mut self.around {
                     around.find = None;
                     around.landing = None;
@@ -315,7 +359,7 @@ impl Searches {
                 if self.search.is_some() || self.around.is_some() {
                     self.failure = Some(reason);
                 }
-                return None;
+                return Answered::Next(self.send_next());
             }
         };
         let mut goes_on = false;
@@ -325,7 +369,7 @@ impl Searches {
             let held = self.journal.replace(answer.journal_id.clone());
             if held.is_some_and(|held| held != answer.journal_id) {
                 self.close();
-                return None;
+                return Answered::Next(self.send_next());
             }
             goes_on = match out.target {
                 Target::Search => {
@@ -345,6 +389,7 @@ impl Searches {
                     }
                     Some(after == Some(AfterFind::Again))
                 }
+                Target::Fill => None,
             }
             .unwrap_or(false);
         }
@@ -352,7 +397,7 @@ impl Searches {
             // The step goes on behind the requests that wait.
             self.wait(out.target);
         }
-        self.send_next()
+        Answered::Next(self.send_next())
     }
 
     /// Notes the journal `id` of the event stream. Another journal than the one before closes the
@@ -438,15 +483,19 @@ impl Searches {
         }
     }
 
-    /// Sends the first request that waits and still needs a call.
+    /// Sends the first request that waits and still needs a call. A step of the fill goes after
+    /// the requests of the other states.
     fn send_next(&mut self) -> Option<Effect> {
-        while let Some(target) = self.waits.pop_front() {
+        loop {
+            let first = self.waits.iter().position(|waits| *waits != Target::Fill);
+            let at =
+                first.or_else(|| self.waits.iter().position(|waits| *waits == Target::Fill))?;
+            let target = self.waits.remove(at)?;
             let effect = self.send(target);
             if effect.is_some() {
                 return effect;
             }
         }
-        None
     }
 
     fn send(&mut self, target: Target) -> Option<Effect> {
@@ -454,6 +503,7 @@ impl Searches {
             Target::Search => self.search.as_ref().and_then(Search::call),
             Target::Around => self.around.as_ref().and_then(Around::call),
             Target::Find => self.around.as_ref().and_then(Around::find_call),
+            Target::Fill => self.fill.take(),
         }?;
         self.out = Some(Out {
             target,
@@ -482,7 +532,7 @@ impl Searches {
     fn end(&mut self, target: Target) {
         self.drop_answer(target);
         self.waits.retain(|waits| *waits != target);
-        if self.search.is_none() && self.around.is_none() {
+        if target != Target::Fill && self.search.is_none() && self.around.is_none() {
             self.failure = None;
         }
     }
@@ -717,13 +767,13 @@ impl Around {
 }
 
 /// The line break of a world by its id, if the core knows one.
-type LineBreaks<'a> = &'a dyn Fn(&str) -> Option<&'a str>;
+pub(super) type LineBreaks<'a> = &'a dyn Fn(&str) -> Option<&'a str>;
 
 /// The line of `event`, with the characters that `query` matches. The text is the one that
 /// [`plain`] gives, which the server matches on. A sent line gets a line feed for each line break
 /// of its world, and no run. Its match runs on the text with the line feeds, so a word of the
 /// search text that holds the line break of the world marks no character of a sent line.
-fn line(event: &Event, query: Option<&Query>, line_breaks: LineBreaks<'_>) -> FoundLine {
+pub(super) fn line(event: &Event, query: Option<&Query>, line_breaks: LineBreaks<'_>) -> FoundLine {
     let sent = event.kind.as_known() == Some(EventKind::EVENT_KIND_INPUT);
     let text = plain(&event.text);
     let (text, runs) = if sent {

@@ -10,7 +10,7 @@ use mu_proto::{LineKind, SearchLinesRequest};
 use tokio::sync::mpsc;
 
 use crate::edge::{Picture, PictureAnswer, PictureFailure, PictureResult, SearchKinds};
-use crate::input::{ControlError, Effect, Input, LayoutError, SearchFrom};
+use crate::input::{ControlError, Effect, FillKind, Input, LayoutError, SearchFrom};
 use crate::plan::plan_message;
 
 /// The kind of a task of the client: a call to the server, or a timer of the client.
@@ -34,6 +34,8 @@ pub enum Call {
     Picture,
     /// A read of lines of the journal.
     Search,
+    /// A record of a typed text.
+    Typed,
     /// A wait of the client: before the next fetch of its configuration, or before the next text
     /// of a paced send.
     Timer,
@@ -51,6 +53,7 @@ impl fmt::Display for Call {
             Self::Layout => "layout",
             Self::Picture => "picture",
             Self::Search => "search",
+            Self::Typed => "typed",
             Self::Timer => "timer",
         })
     }
@@ -245,6 +248,28 @@ impl Calls {
                 let found = client.search_lines(request).await;
                 Input::Searched(found.map(Box::new).map_err(|error| error.reason()))
             }),
+            Effect::FillStep {
+                world,
+                kind,
+                before,
+                limit,
+            } => self.spawn(Call::Search, async move {
+                let request = fill_request(world, kind, before, limit);
+                let found = client.search_lines(request).await;
+                Input::Searched(found.map(Box::new).map_err(|error| error.reason()))
+            }),
+            Effect::RecordTyped {
+                world,
+                text,
+                resets,
+            } => self.spawn(Call::Typed, async move {
+                let result = client.record_typed(&world, &text).await;
+                Input::Typed {
+                    world,
+                    resets,
+                    result: result.map_err(|error| error.reason()),
+                }
+            }),
         }
     }
 
@@ -395,6 +420,21 @@ fn search_request(
             SearchFrom::Before(seq) => Some(Start::Before(seq)),
             SearchFrom::After(seq) => Some(Start::After(seq)),
         },
+        limit,
+        ..Default::default()
+    }
+}
+
+/// The request of a step of the fill of a history.
+fn fill_request(world: String, kind: FillKind, before: u64, limit: u32) -> SearchLinesRequest {
+    let kind = match kind {
+        FillKind::Typed => LineKind::LINE_KIND_TYPED,
+        FillKind::Sent => LineKind::LINE_KIND_SENT,
+    };
+    SearchLinesRequest {
+        world,
+        kinds: vec![kind.into()],
+        start: Some(Start::Before(before)),
         limit,
         ..Default::default()
     }

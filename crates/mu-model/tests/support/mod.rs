@@ -4,7 +4,7 @@
 
 pub mod store;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use mu_client::{ClientError, ClientEvent, LostCause, Refusal, Send, SendAnswer};
 use mu_config::Kind;
@@ -35,6 +35,9 @@ pub struct Rig {
     pub core: Core,
     pub port: Port,
     seq: Cell<u64>,
+    /// The effects `RecordTyped` that [`Self::take`] took. They are not among its effects, so a
+    /// test of another effect does not see them.
+    recorded: RefCell<Vec<Effect>>,
 }
 
 impl Rig {
@@ -75,6 +78,7 @@ impl Rig {
             core,
             port,
             seq: Cell::new(0),
+            recorded: RefCell::new(Vec::new()),
         }
     }
 
@@ -138,6 +142,30 @@ impl Rig {
         self.line_in(world, text, &[]);
     }
 
+    /// Gives `event` to the core as the next event of the stream. The next event of
+    /// [`Self::event`] follows it.
+    pub fn give_event(&self, event: Event) {
+        self.seq.set(event.seq);
+        self.feed(ClientEvent::Event(event));
+    }
+
+    /// The stream gives a `typed` event `text` of `world`. Gives its number.
+    pub fn typed(&self, world: &str, text: &str) -> u64 {
+        let seq = self.seq.get() + 1;
+        self.give_event(typed_event(world, seq, text));
+        seq
+    }
+
+    /// The answer of the call `RecordTyped` of `world` that started at the count of Resets
+    /// `resets`.
+    pub fn record_answer(&self, world: &str, resets: u64, result: Result<u64, &str>) {
+        self.port.feed(Input::Typed {
+            world: world.to_owned(),
+            resets,
+            result: result.map_err(str::to_owned),
+        });
+    }
+
     /// The line `text` of the game of `world` in `streams`.
     pub fn line_in(&self, world: &str, text: &str, streams: &[&str]) {
         self.event(world, EventKind::EVENT_KIND_LINE, text, streams);
@@ -197,17 +225,29 @@ impl Rig {
         self.feed(ClientEvent::Lost(LostCause::Ended));
     }
 
-    /// Takes each effect and each change that waits.
+    /// Takes each effect and each change that waits. An effect `RecordTyped` goes to
+    /// [`Self::take_recorded`].
     pub fn take(&self) -> (Vec<Effect>, Vec<Change>) {
         let (mut effects, mut changes) = (Vec::new(), Vec::new());
         loop {
             let taken = self.port.take();
-            effects.extend(taken.effects);
+            for effect in taken.effects {
+                if matches!(effect, Effect::RecordTyped { .. }) {
+                    self.recorded.borrow_mut().push(effect);
+                } else {
+                    effects.push(effect);
+                }
+            }
             let Some(change) = taken.change else {
                 return (effects, changes);
             };
             changes.push(change);
         }
+    }
+
+    /// Takes the effects `RecordTyped` that [`Self::take`] took.
+    pub fn take_recorded(&self) -> Vec<Effect> {
+        self.recorded.take()
     }
 
     /// What each change that waits names.
@@ -429,6 +469,32 @@ pub fn notice(level: Level, text: &str) -> NoticeInfo {
     NoticeInfo {
         level,
         text: text.to_owned(),
+    }
+}
+
+/// The `typed` event `seq` of `world` with `text`.
+pub fn typed_event(world: &str, seq: u64, text: &str) -> Event {
+    Event {
+        seq,
+        world: world.to_owned(),
+        kind: EventKind::EVENT_KIND_TYPED.into(),
+        source: Source::SOURCE_PLAYER.into(),
+        text: text.to_owned(),
+        streams: vec!["main".to_owned()],
+        ..Default::default()
+    }
+}
+
+/// The sent line `seq` of `world` with `text`.
+pub fn sent_event(world: &str, seq: u64, text: &str) -> Event {
+    Event {
+        seq,
+        world: world.to_owned(),
+        kind: EventKind::EVENT_KIND_INPUT.into(),
+        source: Source::SOURCE_PLAYER.into(),
+        text: text.to_owned(),
+        streams: vec!["main".to_owned()],
+        ..Default::default()
     }
 }
 
