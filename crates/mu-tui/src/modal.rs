@@ -363,13 +363,12 @@ impl Modal {
     }
 
     /// The rows of the list that the modal shows on a screen of `screen`: the rows inside the
-    /// frame less the filter row and the detail area, and at least 1. The completion menu and the
-    /// lines around a line of the search view have no filter row and no detail area.
+    /// frame less the filter row and the detail area, and at least 1. The completion menu has no
+    /// filter row and no detail area.
     #[must_use]
     pub fn rows_in_view(&self, screen: Rect) -> usize {
         let inner = usize::from(self.area(screen).height.saturating_sub(CHROME_Y));
-        let no_filter = self.search_view().is_some_and(SearchView::shows_around);
-        if self.kind() == ModalKind::Completion || no_filter {
+        if self.kind() == ModalKind::Completion {
             return inner.max(1);
         }
         inner.saturating_sub(1 + self.detail_rows(screen)).max(1)

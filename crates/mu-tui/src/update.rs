@@ -7,7 +7,9 @@ use std::time::Duration;
 use mu_config::KeyContext;
 use mu_config::layout::{BlockId, BlockKind};
 use mu_model::command;
-use mu_model::{Change, Command, Front, Level, Owner, PaneKey, SendMode, Sent};
+use mu_model::{
+    Change, Command, Front, Level, Owner, PaneKey, SearchKinds, SendMode, Sent, Toward,
+};
 use ratatui::layout::Size;
 use ratatui_textarea::{CursorMove, Input, Key};
 use termina::Event as TermEvent;
@@ -25,7 +27,7 @@ use crate::model::{HintForm, Model, Release, Stepped, Taken, TickWait, line_coun
 use crate::pane::{Caps, Image, PaneState};
 use crate::probe::{self, Outcome};
 use crate::registry::{EntryId, candidates};
-use crate::search_view::{SearchView, Want};
+use crate::search_view::{Ask, SearchView};
 use crate::text::clean_paste;
 
 /// One input of the model.
@@ -647,16 +649,22 @@ fn open_history_search(model: &mut Model) {
     fit_modal(model);
 }
 
-/// Opens the search view of the world in focus, or of all worlds with no world in focus, above or
-/// below the editor with the input focus. The search text is `text`. With no room for the frame,
-/// the search row and one row next to the editor, it does nothing.
-fn open_search(model: &mut Model, text: Option<&str>) {
+/// Opens the search view of the world in focus with the lines of `kinds`, above or below the
+/// editor with the input focus. The search text is `text`. With no world in focus, it warns in
+/// the name of the entry `entry`. With no room for the frame, the search row and one row next to
+/// the editor, it does nothing.
+fn open_search(model: &mut Model, entry: &str, kinds: SearchKinds, text: Option<&str>) {
     if model.arranges() || model.modal.is_some() {
         return;
     }
+    let Some(world) = model.seen.focus.clone() else {
+        let warning = format!("{entry} needs a world in focus");
+        model.say(Level::Warning, &warning, false);
+        return;
+    };
     let anchor = crate::geometry::menu_anchor(model);
-    let world = model.seen.focus.clone();
-    let view = SearchView::new(world, text.unwrap_or_default(), model.zone.clone(), anchor);
+    let text = text.unwrap_or_default();
+    let view = SearchView::new(world, kinds, text, model.zone.clone(), anchor);
     let view = Modal::journal(view);
     if !view.has_room(model.screen_rect()) {
         return;
@@ -667,26 +675,31 @@ fn open_search(model: &mut Model, text: Option<&str>) {
     fit_modal(model);
 }
 
-/// Gives the core what an open search view asks for: a new search after a change of the search
-/// text, the kinds or the scope, and more lines after a move of the selection to an end of its
-/// list.
+/// Gives the core what an open search view asks for: its lines, its search text, a find, and
+/// more lines after a move of the selection to an end of the lines.
 fn follow_search(model: &mut Model) {
     let Some(view) = model.modal.as_mut().and_then(Modal::search_view_mut) else {
         return;
     };
-    let (query, want) = (view.take_query(), view.take_want());
-    if let Some((world, text, kinds)) = query {
-        model.core().search(world, text, kinds);
+    let world = view.world().to_owned();
+    let asks = view.take_asks();
+    if asks.is_empty() {
+        return;
     }
-    match want {
-        Some(Want::Search) => model.core().search_more(),
-        Some(Want::Around(toward)) => model.core().around_more(toward),
-        None => {}
+    let core = model.core();
+    for ask in asks {
+        match ask {
+            Ask::Newest(kinds) => core.around_newest(world.clone(), kinds),
+            Ask::Around(event, kinds) => core.around(world.clone(), event, kinds),
+            Ask::Text(text) => core.around_text(text),
+            Ask::Find(from, toward) => core.around_find(from, toward),
+            Ask::More(toward) => core.around_more(toward),
+        }
     }
     model.sync();
 }
 
-/// A change of the kinds or of the scope of an open search view.
+/// A change of an open search view, such as its kinds or a find.
 fn act_search(model: &mut Model, change: impl FnOnce(&mut SearchView)) {
     if let Some(view) = model.modal.as_mut().and_then(Modal::search_view_mut) {
         change(view);
@@ -1075,13 +1088,9 @@ fn act_modal(model: &mut Model, action: &Action) -> Vec<Effect> {
         Action::Help => open_view(model, Layout::Help),
         Action::Palette => open_view(model, Layout::Palette),
         Action::ModalClose => {
-            // On the page, in the argument step and in the lines around a line, the close returns
-            // to the list.
+            // On the page and in the argument step, the close returns to the list.
             let open = model.modal.as_mut();
-            let left = open.is_some_and(|open| {
-                open.view_mut().is_some_and(EntryView::leave)
-                    || open.search_view_mut().is_some_and(SearchView::leave)
-            });
+            let left = open.is_some_and(|open| open.view_mut().is_some_and(EntryView::leave));
             if !left {
                 model.modal = None;
             }
@@ -1140,20 +1149,8 @@ fn modal_run(model: &mut Model) -> Vec<Effect> {
         let place = search.selected_place();
         return search_run(model, place);
     }
-    if let Some(view) = open.search_view() {
-        // The core opens no lines around a line of a world that does not show.
-        let line = view.selected_line();
-        if line.is_some_and(|line| model.seen.world(&line.world).is_none()) {
-            return Vec::new();
-        }
-        let view = model.modal.as_mut().and_then(Modal::search_view_mut);
-        if let Some((world, event)) = view.and_then(SearchView::enter) {
-            model
-                .core()
-                .around(world, event, mu_model::SearchKinds::All);
-            model.sync();
-            fit_modal(model);
-        }
+    if open.search_view().is_some() {
+        act_search(model, |view| view.find(Toward::Older));
         return Vec::new();
     }
     let Some(view) = open.view() else {
@@ -1266,7 +1263,8 @@ fn act(model: &mut Model, action: Action, press: Option<&str>) -> Vec<Effect> {
         | Action::Complete
         | Action::CompleteNext
         | Action::CompleteMenu => act_completion(model, &action),
-        Action::Ignore => Vec::new(),
+        // The entry `search-worlds` stays for a layer of an older build, and it does nothing.
+        Action::Ignore | Action::SearchWorlds => Vec::new(),
         Action::ScrollPage(pages) => in_pane(model, |state| state.scroll_pages(pages)),
         Action::ScrollRows(rows) => in_pane(model, |state| state.scroll_rows(rows)),
         Action::ScrollTop => in_pane(model, PaneState::to_top),
@@ -1284,15 +1282,11 @@ fn act(model: &mut Model, action: Action, press: Option<&str>) -> Vec<Effect> {
             Vec::new()
         }
         Action::Search(text) => {
-            open_search(model, text.as_deref());
+            open_search(model, "search", SearchKinds::All, text.as_deref());
             Vec::new()
         }
         Action::SearchKinds => {
             act_search(model, SearchView::next_kinds);
-            Vec::new()
-        }
-        Action::SearchWorlds => {
-            act_search(model, SearchView::switch_worlds);
             Vec::new()
         }
         // Each other action acts on the view or on the layout.

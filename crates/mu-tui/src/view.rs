@@ -288,7 +288,7 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
     if let Some(view) = open.search_view() {
         let profile = &model.caps.profile;
         let list_styles = (lines, border, title, selected);
-        draw_search(frame, view, (area, offset), profile, &styles, list_styles);
+        draw_search(frame, view, area, profile, &styles, list_styles);
         return;
     }
     if let Some(menu) = open.menu() {
@@ -501,15 +501,12 @@ fn draw_history(
 }
 
 /// The search view in `area`: a rounded frame, whose top row holds the title and
-/// [`SearchView::header`] and whose bottom row holds [`SearchView::footer`]. The list of the
-/// search shows its rows from the row `offset`, on the search row, as [`draw_history`] shows a
-/// list. With no row, it shows [`SearchView::waits`]. The lines around
-/// a line take each row inside the frame, with no search row and no cursor. The selected line takes
-/// the style `modal-selected`. No backdrop.
+/// [`SearchView::header`] and whose bottom row holds [`SearchView::footer`]. The last row inside
+/// the frame is the search row, with the cursor. The lines take the rows above it. No backdrop.
 fn draw_search(
     frame: &mut Frame,
     view: &SearchView,
-    (area, offset): (Rect, usize),
+    area: Rect,
     profile: &Profile,
     styles: &crate::entry_view::Styles,
     (lines, border, title, selected): (Style, Style, Style, Style),
@@ -517,8 +514,6 @@ fn draw_search(
     if area.width < 5 || area.height < 4 {
         return;
     }
-    let around = view.shows_around();
-    let rows = usize::from(area.height.saturating_sub(if around { 2 } else { 3 }));
     let top = Line::from(vec![
         Span::styled(search_view::TITLE, title),
         Span::styled(view.header(), border),
@@ -527,7 +522,7 @@ fn draw_search(
         .border_type(BorderType::Rounded)
         .border_style(border)
         .title(top);
-    let bottom = view.footer(rows);
+    let bottom = view.footer();
     if !bottom.is_empty() {
         block = block.title_bottom(Line::styled(bottom, border).right_aligned());
     }
@@ -535,77 +530,81 @@ fn draw_search(
     frame.render_widget(Clear, area);
     frame.render_widget(block, area);
     frame.buffer_mut().set_style(padded(inner), lines);
-    let waits = view.waits();
-    if around {
-        draw_around(frame, view, inner, profile, (waits, selected));
-        return;
-    }
-    let count = view.lines().len();
-    let held = u16::try_from(count.saturating_sub(offset).min(rows)).unwrap_or(u16::MAX);
     let row = Rect {
         y: inner.bottom().saturating_sub(1),
         height: 1,
         ..inner
     };
     let list = Rect {
-        y: row.y.saturating_sub(held.max(1)),
-        height: held.max(1),
+        height: inner.height.saturating_sub(1),
         ..inner
     };
-    let width = usize::from(padded(list).width);
-    let shown: Vec<Line<'static>> = if count == 0 {
-        vec![Line::raw(waits.to_owned())]
-    } else {
-        (offset..count)
-            .take(rows)
-            .map(|at| view.row(at, styles, width, profile))
-            .collect()
-    };
-    for (line, area) in shown.iter().zip(padded(list).rows()) {
-        draw_line(frame, line, area, profile);
-    }
-    mark_selected(frame, list, view.selected(), offset, selected);
+    draw_found(frame, view, list, profile, (styles.matched, selected));
     let row = padded(row);
     // The columns of `> ` and of the cursor.
     let room = usize::from(row.width.saturating_sub(3));
     let (text, used) = profile.cut(view.text(), room, true);
-    draw_line(frame, &filter_line(text, styles), row, profile);
+    let line = if text.is_empty() {
+        Line::from(vec![
+            Span::raw("> "),
+            Span::styled(search_view::TYPE_TO_FIND, styles.filter),
+        ])
+    } else {
+        Line::from(format!("> {text}"))
+    };
+    draw_line(frame, &line, row, profile);
     let used = u16::try_from(used).unwrap_or(u16::MAX);
     frame.set_cursor_position((row.x.saturating_add(2).saturating_add(used), row.y));
 }
 
-/// The lines around a line of `view` inside the frame `inner`: each line with the styles of its
-/// text and with its wrap, from the top. Each row of the selected line takes the style `selected`.
-/// With no line yet, the one row holds `waits`.
-fn draw_around(
+/// The lines of `view` in `list`: each line with the styles of its text and with its wrap, and
+/// the last row of them on the last row of `list`. The characters that match the search text take
+/// the style `matched`, added to the style of their cell. Each row of the selected line takes the
+/// style `selected`. With no line, the last row holds [`SearchView::waits`].
+fn draw_found(
     frame: &mut Frame,
     view: &SearchView,
-    inner: Rect,
+    list: Rect,
     profile: &Profile,
-    (waits, selected): (&str, Style),
+    (matched, selected): (Style, Style),
 ) {
-    let list = padded(inner);
-    let shown = view.shown_rows(usize::from(list.height));
+    let inner = padded(list);
+    let shown = view.shown_rows(usize::from(inner.height));
+    let held = u16::try_from(shown.len()).unwrap_or(u16::MAX).max(1);
+    let top = inner.bottom().saturating_sub(held);
     if shown.is_empty() {
-        frame.render_widget(Paragraph::new(waits), list);
+        let row = Rect {
+            y: top,
+            height: 1,
+            ..inner
+        };
+        frame.render_widget(Paragraph::new(view.waits()), row);
         return;
     }
-    for (row, area) in shown.iter().zip(list.rows()) {
-        let style_at = |offset: usize| style_of(row.spans, row.start + offset);
-        let at = (area.x, area.y);
+    for (row, y) in shown.iter().zip(top..) {
+        let style_at = |offset: usize| {
+            let byte = row.start + offset;
+            let style = style_of(row.spans, byte);
+            if row.matched.iter().any(|each| each.contains(&byte)) {
+                style.patch(matched)
+            } else {
+                style
+            }
+        };
+        let at = (inner.x, y);
         draw_text(
             row.text,
             style_at,
             at,
-            area.width,
+            inner.width,
             profile,
             frame.buffer_mut(),
         );
         if Some(row.line) == view.selected() {
             let whole = Rect {
-                y: area.y,
+                y,
                 height: 1,
-                ..inner
+                ..list
             };
             frame.buffer_mut().set_style(whole, selected);
         }

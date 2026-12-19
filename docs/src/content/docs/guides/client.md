@@ -690,7 +690,6 @@ The keys of a modal, which `[keys.modal]` changes:
 | `enter` | `modal-run` |
 | `backspace` | `modal-erase` |
 | `tab` | `search-kinds` |
-| `ctrl+a` | `search-worlds` |
 | `f1` | `help` |
 | `ctrl+shift+p` | `commands` |
 | `ctrl+c` | `quit` |

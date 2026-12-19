@@ -5205,8 +5205,8 @@ async fn the_search_view_finds_a_line_of_an_earlier_run() {
         .wait_top("the world", |top| top.contains("alpha/aria"))
         .await;
     client.send(b"/search drag cav\r");
-    // A row of the search view starts with its frame, and then holds the time of the line.
-    let found = |row: &String| row.starts_with('│') && row.contains(&format!("  {DRAGON}"));
+    // A row of the search view starts with its frame, and then holds the line.
+    let found = |row: &String| row.starts_with('│') && row.contains(DRAGON);
     client
         .wait_rows("the row of the line in the search view", |rows| {
             rows.iter().any(found) && rows.iter().any(|row| row.contains("> drag cav"))

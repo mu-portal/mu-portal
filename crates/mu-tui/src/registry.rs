@@ -621,14 +621,14 @@ pub static ENTRIES: &[Entry] = &[
     plain(
         Group::Modal,
         "search-kinds",
-        "in the search view, show all lines, then the lines of the game, then the sent lines",
+        "in the search view, show all lines, then the game lines, then the IC lines, then the sent lines",
         false,
         Action::SearchKinds,
     ),
     plain(
         Group::Modal,
         "search-worlds",
-        "in the search view, search all worlds, or again only the world in focus",
+        "do nothing: the search view shows the lines of one world",
         false,
         Action::SearchWorlds,
     ),

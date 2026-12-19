@@ -492,8 +492,7 @@ impl Keymap {
     /// modal, F1 runs `help`, Ctrl+Shift+P runs `commands`, and Ctrl+C and Ctrl+D quit. Enter runs
     /// `modal-run`, and Backspace removes the last character of the filter. Up and Down move the
     /// selection one row, `PageUp` and `PageDown` one page, and Home and End to the first and the
-    /// last row. Each step of the mouse wheel moves it one row. Tab runs `search-kinds`, and Ctrl+A
-    /// runs `search-worlds`.
+    /// last row. Each step of the mouse wheel moves it one row. Tab runs `search-kinds`.
     #[must_use]
     pub fn modal() -> Self {
         let mut keymap = Self::empty();
@@ -515,7 +514,6 @@ impl Keymap {
         keymap.bind(Chord::ctrl('d'), EntryId::of("quit"));
         keymap.bind(Self::palette_chord(), EntryId::of("commands"));
         keymap.bind(Chord::plain(KeyCode::Tab), EntryId::of("search-kinds"));
-        keymap.bind(Chord::ctrl('a'), EntryId::of("search-worlds"));
         keymap.bind_wheel(Wheel::Up, EntryId::of("modal-up"));
         keymap.bind_wheel(Wheel::Down, EntryId::of("modal-down"));
         keymap

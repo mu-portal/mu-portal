@@ -1,5 +1,4 @@
-//! The search view: the list of the lines that match, the lines around a line, its keys and its
-//! box.
+//! The search view: the lines of one world, the find of its search text, its keys and its box.
 
 use std::collections::VecDeque;
 
@@ -9,26 +8,21 @@ use mu_config::KeyContext;
 use mu_config::ansi::plain;
 use mu_config::matching::Query;
 use mu_model::{SearchFrom, SearchKinds};
-use mu_proto::{Event, EventKind, GetClientConfigResponse, SearchLinesResponse, Source, World};
+use mu_proto::{Event, EventKind, GetClientConfigResponse, SearchLinesResponse, Source};
 use mu_tui::EntryId;
-use mu_tui::entry_view::Styles;
 use mu_tui::modal::Modal;
 use mu_tui::search_view::SearchView;
 use mu_tui::view;
-use mu_tui::width::Profile;
-use proptest::prelude::*;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::{Modifier, Style};
+use ratatui::style::Modifier;
 use termina::Event as TermEvent;
 use termina::event::{KeyCode, Modifiers};
-use unicode_segmentation::UnicodeSegmentation;
 
 use support::{
-    Client, Effect, Msg, bind_keys, game_line, press, sends_of, type_lines, type_text, update,
-    world_of, xterm,
+    Client, Effect, Msg, bind_keys, game_line, press, type_lines, type_text, update, world_of,
 };
 
 mod support;
@@ -105,9 +99,11 @@ impl Journal {
         let query = Query::new(query);
         let fits = |event: &Event| {
             let sent = event.kind.as_known() == Some(EventKind::EVENT_KIND_INPUT);
+            let main = event.streams.is_empty() || event.streams.iter().any(|it| it == "main");
             let kind = match kinds {
                 SearchKinds::All => true,
-                SearchKinds::Game | SearchKinds::Ic => !sent,
+                SearchKinds::Game => !sent,
+                SearchKinds::Ic => !sent && main,
                 SearchKinds::Sent => sent,
             };
             let world = world.as_ref().is_none_or(|world| *world == event.world);
@@ -192,17 +188,6 @@ fn client() -> Client {
     client_of(&[ARIA])
 }
 
-/// The model of the world `alpha/aria`, whose line break is `%r`.
-fn with_a_line_break() -> Client {
-    let mut app = client();
-    let world = World {
-        line_break: Some("%r".to_owned()),
-        ..world_of(ARIA)
-    };
-    update(&mut app, Msg::Listed(Ok(vec![world])));
-    app
-}
-
 /// Presses `code` with `modifiers`, with the answers of `journal`. A key can only ask for the
 /// pause before the ghost text.
 fn chord(app: &mut Client, journal: &Journal, code: KeyCode, modifiers: Modifiers) {
@@ -239,13 +224,7 @@ fn found(app: &Client) -> &SearchView {
     view.expect("an open search view")
 }
 
-/// The texts of the lines of the open search view, the newest last.
-fn texts(app: &Client) -> Vec<&str> {
-    let lines = found(app).lines().iter();
-    lines.map(|line| line.text.as_str()).collect()
-}
-
-/// The text of the selected line of the list of the open search view.
+/// The text of the selected line of the open search view.
 fn selected(app: &Client) -> Option<&str> {
     found(app).selected_line().map(|line| line.text.as_str())
 }
@@ -271,15 +250,6 @@ fn searched(journal: &Journal, text: &str) -> Client {
     app
 }
 
-/// The model of `alpha/aria` that shows the lines around the newest line of `journal` that
-/// matches `text`.
-fn around(journal: &Journal, text: &str) -> Client {
-    let mut app = searched(journal, text);
-    key(&mut app, journal, KeyCode::Enter);
-    assert!(found(&app).shows_around());
-    app
-}
-
 /// The area of the open modal on `buffer`.
 fn box_of(app: &Client, buffer: &Buffer) -> Rect {
     app.modal().expect("a modal").area(buffer.area)
@@ -299,12 +269,6 @@ fn top_row(app: &mut Client) -> String {
     box_rows(app, &buffer).remove(0)
 }
 
-/// The bottom row of the frame of the open modal of `app`.
-fn bottom_row(app: &mut Client) -> String {
-    let buffer = draw(app);
-    box_rows(app, &buffer).pop().expect("the bottom row")
-}
-
 /// The rows inside the box on `buffer` from the top, less `below` rows at the bottom, with no
 /// frame, no padding and no empty row.
 fn inner_rows(app: &Client, buffer: &Buffer, below: u16) -> Vec<String> {
@@ -315,16 +279,37 @@ fn inner_rows(app: &Client, buffer: &Buffer, below: u16) -> Vec<String> {
         .collect()
 }
 
-/// The rows of the list of the search view of `app`, with no search row.
+/// The rows of the lines of the search view of `app`, with no search row.
 fn list_rows(app: &mut Client) -> Vec<String> {
     let buffer = draw(app);
     inner_rows(app, &buffer, 1)
 }
 
-/// The rows of the lines around a line that the search view of `app` shows.
-fn around_rows(app: &mut Client) -> Vec<String> {
-    let buffer = draw(app);
-    inner_rows(app, &buffer, 0)
+/// The rows of the pane `main` of `app` that are warning lines.
+fn warnings(app: &mut Client) -> Vec<String> {
+    let rows = support::block_rows(app, "main");
+    rows.into_iter()
+        .filter(|row| support::is_warning(row))
+        .collect()
+}
+
+/// The journal with the lines `one`, `two` and `three` of the game of `alpha/aria`.
+fn one_two_three() -> Journal {
+    Journal::default()
+        .game(ARIA, "one")
+        .game(ARIA, "two")
+        .game(ARIA, "three")
+}
+
+/// Presses `code` until the selection of the search view does not move.
+fn to_the_end(app: &mut Client, journal: &Journal, code: KeyCode) {
+    loop {
+        let before = selected(app).map(str::to_owned);
+        key(app, journal, code);
+        if selected(app).map(str::to_owned) == before {
+            return;
+        }
+    }
 }
 
 /// The search row of the search view of `app`, with no frame and no padding.
@@ -359,21 +344,7 @@ fn row_with(buffer: &Buffer, text: &str) -> u16 {
 #[test]
 fn ctrl_f_opens_the_view() {
     let mut app = opened(&Journal::default());
-    assert_eq!(search_row(&mut app), "> type to filter");
-}
-
-#[test]
-fn the_command_gives_the_text() {
-    let journal = Journal::default().game(ARIA, "The dragon enters the cave.");
-    let mut app = client();
-    let effects = support::run_command(&mut app, "/search drag cav");
-    let rest = serve(&mut app, &journal, effects);
-    assert_eq!(sends_of(&rest), []);
-    assert_eq!(search_row(&mut app), "> drag cav");
-    let rows = list_rows(&mut app);
-    assert_eq!(rows.len(), 1, "{rows:?}");
-    assert!(rows[0].ends_with("The dragon enters the cave."), "{rows:?}");
-    assert_eq!(app.input(), "");
+    assert_eq!(search_row(&mut app), "> type to find");
 }
 
 #[test]
@@ -396,7 +367,7 @@ fn the_list_of_commands_opens_the_view() {
     key(&mut app, &journal, KeyCode::Enter);
     key(&mut app, &journal, KeyCode::Enter);
     assert_eq!(title(&app), Some("Search"));
-    assert_eq!(search_row(&mut app), "> type to filter");
+    assert_eq!(search_row(&mut app), "> type to find");
 }
 
 #[test]
@@ -414,25 +385,94 @@ fn the_text_of_the_editor_stays() {
 fn no_world_in_focus() {
     let mut app = client_of(&[]);
     ctrl(&mut app, &Journal::default(), 'f');
-    let top = top_row(&mut app);
-    assert!(top.contains("all worlds"), "{top}");
+    assert_eq!(title(&app), None);
+    let warning = support::warning("search needs a world in focus");
+    assert!(warnings(&mut app).contains(&warning));
 }
 
-// The list of the lines that match.
+// The lines of the view.
+
+#[test]
+fn the_lines_between_two_matches() {
+    let journal = Journal::default()
+        .game(ARIA, "a dragon")
+        .game(ARIA, "two")
+        .game(ARIA, "a drake");
+    let mut app = searched(&journal, "dra");
+    assert_eq!(list_rows(&mut app), ["a dragon", "two", "a drake"]);
+}
+
+#[test]
+fn the_colors_of_the_game() {
+    let red = "\x1b[31ma dragon\x1b[0m";
+    let journal = Journal::default().game(ARIA, red);
+    let mut app = client();
+    update(&mut app, game_line(ARIA, red, &[]));
+    let colors = |buffer: &Buffer| -> Vec<_> {
+        let y = row_with(buffer, "a dragon");
+        columns_of(buffer, y, "a dragon")
+            .map(|x| buffer[(x, y)].fg)
+            .collect()
+    };
+    let of_the_pane = colors(&draw(&mut app));
+
+    ctrl(&mut app, &journal, 'f');
+    assert_eq!(list_rows(&mut app), ["a dragon"]);
+    assert_eq!(colors(&draw(&mut app)), of_the_pane);
+    // The red of the game is not the color of the text of a modal.
+    let mut plain = opened(&Journal::default().game(ARIA, "a dragon"));
+    assert_ne!(colors(&draw(&mut plain)), of_the_pane);
+}
+
+#[test]
+fn a_long_line_wraps() {
+    let journal = Journal::default().game(ARIA, &format!("{} lantern", "a".repeat(100)));
+    let mut app = opened(&journal);
+    let rows = list_rows(&mut app);
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(rows[1].ends_with(" lantern"), "{rows:?}");
+    let buffer = draw(&mut app);
+    let all = box_rows(&app, &buffer);
+    assert!(!all.iter().any(|row| row.contains('…')), "{all:?}");
+}
+
+#[test]
+fn the_sent_lines_show_with_the_game_lines() {
+    let journal = Journal::default()
+        .game(ARIA, "one")
+        .sent(ARIA, "look")
+        .game(ARIA, "two");
+    let mut app = opened(&journal);
+    assert_eq!(list_rows(&mut app), ["one", "> look", "two"]);
+}
+
+#[test]
+fn the_pane_stays() {
+    let journal = Journal::numbered(1, 300);
+    let mut app = client();
+    for event in &journal.events {
+        update(&mut app, game_line(ARIA, &event.text, &[]));
+    }
+    let before = support::block_rows(&mut app, "main");
+    ctrl(&mut app, &journal, 'f');
+    key(&mut app, &journal, KeyCode::Home);
+    assert_eq!(selected(&app), Some("t201"));
+    key(&mut app, &journal, KeyCode::Escape);
+    assert_eq!(title(&app), None);
+    assert_eq!(support::block_rows(&mut app, "main"), before);
+}
 
 #[test]
 fn an_empty_search_text() {
-    let journal = Journal::default()
-        .game(ARIA, "one")
-        .game(ARIA, "two")
-        .game(ARIA, "three");
-    let mut app = opened(&journal);
+    let mut app = opened(&one_two_three());
     let buffer = draw(&mut app);
-    let rows = inner_rows(&app, &buffer, 1);
-    let ends: Vec<&str> = rows.iter().map(|row| &row[18..]).collect();
-    assert_eq!(ends, ["one", "two", "three"]);
-    assert_eq!(selected(&app), Some("three"));
     let area = box_of(&app, &buffer);
+    // The rows above the search row.
+    let rows: Vec<String> = (area.bottom() - 5..area.bottom() - 2)
+        .map(|y| support::row_of(&buffer, y, area.x + 2..area.right() - 2))
+        .collect();
+    assert_eq!(rows, ["one", "two", "three"]);
+    assert_eq!(selected(&app), Some("three"));
     let reversed = |y: u16| {
         buffer[(area.x + 2, y)]
             .modifier
@@ -443,26 +483,27 @@ fn an_empty_search_text() {
 }
 
 #[test]
-fn no_match() {
-    let journal = Journal::default().game(ARIA, "one");
-    let mut app = searched(&journal, "zzzz");
-    assert_eq!(list_rows(&mut app), ["no match"]);
-    key(&mut app, &journal, KeyCode::Enter);
-    assert_eq!(list_rows(&mut app), ["no match"]);
-    assert!(!found(&app).shows_around());
-}
-
-#[test]
-fn a_search_that_still_runs() {
+fn a_read_that_still_runs() {
     let mut app = client();
     let effects = press(&mut app, KeyCode::Char('f'), Modifiers::CONTROL);
     assert!(
         matches!(effects.as_slice(), [Effect::SearchLines { .. }]),
         "{effects:?}"
     );
-    assert_eq!(list_rows(&mut app), ["searching"]);
+    assert_eq!(list_rows(&mut app), ["loading"]);
     assert_eq!(selected(&app), None);
 }
+
+#[test]
+fn a_failed_first_read_is_not_no_line() {
+    let mut app = client();
+    press(&mut app, KeyCode::Char('f'), Modifiers::CONTROL);
+    let failed = Msg::Searched(Err("the server is gone".to_owned()));
+    assert_eq!(update(&mut app, failed), []);
+    assert_eq!(list_rows(&mut app), [FAILED]);
+}
+
+// The search row.
 
 #[test]
 fn a_paste_goes_to_the_search_text() {
@@ -473,8 +514,6 @@ fn a_paste_goes_to_the_search_text() {
     key(&mut app, &journal, KeyCode::Escape);
     assert_eq!((title(&app), app.input()), (None, String::new()));
 }
-
-// The limit of the search text.
 
 #[test]
 fn a_wide_character_at_the_limit() {
@@ -511,61 +550,14 @@ fn a_search_text_at_the_limit() {
     assert_eq!(found(&app).text(), "a".repeat(1024));
 }
 
-// The search while the user types.
-
-fn two_dragons() -> Journal {
-    Journal::default()
-        .game(ARIA, "a dragon")
-        .game(ARIA, "a drake")
-}
+// The top row of the frame.
 
 #[test]
-fn each_character_narrows_the_list() {
-    let journal = two_dragons();
-    let mut app = searched(&journal, "dra");
-    assert_eq!(texts(&app), ["a dragon", "a drake"]);
-    let effects = press(&mut app, KeyCode::Char('g'), Modifiers::NONE);
-    // The list keeps its rows until the first lines of the new text come.
-    assert_eq!(texts(&app), ["a dragon", "a drake"]);
-    assert_eq!(serve(&mut app, &journal, effects), []);
-    assert_eq!(texts(&app), ["a dragon"]);
+fn the_world_and_the_kinds() {
+    let mut app = opened(&Journal::default());
+    let top = top_row(&mut app);
+    assert!(top.contains("Search: alpha/aria, all lines"), "{top}");
 }
-
-#[test]
-fn the_rows_stay_while_a_call_finds_no_line() {
-    let journal = two_dragons();
-    let mut app = searched(&journal, "dra");
-    press(&mut app, KeyCode::Char('g'), Modifiers::NONE);
-    // The first call for `drag` stopped before the event 2, and it found no line.
-    let answer = SearchLinesResponse {
-        journal_id: "j".to_owned(),
-        next: 2,
-        reached_time_ms: 2000,
-        ..Default::default()
-    };
-    let second = update(&mut app, Msg::Searched(Ok(Box::new(answer))));
-    let kept: Vec<String> = texts(&app).into_iter().map(str::to_owned).collect();
-    assert_eq!(serve(&mut app, &journal, second), []);
-    assert_eq!(
-        (kept, texts(&app), selected(&app)),
-        (
-            vec!["a dragon".to_owned(), "a drake".to_owned()],
-            vec!["a dragon"],
-            Some("a dragon")
-        )
-    );
-}
-
-#[test]
-fn backspace_widens_the_list() {
-    let journal = two_dragons();
-    let mut app = searched(&journal, "drag");
-    key(&mut app, &journal, KeyCode::Backspace);
-    assert_eq!(search_row(&mut app), "> dra");
-    assert_eq!(texts(&app), ["a dragon", "a drake"]);
-}
-
-// What a row shows.
 
 #[test]
 fn the_time_of_a_line() {
@@ -574,533 +566,94 @@ fn the_time_of_a_line() {
         .at(utc(2026, 11, 30, 2, 14));
     let mut app = client_in(TimeZone::fixed(jiff::tz::offset(-5)), &[ARIA]);
     ctrl(&mut app, &journal, 'f');
-    assert_eq!(list_rows(&mut app), ["2026-11-29 21:14  a dragon"]);
-}
-
-#[test]
-fn a_sent_line() {
-    let journal = Journal::default()
-        .sent(ARIA, "look")
-        .at(utc(2026, 12, 17, 20, 3));
-    let mut app = client_in(TimeZone::UTC, &[ARIA]);
-    ctrl(&mut app, &journal, 'f');
-    assert_eq!(list_rows(&mut app), ["2026-12-17 20:03  > look"]);
-}
-
-#[test]
-fn the_matched_characters() {
-    let journal = Journal::default().game(ARIA, "The dragon enters the cave.");
-    let mut app = searched(&journal, "drag cav");
-    let buffer = draw(&mut app);
-    let y = box_of(&app, &buffer).bottom() - 3;
-    let marked = |text: &str| -> Vec<bool> {
-        columns_of(&buffer, y, text)
-            .map(|x| {
-                let cell = &buffer[(x, y)];
-                cell.fg == xterm(0x61, 0xaf, 0xef) && cell.modifier.contains(Modifier::BOLD)
-            })
-            .collect()
-    };
-    assert_eq!(marked("drag"), [true; 4]);
-    assert_eq!(marked("cav"), [true; 3]);
-    assert_eq!(marked("on enters the "), [false; 14]);
-}
-
-#[test]
-fn a_match_at_the_end_of_a_long_line() {
-    let journal = Journal::default().game(ARIA, &format!("{} lantern", "a".repeat(300)));
-    let mut app = searched(&journal, "lantern");
-    let rows = list_rows(&mut app);
-    let [row] = rows.as_slice() else {
-        panic!("more than one row: {rows:?}");
-    };
-    let text = row.split_once("  ").expect("a time").1;
-    assert!(text.starts_with('…'), "{row}");
-    assert!(text.contains("lantern"), "{row}");
-}
-
-#[test]
-fn a_sent_text_of_two_lines() {
-    let journal = Journal::default().sent(ARIA, "Aria waves.%rShe sits down.");
-    let mut app = with_a_line_break();
-    ctrl(&mut app, &journal, 'f');
-    typed(&mut app, &journal, "sits");
-    let rows = list_rows(&mut app);
-    assert!(
-        rows[0].ends_with("  > Aria waves.⏎She sits down."),
-        "{rows:?}"
-    );
-}
-
-proptest! {
-    #[test]
-    fn a_row_is_never_wider_than_its_width(
-        pieces in proptest::collection::vec(
-            proptest::sample::select(&["a", "bc", "漢", "\u{301}", "👩\u{200d}🚀", " "][..]),
-            0..150,
-        ),
-        at in any::<proptest::sample::Index>(),
-        width in 30usize..=120,
-        wide in any::<bool>(),
-    ) {
-        let profile = if wide { Profile::learn(&[("…", 2)]) } else { Profile::default() };
-        let at = at.index(pieces.len() + 1);
-        // The space keeps a combining character out of the grapheme of `z`.
-        let text = format!("{}z {}", pieces[..at].concat(), pieces[at..].concat());
-        let journal = Journal::default().game(ARIA, &text);
-        let app = searched(&journal, "z");
-        let styles = Styles {
-            matched: Style::new().add_modifier(Modifier::BOLD),
-            ..Styles::default()
-        };
-        let row = found(&app).row(0, &styles, width, &profile);
-        let cells = |text: &str| -> usize {
-            text.graphemes(true).map(|part| profile.width(part)).sum()
-        };
-        let used: usize = row.spans.iter().map(|span| cells(&span.content)).sum();
-        prop_assert!(used <= width, "{used} cells in {width}");
-        // The row shows the matched character.
-        let marked: Vec<&str> = row
-            .spans
-            .iter()
-            .filter(|span| span.style.add_modifier.contains(Modifier::BOLD))
-            .map(|span| span.content.as_ref())
-            .collect();
-        prop_assert_eq!(marked, ["z"]);
-        let shown: String = row.spans.iter().skip(1).map(|span| span.content.as_ref()).collect();
-        let whole = cells(&text) + 18 <= width;
-        prop_assert_eq!(shown == text, whole, "{:?}", shown);
-    }
-}
-
-// The frame.
-
-#[test]
-fn the_scope_and_the_kinds() {
-    let mut app = opened(&Journal::default());
     let top = top_row(&mut app);
-    for part in ["Search", ARIA, "all lines"] {
-        assert!(top.contains(part), "{top}");
-    }
-}
-
-#[test]
-fn a_search_that_reached_the_oldest_line() {
-    let journal = Journal::numbered(1, 3);
-    let mut app = opened(&journal);
-    let bottom = bottom_row(&mut app);
-    assert!(bottom.contains("1-3/3"), "{bottom}");
-    assert!(
-        !bottom.contains('+') && !bottom.contains("back to"),
-        "{bottom}"
-    );
-}
-
-#[test]
-fn older_lines_can_match() {
-    let mut journal = Journal::numbered(1, 150);
-    journal.events[50].time_ms = utc(2026, 11, 12, 8, 0);
-    let mut app = client_in(TimeZone::UTC, &[ARIA]);
-    ctrl(&mut app, &journal, 'f');
-    let bottom = bottom_row(&mut app);
-    assert!(bottom.contains("/100+"), "{bottom}");
-    assert!(bottom.contains("back to 2026-11-12"), "{bottom}");
-}
-
-// The pages of the list.
-
-#[test]
-fn the_next_100_lines() {
-    let journal = Journal::numbered(1, 150);
-    let mut app = opened(&journal);
-    let effects = press(&mut app, KeyCode::Home, Modifiers::NONE);
-    assert_eq!(selected(&app), Some("t51"));
-    assert_eq!(serve(&mut app, &journal, effects), []);
-    assert_eq!((texts(&app).len(), selected(&app)), (150, Some("t51")));
-    key(&mut app, &journal, KeyCode::Home);
-    assert_eq!(selected(&app), Some("t1"));
-}
-
-#[test]
-fn the_limit_of_the_loaded_lines() {
-    let journal = Journal::numbered(1, 1200);
-    let mut app = opened(&journal);
-    let mut before = None;
-    while before != selected(&app).map(str::to_owned) {
-        before = selected(&app).map(str::to_owned);
-        key(&mut app, &journal, KeyCode::Home);
-    }
-    assert_eq!(before.as_deref(), Some("t201"));
-    let bottom = bottom_row(&mut app);
-    assert!(bottom.contains("/1000"), "{bottom}");
-    assert!(bottom.contains("narrow the search"), "{bottom}");
-}
-
-// The kinds and the scope.
-
-#[test]
-fn three_steps() {
-    let journal = Journal::default()
-        .game(ARIA, "Bob waves.")
-        .sent(ARIA, "wave bob");
-    let mut app = searched(&journal, "bob");
-    key(&mut app, &journal, KeyCode::Tab);
-    assert!(top_row(&mut app).contains("game lines"));
-    assert_eq!(texts(&app), ["Bob waves."]);
-    key(&mut app, &journal, KeyCode::Tab);
-    assert!(top_row(&mut app).contains("sent lines"));
-    let rows = list_rows(&mut app);
-    assert_eq!(rows.len(), 1, "{rows:?}");
-    assert!(rows[0].ends_with("  > wave bob"), "{rows:?}");
-    key(&mut app, &journal, KeyCode::Tab);
-    assert!(top_row(&mut app).contains("all lines"));
-    assert_eq!(texts(&app), ["Bob waves.", "wave bob"]);
-}
-
-#[test]
-fn tab_in_the_list_of_commands() {
-    let journal = Journal::default();
-    let mut app = client();
-    let modifiers = Modifiers::CONTROL.union(Modifiers::SHIFT);
-    chord(&mut app, &journal, KeyCode::Char('p'), modifiers);
-    let before = draw(&mut app);
-    key(&mut app, &journal, KeyCode::Tab);
-    assert_eq!(title(&app), Some("Commands"));
-    assert_eq!(draw(&mut app), before);
-}
-
-fn two_worlds() -> Journal {
-    Journal::default()
-        .game(ARIA, "a dragon")
-        .at(utc(2026, 12, 17, 20, 3))
-        .game(BRYN, "two dragons")
-        .at(utc(2026, 12, 17, 20, 3))
-}
-
-/// The model of `alpha/aria`, which has the focus, and `beta/bryn`, with the search view open on
-/// `journal` with the search text `text`.
-fn searched_in_two(journal: &Journal, text: &str) -> Client {
-    let mut app = client_in(TimeZone::UTC, &[ARIA, BRYN]);
-    assert_eq!(app.focused(), Some(ARIA));
-    ctrl(&mut app, journal, 'f');
-    typed(&mut app, journal, text);
-    app
-}
-
-#[test]
-fn all_worlds_and_back() {
-    let journal = two_worlds();
-    let mut app = searched_in_two(&journal, "dragon");
-    ctrl(&mut app, &journal, 'a');
-    assert!(top_row(&mut app).contains("all worlds"));
-    assert_eq!(texts(&app), ["a dragon", "two dragons"]);
-    ctrl(&mut app, &journal, 'a');
-    assert!(top_row(&mut app).contains(ARIA));
-    assert_eq!(texts(&app), ["a dragon"]);
-}
-
-#[test]
-fn the_rows_of_two_worlds() {
-    let journal = two_worlds();
-    let mut app = searched_in_two(&journal, "dragon");
-    ctrl(&mut app, &journal, 'a');
-    assert_eq!(
-        list_rows(&mut app),
-        [
-            "2026-12-17 20:03  alpha/aria  a dragon",
-            "2026-12-17 20:03  beta/bryn  two dragons"
-        ]
-    );
-}
-
-#[test]
-fn the_scope_with_no_world_in_focus() {
-    let journal = Journal::default()
-        .game(ARIA, "a dragon")
-        .game(ARIA, "a cave");
-    let mut app = client_of(&[]);
-    ctrl(&mut app, &journal, 'f');
-    key(&mut app, &journal, KeyCode::Up);
-    assert_eq!(selected(&app), Some("a dragon"));
-    // The key starts no search, and the selection stays.
-    assert_eq!(press(&mut app, KeyCode::Char('a'), Modifiers::CONTROL), []);
-    assert_eq!(selected(&app), Some("a dragon"));
-    assert!(top_row(&mut app).contains("all worlds"));
-}
-
-// The lines around a line.
-
-fn three_lines() -> Journal {
-    Journal::default()
-        .game(ARIA, "one")
-        .at(utc(2026, 11, 28, 9, 30))
-        .game(ARIA, "a dragon")
-        .at(utc(2026, 11, 29, 21, 14))
-        .game(ARIA, "three")
-}
-
-#[test]
-fn the_lines_around_a_line() {
-    let journal = three_lines();
-    let mut app = client_in(TimeZone::UTC, &[ARIA]);
-    ctrl(&mut app, &journal, 'f');
-    typed(&mut app, &journal, "dragon");
-    key(&mut app, &journal, KeyCode::Enter);
-    let buffer = draw(&mut app);
-    assert_eq!(inner_rows(&app, &buffer, 0), ["one", "a dragon", "three"]);
-    assert_eq!(found(&app).selected_event(), Some(2));
-    let area = box_of(&app, &buffer);
-    let reversed: Vec<bool> = (1..=3)
-        .map(|row| buffer[(area.x + 2, area.y + row)].modifier)
-        .map(|modifier| modifier.contains(Modifier::REVERSED))
-        .collect();
-    assert_eq!(reversed, [false, true, false]);
-    let top = box_rows(&app, &buffer).remove(0);
-    assert!(
-        top.contains(ARIA) && top.contains("2026-11-29 21:14"),
-        "{top}"
-    );
-}
-
-#[test]
-fn a_line_of_another_world() {
-    let journal = Journal::default()
-        .game(BRYN, "two dragons")
-        .game(BRYN, "a cave");
-    let mut app = searched_in_two(&journal, "");
-    ctrl(&mut app, &journal, 'a');
-    key(&mut app, &journal, KeyCode::Up);
-    assert_eq!(selected(&app), Some("two dragons"));
-    key(&mut app, &journal, KeyCode::Enter);
-    assert_eq!(around_rows(&mut app), ["two dragons", "a cave"]);
-    let top = top_row(&mut app);
-    assert!(top.contains(BRYN), "{top}");
-}
-
-#[test]
-fn a_line_of_a_world_that_the_server_no_longer_has() {
-    let journal = Journal::default()
-        .game(BRYN, "two dragons")
-        .game(BRYN, "a cave");
-    let mut app = searched_in_two(&journal, "");
-    ctrl(&mut app, &journal, 'a');
-    update(&mut app, Msg::Listed(Ok(vec![world_of(ARIA)])));
-    key(&mut app, &journal, KeyCode::Up);
-    assert_eq!(selected(&app), Some("two dragons"));
-    assert_eq!(press(&mut app, KeyCode::Enter, Modifiers::NONE), []);
-    assert!(!found(&app).shows_around());
-    assert_eq!(list_rows(&mut app).len(), 2);
-}
-
-#[test]
-fn the_pane_stays() {
-    // The pane holds more lines than it has rows, so a scroll to the line `t7` changes its rows.
-    let journal = Journal::numbered(1, 60);
-    let mut app = client();
-    for event in &journal.events {
-        update(&mut app, game_line(ARIA, &event.text, &[]));
-    }
-    let before = support::block_rows(&mut app, "main");
-    // A row holds its line and the scrollbar of the pane.
-    let line = |row: &String| row.split_whitespace().next().map(str::to_owned);
-    let lines: Vec<_> = before.iter().filter_map(line).collect();
-    assert_eq!(lines.last().map(String::as_str), Some("t60"));
-    assert!(!lines.iter().any(|line| line == "t7"), "{lines:?}");
-    ctrl(&mut app, &journal, 'f');
-    typed(&mut app, &journal, "t7");
-    assert_eq!(selected(&app), Some("t7"));
-    key(&mut app, &journal, KeyCode::Enter);
-    assert!(found(&app).shows_around());
-    key(&mut app, &journal, KeyCode::Escape);
-    key(&mut app, &journal, KeyCode::Escape);
-    assert_eq!(title(&app), None);
-    assert_eq!(support::block_rows(&mut app, "main"), before);
-}
-
-#[test]
-fn the_colors_of_the_game() {
-    let red = "\x1b[31ma dragon\x1b[0m";
-    let journal = Journal::default().game(ARIA, red);
-    let mut app = client();
-    update(&mut app, game_line(ARIA, red, &[]));
-    let colors = |buffer: &Buffer| -> Vec<_> {
-        let y = row_with(buffer, "a dragon");
-        columns_of(buffer, y, "a dragon")
-            .map(|x| buffer[(x, y)].fg)
-            .collect()
-    };
-    let of_the_pane = colors(&draw(&mut app));
-
-    ctrl(&mut app, &journal, 'f');
-    typed(&mut app, &journal, "dragon");
-    key(&mut app, &journal, KeyCode::Enter);
-    let buffer = draw(&mut app);
-    assert_eq!(around_rows(&mut app), ["a dragon"]);
-    assert_eq!(colors(&buffer), of_the_pane);
-    // The red of the game is not the color of the text of a modal.
-    let journal = Journal::default().game(ARIA, "a dragon");
-    let mut plain = around(&journal, "dragon");
-    assert_ne!(colors(&draw(&mut plain)), of_the_pane);
+    assert!(top.contains("2026-11-29 21:14"), "{top}");
 }
 
 #[test]
 fn the_date_follows_the_selection() {
-    let journal = three_lines();
-    let mut app = client_in(TimeZone::UTC, &[ARIA]);
-    ctrl(&mut app, &journal, 'f');
-    typed(&mut app, &journal, "dragon");
-    key(&mut app, &journal, KeyCode::Enter);
-    key(&mut app, &journal, KeyCode::Up);
-    let top = top_row(&mut app);
-    assert!(top.contains("2026-11-28 09:30"), "{top}");
-}
-
-#[test]
-fn a_long_line_wraps() {
-    let journal = Journal::default().game(ARIA, &format!("{} lantern", "a".repeat(100)));
-    let mut app = around(&journal, "lantern");
-    let buffer = draw(&mut app);
-    let rows = inner_rows(&app, &buffer, 0);
-    assert_eq!(rows.len(), 2, "{rows:?}");
-    assert!(rows[1].ends_with(" lantern"), "{rows:?}");
-    let all = box_rows(&app, &buffer);
-    assert!(!all.iter().any(|row| row.contains('…')), "{all:?}");
-    assert!(
-        !all.iter().any(|row| row.contains("type to filter")),
-        "{all:?}"
-    );
-}
-
-#[test]
-fn a_sent_text_in_the_lines() {
     let journal = Journal::default()
         .game(ARIA, "one")
-        .sent(ARIA, "Aria waves.%rShe sits down.");
-    let mut app = with_a_line_break();
-    ctrl(&mut app, &journal, 'f');
-    key(&mut app, &journal, KeyCode::Enter);
-    assert_eq!(
-        around_rows(&mut app),
-        ["one", "> Aria waves.", "  She sits down."]
-    );
-    let buffer = draw(&mut app);
-    let area = box_of(&app, &buffer);
-    let reversed: Vec<bool> = (1..=3)
-        .map(|row| buffer[(area.x + 2, area.y + row)].modifier)
-        .map(|modifier| modifier.contains(Modifier::REVERSED))
-        .collect();
-    assert_eq!(reversed, [false, true, true]);
-}
-
-#[test]
-fn up_and_down_in_the_lines() {
-    let journal = three_lines();
-    let mut app = around(&journal, "dragon");
+        .at(utc(2026, 11, 28, 9, 30))
+        .game(ARIA, "two")
+        .at(utc(2026, 11, 29, 21, 14));
+    let mut app = opened(&journal);
+    let first = top_row(&mut app);
     key(&mut app, &journal, KeyCode::Up);
-    assert_eq!(found(&app).selected_event(), Some(1));
-    key(&mut app, &journal, KeyCode::Down);
-    key(&mut app, &journal, KeyCode::Down);
-    assert_eq!(found(&app).selected_event(), Some(3));
+    let second = top_row(&mut app);
+    assert!(first.contains("2026-11-29 21:14"), "{first}");
+    assert!(second.contains("2026-11-28 09:30"), "{second}");
 }
 
 #[test]
-fn typed_text_and_enter() {
-    let journal = three_lines();
-    let mut app = around(&journal, "dragon");
-    let before = draw(&mut app);
-    typed(&mut app, &journal, "x");
-    key(&mut app, &journal, KeyCode::Enter);
-    assert_eq!(draw(&mut app), before);
-    assert_eq!(found(&app).selected_event(), Some(2));
-    key(&mut app, &journal, KeyCode::Escape);
-    key(&mut app, &journal, KeyCode::Escape);
-    assert_eq!((title(&app), app.input()), (None, String::new()));
-}
-
-#[test]
-fn the_kinds_and_the_scope_in_the_lines() {
-    let journal = three_lines();
-    let mut app = around(&journal, "dragon");
-    let before = draw(&mut app);
-    key(&mut app, &journal, KeyCode::Tab);
-    ctrl(&mut app, &journal, 'a');
-    assert_eq!(draw(&mut app), before);
-    key(&mut app, &journal, KeyCode::Escape);
+fn a_view_with_no_line_has_no_date() {
+    let mut app = opened(&Journal::default());
     let top = top_row(&mut app);
-    assert!(top.contains(ARIA) && top.contains("all lines"), "{top}");
+    assert!(top.contains("all lines─"), "{top}");
+}
+
+// The moves of the selection.
+
+#[test]
+fn up_and_down() {
+    let journal = one_two_three();
+    let mut app = opened(&journal);
+    key(&mut app, &journal, KeyCode::Up);
+    key(&mut app, &journal, KeyCode::Up);
+    key(&mut app, &journal, KeyCode::Down);
+    assert_eq!(selected(&app), Some("two"));
+}
+
+#[test]
+fn a_line_of_two_rows() {
+    let journal = Journal::default()
+        .game(ARIA, "one")
+        .game(ARIA, &"a".repeat(100));
+    let mut app = opened(&journal);
+    key(&mut app, &journal, KeyCode::Up);
+    assert_eq!(selected(&app), Some("one"));
 }
 
 #[test]
 fn older_lines() {
     let journal = Journal::numbered(1, 300);
-    let mut app = around(&journal, "t250");
+    let mut app = opened(&journal);
     let effects = press(&mut app, KeyCode::Home, Modifiers::NONE);
-    assert_eq!(found(&app).selected_event(), Some(151));
+    assert_eq!(selected(&app), Some("t201"));
     assert_eq!(serve(&mut app, &journal, effects), []);
-    assert_eq!(found(&app).selected_event(), Some(151));
+    assert_eq!(selected(&app), Some("t201"));
     key(&mut app, &journal, KeyCode::Home);
-    assert_eq!(found(&app).selected_event(), Some(51));
-}
-
-#[test]
-fn older_lines_while_the_newer_side_reads() {
-    let journal = Journal::numbered(1, 300);
-    let mut app = searched(&journal, "t250");
-    let older = press(&mut app, KeyCode::Enter, Modifiers::NONE);
-    let [older] = older.as_slice() else {
-        panic!("one call for the older side: {older:?}");
-    };
-    let answer = Box::new(journal.answer(older));
-    let newer = update(&mut app, Msg::Searched(Ok(answer)));
-    // The call for the newer side runs, so the request for older lines waits behind it.
-    let during = press(&mut app, KeyCode::Home, Modifiers::NONE);
-    assert_eq!(serve(&mut app, &journal, newer), []);
-    press(&mut app, KeyCode::Home, Modifiers::NONE);
-    assert_eq!(
-        (during, found(&app).selected_event()),
-        (Vec::new(), Some(51))
-    );
+    assert_eq!(selected(&app), Some("t101"));
 }
 
 #[test]
 fn newer_lines_than_the_search() {
-    let journal = Journal::numbered(1, 1);
-    let mut app = around(&journal, "t1");
-    assert_eq!(around_rows(&mut app), ["t1"]);
-    let journal = Journal::numbered(1, 2);
-    key(&mut app, &journal, KeyCode::Down);
-    assert_eq!(around_rows(&mut app), ["t1", "t2"]);
-}
-
-// How the view goes back and closes.
-
-#[test]
-fn back_to_the_list() {
-    let journal = Journal::numbered(1, 3);
-    let mut app = searched(&journal, "t");
-    key(&mut app, &journal, KeyCode::Up);
-    assert_eq!(selected(&app), Some("t2"));
-    key(&mut app, &journal, KeyCode::Enter);
-    assert!(found(&app).shows_around());
-    key(&mut app, &journal, KeyCode::Escape);
-    assert!(!found(&app).shows_around());
-    assert_eq!(search_row(&mut app), "> t");
-    assert_eq!(
-        (texts(&app), selected(&app)),
-        (vec!["t1", "t2", "t3"], Some("t2"))
-    );
+    let mut app = opened(&Journal::numbered(1, 1));
+    assert_eq!(list_rows(&mut app), ["t1"]);
+    key(&mut app, &Journal::numbered(1, 2), KeyCode::Down);
+    assert_eq!(list_rows(&mut app), ["t1", "t2"]);
 }
 
 #[test]
-fn a_second_esc() {
+fn back_to_the_newest_line() {
+    let journal = Journal::numbered(1, 1500);
+    let mut app = opened(&journal);
+    to_the_end(&mut app, &journal, KeyCode::Home);
+    assert_eq!(selected(&app), Some("t1"));
+    to_the_end(&mut app, &journal, KeyCode::End);
+    assert_eq!(selected(&app), Some("t1500"));
+}
+
+// How the view closes.
+
+#[test]
+fn one_esc() {
     let journal = Journal::numbered(1, 3);
     let mut app = client();
     type_text(&mut app, "draft");
     ctrl(&mut app, &journal, 'f');
     typed(&mut app, &journal, "t");
     key(&mut app, &journal, KeyCode::Enter);
-    key(&mut app, &journal, KeyCode::Escape);
-    assert_eq!(title(&app), Some("Search"));
     key(&mut app, &journal, KeyCode::Escape);
     assert_eq!((title(&app), app.input()), (None, "draft".to_owned()));
 }
@@ -1113,9 +666,18 @@ fn a_new_search_starts_empty() {
     key(&mut app, &journal, KeyCode::Escape);
     assert_eq!(title(&app), None);
     ctrl(&mut app, &journal, 'f');
-    assert_eq!(search_row(&mut app), "> type to filter");
+    assert_eq!(search_row(&mut app), "> type to find");
     let top = top_row(&mut app);
     assert!(top.contains("all lines"), "{top}");
+}
+
+#[test]
+fn the_view_closes_the_lines_of_the_core() {
+    let journal = one_two_three();
+    let mut app = opened(&journal);
+    assert!(app.core.snapshot().around.is_some());
+    key(&mut app, &journal, KeyCode::Escape);
+    assert_eq!(app.core.snapshot().around, None);
 }
 
 // The keys of the view.
@@ -1167,16 +729,15 @@ fn the_modal_table_wins_over_the_key_of_the_view() {
 }
 
 #[test]
-fn up_and_down() {
-    let journal = Journal::default()
-        .game(ARIA, "one")
-        .game(ARIA, "two")
-        .game(ARIA, "three");
-    let mut app = opened(&journal);
-    key(&mut app, &journal, KeyCode::Up);
-    key(&mut app, &journal, KeyCode::Up);
-    key(&mut app, &journal, KeyCode::Down);
-    assert_eq!(selected(&app), Some("two"));
+fn tab_in_the_list_of_commands() {
+    let journal = Journal::default();
+    let mut app = client();
+    let modifiers = Modifiers::CONTROL.union(Modifiers::SHIFT);
+    chord(&mut app, &journal, KeyCode::Char('p'), modifiers);
+    let before = draw(&mut app);
+    key(&mut app, &journal, KeyCode::Tab);
+    assert_eq!(title(&app), Some("Commands"));
+    assert_eq!(draw(&mut app), before);
 }
 
 #[test]
@@ -1198,6 +759,33 @@ fn a_modal_entry_is_no_command() {
     assert_eq!(app.input(), "/search-kinds");
     let rows = support::block_rows(&mut app, "main");
     assert!(rows.iter().any(|row| support::is_warning(row)), "{rows:?}");
+}
+
+#[test]
+fn a_layer_that_binds_the_entry() {
+    let journal = Journal::default();
+    let mut app = client();
+    let keys: &[(&str, &str)] = &[("ctrl+a", "search-worlds"), ("f2", "search-kinds")];
+    bind_keys(&mut app, &[(KeyContext::Modal, keys)]);
+    ctrl(&mut app, &journal, 'f');
+    ctrl(&mut app, &journal, 'a');
+    let first = top_row(&mut app);
+    assert!(first.contains("alpha/aria, all lines"), "{first}");
+    key(&mut app, &journal, KeyCode::Function(2));
+    let second = top_row(&mut app);
+    assert!(second.contains("game lines"), "{second}");
+    key(&mut app, &journal, KeyCode::Escape);
+    assert_eq!(warnings(&mut app), [] as [&str; 0]);
+}
+
+#[test]
+fn ctrl_a_with_the_built_in_keys() {
+    let journal = Journal::default().game(ARIA, "a dragon");
+    let mut app = searched(&journal, "dra");
+    assert_eq!(press(&mut app, KeyCode::Char('a'), Modifiers::CONTROL), []);
+    let top = top_row(&mut app);
+    assert!(top.contains("alpha/aria"), "{top}");
+    assert_eq!(search_row(&mut app), "> dra");
 }
 
 // The box of the view.
@@ -1261,11 +849,11 @@ fn a_resize_closes_the_view() {
 // The world and the journal of the view.
 
 #[test]
-fn a_new_line_does_not_come_into_the_list() {
-    let journal = Journal::default().game(ARIA, "a dragon");
-    let mut app = searched(&journal, "dragon");
-    assert_eq!(update(&mut app, game_line(ARIA, "two dragons", &[])), []);
-    assert_eq!(texts(&app), ["a dragon"]);
+fn a_new_line_does_not_come_into_the_view() {
+    let journal = Journal::default().game(ARIA, "one").game(ARIA, "two");
+    let mut app = opened(&journal);
+    assert_eq!(update(&mut app, game_line(ARIA, "three", &[])), []);
+    assert_eq!(list_rows(&mut app), ["one", "two"]);
 }
 
 #[test]
@@ -1276,7 +864,7 @@ fn the_world_leaves_the_list() {
     assert_eq!(title(&app), Some("Search"));
     update(&mut app, Msg::Listed(Ok(vec![world_of(BRYN)])));
     assert_eq!((title(&app), app.focused()), (None, Some(BRYN)));
-    assert_eq!(app.core.snapshot().search, None);
+    assert_eq!(app.core.snapshot().around, None);
 }
 
 #[test]
@@ -1290,25 +878,13 @@ fn the_focus_moves_to_another_world() {
     };
     update(&mut app, next);
     assert_eq!((title(&app), app.focused()), (None, Some(BRYN)));
-    assert_eq!(app.core.snapshot().search, None);
-}
-
-#[test]
-fn the_world_of_the_lines_leaves_the_list() {
-    let journal = Journal::default().game(BRYN, "two dragons");
-    let mut app = searched_in_two(&journal, "");
-    ctrl(&mut app, &journal, 'a');
-    key(&mut app, &journal, KeyCode::Enter);
-    assert!(found(&app).shows_around());
-    update(&mut app, Msg::Listed(Ok(vec![world_of(ARIA)])));
-    assert!(!found(&app).shows_around());
-    assert_eq!(texts(&app), ["two dragons"]);
+    assert_eq!(app.core.snapshot().around, None);
 }
 
 #[test]
 fn a_new_journal() {
     let journal = Journal::default().game(ARIA, "a dragon");
-    let mut app = searched(&journal, "dragon");
+    let mut app = opened(&journal);
     let reset = ClientEvent::Reset {
         journal_id: "another".to_owned().into(),
         first_seq: 1,
@@ -1316,81 +892,6 @@ fn a_new_journal() {
     };
     update(&mut app, Msg::Client(reset));
     assert_eq!(title(&app), None);
-}
-
-#[test]
-fn the_view_closes_the_search_of_the_core() {
-    let journal = three_lines();
-    let mut app = around(&journal, "dragon");
-    let seen = app.core.snapshot();
-    assert!(seen.search.is_some() && seen.around.is_some());
-    key(&mut app, &journal, KeyCode::Escape);
-    let seen = app.core.snapshot();
-    assert!(seen.search.is_some() && seen.around.is_none());
-    key(&mut app, &journal, KeyCode::Escape);
-    assert_eq!(app.core.snapshot().search, None);
-}
-
-#[test]
-fn the_server_is_gone() {
-    let journal = Journal::default().game(ARIA, "a dragon");
-    let mut app = searched(&journal, "dragon");
-    let effects = press(&mut app, KeyCode::Char('s'), Modifiers::NONE);
-    assert!(
-        matches!(effects.as_slice(), [Effect::SearchLines { .. }]),
-        "{effects:?}"
-    );
-    let failed = Msg::Searched(Err("the server is gone".to_owned()));
-    assert_eq!(update(&mut app, failed), []);
-    assert_eq!(texts(&app), ["a dragon"]);
-    let rows = list_rows(&mut app);
-    assert!(rows[0].ends_with("a dragon"), "{rows:?}");
-    // The view covers the warning line, so its bottom row holds the warning too.
-    let bottom = bottom_row(&mut app);
-    assert!(bottom.contains(FAILED), "{bottom}");
-
-    // The next change of the search text searches again.
-    key(&mut app, &journal, KeyCode::Backspace);
-    assert_eq!(texts(&app), ["a dragon"]);
-    let bottom = bottom_row(&mut app);
-    assert!(!bottom.contains(FAILED), "{bottom}");
-    key(&mut app, &journal, KeyCode::Escape);
-    let rows = support::block_rows(&mut app, "main");
-    let warning = support::warning("the search failed: the server is gone");
-    assert!(rows.contains(&warning), "{rows:?}");
-}
-
-#[test]
-fn a_failed_first_search_is_not_no_match() {
-    let mut app = client();
-    let effects = press(&mut app, KeyCode::Char('f'), Modifiers::CONTROL);
-    assert!(
-        matches!(effects.as_slice(), [Effect::SearchLines { .. }]),
-        "{effects:?}"
-    );
-    assert_eq!(list_rows(&mut app), ["searching"]);
-    let failed = Msg::Searched(Err("the server is gone".to_owned()));
-    assert_eq!(update(&mut app, failed), []);
-    assert_eq!(list_rows(&mut app), [FAILED]);
-}
-
-#[test]
-fn a_failed_read_of_the_lines_around_a_line() {
-    let journal = Journal::default().game(ARIA, "a dragon");
-    let mut app = searched(&journal, "dragon");
-    let effects = press(&mut app, KeyCode::Enter, Modifiers::NONE);
-    assert!(
-        matches!(effects.as_slice(), [Effect::SearchLines { .. }]),
-        "{effects:?}"
-    );
-    let failed = Msg::Searched(Err("the server is gone".to_owned()));
-    assert_eq!(update(&mut app, failed), []);
-    assert_eq!(around_rows(&mut app), [FAILED]);
-
-    // The list of the search has no warning of that read.
-    key(&mut app, &journal, KeyCode::Escape);
-    let bottom = bottom_row(&mut app);
-    assert!(!bottom.contains(FAILED), "{bottom}");
 }
 
 #[test]
