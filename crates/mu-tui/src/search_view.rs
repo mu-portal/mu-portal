@@ -624,7 +624,7 @@ impl SearchView {
         self.ask(Ask::Text(self.text.clone()));
         self.note = None;
         self.finds = false;
-        if !self.text.trim().is_empty() {
+        if !self.text.is_empty() {
             // The find reads the lines before its event, so the selected line can be the match.
             let from = self.selected_line().map(|line| line.seq.saturating_add(1));
             self.ask(Ask::Find(from, Toward::Older));
@@ -635,7 +635,7 @@ impl SearchView {
     /// Starts a find for the next line that matches the search text on the side `toward` of the
     /// selected line. It first keeps an open range. With an empty search text, it does nothing.
     pub(crate) fn find(&mut self, toward: Toward) {
-        if self.in_review() || self.text.trim().is_empty() || !self.keep_range() {
+        if self.in_review() || self.text.is_empty() || !self.keep_range() {
             return;
         }
         let from = self.selected_line().map(|line| line.seq);

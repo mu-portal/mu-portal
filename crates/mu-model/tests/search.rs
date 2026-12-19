@@ -1161,6 +1161,15 @@ fn a_find_with_an_empty_search_text() {
 }
 
 #[test]
+fn a_find_with_a_search_text_of_one_space() {
+    let rig = forty_to_sixty(SearchKinds::All);
+    rig.core.around_text(" ".to_owned());
+    rig.take();
+    rig.core.around_find(Some(50), Toward::Older);
+    assert_eq!(calls(&rig), [call(" ", SearchFrom::Before(50), 1)]);
+}
+
+#[test]
 fn a_find_for_the_ic_lines() {
     let rig = forty_to_sixty(SearchKinds::Ic);
     rig.core.around_find(Some(50), Toward::Older);

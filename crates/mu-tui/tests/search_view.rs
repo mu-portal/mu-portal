@@ -726,6 +726,18 @@ fn enter_with_an_empty_search_text() {
     assert!(!bottom.contains("match"), "{bottom}");
 }
 
+#[test]
+fn enter_with_a_search_text_of_one_space() {
+    let journal = dragon_and_drake();
+    let mut app = searched(&journal, " ");
+    let at_the_text = selected(&app).map(str::to_owned);
+    key(&mut app, &journal, KeyCode::Enter);
+    assert_eq!(
+        (at_the_text.as_deref(), selected(&app)),
+        (Some("four"), Some("a drake"))
+    );
+}
+
 // The bottom row of the frame.
 
 #[test]

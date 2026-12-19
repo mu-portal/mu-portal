@@ -230,7 +230,7 @@ impl Searches {
     #[must_use]
     pub(crate) fn around_find(&mut self, from: Option<u64>, toward: Toward) -> Option<Effect> {
         let around = self.around.as_mut()?;
-        if around.query.text().trim().is_empty() {
+        if around.text.is_empty() {
             return None;
         }
         let (from, toward) = match (from, toward) {
