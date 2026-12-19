@@ -9,7 +9,7 @@ In the panes, Ctrl+N runs `focus-next` and Ctrl+P runs `focus-prev`. The plan of
 ## What Changes
 
 - **BREAKING** for the user of the client: Ctrl+N and Ctrl+P no longer move the focus between worlds.
-- `focus-prev` gets the default keys Alt+Left and Alt+Up, and `focus-next` gets Alt+Right and Alt+Down. TinyFugue uses Esc+Left and Esc+Right for the previous and the next world, and WeeChat uses Alt+Left, Alt+Right, Alt+Up and Alt+Down for the previous and the next buffer. Esc then an arrow is the code that a terminal sends for Alt and that arrow.
+- `focus-prev` gets the default keys Alt+Left and Alt+Up, and `focus-next` gets Alt+Right and Alt+Down. TinyFugue uses Esc+Left and Esc+Right for the previous and the next world, and WeeChat uses Alt+Left, Alt+Right, Alt+Up and Alt+Down for the previous and the next buffer. mu reads Alt and an arrow from the code that most terminals send for it, `CSI 1;3` and the letter of the arrow. A terminal that sends Esc and then the code of the arrow gives mu Esc and typed text, as for Alt+Home today.
 - In the panes, Ctrl+P gets the entry `history-prev` and Ctrl+N gets `history-next`, the entries of Up and Down. That is their readline meaning: they move the cursor one line, and on the first or the last line they walk the history.
 - The sequences `leader f n` and `leader f p` stay.
 - The client guide and the first-run guide list the new keys. The note on terminals says that a macOS terminal can send Option+Left and Option+Right as word moves, and names Alt+Up, Alt+Down and the leader sequences as the keys that still work.
@@ -46,6 +46,8 @@ None.
 - `entry-view`: the scenarios of the keys of an entry name the new default keys of `focus-next`.
 - `key-sequences`: the scenario "Each default key of an entry still works" names the new default key.
 - `client-layout`: the scenarios that move the focus use the new keys.
+- `client-commands`: the scenarios that compare a key with a command and with the palette move the focus with Alt+Right.
+- `client-theme`: the scenario of the color of a key names `alt+right` in the row of `focus-next`.
 
 ## Impact
 

@@ -35,7 +35,7 @@ Alternative: no binding. Then the editor library gets the keys and only moves th
 
 ### D3: The tests move the focus with the new keys
 
-Each test that presses Ctrl+N or Ctrl+P to move the focus presses Alt+Right or Alt+Left instead. In a pty test, Alt+Right is the legacy code `\x1b[1;3C` and Alt+Left is `\x1b[1;3D`, as Alt+Home is `\x1b[1;3H` in `crates/mu-cli/tests/client.rs`. A test of a layer keeps the key of its layer.
+Each test that presses Ctrl+N or Ctrl+P to move the focus presses Alt+Right or Alt+Left instead. A test that still passes after the change with no focus move gets an assertion that the focus moved, so that it tests the move again. In a pty test, Alt+Right is the legacy code `\x1b[1;3C` and Alt+Left is `\x1b[1;3D`, as Alt+Home is `\x1b[1;3H` in `crates/mu-cli/tests/client.rs`. A test of a layer keeps the key of its layer.
 
 ### D4: The guides name the new keys
 
@@ -66,6 +66,8 @@ The key tables of the client guide and of the first-run guide list the new keys.
 | The keys table binds a key to an entry | D1, D3 |
 | The blocks of the screen | D3 |
 | A layout can hold several editors | D3 |
+| Each front end runs an entry the same way | D3 |
+| The built-in styles of the entry view parts | D1 |
 
 ## Reuse
 
@@ -81,5 +83,6 @@ The key tables of the client guide and of the first-run guide list the new keys.
 ## Not covered
 
 - What a real terminal sends for Alt and an arrow. No test runs a real terminal, and the facts come from the documentation of each terminal.
+- A terminal that sends Alt and an arrow as Esc and then the code of the arrow, in one write. Termina reads Esc and Esc as Esc alone, so mu gets Esc and then the typed text `[D`. Alt+Home behaves the same today. mu reads Alt and an arrow only from the code `CSI 1;3` and the letter of the arrow.
 - A terminal that sends Esc and an arrow slowly, as two presses. mu then reads Esc and the arrow apart, so Esc dismisses the alert and the arrow moves the cursor. That holds for each Alt key today.
 - The text of the guides. Review alone covers it, because no test reads the prose of a page. The test of I2 reads only the tables of default keys.
