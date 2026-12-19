@@ -14,12 +14,13 @@ use super::builtin::built_in_layers;
 use super::check::{SERVER_SECRET, check_first_wait, check_layer};
 use super::error::ConfigError;
 use super::layer::{
-    AntiIdleFields, DisableFields, ImagesFields, KeepaliveFields, Layer, LayerFields, LayerKey,
-    LayerOrigin, LayerSource, LoginFields, NamesFields, ReconnectFields, TlsFields, WhoFields,
+    AntiIdleFields, DisableFields, EscapeFields, ImagesFields, KeepaliveFields, Layer, LayerFields,
+    LayerKey, LayerOrigin, LayerSource, LoginFields, NamesFields, QuoteFields, ReconnectFields,
+    TlsFields, WhoFields,
 };
 use super::merge::merge_layers;
 use super::{
-    AntiIdle, Backoff, Entry, Keepalive, KeepaliveMode, LineBreak, Login, MatchKib, Names,
+    AntiIdle, Backoff, Entry, Keepalive, KeepaliveMode, LineBreak, Login, MatchKib, Names, Quote,
     Reconnect, ReconnectMode, ResolvedWorld, Script, TlsSettings, WorldDefaults,
 };
 
@@ -56,6 +57,11 @@ pub const FIELD_PATHS: &[&str] = &[
     "names.who.last",
     "names.who.auto",
     "images.mode",
+    "quote.prefix",
+    "quote.escape",
+    "quote.max_bytes",
+    "quote.wait_ms",
+    "quote.exclude",
 ];
 
 /// The field of the ids of the rules that a layer disables.
@@ -304,6 +310,13 @@ fn defaults() -> LayerFields {
         }),
         images: Some(ImagesFields {
             mode: Some(defaults.images_mode),
+        }),
+        quote: Some(QuoteFields {
+            prefix: Some(String::new()),
+            escape: Some(EscapeFields::default()),
+            max_bytes: Some(0),
+            wait_ms: Some(Quote::DEFAULT_WAIT_MS),
+            exclude: Some(Vec::new()),
         }),
         ..LayerFields::default()
     }
@@ -586,6 +599,8 @@ fn finish(
         &names.who.unwrap_or_default(),
     )
     .map_err(|error| ConfigError::of_field(&id, &error))?;
+    let quote = Quote::new(&merged.quote.unwrap_or_default())
+        .map_err(|error| ConfigError::of_field(&id, &error))?;
     let mut sources = sources;
     let tls = tls(&id, merged.tls.unwrap_or_default(), &mut sources)?;
     if login.is_none() {
@@ -615,6 +630,7 @@ fn finish(
             .images
             .and_then(|images| images.mode)
             .unwrap_or(defaults.images_mode),
+        quote,
         rules,
         scripts,
         types,
