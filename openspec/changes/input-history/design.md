@@ -179,5 +179,5 @@ No migration (D2). A rollback to a build before the change cannot open a journal
 - A text that the history held before a Reset, from a client command that the server never recorded because `RecordTyped` failed. It is gone after the Reset, as after a restart.
 - The order between a typed text and its sent line in the journal. The two calls run apart, and the history reads only the typed texts, so their order does not matter.
 - A world that is renamed while the client runs. The renamed world is a new world for the client, and its fill reads the typed texts of the world under the new name, because the journal gives each event of the old name under the new one (spec world-rename). The history of the old name stays in the client until the next start.
-- A history for each device or pane, a search across them, and a typed text that is not sent yet. Later changes (C1, #378).
+- A typed text that is not sent yet. A later change (#378).
 - An older client of a newer server. See Risks.

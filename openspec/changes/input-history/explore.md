@@ -14,7 +14,7 @@ Why: The history (Up, Down, Ctrl+R, and Ctrl+P and Ctrl+N in the panes) is a lis
 
 If nothing is done: Each start of the client loses the history, and two clients of one player keep two histories.
 
-- K1: Each world has one history of texts, first in and first out, for all editors and all surfaces (engram ahe19v50yf, design D18 of the change `client-model`). The owner said in round 2 that the decision was made for the game history and that the input history can have other needs, and left the choice open. This change keeps one history for each world, and a later change can add a filter by device (C1).
+- K1: Each world has one history of texts, first in and first out, for all editors and all surfaces (engram ahe19v50yf, design D18 of the change `client-model`). This is the decision of the owner for the input history, and this change keeps it (C1).
 - K2: The client fills the history from the journal through `SearchLines` with an empty query. The client keeps no file of its own (engram ahe19v50yf). The first direction named the kind `sent`. In round 3 the owner chose a kind of its own for the typed texts (C4).
 - K3: The history belongs to `mu-model`, behind the one interface of snapshot, pages and listener. The terminal client only draws (engram k8z6psssy9).
 - K4: A typed text that is not sent yet is not part of this change (#378).
@@ -52,7 +52,7 @@ If nothing is done: Each start of the client loses the history, and two clients 
 
 | id | question | answer | decided | hard | notice | shown |
 |---|---|---|---|---|---|---|
-| C1 | Is there one history for each world, or one for each device or pane? | One for each world in this change, as K1 records. The owner asked in round 2 why not one for each device or pane with a search across them, said that the input history can differ from the game history, and left the choice open. A later change can store the device of each sent line once pairing (#572) gives a device an id, and add a filter by device to Ctrl+R, as P2 does. | agent | no | yes | yes |
+| C1 | Is there one history for each world, or one for each device or pane? | One for each world, shared by all editors and surfaces, as K1 records. The owner asked in round 1 why not one for each device or pane, and said in round 2 that the question was about the game history and not the input history. So the decision of K1 stands for the input history. | operator | no | yes | yes |
 | C2 | When does the fill run? | When the client starts, after each Reset of a new journal, and for a world when the list of the worlds first gives it. A resume needs no fill, because the stream gives each missed line (A2). | operator | no | yes | yes |
 | C3 | How does a text of another client reach a client that runs, and where does it land? | As soon as the stream gives a sent line or a command that this client did not write, it joins the history as the newest entry. An open walk stays on its entry, so Down reaches the new text before the draft. | operator | no | yes | yes |
 | C4 | Which texts does the journal keep for the history, and how? | Each text that the player sends or runs as a client command, exactly as the editor held it. The client writes it with the new call `RecordTyped`, and the server writes an event of the new kind `typed` from the player. The game never gets it and no pane shows it. `SearchLines` gets the kind of line `typed`, and the fill reads that kind. The owner chose a kind for commands in round 2, and widened it in round 3 to each typed text, so the history keeps the original input. | operator | yes | yes | yes |
@@ -67,7 +67,7 @@ If nothing is done: Each start of the client loses the history, and two clients 
 | C13 | What happens to the history at a Reset of a new journal? | The history of each world drops its entries and its walk, the texts that the Reset gives back join it, and the fill runs for the new journal. | agent | no | yes | yes |
 | C14 | How does the fill share the one call of the search? | The fill is one more user of the call slot of F4. A request of the search view goes before a step of the fill. The worlds fill one after the other. | agent | no | no | yes |
 | C16 | What does the fill do with a journal from before this change? | A world with no `typed` event gets its sent lines one time, with the conversion of C10. A world with one `typed` event or more reads only the `typed` events, so the sent lines before its first one are not in the history. | operator | no | yes | yes |
-| C15 | What does the change leave out? | A typed text that is not sent yet (#378). A history for each device or pane (C1). A mark of a quoted send, which C4 makes unnecessary for the history. The jump of a pane to a line (#428) and the selection of lines to send again (#504). Any mask or filter for passwords (K5). The open follow-ups #660, #674 and #675. | operator | no | yes | yes |
+| C15 | What does the change leave out? | A typed text that is not sent yet (#378). A history for each device or pane, which K1 rules out (C1). A mark of a quoted send, which C4 makes unnecessary for the history. The jump of a pane to a line (#428) and the selection of lines to send again (#504). Any mask or filter for passwords (K5). The open follow-ups #660, #674 and #675. | operator | no | yes | yes |
 
 ## Triggers
 
@@ -100,7 +100,7 @@ If nothing is done: Each start of the client loses the history, and two clients 
 | id | problem | verdict | queries | sources | reason |
 |---|---|---|---|---|---|
 | P1 | Share one command history between sessions that run at the same time | borrow | shell option share history between running sessions | https://zsh.sourceforge.io/Doc/Release/Options.html | `SHARE_HISTORY` imports the new commands of other sessions and appends the typed ones, and the history movement visits both. C3 takes this form, with the journal as the file. |
-| P2 | One stored history with the origin of each entry, and a filter by origin in the search | borrow | shell history tool filter search by host or session | https://docs.atuin.sh/configuration/config/ | Atuin keeps one history and filters the search by `global`, `host` or `session`, and the Up key can use another filter than Ctrl+R. This supports C1: one history now, and a filter by device later. |
+| P2 | One stored history with the origin of each entry, and a filter by origin in the search | borrow | shell history tool filter search by host or session | https://docs.atuin.sh/configuration/config/ | Atuin keeps one history and filters the search by `global`, `host` or `session`, and the Up key can use another filter than Ctrl+R. This supports C1: one stored history for all surfaces. |
 | P3 | Read the sent lines of a world in pages, newest first | not-searched | none | none | The repository has this part (F4): the call slot, the pages and the conversion of the line break in `crates/mu-model/src/state/search.rs`. |
 
 ## Walkthrough
@@ -132,7 +132,7 @@ If nothing is done: Each start of the client loses the history, and two clients 
 |---|---|---|
 | premise | C2, C3, C12, A2, A3, F5, F6. C12 takes for granted that the fill knows the last event of the replay, which the Reset gives as `last_seq`. A world that joins later has no replay bound of its own. | O1 |
 | old-data | A1, N1, F9, K6. An old journal has no command event, so its fill gives sent lines only. | none |
-| evidence | C1 to C6 against the two rounds. The owner did not answer C1 with a choice, so C1 says `agent` and records the words of the owner. C3 came from the yes of round 2 to "each sent line and command of any client joins the history live". | none |
+| evidence | C1 to C6 against the two rounds. C1 records the decision of K1, which the owner confirmed for the input history. C3 came from the yes of round 2 to "each sent line and command of any client joins the history live". | none |
 | cells | C4 is hard (N1). C11, C12 and C14 have `notice: no`: they change no screen that the player reads. | none |
 | undecided | Walkthrough steps 1 to 6, R1 to R4. A command typed while no world has the focus. | O2 |
 | unasked | The new call and kind serve C4, which the owner chose. | none |

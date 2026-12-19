@@ -14,7 +14,7 @@ The session recommended a fill at the start of the client and at a new journal, 
 
 The session named the decision of 2026-12-16, one history for each world for all editors and surfaces.
 
-**Answer:** The owner asked: "why aren't we managing input history per device, perhaps per pane, and allow for search across them?" In the next round the owner said: "that was about game history, not _necessarily_ about -input- history. I think the UX and use cases are differnt. That said I'm not going to think too hard about if it should be one or the other." The owner then accepted the plan of one history for each world in this change, with a filter by device as a later change once pairing gives a device an id.
+**Answer:** The owner asked: "why aren't we managing input history per device, perhaps per pane, and allow for search across them?" In the next round the owner said: "that was about game history, not _necessarily_ about -input- history. I think the UX and use cases are differnt. That said I'm not going to think too hard about if it should be one or the other." So the question of a history for each device or pane was about the game history. For the input history, the decision of 2026-12-16 stands: one history for each world, shared by all editors and surfaces.
 
 ### Q3: Does a client command stay in the history after a restart?
 
