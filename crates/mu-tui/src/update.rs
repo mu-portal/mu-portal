@@ -186,6 +186,8 @@ pub enum Action {
     SearchMark,
     /// In the search view, start a range at the selected line, or keep the open range.
     SearchRange,
+    /// In the search view, show the review step of a quote of the marked lines.
+    SearchQuote,
 }
 
 /// What the loop must do after an update.
@@ -520,13 +522,14 @@ fn drop_text(model: &mut Model) {
 }
 
 /// The modal entries that act only in the search view.
-const SEARCH_VIEW_ENTRIES: [&str; 6] = [
+const SEARCH_VIEW_ENTRIES: [&str; 7] = [
     "search-kinds",
     "search-worlds",
     "search-older",
     "search-newer",
     "search-mark",
     "search-range",
+    "search-quote",
 ];
 
 /// The entry that `key` runs in the modal context. A key that the panes bind to `history-search`
@@ -703,8 +706,21 @@ fn follow_search(model: &mut Model) {
     };
     let world = view.world().to_owned();
     let asks = view.take_asks();
+    let quote = view.take_quote();
     if let Some(warning) = view.take_warning() {
         model.say(Level::Warning, warning, false);
+    }
+    if let Some((lines, prefix)) = quote {
+        // With no prefix of the view yet, the review step starts with the prefix of the world.
+        let core = model.core();
+        let of_world = |prefix: String| core.quote_plan(world.clone(), lines.clone(), prefix);
+        let plan = match prefix {
+            Some(prefix) => of_world(prefix),
+            None => of_world(of_world(String::new()).prefix),
+        };
+        if let Some(view) = model.modal.as_mut().and_then(Modal::search_view_mut) {
+            view.set_plan(plan);
+        }
     }
     if asks.is_empty() {
         return;
@@ -720,6 +736,24 @@ fn follow_search(model: &mut Model) {
         }
     }
     model.sync();
+}
+
+/// Enter in the review step of the search view: gives the core the quote of the marked lines.
+/// If the core took it, the view closes. If not, the core said why, and the review step stays.
+fn send_quote(model: &mut Model) {
+    let Some(view) = model.modal.as_ref().and_then(Modal::search_view) else {
+        return;
+    };
+    let Some((lines, prefix)) = view.quote() else {
+        return;
+    };
+    let world = view.world().to_owned();
+    let took = model.core().quote(world, lines, prefix);
+    if took {
+        model.modal = None;
+    }
+    model.sync();
+    fit_modal(model);
 }
 
 /// A change of an open search view, such as its kinds or a find.
@@ -1175,8 +1209,12 @@ fn modal_run(model: &mut Model) -> Vec<Effect> {
         let place = search.selected_place();
         return search_run(model, place);
     }
-    if open.search_view().is_some() {
-        act_search(model, |view| view.find(Toward::Older));
+    if let Some(view) = open.search_view() {
+        if view.in_review() {
+            send_quote(model);
+        } else {
+            act_search(model, |view| view.find(Toward::Older));
+        }
         return Vec::new();
     }
     let Some(view) = open.view() else {
@@ -1329,6 +1367,10 @@ fn act(model: &mut Model, action: Action, press: Option<&str>) -> Vec<Effect> {
         }
         Action::SearchRange => {
             act_search(model, SearchView::range);
+            Vec::new()
+        }
+        Action::SearchQuote => {
+            act_search(model, SearchView::review);
             Vec::new()
         }
         // Each other action acts on the view or on the layout.

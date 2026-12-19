@@ -10,7 +10,7 @@ use crate::completion::{Anchor, Menu};
 use crate::entry_view::{DETAIL_ROWS, EntryView, Row};
 use crate::history_search::{self, Search};
 use crate::pane::page_step;
-use crate::search_view::{self, SearchView};
+use crate::search_view::SearchView;
 
 /// The columns that the entry view leaves free on the left and on the right of the screen.
 const MARGIN_X: u16 = 2;
@@ -173,7 +173,7 @@ impl Modal {
             Content::Entries(view) => view.title(),
             Content::Completion(menu) => menu.title(),
             Content::History(_) => history_search::TITLE,
-            Content::Search(_) => search_view::TITLE,
+            Content::Search(view) => view.title(),
         }
     }
 

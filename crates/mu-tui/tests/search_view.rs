@@ -8,7 +8,10 @@ use mu_config::KeyContext;
 use mu_config::ansi::plain;
 use mu_config::matching::Query;
 use mu_model::{SearchFrom, SearchKinds};
-use mu_proto::{Event, EventKind, GetClientConfigResponse, SearchLinesResponse, Source, World};
+use mu_proto::{
+    Event, EventKind, GetClientConfigResponse, QuoteValues, SearchLinesResponse, Source, World,
+    WorldState,
+};
 use mu_tui::EntryId;
 use mu_tui::modal::Modal;
 use mu_tui::search_view::SearchView;
@@ -1701,6 +1704,337 @@ fn a_layer_sets_the_part() {
         cell.modifier.contains(Modifier::UNDERLINED) && !cell.modifier.contains(Modifier::BOLD)
     };
     assert!(three.iter().all(styled), "{three:?}");
+}
+
+// The review step.
+
+/// Gives `app` the world `alpha/aria` in the state `connected`, with the line break `%r` and
+/// these quote values.
+fn quote_values(app: &mut Client, prefix: &str, max_bytes: u32, wait_ms: u32) {
+    let quote = QuoteValues {
+        prefix: prefix.to_owned(),
+        max_bytes,
+        wait_ms,
+        ..Default::default()
+    };
+    let world = World {
+        state: WorldState::WORLD_STATE_CONNECTED.into(),
+        line_break: Some("%r".to_owned()),
+        quote: Some(quote).into(),
+        ..world_of(ARIA)
+    };
+    update(app, Msg::Listed(Ok(vec![world])));
+}
+
+/// Alt+Enter, the key of the review step.
+fn alt_enter(app: &mut Client, journal: &Journal) {
+    chord(app, journal, KeyCode::Enter, Modifiers::ALT);
+}
+
+/// The model of `alpha/aria` with these quote values, and the review step of a quote of each
+/// line of `texts`, which are the lines of the game.
+fn reviewed(texts: &[&str], prefix: &str, max_bytes: u32, wait_ms: u32) -> (Client, Journal) {
+    let journal = texts
+        .iter()
+        .fold(Journal::default(), |journal, text| journal.game(ARIA, text));
+    let mut app = client();
+    quote_values(&mut app, prefix, max_bytes, wait_ms);
+    ctrl(&mut app, &journal, 'f');
+    ctrl(&mut app, &journal, 'r');
+    keys(&mut app, &journal, KeyCode::Up, texts.len() - 1);
+    alt_enter(&mut app, &journal);
+    assert_eq!(title(&app), Some("Quote"));
+    (app, journal)
+}
+
+#[test]
+fn the_review_key_with_a_range_past_1000_lines() {
+    let (mut app, journal) = past_the_limit();
+    alt_enter(&mut app, &journal);
+    assert_eq!(
+        (title(&app), selected(&app)),
+        (Some("Search"), Some("t501"))
+    );
+    assert!(list_rows(&mut app).contains(&"t501".to_owned()));
+    key(&mut app, &journal, KeyCode::Escape);
+    assert_eq!(marked(&mut app), Some(600));
+    assert!(warned_after_close(&mut app, &journal, TOO_MANY));
+}
+
+#[test]
+fn a_range_in_the_ic_lines() {
+    let journal = Journal::default()
+        .game(ARIA, "one")
+        .game_in(ARIA, "pages", "Bob pages: hi")
+        .game(ARIA, "two")
+        .sent(ARIA, "look");
+    let mut app = client();
+    let effects = support::run_command(&mut app, "/quote");
+    assert_eq!(serve(&mut app, &journal, effects), []);
+    ctrl(&mut app, &journal, 'r');
+    key(&mut app, &journal, KeyCode::Up);
+    alt_enter(&mut app, &journal);
+    assert_eq!(title(&app), Some("Quote"));
+    assert_eq!(list_rows(&mut app), ["one", "two"]);
+}
+
+#[test]
+fn the_marked_lines_in_the_order_of_the_journal() {
+    let journal = one_two_three();
+    let mut app = opened(&journal);
+    ctrl(&mut app, &journal, 't');
+    keys(&mut app, &journal, KeyCode::Up, 2);
+    ctrl(&mut app, &journal, 't');
+    alt_enter(&mut app, &journal);
+    assert_eq!(list_rows(&mut app), ["one", "three"]);
+    // The oldest line is selected.
+    assert_eq!(selected(&app), Some("one"));
+}
+
+#[test]
+fn a_long_line_with_a_color() {
+    let text = format!("\x1b[31m{} lantern\x1b[0m", "a".repeat(100));
+    let journal = Journal::default().game(ARIA, &text);
+    let mut app = opened(&journal);
+    let colors = |app: &mut Client| -> Vec<_> {
+        let buffer = draw(app);
+        let y = row_with(&buffer, "aaaa");
+        columns_of(&buffer, y, "aaaa")
+            .map(|x| buffer[(x, y)].fg)
+            .collect()
+    };
+    // The red of the game, before the mark gives the row its own color.
+    let red = colors(&mut app);
+    ctrl(&mut app, &journal, 't');
+    alt_enter(&mut app, &journal);
+    let rows = list_rows(&mut app);
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(rows[1].ends_with(" lantern"), "{rows:?}");
+    assert!(!rows.iter().any(|row| row.contains('…')), "{rows:?}");
+    let plain = colors(&mut app);
+    assert!(plain.iter().zip(&red).all(|(now, then)| now != then));
+}
+
+#[test]
+fn no_marked_line() {
+    let journal = one_two_three();
+    let mut app = opened(&journal);
+    let before = draw(&mut app);
+    alt_enter(&mut app, &journal);
+    assert_eq!(title(&app), Some("Search"));
+    assert_eq!(draw(&mut app), before);
+    assert!(warned_after_close(&mut app, &journal, "no line is marked"));
+}
+
+#[test]
+fn two_groups() {
+    let (mut app, _) = reviewed(&["aaaa", "bbbb", "cccc"], "@emit ", 20, 500);
+    let top = top_row(&mut app);
+    for part in ["Quote", "alpha/aria", "3 lines", "2 sends", "wait 500 ms"] {
+        assert!(top.contains(part), "{part}: {top}");
+    }
+}
+
+#[test]
+fn one_line() {
+    let journal = Journal::default().game(ARIA, "one");
+    let mut app = opened(&journal);
+    ctrl(&mut app, &journal, 't');
+    alt_enter(&mut app, &journal);
+    let top = top_row(&mut app);
+    for part in ["1 line,", "1 send,", "wait 1000 ms"] {
+        assert!(top.contains(part), "{part}: {top}");
+    }
+}
+
+#[test]
+fn the_prefix_of_the_world() {
+    let (mut app, _) = reviewed(&["one"], "@emit ", 0, 0);
+    assert_eq!(search_row(&mut app), "> @emit");
+}
+
+#[test]
+fn an_empty_prefix() {
+    let journal = Journal::default().game(ARIA, "one");
+    let mut app = opened(&journal);
+    ctrl(&mut app, &journal, 't');
+    alt_enter(&mut app, &journal);
+    assert_eq!(search_row(&mut app), "> no prefix");
+}
+
+#[test]
+fn a_typed_prefix_changes_the_counts() {
+    let (mut app, journal) = reviewed(&["aaaa", "bbbb"], "", 10, 0);
+    let before = top_row(&mut app);
+    assert!(before.contains("1 send,"), "{before}");
+    typed(&mut app, &journal, "say ");
+    assert_eq!(search_row(&mut app), "> say");
+    let top = top_row(&mut app);
+    assert!(top.contains("2 sends"), "{top}");
+}
+
+#[test]
+fn the_limit_of_the_prefix() {
+    let (mut app, journal) = reviewed(&["one"], "", 0, 0);
+    typed(&mut app, &journal, &"a".repeat(70));
+    assert_eq!(search_row(&mut app), format!("> {}", "a".repeat(64)));
+}
+
+#[test]
+fn the_prefix_stays_after_a_step_back() {
+    let (mut app, journal) = reviewed(&["one"], "", 0, 0);
+    typed(&mut app, &journal, "say ");
+    key(&mut app, &journal, KeyCode::Escape);
+    assert_eq!(title(&app), Some("Search"));
+    alt_enter(&mut app, &journal);
+    assert_eq!(search_row(&mut app), "> say");
+}
+
+#[test]
+fn a_quote_of_two_lines() {
+    let journal = Journal::default().game(ARIA, "one").game(ARIA, "two");
+    let mut app = client();
+    quote_values(&mut app, "@emit ", 0, 500);
+    type_text(&mut app, "draft");
+    ctrl(&mut app, &journal, 'f');
+    ctrl(&mut app, &journal, 'r');
+    key(&mut app, &journal, KeyCode::Up);
+    alt_enter(&mut app, &journal);
+    let effects = press(&mut app, KeyCode::Enter, Modifiers::NONE);
+    assert_eq!((title(&app), app.input()), (None, "draft".to_owned()));
+    assert_eq!(sends_of(&effects), [(ARIA, "@emit one")]);
+
+    // The second text goes after the answer of the server and the wait.
+    let first = support::send_of(&effects);
+    let effects = update(&mut app, Msg::Reply(support::taken(&first)));
+    let Some(Effect::PacedWait { world, run, .. }) = effects.first() else {
+        panic!("no wait of the paced send: {effects:?}");
+    };
+    let waited = Msg::PacedWait {
+        world: world.clone(),
+        run: *run,
+    };
+    assert_eq!(sends_of(&update(&mut app, waited)), [(ARIA, "@emit two")]);
+}
+
+#[test]
+fn a_world_with_a_running_send() {
+    let (mut app, journal) = reviewed(&["one", "two"], "", 0, 500);
+    let effects = press(&mut app, KeyCode::Enter, Modifiers::NONE);
+    assert_eq!(sends_of(&effects), [(ARIA, "one")]);
+    // The server did not answer the first text yet.
+    ctrl(&mut app, &journal, 'f');
+    ctrl(&mut app, &journal, 't');
+    alt_enter(&mut app, &journal);
+    assert_eq!(press(&mut app, KeyCode::Enter, Modifiers::NONE), []);
+    assert_eq!(title(&app), Some("Quote"));
+    assert_eq!(list_rows(&mut app), ["two"]);
+    key(&mut app, &journal, KeyCode::Escape);
+    let text = "a send to alpha/aria still runs";
+    assert!(warned_after_close(&mut app, &journal, text));
+}
+
+#[test]
+fn the_keys_of_the_marks_in_the_review_step() {
+    let (mut app, journal) = reviewed(&["one", "two"], "", 0, 0);
+    let before = draw(&mut app);
+    ctrl(&mut app, &journal, 't');
+    ctrl(&mut app, &journal, 'r');
+    key(&mut app, &journal, KeyCode::Tab);
+    ctrl(&mut app, &journal, 'p');
+    ctrl(&mut app, &journal, 'n');
+    alt_enter(&mut app, &journal);
+    assert_eq!(list_rows(&mut app), ["one", "two"]);
+    assert_eq!(draw(&mut app), before);
+}
+
+#[test]
+fn down_and_up() {
+    let (mut app, journal) = reviewed(&["one", "two", "three"], "", 0, 0);
+    keys(&mut app, &journal, KeyCode::Down, 2);
+    key(&mut app, &journal, KeyCode::Up);
+    assert_eq!(selected(&app), Some("two"));
+}
+
+#[test]
+fn esc_drops_an_open_range() {
+    let journal = Journal::numbered(1, 9);
+    let mut app = opened(&journal);
+    key(&mut app, &journal, KeyCode::Home);
+    ctrl(&mut app, &journal, 't');
+    key(&mut app, &journal, KeyCode::End);
+    ctrl(&mut app, &journal, 'r');
+    keys(&mut app, &journal, KeyCode::Up, 2);
+    assert_eq!(marked(&mut app), Some(4));
+    key(&mut app, &journal, KeyCode::Escape);
+    let count = marked(&mut app);
+    assert_eq!(
+        (title(&app), selected(&app), count),
+        (Some("Search"), Some("t7"), Some(1))
+    );
+    key(&mut app, &journal, KeyCode::Escape);
+    assert_eq!(title(&app), None);
+}
+
+#[test]
+fn esc_in_the_review_step() {
+    let journal = Journal::default().game(ARIA, "one").game(ARIA, "a dragon");
+    let mut app = searched(&journal, "dragon");
+    ctrl(&mut app, &journal, 't');
+    alt_enter(&mut app, &journal);
+    assert_eq!(list_rows(&mut app), ["a dragon"]);
+    key(&mut app, &journal, KeyCode::Escape);
+    assert_eq!(list_rows(&mut app), ["one", "a dragon"]);
+    assert_eq!(selected(&app), Some("a dragon"));
+    assert_eq!(search_row(&mut app), "> dragon");
+    assert_eq!(marked(&mut app), Some(1));
+}
+
+#[test]
+fn another_key_for_the_mark() {
+    let journal = one_two_three();
+    let mut app = client();
+    bind_keys(&mut app, &[(KeyContext::Modal, &[("f3", "search-mark")])]);
+    ctrl(&mut app, &journal, 'f');
+    key(&mut app, &journal, KeyCode::Function(3));
+    assert_eq!(marked(&mut app), Some(1));
+}
+
+#[test]
+fn the_keys_in_the_list_of_commands() {
+    let journal = Journal::default();
+    let mut app = client();
+    let modifiers = Modifiers::CONTROL.union(Modifiers::SHIFT);
+    chord(&mut app, &journal, KeyCode::Char('p'), modifiers);
+    let before = draw(&mut app);
+    ctrl(&mut app, &journal, 't');
+    ctrl(&mut app, &journal, 'r');
+    alt_enter(&mut app, &journal);
+    assert_eq!(title(&app), Some("Commands"));
+    assert_eq!(draw(&mut app), before);
+}
+
+#[test]
+fn no_selected_line() {
+    let journal = Journal::default();
+    let mut app = opened(&journal);
+    assert_eq!(list_rows(&mut app), ["no line"]);
+    ctrl(&mut app, &journal, 't');
+    ctrl(&mut app, &journal, 'r');
+    let bottom = bottom_row(&mut app);
+    assert!(!bottom.contains("marked"), "{bottom}");
+    key(&mut app, &journal, KeyCode::Escape);
+    assert_eq!(warnings(&mut app), [] as [&str; 0]);
+}
+
+#[test]
+fn a_mark_entry_is_no_command() {
+    let mut app = client();
+    assert_eq!(support::run_command(&mut app, "/search-mark"), []);
+    assert!(app.modal().is_none());
+    assert_eq!(app.input(), "/search-mark");
+    let rows = support::block_rows(&mut app, "main");
+    assert!(rows.iter().any(|row| support::is_warning(row)), "{rows:?}");
 }
 
 // A failed call.

@@ -672,6 +672,13 @@ pub static ENTRIES: &[Entry] = &[
         Action::SearchRange,
     ),
     plain(
+        Group::Modal,
+        "search-quote",
+        "in the search view, show the marked lines and what a quote of them sends, before it goes",
+        false,
+        Action::SearchQuote,
+    ),
+    plain(
         Group::Client,
         "leader",
         "wait for the next keys of a leader sequence",

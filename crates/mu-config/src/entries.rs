@@ -264,6 +264,7 @@ pub const ENTRY_NAMES: &[EntryName] = &[
     modal("search-newer"),
     modal("search-mark"),
     modal("search-range"),
+    modal("search-quote"),
     plain("leader"),
     both("help"),
     both("commands"),

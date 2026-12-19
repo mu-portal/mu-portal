@@ -8,7 +8,7 @@ use std::ops::{Range, RangeInclusive};
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use mu_model::{AroundInfo, FindResult, FoundLine, SearchKinds, Toward};
+use mu_model::{AroundInfo, FindResult, FoundLine, QuotePlan, SearchKinds, Toward};
 use ratatui::style::{Modifier, Style};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -21,6 +21,14 @@ use crate::wrap::{Row, wrap};
 
 /// The title of the search view, on the top row of its frame.
 pub(crate) const TITLE: &str = "Search";
+/// The title of the review step of a quote.
+pub(crate) const QUOTE: &str = "Quote";
+/// The text of an empty prefix row of the review step.
+pub(crate) const NO_PREFIX: &str = "no prefix";
+/// The warning of the review key with no marked line.
+pub(crate) const NO_MARK: &str = "no line is marked";
+/// The most characters of the prefix of a quote, which is the most that the core takes.
+const PREFIX_MAX: usize = 64;
 /// The one row of a view with no line while a call for its lines runs.
 pub(crate) const LOADING: &str = "loading";
 /// The one row of a view whose world has no line of its kinds.
@@ -86,6 +94,19 @@ impl Shown {
     fn of(line: &FoundLine) -> Self {
         Self {
             parts: parts_of(line),
+            line: line.clone(),
+            rows: Vec::new(),
+        }
+    }
+
+    /// `line` as plain text: with no style of the game and no matched character.
+    fn plain(line: &FoundLine) -> Self {
+        Self {
+            parts: vec![Part {
+                text: line.text.clone(),
+                spans: Vec::new(),
+                matched: Vec::new(),
+            }],
             line: line.clone(),
             rows: Vec::new(),
         }
@@ -159,6 +180,16 @@ pub(crate) struct ShownRow<'a> {
     pub(crate) start: usize,
 }
 
+/// The lines of the search view and their selection, while the review step shows in their place.
+#[derive(Clone, Debug)]
+struct Behind {
+    lines: Vec<Shown>,
+    selected: Option<usize>,
+    held: u64,
+    offset: usize,
+    centered: bool,
+}
+
 /// The state of the search view.
 #[derive(Clone, Debug)]
 pub struct SearchView {
@@ -199,6 +230,16 @@ pub struct SearchView {
     range: Option<u64>,
     /// The warning of the last change, until the client shows it.
     warning: Option<&'static str>,
+    /// The lines of the view while the review step shows. The review step then has its lines,
+    /// the copies of the marked lines, in the place of the lines of the view.
+    behind: Option<Behind>,
+    /// The prefix of the quote. It starts as the prefix of the world, when the review step
+    /// first opens, and it stays until the view closes.
+    prefix: Option<String>,
+    /// What the core sends for the lines and the prefix of the review step.
+    plan: Option<QuotePlan>,
+    /// Whether the review step waits for the counts of the core.
+    plans: bool,
     anchor: Anchor,
     zone: TimeZone,
 }
@@ -240,6 +281,10 @@ impl SearchView {
             marks: BTreeMap::new(),
             range: None,
             warning: None,
+            behind: None,
+            prefix: None,
+            plan: None,
+            plans: false,
             anchor,
             zone,
         };
@@ -327,10 +372,123 @@ impl SearchView {
         }
     }
 
+    /// Whether the review step shows.
+    #[must_use]
+    pub const fn in_review(&self) -> bool {
+        self.behind.is_some()
+    }
+
+    /// The title on the top row of the frame.
+    #[must_use]
+    pub const fn title(&self) -> &'static str {
+        if self.in_review() { QUOTE } else { TITLE }
+    }
+
+    /// The text of the last row inside the frame: the search text, or the prefix in the review
+    /// step.
+    #[must_use]
+    pub(crate) fn typed(&self) -> &str {
+        if self.in_review() {
+            self.prefix.as_deref().unwrap_or_default()
+        } else {
+            &self.text
+        }
+    }
+
+    /// What the last row inside the frame shows for an empty text.
+    #[must_use]
+    pub(crate) const fn hint(&self) -> &'static str {
+        if self.in_review() {
+            NO_PREFIX
+        } else {
+            TYPE_TO_FIND
+        }
+    }
+
+    /// Shows the review step: the marked lines as plain text, the oldest first and selected. It
+    /// first keeps an open range. With no selected line and in the review step, it does nothing.
+    /// With no marked line, the view has a warning.
+    pub(crate) fn review(&mut self) {
+        if self.in_review() || self.selected.is_none() || !self.keep_range() {
+            return;
+        }
+        if self.marks.is_empty() {
+            self.warning = Some(NO_MARK);
+            return;
+        }
+        let lines = self.marks.values().map(Shown::plain).collect();
+        self.behind = Some(Behind {
+            lines: std::mem::replace(&mut self.lines, lines),
+            selected: self.selected.replace(0),
+            held: self.held,
+            offset: std::mem::take(&mut self.offset),
+            centered: std::mem::take(&mut self.centered),
+        });
+        self.wrapped = None;
+        self.plan = None;
+        self.plans = true;
+    }
+
+    /// Puts the lines of the view back in the place of the review step.
+    fn end_review(&mut self) -> bool {
+        let Some(behind) = self.behind.take() else {
+            return false;
+        };
+        self.lines = behind.lines;
+        self.selected = behind.selected;
+        self.held = behind.held;
+        self.offset = behind.offset;
+        self.centered = behind.centered;
+        self.wrapped = None;
+        self.plans = false;
+        true
+    }
+
+    /// The quote of the review step: the marked lines in the order of the journal, and the
+    /// prefix.
+    #[must_use]
+    pub(crate) fn quote(&self) -> Option<(Vec<FoundLine>, String)> {
+        let lines = self.marks.values().cloned().collect();
+        self.in_review()
+            .then(|| (lines, self.prefix.clone().unwrap_or_default()))
+    }
+
+    /// The marked lines and the prefix for which the review step needs the counts of the core,
+    /// one time. The prefix is `None` before the view has one.
+    pub(crate) fn take_quote(&mut self) -> Option<(Vec<FoundLine>, Option<String>)> {
+        if !std::mem::take(&mut self.plans) {
+            return None;
+        }
+        Some((self.marks.values().cloned().collect(), self.prefix.clone()))
+    }
+
+    /// Takes what the core sends for the quote of the review step. The first plan gives the
+    /// prefix of the world.
+    pub(crate) fn set_plan(&mut self, plan: QuotePlan) {
+        if self.prefix.is_none() {
+            self.prefix = Some(plan.prefix.chars().take(PREFIX_MAX).collect());
+        }
+        self.plan = Some(plan);
+    }
+
+    /// Adds `text` to the end of the prefix, with no control character and at most
+    /// [`PREFIX_MAX`] characters.
+    fn type_prefix(&mut self, text: &str) {
+        let prefix = self.prefix.get_or_insert_default();
+        let room = PREFIX_MAX.saturating_sub(prefix.chars().count());
+        let before = prefix.len();
+        prefix.extend(text.chars().filter(|c| !c.is_control()).take(room));
+        self.plans |= prefix.len() != before;
+    }
+
     /// Adds `text` to the end of the search text, with one space for each tab and each line
     /// break. A text that does not fit in [`TEXT_MAX`] bytes loses its end. A change of the text
-    /// first keeps an open range.
+    /// first keeps an open range. In the review step, the text goes to the prefix.
     pub(crate) fn type_text(&mut self, text: &str) {
+        if self.in_review() {
+            self.type_prefix(text);
+            return;
+        }
         let mut next = self.text.clone();
         if push_limited(&mut next, &one_line(text)) && self.keep_range() {
             self.text = next;
@@ -339,8 +497,12 @@ impl SearchView {
     }
 
     /// Removes the last character of the search text. A change of the text first keeps an open
-    /// range.
+    /// range. In the review step, it removes the last character of the prefix.
     pub(crate) fn erase(&mut self) {
+        if self.in_review() {
+            self.plans |= self.prefix.as_mut().is_some_and(erase_last);
+            return;
+        }
         if !self.text.is_empty() && self.keep_range() && erase_last(&mut self.text) {
             self.text_changed();
         }
@@ -383,18 +545,19 @@ impl SearchView {
     /// Whether the line at the place `at` is marked or in the open range.
     #[must_use]
     pub(crate) fn is_marked(&self, at: usize) -> bool {
-        self.lines.get(at).is_some_and(|shown| {
-            let line = &shown.line;
-            let ends = self.range_ends();
-            let ranged = !line.sent && ends.is_some_and(|ends| ends.contains(&line.seq));
-            ranged || self.marks.contains_key(&line.seq)
-        })
+        !self.in_review()
+            && self.lines.get(at).is_some_and(|shown| {
+                let line = &shown.line;
+                let ends = self.range_ends();
+                let ranged = !line.sent && ends.is_some_and(|ends| ends.contains(&line.seq));
+                ranged || self.marks.contains_key(&line.seq)
+            })
     }
 
     /// Marks the selected line, or removes its mark. Only a line of the game takes a mark. While
-    /// a range is open, and with no selected line, it does nothing.
+    /// a range is open, in the review step, and with no selected line, it does nothing.
     pub(crate) fn mark(&mut self) {
-        if self.range.is_some() {
+        if self.range.is_some() || self.in_review() {
             return;
         }
         let Some(line) = self.selected_line().cloned() else {
@@ -413,8 +576,11 @@ impl SearchView {
     }
 
     /// Opens a range that starts at the selected line. With an open range, it keeps the range:
-    /// each of its lines gets a mark, and the range closes.
+    /// each of its lines gets a mark, and the range closes. In the review step, it does nothing.
     pub(crate) fn range(&mut self) {
+        if self.in_review() {
+            return;
+        }
         if self.range.is_some() {
             self.keep_range();
         } else {
@@ -441,10 +607,10 @@ impl SearchView {
         true
     }
 
-    /// Drops the open range: its lines get no mark. Gives whether a range was open, so the view
-    /// stays open then.
-    pub(crate) const fn leave(&mut self) -> bool {
-        self.range.take().is_some()
+    /// Leaves the review step, or else drops the open range: its lines get no mark. Gives
+    /// whether it did one of them, so the view stays open then.
+    pub(crate) fn leave(&mut self) -> bool {
+        self.end_review() || self.range.take().is_some()
     }
 
     /// The warning of the last change, one time.
@@ -469,7 +635,7 @@ impl SearchView {
     /// Starts a find for the next line that matches the search text on the side `toward` of the
     /// selected line. It first keeps an open range. With an empty search text, it starts no find.
     pub(crate) fn find(&mut self, toward: Toward) {
-        if !self.keep_range() || self.text.trim().is_empty() {
+        if self.in_review() || !self.keep_range() || self.text.trim().is_empty() {
             return;
         }
         let from = self.selected_line().map(|line| line.seq);
@@ -482,7 +648,7 @@ impl SearchView {
     /// lines. The view then shows the lines of the new kinds around the selected line. It first
     /// keeps an open range.
     pub(crate) fn next_kinds(&mut self) {
-        if !self.keep_range() {
+        if self.in_review() || !self.keep_range() {
             return;
         }
         self.kinds = match self.kinds {
@@ -518,6 +684,26 @@ impl SearchView {
     /// line that stays selected stays on its row of the screen. A move that ran at the newest
     /// line goes on if newer lines came.
     pub(crate) fn set_lines(&mut self, lines: &[FoundLine], info: AroundInfo) {
+        // The lines of the core go behind an open review step.
+        if let Some(behind) = self.behind.take() {
+            let review = Behind {
+                lines: std::mem::replace(&mut self.lines, behind.lines),
+                selected: std::mem::replace(&mut self.selected, behind.selected),
+                held: std::mem::replace(&mut self.held, behind.held),
+                offset: std::mem::replace(&mut self.offset, behind.offset),
+                centered: std::mem::replace(&mut self.centered, behind.centered),
+            };
+            self.set_lines(lines, info);
+            self.behind = Some(Behind {
+                lines: std::mem::replace(&mut self.lines, review.lines),
+                selected: std::mem::replace(&mut self.selected, review.selected),
+                held: std::mem::replace(&mut self.held, review.held),
+                offset: std::mem::replace(&mut self.offset, review.offset),
+                centered: std::mem::replace(&mut self.centered, review.centered),
+            });
+            self.wrapped = None;
+            return;
+        }
         let then = self.selected.zip(self.selected_line().map(|line| line.seq));
         let newest = self.lines.last().map(|shown| shown.line.seq);
         self.lines = lines.iter().map(Shown::of).collect();
@@ -610,6 +796,10 @@ impl SearchView {
         let count = self.lines.len();
         self.selected = step.target(before, count, rows);
         self.centered = false;
+        if self.in_review() {
+            // The review step reads no line from the journal.
+            return;
+        }
         self.note = None;
         self.pending = None;
         if let Some(line) = self.selected_line() {
@@ -635,6 +825,22 @@ impl SearchView {
     /// and the time of the selected line.
     #[must_use]
     pub fn header(&self) -> String {
+        if self.in_review() {
+            let count = |count: u32, unit: &str| {
+                let plural = if count == 1 { "" } else { "s" };
+                format!("{count} {unit}{plural}")
+            };
+            let (lines, sends, wait_ms) = self
+                .plan
+                .as_ref()
+                .map_or((0, 0, 0), |plan| (plan.lines, plan.texts, plan.wait_ms));
+            return format!(
+                ": {}, {}, {}, wait {wait_ms} ms",
+                self.world,
+                count(lines, "line"),
+                count(sends, "send")
+            );
+        }
         let kinds = match self.kinds {
             SearchKinds::All => "all lines",
             SearchKinds::Game => "game lines",
@@ -655,6 +861,9 @@ impl SearchView {
     /// comes the count of the lines that are marked or in the open range, if there is one.
     #[must_use]
     pub fn footer(&self) -> String {
+        if self.in_review() {
+            return String::new();
+        }
         let failed = self.failed.as_deref().filter(|_| !self.lines.is_empty());
         let note = match self.note {
             _ if failed.is_some() => failed,

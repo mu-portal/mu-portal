@@ -494,7 +494,7 @@ impl Keymap {
     /// selection one row, `PageUp` and `PageDown` one page, and Home and End to the first and the
     /// last row. Each step of the mouse wheel moves it one row. Tab runs `search-kinds`, Ctrl+P
     /// runs `search-older`, and Ctrl+N runs `search-newer`. Ctrl+T runs `search-mark`, and Ctrl+R
-    /// runs `search-range`.
+    /// runs `search-range`. Alt+Enter and Ctrl+Enter run `search-quote`.
     #[must_use]
     pub fn modal() -> Self {
         let mut keymap = Self::empty();
@@ -520,6 +520,10 @@ impl Keymap {
         keymap.bind(Chord::ctrl('n'), EntryId::of("search-newer"));
         keymap.bind(Chord::ctrl('t'), EntryId::of("search-mark"));
         keymap.bind(Chord::ctrl('r'), EntryId::of("search-range"));
+        for held in [Modifiers::ALT, Modifiers::CONTROL] {
+            let chord = Chord::with(KeyCode::Enter, held);
+            keymap.bind(chord, EntryId::of("search-quote"));
+        }
         keymap.bind_wheel(Wheel::Up, EntryId::of("modal-up"));
         keymap.bind_wheel(Wheel::Down, EntryId::of("modal-down"));
         keymap

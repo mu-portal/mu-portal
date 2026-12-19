@@ -16,7 +16,7 @@ use crate::geometry::{TITLE_GAP, anchor_in, front, model_input, solved_now, titl
 use crate::history_search::{self, Search};
 use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model};
 use crate::pane::{OutputPane, draw_text, style_of};
-use crate::search_view::{self, SearchView};
+use crate::search_view::SearchView;
 use crate::width::Profile;
 use crate::window::part_of;
 use mu_model::{LoadInfo, WorldInfo, clean};
@@ -516,7 +516,7 @@ fn draw_search(
         return;
     }
     let top = Line::from(vec![
-        Span::styled(search_view::TITLE, title),
+        Span::styled(view.title(), title),
         Span::styled(view.header(), border),
     ]);
     let mut block = Boxed::bordered()
@@ -550,11 +550,11 @@ fn draw_search(
     let row = padded(row);
     // The columns of `> ` and of the cursor.
     let room = usize::from(row.width.saturating_sub(3));
-    let (text, used) = profile.cut(view.text(), room, true);
+    let (text, used) = profile.cut(view.typed(), room, true);
     let line = if text.is_empty() {
         Line::from(vec![
             Span::raw("> "),
-            Span::styled(search_view::TYPE_TO_FIND, styles.filter),
+            Span::styled(view.hint(), styles.filter),
         ])
     } else {
         Line::from(format!("> {text}"))

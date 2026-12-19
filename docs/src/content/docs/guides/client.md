@@ -698,6 +698,8 @@ The keys of a modal, which `[keys.modal]` changes:
 | `ctrl+n` | `search-newer` |
 | `ctrl+t` | `search-mark` |
 | `ctrl+r` | `search-range` |
+| `alt+enter` | `search-quote` |
+| `ctrl+enter` | `search-quote` |
 | `f1` | `help` |
 | `ctrl+shift+p` | `commands` |
 | `ctrl+c` | `quit` |
