@@ -943,6 +943,9 @@ fn tab_spans(model: &Model, place: usize, world: &WorldInfo) -> Vec<Span<'static
         |_| clean(&world.id),
         |id| clean(&model.seen.configuration.label.render(&id, place)),
     );
+    let paced = world.paced.map_or_else(String::new, |paced| {
+        format!(" (sending {}/{})", paced.current, paced.total)
+    });
     // The first send is with the server. The ones after it wait for its reply.
     let waiting = match world.waiting {
         0 => String::new(),
@@ -957,8 +960,10 @@ fn tab_spans(model: &Model, place: usize, world: &WorldInfo) -> Vec<Span<'static
     if !mark.is_empty() {
         spans.push(Span::styled(mark, model.part(Part::TabUnseen)));
     }
-    if !waiting.is_empty() {
-        spans.push(Span::styled(waiting, model.part(Part::Tab)));
+    for count in [paced, waiting] {
+        if !count.is_empty() {
+            spans.push(Span::styled(count, model.part(Part::Tab)));
+        }
     }
     spans
 }
