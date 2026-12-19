@@ -1,0 +1,3 @@
+kind: Changed
+body: 'In the panes of the client, Alt+Right and Alt+Down move the focus to the next world, and Alt+Left and Alt+Up move it to the world before. Ctrl+N and Ctrl+P no longer move the focus. They now do what Down and Up do: they move the cursor one line, and on the last or the first line they walk the history. To get the old keys back, bind `"ctrl+n" = "focus-next"` and `"ctrl+p" = "focus-prev"` in `[keys]`.'
+time: 2026-12-19T07:28:57.859787-05:00

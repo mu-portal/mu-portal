@@ -422,6 +422,35 @@ fn keys_of_lists_each_chord_of_an_entry() {
     assert_eq!(names, ["enter", "ctrl+m"]);
 }
 
+#[test]
+fn the_focus_keys_are_off_ctrl_n_and_ctrl_p() {
+    let keymap = Keymap::default();
+    let entry_of = |code, modifiers| {
+        keymap
+            .get_exact(&KeyEvent::new(code, modifiers))
+            .map(|entry| entry.entry().name)
+    };
+    let found = [
+        entry_of(KeyCode::Right, Modifiers::ALT),
+        entry_of(KeyCode::Down, Modifiers::ALT),
+        entry_of(KeyCode::Left, Modifiers::ALT),
+        entry_of(KeyCode::Up, Modifiers::ALT),
+        entry_of(KeyCode::Char('n'), Modifiers::CONTROL),
+        entry_of(KeyCode::Char('p'), Modifiers::CONTROL),
+    ];
+    assert_eq!(
+        found,
+        [
+            Some("focus-next"),
+            Some("focus-next"),
+            Some("focus-prev"),
+            Some("focus-prev"),
+            Some("history-next"),
+            Some("history-prev"),
+        ]
+    );
+}
+
 // Key sequences.
 
 fn key(code: KeyCode) -> KeyEvent {

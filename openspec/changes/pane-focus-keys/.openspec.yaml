@@ -1,0 +1,4 @@
+schema: spec-driven-reviewed
+created: 2026-12-19
+goal: |
+  Client: move the pane keys for the focus between worlds off Ctrl+N and Ctrl+P.

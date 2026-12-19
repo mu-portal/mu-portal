@@ -549,6 +549,10 @@ fn ctrl(app: &mut Client, c: char) {
     assert_eq!(press(app, KeyCode::Char(c), Modifiers::CONTROL), []);
 }
 
+fn alt(app: &mut Client, code: KeyCode) {
+    assert_eq!(press(app, code, Modifiers::ALT), []);
+}
+
 /// Turns the wheel one step.
 fn wheel(app: &mut Client, kind: MouseEventKind) -> Vec<Effect> {
     let mouse = MouseEvent {
@@ -614,9 +618,9 @@ fn ctrl_r_opens_the_search() {
 fn only_the_world_in_focus() {
     let mut app = client_of(&[ARIA, "beta/bryn"]);
     send(&mut app, "one");
-    ctrl(&mut app, 'n');
+    alt(&mut app, KeyCode::Right);
     send(&mut app, "two");
-    ctrl(&mut app, 'p');
+    alt(&mut app, KeyCode::Left);
     ctrl(&mut app, 'r');
     assert_eq!(listed(&app), ["one"]);
 }
@@ -654,7 +658,7 @@ fn no_search_with_no_world() {
 fn ctrl_r_in_the_completion_menu() {
     let mut app = client_of(&[ARIA, "beta/bryn"]);
     assert_eq!(support::run_command(&mut app, "/focus beta/bryn"), []);
-    ctrl(&mut app, 'p');
+    alt(&mut app, KeyCode::Left);
     type_text(&mut app, "/foc");
     ctrl(&mut app, ' ');
     assert!(app.modal().and_then(Modal::menu).is_some());
