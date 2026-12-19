@@ -664,6 +664,7 @@ The keys of the panes, which `[keys]` changes:
 | `leader f e` | `editor-next` |
 | `leader w c` | `connect` |
 | `leader w d` | `disconnect` |
+| `leader w s` | `send-stop` |
 | `leader p n` | `pane-next` |
 | `leader l n` | `layout-next` |
 | `leader l l` | `layout-list` |
@@ -671,6 +672,7 @@ The keys of the panes, which `[keys]` changes:
 | `leader l a` | `arrange` |
 | `leader s t` | `scroll-top` |
 | `leader s b` | `scroll-bottom` |
+| `leader s q` | `quote` |
 | `leader h` | `help` |
 | `leader c` | `commands` |
 | `wheel-up` | `scroll-up` |
@@ -690,6 +692,8 @@ The keys of a modal, which `[keys.modal]` changes:
 | `enter` | `modal-run` |
 | `backspace` | `modal-erase` |
 | `tab` | `search-kinds` |
+| `ctrl+p` | `search-older` |
+| `ctrl+n` | `search-newer` |
 | `f1` | `help` |
 | `ctrl+shift+p` | `commands` |
 | `ctrl+c` | `quit` |

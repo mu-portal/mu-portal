@@ -4,7 +4,7 @@
 
 use mu_config::layout::Side;
 use mu_config::{Contexts, EntryName, KeyContext};
-use mu_model::{Arg, ArgKind, Command, EntryInfo, SHARED_ENTRIES, SharedEntry};
+use mu_model::{Arg, ArgKind, Command, EntryInfo, SHARED_ENTRIES, SharedEntry, Toward};
 
 use crate::modal::ModalMove;
 use crate::model::Model;
@@ -406,6 +406,17 @@ pub static ENTRIES: &[Entry] = &[
         edits: false,
         build: Build::OwnWith(Action::Search),
     },
+    Entry {
+        group: Group::Scroll,
+        name: "quote",
+        description: "open the search view on the IC lines of the world, to mark lines and send them back to the game",
+        arg: Some(Arg {
+            kind: ArgKind::Text,
+            required: false,
+        }),
+        edits: false,
+        build: Build::OwnWith(Action::Quote),
+    },
     shared(Group::Focus, "focus-1"),
     shared(Group::Focus, "focus-2"),
     shared(Group::Focus, "focus-3"),
@@ -631,6 +642,20 @@ pub static ENTRIES: &[Entry] = &[
         "do nothing: the search view shows the lines of one world",
         false,
         Action::SearchWorlds,
+    ),
+    plain(
+        Group::Modal,
+        "search-older",
+        "in the search view, go to the next older line that matches the search text",
+        false,
+        Action::SearchFind(Toward::Older),
+    ),
+    plain(
+        Group::Modal,
+        "search-newer",
+        "in the search view, go to the next newer line that matches the search text",
+        false,
+        Action::SearchFind(Toward::Newer),
     ),
     plain(
         Group::Client,

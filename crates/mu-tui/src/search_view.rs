@@ -510,9 +510,13 @@ impl SearchView {
     }
 
     /// The text of the bottom row of the frame: `searching` while a find runs, or the side with
-    /// no match after a find that gave no line.
+    /// no match after a find that gave no line. After a failed call, a view with lines has the
+    /// warning of that call here, because the view covers the warning line of the pane.
     #[must_use]
     pub fn footer(&self) -> String {
+        if let Some(failed) = self.failed.as_ref().filter(|_| !self.lines.is_empty()) {
+            return failed.clone();
+        }
         let note = match self.note {
             _ if self.finds => SEARCHING,
             Some(Toward::Older) => "no older match",

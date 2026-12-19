@@ -174,10 +174,14 @@ pub enum Action {
     HistorySearch,
     /// Open the search view, with this search text.
     Search(Option<String>),
-    /// In the list of the search view, show the next kinds of line.
+    /// Open the search view on the IC lines, with this search text.
+    Quote(Option<String>),
+    /// In the search view, show the next kinds of line.
     SearchKinds,
-    /// In the list of the search view, search all worlds, or again only the world of the view.
+    /// Nothing. It is the action of the entry `search-worlds`.
     SearchWorlds,
+    /// In the search view, go to the next match on this side of the selected line.
+    SearchFind(Toward),
 }
 
 /// What the loop must do after an update.
@@ -1285,8 +1289,16 @@ fn act(model: &mut Model, action: Action, press: Option<&str>) -> Vec<Effect> {
             open_search(model, "search", SearchKinds::All, text.as_deref());
             Vec::new()
         }
+        Action::Quote(text) => {
+            open_search(model, "quote", SearchKinds::Ic, text.as_deref());
+            Vec::new()
+        }
         Action::SearchKinds => {
             act_search(model, SearchView::next_kinds);
+            Vec::new()
+        }
+        Action::SearchFind(toward) => {
+            act_search(model, |view| view.find(toward));
             Vec::new()
         }
         // Each other action acts on the view or on the layout.

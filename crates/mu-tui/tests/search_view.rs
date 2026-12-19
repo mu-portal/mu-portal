@@ -8,7 +8,7 @@ use mu_config::KeyContext;
 use mu_config::ansi::plain;
 use mu_config::matching::Query;
 use mu_model::{SearchFrom, SearchKinds};
-use mu_proto::{Event, EventKind, GetClientConfigResponse, SearchLinesResponse, Source};
+use mu_proto::{Event, EventKind, GetClientConfigResponse, SearchLinesResponse, Source, World};
 use mu_tui::EntryId;
 use mu_tui::modal::Modal;
 use mu_tui::search_view::SearchView;
@@ -22,7 +22,8 @@ use termina::Event as TermEvent;
 use termina::event::{KeyCode, Modifiers};
 
 use support::{
-    Client, Effect, Msg, bind_keys, game_line, press, type_lines, type_text, update, world_of,
+    Client, Effect, Msg, bind_keys, game_line, press, sends_of, type_lines, type_text, update,
+    world_of, xterm,
 };
 
 mod support;
@@ -63,6 +64,15 @@ impl Journal {
     /// This journal and then the line `text` of the game of `world`.
     fn game(self, world: &str, text: &str) -> Self {
         self.add(world, EventKind::EVENT_KIND_LINE, Source::SOURCE_GAME, text)
+    }
+
+    /// This journal and then the line `text` of the game of `world`, which a rule of the server
+    /// put into the stream `stream`. So it is no IC line.
+    fn game_in(self, world: &str, stream: &str, text: &str) -> Self {
+        let mut journal = self.game(world, text);
+        let event = journal.events.last_mut().expect("an event");
+        event.streams = vec![stream.to_owned()];
+        journal
     }
 
     /// This journal and then the text `text` that the player sent to `world`.
@@ -188,6 +198,17 @@ fn client() -> Client {
     client_of(&[ARIA])
 }
 
+/// The model of the world `alpha/aria`, whose line break is `%r`.
+fn with_a_line_break() -> Client {
+    let mut app = client();
+    let world = World {
+        line_break: Some("%r".to_owned()),
+        ..world_of(ARIA)
+    };
+    update(&mut app, Msg::Listed(Ok(vec![world])));
+    app
+}
+
 /// Presses `code` with `modifiers`, with the answers of `journal`. A key can only ask for the
 /// pause before the ghost text.
 fn chord(app: &mut Client, journal: &Journal, code: KeyCode, modifiers: Modifiers) {
@@ -283,6 +304,43 @@ fn inner_rows(app: &Client, buffer: &Buffer, below: u16) -> Vec<String> {
 fn list_rows(app: &mut Client) -> Vec<String> {
     let buffer = draw(app);
     inner_rows(app, &buffer, 1)
+}
+
+/// The bottom row of the frame of the open modal of `app`.
+fn bottom_row(app: &mut Client) -> String {
+    let buffer = draw(app);
+    box_rows(app, &buffer).pop().expect("the bottom row")
+}
+
+/// Whether each cell of `text` in the first row of `buffer` that holds it has the color and the
+/// bold of `modal-match` of the built-in theme.
+fn matched(buffer: &Buffer, text: &str) -> Vec<bool> {
+    let y = row_with(buffer, text);
+    columns_of(buffer, y, text)
+        .map(|x| {
+            let cell = &buffer[(x, y)];
+            cell.fg == xterm(0x61, 0xaf, 0xef) && cell.modifier.contains(Modifier::BOLD)
+        })
+        .collect()
+}
+
+/// The journal with the lines `a dragon`, `two`, `a drake` and `four` of the game of
+/// `alpha/aria`.
+fn dragon_and_drake() -> Journal {
+    Journal::default()
+        .game(ARIA, "a dragon")
+        .game(ARIA, "two")
+        .game(ARIA, "a drake")
+        .game(ARIA, "four")
+}
+
+/// The journal with the lines `Bob waves.` and `Bob pages: hi` of the game of `alpha/aria`, and
+/// then the sent line `wave bob`. The line `Bob pages: hi` is in the stream `pages`.
+fn bob() -> Journal {
+    Journal::default()
+        .game(ARIA, "Bob waves.")
+        .game_in(ARIA, "pages", "Bob pages: hi")
+        .sent(ARIA, "wave bob")
 }
 
 /// The rows of the pane `main` of `app` that are warning lines.
@@ -387,6 +445,58 @@ fn no_world_in_focus() {
     ctrl(&mut app, &Journal::default(), 'f');
     assert_eq!(title(&app), None);
     let warning = support::warning("search needs a world in focus");
+    assert!(warnings(&mut app).contains(&warning));
+}
+
+#[test]
+fn the_command_gives_the_text() {
+    let journal = Journal::default()
+        .game(ARIA, "The dragon enters the cave.")
+        .game(ARIA, "two");
+    let mut app = client();
+    let effects = support::run_command(&mut app, "/search drag cav");
+    let rest = serve(&mut app, &journal, effects);
+    assert_eq!(sends_of(&rest), []);
+    assert_eq!(search_row(&mut app), "> drag cav");
+    assert_eq!(selected(&app), Some("The dragon enters the cave."));
+    assert_eq!(app.input(), "");
+}
+
+// The entry `quote`.
+
+#[test]
+fn the_command_opens_the_view() {
+    let journal = Journal::default()
+        .game_in(ARIA, "pages", "Bob pages: hi")
+        .game(ARIA, "Bob waves.");
+    let mut app = client();
+    let effects = support::run_command(&mut app, "/quote");
+    assert_eq!(serve(&mut app, &journal, effects), []);
+    assert_eq!(title(&app), Some("Search"));
+    let top = top_row(&mut app);
+    assert!(top.contains("alpha/aria, IC lines"), "{top}");
+    assert_eq!(list_rows(&mut app), ["Bob waves."]);
+}
+
+#[test]
+fn the_quote_command_gives_the_text() {
+    let journal = Journal::default()
+        .game(ARIA, "a dragon")
+        .game(ARIA, "a cave");
+    let mut app = client();
+    let effects = support::run_command(&mut app, "/quote dragon");
+    assert_eq!(serve(&mut app, &journal, effects), []);
+    assert_eq!(search_row(&mut app), "> dragon");
+    assert_eq!(selected(&app), Some("a dragon"));
+    assert_eq!(list_rows(&mut app), ["a dragon", "a cave"]);
+}
+
+#[test]
+fn no_world_has_the_focus() {
+    let mut app = client_of(&[]);
+    assert_eq!(support::run_command(&mut app, "/quote"), []);
+    assert_eq!(title(&app), None);
+    let warning = support::warning("quote needs a world in focus");
     assert!(warnings(&mut app).contains(&warning));
 }
 
@@ -501,6 +611,269 @@ fn a_failed_first_read_is_not_no_line() {
     let failed = Msg::Searched(Err("the server is gone".to_owned()));
     assert_eq!(update(&mut app, failed), []);
     assert_eq!(list_rows(&mut app), [FAILED]);
+}
+
+#[test]
+fn a_world_with_no_sent_line() {
+    let journal = Journal::default().game(ARIA, "one");
+    let mut app = opened(&journal);
+    for _ in 0..3 {
+        key(&mut app, &journal, KeyCode::Tab);
+    }
+    let top = top_row(&mut app);
+    assert!(top.contains("sent lines"), "{top}");
+    assert_eq!(list_rows(&mut app), ["no line"]);
+}
+
+// The find of the search text.
+
+/// The journal with the lines `a dragon`, `a drake` and `three` of the game of `alpha/aria`.
+fn dragon_drake_three() -> Journal {
+    Journal::default()
+        .game(ARIA, "a dragon")
+        .game(ARIA, "a drake")
+        .game(ARIA, "three")
+}
+
+#[test]
+fn each_character_moves_the_selection() {
+    let journal = dragon_drake_three();
+    let mut app = searched(&journal, "dra");
+    let first = selected(&app).map(str::to_owned);
+    typed(&mut app, &journal, "g");
+    assert_eq!(
+        (first.as_deref(), selected(&app)),
+        (Some("a drake"), Some("a dragon"))
+    );
+    assert_eq!(list_rows(&mut app), ["a dragon", "a drake", "three"]);
+}
+
+#[test]
+fn backspace_keeps_the_selection() {
+    let journal = dragon_drake_three();
+    let mut app = searched(&journal, "drag");
+    key(&mut app, &journal, KeyCode::Backspace);
+    assert_eq!(search_row(&mut app), "> dra");
+    assert_eq!(selected(&app), Some("a dragon"));
+}
+
+#[test]
+fn no_line_matches() {
+    let journal = Journal::default().game(ARIA, "one").game(ARIA, "two");
+    let mut app = searched(&journal, "zzzz");
+    assert_eq!(selected(&app), Some("two"));
+    let bottom = bottom_row(&mut app);
+    assert!(bottom.contains("no older match"), "{bottom}");
+}
+
+#[test]
+fn a_match_far_before_the_loaded_lines() {
+    let journal = (1..=500).fold(Journal::default().game(ARIA, "a dragon"), |journal, at| {
+        journal.game(ARIA, &format!("t{at}"))
+    });
+    let mut app = searched(&journal, "dragon");
+    assert_eq!(selected(&app), Some("a dragon"));
+    let rows = list_rows(&mut app);
+    assert_eq!(rows[..2], ["a dragon", "t1"], "{rows:?}");
+}
+
+#[test]
+fn the_selected_line_matches() {
+    let journal = Journal::default()
+        .game(ARIA, "a dragon")
+        .game(ARIA, "two dragons");
+    let app = searched(&journal, "dragon");
+    assert_eq!(selected(&app), Some("two dragons"));
+}
+
+#[test]
+fn enter_goes_to_the_older_match() {
+    let journal = dragon_and_drake();
+    let mut app = searched(&journal, "dra");
+    assert_eq!(selected(&app), Some("a drake"));
+    key(&mut app, &journal, KeyCode::Enter);
+    assert_eq!(selected(&app), Some("a dragon"));
+}
+
+#[test]
+fn ctrl_p_and_ctrl_n() {
+    let journal = dragon_and_drake();
+    let mut app = searched(&journal, "dra");
+    ctrl(&mut app, &journal, 'p');
+    let older = selected(&app).map(str::to_owned);
+    ctrl(&mut app, &journal, 'n');
+    assert_eq!(
+        (older.as_deref(), selected(&app)),
+        (Some("a dragon"), Some("a drake"))
+    );
+}
+
+#[test]
+fn enter_with_an_empty_search_text() {
+    let journal = dragon_and_drake();
+    let mut app = opened(&journal);
+    let calls = [
+        press(&mut app, KeyCode::Enter, Modifiers::NONE),
+        press(&mut app, KeyCode::Char('p'), Modifiers::CONTROL),
+        press(&mut app, KeyCode::Char('n'), Modifiers::CONTROL),
+    ];
+    assert_eq!(calls, [vec![], vec![], vec![]]);
+    assert_eq!(selected(&app), Some("four"));
+    let bottom = bottom_row(&mut app);
+    assert!(!bottom.contains("match"), "{bottom}");
+}
+
+// The bottom row of the frame.
+
+#[test]
+fn a_find_that_still_runs() {
+    let journal = dragon_and_drake();
+    let mut app = searched(&journal, "dr");
+    let effects = press(&mut app, KeyCode::Char('a'), Modifiers::NONE);
+    assert!(
+        matches!(effects.as_slice(), [Effect::SearchLines { .. }]),
+        "{effects:?}"
+    );
+    let bottom = bottom_row(&mut app);
+    assert!(bottom.contains("searching"), "{bottom}");
+}
+
+#[test]
+fn no_older_match() {
+    let journal = dragon_and_drake();
+    let mut app = searched(&journal, "dra");
+    key(&mut app, &journal, KeyCode::Enter);
+    key(&mut app, &journal, KeyCode::Enter);
+    assert_eq!(selected(&app), Some("a dragon"));
+    let bottom = bottom_row(&mut app);
+    assert!(bottom.contains("no older match"), "{bottom}");
+}
+
+#[test]
+fn no_newer_match() {
+    let journal = dragon_and_drake();
+    let mut app = searched(&journal, "dra");
+    ctrl(&mut app, &journal, 'n');
+    assert_eq!(selected(&app), Some("a drake"));
+    let bottom = bottom_row(&mut app);
+    assert!(bottom.contains("no newer match"), "{bottom}");
+}
+
+#[test]
+fn a_move_clears_the_note() {
+    let journal = dragon_and_drake();
+    let mut app = searched(&journal, "dra");
+    ctrl(&mut app, &journal, 'n');
+    key(&mut app, &journal, KeyCode::Down);
+    let bottom = bottom_row(&mut app);
+    assert!(!bottom.contains("match"), "{bottom}");
+}
+
+// The matched characters.
+
+#[test]
+fn the_matched_characters() {
+    let journal = Journal::default().game(ARIA, "The dragon enters the cave.");
+    let mut app = searched(&journal, "drag cav");
+    let buffer = draw(&mut app);
+    assert_eq!(matched(&buffer, "drag"), [true; 4]);
+    assert_eq!(matched(&buffer, "cav"), [true; 3]);
+    assert_eq!(matched(&buffer, "on enters the "), [false; 14]);
+}
+
+#[test]
+fn a_match_in_a_line_that_is_not_selected() {
+    let journal = Journal::default()
+        .game(ARIA, "a dragon")
+        .game(ARIA, "two dragons");
+    let mut app = searched(&journal, "dragon");
+    let buffer = draw(&mut app);
+    assert_eq!(matched(&buffer, "a dragon")[2..], [true; 6]);
+    assert_eq!(matched(&buffer, "two dragon")[4..], [true; 6]);
+}
+
+#[test]
+fn an_erased_search_text() {
+    let journal = Journal::default().game(ARIA, "a dragon");
+    let mut app = searched(&journal, "dragon");
+    for _ in 0..6 {
+        key(&mut app, &journal, KeyCode::Backspace);
+    }
+    assert_eq!(search_row(&mut app), "> type to find");
+    let buffer = draw(&mut app);
+    assert_eq!(matched(&buffer, "a dragon"), [false; 8]);
+}
+
+#[test]
+fn a_match_in_a_sent_text_of_two_lines() {
+    let journal = Journal::default().sent(ARIA, "look%rwave dragon");
+    let mut app = with_a_line_break();
+    ctrl(&mut app, &journal, 'f');
+    typed(&mut app, &journal, "dragon");
+    assert_eq!(list_rows(&mut app), ["> look", "  wave dragon"]);
+    let buffer = draw(&mut app);
+    assert_eq!(matched(&buffer, "wave dragon")[5..], [true; 6]);
+}
+
+// The kinds of line.
+
+#[test]
+fn three_steps() {
+    let journal = bob();
+    let mut app = opened(&journal);
+    assert_eq!(selected(&app), Some("wave bob"));
+    key(&mut app, &journal, KeyCode::Tab);
+    let first = (top_row(&mut app), list_rows(&mut app));
+    assert!(first.0.contains("game lines"), "{first:?}");
+    assert_eq!(first.1, ["Bob waves.", "Bob pages: hi"]);
+    assert_eq!(selected(&app), Some("Bob pages: hi"));
+    key(&mut app, &journal, KeyCode::Tab);
+    let second = (top_row(&mut app), list_rows(&mut app));
+    assert!(second.0.contains("IC lines"), "{second:?}");
+    assert_eq!(second.1, ["Bob waves."]);
+    key(&mut app, &journal, KeyCode::Tab);
+    let third = (top_row(&mut app), list_rows(&mut app));
+    assert!(third.0.contains("sent lines"), "{third:?}");
+    assert_eq!(third.1, ["> wave bob"]);
+    assert_eq!(selected(&app), Some("wave bob"));
+}
+
+#[test]
+fn the_fourth_step() {
+    let journal = bob();
+    let mut app = opened(&journal);
+    for _ in 0..4 {
+        key(&mut app, &journal, KeyCode::Tab);
+    }
+    let top = top_row(&mut app);
+    assert!(top.contains("all lines"), "{top}");
+    assert_eq!(
+        list_rows(&mut app),
+        ["Bob waves.", "Bob pages: hi", "> wave bob"]
+    );
+}
+
+#[test]
+fn the_place_stays() {
+    let journal = Journal::numbered(1, 500);
+    let mut app = searched(&journal, "t20");
+    // The lines `t209` to `t200` match too.
+    for _ in 0..10 {
+        key(&mut app, &journal, KeyCode::Enter);
+    }
+    assert_eq!(selected(&app), Some("t20"));
+    key(&mut app, &journal, KeyCode::Tab);
+    let top = top_row(&mut app);
+    assert!(top.contains("game lines"), "{top}");
+    assert_eq!(selected(&app), Some("t20"));
+}
+
+#[test]
+fn the_search_text_stays() {
+    let journal = bob();
+    let mut app = searched(&journal, "bob");
+    key(&mut app, &journal, KeyCode::Tab);
+    assert_eq!(search_row(&mut app), "> bob");
 }
 
 // The search row.
@@ -762,6 +1135,42 @@ fn a_modal_entry_is_no_command() {
 }
 
 #[test]
+fn another_key_for_the_older_match() {
+    let journal = dragon_and_drake();
+    let mut app = client();
+    bind_keys(&mut app, &[(KeyContext::Modal, &[("f5", "search-older")])]);
+    ctrl(&mut app, &journal, 'f');
+    typed(&mut app, &journal, "dra");
+    assert_eq!(selected(&app), Some("a drake"));
+    key(&mut app, &journal, KeyCode::Function(5));
+    assert_eq!(selected(&app), Some("a dragon"));
+}
+
+#[test]
+fn the_find_keys_in_the_list_of_commands() {
+    let journal = Journal::default();
+    let mut app = client();
+    let modifiers = Modifiers::CONTROL.union(Modifiers::SHIFT);
+    chord(&mut app, &journal, KeyCode::Char('p'), modifiers);
+    let before = draw(&mut app);
+    ctrl(&mut app, &journal, 'p');
+    ctrl(&mut app, &journal, 'n');
+    assert_eq!(title(&app), Some("Commands"));
+    assert_eq!(draw(&mut app), before);
+}
+
+#[test]
+fn a_key_of_the_panes_in_the_view() {
+    let journal = Journal::default().game(ARIA, "one");
+    let mut app = client_of(&[ARIA, BRYN]);
+    ctrl(&mut app, &journal, 'f');
+    ctrl(&mut app, &journal, 'n');
+    assert_eq!(title(&app), Some("Search"));
+    let top = top_row(&mut app);
+    assert!(top.contains("alpha/aria"), "{top}");
+}
+
+#[test]
 fn a_layer_that_binds_the_entry() {
     let journal = Journal::default();
     let mut app = client();
@@ -906,4 +1315,33 @@ fn f1_in_the_search_view() {
     assert_eq!(view.filter(), "");
     key(&mut app, &journal, KeyCode::Escape);
     assert_eq!((title(&app), app.input()), (None, "draft".to_owned()));
+}
+
+// A failed call.
+
+#[test]
+fn the_server_is_gone() {
+    let journal = (1..=500).fold(Journal::default().game(ARIA, "a dragon"), |journal, at| {
+        journal.game(ARIA, &format!("t{at}"))
+    });
+    let mut app = opened(&journal);
+    let effects = press(&mut app, KeyCode::Char('d'), Modifiers::NONE);
+    assert!(
+        matches!(effects.as_slice(), [Effect::SearchLines { .. }]),
+        "{effects:?}"
+    );
+    let failed = Msg::Searched(Err("the server is gone".to_owned()));
+    assert_eq!(update(&mut app, failed), []);
+    assert_eq!(selected(&app), Some("t500"));
+    // The view covers the warning line, so its bottom row holds the warning too.
+    let bottom = bottom_row(&mut app);
+    assert!(bottom.contains(FAILED), "{bottom}");
+
+    // The next find calls again.
+    typed(&mut app, &journal, "r");
+    assert_eq!(selected(&app), Some("a dragon"));
+    let bottom = bottom_row(&mut app);
+    assert!(!bottom.contains(FAILED), "{bottom}");
+    key(&mut app, &journal, KeyCode::Escape);
+    assert!(warnings(&mut app).contains(&support::warning(FAILED)));
 }

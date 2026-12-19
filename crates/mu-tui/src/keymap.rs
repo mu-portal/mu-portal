@@ -492,7 +492,8 @@ impl Keymap {
     /// modal, F1 runs `help`, Ctrl+Shift+P runs `commands`, and Ctrl+C and Ctrl+D quit. Enter runs
     /// `modal-run`, and Backspace removes the last character of the filter. Up and Down move the
     /// selection one row, `PageUp` and `PageDown` one page, and Home and End to the first and the
-    /// last row. Each step of the mouse wheel moves it one row. Tab runs `search-kinds`.
+    /// last row. Each step of the mouse wheel moves it one row. Tab runs `search-kinds`, Ctrl+P
+    /// runs `search-older`, and Ctrl+N runs `search-newer`.
     #[must_use]
     pub fn modal() -> Self {
         let mut keymap = Self::empty();
@@ -514,6 +515,8 @@ impl Keymap {
         keymap.bind(Chord::ctrl('d'), EntryId::of("quit"));
         keymap.bind(Self::palette_chord(), EntryId::of("commands"));
         keymap.bind(Chord::plain(KeyCode::Tab), EntryId::of("search-kinds"));
+        keymap.bind(Chord::ctrl('p'), EntryId::of("search-older"));
+        keymap.bind(Chord::ctrl('n'), EntryId::of("search-newer"));
         keymap.bind_wheel(Wheel::Up, EntryId::of("modal-up"));
         keymap.bind_wheel(Wheel::Down, EntryId::of("modal-down"));
         keymap
@@ -590,12 +593,13 @@ impl Keymap {
 
     /// The default key sequences of the panes, after the leader: a letter of the group, then a
     /// letter of the entry. `h` and `c` open the help and the list of commands.
-    pub const DEFAULT_SEQUENCES: [(&'static str, &'static str); 14] = [
+    pub const DEFAULT_SEQUENCES: [(&'static str, &'static str); 16] = [
         ("leader f n", "focus-next"),
         ("leader f p", "focus-prev"),
         ("leader f e", "editor-next"),
         ("leader w c", "connect"),
         ("leader w d", "disconnect"),
+        ("leader w s", "send-stop"),
         ("leader p n", "pane-next"),
         ("leader l n", "layout-next"),
         ("leader l l", "layout-list"),
@@ -603,6 +607,7 @@ impl Keymap {
         ("leader l a", "arrange"),
         ("leader s t", "scroll-top"),
         ("leader s b", "scroll-bottom"),
+        ("leader s q", "quote"),
         ("leader h", "help"),
         ("leader c", "commands"),
     ];
