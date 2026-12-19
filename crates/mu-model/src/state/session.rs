@@ -529,11 +529,14 @@ impl Session {
     }
 
     /// Drops the entries and the walk of the history of each world, because a new journal fills
-    /// them again.
-    pub(crate) fn clear_histories(&mut self) {
+    /// them again. `true` if a history held an entry.
+    pub(crate) fn clear_histories(&mut self) -> bool {
+        let mut held = false;
         for world in &mut self.worlds {
+            held |= !world.history.is_empty();
             world.history.clear();
         }
+        held
     }
 
     /// Clears the state of each world for a replay of the journal, after the stream started

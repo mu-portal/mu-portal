@@ -291,7 +291,7 @@ fn step(model: &mut Model, msg: Msg) -> Vec<Effect> {
             Vec::new()
         }
         Msg::Behind => {
-            model.sync();
+            model.catch_up();
             Vec::new()
         }
         Msg::Terminal(TermEvent::Key(key)) => on_key(model, key),

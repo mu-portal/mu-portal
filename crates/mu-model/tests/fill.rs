@@ -472,7 +472,7 @@ fn a_reset_to_the_same_journal_during_a_fill() {
     replay(&rig, &journal);
     rig.list(&[ARIA]);
     // The answer of the call from before the Reset changes nothing, and the new step follows.
-    rig.found(journal.to_vec(), 0, 0);
+    rig.found(vec![typed_event(ARIA, 1, "stale")], 0, 0);
     serve(&rig, &journal, Vec::new());
     assert_eq!(history(&rig, ARIA), ["one"]);
 }
@@ -501,6 +501,18 @@ fn another_journal() {
     rig.list(&[ARIA]);
     serve(&rig, &journal, Vec::new());
     assert_eq!(history(&rig, ARIA), ["new"]);
+}
+
+#[test]
+fn a_reset_empties_a_history() {
+    let rig = Rig::new();
+    rig.send("old");
+    rig.changed();
+    rig.reset_to("j2", 0);
+    let names = rig.changed().iter().any(
+        |change| matches!(change, Changed::Parts(parts) if parts.contains(&StatePart::History)),
+    );
+    assert_eq!((names, history(&rig, ARIA)), (true, Vec::<String>::new()));
 }
 
 #[test]
@@ -566,6 +578,24 @@ fn a_search_during_a_fill() {
     assert_eq!((searches_of(&effects).len(), steps(&effects)), (1, vec![]));
 }
 
+#[test]
+fn a_search_that_comes_after_a_waiting_step() {
+    let journal = [typed_event(ARIA, 1, "one")];
+    let rig = Rig::new();
+    replay(&rig, &journal);
+    rig.core
+        .search(Some(ARIA.to_owned()), "dragon".to_owned(), SearchKinds::All);
+    rig.take();
+    rig.list(&[ARIA]);
+    assert_eq!(steps(&rig.take().0), []);
+    rig.core
+        .search(Some(ARIA.to_owned()), "wolf".to_owned(), SearchKinds::All);
+    assert_eq!(rig.take().0, []);
+    rig.found(Vec::new(), 0, 0);
+    let effects = rig.take().0;
+    assert_eq!((searches_of(&effects).len(), steps(&effects)), (1, vec![]));
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(48))]
 
@@ -618,10 +648,14 @@ fn a_typed_text_of_another_client_comes() {
 fn an_own_text_comes_back_from_the_stream() {
     let rig = filled(&[typed_event(ARIA, 1, "one")]);
     rig.send("look");
-    let (world, resets) = record_call(&rig);
-    let seq = rig.typed(ARIA, "look");
-    rig.record_answer(&world, resets, Ok(seq));
-    assert_eq!(history(&rig, ARIA), ["one", "look"]);
+    let (world, look_resets) = record_call(&rig);
+    rig.send("b");
+    let (_, b_resets) = record_call(&rig);
+    let look = rig.typed(ARIA, "look");
+    let b = rig.typed(ARIA, "b");
+    rig.record_answer(&world, look_resets, Ok(look));
+    rig.record_answer(&world, b_resets, Ok(b));
+    assert_eq!(history(&rig, ARIA), ["one", "look", "b"]);
 }
 
 #[test]

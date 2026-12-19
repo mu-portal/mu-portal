@@ -585,6 +585,11 @@ fn listed(app: &Client) -> Vec<String> {
     search.texts().map(str::to_owned).collect()
 }
 
+/// `texts` as owned strings.
+fn strings(texts: &[&str]) -> Vec<String> {
+    texts.iter().map(|text| (*text).to_owned()).collect()
+}
+
 /// The selected text of the open search.
 fn selected(app: &Client) -> Option<&str> {
     search(app).expect("an open search").selected_text()
@@ -655,22 +660,40 @@ fn the_fill_lands_while_the_search_is_open() {
             Msg::Client(ClientEvent::Event(typed(seq, "replayed"))),
         );
     }
+    send(&mut app, "new");
+    app.answer_record(ARIA, 1, Ok(3));
     ctrl(&mut app, 'r');
-    assert_eq!(listed(&app), Vec::<String>::new());
+    assert_eq!(listed(&app), ["new"]);
     let answer = SearchLinesResponse {
         journal_id: "i".to_owned(),
         events: vec![typed(2, "two"), typed(1, "one")],
         ..Default::default()
     };
     update(&mut app, Msg::Searched(Ok(Box::new(answer))));
-    assert_eq!(listed(&app), ["one", "two"]);
+    assert_eq!(
+        (listed(&app), selected(&app)),
+        (strings(&["one", "two", "new"]), Some("new"))
+    );
 }
 
 #[test]
 fn a_text_of_another_client_while_the_search_is_open() {
     let (mut app, _) = listed_after_a_reset(0);
+    update(&mut app, Msg::Client(ClientEvent::Event(typed(1, "one"))));
     ctrl(&mut app, 'r');
-    update(&mut app, Msg::Client(ClientEvent::Event(typed(1, "+who"))));
+    assert_eq!(selected(&app), Some("one"));
+    update(&mut app, Msg::Client(ClientEvent::Event(typed(2, "+who"))));
+    assert_eq!(
+        (listed(&app), selected(&app)),
+        (strings(&["one", "+who"]), Some("one"))
+    );
+}
+
+#[test]
+fn a_text_of_another_client_whose_change_is_dropped() {
+    let (mut app, _) = listed_after_a_reset(0);
+    ctrl(&mut app, 'r');
+    app.drop_changes_of(ClientEvent::Event(typed(1, "+who")));
     assert_eq!(listed(&app), ["+who"]);
 }
 

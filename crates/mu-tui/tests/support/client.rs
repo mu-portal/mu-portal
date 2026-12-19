@@ -438,6 +438,30 @@ impl Client {
         effects
     }
 
+    /// Gives the core the answer `result` of the call `RecordTyped` of `world` that started after
+    /// `resets` Resets. Gives the effects.
+    pub fn answer_record(
+        &mut self,
+        world: &str,
+        resets: u64,
+        result: Result<u64, &str>,
+    ) -> Vec<Effect> {
+        self.feed(Input::Typed {
+            world: world.to_owned(),
+            resets,
+            result: result.map_err(str::to_owned),
+        });
+        self.drain()
+    }
+
+    /// Gives `event` to the core and drops each change that it makes, as a full queue of changes
+    /// does. The model then gets the message that it is behind.
+    pub fn drop_changes_of(&mut self, event: ClientEvent) -> Vec<Effect> {
+        self.feed(Input::Event(event));
+        while self.port.take().change.is_some() {}
+        self.give(mu_tui::Msg::Behind)
+    }
+
     /// Takes the texts of the effects `RecordTyped` since the last call, as pairs of a world and
     /// a text.
     pub fn take_recorded(&mut self) -> Vec<(String, String)> {

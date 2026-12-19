@@ -177,6 +177,13 @@ impl Model {
         }
     }
 
+    /// Takes a new snapshot after the core dropped changes. A dropped change can name the
+    /// history, and a snapshot holds no history, so an open history search reads it again.
+    pub(crate) fn catch_up(&mut self) {
+        self.sync();
+        self.follow_history();
+    }
+
     /// Reads the history of the world in focus again into an open history search.
     fn follow_history(&mut self) {
         if let Some(focus) = &self.seen.focus
