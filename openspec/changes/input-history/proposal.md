@@ -35,7 +35,7 @@ What you notice:
 - A text comes back exactly as you typed it: with its line breaks, `//me` as `//me`, and the text before any Lua hook changed it.
 - A text that you send from another client appears in this client at once, as the newest entry. If you are in a walk with Up, the walk stays where it is, and Down reaches the new text before your draft.
 - While the fill runs, Up and Ctrl+R give only the texts of this run of the client. The older texts then appear in one step. No row says that the history loads.
-- If the fill fails, a warning says `the input history of alpha/aria did not load:` and the reason. The fill runs again after the next resume or reset of the stream.
+- If the fill fails while the client reaches the server, a warning says `the input history of alpha/aria did not load:` and the reason. The fill runs again after the next resume or reset of the stream.
 - When the server gives a new journal, the history of each world empties and fills again from that journal.
 - A journal from before this change gives the sent lines once. For those lines the line break of the world becomes a line break again, a sent `/x` comes back as `//x`, a send of each line on its own comes back as one entry for each line, and a line that a hook changed comes back changed. A `%r` that you typed as text comes back as a line break. Once a world has a `typed` event, its older sent lines are not in the history.
 - A quote group of an old journal comes back as an entry of the history. A quote that you send after this change never enters the history.

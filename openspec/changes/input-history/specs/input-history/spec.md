@@ -187,12 +187,17 @@ WHEN the stream gives a Reset, with the same journal id or another, the core SHA
 - **THEN** the history of `alpha/aria` holds only `new`
 
 ### Requirement: A failed fill gives a warning and runs again
-IF a call of the fill of a world fails, THEN the core SHALL show the warning `the input history of <world> did not load: <reason>`, SHALL keep the entries of the history, and SHALL run the fill of that world again after the next resume or Reset of the stream. That fill SHALL NOT add a `typed` event that the history already took.
+IF a call of the fill of a world fails while the event stream is up, THEN the core SHALL show the warning `the input history of <world> did not load: <reason>`. IF the stream is lost when the call fails, THEN the core SHALL show no warning for it. In both cases the core SHALL keep the entries of the history, and SHALL run the fill of that world again after the next resume or Reset of the stream. That fill SHALL NOT add a `typed` event that the history already took.
 
 #### Scenario: The server refuses the read
 - **GIVEN** the history of `alpha/aria` holds `two`, which the user sent after the start
 - **WHEN** the call of the fill of `alpha/aria` fails with the reason `unavailable`
 - **THEN** a warning has the text `the input history of alpha/aria did not load: unavailable`, and the history holds `two`
+
+#### Scenario: A fill call fails when the stream is lost
+- **GIVEN** the fill of `alpha/aria` waits for the answer of its call
+- **WHEN** the client loses the stream, and the call then fails
+- **THEN** no warning names the input history, and after the resume the core reads the `typed` events of `alpha/aria` again
 
 #### Scenario: The fill runs again after a resume
 - **GIVEN** the fill of `alpha/aria` failed
