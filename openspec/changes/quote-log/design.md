@@ -149,9 +149,11 @@ A terminal with no key protocol sends Ctrl+Enter as Enter. In such a terminal Ct
 
 The file `crates/mu-core/src/world/types/tinymux.toml` gets `quote.prefix = "@emit "`, `quote.max_bytes = 3000` and the escape table of 12 characters. The table is the list of the function `escape()` of TinyMUX. `pennmush` and `rhostmush` extend `tinymux` and set no quote value.
 
-The record `explore.md` has these facts from the TinyMUX documentation: `@emit` evaluates its text, `\` before a character stops the evaluation of that character, `%r` gives a line end, and the game cuts a result of more than 8000 bytes with no error. The value 3000 leaves room for the escape, and for a game of the family with a smaller buffer.
+The record `explore.md` has these facts from the TinyMUX documentation: `@emit` evaluates its text, `\` before a character stops the evaluation of that character, and `%r` gives a line end. The game cuts a result that is longer than its buffer, with no error. The buffer of TinyMUX has 8000 bytes in the 2.13 releases and 32,768 bytes in the 2.14 builds. The value 3000 leaves room for the escape, and for a game of the family with a smaller buffer.
 
 Two things prove these values. The live test of task 1.5 sends a group with each escaped character, and a group of the size of the limit, to the TinyMUX container of the repository. Task 1.1 reads the documentation of PennMUSH and of RhostMUSH for the same four facts. If a fact differs for one of the two games, the task stops, and the plan changes first: that type then sets an empty prefix, an empty escape table and `max_bytes = 0`.
+
+The read of task 1.1 found the four facts in the help of both games. PennMUSH documents the same 12 characters for `escape()`, a buffer of 8192 bytes and a command line of at most 4096 bytes. RhostMUSH documents 11 of the 12 characters, without `$`, and a buffer of 4000 bytes by default. On RhostMUSH `\` escapes the next character of a text, so `\$` gives a plain `$` there. So both types keep the values of `tinymux`.
 
 ### D9: The spans and the metrics
 
