@@ -98,7 +98,8 @@
             "echo",
             "login",
             "custom",
-            "script_error"
+            "script_error",
+            "typed"
           ]
         },
         "source": {
