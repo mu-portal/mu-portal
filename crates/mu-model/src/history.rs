@@ -29,6 +29,46 @@ impl History {
         true
     }
 
+    /// Adds `text` as the newest entry by the rule of [`Self::push`], but keeps an open walk on
+    /// its entry. If the limit drops the oldest entry, the walk moves with its entry, or to the
+    /// new oldest entry if it was on the dropped one, and keeps its draft. True if the history
+    /// kept `text`.
+    pub fn arrive(&mut self, text: &str) -> bool {
+        if text.is_empty() || self.entries.back().is_some_and(|newest| newest == text) {
+            return false;
+        }
+        if self.entries.len() == HISTORY_LIMIT {
+            self.entries.pop_front();
+            if let Some(walk) = &mut self.walk {
+                walk.place = walk.place.saturating_sub(1);
+            }
+        }
+        self.entries.push_back(text.to_owned());
+        true
+    }
+
+    /// Puts `texts`, the oldest first, before the oldest entry. Past [`HISTORY_LIMIT`] entries, it
+    /// drops the oldest of `texts`. An open walk stays on its entry. Gives the count of texts
+    /// that it added.
+    pub fn prepend(&mut self, texts: Vec<String>) -> usize {
+        let room = HISTORY_LIMIT - self.entries.len();
+        let skip = texts.len().saturating_sub(room);
+        let added = texts.len() - skip;
+        for text in texts.into_iter().skip(skip).rev() {
+            self.entries.push_front(text);
+        }
+        if let Some(walk) = &mut self.walk {
+            walk.place += added;
+        }
+        added
+    }
+
+    /// Drops each entry and the open walk.
+    pub fn clear(&mut self) {
+        self.entries.clear();
+        self.walk = None;
+    }
+
     /// The number of entries.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -115,7 +155,7 @@ impl History {
 
 /// A walk through a history: the place of the entry in the editor, and the text that the editor
 /// held before the first Up or before the history search. Its place is always the place of an
-/// entry, because each change of the entries ends the walk.
+/// entry, because each change of the entries either ends the walk or moves its place.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Walk {
     place: usize,

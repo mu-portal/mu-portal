@@ -98,6 +98,8 @@ pub struct LineKinds {
     pub game: bool,
     /// The sent lines: the events of the kind `input` from the player.
     pub sent: bool,
+    /// The typed texts: the events of the kind `typed` from the player.
+    pub typed: bool,
 }
 
 impl LineKinds {
@@ -105,6 +107,14 @@ impl LineKinds {
     pub const BOTH: Self = Self {
         game: true,
         sent: true,
+        typed: false,
+    };
+
+    /// The typed texts alone.
+    pub const TYPED: Self = Self {
+        game: false,
+        sent: false,
+        typed: true,
     };
 
     /// Whether `event` is a line of one of these kinds. No other event is a line.
@@ -113,6 +123,7 @@ impl LineKinds {
         match (event.kind, event.source) {
             (EventKind::Line, Source::Game) => self.game,
             (EventKind::Input, Source::Player) => self.sent,
+            (EventKind::Typed, Source::Player) => self.typed,
             _ => false,
         }
     }

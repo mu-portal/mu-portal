@@ -144,12 +144,13 @@ impl World {
     }
 
     /// Adds `text` to the history. An open walk ends first, and its draft goes into the history
-    /// before `text`.
-    pub(crate) fn record(&mut self, text: &str) {
+    /// before `text`. Gives `text` back if the history kept it, so that the server records it.
+    /// The draft is no typed text, so it does not come back.
+    pub(crate) fn record(&mut self, text: &str) -> Option<String> {
         if let Some(draft) = self.history.end_walk() {
             self.history.push(&draft);
         }
-        self.history.push(text);
+        self.history.push(text).then(|| text.to_owned())
     }
 
     /// Adds `held`, the text that the editor held, and then `rest`, the texts of sends that did
@@ -394,6 +395,11 @@ impl Session {
         }
     }
 
+    /// Each world, in their order.
+    pub(crate) fn worlds(&self) -> impl Iterator<Item = &World> {
+        self.worlds.iter()
+    }
+
     /// Each world that is not gone, with its index, in their order.
     pub(crate) fn shown(&self) -> impl Iterator<Item = (usize, &World)> {
         self.worlds
@@ -520,6 +526,14 @@ impl Session {
             self.list_changes = None;
         }
         again
+    }
+
+    /// Drops the entries and the walk of the history of each world, because a new journal fills
+    /// them again.
+    pub(crate) fn clear_histories(&mut self) {
+        for world in &mut self.worlds {
+            world.history.clear();
+        }
     }
 
     /// Clears the state of each world for a replay of the journal, after the stream started

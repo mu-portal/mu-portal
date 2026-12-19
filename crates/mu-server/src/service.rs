@@ -719,6 +719,31 @@ fn world(text: &str) -> Result<WorldId, ConnectError> {
         .map_err(|_| ConnectError::not_found(format!("unknown world {text:?}")))
 }
 
+/// The most bytes of a typed text.
+const TYPED_MAX: usize = 65_536;
+
+/// Refuses a typed text that is empty, longer than [`TYPED_MAX`] bytes, or holds a control
+/// character other than LF and tab. The editor of a client holds no other one.
+fn check_typed(text: &str) -> Result<(), ConnectError> {
+    if text.is_empty() {
+        return Err(ConnectError::invalid_argument("the typed text is empty"));
+    }
+    if text.len() > TYPED_MAX {
+        return Err(ConnectError::invalid_argument(format!(
+            "the typed text has more than {TYPED_MAX} bytes"
+        )));
+    }
+    if text
+        .chars()
+        .any(|c| c.is_control() && c != '\n' && c != '\t')
+    {
+        return Err(ConnectError::invalid_argument(
+            "the typed text holds a control character other than LF and tab",
+        ));
+    }
+    Ok(())
+}
+
 /// The most bytes of the query of a search.
 const QUERY_BYTES: usize = 1024;
 /// The lines of one reply of a search for a request that names no limit.
@@ -762,11 +787,13 @@ fn search_of(
     let mut kinds = LineKinds {
         game: false,
         sent: false,
+        typed: false,
     };
     for kind in &request.kinds {
         match kind.as_known() {
             Some(proto::LineKind::LINE_KIND_GAME) => kinds.game = true,
             Some(proto::LineKind::LINE_KIND_SENT) => kinds.sent = true,
+            Some(proto::LineKind::LINE_KIND_TYPED) => kinds.typed = true,
             Some(proto::LineKind::LINE_KIND_UNSPECIFIED) | None => {
                 return Err(ConnectError::invalid_argument(format!(
                     "{} is no kind of line",
@@ -779,7 +806,7 @@ fn search_of(
         kinds = LineKinds::BOTH;
     }
     if request.ic {
-        if kinds.sent && !request.kinds.is_empty() {
+        if (kinds.sent || kinds.typed) && !request.kinds.is_empty() {
             return Err(ConnectError::invalid_argument(
                 "a search for the IC lines names no kind, or only the lines of the game",
             ));
@@ -787,6 +814,7 @@ fn search_of(
         kinds = LineKinds {
             game: true,
             sent: false,
+            typed: false,
         };
     }
     Ok(SearchRequest {
@@ -1018,6 +1046,28 @@ impl proto::PortalService for PortalApi {
                 .map_err(|error| convert::status(&error))?;
             Response::ok(proto::SendResponse {
                 seq: seq.map(|seq| seq.0),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn record_typed(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, proto::RecordTypedRequest>,
+    ) -> ServiceResult<proto::RecordTypedResponse> {
+        traced("RecordTyped", async {
+            let world = named_world(request.world)?;
+            check_typed(request.text)?;
+            let seq = self
+                .portal
+                .record_typed(&world, request.text)
+                .await
+                .map_err(|error| convert::status(&error))?
+                .ok_or_else(|| ConnectError::internal("the typed text got no number"))?;
+            Response::ok(proto::RecordTypedResponse {
+                seq: seq.0,
                 ..Default::default()
             })
         })

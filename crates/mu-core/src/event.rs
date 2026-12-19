@@ -50,11 +50,14 @@ pub enum EventKind {
     Custom,
     /// An error of a hook, a handler or a limit of the engine.
     ScriptError,
+    /// A text that the player typed in a client and sent or ran as a client command, as the
+    /// editor held it. The game never gets it.
+    Typed,
 }
 
 impl EventKind {
     /// Every kind, in the order of the schema.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Connected,
         Self::Disconnected,
         Self::Line,
@@ -65,6 +68,7 @@ impl EventKind {
         Self::Login,
         Self::Custom,
         Self::ScriptError,
+        Self::Typed,
     ];
 
     /// The snake-case name of the kind, for the telemetry and the journal file. A journal file
@@ -82,6 +86,7 @@ impl EventKind {
             Self::Login => "login",
             Self::Custom => "custom",
             Self::ScriptError => "script_error",
+            Self::Typed => "typed",
         }
     }
 
@@ -139,7 +144,7 @@ impl Source {
 
     /// The source of an event of `kind` that a command of `origin` caused.
     ///
-    /// Only an input and an echo take their source from the origin.
+    /// Only an input, an echo and a typed text take their source from the origin.
     #[must_use]
     pub fn of(kind: EventKind, origin: Origin) -> Self {
         match kind {
@@ -147,7 +152,7 @@ impl Source {
             EventKind::Connected | EventKind::Disconnected => Self::System,
             EventKind::Login => Self::Credential,
             EventKind::Custom | EventKind::ScriptError => Self::Script,
-            EventKind::Input | EventKind::Echo => match origin {
+            EventKind::Input | EventKind::Echo | EventKind::Typed => match origin {
                 Origin::Player => Self::Player,
                 Origin::Script => Self::Script,
                 Origin::System => Self::System,
@@ -219,12 +224,12 @@ mod tests {
                 assert_eq!(Source::of(kind, origin), source, "{kind:?} from {origin:?}");
             }
         }
-        for kind in [EventKind::Input, EventKind::Echo] {
+        for kind in [EventKind::Input, EventKind::Echo, EventKind::Typed] {
             assert_eq!(Source::of(kind, Origin::Player), Source::Player);
             assert_eq!(Source::of(kind, Origin::Script), Source::Script);
             assert_eq!(Source::of(kind, Origin::System), Source::System);
         }
-        assert_eq!(fixed.len() + 2, EventKind::ALL.len());
+        assert_eq!(fixed.len() + 3, EventKind::ALL.len());
     }
 
     #[test]
@@ -268,6 +273,7 @@ mod tests {
                 "login",
                 "custom",
                 "script_error",
+                "typed",
             ]
         );
     }

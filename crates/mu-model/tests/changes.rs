@@ -328,6 +328,8 @@ impl Follower {
                 (mine.search, mine.search_failed) = (now.search, now.search_failed);
             }
             StatePart::Around => mine.around = now.around,
+            // The snapshot holds no history.
+            StatePart::History => {}
             StatePart::Pane(id) => {
                 let pane = now.panes.iter().find(|pane| pane.id == id);
                 let bounds = pane.expect("a named pane").bounds;

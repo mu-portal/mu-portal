@@ -148,6 +148,7 @@ fn call(
         kinds: LineKinds {
             game: true,
             sent: false,
+            typed: false,
         },
         start: SearchStart::Newest,
         limit,

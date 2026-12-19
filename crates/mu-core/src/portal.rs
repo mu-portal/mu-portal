@@ -527,6 +527,24 @@ impl Portal {
         .await
     }
 
+    /// Records a text that the player typed in a client for `world`, and sends nothing to the
+    /// game. The world can be disconnected.
+    ///
+    /// # Errors
+    ///
+    /// See [`Portal::submit`].
+    pub async fn record_typed(
+        &self,
+        world: &WorldId,
+        text: &str,
+    ) -> Result<Option<Seq>, PortalError> {
+        self.submit(Envelope::player(Command::Typed {
+            world: world.clone(),
+            text: text.to_owned(),
+        }))
+        .await
+    }
+
     /// Connects `world`, as the player.
     ///
     /// # Errors

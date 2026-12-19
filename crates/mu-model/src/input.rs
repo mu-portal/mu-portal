@@ -55,8 +55,18 @@ pub enum Input {
     },
     /// The answer to an [`Effect::AskPicture`].
     Picture(PictureAnswer),
-    /// The answer to an [`Effect::SearchLines`], or the reason that the call failed.
+    /// The answer to an [`Effect::SearchLines`] or an [`Effect::FillStep`], or the reason that
+    /// the call failed.
     Searched(Result<Box<SearchLinesResponse>, String>),
+    /// The answer to an [`Effect::RecordTyped`].
+    Typed {
+        /// The world of the call.
+        world: String,
+        /// The count of the Resets of the effect.
+        resets: u64,
+        /// The number of the `typed` event, or the reason that the call failed.
+        result: Result<u64, String>,
+    },
     /// Time passed, so a notice can go.
     Tick,
 }
@@ -104,6 +114,15 @@ pub enum SearchFrom {
     Before(u64),
     /// The lines with a sequence number above this one, the oldest first.
     After(u64),
+}
+
+/// The kind of the events that a step of the fill of a history reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FillKind {
+    /// The texts that the player typed.
+    Typed,
+    /// The lines that the player sent.
+    Sent,
 }
 
 /// What the program must do for the state.
@@ -194,6 +213,29 @@ pub enum Effect {
         /// Where the read starts.
         from: SearchFrom,
         /// The most lines of the answer.
+        limit: u32,
+    },
+    /// Ask the server to record `text`, which the player typed for `world`, and give the answer
+    /// back as an [`Input::Typed`] with `world` and `resets`.
+    RecordTyped {
+        /// The world of the text.
+        world: String,
+        /// The text, as the editor held it.
+        text: String,
+        /// The count of the Resets of the stream when the state made the effect.
+        resets: u64,
+    },
+    /// Ask the server for the events of `kind` of `world` with a number below `before`, the
+    /// newest first, and give the answer back as an [`Input::Searched`]. It shares the one call
+    /// of [`Effect::SearchLines`].
+    FillStep {
+        /// The world of the history.
+        world: String,
+        /// The kind of the events.
+        kind: FillKind,
+        /// The events have a number below this one.
+        before: u64,
+        /// The most events of the answer.
         limit: u32,
     },
 }

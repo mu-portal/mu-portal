@@ -13,7 +13,7 @@ use crate::load::Load;
 use crate::state::State;
 use crate::state::layout_writes::{Save, Start, Write};
 use crate::state::paced::Step;
-use crate::state::session::{Inserted, Returns, World};
+use crate::state::session::{Inserted, Returns};
 use crate::text::echo_rows;
 
 /// Why the texts that waited came back after a Reset.
@@ -42,15 +42,12 @@ impl State {
             } => self.on_control_error(&world, error),
             Input::Config(reply) => self.on_config(reply),
             Input::Picture(answer) => self.pictures.answered(answer),
-            Input::Searched(result) => {
-                let session = &self.session;
-                let line_break = |id: &str| {
-                    let world = session.find(id).map(|index| session.at(index));
-                    world.and_then(World::line_break)
-                };
-                let next = self.searches.answered(result, &line_break);
-                self.outbox.effects(next);
-            }
+            Input::Searched(result) => self.on_searched(result),
+            Input::Typed {
+                world,
+                resets,
+                result,
+            } => self.on_typed(&world, resets, result),
             Input::RetryConfig => {
                 let stale = self.follow.wait_ended();
                 self.fetch_if(stale);
@@ -77,6 +74,9 @@ impl State {
                 last_seq,
             } => {
                 self.searches.journal(journal_id.as_str());
+                // The new journal fills each history again, and the texts that waited come back
+                // after it drops the entries.
+                self.fill_reset(last_seq);
                 // The replay of the journal fills the panes of the worlds again. The panes of no
                 // world keep their lines, so their notices are still there. Before the first Reset
                 // no pane holds a line of a journal, and a command can come before that Reset.
@@ -105,6 +105,7 @@ impl State {
             ClientEvent::Resumed { last_seq } => {
                 self.session.resume();
                 self.move_load(|load| load.resume(last_seq));
+                self.fill_resume();
             }
             ClientEvent::StoreHash(hash) => {
                 let stale = self.follow.hash(hash);
@@ -126,6 +127,7 @@ impl State {
                     self.outbox.mark(StatePart::Worlds);
                 }
                 self.on_event(&event);
+                self.fills.read(event.seq);
                 // The end of the load can add a notice, and that line does not come from the
                 // journal. So the lines of the event wait from here on.
                 if self.load.is_some() {
@@ -170,6 +172,10 @@ impl State {
     /// One event of a world: its state, its times and its names, and its line in the panes that
     /// show it.
     fn on_event(&mut self, event: &Event) {
+        if event.kind.as_known() == Some(EventKind::EVENT_KIND_TYPED) {
+            self.on_typed_event(event);
+            return;
+        }
         let inserted = self.world(&event.world);
         let index = inserted.index();
         if matches!(inserted, Inserted::New(_)) {
@@ -294,6 +300,12 @@ impl State {
     fn on_listed(&mut self, listed: Result<Vec<ProtoWorld>, String>) {
         let failure = listed.as_ref().err().map(String::as_str);
         let again = self.session.listed(failure);
+        // A reply that can be older than a Reset starts no fill, because the next reply gives
+        // the worlds of the new journal.
+        let ids: Vec<String> = match &listed {
+            Ok(worlds) if !again => worlds.iter().map(|world| world.id.clone()).collect(),
+            _ => Vec::new(),
+        };
         match listed {
             Ok(worlds) => self.learn(worlds),
             Err(reason) if self.session.first_list() && !again => self.notice(
@@ -308,6 +320,7 @@ impl State {
         } else if let Some(first) = self.session.end_first_list() {
             self.set_focus(first);
         }
+        self.fill_listed(&ids);
     }
 
     /// Takes the line break and the name commands of each world of a list of the worlds. A listed
@@ -318,6 +331,14 @@ impl State {
         let session = &self.session;
         self.searches
             .keep_worlds(|id| session.shown().any(|(_, world)| world.id() == id));
+        let gone: Vec<String> = session
+            .worlds()
+            .filter(|world| world.gone())
+            .map(|world| world.id().to_owned())
+            .collect();
+        for world in gone {
+            self.fill_unlisted(&world);
+        }
         for listed in worlds {
             let index = self.world(&listed.id).index();
             self.session.at_mut(index).learn(listed);

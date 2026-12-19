@@ -10,7 +10,7 @@ use mu_client::{ClientEvent, LayoutVersion, Send, SendAnswer, SendId};
 use mu_config::layout::LayoutFile;
 use mu_config::{Choice, Echo, Kind};
 pub use mu_model::{ControlError, LayoutError};
-use mu_model::{Core, Input, NextLayout, Port, SearchFrom, SearchKinds, Setup};
+use mu_model::{Core, FillKind, Input, NextLayout, Port, SearchFrom, SearchKinds, Setup};
 use mu_proto::{GetClientConfigResponse, SearchLinesResponse, World};
 use mu_tui::probe::Outcome;
 use mu_tui::{EntryId, Image, Keymap, Level, Model, PaneId};
@@ -123,6 +123,17 @@ pub enum Effect {
         from: SearchFrom,
         limit: u32,
     },
+    RecordTyped {
+        world: String,
+        text: String,
+        resets: u64,
+    },
+    FillStep {
+        world: String,
+        kind: FillKind,
+        before: u64,
+        limit: u32,
+    },
 }
 
 /// What an [`Effect::Wait`] is for.
@@ -205,6 +216,26 @@ impl From<mu_model::Effect> for Effect {
                 from,
                 limit,
             },
+            Core::RecordTyped {
+                world,
+                text,
+                resets,
+            } => Self::RecordTyped {
+                world,
+                text,
+                resets,
+            },
+            Core::FillStep {
+                world,
+                kind,
+                before,
+                limit,
+            } => Self::FillStep {
+                world,
+                kind,
+                before,
+                limit,
+            },
         }
     }
 }
@@ -244,6 +275,9 @@ pub struct Client {
     config: Option<GetClientConfigResponse>,
     /// The events that the core took.
     events: Vec<ClientEvent>,
+    /// The texts of the effects `RecordTyped` of the core, as pairs of a world and a text. They
+    /// are not among the effects of a step, so a test of another effect does not see them.
+    recorded: Vec<(String, String)>,
 }
 
 impl Deref for Client {
@@ -301,6 +335,7 @@ impl Client {
             released: Released::default(),
             config: configuration,
             events: Vec::new(),
+            recorded: Vec::new(),
         }
     }
 
@@ -393,7 +428,20 @@ impl Client {
                 self.released.0.insert(world, send.clone());
             }
         }
+        effects.retain(|effect| match effect {
+            Effect::RecordTyped { world, text, .. } => {
+                self.recorded.push((world.clone(), text.clone()));
+                false
+            }
+            _ => true,
+        });
         effects
+    }
+
+    /// Takes the texts of the effects `RecordTyped` since the last call, as pairs of a world and
+    /// a text.
+    pub fn take_recorded(&mut self) -> Vec<(String, String)> {
+        std::mem::take(&mut self.recorded)
     }
 
     /// Gives `msg` to the model. The wait of a tick is not among the effects, and

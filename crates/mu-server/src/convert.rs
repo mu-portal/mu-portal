@@ -40,6 +40,7 @@ fn kind(kind: EventKind) -> proto::EventKind {
         EventKind::Login => proto::EventKind::EVENT_KIND_LOGIN,
         EventKind::Custom => proto::EventKind::EVENT_KIND_CUSTOM,
         EventKind::ScriptError => proto::EventKind::EVENT_KIND_SCRIPT_ERROR,
+        EventKind::Typed => proto::EventKind::EVENT_KIND_TYPED,
     }
 }
 
@@ -206,6 +207,7 @@ mod tests {
                 EventKind::ScriptError,
                 proto::EventKind::EVENT_KIND_SCRIPT_ERROR,
             ),
+            (EventKind::Typed, proto::EventKind::EVENT_KIND_TYPED),
         ];
         assert_eq!(kinds.len(), EventKind::ALL.len());
         for (each, value) in kinds {

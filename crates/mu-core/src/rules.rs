@@ -1666,6 +1666,7 @@ mod tests {
             kinds: LineKinds {
                 game: true,
                 sent: false,
+                typed: false,
             },
             start: SearchStart::After(after),
             limit: 100,

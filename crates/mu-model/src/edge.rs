@@ -599,6 +599,9 @@ pub enum StatePart {
     /// The lines around a line of the journal: they opened or closed, they got lines, or their
     /// read started or ended. The change holds none of the lines.
     Around,
+    /// The entries of a history: the fill of a history added texts, or a text of another client
+    /// joined one. A send, a command and a Reset give no such change.
+    History,
     /// A pane: it is new, its lines went, its unfinished line changed, or it got lines during a load
     /// of the journal. The change holds none of the lines, so a client reads the pane again.
     Pane(PaneId),

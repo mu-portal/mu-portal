@@ -321,6 +321,8 @@ With no comma in the list, spaces split the names. So after a name with a space,
 
 Press Ctrl+R to search the texts and commands that you sent in the world in focus. The search is a modal with the title `History`, as wide as the screen and next to the editor. It shows at most 10 texts at a time, with the newest at the bottom. A text that you sent several times shows once. A password that you typed as a line shows too, so take care when others can see your screen. The search is not a command, but you can also open it from the list of commands.
 
+The server keeps the texts and the commands that you typed in each world, in its journal. So each client has the same history, also after you start a client again or the server restarts. A text comes back as you typed it: a text of two lines keeps its line break, and `//me waves` keeps both slashes. A text that you type in another client joins the history of the world as its newest text, also while the search is open. A journal that an older server wrote holds only the lines that went to the game, so the history then holds those lines.
+
 The last row of the search is the search row. If the editor holds one line, the search starts with that line as the search text. Otherwise the search text is empty. The text of the editor stays in the editor.
 
 ### What matches

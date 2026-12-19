@@ -1,10 +1,11 @@
 //! The history search: the ranking of the texts, the list, its keys and its box.
 
+use mu_client::ClientEvent;
 use mu_client::Send;
 use mu_config::KeyContext;
 use mu_model::history::{HISTORY_LIMIT, History};
 use mu_model::rank::rank_words;
-use mu_proto::GetClientConfigResponse;
+use mu_proto::{Event, EventKind, GetClientConfigResponse, SearchLinesResponse, Source};
 use mu_tui::completion::Anchor;
 use mu_tui::entry_view::Styles;
 use mu_tui::history_search::Search;
@@ -23,7 +24,7 @@ use termina::event::{KeyCode, Modifiers, MouseEvent, MouseEventKind};
 use unicode_segmentation::UnicodeSegmentation;
 
 use support::{
-    Client, Effect, Msg, bind_keys, press, refused, send_of, sends_of, taken, type_lines,
+    Client, Effect, Msg, bind_keys, press, refused, reset_to, send_of, sends_of, taken, type_lines,
     type_text, update, world_of, xterm,
 };
 
@@ -612,6 +613,65 @@ fn ctrl_r_opens_the_search() {
     let app = opened(&["one", "two"]);
     assert_eq!(title(&app), Some("History"));
     assert_eq!(listed(&app), ["one", "two"]);
+}
+
+/// The `typed` event `seq` of `alpha/aria` with `text`.
+fn typed(seq: u64, text: &str) -> Event {
+    Event {
+        seq,
+        world: ARIA.to_owned(),
+        kind: EventKind::EVENT_KIND_TYPED.into(),
+        source: Source::SOURCE_PLAYER.into(),
+        text: text.to_owned(),
+        ..Default::default()
+    }
+}
+
+/// A client that took a Reset to a journal with the events 1 to `last` and the list of
+/// `alpha/aria`. Gives the effects of the list that ends the first list.
+fn listed_after_a_reset(last: u64) -> (Client, Vec<Effect>) {
+    let mut app = support::clocked(Client::starting());
+    update(&mut app, Msg::Client(reset_to(1, last)));
+    // The first reply can be older than the Reset, so the client asks again.
+    let listed = || Msg::Listed(Ok(vec![world_of(ARIA)]));
+    assert_eq!(update(&mut app, listed()), [Effect::ListWorlds]);
+    let effects = update(&mut app, listed());
+    draw(&mut app);
+    (app, effects)
+}
+
+#[test]
+fn the_fill_lands_while_the_search_is_open() {
+    let (mut app, effects) = listed_after_a_reset(2);
+    assert!(
+        effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::FillStep { .. })),
+        "{effects:?}"
+    );
+    for seq in 1..=2 {
+        update(
+            &mut app,
+            Msg::Client(ClientEvent::Event(typed(seq, "replayed"))),
+        );
+    }
+    ctrl(&mut app, 'r');
+    assert_eq!(listed(&app), Vec::<String>::new());
+    let answer = SearchLinesResponse {
+        journal_id: "i".to_owned(),
+        events: vec![typed(2, "two"), typed(1, "one")],
+        ..Default::default()
+    };
+    update(&mut app, Msg::Searched(Ok(Box::new(answer))));
+    assert_eq!(listed(&app), ["one", "two"]);
+}
+
+#[test]
+fn a_text_of_another_client_while_the_search_is_open() {
+    let (mut app, _) = listed_after_a_reset(0);
+    ctrl(&mut app, 'r');
+    update(&mut app, Msg::Client(ClientEvent::Event(typed(1, "+who"))));
+    assert_eq!(listed(&app), ["+who"]);
 }
 
 #[test]

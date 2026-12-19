@@ -18,6 +18,7 @@ use mu_config::layout::{BlockId, BlockKind, Layout};
 use mu_config::theme::{Part, Theme};
 use mu_model::{
     Change, Changed, Command, Configuration, Core, EditId, EditKind, Held, NoticeInfo, Snapshot,
+    StatePart,
 };
 pub use mu_model::{Level, Owner, PaneId, PaneKey};
 
@@ -156,17 +157,35 @@ impl Model {
 
     /// Takes a change of the core. New lines that directly follow the last known line go into
     /// their pane. For each other change, and after a gap in the numbers, the model takes a new
-    /// snapshot. A change that the last snapshot includes is old.
+    /// snapshot. A change that the last snapshot includes is old. A change of a history reads
+    /// the history of an open history search again, also when the change is old, because a
+    /// snapshot holds no history.
     pub(crate) fn take_change(&mut self, change: Change) {
-        if change.revision <= self.seen.revision {
-            return;
-        }
-        match change.what {
-            Changed::Lines(new) if change.revision == self.seen.revision + 1 => {
-                self.seen.revision = change.revision;
-                self.panes.append(new);
+        let history =
+            matches!(&change.what, Changed::Parts(parts) if parts.contains(&StatePart::History));
+        if change.revision > self.seen.revision {
+            match change.what {
+                Changed::Lines(new) if change.revision == self.seen.revision + 1 => {
+                    self.seen.revision = change.revision;
+                    self.panes.append(new);
+                }
+                Changed::Lines(_) | Changed::Parts(_) => self.sync(),
             }
-            Changed::Lines(_) | Changed::Parts(_) => self.sync(),
+        }
+        if history {
+            self.follow_history();
+        }
+    }
+
+    /// Reads the history of the world in focus again into an open history search.
+    fn follow_history(&mut self) {
+        if let Some(focus) = &self.seen.focus
+            && let Some(search) = self
+                .modal
+                .as_mut()
+                .and_then(crate::modal::Modal::search_mut)
+        {
+            search.set_history(&self.core.history(focus.clone()));
         }
     }
 
@@ -323,14 +342,13 @@ impl Model {
                     .set_text_at_start(&back.text);
             }
         }
-        if let Some(focus) = &self.seen.focus
-            && returned.iter().any(|back| back.world == *focus)
-            && let Some(search) = self
-                .modal
-                .as_mut()
-                .and_then(crate::modal::Modal::search_mut)
+        if self
+            .seen
+            .focus
+            .as_ref()
+            .is_some_and(|focus| returned.iter().any(|back| back.world == *focus))
         {
-            search.set_history(&self.core.history(focus.clone()));
+            self.follow_history();
         }
         self.sync();
     }

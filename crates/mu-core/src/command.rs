@@ -50,6 +50,13 @@ pub enum Command {
         /// The line.
         text: String,
     },
+    /// Records a text that the player typed, and sends nothing to the game.
+    Typed {
+        /// The world.
+        world: WorldId,
+        /// The text, as the editor of the client held it.
+        text: String,
+    },
     /// Records a custom event.
     Emit {
         /// The world.
@@ -70,6 +77,7 @@ impl Command {
             | Self::Login { world }
             | Self::RefreshPlayerNames { world }
             | Self::Echo { world, .. }
+            | Self::Typed { world, .. }
             | Self::Emit { world, .. } => world,
         }
     }
@@ -84,6 +92,7 @@ impl Command {
             Self::Login { .. } => "login",
             Self::RefreshPlayerNames { .. } => "refresh-player-names",
             Self::Echo { .. } => "echo",
+            Self::Typed { .. } => "typed",
             Self::Emit { .. } => "emit",
         }
     }
@@ -166,6 +175,10 @@ mod tests {
                 world: world.clone(),
                 text: text.clone(),
             },
+            Command::Typed {
+                world: world.clone(),
+                text: text.clone(),
+            },
             Command::Emit { world, text },
         ];
         // A new variant of `Command` belongs in `commands` too.
@@ -179,6 +192,7 @@ mod tests {
                 "login",
                 "refresh-player-names",
                 "echo",
+                "typed",
                 "emit"
             ]
         );

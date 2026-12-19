@@ -1907,6 +1907,10 @@ impl Session {
                 let event = self.record(EventKind::Echo, origin, &text, depth).await?;
                 Ok(Some(event.seq))
             }
+            Command::Typed { text, .. } => {
+                let event = self.record(EventKind::Typed, origin, &text, depth).await?;
+                Ok(Some(event.seq))
+            }
             Command::Emit { text, .. } => {
                 let event = self.record(EventKind::Custom, origin, &text, depth).await?;
                 Ok(Some(event.seq))
