@@ -449,7 +449,7 @@ The lines go as plain text, in the order of the journal, each one time. The clie
 
 A world has one send of this kind at a time. A line that you type for that world during the send waits for its end, and the top row counts it, as in `[alpha/aria] (sending 2/5) (1 waiting)`. When the send ends, the lines that you typed go in the order of their typing. A line for another world goes at once, and a command runs at once. The texts of a quote do not go into the history of the world, and a text that starts with `/` does not run as a command.
 
-To stop a send, run `/send-stop` in its world, or press Ctrl+G, then W, then S. The texts that did not go yet do not go, and the client gives a notice with the counts, such as `the send stopped: 2 of 5 sent`. The lines that you typed then go. With no send in that world, `/send-stop` gives a warning.
+To stop a send, run `/send-stop` in its world, or press Ctrl+G, then W, then S. The texts that did not go yet do not go, and the client gives a notice with the counts, such as `the send stopped: 2 of 5 sent`. The lines that you typed then go. With no send in that world, `/send-stop` gives a warning. A quit during a send drops the texts that did not go yet, so the hint of the quit counts them with the lines that wait to be sent.
 
 The send also stops if the server refuses a text, and if the connection to the server ends. The client then gives a warning with the same counts and the reason. If you leave the client during a send, the rest of the send does not go. The client does not send it at its next start.
 

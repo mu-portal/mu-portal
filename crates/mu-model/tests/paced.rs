@@ -440,6 +440,25 @@ fn the_last_text() {
     );
 }
 
+// A snapshot counts the texts of a paced send that did not go yet
+
+#[test]
+fn the_texts_that_did_not_go_yet() {
+    let rig = connected();
+    let one = started(&rig, ARIA, &["one", "two", "three"], 1000);
+    let at_the_start = rig.snapshot().unsent;
+    rig.accept(&one);
+    assert_eq!((at_the_start, rig.snapshot().unsent), (3, 2));
+}
+
+#[test]
+fn the_texts_after_a_stop_with_a_text_at_the_server() {
+    let rig = connected();
+    let _ = started(&rig, ARIA, &["one", "two", "three"], 1000);
+    rig.send("/send-stop");
+    assert_eq!(rig.snapshot().unsent, 1);
+}
+
 // A snapshot names each paced send
 
 #[test]
@@ -469,7 +488,7 @@ fn a_change_for_each_step() {
     );
 }
 
-// I5
+// A wait of a paced send that ended sends nothing
 
 #[test]
 fn a_wait_of_an_ended_send_sends_nothing() {
@@ -492,7 +511,7 @@ fn a_wait_of_an_ended_send_sends_nothing() {
     );
 }
 
-// I7
+// A typed text survives each end of a paced send
 
 /// A way that a paced send ends.
 #[derive(Clone, Copy, Debug)]
@@ -531,7 +550,7 @@ fn a_typed_text_survives_each_end() {
     );
 }
 
-// I6, I7 and I14
+// No order of steps loses a typed text or gives the client a text of a paced send
 
 /// One step of a client, of the server or of the driver.
 #[derive(Clone, Debug)]
@@ -627,7 +646,7 @@ impl Run {
         self.check()
     }
 
-    /// Reads what the step gave, and checks I6, I7 and I14.
+    /// Reads what the step gave, and checks the three rules of a paced send.
     fn check(&mut self) -> Result<(), String> {
         for effect in self.rig.take().0 {
             match effect {
@@ -643,18 +662,18 @@ impl Run {
         let world = snapshot.world(ARIA).cloned().ok_or("no world")?;
         let waiting = usize::try_from(world.waiting).map_err(|error| error.to_string())?;
 
-        // I14: while a paced send runs, the server has at most one text of the world, and it is
+        // While a paced send runs, the server has at most one text of the world, and it is
         // a text of the paced send.
         let with_server: Vec<&str> = self.at_server.iter().map(Send::text).collect();
         if world.paced.is_some()
             && (with_server.len() > 1 || with_server.iter().any(|text| !text.starts_with('p')))
         {
             return Err(format!(
-                "I14: the server has {with_server:?} during a paced send"
+                "the server has {with_server:?} during a paced send"
             ));
         }
 
-        // I7: a typed text went to the server, waits in the core, or came back to the client.
+        // A typed text went to the server, waits in the core, or came back to the client.
         let not_sent = self
             .typed
             .iter()
@@ -662,21 +681,21 @@ impl Run {
             .count();
         let new_back = not_sent
             .checked_sub(waiting + self.came_back)
-            .ok_or_else(|| format!("I7: {waiting} texts wait, but only {not_sent} did not go"))?;
+            .ok_or_else(|| format!("{waiting} texts wait, but only {not_sent} did not go"))?;
         let names_world = snapshot.returned.iter().any(|each| each.world == ARIA);
         if new_back > 0 && !names_world {
-            return Err(format!("I7: {new_back} typed texts are lost"));
+            return Err(format!("{new_back} typed texts are lost"));
         }
         self.came_back += new_back;
 
-        // I6: no text of a paced send comes back to the client or enters the history.
+        // No text of a paced send comes back to the client or enters the history.
         let editor = self.rig.take_returned(&[(ARIA, "")]);
         if editor.iter().any(|(_, text)| !self.typed.contains(text)) {
-            return Err(format!("I6: the client got {editor:?} for its editor"));
+            return Err(format!("the client got {editor:?} for its editor"));
         }
         let history = self.rig.core.history(ARIA.to_owned());
         if let Some(text) = history.iter().find(|text| text.starts_with('p')) {
-            return Err(format!("I6: the history holds {text}"));
+            return Err(format!("the history holds {text}"));
         }
         Ok(())
     }

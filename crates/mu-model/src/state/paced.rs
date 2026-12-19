@@ -179,6 +179,12 @@ impl PacedSends {
         self.worlds.values().map(|paced| paced.kept.len()).sum()
     }
 
+    /// The count of the texts of the paced sends that did not go to the server yet, of all the
+    /// worlds.
+    pub(crate) fn left_of_all(&self) -> usize {
+        self.worlds.values().map(|paced| paced.left.len()).sum()
+    }
+
     /// The paced send of `world`, as a snapshot names it.
     pub(crate) fn info(&self, world: &str) -> Option<PacedInfo> {
         let paced = self.worlds.get(world)?;

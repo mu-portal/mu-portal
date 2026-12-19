@@ -313,7 +313,9 @@ impl State {
             listing: self.session.first_list(),
             list_failure: self.session.list_failure().map(str::to_owned),
             lost: self.session.lost(),
-            unsent: count(self.session.sends().len() + self.paced.kept_of_all()),
+            unsent: count(
+                self.session.sends().len() + self.paced.kept_of_all() + self.paced.left_of_all(),
+            ),
             focus: focused.map(str::to_owned),
             layout: layout_info(&self.layouts, focused),
             layout_id: LayoutId::NONE,

@@ -200,7 +200,7 @@ pub struct Snapshot {
     /// Whether the core lost the server.
     pub lost: bool,
     /// The count of the texts that the server did not answer yet, of all the worlds. It holds the
-    /// typed texts that wait for the end of a paced send, and no text of a paced send that did
+    /// typed texts that wait for the end of a paced send, and the texts of a paced send that did
     /// not go yet.
     pub unsent: u32,
     /// The id of the world in focus.
@@ -248,7 +248,7 @@ pub enum SearchKinds {
     Game,
     /// The lines that the player sent.
     Sent,
-    /// The IC lines: the lines of the game in the stream `main`, without the lines that an
+    /// The IC lines: the lines of the game whose one stream is `main`, without the lines that an
     /// exclude pattern of their world matches.
     Ic,
 }
@@ -322,7 +322,8 @@ pub struct AroundInfo {
     pub answers: u64,
     /// Whether a find runs or waits.
     pub finding: bool,
-    /// What the last find gave. None before the first find, and while a find runs.
+    /// What the last find gave. None before the first find, while a find runs, and after a find
+    /// that a failed call or a new search text ended.
     pub found: Option<FindResult>,
 }
 
