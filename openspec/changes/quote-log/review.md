@@ -1,9 +1,9 @@
 ---
-verdict: approve-with-notes
+verdict: approve
 phase: plan
-reviewed_at: 2026-12-19T03:18:30+00:00
-head: ef804ca30d26fda37fa7d334484e6e3d6729c0bd
-round: 3
+reviewed_at: 2026-12-19T03:35:23+00:00
+head: e2be5fdb32c98ef5afed5eea1536310885aa6eb7
+round: 4
 next_id: 25
 lenses:
   spec-lint: ok
@@ -40,15 +40,6 @@ None.
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-16 | plan-approach | should-fix | in-change | D5 lets a paced send start while typed texts of the world are in Sends, so its first text waits in Sends behind them. D5 counts a text given to Sends as the text with the server, and send-stop then waits for its answer. Sends has no way to take a waiting send out, so after send-stop that text is still released and goes to the game, and the notice counts it as sent. The requirement asks send-stop to drop each text that did not go to the server. No scenario covers a stop in this order. | specs/paced-send/spec.md > Requirement: The entry send-stop ends the paced send of the world in focus — "the core SHALL end the paced send of the world in focus and drop the texts that did not go to the server" | In D5, tell a paced text that Sends released from one that waits behind a typed text, and on send-stop take a waiting paced text out of Sends (a new Sends::remove) or refuse send_paced while Sends holds a text of the world. Add a scenario of a stop in that order to task 3.2. |  |  | wrong-behaviour |
-| R-17 | plan-edges | should-fix | in-change | ResolvedWorld::changes_from must count a change of each of the five quote fields as live. The planned reload tests change only prefix (task 1.4) and exclude (task 2.2). The repository compares compiled patterns with a hand-written PartialEq, as Names does. A quote equality or changes_from that leaves out escape, max_bytes or wait_ms would pass every planned test. A reload that changes only the wait would then never reach the portal or the client. | design.md > D3: The table `quote` and its way to the client — "counts a difference of each of the five fields of `quote` as a live change" | In task 1.4, add a unit test `a_change_of_each_quote_field_is_live` to the tests of crates/mu-core/src/world/mod.rs. For each of prefix, escape, max_bytes, wait_ms and exclude, it resolves two worlds that differ only in that field and asserts that `changes_from(..).live` is true. It also asserts false for two equal worlds. Name the test in the D11 row of the reload. |  | severity? blocker 0.65 | wrong-behaviour |
-| R-18 | plan-edges | should-fix | in-change | The value of an escape entry is limited to 1 to 8 characters, but each planned value is ASCII, so the test cannot tell a count of characters from a count of bytes. A check that uses str::len would pass task 1.2. It would then refuse a good value of 5 to 8 non-ASCII characters. The prefix and the key each have a test with `é`, but the value has none. | specs/world-config/spec.md > Requirement: The escape table of a quote — "A value SHALL be a text of 1 to 8 characters with no control character." | Add the entries `"x" = "éééééééé"` (8 characters, 16 bytes, accepted) and 9 letters `é` (refused) to the scenario "The edges of an entry" and to its test in crates/mu-cli/tests/world_config.rs (task 1.2). |  |  | wrong-behaviour |
-| R-19 | plan-edges | should-fix | in-change | The requirement makes both counts of the plan, the lines and the texts, equal to those of the quote. The property test of I3 compares only the count of texts. The planned example cases never keep a blank line inside a group. One example is "The plan of a quote", where a count of the non-blank given lines also gives 3. A plan that leaves out a kept inner blank line, or that counts the given lines, would pass. The review step would then show a line count that differs from the lines the quote sends. | design.md > Invariants — "I3: The plan of a quote and the quote itself give the same count of texts for the same lines and the same prefix." | Widen I3 and `the_plan_counts_the_texts_of_the_quote` in crates/mu-model/tests/quote.rs. It should also assert that the line count of the plan equals the count of the parts of all quote texts split at line feeds. Its generator should include blank lines between non-blank lines with a line break and max_bytes > 0. Or add an example to "The plan of a quote" with `one`, an empty line and `two` under max_bytes 100. |  |  | false-test |
-| R-20 | plan-edges | should-fix | in-change | The 900-line guard that keeps an open range inside the held lines has a test only for the older direction (Home). Around drops lines in two separate code paths. A read of newer lines drops the oldest held lines, which are the lines of a range that grows downward. A guard that only the older read checks would pass "A range of the size of the view". A range that grows with End would then lose its oldest lines. | specs/search-view/spec.md > Requirement: A quote holds at most 1000 marked lines — "WHILE a range is open, the view SHALL ask for more lines only while the range holds at most 900 lines, so that no line o" | Add the scenario "A range of the size of the view toward newer lines" with its test in crates/mu-tui/tests/search_view.rs (task 5.3). Use the lines t1 to t1200. Press Home until the selection does not move, then Ctrl+R, then End until it does not move. Assert that the row of t1000 is selected and that the bottom row holds `1000 marked`. Add the test to the D11 row of the open range. |  |  | wrong-behaviour |
-| R-21 | plan-edges | should-fix | in-change | Core::send_paced must refuse a world that the core does not have, with a warning that names the world. The only planned scenario of the requirement uses a world that the core has, in the state disconnected. So the null case of the world lookup has no test, and a guard that checks only the state of a known world passes task 3.1. | specs/paced-send/spec.md > Requirement: A paced send needs a connected world — "IF the world of a paced send is not in the state `connected`, or the core does not have that world, THEN the core SHALL " | Add the scenario "A world that the core does not have" with the test `a_world_that_the_core_does_not_have` in crates/mu-model/tests/paced.rs (task 3.1). It calls send_paced for `gamma/gil`, which ListWorlds does not list, and asserts that no paced send starts, that the server gets no call of Send, and that a warning names `gamma/gil`. |  |  | unmet-requirement |
-| R-22 | plan-edges | suggestion | in-change | I11 says that search_dropping always moves on and skips no line. The domain is unbounded: drop sets, stop points, page limits, steps, and the three starts. It has only example tests. The one test of a stop, named for I11, reads forward from the oldest line, but the view reads with Newest and Before. Next-place errors that occur in one direction only, or only at a stop in the middle of a journal answer, would get through. | design.md > Invariants — "I11: A call of `search_dropping` examines one line or more, and the next call starts after the last line that this call " | In task 2.1, add a proptest `search_dropping_gives_each_kept_line_one_time` to the tests of crates/mu-core/src/journal.rs, by the pattern of `ring_reads_any_number`. Generate a MemoryJournal, a set of dropped seqs, a set of seqs where the drop test says stop, a limit, a step and a start of Newest, Before or After. Page through to the end. Assert that the pages joined in order equal the kept lines, and that each call judges at least one line. |  |  |  |
-| R-23 | plan-edges | suggestion | in-change | An escape key can be a white-space character, such as `" " = "%b"`, which keeps runs of spaces on a MUSH. The spec judges whether a line is blank and gives no order. D4 escapes in step 3 and judges blankness in steps 4 to 6. With such a key, a line of spaces is non-blank after the escape and goes as a text, and a group can start or end with it. Neither ## Not covered nor a scenario settles this. | specs/line-quote/spec.md > Requirement: With no groups each line is one text — "the core SHALL make one text for each line that holds a character other than white space" | State in D4 and in the line-quote requirement that blankness is judged on the line before the escape. Add a scenario with the escape `" " = "%b"` and a line of two spaces to crates/mu-model/tests/quote.rs. Let the I2 generator draw a white-space key. |  | severity? should-fix 0.75 |  |
-| R-24 | plan-fit | suggestion | in-change | D2 has the mu-server handler run exclude matches through Watch, MatchGuard and cut, but these are pub(crate) in mu-core. The design names no widened visibility or mu-core home for the drop test. | design.md > D2: The exclude patterns come from the configuration of the server at the call — "The drop test runs each match through the guard of the line rules in `crates/mu-core/src/rules.rs`." | Say in D2 that the drop-test builder lives in crates/mu-core/src/rules.rs (pub), or that the guard and cut are made pub there. Do not copy the guard into mu-server. |  | severity? should-fix 0.75 |  |
 
 ## Repeats
 
@@ -65,10 +56,11 @@ None.
 | 1 | plan | pass | b16f14e53b12a69e9ae515bffe97ac3d66058919 | 7eb83028f9c5a36bf3ba5d6dd0885436b20e212ef43baba75f85e52ab7cccf5f | 5bb6800aa7a3 | approve-with-notes | 15 | 0 | 0 | 0 |  |
 | 2 | plan | check | 2b787630749defce29ee5395e9ca8862d4509720 | fab5ad9acb2f893199e2d92b6a1ebf12c8702b744a5b747de0aea706b5b9bc81 | 1c6b36f1ad39 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | plan | pass | ef804ca30d26fda37fa7d334484e6e3d6729c0bd | 45c2d54963418933ab756faab61ff60b90b4f1056cef56c124a025d42fbe957e | c927f653464f | approve-with-notes | 9 | 0 | 0 | 15 | the owner changed the search view to one screen, which rewrites two spec deltas |
+| 4 | plan | check | e2be5fdb32c98ef5afed5eea1536310885aa6eb7 | 2a507df2a18cb7e3a0e77f05d421bc56603b0c6edd343c12da1b6d54581da62c | 1314f462bbe9 | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
-judge: 18 questions, 0.002 USD
+judge: 0 questions, 0.000 USD
 
 ## Coverage matrix
 
@@ -86,33 +78,6 @@ None.
 ## Dropped
 
 None.
-
-## Lens notes
-
-- plan-approach: The guard of D2 reuses MatchGuard of crates/mu-core/src/rules.rs, whose texts say that a slow or panicking pattern is off until the world connects again (line 537). For a guard that lives one call, that text is false in the warning that D2 writes to the log. The author can give MatchGuard the scope of its off state.
-- plan-approach: The intent map treats the lists 'What you notice', 'The change does not build these things' and 'Where the change differs' under What Changes as detail and exclusions of the nine items before them. Each bullet of 'What you notice' was read and has a requirement that carries it.
-- plan-approach: Checked at head and found to hold: SearchRequest::takes and SearchRun::examine in both journals, SEARCH_STEP 20,000, Watch, MatchGuard and SLOW_CALL 250 ms, cut and plain, MatchKib default 8, ResolvedWorld::changes_from, Published of session.rs, Quirks in layer.rs, the free proto field numbers 6 of World and 7 of SearchLinesRequest, Effect::RetryConfig, SearchFrom::Newest, Around with STEP 100 and LINES_MAX 1000, draw_around, the keys of the modal context, shared(Group::Worlds, "disconnect"), pennmush and rhostmush extending tinymux, and the measured read of a whole journal in journal-storage.md.
-- plan-edges: I1: A text of a quote has at most max_bytes bytes as the game gets it, or holds one line \| enforced at crates/mu-model/src/quote.rs \| boundary test a_size_that_equals_the_limit, one_byte_over_the_limit, the_size_counts_bytes_after_the_escape, property a_group_is_under_the_limit_or_one_line
-- plan-edges: I2: The texts split at line feeds give each escaped line once in seq order, with blank lines only inside a text \| enforced at crates/mu-model/src/quote.rs \| boundary test the_texts_hold_each_line_in_order (property), an_empty_line_at_the_edge_of_a_group
-- plan-edges: I3: The plan and the quote give the same counts \| enforced at crates/mu-model/src/quote.rs \| boundary test the_plan_counts_the_texts_of_the_quote (texts only, see ped-3)
-- plan-edges: I4: At most one paced text is with the server, and the next waits for the answer and the wait \| enforced at crates/mu-model/src/state/paced.rs and Sends of crates/mu-client/src/sends.rs \| boundary test the_wait_after_the_answer (999 ms and 1000 ms), no_wait
-- plan-edges: I5: A wait of an ended paced send sends nothing \| enforced at crates/mu-model/src/state/paced.rs (run number) \| boundary test a_wait_of_an_ended_send_sends_nothing
-- plan-edges: I6: No paced text enters the history or the returned texts \| enforced at crates/mu-model/src/server.rs on_answer \| boundary test a_paced_send_loses_no_typed_text (property), the_stream_ends_with_a_text_at_the_server, a_refused_typed_text_before_a_paced_send. The 30 s timeout comes back as a ClientError::NoAnswer refusal, so the property step of a refusal covers it
-- plan-edges: I7: A kept typed text is never lost \| enforced at crates/mu-model/src/state/paced.rs \| boundary test a_typed_text_survives_each_end, a_paced_send_loses_no_typed_text
-- plan-edges: I8: A search with only_main gives no line with a stream other than main \| enforced at SearchRequest::takes of crates/mu-core/src/journal.rs \| boundary test a_search_for_ic_lines_reads_only_main, a_line_with_the_stream_main_and_another_stream. Streams::new refuses an empty list (crates/mu-config/src/stream.rs:126), so no empty-stream edge exists
-- plan-edges: I9: A failed match never fails a call and never drops a line \| enforced at crates/mu-core/src/rules.rs MatchGuard \| boundary test a_pattern_that_backtracks_too_much
-- plan-edges: I10: No match runs under the journal lock \| enforced at search_dropping of crates/mu-core/src/journal.rs \| boundary test a_match_outside_the_lock. A regression deadlocks rather than fails, and .config/nextest.toml ends a hung test after 60 s, so the test still fails
-- plan-edges: I11: search_dropping moves on and skips no line \| enforced at crates/mu-core/src/journal.rs. SearchRequest already has step, and SearchPage.next names the last examined row for both directions \| boundary test a_call_that_passes_the_limit (sum 1000 ms continues, 1200 ms stops), a_search_through_dropped_lines (20,001 rows), a_stop_names_the_last_judged_line, see ped-6
-- plan-edges: I12: An answer of a find that is not the newest changes nothing \| enforced at crates/mu-model/src/state/search.rs \| boundary test three_quick_finds, a_closed_view_drops_the_find
-- plan-edges: I13: A found line matches, has the kinds and lies on the asked side \| enforced at the SearchLines handler on the server (query, kinds, start). The core trusts the answer \| boundary test a_find_that_gives_a_line_far_away with a fake server proves only that the core selects the event given. The server side has the older tests of SearchLines
-- plan-edges: I14: quote.prefix <= 64 chars with no control char, max_bytes 0..65536, wait_ms 0..60000, escape <= 32 entries, exclude <= 32 non-empty regexes \| enforced at crates/mu-core/src/world/check.rs \| boundary test the_edges_of_the_prefix, the_edges_of_the_numbers, the_edges_of_the_table, the_edges_of_the_list, the_edges_of_an_entry (value side ASCII only, see ped-2)
-- plan-edges: I15: A paced send takes 1..10,000 texts and a wait of 0..60,000 ms, a connected known world, and one at a time \| enforced at Core::send_paced \| boundary test the_edges_of_the_count, the_edges_of_the_wait, a_world_that_is_down (unknown world untested, see ped-5)
-- plan-edges: I16: A quote holds 1..1000 lines and a prefix of at most 64 chars \| enforced at crates/mu-model/src/quote.rs and crates/mu-tui/src/search_view.rs \| boundary test the_count_of_the_lines (1000/1001), the_prefix, the_line_1001, a_range_past_1000_lines, the_limit_of_the_prefix
-- plan-edges: I17: An open range never leaves the held lines (asks for more only at <= 900) \| enforced at crates/mu-tui/src/search_view.rs \| boundary test a_range_of_the_size_of_the_view (older side only, see ped-4)
-- plan-edges: I18: The time sum of one call stops above 1000 ms, and a match above 250 ms turns its pattern off \| enforced at the drop test in crates/mu-core/src/rules.rs \| boundary test a_call_that_passes_the_limit, a_slow_pattern_is_off_for_the_rest_of_the_call
-- plan-edges: No enforcement point of this change exists yet as a runnable script. Each one is Rust code, and running tests is out of bounds for this lens, so no probe ran.
-- plan-edges: A Send text that holds a CR is refused by the server (crates/mu-core/src/session.rs:1924). The line framer drops each CR (crates/mu-core/src/framer.rs:72), so no journal line can make a quote text with a CR.
-- plan-fit: The other Reuse rows name existing patterns that hold what the design says. No duplication or bespoke code found.
 
 ## Ledger
 
@@ -149,18 +114,18 @@ None.
 |---|---|---|
 | openspec/changes/quote-log/.openspec.yaml | d71bfb17f9bddde62d19532b9d7d9cbdd4155344 |  |
 | openspec/changes/quote-log/clarify.md | 4b97da8bd99086fc2dddd6eb15c9e70d1f878ee1 |  |
-| openspec/changes/quote-log/design.md | 9388ccb3cffbe6c19363e7044eb6fd9e64a612e0 |  |
+| openspec/changes/quote-log/design.md | b6c0a794d2fcdf24183cae893495962d8a59ff22 |  |
 | openspec/changes/quote-log/explore.md | bdbd236fb0bf8734fac7c75f437f8c809693db70 |  |
 | openspec/changes/quote-log/proposal.md | 478b688caead0d85e18f4b953667270144b755d0 |  |
 | openspec/changes/quote-log/specs/client-model/spec.md | 1425548c21c30da9ea1b1de8768b4ed6257d5867 |  |
 | openspec/changes/quote-log/specs/client-theme/spec.md | f8427ac826726f1cc3273a569855a2792bde9d4c |  |
 | openspec/changes/quote-log/specs/key-sequences/spec.md | 3d6b151ac58d69fa3174c00433731603f9837a8a |  |
-| openspec/changes/quote-log/specs/line-quote/spec.md | 97679c4c7ac5d4a7b082f7153c3cd044d6cf13cc |  |
+| openspec/changes/quote-log/specs/line-quote/spec.md | ae8972581efc485ddd53121b64315e972dfce295 |  |
 | openspec/changes/quote-log/specs/line-search/spec.md | 8e8f4d36e23d24290c8670dc2272c05fc948268d |  |
 | openspec/changes/quote-log/specs/live-games/spec.md | dcd9b7a571f5ec2ca6dfa329722a5ef49158345b |  |
-| openspec/changes/quote-log/specs/paced-send/spec.md | aa92639ff2fe9c345d966ca0db61178d4630aaf5 |  |
-| openspec/changes/quote-log/specs/search-view/spec.md | 73b31f5d7155c1fa346ef4819279f1f1e8a22529 |  |
+| openspec/changes/quote-log/specs/paced-send/spec.md | a59a27c7a20aac5417d2425e891a0915ae7ad9c5 |  |
+| openspec/changes/quote-log/specs/search-view/spec.md | 7c56d8ff47715bbd2769617b2c7569670d27a1df |  |
 | openspec/changes/quote-log/specs/terminal-client/spec.md | 5639d1a139151729eea65bce31e305eab576958f |  |
-| openspec/changes/quote-log/specs/world-config/spec.md | 03f64e999cc63df2a268283ccf026250a944586e |  |
+| openspec/changes/quote-log/specs/world-config/spec.md | 8fb22a4b5b513f5500b49f52687fea42941fcd36 |  |
 | openspec/changes/quote-log/specs/world-sessions/spec.md | 64ad511fdd7b4cca985705635a918f105ab18e38 |  |
-| openspec/changes/quote-log/tasks.md | sha256:e748afaf0a8fe782e49c8993b06bc277386627a4356f6223f20233a8a0128ce6 |  |
+| openspec/changes/quote-log/tasks.md | sha256:f125b267dfc11d2f500ac50a39d31cc3eb312f74c26b860cd38e15e932d74f4f |  |
