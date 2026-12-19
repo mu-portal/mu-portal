@@ -120,5 +120,5 @@ By default, the panes SHALL bind these sequences, and no other:
 
 #### Scenario: Each default key of an entry still works
 - **GIVEN** the client runs with the built-in keys and the fake worlds `alpha/aria` and `beta/bryn`
-- **WHEN** the user presses Ctrl+N
+- **WHEN** the user presses Alt+Right
 - **THEN** the top row shows `[beta/bryn]`

@@ -119,7 +119,7 @@ The keys of an entry SHALL be every key that binds it in the keymap of its conte
 - **GIVEN** the client runs with the built-in keys
 - **WHEN** the user presses F1
 - **THEN** the row of `send` holds `enter, ctrl+m`
-- **AND** the row of `focus-next` holds `ctrl+n`
+- **AND** the row of `focus-next` holds `alt+right, alt+down`
 
 #### Scenario: The keys of an arrange entry
 - **GIVEN** the client runs with the built-in keys
@@ -129,12 +129,12 @@ The keys of an entry SHALL be every key that binds it in the keymap of its conte
 #### Scenario: The keys of a layer
 - **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+n" = "focus-next"`, and a server serves that directory with the fake world `alpha/aria`
 - **WHEN** the user starts `mu client` and presses F1
-- **THEN** the row of `focus-next` holds `ctrl+n` and `alt+n`
+- **THEN** the row of `focus-next` holds `alt+right`, `alt+down` and `alt+n`
 
 #### Scenario: A removed key does not show
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+n" = "none"`, and a server serves that directory with the fake world `alpha/aria`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+right" = "none"`, and a server serves that directory with the fake world `alpha/aria`
 - **WHEN** the user starts `mu client` and presses F1
-- **THEN** the row of `focus-next` holds no `ctrl+n`
+- **THEN** the row of `focus-next` holds no `alt+right`
 
 ### Requirement: The filter takes the typed text
 The entry view SHALL have a filter row at its top, inside the frame. The row SHALL show `> ` and the text of the filter. With an empty filter, the row SHALL show `type to filter` in the style of `modal-filter`. A printable character with no modifier, or with only Shift, that `[keys.modal]` does not bind SHALL go to the end of the filter. The cursor of the terminal SHALL show at the end of the filter. The editor SHALL keep its text.
@@ -496,7 +496,7 @@ The keys of an entry SHALL include each key sequence that binds it, after its si
 #### Scenario: A default sequence
 - **GIVEN** the client runs with the built-in keys
 - **WHEN** the user presses F1
-- **THEN** the row of `focus-next` holds `ctrl+n, ctrl+g f n`
+- **THEN** the row of `focus-next` holds `alt+right, alt+down, ctrl+g f n`
 
 #### Scenario: A sequence follows the leader key
 - **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+o" = "leader"` and `"ctrl+g" = "none"`, and a server serves that directory with the fake world `alpha/aria`

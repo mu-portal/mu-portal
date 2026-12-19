@@ -15,18 +15,23 @@ Defines the fields of a client layer that the server serves to a client: the key
 
 #### Scenario: The default keys stay
 - **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+n" = "focus-next"`, and a server serves that directory with the fake worlds `alpha/aria` and `beta/bryn`
-- **WHEN** the user starts `mu client` and presses Ctrl+N
+- **WHEN** the user starts `mu client` and presses Alt+Right
 - **THEN** the top row shows `[beta/bryn]`
 
 #### Scenario: A removed binding
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+n" = "none"`, and a server serves that directory with the fake worlds `alpha/aria` and `beta/bryn`
-- **WHEN** the user starts `mu client` and presses Ctrl+N
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+right" = "none"`, and a server serves that directory with the fake worlds `alpha/aria` and `beta/bryn`
+- **WHEN** the user starts `mu client` and presses Alt+Right
 - **THEN** the top row shows `[alpha/aria]`
 
 #### Scenario: A binding replaces a default
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+n" = "focus-prev"`, and a server serves that directory with the fake worlds `alpha/aria`, `beta/bryn` and `gamma/gil`
-- **WHEN** the user starts `mu client` and presses Ctrl+N
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+right" = "focus-prev"`, and a server serves that directory with the fake worlds `alpha/aria`, `beta/bryn` and `gamma/gil`
+- **WHEN** the user starts `mu client` and presses Alt+Right
 - **THEN** the top row shows `[gamma/gil]`
+
+#### Scenario: A layer brings back the old focus keys
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+n" = "focus-next"`, and a server serves that directory with the fake worlds `alpha/aria` and `beta/bryn`
+- **WHEN** the user starts `mu client` and presses Ctrl+N
+- **THEN** the top row shows `[beta/bryn]`
 
 #### Scenario: None on a key with a modifier
 - **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+enter" = "none"`, and the world in focus is the fake world `alpha/aria`
