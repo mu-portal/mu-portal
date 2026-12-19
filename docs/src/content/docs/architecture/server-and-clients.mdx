@@ -57,6 +57,8 @@ The revision is a hash of the layer files of one client and of the notices of th
 
 Before the screen opens, `mu client` lists the worlds, opens `WatchConfig`, waits for the first store hash and calls `GetClientConfig`. The three steps share one wait, the `connect_wait` option of the server URL. The client builds its keymaps, its echo setting, its layouts, its tab label and its statusline from the reply, and shows a notice for each bad layer.
 
+`ListWorlds` gives each world with its state, its line break, its name commands and its quote values. The quote values are the prefix, the escape table, the size limit and the wait of the [table `quote`](/guides/configuration/#quotes-of-the-log). The call does not give the exclude patterns of that table, because only the server reads them.
+
 <LikeC4View viewId="clientStart" />
 
 ## A reload
