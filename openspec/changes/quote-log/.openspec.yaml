@@ -1,0 +1,4 @@
+schema: spec-driven-reviewed
+created: 2026-12-18
+goal: |
+  A player selects several past lines of a world and sends them back to the game. The use is a paused scene that starts again: the player reposts its last part.
