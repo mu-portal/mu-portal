@@ -1095,7 +1095,7 @@ async fn disconnect_an_unknown_world() {
 
 #[tokio::test]
 async fn a_key_and_a_command_give_the_same_focus() {
-    for input in [&b"\x0e"[..], b"/focus-next\r"] {
+    for input in [ALT_RIGHT, b"/focus-next\r"] {
         let (_session, mut client) = attached().await;
         client.send(input);
         client
@@ -1555,7 +1555,7 @@ async fn the_default_keys_stay() {
     key_gives_focus(
         TWO_WORLDS,
         "\"alt+n\" = \"focus-next\"",
-        b"\x0e",
+        ALT_RIGHT,
         "beta/bryn",
     )
     .await;
@@ -1576,9 +1576,20 @@ async fn a_binding_of_shift_tab() {
 async fn a_binding_replaces_a_default() {
     key_gives_focus(
         THREE_WORLDS,
-        "\"ctrl+n\" = \"focus-prev\"",
-        b"\x0e",
+        "\"alt+right\" = \"focus-prev\"",
+        ALT_RIGHT,
         "gamma/gil",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_layer_brings_back_the_old_focus_keys() {
+    key_gives_focus(
+        TWO_WORLDS,
+        "\"ctrl+n\" = \"focus-next\"",
+        b"\x0e",
+        "beta/bryn",
     )
     .await;
 }
@@ -1593,9 +1604,9 @@ async fn editor_holds(client: &PtyClient, text: &str) {
 #[tokio::test]
 async fn a_removed_binding() {
     let (_session, mut client, _config) =
-        with_layer(TWO_WORLDS, "[keys]\n\"ctrl+n\" = \"none\"\n").await;
-    client.send(b"\x0ex");
-    // The `x` after Ctrl+N shows that the client read the key.
+        with_layer(TWO_WORLDS, "[keys]\n\"alt+right\" = \"none\"\n").await;
+    client.send(b"\x1b[1;3Cx");
+    // The `x` after Alt+Right shows that the client read the key.
     editor_holds(&client, "x").await;
     assert!(
         client.rows()[0].contains("[alpha/aria]"),
@@ -1872,7 +1883,7 @@ fn column_of(client: &PtyClient, number: usize, needle: &str) -> Option<usize> {
 async fn no_tabs() {
     let (mut session, mut client, _config) =
         with_layout(TWO_WORLDS, &["output", "editor below main"]).await;
-    client.send(b"\x0e");
+    client.send(ALT_RIGHT);
     client
         .wait_rows("the greeting of beta/bryn", |rows| {
             rows.iter().any(|row| row.trim() == greeting("beta/bryn"))
@@ -2312,7 +2323,7 @@ async fn a_world_with_its_own_layout() {
 #[tokio::test]
 async fn the_focus_moves_to_a_world_with_no_entry() {
     let (_session, mut client, _config) = with_world_layouts("\"alpha/aria\" = \"bare\"\n").await;
-    client.send(b"\x0e");
+    client.send(ALT_RIGHT);
     client
         .wait_top("the focus on beta/bryn", |top| top.contains("[beta/bryn]"))
         .await;
@@ -2364,11 +2375,11 @@ async fn a_world_keeps_its_text_across_a_change_of_layout() {
     let (_session, mut client, _config) = with_world_layouts("\"alpha/aria\" = \"bare\"\n").await;
     client.send(b"draft");
     wait_row(&client, 24, "the typed text", |row| row.trim() == "draft").await;
-    client.send(b"\x0e");
+    client.send(ALT_RIGHT);
     client
         .wait_top("the focus on beta/bryn", |top| top.contains("[beta/bryn]"))
         .await;
-    client.send(b"\x10");
+    client.send(ALT_LEFT);
     wait_row(&client, 24, "the text of alpha/aria", |row| {
         row.trim() == "draft"
     })
@@ -2393,7 +2404,7 @@ async fn the_input_focus_after_a_change_of_the_world() {
     let (_session, mut client) = attached_with(TWO_WORLDS, &config, Answers::Default).await;
     // Alt+E gives the input focus to `scratch`, which the layout of beta/bryn does not hold.
     client.send(b"\x1be");
-    client.send(b"\x0e");
+    client.send(ALT_RIGHT);
     client
         .wait_top("the focus on beta/bryn", |top| top.contains("[beta/bryn]"))
         .await;
@@ -2587,7 +2598,7 @@ async fn the_other_world_keeps_its_layout() {
         |shown| shown.contains("laptop.alpha.aria"),
     )
     .await;
-    client.send(b"\x0e");
+    client.send(ALT_RIGHT);
     client
         .wait_top("the tabs of beta/bryn", |top| top.contains("[beta/bryn]"))
         .await;
@@ -3290,7 +3301,7 @@ async fn a_refused_line_of_a_world_that_lost_the_focus() {
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
     // The focus moves before the reply to the send comes back.
-    client.send(b"hi\r\x0e");
+    client.send(b"hi\r\x1b[1;3C");
     client
         .wait_rows("the focus on beta/bryn", |rows| {
             rows.iter().any(|row| row.contains("[beta/bryn]"))
@@ -3305,7 +3316,7 @@ async fn a_refused_line_of_a_world_that_lost_the_focus() {
         "{}",
         client.contents()
     );
-    client.send(b"\x0e");
+    client.send(ALT_RIGHT);
     client
         .wait_rows("the refusal in the notices of alpha/aria", |rows| {
             packed(&sides(rows).1).contains(NOT_CONNECTED)
@@ -3334,7 +3345,7 @@ async fn a_line_with_no_world_goes_to_the_notices() {
 async fn a_notice_shows_under_the_world_in_focus_only() {
     let (_session, mut client, _config) = with_layer(TWO_WORLDS, "").await;
     unknown_focus(&mut client).await;
-    client.send(b"\x0e");
+    client.send(ALT_RIGHT);
     client
         .wait_rows("the greeting of beta/bryn", |rows| {
             rows.iter().any(|row| row.trim() == "Welcome, bryn.")
@@ -4146,6 +4157,9 @@ async fn the_leader_and_the_style_of_a_warning() {
 const F1: &[u8] = b"\x1bOP";
 const F2: &[u8] = b"\x1bOQ";
 const DOWN: &[u8] = b"\x1b[B";
+/// Alt+Right and Alt+Left, in the code with a modifier that most terminals send.
+const ALT_RIGHT: &[u8] = b"\x1b[1;3C";
+const ALT_LEFT: &[u8] = b"\x1b[1;3D";
 const UP: &[u8] = b"\x1b[A";
 const END: &[u8] = b"\x1b[F";
 
@@ -4347,7 +4361,7 @@ async fn the_keys_of_a_layer() {
     client
         .wait_rows("both keys of focus-next", |rows| {
             entry_row(rows, "focus-next")
-                .is_some_and(|row| row.contains("ctrl+n") && row.contains("alt+n"))
+                .is_some_and(|row| row.contains("alt+right") && row.contains("alt+n"))
         })
         .await;
 }
@@ -4355,7 +4369,7 @@ async fn the_keys_of_a_layer() {
 #[tokio::test]
 async fn a_removed_key_does_not_show() {
     let (_session, mut client, _config) =
-        with_layer(&["alpha/aria"], "[keys]\n\"ctrl+n\" = \"none\"\n").await;
+        with_layer(&["alpha/aria"], "[keys]\n\"alt+right\" = \"none\"\n").await;
     open_help(&mut client).await;
     client.send(b"focus-next");
     client
@@ -4365,7 +4379,10 @@ async fn a_removed_key_does_not_show() {
         .await;
     let rows = client.rows();
     let row = entry_row(&rows, "focus-next").unwrap();
-    assert!(!row.contains("ctrl+n"), "{row}");
+    assert!(
+        !row.contains("alt+right") && row.contains("alt+down"),
+        "{row}"
+    );
 }
 
 #[tokio::test]
@@ -4994,7 +5011,7 @@ async fn a_layer_replaces_a_clashing_default() {
         .cloned()
         .unwrap_or_default();
     assert!(
-        row.contains("ctrl+n") && !row.contains("ctrl+g f n"),
+        row.contains("alt+right") && !row.contains("ctrl+g f n"),
         "{row}"
     );
 }

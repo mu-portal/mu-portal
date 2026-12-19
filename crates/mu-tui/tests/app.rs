@@ -365,7 +365,7 @@ fn control_characters_are_replaced_in_every_part() {
 #[test]
 fn a_line_goes_to_the_world_in_focus() {
     let mut app = two_worlds();
-    press(&mut app, ctrl('n'));
+    press(&mut app, alt(KeyCode::Right));
     type_text(&mut app, "hi");
     let action = press(&mut app, key(KeyCode::Enter));
     assert_eq!(support::sends_of(&action), [("beta/bryn", "hi")]);
@@ -423,42 +423,75 @@ fn a_refused_line_after_more_text() {
 }
 
 #[test]
-fn ctrl_n_moves_focus() {
+fn alt_right_moves_focus() {
     let mut app = two_worlds();
-    press(&mut app, ctrl('n'));
+    press(&mut app, alt(KeyCode::Right));
     assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");
     assert_eq!(rows(&mut app), ["Welcome, bryn."]);
 }
 
 #[test]
-fn ctrl_p_wraps_around() {
+fn alt_left_wraps_around() {
     let mut app = two_worlds();
-    press(&mut app, ctrl('p'));
+    press(&mut app, alt(KeyCode::Left));
     assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");
 }
 
 #[test]
-fn ctrl_n_wraps_at_the_end() {
+fn alt_right_wraps_at_the_end() {
     let mut app = two_worlds();
-    press(&mut app, ctrl('n'));
-    press(&mut app, ctrl('n'));
+    press(&mut app, alt(KeyCode::Right));
+    press(&mut app, alt(KeyCode::Right));
     assert_eq!(top(&mut app), "[alpha/aria] beta/bryn");
 }
 
 #[test]
 fn keys_with_no_world() {
     let mut app = app(&[]);
-    assert_eq!(press(&mut app, ctrl('n')), []);
-    assert_eq!(press(&mut app, ctrl('p')), []);
+    assert_eq!(press(&mut app, alt(KeyCode::Right)), []);
+    assert_eq!(press(&mut app, alt(KeyCode::Left)), []);
     assert_eq!(top(&mut app), "no worlds");
 }
 
 #[test]
 fn one_world_keeps_focus() {
     let mut app = app(&["alpha/aria"]);
-    press(&mut app, ctrl('n'));
-    press(&mut app, ctrl('p'));
+    press(&mut app, alt(KeyCode::Right));
+    press(&mut app, alt(KeyCode::Left));
     assert_eq!(top(&mut app), "[alpha/aria]");
+}
+
+#[test]
+fn the_second_pair_moves_the_focus() {
+    let mut app = two_worlds();
+    press(&mut app, alt(KeyCode::Down));
+    let next = top(&mut app);
+    press(&mut app, alt(KeyCode::Up));
+    assert_eq!(
+        (next.as_str(), top(&mut app).as_str()),
+        ("alpha/aria [beta/bryn]", "[alpha/aria] beta/bryn")
+    );
+}
+
+#[test]
+fn ctrl_n_and_ctrl_p_keep_the_focus() {
+    let mut app = two_worlds();
+    press(&mut app, ctrl('n'));
+    let after_n = top(&mut app);
+    press(&mut app, ctrl('p'));
+    assert_eq!(
+        (after_n.as_str(), top(&mut app).as_str()),
+        ("[alpha/aria] beta/bryn*", "[alpha/aria] beta/bryn*")
+    );
+}
+
+#[test]
+fn ctrl_alt_arrows_keep_the_focus() {
+    let mut app = two_worlds();
+    let ctrl_alt = Modifiers::CONTROL.union(Modifiers::ALT);
+    press(&mut app, KeyEvent::new(KeyCode::Left, ctrl_alt));
+    press(&mut app, KeyEvent::new(KeyCode::Right, ctrl_alt));
+    assert_eq!(top(&mut app), "[alpha/aria] beta/bryn*");
 }
 
 #[test]
@@ -466,7 +499,7 @@ fn activity_mark() {
     let mut app = app(&["alpha/aria", "beta/bryn"]);
     on_event(&mut app, game("beta/bryn", "You say, \"ping\""));
     assert_eq!(top(&mut app), "[alpha/aria] beta/bryn*");
-    press(&mut app, ctrl('n'));
+    press(&mut app, alt(KeyCode::Right));
     assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");
 }
 
@@ -830,10 +863,13 @@ fn back_to_a_scrolled_world() {
     draw(&mut app);
     press(&mut app, key(KeyCode::PageUp));
     let before = pane_rows(&mut app);
-    press(&mut app, ctrl('n'));
-    draw(&mut app);
-    press(&mut app, ctrl('p'));
-    assert_eq!(pane_rows(&mut app), before);
+    press(&mut app, alt(KeyCode::Right));
+    let moved = top(&mut app);
+    press(&mut app, alt(KeyCode::Left));
+    assert_eq!(
+        (moved.as_str(), pane_rows(&mut app)),
+        ("alpha/aria [beta/bryn]", before)
+    );
 }
 
 #[test]
@@ -907,6 +943,8 @@ fn click_clears_selection() {
 enum Step {
     Next,
     Previous,
+    Down,
+    Up,
     Enter,
     Line(usize),
     Reset,
@@ -919,6 +957,8 @@ fn step() -> impl Strategy<Value = Step> {
     prop_oneof![
         Just(Step::Next),
         Just(Step::Previous),
+        Just(Step::Down),
+        Just(Step::Up),
         Just(Step::Enter),
         (0..IDS.len()).prop_map(Step::Line),
         Just(Step::Reset),
@@ -932,8 +972,10 @@ proptest! {
         let mut app = app(&IDS[..start]);
         for step in steps {
             match step {
-                Step::Next => { press(&mut app, ctrl('n')); }
-                Step::Previous => { press(&mut app, ctrl('p')); }
+                Step::Next => { press(&mut app, alt(KeyCode::Right)); }
+                Step::Previous => { press(&mut app, alt(KeyCode::Left)); }
+                Step::Down => { press(&mut app, alt(KeyCode::Down)); }
+                Step::Up => { press(&mut app, alt(KeyCode::Up)); }
                 Step::Enter => { press(&mut app, key(KeyCode::Enter)); }
                 Step::Line(n) => on_event(&mut app, game(IDS[n], "line")),
                 Step::Reset => on_event(&mut app, ClientEvent::Reset { journal_id: "i".to_owned().into(), first_seq: 0, last_seq: 0 }),
@@ -972,7 +1014,7 @@ fn released(app: &Client, world: &str, text: &str) -> Send {
 #[test]
 fn ctrl_m_sends() {
     let mut app = two_worlds();
-    press(&mut app, ctrl('n'));
+    press(&mut app, alt(KeyCode::Right));
     type_text(&mut app, "hi");
     assert_eq!(
         support::sends_of(&press(&mut app, ctrl('m'))),
@@ -1052,7 +1094,8 @@ fn focus_moves_between_two_lines() {
         support::sends_of(&press(&mut app, alt_enter())),
         [("alpha/aria", "one")]
     );
-    press(&mut app, ctrl('n'));
+    press(&mut app, alt(KeyCode::Right));
+    assert_eq!(app.focused(), Some("beta/bryn"));
     assert_eq!(
         support::sends_of(&sent(&mut app, "alpha/aria", "one")),
         [("alpha/aria", "two")]
@@ -1187,7 +1230,7 @@ fn send_to_another_world_does_not_wait() {
         support::sends_of(&press(&mut app, key(KeyCode::Enter))),
         [("alpha/aria", "before")]
     );
-    press(&mut app, ctrl('n'));
+    press(&mut app, alt(KeyCode::Right));
     type_lines(&mut app, &["one", "two"]);
     assert_eq!(
         support::sends_of(&press(&mut app, alt_enter())),
@@ -1255,7 +1298,7 @@ fn hint_does_not_come_back_after_a_reset() {
     };
     // The client starts with a Reset.
     on_event(&mut app, reset.clone());
-    press(&mut app, ctrl('n'));
+    press(&mut app, alt(KeyCode::Right));
     type_lines(&mut app, &["one", "two"]);
     press(&mut app, alt_r());
     support::dismiss(&mut app);
@@ -1307,7 +1350,7 @@ fn lines_become_one_line() {
 #[test]
 fn join_with_no_line_break() {
     let mut app = listed();
-    press(&mut app, ctrl('n'));
+    press(&mut app, alt(KeyCode::Right));
     type_lines(&mut app, &["one", "two"]);
     assert_eq!(press(&mut app, alt_r()), []);
     assert_eq!(app.input(), "one\ntwo");
@@ -1818,13 +1861,13 @@ fn lines_of_two_worlds_wait() {
     // map.
     for _ in 0..32 {
         let mut app = two_worlds();
-        press(&mut app, ctrl('n'));
+        press(&mut app, alt(KeyCode::Right));
         type_lines(&mut app, &["b1", "b2"]);
         assert_eq!(
             support::sends_of(&press(&mut app, alt_enter())),
             [("beta/bryn", "b1")]
         );
-        press(&mut app, ctrl('p'));
+        press(&mut app, alt(KeyCode::Left));
         type_lines(&mut app, &["a1", "a2"]);
         assert_eq!(
             support::sends_of(&press(&mut app, alt_enter())),
@@ -1835,7 +1878,7 @@ fn lines_of_two_worlds_wait() {
         assert!(shows(&mut app, "1 line of alpha/aria, 1 line of beta/bryn"));
         // Each editor was empty, and nothing went into history, so the hint has no count.
         assert!(!shows(&mut app, "in history"), "{:?}", screen(&mut app));
-        press(&mut app, ctrl('n'));
+        press(&mut app, alt(KeyCode::Right));
         assert_eq!(app.input(), "b2");
     }
 }
@@ -1923,9 +1966,13 @@ fn no_world_at_that_place() {
 #[test]
 fn back_to_the_first_world() {
     let mut app = two_worlds();
-    press(&mut app, ctrl('n'));
+    press(&mut app, alt(KeyCode::Right));
+    let moved = top(&mut app);
     press(&mut app, alt(KeyCode::Char('1')));
-    assert_eq!(top(&mut app), "[alpha/aria] beta/bryn");
+    assert_eq!(
+        (moved.as_str(), top(&mut app).as_str()),
+        ("alpha/aria [beta/bryn]", "[alpha/aria] beta/bryn")
+    );
 }
 
 #[test]
@@ -2229,7 +2276,7 @@ fn no_empty_entry() {
 fn each_world_has_its_own_history() {
     let mut app = two_worlds();
     send_and_take(&mut app, "alpha/aria", "one");
-    press(&mut app, ctrl('n'));
+    press(&mut app, alt(KeyCode::Right));
     up(&mut app);
     assert_eq!(app.input(), "");
 }
@@ -2304,6 +2351,27 @@ fn up_inside_a_pose_moves_the_cursor() {
 }
 
 #[test]
+fn ctrl_p_and_ctrl_n_walk_the_history() {
+    let mut app = two_worlds();
+    send_and_take(&mut app, "alpha/aria", "one");
+    type_text(&mut app, "draft");
+    assert_eq!(press(&mut app, ctrl('p')), []);
+    let older = app.input();
+    assert_eq!(press(&mut app, ctrl('n')), []);
+    assert_eq!((older.as_str(), app.input().as_str()), ("one", "draft"));
+}
+
+#[test]
+fn ctrl_p_inside_a_pose_moves_the_cursor() {
+    let mut app = two_worlds();
+    send_and_take(&mut app, "alpha/aria", "one");
+    type_lines(&mut app, &["a", "b"]);
+    press(&mut app, ctrl('p'));
+    type_text(&mut app, "x");
+    assert_eq!(app.input(), "ax\nb");
+}
+
+#[test]
 fn shift_up_is_not_a_history_key() {
     let mut app = two_worlds();
     send_and_take(&mut app, "alpha/aria", "one");
@@ -2322,12 +2390,12 @@ fn shift_up_is_not_a_history_key() {
 fn a_focus_change_keeps_each_editor() {
     let mut app = two_worlds();
     type_text(&mut app, "draft");
-    press(&mut app, ctrl('n'));
+    press(&mut app, alt(KeyCode::Right));
     assert_eq!(app.input(), "");
     type_text(&mut app, "other");
-    press(&mut app, ctrl('p'));
+    press(&mut app, alt(KeyCode::Left));
     assert_eq!(app.input(), "draft");
-    press(&mut app, ctrl('n'));
+    press(&mut app, alt(KeyCode::Right));
     assert_eq!(app.input(), "other");
 }
 
@@ -2337,8 +2405,9 @@ fn a_walk_stays_with_its_world() {
     send_and_take(&mut app, "alpha/aria", "one");
     type_text(&mut app, "draft");
     up(&mut app);
-    press(&mut app, ctrl('n'));
-    press(&mut app, ctrl('p'));
+    press(&mut app, alt(KeyCode::Right));
+    assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");
+    press(&mut app, alt(KeyCode::Left));
     assert_eq!(app.input(), "one");
     down(&mut app);
     assert_eq!(app.input(), "draft");
@@ -2394,19 +2463,19 @@ fn a_refusal_during_a_walk_of_the_history() {
 #[test]
 fn a_refusal_out_of_focus() {
     let mut app = two_worlds();
-    press(&mut app, ctrl('n'));
+    press(&mut app, alt(KeyCode::Right));
     type_lines(&mut app, &["b1", "b2"]);
     assert_eq!(
         support::sends_of(&press(&mut app, alt_enter())),
         [("beta/bryn", "b1")]
     );
-    press(&mut app, ctrl('p'));
+    press(&mut app, alt(KeyCode::Left));
     type_text(&mut app, "typed");
     not_connected(&mut app, "beta/bryn", "b1");
     assert_eq!(app.input(), "typed");
     assert_eq!(app.history("alpha/aria").unwrap(), [] as [&str; 0]);
     assert_eq!(top(&mut app), "[alpha/aria] beta/bryn*");
-    press(&mut app, ctrl('n'));
+    press(&mut app, alt(KeyCode::Right));
     assert!(has_notice(&mut app, "(1 in history)"));
     assert_eq!(app.input(), "b1");
     up(&mut app);
@@ -2421,10 +2490,10 @@ fn a_refusal_out_of_focus_during_a_walk() {
     press(&mut app, key(KeyCode::Enter));
     type_text(&mut app, "draft");
     up(&mut app);
-    press(&mut app, ctrl('n'));
+    press(&mut app, alt(KeyCode::Right));
     not_connected(&mut app, "alpha/aria", "one");
     assert_eq!(app.input(), "");
-    press(&mut app, ctrl('p'));
+    press(&mut app, alt(KeyCode::Left));
     assert_eq!(app.input(), "one");
     assert!(has_notice(&mut app, "(1 in history)"));
     up(&mut app);
@@ -2597,8 +2666,8 @@ proptest! {
                 }
                 HistoryStep::Up => { press(&mut app, key(KeyCode::Up)); }
                 HistoryStep::Down => { press(&mut app, key(KeyCode::Down)); }
-                HistoryStep::Next => { press(&mut app, ctrl('n')); }
-                HistoryStep::Previous => { press(&mut app, ctrl('p')); }
+                HistoryStep::Next => { press(&mut app, alt(KeyCode::Right)); }
+                HistoryStep::Previous => { press(&mut app, alt(KeyCode::Left)); }
                 HistoryStep::Accept(pick) if !with_server.is_empty() => {
                     let (world, text) = with_server.remove(pick % with_server.len());
                     with_server.extend(sends_of(sent(&mut app, &world, &text)));
@@ -2696,8 +2765,8 @@ fn hide() {
 #[test]
 fn a_hidden_echo_marks_a_world_out_of_focus() {
     let mut app = two_worlds().with_echo(mu_config::Echo::Hide);
-    press(&mut app, ctrl('n'));
-    press(&mut app, ctrl('p'));
+    press(&mut app, alt(KeyCode::Right));
+    press(&mut app, alt(KeyCode::Left));
     assert_eq!(top(&mut app), "[alpha/aria] beta/bryn");
     on_event(&mut app, player("beta/bryn", "hello"));
     assert_eq!(top(&mut app), "[alpha/aria] beta/bryn*");
@@ -2730,7 +2799,7 @@ fn an_echo_with_no_line_break() {
     ] {
         with_sent(&mut app, "dim");
         if world == "beta/bryn" {
-            press(&mut app, ctrl('n'));
+            press(&mut app, alt(KeyCode::Right));
         }
         on_event(&mut app, player(world, "one%rtwo"));
         let rows: Vec<String> = sent_rows(&mut app)
@@ -2797,8 +2866,8 @@ fn an_anti_idle_line_in_the_default_layout() {
 /// The worlds of [`two_worlds`] with the focus on `alpha/aria` and no mark.
 fn two_seen_worlds() -> Client {
     let mut app = two_worlds();
-    press(&mut app, ctrl('n'));
-    press(&mut app, ctrl('p'));
+    press(&mut app, alt(KeyCode::Right));
+    press(&mut app, alt(KeyCode::Left));
     assert_eq!(top(&mut app), "[alpha/aria] beta/bryn");
     app
 }
@@ -3353,7 +3422,7 @@ fn a_notice_shows_under_the_world_in_focus_only() {
     let mut app = two_worlds();
     run_command(&mut app, "/focus nowhere/nobody");
     support::dismiss(&mut app);
-    assert_eq!(press(&mut app, ctrl('n')), []);
+    assert_eq!(press(&mut app, alt(KeyCode::Right)), []);
     let rows = block_rows(&mut app, "main");
     assert!(rows.contains(&"Welcome, bryn.".to_owned()), "{rows:?}");
     assert!(
@@ -3433,9 +3502,9 @@ fn one_text_for_each_world() {
     let mut app = two_editors();
     press(&mut app, alt(KeyCode::Char('e')));
     type_text(&mut app, "two");
-    press(&mut app, ctrl('n'));
+    press(&mut app, alt(KeyCode::Right));
     assert_eq!(app.input(), "");
-    press(&mut app, ctrl('p'));
+    press(&mut app, alt(KeyCode::Left));
     assert_eq!(app.input(), "two");
     assert_eq!(text_of(&app, "beta/bryn", "scratch"), "");
 }
@@ -5461,8 +5530,8 @@ fn a_heading_and_a_key() {
     let buffer = help_on(&mut app, 120, 200);
     let (heading, _) = modal_row(&app, &buffer, "── Editor");
     let heading = modal_cells(&app, &buffer, heading, "Editor");
-    let (send, _) = modal_row(&app, &buffer, "send ");
-    let keys = modal_cells(&app, &buffer, send, "enter, ctrl+m");
+    let (focus, _) = modal_row(&app, &buffer, "focus-next ");
+    let keys = modal_cells(&app, &buffer, focus, "alt+right");
     let area = modal_area(&app, &buffer);
     let hint = modal_cells(&app, &buffer, area.y + 1, "type to filter");
     assert!(
@@ -7709,7 +7778,7 @@ fn the_leader_opens_the_help() {
 #[test]
 fn each_default_chord_still_works() {
     let mut app = two_worlds();
-    press(&mut app, ctrl('n'));
+    press(&mut app, alt(KeyCode::Right));
     let moved = top(&mut app) == "alpha/aria [beta/bryn]";
     press(&mut app, key(KeyCode::Function(1)));
     assert!(moved && help_has(&app, "focus-next"));
@@ -7767,7 +7836,7 @@ fn the_segments_come_back() {
 fn the_help_lists_a_default_sequence() {
     let mut app = two_worlds();
     press(&mut app, key(KeyCode::Function(1)));
-    assert!(help_has(&app, "ctrl+n, ctrl+g f n"));
+    assert!(help_has(&app, "alt+right, alt+down, ctrl+g f n"));
 }
 
 /// Whether the help of `app`, with the panes bound to `pairs`, lists `text`.

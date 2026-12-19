@@ -96,19 +96,19 @@ fn a_tick_follows_while_a_quit_is_armed() {
 }
 
 #[test]
-fn ctrl_n_moves_the_focus_with_no_effect() {
+fn alt_right_moves_the_focus_with_no_effect() {
     let mut model = model();
-    let effects = press(&mut model, KeyCode::Char('n'), Modifiers::CONTROL);
+    let effects = press(&mut model, KeyCode::Right, Modifiers::ALT);
     assert_eq!(effects, []);
     assert_eq!(model.focused(), Some("beta/bryn"));
 }
 
 #[test]
-fn ctrl_p_moves_the_focus_back_with_no_effect() {
+fn alt_left_moves_the_focus_back_with_no_effect() {
     let mut model = support::clocked(Client::new(
         ["alpha/aria", "beta/bryn", "gamma/gale"].map(str::to_owned),
     ));
-    let effects = press(&mut model, KeyCode::Char('p'), Modifiers::CONTROL);
+    let effects = press(&mut model, KeyCode::Left, Modifiers::ALT);
     assert_eq!((effects, model.focused()), (vec![], Some("gamma/gale")));
 }
 
@@ -227,7 +227,7 @@ fn other_key_drops_a_cut_reply() {
     cut_at(&mut model, b"\x1b[1");
     type_text(&mut model, "2");
     assert_eq!(model.input(), "");
-    press(&mut model, KeyCode::Char('n'), Modifiers::CONTROL);
+    press(&mut model, KeyCode::Right, Modifiers::ALT);
     type_text(&mut model, "c");
     assert_eq!(
         (model.focused(), model.input().as_str()),
@@ -419,7 +419,7 @@ fn probe_sets_the_caps_of_every_pane() {
         },
     );
     let first = forced_width_of_circled_one(&mut model);
-    press(&mut model, KeyCode::Char('n'), Modifiers::CONTROL);
+    press(&mut model, KeyCode::Right, Modifiers::ALT);
     let second = forced_width_of_circled_one(&mut model);
     assert_eq!((first, second), (true, true));
 }
@@ -1128,10 +1128,7 @@ fn a_focus_change_to_a_status_layout_starts_the_tick() {
         &["idle"],
     );
     assert_eq!(configure(&mut model, config), []);
-    assert_eq!(
-        press(&mut model, KeyCode::Char('n'), Modifiers::CONTROL),
-        [tick()]
-    );
+    assert_eq!(press(&mut model, KeyCode::Right, Modifiers::ALT), [tick()]);
 }
 
 #[test]
@@ -1196,10 +1193,10 @@ proptest! {
                     press(&mut model, KeyCode::Char('e'), Modifiers::ALT);
                 }
                 FocusStep::WorldNext => {
-                    press(&mut model, KeyCode::Char('n'), Modifiers::CONTROL);
+                    press(&mut model, KeyCode::Right, Modifiers::ALT);
                 }
                 FocusStep::WorldPrev => {
-                    press(&mut model, KeyCode::Char('p'), Modifiers::CONTROL);
+                    press(&mut model, KeyCode::Left, Modifiers::ALT);
                 }
             }
             let input = model.input_id();
@@ -1308,7 +1305,7 @@ fn a_save_from_the_built_in_layout_of_a_world_sets_its_entry() {
         }]
     );
     // The other world keeps the layout of the field `layout`.
-    press(&mut model, KeyCode::Char('n'), Modifiers::CONTROL);
+    press(&mut model, KeyCode::Right, Modifiers::ALT);
     assert_eq!(model.layout().lines(), DEFAULT[..4]);
 }
 
@@ -1574,7 +1571,7 @@ fn notices(rows: &[String]) -> usize {
 }
 
 fn focus_next(model: &mut Client) {
-    press(model, KeyCode::Char('n'), Modifiers::CONTROL);
+    press(model, KeyCode::Right, Modifiers::ALT);
 }
 
 const CHAT_OF_ALL: &[&str] = &[
@@ -2790,7 +2787,7 @@ fn typed_text_does_not_reach_the_editor() {
 fn an_entry_of_the_panes_does_nothing() {
     let mut model = model();
     open_help(&mut model);
-    press(&mut model, KeyCode::Char('n'), Modifiers::CONTROL);
+    press(&mut model, KeyCode::Right, Modifiers::ALT);
     press(&mut model, KeyCode::Escape, Modifiers::NONE);
     assert_eq!(
         (model.modal().is_none(), model.focused()),
@@ -3695,7 +3692,7 @@ fn text_that_matches_no_value() {
 #[test]
 fn down_selects_the_first_value() {
     let mut model = model();
-    press(&mut model, KeyCode::Char('n'), Modifiers::CONTROL);
+    press(&mut model, KeyCode::Right, Modifiers::ALT);
     assert_eq!(model.focused(), Some("beta/bryn"));
     run_in_palette(&mut model, "focus", "focus");
     press(&mut model, KeyCode::Down, Modifiers::NONE);
@@ -4012,10 +4009,10 @@ fn a_new_instance_with_the_same_count_asks_again() {
 #[test]
 fn a_removed_world_loses_its_tab_and_focus() {
     let mut model = model();
-    press(&mut model, KeyCode::Char('n'), Modifiers::CONTROL);
+    press(&mut model, KeyCode::Right, Modifiers::ALT);
     update(&mut model, listed(&["alpha/aria"]));
     let after_list = (model.focused().map(str::to_owned), model.world_ids().len());
-    press(&mut model, KeyCode::Char('n'), Modifiers::CONTROL);
+    press(&mut model, KeyCode::Right, Modifiers::ALT);
     let tabs = support::row_of(&draw_at(&mut model, 80, 24), 0, 0..80);
     assert_eq!(
         (after_list, model.focused(), tabs.contains("bryn")),
@@ -4031,7 +4028,7 @@ fn a_removed_world_loses_its_tab_and_focus() {
 #[test]
 fn a_focus_that_moves_from_a_removed_world_is_told() {
     let mut model = model();
-    press(&mut model, KeyCode::Char('n'), Modifiers::CONTROL);
+    press(&mut model, KeyCode::Right, Modifiers::ALT);
     update(&mut model, listed(&["alpha/aria"]));
     assert_eq!(
         notices_of(
@@ -4053,12 +4050,12 @@ fn a_failed_list_after_a_change_asks_again_at_the_next_message() {
 #[test]
 fn a_world_that_comes_back_keeps_its_lines() {
     let mut model = model();
-    press(&mut model, KeyCode::Char('n'), Modifiers::CONTROL);
+    press(&mut model, KeyCode::Right, Modifiers::ALT);
     send_line(&mut model, "beta/bryn", "hello", &[]);
     type_text(&mut model, "half a pose");
     update(&mut model, listed(&["alpha/aria"]));
     update(&mut model, listed(&["alpha/aria", "beta/bryn"]));
-    press(&mut model, KeyCode::Char('n'), Modifiers::CONTROL);
+    press(&mut model, KeyCode::Right, Modifiers::ALT);
     let rows = block_rows(&mut model, "main");
     assert!(
         model.focused() == Some("beta/bryn")
@@ -4577,12 +4574,12 @@ fn a_command_leaves_the_held_send() {
 #[test]
 fn a_send_in_another_world_leaves_the_held_send() {
     let mut model = cut_line();
-    press(&mut model, KeyCode::Char('n'), Modifiers::CONTROL);
+    press(&mut model, KeyCode::Right, Modifiers::ALT);
     assert_eq!(
         support::sends_of(&run_command(&mut model, "hi")),
         [("beta/bryn", "hi")]
     );
-    press(&mut model, KeyCode::Char('p'), Modifiers::CONTROL);
+    press(&mut model, KeyCode::Left, Modifiers::ALT);
     assert_eq!(enter(&mut model), []);
     assert_eq!(
         support::sends_of(&enter(&mut model)),
