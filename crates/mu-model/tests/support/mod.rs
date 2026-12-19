@@ -16,6 +16,7 @@ use mu_model::{
 };
 use mu_proto::{
     Event, EventKind, GetClientConfigResponse, NamedLayout, SearchLinesResponse, Source, World,
+    WorldState,
 };
 
 pub const ARIA: &str = "alpha/aria";
@@ -227,6 +228,16 @@ impl Rig {
         self.port.feed(Input::Listed(Ok(worlds.collect())));
     }
 
+    /// The server lists `worlds`, each in the state `connected`.
+    pub fn list_connected(&self, worlds: &[&str]) {
+        let worlds = worlds.iter().map(|id| World {
+            id: (*id).to_owned(),
+            state: WorldState::WORLD_STATE_CONNECTED.into(),
+            ..Default::default()
+        });
+        self.port.feed(Input::Listed(Ok(worlds.collect())));
+    }
+
     /// Gives `text` to the core, from the editor of the world in focus.
     pub fn send(&self, text: &str) -> Sent {
         self.send_seen(&self.seen(), text)
@@ -346,6 +357,15 @@ pub fn send_of(effects: &[Effect]) -> Option<Send> {
         Effect::Send(send) => Some(send.clone()),
         _ => None,
     })
+}
+
+/// The world and the text of each send of `effects` that goes to the server, in order.
+pub fn sends_of(effects: &[Effect]) -> Vec<(String, String)> {
+    let sends = effects.iter().filter_map(|effect| match effect {
+        Effect::Send(send) => Some((send.world().to_owned(), send.text().to_owned())),
+        _ => None,
+    });
+    sends.collect()
 }
 
 /// The calls of `SearchLines` of `effects`.

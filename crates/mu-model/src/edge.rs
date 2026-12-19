@@ -199,7 +199,9 @@ pub struct Snapshot {
     pub list_failure: Option<String>,
     /// Whether the core lost the server.
     pub lost: bool,
-    /// The count of the texts that the server did not answer yet, of all the worlds.
+    /// The count of the texts that the server did not answer yet, of all the worlds. It holds the
+    /// typed texts that wait for the end of a paced send, and no text of a paced send that did
+    /// not go yet.
     pub unsent: u32,
     /// The id of the world in focus.
     pub focus: Option<String>,
@@ -348,14 +350,27 @@ pub struct WorldInfo {
     pub connected_ms: Option<i64>,
     /// The time of the last send to the world from any client.
     pub sent_ms: Option<i64>,
-    /// The count of the texts that wait behind the one that is with the server.
+    /// The count of the typed texts that wait: behind the one that is with the server, or for
+    /// the end of the paced send of the world. No text of a paced send is in it.
     pub waiting: u32,
+    /// The paced send of the world, if it has one.
+    pub paced: Option<PacedInfo>,
     /// Whether a list of the worlds held the world, so that `line_break` is known.
     pub listed: bool,
     /// The text that the game reads as a line break inside one command, if the world has one.
     pub line_break: Option<String>,
     /// The editors of the layout of the world, in the order of the plan.
     pub editors: Vec<BlockId>,
+}
+
+/// The paced send of a world: several texts that go to the server one after the other, with a
+/// wait between two of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PacedInfo {
+    /// The count of the texts.
+    pub total: u32,
+    /// The number, from 1, of the text that is with the server or that goes next.
+    pub current: u32,
 }
 
 /// Whether a world is connected.
@@ -641,6 +656,9 @@ pub enum Command {
     /// Ask the game of a world for the list of its players. By default, it is the world that the
     /// client showed in focus.
     RefreshPlayerNames(Option<String>),
+    /// End the paced send of the world that the client showed in focus. Its texts that did not go
+    /// to the server go away. With no paced send of that world, add a notice.
+    SendStop,
     /// Ask the server for the list of the worlds, unless a list is with the server.
     ListWorlds,
     /// Put the block of this sentence on the screen.

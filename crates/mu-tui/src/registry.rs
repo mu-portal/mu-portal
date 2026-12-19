@@ -429,6 +429,7 @@ pub static ENTRIES: &[Entry] = &[
     shared(Group::Worlds, "connect"),
     shared(Group::Worlds, "disconnect"),
     shared(Group::Worlds, "refresh-player-names"),
+    shared(Group::Worlds, "send-stop"),
     shared(Group::Panes, "place"),
     shared(Group::Panes, "pane-hide"),
     shared(Group::Panes, "pane-size"),

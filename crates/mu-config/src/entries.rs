@@ -194,6 +194,7 @@ pub const ENTRY_NAMES: &[EntryName] = &[
     plain("connect"),
     plain("disconnect"),
     plain("refresh-player-names"),
+    plain("send-stop"),
     needs("place"),
     needs("pane-hide"),
     needs("pane-size"),

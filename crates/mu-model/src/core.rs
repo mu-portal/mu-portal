@@ -91,6 +91,20 @@ impl Core {
         self.act(|state| state.send(&seen, &text, mode))
     }
 
+    /// Starts a paced send of `texts` to `world`: the first text goes now, and each next text goes
+    /// `wait_ms` milliseconds after the server took the text before it. A paced send takes 1 to
+    /// 10,000 texts and a wait of at most 60,000 ms. Each text goes as it is, so none runs as a
+    /// command, and none goes into the history. A text that the client gives for `world` while the
+    /// paced send runs waits for its end.
+    ///
+    /// False if the paced send did not start, and a warning says why: a limit, a world that the
+    /// core does not have or that is not connected, or a world that has a paced send or a text
+    /// with no answer of the server.
+    #[must_use]
+    pub fn send_paced(&self, world: String, texts: Vec<String>, wait_ms: u32) -> bool {
+        self.act(|state| state.send_paced(&world, texts, wait_ms))
+    }
+
     /// Runs `command` of a client that showed `seen`. A command that names no target is for the
     /// world, the alert or the layout of `seen`, and never for a newer one. If that target is gone,
     /// the command does nothing, and a notice can say so. A step of the focus goes to the next world
