@@ -113,6 +113,19 @@ IF a run of `search-mark`, a second `search-range` or `search-quote` gives more 
 - **WHEN** the user selects a line with no mark and presses Ctrl+T
 - **THEN** a warning line holds `a quote holds at most 1000 lines`, and the bottom row of the frame holds `1000 marked`
 
+#### Scenario: A range past 1000 lines
+- **GIVEN** the journal holds the lines `alpha 1` to `alpha 600` and `beta 1` to `beta 500` of the game of `alpha/aria`
+- **AND** the user searched for `alpha` and marked its 600 lines with a range, and then searched for `beta` and opened a range over its 500 lines
+- **WHEN** the user presses Ctrl+R
+- **THEN** a warning line holds `a quote holds at most 1000 lines`
+- **AND** the range is still open: after Esc, the bottom row of the frame holds `600 marked`
+
+#### Scenario: The review key with a range past 1000 lines
+- **GIVEN** the marks and the open range of the scenario "A range past 1000 lines"
+- **WHEN** the user presses Alt+Enter
+- **THEN** a warning line holds `a quote holds at most 1000 lines`, and the view still shows the list
+- **AND** after Esc, the bottom row of the frame holds `600 marked`
+
 #### Scenario: A range of the size of the view
 - **GIVEN** the journal holds 1200 lines of the game for `alpha/aria`, and the user opened the lines around the newest one
 - **WHEN** the user presses Ctrl+R, and then Home until the selection does not move

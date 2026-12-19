@@ -97,14 +97,30 @@ IF the server refuses a text of a paced send, THEN the core SHALL end the paced 
 - **WHEN** the server gives no answer to `one` for 30 s
 - **THEN** a warning starts with `the send stopped: 0 of 2 sent`, and the server gets no `two`
 
+### Requirement: A refused typed text ends the paced send behind it
+IF the server refuses a typed text of a world while a text of a paced send waits behind it, THEN the core SHALL end the paced send as for a refusal of its own text. The refused typed text SHALL wait for the client, by the rules of a refused text. No text of the paced send SHALL wait for the client or go into the history.
+
+#### Scenario: A refused typed text before a paced send
+- **GIVEN** the client gave the text `look` for `alpha/aria`, and the server did not answer it yet
+- **AND** a paced send to `alpha/aria` with the texts `one` and `two` started after that
+- **WHEN** the server refuses `look` with the reason `down`
+- **THEN** a warning has the text `the send stopped: 0 of 2 sent (down)`, and the snapshot names no paced send
+- **AND** the client gets `look` for its editor and no other text, and the server gets no `one`
+
 ### Requirement: The end of the stream ends a paced send
-WHEN the stream of the server ends while a paced send runs, the core SHALL end the paced send and drop its texts, with a warning that holds the counts. The kept typed texts SHALL wait for the client, by the rules of a send that waited.
+WHEN the stream of the server ends while a paced send runs, the core SHALL end the paced send and drop its texts, with a warning that holds the counts. The kept typed texts SHALL wait for the client, by the rules of a send that waited. No text of the paced send SHALL wait for the client, also a text whose answer comes after the end of the stream.
 
 #### Scenario: The server stops
 - **GIVEN** a paced send to `alpha/aria` has the texts `one` and `two`, the server took `one`, and the client gave the text `look`
 - **WHEN** the stream of the server ends
 - **THEN** a warning starts with `the send stopped: 1 of 2 sent`
 - **AND** the snapshot names `alpha/aria` as a world with a returned text, and the client gets `look` for its editor
+
+#### Scenario: The stream ends with a text at the server
+- **GIVEN** a paced send to `alpha/aria` has the texts `one` and `two`, the server did not answer `one` yet, and the client gave the text `look`
+- **WHEN** the stream of the server ends, and the call of `one` then fails
+- **THEN** a warning starts with `the send stopped: 0 of 2 sent`
+- **AND** the client gets `look` for its editor and no other text
 
 ### Requirement: The entry send-stop ends the paced send of the world in focus
 The registry SHALL hold the entry `send-stop` in the group `Worlds`. It SHALL take no argument, and it SHALL run as a command. WHEN it runs, the core SHALL end the paced send of the world in focus and drop the texts that did not go to the server, with a notice that holds the count of the texts that went and the count of all texts. The kept typed texts SHALL then go. IF no paced send of that world runs, THEN the entry SHALL give a warning.

@@ -26,7 +26,7 @@ A layer of the world configuration SHALL take the table `quote` with the fields 
 `quote.escape` SHALL be a table of at most 32 entries. A key SHALL be one character that is no control character. A value SHALL be a text of 1 to 8 characters with no control character. A value that breaks one of these rules SHALL be an error that names the file and `quote.escape`.
 
 #### Scenario: The edges of an entry
-- **GIVEN** the game `alpha` sets `quote.escape` to a table with one of these entries: `"%" = "\\%"`, `"é" = "e"`, `"x" = "12345678"`, `"ab" = "x"`, `"" = "x"`, `"x" = ""`, `"x" = "123456789"`, and a tab as the key
+- **GIVEN** the game `alpha` sets `quote.escape` to a table with one of these entries: `"%" = "\\%"`, `"é" = "e"`, `"x" = "12345678"`, `"ab" = "x"`, `"" = "x"`, `"x" = ""`, `"x" = "123456789"`, a tab as the key, and `"x" = "a\tb"`, which is a value with a tab
 - **WHEN** the user runs `mu world list --config <dir>`
 - **THEN** the exit status is 0 for the first three entries
 - **AND** for each other entry, stderr names `games/alpha.toml` and `quote.escape`, and the exit status is 1

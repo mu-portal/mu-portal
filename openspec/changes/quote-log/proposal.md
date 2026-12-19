@@ -15,7 +15,7 @@ The change also builds the paced send, which sends several texts to a game one a
 - The world configuration gets the table `quote` with `prefix`, `escape`, `max_bytes`, `wait_ms` and `exclude`. `ListWorlds` gives the first four to each client.
 - The client core turns marked lines into sends: the text of each line with no color, each character of the escape table replaced, lines joined into groups under the size limit, and the prefix before each send.
 - The client core gets the paced send: one text after the other, each after the answer of the one before it and a wait. It is a part of the one interface that each client uses, so the terminal client and the later Mac app share it.
-- The built-in type `tinymux` gets values for a quote, and a live test sends a quote to the TinyMUX game of the repository. `pennmush` and `rhostmush` get those values from `tinymux`. A task reads the documentation of the two games first, and the plan changes if a fact differs.
+- The built-in type `tinymux` gets values for a quote, and a live test sends a quote to the TinyMUX game of the repository. `pennmush` and `rhostmush` get those values from `tinymux`. A task reads the documentation of the two games first. If a fact differs, the plan changes before the values ship.
 - A guide page tells how to quote, and states the risk of a prefix that makes the game evaluate the text.
 
 The change does not build these things:
@@ -33,7 +33,7 @@ What you notice:
 
 - Ctrl+G, S, Q runs the new entry `quote`. It opens the search view on the kind `IC lines` for the world in focus. `/quote dragon` opens it with that search text. With no world in focus, `quote` shows a warning and opens nothing.
 - Tab now cycles four kinds: all lines, game lines, IC lines, sent lines. Before, it cycled three.
-- An IC line is a line of the game with no stream other than `main`. So pages and channel lines are out, and so is each line that one of your line rules gives a stream. Streams cannot tell command output, room OOC chat or connect messages from poses. For those you set `quote.exclude`, a list of at most 32 regular expressions, and a line that one of them matches is no IC line.
+- An IC line is a line of the game with no stream other than `main`. So pages and channel lines are out, and so is each line that one of your line rules gives a stream. Streams cannot tell command output, room OOC chat or connect messages from poses. For those you set `quote.exclude`, a list of at most 32 regular expressions, and a line that one of them matches is no IC line. A pattern that is slow makes the search for IC lines of that world slow, and the log of the server names it. It does not stop the server from writing the lines of a game.
 - Ctrl+T marks or unmarks the selected line. Only a line of the game, of the world in focus, can be marked. A line that you sent cannot.
 - Ctrl+R starts a range at the selected line. While you move with any move key, each line between the start and the selection shows as marked. Ctrl+R again keeps the range as marks. Esc drops an open range first, and only the next Esc goes back or closes.
 - On the kind `IC lines`, Enter shows only IC lines around the selected line, in full text. On the other kinds that view is as before, and a range takes each line of the game between its ends.
@@ -87,7 +87,7 @@ Where the change differs from the convention of the field:
 ## Impact
 
 - `mu-proto`: one field in the request of `SearchLines`, and one message with the quote values in a world of `ListWorlds`. Both are additive.
-- `mu-core`: the table `quote` in the world configuration, the built-in type `tinymux`, the IC filter in the search of the journal, and `mu world show`.
+- `mu-core`: the table `quote` in the world configuration, the built-in type `tinymux`, the search for IC lines of the journal with its drop test, and `mu world show`.
 - `mu-server`: the handlers of `SearchLines` and `ListWorlds`.
 - `mu-model`: the kind of IC lines, the rules of a quote, the paced send, and the snapshot.
 - `mu-tui`: the search view, the keys, the theme part, and the top row.

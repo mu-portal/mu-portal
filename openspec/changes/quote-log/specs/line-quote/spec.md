@@ -128,6 +128,11 @@ WHEN a client asks for the plan of a quote with a world, lines and a prefix, the
 - **WHEN** the client asks for the plan of a quote with the line `one` and an empty prefix
 - **THEN** the plan holds 1 line, 1 text, the wait 1000 ms and an empty prefix
 
+#### Scenario: A world with the wait 0
+- **GIVEN** the reply of `ListWorlds` gave `alpha/aria` quote values with `wait_ms` 0
+- **WHEN** the client asks for the plan of a quote with the line `one` and an empty prefix
+- **THEN** the plan holds the wait 0 ms
+
 ### Requirement: A quote goes as a paced send
 WHEN the core takes a quote, it SHALL start a paced send to the world of the quote with the texts of the quote and the wait of the world. IF the paced send does not start, THEN the core SHALL NOT take the quote.
 

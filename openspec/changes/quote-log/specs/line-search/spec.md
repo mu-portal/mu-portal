@@ -56,6 +56,12 @@ The call SHALL match each exclude pattern of `quote.exclude` of the world of a l
 - **WHEN** a client calls `SearchLines` with no world, an empty query and `ic` set
 - **THEN** the reply holds that line
 
+#### Scenario: A pattern sees only the first KiB
+- **GIVEN** `global.toml` sets `match_kib = 8` and `quote.exclude = ['END$']`
+- **AND** the game of `alpha/aria` sent a line of 9000 letters `a` that ends with `END`, and the line `the END`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
+- **THEN** the reply holds the line of 9000 letters and no other event
+
 ### Requirement: A pattern that fails counts as no match
 IF a match of an exclude pattern passes the backtrack limit of the engine, or fails in another way, THEN that pattern SHALL count as no match for that line, and the call SHALL go on with the next pattern. The call SHALL NOT fail for it.
 
@@ -81,3 +87,24 @@ A call with `ic` set SHALL count each line that it reads against the limit of th
 - **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
 - **THEN** the reply holds no event, and it names where the next call goes on
 - **AND** a call from that place gives the line `Bob waves.`
+
+### Requirement: The exclude patterns of one call have a time limit
+The call SHALL add the times of the matches of its exclude patterns. WHEN that sum is above 1000 ms, the call SHALL stop after the current line, and the reply SHALL say where the next call goes on. IF one match takes more than 250 ms, THEN its result SHALL stand for its line, and the pattern SHALL count as no match for the rest of the call. The call SHALL NOT hold the lock of the journal during a match.
+
+#### Scenario: A call that passes the limit
+- **GIVEN** the world `alpha/aria` has the exclude pattern `^x`, and the journal holds the lines `a1` to `a9` of its game
+- **AND** each match of that pattern takes 200 ms
+- **WHEN** a search for the IC lines of `alpha/aria` reads from the oldest line
+- **THEN** the page holds the lines `a1` to `a6`, and it names where the next call goes on
+- **AND** a call from that place gives the lines `a7` to `a9`
+
+#### Scenario: A slow pattern is off for the rest of the call
+- **GIVEN** the world `alpha/aria` has the exclude patterns `^a` and `^b`, and the journal holds the lines `a1`, `a2` and `b1` of its game
+- **AND** the match of `^a` on the line `a1` takes more than 250 ms
+- **WHEN** a search for the IC lines of `alpha/aria` reads from the oldest line
+- **THEN** the page holds the line `a2` and no other line
+
+#### Scenario: A match outside the lock
+- **GIVEN** the journal holds the line `a1` of the game of `alpha/aria`
+- **WHEN** a search for the IC lines of `alpha/aria` asks whether a pattern drops `a1`, and the answer first appends the line `a2` to the journal
+- **THEN** the append succeeds, and the search ends

@@ -15,5 +15,5 @@ The live test of the family `tinymux` SHALL send one text of a quote whose size 
 
 #### Scenario: A group of the size of the limit
 - **GIVEN** a world of type `tinymux` that logged in
-- **WHEN** the world sends the text of a quote of lines of 70 letters, each with its number, that fill one group up to `max_bytes`
+- **WHEN** the world sends the text of a quote of lines of 70 letters, each with its number, and a last line of the length that makes the text exactly `max_bytes` bytes, with `%r` for each line feed
 - **THEN** a line from the game is equal to each line of the group, the last one included
