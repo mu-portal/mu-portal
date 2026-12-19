@@ -243,6 +243,69 @@ async fn the_watch_tells_each_change_of_the_list() {
     drop(dir);
 }
 
+/// The prefix of a quote that `ListWorlds` gives for `alpha/aria`.
+async fn prefix(server: &ServerProcess) -> String {
+    let worlds = server.client().list_worlds().await.unwrap();
+    let world = worlds.iter().find(|world| world.id == "alpha/aria");
+    let quote = world.expect("a world").quote.as_option();
+    quote.expect("the quote values").prefix.clone()
+}
+
+/// The table `quote` of a game file with the prefix `prefix`.
+fn quote_prefix(prefix: &str) -> String {
+    format!("[quote]\nprefix = \"{prefix}\"\n")
+}
+
+#[tokio::test]
+async fn new_values_after_a_reload() {
+    let game = |prefix| game_file("127.0.0.1", 4201, &quote_prefix(prefix));
+    let dir = ConfigDir::tcp_world(4201, "").file("games/alpha.toml", &game("say "));
+    let server = serving(&dir).start().await;
+    let before = prefix(&server).await;
+    let dir = dir.file("games/alpha.toml", &game("pose "));
+    reload(server.socket()).await;
+    assert_eq!(
+        (before.as_str(), prefix(&server).await.as_str()),
+        ("say ", "pose ")
+    );
+    drop(dir);
+}
+
+#[tokio::test]
+async fn a_client_learns_the_new_prefix() {
+    let (game, listening) = game().await;
+    let port = listening.addr().port();
+    let file = |prefix| game_file("127.0.0.1", port, &quote_prefix(prefix));
+    let dir =
+        ConfigDir::tcp_world(port, "autoconnect = true\n").file("games/alpha.toml", &file("say "));
+    let mut session = Session::start(serving(&dir)).await;
+    session
+        .kind("alpha/aria", EventKind::EVENT_KIND_CONNECTED, 0)
+        .await;
+    let mut watch = session.client.watch_config().await.unwrap();
+    let mut changes = async || {
+        wait_until(BOUND, "message of the watch", watch.next())
+            .await
+            .unwrap()
+            .expect("an open watch")
+            .list_changes
+    };
+    let start = changes().await;
+
+    let dir = dir.file("games/alpha.toml", &file("pose "));
+    reload(session.server.socket()).await;
+    let after = changes().await;
+
+    assert!(start < after, "{start} {after}");
+    assert_eq!(prefix(&session.server).await, "pose ");
+    assert_eq!(
+        states(&session.server).await,
+        [("alpha/aria".to_owned(), CONNECTED)]
+    );
+    assert_eq!(game.connects(), 1);
+    drop(dir);
+}
+
 #[tokio::test]
 async fn each_kind_of_change_prints_once() {
     let dir = ConfigDir::base().file("characters/alpha/ann.toml", "");

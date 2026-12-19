@@ -5,7 +5,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use connectrpc::ConnectError;
 use mu_config::PlayerName;
 use mu_core::{
-    Event, EventKind, Found, LineBreak, PortalError, Source, WorldId, WorldState, WorldStatus,
+    Event, EventKind, Found, LineBreak, PortalError, Quote, Source, WorldId, WorldState,
+    WorldStatus,
 };
 use mu_proto as proto;
 
@@ -78,6 +79,7 @@ pub fn world(
     status: WorldStatus,
     line_break: Option<&LineBreak>,
     name_commands: &[String],
+    quote: &Quote,
 ) -> proto::World {
     proto::World {
         id: id.to_string(),
@@ -85,6 +87,23 @@ pub fn world(
         next_attempt_ms: status.next_attempt.map(time_ms),
         line_break: line_break.map(|line_break| line_break.as_str().to_owned()),
         name_commands: name_commands.to_vec(),
+        quote: Some(quote_values(quote)).into(),
+        ..Default::default()
+    }
+}
+
+/// The schema message of the quote values of a world. It leaves out the exclude patterns, which
+/// only the server reads.
+fn quote_values(quote: &Quote) -> proto::QuoteValues {
+    proto::QuoteValues {
+        prefix: quote.prefix().to_owned(),
+        escape: quote
+            .escape()
+            .iter()
+            .map(|(character, text)| (character.to_string(), text.clone()))
+            .collect(),
+        max_bytes: quote.max_bytes(),
+        wait_ms: quote.wait_ms(),
         ..Default::default()
     }
 }

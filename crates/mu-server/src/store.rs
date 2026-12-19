@@ -21,7 +21,7 @@ use mu_core::world::{
     WorldLoad, merge_layers, parse_toml, resolve_with_global,
 };
 use mu_core::{
-    Hook, LuaHost, Note, Portal, PortalError, ResolvedWorld, Retired, WorldSetup, WorldState,
+    Hook, LuaHost, Note, Portal, PortalError, Quote, ResolvedWorld, Retired, WorldSetup, WorldState,
 };
 use sha2::{Digest as _, Sha256};
 use tokio::sync::{Mutex, watch};
@@ -796,6 +796,8 @@ pub struct Opened {
     pub global_rules: Rules,
     /// The scripts of `scripts/global` alone, which a fake world takes.
     pub global_scripts: Vec<Script>,
+    /// The table `quote` of `global.toml` alone, which a fake world takes.
+    pub global_quote: Quote,
     /// One notice for each bad entry under `clients/`.
     pub notices: Vec<Notice>,
 }
@@ -1119,7 +1121,8 @@ impl Store {
         report: NoticeSink,
     ) -> Result<Opened, ConfigError> {
         let (worlds, global) = resolve_with_global(&[&snapshot])?;
-        let (global_rules, global_scripts) = (global.rules, global.scripts);
+        let (global_rules, global_scripts, global_quote) =
+            (global.rules, global.scripts, global.quote);
         let part = ClientPart::new(&snapshot);
         let notices = part.notices();
         for notice in &notices {
@@ -1146,6 +1149,7 @@ impl Store {
             worlds,
             global_rules,
             global_scripts,
+            global_quote,
             notices,
         })
     }

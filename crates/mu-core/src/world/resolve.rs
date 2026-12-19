@@ -89,6 +89,8 @@ pub struct GlobalLayer {
     pub rules: Rules,
     /// The scripts, in the byte order of their file names.
     pub scripts: Vec<Script>,
+    /// The table `quote`. A field that the global layer does not set has its default.
+    pub quote: Quote,
 }
 
 /// Resolves each world as [`resolve`] does, and also gives the line rules and the scripts of
@@ -143,9 +145,19 @@ fn resolve_layers(
     }
     worlds.sort_by(|a, b| a.id.cmp(&b.id));
     let global: Vec<&Layer> = index.global.into_iter().collect();
+    let quote = match index
+        .global
+        .and_then(|layer| Some((layer, layer.fields.quote.as_ref()?)))
+    {
+        Some((layer, fields)) => {
+            Quote::new(fields).map_err(|error| ConfigError::of_field(&layer.origin, &error))?
+        }
+        None => Quote::default(),
+    };
     let global = GlobalLayer {
         rules: Rules::new(accumulate_rules(&global)?)?,
         scripts: accumulate_scripts(&global)?,
+        quote,
     };
     Ok((worlds, global))
 }

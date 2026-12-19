@@ -19,7 +19,7 @@ use crate::script::{Handler, Hook, Note};
 use crate::secret::{Secret, SecretSource};
 use crate::session::{self, Reply, Request, SessionParts, Settings, WorldState, WorldStatus};
 use crate::transport::Transport;
-use crate::world::{ImagesMode, LineBreak, ResolvedWorld};
+use crate::world::{ImagesMode, LineBreak, Quote, ResolvedWorld};
 
 /// One world with the source of its password, its transport and its scripts.
 pub struct WorldSetup {
@@ -414,6 +414,16 @@ impl Portal {
             .read()
             .get(world)
             .map(|entry| entry.published.borrow().images)
+    }
+
+    /// The quote values that the session of `world` holds, or none for a world that is not
+    /// listed.
+    #[must_use]
+    pub fn quote(&self, world: &WorldId) -> Option<Quote> {
+        self.router
+            .read()
+            .get(world)
+            .map(|entry| entry.published.borrow().quote.clone())
     }
 
     /// The journal of the server.

@@ -39,7 +39,7 @@ use crate::transport::Refused;
 use crate::transport::{ByteStream, Transport};
 use crate::who::{ListReader, PendingList};
 use crate::world::{
-    AntiIdle, ImagesMode, Keepalive, LineBreak, Login, MatchKib, Reconnect, ResolvedWorld,
+    AntiIdle, ImagesMode, Keepalive, LineBreak, Login, MatchKib, Quote, Reconnect, ResolvedWorld,
     idle_deadline,
 };
 
@@ -294,6 +294,7 @@ pub(crate) struct Published {
     pub(crate) line_break: Option<LineBreak>,
     pub(crate) names: Arc<NameSettings>,
     pub(crate) images: ImagesMode,
+    pub(crate) quote: Quote,
 }
 
 impl Settings {
@@ -303,6 +304,7 @@ impl Settings {
             line_break: self.line_break.clone(),
             names: Arc::clone(&self.names),
             images: self.images,
+            quote: self.world.quote.clone(),
         }
     }
 

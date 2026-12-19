@@ -784,6 +784,93 @@ mod tests {
         }
     }
 
+    /// A source that gives fixed layers.
+    struct Layers(Vec<Layer>);
+
+    impl LayerSource for Layers {
+        fn layers(&self) -> Result<Vec<Layer>, ConfigError> {
+            Ok(self.0.clone())
+        }
+    }
+
+    /// The world `alpha/aria` of a game that extends no type, with the table `quote` of its
+    /// character.
+    fn with_quote(quote: QuoteFields) -> ResolvedWorld {
+        let layer = |key, path: &str, fields| Layer {
+            key,
+            origin: LayerOrigin::File(path.to_owned()),
+            trust: Trust::Owner,
+            extends: None,
+            fields,
+        };
+        let game = LayerFields {
+            host: Some("mux.example.org".to_owned()),
+            port: Some(4201),
+            ..LayerFields::default()
+        };
+        let character = LayerFields {
+            quote: Some(quote),
+            ..LayerFields::default()
+        };
+        let layers = Layers(vec![
+            layer(LayerKey::Game("alpha".to_owned()), "games/alpha.toml", game),
+            layer(
+                LayerKey::Character("alpha/aria".parse().unwrap()),
+                "characters/alpha/aria.toml",
+                character,
+            ),
+        ]);
+        resolve(&[&layers]).unwrap().remove(0)
+    }
+
+    #[test]
+    fn a_change_of_each_quote_field_is_live() {
+        let old = with_quote(QuoteFields::default());
+        let equal = with_quote(QuoteFields::default());
+        assert_eq!(equal.changes_from(&old), Changes::default());
+        let escape = EscapeFields([("%".to_owned(), "%%".to_owned())].into());
+        for (field, quote) in [
+            (
+                "prefix",
+                QuoteFields {
+                    prefix: Some("say ".to_owned()),
+                    ..QuoteFields::default()
+                },
+            ),
+            (
+                "escape",
+                QuoteFields {
+                    escape: Some(escape),
+                    ..QuoteFields::default()
+                },
+            ),
+            (
+                "max_bytes",
+                QuoteFields {
+                    max_bytes: Some(100),
+                    ..QuoteFields::default()
+                },
+            ),
+            (
+                "wait_ms",
+                QuoteFields {
+                    wait_ms: Some(500),
+                    ..QuoteFields::default()
+                },
+            ),
+            (
+                "exclude",
+                QuoteFields {
+                    exclude: Some(vec!["^OOC".to_owned()]),
+                    ..QuoteFields::default()
+                },
+            ),
+        ] {
+            let changes = with_quote(quote).changes_from(&old);
+            assert!(changes.live, "{field}");
+        }
+    }
+
     fn backoff(initial: u32, max: u32) -> Backoff {
         Backoff::new(initial, max, 30).unwrap()
     }

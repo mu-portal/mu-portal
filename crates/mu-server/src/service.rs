@@ -960,6 +960,7 @@ impl proto::PortalService for PortalApi {
                     status,
                     self.portal.line_break(&id).as_ref(),
                     names.as_deref().map_or(&[], |names| names.names.commands()),
+                    &self.portal.quote(&id).unwrap_or_default(),
                 )
             })
             .collect();
