@@ -405,7 +405,7 @@ impl State {
         self.ask_fill();
     }
 
-    /// The answer of a step of the fill.
+    /// The answer of a step of the fill. A failed step gives a warning while the stream is up.
     pub(crate) fn on_fill(&mut self, result: Result<Box<SearchLinesResponse>, String>) {
         match result {
             Ok(answer) => {
@@ -414,7 +414,11 @@ impl State {
                 }
             }
             Err(reason) => {
-                if let Some(world) = self.fills.fail() {
+                // While the stream is lost, the loss has its own notice, and the fill runs again
+                // after the resume.
+                if let Some(world) = self.fills.fail()
+                    && !self.session.lost()
+                {
                     let text = format!("the input history of {world} did not load: {reason}");
                     self.show_notice(&Owner::World(world), Level::Warning, &text);
                 }

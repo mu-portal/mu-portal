@@ -719,6 +719,20 @@ fn the_server_refuses_the_read() {
 }
 
 #[test]
+fn a_fill_call_that_fails_when_the_stream_is_lost() {
+    let journal = [typed_event(ARIA, 1, "one")];
+    let (rig, _) = started(&journal);
+    rig.lose();
+    rig.search_fails("unavailable");
+    let warnings = rig.notices(ARIA, Level::Warning);
+    rig.resume();
+    assert_eq!(
+        (warnings, steps(&rig.take().0)),
+        (vec![], vec![step(ARIA, FillKind::Typed, 2)])
+    );
+}
+
+#[test]
 fn the_fill_runs_again_after_a_resume() {
     let journal = [typed_event(ARIA, 1, "one")];
     let (rig, _) = started(&journal);
