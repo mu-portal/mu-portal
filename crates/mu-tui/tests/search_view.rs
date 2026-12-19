@@ -1006,6 +1006,16 @@ fn older_lines() {
 }
 
 #[test]
+fn a_find_on_the_oldest_loaded_line() {
+    let journal = Journal::numbered(1, 300);
+    let mut app = opened(&journal);
+    typed(&mut app, &journal, "t201");
+    assert_eq!(selected(&app), Some("t201"));
+    key(&mut app, &journal, KeyCode::Up);
+    assert_eq!(selected(&app), Some("t200"));
+}
+
+#[test]
 fn newer_lines_than_the_search() {
     let mut app = opened(&Journal::numbered(1, 1));
     assert_eq!(list_rows(&mut app), ["t1"]);
@@ -1483,6 +1493,22 @@ fn a_mark_key_in_an_open_range() {
     ctrl(&mut app, &journal, 't');
     assert_eq!(marked(&mut app), Some(2));
     assert_eq!(marked_rows(&mut app), ["t8", "t9"]);
+    // The range no longer holds `t8`, and a mark of the key would stay.
+    key(&mut app, &journal, KeyCode::Down);
+    assert_eq!(marked(&mut app), Some(1));
+    assert_eq!(marked_rows(&mut app), ["t9"]);
+}
+
+#[test]
+fn a_find_key_with_no_search_text_during_a_range() {
+    let (mut app, journal) = ranged(2);
+    key(&mut app, &journal, KeyCode::Enter);
+    ctrl(&mut app, &journal, 'p');
+    ctrl(&mut app, &journal, 'n');
+    assert_eq!(marked(&mut app), Some(3));
+    // The range is still open, so the next line joins it.
+    key(&mut app, &journal, KeyCode::Up);
+    assert_eq!(marked(&mut app), Some(4));
 }
 
 #[test]

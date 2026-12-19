@@ -633,9 +633,9 @@ impl SearchView {
     }
 
     /// Starts a find for the next line that matches the search text on the side `toward` of the
-    /// selected line. It first keeps an open range. With an empty search text, it starts no find.
+    /// selected line. It first keeps an open range. With an empty search text, it does nothing.
     pub(crate) fn find(&mut self, toward: Toward) {
-        if self.in_review() || !self.keep_range() || self.text.trim().is_empty() {
+        if self.in_review() || self.text.trim().is_empty() || !self.keep_range() {
             return;
         }
         let from = self.selected_line().map(|line| line.seq);
@@ -682,7 +682,8 @@ impl SearchView {
     /// Takes the lines from the core. The view selects the line that a find gave. Else it keeps
     /// its line: the newest line that is not newer than the selected one, or the oldest line. A
     /// line that stays selected stays on its row of the screen. A move that ran at the newest
-    /// line goes on if newer lines came.
+    /// line goes on if newer lines came. If the selection came to the oldest line, the view asks
+    /// for older lines, as a move to that line does.
     pub(crate) fn set_lines(&mut self, lines: &[FoundLine], info: AroundInfo) {
         // The lines of the core go behind an open review step.
         if let Some(behind) = self.behind.take() {
@@ -693,7 +694,10 @@ impl SearchView {
                 offset: std::mem::replace(&mut self.offset, behind.offset),
                 centered: std::mem::replace(&mut self.centered, behind.centered),
             };
+            // The review step reads no line from the journal.
+            let asked = self.asks.len();
             self.set_lines(lines, info);
+            self.asks.truncate(asked);
             self.behind = Some(Behind {
                 lines: std::mem::replace(&mut self.lines, review.lines),
                 selected: std::mem::replace(&mut self.selected, review.selected),
@@ -741,6 +745,12 @@ impl SearchView {
             && self.held == seq
         {
             self.offset = (self.offset + now).saturating_sub(then);
+        }
+        // A find or new lines can bring the selection to the oldest line, as a move does.
+        let came = self.selected == Some(0) && then != Some((0, self.held));
+        let idle = !info.reading && !info.finding;
+        if came && idle && info.older && self.range_len() <= RANGE_ASKS_MAX {
+            self.ask(Ask::More(Toward::Older));
         }
     }
 

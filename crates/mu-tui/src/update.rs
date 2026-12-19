@@ -251,6 +251,7 @@ pub fn update_at(model: &mut Model, now_ms: i64, msg: Msg) -> Vec<Effect> {
 /// effect is that wait.
 pub fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
     let mut effects = step(model, msg);
+    follow_search(model);
     model.end_search();
     effects.extend(model.take_pictures());
     if model.tick == TickWait::Idle && model.needs_tick() {
@@ -736,6 +737,9 @@ fn follow_search(model: &mut Model) {
         }
     }
     model.sync();
+    // The lines that came can bring the selection to the oldest line, and the view then asks
+    // for older lines.
+    follow_search(model);
 }
 
 /// Enter in the review step of the search view: gives the core the quote of the marked lines.
