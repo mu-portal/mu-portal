@@ -12,7 +12,7 @@ The blocks SHALL be `tabs`, `output`, `editor` and `statusline`. `tabs` shows th
 #### Scenario: No tabs
 - **GIVEN** the layout in use holds the lines `output` and `editor below main`
 - **AND** a server has the fake worlds `alpha/aria` and `beta/bryn`
-- **WHEN** the user starts `mu client`, presses Ctrl+N, types `hi` and presses Enter
+- **WHEN** the user starts `mu client`, presses Alt+Right, types `hi` and presses Enter
 - **THEN** the screen shows no row with `alpha/aria`
 - **AND** the server records a player event `hi` for `beta/bryn`
 
@@ -123,9 +123,9 @@ Each `editor` after the first SHALL set its own id with `as`. Each editor SHALL 
 
 #### Scenario: One text for each world
 - **GIVEN** the layout of the scenario "Two editors keep two texts", the fake worlds `alpha/aria` and `beta/bryn`, and `scratch` holds `two` for `alpha/aria`
-- **WHEN** the user presses Ctrl+N
+- **WHEN** the user presses Alt+Right
 - **THEN** the editor `scratch` is empty
-- **WHEN** the user presses Ctrl+P
+- **WHEN** the user presses Alt+Left
 - **THEN** the editor `scratch` holds `two`
 
 #### Scenario: A second editor with no id

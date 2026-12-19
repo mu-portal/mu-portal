@@ -255,7 +255,7 @@ The style of `modal-match` and the style of `modal-selected` SHALL add to the st
 - **GIVEN** the client runs with the built-in theme
 - **WHEN** the user presses F1
 - **THEN** the cells of the heading `Editor` have the color `#c678dd` and bold
-- **AND** the cells of `ctrl+n` in the row of `focus-next` have the color `#e5c07b`
+- **AND** the cells of `alt+right` in the row of `focus-next` have the color `#e5c07b`
 
 #### Scenario: A theme that changes the selection
 - **GIVEN** `clients/global.toml` holds `[theme.modal-selected]` with `reverse = false` and `underline = true`
