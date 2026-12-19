@@ -1939,37 +1939,41 @@ fn a_world_with_a_running_send() {
 
 #[test]
 fn the_keys_of_the_marks_in_the_review_step() {
-    // The marks `two` and `four`, the search text `o`, and the selection on `two`. Without the
-    // rule, each key below changes a mark, the kinds or the selection behind the review step.
+    // The marks `one` and `two`, the search text `o`, and the selection on `three`. Without the
+    // rule, each key below changes a mark, the kinds, the selection or the lines behind the
+    // review step.
     let journal = ["one", "two", "three", "four"]
         .iter()
         .fold(Journal::default(), |journal, text| journal.game(ARIA, text));
     let mut app = opened(&journal);
-    ctrl(&mut app, &journal, 't');
     keys(&mut app, &journal, KeyCode::Up, 2);
     ctrl(&mut app, &journal, 't');
+    key(&mut app, &journal, KeyCode::Up);
+    ctrl(&mut app, &journal, 't');
     typed(&mut app, &journal, "o");
+    keys(&mut app, &journal, KeyCode::Down, 2);
+    assert_eq!(selected(&app), Some("three"));
+    let view = draw(&mut app);
     alt_enter(&mut app, &journal);
-    let before = draw(&mut app);
+    assert_eq!(list_rows(&mut app), ["one", "two"]);
+    let review = draw(&mut app);
     ctrl(&mut app, &journal, 't');
     ctrl(&mut app, &journal, 'r');
     key(&mut app, &journal, KeyCode::Tab);
     ctrl(&mut app, &journal, 'p');
     ctrl(&mut app, &journal, 'n');
     alt_enter(&mut app, &journal);
-    assert_eq!(draw(&mut app), before);
+    assert_eq!(draw(&mut app), review);
 
-    // The lines of the view are as they were before the review step.
+    // The view is as it was before the review step: its lines, its marks, its kinds, its search
+    // text and its selection.
     key(&mut app, &journal, KeyCode::Escape);
-    let (top, bottom) = (top_row(&mut app), bottom_row(&mut app));
-    assert!(top.contains("all lines"), "{top}");
-    assert!(!bottom.contains("match"), "{bottom}");
-    assert_eq!(search_row(&mut app), "> o");
-    assert_eq!(selected(&app), Some("two"));
-    assert_eq!(marked_rows(&mut app), ["two", "four"]);
+    assert_eq!(list_rows(&mut app), ["one", "two", "three", "four"]);
+    assert_eq!(selected(&app), Some("three"));
+    assert_eq!(draw(&mut app), view);
     // No range is open, so a move marks no other line.
-    key(&mut app, &journal, KeyCode::Up);
-    assert_eq!(marked(&mut app), Some(2));
+    key(&mut app, &journal, KeyCode::Down);
+    assert_eq!(marked_rows(&mut app), ["one", "two"]);
 }
 
 #[test]
