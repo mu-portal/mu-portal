@@ -63,10 +63,10 @@ If the server has no world, the top row shows `no worlds`, and the output shows 
 | Ctrl+J | Inserts a line break in the pose editor |
 | PageUp | Scrolls the lines back by the height of the pane less one row |
 | PageDown | Scrolls the lines forward by the height of the pane less one row |
-| Ctrl+N | Moves the focus to the next world |
-| Ctrl+P | Moves the focus to the world before |
+| Alt+Right, Alt+Down | Moves the focus to the next world |
+| Alt+Left, Alt+Up | Moves the focus to the world before |
 | Alt+1 to Alt+9 | Moves the focus to that world of the top row |
-| Up, Down | Walks through the texts that you sent to the world in focus |
+| Up, Down, Ctrl+P, Ctrl+N | Walks through the texts that you sent to the world in focus. In a pose of more than one line, the key first moves the cursor to the first or the last line |
 | Ctrl+R | Searches the texts that you sent to the world in focus, for the words that you type, in their order. Enter puts the selected text in the pose editor |
 | Ctrl+F | Searches the lines of the world in focus in the journal, also the lines of an earlier day, for the words that you type, in their order. Enter shows the selected line among the lines around it |
 | Esc | Dismisses the warning or the error in the alert bar |
