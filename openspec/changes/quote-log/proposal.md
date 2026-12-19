@@ -94,6 +94,7 @@ Where the change differs from the convention of the field:
 - `client-theme`: the part `modal-marked`.
 - `terminal-client`: the top row shows a paced send, and the count of the waiting texts holds the typed texts that wait for its end.
 - `key-sequences`: the default sequences `leader s q` and `leader w s`.
+- `history-search`: a key of an entry of the search view still moves the selection of the history search, so Ctrl+R again moves it as before.
 - `live-games`: a quote through the TinyMUX game.
 
 ## Impact

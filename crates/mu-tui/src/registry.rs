@@ -658,6 +658,20 @@ pub static ENTRIES: &[Entry] = &[
         Action::SearchFind(Toward::Newer),
     ),
     plain(
+        Group::Modal,
+        "search-mark",
+        "in the search view, mark the selected line of the game for a quote, or remove its mark",
+        false,
+        Action::SearchMark,
+    ),
+    plain(
+        Group::Modal,
+        "search-range",
+        "in the search view, start a range of marked lines at the selected line, or keep the open range",
+        false,
+        Action::SearchRange,
+    ),
+    plain(
         Group::Client,
         "leader",
         "wait for the next keys of a leader sequence",

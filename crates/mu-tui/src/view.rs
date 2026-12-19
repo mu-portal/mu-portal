@@ -274,6 +274,7 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
     );
     let styles = entry_styles(model);
     let selected = crate::theme::patch(model.theme.style(Part::ModalSelected), truecolor);
+    let marked = crate::theme::patch(model.theme.style(Part::ModalMarked), truecolor);
     let Some(open) = model.modal.as_mut() else {
         return;
     };
@@ -288,7 +289,7 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
     if let Some(view) = open.search_view() {
         let profile = &model.caps.profile;
         let list_styles = (lines, border, title, selected);
-        draw_search(frame, view, area, profile, &styles, list_styles);
+        draw_search(frame, view, area, profile, (&styles, marked), list_styles);
         return;
     }
     if let Some(menu) = open.menu() {
@@ -508,7 +509,7 @@ fn draw_search(
     view: &SearchView,
     area: Rect,
     profile: &Profile,
-    styles: &crate::entry_view::Styles,
+    (styles, marked): (&crate::entry_view::Styles, Style),
     (lines, border, title, selected): (Style, Style, Style, Style),
 ) {
     if area.width < 5 || area.height < 4 {
@@ -539,7 +540,13 @@ fn draw_search(
         height: inner.height.saturating_sub(1),
         ..inner
     };
-    draw_found(frame, view, list, profile, (styles.matched, selected));
+    draw_found(
+        frame,
+        view,
+        list,
+        profile,
+        (styles.matched, marked, selected),
+    );
     let row = padded(row);
     // The columns of `> ` and of the cursor.
     let room = usize::from(row.width.saturating_sub(3));
@@ -559,14 +566,15 @@ fn draw_search(
 
 /// The lines of `view` in `list`: each line with the styles of its text and with its wrap, and
 /// the last row of them on the last row of `list`. The characters that match the search text take
-/// the style `matched`, added to the style of their cell. Each row of the selected line takes the
-/// style `selected`. With no line, the last row holds [`SearchView::waits`].
+/// the style `matched`, added to the style of their cell. Each row of a marked line then takes the
+/// style `marked`, and each row of the selected line the style `selected` on top. With no line,
+/// the last row holds [`SearchView::waits`].
 fn draw_found(
     frame: &mut Frame,
     view: &SearchView,
     list: Rect,
     profile: &Profile,
-    (matched, selected): (Style, Style),
+    (matched, marked, selected): (Style, Style, Style),
 ) {
     let inner = padded(list);
     let shown = view.shown_rows(usize::from(inner.height));
@@ -600,12 +608,15 @@ fn draw_found(
             profile,
             frame.buffer_mut(),
         );
+        let whole = Rect {
+            y,
+            height: 1,
+            ..list
+        };
+        if view.is_marked(row.line) {
+            frame.buffer_mut().set_style(whole, marked);
+        }
         if Some(row.line) == view.selected() {
-            let whole = Rect {
-                y,
-                height: 1,
-                ..list
-            };
             frame.buffer_mut().set_style(whole, selected);
         }
     }

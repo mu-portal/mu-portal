@@ -134,6 +134,7 @@ fn the_built_in_values() {
                 ..Style::default()
             },
         ),
+        (Part::ModalMarked, style(rgb(0xe5, 0xc0, 0x7b), true, false)),
         (
             Part::ModalFilter,
             style(rgb(0x5c, 0x63, 0x70), false, false),

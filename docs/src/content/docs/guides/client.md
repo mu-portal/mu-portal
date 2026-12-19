@@ -450,6 +450,7 @@ underline = true
 | `modal-key` | The keys of an entry in the help and in the detail area |
 | `modal-match` | Each character that matches the filter or the search text. Its fields add to the style of the cell |
 | `modal-selected` | The selected row, also in the completion menu, the history search and the search view. Its fields add to the style of each cell of the row |
+| `modal-marked` | A marked row of the search view. Its fields add to the style of each cell of the row, under the style of `modal-selected` |
 | `modal-filter` | The text `type to filter` in an empty filter row or search row, the labels `group` and `keys` on the page of an entry, and the sign `⏎` in the history search and the search view |
 | `modal-name` | The name of an entry, and a value of the argument step |
 | `modal-argument` | The text of the argument of an entry, such as `[world]` |
@@ -507,6 +508,7 @@ The built-in theme sets no background color. Its values are:
 | `modal-key` | `fg = "#e5c07b"` |
 | `modal-match` | `fg = "#61afef"`, `bold = true` |
 | `modal-selected` | `reverse = true` |
+| `modal-marked` | `fg = "#e5c07b"`, `bold = true` |
 | `modal-filter` | `fg = "#5c6370"` |
 | `modal-name` | `fg = "#abb2bf"`, `bold = true` |
 | `modal-argument` | `fg = "#5c6370"` |
@@ -694,6 +696,8 @@ The keys of a modal, which `[keys.modal]` changes:
 | `tab` | `search-kinds` |
 | `ctrl+p` | `search-older` |
 | `ctrl+n` | `search-newer` |
+| `ctrl+t` | `search-mark` |
+| `ctrl+r` | `search-range` |
 | `f1` | `help` |
 | `ctrl+shift+p` | `commands` |
 | `ctrl+c` | `quit` |

@@ -1317,6 +1317,392 @@ fn f1_in_the_search_view() {
     assert_eq!((title(&app), app.input()), (None, "draft".to_owned()));
 }
 
+// The marks and the range.
+
+/// The warning of a change that gives more than 1000 marked lines.
+const TOO_MANY: &str = "a quote holds at most 1000 lines";
+
+/// The count before `marked` in the bottom row of the frame of the search view.
+fn marked(app: &mut Client) -> Option<usize> {
+    let bottom = bottom_row(app);
+    let (before, _) = bottom.split_once(" marked")?;
+    let digits = before.rsplit(|c: char| !c.is_ascii_digit()).next()?;
+    digits.parse().ok()
+}
+
+/// Whether `cell` has the color and the bold of `modal-marked` of the built-in theme.
+fn has_mark(cell: &ratatui::buffer::Cell) -> bool {
+    cell.fg == xterm(0xe5, 0xc0, 0x7b) && cell.modifier.contains(Modifier::BOLD)
+}
+
+/// The rows of the lines of the search view that have the style of `modal-marked`.
+fn marked_rows(app: &mut Client) -> Vec<String> {
+    let buffer = draw(app);
+    let area = box_of(app, &buffer);
+    (area.y + 1..area.bottom() - 2)
+        .filter(|y| has_mark(&buffer[(area.x + 2, *y)]))
+        .map(|y| support::row_of(&buffer, y, area.x + 2..area.right() - 2))
+        .collect()
+}
+
+/// Presses `code` `times` times.
+fn keys(app: &mut Client, journal: &Journal, code: KeyCode, times: usize) {
+    for _ in 0..times {
+        key(app, journal, code);
+    }
+}
+
+/// Presses Home until the line `text` is selected.
+fn home_to(app: &mut Client, journal: &Journal, text: &str) {
+    for _ in 0..20 {
+        if selected(app) == Some(text) {
+            return;
+        }
+        key(app, journal, KeyCode::Home);
+    }
+    panic!("{text} is not selected, but {:?}", selected(app));
+}
+
+/// The model with the search view on the lines `t1` to `t9`, with an open range from `t9` to
+/// the line that is `up` lines older.
+fn ranged(up: usize) -> (Client, Journal) {
+    let journal = Journal::numbered(1, 9);
+    let mut app = opened(&journal);
+    ctrl(&mut app, &journal, 'r');
+    keys(&mut app, &journal, KeyCode::Up, up);
+    (app, journal)
+}
+
+/// The model with the marks of `t1001` to `t1600` of the lines `t1` to `t1600`, and an open
+/// range from `t1000` to `t501`.
+fn past_the_limit() -> (Client, Journal) {
+    let journal = Journal::numbered(1, 1600);
+    let mut app = opened(&journal);
+    ctrl(&mut app, &journal, 'r');
+    home_to(&mut app, &journal, "t1001");
+    ctrl(&mut app, &journal, 'r');
+    assert_eq!(marked(&mut app), Some(600));
+    key(&mut app, &journal, KeyCode::Up);
+    ctrl(&mut app, &journal, 'r');
+    home_to(&mut app, &journal, "t501");
+    assert_eq!(marked(&mut app), Some(1100));
+    (app, journal)
+}
+
+/// Closes the search view of `app` and gives whether the pane holds the warning `text`.
+fn warned_after_close(app: &mut Client, journal: &Journal, text: &str) -> bool {
+    key(app, journal, KeyCode::Escape);
+    assert_eq!(title(app), None);
+    warnings(app).contains(&support::warning(text))
+}
+
+#[test]
+fn a_mark_and_its_removal() {
+    let journal = one_two_three();
+    let mut app = opened(&journal);
+    ctrl(&mut app, &journal, 't');
+    key(&mut app, &journal, KeyCode::Up);
+    ctrl(&mut app, &journal, 't');
+    let second = marked(&mut app);
+    ctrl(&mut app, &journal, 't');
+    assert_eq!((second, marked(&mut app)), (Some(2), Some(1)));
+}
+
+#[test]
+fn a_mark_on_a_sent_line() {
+    let journal = Journal::default().sent(ARIA, "wave bob");
+    let mut app = opened(&journal);
+    assert_eq!(list_rows(&mut app), ["> wave bob"]);
+    ctrl(&mut app, &journal, 't');
+    let bottom = bottom_row(&mut app);
+    assert!(!bottom.contains("marked"), "{bottom}");
+    let text = "only a game line can be marked";
+    assert!(warned_after_close(&mut app, &journal, text));
+}
+
+#[test]
+fn a_range_that_grows_and_shrinks() {
+    let (mut app, journal) = ranged(4);
+    let grown = (marked(&mut app), marked_rows(&mut app));
+    key(&mut app, &journal, KeyCode::Down);
+    assert_eq!(
+        grown,
+        (
+            Some(5),
+            ["t5", "t6", "t7", "t8", "t9"].map(str::to_owned).to_vec()
+        )
+    );
+    assert_eq!(marked(&mut app), Some(4));
+    assert_eq!(marked_rows(&mut app), ["t6", "t7", "t8", "t9"]);
+}
+
+#[test]
+fn a_range_upward_and_downward_of_its_start() {
+    let journal = Journal::numbered(1, 9);
+    let mut app = opened(&journal);
+    keys(&mut app, &journal, KeyCode::Up, 4);
+    ctrl(&mut app, &journal, 'r');
+    keys(&mut app, &journal, KeyCode::Down, 2);
+    assert_eq!(marked(&mut app), Some(3));
+    assert_eq!(marked_rows(&mut app), ["t5", "t6", "t7"]);
+}
+
+#[test]
+fn a_kept_range() {
+    let (mut app, journal) = ranged(4);
+    ctrl(&mut app, &journal, 'r');
+    keys(&mut app, &journal, KeyCode::Up, 2);
+    ctrl(&mut app, &journal, 't');
+    assert_eq!(marked(&mut app), Some(6));
+    assert_eq!(marked_rows(&mut app), ["t3", "t5", "t6", "t7", "t8", "t9"]);
+}
+
+#[test]
+fn a_range_over_sent_lines() {
+    let journal = Journal::default()
+        .game(ARIA, "one")
+        .sent(ARIA, "look")
+        .game(ARIA, "two");
+    let mut app = opened(&journal);
+    assert_eq!(list_rows(&mut app), ["one", "> look", "two"]);
+    ctrl(&mut app, &journal, 'r');
+    keys(&mut app, &journal, KeyCode::Up, 2);
+    assert_eq!(marked(&mut app), Some(2));
+    assert_eq!(marked_rows(&mut app), ["one", "two"]);
+}
+
+#[test]
+fn a_mark_key_in_an_open_range() {
+    let (mut app, journal) = ranged(1);
+    ctrl(&mut app, &journal, 't');
+    assert_eq!(marked(&mut app), Some(2));
+    assert_eq!(marked_rows(&mut app), ["t8", "t9"]);
+}
+
+#[test]
+fn typed_text_during_a_range() {
+    let (mut app, journal) = ranged(2);
+    let mut counts = Vec::new();
+    for code in [
+        KeyCode::Char('t'),
+        KeyCode::Char('2'),
+        KeyCode::Backspace,
+        KeyCode::Up,
+    ] {
+        key(&mut app, &journal, code);
+        counts.push(marked(&mut app));
+    }
+    assert_eq!(counts, [Some(3); 4]);
+    assert_eq!(marked_rows(&mut app), ["t7", "t8", "t9"]);
+}
+
+#[test]
+fn a_find_key_during_a_range() {
+    let journal = Journal::numbered(1, 9);
+    let mut app = searched(&journal, "t1");
+    key(&mut app, &journal, KeyCode::End);
+    ctrl(&mut app, &journal, 'r');
+    keys(&mut app, &journal, KeyCode::Up, 2);
+    assert_eq!(selected(&app), Some("t7"));
+    key(&mut app, &journal, KeyCode::Enter);
+    let count = marked(&mut app);
+    assert_eq!((selected(&app), count), (Some("t1"), Some(3)));
+}
+
+#[test]
+fn tab_during_a_range() {
+    let (mut app, journal) = ranged(2);
+    key(&mut app, &journal, KeyCode::Tab);
+    let top = top_row(&mut app);
+    assert!(top.contains("game lines"), "{top}");
+    assert_eq!(marked(&mut app), Some(3));
+    // The range is closed: a move adds no line to the marks.
+    key(&mut app, &journal, KeyCode::Up);
+    assert_eq!(marked(&mut app), Some(3));
+}
+
+#[test]
+fn typed_text_with_a_range_past_1000_lines() {
+    let (mut app, journal) = past_the_limit();
+    typed(&mut app, &journal, "x");
+    assert_eq!(search_row(&mut app), "> type to find");
+    key(&mut app, &journal, KeyCode::Escape);
+    assert_eq!(marked(&mut app), Some(600));
+    assert!(warned_after_close(&mut app, &journal, TOO_MANY));
+}
+
+#[test]
+fn another_kind_and_back() {
+    let journal = Journal::default().game(ARIA, "a cave").sent(ARIA, "look");
+    let mut app = opened(&journal);
+    key(&mut app, &journal, KeyCode::Up);
+    ctrl(&mut app, &journal, 't');
+    keys(&mut app, &journal, KeyCode::Tab, 3);
+    let top = top_row(&mut app);
+    assert!(top.contains("sent lines"), "{top}");
+    assert_eq!(list_rows(&mut app), ["> look"]);
+    assert_eq!(marked(&mut app), Some(1));
+    key(&mut app, &journal, KeyCode::Tab);
+    assert_eq!(marked_rows(&mut app), ["a cave"]);
+}
+
+#[test]
+fn a_mark_far_from_the_selection() {
+    let journal = Journal::numbered(1, 1500);
+    let mut app = opened(&journal);
+    ctrl(&mut app, &journal, 't');
+    for code in [KeyCode::Home, KeyCode::End] {
+        loop {
+            let before = selected(&app).map(str::to_owned);
+            key(&mut app, &journal, code);
+            assert_eq!(marked(&mut app), Some(1));
+            if selected(&app).map(str::to_owned) == before {
+                break;
+            }
+        }
+    }
+    assert_eq!(selected(&app), Some("t1500"));
+    assert_eq!(marked_rows(&mut app), ["t1500"]);
+}
+
+#[test]
+fn a_new_view_has_no_mark() {
+    let journal = one_two_three();
+    let mut app = opened(&journal);
+    ctrl(&mut app, &journal, 't');
+    assert_eq!(marked(&mut app), Some(1));
+    key(&mut app, &journal, KeyCode::Escape);
+    ctrl(&mut app, &journal, 'f');
+    let bottom = bottom_row(&mut app);
+    assert!(!bottom.contains("marked"), "{bottom}");
+    assert_eq!(marked_rows(&mut app), [] as [&str; 0]);
+}
+
+#[test]
+fn a_marked_line_in_a_range() {
+    let journal = Journal::numbered(1, 9);
+    let mut app = opened(&journal);
+    key(&mut app, &journal, KeyCode::Up);
+    ctrl(&mut app, &journal, 't');
+    key(&mut app, &journal, KeyCode::Down);
+    ctrl(&mut app, &journal, 'r');
+    keys(&mut app, &journal, KeyCode::Up, 2);
+    assert_eq!(marked(&mut app), Some(3));
+}
+
+#[test]
+fn the_line_1001() {
+    let journal = Journal::numbered(1, 1200);
+    let mut app = opened(&journal);
+    ctrl(&mut app, &journal, 'r');
+    to_the_end(&mut app, &journal, KeyCode::Home);
+    ctrl(&mut app, &journal, 'r');
+    assert_eq!(marked(&mut app), Some(1000));
+    // With no open range, the view reads older lines again.
+    home_to(&mut app, &journal, "t101");
+    ctrl(&mut app, &journal, 't');
+    assert_eq!(marked(&mut app), Some(1000));
+    assert!(warned_after_close(&mut app, &journal, TOO_MANY));
+}
+
+#[test]
+fn a_range_past_1000_lines() {
+    let (mut app, journal) = past_the_limit();
+    ctrl(&mut app, &journal, 'r');
+    // The range is still open.
+    assert_eq!(marked(&mut app), Some(1100));
+    key(&mut app, &journal, KeyCode::Escape);
+    assert_eq!(marked(&mut app), Some(600));
+    assert!(warned_after_close(&mut app, &journal, TOO_MANY));
+}
+
+#[test]
+fn a_range_of_the_size_of_the_view() {
+    let journal = Journal::numbered(1, 1200);
+    let mut app = opened(&journal);
+    ctrl(&mut app, &journal, 'r');
+    to_the_end(&mut app, &journal, KeyCode::Home);
+    let count = marked(&mut app);
+    assert_eq!((selected(&app), count), (Some("t201"), Some(1000)));
+}
+
+#[test]
+fn a_range_of_the_size_of_the_view_toward_newer_lines() {
+    let journal = Journal::numbered(1, 1200);
+    let mut app = opened(&journal);
+    to_the_end(&mut app, &journal, KeyCode::Home);
+    assert_eq!(selected(&app), Some("t1"));
+    ctrl(&mut app, &journal, 'r');
+    to_the_end(&mut app, &journal, KeyCode::End);
+    let count = marked(&mut app);
+    assert_eq!((selected(&app), count), (Some("t1000"), Some(1000)));
+}
+
+// The style of a marked row.
+
+/// The cells of the first `text` on the screen of `app`.
+fn cells_of(app: &mut Client, text: &str) -> Vec<ratatui::buffer::Cell> {
+    let buffer = draw(app);
+    let y = row_with(&buffer, text);
+    columns_of(&buffer, y, text)
+        .map(|x| buffer[(x, y)].clone())
+        .collect()
+}
+
+#[test]
+fn a_marked_row_and_the_selected_row() {
+    let journal = one_two_three();
+    let mut app = opened(&journal);
+    ctrl(&mut app, &journal, 't');
+    key(&mut app, &journal, KeyCode::Up);
+    let three = cells_of(&mut app, "three");
+    let marked = |cell: &ratatui::buffer::Cell| {
+        has_mark(cell) && !cell.modifier.contains(Modifier::REVERSED)
+    };
+    assert!(three.iter().all(marked), "{three:?}");
+    let two = cells_of(&mut app, "two");
+    let only_selected = |cell: &ratatui::buffer::Cell| {
+        cell.modifier.contains(Modifier::REVERSED) && !cell.modifier.contains(Modifier::BOLD)
+    };
+    assert!(two.iter().all(only_selected), "{two:?}");
+}
+
+#[test]
+fn a_marked_row_that_is_selected() {
+    let journal = one_two_three();
+    let mut app = opened(&journal);
+    ctrl(&mut app, &journal, 't');
+    let three = cells_of(&mut app, "three");
+    let both =
+        |cell: &ratatui::buffer::Cell| has_mark(cell) && cell.modifier.contains(Modifier::REVERSED);
+    assert!(three.iter().all(both), "{three:?}");
+}
+
+#[test]
+fn a_layer_sets_the_part() {
+    let journal = one_two_three();
+    let mut app = client();
+    let mut reply = GetClientConfigResponse {
+        revision: "a layer".to_owned(),
+        echo: "dim".to_owned(),
+        theme: support::builtin_theme(),
+        ..Default::default()
+    };
+    for (field, value) in [("bold", "false"), ("underline", "true")] {
+        let key = format!("modal-marked.{field}");
+        reply.theme.insert(key, value.to_owned());
+    }
+    app.apply_config(reply);
+    ctrl(&mut app, &journal, 'f');
+    ctrl(&mut app, &journal, 't');
+    key(&mut app, &journal, KeyCode::Up);
+    let three = cells_of(&mut app, "three");
+    let styled = |cell: &ratatui::buffer::Cell| {
+        cell.modifier.contains(Modifier::UNDERLINED) && !cell.modifier.contains(Modifier::BOLD)
+    };
+    assert!(three.iter().all(styled), "{three:?}");
+}
+
 // A failed call.
 
 #[test]

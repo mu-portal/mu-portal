@@ -1,0 +1,59 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: The keys move the selection
+While the history search is open, `modal-up` and `modal-down` SHALL move the selection by one row up and down. The other move entries SHALL move it as they move the selection of the entry view. A move SHALL stop at the first and the last row. A key other than a printable character that `[keys]` binds to `history-search` SHALL run `modal-up` too, unless the modal context binds that key. A key that it binds to an entry of the search view, such as `search-range`, SHALL count as not bound.
+
+#### Scenario: Ctrl+R again
+- **GIVEN** the user sent `one`, `two` and `three` to the world in focus
+- **WHEN** the user presses Ctrl+R two times
+- **THEN** the row `two` is selected
+
+#### Scenario: Another key moves the selection
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+h" = "history-search"`, and the user sent `one` and `two` to the world in focus
+- **WHEN** the user presses Alt+H two times
+- **THEN** the row `one` is selected
+
+#### Scenario: A move with no match
+- **GIVEN** the history search is open, and the list shows the one row `no match`
+- **WHEN** the user presses Up, Down, PageUp, PageDown, Home or End, or turns the wheel
+- **THEN** the list still shows the one row `no match`, with no selection
+
+#### Scenario: A page and the ends of the list
+- **GIVEN** the client runs on a screen of 80 columns and 24 rows, the history of the world in focus holds `t1` to `t20`, sent in this order, and the user pressed Ctrl+R
+- **WHEN** the user presses PageUp, and then Up
+- **THEN** after PageUp the row `t11` is selected, and the bottom row of the frame holds `11-20/20`
+- **AND** after Up the row `t10` is selected, and the bottom row of the frame holds `10-19/20`
+- **AND** then Home selects `t1`, and End selects `t20`
+
+#### Scenario: The key of the search and a plain letter
+- **GIVEN** `clients/global.toml` holds `[keys.modal]` with `"r" = "modal-down"`, and the user sent `one` and `two` to the world in focus
+- **WHEN** the user presses Ctrl+R two times
+- **THEN** the row `one` is selected
+
+#### Scenario: A printable key types its character
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"~" = "history-search"`, the user sent `one` to the world in focus, and the editor is empty
+- **WHEN** the user presses `~` two times
+- **THEN** the search is open, and the search row holds `> ~`
+
+#### Scenario: The table of the modal keys wins
+- **GIVEN** `clients/global.toml` holds `[keys.modal]` with `"ctrl+r" = "none"`, and the user sent `one` and `two` to the world in focus
+- **WHEN** the user presses Ctrl+R two times
+- **THEN** the search is open, and the row `two` is selected
+
+#### Scenario: Up and Down
+- **GIVEN** the user sent `one`, `two` and `three` to the world in focus, and pressed Ctrl+R
+- **WHEN** the user presses Up two times and then Down
+- **THEN** the row `two` is selected
+
+#### Scenario: A move stops at each end
+- **GIVEN** the user sent `one` and `two` to the world in focus, and pressed Ctrl+R
+- **WHEN** the user presses Down, and then Up three times
+- **THEN** after Down the row `two` is selected
+- **AND** after the last Up the row `one` is selected
+
+#### Scenario: A key of the search view under the key of the search
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+t" = "history-search"`, and the user sent `one` and `two` to the world in focus
+- **WHEN** the user presses Ctrl+T two times
+- **THEN** the row `one` is selected

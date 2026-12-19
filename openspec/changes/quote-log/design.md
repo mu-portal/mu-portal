@@ -141,6 +141,8 @@ The entry `quote` is an entry of the terminal client in `crates/mu-tui/src/regis
 
 Ctrl+P and Ctrl+N are free in the modal context. In the panes they run `focus-prev` and `focus-next`, and a key of the panes does not reach a modal. So the view can take both with no change of the keys of the panes.
 
+Ctrl+R is the default key of `history-search` in the panes, and a second Ctrl+R moves the selection of an open history search up, unless the modal context binds that key. The modal context now binds Ctrl+R to `search-range`. The entries of the search view do nothing in the history search. So a key that the modal context binds to one of them does not count there, and a second Ctrl+R still moves the selection of the history search.
+
 A terminal with no key protocol sends Ctrl+Enter as Enter. In such a terminal Ctrl+Enter runs `modal-run`, and Alt+Enter opens the review step.
 
 `crates/mu-config/src/theme.rs` gets the part `modal-marked`, by the pattern of `modal-selected`. The view draws the colors of the game first, then the style of `modal-match` on the matched characters, then the style of a marked row, and the style of the selected row on top.

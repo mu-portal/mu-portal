@@ -182,6 +182,10 @@ pub enum Action {
     SearchWorlds,
     /// In the search view, go to the next match on this side of the selected line.
     SearchFind(Toward),
+    /// In the search view, mark the selected line, or remove its mark.
+    SearchMark,
+    /// In the search view, start a range at the selected line, or keep the open range.
+    SearchRange,
 }
 
 /// What the loop must do after an update.
@@ -515,22 +519,33 @@ fn drop_text(model: &mut Model) {
     model.dropped |= model.seen.load.is_some();
 }
 
+/// The modal entries that act only in the search view.
+const SEARCH_VIEW_ENTRIES: [&str; 6] = [
+    "search-kinds",
+    "search-worlds",
+    "search-older",
+    "search-newer",
+    "search-mark",
+    "search-range",
+];
+
 /// The entry that `key` runs in the modal context. A key that the panes bind to `history-search`
 /// moves the selection of an open history search up, and a key that the panes bind to `search`
 /// does nothing in an open search view. Neither is true of a printable character, nor of a key
-/// that the modal context binds exactly.
+/// that the modal context binds exactly. An entry of the search view does nothing in the history
+/// search, so its key does not count as bound there.
 fn modal_entry(model: &Model, key: &KeyEvent) -> Option<EntryId> {
     let keys = model.keys.keymap(KeyContext::Modal);
+    let bound = keys.get_exact(key);
     let opens = |entry: &str| {
-        printable(key).is_none()
-            && model.keymap().get_exact(key) == Some(EntryId::of(entry))
-            && keys.get_exact(key).is_none()
+        printable(key).is_none() && model.keymap().get_exact(key) == Some(EntryId::of(entry))
     };
     let open = model.modal.as_ref()?;
-    if open.search().is_some() && opens("history-search") {
+    let idle = bound.is_none_or(|entry| SEARCH_VIEW_ENTRIES.contains(&entry.entry().name));
+    if open.search().is_some() && idle && opens("history-search") {
         return Some(EntryId::of("modal-up"));
     }
-    if open.search_view().is_some() && opens("search") {
+    if open.search_view().is_some() && bound.is_none() && opens("search") {
         return None;
     }
     keys.get(key)
@@ -680,13 +695,17 @@ fn open_search(model: &mut Model, entry: &str, kinds: SearchKinds, text: Option<
 }
 
 /// Gives the core what an open search view asks for: its lines, its search text, a find, and
-/// more lines after a move of the selection to an end of the lines.
+/// more lines after a move of the selection to an end of the lines. Shows the warning of the
+/// view, if its last change gave one.
 fn follow_search(model: &mut Model) {
     let Some(view) = model.modal.as_mut().and_then(Modal::search_view_mut) else {
         return;
     };
     let world = view.world().to_owned();
     let asks = view.take_asks();
+    if let Some(warning) = view.take_warning() {
+        model.say(Level::Warning, warning, false);
+    }
     if asks.is_empty() {
         return;
     }
@@ -1092,9 +1111,12 @@ fn act_modal(model: &mut Model, action: &Action) -> Vec<Effect> {
         Action::Help => open_view(model, Layout::Help),
         Action::Palette => open_view(model, Layout::Palette),
         Action::ModalClose => {
-            // On the page and in the argument step, the close returns to the list.
-            let open = model.modal.as_mut();
-            let left = open.is_some_and(|open| open.view_mut().is_some_and(EntryView::leave));
+            // On the page and in the argument step, the close returns to the list. In the search
+            // view, it drops an open range.
+            let left = model.modal.as_mut().is_some_and(|open| {
+                open.view_mut().is_some_and(EntryView::leave)
+                    || open.search_view_mut().is_some_and(SearchView::leave)
+            });
             if !left {
                 model.modal = None;
             }
@@ -1299,6 +1321,14 @@ fn act(model: &mut Model, action: Action, press: Option<&str>) -> Vec<Effect> {
         }
         Action::SearchFind(toward) => {
             act_search(model, |view| view.find(toward));
+            Vec::new()
+        }
+        Action::SearchMark => {
+            act_search(model, SearchView::mark);
+            Vec::new()
+        }
+        Action::SearchRange => {
+            act_search(model, SearchView::range);
             Vec::new()
         }
         // Each other action acts on the view or on the layout.

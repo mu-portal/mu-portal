@@ -3,7 +3,8 @@
 //! text, the kinds and the selection, it asks the core for lines and for a find, and it draws the
 //! lines that the core gives.
 
-use std::ops::Range;
+use std::collections::BTreeMap;
+use std::ops::{Range, RangeInclusive};
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
@@ -32,6 +33,16 @@ pub(crate) const TYPE_TO_FIND: &str = "type to find";
 pub const TEXT_MAX: usize = 1024;
 /// The most lines that the view holds, which is the most that the core holds.
 pub const LINES_MAX: u32 = 1000;
+/// The warning of a mark on a line that the player sent.
+pub(crate) const ONLY_GAME: &str = "only a game line can be marked";
+/// The warning of a change that gives more than [`MARKS_MAX`] marked lines.
+pub(crate) const TOO_MANY: &str = "a quote holds at most 1000 lines";
+/// The most marked lines, which is the most lines of a quote that the core takes.
+const MARKS_MAX: usize = 1000;
+/// The most lines of an open range for which the view still asks for more lines. The core reads
+/// 100 lines and holds at most [`LINES_MAX`], so past this count a read can drop a line of the
+/// range.
+const RANGE_ASKS_MAX: usize = 900;
 
 /// The form of a date and a time in the top row of the frame.
 const MINUTE: &str = "%Y-%m-%d %H:%M";
@@ -181,6 +192,13 @@ pub struct SearchView {
     pending: Option<(ModalMove, usize)>,
     /// The warning of the last call, if it failed and the view asked for nothing after it.
     failed: Option<String>,
+    /// The marked lines by their event, each as the core gave it. A mark stays when the view no
+    /// longer holds its line.
+    marks: BTreeMap<u64, FoundLine>,
+    /// The event of the line where the open range starts. The range ends at the selected line.
+    range: Option<u64>,
+    /// The warning of the last change, until the client shows it.
+    warning: Option<&'static str>,
     anchor: Anchor,
     zone: TimeZone,
 }
@@ -219,6 +237,9 @@ impl SearchView {
             note: None,
             pending: None,
             failed: None,
+            marks: BTreeMap::new(),
+            range: None,
+            warning: None,
             anchor,
             zone,
         };
@@ -307,18 +328,128 @@ impl SearchView {
     }
 
     /// Adds `text` to the end of the search text, with one space for each tab and each line
-    /// break. A text that does not fit in [`TEXT_MAX`] bytes loses its end.
+    /// break. A text that does not fit in [`TEXT_MAX`] bytes loses its end. A change of the text
+    /// first keeps an open range.
     pub(crate) fn type_text(&mut self, text: &str) {
-        if push_limited(&mut self.text, &one_line(text)) {
+        let mut next = self.text.clone();
+        if push_limited(&mut next, &one_line(text)) && self.keep_range() {
+            self.text = next;
             self.text_changed();
         }
     }
 
-    /// Removes the last character of the search text.
+    /// Removes the last character of the search text. A change of the text first keeps an open
+    /// range.
     pub(crate) fn erase(&mut self) {
-        if erase_last(&mut self.text) {
+        if !self.text.is_empty() && self.keep_range() && erase_last(&mut self.text) {
             self.text_changed();
         }
+    }
+
+    /// The lines of the open range that take a mark: the held lines of the game from the start
+    /// of the range to the selected line.
+    fn range_lines(&self) -> impl Iterator<Item = &FoundLine> {
+        let ends = self.range_ends();
+        let lines = self.lines.iter().map(|shown| &shown.line);
+        lines.filter(move |line| {
+            !line.sent && ends.as_ref().is_some_and(|ends| ends.contains(&line.seq))
+        })
+    }
+
+    /// The events of the two ends of the open range.
+    fn range_ends(&self) -> Option<RangeInclusive<u64>> {
+        let start = self.range?;
+        let end = self.selected_line()?.seq;
+        Some(start.min(end)..=start.max(end))
+    }
+
+    /// The count of the held lines of the open range, the sent lines included.
+    fn range_len(&self) -> usize {
+        let Some(ends) = self.range_ends() else {
+            return 0;
+        };
+        let lines = self.lines.iter();
+        lines.filter(|shown| ends.contains(&shown.line.seq)).count()
+    }
+
+    /// The count of the lines that are marked or in the open range.
+    #[must_use]
+    pub fn marked_count(&self) -> usize {
+        let ranged = self.range_lines();
+        let new = ranged.filter(|line| !self.marks.contains_key(&line.seq));
+        self.marks.len() + new.count()
+    }
+
+    /// Whether the line at the place `at` is marked or in the open range.
+    #[must_use]
+    pub(crate) fn is_marked(&self, at: usize) -> bool {
+        self.lines.get(at).is_some_and(|shown| {
+            let line = &shown.line;
+            let ends = self.range_ends();
+            let ranged = !line.sent && ends.is_some_and(|ends| ends.contains(&line.seq));
+            ranged || self.marks.contains_key(&line.seq)
+        })
+    }
+
+    /// Marks the selected line, or removes its mark. Only a line of the game takes a mark. While
+    /// a range is open, and with no selected line, it does nothing.
+    pub(crate) fn mark(&mut self) {
+        if self.range.is_some() {
+            return;
+        }
+        let Some(line) = self.selected_line().cloned() else {
+            return;
+        };
+        if self.marks.remove(&line.seq).is_some() {
+            return;
+        }
+        if line.sent {
+            self.warning = Some(ONLY_GAME);
+        } else if self.marks.len() >= MARKS_MAX {
+            self.warning = Some(TOO_MANY);
+        } else {
+            self.marks.insert(line.seq, line);
+        }
+    }
+
+    /// Opens a range that starts at the selected line. With an open range, it keeps the range:
+    /// each of its lines gets a mark, and the range closes.
+    pub(crate) fn range(&mut self) {
+        if self.range.is_some() {
+            self.keep_range();
+        } else {
+            self.range = self.selected_line().map(|line| line.seq);
+        }
+    }
+
+    /// Gives each line of the open range a mark and closes the range. If that gives more than
+    /// [`MARKS_MAX`] marked lines, the range stays open, and the view has the warning of the
+    /// limit. Gives whether no range is open then.
+    fn keep_range(&mut self) -> bool {
+        if self.range.is_none() {
+            return true;
+        }
+        if self.marked_count() > MARKS_MAX {
+            self.warning = Some(TOO_MANY);
+            return false;
+        }
+        let lines: Vec<FoundLine> = self.range_lines().cloned().collect();
+        for line in lines {
+            self.marks.entry(line.seq).or_insert(line);
+        }
+        self.range = None;
+        true
+    }
+
+    /// Drops the open range: its lines get no mark. Gives whether a range was open, so the view
+    /// stays open then.
+    pub(crate) const fn leave(&mut self) -> bool {
+        self.range.take().is_some()
+    }
+
+    /// The warning of the last change, one time.
+    pub(crate) const fn take_warning(&mut self) -> Option<&'static str> {
+        self.warning.take()
     }
 
     /// Gives the core the search text. A text that is not empty starts a find for the newest line
@@ -336,9 +467,9 @@ impl SearchView {
     }
 
     /// Starts a find for the next line that matches the search text on the side `toward` of the
-    /// selected line. With an empty search text, it does nothing.
+    /// selected line. It first keeps an open range. With an empty search text, it starts no find.
     pub(crate) fn find(&mut self, toward: Toward) {
-        if self.text.trim().is_empty() {
+        if !self.keep_range() || self.text.trim().is_empty() {
             return;
         }
         let from = self.selected_line().map(|line| line.seq);
@@ -348,8 +479,12 @@ impl SearchView {
     }
 
     /// Changes the kinds: all lines, then the lines of the game, then the IC lines, then the sent
-    /// lines. The view then shows the lines of the new kinds around the selected line.
+    /// lines. The view then shows the lines of the new kinds around the selected line. It first
+    /// keeps an open range.
     pub(crate) fn next_kinds(&mut self) {
+        if !self.keep_range() {
+            return;
+        }
         self.kinds = match self.kinds {
             SearchKinds::All => SearchKinds::Game,
             SearchKinds::Game => SearchKinds::Ic,
@@ -467,7 +602,9 @@ impl SearchView {
     }
 
     /// Moves the selection by `step`, with `rows` rows in view. A move to the oldest line asks
-    /// for older lines, and a move down from the newest line asks for newer ones.
+    /// for older lines, and a move down from the newest line asks for newer ones. While a range
+    /// is open, the view asks only if the range holds at most [`RANGE_ASKS_MAX`] lines, so no
+    /// line of the range leaves the lines that the core holds.
     pub(crate) fn move_selection(&mut self, step: ModalMove, rows: usize) {
         let before = self.selected;
         let count = self.lines.len();
@@ -483,6 +620,9 @@ impl SearchView {
             ModalMove::Top => false,
             ModalMove::Bottom => true,
         };
+        if self.range_len() > RANGE_ASKS_MAX {
+            return;
+        }
         if down && before.is_some() && before == count.checked_sub(1) {
             self.ask(Ask::More(Toward::Newer));
             self.pending = Some((step, rows));
@@ -511,19 +651,22 @@ impl SearchView {
 
     /// The text of the bottom row of the frame: `searching` while a find runs, or the side with
     /// no match after a find that gave no line. After a failed call, a view with lines has the
-    /// warning of that call here, because the view covers the warning line of the pane.
+    /// warning of that call here, because the view covers the warning line of the pane. Then
+    /// comes the count of the lines that are marked or in the open range, if there is one.
     #[must_use]
     pub fn footer(&self) -> String {
-        if let Some(failed) = self.failed.as_ref().filter(|_| !self.lines.is_empty()) {
-            return failed.clone();
-        }
+        let failed = self.failed.as_deref().filter(|_| !self.lines.is_empty());
         let note = match self.note {
-            _ if self.finds => SEARCHING,
-            Some(Toward::Older) => "no older match",
-            Some(Toward::Newer) => "no newer match",
-            None => "",
+            _ if failed.is_some() => failed,
+            _ if self.finds => Some(SEARCHING),
+            Some(Toward::Older) => Some("no older match"),
+            Some(Toward::Newer) => Some("no newer match"),
+            None => None,
         };
-        note.to_owned()
+        let count = self.marked_count();
+        let marked = (count > 0).then(|| format!("{count} marked"));
+        let parts = note.into_iter().chain(marked.as_deref());
+        parts.collect::<Vec<_>>().join(", ")
     }
 
     /// The date and the time `time_ms`, in milliseconds since the Unix epoch, in the zone of the
