@@ -154,7 +154,9 @@ fn the_edges_of_the_wait() {
 #[test]
 fn a_second_paced_send_to_the_same_world() {
     let rig = connected();
-    started(&rig, ARIA, &["one", "two"], 0);
+    // The server took `one`, so only the paced send that waits holds the world.
+    let one = started(&rig, ARIA, &["one", "two"], 1000);
+    accepted(&rig, &one);
     let begun = [
         start(&rig, ARIA, &["three"], 0),
         start(&rig, BRYN, &["four"], 0),

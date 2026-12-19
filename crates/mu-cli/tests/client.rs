@@ -3774,9 +3774,12 @@ async fn a_marked_row_in_24_bit_color() {
         .await;
     // Ctrl+F opens the search view with the answer selected.
     client.send(b"\x06");
+    // The view has a selected line only after its lines came, and the frame shows before that.
     client
-        .wait_rows("the search view", |rows| {
-            rows.iter().any(|row| row.contains("Search: alpha/aria"))
+        .wait_rows("the answer in the search view", |rows| {
+            let title = rows.iter().any(|row| row.contains("Search: alpha/aria"));
+            let line = |row: &String| row.trim_start().starts_with('│') && row.contains(SAID);
+            title && rows.iter().any(line)
         })
         .await;
     // Ctrl+T marks the answer, and Up moves the selection to the line above it.
