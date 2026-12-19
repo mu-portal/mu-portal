@@ -5277,3 +5277,112 @@ async fn the_search_view_finds_a_line_of_an_earlier_run() {
     let top = rows.first().expect("the top row");
     assert!(top.contains("Search: alpha/aria, all lines"), "{top}");
 }
+
+// The input history from the journal.
+
+/// The texts of the `typed` events of `alpha/aria` in the journal of `session`, the newest first,
+/// once the journal holds `count` of them.
+async fn typed_texts(session: &Session, count: usize) -> Vec<String> {
+    let request = mu_proto::SearchLinesRequest {
+        world: "alpha/aria".to_owned(),
+        kinds: vec![mu_proto::LineKind::LINE_KIND_TYPED.into()],
+        ..Default::default()
+    };
+    support::process::wait_until(BOUND, format_args!("{count} typed texts"), async {
+        loop {
+            let reply = session.client.search_lines(request.clone()).await.unwrap();
+            if reply.events.len() >= count {
+                break reply.events.into_iter().map(|event| event.text).collect();
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+}
+
+/// Presses Ctrl+R and waits until the history search lists `text`.
+async fn wait_in_the_history_search(client: &mut PtyClient, text: &str) {
+    client.send(b"\x12");
+    client
+        .wait_rows(text, |rows| {
+            rows.iter().any(|row| row.contains("History"))
+                && rows.iter().any(|row| row.contains(text))
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn the_history_survives_a_restart_of_the_client() {
+    let (session, mut client) = attached().await;
+    // Ctrl+J is the byte LF.
+    client.send(b"//me waves\rone\ntwo\r/search dragon\r");
+    client
+        .wait_rows("the search view", |rows| {
+            rows.iter().any(|row| row.contains("Search: alpha/aria"))
+        })
+        .await;
+    let texts = typed_texts(&session, 3).await;
+    assert_eq!(texts, ["/search dragon", "one\ntwo", "//me waves"]);
+    client.send(b"\x1b");
+    client
+        .wait_rows("the closed search view", |rows| {
+            !rows.iter().any(|row| row.contains("Search: alpha/aria"))
+        })
+        .await;
+    client.send(b"/quit\r");
+    let status = client.exit_within(BOUND).await.expect("the client exits");
+    assert!(status.success(), "{status:?}");
+
+    let mut client = PtyClient::start(session.server.socket(), session.server.dir().path());
+    client.wait_greeting().await;
+    wait_in_the_history_search(&mut client, "//me waves").await;
+    client.send(b"\x1b");
+    client
+        .wait_rows("the closed history search", |rows| {
+            !rows.iter().any(|row| row.contains("History"))
+        })
+        .await;
+    // Up gives `/search dragon`, then the text of two lines. In that text the next Up moves the
+    // cursor to its first line, and one more Up gives the oldest text.
+    client.send(b"\x1b[A\x1b[A\x1b[A\x1b[A");
+    client
+        .wait_rows("the oldest text in the editor", |rows| {
+            editor_rows(rows, 1) == ["//me waves"]
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn a_text_of_another_client_reaches_the_history() {
+    let (session, mut client) = attached().await;
+    client.send(b"\x12");
+    client
+        .wait_rows("the history search", |rows| {
+            rows.iter().any(|row| row.contains("History"))
+        })
+        .await;
+    session
+        .client
+        .record_typed("alpha/aria", "+who")
+        .await
+        .unwrap();
+    client
+        .wait_rows("the text of the other client", |rows| {
+            rows.iter().any(|row| row.contains("+who"))
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn a_journal_from_before_the_change() {
+    let session = Session::with_worlds(TWO_WORLDS).await;
+    // A server before the change wrote only the sent line of a text.
+    session
+        .client
+        .send_text("alpha/aria", "/me waves")
+        .await
+        .unwrap();
+    let mut client = PtyClient::start(session.server.socket(), session.server.dir().path());
+    client.wait_greeting().await;
+    wait_in_the_history_search(&mut client, "//me waves").await;
+}
