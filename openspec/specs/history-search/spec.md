@@ -249,7 +249,7 @@ The list SHALL show each text in one row. Each line break SHALL show as `⏎` in
 - **THEN** the three cells of `bob` in the row `a⏎bob` have the color `#61afef` and bold
 
 ### Requirement: The keys move the selection
-While the history search is open, `modal-up` and `modal-down` SHALL move the selection by one row up and down. The other move entries SHALL move it as they move the selection of the entry view. A move SHALL stop at the first and the last row. A key other than a printable character that `[keys]` binds to `history-search` SHALL run `modal-up` too, unless `[keys.modal]` binds that key.
+While the history search is open, `modal-up` and `modal-down` SHALL move the selection by one row up and down. The other move entries SHALL move it as they move the selection of the entry view. A move SHALL stop at the first and the last row. A key other than a printable character that `[keys]` binds to `history-search` SHALL run `modal-up` too, unless the modal context binds that key. A key that it binds to an entry of the search view, such as `search-range`, SHALL count as not bound.
 
 #### Scenario: Ctrl+R again
 - **GIVEN** the user sent `one`, `two` and `three` to the world in focus
@@ -298,6 +298,11 @@ While the history search is open, `modal-up` and `modal-down` SHALL move the sel
 - **WHEN** the user presses Down, and then Up three times
 - **THEN** after Down the row `two` is selected
 - **AND** after the last Up the row `one` is selected
+
+#### Scenario: A key of the search view under the key of the search
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+t" = "history-search"`, and the user sent `one` and `two` to the world in focus
+- **WHEN** the user presses Ctrl+T two times
+- **THEN** the row `one` is selected
 
 ### Requirement: Enter puts the text in the editor
 WHEN the user runs `modal-run` in the history search, the client SHALL close the search and put the whole selected text in the editor, with the cursor at its end. It SHALL NOT send the text. IF no row is selected, THEN `modal-run` SHALL do nothing.
