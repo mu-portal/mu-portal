@@ -1,0 +1,3 @@
+kind: Added
+body: The client can quote lines of the log back to the game. Run `/quote` or press Ctrl+F, mark lines with Ctrl+T or a range with Ctrl+R, and press Alt+Enter to review the quote. Enter then sends it with a wait between two texts, and `/send-stop` stops it. The table `[quote]` of a world sets the prefix, the escape table, the size limit and the wait.
+time: 2026-12-19T11:17:13.962638-05:00
