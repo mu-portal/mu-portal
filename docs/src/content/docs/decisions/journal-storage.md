@@ -114,6 +114,35 @@ The file of the format 2 had 299 MB, and the file of the format 3 had 386 MB. So
 
 The longest call is a search text of common words in an order that no line holds. The index then gives 20,000 lines to one call, and the match rule refuses each one. The step of 20,000 rows is the limit of that case.
 
+### What a search for IC lines costs
+
+An IC line is a line of the game whose one stream is `main`, and which no exclude pattern of its world matches. A search for IC lines reads the lines of `main` from the journal, and then it asks the exclude patterns about each line. The read holds the lock of the journal. The matches run after the read, without the lock.
+
+The example `ic_search_cost` of `mu-core` measures three calls. Each call reads from the newest line, with the step of 20,000 rows. These numbers come from a release build on a laptop with an Apple M4 Max. Each journal file held 1 million lines of the game of one world.
+
+| Call | Time | Rows examined |
+|---|---|---|
+| 32 patterns that match no line, on lines of 80 characters, for 100 lines | 0.4 milliseconds | 100 |
+| One pattern at the backtrack limit, on lines of 40 letters `a`, for 100 lines | 1000 to 1011 milliseconds | 100 |
+| A pattern that drops each line, on lines of 80 characters, for 1 line | 220 to 260 milliseconds | 20,000 |
+
+The first and the third time are the median of 5 runs. The second time is the range of 60 runs.
+
+The pattern of the second call is `^(a|aa)+\1b`. On a line of 40 letters `a`, the match passes the backtrack limit of the engine and fails after about 13 milliseconds. A match that fails counts as no match, so the line stays. The call stops after the line with which its matches took more than 1000 milliseconds together. So the call judged 88 to 96 lines, and it took at most the time of one match more than 1000 milliseconds. The read of the journal took 0.15 milliseconds of that time.
+
+The third call asks for one line, and the pattern drops each line. So the server reads the journal again after each dropped line, 20,000 times in one call. One read takes about 12 microseconds.
+
+A second thread appended lines to the journal while the second call ran. Before each run, it also appended for 1 second with no search. It appended about 19,000 lines a second in both cases, and the longest wait of an append was about 1 millisecond in most runs.
+
+| Appends | Runs | Runs with a wait of more than 100 milliseconds | Longest wait |
+|---|---|---|---|
+| While the second call ran | 91 | 4 | 307 milliseconds |
+| With no search | 90 | 2 | 116 milliseconds |
+
+The search holds the lock for 0.15 milliseconds in one call, so it cannot make an append wait for 100 milliseconds. Long waits also came with no search. The measurement did not find their cause. The lines of this file are all equal, so the index holds one very long list for them, and that is probably why some records took long.
+
+To measure again, run `cargo run -p mu-core --release --locked --example ic_search_cost -- <directory>`. The program keeps its two journal files in the directory.
+
 ## The hash chain
 
 The genesis hash is the hash before the first event:
