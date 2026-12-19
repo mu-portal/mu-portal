@@ -477,7 +477,7 @@ A reply ends at its last line, after 500 lines, or 10 seconds after its first li
 
 ## Quotes of the log
 
-The client can send lines of the log of a world back to the game. Such a send is a quote. The table `[quote]` tells mu how a world takes a quote. A built-in type sets the table for its server, so most games need no change. A game file, a type in `types/`, a character file or `global.toml` can set each field:
+The client can send lines of the log of a world back to the game. Such a send is a quote. The part [A quote of the log](/guides/client/#a-quote-of-the-log) of the client guide tells how to make one. The table `[quote]` tells mu how a world takes a quote. A built-in type sets the table for its server, so most games need no change. A game file, a type in `types/`, a character file or `global.toml` can set each field:
 
 ```toml
 # games/alpha.toml
