@@ -35,13 +35,19 @@ A paced send SHALL take 1 to 10,000 texts and a wait of 0 to 60,000 ms. IF a pac
 - **THEN** only the first paced send starts
 
 ### Requirement: A world has one paced send at a time
-IF a paced send to a world runs, THEN the core SHALL NOT start a second one to that world, and it SHALL give a warning that names the world. A paced send to another world SHALL start.
+IF a paced send to a world runs, or the server did not answer a text of that world yet, THEN the core SHALL NOT start a paced send to that world, and it SHALL give a warning that names the world. A paced send to another world SHALL start. A text of a paced send SHALL NOT wait behind another text of its world.
 
 #### Scenario: A second paced send to the same world
 - **GIVEN** a paced send to `alpha/aria` runs
 - **WHEN** the core gets a paced send to `alpha/aria`, and one to `beta/bryn`
 - **THEN** the paced send to `beta/bryn` starts, and the second one to `alpha/aria` does not
 - **AND** a warning has the text `a send to alpha/aria still runs`
+
+#### Scenario: A typed text with no answer
+- **GIVEN** the client gave the text `look` for `alpha/aria`, and the server did not answer it yet
+- **WHEN** the core gets a paced send to `alpha/aria` with the texts `one` and `two`
+- **THEN** the paced send does not start, and a warning has the text `a send to alpha/aria still runs`
+- **AND** the server then takes `look`, and it gets no `one`
 
 ### Requirement: A paced send needs a connected world
 IF the world of a paced send is not in the state `connected`, or the core does not have that world, THEN the core SHALL NOT start the paced send, and it SHALL give a warning that names the world. It SHALL send nothing.
@@ -51,6 +57,11 @@ IF the world of a paced send is not in the state `connected`, or the core does n
 - **WHEN** the core gets a paced send to `alpha/aria`
 - **THEN** the paced send does not start, and the server gets no call of `Send`
 - **AND** a warning has the text `alpha/aria is not connected`
+
+#### Scenario: A world that the core does not have
+- **WHEN** the core gets a paced send to `gamma/gil`, which the server does not list
+- **THEN** the paced send does not start, and the server gets no call of `Send`
+- **AND** a warning has the text `no world is named gamma/gil`
 
 ### Requirement: A text of a paced send is no command and no history
 The core SHALL give each text of a paced send to the server as it is. A text that starts with `/` SHALL NOT run as a command. The history of the world SHALL NOT take a text of a paced send.
@@ -96,16 +107,6 @@ IF the server refuses a text of a paced send, THEN the core SHALL end the paced 
 - **GIVEN** a paced send to `alpha/aria` has the texts `one` and `two`
 - **WHEN** the server gives no answer to `one` for 30 s
 - **THEN** a warning starts with `the send stopped: 0 of 2 sent`, and the server gets no `two`
-
-### Requirement: A refused typed text ends the paced send behind it
-IF the server refuses a typed text of a world while a text of a paced send waits behind it, THEN the core SHALL end the paced send as for a refusal of its own text. The refused typed text SHALL wait for the client, by the rules of a refused text. No text of the paced send SHALL wait for the client or go into the history.
-
-#### Scenario: A refused typed text before a paced send
-- **GIVEN** the client gave the text `look` for `alpha/aria`, and the server did not answer it yet
-- **AND** a paced send to `alpha/aria` with the texts `one` and `two` started after that
-- **WHEN** the server refuses `look` with the reason `down`
-- **THEN** a warning has the text `the send stopped: 0 of 2 sent (down)`, and the snapshot names no paced send
-- **AND** the client gets `look` for its editor and no other text, and the server gets no `one`
 
 ### Requirement: The end of the stream ends a paced send
 WHEN the stream of the server ends while a paced send runs, the core SHALL end the paced send and drop its texts, with a warning that holds the counts. The kept typed texts SHALL wait for the client, by the rules of a send that waited. No text of the paced send SHALL wait for the client, also a text whose answer comes after the end of the stream.

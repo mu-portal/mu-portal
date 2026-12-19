@@ -382,6 +382,11 @@ IF a run of `search-mark`, a second `search-range` or `search-quote` gives more 
 - **WHEN** the user presses Ctrl+R, and then Home until the selection does not move
 - **THEN** the row of `t201` is selected, and the bottom row of the frame holds `1000 marked`
 
+#### Scenario: A range of the size of the view toward newer lines
+- **GIVEN** the journal holds the lines `t1` to `t1200` of the game for `alpha/aria`, the search view is open, and the user pressed Home until the selection did not move
+- **WHEN** the user presses Ctrl+R, and then End until the selection does not move
+- **THEN** the row of `t1000` is selected, and the bottom row of the frame holds `1000 marked`
+
 ### Requirement: A key opens the review step
 WHEN the user runs `search-quote` with at least one marked line, the search view SHALL show the review step. The review step SHALL show each marked line and no other line, with the oldest at the top, each with its whole text, with its wrap and with no color of the game. IF no line is marked, THEN `search-quote` SHALL do nothing, and the client SHALL show a warning.
 

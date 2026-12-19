@@ -41,12 +41,17 @@ The text of a line in a quote SHALL be the text of the line with no code of a co
 - **THEN** the one text of the quote is `é ] x`
 
 ### Requirement: With no groups each line is one text
-WHILE the world has `max_bytes` 0 or no line break, the core SHALL make one text for each line that holds a character other than white space. It SHALL drop each other line.
+WHILE the world has `max_bytes` 0 or no line break, the core SHALL make one text for each line that holds a character other than white space. It SHALL drop each other line. The core SHALL judge this on the text of the line before the escape.
 
 #### Scenario: Three lines and an empty line
 - **GIVEN** the world `alpha/aria` has no quote value and the line break `%r`
 - **WHEN** the client gives a quote with the lines `one`, an empty line, a line of two spaces, and `two`, and the prefix `@emit `
 - **THEN** the texts of the quote are `@emit one` and `@emit two`
+
+#### Scenario: An escape of the space
+- **GIVEN** the world `alpha/aria` has no line break, and its escape table has one entry, a space to `%b`
+- **WHEN** the client gives a quote with the line `a b` and a line of two spaces, and an empty prefix
+- **THEN** the one text of the quote is `a%bb`
 
 #### Scenario: A size limit and no line break
 - **GIVEN** the world `beta/bryn` has `max_bytes` 100 and no line break
@@ -86,7 +91,7 @@ IF one line with the prefix is longer than `max_bytes`, THEN the core SHALL make
 - **THEN** the texts of the quote are `@emit ab`, `@emit ` with the 30 letters `x`, and `@emit cd`
 
 ### Requirement: A group keeps an empty line only inside it
-A group SHALL NOT start or end with a line that holds no character other than white space. The core SHALL drop such a line at the start and at the end of a group, and SHALL keep it between two other lines of a group.
+A group SHALL NOT start or end with a line that holds no character other than white space before the escape. The core SHALL drop such a line at the start and at the end of a group, and SHALL keep it between two other lines of a group.
 
 #### Scenario: An empty line between two paragraphs
 - **GIVEN** the world `alpha/aria` has the line break `%r` and `max_bytes` 100
@@ -122,6 +127,11 @@ WHEN a client asks for the plan of a quote with a world, lines and a prefix, the
 - **WHEN** the client asks for the plan of a quote with the lines `aaaa`, `bbbb`, `cccc` and an empty line, and the prefix `@emit `
 - **THEN** the plan holds 3 lines, 2 texts, the wait 500 ms and the prefix `@emit `
 - **AND** the server gets no call of `Send`
+
+#### Scenario: An empty line inside a group counts
+- **GIVEN** the world `alpha/aria` has the line break `%r` and `max_bytes` 100
+- **WHEN** the client asks for the plan of a quote with the lines `one`, an empty line and `two`, and an empty prefix
+- **THEN** the plan holds 3 lines and 1 text
 
 #### Scenario: A world with no quote value
 - **GIVEN** the world `alpha/aria` has no quote value

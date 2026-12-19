@@ -56,7 +56,7 @@ The world configuration compiles each text of `quote.exclude` with the function 
 
 For a call with `ic`, the handler takes the patterns and the `match_kib` of each world from the portal, as it takes the names of a world for a line. It builds the drop test of D1 from them. The test gives a pattern the text of the line with no code of a color, cut by `cut` for `match_kib`, as a line rule gets it. A world that the portal does not hold has no pattern.
 
-The drop test runs each match through the guard of the line rules in `crates/mu-core/src/rules.rs`. `Watch` times the match and catches a panic, and a `MatchGuard` with the noun `exclude pattern` judges the result. The guard lives for one call. So a match that returns an error counts as no match, and a pattern whose match takes more than 250 ms or panics is off for the rest of the call. The result of a slow match stands for its line. The handler writes each error of the guard to the log as a warning, with the id of the world and the number of the pattern in its list, and with no text of a line. The guard reports each kind of error of a pattern one time for a call. The test writes no event to the journal, because a search changes nothing.
+The drop test runs each match through the guard of the line rules in `crates/mu-core/src/rules.rs`. The function that builds the drop test is a public function of that file. `Watch`, `MatchGuard` and `cut` stay private to `mu-core`, and `mu-server` gets no copy of the guard. `Watch` times the match and catches a panic, and a `MatchGuard` with the noun `exclude pattern` judges the result. The guard lives for one call. So a match that returns an error counts as no match, and a pattern whose match takes more than 250 ms or panics is off for the rest of the call. The result of a slow match stands for its line. The handler writes each error of the guard to the log as a warning, with the id of the world and the number of the pattern in its list, and with no text of a line. The guard reports each kind of error of a pattern one time for a call. Today the text of the guard says that a pattern is off until the world connects again, which is false for a guard of one call. So `MatchGuard::new` gets a second text that says how long a pattern stays off. The line rules and the name patterns give the text of today, and the drop test gives `for the rest of this call`. The test writes no event to the journal, because a search changes nothing.
 
 The drop test also adds the times of its matches. When the sum is above 1000 ms, the test says stop, and the call ends as D1 says. A pattern that is slow on each line then makes each call short, and the search moves by a few lines for each call. The log names the pattern.
 
@@ -70,7 +70,7 @@ The schema of a built-in type is the struct `Quirks` of `crates/mu-core/src/worl
 
 `World` of `ListWorlds` gets the field `QuoteValues quote = 6`, a message with `string prefix = 1`, `map<string, string> escape = 2`, `uint32 max_bytes = 3` and `uint32 wait_ms = 4`. The server always sets the message. A client that gets no message, from a server of before this change, uses an empty prefix, no escape, `max_bytes` 0 and a wait of 1000 ms. Only a missing message gives these defaults. Inside a message, `wait_ms` 0 is a wait of 0 ms, and `max_bytes` 0 is a quote with no groups. The core keeps the values of a world beside its `line_break` in `crates/mu-model/src/state/session.rs`.
 
-A reload applies the values by the path of `line_break` and `names`. `ResolvedWorld::changes_from` of `crates/mu-core/src/world/mod.rs` counts a difference of each of the five fields of `quote` as a live change. Without that, a reload that changes only `quote` makes no edit of the world, and the portal keeps the old values. With it, the portal holds the new values after a reload, the change counts as a change of the list of the worlds, and the next call of `SearchLines` reads the new patterns. The comparison of two lists of compiled patterns reads their texts.
+A reload applies the values by the path of `line_break` and `names`. `ResolvedWorld::changes_from` of `crates/mu-core/src/world/mod.rs` counts a difference of each of the five fields of `quote` as a live change. Without that, a reload that changes only `quote` makes no edit of the world, and the portal keeps the old values. The unit test `a_change_of_each_quote_field_is_live` changes one field at a time, because the reload tests change only `prefix` and `exclude`. With it, the portal holds the new values after a reload, the change counts as a change of the list of the worlds, and the next call of `SearchLines` reads the new patterns. The comparison of two lists of compiled patterns reads their texts.
 
 A fake world gets the `quote` table of `global.toml` from the host, as it gets the global rules and scripts in `crates/mu-cli/src/server.rs`. The tests of the terminal client need this.
 
@@ -84,11 +84,12 @@ The steps of the function are these, in this order.
 
 1. Refuse a sent line, a line of another world, more than 1000 lines, and a bad prefix.
 2. Sort the lines by sequence number, and take each number one time.
-3. Take the text of each line with no code of a color, and replace each character that is a key of the escape table. The function walks the characters of the line one time, so a replacement is never replaced again.
-4. Refuse a quote in which no line holds a character other than white space, with the warning `no line to send`.
-5. With `max_bytes` 0 or no line break: give one text for each line that holds a character other than white space.
-6. With groups: walk the lines, and add a line to the open group while the prefix, the lines and the bytes of the line break for each line feed stay at or under `max_bytes`. Then close the group and open the next one. Drop each blank line at the start and at the end of a group.
-7. Put the prefix before each text. A text holds a line feed between two lines, and the server puts the line break of the world in its place.
+3. Take the text of each line with no code of a color. A line is blank if this text holds no character other than white space. Each later step uses this answer, so an escape key that is white space, such as a space to `%b`, never makes a blank line a line to send.
+4. Replace each character of a line that is a key of the escape table. The function walks the characters of the line one time, so a replacement is never replaced again.
+5. Refuse a quote in which each line is blank, with the warning `no line to send`.
+6. With `max_bytes` 0 or no line break: give one text for each line that is not blank.
+7. With groups: walk the lines, and add a line to the open group while the prefix, the lines and the bytes of the line break for each line feed stay at or under `max_bytes`. Then close the group and open the next one. Drop each blank line at the start and at the end of a group.
+8. Put the prefix before each text. A text holds a line feed between two lines, and the server puts the line break of the world in its place.
 
 The plan of a quote runs the same function and gives the counts, so the counts of the review step are those of the send.
 
@@ -100,7 +101,9 @@ Alternatives. The rules in `crates/mu-tui/src/search_view.rs`: the Mac app must 
 
 The new module `crates/mu-model/src/state/paced.rs` holds at most one paced send for each world: its texts that did not go, the count of all texts, the count of the texts that the server took, the id of the text that is with the server, the typed texts that it keeps, its wait, and a number that counts the paced sends of the core.
 
-`Core::send_paced(world, texts, wait)` starts one. It refuses a count outside 1 to 10,000, a wait above 60,000 ms, a world that the core does not have or that is not connected, and a world with a paced send. Each refusal gives a warning and sends nothing.
+`Core::send_paced(world, texts, wait)` starts one. It refuses a count outside 1 to 10,000, a wait above 60,000 ms, a world that the core does not have or that is not connected, a world with a paced send, and a world that has a text in `Sends`. `Sends::released` of `crates/mu-client/src/sends.rs` answers the last question. Each refusal gives a warning and sends nothing.
+
+The last refusal has this reason. A text that the user types during a paced send stays in the list of the paced send, as a later paragraph says. So with this refusal, `Sends` never holds a text of a paced send behind another text. `Sends::add` then releases each text of a paced send at once, and a text that the core gave to `Sends` is with the server. Without the refusal, the first text of a paced send can wait behind a typed text. `send-stop` cannot take a waiting text out of `Sends`, so that text still goes to the game after the stop.
 
 A text goes through `Sends::add` as a typed text does, so the rule of one text of a world with the server stays in one place, and the rule of no answer in 30 s applies. The core does not put the text into the history. The core keeps the id of the send until its answer comes, also after the paced send ended. When an answer comes for that id, the paced send handles it before the code of a typed send does.
 
@@ -108,17 +111,17 @@ A text goes through `Sends::add` as a typed text does, so the rule of one text o
 - `Input::PacedWait` comes: if the world has a paced send with that number, the core sends the next text. If not, the core does nothing. So a wait of a paced send that ended never sends a text.
 - The server refused the text, or no answer came in time: the paced send ends with a warning.
 
-`Sends` gives back a refused send together with each send that waited behind it. A text of a paced send can be in such a list in two cases. In the first case the world has a typed text with the server at the start of the paced send, and the server then refuses that typed text. In the second case a paced send ended while its text was with the server, and the answer comes later. In both cases `on_answer` of `crates/mu-model/src/server.rs` takes each send with the id of a paced text out of the list, and then gives the rest back. If the paced send of that text still runs, it ends with the warning of a refusal. So no path puts a text of a paced send into an editor or into the history.
+The answer to a text of a paced send can come after its paced send ended. This happens when the stream ends while the text is with the server. For a refusal, `Sends` gives back the refused send together with each send that waited behind it, and a typed text can wait behind that text by then. `on_answer` of `crates/mu-model/src/server.rs` takes the send with the id of the paced text out of that list, and then gives the rest back. So no path puts a text of a paced send into an editor or into the history.
 
 While a world has a paced send, a typed text for that world goes into the list of the paced send and into the history, and the core says that it took the text. A command runs as before. When the paced send ends, the core gives the kept texts to `Sends::add` in their order.
 
 `send-stop` is a command of the core in `crates/mu-model/src/commands.rs`, by the pattern of `disconnect`. The terminal client lists it in the group `Worlds` with `shared(Group::Worlds, "send-stop")` in `crates/mu-tui/src/registry.rs`. It drops the texts that did not go. If a text is with the server, the paced send stays until that answer comes, so the notice counts that text if the server takes it. Then the paced send ends.
 
-When the stream ends, `Sends::lost` gives back each text that waited behind the text with the server, and it keeps that one text until its answer. The core takes a text of the paced send out of the list of `Sends::lost`, ends the paced send with a warning, and lets the kept typed texts wait for the client by the rule of a returned text. If a text of the paced send is with the server at that moment, the core still has its id. The answer to it is then a refusal, and the rule above keeps the text out of the editor.
+When the stream ends, `Sends::lost` gives back each text that waited behind the text with the server, and it keeps that one text until its answer. No text of a paced send is in that list, because none waits. The core ends the paced send with a warning, and lets the kept typed texts wait for the client by the rule of a returned text. If a text of the paced send is with the server at that moment, the core still has its id. The answer to it is then a refusal, and the rule above keeps the text out of the editor.
 
 The snapshot names each world with a paced send, with the count of its texts and the number of its current text. The count of the waiting texts of a world holds the kept typed texts. Each step gives a change of the part that names the sends of a world.
 
-Alternatives. A paced send on the server, in a new call: a stop of the client does not end it, but it needs a new call that plays, a state on the server and a way to stop it. The owner chose the core. A timer in each client: the pace then differs between the clients.
+Alternatives. A new function of `Sends` that takes a waiting text out at `send-stop`: the queue then gets a part that only this case needs, and the notice must tell a text that waits from a text with the server. The refusal needs no new part. A paced send on the server, in a new call: a stop of the client does not end it, but it needs a new call that plays, a state on the server and a way to stop it. The owner chose the core. A timer in each client: the pace then differs between the clients.
 
 ### D6: The marks are a state of the terminal client
 
@@ -180,12 +183,15 @@ No text of a line, of a prefix or of a pattern goes into a log or a span. The wa
 | A text of a quote is at most `max_bytes` bytes, or holds one line | The property test `a_group_is_under_the_limit_or_one_line` |
 | A quote loses no line and adds none | The property test `the_texts_hold_each_line_in_order` |
 | One text of a paced send is with the server at a time, and the next waits | The tests of `crates/mu-model/tests/paced.rs` with paused time |
-| A text of a paced send enters no history and no editor | The tests `the_history`, `the_server_refuses_the_second_text`, `the_stream_ends_with_a_text_at_the_server` and `a_refused_typed_text_before_a_paced_send`, and the property test `a_paced_send_loses_no_typed_text` |
+| A text of a paced send enters no history and no editor | The tests `the_history`, `the_server_refuses_the_second_text` and `the_stream_ends_with_a_text_at_the_server`, and the property test `a_paced_send_loses_no_typed_text` |
+| A text of a paced send never waits behind another text | The test `a_typed_text_with_no_answer` of `crates/mu-model/tests/paced.rs`, and the property test `a_paced_send_loses_no_typed_text` |
+| A reload that changes one field of `quote` reaches the portal | The unit test `a_change_of_each_quote_field_is_live` of `crates/mu-core/src/world/mod.rs`, and the tests of `crates/mu-cli/tests/world_reload.rs` |
+| A search for IC lines moves on and skips no line, in each direction | The property test `search_dropping_gives_each_kept_line_one_time` of `crates/mu-core/src/journal.rs` |
 | The built-in values of `tinymux` give back each line as it was | The live test of task 1.5, which CI runs for a change of a built-in type |
 | The built-in values fit PennMUSH and RhostMUSH | Review alone, with the read of task 1.1. No test sends a quote to such a game |
 | The newest find wins, and an answer of an older find changes nothing | The test `three_quick_finds` of `crates/mu-model/tests/search.rs` |
 | A client layer that binds `search-worlds` stays good | The test `a_layer_that_binds_the_entry` of `crates/mu-tui/tests/search_view.rs` |
-| No line of an open range leaves the held lines | The tests `a_range_of_the_size_of_the_view`, `a_find_key_during_a_range` and `typed_text_with_a_range_past_1000_lines` |
+| No line of an open range leaves the held lines | The tests `a_range_of_the_size_of_the_view`, `a_range_of_the_size_of_the_view_toward_newer_lines`, `a_find_key_during_a_range` and `typed_text_with_a_range_past_1000_lines` |
 | A page under `docs/` names no issue and no commit | Review alone |
 | A mark and a typed prefix stay in the client, and the rules of a quote in the core | The crate edges of `crates/mu-cli/tests/workspace_boundary.rs`, and review |
 
@@ -228,6 +234,7 @@ Alternatives. The first plan of this change, marks on both screens: the owner us
 - [A player who knows the list misses the overview of each match] → Enter and Ctrl+P walk the matches, each in its context. A list of matches can come back later as a view of the search of the core, which stays.
 - [A find for a text with no match reads a large journal to its end] → Each call examines at most 20,000 rows, the view shows `searching`, and the next key ends the find. The decision page of the journal has the measured time of such a read.
 - [A client layer binds `search-worlds`] → The name stays an entry that does nothing, so the layer stays good.
+- [A player types a line and sends a quote before the server answers that line] → The core refuses the quote with a warning, and the review step stays open with its lines. A second Enter after the answer sends the quote.
 - [A terminal sends Ctrl+Enter as Enter] → Alt+Enter is the second default key, and `[keys.modal]` takes another key.
 
 ## Migration Plan
@@ -269,7 +276,6 @@ None. The change alters no stored data: the journal keeps its format, and the tw
 | A text of a paced send is no command and no history | D5 |
 | A typed text waits for the end of a paced send | D5 |
 | A refusal ends a paced send | D5 |
-| A refused typed text ends the paced send behind it | D5 |
 | The end of the stream ends a paced send | D5 |
 | The entry send-stop ends the paced send of the world in focus | D5, D7 |
 | A paced send that ends by itself gives no notice | D5 |
@@ -333,6 +339,7 @@ None. The change alters no stored data: the journal keeps its format, and the tw
 - The quote values of `ListWorlds` follow `line_break` and `name_commands` in `crates/mu-proto/proto/mu/v1/portal.proto` and `crates/mu-server/src/convert.rs`. The core keeps them beside `line_break` in `crates/mu-model/src/state/session.rs`.
 - The rules of a quote are the new module `crates/mu-model/src/quote.rs` (new). It follows `crates/mu-model/src/texts.rs`, the module of the core that turns the text of an editor into sends.
 - The paced send is the new module `crates/mu-model/src/state/paced.rs` (new). It sends through `Sends` of `crates/mu-client/src/sends.rs`, and its timer follows `Effect::RetryConfig` in `crates/mu-model/src/input.rs` and `crates/mu-model/src/calls.rs`.
+- `Sends::released` of `crates/mu-client/src/sends.rs` says whether a world has a text with no answer. The paced send asks it before a start, so the queue gets no new function.
 - The command `send-stop` follows `disconnect` in `crates/mu-model/src/commands.rs` and in the shared entries of `crates/mu-tui/src/registry.rs`. A text of a paced send leaves a list of `Sends` in `crates/mu-model/src/server.rs`, where the core handles each answer.
 - The one screen of the search view is the view of the lines around a line that `crates/mu-tui/src/search_view.rs` and `draw_around` of `crates/mu-tui/src/view.rs` have. The change removes the list beside it and adds no second way to draw a line.
 - The kinds, the newest lines, the search text and the find go into `Around` of `crates/mu-model/src/state/search.rs`. They use its one call `Effect::SearchLines` of `crates/mu-model/src/input.rs`, `SearchFrom::Newest` of that file, the function `line` that computes the matched characters, and `Query` of `crates/mu-config/src/matching.rs`. The find adds no call of the API.
@@ -345,8 +352,8 @@ None. The change alters no stored data: the journal keeps its format, and the tw
 ## Invariants
 
 - I1: A text of a quote, as the game gets it, has at most `max_bytes` bytes, or it holds exactly one line. Enforced: `crates/mu-model/src/quote.rs`. Test: `a_group_is_under_the_limit_or_one_line`, a property test in `crates/mu-model/tests/quote.rs`.
-- I2: Split each text of a quote at its line feeds, after the prefix. The parts of all texts are then the given lines with the escape applied, each one time, in the order of the sequence numbers, without each blank line at the edge of a text. A blank line inside a text stays. Enforced: `crates/mu-model/src/quote.rs`. Test: `the_texts_hold_each_line_in_order`, a property test in `crates/mu-model/tests/quote.rs` that applies the escape forward and never undoes it.
-- I3: The plan of a quote and the quote itself give the same count of texts for the same lines and the same prefix. Enforced: `crates/mu-model/src/quote.rs`. Test: `the_plan_counts_the_texts_of_the_quote`, a property test in `crates/mu-model/tests/quote.rs`.
+- I2: Split each text of a quote at its line feeds, after the prefix. The parts of all texts are then the given lines with the escape applied, each one time, in the order of the sequence numbers, without each blank line at the edge of a text. A blank line inside a text stays. A line is blank by its text before the escape. Enforced: `crates/mu-model/src/quote.rs`. Test: `the_texts_hold_each_line_in_order`, a property test in `crates/mu-model/tests/quote.rs` that applies the escape forward and never undoes it, and whose generator also draws a white-space character as a key.
+- I3: The plan of a quote and the quote itself give the same count of texts and the same count of lines for the same lines and the same prefix. The count of lines of a quote is the count of the parts of its texts, split at line feeds. Enforced: `crates/mu-model/src/quote.rs`. Test: `the_plan_counts_the_texts_of_the_quote`, a property test in `crates/mu-model/tests/quote.rs` whose generator puts blank lines between two lines of a group.
 - I4: At most one text of a paced send is with the server, and the next text never goes before the answer and the wait. Enforced: `crates/mu-model/src/state/paced.rs`. Test: `the_wait_after_the_answer` in `crates/mu-model/tests/paced.rs`.
 - I5: A wait that ends after its paced send ended sends no text. This also holds while the same world has a new paced send. Enforced: `crates/mu-model/src/state/paced.rs`. Test: `a_wait_of_an_ended_send_sends_nothing` in `crates/mu-model/tests/paced.rs`.
 - I6: No text of a paced send enters the history of a world or the texts that wait for a client, in each order of answers, refusals, typed texts, stops and ends of the stream. Enforced: `crates/mu-model/src/server.rs`. Test: `a_paced_send_loses_no_typed_text`, a property test in `crates/mu-model/tests/paced.rs` that asserts I6 and I7 after each step.
@@ -354,9 +361,10 @@ None. The change alters no stored data: the journal keeps its format, and the tw
 - I8: A search with `only_main` changes no event of the journal, and gives no line with a stream other than `main`. Enforced: `crates/mu-core/src/journal.rs`. Test: `a_search_for_ic_lines_reads_only_main` in `crates/mu-core/src/journal/contract.rs`.
 - I9: A failed match of an exclude pattern never fails a call and never drops a line. Enforced: `crates/mu-core/src/rules.rs`. Test: `a_pattern_that_backtracks_too_much` in `crates/mu-cli/tests/search.rs`.
 - I10: No match of an exclude pattern runs while the lock of the journal is held. Enforced: `crates/mu-core/src/journal.rs`. Test: `a_match_outside_the_lock` in `crates/mu-core/src/journal/contract.rs`.
-- I11: A call of `search_dropping` examines one line or more, and the next call starts after the last line that this call judged, so a search always moves on and skips no line. Enforced: `crates/mu-core/src/journal.rs`. Test: `a_call_that_passes_the_limit` in `crates/mu-core/src/rules.rs`.
+- I11: A call of `search_dropping` examines one line or more, and the next call starts after the last line that this call judged, so a search always moves on and skips no line. Enforced: `crates/mu-core/src/journal.rs`. Test: `search_dropping_gives_each_kept_line_one_time`, a property test in `crates/mu-core/src/journal.rs` that reads from the newest line, before a line and after a line, and `a_call_that_passes_the_limit` in `crates/mu-core/src/rules.rs`.
 - I12: If a find is not the newest find, or the lines around a line are closed, its answer changes nothing. Enforced: `crates/mu-model/src/state/search.rs`. Test: `three_quick_finds` in `crates/mu-model/tests/search.rs`.
 - I13: Each line that a find selects matches the search text, has the kinds of the view, and lies on the asked side of the line that the find started from. Enforced: `crates/mu-model/src/state/search.rs`. Test: `a_find_that_gives_a_line_far_away` in `crates/mu-model/tests/search.rs`.
+- I14: While a paced send of a world runs, `Sends` holds at most one text of that world, and that text is the text of the paced send that is with the server. Enforced: `crates/mu-model/src/state/paced.rs`. Test: `a_paced_send_loses_no_typed_text`, the property test of I6, which asserts I14 after each step, and `a_typed_text_with_no_answer` in `crates/mu-model/tests/paced.rs`.
 
 ## Not covered
 
