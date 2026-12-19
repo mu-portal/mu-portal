@@ -25,7 +25,7 @@ A key, a command and the entry view SHALL only choose an entry and its argument.
 
 #### Scenario: A key and a command give the same focus
 - **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the world in focus is `alpha/aria`
-- **WHEN** the user presses Ctrl+N, or types `/focus-next` and presses Enter
+- **WHEN** the user presses Alt+Right, or types `/focus-next` and presses Enter
 - **THEN** in both cases the top row shows `[beta/bryn]`
 
 #### Scenario: An editing entry is not a command
@@ -36,7 +36,7 @@ A key, a command and the entry view SHALL only choose an entry and its argument.
 #### Scenario: The palette and a key give the same focus
 - **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the world in focus is `alpha/aria`
 - **WHEN** the user presses Ctrl+Shift+P, types `focus-next` and presses Enter
-- **THEN** the top row shows `[beta/bryn]`, as after Ctrl+N
+- **THEN** the top row shows `[beta/bryn]`, as after Alt+Right
 
 ### Requirement: A line that starts with a slash is a command
 A command is a text of one line that starts with `/` and not with `//`. Enter and Alt+Enter SHALL run a command and SHALL NOT send it to the game. The first word after `/` SHALL name an entry, and the rest SHALL be its argument. A command that runs SHALL clear the editor. A text of several lines SHALL NOT run a command.

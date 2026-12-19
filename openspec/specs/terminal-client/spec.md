@@ -104,40 +104,52 @@ If the user presses Enter, the client SHALL send the whole text of the editor to
 - **AND** the editor still holds `one` and `two` on 2 rows
 
 ### Requirement: Keys move the focus
-Ctrl+N SHALL move the focus to the next world and Ctrl+P to the one before. Both SHALL wrap around at the end of the list. A world out of focus can have a line that the user did not see. For such a world, the client SHALL show `*` after its id. An anti-idle line SHALL NOT give that mark, whatever the layout shows. If that world gets the focus, the mark SHALL go.
+Alt+Right and Alt+Down SHALL move the focus to the next world, and Alt+Left and Alt+Up to the one before. Ctrl+N and Ctrl+P SHALL NOT move the focus by default. Each direction SHALL wrap around at the end of the list. A world out of focus can have a line that the user did not see. For such a world, the client SHALL show `*` after its id. An anti-idle line SHALL NOT give that mark, whatever the layout shows. If that world gets the focus, the mark SHALL go.
 
 #### Scenario: Next world
 - **GIVEN** the world in focus is `alpha/aria`, and `beta/bryn` is the next world
-- **WHEN** the user presses Ctrl+N
+- **WHEN** the user presses Alt+Right
 - **THEN** the top row shows `[beta/bryn]`
 - **AND** the rows between show `Welcome, bryn.`
 
+#### Scenario: The second pair
+- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the world in focus is `alpha/aria`
+- **WHEN** the user presses Alt+Down
+- **THEN** the top row shows `[beta/bryn]`
+- **WHEN** the user presses Alt+Up
+- **THEN** the top row shows `[alpha/aria]`
+
+#### Scenario: Ctrl+N and Ctrl+P keep the focus
+- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the world in focus is `alpha/aria`
+- **WHEN** the user presses Ctrl+N and then Ctrl+P
+- **THEN** the top row shows `[alpha/aria]`
+
 #### Scenario: Wrap around
 - **GIVEN** the world in focus is `alpha/aria`, the first world
-- **WHEN** the user presses Ctrl+P
+- **WHEN** the user presses Alt+Left
 - **THEN** the top row shows the last world in square brackets
 
 #### Scenario: Next world wraps at the end
 - **GIVEN** the world in focus is `beta/bryn`, the last world
-- **WHEN** the user presses Ctrl+N
+- **WHEN** the user presses Alt+Right
 - **THEN** the top row shows `[alpha/aria]`
 
 #### Scenario: Keys with no world
 - **GIVEN** a server with no world
-- **WHEN** the user presses Ctrl+N and then Ctrl+P
+- **WHEN** the user presses Alt+Right and then Alt+Left
 - **THEN** the top row shows `no worlds`
 - **AND** the client is still running
 
 #### Scenario: One world keeps the focus
 - **GIVEN** a server with the one fake world `alpha/aria`
-- **WHEN** the user presses Ctrl+N and then Ctrl+P
+- **WHEN** the user presses Alt+Right and then Alt+Left
 - **THEN** the top row shows `[alpha/aria]`
 
 #### Scenario: Activity mark
 - **GIVEN** the world in focus is `alpha/aria`
 - **WHEN** a test sends `ping` to `beta/bryn` through the API, and the fake world answers `You say, "ping"`
 - **THEN** the top row shows `beta/bryn*`
-- **AND** after Ctrl+N the top row shows `[beta/bryn]` with no `*`
+- **AND** after Alt+Right the top row shows `[beta/bryn]` with no `*`
 
 #### Scenario: An anti-idle line gives no mark
 - **GIVEN** the world in focus is `alpha/aria`, and the top row shows `beta/bryn` with no `*`
@@ -335,7 +347,7 @@ Each world SHALL have its own pane, with its own scroll position and selection. 
 
 #### Scenario: Back to a scrolled world
 - **GIVEN** the pane of `alpha/aria` is scrolled back
-- **WHEN** the user presses Ctrl+N and then Ctrl+P
+- **WHEN** the user presses Alt+Right and then Alt+Left
 - **THEN** the pane of `alpha/aria` shows the same rows as before
 
 ### Requirement: A drag copies through OSC 52
@@ -424,7 +436,7 @@ If the user presses Alt+Enter, the client SHALL send each line of the editor to 
 
 #### Scenario: The focus moves between two lines
 - **GIVEN** the worlds `alpha/aria` and `beta/bryn`, the focus on `alpha/aria`, and the editor with the lines `one` and `two`
-- **WHEN** the user presses Alt+Enter, and presses Ctrl+N before the server answers `one`
+- **WHEN** the user presses Alt+Enter, and presses Alt+Right before the server answers `one`
 - **THEN** the server gets `one` and `two` for `alpha/aria`
 - **AND** the server gets no line for `beta/bryn`
 
@@ -450,7 +462,7 @@ The client SHALL send the texts of a world to the server in the order of the key
 
 #### Scenario: A send to another world
 - **GIVEN** the user typed `before` and pressed Enter in `alpha/aria`, and the server did not answer yet
-- **WHEN** the user presses Ctrl+N, types `one` and presses Enter
+- **WHEN** the user presses Alt+Right, types `one` and presses Enter
 - **THEN** the client sends `one` to `beta/bryn` at once
 
 #### Scenario: An answer names its send
@@ -502,7 +514,7 @@ After a refusal, the client SHALL NOT change the editor or the history of anothe
 - **GIVEN** the world in focus is `alpha/aria`, and the line `b2` waits behind the send `b1` in `beta/bryn`
 - **WHEN** the user types `typed`, and the server refuses `b1`
 - **THEN** the editor holds `typed`
-- **AND** after Ctrl+N to `beta/bryn`, the editor holds `b1` alone
+- **AND** after Alt+Right to `beta/bryn`, the editor holds `b1` alone
 - **AND** after Up the editor holds `b2`
 
 ### Requirement: The client takes back the texts that wait when the stream ends
@@ -522,7 +534,7 @@ If the event stream ends, or the server resets, the client SHALL take back each 
 - **WHEN** the event stream ends
 - **THEN** the editor holds `a2`
 - **AND** the screen shows `1 line of alpha/aria, 1 line of beta/bryn`
-- **AND** after Ctrl+N to `beta/bryn`, the editor holds `b2`
+- **AND** after Alt+Right to `beta/bryn`, the editor holds `b2`
 
 #### Scenario: The server resets while lines wait
 - **GIVEN** the user pressed Alt+Enter on the lines `one`, `two` and `three`, and the server did not answer `one` yet
@@ -669,7 +681,7 @@ The client SHALL keep an input history for each world, in memory. Each key that 
 
 #### Scenario: Each world has its own history
 - **GIVEN** the user sent `one` to `alpha/aria`
-- **WHEN** the user presses Ctrl+N to `beta/bryn` and presses Up
+- **WHEN** the user presses Alt+Right to `beta/bryn` and presses Up
 - **THEN** the editor is empty
 
 #### Scenario: No repeat
@@ -712,15 +724,15 @@ The client SHALL keep a pose editor for each world, with its text, its cursor an
 
 #### Scenario: A focus change keeps each editor
 - **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the world in focus is `alpha/aria`
-- **WHEN** the user types `draft` and presses Ctrl+N to `beta/bryn`
+- **WHEN** the user types `draft` and presses Alt+Right to `beta/bryn`
 - **THEN** the editor is empty
-- **WHEN** the user types `other` and presses Ctrl+P to `alpha/aria`
+- **WHEN** the user types `other` and presses Alt+Left to `alpha/aria`
 - **THEN** the editor holds `draft`
-- **AND** after Ctrl+N the editor holds `other`
+- **AND** after Alt+Right the editor holds `other`
 
 #### Scenario: A walk stays with its world
 - **GIVEN** the user sent `one` to `alpha/aria`, typed `draft` and pressed Up
-- **WHEN** the user presses Ctrl+N to `beta/bryn` and Ctrl+P to `alpha/aria`
+- **WHEN** the user presses Alt+Right to `beta/bryn` and Alt+Left to `alpha/aria`
 - **THEN** the editor holds `one`
 - **AND** after Down the editor holds `draft`
 
@@ -1479,3 +1491,18 @@ The client SHALL keep at most 64 pictures in the terminal. WHEN one more comes, 
 - **GIVEN** the client sent 2 pictures
 - **WHEN** the user quits
 - **THEN** the terminal gets the command that deletes each of the 2 pictures
+
+### Requirement: Ctrl+P and Ctrl+N act as Up and Down
+In the panes, Ctrl+P SHALL run what Up runs, and Ctrl+N SHALL run what Down runs, by default.
+
+#### Scenario: Ctrl+P and Ctrl+N walk the history
+- **GIVEN** the user sent `one` to `alpha/aria`, and typed `draft`
+- **WHEN** the user presses Ctrl+P
+- **THEN** the editor holds `one`
+- **WHEN** the user presses Ctrl+N
+- **THEN** the editor holds `draft`
+
+#### Scenario: Ctrl+P inside a pose moves the cursor
+- **GIVEN** the editor holds the lines `a` and `b`, the cursor on `b`, and the history holds `one`
+- **WHEN** the user presses Ctrl+P
+- **THEN** the editor still holds `a` and `b`, and the cursor is on `a`
