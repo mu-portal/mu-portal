@@ -104,7 +104,7 @@ WHEN the list of the worlds first gives a world after a start of the client or a
 - **THEN** the core reads the `typed` events of `beta/bryn`, and its history holds `look`
 
 ### Requirement: The fill keeps the rules of the history
-The fill SHALL keep at most 1000 texts, the newest ones. It SHALL drop an empty text and a text equal to the next older text of the read. It SHALL stop at 1000 kept texts or at the oldest event of the world.
+The fill SHALL keep at most 1000 texts, the newest ones. It SHALL drop an empty text and a text equal to the text that the read kept last. It SHALL stop at 1000 kept texts or at the oldest event of the world.
 
 #### Scenario: More than 1000 texts
 - **GIVEN** the journal holds 1001 `typed` events `t1` to `t1001` for `alpha/aria`
