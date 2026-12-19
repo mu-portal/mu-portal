@@ -271,6 +271,20 @@ pub struct FoundLine {
     pub matched: Vec<u32>,
 }
 
+/// What a quote sends, before it goes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QuotePlan {
+    /// The count of the lines that go. It is 0 for a quote that the core does not take.
+    pub lines: u32,
+    /// The count of the texts that go to the game. It is 0 for a quote that the core does not
+    /// take.
+    pub texts: u32,
+    /// The wait between two texts, in milliseconds.
+    pub wait_ms: u32,
+    /// The prefix that the world has for a quote.
+    pub prefix: String,
+}
+
 /// What the search of the journal holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SearchInfo {

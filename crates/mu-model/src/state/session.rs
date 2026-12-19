@@ -11,6 +11,7 @@ use mu_proto::{EventKind, Source, World as ProtoWorld, WorldState};
 use crate::edge::{TextStyle, WorldStatus};
 use crate::history::{HISTORY_LIMIT, History};
 use crate::names::KnownNames;
+use crate::quote::QuoteValues;
 
 /// One world, with what the events and the lists of the worlds gave.
 #[derive(Debug)]
@@ -23,6 +24,9 @@ pub(crate) struct World {
     /// worlds. None for a world that has none, or that no list held yet, and for a text that is
     /// empty or holds a control character.
     line_break: Option<String>,
+    /// The quote values of the world, from the list of the worlds. The defaults for a world that
+    /// no list held yet, and for a list with no quote values.
+    quote: QuoteValues,
     /// True once a list of the worlds held this world, so `line_break` is known.
     listed: bool,
     /// True while the last list of the worlds did not hold this world. The tabs, the moves of
@@ -50,6 +54,7 @@ impl World {
             unseen: false,
             style: TextStyle::default(),
             line_break: None,
+            quote: QuoteValues::default(),
             listed: false,
             gone: false,
             history: History::default(),
@@ -91,6 +96,11 @@ impl World {
     /// The text that the game reads as a line break inside one command, if the world has one.
     pub(crate) fn line_break(&self) -> Option<&str> {
         self.line_break.as_deref()
+    }
+
+    /// The quote values of the world.
+    pub(crate) const fn quote(&self) -> &QuoteValues {
+        &self.quote
     }
 
     /// Whether a list of the worlds held this world, so that [`Self::line_break`] is known.
@@ -156,13 +166,14 @@ impl World {
         kept
     }
 
-    /// Takes the line break, the name commands and the state of `listed`, the world of this id
-    /// in a list of the worlds.
+    /// Takes the line break, the quote values, the name commands and the state of `listed`, the
+    /// world of this id in a list of the worlds.
     pub(crate) fn learn(&mut self, listed: ProtoWorld) {
         // The editor holds no control character, and an empty text joins nothing.
         self.line_break = listed
             .line_break
             .filter(|text| !text.is_empty() && !text.chars().any(char::is_control));
+        self.quote = QuoteValues::of(listed.quote.as_option());
         self.listed = true;
         self.name_commands = listed.name_commands;
         self.state = match listed.state.as_known() {

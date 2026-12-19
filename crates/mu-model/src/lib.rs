@@ -18,6 +18,7 @@ mod matches;
 mod names;
 mod outbox;
 mod plan;
+mod quote;
 pub mod rank;
 mod server;
 mod state;
@@ -35,8 +36,9 @@ pub use edge::{
     EditId, EditInfo, EditKind, EntryCall, EntryInfo, FoundLine, Front, Held, KeyBinding, LayoutId,
     LayoutInfo, Level, Line, LineKind, LoadInfo, Match, Matches, NewLines, NoticeInfo, Owner,
     PacedInfo, Page, PaneId, PaneInfo, PaneKey, Picture, PictureAnswer, PictureFailure,
-    PictureResult, Returned, ReturnedFor, SearchInfo, SearchKinds, Seen, SendMode, Sender, Sent,
-    Snapshot, StatePart, StyleRun, StyledText, TextStyle, Toward, WorldInfo, WorldStatus,
+    PictureResult, QuotePlan, Returned, ReturnedFor, SearchInfo, SearchKinds, Seen, SendMode,
+    Sender, Sent, Snapshot, StatePart, StyleRun, StyledText, TextStyle, Toward, WorldInfo,
+    WorldStatus,
 };
 pub use input::{ControlError, Effect, Input, LayoutError, NextLayout, SearchFrom};
 pub use plan::{layout_file, plan_message};

@@ -10,7 +10,7 @@ use tokio::sync::Notify;
 
 use crate::edge::{
     Change, Command, EditId, EditKind, EntryInfo, FoundLine, Held, Level, Matches, Page, PaneId,
-    PictureAnswer, Returned, SearchKinds, Seen, SendMode, Sent, Snapshot, Toward,
+    PictureAnswer, QuotePlan, Returned, SearchKinds, Seen, SendMode, Sent, Snapshot, Toward,
 };
 use crate::input::Effect;
 use crate::state::State;
@@ -103,6 +103,28 @@ impl Core {
     #[must_use]
     pub fn send_paced(&self, world: String, texts: Vec<String>, wait_ms: u32) -> bool {
         self.act(|state| state.send_paced(&world, texts, wait_ms))
+    }
+
+    /// What [`Self::quote`] sends for the same `world`, `lines` and `prefix`: the count of the lines
+    /// and of the texts, with the wait and the prefix of the world. It sends nothing and gives no
+    /// notice. The counts are 0 for a quote that the core does not take.
+    #[must_use]
+    pub fn quote_plan(&self, world: String, lines: Vec<FoundLine>, prefix: String) -> QuotePlan {
+        self.shared.state().quote_plan(&world, &lines, &prefix)
+    }
+
+    /// Sends `lines` of the journal of `world` back to its game, with `prefix` before each text.
+    /// The lines are lines of the game that a page of the core gave, at most 1000, and they go in
+    /// the order of the journal, each one time, as plain text. The prefix has at most 64
+    /// characters and no control character. By the quote values of the world, the lines join into
+    /// groups under a size limit, and the texts go as a paced send, as [`Self::send_paced`] says.
+    ///
+    /// False if the core did not take the quote, and a warning says why: a limit, a line that the
+    /// player sent, a line of another world, no line with a character other than white space, or
+    /// a paced send that does not start.
+    #[must_use]
+    pub fn quote(&self, world: String, lines: Vec<FoundLine>, prefix: String) -> bool {
+        self.act(|state| state.quote(&world, &lines, &prefix))
     }
 
     /// Runs `command` of a client that showed `seen`. A command that names no target is for the
