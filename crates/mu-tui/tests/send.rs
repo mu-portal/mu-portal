@@ -137,7 +137,7 @@ fn the_steps_of_a_quote_of_two_texts() {
 #[test]
 fn a_world_that_is_not_in_focus() {
     let (mut app, _) = quoted(&[ARIA, BRYN]);
-    press(&mut app, KeyCode::Char('n'), Modifiers::CONTROL);
+    press(&mut app, KeyCode::Right, Modifiers::ALT);
     assert_eq!(top(&mut app), "alpha/aria (sending 1/2) [beta/bryn]");
 }
 

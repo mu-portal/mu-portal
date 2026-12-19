@@ -409,7 +409,7 @@ pub static ENTRIES: &[Entry] = &[
     Entry {
         group: Group::Scroll,
         name: "quote",
-        description: "open the search view on the IC lines of the world, to mark lines and send them back to the game",
+        description: "open the search view on the IC lines of the world, to send lines back to the game",
         arg: Some(Arg {
             kind: ArgKind::Text,
             required: false,
@@ -632,7 +632,7 @@ pub static ENTRIES: &[Entry] = &[
     plain(
         Group::Modal,
         "search-kinds",
-        "in the search view, show all lines, then the game lines, then the IC lines, then the sent lines",
+        "in the search view, show the next kind: all lines, game lines, IC lines or sent lines",
         false,
         Action::SearchKinds,
     ),
@@ -667,7 +667,7 @@ pub static ENTRIES: &[Entry] = &[
     plain(
         Group::Modal,
         "search-range",
-        "in the search view, start a range of marked lines at the selected line, or keep the open range",
+        "in the search view, start a range of marks at the selected line, or keep the open range",
         false,
         Action::SearchRange,
     ),
