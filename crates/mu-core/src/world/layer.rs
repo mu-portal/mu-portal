@@ -1,5 +1,6 @@
 //! The layers of the configuration, and the seam that gives them to the resolver.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::marker::PhantomData;
 
@@ -149,6 +150,9 @@ pub struct LayerFields {
     /// The table `images`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub images: Option<ImagesFields>,
+    /// The table `quote`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quote: Option<QuoteFields>,
     /// The table `rules`: the table of each rule by its id, in the order of the file.
     #[serde(skip)]
     pub rules: toml::Table,
@@ -269,6 +273,71 @@ pub struct ImagesFields {
     pub mode: Option<ImagesMode>,
 }
 
+/// The fields of the table `quote`: how a world takes a quote of lines of its log.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QuoteFields {
+    /// The text before each text of a quote, such as `@emit `.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
+    /// The table `quote.escape`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub escape: Option<EscapeFields>,
+    /// The most bytes of one text of a quote, or 0 for one text for each line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_bytes: Option<u32>,
+    /// The wait between two texts of a quote, in milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_ms: Option<u32>,
+    /// The patterns of the lines that are no IC lines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exclude: Option<Vec<String>>,
+}
+
+/// The table `quote.escape`: the text that replaces each character of a quoted line.
+///
+/// The merge joins two tables key by key, and a later layer must replace the whole table. So
+/// the table serializes as a list of pairs, which the merge replaces.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "Vec<(String, String)>", into = "Vec<(String, String)>")]
+pub struct EscapeFields(pub BTreeMap<String, String>);
+
+impl From<Vec<(String, String)>> for EscapeFields {
+    fn from(pairs: Vec<(String, String)>) -> Self {
+        Self(pairs.into_iter().collect())
+    }
+}
+
+impl From<EscapeFields> for Vec<(String, String)> {
+    fn from(escape: EscapeFields) -> Self {
+        escape.0.into_iter().collect()
+    }
+}
+
+/// The table `quote` of a file. Its `escape` is a table there, and no list of pairs.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct QuoteFile {
+    prefix: Option<String>,
+    #[serde(default, deserialize_with = "table")]
+    escape: Option<BTreeMap<String, String>>,
+    max_bytes: Option<u32>,
+    wait_ms: Option<u32>,
+    exclude: Option<Vec<String>>,
+}
+
+impl From<QuoteFile> for QuoteFields {
+    fn from(file: QuoteFile) -> Self {
+        Self {
+            prefix: file.prefix,
+            escape: file.escape.map(EscapeFields),
+            max_bytes: file.max_bytes,
+            wait_ms: file.wait_ms,
+            exclude: file.exclude,
+        }
+    }
+}
+
 /// The fields of the table `names.who`: the list of the players of a game.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -317,6 +386,8 @@ pub(crate) struct LayerFile {
     names: Option<NamesFields>,
     #[serde(default, deserialize_with = "table")]
     images: Option<ImagesFields>,
+    #[serde(default, deserialize_with = "table")]
+    quote: Option<QuoteFile>,
     #[serde(default)]
     rules: toml::Table,
     #[serde(default, deserialize_with = "table")]
@@ -342,6 +413,7 @@ impl LayerFile {
             reconnect: self.reconnect,
             names: self.names,
             images: self.images,
+            quote: self.quote.map(QuoteFields::from),
             rules: self.rules,
             scripts: Vec::new(),
             disable: self.disable.unwrap_or_default(),
@@ -363,8 +435,21 @@ pub(crate) struct Quirks {
     anti_idle: Option<QuirkAntiIdle>,
     #[serde(default, deserialize_with = "table")]
     names: Option<NamesFields>,
+    #[serde(default, deserialize_with = "table")]
+    quote: Option<QuirkQuote>,
     #[serde(default)]
     rules: toml::Table,
+}
+
+/// The table `quote` of a built-in type. A wait and an exclude pattern are a choice of the
+/// player, so a type sets neither.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct QuirkQuote {
+    prefix: Option<String>,
+    #[serde(default, deserialize_with = "table")]
+    escape: Option<BTreeMap<String, String>>,
+    max_bytes: Option<u32>,
 }
 
 /// The table `login` of a built-in type.
@@ -396,6 +481,12 @@ impl Quirks {
                 ..AntiIdleFields::default()
             }),
             names: self.names,
+            quote: self.quote.map(|quote| QuoteFields {
+                prefix: quote.prefix,
+                escape: quote.escape.map(EscapeFields),
+                max_bytes: quote.max_bytes,
+                ..QuoteFields::default()
+            }),
             rules: self.rules,
             ..LayerFields::default()
         };

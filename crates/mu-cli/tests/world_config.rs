@@ -975,6 +975,203 @@ fn the_name_commands_of_each_built_in_type() {
     }
 }
 
+// The table quote.
+
+/// The base directory whose game file also holds `[quote]` with the line `line`.
+fn with_quote(line: &str) -> Config {
+    Config::base().file(
+        "games/alpha.toml",
+        &game(&[], &format!("[quote]\n{line}\n")),
+    )
+}
+
+#[test]
+fn the_edges_of_the_prefix() {
+    let prefix = |text: &str| with_quote(&format!("prefix = \"{text}\"")).list();
+    for text in ["", "@emit ", &"é".repeat(64)] {
+        assert_eq!(prefix(text).status.code(), Some(0), "{text}");
+    }
+    for text in [&"é".repeat(65), "a\\t"] {
+        fails_naming(&prefix(text), &["games/alpha.toml", "quote.prefix"]);
+    }
+}
+
+#[test]
+fn the_edges_of_the_numbers() {
+    for (field, good, bad) in [
+        ("max_bytes", [0, 65_536], [65_537, -1]),
+        ("wait_ms", [0, 60_000], [60_001, -1]),
+    ] {
+        let number = |value: i64| with_quote(&format!("{field} = {value}")).list();
+        for value in good {
+            assert_eq!(number(value).status.code(), Some(0), "{field} {value}");
+        }
+        let path = format!("quote.{field}");
+        for value in bad {
+            fails_naming(&number(value), &["games/alpha.toml", &path]);
+        }
+    }
+}
+
+#[test]
+fn a_field_that_the_table_does_not_have() {
+    fails_naming(
+        &with_quote("delay = 5").list(),
+        &["games/alpha.toml", "quote.delay"],
+    );
+}
+
+#[test]
+fn the_edges_of_an_entry() {
+    let entry = |text: &str| with_quote(&format!("escape = {{ {text} }}")).list();
+    for text in [
+        r#""%" = "\\%""#,
+        r#""é" = "e""#,
+        r#""x" = "12345678""#,
+        r#""x" = "éééééééé""#,
+    ] {
+        assert_eq!(entry(text).status.code(), Some(0), "{text}");
+    }
+    for text in [
+        r#""ab" = "x""#,
+        r#""" = "x""#,
+        r#""x" = """#,
+        r#""x" = "123456789""#,
+        r#""x" = "ééééééééé""#,
+        r#""\t" = "x""#,
+        r#""x" = "a\tb""#,
+    ] {
+        fails_naming(&entry(text), &["games/alpha.toml", "quote.escape"]);
+    }
+}
+
+#[test]
+fn the_edges_of_the_table() {
+    let table = |count: u32| {
+        let entries: Vec<String> = (0..count)
+            .map(|place| {
+                let key = char::from_u32(0x100 + place).unwrap();
+                format!("\"{key}\" = \"x\"")
+            })
+            .collect();
+        with_quote(&format!("escape = {{ {} }}", entries.join(", "))).list()
+    };
+    for count in [0, 32] {
+        assert_eq!(table(count).status.code(), Some(0), "{count}");
+    }
+    fails_naming(&table(33), &["games/alpha.toml", "quote.escape"]);
+}
+
+#[test]
+fn a_bad_exclude_pattern() {
+    for text in ["^(", ""] {
+        let config = with_quote(&format!("exclude = ['{text}']"));
+        fails_naming(&config.list(), &["games/alpha.toml", "quote.exclude"]);
+    }
+}
+
+#[test]
+fn the_edges_of_the_list() {
+    let list = |count| with_quote(&format!("exclude = [{}]", vec!["'^OOC'"; count].join(", ")));
+    for count in [0, 32] {
+        assert_eq!(list(count).list().status.code(), Some(0), "{count}");
+    }
+    fails_naming(&list(33).list(), &["games/alpha.toml", "quote.exclude"]);
+}
+
+#[test]
+fn a_game_with_its_own_escape() {
+    let text = succeeds(&with_quote(r#"escape = { "%" = "%%" }"#).show("alpha/aria"));
+    let quote = lines_under(&text, "quote");
+    for line in [
+        "prefix = \"@emit \" # built-in tinymux",
+        "escape = { \"%\" = \"%%\" } # games/alpha.toml",
+        "max_bytes = 3000 # built-in tinymux",
+    ] {
+        assert!(quote.contains(&line), "{line}: {text}");
+    }
+}
+
+#[test]
+fn a_character_turns_the_groups_off() {
+    let config = Config::base().file(
+        "characters/alpha/aria.toml",
+        "[quote]\nmax_bytes = 0\nprefix = \"\"\n",
+    );
+    let text = succeeds(&config.show("alpha/aria"));
+    let quote = lines_under(&text, "quote");
+    for line in [
+        "prefix = \"\" # characters/alpha/aria.toml",
+        "max_bytes = 0 # characters/alpha/aria.toml",
+    ] {
+        assert!(quote.contains(&line), "{line}: {text}");
+    }
+}
+
+#[test]
+fn the_defaults_of_quote() {
+    let config = Config::base()
+        .file("types/plain.toml", "columns = 90\n")
+        .file(
+            "games/alpha.toml",
+            &game(&["extends"], "extends = \"plain\"\n"),
+        );
+    let text = succeeds(&config.show("alpha/aria"));
+    let quote = lines_under(&text, "quote");
+    for line in [
+        "prefix = \"\" # default",
+        "max_bytes = 0 # default",
+        "wait_ms = 1000 # default",
+    ] {
+        assert!(quote.contains(&line), "{line}: {text}");
+    }
+}
+
+/// The table `quote.escape` in the output `text` of `show`.
+fn escape_of(text: &str) -> toml::Table {
+    let table: toml::Table = text.parse().expect("show prints TOML");
+    table["quote"]["escape"].as_table().unwrap().clone()
+}
+
+#[test]
+fn the_values_of_tinymux() {
+    let text = succeeds(&Config::base().show("alpha/aria"));
+    let quote = lines_under(&text, "quote");
+    for line in [
+        "prefix = \"@emit \" # built-in tinymux",
+        "max_bytes = 3000 # built-in tinymux",
+    ] {
+        assert!(quote.contains(&line), "{line}: {text}");
+    }
+    let escape = escape_of(&text);
+    assert_eq!(escape.len(), 12, "{text}");
+    assert_eq!(escape["%"].as_str(), Some("\\%"), "{text}");
+}
+
+#[test]
+fn the_family_of_tinymux() {
+    let config = with_game(Config::empty(), "beta", "pennmush", "bryn");
+    let config = with_game(config, "gamma", "rhostmush", "gil");
+    for id in ["beta/bryn", "gamma/gil"] {
+        let text = succeeds(&config.show(id));
+        let line = "prefix = \"@emit \" # built-in tinymux";
+        assert!(lines_under(&text, "quote").contains(&line), "{id}: {text}");
+    }
+}
+
+#[test]
+fn a_type_with_no_quote_value() {
+    let config = with_game(Config::empty(), "alpha", "aresmush", "aria");
+    let config = with_game(config, "beta", "evennia", "bryn");
+    for id in ["alpha/aria", "beta/bryn"] {
+        let text = succeeds(&config.show(id));
+        let quote = lines_under(&text, "quote");
+        for line in ["prefix = \"\" # default", "max_bytes = 0 # default"] {
+            assert!(quote.contains(&line), "{id} {line}: {text}");
+        }
+    }
+}
+
 // The line break of a type.
 
 /// The base directory with the game `game` on the type `type_`, and its character `character`.

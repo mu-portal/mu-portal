@@ -1,10 +1,11 @@
 //! The checks of one layer: its values, then its trust. Each layer passes them before the merge.
 //! [`Login::new`](super::Login::new), [`Keepalive::new`](super::Keepalive::new),
 //! [`AntiIdle::new`](super::AntiIdle::new),
-//! [`LineBreak::new`](super::LineBreak::new), [`MatchKib::new`](super::MatchKib::new) and
-//! [`Names::new`](super::Names::new) run the same checks of their values.
+//! [`LineBreak::new`](super::LineBreak::new), [`MatchKib::new`](super::MatchKib::new),
+//! [`Names::new`](super::Names::new) and [`Quote::new`](super::Quote::new) run the same checks
+//! of their values.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use fancy_regex::Regex;
 
@@ -12,9 +13,9 @@ use crate::framer::{Charset, has_line_break};
 use crate::secret::SecretRef;
 use crate::tls::Fingerprint;
 
-use super::MatchKib;
 use super::error::{ConfigError, FieldError};
 use super::layer::{Layer, LayerFields, Trust, WhoFields};
+use super::{MatchKib, Quote};
 
 /// The text of a `login.secret` that names a secret of the server itself.
 pub(crate) const SERVER_SECRET: &str =
@@ -40,6 +41,21 @@ const MAX_NAME_ITEMS: usize = 32;
 
 /// The most characters of an item of `names.commands`.
 const MAX_NAME_COMMAND_CHARS: usize = 32;
+
+/// The most characters of `quote.prefix`.
+const MAX_QUOTE_PREFIX_CHARS: usize = 64;
+
+/// The highest value of `quote.max_bytes`.
+const MAX_QUOTE_BYTES: u32 = 65_536;
+
+/// The highest value of `quote.wait_ms`: one minute.
+const MAX_QUOTE_WAIT_MS: u32 = 60_000;
+
+/// The most entries of `quote.escape`, and the most texts of `quote.exclude`.
+const MAX_QUOTE_ITEMS: usize = 32;
+
+/// The most characters of a value of `quote.escape`.
+const MAX_ESCAPE_VALUE_CHARS: usize = 8;
 
 /// Checks the values of `layer`, then its trust.
 pub(crate) fn check_layer(layer: &Layer) -> Result<(), ConfigError> {
@@ -261,6 +277,95 @@ pub(crate) fn name_patterns(patterns: &[String]) -> Result<Vec<Regex>, FieldErro
         .collect()
 }
 
+/// Checks the text of `quote.prefix`: at most [`MAX_QUOTE_PREFIX_CHARS`] characters, and no
+/// control character.
+pub(crate) fn check_quote_prefix(prefix: &str) -> Result<(), FieldError> {
+    if prefix.chars().count() > MAX_QUOTE_PREFIX_CHARS {
+        return Err(FieldError::new(
+            "quote.prefix",
+            format!("must hold at most {MAX_QUOTE_PREFIX_CHARS} characters"),
+        ));
+    }
+    if prefix.chars().any(char::is_control) {
+        return Err(FieldError::new(
+            "quote.prefix",
+            "must hold no control character",
+        ));
+    }
+    Ok(())
+}
+
+/// Checks the ranges of `quote.max_bytes` and `quote.wait_ms`.
+pub(crate) fn check_quote_numbers(
+    max_bytes: Option<u32>,
+    wait_ms: Option<u32>,
+) -> Result<(), FieldError> {
+    for (field, value, max) in [
+        ("quote.max_bytes", max_bytes, MAX_QUOTE_BYTES),
+        ("quote.wait_ms", wait_ms, MAX_QUOTE_WAIT_MS),
+    ] {
+        if value.is_some_and(|value| value > max) {
+            return Err(FieldError::new(field, format!("must be from 0 to {max}")));
+        }
+    }
+    Ok(())
+}
+
+/// The table `quote.escape` by its characters. A key is one character, and a value has from 1
+/// to [`MAX_ESCAPE_VALUE_CHARS`] characters. Neither holds a control character.
+pub(crate) fn quote_escape(
+    entries: &BTreeMap<String, String>,
+) -> Result<BTreeMap<char, String>, FieldError> {
+    let fail = |message: String| Err(FieldError::new("quote.escape", message));
+    if entries.len() > MAX_QUOTE_ITEMS {
+        return fail(format!("must hold at most {MAX_QUOTE_ITEMS} entries"));
+    }
+    let mut escape = BTreeMap::new();
+    for (key, value) in entries {
+        let mut chars = key.chars();
+        let (Some(character), None) = (chars.next(), chars.next()) else {
+            return fail(format!("the key {key:?} must be one character"));
+        };
+        if character.is_control() {
+            return fail(format!("the key {key:?} must be no control character"));
+        }
+        if !(1..=MAX_ESCAPE_VALUE_CHARS).contains(&value.chars().count()) {
+            return fail(format!(
+                "the value of {key:?} must hold from 1 to {MAX_ESCAPE_VALUE_CHARS} characters"
+            ));
+        }
+        if value.chars().any(char::is_control) {
+            return fail(format!(
+                "the value of {key:?} must hold no control character"
+            ));
+        }
+        escape.insert(character, value.clone());
+    }
+    Ok(escape)
+}
+
+/// The regexes of the list `quote.exclude`, in the syntax of a line rule.
+pub(crate) fn quote_exclude(patterns: &[String]) -> Result<Vec<Regex>, FieldError> {
+    if patterns.len() > MAX_QUOTE_ITEMS {
+        return Err(FieldError::new(
+            "quote.exclude",
+            format!("must hold at most {MAX_QUOTE_ITEMS} texts"),
+        ));
+    }
+    patterns
+        .iter()
+        .enumerate()
+        .map(|(index, text)| {
+            let field = format!("quote.exclude[{index}]");
+            if text.is_empty() {
+                return Err(FieldError::new(field, "must not be empty"));
+            }
+            crate::rules::compile(text)
+                .map_err(|error| FieldError::new(field, format!("does not compile: {error}")))
+        })
+        .collect()
+}
+
 /// Checks the ranges of the fields of a reconnect.
 pub(crate) fn check_reconnect(
     initial: Option<u32>,
@@ -360,6 +465,9 @@ fn check_fields(fields: &LayerFields) -> Result<(), FieldError> {
         if let Some(who) = &names.who {
             check_who(who)?;
         }
+    }
+    if let Some(quote) = &fields.quote {
+        Quote::new(quote)?;
     }
     check_ids(fields)?;
     check_rules(fields)

@@ -37,6 +37,10 @@ pub enum Msg {
     Loading,
     Clock(i64),
     RetryConfig,
+    PacedWait {
+        world: String,
+        run: u64,
+    },
     Listed(Result<Vec<World>, String>),
     Reply(Reply),
     Control {
@@ -66,6 +70,12 @@ pub enum Effect {
     Wait {
         after: Duration,
         then: Timer,
+    },
+    /// The wait of the paced send `run` of `world`.
+    PacedWait {
+        world: String,
+        run: u64,
+        after: Duration,
     },
     ClipboardWrite(String),
     TransmitImage {
@@ -157,6 +167,7 @@ impl From<mu_model::Effect> for Effect {
                 after,
                 then: Timer::RetryConfig,
             },
+            Core::PacedWait { world, run, after } => Self::PacedWait { world, run, after },
             Core::SaveLayout {
                 name,
                 plan,
@@ -515,6 +526,7 @@ fn input_of(msg: Msg) -> Result<Input, mu_tui::Msg> {
         Msg::Clock(now) => return Err(mu_tui::Msg::Clock(now)),
         Msg::Client(event) => Input::Event(event),
         Msg::RetryConfig => Input::RetryConfig,
+        Msg::PacedWait { world, run } => Input::PacedWait { world, run },
         Msg::Listed(listed) => Input::Listed(listed),
         Msg::Reply(Reply { send, answer }) => Input::Answer { send, answer },
         Msg::Control { world, result } => Input::Control { world, result },

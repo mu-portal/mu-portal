@@ -10,7 +10,7 @@ use crate::completion::{Anchor, Menu};
 use crate::entry_view::{DETAIL_ROWS, EntryView, Row};
 use crate::history_search::{self, Search};
 use crate::pane::page_step;
-use crate::search_view::{self, SearchView};
+use crate::search_view::SearchView;
 
 /// The columns that the entry view leaves free on the left and on the right of the screen.
 const MARGIN_X: u16 = 2;
@@ -173,7 +173,7 @@ impl Modal {
             Content::Entries(view) => view.title(),
             Content::Completion(menu) => menu.title(),
             Content::History(_) => history_search::TITLE,
-            Content::Search(_) => search_view::TITLE,
+            Content::Search(view) => view.title(),
         }
     }
 
@@ -363,13 +363,12 @@ impl Modal {
     }
 
     /// The rows of the list that the modal shows on a screen of `screen`: the rows inside the
-    /// frame less the filter row and the detail area, and at least 1. The completion menu and the
-    /// lines around a line of the search view have no filter row and no detail area.
+    /// frame less the filter row and the detail area, and at least 1. The completion menu has no
+    /// filter row and no detail area.
     #[must_use]
     pub fn rows_in_view(&self, screen: Rect) -> usize {
         let inner = usize::from(self.area(screen).height.saturating_sub(CHROME_Y));
-        let no_filter = self.search_view().is_some_and(SearchView::shows_around);
-        if self.kind() == ModalKind::Completion || no_filter {
+        if self.kind() == ModalKind::Completion {
             return inner.max(1);
         }
         inner.saturating_sub(1 + self.detail_rows(screen)).max(1)

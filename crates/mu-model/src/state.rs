@@ -28,6 +28,7 @@ pub(crate) mod layout_set;
 pub(crate) mod layout_writes;
 pub(crate) mod lines;
 pub(crate) mod notices;
+pub(crate) mod paced;
 pub(crate) mod pictures;
 pub(crate) mod search;
 pub(crate) mod session;
@@ -38,6 +39,7 @@ use layout_set::LayoutSet;
 use layout_writes::LayoutWrites;
 use lines::Panes;
 use notices::{Notices, Shown};
+use paced::PacedSends;
 use pictures::Pictures;
 use search::Searches;
 use session::{Inserted, Session, World};
@@ -56,6 +58,8 @@ pub(crate) fn line_count(count: usize) -> String {
 pub(crate) struct State {
     /// The worlds, the focus, the sends and the list of the worlds.
     pub(crate) session: Session,
+    /// The paced sends of the worlds.
+    pub(crate) paced: PacedSends,
     /// The output panes and their lines.
     pub(crate) panes: Panes,
     /// The layouts, the block in front of each stack, and the edit of the layout.
@@ -135,6 +139,7 @@ impl State {
         };
         let mut state = Self {
             session,
+            paced: PacedSends::default(),
             panes: Panes::new(),
             layouts,
             writes: LayoutWrites::default(),
@@ -308,7 +313,9 @@ impl State {
             listing: self.session.first_list(),
             list_failure: self.session.list_failure().map(str::to_owned),
             lost: self.session.lost(),
-            unsent: count(self.session.sends().len()),
+            unsent: count(
+                self.session.sends().len() + self.paced.kept_of_all() + self.paced.left_of_all(),
+            ),
             focus: focused.map(str::to_owned),
             layout: layout_info(&self.layouts, focused),
             layout_id: LayoutId::NONE,
@@ -348,7 +355,8 @@ impl State {
             state: world.state(),
             connected_ms: world.connected_ms(),
             sent_ms: world.sent_ms(),
-            waiting: count(self.session.sends().waiting(world.id())),
+            waiting: count(self.session.sends().waiting(world.id()) + self.paced.kept(world.id())),
+            paced: self.paced.info(world.id()),
             listed: world.listed(),
             line_break: world.line_break().map(str::to_owned),
             editors: self.editors_of(world.id()),

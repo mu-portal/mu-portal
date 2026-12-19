@@ -25,7 +25,7 @@ use crate::editor::EditorState;
 use crate::keymap::Keymap;
 use crate::modal::Modal;
 use crate::pane::{Caps, PaneState};
-use crate::search_view::{LINES_MAX, SearchView};
+use crate::search_view::LINES_MAX;
 use crate::update::Effect;
 use crate::window::{led, part_of};
 
@@ -204,29 +204,19 @@ impl Model {
         self.take_returned();
     }
 
-    /// Follows the search of the core. An open search view takes the lines that changed. It goes
-    /// back to its list when the core closed the lines around a line, and it closes when the core
-    /// closed the search: after a new journal, or when its world left. A failed call gives a
-    /// warning, which an open search view shows too.
+    /// Follows the lines around a line of the core, which an open search view shows. The view
+    /// takes the lines that changed. It closes when the core closed its lines: after a new
+    /// journal, or when its world left. A failed call gives a warning, which an open search view
+    /// shows too.
     fn follow_search(&mut self, last: &Snapshot) {
-        let (search, around) = (self.seen.search, self.seen.around);
+        let around = self.seen.around;
         if let Some(view) = self.modal.as_mut().and_then(Modal::search_view_mut) {
-            match (search, around) {
-                (None, _) => self.modal = None,
-                (Some(search), around) => {
-                    if last.search != Some(search) {
-                        view.set_lines(self.core.search_page(None, LINES_MAX), search);
-                    }
-                    match around {
-                        None => {
-                            view.leave();
-                        }
-                        Some(around) if last.around != Some(around) => {
-                            view.set_around(&self.core.around_page(None, LINES_MAX), around);
-                        }
-                        Some(_) => {}
-                    }
+            match around {
+                None => self.modal = None,
+                Some(around) if last.around != Some(around) => {
+                    view.set_lines(&self.core.around_page(None, LINES_MAX), around);
                 }
+                Some(_) => {}
             }
         }
         if self.seen.search_failed
@@ -240,19 +230,11 @@ impl Model {
         }
     }
 
-    /// Closes the search of the core, and its lines around a line, if no search view shows them.
+    /// Closes the lines around a line of the core, if no search view shows them.
     pub(crate) fn end_search(&mut self) {
-        let view = self.modal.as_ref().and_then(Modal::search_view);
-        let shows_around = view.is_some_and(SearchView::shows_around);
-        let ends_search = view.is_none() && self.seen.search.is_some();
-        let ends_around = !shows_around && self.seen.around.is_some();
-        if ends_search {
-            self.core.search_close();
-        }
-        if ends_around {
+        let shows = self.modal.as_ref().and_then(Modal::search_view).is_some();
+        if !shows && self.seen.around.is_some() {
             self.core.around_close();
-        }
-        if ends_search || ends_around {
             self.sync();
         }
     }

@@ -22,6 +22,7 @@ mod merge;
 mod names;
 mod new_files;
 mod parse;
+mod quote;
 mod resolve;
 mod snapshot;
 
@@ -30,9 +31,9 @@ pub(crate) use check::check_login;
 pub use dir::{SERVER_FILE, TomlDirSource, WorldLoad};
 pub use error::{ConfigError, FieldError};
 pub use layer::{
-    AntiIdleFields, ImagesFields, KeepaliveFields, Layer, LayerFields, LayerKey, LayerOrigin,
-    LayerSource, LoginFields, NamesFields, ReconnectFields, ScriptFile, TlsFields, Trust,
-    WhoFields,
+    AntiIdleFields, EscapeFields, ImagesFields, KeepaliveFields, Layer, LayerFields, LayerKey,
+    LayerOrigin, LayerSource, LoginFields, NamesFields, QuoteFields, ReconnectFields, ScriptFile,
+    TlsFields, Trust, WhoFields,
 };
 pub use merge::merge_layers;
 pub use names::{Names, WhoList};
@@ -41,6 +42,7 @@ pub use new_files::{
     game_path,
 };
 pub use parse::{Hidden, parse as parse_toml};
+pub use quote::Quote;
 pub use resolve::{FIELD_PATHS, GlobalLayer, resolve, resolve_with_global};
 pub use snapshot::{
     CLIENTS_DIR, DirSnapshot, LINKED_DIRS_MAX, SCRIPTS_DIR, SnapEntry, is_lua_name,
@@ -606,6 +608,8 @@ pub struct ResolvedWorld {
     pub names: Names,
     /// Whether the server gives the pictures that the lines name.
     pub images: ImagesMode,
+    /// How the world takes a quote of lines of its log.
+    pub quote: Quote,
     /// The rules, in the order of the check: the character, a plugin, the game, the user types
     /// from the type of the game, the global layer, and then the built-in types. The rules of
     /// one layer are in the order of its file. A rule that replaces an inherited rule has the
@@ -648,6 +652,7 @@ impl ResolvedWorld {
             reconnect: Reconnect::Backoff(defaults.reconnect),
             names: Names::default(),
             images: defaults.images_mode,
+            quote: Quote::default(),
             rules: Rules::default(),
             scripts: Vec::new(),
             types: Vec::new(),
@@ -688,6 +693,7 @@ impl ResolvedWorld {
             reconnect,
             names,
             images,
+            quote,
             rules,
             scripts: _,
             types: _,
@@ -703,6 +709,7 @@ impl ResolvedWorld {
             || *reconnect != old.reconnect
             || *names != old.names
             || *images != old.images
+            || *quote != old.quote
             || !rules.same_tables(&old.rules);
         Changes {
             live,
@@ -774,6 +781,93 @@ mod tests {
                 t0 + secs(next),
                 "{last_write:?} {last_keepalive:?}"
             );
+        }
+    }
+
+    /// A source that gives fixed layers.
+    struct Layers(Vec<Layer>);
+
+    impl LayerSource for Layers {
+        fn layers(&self) -> Result<Vec<Layer>, ConfigError> {
+            Ok(self.0.clone())
+        }
+    }
+
+    /// The world `alpha/aria` of a game that extends no type, with the table `quote` of its
+    /// character.
+    fn with_quote(quote: QuoteFields) -> ResolvedWorld {
+        let layer = |key, path: &str, fields| Layer {
+            key,
+            origin: LayerOrigin::File(path.to_owned()),
+            trust: Trust::Owner,
+            extends: None,
+            fields,
+        };
+        let game = LayerFields {
+            host: Some("mux.example.org".to_owned()),
+            port: Some(4201),
+            ..LayerFields::default()
+        };
+        let character = LayerFields {
+            quote: Some(quote),
+            ..LayerFields::default()
+        };
+        let layers = Layers(vec![
+            layer(LayerKey::Game("alpha".to_owned()), "games/alpha.toml", game),
+            layer(
+                LayerKey::Character("alpha/aria".parse().unwrap()),
+                "characters/alpha/aria.toml",
+                character,
+            ),
+        ]);
+        resolve(&[&layers]).unwrap().remove(0)
+    }
+
+    #[test]
+    fn a_change_of_each_quote_field_is_live() {
+        let old = with_quote(QuoteFields::default());
+        let equal = with_quote(QuoteFields::default());
+        assert_eq!(equal.changes_from(&old), Changes::default());
+        let escape = EscapeFields([("%".to_owned(), "%%".to_owned())].into());
+        for (field, quote) in [
+            (
+                "prefix",
+                QuoteFields {
+                    prefix: Some("say ".to_owned()),
+                    ..QuoteFields::default()
+                },
+            ),
+            (
+                "escape",
+                QuoteFields {
+                    escape: Some(escape),
+                    ..QuoteFields::default()
+                },
+            ),
+            (
+                "max_bytes",
+                QuoteFields {
+                    max_bytes: Some(100),
+                    ..QuoteFields::default()
+                },
+            ),
+            (
+                "wait_ms",
+                QuoteFields {
+                    wait_ms: Some(500),
+                    ..QuoteFields::default()
+                },
+            ),
+            (
+                "exclude",
+                QuoteFields {
+                    exclude: Some(vec!["^OOC".to_owned()]),
+                    ..QuoteFields::default()
+                },
+            ),
+        ] {
+            let changes = with_quote(quote).changes_from(&old);
+            assert!(changes.live, "{field}");
         }
     }
 

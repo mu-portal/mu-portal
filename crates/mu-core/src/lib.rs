@@ -58,6 +58,6 @@ pub use transport::{ByteStream, TcpTransport, Transport};
 pub use ulid::Ulid;
 pub use world::{
     AntiIdle, AntiIdleMode, Backoff, Changes, ImagesMode, Keepalive, KeepaliveMode, LineBreak,
-    Login, MatchKib, Names, Reconnect, ReconnectMode, ResolvedWorld, TlsSettings, WhoFields,
+    Login, MatchKib, Names, Quote, Reconnect, ReconnectMode, ResolvedWorld, TlsSettings, WhoFields,
     WhoList,
 };

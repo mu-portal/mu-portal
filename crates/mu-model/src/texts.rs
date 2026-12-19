@@ -2,10 +2,13 @@
 //! through the history.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
-use crate::edge::{Held, Level, Owner, Returned, SendMode};
+use crate::edge::{FoundLine, Held, Level, Owner, QuotePlan, Returned, SendMode, WorldStatus};
 use crate::history::History;
 use crate::input::Effect;
+use crate::quote::{QuoteValues, quote};
+use crate::state::paced::{Ended, Stop, TEXTS_MAX, WAIT_MAX_MS};
 use crate::state::session::Returns;
 use crate::state::{State, line_count};
 
@@ -41,14 +44,146 @@ impl State {
             Some(rest) if rest.starts_with('/') && !text.contains('\n') => rest,
             _ => text,
         };
-        let released = match mode {
-            SendMode::Whole => self.session.send(&id, [text.to_owned()]),
-            SendMode::EachLine => self.session.send(&id, text.split('\n').map(str::to_owned)),
+        let texts: Vec<String> = match mode {
+            SendMode::Whole => vec![text.to_owned()],
+            SendMode::EachLine => text.split('\n').map(str::to_owned).collect(),
         };
-        if let Some(send) = released {
+        if self.paced.runs(&id) {
+            self.paced.keep(&id, texts);
+        } else if let Some(send) = self.session.send(&id, texts) {
             self.outbox.effect(Effect::Send(send));
         }
         Ok(())
+    }
+
+    /// Starts a paced send of `texts` to `world`, with a wait of `wait_ms` milliseconds between
+    /// the answer to a text and the next text. Each text goes as it is, so none runs as a command,
+    /// and none goes into the history. False if the paced send does not start: a warning then says
+    /// why, and no text goes.
+    pub(crate) fn send_paced(&mut self, world: &str, texts: Vec<String>, wait_ms: u32) -> bool {
+        if let Some(reason) = self.paced_refusal(world, texts.len(), wait_ms) {
+            self.hint(Level::Warning, &reason);
+            return false;
+        }
+        let wait = Duration::from_millis(wait_ms.into());
+        match self.paced.start(world, texts, wait) {
+            Some(first) => {
+                self.send_paced_text(world, first);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Starts the quote of `lines` for `world` with `prefix`, as a paced send with the wait of the
+    /// world. False if the quote does not start: a warning then says why, and no text goes.
+    pub(crate) fn quote(&mut self, world: &str, lines: &[FoundLine], prefix: &str) -> bool {
+        let Some(index) = self.session.find_shown(world) else {
+            self.hint(Level::Warning, &unknown_world(world));
+            return false;
+        };
+        let of_world = self.session.at(index);
+        let wait_ms = of_world.quote().wait_ms();
+        match quote(
+            world,
+            lines,
+            of_world.quote(),
+            of_world.line_break(),
+            prefix,
+        ) {
+            Ok(quote) => self.send_paced(world, quote.texts, wait_ms),
+            Err(refusal) => {
+                self.hint(Level::Warning, &refusal.text(world));
+                false
+            }
+        }
+    }
+
+    /// What [`Self::quote`] sends for the same arguments. A world that does not show has the
+    /// quote values of a world with none.
+    pub(crate) fn quote_plan(&self, world: &str, lines: &[FoundLine], prefix: &str) -> QuotePlan {
+        let of_world = self
+            .session
+            .find_shown(world)
+            .map(|index| self.session.at(index));
+        let defaults = QuoteValues::default();
+        let values = of_world.map_or(&defaults, |of_world| of_world.quote());
+        let line_break = of_world.and_then(|of_world| of_world.line_break());
+        let (lines, texts) = quote(world, lines, values, line_break, prefix)
+            .map_or((0, 0), |quote| (quote.lines, quote.texts.len()));
+        let count = |count: usize| u32::try_from(count).unwrap_or(u32::MAX);
+        QuotePlan {
+            lines: count(lines),
+            texts: count(texts),
+            wait_ms: values.wait_ms(),
+            prefix: values.prefix().to_owned(),
+        }
+    }
+
+    /// Why a paced send of `count` texts to `world` with a wait of `wait_ms` does not start, or
+    /// none if it starts.
+    fn paced_refusal(&self, world: &str, count: usize, wait_ms: u32) -> Option<String> {
+        if !(1..=TEXTS_MAX).contains(&count) {
+            return Some(format!(
+                "a send takes 1 to {TEXTS_MAX} texts, and this one has {count}"
+            ));
+        }
+        if wait_ms > WAIT_MAX_MS {
+            return Some(format!(
+                "a send waits at most {WAIT_MAX_MS} ms between two texts, and this one waits {wait_ms} ms"
+            ));
+        }
+        let Some(index) = self.session.find_shown(world) else {
+            return Some(unknown_world(world));
+        };
+        if self.session.at(index).state() != WorldStatus::Connected {
+            return Some(format!("{world} is not connected"));
+        }
+        // A text of a paced send never waits behind another text of its world.
+        if self.paced.runs(world) || self.session.sends().released(world).is_some() {
+            return Some(format!("a send to {world} still runs"));
+        }
+        None
+    }
+
+    /// Gives `text` of the paced send of `world` to the server. No text of the world is with the
+    /// server then. If one is, the paced send ends, so that its text does not wait behind it.
+    pub(crate) fn send_paced_text(&mut self, world: &str, text: String) {
+        if self.session.sends().released(world).is_none()
+            && let Some(send) = self.session.send(world, [text])
+        {
+            self.paced.sent(world, send.id());
+            self.outbox.effect(Effect::Send(send));
+        } else if let Some(ended) = self.paced.end(world) {
+            self.end_paced(ended, Some((Level::Warning, None)));
+        }
+    }
+
+    /// What follows the end of a paced send: its notice of `level` with a reason, if it has one,
+    /// and then its kept typed texts go to the server.
+    pub(crate) fn end_paced(&mut self, ended: Ended, notice: Option<(Level, Option<&str>)>) {
+        if let Some((level, reason)) = notice {
+            let owner = Owner::World(ended.world().to_owned());
+            self.show_notice(&owner, level, &ended.text(reason));
+        }
+        let (world, kept) = ended.into_kept();
+        if let Some(send) = self.session.send(&world, kept) {
+            self.outbox.effect(Effect::Send(send));
+        }
+    }
+
+    /// Stops the paced send of `world`, the world that the client showed in focus.
+    pub(crate) fn stop_paced(&mut self, world: Option<&str>) {
+        let Some(world) = world else {
+            self.hint(Level::Warning, &no_world("no send stops"));
+            return;
+        };
+        match self.paced.stop(world) {
+            Stop::None => self.hint(Level::Warning, &format!("no send runs for {world}")),
+            // The notice comes with the answer, so it counts the text that is with the server.
+            Stop::AtAnswer => {}
+            Stop::Now(ended) => self.end_paced(ended, Some((Level::Info, None))),
+        }
     }
 
     /// Keeps `returns` until the client takes the texts. Each of their worlds that does not have

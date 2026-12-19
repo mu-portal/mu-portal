@@ -199,7 +199,9 @@ pub struct Snapshot {
     pub list_failure: Option<String>,
     /// Whether the core lost the server.
     pub lost: bool,
-    /// The count of the texts that the server did not answer yet, of all the worlds.
+    /// The count of the texts that the server did not answer yet, of all the worlds. It holds the
+    /// typed texts that wait for the end of a paced send, and the texts of a paced send that did
+    /// not go yet.
     pub unsent: u32,
     /// The id of the world in focus.
     pub focus: Option<String>,
@@ -246,6 +248,9 @@ pub enum SearchKinds {
     Game,
     /// The lines that the player sent.
     Sent,
+    /// The IC lines: the lines of the game whose one stream is `main`, without the lines that an
+    /// exclude pattern of their world matches.
+    Ic,
 }
 
 /// A line of the journal: one that a search found, or one of the lines around a line.
@@ -265,8 +270,24 @@ pub struct FoundLine {
     /// The runs of the text with a style, in order. A sent line has none.
     pub runs: Vec<StyleRun>,
     /// The places of the characters that match the search text, in order. A place counts the
-    /// graphemes of the text. One of the lines around a line has none.
+    /// graphemes of the text. For one of the lines around a line, the search text is the one of
+    /// those lines.
     pub matched: Vec<u32>,
+}
+
+/// What a quote sends, before it goes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QuotePlan {
+    /// The count of the lines that go. It is 0 if the lines or the prefix break a rule of a
+    /// quote.
+    pub lines: u32,
+    /// The count of the texts that go to the game. It is 0 if the lines or the prefix break a
+    /// rule of a quote.
+    pub texts: u32,
+    /// The wait between two texts, in milliseconds.
+    pub wait_ms: u32,
+    /// The prefix that the world has for a quote.
+    pub prefix: String,
 }
 
 /// What the search of the journal holds.
@@ -296,8 +317,23 @@ pub struct AroundInfo {
     pub reading: bool,
     /// Whether the journal can hold older lines than these.
     pub older: bool,
-    /// The count of the answers that these lines took, so each answer changes this value.
+    /// The count of the answers that these lines and their finds took, and of the changes of
+    /// their search text. So each answer and each new search text changes this value.
     pub answers: u64,
+    /// Whether a find runs or waits.
+    pub finding: bool,
+    /// What the last find gave. None before the first find, while a find runs, and after a find
+    /// that a failed call or a new search text ended.
+    pub found: Option<FindResult>,
+}
+
+/// What a find in the lines around a line gave.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FindResult {
+    /// The line of the event with this sequence number, which the lines around a line hold.
+    Line(u64),
+    /// No line on this side.
+    NoLine(Toward),
 }
 
 /// A side of the lines around a line.
@@ -348,14 +384,27 @@ pub struct WorldInfo {
     pub connected_ms: Option<i64>,
     /// The time of the last send to the world from any client.
     pub sent_ms: Option<i64>,
-    /// The count of the texts that wait behind the one that is with the server.
+    /// The count of the typed texts that wait: behind the one that is with the server, or for
+    /// the end of the paced send of the world. No text of a paced send is in it.
     pub waiting: u32,
+    /// The paced send of the world, if it has one.
+    pub paced: Option<PacedInfo>,
     /// Whether a list of the worlds held the world, so that `line_break` is known.
     pub listed: bool,
     /// The text that the game reads as a line break inside one command, if the world has one.
     pub line_break: Option<String>,
     /// The editors of the layout of the world, in the order of the plan.
     pub editors: Vec<BlockId>,
+}
+
+/// The paced send of a world: several texts that go to the server one after the other, with a
+/// wait between two of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PacedInfo {
+    /// The count of the texts.
+    pub total: u32,
+    /// The number, from 1, of the text that is with the server or that goes next.
+    pub current: u32,
 }
 
 /// Whether a world is connected.
@@ -641,6 +690,9 @@ pub enum Command {
     /// Ask the game of a world for the list of its players. By default, it is the world that the
     /// client showed in focus.
     RefreshPlayerNames(Option<String>),
+    /// End the paced send of the world that the client showed in focus. Its texts that did not go
+    /// to the server go away. With no paced send of that world, add a notice.
+    SendStop,
     /// Ask the server for the list of the worlds, unless a list is with the server.
     ListWorlds,
     /// Put the block of this sentence on the screen.

@@ -13,9 +13,9 @@ use mu_core::secret::SecretRef;
 use mu_core::world::{
     AntiIdleFields, BUILT_IN_TYPES, CharacterSettings, ConfigError, DirSnapshot, FIELD_PATHS,
     FieldError, ImagesFields, Layer, LayerFields, LayerKey, LayerOrigin, LayerSource, LineBreak,
-    LoginFields, MatchKib, NamesFields, NewGame, NewLogin, ResolvedWorld, TlsFields, Trust,
-    WhoFields, WorldLoad, built_in_layers, character_path, character_text, game_path, parse_quirks,
-    resolve,
+    LoginFields, MatchKib, NamesFields, NewGame, NewLogin, QuoteFields, ResolvedWorld, TlsFields,
+    Trust, WhoFields, WorldLoad, built_in_layers, character_path, character_text, game_path,
+    parse_quirks, resolve,
 };
 use mu_core::{AntiIdleMode, ImagesMode, TlsSettings};
 use proptest::prelude::*;
@@ -420,6 +420,14 @@ fn built_in_types_hold_only_quirks_rules_and_scripts() {
             rest.anti_idle = None;
         }
         rest.names = None;
+        if let Some(quote) = &mut rest.quote {
+            quote.prefix = None;
+            quote.escape = None;
+            quote.max_bytes = None;
+        }
+        if rest.quote == Some(QuoteFields::default()) {
+            rest.quote = None;
+        }
         assert_eq!(rest, LayerFields::default(), "{}", layer.origin);
         assert!(
             layer.extends.is_some() || layer.fields != LayerFields::default(),
@@ -485,6 +493,17 @@ fn quirks_refuse_other_fields() {
         ("host", "host = \"mux.example.org\"\n"),
         ("login", "login = [\"connect {login} {password}\"]\n"),
         ("keepalive", "keepalive = [\"IDLE\", 60]\n"),
+    ] {
+        let error = parse_quirks("tinymux", text).unwrap_err().to_string();
+        assert!(error.contains(field), "{field}: {error}");
+    }
+}
+
+#[test]
+fn a_built_in_type_sets_no_wait_and_no_exclude_pattern() {
+    for (field, text) in [
+        ("wait_ms", "[quote]\nwait_ms = 500\n"),
+        ("exclude", "[quote]\nexclude = ['^OOC']\n"),
     ] {
         let error = parse_quirks("tinymux", text).unwrap_err().to_string();
         assert!(error.contains(field), "{field}: {error}");

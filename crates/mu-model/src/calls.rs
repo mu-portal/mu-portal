@@ -34,7 +34,8 @@ pub enum Call {
     Picture,
     /// A read of lines of the journal.
     Search,
-    /// The wait before the next fetch of the configuration of the client.
+    /// A wait of the client: before the next fetch of its configuration, or before the next text
+    /// of a paced send.
     Timer,
 }
 
@@ -198,6 +199,10 @@ impl Calls {
             Effect::RetryConfig { after } => self.spawn(Call::Timer, async move {
                 tokio::time::sleep(after).await;
                 Input::RetryConfig
+            }),
+            Effect::PacedWait { world, run, after } => self.spawn(Call::Timer, async move {
+                tokio::time::sleep(after).await;
+                Input::PacedWait { world, run }
             }),
             Effect::SaveLayout {
                 name,
@@ -378,12 +383,13 @@ fn search_request(
     SearchLinesRequest {
         world: world.unwrap_or_default(),
         query,
-        // No kind means both kinds.
+        // No kind means both kinds. A call for the IC lines names no kind.
         kinds: match kinds {
-            SearchKinds::All => Vec::new(),
+            SearchKinds::All | SearchKinds::Ic => Vec::new(),
             SearchKinds::Game => vec![LineKind::LINE_KIND_GAME.into()],
             SearchKinds::Sent => vec![LineKind::LINE_KIND_SENT.into()],
         },
+        ic: kinds == SearchKinds::Ic,
         start: match from {
             SearchFrom::Newest => None,
             SearchFrom::Before(seq) => Some(Start::Before(seq)),
@@ -408,7 +414,8 @@ fn control_error(error: &ClientError) -> ControlError {
 mod tests {
     use std::time::Duration;
 
-    use mu_client::{CALL_LIMIT, Code, Refusal};
+    use futures::future::BoxFuture;
+    use mu_client::{ApiStream, ApiTransport, CALL_LIMIT, Code, OpenError, Refusal};
 
     use super::*;
 
@@ -431,6 +438,22 @@ mod tests {
                 ControlError::Failed(format!("{code}: m"))
             );
         }
+    }
+
+    #[test]
+    fn a_call_for_the_ic_lines_sets_ic_and_names_no_kind() {
+        let request = |kinds| {
+            let request = search_request(None, String::new(), kinds, SearchFrom::Newest, 1);
+            (request.ic, request.kinds)
+        };
+        assert_eq!(
+            [SearchKinds::Ic, SearchKinds::Game, SearchKinds::All].map(request),
+            [
+                (true, vec![]),
+                (false, vec![LineKind::LINE_KIND_GAME.into()]),
+                (false, vec![])
+            ]
+        );
     }
 
     #[test]
@@ -460,6 +483,45 @@ mod tests {
         for (call, word) in words {
             assert_eq!(call.to_string(), word);
         }
+    }
+
+    /// A transport whose opens never end.
+    struct Silent;
+
+    impl ApiTransport for Silent {
+        fn name(&self) -> &'static str {
+            "silent"
+        }
+
+        fn open(&self) -> BoxFuture<'static, Result<Box<dyn ApiStream>, OpenError>> {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_paced_wait_gives_its_input_after_its_time() {
+        let (replies, mut answers) = reply_channel();
+        let calls = Calls {
+            client: PortalClient::over(Silent),
+            kind: Kind::Tui,
+            device: "laptop".to_owned(),
+            replies,
+        };
+        let start = tokio::time::Instant::now();
+        calls.perform(Effect::PacedWait {
+            world: "alpha/aria".to_owned(),
+            run: 7,
+            after: Duration::from_millis(1000),
+        });
+        let input = next_reply(&mut answers).await.expect("no panic");
+        let Input::PacedWait { world, run } = input else {
+            panic!("not the end of a paced wait: {input:?}");
+        };
+        // The paused clock moves only to the next timer, so the wait took its whole time.
+        assert_eq!(
+            (world.as_str(), run, start.elapsed()),
+            ("alpha/aria", 7, Duration::from_millis(1000))
+        );
     }
 
     /// A call whose task panics.

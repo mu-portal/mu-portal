@@ -504,6 +504,77 @@ async fn list_worlds_shows_the_name_commands() {
     );
 }
 
+/// The prefix, the count of the escape entries, `max_bytes` and `wait_ms` that `ListWorlds` of
+/// the server of `builder` gives for the world `id`, and its escape of `%`.
+async fn quote_of(builder: ServerBuilder, id: &str) -> ((String, usize, u32, u32), Option<String>) {
+    let server = builder.start().await;
+    let worlds = server.client().list_worlds().await.unwrap();
+    let world = worlds.iter().find(|world| world.id == id).expect("a world");
+    let quote = world.quote.as_option().expect("the quote values");
+    (
+        (
+            quote.prefix.clone(),
+            quote.escape.len(),
+            quote.max_bytes,
+            quote.wait_ms,
+        ),
+        quote.escape.get("%").cloned(),
+    )
+}
+
+fn configured(conf: &ConfigDir) -> ServerBuilder {
+    ServerBuilder::new().arg("--config").arg(conf.path())
+}
+
+#[tokio::test]
+async fn a_world_of_the_type_tinymux() {
+    let conf = ConfigDir::tcp_world(4201, "[quote]\nwait_ms = 500\n");
+    let (values, percent) = quote_of(configured(&conf), "alpha/aria").await;
+    assert_eq!(
+        (values, percent.as_deref()),
+        (("@emit ".to_owned(), 12, 3000, 500), Some("\\%"))
+    );
+}
+
+#[tokio::test]
+async fn a_world_with_no_quote_table() {
+    let conf = ConfigDir::empty()
+        .file("types/plain.toml", "")
+        .file(
+            "games/beta.toml",
+            "extends = \"plain\"\nhost = \"127.0.0.1\"\nport = 4201\n",
+        )
+        .file("characters/beta/bryn.toml", "");
+    let (values, _) = quote_of(configured(&conf), "beta/bryn").await;
+    assert_eq!(values, (String::new(), 0, 0, 1000));
+}
+
+#[tokio::test]
+async fn a_wait_of_zero() {
+    let conf = ConfigDir::empty().file("global.toml", "[quote]\nwait_ms = 0\n");
+    let builder = configured(&conf).fake_worlds(&["alpha/aria"]);
+    let (values, _) = quote_of(builder, "alpha/aria").await;
+    assert_eq!(values, (String::new(), 0, 0, 0));
+}
+
+#[tokio::test]
+async fn the_global_layer_sets_a_prefix() {
+    let conf = ConfigDir::empty().file(
+        "global.toml",
+        "[quote]\nprefix = \"@emit \"\nmax_bytes = 100\n",
+    );
+    let builder = configured(&conf).fake_worlds(&["alpha/aria"]);
+    let (values, _) = quote_of(builder, "alpha/aria").await;
+    assert_eq!(values, ("@emit ".to_owned(), 0, 100, 1000));
+}
+
+#[tokio::test]
+async fn no_configuration_directory() {
+    let builder = ServerBuilder::new().fake_worlds(&["alpha/aria"]);
+    let (values, _) = quote_of(builder, "alpha/aria").await;
+    assert_eq!(values, (String::new(), 0, 0, 1000));
+}
+
 #[tokio::test]
 async fn the_fake_world_sends_a_given_line() {
     let mut session = Session::with_worlds(&["alpha/aria"]).await;

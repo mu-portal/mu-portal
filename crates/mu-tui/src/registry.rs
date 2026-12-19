@@ -4,7 +4,7 @@
 
 use mu_config::layout::Side;
 use mu_config::{Contexts, EntryName, KeyContext};
-use mu_model::{Arg, ArgKind, Command, EntryInfo, SHARED_ENTRIES, SharedEntry};
+use mu_model::{Arg, ArgKind, Command, EntryInfo, SHARED_ENTRIES, SharedEntry, Toward};
 
 use crate::modal::ModalMove;
 use crate::model::Model;
@@ -406,6 +406,17 @@ pub static ENTRIES: &[Entry] = &[
         edits: false,
         build: Build::OwnWith(Action::Search),
     },
+    Entry {
+        group: Group::Scroll,
+        name: "quote",
+        description: "open the search view on the IC lines of the world, to send lines back to the game",
+        arg: Some(Arg {
+            kind: ArgKind::Text,
+            required: false,
+        }),
+        edits: false,
+        build: Build::OwnWith(Action::Quote),
+    },
     shared(Group::Focus, "focus-1"),
     shared(Group::Focus, "focus-2"),
     shared(Group::Focus, "focus-3"),
@@ -429,6 +440,7 @@ pub static ENTRIES: &[Entry] = &[
     shared(Group::Worlds, "connect"),
     shared(Group::Worlds, "disconnect"),
     shared(Group::Worlds, "refresh-player-names"),
+    shared(Group::Worlds, "send-stop"),
     shared(Group::Panes, "place"),
     shared(Group::Panes, "pane-hide"),
     shared(Group::Panes, "pane-size"),
@@ -620,16 +632,51 @@ pub static ENTRIES: &[Entry] = &[
     plain(
         Group::Modal,
         "search-kinds",
-        "in the search view, show all lines, then the lines of the game, then the sent lines",
+        "in the search view, show the next kind: all lines, game lines, IC lines or sent lines",
         false,
         Action::SearchKinds,
     ),
     plain(
         Group::Modal,
         "search-worlds",
-        "in the search view, search all worlds, or again only the world in focus",
+        "do nothing: the search view shows the lines of one world",
         false,
         Action::SearchWorlds,
+    ),
+    plain(
+        Group::Modal,
+        "search-older",
+        "in the search view, go to the next older line that matches the search text",
+        false,
+        Action::SearchFind(Toward::Older),
+    ),
+    plain(
+        Group::Modal,
+        "search-newer",
+        "in the search view, go to the next newer line that matches the search text",
+        false,
+        Action::SearchFind(Toward::Newer),
+    ),
+    plain(
+        Group::Modal,
+        "search-mark",
+        "in the search view, mark the selected line of the game for a quote, or remove its mark",
+        false,
+        Action::SearchMark,
+    ),
+    plain(
+        Group::Modal,
+        "search-range",
+        "in the search view, start a range of marks at the selected line, or keep the open range",
+        false,
+        Action::SearchRange,
+    ),
+    plain(
+        Group::Modal,
+        "search-quote",
+        "in the search view, show the marked lines and what a quote of them sends, before it goes",
+        false,
+        Action::SearchQuote,
     ),
     plain(
         Group::Client,

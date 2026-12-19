@@ -7776,6 +7776,31 @@ fn the_leader_opens_the_help() {
 }
 
 #[test]
+fn the_leader_opens_a_quote() {
+    let mut app = app(&["alpha/aria"]);
+    // The search view takes its room from the layout of the last frame.
+    screen(&mut app);
+    press_all(&mut app, &[ctrl_g(), letter('s')]);
+    let effects = press(&mut app, letter('q'));
+    assert!(
+        matches!(effects.as_slice(), [Effect::SearchLines { .. }]),
+        "{effects:?}"
+    );
+    let view = app.modal().and_then(mu_tui::modal::Modal::search_view);
+    let top = view.expect("an open search view").header();
+    assert_eq!(app.modal().map(mu_tui::modal::Modal::title), Some("Search"));
+    assert!(top.contains("IC lines"), "{top}");
+}
+
+#[test]
+fn the_leader_stops_a_send() {
+    let mut app = app(&["alpha/aria"]);
+    press_all(&mut app, &[ctrl_g(), letter('w'), letter('s')]);
+    let warning = support::warning("no send runs for alpha/aria");
+    assert!(rows(&mut app).contains(&warning), "{:?}", rows(&mut app));
+}
+
+#[test]
 fn each_default_chord_still_works() {
     let mut app = two_worlds();
     press(&mut app, alt(KeyCode::Right));

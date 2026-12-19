@@ -776,6 +776,19 @@ fn another_key_moves_the_selection() {
 }
 
 #[test]
+fn a_key_of_the_search_view_under_the_key_of_the_search() {
+    let mut app = client(&["one", "two"]);
+    bind_keys(
+        &mut app,
+        &[(KeyContext::Panes, &[("ctrl+t", "history-search")])],
+    );
+    for _ in 0..2 {
+        assert_eq!(press(&mut app, KeyCode::Char('t'), Modifiers::CONTROL), []);
+    }
+    assert_eq!(selected(&app), Some("one"));
+}
+
+#[test]
 fn a_move_with_no_match() {
     let mut no_match = opened(&["one"]);
     type_text(&mut no_match, "zzzz");

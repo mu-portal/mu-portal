@@ -139,7 +139,9 @@ The kinds of the view become a value of four: all lines, game lines, IC lines, s
 
 The entry `quote` is an entry of the terminal client in `crates/mu-tui/src/registry.rs`, as `search` is, because it opens a view. `send-stop` is a command of the core, and the registry lists it as a shared entry, as D5 says. `search-mark`, `search-range`, `search-quote`, `search-older` and `search-newer` are modal entries. `ENTRY_NAMES` of `crates/mu-config/src/entries.rs` gets the seven names. `crates/mu-tui/src/keymap.rs` gets the default keys and the two leader sequences, and it loses the default key Ctrl+A of the modal context.
 
-Ctrl+P and Ctrl+N are free in the modal context. In the panes they run `focus-prev` and `focus-next`, and a key of the panes does not reach a modal. So the view can take both with no change of the keys of the panes.
+Ctrl+P and Ctrl+N are free in the modal context. In the panes they run `history-prev` and `history-next`, and a key of the panes does not reach a modal. So the view can take both with no change of the keys of the panes.
+
+Ctrl+R is the default key of `history-search` in the panes, and a second Ctrl+R moves the selection of an open history search up, unless the modal context binds that key. The modal context now binds Ctrl+R to `search-range`. The entries of the search view do nothing in the history search. So a key that the modal context binds to one of them does not count there, and a second Ctrl+R still moves the selection of the history search.
 
 A terminal with no key protocol sends Ctrl+Enter as Enter. In such a terminal Ctrl+Enter runs `modal-run`, and Alt+Enter opens the review step.
 
@@ -149,9 +151,11 @@ A terminal with no key protocol sends Ctrl+Enter as Enter. In such a terminal Ct
 
 The file `crates/mu-core/src/world/types/tinymux.toml` gets `quote.prefix = "@emit "`, `quote.max_bytes = 3000` and the escape table of 12 characters. The table is the list of the function `escape()` of TinyMUX. `pennmush` and `rhostmush` extend `tinymux` and set no quote value.
 
-The record `explore.md` has these facts from the TinyMUX documentation: `@emit` evaluates its text, `\` before a character stops the evaluation of that character, `%r` gives a line end, and the game cuts a result of more than 8000 bytes with no error. The value 3000 leaves room for the escape, and for a game of the family with a smaller buffer.
+The record `explore.md` has these facts from the TinyMUX documentation: `@emit` evaluates its text, `\` before a character stops the evaluation of that character, and `%r` gives a line end. The game cuts a result that is longer than its buffer, with no error. The buffer of TinyMUX has 8000 bytes in the 2.13 releases and 32,768 bytes in the 2.14 builds. The value 3000 leaves room for the escape, and for a game of the family with a smaller buffer.
 
 Two things prove these values. The live test of task 1.5 sends a group with each escaped character, and a group of the size of the limit, to the TinyMUX container of the repository. Task 1.1 reads the documentation of PennMUSH and of RhostMUSH for the same four facts. If a fact differs for one of the two games, the task stops, and the plan changes first: that type then sets an empty prefix, an empty escape table and `max_bytes = 0`.
+
+The read of task 1.1 found the four facts in the help of both games. PennMUSH documents the same 12 characters for `escape()`, a buffer of 8192 bytes and a command line of at most 4096 bytes. RhostMUSH documents 11 of the 12 characters, without `$`, and a buffer of 4000 bytes by default. On RhostMUSH `\` escapes the next character of a text, so `\$` gives a plain `$` there. So both types keep the values of `tinymux`.
 
 ### D9: The spans and the metrics
 
@@ -364,7 +368,7 @@ None. The change alters no stored data: the journal keeps its format, and the tw
 - I11: A call of `search_dropping` examines one line or more, and the next call starts after the last line that this call judged, so a search always moves on and skips no line. Enforced: `crates/mu-core/src/journal.rs`. Test: `search_dropping_gives_each_kept_line_one_time`, a property test in `crates/mu-core/src/journal.rs` that reads from the newest line, before a line and after a line, and `a_call_that_passes_the_limit` in `crates/mu-core/src/rules.rs`.
 - I12: If a find is not the newest find, or the lines around a line are closed, its answer changes nothing. Enforced: `crates/mu-model/src/state/search.rs`. Test: `three_quick_finds` in `crates/mu-model/tests/search.rs`.
 - I13: Each line that a find selects matches the search text, has the kinds of the view, and lies on the asked side of the line that the find started from. Enforced: `crates/mu-model/src/state/search.rs`. Test: `a_find_that_gives_a_line_far_away` in `crates/mu-model/tests/search.rs`.
-- I14: While a paced send of a world runs, `Sends` holds at most one text of that world, and that text is the text of the paced send that is with the server. Enforced: `crates/mu-model/src/state/paced.rs`. Test: `a_paced_send_loses_no_typed_text`, the property test of I6, which asserts I14 after each step, and `a_typed_text_with_no_answer` in `crates/mu-model/tests/paced.rs`.
+- I14: While a paced send of a world runs, `Sends` holds at most one text of that world, and that text is the text of the paced send that is with the server. Enforced: `crates/mu-model/src/texts.rs`. Test: `a_paced_send_loses_no_typed_text`, the property test of I6, which asserts I14 after each step, and `a_typed_text_with_no_answer` in `crates/mu-model/tests/paced.rs`.
 
 ## Not covered
 

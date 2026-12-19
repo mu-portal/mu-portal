@@ -1,9 +1,7 @@
 //! What the state does with each input: an event of the server, the answer of a call, or the end of
 //! a wait.
 
-use mu_client::{
-    Answered, ClientError, ClientEvent, LayoutVersion, LostCause, Send, SendAnswer, SendId,
-};
+use mu_client::{Answered, ClientError, ClientEvent, LayoutVersion, LostCause, SendAnswer, SendId};
 use mu_config::Echo;
 use mu_config::stream::{StreamName, Streams};
 use mu_proto::{Event, EventKind, GetClientConfigResponse, Source, World as ProtoWorld};
@@ -14,6 +12,7 @@ use crate::input::{ControlError, Effect, Input, LayoutError, NextLayout};
 use crate::load::Load;
 use crate::state::State;
 use crate::state::layout_writes::{Save, Start, Write};
+use crate::state::paced::Step;
 use crate::state::session::{Inserted, Returns, World};
 use crate::text::echo_rows;
 
@@ -55,6 +54,12 @@ impl State {
             Input::RetryConfig => {
                 let stale = self.follow.wait_ended();
                 self.fetch_if(stale);
+            }
+            Input::PacedWait { world, run } => {
+                // The wait of a paced send that ended gives no text.
+                if let Some(text) = self.paced.wait_ended(&world, run) {
+                    self.send_paced_text(&world, text);
+                }
             }
             Input::LayoutSaved(result) => self.on_layout_saved(result),
             Input::Layouts { next, names } => self.on_layouts(next, names),
@@ -487,29 +492,69 @@ impl State {
     /// took, the next send of the world goes. After a refusal, no send of the world goes: the
     /// refused text and each send after it wait for the client. An answer for a send that the
     /// queue does not hold changes nothing.
+    ///
+    /// The paced send of the world takes the answer to one of its texts first. Such a text never
+    /// waits for the client, also if its paced send ended before the answer. A refusal of such a
+    /// text ends its paced send, and the typed texts that the paced send kept go to the server.
     fn on_answer(&mut self, id: SendId, answer: &SendAnswer) {
+        let reason = match answer {
+            SendAnswer::Taken(_) => None,
+            SendAnswer::Refused(error) => Some(refusal_reason(error)),
+        };
+        let step = self.paced.answered(id, reason.is_none());
         let back = match self.session.answered(id, answer) {
             Answered::Release(next) => {
                 self.outbox.effect(Effect::Send(next));
-                return;
+                Vec::new()
             }
-            Answered::Nothing => return,
+            Answered::Nothing => Vec::new(),
             Answered::GiveBack(back) => back,
         };
-        let (SendAnswer::Refused(error), Some(first)) = (answer, back.first()) else {
-            return;
-        };
-        let world = first.world().to_owned();
-        self.give_back(Returns::Refused {
-            texts: back.into_iter().map(Send::into_text).collect(),
-            reason: refusal_reason(error),
-            world,
-        });
+        let paced = step != Step::Typed;
+        let texts: Vec<(String, String)> = back
+            .into_iter()
+            .filter(|send| !(paced && send.id() == id))
+            .map(|send| (send.world().to_owned(), send.into_text()))
+            .collect();
+        if let (Some(reason), Some((world, _))) = (&reason, texts.first()) {
+            self.give_back(Returns::Refused {
+                world: world.clone(),
+                texts: texts.into_iter().map(|(_, text)| text).collect(),
+                reason: reason.clone(),
+            });
+        }
+        match step {
+            Step::Typed | Step::Late => {}
+            Step::Next { world, text } => self.send_paced_text(&world, text),
+            Step::Wait { world, run, after } => {
+                self.outbox.effect(Effect::PacedWait { world, run, after });
+            }
+            Step::Done(ended) => self.end_paced(ended, None),
+            Step::Stopped(ended) => self.end_paced(ended, Some((Level::Info, None))),
+            Step::Refused(ended) => {
+                self.end_paced(ended, Some((Level::Warning, reason.as_deref())));
+            }
+        }
     }
 
-    /// Gives back the sends that wait behind the send with the server, for the reason `why`.
+    /// Gives back the sends that wait behind the send with the server, for the reason `why`. Each
+    /// paced send ends with a warning, and its kept typed texts come back with the others.
     fn return_waiting(&mut self, why: &'static str) {
-        let texts = self.session.take_waiting();
+        let mut texts = self.session.take_waiting();
+        for ended in self.paced.end_each() {
+            let owner = Owner::World(ended.world().to_owned());
+            self.show_notice(&owner, Level::Warning, &ended.text(Some(why)));
+            let (ended_world, kept) = ended.into_kept();
+            if kept.is_empty() {
+                continue;
+            }
+            match texts.iter_mut().find(|(world, _)| *world == ended_world) {
+                Some((_, waiting)) => waiting.extend(kept),
+                None => texts.push((ended_world, kept)),
+            }
+        }
+        // The order of the worlds, as `Session::take_waiting` gives it.
+        texts.sort_by_key(|(world, _)| self.session.find(world));
         if !texts.is_empty() {
             self.give_back(Returns::Waited { texts, why });
         }

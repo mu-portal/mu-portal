@@ -614,6 +614,23 @@ fn value_of(world: &ResolvedWorld, path: &str) -> Option<toml::Value> {
         "names.who.last" => world.names.who()?.last().as_str().into(),
         "names.who.auto" => world.names.who()?.auto().into(),
         "images.mode" => toml::Value::try_from(world.images).ok()?,
+        "quote.prefix" => world.quote.prefix().into(),
+        "quote.escape" => world
+            .quote
+            .escape()
+            .iter()
+            .map(|(character, text)| (character.to_string(), text.clone().into()))
+            .collect::<toml::Table>()
+            .into(),
+        "quote.max_bytes" => i64::from(world.quote.max_bytes()).into(),
+        "quote.wait_ms" => i64::from(world.quote.wait_ms()).into(),
+        "quote.exclude" => world
+            .quote
+            .exclude()
+            .iter()
+            .map(|pattern| pattern.as_str().to_owned())
+            .collect::<Vec<_>>()
+            .into(),
         _ => return None,
     })
 }

@@ -152,7 +152,7 @@ impl<T: Clock> ListReader<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rules::Watch;
+    use crate::rules::{UNTIL_CONNECT, Watch};
     use crate::world::{Names, WhoFields};
 
     fn reader() -> ListReader<SystemTime> {
@@ -169,7 +169,7 @@ mod tests {
 
     fn read(reader: &mut ListReader<SystemTime>, text: &str, after: Duration) -> ListLine {
         let now = SystemTime::UNIX_EPOCH + after;
-        let mut guard = MatchGuard::new("pattern");
+        let mut guard = MatchGuard::new("pattern", UNTIL_CONNECT);
         reader.read(&mut guard, &mut Watch, &mut Vec::new(), text, now)
     }
 

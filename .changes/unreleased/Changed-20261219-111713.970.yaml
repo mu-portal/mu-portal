@@ -1,0 +1,3 @@
+kind: Changed
+body: The search view now shows the lines of one world in full text, as the pane shows them. Typed text goes to the newest match and no longer hides lines. Enter goes to the next older match, and Ctrl+P and Ctrl+N go to the next older and the next newer match. The view no longer searches all worlds, and Ctrl+A no longer does anything in it.
+time: 2026-12-19T11:17:13.97011-05:00

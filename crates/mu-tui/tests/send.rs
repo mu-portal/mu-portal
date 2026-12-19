@@ -1,20 +1,171 @@
-//! The replies of the calls of the terminal client, and the time of a notice.
+//! The replies of the calls of the terminal client, the time of a notice, and the top row during
+//! a paced send.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use mu_model::Call;
+use mu_client::Send;
+use mu_model::{Call, SearchFrom};
+use mu_proto::{Event, EventKind, QuoteValues, SearchLinesResponse, Source, World, WorldState};
 use mu_tui::screen::Restore;
-use mu_tui::{Msg, draw_frame, take};
+use mu_tui::{Msg, draw_frame, take, view};
 use ratatui::Terminal;
+use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
-use support::{Recorder, start};
+use support::{Client, Effect, Recorder, press, send_of, sends_of, start, taken, world_of};
 use termina::Event as TermEvent;
 use termina::event::{KeyCode, KeyEvent, Modifiers};
 
 mod support;
 
 const LIMIT: Duration = Duration::from_secs(3);
+
+const ARIA: &str = "alpha/aria";
+const BRYN: &str = "beta/bryn";
+
+/// The top row of `app` on a screen of 80 by 24, with no space at its end.
+fn top(app: &mut Client) -> String {
+    let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    terminal.draw(|frame| view(app, frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let row: String = (0..80).map(|x| buffer[(x, 0)].symbol()).collect();
+    row.trim_end().to_owned()
+}
+
+/// The answer of the server to the call of a search `call`, from a journal of `alpha/aria`
+/// that holds the lines `one` and `two` of the game.
+fn answer(call: &Effect) -> SearchLinesResponse {
+    let Effect::SearchLines { from, .. } = call else {
+        panic!("no call of a search: {call:?}");
+    };
+    let line = |seq: u64, text: &str| Event {
+        seq,
+        world: ARIA.to_owned(),
+        kind: EventKind::EVENT_KIND_LINE.into(),
+        source: Source::SOURCE_GAME.into(),
+        text: text.to_owned(),
+        ..Default::default()
+    };
+    let events = match from {
+        SearchFrom::Newest => vec![line(2, "two"), line(1, "one")],
+        SearchFrom::Before(_) | SearchFrom::After(_) => Vec::new(),
+    };
+    SearchLinesResponse {
+        journal_id: "j".to_owned(),
+        events,
+        ..Default::default()
+    }
+}
+
+/// Presses `code` with `modifiers` in the search view, and answers each call of a search.
+fn in_the_view(app: &mut Client, code: KeyCode, modifiers: Modifiers) {
+    let mut calls = press(app, code, modifiers);
+    while let Some(call) = calls.pop() {
+        let found = support::Msg::Searched(Ok(Box::new(answer(&call))));
+        calls.extend(support::update(app, found));
+    }
+}
+
+/// The model of `worlds`, each connected. The first world is `alpha/aria`, which has a wait of
+/// 500 ms between two texts of a quote. A quote of the lines `one` and `two` of the game goes
+/// to it, through the search view. Gives the send of `one`, which the server did not answer
+/// yet.
+fn quoted(worlds: &[&str]) -> (Client, Send) {
+    let mut app = support::clocked(Client::new(worlds.iter().map(ToString::to_string)));
+    top(&mut app);
+    let listed = worlds.iter().map(|id| World {
+        state: WorldState::WORLD_STATE_CONNECTED.into(),
+        quote: (*id == ARIA)
+            .then(|| QuoteValues {
+                wait_ms: 500,
+                ..Default::default()
+            })
+            .into(),
+        ..world_of(id)
+    });
+    support::update(&mut app, support::Msg::Listed(Ok(listed.collect())));
+    in_the_view(&mut app, KeyCode::Char('f'), Modifiers::CONTROL);
+    // A range from `two` up to `one`, then the review step.
+    in_the_view(&mut app, KeyCode::Char('r'), Modifiers::CONTROL);
+    in_the_view(&mut app, KeyCode::Up, Modifiers::NONE);
+    in_the_view(&mut app, KeyCode::Enter, Modifiers::ALT);
+    let effects = press(&mut app, KeyCode::Enter, Modifiers::NONE);
+    assert_eq!(sends_of(&effects), [(ARIA, "one")]);
+    let first = send_of(&effects);
+    (app, first)
+}
+
+/// The server takes `send`, which is a text of the paced send with a text after it. Gives the
+/// message of the end of the wait that the paced send then starts.
+fn taken_with_a_wait(app: &mut Client, send: &Send) -> support::Msg {
+    let effects = support::update(app, support::Msg::Reply(taken(send)));
+    let [Effect::PacedWait { world, run, .. }] = effects.as_slice() else {
+        panic!("no wait of the paced send: {effects:?}");
+    };
+    support::Msg::PacedWait {
+        world: world.clone(),
+        run: *run,
+    }
+}
+
+/// The server takes `send`, and the wait of the paced send ends. Gives the send of the next
+/// text.
+fn next_text(app: &mut Client, send: &Send) -> Send {
+    let waited = taken_with_a_wait(app, send);
+    send_of(&support::update(app, waited))
+}
+
+#[test]
+fn the_steps_of_a_quote_of_two_texts() {
+    let (mut app, first) = quoted(&[ARIA]);
+    let mut rows = vec![top(&mut app)];
+    let waited = taken_with_a_wait(&mut app, &first);
+    rows.push(top(&mut app));
+    let second = send_of(&support::update(&mut app, waited));
+    support::update(&mut app, support::Msg::Reply(taken(&second)));
+    rows.push(top(&mut app));
+    assert_eq!(
+        rows,
+        [
+            "[alpha/aria] (sending 1/2)",
+            "[alpha/aria] (sending 2/2)",
+            "[alpha/aria]"
+        ]
+    );
+}
+
+#[test]
+fn a_world_that_is_not_in_focus() {
+    let (mut app, _) = quoted(&[ARIA, BRYN]);
+    press(&mut app, KeyCode::Right, Modifiers::ALT);
+    assert_eq!(top(&mut app), "alpha/aria (sending 1/2) [beta/bryn]");
+}
+
+#[test]
+fn a_typed_line_behind_a_paced_send() {
+    let (mut app, first) = quoted(&[ARIA]);
+    support::type_text(&mut app, "look");
+    let effects = press(&mut app, KeyCode::Enter, Modifiers::NONE);
+    assert!(sends_of(&effects).is_empty(), "{effects:?}");
+    let during = (top(&mut app), app.input());
+    let second = next_text(&mut app, &first);
+    let look = send_of(&support::update(
+        &mut app,
+        support::Msg::Reply(taken(&second)),
+    ));
+    support::update(&mut app, support::Msg::Reply(taken(&look)));
+    assert_eq!(
+        (during, look.text(), top(&mut app)),
+        (
+            (
+                "[alpha/aria] (sending 1/2) (1 waiting)".to_owned(),
+                String::new()
+            ),
+            "look",
+            "[alpha/aria]".to_owned()
+        )
+    );
+}
 
 /// A notice takes the time of the clock at its own message, not the time of the last tick. The
 /// clock is the virtual time of tokio, so the test does not wait.

@@ -121,6 +121,11 @@ pub const SHARED_ENTRIES: &[SharedEntry] = &[
         false,
         Command::RefreshPlayerNames,
     ),
+    plain(
+        "send-stop",
+        "stop the send of several lines to the world in focus",
+        |_| Command::SendStop,
+    ),
     with_arg(
         "place",
         "put a block on the screen with a sentence, such as: tabs at top",
@@ -308,6 +313,7 @@ impl Needs {
             | Command::Connect(_)
             | Command::Disconnect(_)
             | Command::RefreshPlayerNames(_)
+            | Command::SendStop
             | Command::ListWorlds => Self::Nothing,
         }
     }
@@ -483,6 +489,7 @@ impl State {
                     Effect::RefreshPlayerNames { world }
                 });
             }
+            Command::SendStop => self.stop_paced(seen.focus.as_deref()),
             Command::ListWorlds => self.list_worlds(),
             Command::Place(sentence) => self.place(&sentence),
             Command::PaneHide(id) => self.pane_hide(&id),

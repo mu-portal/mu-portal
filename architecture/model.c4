@@ -24,7 +24,7 @@ model {
         description 'Reads the terminal events and the changes of the core, and performs each effect.'
       }
       core = part 'Core' {
-        description 'The crate mu-model: the worlds, the focus, the sends, the history, the lines of each pane, the layouts, the notices, the shared commands and the search of the journal. It knows no terminal. Its driver makes the calls to the server and reads the event stream.'
+        description 'The crate mu-model: the worlds, the focus, the sends, the history, the lines of each pane, the layouts, the notices, the shared commands, the search of the journal, the rules of a quote and the paced sends. It knows no terminal. Its driver makes the calls to the server and reads the event stream.'
       }
       keymap = part 'Keymap' {
         description 'A table from a key with its modifiers, or a wheel step, to an entry of the registry.'
@@ -155,7 +155,7 @@ model {
       description 'API client, with the resume of the event stream.'
     }
     muModel = crate 'mu-model' {
-      description 'The screen rules that each client shares, with no terminal: the worlds, the focus, the lines, the history, the layouts and the shared commands. It also holds the search of the journal for each client: the lines that a search found, and the lines around one of them.'
+      description 'The screen rules that each client shares, with no terminal: the worlds, the focus, the lines, the history, the layouts and the shared commands. It also holds the search of the journal for each client: the lines that a search found, and the lines around one of them. It holds the paced send for each client: several texts that go to one world one after the other, with a wait between two of them. It turns lines of the journal into the texts of a quote for each client.'
     }
     muTui = crate 'mu-tui' {
       description 'Terminal client.'

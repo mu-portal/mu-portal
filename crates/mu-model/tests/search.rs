@@ -5,8 +5,8 @@ mod support;
 
 use mu_config::theme::Color;
 use mu_model::{
-    Changed, Effect, FoundLine, Input, SearchFrom, SearchInfo, SearchKinds, StatePart, StyleRun,
-    TextStyle, Toward,
+    AroundInfo, Changed, Effect, FindResult, FoundLine, Input, SearchFrom, SearchInfo, SearchKinds,
+    StatePart, StyleRun, TextStyle, Toward,
 };
 use mu_proto::{Event, EventKind, Source, World};
 
@@ -119,7 +119,7 @@ fn around_seqs(rig: &Rig) -> Vec<u64> {
 /// line for the newer side. No call is out.
 fn around_fifty() -> Rig {
     let rig = Rig::new();
-    rig.core.around(ARIA.to_owned(), 50);
+    rig.core.around(ARIA.to_owned(), 50, SearchKinds::All);
     rig.found(game_lines((1..=50).rev()), 0, 1);
     rig.found(Vec::new(), 0, 1);
     rig.take();
@@ -130,7 +130,7 @@ fn around_fifty() -> Rig {
 /// holds older lines. No call is out.
 fn around_a_thousand() -> Rig {
     let rig = Rig::new();
-    rig.core.around(ARIA.to_owned(), 2000);
+    rig.core.around(ARIA.to_owned(), 2000, SearchKinds::All);
     rig.found(game_lines((1901..=2000).rev()), 1901, 1);
     rig.found(game_lines(2001..=2100), 2100, 1);
     for first in (2101..2900).step_by(100) {
@@ -309,7 +309,7 @@ fn a_search_that_waits_goes_before_the_lines_around_a_line() {
     let rig = Rig::new();
     search(&rig, "d");
     search(&rig, "dr");
-    rig.core.around(ARIA.to_owned(), 5);
+    rig.core.around(ARIA.to_owned(), 5, SearchKinds::All);
     rig.take();
     rig.found(vec![game_line(ARIA, 1, "d")], 0, 1);
     let second = calls(&rig);
@@ -507,7 +507,7 @@ fn more_after_a_failure_makes_the_call_again() {
 #[test]
 fn the_two_calls() {
     let rig = Rig::new();
-    rig.core.around(ARIA.to_owned(), 50);
+    rig.core.around(ARIA.to_owned(), 50, SearchKinds::All);
     let first = calls(&rig);
     rig.found(game_lines([50, 49]), 0, 1);
     assert_eq!(
@@ -522,7 +522,7 @@ fn the_two_calls() {
 #[test]
 fn a_search_waits_between_the_two_calls_of_the_lines_around_a_line() {
     let rig = Rig::new();
-    rig.core.around(ARIA.to_owned(), 50);
+    rig.core.around(ARIA.to_owned(), 50, SearchKinds::All);
     search(&rig, "dragon");
     rig.take();
     rig.found(game_lines([50, 49]), 0, 1);
@@ -540,7 +540,7 @@ fn a_search_waits_between_the_two_calls_of_the_lines_around_a_line() {
 #[test]
 fn a_request_for_older_lines_waits_behind_the_newer_side() {
     let rig = Rig::new();
-    rig.core.around(ARIA.to_owned(), 250);
+    rig.core.around(ARIA.to_owned(), 250, SearchKinds::All);
     rig.found(game_lines((151..=250).rev()), 151, 1);
     rig.take();
     // The call for the newer side runs.
@@ -558,7 +558,7 @@ fn a_world_that_does_not_show() {
     let rig = Rig::new();
     rig.list(&[ARIA]);
     rig.take();
-    rig.core.around(BRYN.to_owned(), 50);
+    rig.core.around(BRYN.to_owned(), 50, SearchKinds::All);
     assert_eq!(calls(&rig), []);
     assert_eq!(rig.core.snapshot().around, None);
 }
@@ -566,7 +566,7 @@ fn a_world_that_does_not_show() {
 #[test]
 fn the_search_stays() {
     let rig = three_lines();
-    rig.core.around(ARIA.to_owned(), 2);
+    rig.core.around(ARIA.to_owned(), 2, SearchKinds::All);
     rig.core.around_close();
     assert_eq!(seqs(&rig), [1, 2, 3]);
 }
@@ -574,7 +574,7 @@ fn the_search_stays() {
 #[test]
 fn the_order_of_the_journal() {
     let rig = Rig::new();
-    rig.core.around(ARIA.to_owned(), 50);
+    rig.core.around(ARIA.to_owned(), 50, SearchKinds::All);
     rig.found(game_lines([50, 49]), 0, 1);
     rig.found(game_lines([51]), 0, 1);
     let lines = rig.core.around_page(None, 1000);
@@ -585,7 +585,7 @@ fn the_order_of_the_journal() {
 #[test]
 fn an_answer_for_the_lines_around_a_line_names_them() {
     let rig = Rig::new();
-    rig.core.around(ARIA.to_owned(), 50);
+    rig.core.around(ARIA.to_owned(), 50, SearchKinds::All);
     rig.take();
     rig.found(game_lines([50, 49]), 0, 1);
     assert_eq!(rig.changed(), [parts(&[StatePart::Around])]);
@@ -594,7 +594,7 @@ fn an_answer_for_the_lines_around_a_line_names_them() {
 #[test]
 fn a_side_reads_on_to_100_lines() {
     let rig = Rig::new();
-    rig.core.around(ARIA.to_owned(), 50);
+    rig.core.around(ARIA.to_owned(), 50, SearchKinds::All);
     rig.take();
     rig.found(game_lines((21..=50).rev()), 20, 1);
     assert_eq!(calls(&rig), [call("", SearchFrom::Before(20), 70)]);
@@ -610,7 +610,7 @@ fn newer_lines() {
 #[test]
 fn older_lines() {
     let rig = Rig::new();
-    rig.core.around(ARIA.to_owned(), 250);
+    rig.core.around(ARIA.to_owned(), 250, SearchKinds::All);
     rig.found(game_lines((151..=250).rev()), 151, 1);
     rig.found(Vec::new(), 0, 1);
     rig.take();
@@ -724,7 +724,7 @@ fn an_answer_from_before_a_new_journal_is_dropped() {
 #[test]
 fn a_world_that_leaves_ends_its_search() {
     let rig = three_lines();
-    rig.core.around(ARIA.to_owned(), 2);
+    rig.core.around(ARIA.to_owned(), 2, SearchKinds::All);
     rig.list(&[BRYN]);
     let snapshot = rig.snapshot();
     assert_eq!((snapshot.search, snapshot.around), (None, None));
@@ -763,7 +763,7 @@ fn the_open_lines_around_a_line() {
 fn a_search_answer_while_the_lines_around_wait() {
     let rig = Rig::new();
     search(&rig, "dragon");
-    rig.core.around(ARIA.to_owned(), 5);
+    rig.core.around(ARIA.to_owned(), 5, SearchKinds::All);
     rig.take();
     // The read of the search did not reach the end, so it goes on behind the request that waits.
     rig.found(vec![game_line(ARIA, 9, "a dragon")], 7, 1);
@@ -805,4 +805,471 @@ fn a_failed_call_for_the_lines_around_a_line() {
         ),
         (Some("down"), 50, false, Vec::new())
     );
+}
+
+/// The call of [`call`] with `kinds`.
+fn call_of(kinds: SearchKinds, query: &str, from: SearchFrom, limit: u32) -> Effect {
+    Effect::SearchLines {
+        world: Some(ARIA.to_owned()),
+        query: query.to_owned(),
+        kinds,
+        from,
+        limit,
+    }
+}
+
+/// The lines of `kinds` around the event 50 of `alpha/aria`, with the search text `dragon`: the
+/// events 40 to 60, of which the lines 45 and 55 hold `dragon`. No call is out.
+fn forty_to_sixty(kinds: SearchKinds) -> Rig {
+    let rig = Rig::new();
+    let line = |seq: u64| match seq {
+        45 | 55 => game_line(ARIA, seq, "a dragon"),
+        _ => game_line(ARIA, seq, &format!("t{seq}")),
+    };
+    rig.core.around(ARIA.to_owned(), 50, kinds);
+    rig.found((40..=50).rev().map(line).collect(), 0, 1);
+    rig.found((51..=60).map(line).collect(), 0, 1);
+    rig.core.around_text("dragon".to_owned());
+    rig.take();
+    rig
+}
+
+fn around_info(rig: &Rig) -> AroundInfo {
+    rig.snapshot().around.expect("open lines around a line")
+}
+
+/// Whether a find runs, and what the last find gave.
+fn find_of(rig: &Rig) -> (bool, Option<FindResult>) {
+    let info = around_info(rig);
+    (info.finding, info.found)
+}
+
+/// The text and the matched characters of each line around a line.
+fn around_matched(rig: &Rig) -> Vec<(String, Vec<u32>)> {
+    let lines = rig.core.around_page(None, 1000).into_iter();
+    lines.map(|line| (line.text, line.matched)).collect()
+}
+
+/// The places of the characters 3 to 8 of a text, which `dragon` has in `a dragon`.
+const DRAGON: [u32; 6] = [2, 3, 4, 5, 6, 7];
+
+// A search can ask for the IC lines
+
+#[test]
+fn the_call_of_a_search_for_ic_lines() {
+    let rig = Rig::new();
+    rig.core
+        .search(Some(ARIA.to_owned()), "dragon".to_owned(), SearchKinds::Ic);
+    assert_eq!(
+        calls(&rig),
+        [call_of(SearchKinds::Ic, "dragon", SearchFrom::Newest, 100)]
+    );
+}
+
+#[test]
+fn the_next_page() {
+    let rig = Rig::new();
+    rig.core
+        .search(Some(ARIA.to_owned()), String::new(), SearchKinds::Ic);
+    rig.found(game_lines((101..=200).rev()), 101, 1);
+    rig.take();
+    rig.core.search_more();
+    assert_eq!(
+        calls(&rig),
+        [call_of(SearchKinds::Ic, "", SearchFrom::Before(101), 100)]
+    );
+}
+
+#[test]
+fn a_search_for_kinds_stays_as_it_was() {
+    let rig = Rig::new();
+    rig.core
+        .search(Some(ARIA.to_owned()), String::new(), SearchKinds::Game);
+    assert_eq!(
+        calls(&rig),
+        [call_of(SearchKinds::Game, "", SearchFrom::Newest, 100)]
+    );
+}
+
+// The lines around a line have kinds
+
+#[test]
+fn the_ic_lines_around_an_event() {
+    let rig = Rig::new();
+    rig.core.around(ARIA.to_owned(), 50, SearchKinds::Ic);
+    let first = calls(&rig);
+    rig.found(game_lines([50, 49]), 0, 1);
+    assert_eq!(
+        (first, calls(&rig)),
+        (
+            vec![call_of(SearchKinds::Ic, "", SearchFrom::Before(51), 100)],
+            vec![call_of(SearchKinds::Ic, "", SearchFrom::After(50), 100)]
+        )
+    );
+}
+
+#[test]
+fn older_ic_lines() {
+    let rig = Rig::new();
+    rig.core.around(ARIA.to_owned(), 50, SearchKinds::Ic);
+    // The step of the older side ends with 11 lines, because a failed call ends it.
+    rig.found(game_lines((40..=50).rev()), 40, 1);
+    rig.search_fails("down");
+    rig.take();
+    rig.core.around_more(Toward::Older);
+    assert_eq!(
+        calls(&rig),
+        [call_of(SearchKinds::Ic, "", SearchFrom::Before(40), 100)]
+    );
+}
+
+#[test]
+fn the_sent_lines_around_an_event() {
+    let rig = Rig::new();
+    rig.core.around(ARIA.to_owned(), 50, SearchKinds::Sent);
+    assert_eq!(
+        calls(&rig),
+        [call_of(SearchKinds::Sent, "", SearchFrom::Before(51), 100)]
+    );
+}
+
+// The core opens the newest lines of a world
+
+#[test]
+fn the_newest_lines() {
+    let rig = Rig::new();
+    rig.core.around_newest(ARIA.to_owned(), SearchKinds::All);
+    let first = calls(&rig);
+    rig.found(game_lines([9, 8, 7]), 0, 1);
+    assert_eq!(
+        (first, calls(&rig), around_seqs(&rig)),
+        (
+            vec![call("", SearchFrom::Newest, 100)],
+            vec![],
+            vec![7, 8, 9]
+        )
+    );
+}
+
+#[test]
+fn newer_lines_after_the_newest() {
+    let rig = Rig::new();
+    rig.core.around_newest(ARIA.to_owned(), SearchKinds::All);
+    rig.found(game_lines((1..=50).rev()), 0, 1);
+    rig.take();
+    rig.core.around_more(Toward::Newer);
+    assert_eq!(calls(&rig), [call("", SearchFrom::After(50), 100)]);
+}
+
+#[test]
+fn newer_lines_after_an_answer_with_no_line() {
+    let rig = Rig::new();
+    rig.core.around_newest(ARIA.to_owned(), SearchKinds::All);
+    rig.take();
+    rig.found(Vec::new(), 60, 1);
+    let older = calls(&rig);
+    rig.found(game_lines((1..=50).rev()), 0, 1);
+    rig.take();
+    rig.core.around_more(Toward::Newer);
+    assert_eq!(
+        (older, calls(&rig)),
+        (
+            vec![call("", SearchFrom::Before(60), 100)],
+            vec![call("", SearchFrom::After(50), 100)]
+        )
+    );
+}
+
+#[test]
+fn newer_lines_after_a_failed_read_of_the_newest_lines() {
+    let rig = Rig::new();
+    rig.core.around_newest(ARIA.to_owned(), SearchKinds::All);
+    rig.take();
+    rig.search_fails("no journal");
+    rig.core.around_more(Toward::Newer);
+    let first = calls(&rig);
+    rig.found(Vec::new(), 60, 1);
+    rig.take();
+    rig.search_fails("no journal");
+    rig.core.around_more(Toward::Newer);
+    assert_eq!(
+        (first, calls(&rig)),
+        (
+            vec![call("", SearchFrom::Newest, 100)],
+            vec![call("", SearchFrom::Before(60), 100)]
+        )
+    );
+}
+
+#[test]
+fn the_newest_lines_of_a_world_that_does_not_show() {
+    let rig = Rig::new();
+    rig.list(&[ARIA]);
+    rig.take();
+    rig.core.around_newest(BRYN.to_owned(), SearchKinds::All);
+    assert_eq!((calls(&rig), rig.snapshot().around), (vec![], None));
+}
+
+// The lines around a line take a search text
+
+#[test]
+fn the_matched_characters_of_a_held_line() {
+    let rig = Rig::new();
+    rig.core.around(ARIA.to_owned(), 2, SearchKinds::All);
+    let lines = vec![game_line(ARIA, 2, "two"), game_line(ARIA, 1, "a dragon")];
+    rig.found(lines, 0, 1);
+    rig.found(Vec::new(), 0, 1);
+    rig.take();
+    rig.core.around_text("dragon".to_owned());
+    let (effects, changes) = rig.take();
+    let named: Vec<Changed> = changes.into_iter().map(|change| change.what).collect();
+    assert_eq!(
+        (effects, named, around_matched(&rig)),
+        (
+            vec![],
+            vec![parts(&[StatePart::Around])],
+            vec![
+                ("a dragon".to_owned(), DRAGON.to_vec()),
+                ("two".to_owned(), vec![])
+            ]
+        )
+    );
+}
+
+#[test]
+fn an_empty_search_text() {
+    let rig = Rig::new();
+    rig.core.around(ARIA.to_owned(), 1, SearchKinds::All);
+    rig.found(vec![game_line(ARIA, 1, "a dragon")], 0, 1);
+    rig.core.around_text("dragon".to_owned());
+    rig.core.around_text(String::new());
+    assert_eq!(around_matched(&rig), [("a dragon".to_owned(), vec![])]);
+}
+
+#[test]
+fn the_text_stays_for_new_lines() {
+    let rig = Rig::new();
+    rig.core.around(ARIA.to_owned(), 50, SearchKinds::All);
+    rig.found(game_lines((41..=50).rev()), 41, 1);
+    rig.search_fails("down");
+    rig.core.around_text("dragon".to_owned());
+    rig.core.around_more(Toward::Older);
+    rig.found(vec![game_line(ARIA, 40, "two dragons")], 0, 1);
+    let oldest = around_matched(&rig).into_iter().next();
+    assert_eq!(
+        oldest,
+        Some(("two dragons".to_owned(), vec![4, 5, 6, 7, 8, 9]))
+    );
+}
+
+// The core finds the next line that matches
+
+#[test]
+fn a_find_toward_older_lines() {
+    let rig = forty_to_sixty(SearchKinds::All);
+    rig.core.around_find(Some(50), Toward::Older);
+    assert_eq!(calls(&rig), [call("dragon", SearchFrom::Before(50), 1)]);
+}
+
+#[test]
+fn a_find_that_gives_a_held_line() {
+    let rig = forty_to_sixty(SearchKinds::All);
+    rig.core.around_find(Some(50), Toward::Older);
+    rig.take();
+    rig.found(vec![game_line(ARIA, 45, "a dragon")], 44, 1);
+    assert_eq!(
+        (calls(&rig), find_of(&rig)),
+        (vec![], (false, Some(FindResult::Line(45))))
+    );
+}
+
+#[test]
+fn a_find_that_gives_a_line_far_away() {
+    let rig = forty_to_sixty(SearchKinds::All);
+    rig.core.around_find(Some(50), Toward::Older);
+    rig.take();
+    rig.found(vec![game_line(ARIA, 7, "a dragon")], 6, 1);
+    let (older, before_the_lines) = (calls(&rig), find_of(&rig));
+    rig.found(
+        vec![game_line(ARIA, 7, "a dragon"), game_line(ARIA, 6, "t6")],
+        0,
+        1,
+    );
+    let newer = calls(&rig);
+    rig.found(game_lines([8]), 0, 1);
+    assert_eq!(
+        (older, before_the_lines, newer),
+        (
+            vec![call("", SearchFrom::Before(8), 100)],
+            (true, None),
+            vec![call("", SearchFrom::After(7), 100)]
+        )
+    );
+    assert_eq!(
+        (find_of(&rig), around_matched(&rig), calls(&rig)),
+        (
+            (false, Some(FindResult::Line(7))),
+            vec![
+                ("t6".to_owned(), vec![]),
+                ("a dragon".to_owned(), DRAGON.to_vec()),
+                ("t8".to_owned(), vec![])
+            ],
+            vec![]
+        )
+    );
+}
+
+#[test]
+fn a_find_toward_newer_lines() {
+    let rig = forty_to_sixty(SearchKinds::All);
+    rig.core.around_find(Some(50), Toward::Newer);
+    assert_eq!(calls(&rig), [call("dragon", SearchFrom::After(50), 1)]);
+}
+
+#[test]
+fn a_find_that_gives_no_line() {
+    let rig = forty_to_sixty(SearchKinds::All);
+    rig.core.around_find(Some(50), Toward::Older);
+    rig.found(Vec::new(), 0, 1);
+    assert_eq!(
+        (find_of(&rig), around_seqs(&rig)),
+        (
+            (false, Some(FindResult::NoLine(Toward::Older))),
+            (40..=60).collect::<Vec<u64>>()
+        )
+    );
+}
+
+#[test]
+fn a_find_with_no_event() {
+    let rig = Rig::new();
+    rig.core.around_newest(ARIA.to_owned(), SearchKinds::All);
+    rig.found(Vec::new(), 0, 1);
+    rig.core.around_text("dragon".to_owned());
+    rig.take();
+    rig.core.around_find(None, Toward::Older);
+    assert_eq!(calls(&rig), [call("dragon", SearchFrom::Newest, 1)]);
+}
+
+#[test]
+fn a_find_with_an_empty_search_text() {
+    let rig = forty_to_sixty(SearchKinds::All);
+    rig.core.around_text(String::new());
+    rig.take();
+    rig.core.around_find(Some(50), Toward::Older);
+    assert_eq!((calls(&rig), find_of(&rig)), (vec![], (false, None)));
+}
+
+#[test]
+fn a_find_with_a_search_text_of_one_space() {
+    let rig = forty_to_sixty(SearchKinds::All);
+    rig.core.around_text(" ".to_owned());
+    rig.take();
+    rig.core.around_find(Some(50), Toward::Older);
+    assert_eq!(calls(&rig), [call(" ", SearchFrom::Before(50), 1)]);
+}
+
+#[test]
+fn a_find_for_the_ic_lines() {
+    let rig = forty_to_sixty(SearchKinds::Ic);
+    rig.core.around_find(Some(50), Toward::Older);
+    assert_eq!(
+        calls(&rig),
+        [call_of(
+            SearchKinds::Ic,
+            "dragon",
+            SearchFrom::Before(50),
+            1
+        )]
+    );
+}
+
+// A find reads on and the newest find wins
+
+#[test]
+fn a_find_in_two_calls() {
+    let rig = forty_to_sixty(SearchKinds::All);
+    rig.core.around_find(Some(50), Toward::Older);
+    rig.take();
+    rig.found(Vec::new(), 30, 1);
+    assert_eq!(
+        (calls(&rig), find_of(&rig)),
+        (
+            vec![call("dragon", SearchFrom::Before(30), 1)],
+            (true, None)
+        )
+    );
+}
+
+#[test]
+fn three_quick_finds() {
+    let rig = forty_to_sixty(SearchKinds::All);
+    let mut before_the_answer = Vec::new();
+    for text in ["d", "dr", "dra"] {
+        rig.core.around_text(text.to_owned());
+        rig.core.around_find(Some(50), Toward::Older);
+        before_the_answer.extend(calls(&rig));
+    }
+    // The answer to the find for `d` names the event 45, which the lines hold.
+    rig.found(vec![game_line(ARIA, 45, "a dragon")], 44, 1);
+    assert_eq!(
+        (before_the_answer, find_of(&rig), calls(&rig)),
+        (
+            vec![call("d", SearchFrom::Before(50), 1)],
+            (true, None),
+            vec![call("dra", SearchFrom::Before(50), 1)]
+        )
+    );
+}
+
+#[test]
+fn a_second_find_for_the_same_text_drops_the_answer_of_the_first() {
+    let rig = forty_to_sixty(SearchKinds::All);
+    rig.core.around_find(Some(50), Toward::Older);
+    rig.core.around_find(Some(50), Toward::Newer);
+    rig.take();
+    rig.found(vec![game_line(ARIA, 45, "a dragon")], 44, 1);
+    assert_eq!(
+        (find_of(&rig), calls(&rig)),
+        ((true, None), vec![call("dragon", SearchFrom::After(50), 1)])
+    );
+}
+
+#[test]
+fn a_closed_view_drops_the_find() {
+    let rig = forty_to_sixty(SearchKinds::All);
+    rig.core.around_find(Some(50), Toward::Older);
+    rig.take();
+    rig.core.around_close();
+    rig.found(vec![game_line(ARIA, 7, "a dragon")], 6, 1);
+    assert_eq!((calls(&rig), rig.snapshot().around), (vec![], None));
+}
+
+// A failed call of a search gives its reason
+
+#[test]
+fn a_find_that_fails() {
+    let rig = forty_to_sixty(SearchKinds::All);
+    rig.core.around_find(Some(50), Toward::Older);
+    rig.search_fails("the server is gone");
+    assert_eq!(
+        (
+            rig.core.take_search_failure().as_deref(),
+            around_seqs(&rig),
+            find_of(&rig)
+        ),
+        (
+            Some("the server is gone"),
+            (40..=60).collect::<Vec<u64>>(),
+            (false, None)
+        )
+    );
+}
+
+// A snapshot says what a search holds
+
+#[test]
+fn open_lines_with_no_find() {
+    let rig = around_fifty();
+    assert_eq!(find_of(&rig), (false, None));
 }

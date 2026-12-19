@@ -15,11 +15,12 @@ use crate::id::WorldId;
 use crate::journal::{Journal, RETRY, StreamError, Subscription};
 use crate::player_names::NameSettings;
 use crate::registry::{Entry, Router};
+use crate::rules::Exclude;
 use crate::script::{Handler, Hook, Note};
 use crate::secret::{Secret, SecretSource};
 use crate::session::{self, Reply, Request, SessionParts, Settings, WorldState, WorldStatus};
 use crate::transport::Transport;
-use crate::world::{ImagesMode, LineBreak, ResolvedWorld};
+use crate::world::{ImagesMode, LineBreak, Quote, ResolvedWorld};
 
 /// One world with the source of its password, its transport and its scripts.
 pub struct WorldSetup {
@@ -414,6 +415,29 @@ impl Portal {
             .read()
             .get(world)
             .map(|entry| entry.published.borrow().images)
+    }
+
+    /// The quote values that the session of `world` holds, or none for a world that is not
+    /// listed.
+    #[must_use]
+    pub fn quote(&self, world: &WorldId) -> Option<Quote> {
+        self.router
+            .read()
+            .get(world)
+            .map(|entry| entry.published.borrow().quote.clone())
+    }
+
+    /// The exclude patterns that the session of `world` holds and the count of KiB of a line
+    /// that they see, or none for a world that is not listed.
+    #[must_use]
+    pub fn exclude(&self, world: &WorldId) -> Option<Exclude> {
+        self.router.read().get(world).map(|entry| {
+            let published = entry.published.borrow();
+            Exclude {
+                quote: published.quote.clone(),
+                match_kib: published.names.match_kib,
+            }
+        })
     }
 
     /// The journal of the server.

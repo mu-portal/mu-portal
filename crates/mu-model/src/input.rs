@@ -35,6 +35,13 @@ pub enum Input {
     Config(Result<Box<GetClientConfigResponse>, String>),
     /// The wait of an [`Effect::RetryConfig`] ended.
     RetryConfig,
+    /// The wait of an [`Effect::PacedWait`] ended.
+    PacedWait {
+        /// The world of the paced send.
+        world: String,
+        /// The number of the paced send.
+        run: u64,
+    },
     /// The result of an [`Effect::SaveLayout`] or an [`Effect::UseLayout`]. After a save, it is
     /// the version of the layout file that the server wrote. A choice gives no version.
     LayoutSaved(Result<Option<LayoutVersion>, LayoutError>),
@@ -126,6 +133,15 @@ pub enum Effect {
     FetchConfig,
     /// Wait `after`, then give back an [`Input::RetryConfig`].
     RetryConfig {
+        /// The wait.
+        after: Duration,
+    },
+    /// Wait `after`, then give back an [`Input::PacedWait`] with `world` and `run`.
+    PacedWait {
+        /// The world of the paced send.
+        world: String,
+        /// The number of the paced send.
+        run: u64,
         /// The wait.
         after: Duration,
     },

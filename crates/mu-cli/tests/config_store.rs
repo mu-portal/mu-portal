@@ -1533,6 +1533,17 @@ async fn the_parts_show_with_their_source() {
 }
 
 #[tokio::test]
+async fn the_part_shows_with_its_source() {
+    let output = show_dir(&ConfigDir::empty()).await;
+    for line in [
+        "theme.modal-marked.fg = \"#e5c07b\" # default",
+        "theme.modal-marked.bold = true # default",
+    ] {
+        assert!(has_line(&output, line), "{line}: {}", stdout(&output));
+    }
+}
+
+#[tokio::test]
 async fn a_device_changes_one_field() {
     let dir = ConfigDir::empty()
         .file("clients/global.toml", "[theme.tab-focus]\nfg = \"green\"\n")

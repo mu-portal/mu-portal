@@ -14,7 +14,10 @@ use fancy_regex::{Captures, Regex, RegexBuilder};
 use mu_config::ansi::plain;
 use mu_config::stream::{NOTICES, SENT, STREAMS_MAX, StreamName, Streams};
 
-use crate::world::{ConfigError, Entry, FieldError, MatchKib};
+use crate::event::Event;
+use crate::id::WorldId;
+use crate::journal::Judged;
+use crate::world::{ConfigError, Entry, FieldError, MatchKib, Quote};
 
 /// The name in the errors of the streams that a hook set.
 const HOOK: &str = "hook";
@@ -475,21 +478,29 @@ fn panic_text(payload: &(dyn Any + Send)) -> String {
 /// The text of a panic whose payload is not text.
 const NO_PANIC_TEXT: &str = "a panic with no text";
 
+/// How long a line rule or a name pattern stays off, in the text of an error.
+pub(crate) const UNTIL_CONNECT: &str = "until the world connects again";
+
 /// The patterns of one world that are off, and the errors already reported. The subject is the
 /// name of a pattern, such as the id of its rule.
 #[derive(Clone, Debug)]
 pub(crate) struct MatchGuard {
     /// What the texts of the errors call a subject, such as `rule`.
     noun: &'static str,
+    /// How long the texts of the errors say that a subject stays off, such as
+    /// [`UNTIL_CONNECT`].
+    until: &'static str,
     off: BTreeSet<String>,
     reported: BTreeSet<(String, ErrorKind)>,
 }
 
 impl MatchGuard {
-    /// A guard with each pattern on, whose errors call a subject `noun`.
-    pub(crate) fn new(noun: &'static str) -> Self {
+    /// A guard with each pattern on, whose errors call a subject `noun` and say that a subject
+    /// is off `until`.
+    pub(crate) fn new(noun: &'static str, until: &'static str) -> Self {
         Self {
             noun,
+            until,
             off: BTreeSet::new(),
             reported: BTreeSet::new(),
         }
@@ -514,7 +525,7 @@ impl MatchGuard {
         subject: &str,
         timed: Timed<T>,
     ) -> Option<T> {
-        let noun = self.noun;
+        let (noun, until) = (self.noun, self.until);
         let value = match timed.ran {
             Ran::Done(value) => Some(value),
             Ran::Failed(error) => {
@@ -525,7 +536,7 @@ impl MatchGuard {
             Ran::Panicked(payload) => {
                 self.turn_off(subject);
                 let text = format!(
-                    "{noun} {subject}: the match panicked, so the {noun} is off until the world connects again: {payload}"
+                    "{noun} {subject}: the match panicked, so the {noun} is off {until}: {payload}"
                 );
                 self.report(errors, subject, ErrorKind::Panicked, text);
                 return None;
@@ -534,7 +545,7 @@ impl MatchGuard {
         if timed.took > SLOW_CALL {
             self.turn_off(subject);
             let text = format!(
-                "{noun} {subject}: one match took more than {} ms, so the {noun} is off until the world connects again",
+                "{noun} {subject}: one match took more than {} ms, so the {noun} is off {until}",
                 SLOW_CALL.as_millis()
             );
             self.report(errors, subject, ErrorKind::SlowRule, text);
@@ -582,7 +593,7 @@ impl Default for RuleState {
         Self {
             captures: BTreeMap::new(),
             hook_reported: false,
-            matches: MatchGuard::new("rule"),
+            matches: MatchGuard::new("rule", UNTIL_CONNECT),
         }
     }
 }
@@ -747,6 +758,116 @@ pub(crate) fn cut(text: &str, match_kib: MatchKib) -> &str {
     &text[..text.floor_char_boundary(match_kib.bytes())]
 }
 
+/// The most time that the matches of the exclude patterns take together in one call of a search.
+/// A call that passes it stops after its line.
+pub const EXCLUDE_BUDGET: Duration = Duration::from_millis(1000);
+
+/// The exclude patterns of one world, as a drop test reads them.
+#[derive(Clone, Debug)]
+pub struct Exclude {
+    /// The quote values of the world, which hold the patterns.
+    pub quote: Quote,
+    /// The count of KiB of a line that a pattern sees.
+    pub match_kib: MatchKib,
+}
+
+/// The function that gives a drop test the exclude patterns of a world.
+type PatternsOf<'a> = Box<dyn FnMut(&WorldId) -> Option<Exclude> + 'a>;
+
+/// The patterns of one world in a drop test, and the guard of their matches.
+struct Excluded {
+    exclude: Exclude,
+    matches: MatchGuard,
+}
+
+/// The drop test of one search for IC lines. It drops a line that an exclude pattern of the
+/// world of the line matches. It lives for one call of the search, so a pattern that it turns
+/// off is on again in the next call.
+pub struct DropTest<'a> {
+    patterns: PatternsOf<'a>,
+    /// The patterns of each world that the test asked for. A world with no pattern has none.
+    worlds: BTreeMap<WorldId, Option<Excluded>>,
+    /// The time of each match so far.
+    spent: Duration,
+    errors: Vec<(WorldId, RuleError)>,
+}
+
+/// A drop test that asks `patterns` one time for the exclude patterns of each world. A world
+/// for which `patterns` gives none has no pattern, so the test keeps each of its lines.
+#[must_use]
+pub fn drop_test<'a>(patterns: impl FnMut(&WorldId) -> Option<Exclude> + 'a) -> DropTest<'a> {
+    DropTest {
+        patterns: Box::new(patterns),
+        worlds: BTreeMap::new(),
+        spent: Duration::ZERO,
+        errors: Vec::new(),
+    }
+}
+
+impl DropTest<'_> {
+    /// Whether an exclude pattern of the world of `event` drops it, and whether the search
+    /// stops after it. A pattern sees the first `match_kib` KiB of the text of the line without
+    /// its colors.
+    ///
+    /// A match that fails counts as no match. A pattern whose match takes more than 250 ms, or
+    /// panics, is off for the rest of the test, and the result of a slow match stands for its
+    /// line. The search stops when the matches of the test took more than
+    /// [`EXCLUDE_BUDGET`] together.
+    pub fn judge(&mut self, event: &Event) -> Judged {
+        self.judge_with(&mut Watch, event)
+    }
+
+    pub(crate) fn judge_with<G: Guard>(&mut self, guard: &mut G, event: &Event) -> Judged {
+        let Self {
+            patterns,
+            worlds,
+            spent,
+            errors,
+        } = self;
+        if !worlds.contains_key(&event.world) {
+            let excluded = patterns(&event.world).map(|exclude| Excluded {
+                exclude,
+                matches: MatchGuard::new("exclude pattern", "for the rest of this call"),
+            });
+            worlds.insert(event.world.clone(), excluded);
+        }
+        let Some(Some(Excluded { exclude, matches })) = worlds.get_mut(&event.world) else {
+            return Judged::default();
+        };
+        let patterns = exclude.quote.exclude();
+        if patterns.is_empty() {
+            return Judged::default();
+        }
+        let plain = plain(&event.text);
+        let text = cut(&plain, exclude.match_kib);
+        let mut found = Vec::new();
+        let mut dropped = false;
+        for (index, pattern) in patterns.iter().enumerate() {
+            let subject = format!("quote.exclude[{index}]");
+            if matches.is_off(&subject) {
+                continue;
+            }
+            let timed = guard.run(&subject, || pattern.is_match(text));
+            *spent = spent.saturating_add(timed.took);
+            if matches.judge(&mut found, &subject, timed) == Some(true) {
+                dropped = true;
+                break;
+            }
+        }
+        errors.extend(found.into_iter().map(|error| (event.world.clone(), error)));
+        Judged {
+            dropped,
+            stop: *spent > EXCLUDE_BUDGET,
+        }
+    }
+
+    /// The errors of the patterns since the last call of this function, each with its world. An
+    /// error names its pattern by its place in `quote.exclude`, and holds no text of a line.
+    pub fn take_errors(&mut self) -> Vec<(WorldId, RuleError)> {
+        std::mem::take(&mut self.errors)
+    }
+}
+
 /// The kind and the text of an error of the engine in a match of the `noun` `subject`.
 fn engine_error(noun: &str, subject: &str, error: &fancy_regex::Error) -> (ErrorKind, String) {
     match error {
@@ -768,7 +889,13 @@ fn engine_error(noun: &str, subject: &str, error: &fancy_regex::Error) -> (Error
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::LayerOrigin;
+    use crate::event::{EventKind, NewEvent, Seq, Source};
+    use crate::journal::{
+        DEFAULT_CAPACITY, Journal as _, LineKinds, MemoryJournal, SearchPage, SearchRequest,
+        SearchStart, search_dropping,
+    };
+    use crate::world::{LayerOrigin, QuoteFields};
+    use mu_config::matching::Query;
     use proptest::prelude::*;
     use std::fmt::Write as _;
 
@@ -1493,6 +1620,107 @@ mod tests {
             ("slow", &format!("pattern = '{pattern}'\nstream = 'slow'")),
             ("all", "pattern = '^a'\nstream = 'rest'"),
         ])
+    }
+
+    /// A journal with one line of the game of `alpha/aria` for each text.
+    fn journal_of(lines: &[&str]) -> MemoryJournal {
+        let journal = MemoryJournal::new(DEFAULT_CAPACITY).expect("a journal");
+        for text in lines {
+            let event = NewEvent {
+                world: "alpha/aria".parse().expect("an id"),
+                kind: EventKind::Line,
+                source: Source::Game,
+                text: (*text).to_owned(),
+                depth: 0,
+                streams: Streams::main(),
+            };
+            journal.append(&event).expect("an append");
+        }
+        journal
+    }
+
+    /// The exclude patterns `patterns` of a world.
+    fn exclude(patterns: &[&str]) -> Exclude {
+        let fields = QuoteFields {
+            exclude: Some(patterns.iter().map(|text| (*text).to_owned()).collect()),
+            ..QuoteFields::default()
+        };
+        Exclude {
+            quote: Quote::new(&fields).expect("good patterns"),
+            match_kib: MatchKib::DEFAULT,
+        }
+    }
+
+    /// One call of a search for the IC lines of `alpha/aria` on `journal`, toward newer lines
+    /// from the line after `after`, with the exclude patterns `patterns` and the guard `guard`.
+    /// Gives the page and the text of each error of a pattern.
+    fn ic_page(
+        journal: &MemoryJournal,
+        guard: &mut Fake,
+        patterns: &[&str],
+        after: Seq,
+    ) -> (SearchPage, Vec<String>) {
+        let request = SearchRequest {
+            world: Some("alpha/aria".parse().expect("an id")),
+            query: Query::new(""),
+            kinds: LineKinds {
+                game: true,
+                sent: false,
+            },
+            start: SearchStart::After(after),
+            limit: 100,
+            step: 20_000,
+            only_main: true,
+        };
+        let mut test = drop_test(|_| Some(exclude(patterns)));
+        let page = search_dropping(journal, &request, &mut |event| {
+            test.judge_with(guard, event)
+        })
+        .expect("a search");
+        let errors = test.take_errors();
+        (
+            page,
+            errors.into_iter().map(|(_, error)| error.text).collect(),
+        )
+    }
+
+    fn page_texts(page: &SearchPage) -> Vec<&str> {
+        page.events
+            .iter()
+            .map(|event| event.text.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn a_call_that_passes_the_limit() {
+        let lines = ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9"];
+        let journal = journal_of(&lines);
+        let took = [Act::Took(Duration::from_millis(200)); 9];
+        let mut guard = Fake::plan(&[("quote.exclude[0]", &took)]);
+        let (first, _) = ic_page(&journal, &mut guard, &["^x"], Seq(0));
+        let next = first.next.expect("the place of the next call");
+        let (second, _) = ic_page(&journal, &mut guard, &["^x"], next);
+        assert_eq!((page_texts(&first), next), (lines[..6].to_vec(), Seq(6)));
+        assert_eq!(
+            (page_texts(&second), second.next),
+            (lines[6..].to_vec(), None)
+        );
+    }
+
+    #[test]
+    fn a_slow_pattern_is_off_for_the_rest_of_the_call() {
+        let journal = journal_of(&["a1", "a2", "b1"]);
+        let mut guard = Fake::plan(&[("quote.exclude[0]", &[Act::Took(SLOWER)])]);
+        let (page, errors) = ic_page(&journal, &mut guard, &["^a", "^b"], Seq(0));
+        assert_eq!(page_texts(&page), ["a2"]);
+        assert_eq!(guard.calls("quote.exclude[0]"), 1);
+        assert_eq!(
+            errors,
+            [
+                "exclude pattern quote.exclude[0]: one match took more than 250 ms, so the \
+              exclude pattern is off for the rest of this call"
+            ]
+        );
     }
 
     #[test]

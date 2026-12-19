@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use mu_config::ansi::plain;
 use mu_config::matching::Query;
+use mu_config::stream::MAIN;
 use thiserror::Error;
 use tokio::sync::broadcast;
 
@@ -144,6 +145,8 @@ pub struct SearchRequest {
     pub limit: usize,
     /// The most rows that the call examines. 0 counts as 1.
     pub step: usize,
+    /// Whether the search gives only a line whose one stream is `main`.
+    pub only_main: bool,
 }
 
 impl SearchRequest {
@@ -154,7 +157,89 @@ impl SearchRequest {
             .as_ref()
             .is_none_or(|world| *world == event.world)
             && self.kinds.holds(event)
+            && (!self.only_main || matches!(event.streams.names(), [name] if name.as_str() == MAIN))
             && self.query.find(&plain(&event.text)).is_some()
+    }
+
+    /// The start of the call after a call that ended at the row `next`, in the direction of
+    /// this request.
+    #[must_use]
+    pub fn start_after(&self, next: Seq) -> SearchStart {
+        match self.start {
+            SearchStart::After(_) => SearchStart::After(next),
+            SearchStart::Newest | SearchStart::Before(_) => SearchStart::Before(next),
+        }
+    }
+}
+
+/// What a drop test says about one line of a search.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Judged {
+    /// The search does not give the line.
+    pub dropped: bool,
+    /// The search stops after the line.
+    pub stop: bool,
+}
+
+/// Searches `journal` as [`Journal::search`] does, and gives each line that the journal found
+/// to `judge`. The page holds the lines that `judge` does not drop.
+///
+/// The function calls the journal one time or more. Each call asks for the lines that the page
+/// still needs and for the rows that the step still allows, so the limit and the step of
+/// `request` hold for the whole call, and a dropped line counts as examined. `judge` runs
+/// between two calls of the journal, so it never runs under the lock of the journal.
+///
+/// The call ends at a full page, at the end of the rows, at the step, or after a line for
+/// which `judge` says stop. The `next` of its page is the place of its last call of the
+/// journal, or after a stop the number of the last line that `judge` saw.
+///
+/// # Errors
+///
+/// The errors of [`Journal::search`].
+pub fn search_dropping(
+    journal: &dyn Journal,
+    request: &SearchRequest,
+    judge: &mut dyn FnMut(&Event) -> Judged,
+) -> Result<SearchPage, JournalError> {
+    let (limit, step) = (request.limit.max(1), request.step.max(1));
+    let mut page = SearchPage {
+        events: Vec::new(),
+        next: None,
+        reached: None,
+        examined: 0,
+        indexed: false,
+    };
+    let mut start = request.start;
+    loop {
+        let part = journal.search(&SearchRequest {
+            start,
+            limit: limit - page.events.len(),
+            step: step - page.examined,
+            ..request.clone()
+        })?;
+        page.examined += part.examined;
+        page.indexed |= part.indexed;
+        page.reached = part.reached.or(page.reached);
+        for event in part.events {
+            let judged = judge(&event);
+            let (seq, time) = (event.seq, event.time);
+            if !judged.dropped {
+                page.events.push(event);
+            }
+            if judged.stop {
+                page.next = Some(seq);
+                page.reached = Some(time);
+                return Ok(page);
+            }
+        }
+        let Some(next) = part.next else {
+            return Ok(page);
+        };
+        if page.events.len() >= limit || page.examined >= step {
+            page.next = Some(next);
+            return Ok(page);
+        }
+        start = request.start_after(next);
     }
 }
 
@@ -918,6 +1003,61 @@ mod tests {
             let world = journal.read_world(&"alpha/aria".parse().unwrap(), Seq(from), 8).unwrap();
             prop_assert!(page.events.windows(2).all(|pair| pair[1].seq == pair[0].seq.next()));
             prop_assert_eq!(page.events, world);
+        }
+
+        #[test]
+        fn search_dropping_gives_each_kept_line_one_time(
+            count in 0_u64..40,
+            dropped in proptest::collection::btree_set(1_u64..40, 0..40),
+            stops in proptest::collection::btree_set(1_u64..40, 0..40),
+            limit in 1_usize..6,
+            step in 1_usize..8,
+            (direction, from) in (0_u8..3, 0_u64..45),
+        ) {
+            let journal = MemoryJournal::new(DEFAULT_CAPACITY).unwrap();
+            fill(&journal, "alpha/aria", count);
+            let start = match direction {
+                0 => SearchStart::Newest,
+                1 => SearchStart::Before(Seq(from)),
+                _ => SearchStart::After(Seq(from)),
+            };
+            let mut request = SearchRequest {
+                start,
+                limit,
+                step,
+                only_main: true,
+                ..contract::search_for(Some("alpha/aria"), "")
+            };
+            let mut kept = Vec::new();
+            loop {
+                let mut judged = 0;
+                let page = search_dropping(&journal, &request, &mut |event| {
+                    judged += 1;
+                    Judged {
+                        dropped: dropped.contains(&event.seq.0),
+                        stop: stops.contains(&event.seq.0),
+                    }
+                })
+                .unwrap();
+                kept.extend(page.events.iter().map(|event| event.seq.0));
+                let Some(next) = page.next else {
+                    break;
+                };
+                prop_assert!(judged >= 1, "a call that goes on judged no line");
+                request.start = request.start_after(next);
+            }
+            let mut expected: Vec<u64> = (1..=count)
+                .filter(|seq| match start {
+                    SearchStart::Newest => true,
+                    SearchStart::Before(Seq(from)) => *seq < from,
+                    SearchStart::After(Seq(from)) => *seq > from,
+                })
+                .filter(|seq| !dropped.contains(seq))
+                .collect();
+            if !matches!(start, SearchStart::After(_)) {
+                expected.reverse();
+            }
+            prop_assert_eq!(kept, expected);
         }
     }
 }

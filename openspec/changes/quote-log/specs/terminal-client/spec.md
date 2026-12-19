@@ -32,5 +32,5 @@ For each world with a paced send, the top row SHALL show `(sending K/N)` after t
 
 #### Scenario: A world that is not in focus
 - **GIVEN** the client shows the fake worlds `alpha/aria` and `beta/bryn`, a quote of two texts goes to `alpha/aria`, and the server did not answer the first text yet
-- **WHEN** the user presses Ctrl+N
+- **WHEN** the user presses Alt+Right
 - **THEN** the top row shows `alpha/aria (sending 1/2)` and `[beta/bryn]`

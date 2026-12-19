@@ -589,6 +589,7 @@ fn none_removes_a_sequence() {
             ("leader f n", "none"),
             ("leader w c", "none"),
             ("leader w d", "none"),
+            ("leader w s", "none"),
         ],
     );
     let keymap = Keymap::with_bindings(KeyContext::Panes, &[], &bindings);
@@ -624,7 +625,8 @@ fn the_hint_names_entries_and_groups() {
         keymap.hint(&[Step::Leader, step("w")]),
         [
             (step("c"), Hint::Entry(named("connect"))),
-            (step("d"), Hint::Entry(named("disconnect")))
+            (step("d"), Hint::Entry(named("disconnect"))),
+            (step("s"), Hint::Entry(named("send-stop")))
         ]
     );
     assert_eq!(

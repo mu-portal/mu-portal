@@ -16,7 +16,7 @@ use crate::geometry::{TITLE_GAP, anchor_in, front, model_input, solved_now, titl
 use crate::history_search::{self, Search};
 use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model};
 use crate::pane::{OutputPane, draw_text, style_of};
-use crate::search_view::{self, SearchView};
+use crate::search_view::SearchView;
 use crate::width::Profile;
 use crate::window::part_of;
 use mu_model::{LoadInfo, WorldInfo, clean};
@@ -274,6 +274,7 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
     );
     let styles = entry_styles(model);
     let selected = crate::theme::patch(model.theme.style(Part::ModalSelected), truecolor);
+    let marked = crate::theme::patch(model.theme.style(Part::ModalMarked), truecolor);
     let Some(open) = model.modal.as_mut() else {
         return;
     };
@@ -288,7 +289,7 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
     if let Some(view) = open.search_view() {
         let profile = &model.caps.profile;
         let list_styles = (lines, border, title, selected);
-        draw_search(frame, view, (area, offset), profile, &styles, list_styles);
+        draw_search(frame, view, area, profile, (&styles, marked), list_styles);
         return;
     }
     if let Some(menu) = open.menu() {
@@ -501,33 +502,28 @@ fn draw_history(
 }
 
 /// The search view in `area`: a rounded frame, whose top row holds the title and
-/// [`SearchView::header`] and whose bottom row holds [`SearchView::footer`]. The list of the
-/// search shows its rows from the row `offset`, on the search row, as [`draw_history`] shows a
-/// list. With no row, it shows [`SearchView::waits`]. The lines around
-/// a line take each row inside the frame, with no search row and no cursor. The selected line takes
-/// the style `modal-selected`. No backdrop.
+/// [`SearchView::header`] and whose bottom row holds [`SearchView::footer`]. The last row inside
+/// the frame is the search row, with the cursor. The lines take the rows above it. No backdrop.
 fn draw_search(
     frame: &mut Frame,
     view: &SearchView,
-    (area, offset): (Rect, usize),
+    area: Rect,
     profile: &Profile,
-    styles: &crate::entry_view::Styles,
+    (styles, marked): (&crate::entry_view::Styles, Style),
     (lines, border, title, selected): (Style, Style, Style, Style),
 ) {
     if area.width < 5 || area.height < 4 {
         return;
     }
-    let around = view.shows_around();
-    let rows = usize::from(area.height.saturating_sub(if around { 2 } else { 3 }));
     let top = Line::from(vec![
-        Span::styled(search_view::TITLE, title),
+        Span::styled(view.title(), title),
         Span::styled(view.header(), border),
     ]);
     let mut block = Boxed::bordered()
         .border_type(BorderType::Rounded)
         .border_style(border)
         .title(top);
-    let bottom = view.footer(rows);
+    let bottom = view.footer();
     if !bottom.is_empty() {
         block = block.title_bottom(Line::styled(bottom, border).right_aligned());
     }
@@ -535,78 +531,92 @@ fn draw_search(
     frame.render_widget(Clear, area);
     frame.render_widget(block, area);
     frame.buffer_mut().set_style(padded(inner), lines);
-    let waits = view.waits();
-    if around {
-        draw_around(frame, view, inner, profile, (waits, selected));
-        return;
-    }
-    let count = view.lines().len();
-    let held = u16::try_from(count.saturating_sub(offset).min(rows)).unwrap_or(u16::MAX);
     let row = Rect {
         y: inner.bottom().saturating_sub(1),
         height: 1,
         ..inner
     };
     let list = Rect {
-        y: row.y.saturating_sub(held.max(1)),
-        height: held.max(1),
+        height: inner.height.saturating_sub(1),
         ..inner
     };
-    let width = usize::from(padded(list).width);
-    let shown: Vec<Line<'static>> = if count == 0 {
-        vec![Line::raw(waits.to_owned())]
-    } else {
-        (offset..count)
-            .take(rows)
-            .map(|at| view.row(at, styles, width, profile))
-            .collect()
-    };
-    for (line, area) in shown.iter().zip(padded(list).rows()) {
-        draw_line(frame, line, area, profile);
-    }
-    mark_selected(frame, list, view.selected(), offset, selected);
+    draw_found(
+        frame,
+        view,
+        list,
+        profile,
+        (styles.matched, marked, selected),
+    );
     let row = padded(row);
     // The columns of `> ` and of the cursor.
     let room = usize::from(row.width.saturating_sub(3));
-    let (text, used) = profile.cut(view.text(), room, true);
-    draw_line(frame, &filter_line(text, styles), row, profile);
+    let (text, used) = profile.cut(view.typed(), room, true);
+    let line = if text.is_empty() {
+        Line::from(vec![
+            Span::raw("> "),
+            Span::styled(view.hint(), styles.filter),
+        ])
+    } else {
+        Line::from(format!("> {text}"))
+    };
+    draw_line(frame, &line, row, profile);
     let used = u16::try_from(used).unwrap_or(u16::MAX);
     frame.set_cursor_position((row.x.saturating_add(2).saturating_add(used), row.y));
 }
 
-/// The lines around a line of `view` inside the frame `inner`: each line with the styles of its
-/// text and with its wrap, from the top. Each row of the selected line takes the style `selected`.
-/// With no line yet, the one row holds `waits`.
-fn draw_around(
+/// The lines of `view` in `list`: each line with the styles of its text and with its wrap, and
+/// the last row of them on the last row of `list`. The characters that match the search text take
+/// the style `matched`, added to the style of their cell. Each row of a marked line then takes the
+/// style `marked`, and each row of the selected line the style `selected` on top. With no line,
+/// the last row holds [`SearchView::waits`].
+fn draw_found(
     frame: &mut Frame,
     view: &SearchView,
-    inner: Rect,
+    list: Rect,
     profile: &Profile,
-    (waits, selected): (&str, Style),
+    (matched, marked, selected): (Style, Style, Style),
 ) {
-    let list = padded(inner);
-    let shown = view.shown_rows(usize::from(list.height));
+    let inner = padded(list);
+    let shown = view.shown_rows(usize::from(inner.height));
+    let held = u16::try_from(shown.len()).unwrap_or(u16::MAX).max(1);
+    let top = inner.bottom().saturating_sub(held);
     if shown.is_empty() {
-        frame.render_widget(Paragraph::new(waits), list);
+        let row = Rect {
+            y: top,
+            height: 1,
+            ..inner
+        };
+        frame.render_widget(Paragraph::new(view.waits()), row);
         return;
     }
-    for (row, area) in shown.iter().zip(list.rows()) {
-        let style_at = |offset: usize| style_of(row.spans, row.start + offset);
-        let at = (area.x, area.y);
+    for (row, y) in shown.iter().zip(top..) {
+        let style_at = |offset: usize| {
+            let byte = row.start + offset;
+            let style = style_of(row.spans, byte);
+            if row.matched.iter().any(|each| each.contains(&byte)) {
+                style.patch(matched)
+            } else {
+                style
+            }
+        };
+        let at = (inner.x, y);
         draw_text(
             row.text,
             style_at,
             at,
-            area.width,
+            inner.width,
             profile,
             frame.buffer_mut(),
         );
+        let whole = Rect {
+            y,
+            height: 1,
+            ..list
+        };
+        if view.is_marked(row.line) {
+            frame.buffer_mut().set_style(whole, marked);
+        }
         if Some(row.line) == view.selected() {
-            let whole = Rect {
-                y: area.y,
-                height: 1,
-                ..inner
-            };
             frame.buffer_mut().set_style(whole, selected);
         }
     }
@@ -933,7 +943,11 @@ fn tab_spans(model: &Model, place: usize, world: &WorldInfo) -> Vec<Span<'static
         |_| clean(&world.id),
         |id| clean(&model.seen.configuration.label.render(&id, place)),
     );
-    // The first send is with the server. The ones after it wait for its reply.
+    let paced = world.paced.map_or_else(String::new, |paced| {
+        format!(" (sending {}/{})", paced.current, paced.total)
+    });
+    // The first send is with the server. The ones after it wait for its reply, or for the end of
+    // the paced send of the world.
     let waiting = match world.waiting {
         0 => String::new(),
         count => format!(" ({count} waiting)"),
@@ -947,8 +961,10 @@ fn tab_spans(model: &Model, place: usize, world: &WorldInfo) -> Vec<Span<'static
     if !mark.is_empty() {
         spans.push(Span::styled(mark, model.part(Part::TabUnseen)));
     }
-    if !waiting.is_empty() {
-        spans.push(Span::styled(waiting, model.part(Part::Tab)));
+    for count in [paced, waiting] {
+        if !count.is_empty() {
+            spans.push(Span::styled(count, model.part(Part::Tab)));
+        }
     }
     spans
 }

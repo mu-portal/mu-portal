@@ -23,6 +23,8 @@ The event of a line names the URLs of its pictures. The server fetches a picture
 
 A client finds a line of an earlier day with the call `SearchLines`. The call reads the lines of the journal: the lines of a game, and the lines that the player sent. It reads the lines of one world or of each world, and a client can ask for one kind of line only. A line matches if it holds each word of the search text, in the order of the search text. The reply holds the events of the journal themselves, with each field that a stream gives for them. So a client can show a found line as it shows any other line, and it can read the lines around it by their numbers.
 
+A request with the field `ic` gets only the IC lines. An IC line is a line of the game whose one stream is `main`, and which no exclude pattern of its world matches. So a page, a channel line and a line that the player sent are no IC lines. The exclude patterns are the list `quote.exclude` of the [configuration](/guides/configuration/#quotes-of-the-log) of the world. The server reads the patterns at each call, and it applies them to each line of the journal, also to a line that the journal got before the pattern existed. A request with `ic` names no kind, or only the lines of the game.
+
 The call reads in pages. A reply holds at most 200 lines, and it names the number where the next call goes on. A call reads from the newest line to older lines, or from a number that the request names, in one of the two directions. One call examines at most 20,000 lines, because a search holds the lock of the journal and a record waits for that lock. A call that stops at that count gives the lines that it found and the number to go on from, and the client calls again. A journal file has an index of its lines, so that a search reads only the lines that can match. The decision [Journal storage](/decisions/journal-storage/) tells what the index holds.
 
 ## How a game session reads telnet
@@ -56,6 +58,8 @@ The revision is a hash of the layer files of one client and of the notices of th
 ## The start of a client
 
 Before the screen opens, `mu client` lists the worlds, opens `WatchConfig`, waits for the first store hash and calls `GetClientConfig`. The three steps share one wait, the `connect_wait` option of the server URL. The client builds its keymaps, its echo setting, its layouts, its tab label and its statusline from the reply, and shows a notice for each bad layer.
+
+`ListWorlds` gives each world with its state, its line break, its name commands and its quote values. The quote values are the prefix, the escape table, the size limit and the wait of the [table `quote`](/guides/configuration/#quotes-of-the-log). The call does not give the exclude patterns of that table, because only the server reads them.
 
 <LikeC4View viewId="clientStart" />
 

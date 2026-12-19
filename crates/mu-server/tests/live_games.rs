@@ -20,7 +20,7 @@ use mu_core::world::{
 };
 use mu_core::{
     AntiIdleMode, Event, EventKind, Framer as _, Inbound, LuaHost, MemoryJournal, NameFinder,
-    Portal, Seq, Source, Subscription, TelnetFramer, TelnetSettings, WorldId,
+    Portal, Quote, Seq, Source, Subscription, TelnetFramer, TelnetSettings, WorldId,
 };
 use mu_server::{Secrets, WorldRecipe};
 use testcontainers::bollard::models::PortBinding;
@@ -76,6 +76,8 @@ struct Game {
     pages: &'static [(&'static str, &'static str)],
     /// A command that the scripts of the type refuse, and the command after it.
     refused: Option<Refused>,
+    /// Whether the test sends the quote groups, which the quote values of the type build.
+    quote: bool,
     quit: &'static str,
 }
 
@@ -134,6 +136,7 @@ const TINYMUX: Game = Game {
         ("w \"wizard\"=mux-whisper-7", "mux-whisper-7"),
     ],
     refused: None,
+    quote: true,
     quit: "QUIT",
 };
 
@@ -170,6 +173,7 @@ const ARESMUSH: Game = Game {
     ],
     pages: &[],
     refused: None,
+    quote: false,
     quit: "quit",
 };
 
@@ -231,6 +235,7 @@ const EVENNIA: Game = Game {
             shows: "mux-pose-9",
         },
     }),
+    quote: false,
     quit: "quit",
 };
 
@@ -273,6 +278,8 @@ async fn play(game: &Game) {
     assert_eq!(worlds.len(), 1, "{}: one world", game.family);
     let world = worlds.remove(0);
     let id = world.id.clone();
+    let quote = world.quote.clone();
+    let line_break = world.line_break.clone();
     let anti_idle = world
         .anti_idle
         .command()
@@ -326,6 +333,11 @@ async fn play(game: &Game) {
         .await;
     commands(&portal, &mut watch, game, &id).await;
     pages(&portal, &mut watch, game, &id).await;
+    if game.quote {
+        let line_break =
+            line_break.unwrap_or_else(|| panic!("{}: the type sets no line break", game.family));
+        quote_groups(&portal, &mut watch, game, &id, &quote, line_break.as_str()).await;
+    }
     no_answer_to_anti_idle(&portal, &mut watch, game, &id, &anti_idle).await;
     let quit = send(&portal, game.family, &id, game.quit).await;
     watch
@@ -392,6 +404,106 @@ async fn commands(portal: &Portal, watch: &mut Watch, game: &Game, id: &WorldId)
             game.family,
             watch.tail()
         );
+    }
+}
+
+/// The first line of the first quote group. It holds each character of the escape table of
+/// `tinymux`, and a function call that the game must not run.
+const QUOTE_FIRST: &str = "50% \\ [add(1,2)] {x}; (y) ^ $ mux-quote-1";
+/// The second line of the first quote group.
+const QUOTE_SECOND: &str = "second mux-quote-2";
+/// The count of characters of each line of the second quote group but the last one.
+const QUOTE_LINE: usize = 70;
+
+/// The text of a quote of `lines` with the values `quote`: the prefix, then each line after the
+/// escape, with a line feed between two lines.
+fn quote_text(quote: &Quote, lines: &[String]) -> String {
+    let escaped: Vec<String> = lines
+        .iter()
+        .map(|line| {
+            line.chars()
+                .map(|c| {
+                    let text = quote.escape().get(&c);
+                    text.map_or_else(|| c.to_string(), String::clone)
+                })
+                .collect()
+        })
+        .collect();
+    format!("{}{}", quote.prefix(), escaped.join("\n"))
+}
+
+/// Lines of letters, each with its number, whose quote has exactly `quote.max_bytes()` bytes
+/// with `line_break` for each line feed. Each line but the last one has [`QUOTE_LINE`]
+/// characters.
+fn lines_of_the_limit(quote: &Quote, line_break: &str) -> Vec<String> {
+    let line = |number: usize, len: usize| format!("{number:02}{}", "q".repeat(len - 2));
+    let limit = usize::try_from(quote.max_bytes()).expect("the limit fits");
+    let mut left = limit - quote.prefix().len();
+    let mut lines = Vec::new();
+    // The last line keeps room for its number.
+    while left > QUOTE_LINE + line_break.len() + 2 {
+        lines.push(line(lines.len() + 1, QUOTE_LINE));
+        left -= QUOTE_LINE + line_break.len();
+    }
+    lines.push(line(lines.len() + 1, left));
+    lines
+}
+
+/// Sends two quote groups that the quote values of the type build, and checks that each line
+/// comes back from the game as it was before the escape. The second group has the size of the
+/// limit of the type.
+async fn quote_groups(
+    portal: &Portal,
+    watch: &mut Watch,
+    game: &Game,
+    id: &WorldId,
+    quote: &Quote,
+    line_break: &str,
+) {
+    let line = |event: &Event| event.kind == EventKind::Line;
+    assert!(
+        quote.escape().keys().all(|c| QUOTE_FIRST.contains(*c)),
+        "{}: the first line holds each character of the escape table",
+        game.family
+    );
+    let lines = [QUOTE_FIRST.to_owned(), QUOTE_SECOND.to_owned()];
+    let sent = send(portal, game.family, id, &quote_text(quote, &lines)).await;
+    let first = watch
+        .wait("the first line of the quote", sent, |event| {
+            line(event) && visible(&event.text).contains("mux-quote-1")
+        })
+        .await;
+    let second = watch
+        .wait(
+            "the line after the first line of the quote",
+            first.seq,
+            line,
+        )
+        .await;
+    assert_eq!(
+        [visible(&first.text), visible(&second.text)],
+        lines,
+        "{}: the quote values of the type give other lines",
+        game.family
+    );
+
+    let lines = lines_of_the_limit(quote, line_break);
+    let text = quote_text(quote, &lines);
+    assert_eq!(
+        text.replace('\n', line_break).len(),
+        usize::try_from(quote.max_bytes()).expect("the limit fits"),
+        "{}: the group has the size of the limit",
+        game.family
+    );
+    let mut after = send(portal, game.family, id, &text).await;
+    for expected in &lines {
+        let what = format!("the line {} of the group of the limit", &expected[..2]);
+        let event = watch
+            .wait(&what, after, |event| {
+                line(event) && visible(&event.text) == *expected
+            })
+            .await;
+        after = event.seq;
     }
 }
 

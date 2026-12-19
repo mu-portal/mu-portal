@@ -205,6 +205,23 @@ message World {
   optional string line_break = 4;
   // The command words of the game that take a list of players, such as `page`.
   repeated string name_commands = 5;
+  // How the world takes a quote of lines of its log. The server always sets it. A reply with no
+  // message comes from an older server: the client then uses an empty prefix, no escape,
+  // `max_bytes` 0 and a wait of 1000 ms.
+  QuoteValues quote = 6;
+}
+
+// The quote values of a world, without its exclude patterns.
+message QuoteValues {
+  // The text before each text of a quote, such as `@emit `. Empty means no prefix.
+  string prefix = 1;
+  // The text that replaces a character of a quoted line, by that character. An empty map means
+  // that a quote changes no character.
+  map<string, string> escape = 2;
+  // The most bytes of one text of a quote. 0 means no groups: each line is one text.
+  uint32 max_bytes = 3;
+  // The wait between two texts of a quote, in milliseconds. 0 means no wait.
+  uint32 wait_ms = 4;
 }
 
 message SendRequest {
@@ -773,6 +790,11 @@ message SearchLinesRequest {
   }
   // The most lines of the reply, at most 200. 0 means 100.
   uint32 limit = 6;
+  // Reads only the IC lines: the lines of the game whose one stream is `main`, and which no
+  // exclude pattern of the configuration of their world matches. A request with this field
+  // names no kind or only LINE_KIND_GAME. False means the lines of the kinds, as before the
+  // field existed.
+  bool ic = 7;
 }
 
 message SearchLinesResponse {

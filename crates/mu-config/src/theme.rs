@@ -57,6 +57,8 @@ pub enum Part {
     ModalMatch,
     /// The selected row of a modal, added to the style of each cell.
     ModalSelected,
+    /// A marked row of the search view, added to the style of each cell.
+    ModalMarked,
     /// The hint of an empty filter, the labels of the page of an entry, and the sign of a line
     /// break in the history search.
     ModalFilter,
@@ -73,7 +75,7 @@ pub enum Part {
 
 impl Part {
     /// Every part, in the order of `mu config show`.
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::Tab,
         Self::TabFocus,
         Self::TabUnseen,
@@ -95,6 +97,7 @@ impl Part {
         Self::ModalKey,
         Self::ModalMatch,
         Self::ModalSelected,
+        Self::ModalMarked,
         Self::ModalFilter,
         Self::ModalName,
         Self::ModalArgument,
@@ -127,6 +130,7 @@ impl Part {
             Self::ModalKey => "modal-key",
             Self::ModalMatch => "modal-match",
             Self::ModalSelected => "modal-selected",
+            Self::ModalMarked => "modal-marked",
             Self::ModalFilter => "modal-filter",
             Self::ModalName => "modal-name",
             Self::ModalArgument => "modal-argument",
@@ -459,6 +463,7 @@ impl Theme {
                     ..Style::default()
                 },
             ),
+            (Part::ModalMarked, style("#e5c07b", true, false)),
             (Part::ModalFilter, style("#5c6370", false, false)),
             (Part::ModalName, style("#abb2bf", true, false)),
             (Part::ModalArgument, style("#5c6370", false, false)),

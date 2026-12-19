@@ -31,3 +31,23 @@ last = '''^\d+ Players? logged in, \d+ record, (?:no|\d+) maximum\.$'''
 [rules.mux-channel]
 pattern = '''^\[([A-Za-z0-9_-](?:[A-Za-z0-9_ -]{0,57}[A-Za-z0-9_-])?)\] '''
 stream = ["chan-$1", "main"]
+
+# A quote goes through `@emit`, which evaluates its text. The escape table is the list of the
+# function `escape()` of the server, so the game shows each quoted line as it was.
+[quote]
+prefix = "@emit "
+max_bytes = 3000
+
+[quote.escape]
+"%" = '\%'
+'\' = '\\'
+"[" = '\['
+"]" = '\]'
+"{" = '\{'
+"}" = '\}'
+";" = '\;'
+"," = '\,'
+"(" = '\('
+")" = '\)'
+"^" = '\^'
+"$" = '\$'

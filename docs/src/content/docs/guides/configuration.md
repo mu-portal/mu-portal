@@ -73,6 +73,7 @@ secret = "env:ARIA_PW"
 | `names.commands` | The commands of the game that take a list of players, such as `page` |
 | `names.patterns` | The patterns that find the sender of a page or a whisper |
 | `names.who` | How mu asks the game for its players, and how it reads the reply |
+| `quote` | How the world takes a quote of lines of its log: the prefix, the escape table, the size limit, the wait and the exclude patterns |
 | `images.mode` | Whether mu shows the pictures whose URLs stand in the text of the game |
 | `rules` | The line rules: one table `[rules.<id>]` for each rule |
 | `disable.rules`, `disable.scripts` | The ids of the inherited rules and of the inherited scripts to remove |
@@ -189,7 +190,7 @@ A field takes its value from the last file that sets it. A table, such as `login
 
 ## Types and extends
 
-A game must name its type with `extends`. A type in `types/` names its parent with `extends` too. The chain ends at a built-in type or at a type in `types/` with no `extends`. A built-in type sets only the quirks of its server and [its line rules](#the-line-rules-of-the-built-in-types). Examples of a quirk are the encoding, the login template, the anti-idle command, the line break and [the names of players](#the-names-of-players). It also holds the scripts of [the commands of the built-in types](#the-commands-of-the-built-in-types). It does not set a preference such as `columns`, so a value in `global.toml` reaches each world.
+A game must name its type with `extends`. A type in `types/` names its parent with `extends` too. The chain ends at a built-in type or at a type in `types/` with no `extends`. A built-in type sets only the quirks of its server and [its line rules](#the-line-rules-of-the-built-in-types). Examples of a quirk are the encoding, the login template, the anti-idle command, the line break, [the names of players](#the-names-of-players) and [the quote values](#quotes-of-the-log). It also holds the scripts of [the commands of the built-in types](#the-commands-of-the-built-in-types). It does not set a preference such as `columns`, so a value in `global.toml` reaches each world.
 
 The built-in types are:
 
@@ -473,6 +474,49 @@ The layers of a world together set all of `command`, `first`, `row` and `last`, 
 mu sends `command` after the login, and when you ask with [`/refresh-player-names`](/guides/client/#the-names-of-players). A world with no login gets the command only when you ask. You see the command in the stream `sent`. The reply goes to the stream `__player_names` and to no other stream. Line rules and scripts do not run on it. To read the reply, show that stream in an output by its exact name. A stream whose name starts with `__` belongs to mu, so a rule or a script cannot name it.
 
 A reply ends at its last line, after 500 lines, or 10 seconds after its first line. If a hidden reply ends with no last line, the server records one script error that names `names.who.last`. If no first line comes within 10 seconds, mu stops waiting. A `command` that you type yourself shows its reply as usual.
+
+## Quotes of the log
+
+The client can send lines of the log of a world back to the game. Such a send is a quote. The part [A quote of the log](/guides/client/#a-quote-of-the-log) of the client guide tells how to make one. The table `[quote]` tells mu how a world takes a quote. A built-in type sets the table for its server, so most games need no change. A game file, a type in `types/`, a character file or `global.toml` can set each field:
+
+```toml
+# games/alpha.toml
+[quote]
+prefix = "@emit "
+max_bytes = 3000
+wait_ms = 500
+exclude = ['^\[Public\] ', '^<OOC> ']
+
+[quote.escape]
+"%" = '\%'
+"[" = '\['
+"]" = '\]'
+```
+
+| Field | Meaning | Default |
+| --- | --- | --- |
+| `prefix` | The text that stands before each text of a quote. It has at most 64 characters and no control character | Empty |
+| `escape` | A table. Each key is one character, and its value is the text that takes the place of that character in a quoted line. A value has 1 to 8 characters. The table has at most 32 entries, and no key or value holds a control character | Empty |
+| `max_bytes` | The most bytes of one text of a quote, from 0 to 65536. With 0, each line is one text | 0 |
+| `wait_ms` | The wait between two texts of a quote, in milliseconds, from 0 to 60000 | 1000 |
+| `exclude` | Regexes in the syntax of a line rule. The list has at most 32 texts | Empty |
+
+If `max_bytes` is above 0 and the world has a [line break](#the-line-break-of-a-world), mu joins the lines of a quote into groups. One group is one text, with the line break of the world between two lines. A text has at most `max_bytes` bytes. That count holds the prefix, the lines after the escape and each line break. A line that is longer than the limit goes alone, and mu does not cut it. Choose a value below the buffer of the game, because a game cuts a longer result with no error.
+
+The patterns of `exclude` name the lines that are not part of the scene, such as the lines of a public channel. An IC line, a line that is in character, is a line of the game in the stream `main` that no pattern of `exclude` matches. A search for the IC lines shows only those lines.
+
+The table `quote` merges field by field, as each table does. But a field in a later layer replaces the whole value of the layers before it, and that holds for the table `escape` and for the list `exclude` too. So if a game needs one more entry, copy the entries of its type and add yours. `mu world show` prints the five values in use and the file that set each one. `mu config reload` applies a change at once.
+
+The built-in types set these values:
+
+| Type | `prefix` | `max_bytes` | `escape` |
+| --- | --- | --- | --- |
+| `tinymux`, `pennmush`, `rhostmush` | `@emit ` | 3000 | `\` before each of `%`, `\`, `[`, `]`, `{`, `}`, `;`, `,`, `(`, `)`, `^` and `$` |
+| `aresmush`, `evennia` | Empty | 0 | Empty |
+
+No built-in type sets `wait_ms` or `exclude`. On a world of `aresmush` or `evennia`, each line of a quote is one text that the game reads as a command, until you set a prefix for that game.
+
+A prefix such as `@emit ` makes the game evaluate the text after it. Other players wrote the lines of the log. If a world has such a prefix and no escape table, the game runs the code in each quoted line as your character. A line with `[` and `]` can call a function of the game, and `%` can read a value of your character. The escape table puts a `\` before each character that starts an evaluation, so the game shows the line as its text. If you set a prefix that evaluates its text, also set the escape table that the server of that game needs. The characters of the built-in table are the list of the function `escape()` of TinyMUX.
 
 ## Pictures
 

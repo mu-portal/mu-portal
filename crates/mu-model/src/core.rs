@@ -10,7 +10,7 @@ use tokio::sync::Notify;
 
 use crate::edge::{
     Change, Command, EditId, EditKind, EntryInfo, FoundLine, Held, Level, Matches, Page, PaneId,
-    PictureAnswer, Returned, SearchKinds, Seen, SendMode, Sent, Snapshot, Toward,
+    PictureAnswer, QuotePlan, Returned, SearchKinds, Seen, SendMode, Sent, Snapshot, Toward,
 };
 use crate::input::Effect;
 use crate::state::State;
@@ -89,6 +89,44 @@ impl Core {
     #[must_use]
     pub fn send(&self, seen: Seen, text: String, mode: SendMode) -> Sent {
         self.act(|state| state.send(&seen, &text, mode))
+    }
+
+    /// Starts a paced send of `texts` to `world`: the first text goes now, and each next text goes
+    /// `wait_ms` milliseconds after the server took the text before it. A paced send takes 1 to
+    /// 10,000 texts and a wait of at most 60,000 ms. Each text goes as it is, so none runs as a
+    /// command, and none goes into the history. A text that the client gives for `world` while the
+    /// paced send runs waits for its end.
+    ///
+    /// False if the paced send did not start, and a warning says why: a limit, a world that the
+    /// core does not have or that is not connected, or a world that has a paced send or a text
+    /// with no answer of the server.
+    #[must_use]
+    pub fn send_paced(&self, world: String, texts: Vec<String>, wait_ms: u32) -> bool {
+        self.act(|state| state.send_paced(&world, texts, wait_ms))
+    }
+
+    /// What [`Self::quote`] sends for the same `world`, `lines` and `prefix`: the count of the lines
+    /// and of the texts, with the wait and the prefix of the world. It sends nothing and gives no
+    /// notice. The counts are 0 if the lines or the prefix break a rule of a quote. The plan does
+    /// not look at the sends of the world, nor at whether the world shows and is connected, so
+    /// [`Self::quote`] can still refuse a paced send.
+    #[must_use]
+    pub fn quote_plan(&self, world: String, lines: Vec<FoundLine>, prefix: String) -> QuotePlan {
+        self.shared.state().quote_plan(&world, &lines, &prefix)
+    }
+
+    /// Sends `lines` of the journal of `world` back to its game, with `prefix` before each text.
+    /// The lines are lines of the game that a page of the core gave, at most 1000, and they go in
+    /// the order of the journal, each one time, as plain text. The prefix has at most 64
+    /// characters and no control character. By the quote values of the world, the lines join into
+    /// groups under a size limit, and the texts go as a paced send, as [`Self::send_paced`] says.
+    ///
+    /// False if the core did not take the quote, and a warning says why: a limit, a line that the
+    /// player sent, a line of another world, no line with a character other than white space, or
+    /// a paced send that does not start.
+    #[must_use]
+    pub fn quote(&self, world: String, lines: Vec<FoundLine>, prefix: String) -> bool {
+        self.act(|state| state.quote(&world, &lines, &prefix))
     }
 
     /// Runs `command` of a client that showed `seen`. A command that names no target is for the
@@ -231,16 +269,50 @@ impl Core {
         self.act(|state| state.searches.search_close());
     }
 
-    /// Opens the lines around the event `event` of `world`: the 100 lines that end with it, and
-    /// then the 100 lines after it. They replace the lines around another line, and the search
-    /// stays. Each answer is a change of [`Around`](crate::StatePart::Around). It does nothing for
-    /// a world that does not show, because the server has no lines of it to give.
-    pub fn around(&self, world: String, event: u64) {
+    /// Opens the lines of `kinds` around the event `event` of `world`: the 100 lines that end with
+    /// it, and then the 100 lines after it. They replace the lines around another line, whose
+    /// search text stays and whose find ends. The search stays. Each answer is a change of
+    /// [`Around`](crate::StatePart::Around). It does nothing for a world that does not show,
+    /// because the server has no lines of it to give.
+    pub fn around(&self, world: String, event: u64, kinds: SearchKinds) {
+        self.open_around(world, Some(event), kinds);
+    }
+
+    /// Opens the 100 newest lines of `kinds` of `world`, as the lines around a line. Each rule of
+    /// [`Self::around`] holds for them.
+    pub fn around_newest(&self, world: String, kinds: SearchKinds) {
+        self.open_around(world, None, kinds);
+    }
+
+    /// Opens the lines around `event` of `world`, or its newest lines for no event.
+    fn open_around(&self, world: String, event: Option<u64>, kinds: SearchKinds) {
         self.act(|state| {
             if state.session.find_shown(&world).is_none() {
                 return;
             }
-            let call = state.searches.around(world, event);
+            let call = state.searches.around(world, event, kinds);
+            state.outbox.effects(call);
+        });
+    }
+
+    /// Gives the open lines around a line the search text `text`. Each line of a page then holds
+    /// the characters that match it, by the rule of a search, and an empty text marks none. The
+    /// core makes no call for it, and it is a change of [`Around`](crate::StatePart::Around). A
+    /// find for the text before ends, and its answer changes nothing.
+    pub fn around_text(&self, text: String) {
+        self.act(|state| state.searches.around_text(text));
+    }
+
+    /// Starts a find in the lines around a line: a read of the journal for the next line that
+    /// matches their search text and has their kinds. It goes from the event `from` to the side
+    /// `toward`, or from the newest line to older lines for no event. If the core does not hold
+    /// the line that the find gives, it opens the lines around that line, with the same kinds and
+    /// the same text. [`AroundInfo`](crate::AroundInfo) says whether a find runs and what the last
+    /// one gave. A find replaces the find before it, whose answer then changes nothing. With an
+    /// empty search text and with no open lines, it does nothing.
+    pub fn around_find(&self, from: Option<u64>, toward: Toward) {
+        self.act(|state| {
+            let call = state.searches.around_find(from, toward);
             state.outbox.effects(call);
         });
     }
@@ -257,8 +329,8 @@ impl Core {
     }
 
     /// At most `count` of the lines around a line directly before the event `before`, or the
-    /// newest ones for none, in the order of the journal. No line has a matched character. With no
-    /// open lines, the page is empty.
+    /// newest ones for none, in the order of the journal. Each line holds the characters that match
+    /// the search text of [`Self::around_text`]. With no open lines, the page is empty.
     #[must_use]
     pub fn around_page(&self, before: Option<u64>, count: u32) -> Vec<FoundLine> {
         self.shared.state().searches.around_page(before, count)

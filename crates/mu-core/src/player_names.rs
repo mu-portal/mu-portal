@@ -12,7 +12,7 @@ use mu_config::{NameList, PlayerName};
 
 use crate::event::{Event, EventKind, Source};
 use crate::id::WorldId;
-use crate::rules::{ErrorKind, Guard, MatchGuard, RuleError, Watch, cut};
+use crate::rules::{ErrorKind, Guard, MatchGuard, RuleError, UNTIL_CONNECT, Watch, cut};
 use crate::who::ListReader;
 use crate::world::{MatchKib, Names};
 
@@ -57,7 +57,7 @@ impl Patterns {
             subjects: (0..names.patterns().len())
                 .map(|index| format!("names.patterns[{index}]"))
                 .collect(),
-            guard: MatchGuard::new("pattern"),
+            guard: MatchGuard::new("pattern", UNTIL_CONNECT),
             list: names.who().map(|list| ListReader::new(Arc::clone(list))),
         }
     }

@@ -4,20 +4,23 @@
 //! nothing. So a test knows each line of the journal: the fake world of `--fake-world` answers
 //! each sent line with a line that holds the same words.
 
+use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
 use mu_client::{ClientError, Refusal};
 use mu_config::stream::Streams;
-use mu_core::{EventKind as Kind, FileJournal, Journal as _, NewEvent, Source as From};
+use mu_core::{
+    EventKind as Kind, FileJournal, Journal as _, NewEvent, SETTINGS_APPLIED, Source as From,
+};
 use mu_fake_server::{Listening, Script, ScriptedGame};
 use mu_proto::__buffa::oneof::search_lines_request::Start;
 use mu_proto::__buffa::oneof::subscribe_response::Message;
 use mu_proto::{Event, EventKind, LineKind, SearchLinesRequest, SearchLinesResponse, Source};
 use rustix::process::Signal;
 use support::process::{PW, ServerBuilder, ServerProcess, Session, private_tempdir, server_url};
-use support::{ConfigDir, game_file, mu_async, stderr, write_journal_fixture};
+use support::{ConfigDir, game_file, mu_async, reload, stderr, write_journal_fixture};
 use tempfile::TempDir;
 
 mod support;
@@ -32,7 +35,8 @@ const DRAGON: &str = "The dragon enters the cave.";
 /// them. No world connects at the start of a server.
 struct Games {
     config: ConfigDir,
-    _listening: [Listening; 2],
+    /// The listener of `alpha/aria`, then the one of `beta/bryn`.
+    listening: [Listening; 2],
 }
 
 impl Games {
@@ -48,7 +52,7 @@ impl Games {
             .file("characters/beta/bryn.toml", "");
         Self {
             config,
-            _listening: [aria, bryn],
+            listening: [aria, bryn],
         }
     }
 
@@ -834,5 +838,203 @@ async fn quotes_a_star_and_an_exclamation_mark() {
             vec!["a*b"],
             vec![]
         ]
+    );
+}
+
+// A request can ask for only the IC lines
+
+/// A request for the IC lines of `world` that match `query`, from the newest one.
+fn ic_lines_of(world: &str, query: &str) -> SearchLinesRequest {
+    SearchLinesRequest {
+        ic: true,
+        ..lines_of(world, query)
+    }
+}
+
+/// A running server with `global` as its `global.toml`, whose game of `alpha/aria` sent each of
+/// `lines`.
+async fn with_global(global: &str, lines: &[&str]) -> (Games, Session) {
+    let games = Games::of_aria(lines).await;
+    fs::write(games.config.path().join("global.toml"), global).unwrap();
+    let session = games.with_aria(lines.last().expect("a line")).await;
+    (games, session)
+}
+
+/// The text of each IC line of `alpha/aria`, from the newest one, on a server with `global` as
+/// its `global.toml` whose game of `alpha/aria` sent each of `lines`.
+async fn ic_lines(global: &str, lines: &[&str]) -> Vec<String> {
+    let (_games, session) = with_global(global, lines).await;
+    let reply = search(&session.server, ic_lines_of(ARIA, "")).await;
+    texts(&reply).into_iter().map(str::to_owned).collect()
+}
+
+/// A `global.toml` with the list `exclude` of the table `quote`.
+fn excluding(exclude: &str) -> String {
+    format!("[quote]\nexclude = {exclude}\n")
+}
+
+/// A `global.toml` in which only the rule `pages` reads a page of Bob, and gives it the stream
+/// `pages` alone.
+const PAGES_RULE: &str = "[disable]\nrules = [\"mux-page\"]\n\n\
+    [rules.pages]\npattern = '^Bob pages'\nstream = \"pages\"\n";
+
+/// A server with [`PAGES_RULE`] whose game sent a page and a pose of Bob, and whose client then
+/// sent `wave bob`.
+async fn a_page_and_a_pose() -> (Games, Session) {
+    let (games, session) = with_global(PAGES_RULE, &["Bob pages: hi", "Bob waves."]).await;
+    session.client.send_text(ARIA, "wave bob").await.unwrap();
+    (games, session)
+}
+
+#[tokio::test]
+async fn a_line_with_another_stream() {
+    let (_games, session) = a_page_and_a_pose().await;
+    let reply = search(&session.server, ic_lines_of(ARIA, "")).await;
+    assert_eq!(texts(&reply), ["Bob waves."]);
+}
+
+#[tokio::test]
+async fn a_line_with_the_stream_main_and_another_stream() {
+    let global = "[rules.both]\npattern = '^Bob says'\nstream = [\"main\", \"talk\"]\n";
+    assert_eq!(ic_lines(global, &["Bob says hi"]).await, [""; 0]);
+}
+
+#[tokio::test]
+async fn a_request_with_no_field() {
+    let (_games, session) = a_page_and_a_pose().await;
+    let reply = search(&session.server, lines_of(ARIA, "")).await;
+    assert_eq!(texts(&reply), ["wave bob", "Bob waves.", "Bob pages: hi"]);
+}
+
+#[tokio::test]
+async fn the_query_still_applies() {
+    let (_games, session) = with_global("", &["Bob waves.", "Cat sits."]).await;
+    let reply = search(&session.server, ic_lines_of(ARIA, "cat")).await;
+    assert_eq!(texts(&reply), ["Cat sits."]);
+}
+
+// The exclude patterns of a world drop its lines
+
+#[tokio::test]
+async fn a_pattern_drops_a_line() {
+    let global = excluding(r"['^<OOC>', 'has connected\.$']");
+    let lines = ["<OOC> Bob says hi", "Bob has connected.", "Bob waves."];
+    assert_eq!(ic_lines(&global, &lines).await, ["Bob waves."]);
+}
+
+#[tokio::test]
+async fn a_line_with_a_color() {
+    let lines = ["\x1b[31m<OOC> hi"];
+    assert_eq!(ic_lines(&excluding("['^<OOC>']"), &lines).await, [""; 0]);
+}
+
+#[tokio::test]
+async fn a_pattern_that_comes_after_the_line() {
+    let games = Games::of_aria(&["<OOC> hi"]).await;
+    let mut session = games.with_aria("<OOC> hi").await;
+    let before = search(&session.server, ic_lines_of(ARIA, "")).await;
+    let port = games.listening[0].addr().port();
+    let game = game_file("127.0.0.1", port, &excluding("['^<OOC>']"));
+    fs::write(games.config.path().join("games/alpha.toml"), game).unwrap();
+    reload(session.server.socket()).await;
+    // The reload answers before the session of the world has the new patterns.
+    let applied = |event: &Event| event.world == ARIA && event.text == SETTINGS_APPLIED;
+    session.until("the new settings", applied).await;
+    let after = search(&session.server, ic_lines_of(ARIA, "")).await;
+    assert_eq!((texts(&before), texts(&after)), (vec!["<OOC> hi"], vec![]));
+}
+
+#[tokio::test]
+async fn each_world_has_its_own_patterns() {
+    let games = Games::new(said(&["<OOC> hi"]), said(&["<OOC> hi"])).await;
+    let port = games.listening[0].addr().port();
+    let game = game_file("127.0.0.1", port, &excluding("['^<OOC>']"));
+    fs::write(games.config.path().join("games/alpha.toml"), game).unwrap();
+    let mut session = games.with_aria("<OOC> hi").await;
+    connect(&mut session, BRYN, "<OOC> hi").await;
+    let reply = search(&session.server, ic_lines_of("", "")).await;
+    let lines: Vec<_> = reply
+        .events
+        .iter()
+        .map(|event| (event.text.as_str(), event.world.as_str()))
+        .collect();
+    assert_eq!(lines, [("<OOC> hi", BRYN)]);
+}
+
+#[tokio::test]
+async fn a_world_that_the_configuration_no_longer_has() {
+    let games = Games::of_aria(&[]).await;
+    fs::write(
+        games.config.path().join("global.toml"),
+        excluding("['^<OOC>']"),
+    )
+    .unwrap();
+    let dir = dir();
+    let journal = FileJournal::open(&dir.path().join("j.db")).unwrap();
+    journal.append(&game_line("gamma/gil", "<OOC> hi")).unwrap();
+    drop(journal);
+    let server = games.server_on(&dir).start().await;
+    let reply = search(&server, ic_lines_of("", "")).await;
+    assert_eq!(texts(&reply), ["<OOC> hi"]);
+}
+
+#[tokio::test]
+async fn a_pattern_sees_only_the_first_kib() {
+    let global = format!("match_kib = 8\n{}", excluding("['END$']"));
+    let long = format!("{}END", "a".repeat(9000));
+    assert_eq!(ic_lines(&global, &[&long, "the END"]).await, [long]);
+}
+
+// A pattern that fails counts as no match
+
+#[tokio::test]
+async fn a_pattern_that_backtracks_too_much() {
+    let global = excluding(r"['^(a|aa)+\1b', '^zzz']");
+    let letters = "a".repeat(40);
+    assert_eq!(ic_lines(&global, &[&letters, "zzz"]).await, [letters]);
+}
+
+// A request for IC lines names no sent line
+
+#[tokio::test]
+async fn the_kinds_with_the_field() {
+    let session = Session::with_worlds(&[ARIA]).await;
+    let (game, sent) = (LineKind::LINE_KIND_GAME, LineKind::LINE_KIND_SENT);
+    let mut results = Vec::new();
+    for kinds in [vec![], vec![game], vec![sent], vec![game, sent]] {
+        let request = SearchLinesRequest {
+            kinds: kinds.into_iter().map(Into::into).collect(),
+            ..ic_lines_of(ARIA, "")
+        };
+        let result = session.server.client().search_lines(request).await;
+        results.push(match result {
+            Ok(_) => None,
+            Err(ClientError::Refused { refusal, .. }) => Some(refusal),
+            Err(other) => panic!("not a refusal: {other:?}"),
+        });
+    }
+    let refused = Some(Refusal::InvalidArgument);
+    assert_eq!(results, [None, None, refused, refused]);
+}
+
+// The limits of a call count the lines that a pattern drops
+
+#[tokio::test]
+async fn a_search_through_dropped_lines() {
+    let games = Games::of_aria(&[]).await;
+    fs::write(games.config.path().join("global.toml"), excluding("['^x']")).unwrap();
+    let dir = dir();
+    let journal = FileJournal::open(&dir.path().join("j.db")).unwrap();
+    journal.append(&game_line(ARIA, "Bob waves.")).unwrap();
+    for n in 1..=20_001 {
+        journal.append(&game_line(ARIA, &format!("x {n}"))).unwrap();
+    }
+    drop(journal);
+    let server = games.server_on(&dir).start().await;
+    let first = search(&server, ic_lines_of(ARIA, "")).await;
+    let second = search(&server, before(first.next, ic_lines_of(ARIA, ""))).await;
+    assert_eq!(
+        (texts(&first), first.next != 0, texts(&second)),
+        (vec![], true, vec!["Bob waves."])
     );
 }

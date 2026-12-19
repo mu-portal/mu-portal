@@ -11,8 +11,8 @@ use mu_core::rules::Rules;
 use mu_core::tls::{Roots, TlsTransport, platform_verifier};
 use mu_core::world::{ConfigError, DirSnapshot, Script};
 use mu_core::{
-    Handler, Journal, ResolvedWorld, Secret, SecretSource, SecretStore, TcpTransport, TelnetFramer,
-    TelnetSettings, Transport, WorldId, WorldSetup,
+    Handler, Journal, Quote, ResolvedWorld, Secret, SecretSource, SecretStore, TcpTransport,
+    TelnetFramer, TelnetSettings, Transport, WorldId, WorldSetup,
 };
 use thiserror::Error;
 
@@ -240,6 +240,7 @@ impl HostBuilder {
             worlds,
             global_rules,
             global_scripts,
+            global_quote,
             ..
         } = Store::open(
             self.dir.as_deref(),
@@ -266,6 +267,7 @@ impl HostBuilder {
             fakes: Vec::new(),
             global_rules,
             global_scripts,
+            global_quote,
             recipe: Arc::new(WorldRecipe::new(Arc::clone(&secrets) as Secrets)),
             secrets,
             journal: self.journal,
@@ -312,6 +314,7 @@ pub struct Host {
     fakes: Vec<Fake>,
     global_rules: Rules,
     global_scripts: Vec<Script>,
+    global_quote: Quote,
     recipe: Arc<WorldRecipe>,
     secrets: Arc<SecretRouter>,
     journal: Option<Arc<dyn Journal>>,
@@ -334,6 +337,12 @@ impl Host {
     #[must_use]
     pub fn global_scripts(&self) -> &[Script] {
         &self.global_scripts
+    }
+
+    /// The table `quote` of `global.toml` alone, which a fake world takes.
+    #[must_use]
+    pub fn global_quote(&self) -> &Quote {
+        &self.global_quote
     }
 
     /// The secret store of the host.

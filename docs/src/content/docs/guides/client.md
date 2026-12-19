@@ -361,59 +361,97 @@ The search sits above the editor. If its frame, one text and the search row do n
 
 ## The search view
 
-Press Ctrl+F to search the lines of the world in focus. The search reads the journal of the server. So it also finds a line of an earlier day, and a line that the pane does not hold anymore. With no world in focus, it searches the lines of all worlds. The command `/search` opens the view too. A text after the command is the search text, as in `/search dragon cave`. You can also open the view from the list of commands.
+Press Ctrl+F to read and search the lines of the world in focus. The view reads the journal of the server. So it also shows a line of an earlier day, and a line that the pane does not hold anymore. The command `/search` opens the view too. A text after the command is the search text, as in `/search dragon cave`. You can also open the view from the list of commands. With no world in focus, the view does not open, and the client shows a warning.
 
-The search view is a modal with the title `Search`, as wide as the screen. The last row inside its frame is the search row. After Ctrl+F, the search text is empty, and the view shows the newest lines. The text of the editor stays in the editor.
+The search view is a modal with the title `Search`, as wide as the screen. It shows the lines of the world in the order of the journal, with the oldest at the top. The newest line is in the last row, and the selection starts there. Each line of the game shows as the pane shows it, with the colors of the game and with its wrap. A line that you sent starts with `> `. The pane of the world does not scroll, and the text of the editor stays in the editor.
 
-### What the search finds
+The top row of the frame shows the world, the kinds of line, and the date and the time of the selected line, such as `Search: alpha/aria, all lines, 2026-11-29 21:14`. The time is in the time zone of your computer. While the client waits for the first lines, the view shows `loading`. If the world has no line of the kinds of the view, the view shows `no line`.
 
-Type to search. The client searches again after each change of the search text, so no key starts the search. The list keeps its rows until the first lines for the new text come.
+### How to find a line
+
+The last row inside the frame is the search row. With an empty search text, it shows `type to find`. Type to find a line. The view hides no line. It shows each line of the world, and it marks the characters that match in each line that it shows.
+
+After each change of the search text, the view selects the newest line that matches and that is not newer than the selected line. No key starts the find. If the view does not hold that line, it reads the journal for it, so a find reaches each line of the journal. With `/search dragon cave`, the view opens on the newest line that matches.
+
+Enter goes to the next older match, and Ctrl+P does the same. Ctrl+N goes to the next newer match. While a find runs, the bottom row of the frame shows `searching`. If a find gives no line, the selection stays, and the bottom row shows `no older match` or `no newer match`. With an empty search text, these keys do nothing.
 
 The search text is a list of words. A line matches if it holds each word as one piece, in the order of the search text. So `drag cav` finds `The dragon enters the cave.`, but `cav drag` does not find it. Scattered letters do not match. The search ignores case, unless the search text holds an uppercase letter. An accent counts, so `cafe` does not find `café`. The search text holds at most 1024 bytes, and the view drops what does not fit.
 
-The search reads the lines of the game and the lines that you sent. Tab changes the kinds of line: all lines, then the lines of the game, then the lines that you sent, then all lines again. Ctrl+A searches all worlds, and Ctrl+A again searches only the world in focus. The top row of the frame shows the world or `all worlds`, and then `all lines`, `game lines` or `sent lines`.
+### The kinds of line
 
-### The rows of the search
+Tab changes the kinds of line that the view shows: all lines, then the lines of the game, then the IC lines, then the lines that you sent, then all lines again. An IC line is a line that is in character. It is a line of the game in the stream `main` that no pattern of `quote.exclude` matches. The section [Quotes of the log](/guides/configuration/#quotes-of-the-log) tells how to set these patterns.
 
-Each line takes one row. The newest line is at the bottom, and the selection starts there. A row holds these parts, in this order:
+After Tab, the view selects the newest line of the new kinds that is not newer than the line that was selected. The search text stays. The top row of the frame shows `all lines`, `game lines`, `IC lines` or `sent lines`.
 
-1. The date and the time of the line, in the time zone of your computer, such as `2026-11-29 21:14`.
-2. In a search of all worlds, the id of the world of the line.
-3. The sign `> `, if you sent the line.
-4. The text of the line, with no color of the game.
+### Older and newer lines
 
-A line break shows as `⏎`. If the text is too long for the row, the row shows a part that holds the first character that matches, with `…` at each end that it cuts. The view marks the characters that match.
-
-The view loads the 100 newest lines that match. When the selection reaches the oldest of them, the view loads 100 more. The bottom row of the frame shows the rows in view and the count of the loaded lines, such as `1-19/100`. A `+` after the count means that older lines can match, and `back to` gives the date of the oldest line that the search read. The view loads at most 1000 lines. Then the bottom row shows `narrow the search`. Add a word to the search text to find an older line.
-
-While the client waits for the first lines, the list shows `searching`. If no line matches, it shows `no match`. The view shows the lines that the journal held when the search ran. A line that comes later does not show until the search text, the kinds or the scope change.
-
-### The lines around a line
-
-Press Enter on a row to read that line among the lines around it. The view then shows the lines of the world of that line from the journal, with the oldest at the top and the chosen line selected. It shows the lines of the game and the lines that you sent. If the server no longer has the world of a line, Enter on that line does nothing. Each line shows as the pane shows it, with the colors of the game and with its wrap. The top row of the frame shows the world, and the date and the time of the selected line. This view has no search row, and typed text does nothing.
-
-The view loads the 100 lines that end with the chosen line and the 100 lines after it. When the selection reaches the oldest of them, the view loads 100 older lines. Down on the newest of them asks for 100 newer lines. The view holds at most 1000 lines. The pane of the world does not scroll.
-
-Esc goes back to the list, with the same search text, the same rows and the same selection. A second Esc closes the search view.
+When the view opens, it loads the 100 newest lines. When the selection reaches the oldest loaded line, the view loads 100 older lines. Down on the newest loaded line asks the journal for 100 newer lines. So a line that comes while the view is open shows only after you move down from the newest line. The view holds at most 1000 lines. If it loads more, it drops lines of the other side.
 
 ### The keys of the search view
 
 | Key | What it does |
 |---|---|
-| Enter | Show the lines around the selected line. In those lines, it does nothing |
-| Esc | Go back from the lines around a line to the list, or close the search view |
-| Up, Down, the mouse wheel | Move the selection by one row, or by one line |
+| Enter, Ctrl+P | Go to the next older match |
+| Ctrl+N | Go to the next newer match |
+| Esc | Close the search view. With an open range, it drops the range. In the review step, it goes back to the lines |
+| Up, Down, the mouse wheel | Move the selection by one line |
 | PageUp, PageDown | Move the selection by one page |
 | Home, End | Move the selection to the first or the last loaded line |
-| Tab | Change the kinds of line. In the lines around a line, it does nothing |
-| Ctrl+A | Search all worlds, or again only the world in focus. In the lines around a line, it does nothing |
+| Tab | Change the kinds of line |
+| Ctrl+T | Mark the selected line, or remove its mark |
+| Ctrl+R | Start a range at the selected line, or keep the open range |
+| Alt+Enter, Ctrl+Enter | Show the review step of a quote |
 | Backspace | Remove the last character of the search text |
 
-A paste adds its first line to the search text. The section [The keys of a modal](#the-keys-of-a-modal) tells how to change these keys.
+The section [A quote of the log](#a-quote-of-the-log) tells what the marks, the range and the review step do. A paste adds its first line to the search text. The section [The keys of a modal](#the-keys-of-a-modal) tells how to change these keys.
 
-The view sits above the editor and takes each row there. If its frame, one line and the search row do not fit there, it sits below the editor. They need 4 rows. If they fit in neither place, Ctrl+F does nothing. If a resize leaves an open view no room, the view closes, and the editor keeps its text. The view also closes when the focus moves to another world, and when the server starts a new journal. The next search starts with an empty search text and with all lines.
+The view sits above the editor and takes each row there. If its frame, one line and the search row do not fit there, it sits below the editor. They need 4 rows. If they fit in neither place, Ctrl+F does nothing. If a resize leaves an open view no room, the view closes, and the editor keeps its text. The view also closes when the focus moves to another world, and when the server starts a new journal. The next view starts with an empty search text, with all lines and with no marked line.
 
-If the server does not answer a search, the client shows a warning that starts with `the search failed:`. The view shows it too: in the bottom row of its frame, or as the one row of a list with no line. The list keeps its rows, and the client does not try again by itself. The next change of the search text, of the kinds or of the scope searches again.
+If the server does not answer a call of the view, the client shows a warning that starts with `the search failed:`. The view shows it too: in the bottom row of its frame, or as the one row of a view with no line. The view keeps its lines and its selection, and the client does not try again by itself. The next find, the next change of the kinds and the next move that needs more lines call the server again.
+
+## A quote of the log
+
+A quote sends lines of the log of a world back to the game. For example, a player comes late to a scene, and you send the last poses again so that the player can read them. You mark the lines in the search view, you read what goes in the review step, and then you send them.
+
+### How to mark lines
+
+Run `/quote`, or press Ctrl+G, then S, then Q. The search view opens on the IC lines of the world in focus. So it leaves out the lines that are not part of the scene, such as the lines of a channel that `quote.exclude` names. A text after the command is the search text, as in `/quote dragon`. You can also mark lines in a view that Ctrl+F opened.
+
+Ctrl+T marks the selected line, and Ctrl+T on a marked line removes its mark. Only a line of the game takes a mark. A marked line shows in the style of the theme part `modal-marked`, and the bottom row of the frame shows the count, such as `3 marked`. The marks stay while the view is open. They also stay for a line that the view no longer shows, and through a find or a change of the kinds. The pane of the world shows no mark. When the view closes, the client drops each mark.
+
+### How to mark a range
+
+To mark several lines in a row, use a range. Go to the first line and press Ctrl+R. Then move the selection. Each line of the game from the start of the range to the selected line shows as marked, and a line that you sent stays out. The range can go up or down from its start, and it shrinks when you move back. Press Ctrl+R again to keep these lines as marks.
+
+A find and a change of the kinds also keep an open range as marks. While a range is open, Ctrl+T does nothing. Esc drops the range and leaves the other marks as they are.
+
+A quote holds at most 1000 lines. If a key gives more than 1000 marked lines, it does nothing else, and the client gives the warning `a quote holds at most 1000 lines`.
+
+The search view covers the alert bar. So you see a warning of a mark or of a quote only after you close the view. The block of the notices also holds it.
+
+### The review step
+
+Press Alt+Enter or Ctrl+Enter to see what goes to the game. An open range first becomes marks. If no line is marked, the key does nothing else, and the client gives the warning `no line is marked`. Otherwise the view shows the review step, with the title `Quote`. It shows the marked lines and no other line, with the oldest at the top. Each line shows with its whole text, with its wrap and with no color of the game, because a quote sends plain text.
+
+The top row of the frame shows the world, the count of the lines that go, the count of the sends and the wait between two sends, such as `Quote: alpha/aria, 12 lines, 2 sends, wait 1000 ms`. A line with only white space does not always go, so the count of the lines can be below the count of the marks. The section [Quotes of the log](/guides/configuration/#quotes-of-the-log) tells how the configuration of a world joins lines into one send and sets the wait.
+
+The last row inside the frame holds the prefix, the text that stands before each send. It starts as the prefix of the world, such as `@emit `. With an empty prefix, the row shows `no prefix`. Typed text and a paste add to the prefix, and Backspace removes its last character. The prefix holds at most 64 characters and no control character. The counts of the top row follow each change. The client keeps your prefix until the search view closes.
+
+:::caution
+A prefix such as `@emit ` makes the game evaluate the text after it. Other players wrote the lines of the log. The escape table of the world keeps the game from running code in a quoted line. If you type a prefix that evaluates its text on a world with no escape table, the game runs that code as your character.
+:::
+
+Enter sends the quote, and the view closes. If the client does not take the quote, the review step stays open with its lines and its prefix, and the client gives a warning that says why. For example, a world takes one send at a time. Esc goes back to the lines of the view, with the same marks, the same search text and the same selected line. In the review step, the keys of the marks, of the kinds and of the finds do nothing.
+
+### During a send
+
+The lines go as plain text, in the order of the journal, each one time. The client sends the first text. It sends each next text after the server took the text before it and the wait passed. While the send runs, the top row of the screen shows `(sending 2/5)` after the world. The first number is the text that is with the server or goes next, and the second number is the count of the texts.
+
+A world has one send of this kind at a time. A line that you type for that world during the send waits for its end, and the top row counts it, as in `[alpha/aria] (sending 2/5) (1 waiting)`. When the send ends, the lines that you typed go in the order of their typing. A line for another world goes at once, and a command runs at once. The texts of a quote do not go into the history of the world, and a text that starts with `/` does not run as a command.
+
+To stop a send, run `/send-stop` in its world, or press Ctrl+G, then W, then S. The texts that did not go yet do not go, and the client gives a notice with the counts, such as `the send stopped: 2 of 5 sent`. The lines that you typed then go. With no send in that world, `/send-stop` gives a warning. A quit during a send drops the texts that did not go yet, so the hint of the quit counts them with the lines that wait to be sent.
+
+The send also stops if the server refuses a text, and if the connection to the server ends. The client then gives a warning with the same counts and the reason. If you leave the client during a send, the rest of the send does not go. The client does not send it at its next start.
 
 ## The theme
 
@@ -449,6 +487,7 @@ underline = true
 | `modal-key` | The keys of an entry in the help and in the detail area |
 | `modal-match` | Each character that matches the filter or the search text. Its fields add to the style of the cell |
 | `modal-selected` | The selected row, also in the completion menu, the history search and the search view. Its fields add to the style of each cell of the row |
+| `modal-marked` | A marked row of the search view. Its fields add to the style of each cell of the row, under the style of `modal-selected` |
 | `modal-filter` | The text `type to filter` in an empty filter row or search row, the labels `group` and `keys` on the page of an entry, and the sign `⏎` in the history search and the search view |
 | `modal-name` | The name of an entry, and a value of the argument step |
 | `modal-argument` | The text of the argument of an entry, such as `[world]` |
@@ -506,6 +545,7 @@ The built-in theme sets no background color. Its values are:
 | `modal-key` | `fg = "#e5c07b"` |
 | `modal-match` | `fg = "#61afef"`, `bold = true` |
 | `modal-selected` | `reverse = true` |
+| `modal-marked` | `fg = "#e5c07b"`, `bold = true` |
 | `modal-filter` | `fg = "#5c6370"` |
 | `modal-name` | `fg = "#abb2bf"`, `bold = true` |
 | `modal-argument` | `fg = "#5c6370"` |
@@ -552,20 +592,24 @@ A modal is a box that the client draws over its panes, such as the help. While a
 | Entry | What it does |
 |---|---|
 | `modal-close` | Close the modal, or leave the page of an entry or the argument step |
-| `modal-run` | Open the page of the selected entry in the help, run it in the list of commands, put the selected text of the history search in the editor, or show the lines around the selected line of the search view |
-| `modal-erase` | Remove the last character of the filter or the search text |
+| `modal-run` | Open the page of the selected entry in the help, run it in the list of commands, put the selected text of the history search in the editor, go to the next older match of the search view, or send the quote of its review step |
+| `modal-erase` | Remove the last character of the filter, of the search text, or of the prefix of a quote |
 | `modal-up`, `modal-down` | Move the selection by one row |
 | `modal-page-up`, `modal-page-down` | Move the selection by one page |
 | `modal-top`, `modal-bottom` | Move the selection to the first or the last row |
 | `search-kinds` | In the search view, change the kinds of line |
-| `search-worlds` | In the search view, search all worlds, or again only the world in focus |
+| `search-older`, `search-newer` | In the search view, go to the next older or the next newer match |
+| `search-mark` | In the search view, mark the selected line, or remove its mark |
+| `search-range` | In the search view, start a range at the selected line, or keep the open range |
+| `search-quote` | In the search view, show the review step of a quote |
+| `search-worlds` | Do nothing. The search view shows the lines of one world. The entry stays so that a layer that binds it stays good |
 | `help` | Open or close the help |
 | `commands` | Open or close the list of commands |
 | `quit` | Leave the client, as in `[keys]` |
 
 The modal entries do not run as commands, and `[keys]` cannot bind them. If a layer removes every key of `modal-close`, no key closes a modal. If `[keys.modal]` binds a plain letter, such as `q` above, you cannot type that letter in the filter or the search text.
 
-One key of `[keys]` still applies in the history search. The key of `history-search` moves the selection up by one row. If `[keys.modal]` binds the same key, that binding wins. A key that types a character, such as `~`, goes to the search text instead.
+One key of `[keys]` still applies in the history search. The key of `history-search` moves the selection up by one row. If `[keys.modal]` binds the same key, that binding wins. But a binding to an entry of the search view, such as the default `search-range` on Ctrl+R, does nothing in the history search, so the key still moves the selection up. A key that types a character, such as `~`, goes to the search text instead.
 
 In the search view, the key of `search` does nothing, unless `[keys.modal]` binds the same key. A key of `search` that types a character goes to the search text.
 
@@ -675,6 +719,7 @@ The keys of the panes, which `[keys]` changes:
 | `leader f e` | `editor-next` |
 | `leader w c` | `connect` |
 | `leader w d` | `disconnect` |
+| `leader w s` | `send-stop` |
 | `leader p n` | `pane-next` |
 | `leader l n` | `layout-next` |
 | `leader l l` | `layout-list` |
@@ -682,6 +727,7 @@ The keys of the panes, which `[keys]` changes:
 | `leader l a` | `arrange` |
 | `leader s t` | `scroll-top` |
 | `leader s b` | `scroll-bottom` |
+| `leader s q` | `quote` |
 | `leader h` | `help` |
 | `leader c` | `commands` |
 | `wheel-up` | `scroll-up` |
@@ -701,7 +747,12 @@ The keys of a modal, which `[keys.modal]` changes:
 | `enter` | `modal-run` |
 | `backspace` | `modal-erase` |
 | `tab` | `search-kinds` |
-| `ctrl+a` | `search-worlds` |
+| `ctrl+p` | `search-older` |
+| `ctrl+n` | `search-newer` |
+| `ctrl+t` | `search-mark` |
+| `ctrl+r` | `search-range` |
+| `alt+enter` | `search-quote` |
+| `ctrl+enter` | `search-quote` |
 | `f1` | `help` |
 | `ctrl+shift+p` | `commands` |
 | `ctrl+c` | `quit` |
