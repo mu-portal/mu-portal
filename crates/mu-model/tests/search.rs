@@ -962,6 +962,25 @@ fn newer_lines_after_the_newest() {
 }
 
 #[test]
+fn newer_lines_after_an_answer_with_no_line() {
+    let rig = Rig::new();
+    rig.core.around_newest(ARIA.to_owned(), SearchKinds::All);
+    rig.take();
+    rig.found(Vec::new(), 60, 1);
+    let older = calls(&rig);
+    rig.found(game_lines((1..=50).rev()), 0, 1);
+    rig.take();
+    rig.core.around_more(Toward::Newer);
+    assert_eq!(
+        (older, calls(&rig)),
+        (
+            vec![call("", SearchFrom::Before(60), 100)],
+            vec![call("", SearchFrom::After(50), 100)]
+        )
+    );
+}
+
+#[test]
 fn the_newest_lines_of_a_world_that_does_not_show() {
     let rig = Rig::new();
     rig.list(&[ARIA]);

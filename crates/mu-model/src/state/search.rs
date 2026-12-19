@@ -661,8 +661,6 @@ impl Around {
         let Some((toward, need)) = self.sides.pop_front() else {
             return false;
         };
-        // The read of the newest lines is the first call of the older side.
-        let newest = toward == Toward::Older && self.older == Some(SearchFrom::Newest);
         let next = (answer.next != 0).then_some(answer.next);
         let found = answer
             .events
@@ -672,7 +670,9 @@ impl Around {
             Toward::Older => {
                 self.lines.splice(0..0, found.rev());
                 self.older = next.map(SearchFrom::Before);
-                if newest {
+                if self.newer == 0 {
+                    // The read of the newest lines has no place for newer lines until its
+                    // first line comes, and an answer can hold no line.
                     self.newer = self.lines.last().map_or(0, |last| last.seq);
                 }
                 if self.lines.len() > LINES_MAX {
