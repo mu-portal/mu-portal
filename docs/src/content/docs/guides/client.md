@@ -612,7 +612,7 @@ A key with modifiers and no binding runs the binding of the same key with no mod
 
 ### Default keys
 
-These are the keys of the client before any layer changes them. A row that starts with `leader` is a key sequence after Ctrl+G, as the part [Key sequences](#key-sequences) describes. Up on the first line of the editor and Down on its last line walk the history. Ctrl+P does what Up does, and Ctrl+N does what Down does: each one moves the cursor one line, and on the first or the last line it walks the history. Alt+Right and Alt+Down move the focus to the next world, and Alt+Left and Alt+Up move it to the world before. Earlier versions of the client moved the focus with Ctrl+N and Ctrl+P. To get those keys back, bind them in `[keys]`:
+These are the keys of the client before any layer changes them. A row that starts with `leader` is a key sequence after Ctrl+G, as the part [Key sequences](#key-sequences) describes. Up on the first line of the editor and Down on its last line walk the history. Ctrl+P does what Up does, and Ctrl+N does what Down does. Each one moves the cursor one line, and on the first or the last line it walks the history. Alt+Right and Alt+Down move the focus to the next world, and Alt+Left and Alt+Up move it to the world before. Earlier versions of the client moved the focus with Ctrl+N and Ctrl+P. To get those keys back, bind them in `[keys]`:
 
 ```toml
 [keys]
