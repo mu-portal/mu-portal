@@ -1,9 +1,9 @@
 ---
 verdict: approve
 phase: plan
-reviewed_at: 2026-12-19T20:01:39+00:00
-head: 7d1ba23abc6df4669f72940b4e28276f7785d1fc
-round: 2
+reviewed_at: 2026-12-19T20:18:14+00:00
+head: 37eb25112765c65309a1bf3353731172e16ec5f0
+round: 3
 next_id: 16
 lenses:
   spec-lint: ok
@@ -63,6 +63,7 @@ None.
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | plan | pass | 39a2751bfe8e0bebfac041eed969bc474356e2ba | ef7f579acbe92a75c195f07c69d085cece5f6303b112784565bcb971e29e6a9a | f5d50e362903 | changes-requested | 15 | 0 | 0 | 0 |  |
 | 2 | plan | check | 7d1ba23abc6df4669f72940b4e28276f7785d1fc | 500d1b9ca2e27c80c1c8e1a9242fb7bcbf0484926f6e8c13fe8cc193f1031007 | 8f7975bdf441 | approve | 0 | 0 | 0 | 0 |  |
+| 3 | plan | check | 37eb25112765c65309a1bf3353731172e16ec5f0 | bcfb43906c152cf552f7c8bea724533f9da89fe3d26b4f4c3898bf73344e1842 | 8f7975bdf441 | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
@@ -110,10 +111,10 @@ None.
 | path | content | patch |
 |---|---|---|
 | openspec/changes/input-history/.openspec.yaml | 2761d35ba5e378b427bd8e159064aa06d5ce5abe |  |
-| openspec/changes/input-history/clarify.md | b3620f251a0064f996d73d9fbb4c7f0990196e9f |  |
-| openspec/changes/input-history/design.md | 48e39e1cf05cbf3bb8caf03b0c7cfc40507cc1e2 |  |
-| openspec/changes/input-history/explore.md | c3ef5c9c613718767d68b33e98600ecb9ab803ae |  |
-| openspec/changes/input-history/proposal.md | 0dc43906040f0050102e2cdf00ac7b3e7346a398 |  |
+| openspec/changes/input-history/clarify.md | 3b3b6de45ab0fbe82b8c8f1c470aaf104e981277 |  |
+| openspec/changes/input-history/design.md | 51b27ccd393ad905b2b172a706979dbf21b4545f |  |
+| openspec/changes/input-history/explore.md | c277dfc5e979a2236392ce0ea881291956b6bac9 |  |
+| openspec/changes/input-history/proposal.md | 7d5713c6460b27292d7c760cc5ee925d286218c6 |  |
 | openspec/changes/input-history/specs/client-model/spec.md | 243c1cc1b121ca57cbdfdb249fca5fe304bdf87c |  |
 | openspec/changes/input-history/specs/event-journal/spec.md | c969dd26f52febc6b1bcc9a8a4d0bf1a79ae981d |  |
 | openspec/changes/input-history/specs/history-search/spec.md | 5aa41e4e0f1433f82526a0b3f4f25d693ac03757 |  |
