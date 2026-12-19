@@ -11,7 +11,7 @@ USER ares
 WORKDIR /home/ares
 
 # renovate: datasource=github-tags depName=AresMUSH/aresmush
-ARG ARESMUSH_VERSION=v2.16.0
+ARG ARESMUSH_VERSION=v3.0.0
 
 RUN git clone --depth 1 --branch "${ARESMUSH_VERSION}" https://github.com/AresMUSH/aresmush.git aresmush
 
