@@ -494,7 +494,8 @@ impl State {
     /// queue does not hold changes nothing.
     ///
     /// The paced send of the world takes the answer to one of its texts first. Such a text never
-    /// waits for the client, also if its paced send ended before the answer.
+    /// waits for the client, also if its paced send ended before the answer. A refusal of such a
+    /// text ends its paced send, and the typed texts that the paced send kept go to the server.
     fn on_answer(&mut self, id: SendId, answer: &SendAnswer) {
         let reason = match answer {
             SendAnswer::Taken(_) => None,

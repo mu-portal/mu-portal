@@ -108,7 +108,8 @@ impl Core {
     /// What [`Self::quote`] sends for the same `world`, `lines` and `prefix`: the count of the lines
     /// and of the texts, with the wait and the prefix of the world. It sends nothing and gives no
     /// notice. The counts are 0 if the lines or the prefix break a rule of a quote. The plan does
-    /// not look at the sends of the world, so [`Self::quote`] can still refuse a paced send.
+    /// not look at the sends of the world, nor at whether the world shows and is connected, so
+    /// [`Self::quote`] can still refuse a paced send.
     #[must_use]
     pub fn quote_plan(&self, world: String, lines: Vec<FoundLine>, prefix: String) -> QuotePlan {
         self.shared.state().quote_plan(&world, &lines, &prefix)

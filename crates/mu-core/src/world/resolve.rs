@@ -93,8 +93,8 @@ pub struct GlobalLayer {
     pub quote: Quote,
 }
 
-/// Resolves each world as [`resolve`] does, and also gives the line rules and the scripts of
-/// the global layer alone.
+/// Resolves each world as [`resolve`] does, and also gives the line rules, the scripts and the
+/// quote values of the global layer alone.
 ///
 /// # Errors
 ///

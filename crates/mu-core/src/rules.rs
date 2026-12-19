@@ -758,8 +758,8 @@ pub(crate) fn cut(text: &str, match_kib: MatchKib) -> &str {
     &text[..text.floor_char_boundary(match_kib.bytes())]
 }
 
-/// The most time that the matches of the exclude patterns take together in one search. A search
-/// that passes it stops after its line.
+/// The most time that the matches of the exclude patterns take together in one call of a search.
+/// A call that passes it stops after its line.
 pub const EXCLUDE_BUDGET: Duration = Duration::from_millis(1000);
 
 /// The exclude patterns of one world, as a drop test reads them.

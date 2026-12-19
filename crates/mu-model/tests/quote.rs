@@ -392,7 +392,7 @@ fn a_world_with_a_running_send() {
     assert_eq!(quote(&rig, &["one"], ""), None);
 }
 
-// I1, I2 and I3
+// A quote keeps each line, its order and the size limit, and its plan gives the same counts
 
 /// The line break of the world of a case.
 const BREAKS: [Option<&str>; 3] = [None, Some("%r"), Some("<br>")];

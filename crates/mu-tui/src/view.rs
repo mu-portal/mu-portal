@@ -946,7 +946,8 @@ fn tab_spans(model: &Model, place: usize, world: &WorldInfo) -> Vec<Span<'static
     let paced = world.paced.map_or_else(String::new, |paced| {
         format!(" (sending {}/{})", paced.current, paced.total)
     });
-    // The first send is with the server. The ones after it wait for its reply.
+    // The first send is with the server. The ones after it wait for its reply, or for the end of
+    // the paced send of the world.
     let waiting = match world.waiting {
         0 => String::new(),
         count => format!(" ({count} waiting)"),

@@ -1150,7 +1150,7 @@ fn act_modal(model: &mut Model, action: &Action) -> Vec<Effect> {
         Action::Palette => open_view(model, Layout::Palette),
         Action::ModalClose => {
             // On the page and in the argument step, the close returns to the list. In the search
-            // view, it drops an open range.
+            // view, it leaves the review step, or else it drops an open range.
             let left = model.modal.as_mut().is_some_and(|open| {
                 open.view_mut().is_some_and(EntryView::leave)
                     || open.search_view_mut().is_some_and(SearchView::leave)
