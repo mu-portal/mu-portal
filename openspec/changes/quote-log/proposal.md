@@ -74,7 +74,7 @@ Where the change differs from the convention of the field:
 - fzf and similar lists mark a row with Tab. Here Tab cycles the kinds since the change `search`, so the mark is Ctrl+T.
 - TinyFugue runs a `/quote` beside typed input, so a typed line goes between two quoted lines. Here a typed line waits for the end of the paced send, because the owner chose that.
 - TinyFugue and MUSHclient send one command for each line. Here lines can join into one command, with the line break of the game, and the text is escaped for that.
-- A pager such as `less` goes to the next match with `n` and `N`. Here each letter goes to the search text, so the keys are Enter, Ctrl+P and Ctrl+N. In the panes Ctrl+P and Ctrl+N move the focus between worlds, and in the search view they belong to the view.
+- A pager such as `less` goes to the next match with `n` and `N`. Here each letter goes to the search text, so the keys are Enter, Ctrl+P and Ctrl+N. In the panes Ctrl+P and Ctrl+N walk the input history, and in the search view they belong to the view.
 - A text editor extends a selection with Shift and a move key. Here a range is a mode with its own key, because some terminals do not tell a key with Shift from the key alone.
 
 ## Capabilities

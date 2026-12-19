@@ -139,7 +139,7 @@ The kinds of the view become a value of four: all lines, game lines, IC lines, s
 
 The entry `quote` is an entry of the terminal client in `crates/mu-tui/src/registry.rs`, as `search` is, because it opens a view. `send-stop` is a command of the core, and the registry lists it as a shared entry, as D5 says. `search-mark`, `search-range`, `search-quote`, `search-older` and `search-newer` are modal entries. `ENTRY_NAMES` of `crates/mu-config/src/entries.rs` gets the seven names. `crates/mu-tui/src/keymap.rs` gets the default keys and the two leader sequences, and it loses the default key Ctrl+A of the modal context.
 
-Ctrl+P and Ctrl+N are free in the modal context. In the panes they run `focus-prev` and `focus-next`, and a key of the panes does not reach a modal. So the view can take both with no change of the keys of the panes.
+Ctrl+P and Ctrl+N are free in the modal context. In the panes they run `history-prev` and `history-next`, and a key of the panes does not reach a modal. So the view can take both with no change of the keys of the panes.
 
 Ctrl+R is the default key of `history-search` in the panes, and a second Ctrl+R moves the selection of an open history search up, unless the modal context binds that key. The modal context now binds Ctrl+R to `search-range`. The entries of the search view do nothing in the history search. So a key that the modal context binds to one of them does not count there, and a second Ctrl+R still moves the selection of the history search.
 
