@@ -683,7 +683,9 @@ impl SearchView {
     /// its line: the newest line that is not newer than the selected one, or the oldest line. A
     /// line that stays selected stays on its row of the screen. A move that ran at the newest
     /// line goes on if newer lines came. If the selection came to the oldest line, the view asks
-    /// for older lines, as a move to that line does.
+    /// for older lines, as a move to that line does. A find or a read can be on its way when a
+    /// range opens. If the find then gives a line, or the lines lose the start of the range, the
+    /// view first keeps the range as marks, or it drops a range that passes the limit.
     pub(crate) fn set_lines(&mut self, lines: &[FoundLine], info: AroundInfo) {
         // The lines of the core go behind an open review step.
         if let Some(behind) = self.behind.take() {
@@ -710,6 +712,12 @@ impl SearchView {
         }
         let then = self.selected.zip(self.selected_line().map(|line| line.seq));
         let newest = self.lines.last().map(|shown| shown.line.seq);
+        let lands = self.finds && !info.finding && matches!(info.found, Some(FindResult::Line(_)));
+        let start = self.range;
+        let gone = start.is_some_and(|start| lines.iter().all(|line| line.seq != start));
+        if (lands || gone) && !self.keep_range() {
+            self.range = None;
+        }
         self.lines = lines.iter().map(Shown::of).collect();
         self.wrapped = None;
         self.info = info;
@@ -832,7 +840,8 @@ impl SearchView {
     }
 
     /// The text of the top row of the frame after the title: the world, the kinds, and the date
-    /// and the time of the selected line.
+    /// and the time of the selected line. In the review step, it is the world, the counts of the
+    /// lines and of the sends of the quote, and the wait.
     #[must_use]
     pub fn header(&self) -> String {
         if self.in_review() {
@@ -868,7 +877,8 @@ impl SearchView {
     /// The text of the bottom row of the frame: `searching` while a find runs, or the side with
     /// no match after a find that gave no line. After a failed call, a view with lines has the
     /// warning of that call here, because the view covers the warning line of the pane. Then
-    /// comes the count of the lines that are marked or in the open range, if there is one.
+    /// comes the count of the lines that are marked or in the open range, if there is one. In the
+    /// review step, the row is empty.
     #[must_use]
     pub fn footer(&self) -> String {
         if self.in_review() {

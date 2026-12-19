@@ -1493,7 +1493,7 @@ fn a_mark_key_in_an_open_range() {
     ctrl(&mut app, &journal, 't');
     assert_eq!(marked(&mut app), Some(2));
     assert_eq!(marked_rows(&mut app), ["t8", "t9"]);
-    // The range no longer holds `t8`, and a mark of the key would stay.
+    // A mark of a key outside the range would stay.
     key(&mut app, &journal, KeyCode::Down);
     assert_eq!(marked(&mut app), Some(1));
     assert_eq!(marked_rows(&mut app), ["t9"]);
@@ -1539,6 +1539,49 @@ fn a_find_key_during_a_range() {
     key(&mut app, &journal, KeyCode::Enter);
     let count = marked(&mut app);
     assert_eq!((selected(&app), count), (Some("t1"), Some(3)));
+}
+
+#[test]
+fn a_range_that_opens_before_the_answer_to_a_find() {
+    let journal = (2..=600).fold(Journal::default().game(ARIA, "needle"), |journal, at| {
+        journal.game(ARIA, &format!("t{at}"))
+    });
+    let mut app = opened(&journal);
+    let find = press(&mut app, KeyCode::Char('n'), Modifiers::NONE);
+    let _ = press(&mut app, KeyCode::Char('r'), Modifiers::CONTROL);
+    let _ = serve(&mut app, &journal, find);
+    let at = selected(&app).map(str::to_owned);
+    alt_enter(&mut app, &journal);
+    let quoted: Vec<u64> = found(&app).lines().map(|line| line.seq).collect();
+    assert_eq!((at.as_deref(), quoted), (Some("needle"), vec![600]));
+}
+
+#[test]
+fn a_range_that_opens_before_the_answer_to_a_find_in_the_held_lines() {
+    let journal = Journal::numbered(1, 9);
+    let mut app = opened(&journal);
+    let find = press(&mut app, KeyCode::Char('1'), Modifiers::NONE);
+    let _ = press(&mut app, KeyCode::Char('r'), Modifiers::CONTROL);
+    let _ = serve(&mut app, &journal, find);
+    let count = marked(&mut app);
+    assert_eq!((selected(&app), count), (Some("t1"), Some(1)));
+}
+
+#[test]
+fn a_range_that_opens_before_the_answer_to_a_read() {
+    let journal = Journal::numbered(1, 1200);
+    let mut app = opened(&journal);
+    keys(&mut app, &journal, KeyCode::Home, 9);
+    // The view holds 1000 lines, and the read of the 100 lines before them is on its way.
+    let read = press(&mut app, KeyCode::Home, Modifiers::NONE);
+    let _ = press(&mut app, KeyCode::PageDown, Modifiers::NONE);
+    let _ = press(&mut app, KeyCode::End, Modifiers::NONE);
+    let at = selected(&app).map(str::to_owned);
+    let _ = press(&mut app, KeyCode::Char('r'), Modifiers::CONTROL);
+    let _ = serve(&mut app, &journal, read);
+    alt_enter(&mut app, &journal);
+    let quoted: Vec<u64> = found(&app).lines().map(|line| line.seq).collect();
+    assert_eq!((at.as_deref(), quoted), (Some("t1200"), vec![1200]));
 }
 
 #[test]
