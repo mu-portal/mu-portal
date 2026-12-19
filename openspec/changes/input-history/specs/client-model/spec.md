@@ -47,3 +47,8 @@ WHEN something other than a new line changes, the core SHALL give the listener o
 - **GIVEN** the fill of `alpha/aria` ended
 - **WHEN** the stream gives a `typed` event of another client for `alpha/aria`
 - **THEN** the change names the history, and it names no pane
+
+#### Scenario: A Reset empties a history
+- **GIVEN** the history of `alpha/aria` holds `old`
+- **WHEN** a Reset to another journal comes, and that journal holds no typed or sent event of `alpha/aria`
+- **THEN** the change names the history, and the history of `alpha/aria` is empty
