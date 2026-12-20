@@ -1,5 +1,5 @@
 # TinyMUX built from upstream source, telnet on port 4201.
-FROM debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747 AS build
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS build
 
 # A commit of the master branch. The tags up to Build-2.14.0.11 cannot read UTF-8 input on a
 # host where char is unsigned, such as an arm64 image. The fix is upstream commit 5d1c811d. When
@@ -37,7 +37,7 @@ RUN cp -rL game /game \
  && grep -q '^port 2860$' /game/netmux.conf \
  && sed -i 's/^port 2860$/port 4201/' /game/netmux.conf
 
-FROM debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libssl3t64 libpcre2-8-0 \
