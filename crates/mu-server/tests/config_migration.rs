@@ -1056,6 +1056,17 @@ fn a_value_that_is_no_boolean() {
 }
 
 #[test]
+fn a_value_in_main_that_is_no_boolean() {
+    let old = layout_of_0_1_0(
+        "[outputs.main]\nall_worlds = \"yes\"\n\n[outputs.chat]\nall_worlds = true\n",
+    );
+    let dir = TempDir::new().unwrap();
+    write(dir.path(), LAYOUT, &old);
+    let migrated = migrate(dir.path(), migrate::STEPS);
+    assert_eq!((migrated.is_err(), read(dir.path(), LAYOUT)), (true, old));
+}
+
+#[test]
 fn a_client_layer_with_the_key() {
     let text = "[outputs.chat]\nall_worlds = true\n";
     let dir = TempDir::new().unwrap();

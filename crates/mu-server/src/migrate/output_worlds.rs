@@ -5,7 +5,8 @@ use toml_edit::{Array, DocumentMut, Item, Key, TableLike, Value};
 
 use super::{FileKind, Step};
 
-/// The step that moves `all_worlds = true` to `worlds = ["*"]` and drops `all_worlds = false`.
+/// The step that moves `all_worlds = true` to `worlds = ["*"]` and drops `all_worlds = false`. It
+/// drops `all_worlds` of `main`, which takes no `worlds`, and of a table that already has `worlds`.
 pub const OUTPUT_WORLDS: Step = Step {
     name: "output-worlds",
     kind: FileKind::Layout,
@@ -15,7 +16,7 @@ pub const OUTPUT_WORLDS: Step = Step {
 };
 
 /// A layout file with a comment, an output of every world, an output of the current world, an
-/// inline table of an output, and the table of `main`, which 0.1.0 refused with `all_worlds`.
+/// inline table of an output, and the table of `main` with `all_worlds = false`.
 const SAMPLE: &str = r#"place = [
   "output",
   "editor below main",
@@ -49,7 +50,7 @@ const ALL_WORLDS: &str = "all_worlds";
 /// The new field.
 const WORLDS: &str = "worlds";
 
-/// The output whose table 0.1.0 refused with `all_worlds`.
+/// The output whose table takes no `worlds`, so the step drops its `all_worlds`.
 const MAIN: &str = "main";
 
 fn has_all_worlds(file: &DocumentMut) -> bool {
@@ -64,8 +65,8 @@ fn has_all_worlds(file: &DocumentMut) -> bool {
         })
 }
 
-/// Moves `all_worlds` of each table of an output, as a table or an inline table, and keeps the
-/// comments around the line.
+/// Moves `all_worlds` of each table of an output, as a table or an inline table. A replacement
+/// keeps the comments around the line, and a removal drops them with the line.
 fn move_all_worlds(file: &mut DocumentMut) {
     let Some(outputs) = file.get_mut(OUTPUTS).and_then(Item::as_table_like_mut) else {
         return;
@@ -78,7 +79,7 @@ fn move_all_worlds(file: &mut DocumentMut) {
             continue;
         };
         match every {
-            _ if id.get() == MAIN => {
+            Some(_) if id.get() == MAIN => {
                 table.remove(ALL_WORLDS);
             }
             Some(true) if !table.contains_key(WORLDS) => replace_with_every(table),
@@ -97,8 +98,10 @@ fn replace_with_every(table: &mut dyn TableLike) {
     let Some(place) = table.iter().position(|(key, _)| key == ALL_WORLDS) else {
         return;
     };
-    let (Some(old_key), Some(old)) = (table.key(ALL_WORLDS).cloned(), table.remove(ALL_WORLDS))
-    else {
+    let Some(old_key) = table.key(ALL_WORLDS).cloned() else {
+        return;
+    };
+    let Some(old) = table.remove(ALL_WORLDS) else {
         return;
     };
     let mut every = Value::Array(Array::from_iter(["*"]));
@@ -117,7 +120,10 @@ fn replace_with_every(table: &mut dyn TableLike) {
         .filter(|key| key != WORLDS)
         .collect();
     for name in after {
-        if let (Some(key), Some(item)) = (table.key(&name).cloned(), table.remove(&name)) {
+        let Some(key) = table.key(&name).cloned() else {
+            continue;
+        };
+        if let Some(item) = table.remove(&name) {
             table.entry_format(&key).or_insert(item);
         }
     }
