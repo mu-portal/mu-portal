@@ -149,6 +149,12 @@ fn a_move() -> impl Strategy<Value = Move> {
 
 /// A good layout from `moves`: each move that gives a bad plan is left out.
 fn grown(moves: &[Move]) -> Layout {
+    grown_from(moves, false)
+}
+
+/// As `grown`, and with `notices` the plan starts with a second output of the notices, so a
+/// change can hide `main`.
+fn grown_from(moves: &[Move], notices: bool) -> Layout {
     let main = BlockId::of(BlockKind::Output);
     let mut steps = vec![
         Step::new(BlockKind::Output, main.clone(), Place::First, None),
@@ -157,11 +163,22 @@ fn grown(moves: &[Move]) -> Layout {
             BlockId::of(BlockKind::Editor),
             Place::Beside {
                 side: Side::Below,
-                anchors: vec![main],
+                anchors: vec![main.clone()],
             },
             None,
         ),
     ];
+    if notices {
+        steps.push(Step::new(
+            BlockKind::Output,
+            id_of("notices"),
+            Place::Beside {
+                side: Side::Right,
+                anchors: vec![main],
+            },
+            None,
+        ));
+    }
     for (number, each) in moves.iter().enumerate() {
         let pick = |index: usize| steps[index % steps.len()].id.clone();
         let place = match each.form {
@@ -974,8 +991,9 @@ proptest! {
     fn a_screen_change_gives_the_wanted_screen(
         moves in prop::collection::vec(a_move(), 0..16),
         change in change(),
+        notices in any::<bool>(),
     ) {
-        let before = grown(&moves);
+        let before = grown_from(&moves, notices);
         let steps = before.steps();
         let pick = |index: usize| steps[index % steps.len()].clone();
         let (result, gone, moved) = match change {
@@ -2101,8 +2119,39 @@ proptest! {
 
 #[test]
 fn no_main_output() {
-    let text = error(&["editor", "output as side above editor"]);
+    let layout = good(
+        &["output as side", "editor below side"],
+        "[outputs.side]\nshow = [\"pages\", \"chan-*\", \"notices\"]\n",
+    );
+    assert_eq!(layout.lines(), ["output as side", "editor below side"]);
+}
+
+#[test]
+fn no_main_output_and_no_output_of_the_notices() {
+    let text = bad(
+        &["output as side", "editor below side"],
+        "[outputs.side]\nshow = [\"pages\"]\n",
+    );
+    assert!(text.contains("notices"), "{text}");
+}
+
+#[test]
+fn a_second_main_output() {
+    let text = error(&[
+        "output",
+        "editor below main",
+        "output as main right of main",
+    ]);
     assert!(text.contains("main"), "{text}");
+}
+
+#[test]
+fn the_main_table_of_all_worlds_with_no_main() {
+    let text = bad(
+        &["output as notices", "editor below notices"],
+        "[outputs.main]\nall_worlds = true\n",
+    );
+    assert!(text.contains("outputs.main"), "{text}");
 }
 
 #[test]
@@ -2117,7 +2166,7 @@ fn no_output_for_the_notices() {
 #[test]
 fn a_layout_with_only_an_editor() {
     let text = error(&["editor"]);
-    assert!(text.contains("main"), "{text}");
+    assert!(text.contains("notices"), "{text}");
 }
 
 #[test]
