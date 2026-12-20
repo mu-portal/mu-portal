@@ -18,6 +18,12 @@ IF a file of the configuration directory holds a form that a step of the list of
 - **WHEN** a server with that list starts on `<dir>`
 - **THEN** the start fails, and its error holds `characters/alpha/aria.toml`, `port-name` and `mu migrate --apply`
 
+#### Scenario: An old server.toml at start
+- **GIVEN** the list of steps holds the step `export-name`, which writes `export` in place of `exporter` in `server.toml`
+- **AND** `<dir>/server.toml` holds `exporter = "none"`
+- **WHEN** the check of `server.toml` that a start runs reads `<dir>` with that list
+- **THEN** the check fails, and its error holds `server.toml`, `export-name` and `mu migrate --apply`
+
 #### Scenario: A bad file in no old form
 - **GIVEN** the list of steps holds the step `echo-mode`, and `<dir>/clients/global.toml` holds `echo = "loud"`
 - **WHEN** a server with that list starts on `<dir>`

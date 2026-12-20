@@ -37,7 +37,7 @@ WHERE the user gives `--apply`, `mu migrate` SHALL run each pending migration of
 - **AND** `<dir>/j.db` holds the same bytes as before the run
 
 ### Requirement: mu migrate starts no server and uses the files of a running server
-`mu migrate` SHALL NOT start a server. WHEN a server answers, it SHALL use the configuration directory and the journal of that server. WHERE no server answers, it SHALL take `--config`, then `--journal-file`, then the environment and the defaults, as `mu server` does. IF a flag names another directory or journal file than the running server uses, THEN it SHALL exit with status 2 and name both.
+`mu migrate` SHALL NOT start a server. WHEN a server answers, it SHALL use the directory and the journal of that server, and SHALL ignore the variables of the paths. WHERE no server answers, it SHALL choose the paths as `mu server` does. IF a flag on the command line names another path than the server uses, after each link is resolved, THEN it SHALL exit with status 2 and name both.
 
 #### Scenario: No server is started
 - **GIVEN** nothing serves `<dir>/s.sock`
@@ -74,6 +74,11 @@ Each migration of a configuration file SHALL be a named step in one ordered list
 - **WHEN** the migration of the configuration runs on `<dir>` with the apply
 - **THEN** `clients/global.toml` holds `echo = "show"`
 - **AND** `clients/global.toml.before-echo-mode` and `clients/global.toml.before-echo-show` exist
+
+#### Scenario: A file of another kind
+- **GIVEN** the list of steps holds the step `echo-mode`, which reads client layers, and `<dir>/server.toml` holds `echo_mode = "hide"`
+- **WHEN** the migration of the configuration runs on `<dir>` with the apply
+- **THEN** `server.toml` holds the same bytes as before, and no file `server.toml.before-echo-mode` exists
 
 ### Requirement: A step keeps the comments and the layout of a file
 A step SHALL change only the text of the form that it moves. Each comment, each blank line and the order of the other keys SHALL stay.
@@ -117,14 +122,20 @@ The migration SHALL check the new text of each file with the check of a load. IF
 - **AND** the file holds `echo_mode = "hide"`, and no copy `clients/global.toml.before-bad-echo` exists
 
 ### Requirement: A failed run puts back each file that it changed
-IF a migration of the configuration fails at a file, THEN it SHALL put back each file that the run changed, in the reverse order, and remove each copy that the run made. The directory SHALL then hold the bytes that it held before the run. The error SHALL name the file where the run failed.
+A migration of the configuration SHALL take the files in the order of their paths. IF it fails at a file, THEN it SHALL put back each file that the run changed, in the reverse order, and remove each copy that the run made. A copy that existed before the run SHALL stay. The directory SHALL then hold the bytes that it held before the run. The error SHALL name the file where the run failed.
 
 #### Scenario: A failure at the second file
-- **GIVEN** the list of steps holds the step `echo-mode`, `<dir>/clients/global.toml` holds `echo_mode = "hide"`, and `<dir>/clients/devices/laptop.toml` holds `echo_mode = "show"` and has no right to write for the user
-- **AND** the test runs as a user that is not root
+- **GIVEN** the list of steps holds the step `echo-mode`, `<dir>/clients/devices/laptop.toml` holds `echo_mode = "show"`, and `<dir>/clients/global.toml` holds `echo_mode = "hide"`
+- **AND** the directory `<dir>/clients` has the mode 0500, so no new file can go into it, and the test runs as a user that is not root
 - **WHEN** the migration of the configuration runs on `<dir>` with the apply
-- **THEN** the run fails, and its error holds `clients/devices/laptop.toml`
-- **AND** `clients/global.toml` holds `echo_mode = "hide"`, and no file `clients/global.toml.before-echo-mode` exists
+- **THEN** the run fails, and its error holds `clients/global.toml`
+- **AND** `clients/devices/laptop.toml` holds `echo_mode = "show"`, and no file `clients/devices/laptop.toml.before-echo-mode` exists
+
+#### Scenario: A failed run keeps an earlier copy
+- **GIVEN** the files and the mode of the scenario before, and `<dir>/clients/devices/laptop.toml.before-echo-mode` already holds `echo_mode = "show"`
+- **WHEN** the migration of the configuration runs on `<dir>` with the apply
+- **THEN** the run fails
+- **AND** `clients/devices/laptop.toml.before-echo-mode` exists and holds `echo_mode = "show"`
 
 ### Requirement: A migration writes a file only if nobody changed it
 The migration SHALL compare the bytes of each file directly before it writes it with the bytes that the step read. IF they differ, THEN the run SHALL fail at that file.
@@ -172,9 +183,19 @@ WHEN a server answers, `mu migrate --apply` SHALL ask that server through the AP
 - **WHEN** a client calls the migration with the apply
 - **THEN** the reply lists no file, and no file of `<dir>` changed
 
+#### Scenario: A restore through the server
+- **GIVEN** a server serves `<dir>` with the list of steps that holds `echo-mode`, and a call of the migration changed `<dir>/clients/global.toml` from `echo_mode = "hide"` to `echo = "hide"`
+- **WHEN** a client calls the migration with the restore
+- **THEN** the reply lists `clients/global.toml`, and the file holds `echo_mode = "hide"`
+- **AND** a later `GetClientConfig` gives a notice of `clients/global.toml` that holds `echo-mode`
+
 ### Requirement: The release list of steps
 The build SHALL ship the list of configuration steps that the project released. A step that a release shipped SHALL keep its name, and two steps SHALL NOT share a name.
 
 #### Scenario: The names of the steps
 - **WHEN** a test reads the list of steps of the build
 - **THEN** no two steps have the same name, and each name is lower case with letters, digits and `-`
+
+#### Scenario: A bad list of names
+- **WHEN** the check of the names reads the names `echo`, `echo`, `Echo` and an empty name
+- **THEN** it refuses the second `echo`, `Echo` and the empty name

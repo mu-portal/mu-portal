@@ -78,6 +78,15 @@ The check `journal` SHALL report the format of the journal file. A current file 
 - **WHEN** the user runs `mu doctor --journal-file <dir>/j.db` with no server
 - **THEN** the line of `journal` holds `ok` and `format 3`
 
+#### Scenario: A server with a memory journal
+- **GIVEN** a server with the journal kind `memory` serves `<dir>/s.sock`
+- **WHEN** the user runs `mu doctor --server unix://<dir>/s.sock`
+- **THEN** the line of `journal` holds `ok` and `memory`
+
+#### Scenario: A memory journal with no server
+- **WHEN** the user runs `mu doctor --journal-kind memory` with no server
+- **THEN** the line of `journal` holds `ok` and `memory`
+
 ### Requirement: The check of the pictures file reports and asks nothing
 The check `pictures` SHALL report the state of the file of the pictures as a `note` or `ok`, and never as a `problem`, because the server replaces a damaged file or a file of a later format.
 
@@ -88,12 +97,17 @@ The check `pictures` SHALL report the state of the file of the pictures as a `no
 - **AND** no line of `pictures` holds `problem`
 
 ### Requirement: The check of the configuration reports each bad file and each old form
-The check `configuration` SHALL load the configuration directory as the server does, with no write. It SHALL print one `problem` line for each bad file, with the path of the file and the reason that the server gives. A file in an old form SHALL be a `problem` that names the step and `mu migrate --apply`. A missing directory SHALL be `ok`.
+The check `configuration` SHALL load the configuration directory as the server does, with no write. It SHALL print one `problem` line for each bad file, with the path of the file and the reason that the server gives. A bad file SHALL NOT hide another: each world file, each client layer and `server.toml` SHALL get a line of its own. A file in an old form SHALL be a `problem` that names the step and `mu migrate --apply`. A missing directory SHALL be `ok`.
 
 #### Scenario: A bad world file
 - **GIVEN** `<dir>/conf/characters/alpha/aria.toml` holds `port = 0`, and `<dir>/conf/games/alpha.toml` is a good game
 - **WHEN** the user runs `mu doctor --config <dir>/conf` with no server
 - **THEN** a line holds `configuration`, `problem`, `characters/alpha/aria.toml` and `port`
+
+#### Scenario: Each bad file at once
+- **GIVEN** the games `alpha` and `beta` are good, `<dir>/conf/characters/alpha/aria.toml` and `<dir>/conf/characters/beta/bob.toml` each hold `port = 0`, `<dir>/conf/clients/devices/laptop.toml` holds `echo = "loud"`, and `<dir>/conf/server.toml` holds `colour = 1`
+- **WHEN** the user runs `mu doctor --config <dir>/conf` with no server
+- **THEN** four lines hold `configuration` and `problem`, one for each of the four files
 
 #### Scenario: A bad client layer
 - **GIVEN** `<dir>/conf/clients/devices/laptop.toml` holds `echo = "loud"`
@@ -139,7 +153,7 @@ WHEN a server answers, the check `server` SHALL be `ok` if the server runs the s
 - **THEN** the line of `server` holds `problem` and `<dir>/s.sock`
 
 ### Requirement: mu doctor checks the files of a running server
-WHEN a server answers, `mu doctor` SHALL check the configuration directory and the journal of that server. WHERE no server answers, it SHALL take `--config`, then `--journal-file`, then the environment and the defaults, as `mu server` does. IF a flag names another directory or another journal file than the running server uses, THEN `mu doctor` SHALL exit with status 2 and name both.
+WHEN a server answers, `mu doctor` SHALL check the directory and the journal of that server, and SHALL ignore the variables of the paths. WHERE no server answers, it SHALL choose the paths as `mu server` does. IF a flag on the command line names another path than the server uses, after each link is resolved, THEN `mu doctor` SHALL exit with status 2 and name both.
 
 #### Scenario: The directory of the server
 - **GIVEN** a server serves `<dir>/s.sock` with the configuration directory `<dir>/conf`, where `characters/alpha/aria.toml` holds `port = 0` after the start
@@ -150,6 +164,11 @@ WHEN a server answers, `mu doctor` SHALL check the configuration directory and t
 - **GIVEN** a server serves `<dir>/s.sock` with the configuration directory `<dir>/conf`
 - **WHEN** the user runs `mu doctor --server unix://<dir>/s.sock --config <dir>/other`
 - **THEN** the exit status is 2, and stderr holds `<dir>/conf` and `<dir>/other`
+
+#### Scenario: A flag that names the same directory
+- **GIVEN** a server serves `<dir>/s.sock` with the configuration directory `<dir>/conf`, and `<dir>/link` is a symbolic link to `<dir>/conf`
+- **WHEN** the user runs `mu doctor --server unix://<dir>/s.sock --config <dir>/link`
+- **THEN** the exit status is not 2, and the line of `configuration` holds `ok`
 
 ### Requirement: mu doctor --fix runs each fix that it can
 WHERE the user gives `--fix`, `mu doctor` SHALL run the pending migrations as `mu migrate --apply` does, and SHALL set the mode 0700 on a socket directory that the user owns. It SHALL then run each check again and print the lines of the second run. IF a line of the second run is a `problem`, THEN the exit status SHALL be 1.
