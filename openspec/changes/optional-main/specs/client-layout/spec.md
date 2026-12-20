@@ -56,9 +56,20 @@ A layout SHALL hold at most one `output` with the id `main`, and a layout with n
 #### Scenario: A second screen with no main
 - **GIVEN** `clients/layouts/side.toml` holds `place` with the lines `output as side` and `editor below side`, `quiet = ["*"]`, and `[outputs.side]` with `show = ["pages", "chan-*", "notices"]`
 - **AND** `clients/devices/side.toml` holds `layout = "side"`, and a server has the fake world `alpha/aria`
-- **WHEN** the user starts `mu client --device side` in a terminal of 80 columns and 24 rows, and the world `alpha/aria` sends `Welcome, aria.` in the stream `main`
-- **THEN** no row shows `Welcome, aria.`, and no row shows a warning line
+- **WHEN** the user starts `mu client --device side` in a terminal of 80 columns and 24 rows, the world `alpha/aria` sends `Welcome, aria.` in the stream `main`, and then the line `Hi there.` in the stream `pages`
+- **THEN** the pane of `side` shows `Hi there.`
+- **AND** no row shows `Welcome, aria.`, and no row shows a warning line
 - **AND** row 24 is the editor
+
+#### Scenario: The default layout keeps main
+- **GIVEN** the configuration directory of the server holds no `clients` directory, and a server serves it
+- **WHEN** the user runs `mu layout show default`
+- **THEN** stdout holds `1. output`, `2. tabs above main`, `3. editor below main` and `4. statusline below editor`, and `quiet = ["sent"]`
+
+#### Scenario: The table of main with all worlds in a layout with no main
+- **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output as notices` and `editor below notices`, and `[outputs.main]` with `all_worlds = true`
+- **WHEN** the user runs `mu layout show mine`
+- **THEN** stderr holds one line that contains `outputs.main` and `all_worlds`
 
 ### Requirement: A bad sentence makes its layout bad
 A layout SHALL be bad in each of these cases, and its notice SHALL name the line number and the word:

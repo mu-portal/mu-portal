@@ -56,7 +56,7 @@ A new function of `crates/mu-model/src/key.rs` gives the block of the pane of a 
 2. Else the output of the lowest-numbered output line of `Layout::steps`.
 3. If that output is in a stack and another output is in front, the output in front.
 
-The plan is a flat list, so step 2 gives one block also with nested splits. Only outputs stack, so step 3 gives an output. The key of the pane comes from `key_of`, so an output of all worlds gives the shared pane, as the owner chose (clarify.md, Q1). The stacks come from `collect_stacks` of `crates/mu-model/src/layouts.rs`, and the front comes from `front_of` of the layout set, which `pane_next` uses today.
+The plan is a flat list, so step 2 gives one block also with nested splits. Only outputs stack, so step 3 gives an output. The key of the pane comes from `key_of`, so an output of all worlds gives the shared pane, as the owner chose (clarify.md, Q1). The stacks come from `collect_stacks` of `crates/mu-model/src/layouts.rs`, which becomes `pub(crate)`, and the front comes from `front_of` of the layout set, which `pane_next` uses today.
 
 Alternative: put the rule in `mu-config`. Rejected, because the front of a stack is state of the client core, and a screen rule goes to `mu-model` (explore.md, K1).
 
@@ -64,21 +64,24 @@ Enforced by: the tests of the requirement "The pane of a world" in `crates/mu-mo
 
 ### D4: The snapshot names the pane of a world, and the core makes it
 
-`Snapshot` in `crates/mu-model/src/edge.rs` gets the field `world_pane`, of a new type `WorldPane` with the block id and the pane id. Both are owned values, so a later binding for Swift can carry them. The core computes it for the world in focus, or for no world.
+`Snapshot` in `crates/mu-model/src/edge.rs` gets the field `world_block`, the `BlockId` of the pane of the world in focus, or of no world. It is an owned value, so a later binding for Swift can carry it. A client finds the pane with `Snapshot::pane_of`, which already gives the key of an output through `key_of`, also for an output of all worlds. So the snapshot holds one copy of the fact, and no pane id that can drift from the block.
 
-The core makes the pane through `pane_at` of `crates/mu-model/src/state.rs` in two places: when a world comes, where `State::world` makes the pane of `main` today, and after each change that marks the part `Layout` of the outbox. `Panes::new` keeps its first pane for no world, so a core with no configuration yet still has a pane for the notices of the start. No pane goes away, so an id still names one pane.
+`world_block` belongs to the part `Layout` of the changes. `differs` of `crates/mu-model/src/state.rs` compares it for that part, and the follower of the property test in `crates/mu-model/tests/changes.rs` copies it with that part. So a client that copies only the changed parts gets it after a hide of `main` or a move of the focus.
+
+The core makes the pane through `pane_at` of `crates/mu-model/src/state.rs` in three places: at the end of `State::new`, after the configuration applies, when a world comes, where `State::world` makes the pane of `main` today, and after each change that marks the part `Layout` of the outbox. Each call and each input that is no event marks that part today, so the third place also covers a move of the focus. `Panes::new` keeps its first pane for no world, so a core with no configuration yet still has a pane for the notices of the start. No pane goes away, so an id still names one pane.
 
 `PaneKey::main` stays. It is the key of the block `main`, and many tests use it. It is no longer a rule of which pane is the pane of a world.
 
-Alternative: give the client the block alone, and let it find the pane. Rejected, because then each client repeats the lookup of the key of an output of all worlds.
+Alternative: give the block id and the pane id. Rejected, because `Snapshot::pane_of` is already the shared lookup of the key, so a pane id is a second copy of the same fact.
 
 Enforced by: the tests of the requirement "A snapshot names the pane of a world" in `crates/mu-model/tests/snapshot.rs`.
 
 ### D5: The terminal client reads the pane of a world from the snapshot
 
-- `Model::focused_pane` returns the pane of `world_pane`. So the scroll keys, the steps of the mouse wheel, the return to the bottom after a send, and Alt+Home and Alt+End act on it, through `in_pane`.
-- `draw_alert_bar` looks for the placed pane whose front block is the block of `world_pane`.
-- `draw_output` draws the hint with no world in the pane whose front block is the block of `world_pane`.
+- `Model::focused_pane` returns `Snapshot::pane_of` of `world_block`. So the scroll keys, the steps of the mouse wheel, the return to the bottom after a send, and Alt+Home and Alt+End act on it, through `in_pane`.
+- One helper of `crates/mu-tui/src/view.rs`, `is_world_pane`, says whether a placed pane has `world_block` in front.
+- `draw_alert_bar` draws over the placed pane for which `is_world_pane` is true.
+- `draw_output` draws the hint with no world in the pane for which `is_world_pane` is true.
 
 After this, `crates/mu-tui/src/view.rs` and `crates/mu-tui/src/model.rs` name no `BlockId::of(BlockKind::Output)`.
 
@@ -92,13 +95,13 @@ The owner chose no change for three points (clarify.md, Q2 to Q4):
 - A change that removes `main` goes through at once, with no second try. It is one more change through D1.
 - An entry of `[world-layouts]` beats the field `layout` of a device layer, as today. A new scenario of the requirement "The client draws the layout of the world in focus" holds it.
 
-The guide of the layouts gets a part about a second screen: a layout with no `main`, `quiet`, `mu client --device side`, and `/layout here side` for each game or world that has an entry in `global.toml`. The decision page of the layout model loses the rule that each layout holds `main`. Neither page names an issue.
+The guide of the layouts gets a part about a second screen: a layout with no `main`, `quiet`, `mu client --device side`, and `/layout here side` for each game or world that has an entry in `global.toml`. Its sentence that each layout holds `main` becomes the rule that a layout holds at most one `main` and always an output of the notices. The decision page of the layout model loses the rule that each layout holds `main`. Neither page names an issue.
 
 Enforced by: the tests named in the requirement map. Review alone holds the two pages.
 
-### D7: The fallback plan keeps main
+### D7: The built-in layout and the fallback plan keep main
 
-`FALLBACK_LAYOUT` keeps `output` and `editor below main`. A layout with `main` behaves as before, so no change is needed. The test `the_fallback_layout_is_valid` of `crates/mu-model/src/state/layout_set/tests.rs` keeps it good.
+The built-in layout `default` of `crates/mu-config/src/layout/builtin.rs` keeps its four lines, `quiet = ["sent"]` and no table, so a player who never wrote a layout sees no change. The scenario "The default layout keeps main" holds it. `FALLBACK_LAYOUT` keeps `output` and `editor below main`. A layout with `main` behaves as before, so no change is needed. The test `the_fallback_layout_is_valid` of `crates/mu-model/src/state/layout_set/tests.rs` keeps it good.
 
 ### Other rules of the project
 
@@ -123,7 +126,7 @@ None. D2 gives the reason.
 | Requirement | Decision |
 |---|---|
 | The blocks of the screen | D1 |
-| At most one output is the main output | D1, D2 |
+| At most one output is the main output | D1, D2, D7 |
 | A bad sentence makes its layout bad | D1 |
 | The client draws the layout of the world in focus | D6 |
 | A layout always keeps an output of the notices | D1, D6 |
@@ -150,7 +153,7 @@ None. D2 gives the reason.
 - I1: Each layout that holds `main` and that the check took before the change, the check takes after it. Enforced: `crates/mu-config/src/layout/table.rs`. Test: the existing tests of `crates/mu-config/tests/layout.rs` and `crates/mu-cli/tests/layout.rs`, which stay green.
 - I2: A good layout holds an output that shows the stream `notices`, and a change that leaves none is refused. Enforced: `crates/mu-config/src/layout/table.rs`. Test: `hide_main_while_no_other_output_shows_the_notices` in `crates/mu-cli/tests/client.rs`, and the existing `hide_the_only_output_of_the_notices`.
 - I3: The table of `main` cannot set `all_worlds`. Enforced: `crates/mu-config/src/layout/table.rs`. Test: the existing `the_main_output_of_all_worlds` in `crates/mu-config/tests/layout.rs`.
-- I4: The snapshot always names the pane of a world, and that pane is in its list of panes. Enforced: `crates/mu-model/src/state.rs`. Test: `a_hide_of_main_moves_the_pane_of_the_world` in `crates/mu-model/tests/snapshot.rs`, which looks up the named pane in the snapshot.
+- I4: The snapshot always names the block of the pane of a world, and the pane of that block is in its list of panes. Enforced: `crates/mu-model/src/state.rs`. Test: `no_world_and_a_layout_with_no_main`, `a_hide_of_main_moves_the_pane_of_the_world` and `a_move_of_the_focus_to_a_world_with_no_main` in `crates/mu-model/tests/snapshot.rs`, and the property `a_snapshot_and_the_later_changes_give_the_state` of `crates/mu-model/tests/changes.rs`.
 - I5: In a layout with `main`, the pane of a world is the pane of `main`, so each existing screen stays the same. Enforced: `crates/mu-model/src/key.rs`. Test: `a_layout_with_main` in `crates/mu-model/tests/snapshot.rs`, and the existing tests of `crates/mu-tui/tests/app.rs`.
 
 ## Not covered
@@ -158,3 +161,4 @@ None. D2 gives the reason.
 - Two screens that both leave out a stream each give the notice. A notice that knows the other screens of the person is not in this change.
 - A pane of a world that shows no line of its world. The owner accepted it, and the scroll keys then act on that pane.
 - An older build that reads a layout file with no `main`. mu supports no downgrade.
+- A layout that places `main` behind another output of its stack. `main` stays the pane of the world, as today, so the alert bar does not draw while `main` is behind. The rule of the stack applies only to a layout with no `main`, as the owner chose (clarify.md, Q1).
