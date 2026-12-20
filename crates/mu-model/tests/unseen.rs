@@ -283,7 +283,7 @@ fn the_echo_of_a_send_that_an_output_shows_does_not_mark() {
 
 #[test]
 fn an_echo_event_does_not_mark() {
-    let rig = Rig::new();
+    let rig = with_streams(&["main", "sent"], &[]);
     let echo = event(
         EventKind::EVENT_KIND_ECHO,
         Source::SOURCE_PLAYER,
