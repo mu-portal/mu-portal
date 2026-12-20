@@ -2,7 +2,7 @@
 
 ## Why
 
-From 0.1.0, a new build of mu opens the stored data of each older build, so each change to a stored format ships a migration. When the server opens the journal, the journal already moves by itself. A configuration file in an old form does not: mu refuses it with an error that names the file and the field, and the player edits it by hand. The change output-worlds (#543) removes the layout field `all_worlds` and needs the first migration of a configuration file, so it waits for this change. No verb today reports what is wrong with an installation.
+From 0.1.0, a new build of mu opens the stored data of each older build, so each change to a stored format ships a migration. When the server opens the journal, the journal already moves by itself. A configuration file in an old form does not: mu refuses it with an error that names the file and the field, and the player edits it by hand. The change output-worlds removes the layout field `all_worlds` and needs the first migration of a configuration file, so it waits for this change. No verb today reports what is wrong with an installation.
 
 The change is tracked by issue #256, in Phase 2. It blocks #543.
 
