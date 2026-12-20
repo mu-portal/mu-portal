@@ -29,7 +29,9 @@ None.
 
 ## Accepted
 
-None.
+| id | severity | disposition | reason | ticket |
+|---|---|---|---|---|
+| R-33 | should-fix | accepted | the test of the row exists and passes; only the runs file of round 7 lacked its line, and round 8 runs it |  |
 
 ## Rounds
 
@@ -289,7 +291,7 @@ None.
 | R-30 | 6 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"mu migrate --restore puts back a migrated file"] | fixed | 2d27ea969fb5745c9c253dcfdf55a00f7370f9e1 | 7 |  |  | the requirement 'mu migrate --restore puts back a migrated file' is PARTIAL: The code breaks "WHERE the user gives `--restore`, `mu migrate` SHALL list each file that has a copy `<file>.before-<step>` and that it can put back". Input: <dir>/clients is a symbolic link to another directory, which config-store counts as a directory; a migration through the link changed clients/global.toml and left clients/global.toml.before-<step>. copies_in does not enter the linked clients/, so mu migrate --restore prints nothing to restore and --apply puts nothing back (ver-1). The four scenarios hold and have tests. |
 | R-31 | 6 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The check of the configuration reports each bad file and each old form"] | resolved | resolved in round 7 from fixed 5b4e35a7d8c9734143356daaa869ef6e32f792b4 | 6 |  |  | the requirement 'The check of the configuration reports each bad file and each old form' is PARTIAL: The code breaks "The check `configuration` SHALL load the configuration directory as the server does, with no write." Input: mu doctor --config <dir>/conf where <dir>/conf is a regular file. The server stops at DirSnapshot::take with 'Not a directory', but the is_dir filter at doctor_verb.rs:261 makes the check print 'configuration: ok: <dir>/conf: no directory' and exit 0 (ver-1). The four scenarios hold and have tests. |
 | R-32 | 7 | 7 | blocker | in-change | unmet-requirement | ["path","crates/mu-server/src/migrate.rs",519] | fixed | 2d27ea969fb5745c9c253dcfdf55a00f7370f9e1 | 7 |  |  | copies_in names each found file by the name on disk, but the snapshot and the run name a top-level clients directory in another case `clients`, as config-store states for a file system that ignores case. On such a file system (the default on macOS), a migration of <dir>/Clients/global.toml with the step echo-mode writes Clients/global.toml.before-echo-mode. copies_in then gives the file the path Clients/global.toml, FileKind::of takes it for a world file (is_under_clients and the layout check compare the exact name clients), the ClientLayer step does not match, and mu migrate --restore prints nothing to restore and --restore --apply (and MigrateConfig with restore) puts nothing back. The same holds for Server.toml, which the snapshot names server.toml. |
-| R-33 | 7 | 7 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A file in an old form"] |  |  |  |  |  | covered row 'A file in an old form' has no verification run |
+| R-33 | 7 | 7 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A file in an old form"] | accepted | ticket: none; reason: the test of the row exists and passes; only the runs file of round 7 lacked its line, and round 8 runs it |  |  |  | covered row 'A file in an old form' has no verification run |
 
 ## Reviewed files
 
