@@ -238,13 +238,15 @@ fn migrate_verb(args: &MigrateArgs, matches: Option<&ArgMatches>) -> Result<Exit
 
 /// The output of a run, and whether a migration failed.
 #[derive(Default)]
-struct Run {
-    out: String,
-    failed: bool,
+pub(crate) struct Run {
+    /// The lines for stdout.
+    pub(crate) out: String,
+    /// Whether a migration failed. Its error is already on stderr.
+    pub(crate) failed: bool,
 }
 
 impl Run {
-    fn line(&mut self, line: &str) {
+    pub(crate) fn line(&mut self, line: &str) {
         let _ = writeln!(self.out, "{line}");
     }
 
@@ -283,7 +285,17 @@ fn snapshot(looked: &Looked) -> Result<Option<(PathBuf, DirSnapshot)>, LookError
     Ok(Some((dir, snapshot)))
 }
 
-fn pending(target: &Server, looked: &Looked, apply: bool, run: &mut Run) -> Result<(), LookError> {
+/// The pending migrations of `looked`: listed, or run with `apply`.
+///
+/// # Errors
+///
+/// A failure to read the configuration directory.
+pub(crate) fn pending(
+    target: &Server,
+    looked: &Looked,
+    apply: bool,
+    run: &mut Run,
+) -> Result<(), LookError> {
     let journal = pending_journal(looked);
     let config = snapshot(looked)?;
     let planned = config

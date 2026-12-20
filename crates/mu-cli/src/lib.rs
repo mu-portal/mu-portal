@@ -8,6 +8,7 @@ pub mod client;
 pub mod config;
 pub mod config_file;
 pub mod config_verb;
+pub mod doctor_verb;
 pub mod env_path;
 pub mod journal;
 pub mod journal_verb;
@@ -110,6 +111,8 @@ pub enum Verb {
     Journal(journal_verb::JournalVerbArgs),
     /// List, show, choose and change the layouts of a running server
     Layout(layout_verb::LayoutArgs),
+    /// Find what is wrong with the installation, and fix what mu can with --fix
+    Doctor(doctor_verb::DoctorArgs),
     /// List the pending migrations of the journal and the configuration, and run them with --apply
     Migrate(migrate_verb::MigrateArgs),
     /// Set, list, remove and check the secrets of a running server
@@ -154,6 +157,7 @@ pub fn run_with(cli: Cli, matches: &clap::ArgMatches) -> ExitCode {
         Some(Verb::Config(args)) => config_verb::run(&args),
         Some(Verb::Journal(args)) => journal_verb::run(&args),
         Some(Verb::Layout(args)) => layout_verb::run(&args),
+        Some(Verb::Doctor(args)) => doctor_verb::run(&args, matches.subcommand_matches("doctor")),
         Some(Verb::Migrate(args)) => {
             migrate_verb::run(&args, matches.subcommand_matches("migrate"))
         }

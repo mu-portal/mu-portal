@@ -394,6 +394,33 @@ fn old_form_text_of(steps: &[Step], path: &str, text: &str) -> Option<String> {
     (!names.is_empty()).then(|| old_form_text(&names))
 }
 
+/// One notice for each error of the world files of `snapshot`, with the note of each old form.
+fn world_notices(steps: &[Step], snapshot: &DirSnapshot) -> Vec<Notice> {
+    let notices = WorldLoad::of(snapshot)
+        .errors()
+        .iter()
+        .map(|error| Notice::whole(error.path(), &error.to_string()))
+        .collect();
+    noted(steps, snapshot, notices)
+}
+
+/// Each notice that a reload of `snapshot` gives, with no write and no server: the world files,
+/// `server.toml` through `server_check`, then the entries under `clients/`. Each notice of a file
+/// in an old form names the steps of `steps` that find it.
+#[must_use]
+pub fn load_notices(
+    snapshot: &DirSnapshot,
+    steps: &[Step],
+    server_check: migrate::ServerFileCheck<'_>,
+) -> Vec<Notice> {
+    let mut notices = world_notices(steps, snapshot);
+    if let Err(error) = server_check(snapshot.server_file()) {
+        notices.push(Notice::whole(mu_core::world::SERVER_FILE, &error));
+    }
+    notices.extend(ClientPart::new(snapshot).with_old_forms(steps).notices());
+    notices
+}
+
 /// `notices` with the note of [`old_form_note`] at the end of each one whose file has an old
 /// form.
 fn noted(steps: &[Step], snapshot: &DirSnapshot, notices: Vec<Notice>) -> Vec<Notice> {
@@ -1554,12 +1581,7 @@ impl Store {
 
     /// The reload of `snapshot`.
     fn reload_from(&self, snapshot: &DirSnapshot, kept: WorldNotices<'_>) -> Reloaded {
-        let notices: Vec<Notice> = WorldLoad::of(snapshot)
-            .errors()
-            .iter()
-            .map(|error| Notice::whole(error.path(), &error.to_string()))
-            .collect();
-        let mut notices = noted(self.steps, snapshot, notices);
+        let mut notices = world_notices(self.steps, snapshot);
         let world_notices = match kept {
             WorldNotices::Read => notices.clone(),
             WorldNotices::Keep => self.client().world_notices.clone(),
