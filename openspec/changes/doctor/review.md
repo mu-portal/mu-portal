@@ -1,10 +1,10 @@
 ---
 verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-20T15:45:20+00:00
-head: 29e29739c5597a88728adaa62a33c6d6af8bc758
-round: 6
-next_id: 32
+reviewed_at: 2026-12-20T15:55:35+00:00
+head: 2d13667d6f8eb49f0507db0d400613b443be1ccd
+round: 7
+next_id: 34
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,11 +19,9 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-27 | verify | blocker | in-change | The restore finds no copy under a linked directory. copies_in walks the directory with DirEntry::file_type, which does not follow a link, so a link to a directory (such as <dir>/clients linked to another directory, which config-store counts as a directory) is never entered. The run of the migration takes its plan from DirSnapshot, which follows such a link, and writes the file and its copy through it. So after a migration of clients/global.toml through a linked clients/, mu migrate --restore and --restore --apply (and MigrateConfig with restore) print nothing to restore and put nothing back, though the copy clients/global.toml.before-<step> exists. | crates/mu-server/src/migrate.rs:520 — "let kind = entry" | In copies_in of crates/mu-server/src/migrate.rs, find the candidates through the link rules of the snapshot: take DirSnapshot::take(root), and for each file entry whose FileKind is the kind of a step, check root.join(<path><copy_suffix>) for each step. Or follow a link to a directory with fs::metadata and a loop guard, as Walker::link does. Add a test to crates/mu-server/tests/config_migration.rs that migrates and restores clients/global.toml under a clients/ that is a link to another directory. |  |  | wrong-behaviour |
-| R-28 | verify | blocker | in-change | The check configuration treats any path that is not a directory as a missing directory and reports ok. With --config naming a regular file, mu server stops at DirSnapshot::take with 'Not a directory', but mu doctor prints 'configuration: ok: <path>: no directory' and exits 0. The same happens for a path whose metadata cannot be read (is_dir() is false on an error), where the server stops with the error of the read. So the check does not load the directory as the server does. | crates/mu-cli/src/doctor_verb.rs:261 — "let Some(dir) = dir.filter(\|dir\| dir.is_dir()) else {" | Drop the is_dir filter at doctor_verb.rs:261 and call DirSnapshot::take on the path: it already gives an empty snapshot for a missing path (ok), and its error for a file or an unreadable path becomes the problem line. Add a test with --config naming a regular file that expects a configuration problem line. |  | severity? should-fix 0.81 | wrong-behaviour |
-| R-30 | verify | blocker | in-change | the requirement 'mu migrate --restore puts back a migrated file' is PARTIAL: The code breaks "WHERE the user gives `--restore`, `mu migrate` SHALL list each file that has a copy `<file>.before-<step>` and that it can put back". Input: <dir>/clients is a symbolic link to another directory, which config-store counts as a directory; a migration through the link changed clients/global.toml and left clients/global.toml.before-<step>. copies_in does not enter the linked clients/, so mu migrate --restore prints nothing to restore and --apply puts nothing back (ver-1). The four scenarios hold and have tests. | review > requirement — "mu migrate --restore puts back a migrated file" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-31 | verify | blocker | in-change | the requirement 'The check of the configuration reports each bad file and each old form' is PARTIAL: The code breaks "The check `configuration` SHALL load the configuration directory as the server does, with no write." Input: mu doctor --config <dir>/conf where <dir>/conf is a regular file. The server stops at DirSnapshot::take with 'Not a directory', but the is_dir filter at doctor_verb.rs:261 makes the check print 'configuration: ok: <dir>/conf: no directory' and exit 0 (ver-1). The four scenarios hold and have tests. | review > requirement — "The check of the configuration reports each bad file and each old form" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-29 | verify | should-fix | in-change | D3 says the check socket calls checked_dir of socket.rs. The code does not call it: socket() repeats the rule of checked_dir (symlink_metadata, is_dir, owner, mode & 0o077) in doctor_verb.rs. The two copies of the rule of a private socket directory can change apart, and then mu doctor reports ok for a directory that mu server refuses. design.md records no deviation. | design.md > D3: The checks of mu doctor and the report — "The check `socket` calls `checked_dir` of `crates/mu-cli/src/socket.rs` with no change of the directory." | Call checked_dir in socket() for the verdict and map each PrivateDirError variant to a finding (an Io error of NotFound is ok), reading the mode only for the text; or record in D3 why the doctor keeps its own copy. |  |  | drift |
+| R-30 | verify | blocker | in-change | the requirement 'mu migrate --restore puts back a migrated file' is PARTIAL: The code breaks "WHERE the user gives `--restore`, `mu migrate` SHALL list each file that has a copy `<file>.before-<step>` and that it can put back". Input: on a file system that ignores case, <dir>/Clients/global.toml holds echo_mode = "hide", which config-store counts as a client layer; a migration with echo-mode changes it and leaves Clients/global.toml.before-echo-mode. copies_in names the file Clients/global.toml, FileKind::of gives World, the ClientLayer step does not match, and the restore prints nothing to restore and puts nothing back (ver-1). The linked directory of R-27 now restores, and the four scenarios hold and have tests. | review > requirement — "mu migrate --restore puts back a migrated file" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
+| R-32 | verify | blocker | in-change | copies_in names each found file by the name on disk, but the snapshot and the run name a top-level clients directory in another case `clients`, as config-store states for a file system that ignores case. On such a file system (the default on macOS), a migration of <dir>/Clients/global.toml with the step echo-mode writes Clients/global.toml.before-echo-mode. copies_in then gives the file the path Clients/global.toml, FileKind::of takes it for a world file (is_under_clients and the layout check compare the exact name clients), the ClientLayer step does not match, and mu migrate --restore prints nothing to restore and --restore --apply (and MigrateConfig with restore) puts nothing back. The same holds for Server.toml, which the snapshot names server.toml. | crates/mu-server/src/migrate.rs:519 — "let name = entry.file_name().to_string_lossy().into_owned();" | In copies_in, name the first part of each path as the snapshot does: make the rule of canonical_top in crates/mu-core/src/world/snapshot.rs public (or a function that gives the canonical top name) and map a top-level Clients or Server.toml that is the same entry to clients or server.toml before FileKind::of. Add a restore test with a top-level Clients directory that runs where the file system ignores case. |  |  | unmet-requirement |
+| R-33 | verify | should-fix | in-change | covered row 'A file in an old form' has no verification run | review > not-run — "A file in an old form" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -43,10 +41,11 @@ None.
 | 4 | implementation | retry | 8a18fe57945de5e5617d56e38bde81d14cf89230 | c64db3074caabd6423ad769b7face126200cf16ad9255c814d155146caf04f7e | 3f41613961c3 | changes-requested | 0 | 0 | 2 | 5 |  |
 | 5 | implementation | retry | 58e39b87382d28a195942a13e696a8e8e4a971b1 | c64db3074caabd6423ad769b7face126200cf16ad9255c814d155146caf04f7e | 3f41613961c3 | changes-requested | 1 | 0 | 0 | 2 | escalated: the operator picks spec, code or test |
 | 6 | implementation | pass | 29e29739c5597a88728adaa62a33c6d6af8bc758 | c64db3074caabd6423ad769b7face126200cf16ad9255c814d155146caf04f7e | 3f41613961c3 | changes-requested | 5 | 0 | 0 | 1 | the code was wrong at R-26 and is fixed in cfd68261 |
+| 7 | implementation | retry | 2d13667d6f8eb49f0507db0d400613b443be1ccd | 225f4ae11b17d0e9ad9c95887250cb85d39185702b9fce4fe59b9c173e92aeb7 | 3f41613961c3 | changes-requested | 2 | 0 | 1 | 4 |  |
 
 ## Judge
 
-judge: 6 questions, 0.000 USD
+judge: 2 questions, 0.000 USD
 
 ## Requirements
 
@@ -66,7 +65,7 @@ judge: 6 questions, 0.000 USD
 | A migration checks each new file before it writes it | MET | crates/mu-server/src/migrate.rs:359 — "check_load(snapshot, server_check, &file.path, &text)?;"; crates/mu-server/tests/config_migration.rs:250 — "assert_eq!(read(root, "clients/global.toml"), "echo_mode = \\"hide\\"\\n");"; crates/mu-server/tests/config_migration.rs:251 — "assert!(!root.join("clients/global.toml.before-bad-echo").exists());" |  | 6 |
 | A failed run puts back each file that it changed | MET | crates/mu-server/src/migrate.rs:271 — "for (path, bytes) in self.files.iter().rev() {"; crates/mu-server/src/migrate.rs:321 — "let not_back = undo.run(root);"; crates/mu-server/tests/config_migration.rs:273 — "assert_eq!(error.path, "clients/global.toml");"; crates/mu-server/tests/config_migration.rs:300 — "read(root, "clients/devices/laptop.toml.before-echo-mode")," |  | 6 |
 | A migration writes a file only if nobody changed it | MET | crates/mu-server/src/migrate.rs:378 — "if now.as_deref() != Some(file.bytes.as_slice()) {"; crates/mu-server/tests/config_migration.rs:312 — "assert_eq!(read(root, "clients/global.toml"), "echo_mode = \\"show\\"\\n");" |  | 6 |
-| mu migrate --restore puts back a migrated file | PARTIAL | crates/mu-server/src/migrate.rs:523 — "if kind.is_dir() {"; crates/mu-server/src/migrate.rs:489 — "if applied(step, &old).as_deref() != Some(present.as_str()) {"; crates/mu-server/tests/config_migration.rs:333 — "assert_eq!(restored.files, ["clients/global.toml"]);"; crates/mu-cli/tests/migrate.rs:200 — "output.status.success() && stdout(&output).contains("nothing to restore")," | The code breaks "WHERE the user gives `--restore`, `mu migrate` SHALL list each file that has a copy `<file>.before-<step>` and that it can put back". Input: <dir>/clients is a symbolic link to another directory, which config-store counts as a directory; a migration through the link changed clients/global.toml and left clients/global.toml.before-<step>. copies_in does not enter the linked clients/, so mu migrate --restore prints nothing to restore and --apply puts nothing back (ver-1). The four scenarios hold and have tests. | 6 |
+| mu migrate --restore puts back a migrated file | PARTIAL | crates/mu-server/src/migrate.rs:443 — "pub fn restore(root: &Path, steps: &[Step], apply: bool) -> Result<Restored, String> {"; crates/mu-server/src/migrate.rs:489 — "if applied(step, &old).as_deref() != Some(present.as_str()) {"; crates/mu-cli/src/migrate_verb.rs:430 — "run.line("nothing to restore");"; crates/mu-cli/src/migrate_verb.rs:515 — "run.failure(&format!("{}: {reason}", dir.join(path).display()));"; crates/mu-server/tests/config_migration.rs:333 — "assert_eq!(restored.files, ["clients/global.toml"]);"; crates/mu-server/tests/config_migration.rs:372 — "assert_eq!(restored.refused[0].0, "clients/global.toml");"; crates/mu-cli/tests/migrate.rs:200 — "output.status.success() && stdout(&output).contains("nothing to restore")," | The code breaks "WHERE the user gives `--restore`, `mu migrate` SHALL list each file that has a copy `<file>.before-<step>` and that it can put back". Input: on a file system that ignores case, <dir>/Clients/global.toml holds echo_mode = "hide", which config-store counts as a client layer; a migration with echo-mode changes it and leaves Clients/global.toml.before-echo-mode. copies_in names the file Clients/global.toml, FileKind::of gives World, the ClientLayer step does not match, and the restore prints nothing to restore and puts nothing back (ver-1). The linked directory of R-27 now restores, and the four scenarios hold and have tests. | 7 |
 | A running server runs the migration of its configuration | MET | crates/mu-server/src/service.rs:1331 — "let outcome = self.store.migrate(restore).await.map_err(\|error\| {"; crates/mu-server/src/service.rs:1339 — "self.store.apply(self.portal.clone(), recipe).await;"; crates/mu-server/src/store.rs:1942 — "migrate::run(root, &snapshot, store.steps, &\|entry\| {"; crates/mu-cli/src/migrate_verb.rs:388 — "Found::Server { .. } => call(target, false)?,"; crates/mu-cli/src/migrate_verb.rs:402 — "match migrate::run(dir, snapshot, STEPS, &check) {"; crates/mu-server/tests/config_migration.rs:609 — "assert_eq!(files, [("clients/global.toml", vec!["echo-mode"])]);"; crates/mu-server/tests/config_migration.rs:616 — "("hide", Some("clients/global.toml"))"; crates/mu-server/tests/config_migration.rs:629 — "assert_eq!(files(dir.path()), before);"; crates/mu-server/tests/config_migration.rs:656 — "notices.len() == 1 && notices[0].contains("echo-mode")," |  | 6 |
 | The release list of steps | MET | crates/mu-server/src/migrate.rs:70 — "pub const STEPS: &[Step] = &[];"; crates/mu-server/src/migrate.rs:95 — "pub fn check_names<'a>(names: impl IntoIterator<Item = &'a str>) -> Result<(), String> {"; crates/mu-cli/src/server.rs:399 — ".migration_steps(STEPS)"; crates/mu-server/src/migrate.rs:549 — "r#""echo" comes twice, "Echo" is no step name, "" is no step name"#"; crates/mu-server/src/migrate.rs:551 — "assert_eq!(check_names(STEPS.iter().map(\|step\| step.name)), Ok(()));" |  | 6 |
 | mu doctor prints one line for each check | MET | crates/mu-cli/src/doctor_verb.rs:177 — "let mut findings = journal(looked);"; crates/mu-cli/src/doctor_verb.rs:162 — "let _ = writeln!(out, "{}: {}: {text}", finding.check, finding.level.word());"; crates/mu-cli/tests/doctor.rs:136 — "["journal", "pictures", "configuration", "socket", "server"]," |  | 6 |
@@ -75,7 +74,7 @@ judge: 6 questions, 0.000 USD
 | mu doctor starts no server | MET | crates/mu-cli/src/doctor_verb.rs:378 — "Found::Nothing => Finding::note(CHECK, format!("no server runs on {socket}")),"; crates/mu-cli/src/migrate_verb.rs:106 — "Ok(Listening::Nothing) => Found::Nothing,"; crates/mu-cli/tests/doctor.rs:202 — "assert!(!socket.exists());" |  | 6 |
 | The check of the journal reports its migration state | MET | crates/mu-cli/src/doctor_verb.rs:191 — "return vec![Finding::ok(CHECK, "a journal in memory".to_owned())];"; crates/mu-cli/src/doctor_verb.rs:202 — "format!("{shown}: format {from}, this build writes the format {to}: {MIGRATE}"),"; crates/mu-cli/src/doctor_verb.rs:215 — "format!("{shown}: not a journal file of mu; no command fixes it"),"; crates/mu-cli/tests/doctor.rs:220 — "&["problem", show(&journal), "format 2", "mu migrate --apply"],"; crates/mu-cli/tests/doctor.rs:241 — "&["problem", show(&journal), "format 4"],"; crates/mu-cli/tests/doctor.rs:277 — "holds(&line_of(&output, "journal"), &["ok", "memory"]);" |  | 6 |
 | The check of the pictures file reports and asks nothing | MET | crates/mu-cli/src/doctor_verb.rs:251 — "format!("{shown}: not a pictures file, so the server replaces it"),"; crates/mu-server/src/images/store.rs:319 — "let Some(header) = mu_core::sqlite::sqlite_header(path)?"; crates/mu-cli/tests/doctor.rs:307 — "holds(&line_of(&output, "pictures"), &["note", show(&file)]);" |  | 6 |
-| The check of the configuration reports each bad file and each old form | PARTIAL | crates/mu-cli/src/doctor_verb.rs:261 — "let Some(dir) = dir.filter(\|dir\| dir.is_dir()) else {"; crates/mu-cli/src/doctor_verb.rs:285 — "let notices = load_notices(&snapshot, steps, &check);"; crates/mu-cli/tests/doctor.rs:338 — "assert_eq!(problems.len(), 4, "{problems:#?}");"; crates/mu-cli/src/doctor_verb.rs:448 — "texts.iter().any(\|text\| text.contains("clients/global.toml")" | The code breaks "The check `configuration` SHALL load the configuration directory as the server does, with no write." Input: mu doctor --config <dir>/conf where <dir>/conf is a regular file. The server stops at DirSnapshot::take with 'Not a directory', but the is_dir filter at doctor_verb.rs:261 makes the check print 'configuration: ok: <dir>/conf: no directory' and exit 0 (ver-1). The four scenarios hold and have tests. | 6 |
+| The check of the configuration reports each bad file and each old form | MET | crates/mu-cli/src/doctor_verb.rs:263 — "let Some(dir) = dir.filter(\|dir\| !absent(dir)) else {"; crates/mu-cli/src/doctor_verb.rs:377 — "fs::metadata(path).is_err_and(\|error\| error.kind() == std::io::ErrorKind::NotFound)"; crates/mu-core/src/world/snapshot.rs:98 — "if !metadata.is_dir() {"; crates/mu-server/src/store.rs:416 — "let mut notices = world_notices(steps, snapshot);"; crates/mu-cli/src/doctor_verb.rs:307 — "for file in migrate::plan(&snapshot, steps) {"; crates/mu-cli/tests/doctor.rs:338 — "assert_eq!(problems.len(), 4, "{problems:#?}");"; crates/mu-cli/tests/doctor.rs:319 — "&["problem", "characters/alpha/aria.toml", "port"],"; crates/mu-cli/tests/doctor.rs:359 — "&["problem", "clients/devices/laptop.toml"],"; crates/mu-cli/src/doctor_verb.rs:455 — "&& text.contains("echo-mode")"; crates/mu-cli/tests/doctor.rs:583 — "&["problem", show(&conf)]," |  | 7 |
 | The check of the socket directory | MET | crates/mu-cli/src/doctor_verb.rs:366 — ""{shown}: the mode {mode:04o} gives access to other users: run mu doctor --fix""; crates/mu-cli/src/doctor_verb.rs:371 — "Finding::ok(CHECK, format!("{shown}: private, mode {mode:04o}"))"; crates/mu-cli/tests/doctor.rs:374 — "&["problem", show(&run), "0755"],"; crates/mu-cli/tests/doctor.rs:386 — "holds(&line_of(&output, "socket"), &["ok"]);" |  | 6 |
 | The check of the server | MET | crates/mu-cli/src/doctor_verb.rs:389 — "match build_of(status, binary_mark()) {"; crates/mu-cli/src/doctor_verb.rs:382 — ""{reason}: something listens on {socket} and gives no good answer; no command \\"; crates/mu-cli/tests/doctor.rs:411 — "&["problem", "mu server restart"],"; crates/mu-cli/tests/doctor.rs:429 — "holds(&line_of(&output, "server"), &["problem", show(&socket)]);" |  | 6 |
 | mu doctor checks the files of a running server | MET | crates/mu-cli/src/migrate_verb.rs:145 — "if from_line("config") {"; crates/mu-cli/src/migrate_verb.rs:183 — "if used.map(resolved) == Some(resolved(named)) {"; crates/mu-cli/tests/doctor.rs:461 — "holds(&stderr(&output), &[show(conf.path()), show(other.path())]);"; crates/mu-cli/tests/doctor.rs:472 — "assert_ne!(output.status.code(), Some(2), "{}", stderr(&output));"; crates/mu-cli/tests/doctor.rs:542 — "holds(&line_of(&output, "journal"), &["ok", show(&journal)]);" |  | 6 |
@@ -110,10 +109,6 @@ judge: 6 questions, 0.000 USD
 | A failure at the second file | crates/mu-server/tests/config_migration.rs: a_failed_run_puts_back_each_file | covered | pass | 6 |
 | A failed run keeps an earlier copy | crates/mu-server/tests/config_migration.rs: a_failed_run_keeps_an_earlier_copy | covered | pass | 6 |
 | A hand edit during a run | crates/mu-server/tests/config_migration.rs: a_hand_edit_during_a_run | covered | pass | 6 |
-| A restore after a migration | crates/mu-server/tests/config_migration.rs: a_restore_after_a_migration | covered | pass | 6 |
-| A restore with no apply | crates/mu-server/tests/config_migration.rs: a_restore_with_no_apply | covered | pass | 6 |
-| A file edited after the migration | crates/mu-server/tests/config_migration.rs: a_file_edited_after_the_migration | covered | pass | 6 |
-| The verb with nothing to restore | crates/mu-cli/tests/migrate.rs: the_verb_with_nothing_to_restore | covered | pass | 6 |
 | A migration through the server | crates/mu-server/tests/config_migration.rs: a_migration_through_the_server | covered | pass | 6 |
 | A server with nothing to migrate | crates/mu-server/tests/config_migration.rs: a_server_with_nothing_to_migrate | covered | pass | 6 |
 | A restore through the server | crates/mu-server/tests/config_migration.rs: a_restore_through_the_server | covered | pass | 6 |
@@ -133,9 +128,6 @@ judge: 6 questions, 0.000 USD
 | A server with a memory journal | crates/mu-cli/tests/doctor.rs: a_server_with_a_memory_journal | covered | pass | 6 |
 | A memory journal with no server | crates/mu-cli/tests/doctor.rs: a_memory_journal_with_no_server | covered | pass | 6 |
 | A pictures file that is not a database | crates/mu-cli/tests/doctor.rs: a_pictures_file_that_is_not_a_database | covered | pass | 6 |
-| A bad world file | crates/mu-cli/tests/doctor.rs: a_bad_world_file | covered | pass | 6 |
-| Each bad file at once | crates/mu-cli/tests/doctor.rs: each_bad_file_at_once | covered | pass | 6 |
-| A bad client layer | crates/mu-cli/tests/doctor.rs: a_bad_client_layer | covered | pass | 6 |
 | A file in an old form | crates/mu-cli/src/doctor_verb.rs: a_file_in_an_old_form | covered | pass | 6 |
 | An open socket directory | crates/mu-cli/tests/doctor.rs: an_open_socket_directory | covered | pass | 6 |
 | A private socket directory | crates/mu-cli/tests/doctor.rs: a_private_socket_directory | covered | pass | 6 |
@@ -148,93 +140,104 @@ judge: 6 questions, 0.000 USD
 | A fix of an old journal | crates/mu-cli/tests/doctor.rs: a_fix_of_an_old_journal | covered | pass | 6 |
 | A fix of an open socket directory | crates/mu-cli/tests/doctor.rs: a_fix_of_an_open_socket_directory | covered | pass | 6 |
 | A problem that no fix solves | crates/mu-cli/tests/doctor.rs: a_problem_that_no_fix_solves | covered | pass | 6 |
+| A restore after a migration | crates/mu-server/tests/config_migration.rs: a_restore_after_a_migration | covered | pass | 7 |
+| A restore with no apply | crates/mu-server/tests/config_migration.rs: a_restore_with_no_apply | covered | pass | 7 |
+| A file edited after the migration | crates/mu-server/tests/config_migration.rs: a_file_edited_after_the_migration | covered | pass | 7 |
+| The verb with nothing to restore | crates/mu-cli/tests/migrate.rs: the_verb_with_nothing_to_restore | covered | pass | 7 |
+| A bad world file | crates/mu-cli/tests/doctor.rs: a_bad_world_file | covered | pass | 7 |
+| Each bad file at once | crates/mu-cli/tests/doctor.rs: each_bad_file_at_once | covered | pass | 7 |
+| A bad client layer | crates/mu-cli/tests/doctor.rs: a_bad_client_layer | covered | pass | 7 |
+| A file in an old form | crates/mu-cli/src/doctor_verb.rs: tests::a_file_in_an_old_form | covered | not-run | 7 |
 
 ### Not run
 
-None.
+- A file in an old form: no verification run names this row
 
 ## Verification runs
 
-- exit 0: `cargo tree -p mu-cli --locked -i toml_edit` (round 6)
-- exit 0: `cargo nextest run -p mu-server --locked -E 'binary(config_migration) + test(steps) + test(same_text)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(restore) + test(edited)'` (round 6)
-- exit 0: `cargo nextest run -p mu-core -p mu-server --locked -E 'package(mu-core) + binary(config_migration) + binary(store)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(through_the_server) + test(nothing_to_migrate)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(a_reload_after_a_migration)'` (round 6)
-- exit 0: `cargo nextest run -p mu-core -p mu-server --locked -E 'test(the_state_of_a) + test(state)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(server_config)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test migrate --locked` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(doctor) + test(a_file_in_an_old_form) + test(status)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(fix) + test(no_fix)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test cli --locked -E 'test(help)'` (round 6)
-- exit 0: `mise run lint:changes` (round 6)
-- exit 0: `mise run check && mise run lint:specs` (round 6)
-- exit 0: `gh issue view 543 --json comments --jq '.comments[-1].body'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --lib --locked -E 'test(/(^|::)a_file_in_an_old_form$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --lib --locked -E 'test(/(^|::)an_old_server_toml_at_start$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test cli --locked -E 'test(/(^|::)help_for_one_verb$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test cli --locked -E 'test(/(^|::)help_lists_verbs$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(/(^|::)a_reload_after_a_migration$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_bad_client_layer$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_bad_world_file$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_current_journal$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_file_that_is_not_a_journal$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_fix_of_an_old_journal$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_fix_of_an_open_socket_directory$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_flag_that_names_another_directory$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_flag_that_names_the_same_directory$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_journal_of_a_later_format$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_journal_of_an_older_format$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_listener_that_does_not_answer$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_memory_journal_with_no_server$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_pictures_file_that_is_not_a_database$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_private_socket_directory$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_problem_that_no_fix_solves$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_server_of_another_build$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_server_of_the_same_build$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_server_with_a_memory_journal$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)an_installation_with_no_fault$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)an_open_socket_directory$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)an_open_socket_directory_stays_as_it_is$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)an_unknown_flag$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)doctor_changes_nothing$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)each_bad_file_at_once$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)no_server$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)one_problem$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)the_directory_of_the_server$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)a_flag_that_names_another_journal$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)a_held_journal_of_an_older_format$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)a_journal_of_the_format_1$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)a_journal_that_does_not_check$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)a_pending_journal_migration$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)no_server_is_started$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)nothing_pending$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)the_verb_with_nothing_to_restore$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_names_of_the_steps$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_bad_file_in_no_old_form$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_comment_stays$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_copy_of_other_bytes_stops_the_run$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_failed_run_keeps_an_earlier_copy$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_failed_run_puts_back_each_file$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_file_edited_after_the_migration$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_file_in_an_old_form$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_file_of_another_kind$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_hand_edit_during_a_run$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_migration_through_the_server$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_restore_after_a_migration$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_restore_through_the_server$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_restore_with_no_apply$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_server_with_nothing_to_migrate$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_start_keeps_the_old_file$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_step_that_gives_a_bad_file$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)an_old_client_layer_at_start$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)an_old_world_file_at_start$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)the_copy_of_a_migrated_file$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)two_steps_on_one_file$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)the_variables_of_the_journal_with_a_server$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)the_variables_of_the_paths_with_a_server$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_failed_fix_lets_the_next_fix_run$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)a_failed_directory_keeps_the_line_of_the_journal$/)'` (round 6)
+- exit 0: `cargo tree -p mu-cli --locked -i toml_edit` (round 7)
+- exit 0: `cargo nextest run -p mu-server --locked -E 'binary(config_migration) + test(steps) + test(same_text)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(restore) + test(edited)'` (round 7)
+- exit 0: `cargo nextest run -p mu-core -p mu-server --locked -E 'package(mu-core) + binary(config_migration) + binary(store)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(through_the_server) + test(nothing_to_migrate)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(a_reload_after_a_migration)'` (round 7)
+- exit 0: `cargo nextest run -p mu-core -p mu-server --locked -E 'test(the_state_of_a) + test(state)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(server_config)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test migrate --locked` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(doctor) + test(a_file_in_an_old_form) + test(status)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(fix) + test(no_fix)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test cli --locked -E 'test(help)'` (round 7)
+- exit 0: `mise run lint:changes` (round 7)
+- exit 0: `mise run check && mise run lint:specs` (round 7)
+- exit 0: `gh issue view 543 --json comments --jq '.comments[-1].body'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --lib --locked -E 'test(/(^|::)a_file_in_an_old_form$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --lib --locked -E 'test(/(^|::)an_old_server_toml_at_start$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test cli --locked -E 'test(/(^|::)help_for_one_verb$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test cli --locked -E 'test(/(^|::)help_lists_verbs$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(/(^|::)a_reload_after_a_migration$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_bad_client_layer$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_bad_world_file$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_current_journal$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_file_that_is_not_a_journal$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_fix_of_an_old_journal$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_fix_of_an_open_socket_directory$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_flag_that_names_another_directory$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_flag_that_names_the_same_directory$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_journal_of_a_later_format$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_journal_of_an_older_format$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_listener_that_does_not_answer$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_memory_journal_with_no_server$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_pictures_file_that_is_not_a_database$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_private_socket_directory$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_problem_that_no_fix_solves$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_server_of_another_build$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_server_of_the_same_build$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_server_with_a_memory_journal$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)an_installation_with_no_fault$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)an_open_socket_directory$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)an_open_socket_directory_stays_as_it_is$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)an_unknown_flag$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)doctor_changes_nothing$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)each_bad_file_at_once$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)no_server$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)one_problem$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)the_directory_of_the_server$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)a_flag_that_names_another_journal$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)a_held_journal_of_an_older_format$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)a_journal_of_the_format_1$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)a_journal_that_does_not_check$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)a_pending_journal_migration$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)no_server_is_started$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)nothing_pending$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)the_verb_with_nothing_to_restore$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_names_of_the_steps$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_bad_file_in_no_old_form$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_comment_stays$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_copy_of_other_bytes_stops_the_run$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_failed_run_keeps_an_earlier_copy$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_failed_run_puts_back_each_file$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_file_edited_after_the_migration$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_file_in_an_old_form$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_file_of_another_kind$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_hand_edit_during_a_run$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_migration_through_the_server$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_restore_after_a_migration$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_restore_through_the_server$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_restore_with_no_apply$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_server_with_nothing_to_migrate$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_start_keeps_the_old_file$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_step_that_gives_a_bad_file$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)an_old_client_layer_at_start$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)an_old_world_file_at_start$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)the_copy_of_a_migrated_file$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)two_steps_on_one_file$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)the_variables_of_the_journal_with_a_server$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)the_variables_of_the_paths_with_a_server$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_failed_fix_lets_the_next_fix_run$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)a_failed_directory_keeps_the_line_of_the_journal$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(/(^|::)a_restore_through_a_linked_directory$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(/(^|::)a_configuration_path_that_is_a_file$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(/(^|::)a_configuration_path_that_is_a_file$/)'` (round 7)
 
 ## Dropped
 
@@ -242,31 +245,13 @@ None.
 
 ## Lens notes
 
-- verify: Every task of apply.json is done, and tasks.md has no Post-merge group, so no open-task finding.
-- verify: Read check of task 5.1 holds: stored-data.md states the named step with toml_edit, the list STEPS as the place, the test in config_migration.rs that migrates an old file and shows that it loads, and that SQLite files keep rusqlite_migration.
-- verify: Read checks of task 5.2 hold: configuration-ownership.md states the writer with and without a server, the copy, the undo of a failed run and the restore; telemetry.md names the two attributes of config.migration and that it holds no path.
-- verify: Read check of task 5.3 holds: guides/doctor.md states each check, the two fixes of --fix, that mu migrate writes only with --apply, where the copies go and how a file goes back.
-- verify: D1 holds at head: DoctorArgs and MigrateArgs flatten ConfigArgs and JournalArgs, with --fix, --apply and --restore.
-- verify: The Test of each invariant I1 to I9 exists at head under the path that design.md names.
-- verify: Prior row R-26 belongs to the requirement mu migrate --apply runs each pending migration, which another batch grades.
-- verify: Batch 2 graded only 'An old form names the migration' and 'The server never migrates a configuration file by itself'. All tasks in apply.json are done; batch 2 reads no read checks.
-- verify: The old-form note reaches each place that the sentence covers: world errors at a start (store.rs:1238) and at a reload (world_notices with noted), client layers and layout files at both (with_old_forms on State::Bad), and server.toml at a start (server.rs:333) and at a reload (the ServerCheck at server.rs:390). Only the Store::open of tests runs with no steps.
-- verify: I4 holds: in mu-server, apply runs only in migrate.rs (same_text_twice, the in-memory chain of plan, migrate_file), and only Store::migrate, which the MigrateConfig handler at service.rs:1331 calls, writes. The store calls only old_forms, which runs find. a_start_keeps_the_old_file exists and checks the bytes and that no copy exists after a start and a ReloadConfig.
-- verify: Waits: an_old_client_layer_at_start and a_start_keeps_the_old_file wait in Serving::start until a UnixStream connect succeeds. That shows the socket of the host is listening, which is the state that the next RPC needs. The notices are reported synchronously inside builder.open(), before the wait. No unproven wait.
-- verify: unlisted-edge: a world error whose place is a world id and not a file path, such as the field error 'no layer sets it' from resolve.rs:561, gets no old-form note, because old_form_note looks up error.path() in the snapshot. A step that changes only a value can cause this; a renamed key fails earlier in the parse, with the file as its place. The sentence covers the error 'for that file', and this error is for the world, so this is no defect.
-- verify: R-26 is gone: migrate_verb prints run.out through print_filtered before done? returns the error of the directory (migrate_verb.rs:231-232), and a_failed_directory_keeps_the_line_of_the_journal asserts the line of the journal on stdout with exit 1.
-- verify: mu migrate --restore with no --apply names a file that it cannot put back through crate::warn and exits 0 (migrate_verb.rs:432-436). The sentence of the restore requirement that asks for status 1 reads as a part of the put-back, as the guide doctor.md says, so this is no finding; a reader who reads it for the list too would want run.failure there.
-- verify: A refusal of a restore through the server prints its path twice: service.rs:417 writes the notice text as '<path>: <reason>', and show in migrate_verb.rs:507 puts '<dir>/<path>: ' in front of that text.
-- verify: The waits of the new tests hold: Serving::start of config_migration.rs waits for a connect that succeeds, which proves the listen of the host; ServerBuilder::start of the mu-cli tests waits for the serving line.
-- verify: A running server runs the migration of its configuration: the handler migrate_config (service.rs:1324) runs Store::migrate, which takes the write lock, runs migrate::run or migrate::restore and reloads (store.rs:1932, write_locked at 1895), then calls store.apply as ReloadConfig does. The verb calls MigrateConfig with a server (migrate_verb.rs:388 and 439) and runs migrate::run with STEPS in its own process with none (migrate_verb.rs:402). The verb path with a server has no binary test, because STEPS ships empty, which Not covered of design.md lists.
-- verify: If the caller of MigrateConfig goes away while the handler awaits store.migrate, the spawned write still writes the files and runs reload_locked, but store.apply (service.rs:1339) never runs, so no world edit reaches the portal until the next reload. A migrated world file holds the same meaning as before, so no wrong result was found; no finding.
-- verify: A refused file of a restore through the server prints its path twice: service.rs:417 puts the path into the text of the notice, and show in migrate_verb.rs:507 prefixes the path again. The local restore prints it once. This belongs to the restore requirement of another batch and changes no grade here.
-- verify: The release list of steps: STEPS is empty at head (migrate.rs:70), so the second assertion of the_names_of_the_steps holds trivially today, but it fails as soon as a bad step joins STEPS, and the first assertion proves check_names on the bad list with its exact text. mu server gives STEPS to the host (crates/mu-cli/src/server.rs:399).
-- verify: unlisted-edge: a server whose binary mark or the mark of mu cannot be read gives Build::Unknown, and the check server prints a note (doctor_verb.rs:402). No scenario covers it, and the requirement names only the same build and another build.
-- verify: unlisted-edge: an error of a fix of a migration in mu doctor --fix goes to stderr through Run::failure of migrate_verb.rs, so it starts with 'mu migrate:' and not 'mu doctor:'. No scenario names the prefix.
-- verify: Outside this batch: snapshot() of migrate_verb.rs:282 has the same is_dir filter as ver-1, so mu migrate with --config naming a regular file prints 'nothing to migrate' where the server refuses the path. The batch that grades the mu migrate requirements owns that grade.
-- verify: Waits: the tests with a server wait for the serving line through ServerBuilder::start, and the verb under test reads the files of the directory itself after the connection, so no step of these tests depends on a state that the wait does not prove. a_listener_that_does_not_answer binds the listener before it spawns mu. No unproven wait found.
-- verify: Invariants I1 and I9 name tests that exist at head: doctor_changes_nothing, a_pending_journal_migration, the_directory_of_the_server, a_flag_that_names_another_directory and a_flag_that_names_the_same_directory.
+- verify: R-27 is gone: copies_in now follows a link to a directory through fs::metadata (crates/mu-server/src/migrate.rs:525), and a_restore_through_a_linked_directory (crates/mu-server/tests/config_migration.rs:338) fails without that follow, because the old walk never entered the linked clients/.
+- verify: R-29 is gone: the check socket calls checked_dir of crates/mu-cli/src/socket.rs (crates/mu-cli/src/doctor_verb.rs:336) and uses the mode only for its text.
+- verify: R-30 stays below MET for a new reason: the linked directory now restores, but a top-level clients directory in another case does not (ver-1).
+- verify: R-28 and R-31 belong to the requirement of batch 2 and are not read here.
+- verify: unlisted-edge: copies_in enters each directory once by device and inode in read_dir order, where the snapshot enters a directory once per path. A top-level link such as alias -> clients that the walk enters first names the copies alias/..., and the copies of clients/ are then not found. Not confirmed against the world loader, so no finding.
+- verify: R-28 and R-31: the is_dir filter is gone. configuration() at crates/mu-cli/src/doctor_verb.rs:263 treats only a NotFound metadata error as no directory (absent at line 376), the same rule as DirSnapshot::take at crates/mu-core/src/world/snapshot.rs:93-101, which the store also calls. A regular file or an unreadable path now reaches DirSnapshot::take and gives a problem line. The test a_configuration_path_that_is_a_file at crates/mu-cli/tests/doctor.rs:576 asserts problem, the path and exit 1, and a verification run passed it. Both rows are closed by this round.
+- verify: Cosmetic only: for a path that is no directory, the problem text is '<dir>: <ConfigError>', and ConfigError already names the root, so the path can show twice. No requirement states the form of that text.
 
 ## Ledger
 
@@ -298,11 +283,13 @@ None.
 | R-24 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"mu doctor checks the files of a running server"] | resolved | resolved in round 4 from fixed b122d63ebc699f68f7953d4ed25e0e462b85e57d | 3 |  |  | the requirement 'mu doctor checks the files of a running server' is PARTIAL: The code breaks "WHEN a server answers, `mu doctor` SHALL check the directory and the journal of that server, and SHALL ignore the variables of the paths." Input: a server answers, and the environment holds MU_JOURNAL_KIND=memory and MU_JOURNAL_FILE=<path> with no flag. look() calls journal.choice() before the server branch, gets FILE_WITH_MEMORY and exits 2, so the variables decide the result and no check of the server's files runs (ver-1). The three scenarios hold and have tests. |
 | R-25 | 3 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"mu doctor --fix runs each fix that it can"] | resolved | resolved in round 5 from fixed 2b3f5f6e2eec545fbabac46f73d839306e9ba7e2 | 4 |  |  | the requirement 'mu doctor --fix runs each fix that it can' is PARTIAL: The code breaks "It SHALL then run each check again and print the lines of the second run." Input: mu doctor --fix with a journal of the format 1, a --config directory of mode 0000 and a socket directory of mode 0755. pending() fails at the snapshot before it migrates the journal, and the ? at doctor_verb.rs:140 ends the run: no journal migration, no mode 0700, no second report (ver-2). The three scenarios hold and have tests. |
 | R-26 | 5 | 6 | blocker | in-change | wrong-behaviour | ["artifact",["specs/data-migration/spec.md","Requirement: mu migrate --apply runs each pending migration"],"and print one line for each migration that ran."] | resolved | resolved in round 6 from fixed cfd68261b0a3a60cf09297ae2a4bced1920892d8 | 5 |  | severity? should-fix 0.87 | The fix of R-22 makes pending() migrate the journal before it returns the error of an unreadable configuration directory. mu migrate --apply then returns that error through the ? at migrate_verb.rs:228 before it prints run.out, so the journal migration runs but its line never prints. This breaks 'print one line for each migration that ran'. Input: a journal of the format 1, --config naming a directory of mode 0000, and mu migrate --apply with no server. The journal moves to the format 3 and gets its copy j.db.format-1, but stdout is empty and stderr has only the error of the directory. |
-| R-27 | 6 | 6 | blocker | in-change | wrong-behaviour | ["path","crates/mu-server/src/migrate.rs",520] | fixed | 5b4e35a7d8c9734143356daaa869ef6e32f792b4 | 6 |  |  | The restore finds no copy under a linked directory. copies_in walks the directory with DirEntry::file_type, which does not follow a link, so a link to a directory (such as <dir>/clients linked to another directory, which config-store counts as a directory) is never entered. The run of the migration takes its plan from DirSnapshot, which follows such a link, and writes the file and its copy through it. So after a migration of clients/global.toml through a linked clients/, mu migrate --restore and --restore --apply (and MigrateConfig with restore) print nothing to restore and put nothing back, though the copy clients/global.toml.before-<step> exists. |
-| R-28 | 6 | 6 | blocker | in-change | wrong-behaviour | ["path","crates/mu-cli/src/doctor_verb.rs",261] | fixed | 5b4e35a7d8c9734143356daaa869ef6e32f792b4 | 6 |  | severity? should-fix 0.81 | The check configuration treats any path that is not a directory as a missing directory and reports ok. With --config naming a regular file, mu server stops at DirSnapshot::take with 'Not a directory', but mu doctor prints 'configuration: ok: <path>: no directory' and exits 0. The same happens for a path whose metadata cannot be read (is_dir() is false on an error), where the server stops with the error of the read. So the check does not load the directory as the server does. |
-| R-29 | 6 | 6 | should-fix | in-change | drift | ["artifact",["design.md","D3: The checks of mu doctor and the report"],"The check `socket` calls `checked_dir` of `crates/mu-cli/src/socket.rs` with no change of the directory."] | fixed | 5b4e35a7d8c9734143356daaa869ef6e32f792b4 | 6 |  |  | D3 says the check socket calls checked_dir of socket.rs. The code does not call it: socket() repeats the rule of checked_dir (symlink_metadata, is_dir, owner, mode & 0o077) in doctor_verb.rs. The two copies of the rule of a private socket directory can change apart, and then mu doctor reports ok for a directory that mu server refuses. design.md records no deviation. |
-| R-30 | 6 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"mu migrate --restore puts back a migrated file"] | fixed | 5b4e35a7d8c9734143356daaa869ef6e32f792b4 | 6 |  |  | the requirement 'mu migrate --restore puts back a migrated file' is PARTIAL: The code breaks "WHERE the user gives `--restore`, `mu migrate` SHALL list each file that has a copy `<file>.before-<step>` and that it can put back". Input: <dir>/clients is a symbolic link to another directory, which config-store counts as a directory; a migration through the link changed clients/global.toml and left clients/global.toml.before-<step>. copies_in does not enter the linked clients/, so mu migrate --restore prints nothing to restore and --apply puts nothing back (ver-1). The four scenarios hold and have tests. |
-| R-31 | 6 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The check of the configuration reports each bad file and each old form"] | fixed | 5b4e35a7d8c9734143356daaa869ef6e32f792b4 | 6 |  |  | the requirement 'The check of the configuration reports each bad file and each old form' is PARTIAL: The code breaks "The check `configuration` SHALL load the configuration directory as the server does, with no write." Input: mu doctor --config <dir>/conf where <dir>/conf is a regular file. The server stops at DirSnapshot::take with 'Not a directory', but the is_dir filter at doctor_verb.rs:261 makes the check print 'configuration: ok: <dir>/conf: no directory' and exit 0 (ver-1). The four scenarios hold and have tests. |
+| R-27 | 6 | 7 | blocker | in-change | wrong-behaviour | ["path","crates/mu-server/src/migrate.rs",520] | resolved | resolved in round 7 from fixed 5b4e35a7d8c9734143356daaa869ef6e32f792b4 | 6 |  |  | The restore finds no copy under a linked directory. copies_in walks the directory with DirEntry::file_type, which does not follow a link, so a link to a directory (such as <dir>/clients linked to another directory, which config-store counts as a directory) is never entered. The run of the migration takes its plan from DirSnapshot, which follows such a link, and writes the file and its copy through it. So after a migration of clients/global.toml through a linked clients/, mu migrate --restore and --restore --apply (and MigrateConfig with restore) print nothing to restore and put nothing back, though the copy clients/global.toml.before-<step> exists. |
+| R-28 | 6 | 7 | blocker | in-change | wrong-behaviour | ["path","crates/mu-cli/src/doctor_verb.rs",261] | resolved | resolved in round 7 from fixed 5b4e35a7d8c9734143356daaa869ef6e32f792b4 | 6 |  | severity? should-fix 0.81 | The check configuration treats any path that is not a directory as a missing directory and reports ok. With --config naming a regular file, mu server stops at DirSnapshot::take with 'Not a directory', but mu doctor prints 'configuration: ok: <path>: no directory' and exits 0. The same happens for a path whose metadata cannot be read (is_dir() is false on an error), where the server stops with the error of the read. So the check does not load the directory as the server does. |
+| R-29 | 6 | 7 | should-fix | in-change | drift | ["artifact",["design.md","D3: The checks of mu doctor and the report"],"The check `socket` calls `checked_dir` of `crates/mu-cli/src/socket.rs` with no change of the directory."] | resolved | resolved in round 7 from fixed 5b4e35a7d8c9734143356daaa869ef6e32f792b4 | 6 |  |  | D3 says the check socket calls checked_dir of socket.rs. The code does not call it: socket() repeats the rule of checked_dir (symlink_metadata, is_dir, owner, mode & 0o077) in doctor_verb.rs. The two copies of the rule of a private socket directory can change apart, and then mu doctor reports ok for a directory that mu server refuses. design.md records no deviation. |
+| R-30 | 6 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"mu migrate --restore puts back a migrated file"] | fixed | 2d27ea969fb5745c9c253dcfdf55a00f7370f9e1 | 7 |  |  | the requirement 'mu migrate --restore puts back a migrated file' is PARTIAL: The code breaks "WHERE the user gives `--restore`, `mu migrate` SHALL list each file that has a copy `<file>.before-<step>` and that it can put back". Input: <dir>/clients is a symbolic link to another directory, which config-store counts as a directory; a migration through the link changed clients/global.toml and left clients/global.toml.before-<step>. copies_in does not enter the linked clients/, so mu migrate --restore prints nothing to restore and --apply puts nothing back (ver-1). The four scenarios hold and have tests. |
+| R-31 | 6 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The check of the configuration reports each bad file and each old form"] | resolved | resolved in round 7 from fixed 5b4e35a7d8c9734143356daaa869ef6e32f792b4 | 6 |  |  | the requirement 'The check of the configuration reports each bad file and each old form' is PARTIAL: The code breaks "The check `configuration` SHALL load the configuration directory as the server does, with no write." Input: mu doctor --config <dir>/conf where <dir>/conf is a regular file. The server stops at DirSnapshot::take with 'Not a directory', but the is_dir filter at doctor_verb.rs:261 makes the check print 'configuration: ok: <dir>/conf: no directory' and exit 0 (ver-1). The four scenarios hold and have tests. |
+| R-32 | 7 | 7 | blocker | in-change | unmet-requirement | ["path","crates/mu-server/src/migrate.rs",519] | fixed | 2d27ea969fb5745c9c253dcfdf55a00f7370f9e1 | 7 |  |  | copies_in names each found file by the name on disk, but the snapshot and the run name a top-level clients directory in another case `clients`, as config-store states for a file system that ignores case. On such a file system (the default on macOS), a migration of <dir>/Clients/global.toml with the step echo-mode writes Clients/global.toml.before-echo-mode. copies_in then gives the file the path Clients/global.toml, FileKind::of takes it for a world file (is_under_clients and the layout check compare the exact name clients), the ClientLayer step does not match, and mu migrate --restore prints nothing to restore and --restore --apply (and MigrateConfig with restore) puts nothing back. The same holds for Server.toml, which the snapshot names server.toml. |
+| R-33 | 7 | 7 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A file in an old form"] |  |  |  |  |  | covered row 'A file in an old form' has no verification run |
 
 ## Reviewed files
 
@@ -310,18 +297,18 @@ None.
 |---|---|---|
 | .changes/unreleased/Added-20261220-095915.551.yaml | d5c3fc215b41e4c2f80227e04410f6a071cde131 | sha256:af8cd08de4c1eca477715e10c95c32c2e6aaeabab217293d3b3225ba4ccac707 |
 | crates/mu-cli/src/bootstrap.rs | 259428731de7bc046cb260364deac07a0741cbc0 | sha256:a7f57b1730936b96226188fafa6ccaa864587ae91b6fd0ef05d1bc0cd59350a8 |
-| crates/mu-cli/src/doctor_verb.rs | 2da7c73909f8c556a102643989faf3a801101b71 | sha256:ea8a43668969522397604a1f8290b3a753a40fc3370690af1974630ea35429c7 |
+| crates/mu-cli/src/doctor_verb.rs | 7ac0601a4cdbfb55f2b12523c71f7e80d01bac96 | sha256:714f5d7bb92b6db78d337a7e0cec09f14499ab08b4c3096be10f0498d4f00892 |
 | crates/mu-cli/src/journal.rs | 8557d39b83886379114ca82e6d28cbd33b4a4687 | sha256:70e493f01217b673f3deaa778f773badca86db65e924f89ccf8feb67de28b4c2 |
 | crates/mu-cli/src/lib.rs | 4f79efcad5f4b6cc2813dfd9387d9c374467f740 | sha256:6819a4fa6cc0755360bdd2e2a667971f4a858d8a7f00ea0cc8c86e582126ed12 |
 | crates/mu-cli/src/main.rs | d3bf1fca958aa6f339fd6fd192abb0cf70827fea | sha256:f03309e1be57eb09dd74335103c43ed7c7404667514ff0116b0e77a15892779d |
-| crates/mu-cli/src/migrate_verb.rs | a61c73ff60ea07eff974d09b015b119502e3363f | sha256:f037524a00e6232bb58aee9637be1ff884d5a67c984582b4bee9015f495d9c43 |
+| crates/mu-cli/src/migrate_verb.rs | 57f7bf97e8697a669769c7b4589124f544dce6da | sha256:b84805908f0872fa474ebe69b999a0ba2991526f79acd3f22cf64982e1a9d0e7 |
 | crates/mu-cli/src/server.rs | c8fbba53db04e6da2e1085514e4e1a0868f6619a | sha256:87a1cc264306870e5a9649514b99a631e030e6af88dfd386876fae97bae93bf4 |
 | crates/mu-cli/src/server_config.rs | 6afb1659a1583433176905a3caa75514ab1e2715 | sha256:509e693dc22355ff72ff3058f1d2bbcd21963a38376612012811e3d4012cfc8e |
 | crates/mu-cli/src/server_control.rs | 7e76174d1f2106919d4f92ab309805eb8198b298 | sha256:457960e9158e06c313d59ef92daf1a5743a4d522753f527d31322b8d2f4c6df6 |
 | crates/mu-cli/tests/cli.rs | 9b8b750d8777e31535cc83837c5384f4bf3f3604 | sha256:3197f9d0f02f7c69002c562cb0b69c86875c9de2e4fa388f176fe869f083a67d |
 | crates/mu-cli/tests/config_store.rs | a9e6771072d632a1d7ae38fee118225dd7c646bd | sha256:b816227ef99241b7ad41c1060cc8f6f44496dd5ec4b2cdecca11b370a693a02f |
-| crates/mu-cli/tests/doctor.rs | 2f76e016cce26ddef6e2d83990498fee1607d9d1 | sha256:0d45a2c9aff4ee7d9b571e0859e6fa2c4d0794416b4cd778545e3f83252c50a9 |
-| crates/mu-cli/tests/migrate.rs | 4e7df46c8bb5ef645940ff6253e7037aedfb3775 | sha256:434636523881b993615516393baf5ed05627c9b5b6bc93b6b564776d6a4548b9 |
+| crates/mu-cli/tests/doctor.rs | 1985d7c12daa270f70b7c9210a64321d9f7d3f2c | sha256:ba5a5629fc5d226ca5195ebd426bdc703d5e13869f0d4b8b9430c5edc6f34f33 |
+| crates/mu-cli/tests/migrate.rs | b90904e0b5550e9aa1bf5f409765deb163563f39 | sha256:494169f1761c088469ea1fd1c93617653be05d891aa4f5d84c474e408ad94078 |
 | crates/mu-client/src/client.rs | ca3f8cd24b5c5b762c8d1a1dcfa30eac27b60ebf | sha256:4cd61f8b3dbe0badf18b4fbe3736a04e9c8cbfa011836ba33a4e9240f4c78a0f |
 | crates/mu-core/src/journal/migrate.rs | 22efd75f396b28c7a06528cad4e863ffd88536de | sha256:a6fcd309a935af056507366795368a80ff4dfa4bd8a267645687872f61e1c851 |
 | crates/mu-core/src/lib.rs | edaf45cd98a4f6a6b555b8a95447db7f9ee2fa66 | sha256:031b4b05479dbf8934f30c026ab7968c22ab68564bb759f34a3a446ed11a092c |
@@ -332,11 +319,11 @@ None.
 | crates/mu-server/src/host.rs | bee46d9a994092a24671f7ecdddd1839406712d6 | sha256:8d8a6e3bd61fb65576a3222a3db25474c24f9739aa619c80da064d3897c2fd39 |
 | crates/mu-server/src/images/store.rs | d0836452de29dfa1be53a46f2ab7f0d422dec3cf | sha256:34a08aac515aa5768436060b27d2a26514515ffa73de230f02068c66984de74e |
 | crates/mu-server/src/lib.rs | 69eb4194c9dfa4e44f2a82ec3894c1dc8822eb41 | sha256:cefd2b18552e046db46ad76275ac649f332242c6eb8134324442192c59659e5f |
-| crates/mu-server/src/migrate.rs | 40fa1b79a6282245e60aece4623a20efbf802933 | sha256:2ffe07c5bb9d46fcf83e225c20e6a3e0060c6420cd865366ca644497bffd7d48 |
+| crates/mu-server/src/migrate.rs | 3de02f5acc7829632f9d8bb01bed43883b2567c6 | sha256:93a72d7591c01113c58fbf7fbe03a12e6d0746fbd7ad0cecc842d6140dda50c8 |
 | crates/mu-server/src/service.rs | 809264734d57df8c7ae86e57a7a8c01d1dde675c | sha256:63f20dfb00b748b0d72395e9bb6cabd1c6dd7d6d91a009eaffc6a553b5009da7 |
 | crates/mu-server/src/store.rs | 5722e56c8b4e95ee6c670d9a6db736ae720e53d3 | sha256:a90ccb5d8ee9b55c7152c811c7007e3172cf0ed5887036a75c716d6a42c4e1d1 |
 | crates/mu-server/src/write.rs | a13cb8152e41939fb0aa1491aae13da9bc8912b7 | sha256:103a8ac0f197b009ba1fed8fc8343c8739563fe7c40d23c3b1b73df3c68be5c5 |
-| crates/mu-server/tests/config_migration.rs | 1792877d4d401ffab972a2255aef0d80c7828ca3 | sha256:12790d77be6b7ef02812ac40c49529f8b740dc31c0087725a25bfa5f37b83ec7 |
+| crates/mu-server/tests/config_migration.rs | 233f2f6d47f70f28e8f938d5be0bda07ddc23833 | sha256:5d1bab4ab9be5dbd710b508f4352ec9f71e6992ac89ea4f759eb6e1d2f19ef17 |
 | docs/src/content/docs/contributing/stored-data.md | e7d6cd16f0b991cb753fe2523af2840e42451f6b | sha256:26701ec1f21474593447573320cc283b0e6ac2efd27e04102b1a946fa37ae00a |
 | docs/src/content/docs/decisions/configuration-ownership.md | 5eb725b564b2cb6666fe059a58f4268466fd1579 | sha256:22883444d9e54a1e234fb4673811d7f9bf9fa1a89904d1904c9e0776052b0826 |
 | docs/src/content/docs/decisions/telemetry.md | 7b60b0107eb0dcdf4e21644d620262ba2d7c5387 | sha256:832760fb840f21c219a553e72f2ec7348cfbd403f7270d8560ff82890ea6a0f2 |
@@ -345,7 +332,7 @@ None.
 | openspec/changes/doctor/clarify.md | 33ef1b2c68bdaa708636d70830caf43739ac8145 |  |
 | openspec/changes/doctor/design.md | 201b82b159e97d71a000045174b2a3dc37c15fac |  |
 | openspec/changes/doctor/explore.md | 6b21f3744ce52be3bce426062e28c3e8e9903464 |  |
-| openspec/changes/doctor/proposal.md | 37f66aa89611dae2455967d36326bbbff70147f5 |  |
+| openspec/changes/doctor/proposal.md | 22e144f3d8ec4af07485eba1c91c8689c2962bef |  |
 | openspec/changes/doctor/specs/cli-entrypoint/spec.md | 56a5d8267e7a2b7d7a477037f04f87a7267781b2 |  |
 | openspec/changes/doctor/specs/config-store/spec.md | 31f0cf8b7dadbd6331aa328c9abf25a8066fa61b |  |
 | openspec/changes/doctor/specs/data-migration/spec.md | e69370fa526565239293197d203c96c5352d67a9 |  |
