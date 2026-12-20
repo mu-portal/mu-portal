@@ -1489,7 +1489,7 @@ fn quit_with_no_waiting_send_leaves_at_once() {
     assert_eq!(press(&mut app, ctrl('c')), [Effect::Quit]);
 }
 
-// Two presses of a key of `quit` within 2 seconds quit.
+// Two presses of a key of `client-quit` within 2 seconds quit.
 
 /// Presses `key` and gives true if the client quits.
 fn quits(app: &mut Client, key: KeyEvent) -> bool {
@@ -2922,7 +2922,7 @@ fn an_anti_idle_line_in_the_default_layout() {
     );
 }
 
-/// The worlds of [`two_worlds`] with the focus on `alpha/aria` and no mark.
+/// The worlds of [`two_worlds`] with `alpha/aria` as the current world and no mark.
 fn two_seen_worlds() -> Client {
     let mut app = two_worlds();
     press(&mut app, alt(KeyCode::Right));
@@ -6970,6 +6970,20 @@ fn a_key_of_the_menu_bound_to_none() {
         (menu_selected(&app), app.input()),
         (Some(0), "/la".to_owned())
     );
+}
+
+#[test]
+fn a_modified_key_of_a_menu_key_bound_to_none() {
+    let mut app = app(&["alpha/aria"]);
+    support::bind_keys(
+        &mut app,
+        &[(mu_config::KeyContext::Completion, &[("tab", "none")])],
+    );
+    draw(&mut app);
+    type_text(&mut app, "/la");
+    ctrl_space(&mut app);
+    press(&mut app, alt(KeyCode::Tab));
+    assert!(app.modal().is_none(), "Alt+Tab closes the menu");
 }
 
 #[test]

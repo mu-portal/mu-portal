@@ -41,7 +41,8 @@ pub struct Rig {
 }
 
 impl Rig {
-    /// A core with the worlds `alpha/aria` and `beta/bryn`, where the first one is the current world.
+    /// A core with the worlds `alpha/aria` and `beta/bryn`, where the first one is the current
+    /// world.
     pub fn new() -> Self {
         Self::with_config(reply("1"))
     }

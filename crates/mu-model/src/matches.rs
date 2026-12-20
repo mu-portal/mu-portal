@@ -112,12 +112,12 @@ impl State {
         own.chain(shared).collect()
     }
 
-    /// The players of the current world for the word before the byte `cursor` of `text`, or `None` if
-    /// the cursor is in no list of names, or the list holds a double quote. The word starts after the
-    /// last comma before the cursor, or after the last space in a list with no comma. A match starts
-    /// with the word in any case, and the list does not hold it yet. In a list that only spaces split,
-    /// a name with a space is no match after another name, or before two or more names. The rest of the
-    /// word after the cursor counts as a name.
+    /// The players of the current world for the word before the byte `cursor` of `text`, or `None`
+    /// if the cursor is in no list of names, or the list holds a double quote. The word starts
+    /// after the last comma before the cursor, or after the last space in a list with no comma. A
+    /// match starts with the word in any case, and the list does not hold it yet. In a list that
+    /// only spaces split, a name with a space is no match after another name, or before two or more
+    /// names. The rest of the word after the cursor counts as a name.
     fn players(&self, text: &str, cursor: usize) -> Option<Matches> {
         let focused = self.session.focused()?;
         let list = NameList::parse(text, focused.name_commands())?;

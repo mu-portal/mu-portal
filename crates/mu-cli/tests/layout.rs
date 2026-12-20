@@ -437,8 +437,8 @@ async fn shows(content: &str, wanted: &[&str]) {
     }
 }
 
-/// Asserts that `mu layout plan-show` of the file `content` fails with one line of stderr that holds
-/// each of `texts`.
+/// Asserts that `mu layout plan-show` of the file `content` fails with one line of stderr that
+/// holds each of `texts`.
 async fn bad_file(content: &str, texts: &[&str]) {
     let output = show_file(content).await;
     let stderr = stderr(&output);

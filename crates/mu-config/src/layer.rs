@@ -439,7 +439,7 @@ pub fn check_keys(
                         "{value} does not run in the completion menu: keys.completion binds modal-up, modal-down, modal-run, modal-close, modal-erase and client-quit"
                     ),
                     KeyContext::Arrange => format!(
-                        "{value} does not run in arrange mode: keys.arrange binds the arrange entries, editor-undo and client-quit"
+                        "{value} does not run in arrange mode: keys.arrange binds the entries of arrange mode other than arrange-start, editor-undo and client-quit"
                     ),
                 }));
             }

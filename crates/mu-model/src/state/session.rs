@@ -439,8 +439,8 @@ impl Session {
         self.focus = None;
     }
 
-    /// The world that takes the focus after the current world left the list: the next one that
-    /// is not gone, or else the first one. With no focus, it is the first one.
+    /// The world that becomes current after the current world left the list: the next one that
+    /// is not gone, or else the first one. With no current world, it is the first one.
     pub(crate) fn next_shown(&self) -> Option<usize> {
         let after = self
             .focus
@@ -450,7 +450,8 @@ impl Session {
             .map(|(index, _)| index)
     }
 
-    /// Marks the world at `index` as unseen, unless it is the current world. `true` if the mark is new.
+    /// Marks the world at `index` as unseen, unless it is the current world. `true` if the mark is
+    /// new.
     pub(crate) fn mark_unseen(&mut self, index: usize) -> bool {
         self.focus != Some(index) && !std::mem::replace(&mut self.worlds[index].unseen, true)
     }

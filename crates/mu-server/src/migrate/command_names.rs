@@ -15,8 +15,8 @@ pub const COMMAND_NAMES: Step = Step {
     sample: SAMPLE,
 };
 
-/// A layer with an old name in each keys table, a leader sequence, and a layout of a world that
-/// has the name of an old entry, which the step leaves.
+/// A layer with an old name in each keys table, a leader sequence, and a `[world-layouts]` value
+/// that is the name of an old entry, which the step leaves.
 const SAMPLE: &str = r#"# my keys
 [keys]
 "alt+n" = "focus-next" # next world
@@ -45,7 +45,7 @@ fn new_name(name: &str) -> Option<&'static str> {
         .map(|(_, new)| *new)
 }
 
-/// Each table of `file` that binds keys: `[keys]` and its tables of the modal, the completion
+/// The string value of each binding in `[keys]` and in its tables of the modal, the completion
 /// menu and arrange mode.
 fn bindings_mut(file: &mut DocumentMut) -> Vec<&mut Value> {
     let Some(keys) = file.get_mut(KEYS_TABLE).and_then(Item::as_table_like_mut) else {

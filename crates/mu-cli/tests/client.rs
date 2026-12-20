@@ -1099,7 +1099,7 @@ async fn a_key_and_a_command_give_the_same_focus() {
         let (_session, mut client) = attached().await;
         client.send(input);
         client
-            .wait_top("the focus on beta/bryn", |top| top.contains("[beta/bryn]"))
+            .wait_top("beta/bryn current", |top| top.contains("[beta/bryn]"))
             .await;
     }
 }
@@ -1151,9 +1151,9 @@ fn last_hint_holds(rows: &[String], text: &str) -> bool {
         .is_some_and(|row| row.contains(text))
 }
 
-/// Sends `/client-quit`, then `between`, waits until `settled` holds, clears the editor with Ctrl+U,
-/// and sends `/client-quit` again. Then waits for the hint `waiting` after the last Enter: a client
-/// that quit would show no new hint.
+/// Sends `/client-quit`, then `between`, waits until `settled` holds, clears the editor with
+/// Ctrl+U, and sends `/client-quit` again. Then waits for the hint `waiting` after the last Enter:
+/// a client that quit would show no new hint.
 async fn quit_cancelled_by(between: &[u8], settled: impl Fn(&[String]) -> bool, waiting: &str) {
     let (_server, _relay, mut client) = a_text_waits().await;
     client.send(b"/client-quit\r");
@@ -2337,7 +2337,7 @@ async fn the_focus_moves_to_a_world_with_no_entry() {
     let (_session, mut client, _config) = with_world_layouts("\"alpha/aria\" = \"bare\"\n").await;
     client.send(ALT_RIGHT);
     client
-        .wait_top("the focus on beta/bryn", |top| top.contains("[beta/bryn]"))
+        .wait_top("beta/bryn current", |top| top.contains("[beta/bryn]"))
         .await;
     wait_row(&client, 24, "the statusline", |row| {
         row.starts_with("beta/bryn | ")
@@ -2389,7 +2389,7 @@ async fn a_world_keeps_its_text_across_a_change_of_layout() {
     wait_row(&client, 24, "the typed text", |row| row.trim() == "draft").await;
     client.send(ALT_RIGHT);
     client
-        .wait_top("the focus on beta/bryn", |top| top.contains("[beta/bryn]"))
+        .wait_top("beta/bryn current", |top| top.contains("[beta/bryn]"))
         .await;
     client.send(ALT_LEFT);
     wait_row(&client, 24, "the text of alpha/aria", |row| {
@@ -2418,7 +2418,7 @@ async fn the_input_focus_after_a_change_of_the_world() {
     client.send(b"\x1be");
     client.send(ALT_RIGHT);
     client
-        .wait_top("the focus on beta/bryn", |top| top.contains("[beta/bryn]"))
+        .wait_top("beta/bryn current", |top| top.contains("[beta/bryn]"))
         .await;
     client.send(b"x");
     wait_row(&client, 22, "the editor of beta/bryn", |row| {
@@ -3335,7 +3335,7 @@ async fn a_refused_line_of_a_world_that_lost_the_focus() {
     // The focus moves before the reply to the send comes back.
     client.send(&[b"hi\r", ALT_RIGHT].concat());
     client
-        .wait_rows("the focus on beta/bryn", |rows| {
+        .wait_rows("beta/bryn current", |rows| {
             rows.iter().any(|row| row.contains("[beta/bryn]"))
         })
         .await;
@@ -4385,8 +4385,9 @@ async fn a_removed_modal_key() {
     let (_session, mut client, _config) =
         with_layer(&["alpha/aria"], "[keys.modal]\n\"down\" = \"none\"\n").await;
     open_help(&mut client).await;
-    // The last three entries are help-toggle, commands-toggle and client-quit. From commands-toggle, a Down that
-    // moves and an Up come back to commands-toggle, so only a Down that does not move reaches help-toggle.
+    // The last three entries are help-toggle, commands-toggle and client-quit. From
+    // commands-toggle, a Down that moves and an Up come back to commands-toggle, so only a Down
+    // that does not move reaches help-toggle.
     client.send(END);
     detail_shows(&client, "· leave the client").await;
     client.send(UP);
@@ -4540,7 +4541,7 @@ async fn the_wheel_focuses_the_next_world() {
         .await;
     client.send(&mouse("wheel-down", 10, 10));
     client
-        .wait_top("the focus on beta/bryn", |top| top.contains("[beta/bryn]"))
+        .wait_top("beta/bryn current", |top| top.contains("[beta/bryn]"))
         .await;
 }
 
@@ -4571,7 +4572,7 @@ async fn a_modal_key_that_runs_the_entry_run() {
     open_commands(&mut client).await;
     client.send(b"world-next\t");
     client
-        .wait_top("the focus on beta/bryn", |top| top.contains("[beta/bryn]"))
+        .wait_top("beta/bryn current", |top| top.contains("[beta/bryn]"))
         .await;
     let rows = client.rows();
     assert!(!rows.iter().any(|row| row.contains("╭")), "{rows:#?}");
@@ -4583,7 +4584,7 @@ async fn the_palette_and_a_key_give_the_same_focus() {
     open_commands(&mut client).await;
     client.send(b"world-next\r");
     client
-        .wait_top("the focus on beta/bryn", |top| top.contains("[beta/bryn]"))
+        .wait_top("beta/bryn current", |top| top.contains("[beta/bryn]"))
         .await;
 }
 
@@ -4602,8 +4603,8 @@ async fn a_theme_that_changes_the_selection() {
                 .position(|row| row.contains("│ editor-send  "))
                 .and_then(|row| u16::try_from(row).ok())
                 .is_some_and(|row| {
-                    // The column of `editor-send`, read from the cells: a wide character on the left
-                    // takes two cells.
+                    // The column of `editor-send`, read from the cells: a wide character on the
+                    // left takes two cells.
                     let holds = |col: u16, text: &str| {
                         screen
                             .cell(row, col)
@@ -4949,7 +4950,7 @@ async fn the_players_of_two_worlds() {
         .unwrap();
     client.send(b"/world-switch beta/bryn\r");
     client
-        .wait_top("the focus on beta/bryn", |top| top.contains("[beta/bryn]"))
+        .wait_top("beta/bryn current", |top| top.contains("[beta/bryn]"))
         .await;
     // The names come with the line, so the row of the line shows that the client holds Bob.
     client
@@ -4965,9 +4966,7 @@ async fn the_players_of_two_worlds() {
         .await;
     client.send(b"\x15/world-switch alpha/aria\r");
     client
-        .wait_top("the focus on alpha/aria", |top| {
-            top.contains("[alpha/aria]")
-        })
+        .wait_top("alpha/aria current", |top| top.contains("[alpha/aria]"))
         .await;
     menu_holds(&mut client, &["no match"]).await;
 }
@@ -5381,8 +5380,8 @@ async fn the_history_survives_a_restart_of_the_client() {
             !rows.iter().any(|row| row.contains("History"))
         })
         .await;
-    // Up gives `/search-open dragon`, then the text of two lines. In that text the next Up moves the
-    // cursor to its first line, and one more Up gives the oldest text.
+    // Up gives `/search-open dragon`, then the text of two lines. In that text the next Up moves
+    // the cursor to its first line, and one more Up gives the oldest text.
     client.send(b"\x1b[A\x1b[A\x1b[A\x1b[A");
     client
         .wait_rows("the oldest text in the editor", |rows| {

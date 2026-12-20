@@ -471,7 +471,7 @@ auto = false
 
 The layers of a world together set all of `command`, `first`, `row` and `last`, or none of them. A part of them is an error. A layer can change one field. A shared plugin cannot set this table.
 
-mu sends `command` after the login, and when you ask with [`/refresh-player-names`](/guides/client/#the-names-of-players). A world with no login gets the command only when you ask. You see the command in the stream `sent`. The reply goes to the stream `__player_names` and to no other stream. Line rules and scripts do not run on it. To read the reply, show that stream in an output by its exact name. A stream whose name starts with `__` belongs to mu, so a rule or a script cannot name it.
+mu sends `command` after the login, and when you ask with [`/players-refresh`](/guides/client/#the-names-of-players). A world with no login gets the command only when you ask. You see the command in the stream `sent`. The reply goes to the stream `__player_names` and to no other stream. Line rules and scripts do not run on it. To read the reply, show that stream in an output by its exact name. A stream whose name starts with `__` belongs to mu, so a rule or a script cannot name it.
 
 A reply ends at its last line, after 500 lines, or 10 seconds after its first line. If a hidden reply ends with no last line, the server records one script error that names `names.who.last`. If no first line comes within 10 seconds, mu stops waiting. A `command` that you type yourself shows its reply as usual.
 

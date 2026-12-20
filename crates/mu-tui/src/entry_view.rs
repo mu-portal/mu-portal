@@ -699,8 +699,8 @@ fn span(text: String, on: bool, base: Style, style: Style) -> Span<'static> {
     Span::styled(text, if on { base.patch(style) } else { base })
 }
 
-/// The text of the word `leader` in the help: the first chord of `panes` that runs `leader-start`, else
-/// its first wheel step that runs it, else `leader`.
+/// The text of the word `leader` in the help: the first chord of `panes` that runs `leader-start`,
+/// else its first wheel step that runs it, else `leader`.
 fn leader_text(panes: &Keymap) -> String {
     let leader = EntryId::of(LEADER_ENTRY);
     panes

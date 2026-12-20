@@ -24,11 +24,11 @@ pub enum Group {
     Scroll,
     /// The search view.
     Search,
-    /// The current world and the connection of a world.
+    /// The current world, the connection of a world and the players of its game.
     Worlds,
     /// The blocks and the panes on the screen.
     Blocks,
-    /// The layouts and their plans.
+    /// The layouts, their plans and their quiet streams.
     Layouts,
     /// The keys of arrange mode.
     Arrange,

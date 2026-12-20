@@ -412,14 +412,14 @@ fn on_input_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
 }
 
 /// On a screen under the minimum, only a single key bound to `client-quit` acts, and any other key
-/// cancels a quit that waits, whether a key or `/client-quit` armed it. An unbound printable key there
-/// counts as dropped text of a load that runs. While the journal loads,
-/// [`on_load_key`] takes the key. Else arrange mode takes a key first. Else the keymap of an
-/// open modal applies, as [`modal_entry`] says, or the keymap of the
-/// panes with no modal. A key that the keymap does not bind cancels a quit that waits for a second press. With no modal,
-/// the pose editor then takes that key. With a modal, a printable character with no modifier or
-/// with only Shift goes to the filter, and any other key does nothing. A key bound to `none` does
-/// nothing in each place.
+/// cancels a quit that waits, whether a key or `/client-quit` armed it. An unbound printable key
+/// there counts as dropped text of a load that runs. While the journal loads, [`on_load_key`] takes
+/// the key. Else arrange mode takes a key first. Else the keymap of an open modal applies, as
+/// [`modal_entry`] says, or the keymap of the panes with no modal. A key that the keymap does not
+/// bind cancels a quit that waits for a second press. With no modal, the pose editor then takes
+/// that key. With a modal, a printable character with no modifier or with only Shift goes to the
+/// filter, and any other key does nothing. A key bound to `none` runs nothing and reaches no editor
+/// in each place.
 fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     if model.too_small() {
         return match model.keymap().get(&key) {
@@ -450,7 +450,8 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     }
     if model.modal.is_none() {
         match model.keys.step(&key) {
-            // A quit that a key armed stays, so a second press of a sequence of `client-quit` quits.
+            // A quit that a key armed stays, so a second press of a sequence of `client-quit`
+            // quits.
             Stepped::Waits => return Vec::new(),
             Stepped::Runs(entry) => return run_key_entry(model, entry, None),
             // A key that is not a next key ends the wait and does nothing else.
@@ -491,11 +492,12 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     Vec::new()
 }
 
-/// A key while the journal loads. Only a key or a key sequence of `client-quit` acts, through the keymap of
-/// the panes. A step of a sequence, such as the leader key, leaves an armed quit. Each other key
-/// ends a sequence that waits and cancels the quit. While a sequence waits, that is also true of
-/// a single key of `client-quit`. A printable key that runs no entry and is no step of a sequence counts
-/// as dropped text, see [`drop_text`]. A key that ends a waiting sequence does not count.
+/// A key while the journal loads. Only a key or a key sequence of `client-quit` acts, through the
+/// keymap of the panes. A step of a sequence, such as the leader key, leaves an armed quit. Each
+/// other key ends a sequence that waits and cancels the quit. While a sequence waits, that is also
+/// true of a single key of `client-quit`. A printable key that runs no entry and is no step of a
+/// sequence counts as dropped text, see [`drop_text`]. A key that ends a waiting sequence does not
+/// count.
 fn on_load_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     let (entry, single) = match model.keys.step(&key) {
         Stepped::Waits => return Vec::new(),
@@ -563,9 +565,9 @@ fn modal_entry(model: &Model, key: &KeyEvent) -> Option<EntryId> {
     keys.get(key)
 }
 
-/// Runs `entry`, which the single key `key` runs, or the last key of a sequence with `None`. In
-/// the panes, each entry outside `UNTRACKED` runs between a snapshot of the editor and the check
-/// of the edit. If `completion-accept` completes nothing, a single key goes to the editor, and the key of
+/// Runs `entry`, which the single key `key` runs, or the last key of a sequence with `None`. In the
+/// panes, each entry outside `UNTRACKED` runs between a snapshot of the editor and the check of the
+/// edit. If `completion-accept` completes nothing, a single key goes to the editor, and the key of
 /// a sequence does not.
 fn run_key_entry(model: &mut Model, entry: EntryId, key: Option<KeyEvent>) -> Vec<Effect> {
     let name = entry.entry().name;
@@ -602,14 +604,15 @@ fn printable(key: &KeyEvent) -> Option<char> {
 
 /// A key while the completion menu is open. The completion keymap runs its entry. A printable
 /// character goes to the editor, and the menu ranks again. Any other key closes the menu. A key
-/// that the panes bind to `editor-send` or `editor-send-lines` does no more. Each other key then goes to the
-/// keymap of the panes. So a key that closes the menu never sends the command that is half typed.
+/// that the panes bind to `editor-send` or `editor-send-lines` does no more. Each other key then
+/// goes to the keymap of the panes. So a key that closes the menu never sends the command that is
+/// half typed.
 fn on_menu_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     let keys = model.keys.keymap(KeyContext::Completion);
     if let Some(entry) = keys.get_exact(&key) {
         return run_entry(model, entry, None);
     }
-    if keys.silences(&key) {
+    if keys.silences_exact(&key) {
         return Vec::new();
     }
     if printable(&key).is_some() {
@@ -807,8 +810,8 @@ fn on_ghost(model: &mut Model, generation: u64) -> Vec<Effect> {
     Vec::new()
 }
 
-/// Runs undo, redo, `completion-accept`, `completion-next` or `completion-menu`. Undo and redo take the steps
-/// of the last completion at once, and then wait for the pause before the ghost text.
+/// Runs undo, redo, `completion-accept`, `completion-next` or `completion-menu`. Undo and redo take
+/// the steps of the last completion at once, and then wait for the pause before the ghost text.
 fn act_completion(model: &mut Model, action: &Action) -> Vec<Effect> {
     match action {
         Action::Undo => {
@@ -1081,10 +1084,10 @@ fn wheel(model: &mut Model, step: Wheel) -> Vec<Effect> {
 }
 
 /// Builds the action of `entry` with `arg` and runs it. An entry that needs an argument and has
-/// none, or that takes none and has one, runs nothing and gives a hint. A quit while
-/// `Keys` holds the name of an input runs [`quit_key`] with that name. A quit with no name runs
-/// [`quit_command`]. Every action but a quit and `leader-start` cancels a quit that a key armed, and
-/// so does an entry that runs nothing. While the hint shows, `alert-dismiss` only cancels it.
+/// none, or that takes none and has one, runs nothing and gives a hint. A quit while `Keys` holds
+/// the name of an input runs [`quit_key`] with that name. A quit with no name runs
+/// [`quit_command`]. Every action but a quit and `leader-start` cancels a quit that a key armed,
+/// and so does an entry that runs nothing. While the hint shows, `alert-dismiss` only cancels it.
 pub(crate) fn run_entry(model: &mut Model, entry: EntryId, arg: Option<String>) -> Vec<Effect> {
     let press = model.keys.take_press();
     let name = entry.entry().name;
@@ -1114,9 +1117,9 @@ pub(crate) fn run_entry(model: &mut Model, entry: EntryId, arg: Option<String>) 
     act(model, action, press.as_deref())
 }
 
-/// A press of a key of `client-quit`, by the name `key` of the key, the key sequence or the wheel step.
-/// It quits if a quit is armed. Else it arms the quit for a short time and closes an open modal, so
-/// the alert bar shows the hint.
+/// A press of a key of `client-quit`, by the name `key` of the key, the key sequence or the wheel
+/// step. It quits if a quit is armed. Else it arms the quit for a short time and closes an open
+/// modal, so the alert bar shows the hint.
 pub(crate) fn quit_key(model: &mut Model, key: String) -> Vec<Effect> {
     if model.keys.armed(model.now_ms) {
         return vec![Effect::Quit];
@@ -1433,10 +1436,10 @@ fn in_pane(model: &mut Model, change: impl FnOnce(&mut PaneState)) -> Vec<Effect
     Vec::new()
 }
 
-/// Opens the entry view in `layout`, the entry of `help-toggle` or `commands-toggle`. If the view is open in
-/// that layout, closes it. If it is open in the other layout, switches to `layout` and keeps the
-/// filter. In the argument step, help switches to the help and palette closes the view. Arrange
-/// mode keeps its keys, so this does nothing while it is on.
+/// Opens the entry view in `layout`, the entry of `help-toggle` or `commands-toggle`. If the view
+/// is open in that layout, closes it. If it is open in the other layout, switches to `layout` and
+/// keeps the filter. In the argument step, help switches to the help and palette closes the view.
+/// Arrange mode keeps its keys, so this does nothing while it is on.
 fn open_view(model: &mut Model, layout: Layout) {
     if model.arranges() {
         return;

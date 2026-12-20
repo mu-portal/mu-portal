@@ -495,13 +495,14 @@ impl Keymap {
         Chord::ctrl(' ')
     }
 
-    /// The default keymap of the modal context. Esc leaves the argument step or closes the
-    /// modal, F1 runs `help-toggle`, Ctrl+Shift+P runs `commands-toggle`, and Ctrl+C and Ctrl+D quit. Enter runs
-    /// `modal-run`, and Backspace removes the last character of the filter. Up and Down move the
-    /// selection one row, `PageUp` and `PageDown` one page, and Home and End to the first and the
-    /// last row. Each step of the mouse wheel moves it one row. Tab runs `search-kind-next`, Ctrl+P
-    /// runs `search-older`, and Ctrl+N runs `search-newer`. Ctrl+T runs `search-mark`, and Ctrl+R
-    /// runs `search-range`. Alt+Enter and Ctrl+Enter run `search-quote-preview`.
+    /// The default keymap of the modal context. Esc leaves the argument step or closes the modal,
+    /// F1 runs `help-toggle`, Ctrl+Shift+P runs `commands-toggle`, and Ctrl+C and Ctrl+D quit.
+    /// Enter runs `modal-run`, and Backspace removes the last character of the filter. Up and Down
+    /// move the selection one row, `PageUp` and `PageDown` one page, and Home and End to the first
+    /// and the last row. Each step of the mouse wheel moves it one row. Tab runs
+    /// `search-kind-next`, Ctrl+P runs `search-older`, and Ctrl+N runs `search-newer`. Ctrl+T runs
+    /// `search-mark`, and Ctrl+R runs `search-range`. Alt+Enter and Ctrl+Enter run
+    /// `search-quote-preview`.
     #[must_use]
     pub fn modal() -> Self {
         let mut keymap = Self::empty();
@@ -539,7 +540,7 @@ impl Keymap {
     /// The default keymap of `context` with each binding in place of the default of its key. Each
     /// key of `shadowed`, a key that a later layer replaced, first removes each default that
     /// clashes with it. A binding then removes each default that clashes with it. In each context,
-    /// a key bound to [`Binding::None`] is silent, so it does nothing: it does not fall back to
+    /// a key bound to [`Binding::None`] is silent, so it runs nothing: it does not fall back to
     /// the key with no modifier, and in the completion menu it does not close the menu. A wheel
     /// step or a key sequence bound to [`Binding::None`] loses its binding, so it does nothing.
     #[must_use]
@@ -606,6 +607,13 @@ impl Keymap {
             || (self.find(chord).is_none() && self.silent.contains(&Chord::plain(key.code)))
     }
 
+    /// Whether `key` itself is bound to `none`, with no fallback to the same key with no
+    /// modifier, as [`Keymap::get_exact`] reads it.
+    #[must_use]
+    pub fn silences_exact(&self, key: &KeyEvent) -> bool {
+        self.silent.contains(&Chord::of_key(key))
+    }
+
     /// Maps `chord` to nothing, in place of an earlier entry of the same chord.
     fn silence(&mut self, chord: Chord) {
         self.entries.retain(|(each, _)| *each != chord);
@@ -627,8 +635,9 @@ impl Keymap {
         Chord::ctrl('g')
     }
 
-    /// The default key sequences of the panes, after the leader: a letter of the group, then a
-    /// letter of the entry. `h` and `c` open the help and the list of commands.
+    /// The default key sequences of the panes, after the leader: a letter of the noun, then a
+    /// letter of the verb. `l a` starts arrange mode and `s q` opens the quote search, as before
+    /// the names changed. `h` and `c` open the help and the list of commands.
     pub const DEFAULT_SEQUENCES: [(&'static str, &'static str); 16] = [
         ("leader w n", "world-next"),
         ("leader w p", "world-prev"),

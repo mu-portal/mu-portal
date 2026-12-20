@@ -64,7 +64,7 @@ The old names used "focus" for three things: the world in play, the editor that 
 
 ### Why is there no alias for an old name?
 
-Version 0.1.0 was one week old when the names changed, so few players had bindings to keep. An alias keeps two names for each entry in the help, the completion and the docs, and a new player then meets both. A migration step changes each binding one time, and after it only one name exists.
+The first release was one week old when the names changed, so few players had bindings to keep. An alias keeps two names for each entry in the help, the completion and the docs, and a new player then meets both. A migration step changes each binding one time, and after it only one name exists.
 
 ### What happens to my key bindings?
 

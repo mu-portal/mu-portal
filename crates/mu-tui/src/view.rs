@@ -912,8 +912,8 @@ fn draw_statusline(model: &mut Model, pane: &Placed, frame: &mut Frame) {
     frame.render_widget(Paragraph::new(line).style(style), rect(row));
 }
 
-/// The tab row: each tab in the style `tab`, the tab in focus in `tab-focus`, and the mark of
-/// unseen lines in `tab-unseen`.
+/// The tab row: each tab in the style `tab`, the tab of the current world in `tab-focus`, and the
+/// mark of unseen lines in `tab-unseen`.
 fn top_row(model: &Model) -> Line<'static> {
     let tab = model.part(Part::Tab);
     let mut spans = if model.seen.listing {

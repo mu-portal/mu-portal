@@ -207,7 +207,7 @@ pub const SHARED_ENTRIES: &[SharedEntry] = &[
         "set the layout of the current world",
         ArgKind::Layout,
         true,
-        |name| Command::LayoutUseWorld(name.unwrap_or_default()),
+        |name| Command::LayoutUseWorld(name.expect("arity checks a required argument")),
     ),
     plain(
         "layout-forget",
@@ -404,7 +404,7 @@ impl State {
     }
 
     /// `world`, if it shows now. If a command names no world, the caller gives the one that the client
-    /// showed in focus. `name` is the entry, for the text of a refusal.
+    /// showed as the current world. `name` is the entry, for the text of a refusal.
     ///
     /// # Errors
     ///
@@ -520,9 +520,10 @@ impl State {
         }
     }
 
-    /// Gives the focus to the world after the one that the client showed in focus, in the order
-    /// that it showed, or with `forward` off to the one before it. The order goes over its end. The
-    /// step skips a world that left the list, but it starts at the shown one also if that one left.
+    /// Makes current the world after the one that the client showed as the current world, in the
+    /// order that it showed, or with `forward` off to the one before it. The order goes over its
+    /// end. The step skips a world that left the list, but it starts at the shown one also if that
+    /// one left.
     fn move_focus(&mut self, seen: &Seen, forward: bool) {
         let focus = seen.focus.as_ref();
         let Some(start) =
@@ -543,7 +544,7 @@ impl State {
         }
     }
 
-    /// Gives the focus to the world at `place`, from 1, of the list that the client showed.
+    /// Makes current the world at `place`, from 1, of the list that the client showed.
     fn focus_place(&mut self, seen: &Seen, place: u8) {
         let place = usize::from(place).checked_sub(1);
         let Some(world) = place.and_then(|place| seen.worlds.get(place)) else {
@@ -574,7 +575,7 @@ impl State {
     }
 
     /// Makes the call `effect` of the entry `name` on `world`, by default the world that the client
-    /// showed in focus. With no such world, a notice says so and no call goes.
+    /// showed as the current world. With no such world, a notice says so and no call goes.
     fn world_call(
         &mut self,
         seen: &Seen,

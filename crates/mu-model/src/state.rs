@@ -104,8 +104,8 @@ pub(crate) struct State {
 
 impl State {
     /// A state at the time `now` with the configuration `configuration` and the worlds `known`,
-    /// where the first one is the current world. With no `known`, the state waits for its first list of the
-    /// worlds, and asks for it.
+    /// where the first one is the current world. With no `known`, the state waits for its first
+    /// list of the worlds, and asks for it.
     pub(crate) fn new(
         device: String,
         configuration: Option<GetClientConfigResponse>,
@@ -451,8 +451,9 @@ impl State {
             return;
         }
         let focus = self.session.focus();
-        // An edit belongs to the layout of the current world. So a move of the focus ends it, and
-        // puts back under that world the layout from before it, or the one of its last save.
+        // An edit belongs to the layout of the current world. So a change of the current world ends
+        // it, and puts back under that world the layout from before it, or the one of its last
+        // save.
         let ended = if focus == Some(index) {
             None
         } else {

@@ -468,7 +468,7 @@ fn the_command_gives_the_text() {
     assert_eq!(app.input(), "");
 }
 
-// The entry `quote`.
+// The entry `search-quote-open`.
 
 #[test]
 fn the_command_opens_the_view() {

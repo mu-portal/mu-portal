@@ -83,9 +83,9 @@ impl Core {
     }
 
     /// Runs the typed `text` as a command, or sends it to the current world of `seen`, which is
-    /// what the client showed. The focus of the core can be on another world already, and the text
-    /// never goes to that one. A command acts on `seen`, as [`Self::run`] says. If the core did not
-    /// refuse the text, the client clears its editor.
+    /// what the client showed. The current world of the core can be another one already, and the
+    /// text never goes to that one. A command acts on `seen`, as [`Self::run`] says. If the core
+    /// did not refuse the text, the client clears its editor.
     #[must_use]
     pub fn send(&self, seen: Seen, text: String, mode: SendMode) -> Sent {
         self.act(|state| state.send(&seen, &text, mode))

@@ -283,8 +283,9 @@ impl Model {
         }
     }
 
-    /// Follows the focus to another world, or to no world. Each edit, the matches, the completion
-    /// menu, the history search and the search view belong to the world that had it. With `first`,
+    /// Follows a change of the current world to another world, or to no world. Each edit, the
+    /// matches, the completion menu, the history search and the search view belong to the world
+    /// that was current. With `first`,
     /// there was no current world, so the text of each loose editor moves into the editor of the
     /// current world.
     fn follow_focus(&mut self, first: bool) {
@@ -582,8 +583,8 @@ impl Model {
             .map_or_else(String::new, EditorState::text)
     }
 
-    /// The state of the editor `id` of the current world, or of no world when no world has
-    /// the focus.
+    /// The state of the editor `id` of the current world, or of no world when there is no current
+    /// world.
     #[must_use]
     pub fn editor(&self, id: &BlockId) -> Option<&EditorState> {
         self.editors

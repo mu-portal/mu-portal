@@ -789,7 +789,7 @@ const ENTRIES_0_1_0: &[(&str, &str)] = &[
 ];
 
 /// A client layer with old entry names in each keys table, a leader sequence, a comment, and a
-/// layout of a world with the name of an old entry.
+/// `[world-layouts]` value that is the name of an old entry.
 const OLD_NAMES: &str = r#"# my keys
 [keys]
 "alt+n" = "focus-next" # next world

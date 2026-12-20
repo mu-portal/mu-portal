@@ -201,7 +201,8 @@ impl Notices {
         }
     }
 
-    /// The info notice that the statusline shows at `now` with the world `focused` as the current world.
+    /// The info notice that the statusline shows at `now` with the world `focused` as the current
+    /// world.
     pub(crate) fn status(&self, focused: Option<&str>, now: i64) -> Option<&Shown> {
         self.status
             .as_ref()
@@ -219,9 +220,9 @@ impl Notices {
             .max_by_key(|alert| (alert.shown.since, alert.shown.owner != Owner::Client))
     }
 
-    /// Removes the alert `id`, also while another one hides it or while its world is not in focus. An
-    /// older notice that it hid then shows, if its time did not end. If the alert is gone, nothing
-    /// changes.
+    /// Removes the alert `id`, also while another one hides it or while its world is not the
+    /// current world. An older notice that it hid then shows, if its time did not end. If the alert
+    /// is gone, nothing changes.
     pub(crate) fn dismiss(&mut self, id: AlertId) {
         self.alerts.retain(|_, alert| alert.id != id);
     }

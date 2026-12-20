@@ -5399,8 +5399,8 @@ fn a_second_reset_cancels_a_quit_of_a_catch_up() {
 }
 
 /// A client with the text `a b c` in the editor of `alpha/aria`. Its core took a list without that
-/// world, so `beta/bryn` with the history `xy` is the current world there. The model did not take the
-/// change yet.
+/// world, so `beta/bryn` with the history `xy` is the current world there. The model did not take
+/// the change yet.
 fn behind_a_moved_focus() -> Client {
     let mut model = model();
     for text in ["/world-switch beta/bryn", "xy", "/world-switch alpha/aria"] {

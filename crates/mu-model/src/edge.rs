@@ -679,14 +679,14 @@ pub struct EntryInfo {
 /// A command that each client has. Most of them are entries with a name that a user types.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
-    /// Give the focus to the next world, after the last world the first.
+    /// Make the next world current, after the last world the first.
     FocusNext,
-    /// Give the focus to the previous world, before the first world the last.
+    /// Make the previous world current, before the first world the last.
     FocusPrev,
-    /// Give the focus to the world at this place, from 1, of the list that the client showed. With
+    /// Make current the world at this place, from 1, of the list that the client showed. With
     /// no world at that place, do nothing. For a world that left the list, add a notice.
     FocusIndex(u8),
-    /// Give the focus to this world. For a world that the core does not hold, add a notice.
+    /// Make this world current. For a world that the core does not hold, add a notice.
     Focus(String),
     /// Remove the warning or the error that the client showed.
     AlertDismiss,

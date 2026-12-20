@@ -275,8 +275,9 @@ pub const ENTRY_NAMES: &[EntryName] = &[
 ];
 
 /// The old name and the new name of each entry that the change command-names renamed or
-/// removed. The new name `none` makes a key do nothing. Only the migration step of
-/// command-names reads it, so an old name runs nothing.
+/// removed. The new name `none` makes a key do nothing. No client reads it at run time, so an
+/// old name in a layer is an unknown entry, and the layer is bad until `mu migrate --apply`
+/// rewrites it.
 pub const RENAMED_ENTRIES: &[(&str, &str)] = &[
     ("send", "editor-send"),
     ("send-lines", "editor-send-lines"),

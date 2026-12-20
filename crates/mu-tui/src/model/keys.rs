@@ -25,13 +25,14 @@ pub(crate) enum HintForm {
 /// cancel each kind.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum QuitArm {
-    /// A press of a key of `client-quit` at the time `since_ms`, by the name `key` of the key, the key
-    /// sequence or the wheel step. It runs out after [`QUIT_WINDOW_MS`]. The next key or action
+    /// A press of a key of `client-quit` at the time `since_ms`, by the name `key` of the key, the
+    /// key sequence or the wheel step. It runs out after [`QUIT_WINDOW_MS`]. The next key or action
     /// that is not a quit cancels it, except `leader-start` and a key that a sequence waits for.
     Key { since_ms: i64, key: String },
-    /// A run of `client-quit` with no key, by `/client-quit` or the list of commands, while lines wait to be
-    /// sent. A second quit of any kind leaves. Any other submitted text or command cancels it,
-    /// and another key does not, except on a screen under the minimum or during a catch-up.
+    /// A run of `client-quit` with no key, by `/client-quit` or the list of commands, while lines
+    /// wait to be sent. A second quit of any kind leaves. Any other submitted text or command
+    /// cancels it, and another key does not, except on a screen under the minimum or during a
+    /// catch-up.
     Command,
 }
 
@@ -118,9 +119,9 @@ impl Keys {
         self.press = None;
     }
 
-    /// Takes the name of the input that the client handles now. Only the first entry of the
-    /// input gets it, so an entry that a modal runs, such as `client-quit` from the list of commands, runs
-    /// with no key.
+    /// Takes the name of the input that the client handles now. Only the first entry of the input
+    /// gets it, so an entry that a modal runs, such as `client-quit` from the list of commands,
+    /// runs with no key.
     pub(crate) fn take_press(&mut self) -> Option<String> {
         self.press.take()
     }
@@ -184,8 +185,8 @@ impl Keys {
         self.quit = None;
     }
 
-    /// Whether the next quit leaves at once at the time `now`: a run of `client-quit` with no key armed
-    /// the quit, or a key armed it less than [`QUIT_WINDOW_MS`] ago.
+    /// Whether the next quit leaves at once at the time `now`: a run of `client-quit` with no key
+    /// armed the quit, or a key armed it less than [`QUIT_WINDOW_MS`] ago.
     pub(crate) fn armed(&self, now: i64) -> bool {
         self.armed_by_command() || self.armed_by_key(now)
     }
