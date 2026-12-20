@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: A shown line gives the unseen mark
-WHEN a world that is not the current world gets a line of the game, a prompt with visible text, a custom event or an echo event from a script, and an output of the layout of that world shows it in a stream that is neither quiet nor a stream of mu, the core SHALL mark that world as unseen. An output of all worlds SHALL count for a line and SHALL NOT count for a prompt, because it shows no prompt.
+WHEN a world that is not the current world gets a line of the game, a prompt with visible text, a custom event or an echo event from a script, and an output of the layout of that world shows it in a stream that is neither quiet nor a stream of mu, the core SHALL mark that world as unseen. An output of a set of worlds SHALL count for a line and SHALL NOT count for a prompt, because it shows no prompt.
 
 #### Scenario: A line in main
 - **GIVEN** the layout `default`, and `alpha/aria` is the current world
@@ -29,7 +29,7 @@ WHEN a world that is not the current world gets a line of the game, a prompt wit
 - **THEN** the snapshot marks `beta/bryn` as unseen
 
 #### Scenario: A line that only an output of all worlds shows
-- **GIVEN** the output `main` shows the stream `main`, the output `all` shows the stream `chat` with `all_worlds = true`, and `alpha/aria` is the current world
+- **GIVEN** the output `main` shows the stream `main`, the output `all` shows the stream `chat` with `worlds = ["*"]`, and `alpha/aria` is the current world
 - **WHEN** the game of `beta/bryn` sends a line in the stream `chat`
 - **THEN** the snapshot marks `beta/bryn` as unseen
 
@@ -44,7 +44,7 @@ WHEN a world that is not the current world gets a line of the game, a prompt wit
 - **THEN** the snapshot does not mark `beta/bryn` as unseen
 
 #### Scenario: A prompt that only an output of all worlds shows
-- **GIVEN** the output `main` shows the stream `main`, the output `all` shows the stream `chat` with `all_worlds = true`, and `alpha/aria` is the current world
+- **GIVEN** the output `main` shows the stream `main`, the output `all` shows the stream `chat` with `worlds = ["*"]`, and `alpha/aria` is the current world
 - **WHEN** the game of `beta/bryn` sends the prompt `> ` in the stream `chat`
 - **THEN** the snapshot does not mark `beta/bryn` as unseen
 

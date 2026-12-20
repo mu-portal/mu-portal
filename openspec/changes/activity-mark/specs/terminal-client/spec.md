@@ -57,7 +57,7 @@ WHILE a world is not the current world and has news that the user did not see, t
 - **THEN** the top row shows `beta/bryn` with no `*`
 
 #### Scenario: An anti-idle line in an output of all worlds gives no mark
-- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main` and `output as sent right of main` with `[outputs.sent]` `all_worlds = true`, the current world is `alpha/aria`, and the tab of `beta/bryn` has no `*`
+- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main` and `output as sent right of main` with `[outputs.sent]` `worlds = ["*"]`, the current world is `alpha/aria`, and the tab of `beta/bryn` has no `*`
 - **WHEN** the server sends an `input` event of `beta/bryn` with the source `system` and the text `@@`
 - **THEN** the pane of `sent` shows `beta/bryn: > @@`
 - **AND** the tab of `beta/bryn` has no `*`

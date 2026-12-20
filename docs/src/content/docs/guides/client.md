@@ -171,12 +171,12 @@ Write `{{` for the character `{`, and `}}` for the character `}`. The client kee
 A world that is not the current world gets `*` after its label for news that you did not see. The mark goes when the world becomes the current world. These events give the mark:
 
 - A line of the game that an output of the layout of the world shows, in a stream that is not quiet.
-- A prompt with visible text that an output of the world shows, in a stream that is not quiet. An output of all worlds shows no prompt, so it does not count for a prompt.
+- A prompt with visible text that an output of the world shows, in a stream that is not quiet. An [output of a set of worlds](/guides/layouts/#an-output-of-a-set-of-worlds) shows no prompt, so it does not count for a prompt.
 - A line that a script records for you, as a custom event or an echo event, that such an output shows.
 - The drop of a live connection, whatever the layout shows.
 - A text that the server gives back, so that it waits in the editor of its world.
 
-Other events give no mark: a connect, a login, a failed attempt to reconnect, a message such as GMCP, a script error, a prompt with no visible text, the echo of a text that you send, and an anti-idle line. A line that only an output of all worlds shows still marks its world. A disconnect that you ask for also marks its world, because the event does not say who asked for it. The guide [Layouts](/guides/layouts/#quiet-streams) tells how a quiet stream stops the mark.
+Other events give no mark: a connect, a login, a failed attempt to reconnect, a message such as GMCP, a script error, a prompt with no visible text, the echo of a text that you send, and an anti-idle line. A line that only an output of a set of worlds shows still marks its world. A disconnect that you ask for also marks its world, because the event does not say who asked for it. The guide [Layouts](/guides/layouts/#quiet-streams) tells how a quiet stream stops the mark.
 
 ## The statusline
 

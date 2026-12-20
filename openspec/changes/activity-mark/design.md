@@ -26,7 +26,7 @@ Alternative: mark each event that an output shows. A connect, a login, a message
 
 ### D2: An output must show the event in a stream that is neither quiet nor a stream of mu
 
-`on_event` routes the streams of the event, `Streams::from_wire` of its list, to the panes of the outputs that show it. `is_news` takes those panes and the same streams. It removes the quiet streams of the layout of the world and the streams of mu from the streams, and asks `route` for the panes of the rest. Only a pane in both routes counts. The first route drops an output that omits one of the streams, and the second drops an output that shows only quiet streams. If one pane counts, the event is news. For a prompt, a pane of all worlds does not count, because `on_event` puts no prompt into such a pane. A list that is empty or holds a bad name routes as `main`, for the lines and for the mark alike. The check uses the route of `crates/mu-model/src/state.rs`, so it follows each later rule of where a line goes.
+`on_event` routes the streams of the event, `Streams::from_wire` of its list, to the panes of the outputs that show it. `is_news` takes those panes and the same streams. It removes the quiet streams of the layout of the world and the streams of mu from the streams, and asks `route` for the panes of the rest. Only a pane in both routes counts. The first route drops an output that omits one of the streams, and the second drops an output that shows only quiet streams. If one pane counts, the event is news. For a prompt, the shared pane of an output of a set of worlds does not count, because `on_event` puts no prompt into such a pane. A list that is empty or holds a bad name routes as `main`, for the lines and for the mark alike. The check uses the route of `crates/mu-model/src/state.rs`, so it follows each later rule of where a line goes.
 
 Alternative: a second walk over the outputs of the layout. It copies the rules of `show`, `omit` and the worlds of an output, and can drift from them.
 
@@ -49,7 +49,7 @@ The terminal client draws `*` from the field `unseen` of the snapshot, as today.
 - [A layout that shows a quiet stream loses the mark for its lines] → The requester chose it (explore.md, C7). The guide of the layouts says so.
 - [A disconnect that the player asked for marks] → Accepted (explore.md, C6). The mark goes at the next change of the current world to that world.
 - [A new kind of event never marks] → D1 makes this the safe side. A new kind needs its own decision.
-- [The planned change output-worlds modifies "Keys change the current world"] → The change that archives second moves its delta to the two new requirements. The scenario "An anti-idle line in an output of all worlds gives no mark" is the one that output-worlds changes.
+- [The change output-worlds modifies "Keys change the current world"] → output-worlds landed first, so this change took its edit: the scenario "An anti-idle line in an output of all worlds gives no mark" names `worlds = ["*"]`. If output-worlds archives first, its MODIFIED block applies to the requirement that this change then removes.
 
 ## Requirement map
 

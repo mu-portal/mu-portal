@@ -83,7 +83,7 @@ fn with_layout(shown: &[&str], omitted: &[&str], quiet: &[&str], everywhere: &[&
             "all".to_owned(),
             TableFile {
                 show: Some(owned(everywhere)),
-                all_worlds: true,
+                worlds: Some(vec!["*".to_owned()]),
                 ..Default::default()
             },
         );

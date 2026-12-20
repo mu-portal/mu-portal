@@ -21,7 +21,7 @@ What you notice:
 - When the connection of a world drops, its tab gets `*`. Each failed attempt to reconnect adds a system line, but no `*` after you saw the world.
 - A disconnect that you ask for, while another world is the current world, also marks the world. The event does not say who asked for it.
 - Even if an output shows it, a line of a channel that your layout keeps quiet gives no `*`.
-- A line that shows only in an output of all worlds still marks its world, as today.
+- A line that shows only in an output of a set of worlds still marks its world, as today.
 
 Differs from the convention of the field: a MUD client usually marks a world for each line that the game sends. Here the layout decides: a line that no output shows, or that shows only in a quiet stream, is no news.
 

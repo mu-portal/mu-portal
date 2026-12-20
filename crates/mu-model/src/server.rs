@@ -269,7 +269,7 @@ impl State {
     /// output of the layout of the world shows in one of its `streams` that is neither quiet nor a
     /// stream of mu. The streams that are not quiet can route to an output that omits another
     /// stream of the event, so only a pane that is also in `keys`, the panes that show the whole
-    /// event, counts. A pane of all worlds shows no prompt, so it does not count for one.
+    /// event, counts. A shared pane of a set of worlds shows no prompt, so it does not count for one.
     fn is_news(&self, index: usize, event: &Event, streams: &Streams, keys: &[PaneKey]) -> bool {
         let world = self.session.at(index);
         let prompt = event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT);
@@ -299,8 +299,9 @@ impl State {
             .cloned()
             .collect();
         let (loud_keys, _) = self.route(Some(world.id()), &loud);
-        keys.iter()
-            .any(|key| loud_keys.contains(key) && (!prompt || key.owner != Owner::All))
+        keys.iter().any(|key| {
+            loud_keys.contains(key) && !(prompt && matches!(key.owner, Owner::Worlds(_)))
+        })
     }
 
     /// The kind and the rows of `event`, an event of the world at `index` that is no prompt. None
