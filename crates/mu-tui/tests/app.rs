@@ -4761,12 +4761,22 @@ fn a_notice_on_the_right_with_no_world() {
 /// first and its last cell are reversed. The cell after a wide grapheme is hidden, and takes no
 /// style.
 fn top_of_main(app: &mut Client) -> (String, bool) {
+    top_of(app, "main")
+}
+
+/// The first row of the lines of the pane of `id`, below its title row if it has one, and
+/// whether its first and its last cell are reversed, as [`top_of_main`] gives them.
+fn top_of(app: &mut Client, id: &str) -> (String, bool) {
     let buffer = draw(app);
-    let (left, right, top, _) = support::rect_of(app, "main");
+    let (left, right, top, _) = support::rect_of(app, id);
+    let titled = mu_tui::solved(app, 80, 24)
+        .pane_of(&block(id))
+        .is_some_and(|pane| pane.title);
+    let y = top - 1 + u16::from(titled);
     let reversed = [left - 1, right - 1]
         .iter()
-        .all(|&x| buffer[(x, top - 1)].modifier.contains(Modifier::REVERSED));
-    (support::row_of(&buffer, top - 1, left - 1..right), reversed)
+        .all(|&x| buffer[(x, y)].modifier.contains(Modifier::REVERSED));
+    (support::row_of(&buffer, y, left - 1..right), reversed)
 }
 
 /// The place of each block of the default layout on an 80 by 24 screen.
@@ -8632,9 +8642,9 @@ fn the_alert_bar_in_a_layout_with_no_main() {
     );
     let side = block_rows(&mut app, "side");
     run_command(&mut app, "/nosuch");
-    let top = pane_texts(&mut app, "chat")[0].clone();
+    let (top, reversed) = top_of(&mut app, "chat");
     assert!(
-        top.starts_with(support::WARNING) && top.contains("unknown command"),
+        top.starts_with(support::WARNING) && top.contains("unknown command") && reversed,
         "{top}"
     );
     assert_eq!(block_rows(&mut app, "side"), side);
@@ -8661,8 +8671,8 @@ fn the_alert_bar_after_main_is_hidden() {
     );
     clear_input(&mut app);
     run_command(&mut app, "/nosuch");
-    let top = pane_lines(&mut app, "notices")[0].clone();
-    assert!(top.contains("unknown command"), "{top}");
+    let (top, reversed) = top_of(&mut app, "notices");
+    assert!(top.contains("unknown command") && reversed, "{top}");
 }
 
 #[test]

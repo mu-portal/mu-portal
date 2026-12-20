@@ -4,6 +4,7 @@ mod support;
 
 use mu_client::ClientEvent;
 use mu_config::layout::Layout;
+use mu_config::stream::Patterns;
 use mu_model::{Command, EditId, EditKind, Effect, Input, LayoutError, Level};
 use mu_proto::GetClientConfigResponse;
 use support::{ARIA, BRYN, Rig, block, reply, with_side, world_layout};
@@ -189,10 +190,14 @@ fn place_main_again() {
         &["output as notices", "editor below notices"],
         &[("main", &["main"], false)],
     );
-    let table = rig.layout().table(&block("main"));
     rig.run(Command::Place("output left of notices".to_owned()));
     assert!(places_main(&rig), "{:?}", rig.layout().lines());
-    assert_eq!(rig.layout().table(&block("main")), table);
+    let show = rig
+        .layout()
+        .outputs()
+        .get(&block("main"))
+        .and_then(|table| table.show.clone());
+    assert_eq!(show, Some(Patterns::new(&["main"]).unwrap()));
     rig.line(ARIA, "one");
     let texts: Vec<String> = rig
         .lines(rig.pane("main"))

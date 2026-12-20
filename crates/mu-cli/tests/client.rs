@@ -5452,7 +5452,7 @@ async fn a_second_screen_with_no_main() {
             ]),
         )
         .file("clients/devices/side.toml", "layout = \"side\"\n");
-    let (session, client) = attached_side(&["alpha/aria"], &config).await;
+    let (session, mut client) = attached_side(&["alpha/aria"], &config).await;
     page_from_elsewhere(&session, &client, "hi").await;
     let rows = client.rows();
     assert!(
@@ -5460,6 +5460,9 @@ async fn a_second_screen_with_no_main() {
         "{}",
         client.contents()
     );
+    // Row 24 is the editor: a typed text shows there.
+    client.send(b"x");
+    wait_row(&client, 24, "the editor", |row| row.trim() == "x").await;
 }
 
 #[tokio::test]
