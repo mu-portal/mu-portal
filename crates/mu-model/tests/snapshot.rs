@@ -92,7 +92,7 @@ fn a_hidden_pane_keeps_its_id() {
             "output as side right of main",
             "editor below main",
         ],
-        &[("side", &["pages"], false)],
+        &[("side", &["pages"], &[])],
     );
     for _ in 0..5 {
         rig.line_in(ARIA, "a page", &["pages"]);
@@ -130,10 +130,10 @@ fn key(world: Option<&str>, id: &str) -> PaneKey {
 }
 
 const NO_MAIN: &[&str] = &["output as side", "editor below side"];
-const SIDE: (&str, &[&str], bool) = ("side", &["pages", "notices"], false);
+const SIDE: (&str, &[&str], &[&str]) = ("side", &["pages", "notices"], &[]);
 
 /// A configuration whose field `layout` names the layout of `lines` with the tables `outputs`.
-fn layout_reply(lines: &[&str], outputs: &[(&str, &[&str], bool)]) -> GetClientConfigResponse {
+fn layout_reply(lines: &[&str], outputs: &[(&str, &[&str], &[&str])]) -> GetClientConfigResponse {
     GetClientConfigResponse {
         layout_name: "mine".to_owned(),
         layout: plan(lines, outputs).into(),
@@ -214,7 +214,7 @@ fn the_lowest_numbered_output_line() {
             "output as chat above editor",
             "output as side left of chat",
         ],
-        &[("chat", &["chan-*", "notices"], false)],
+        &[("chat", &["chan-*", "notices"], &[])],
     );
     assert_eq!(world_pane(&rig), key(Some(ARIA), "chat"));
 }
@@ -241,9 +241,12 @@ fn the_output_in_front_of_the_stack() {
 }
 
 #[test]
-fn the_first_output_shows_all_worlds() {
-    let rig = Rig::with_layout(NO_MAIN, &[("side", &["pages", "notices"], true)]);
-    assert_eq!(world_pane(&rig), PaneKey::new(Owner::All, block("side")));
+fn the_first_output_shows_all_the_worlds() {
+    let rig = Rig::with_layout(NO_MAIN, &[("side", &["pages", "notices"], &["*"])]);
+    assert_eq!(
+        world_pane(&rig),
+        PaneKey::new(Owner::Worlds(vec!["*".to_owned()]), block("side"))
+    );
 }
 
 #[test]

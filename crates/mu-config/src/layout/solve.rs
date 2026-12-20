@@ -620,10 +620,9 @@ fn shown(id: &BlockId, table: &OutputTable) -> String {
         None if id.as_str() == MAIN => vec![MAIN.to_owned(), NOTICES.to_owned()],
         None => vec![id.to_string()],
     };
-    let worlds = if table.all_worlds {
-        "all worlds"
-    } else {
-        "the current world"
+    let worlds = match &table.worlds {
+        Some(worlds) => format!("the worlds {worlds}"),
+        None => "the current world".to_owned(),
     };
     let streams = if patterns.len() == 1 {
         "stream"

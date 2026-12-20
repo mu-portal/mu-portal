@@ -86,7 +86,7 @@ pub fn layout_file(lines: &[&str]) -> LayoutFile {
         match key {
             "show" => table.show = Some(list(value)),
             "omit" => table.omit = list(value),
-            "all_worlds" => table.all_worlds = value == "true",
+            "worlds" => table.worlds = Some(list(value)),
             _ => panic!("no field of a table: {line}"),
         }
     }

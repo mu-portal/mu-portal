@@ -316,7 +316,8 @@ impl Panes {
     }
 
     /// Adds a line of `owner` at the bottom of the pane `id`, and removes its unfinished line.
-    /// Only a pane of all worlds keeps the owner. Gives the line as the pane holds it.
+    /// Only a shared pane keeps the owner: the world of a line, or `client` for a line of no
+    /// world. Gives the line as the pane holds it.
     pub(crate) fn push(
         &mut self,
         id: PaneId,
@@ -326,12 +327,16 @@ impl Panes {
     ) -> Option<Line> {
         let pane = self.get_mut(id)?;
         debug_assert!(
-            pane.key.owner == Owner::All || pane.key.owner == *owner,
+            pane.key.owner.is_shared() || pane.key.owner == *owner,
             "a line of {owner:?} in a pane of {:?}",
             pane.key.owner
         );
         pane.unfinished = None;
-        let owner = owner.world().filter(|_| pane.key.owner == Owner::All);
+        let owner = pane
+            .key
+            .owner
+            .is_shared()
+            .then(|| owner.world().unwrap_or(crate::edge::CLIENT_OWNER));
         let number = pane.lines.push(owner, kind, &clean_styled(text));
         pane.lines.line(number)
     }

@@ -29,9 +29,9 @@ fn two_pages() -> Store {
             "editor below main",
         ],
         &[
-            ("west", &["pages"], false),
-            ("east", &["pages"], false),
-            ("main", &["main", "notices"], false),
+            ("west", &["pages"], &[]),
+            ("east", &["pages"], &[]),
+            ("main", &["main", "notices"], &[]),
         ],
     );
     Store::new("mine", &plan)

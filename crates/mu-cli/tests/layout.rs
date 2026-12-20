@@ -380,8 +380,8 @@ async fn a_second_main_output() {
 #[tokio::test]
 async fn the_table_of_main_with_all_worlds_in_a_layout_with_no_main() {
     let lines = ["output as notices", "editor below notices"];
-    let tail = "[outputs.main]\nall_worlds = true";
-    bad_file(&with_tail(&lines, tail), &["outputs.main", "all_worlds"]).await;
+    let tail = "[outputs.main]\nworlds = [\"*\"]";
+    bad_file(&with_tail(&lines, tail), &["outputs.main", "worlds"]).await;
 }
 
 #[tokio::test]
@@ -529,22 +529,71 @@ async fn a_pattern_that_starts_with_a_digit() {
 
 #[tokio::test]
 async fn patterns_of_all_worlds() {
-    let tail = "[outputs.side]\nshow = [\"chan-*\", \"pages\"]\nall_worlds = true";
+    let tail = "[outputs.side]\nshow = [\"chan-*\", \"pages\"]\nworlds = [\"*\"]";
     shows(
         &with_tail(SIDE, tail),
         &[
             "[outputs.side]",
             "show = [\"chan-*\", \"pages\"]",
-            "all_worlds = true",
+            "worlds = [\"*\"]",
         ],
     )
     .await;
 }
 
 #[tokio::test]
+async fn a_pattern_that_matches_no_world() {
+    let tail = "[outputs.side]\nworlds = [\"zeta/*\"]";
+    let output = show_file(&with_tail(SIDE, tail)).await;
+    assert!(
+        output.status.success() && stdout(&output).contains("worlds = [\"zeta/*\"]"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[tokio::test]
+async fn an_empty_list_of_worlds() {
+    let tail = "[outputs.side]\nworlds = []";
+    bad_file(&with_tail(SIDE, tail), &["outputs.side.worlds"]).await;
+}
+
+#[tokio::test]
+async fn a_character_that_no_world_id_holds() {
+    let tail = "[outputs.side]\nworlds = [\"alpha/a_b*\"]";
+    bad_file(
+        &with_tail(SIDE, tail),
+        &["outputs.side.worlds", "alpha/a_b*"],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_pattern_in_upper_case() {
+    let tail = "[outputs.side]\nworlds = [\"Alpha/*\"]";
+    shows(&with_tail(SIDE, tail), &["worlds = [\"alpha/*\"]"]).await;
+}
+
+/// The plan of one output `side` above the editor.
+const ONLY_SIDE: &[&str] = &["output as side", "editor below side"];
+
+#[tokio::test]
+async fn the_only_notices_output_of_one_game() {
+    let tail = "[outputs.side]\nshow = [\"pages\", \"notices\"]\nworlds = [\"alpha/*\"]";
+    bad_file(&with_tail(ONLY_SIDE, tail), &[FILE, "notices"]).await;
+}
+
+#[tokio::test]
+async fn the_only_notices_output_of_every_world() {
+    let tail = "[outputs.side]\nshow = [\"pages\", \"notices\"]\nworlds = [\"alpha/*\", \"*\"]";
+    let output = show_file(&with_tail(ONLY_SIDE, tail)).await;
+    assert!(output.status.success(), "{}", stderr(&output));
+}
+
+#[tokio::test]
 async fn the_main_output_of_all_worlds() {
-    let tail = "[outputs.main]\nall_worlds = true";
-    bad_file(&with_tail(TWO_LINES, tail), &["outputs.main", "all_worlds"]).await;
+    let tail = "[outputs.main]\nworlds = [\"*\"]";
+    bad_file(&with_tail(TWO_LINES, tail), &["outputs.main", "worlds"]).await;
 }
 
 #[tokio::test]
@@ -1102,10 +1151,90 @@ async fn a_table_from_the_command_line() {
     for line in [
         "show = [\"chan-*\", \"pages\"]",
         "omit = [\"chan-ooc\"]",
-        "all_worlds = true",
+        "worlds = [\"*\"]",
     ] {
         assert!(shown.iter().any(|each| each == line), "{shown:?}");
     }
+}
+
+/// The plan of `main` and an output `comms` to its right.
+const COMMS_LINES: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as comms right of main",
+];
+
+#[tokio::test]
+async fn a_list_of_worlds_from_the_command_line() {
+    let shown = edited(
+        &layout_file(COMMS_LINES),
+        &[&[
+            "output-set",
+            "mine",
+            "comms",
+            "--worlds",
+            "alpha/*,beta/bryn",
+        ]],
+    )
+    .await;
+    assert!(
+        shown
+            .iter()
+            .any(|line| line == "worlds = [\"alpha/*\", \"beta/bryn\"]"),
+        "{shown:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_current_world_from_the_command_line() {
+    let content = with_tail(
+        COMMS_LINES,
+        "[outputs.comms]\nshow = [\"chan-*\"]\nworlds = [\"*\"]",
+    );
+    let shown = edited(
+        &content,
+        &[&["output-set", "mine", "comms", "--worlds", "current"]],
+    )
+    .await;
+    assert!(
+        shown.iter().any(|line| line == "show = [\"chan-*\"]")
+            && !shown.iter().any(|line| line.starts_with("worlds")),
+        "{shown:?}"
+    );
+}
+
+/// Runs the `mu layout` command `args` on the layout file `content`, asserts that it exits with
+/// status 1 and `word` in stderr, and that the file holds the same bytes as before.
+async fn refused_on(content: &str, args: &[&str], word: &str) {
+    let dir = ConfigDir::empty().file(FILE, content);
+    let server = start(dir.path()).await;
+    let output = layout(&server, args).await;
+    assert!(
+        output.status.code() == Some(1) && stderr(&output).contains(word),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(fs::read_to_string(dir.path().join(FILE)).unwrap(), content);
+}
+
+#[tokio::test]
+async fn a_bad_world_pattern_from_the_command_line() {
+    refused_on(
+        &layout_file(COMMS_LINES),
+        &["output-set", "mine", "comms", "--worlds", "alpha"],
+        "alpha",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn an_empty_worlds_flag() {
+    refused_on(
+        &with_tail(COMMS_LINES, "[outputs.comms]\nworlds = [\"*\"]"),
+        &["output-set", "mine", "comms", "--worlds", ""],
+        "--worlds",
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -1875,8 +2004,12 @@ async fn the_current_world_in_an_output() {
     )
     .await;
     assert_eq!(
-        (current.status.code(), focus.status.code()),
-        (Some(0), Some(2)),
+        (
+            current.status.code(),
+            focus.status.code(),
+            stderr(&focus).contains("focus")
+        ),
+        (Some(0), Some(1), true),
         "{}{}",
         stderr(&current),
         stderr(&focus)

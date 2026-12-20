@@ -7,6 +7,9 @@ use std::str::FromStr;
 
 use crate::layout::BuiltIn;
 use crate::names::{DeviceName, LayoutName, NameError};
+#[cfg(doc)]
+use crate::stream::Patterns;
+use crate::stream::{PATTERNS_MAX, split_list};
 
 /// The id `<game>/<character>` of a world.
 ///
@@ -189,6 +192,187 @@ impl fmt::Display for WorldKey {
     }
 }
 
+/// One pattern of a list of worlds: a glob with `*` and `?` that matches the whole id of a
+/// world. `*` also matches the `/`.
+#[derive(Clone, Debug)]
+pub struct WorldPattern {
+    text: String,
+    glob: wildmatch::WildMatch,
+}
+
+impl PartialEq for WorldPattern {
+    fn eq(&self, other: &Self) -> bool {
+        self.text == other.text
+    }
+}
+
+impl Eq for WorldPattern {}
+
+// The texts of the errors below name these limits.
+const _: () = assert!(WORLD_KEY_MAX == 129 && PATTERNS_MAX == 32);
+
+impl WorldPattern {
+    /// Reads a pattern, after it turns each upper-case letter to lower case.
+    ///
+    /// # Errors
+    ///
+    /// The reason that `text` is no pattern of a world.
+    pub fn new(text: &str) -> Result<Self, &'static str> {
+        let glob = text.to_ascii_lowercase();
+        if glob.is_empty() {
+            return Err("a pattern is not empty");
+        }
+        if !glob.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-/*?".contains(&byte)
+        }) {
+            return Err("a world pattern holds only a-z, 0-9, '-', '/', '*' and '?'");
+        }
+        if glob.len() > WORLD_KEY_MAX {
+            return Err("a world pattern has at most 129 characters");
+        }
+        if !glob.contains(['*', '?']) && glob.parse::<WorldId>().is_err() {
+            return Err(
+                "a world pattern with no * and no ? is a world id of the form <game>/<character>",
+            );
+        }
+        Ok(Self {
+            glob: wildmatch::WildMatch::new(&glob),
+            text: glob,
+        })
+    }
+
+    /// The pattern as text.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+
+    /// Whether the pattern matches the whole id `world`.
+    #[must_use]
+    pub fn matches(&self, world: &str) -> bool {
+        self.glob.matches(world)
+    }
+}
+
+impl fmt::Display for WorldPattern {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+/// A list of 1 to [`PATTERNS_MAX`] patterns of worlds. It matches a world if one of its
+/// patterns does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorldPatterns(Vec<WorldPattern>);
+
+impl WorldPatterns {
+    /// The list of the patterns `texts`, in order.
+    ///
+    /// # Errors
+    ///
+    /// The text that is wrong, which is empty for a list that is empty or too long, and the
+    /// reason.
+    pub fn new<S: AsRef<str>>(texts: &[S]) -> Result<Self, (String, &'static str)> {
+        if texts.is_empty() {
+            return Err((String::new(), "a list of worlds takes at least 1 pattern"));
+        }
+        if texts.len() > PATTERNS_MAX {
+            return Err((String::new(), "a list holds at most 32 patterns"));
+        }
+        texts
+            .iter()
+            .map(|text| {
+                let text = text.as_ref();
+                WorldPattern::new(text).map_err(|reason| (text.to_owned(), reason))
+            })
+            .collect::<Result<_, _>>()
+            .map(Self)
+    }
+
+    /// The list that a player types: patterns with spaces or commas between them, as the list
+    /// of [`Patterns::read`].
+    ///
+    /// # Errors
+    ///
+    /// As [`WorldPatterns::new`].
+    pub fn read(text: &str) -> Result<Self, (String, &'static str)> {
+        Self::new(&split_list(text))
+    }
+
+    /// The list of the one pattern `*`, which matches every world.
+    #[must_use]
+    pub fn every() -> Self {
+        Self(vec![WorldPattern {
+            text: EVERY.to_owned(),
+            glob: wildmatch::WildMatch::new(EVERY),
+        }])
+    }
+
+    /// The patterns, in order.
+    #[must_use]
+    pub fn as_slice(&self) -> &[WorldPattern] {
+        &self.0
+    }
+
+    /// The patterns as text, in order.
+    #[must_use]
+    pub fn to_texts(&self) -> Vec<String> {
+        self.0.iter().map(|pattern| pattern.text.clone()).collect()
+    }
+
+    /// Whether one pattern matches the id `world`.
+    #[must_use]
+    pub fn matches(&self, world: &str) -> bool {
+        self.0.iter().any(|pattern| pattern.matches(world))
+    }
+
+    /// Whether the list holds the pattern `*`, which matches every world.
+    #[must_use]
+    pub fn has_every(&self) -> bool {
+        self.0.iter().any(|pattern| pattern.text == EVERY)
+    }
+}
+
+impl fmt::Display for WorldPatterns {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (index, pattern) in self.0.iter().enumerate() {
+            if index > 0 {
+                f.write_str(", ")?;
+            }
+            write!(f, "{pattern}")?;
+        }
+        Ok(())
+    }
+}
+
+/// The pattern that matches every world.
+const EVERY: &str = "*";
+
+/// The word of a value of `worlds` for the list `["*"]`.
+pub const WORLDS_ALL: &str = "all";
+
+/// The word of a value of `worlds` that removes the field, so the output follows the current
+/// world.
+pub const WORLDS_CURRENT: &str = "current";
+
+/// The change of the field `worlds` that a player types: `all` is the list `["*"]`, `current`
+/// is none, which removes the field, and any other text is a list of patterns.
+///
+/// # Errors
+///
+/// For an empty text, an empty word and the reason. Else as [`WorldPatterns::read`].
+pub fn worlds_value(text: &str) -> Result<Option<WorldPatterns>, (String, &'static str)> {
+    match text.trim() {
+        "" => Err((
+            String::new(),
+            "the value of worlds is a list of world patterns, `all` or `current`",
+        )),
+        WORLDS_ALL => Ok(Some(WorldPatterns::every())),
+        WORLDS_CURRENT => Ok(None),
+        text => WorldPatterns::read(text).map(Some),
+    }
+}
+
 /// What gives the layout of a world: an entry of `[world-layouts]`, or the field `layout`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Choice {
@@ -304,6 +488,14 @@ mod tests {
 
     const PART: &str = "[a-z][a-z0-9-]{0,12}";
 
+    /// A world id, or a text of the allowed characters with at least one wildcard.
+    fn world_pattern() -> impl Strategy<Value = String> {
+        prop_oneof![
+            (PART, PART).prop_map(|(game, character)| format!("{game}/{character}")),
+            "[a-z0-9/-]{0,10}[*?][a-z0-9/*?-]{0,10}",
+        ]
+    }
+
     proptest! {
         #[test]
         fn world_id_round_trip(game in PART, character in PART) {
@@ -312,6 +504,17 @@ mod tests {
             prop_assert_eq!(id.to_string(), text);
             prop_assert_eq!(id.game(), game.as_str());
             prop_assert_eq!(id.character(), character.as_str());
+        }
+
+        #[test]
+        fn world_patterns_round_trip(texts in prop::collection::vec(world_pattern(), 1..=32)) {
+            let list = WorldPatterns::new(&texts).unwrap();
+            prop_assert_eq!(&list.to_texts(), &texts);
+            for text in &texts {
+                if text.parse::<WorldId>().is_ok() {
+                    prop_assert!(list.as_slice().iter().any(|pattern| pattern.matches(text)));
+                }
+            }
         }
 
         #[test]

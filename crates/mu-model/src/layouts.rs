@@ -6,7 +6,7 @@ use mu_config::layout::{
     Block, BlockId, BlockKind, Change, Layout, LineRef, REWRITTEN, Step, TableChange, list_text,
 };
 use mu_config::stream::Patterns;
-use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target};
+use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target, worlds_value};
 
 use crate::edge::{EditId, EditKind, Level};
 use crate::input::{Effect, NextLayout};
@@ -26,11 +26,17 @@ fn table_change(field: &str, value: &str) -> Result<TableChange, String> {
             omit: Some(list()?),
             ..TableChange::default()
         }),
-        ("worlds", "all" | "current") => Ok(TableChange {
-            all_worlds: Some(value == "all"),
+        ("worlds", _) => Ok(TableChange {
+            worlds: Some(worlds_value(value).map_err(|(word, reason)| {
+                if word.is_empty() {
+                    reason.to_owned()
+                } else {
+                    format!("{word}: {reason}")
+                }
+            })?),
             ..TableChange::default()
         }),
-        _ => Err("give show, omit, worlds all or worlds current".to_owned()),
+        _ => Err("give show, omit or worlds".to_owned()),
     }
 }
 

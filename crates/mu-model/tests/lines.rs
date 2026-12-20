@@ -198,8 +198,8 @@ fn a_line_names_its_owner() {
             "editor below main",
         ],
         &[
-            ("main", &["main", "notices"], false),
-            ("pages", &["pages"], true),
+            ("main", &["main", "notices"], &[]),
+            ("pages", &["pages"], &["*"]),
         ],
     );
     rig.line_in(ARIA, "hi", &["pages"]);
@@ -255,7 +255,7 @@ proptest! {
 fn no_main(quiet: &[&str]) -> Rig {
     let mut layout = plan(
         &["output as side", "editor below side"],
-        &[("side", &["pages", "notices"], false)],
+        &[("side", &["pages", "notices"], &[])],
     );
     layout.quiet = quiet.iter().map(ToString::to_string).collect();
     Rig::with_config(GetClientConfigResponse {

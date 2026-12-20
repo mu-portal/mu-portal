@@ -224,22 +224,32 @@ impl Layout {
         self.outputs.get(id).cloned().unwrap_or_default()
     }
 
-    /// The `output` blocks that show a line of `streams`, in the order of the plan.
+    /// The `output` blocks that show a line of `world`, or of no world, in `streams`, in the
+    /// order of the plan.
     pub fn showing<'a>(
         &'a self,
+        world: Option<&'a str>,
         streams: &'a [StreamName],
     ) -> impl Iterator<Item = &'a BlockId> + 'a {
-        self.ids_of(BlockKind::Output)
-            .filter(move |id| self.table(id).shows(id, streams))
+        self.ids_of(BlockKind::Output).filter(move |id| {
+            let table = self.table(id);
+            table.admits(world) && table.shows(id, streams)
+        })
     }
 
-    /// The streams that the notice of a line names, when no output shows it: each stream that
-    /// no `show` matches, or else each that an `omit` matches. A quiet stream is not one.
+    /// The streams that the notice of a line of `world` names, when no output shows it: each
+    /// stream that no `show` of an output that takes the world matches, or else each that an
+    /// `omit` of such an output matches. A quiet stream is not one.
     #[must_use]
-    pub fn unshown<'a>(&self, streams: &'a [StreamName]) -> Vec<&'a StreamName> {
+    pub fn unshown<'a>(
+        &self,
+        world: Option<&str>,
+        streams: &'a [StreamName],
+    ) -> Vec<&'a StreamName> {
         let outputs: Vec<(&BlockId, OutputTable)> = self
             .ids_of(BlockKind::Output)
             .map(|id| (id, self.table(id)))
+            .filter(|(_, table)| table.admits(world))
             .collect();
         let mut named: Vec<&StreamName> = streams
             .iter()

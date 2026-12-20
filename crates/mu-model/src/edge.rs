@@ -23,6 +23,10 @@ macro_rules! counts_up {
     };
 }
 
+/// The owner of a line of no world in a shared pane. No world id is this word, because a world
+/// id holds a `/`.
+pub const CLIENT_OWNER: &str = "client";
+
 /// Who a pane or a line belongs to.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Owner {
@@ -30,8 +34,9 @@ pub enum Owner {
     World(String),
     /// No world.
     Client,
-    /// Every world: the pane of an output of all worlds.
-    All,
+    /// The worlds that a list of patterns matches: the pane of an output with `worlds`. It holds
+    /// the patterns of the list as text, so two lists give two panes.
+    Worlds(Vec<String>),
 }
 
 /// The name of an output pane or an editor: its owner and the id of its block.
@@ -166,7 +171,8 @@ pub struct StyledText {
 pub struct Line {
     /// The number of the line in its pane.
     pub number: u64,
-    /// The world of the line, in a pane of all worlds.
+    /// The owner of the line, in the shared pane of an output with `worlds`: the id of its world,
+    /// or [`CLIENT_OWNER`] for a line of no world. None in each other pane.
     pub owner: Option<String>,
     /// What the line is.
     pub kind: LineKind,

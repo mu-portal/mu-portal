@@ -163,7 +163,7 @@ fn a_search() {
 }
 
 #[test]
-fn a_search_of_all_worlds() {
+fn a_search_of_all_the_worlds() {
     let rig = Rig::new();
     rig.core
         .search(None, "dragon".to_owned(), SearchKinds::Sent);
@@ -731,7 +731,7 @@ fn a_world_that_leaves_ends_its_search() {
 }
 
 #[test]
-fn a_world_that_leaves_keeps_a_search_of_all_worlds() {
+fn a_world_that_leaves_keeps_a_search_of_all_the_worlds() {
     let rig = Rig::new();
     rig.core.search(None, String::new(), SearchKinds::All);
     rig.found(game_lines([3, 2, 1]), 0, 1);

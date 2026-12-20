@@ -35,6 +35,7 @@ use crate::store::{
     AddWorld, ClientPart, ConflictKind, LayoutVersion, NamedLayout, Notice, Reloaded, Store,
     WorldChange, WriteError,
 };
+use mu_config::WorldPatterns;
 use mu_config::layout::{
     BlockId, Change, Layout, LayoutFile, LineRef, Step, TableChange, TableFile, describe,
 };
@@ -342,7 +343,7 @@ fn plan(file: LayoutFile) -> proto::Plan {
                 let table = proto::OutputTable {
                     show: table.show.unwrap_or_default(),
                     omit: table.omit,
-                    all_worlds: table.all_worlds,
+                    worlds: table.worlds.unwrap_or_default(),
                     ..Default::default()
                 };
                 (id, table)
@@ -352,7 +353,8 @@ fn plan(file: LayoutFile) -> proto::Plan {
     }
 }
 
-/// The plan of a layout of an API message. An empty `show` is the default.
+/// The plan of a layout of an API message. An empty `show` is the default, and an empty
+/// `worlds` follows the current world.
 fn layout_file(plan: proto::Plan) -> LayoutFile {
     LayoutFile {
         place: plan.lines,
@@ -364,7 +366,7 @@ fn layout_file(plan: proto::Plan) -> LayoutFile {
                 let table = TableFile {
                     show: (!table.show.is_empty()).then_some(table.show),
                     omit: table.omit,
-                    all_worlds: table.all_worlds,
+                    worlds: (!table.worlds.is_empty()).then_some(table.worlds),
                 };
                 (id, table)
             })
@@ -377,6 +379,18 @@ fn patterns(field: &str, list: &proto::PatternList) -> Result<Patterns, ConnectE
     Patterns::new(&list.patterns).map_err(|(word, reason)| {
         ConnectError::invalid_argument(format!("{field}: {}: {reason}", shown(&word)))
     })
+}
+
+/// The list `worlds` of a change: an empty list removes the field.
+fn world_patterns(list: &proto::PatternList) -> Result<Option<WorldPatterns>, ConnectError> {
+    if list.patterns.is_empty() {
+        return Ok(None);
+    }
+    WorldPatterns::new(&list.patterns)
+        .map(Some)
+        .map_err(|(word, reason)| {
+            ConnectError::invalid_argument(format!("worlds: {}: {reason}", shown(&word)))
+        })
 }
 
 fn notice(notice: &Notice) -> proto::Notice {
@@ -735,7 +749,11 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
             let change = TableChange {
                 show: list("show", output.show.into_option())?,
                 omit: list("omit", output.omit.into_option())?,
-                all_worlds: output.all_worlds,
+                worlds: output
+                    .worlds
+                    .into_option()
+                    .map(|list| world_patterns(&list))
+                    .transpose()?,
             };
             Ok(Change::Output(id(&output.id)?, change))
         }

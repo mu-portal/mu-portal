@@ -420,9 +420,14 @@ fn image_pane(graphics: bool) -> PaneState {
 
 /// Adds an image line of `alpha/aria` for `url` at the bottom of `pane`.
 fn push_url(pane: &mut PaneState, url: &str) {
+    push_url_of(pane, url, None);
+}
+
+/// Adds the image line of `url` with `owner`, as the core gives it in a shared pane.
+fn push_url_of(pane: &mut PaneState, url: &str, owner: Option<&str>) {
     pane.push_line(Line {
         number: 0,
-        owner: Some("alpha/aria".to_owned()),
+        owner: owner.map(ToOwned::to_owned),
         kind: LineKind::Image { event: 1 },
         text: url.to_owned(),
         runs: Vec::new(),
@@ -700,18 +705,14 @@ fn the_image_line_at_the_top_stays_at_the_top() {
 }
 
 #[test]
-fn an_image_line_in_a_pane_of_all_worlds() {
-    let look = Look {
-        all_worlds: true,
-        ..Look::default()
-    };
+fn an_image_line_in_a_pane_of_all_the_worlds() {
     let caps = Caps {
         graphics: true,
         ..Caps::default()
     };
     let source = Source::new(|_, _| mu_model::Page::default());
-    let mut pane = PaneState::of(source, look, caps.into());
-    push_url(&mut pane, MAP);
+    let mut pane = PaneState::of(source, Look::default(), caps.into());
+    push_url_of(&mut pane, MAP, Some("alpha/aria"));
     let copy = |pane: &mut PaneState| {
         let press = pane.position(1, 0).unwrap();
         pane.press(press);

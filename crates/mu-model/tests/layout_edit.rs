@@ -188,7 +188,7 @@ fn hide_main_while_no_other_output_shows_the_notices() {
 fn place_main_again() {
     let rig = Rig::with_layout(
         &["output as notices", "editor below notices"],
-        &[("main", &["main"], false)],
+        &[("main", &["main"], &[])],
     );
     rig.run(Command::Place("output left of notices".to_owned()));
     assert!(places_main(&rig), "{:?}", rig.layout().lines());

@@ -696,3 +696,81 @@ fn a_layout_entry_of_a_game_has_no_world_in_its_span() {
     let span = memory.span("mu.v1.PortalService/UseLayout");
     assert_eq!(attribute(&span, "mu.world"), None);
 }
+
+/// A server like [`server_with_config`] whose configuration directory holds the layout file
+/// `mine` of `lines`, and the path of that file.
+async fn server_with_layout(lines: &[&str]) -> (ServerProcess, PathBuf) {
+    let builder = ServerBuilder::new().fake_worlds(&["alpha/aria"]);
+    let config = builder.dir().join("config");
+    let file = config.join("clients/layouts/mine.toml");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, support::layout_file(lines)).unwrap();
+    (builder.env("MU_CONFIG", Some(config)).start().await, file)
+}
+
+/// The plan of `main` and an output `comms` to its right.
+const COMMS: [&str; 3] = [
+    "output",
+    "editor below main",
+    "output as comms right of main",
+];
+
+#[tokio::test]
+async fn the_list_in_a_list_of_layouts() {
+    let lines = [&COMMS[..], &["[outputs.comms]", "worlds = [\"alpha/*\"]"]].concat();
+    let (server, _) = server_with_layout(&lines).await;
+    let reply = server.client().list_layouts().await.unwrap();
+    let mine = reply
+        .layouts
+        .iter()
+        .find(|layout| layout.name == "mine")
+        .expect("the layout mine");
+    assert_eq!(mine.plan.outputs["comms"].worlds, ["alpha/*"]);
+}
+
+/// Sends to the layout file `mine` a change of the table `comms` with the list `show` of
+/// `pages` when `show` is set, and the list of worlds `worlds`, and gives the file after it.
+async fn changed_comms(show: bool, worlds: Option<&[&str]>) -> String {
+    use mu_proto::__buffa::oneof::edit_layout_request::Change;
+    let lines = [
+        &COMMS[..],
+        &["[outputs.comms]", "show = [\"chan-*\"]", "worlds = [\"*\"]"],
+    ]
+    .concat();
+    let (server, file) = server_with_layout(&lines).await;
+    let list = |texts: &[&str]| mu_proto::PatternList {
+        patterns: texts.iter().map(ToString::to_string).collect(),
+        ..Default::default()
+    };
+    let change = mu_proto::OutputChange {
+        id: "comms".to_owned(),
+        show: show.then(|| list(&["pages"])).into(),
+        worlds: worlds.map(list).into(),
+        ..Default::default()
+    };
+    let request = mu_proto::EditLayoutRequest {
+        name: "mine".to_owned(),
+        change: Some(Change::Output(Box::new(change))),
+        ..Default::default()
+    };
+    server.client().edit_layout(request).await.unwrap();
+    std::fs::read_to_string(file).unwrap()
+}
+
+#[tokio::test]
+async fn an_absent_list_in_a_change() {
+    let text = changed_comms(true, None).await;
+    assert!(
+        text.contains("show = [\"pages\"]") && text.contains("worlds = [\"*\"]"),
+        "{text}"
+    );
+}
+
+#[tokio::test]
+async fn an_empty_list_in_a_change() {
+    let text = changed_comms(false, Some(&[])).await;
+    assert!(
+        text.contains("show = [\"chan-*\"]") && !text.contains("worlds"),
+        "{text}"
+    );
+}

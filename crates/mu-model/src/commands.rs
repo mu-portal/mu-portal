@@ -139,7 +139,7 @@ pub const SHARED_ENTRIES: &[SharedEntry] = &[
     ),
     with_arg(
         "output-set",
-        "the streams of an output: its id, then show, omit or worlds",
+        "an output: its id, then show or omit, or worlds with patterns, all or current",
         ArgKind::Text,
         true,
         |text| Command::Output(text.unwrap_or_default()),

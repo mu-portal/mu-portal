@@ -1583,7 +1583,7 @@ const CHAT_OF_ALL: &[&str] = &[
     "editor below main",
     "output as chat right of main",
     "[outputs.chat]",
-    "all_worlds = true",
+    "worlds = [\"*\"]",
 ];
 
 const NOTICES_OF_ALL: &[&str] = &[
@@ -1593,7 +1593,7 @@ const NOTICES_OF_ALL: &[&str] = &[
     "[outputs.main]",
     r#"show = ["main"]"#,
     "[outputs.notices]",
-    "all_worlds = true",
+    "worlds = [\"*\"]",
 ];
 
 const NOTICES_BESIDE: &[&str] = &[
@@ -1777,7 +1777,7 @@ fn a_refused_line_notice_comes_back_after_a_reset() {
 }
 
 #[test]
-fn a_kept_notice_of_all_worlds_comes_back_once_after_a_reset() {
+fn a_kept_notice_of_all_the_worlds_comes_back_once_after_a_reset() {
     let mut model = model();
     update(&mut model, reset());
     with_layouts(&mut model, NOTICES_OF_ALL, &[]);
@@ -1865,21 +1865,21 @@ fn a_prompt_goes_to_each_output_that_shows_its_stream() {
 }
 
 #[test]
-fn an_output_of_all_worlds_shows_no_prompt() {
+fn an_output_of_all_the_worlds_shows_no_prompt() {
     let mut model = prompt_in(&[
         "output",
         "editor below main",
         "output as log right of main",
         "[outputs.log]",
         r#"show = ["main"]"#,
-        "all_worlds = true",
+        "worlds = [\"*\"]",
     ]);
     let rows = rows_of(&mut model, "log");
     assert_eq!(count(&rows, |row| row.contains("HP 10>")), 0, "{rows:?}");
 }
 
 #[test]
-fn a_pane_of_all_worlds_is_shared() {
+fn a_pane_of_all_the_worlds_is_shared() {
     let mut model = model();
     with_layouts(&mut model, CHAT_OF_ALL, &[]);
     send_line(&mut model, "alpha/aria", "one", &["chat"]);
@@ -1891,7 +1891,7 @@ fn a_pane_of_all_worlds_is_shared() {
 }
 
 #[test]
-fn a_pane_of_all_worlds_stays_at_a_focus_change() {
+fn a_pane_of_all_the_worlds_stays_at_a_focus_change() {
     let mut model = model();
     with_layouts(&mut model, CHAT_OF_ALL, &[]);
     send_line(&mut model, "alpha/aria", "one", &["chat"]);
@@ -1926,7 +1926,7 @@ fn the_current_world_in_an_output_command() {
     run_command(&mut model, "/world-switch nowhere/nobody");
     let rows = rows_of(&mut model, "notices");
     assert!(
-        notices_of(&model, "worlds all or worlds current") == 1
+        notices_of(&model, "worlds focus: focus: a world pattern") == 1
             && rows.iter().any(|row| row.contains("nowhere/nobody"))
             && !rows.iter().any(|row| row.starts_with("alpha/aria: ")),
         "{rows:?} {:?}",
@@ -1935,7 +1935,7 @@ fn the_current_world_in_an_output_command() {
 }
 
 #[test]
-fn a_notice_in_a_pane_of_all_worlds_has_its_world() {
+fn a_notice_in_a_pane_of_all_the_worlds_has_its_world() {
     let mut model = model();
     with_layouts(&mut model, NOTICES_OF_ALL, &[]);
     run_command(&mut model, "/world-switch nowhere/nobody");
@@ -2029,7 +2029,7 @@ fn the_first_focus_fills_a_shared_pane_that_lacks_the_notice() {
 }
 
 #[test]
-fn a_reset_clears_the_panes_of_all_worlds() {
+fn a_reset_clears_the_panes_of_all_the_worlds() {
     let mut model = model();
     with_layouts(&mut model, CHAT_OF_ALL, &[]);
     send_line(&mut model, "alpha/aria", "one", &["chat"]);
@@ -4893,6 +4893,16 @@ const COMMS_BESIDE: &[&str] = &[
     r#"omit = ["chan-ooc"]"#,
 ];
 
+/// An output `comms` right of `main` that shows `chan-*` of every world.
+const COMMS_OF_EVERY_WORLD: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as comms right of main",
+    "[outputs.comms]",
+    r#"show = ["chan-*"]"#,
+    r#"worlds = ["*"]"#,
+];
+
 /// The rows of the pane of `main` that end with `end`.
 fn main_ends(model: &mut Client, end: &str) -> usize {
     count(&rows_of(model, "main"), |row| row.ends_with(end))
@@ -5085,11 +5095,121 @@ fn a_table_change_that_is_refused_changes_nothing() {
 #[test]
 fn a_hidden_output_keeps_its_table() {
     let mut model = laptop();
-    with_layouts(&mut model, COMMS_BESIDE, &[]);
+    with_layouts(&mut model, COMMS_OF_EVERY_WORLD, &[]);
     let table = model.layout().outputs().clone();
     run_command(&mut model, "/block-hide comms");
     run_command(&mut model, "/block-place output as comms right of main");
     assert_eq!(model.layout().outputs(), &table);
+}
+
+/// The table of the output `id` of the layout on the screen.
+fn table_of(model: &Client, id: &str) -> mu_config::layout::OutputTable {
+    model
+        .layout()
+        .table(&mu_config::layout::BlockId::new(id).expect("an id"))
+}
+
+#[test]
+fn a_list_of_worlds() {
+    let mut model = laptop();
+    run_command(&mut model, "/block-place output as comms right of main");
+    let version = LayoutVersion::named("v1".to_owned());
+    update(&mut model, Msg::LayoutSaved(Ok(version)));
+    let effects = run_command(&mut model, "/output-set comms worlds alpha/*, beta/bryn");
+    let saved = effects.iter().find_map(|effect| match effect {
+        Effect::SaveLayout { plan, .. } => plan.outputs.get("comms"),
+        _ => None,
+    });
+    assert_eq!(
+        saved.and_then(|table| table.worlds.clone()),
+        Some(texts(&["alpha/*", "beta/bryn"]))
+    );
+    run_command(&mut model, "/output-set comms");
+    let screen = whole_screen(&mut model);
+    assert!(
+        screen.contains(r#"worlds = ["alpha/*", "beta/bryn"]"#),
+        "{screen}"
+    );
+}
+
+#[test]
+fn every_world_by_a_word() {
+    let mut model = laptop();
+    with_layouts(&mut model, COMMS_BESIDE, &[]);
+    run_command(&mut model, "/output-set comms worlds all");
+    run_command(&mut model, "/output-set comms");
+    let screen = whole_screen(&mut model);
+    assert!(screen.contains(r#"worlds = ["*"]"#), "{screen}");
+}
+
+#[test]
+fn back_to_the_current_world() {
+    let mut model = laptop();
+    with_layouts(&mut model, COMMS_OF_EVERY_WORLD, &[]);
+    run_command(&mut model, "/output-set comms worlds current");
+    let table = table_of(&model, "comms");
+    assert_eq!(
+        (table.show.map(|show| show.to_texts()), table.worlds),
+        (Some(texts(&["chan-*"])), None)
+    );
+}
+
+/// Runs `command` on the layout `lines`, and asserts that it gives a warning that holds `word`,
+/// no effect and no change of the layout.
+fn refused_on(lines: &[&str], command: &str, word: &str) {
+    let mut model = laptop();
+    with_layouts(&mut model, lines, &[]);
+    let before = model.layout().clone();
+    let effects = run_command(&mut model, command);
+    let warnings = model.notices_of(Level::Warning);
+    assert_eq!(effects, [], "{command}");
+    assert_eq!(model.layout(), &before, "{command}");
+    assert!(
+        warnings.iter().any(|line| line.contains(word)),
+        "{command}: {warnings:?}"
+    );
+}
+
+#[test]
+fn a_list_of_worlds_for_main() {
+    refused_on(DEFAULT, "/output-set main worlds all", "worlds");
+}
+
+#[test]
+fn a_bad_world_pattern() {
+    refused_on(COMMS_BESIDE, "/output-set comms worlds alpha", "alpha");
+}
+
+#[test]
+fn worlds_with_no_value() {
+    refused_on(COMMS_BESIDE, "/output-set comms worlds", "worlds");
+}
+
+#[test]
+fn a_command_that_narrows_the_only_notices_output() {
+    let mut model = laptop();
+    with_layouts(
+        &mut model,
+        &[
+            "output as side",
+            "editor below side",
+            "[outputs.side]",
+            r#"show = ["pages", "notices"]"#,
+            r#"worlds = ["*"]"#,
+        ],
+        &[],
+    );
+    run_command(&mut model, "/output-set side worlds alpha/*");
+    let rows = rows_of(&mut model, "side");
+    assert!(
+        rows.iter()
+            .any(|row| row.contains("🔶") && row.contains("notices")),
+        "{rows:?}"
+    );
+    assert_eq!(
+        table_of(&model, "side").worlds.map(|list| list.to_texts()),
+        Some(texts(&["*"]))
+    );
 }
 
 #[test]
@@ -5161,7 +5281,7 @@ fn a_rewrite_keeps_the_quiet_streams_and_the_tables() {
 }
 
 #[test]
-fn a_new_pane_of_all_worlds_names_the_owner_of_a_notice() {
+fn a_new_pane_of_all_the_worlds_names_the_owner_of_a_notice() {
     let mut model = laptop();
     run_command(&mut model, "/block-place output as notices right of main");
     run_command(&mut model, "/output-set notices worlds all");

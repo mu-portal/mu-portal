@@ -344,8 +344,11 @@ message OutputTable {
   repeated string show = 1;
   // The patterns of the streams whose lines the output leaves out.
   repeated string omit = 2;
-  // Whether the output shows its streams for every world.
-  bool all_worlds = 3;
+  // The patterns of the worlds whose streams the output shows. Empty follows the current world.
+  repeated string worlds = 4;
+  // Whether the output showed its streams for every world, before `worlds`.
+  reserved 3;
+  reserved "all_worlds";
 }
 
 // A list of patterns in a change, which a field can leave out.
@@ -360,7 +363,11 @@ message OutputChange {
   // An empty list goes back to the default.
   PatternList show = 2;
   PatternList omit = 3;
-  optional bool all_worlds = 4;
+  // An empty list removes the field, so the output follows the current world.
+  PatternList worlds = 5;
+  // Whether the output showed its streams for every world, before `worlds`.
+  reserved 4;
+  reserved "all_worlds";
 }
 
 // One layout with its plan.

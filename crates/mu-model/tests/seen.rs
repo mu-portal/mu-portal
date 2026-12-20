@@ -550,7 +550,7 @@ fn a_layout_that_came_back_stops_no_command() {
 /// The layout `mine` of `alpha/aria` with the sentences `lines`, where the stream `stream` is quiet and
 /// is the one that the output `side` shows.
 fn with_stream(lines: &[&str], stream: &str) -> NamedLayout {
-    let mut plan = plan(lines, &[("side", &[stream], false)]);
+    let mut plan = plan(lines, &[("side", &[stream], &[])]);
     plan.quiet = vec![stream.to_owned()];
     NamedLayout {
         plan: plan.into(),

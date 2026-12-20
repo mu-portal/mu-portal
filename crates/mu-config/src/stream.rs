@@ -193,6 +193,14 @@ impl fmt::Display for Streams {
 /// The most patterns of one list.
 pub const PATTERNS_MAX: usize = 32;
 
+/// The parts of a list that a player types: the texts between spaces and commas.
+#[must_use]
+pub fn split_list(text: &str) -> Vec<&str> {
+    text.split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|part| !part.is_empty())
+        .collect()
+}
+
 /// One pattern of a list: a glob with `*` and `?`.
 #[derive(Clone, Debug)]
 pub struct Pattern {
@@ -303,10 +311,7 @@ impl Patterns {
     ///
     /// As [`Patterns::new`].
     pub fn read(text: &str) -> Result<Self, (String, &'static str)> {
-        let texts: Vec<&str> = text
-            .split(|c: char| c == ',' || c.is_whitespace())
-            .filter(|part| !part.is_empty())
-            .collect();
+        let texts = split_list(text);
         if texts == ["-"] {
             return Ok(Self::default());
         }

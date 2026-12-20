@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{BlockId, BlockKind, LayoutError, Step};
 use crate::stream::{MAIN, NOTICES, Patterns, StreamName};
+use crate::world_id::WorldPatterns;
 
 /// The most tables of a layout.
 pub const TABLES_MAX: usize = 32;
@@ -18,8 +19,8 @@ pub struct OutputTable {
     pub show: Option<Patterns>,
     /// The streams whose lines the output leaves out.
     pub omit: Patterns,
-    /// Whether the output shows its streams for every world.
-    pub all_worlds: bool,
+    /// The worlds whose streams the output shows. None follows the current world.
+    pub worlds: Option<WorldPatterns>,
 }
 
 /// The table of an output as a layout file and the API hold it, before its checks.
@@ -32,9 +33,9 @@ pub struct TableFile {
     /// The patterns of `omit`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub omit: Vec<String>,
-    /// Whether the output shows its streams for every world.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub all_worlds: bool,
+    /// The patterns of `worlds`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worlds: Option<Vec<String>>,
 }
 
 /// The new value of each field of a table that a change sets. A field with none stays.
@@ -44,8 +45,8 @@ pub struct TableChange {
     pub show: Option<Patterns>,
     /// The new `omit`.
     pub omit: Option<Patterns>,
-    /// The new `all_worlds`.
-    pub all_worlds: Option<bool>,
+    /// The new `worlds`. An inner none removes the field.
+    pub worlds: Option<Option<WorldPatterns>>,
 }
 
 impl OutputTable {
@@ -55,6 +56,16 @@ impl OutputTable {
     pub fn shows(&self, id: &BlockId, streams: &[StreamName]) -> bool {
         streams.iter().any(|name| self.takes(id, name))
             && !streams.iter().any(|name| self.omit.matches(name))
+    }
+
+    /// Whether the output takes a line of `world`: an output with `worlds` takes a line of a
+    /// world that one of its patterns matches, and a line of no world.
+    #[must_use]
+    pub fn admits(&self, world: Option<&str>) -> bool {
+        match (&self.worlds, world) {
+            (Some(worlds), Some(world)) => worlds.matches(world),
+            _ => true,
+        }
     }
 
     /// Whether the `show` of the output `id`, or its default, matches `name`.
@@ -73,7 +84,7 @@ impl OutputTable {
                 None => self.show.clone(),
             },
             omit: change.omit.unwrap_or_else(|| self.omit.clone()),
-            all_worlds: change.all_worlds.unwrap_or(self.all_worlds),
+            worlds: change.worlds.unwrap_or_else(|| self.worlds.clone()),
         }
     }
 
@@ -83,7 +94,7 @@ impl OutputTable {
         TableFile {
             show: self.show.as_ref().map(Patterns::to_texts),
             omit: self.omit.to_texts(),
-            all_worlds: self.all_worlds,
+            worlds: self.worlds.as_ref().map(WorldPatterns::to_texts),
         }
     }
 
@@ -97,8 +108,8 @@ impl OutputTable {
         if !self.omit.is_empty() {
             lines.push(list_text("omit", &self.omit));
         }
-        if self.all_worlds {
-            lines.push("all_worlds = true".to_owned());
+        if let Some(worlds) = &self.worlds {
+            lines.push(quoted_list("worlds", &worlds.to_texts()));
         }
         lines
     }
@@ -108,11 +119,11 @@ impl OutputTable {
 /// and no backslash, so it needs no escape.
 #[must_use]
 pub fn list_text(field: &str, patterns: &Patterns) -> String {
-    let quoted: Vec<String> = patterns
-        .as_slice()
-        .iter()
-        .map(|pattern| format!("\"{pattern}\""))
-        .collect();
+    quoted_list(field, &patterns.to_texts())
+}
+
+fn quoted_list(field: &str, texts: &[String]) -> String {
+    let quoted: Vec<String> = texts.iter().map(|text| format!("\"{text}\"")).collect();
     format!("{field} = [{}]", quoted.join(", "))
 }
 
@@ -159,7 +170,12 @@ pub(super) fn read(
         let table = OutputTable {
             show,
             omit: list(&format!("outputs.{id}.omit"), &file.omit)?,
-            all_worlds: file.all_worlds,
+            worlds: match &file.worlds {
+                None => None,
+                Some(texts) => Some(WorldPatterns::new(texts).map_err(|(word, reason)| {
+                    LayoutError::whole(word, format!("outputs.{id}.worlds: {reason}"))
+                })?),
+            },
         };
         if table != OutputTable::default() {
             tables.insert(id, table);
@@ -193,9 +209,10 @@ fn too_many(count: usize) -> LayoutError {
     )
 }
 
-/// The checks of the tables against the plan: no table of `main` sets `all_worlds`, because `main`
-/// shows the current world, one output shows the stream `notices`, and no table names a block
-/// that is no `output`. A layout can leave out `main`, and the parser already refuses a second
+/// The checks of the tables against the plan: no table of `main` sets `worlds`, because `main`
+/// shows the current world, one output shows the stream `notices` for every world, and no table
+/// names a block that is no `output`. An output with `worlds` shows `notices` for every world
+/// only if its list holds `*`. A layout can leave out `main`, and the parser already refuses a second
 /// one.
 pub(super) fn check(
     steps: &[Step],
@@ -208,20 +225,19 @@ pub(super) fn check(
     let outputs = || steps.iter().filter(|step| step.kind == BlockKind::Output);
     if tables
         .iter()
-        .any(|(id, table)| id.as_str() == MAIN && table.all_worlds)
+        .any(|(id, table)| id.as_str() == MAIN && table.worlds.is_some())
     {
         return Err(LayoutError::whole(
             MAIN,
-            "outputs.main.all_worlds: the output `main` shows the current world",
+            "outputs.main.worlds: the output `main` shows the current world",
         ));
     }
     let notices = [StreamName::notices()];
     let none = OutputTable::default();
     if !outputs().any(|step| {
-        tables
-            .get(&step.id)
-            .unwrap_or(&none)
-            .shows(&step.id, &notices)
+        let table = tables.get(&step.id).unwrap_or(&none);
+        table.shows(&step.id, &notices)
+            && table.worlds.as_ref().is_none_or(WorldPatterns::has_every)
     }) {
         return Err(LayoutError::whole(
             NOTICES,
