@@ -293,7 +293,7 @@ The registry SHALL hold the entries `completion-accept`, `completion-next` and `
 #### Scenario: The help lists them
 - **GIVEN** the client runs on a screen of 120 columns and 200 rows
 - **WHEN** the user presses F1
-- **THEN** `completion-accept`, `completion-next` and `completion-menu` show under `Editor`
+- **THEN** `completion-accept`, `completion-next` and `completion-menu` show under `Completion`
 
 ### Requirement: A name list is the part of a line that takes names
 A name list SHALL be the text of the editor after a name command and one or more spaces, up to the first `=` or the end. The text SHALL be one line for the current world. The name commands SHALL be those that `ListWorlds` gives for that world, in any case. The word SHALL start after the last comma before the cursor, or after the last space if the list holds no comma. The cursor is in no name list if it is after the `=` or in the command, or if the list holds a double quote.

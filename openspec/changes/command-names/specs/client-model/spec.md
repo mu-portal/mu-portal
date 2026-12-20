@@ -189,12 +189,12 @@ IF another world is the current world in the core than the client showed, or if 
 
 #### Scenario: Each command after a change of the layout
 - **GIVEN** the client took a snapshot, and then a configuration gave the current world another layout
-- **WHEN** the client runs, with a good argument, one of the commands `block-place`, `block-hide`, `block-size`, `output-set` with a new value, `quiet-set` with a new value, `plan-insert`, `plan-delete`, `plan-edit`, `layout-save`, `layout-use-world` and `layout-next`
+- **WHEN** the client runs, with a good argument, one of the commands `block-place`, `block-hide`, `block-size`, `output-set` with a new value, `quiet-set` with a new value, `plan-insert`, `plan-delete`, `plan-edit`, `layout-save`, `layout-use-world`, `layout-forget` and `layout-next`
 - **THEN** the layout stays, the core makes no call to the server, and the warning comes
 
 #### Scenario: Each command after a move of the focus
 - **GIVEN** the client showed `alpha/aria` as the current world, and `beta/bryn` is the current world in the core with the same layout
-- **WHEN** the client runs, with a good argument, one of the commands `block-place`, `block-hide`, `block-size`, `output-set` with a new value, `quiet-set` with a new value, `plan-insert`, `plan-delete`, `plan-edit`, `layout-save`, `layout-use-world` and `layout-next`
+- **WHEN** the client runs, with a good argument, one of the commands `block-place`, `block-hide`, `block-size`, `output-set` with a new value, `quiet-set` with a new value, `plan-insert`, `plan-delete`, `plan-edit`, `layout-save`, `layout-use-world`, `layout-forget` and `layout-next`
 - **THEN** the layout stays, the core makes no call to the server, and the warning comes
 
 #### Scenario: A typed command after a change of the layout
@@ -224,7 +224,7 @@ IF another world is the current world in the core than the client showed, or if 
 
 #### Scenario: A command that only prints
 - **GIVEN** the client took a snapshot, and then a configuration gave the current world another layout
-- **WHEN** the client runs `plan-show`, `quiet` with no value, or `output` with the id of an output alone
+- **WHEN** the client runs `plan-show`, `quiet-set` with no value, or `output-set` with the id of an output alone
 - **THEN** the core prints the answer for the layout that it holds now, and no warning comes
 
 ### Requirement: Each change has the next revision number
@@ -251,7 +251,7 @@ The core SHALL give each change to the listener with a revision number. The numb
 - **THEN** the listener gets no change
 
 ### Requirement: A text and a walk name their world
-The current world of the core can change before the client takes the change. So a client SHALL name the world whose editor it means with each text and with each step of the history. The core SHALL use the named world in these calls, also if another world has the focus. IF the named world does not show, THEN the core SHALL NOT take a text for a game.
+The current world of the core can change before the client takes the change. So a client SHALL name the world whose editor it means with each text and with each step of the history. The core SHALL use the named world in these calls, also if another world is the current world. IF the named world does not show, THEN the core SHALL NOT take a text for a game.
 
 #### Scenario: The focus moved before the line came
 - **GIVEN** the editor of `alpha/aria` holds `look`, and `beta/bryn` is the current world in the core
@@ -344,7 +344,7 @@ IF another world is the current world in the core than the client showed, or if 
 - **THEN** the second block of the stack is in front
 
 ### Requirement: The next layout starts at the key press
-The command `layout-next` SHALL ask the server for the names of the layouts. WHEN the names come, the core SHALL set the layout after the one that the screen had at the command, for the choice that the screen had at the command. A later move of the focus or a later change of the layout SHALL NOT change that.
+The command `layout-next` SHALL ask the server for the names of the layouts. WHEN the names come, the core SHALL set the layout after the one that the screen had at the command, for the choice that the screen had at the command. A later change of the current world or a later change of the layout SHALL NOT change that.
 
 #### Scenario: The focus moves before the names come
 - **GIVEN** `alpha/aria` is the current world and has an entry of its own with the layout `default`, `beta/bryn` has no entry, and the client ran the command `layout-next`

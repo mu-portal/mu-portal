@@ -250,7 +250,7 @@ The client SHALL save the layout after each of these: a command that changed it,
 - **THEN** the second client shows no tabs
 
 ### Requirement: A new configuration ends an edit of the layout
-Arrange mode and a drag of a border SHALL end with no save when the client takes a configuration with a new revision, when a save fails, when the current world changes, and when the screen goes under 40 columns or under 8 rows. After a move of the focus, the layout from before the edit SHALL be back under that world. The client SHALL show a line that names what ended the edit, and after a small screen it SHALL show that line at the first frame that is big enough again.
+Arrange mode and a drag of a border SHALL end with no save when the client takes a configuration with a new revision, when a save fails, when the current world changes, and when the screen goes under 40 columns or under 8 rows. After a change of the current world, the layout from before the edit SHALL be back under that world. The client SHALL show a line that names what ended the edit, and after a small screen it SHALL show that line at the first frame that is big enough again.
 
 #### Scenario: A new configuration ends arrange mode
 - **GIVEN** the layout `mine` is in use, and arrange mode is on with a block picked
@@ -531,7 +531,7 @@ IF the server holds another version of a player layout than the one that a save 
 - **AND** the file does not exist
 
 ### Requirement: A new layout with a taken name waits for a confirmation
-IF a save makes a new layout, and a layout with that name exists on the server, THEN the server SHALL keep that layout and the choice of the device. The client SHALL put its layouts back, and SHALL show the warning `a layout named <name> exists. Do the same again to replace it, or use /layout save <name>`. This SHALL hold for a change of a built-in layout, and for `/layout-save` with a name that is not the one of the layout on the screen.
+IF a save makes a new layout, and a layout with that name exists on the server, THEN the server SHALL keep that layout and the choice of the device. The client SHALL put its layouts back, and SHALL show the warning `a layout named <name> exists. Do the same again to replace it, or use /layout-save <name>`. This SHALL hold for a change of a built-in layout, and for `/layout-save` with a name that is not the one of the layout on the screen.
 
 #### Scenario: A change of a built-in layout
 - **GIVEN** `clients/layouts/laptop.toml` holds the lines `output` and `editor below main`, and `mu client --device laptop` shows the layout `default`

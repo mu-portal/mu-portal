@@ -255,7 +255,7 @@ PageUp SHALL scroll the pane back by its height less one row, and PageDown SHALL
 - **THEN** row 1 shows `need 40x8, have 80x2`, and the client is still running
 
 ### Requirement: Alt+Enter sends each line as a command
-If the user presses Alt+Enter, the client SHALL send each line of the editor to the current world as its own text. It SHALL send the lines in order and clear the editor. An empty line SHALL go as an empty text. If the terminal reports the Ctrl modifier with Enter, Ctrl+Enter SHALL do the same. The client SHALL send a line only after the server answered the line before it. Each line SHALL go to the world that had the focus at the Alt+Enter. A later move of the focus SHALL NOT change that world.
+If the user presses Alt+Enter, the client SHALL send each line of the editor to the current world as its own text. It SHALL send the lines in order and clear the editor. An empty line SHALL go as an empty text. If the terminal reports the Ctrl modifier with Enter, Ctrl+Enter SHALL do the same. The client SHALL send a line only after the server answered the line before it. Each line SHALL go to the current world of the Alt+Enter, also after a later change.
 
 #### Scenario: Each line is a command
 - **GIVEN** the current world is the fake world `alpha/aria`
@@ -380,7 +380,7 @@ A line here is a line between line breaks, not a wrapped row. If the cursor is o
 - **THEN** the editor still holds `a` and `b`, and the cursor is on `a`
 
 ### Requirement: Each world keeps its own editor
-The client SHALL keep a pose editor for each world, with its text, its cursor and its walk of the history. The editor on screen SHALL be the editor of the current world. A change of the current world SHALL NOT change the text of an editor, and SHALL NOT end a walk. A send or a command during a walk SHALL end it, and the draft SHALL go into the history before the sent text. The text typed while there is no current world SHALL go into the editor of the first world that gets the focus.
+The client SHALL keep a pose editor for each world, with its text, its cursor and its walk of the history. The editor on screen SHALL be the editor of the current world. A change of the current world SHALL NOT change the text of an editor, and SHALL NOT end a walk. A send or a command during a walk SHALL end it, and the draft SHALL go into the history before the sent text. The text typed while there is no current world SHALL go into the editor of the first world that becomes the current world.
 
 #### Scenario: A send during a walk
 - **GIVEN** the user sent `one` to `alpha/aria`, typed `draft` and pressed Up
@@ -624,7 +624,7 @@ WHEN the user first sends the editor that had the focus at the end of a catch-up
 - **THEN** `look` goes to the current world
 
 ### Requirement: The top row shows the first list
-The client SHALL open the screen before its first list of the worlds for the screen. Before that, `mu client` can list the worlds once to decide whether to start a server, and it gets its client configuration from the server. Until that list ends, the top row SHALL show `listing worlds`, and no world SHALL have the focus, also if events of a world arrive. Keys typed in that time SHALL edit an editor of no world, and a key that sends SHALL show that no world is in focus.
+The client SHALL open the screen before its first list of the worlds for the screen. Before that, `mu client` can list the worlds once to decide whether to start a server, and it gets its client configuration from the server. Until that list ends, the top row SHALL show `listing worlds`, and no world SHALL be the current world, also if events of a world arrive. Keys typed in that time SHALL edit an editor of no world, and a key that sends SHALL show that there is no current world.
 
 #### Scenario: Before the first list
 - **GIVEN** the client opened the screen, and its first list of the worlds did not end yet
