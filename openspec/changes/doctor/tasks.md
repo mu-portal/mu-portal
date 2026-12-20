@@ -37,4 +37,4 @@ Load the skill `rust-best-practices` before the first change of Rust code. Each 
 ## 6. The whole change
 
 - [ ] 6.1 Run each check of the workspace and the lint of the specs. Make sure that both pass. Verify with `mise run check && mise run lint:specs`. Covers: none
-- [ ] 6.2 Comment on #543 with the place of a step, the rules of D6, the kinds of file and the test that a step needs, and note that #543 still decides `all_worlds = false`. Comment on #296 with the row of `MigrateConfig`. Make sure that both comments exist. Verify with `gh issue view 543 --comments --json comments --jq '.comments[-1].body'`. Covers: none
+- [x] 6.2 Comment on #543 with the place of a step, the rules of D6, the kinds of file and the test that a step needs, and note that #543 still decides `all_worlds = false`. Comment on #296 with the row of `MigrateConfig`. Make sure that both comments exist. Verify with `gh issue view 543 --comments --json comments --jq '.comments[-1].body'`. Covers: none
