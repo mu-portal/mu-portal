@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: plan
-reviewed_at: 2026-12-20T17:54:17+00:00
-head: 8298ab116ec945f90678e643cc62737312b4adac
-round: 1
+reviewed_at: 2026-12-20T17:57:35+00:00
+head: 11e39531105e133798c8c914f73739024d870516
+round: 2
 next_id: 17
 lenses:
   spec-lint: ok
@@ -51,22 +51,6 @@ None.
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-1 | plan-approach | blocker | in-change | D6 draws the owner prefix only for a line that has an owner, but the core gives a line of no world no owner, so the `client: ` prefix of a notice of no world in a pane with `worlds` is lost. | specs/client-layout/spec.md > Scenario: A notice of no world in a list of one game — "**THEN** the pane of `notices` shows a line that starts with `client: 🔶 `" | State in D5 that a pane whose owner is `Worlds` gives a line of the owner `Client` the owner `client` (so `Line.owner` is set for every line of a shared pane), or keep in D6 a pane-level test of `Owner::Worlds` that draws `client` for a line with no owner. |  | severity? should-fix 0.76 | unmet-requirement |
-| R-2 | plan-approach | blocker | in-change | D8 makes `--worlds` a text flag, so `--worlds focus` is a bad pattern with status 1, while the command-names scenario that task 3.2 says still passes requires status 2. No delta of this change modifies that scenario. | specs/config-store/spec.md > Requirement: The flag worlds of mu layout output-set takes the value of the command — "IF a pattern is bad, THEN the verb SHALL exit with status 1, name the pattern and write nothing." | Add to the config-store delta a MODIFIED copy of `The verbs of mu layout and mu world take the names of the client commands` whose scenario expects status 1 and `focus` in stderr for `--worlds focus`, map it to D8, and make task 3.2 change that test, not keep it. |  |  | unmet-requirement |
-| R-3 | plan-approach | should-fix | in-change | Task 7.2 checks the forms of `worlds` against the argument description in `crates/mu-tui/src/registry.rs`, but that file only looks the entry up; the description text is in `SHARED_ENTRIES` of `crates/mu-model/src/commands.rs`. | tasks.md > 7. Docs and the change note — "the forms of `worlds` match the description of the argument in `crates/mu-tui/src/registry.rs`" | Name `crates/mu-model/src/commands.rs` (the shared entry `output-set`) in the read check of task 7.2, and as the place of the description in D8 and task 4.3. |  |  | false-test |
-| R-16 | plan-approach | should-fix | in-change | the requirement 'A place changes no table' carries no item of the proposal's What Changes and no part of the goal | review > intent — "A place changes no table" | add the item to proposal.md, or drop the requirement |  |  | next-change |
-| R-4 | plan-edges | should-fix | in-change | The verify filter of task 2.2 does not select a_pattern_that_matches_no_world, so the named verification passes without running the test of its scenario. | tasks.md > 2. The field worlds in mu-config — "Add the tests `a_pattern_that_matches_no_world`, `the_old_field_all_worlds`, `an_empty_list_of_worlds`" | Add test(matches_no_world) to the filter of task 2.2 (the name holds no worlds, world_id, wildcard, upper_case or notices_output), or rename the test so the filter selects it. |  |  | false-test |
-| R-5 | plan-edges | should-fix | in-change | The verify filter of task 4.2 does not select a_list_that_leaves_out_the_current_world, so the task's verification never runs the proof of its scenario. | tasks.md > 4. The client core — "Add the tests `two_worlds_of_three`, `a_list_that_leaves_out_the_current_world`, `one_world_in_the_list`" | Add test(leaves_out_the_current_world) to the filter of task 4.2. |  |  | false-test |
-| R-6 | plan-edges | should-fix | in-change | The verify filter of task 6.2 does not select mu_doctor_before_and_after_the_step, whose name holds after_the_step and not of_the_step. | tasks.md > 6. The migration step — "and `mu_doctor_before_and_after_the_step` to `crates/mu-cli/tests/doctor.rs`" | Change the filter of task 6.2 to test(_the_step) or add test(mu_doctor_before_and_after_the_step). |  |  | false-test |
-| R-7 | plan-edges | should-fix | in-change | the_table_main and the sample give main only all_worlds = false, which the generic false rule already drops, so the main branch of apply (drop whatever value) is never tested with true. | specs/data-migration/spec.md > Requirement: The step output-worlds moves all_worlds to worlds — "It SHALL drop `all_worlds` from the table `main`, and keep a `worlds` that a table already has." | Give [outputs.main] all_worlds = true in the scenario The table main and in the test the_table_main of crates/mu-server/tests/config_migration.rs, and assert main holds neither all_worlds nor worlds; or add the true case beside the false case. |  |  | false-test |
-| R-8 | plan-edges | should-fix | in-change | D9 makes find and apply handle an output table written as an inline table, and no test or sample of task 6.1 holds an inline table. | design.md > D9: The step output-worlds — "`apply` visits each table of `outputs`, as a table or an inline table." | Add an_inline_table_of_outputs to crates/mu-server/tests/config_migration.rs in task 6.1: [outputs] with chat = { show = ["chat"], all_worlds = true }, assert worlds = ["*"] in the inline table and that the layout loads; put one inline table into the sample so the_steps_give_the_same_text_twice covers it. |  |  | wrong-behaviour |
-| R-9 | plan-edges | should-fix | in-change | The absent case of the three-state worlds change (keep the field) has no test: every planned test sets or removes worlds, and the field-stays test has no worlds. | specs/config-store/spec.md > Requirement: The table of an output in the API carries its worlds — "an absent list SHALL keep the field, an empty list SHALL remove it, and any other list SHALL replace it." | Add an_absent_list_keeps_the_worlds to crates/mu-cli/tests/client_library.rs in task 3.1: EditLayout with a change of show only on comms with worlds = ["*"], then assert the file still holds worlds = ["*"]. |  |  | wrong-behaviour |
-| R-10 | plan-edges | should-fix | in-change | The requirement refuses an empty pattern, and no planned test passes worlds = [""]; only the empty list is tested. | specs/client-layout/spec.md > Requirement: A bad list of worlds is refused — "holds a pattern that is empty, longer than 129 characters, or has a character other than" | Add an_empty_pattern to crates/mu-config/tests/layout.rs in task 2.1: worlds = [""] gives an error that names outputs.side.worlds. |  |  | unmet-requirement |
-| R-11 | plan-edges | should-fix | in-change | two_worlds_of_three asserts the absence of [Public] three with no sync point for that line, so the test passes when the line simply has not arrived yet. | specs/client-layout/spec.md > Scenario: Two worlds of three — "**AND** no pane of `chat` shows `[Public] three`" | In two_worlds_of_three of crates/mu-cli/tests/client.rs, wait for the warning line of gamma/gil that names chat (the stream no output shows for that world) before the assertion that no chat pane holds [Public] three. |  |  | false-test |
-| R-12 | plan-fit | should-fix | in-change | D2 restates the 129-character limit as 2 * PART_MAX + 1 and a second PATTERNS_MAX of 32, though WORLD_KEY_MAX and stream::PATTERNS_MAX exist. | design.md > D2: A list of world patterns in mu-config — "at most `PATTERNS_MAX` (32) patterns" | Use WORLD_KEY_MAX for the pattern length and the existing PATTERNS_MAX from stream.rs for the list length, and say so in D2 and Reuse. |  |  | drift |
-| R-13 | plan-edges | suggestion | in-change | mu layout output-set --worlds '' is an error by D2, while --show '' resets its field; no scenario or test covers the empty flag and Not covered does not list it. | design.md > D2: A list of world patterns in mu-config — "`current` removes the field, an empty text is an error, and any other text is a list." | Add an_empty_worlds_flag to crates/mu-cli/tests/layout.rs in task 3.2: --worlds '' exits with status 1, names --worlds, and leaves the file bytes as they were. |  | severity? should-fix 0.66 |  |
-| R-14 | plan-edges | suggestion | in-change | WorldPatterns has an unbounded domain with a round trip (read, lower case, text of the table, TableFile, API message and back) that a few example tests do not pin. | design.md > D2: A list of world patterns in mu-config — "Each `WorldPattern` keeps its text in lower case and a `wildmatch::WildMatch`" | Add a proptest in crates/mu-config/src/world_id.rs, after world_id_round_trip: for 1 to 32 patterns of the allowed characters, WorldPatterns::new of to_texts gives the same list, and a pattern with no wildcard that WorldId parses matches that id. |  |  |  |
-| R-15 | plan-fit | suggestion | in-change | WorldPatterns repeats the list code of Patterns (new with a count limit, read split on spaces and commas, to_texts, matches, Display) and varies only the per-pattern check. | design.md > D2: A list of world patterns in mu-config — "splits a typed value on spaces and commas, as `Patterns::read` does" | Share the split and the list wrapper, with the per-pattern validation as the parameter, or at least share the split helper. |  |  |  |
 
 ## Repeats
 
@@ -81,10 +65,11 @@ None.
 | round | phase | kind | head | digest | specs | verdict | new | repeats | regressions | resolved | decision |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | plan | pass | 8298ab116ec945f90678e643cc62737312b4adac | c01ef56ff1b7e4626570a36d22327758fb040dd3dc23794d02cf08e251ca01c7 | e335d551c284 | changes-requested | 16 | 0 | 0 | 0 |  |
+| 2 | plan | check | 11e39531105e133798c8c914f73739024d870516 | 0ebcdc1cc36bef313f1434ca44da654ea4bf8b82af81e11de320ac2f3b655a02 | 804a5df96c81 | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
-judge: 30 questions, 0.002 USD
+judge: 0 questions, 0.000 USD
 
 ## Coverage matrix
 
@@ -102,30 +87,6 @@ None.
 ## Dropped
 
 None.
-
-## Lens notes
-
-- plan-approach: The requirement map gives `Keys change the current world` and `The echo of a send is in the stream sent` only D5, but their changed scenarios assert the owner prefix (`beta/bryn: > @@`, `alpha/aria: > one`) that D6 draws. Adding D6 to those rows would make the map match the THEN steps.
-- plan-approach: Task 8.1 fails on any `all_worlds` under `docs`, but task 7.1 asks the layouts guide to explain how to move a layout file of an older build, which will probably name the old field. Either the guide avoids the name or 8.1 excludes `docs/src/content/docs/guides/layouts.md` and `guides/doctor.md`.
-- plan-approach: Task 2.1 says to add `the_main_output_of_all_worlds` to `crates/mu-config/tests/layout.rs`, but that test already exists there (line 1937), so the task changes it rather than adding it.
-- plan-approach: Checked against head: `all_worlds` in `OutputTable`, `TableFile` (deny_unknown_fields) and `TableChange`; the main check at table.rs:199; `Owner::All` and `of_output`; `route` and `unshown`; the warning of a stream with no output, which names the world; proto fields 3 and 4, `PatternList`, `reserved 4` in `NewLogin`; three mappings in service.rs; `STEPS` is empty, with `old_forms` feeding the store and doctor notices; command-names' step has kind `ClientLayer`, so it does not chain with this Layout step.
-- plan-edges: I1: A pane of a list holds the list of its table; a pane of one world never gets a line of another \| enforced at crates/mu-model/src/key.rs and state/lines.rs \| boundary test two_lists_for_one_id, a_world_with_another_layout (crates/mu-cli/tests/client.rs)
-- plan-edges: I2: A pattern with no wildcard is a world id, and holds at most 129 characters \| enforced at crates/mu-config/src/world_id.rs (planned) \| boundary test a_game_name_with_no_wildcard, a_list_of_worlds_at_both_limits (129), a_pattern_of_130_characters (130)
-- plan-edges: I3: output-worlds follows command-names in STEPS and gives the same text twice \| enforced at crates/mu-server/src/migrate.rs \| boundary test output_worlds_follows_command_names, the_steps_give_the_same_text_twice (determinism on the sample, not idempotency on its output; find is false after apply, so a second run is a no-op)
-- plan-edges: I4: /output-set and mu layout output-set read worlds through worlds_value \| enforced at crates/mu-config/src/world_id.rs (planned) \| boundary test a_list_of_worlds, every_world_by_a_word, back_to_the_current_world, worlds_with_no_value; CLI empty flag none (ped-10)
-- plan-edges: I5: The API holds no all_worlds and reserves field 3 / 4 and the name \| enforced at portal.proto \| boundary test none (review only, as design states)
-- plan-edges: I6: A worlds list holds 1 to 32 patterns \| enforced at WorldPatterns (planned) \| boundary test an_empty_list_of_worlds (0), a_list_of_worlds_at_both_limits (32), a_list_of_33_worlds (33)
-- plan-edges: I7: A pattern holds only a-z, 0-9, -, /, *, ? after lower case, and is not empty \| enforced at WorldPattern (planned) \| boundary test a_character_that_no_world_id_holds, a_pattern_in_upper_case; empty pattern none (ped-7)
-- plan-edges: I8: The table of main never sets worlds \| enforced at check in crates/mu-config/src/layout/table.rs \| boundary test the_main_output_of_all_worlds, the_table_of_main_with_all_worlds_in_a_layout_with_no_main, a_list_of_worlds_for_main
-- plan-edges: I9: An output with worlds counts as the notices output only with the pattern * \| enforced at check in table.rs \| boundary test the_only_notices_output_of_one_game (refused) and _of_every_world (taken), a_command_that_narrows_the_only_notices_output
-- plan-edges: I10: A change of a table keeps an absent worlds, removes on empty, replaces on a list \| enforced at TableChange and the EditLayout mapping in crates/mu-server/src/service.rs \| boundary test an_empty_list_in_a_change; absent none (ped-6)
-- plan-edges: I11: find is true only for a boolean all_worlds in a table of outputs of a layout file \| enforced at the step (planned) \| boundary test a_value_that_is_no_boolean, a_client_layer_with_the_key; inline table none (ped-5)
-- plan-edges: I12: apply drops all_worlds from main whatever its value, keeps an existing worlds \| enforced at the step (planned) \| boundary test the_table_main with false only (ped-4), a_table_with_both_keys
-- plan-edges: I13: * matches / in a world id \| enforced at wildmatch 2.7.0 (no path semantics in src/lib.rs) \| boundary test a_page_from_another_world with worlds = ["*"]
-- plan-edges: No enforcement script exists for these invariants (all are Rust code still to write), so no probe ran.
-- plan-edges: The server-side refusal of a bad pattern in an EditLayout change from a raw API caller has no planned test; the CLI refuses before the call. Not raised as an eleventh finding.
-- plan-edges: Task 4.1 names the client-model test only as the test of the scenario A pane of all worlds; it is a_line_names_its_owner in crates/mu-model/tests/lines.rs, which the crate-wide verify runs.
-- plan-fit: The other Reuse rows were read at the design text only, not against every file.
 
 ## Ledger
 
@@ -154,14 +115,14 @@ None.
 |---|---|---|
 | openspec/changes/output-worlds/.openspec.yaml | a23d9514b74146c8b251768157dc193b5239edaf |  |
 | openspec/changes/output-worlds/clarify.md | c2e64f5190eb475edd2cf721dd5df33b237b8cee |  |
-| openspec/changes/output-worlds/design.md | b67dec7298a4ce880d0f7082d231f47f399ebb44 |  |
+| openspec/changes/output-worlds/design.md | 0cab25c1eb5847e3433f38beb2066fcf4070f84e |  |
 | openspec/changes/output-worlds/explore.md | f1e3942da1eba4035f8276bb95cfdf899d501273 |  |
-| openspec/changes/output-worlds/proposal.md | d5c9d8a1caa4ec7c9835c2aa50d1213ed880549b |  |
-| openspec/changes/output-worlds/specs/client-layout/spec.md | f46f761d20e10022a93d918f7c3715f1ddbb5ff9 |  |
+| openspec/changes/output-worlds/proposal.md | 1caa4b4149720666b942f8118f88bb869139b2b4 |  |
+| openspec/changes/output-worlds/specs/client-layout/spec.md | b69c4bd85f9657cc59ad91e9d8172381738ffd18 |  |
 | openspec/changes/output-worlds/specs/client-model/spec.md | 21aec53de8c0f631fdc9549cc38b783e84cd5120 |  |
 | openspec/changes/output-worlds/specs/client-notices/spec.md | 3b523fc54e574d4135745ee329230462105cdd73 |  |
-| openspec/changes/output-worlds/specs/config-store/spec.md | 34621bcddb6c9d8924762f9bd44fd6266c8526da |  |
-| openspec/changes/output-worlds/specs/data-migration/spec.md | f017384de847391949d5da72df7699c5e3fe0338 |  |
+| openspec/changes/output-worlds/specs/config-store/spec.md | 941f26ee743b0ff392e3fd32a6a9c2da46b0dd0b |  |
+| openspec/changes/output-worlds/specs/data-migration/spec.md | 7adf3b3986b02df430cf1a3c029592187b982dfe |  |
 | openspec/changes/output-worlds/specs/layout-editing/spec.md | d3eb00c8d21e58b6cec53712fa1e7cd0b01c793a |  |
 | openspec/changes/output-worlds/specs/terminal-client/spec.md | d136cb2129c6383e1bf14ba12d0a684d1abfc49a |  |
-| openspec/changes/output-worlds/tasks.md | sha256:571be055af6735964392c271705722cfb25d5c365d16c2088f2e4d505fc8b5a8 |  |
+| openspec/changes/output-worlds/tasks.md | sha256:571ec4f8764d0aabc65343191ff8ec7d46279bf6cfac57a88ca45c9f78ecf21a |  |
