@@ -2140,9 +2140,9 @@ fn a_second_main_output() {
     let text = error(&[
         "output",
         "editor below main",
-        "output as main right of main",
+        "output as main right of editor",
     ]);
-    assert!(text.contains("main"), "{text}");
+    assert!(text.contains("line 3") && text.contains("main"), "{text}");
 }
 
 #[test]

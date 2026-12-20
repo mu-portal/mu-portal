@@ -370,9 +370,9 @@ async fn a_second_main_output() {
         &[
             "output",
             "editor below main",
-            "output as main right of main",
+            "output as main right of editor",
         ],
-        &[FILE, "main"],
+        &["line 3", "main"],
     )
     .await;
 }
