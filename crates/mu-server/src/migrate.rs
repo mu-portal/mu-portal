@@ -412,6 +412,117 @@ fn check_load(
     }
 }
 
+/// What a restore found: each file that it puts back, and each file that it leaves with the
+/// reason.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Restored {
+    /// The path of each file that the restore puts back, in the order of the paths.
+    pub files: Vec<String>,
+    /// The path of each file that the restore leaves, with the reason.
+    pub refused: Vec<(String, String)>,
+}
+
+/// Puts back each file of `root` that has a copy `<file>.before-<step>` of a step of `steps`.
+/// For one file, it takes the copies from the last step of the list to the first, and puts a
+/// copy back only if the step, run on the copy, gives the present bytes of the file. It reads the
+/// directory itself, because the snapshot leaves the copies out. With no `apply`, it writes
+/// nothing. It keeps each copy.
+///
+/// # Errors
+///
+/// The text of an error of the read of the directory.
+pub fn restore(root: &Path, steps: &[Step], apply: bool) -> Result<Restored, String> {
+    let copies = copies_in(root, steps)?;
+    let span = tracing::info_span!(
+        "config.migration",
+        mu.config.migration.files = copies.len(),
+        mu.config.migration.restore = true,
+        otel.status_code = tracing::field::Empty,
+    );
+    let _entered = apply.then(|| span.enter());
+    let mut restored = Restored::default();
+    for (path, found) in copies {
+        match restored_text(root, steps, &path, &found) {
+            Ok(text) => {
+                if apply && let Err(reason) = write_whole(&root.join(&path), &path, &text) {
+                    restored.refused.push((path, reason));
+                    continue;
+                }
+                restored.files.push(path);
+            }
+            Err(reason) => restored.refused.push((path, reason)),
+        }
+    }
+    if apply && !restored.refused.is_empty() {
+        span.record("otel.status_code", "ERROR");
+    }
+    Ok(restored)
+}
+
+/// The text of the file at `path` after its copies of the steps `found` are put back, or the
+/// reason that the file stays.
+fn restored_text(
+    root: &Path,
+    steps: &[Step],
+    path: &str,
+    found: &BTreeSet<&'static str>,
+) -> Result<String, String> {
+    let mut present = fs::read_to_string(root.join(path)).map_err(|error| format!("{error}"))?;
+    for step in steps.iter().rev().filter(|step| found.contains(step.name)) {
+        let copy = format!("{path}{}", copy_suffix(step.name));
+        let old =
+            fs::read_to_string(root.join(&copy)).map_err(|error| format!("{copy}: {error}"))?;
+        if applied(step, &old).as_deref() != Some(present.as_str()) {
+            return Err(format!(
+                "it no longer holds what the step {} wrote from {copy}",
+                step.name
+            ));
+        }
+        present = old;
+    }
+    Ok(present)
+}
+
+/// Each file of `root` with a copy of a step of `steps`, with the names of those steps, in the
+/// order of the paths. A copy of a step that is not in the list, or of a file that no step
+/// reads, does not count.
+fn copies_in(
+    root: &Path,
+    steps: &[Step],
+) -> Result<std::collections::BTreeMap<String, BTreeSet<&'static str>>, String> {
+    let mut found: std::collections::BTreeMap<String, BTreeSet<&'static str>> =
+        std::collections::BTreeMap::new();
+    let mut dirs = vec![String::new()];
+    while let Some(dir) = dirs.pop() {
+        let entries = fs::read_dir(root.join(&dir)).map_err(|error| format!("{dir}: {error}"))?;
+        for entry in entries {
+            let entry = entry.map_err(|error| format!("{dir}: {error}"))?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let path = if dir.is_empty() {
+                name
+            } else {
+                format!("{dir}/{name}")
+            };
+            let kind = entry
+                .file_type()
+                .map_err(|error| format!("{path}: {error}"))?;
+            if kind.is_dir() {
+                dirs.push(path);
+                continue;
+            }
+            for step in steps {
+                if let Some(file) = path.strip_suffix(&copy_suffix(step.name))
+                    && FileKind::of(file) == Some(step.kind)
+                    && root.join(file).is_file()
+                {
+                    found.entry(file.to_owned()).or_default().insert(step.name);
+                }
+            }
+        }
+    }
+    Ok(found)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

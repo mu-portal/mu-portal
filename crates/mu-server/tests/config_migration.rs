@@ -304,3 +304,53 @@ fn a_dry_run_writes_nothing() {
     assert_eq!(planned.len(), 1);
     assert_eq!(files(root), before);
 }
+
+#[test]
+fn a_restore_after_a_migration() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "clients/global.toml", "echo_mode = \"hide\"\n");
+    migrate(root, &[ECHO_MODE]).unwrap();
+    let restored = migrate::restore(root, &[ECHO_MODE], true).unwrap();
+    assert_eq!(restored.files, ["clients/global.toml"]);
+    assert_eq!(read(root, "clients/global.toml"), "echo_mode = \"hide\"\n");
+}
+
+#[test]
+fn a_restore_with_no_apply() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "clients/global.toml", "echo_mode = \"hide\"\n");
+    migrate(root, &[ECHO_MODE]).unwrap();
+    let restored = migrate::restore(root, &[ECHO_MODE], false).unwrap();
+    assert_eq!(restored.files, ["clients/global.toml"]);
+    assert_eq!(read(root, "clients/global.toml"), "echo = \"hide\"\n");
+}
+
+#[test]
+fn a_file_edited_after_the_migration() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "clients/global.toml", "echo_mode = \"hide\"\n");
+    migrate(root, &[ECHO_MODE]).unwrap();
+    write(root, "clients/global.toml", "echo = \"show\"\n");
+    let restored = migrate::restore(root, &[ECHO_MODE], true).unwrap();
+    assert!(restored.files.is_empty());
+    assert_eq!(restored.refused.len(), 1);
+    assert_eq!(restored.refused[0].0, "clients/global.toml");
+    assert_eq!(read(root, "clients/global.toml"), "echo = \"show\"\n");
+}
+
+#[test]
+fn a_restore_of_two_steps() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "clients/global.toml", "echo_mode = \"visible\"\n");
+    migrate(root, &[ECHO_MODE, ECHO_SHOW]).unwrap();
+    let restored = migrate::restore(root, &[ECHO_MODE, ECHO_SHOW], true).unwrap();
+    assert_eq!(restored.files, ["clients/global.toml"]);
+    assert_eq!(
+        read(root, "clients/global.toml"),
+        "echo_mode = \"visible\"\n"
+    );
+}
