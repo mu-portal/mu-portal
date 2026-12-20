@@ -59,15 +59,7 @@ impl BootstrapArgs {
     ///
     /// The text that names the URL and the reason.
     pub fn server(&self) -> Result<Server, String> {
-        if let Some(url) = self.server.as_deref().filter(|url| !url.is_empty()) {
-            return parse_url(url);
-        }
-        let socket = SocketArgs::default().resolve();
-        Ok(Server {
-            url: format!("unix://{}", socket.display()),
-            socket,
-            wait: DEFAULT_WAIT,
-        })
+        server_of(self.server.as_deref())
     }
 
     /// The device of `--device`, then of `MU_DEVICE`, then the host name in lowercase.
@@ -116,6 +108,24 @@ pub fn device_name(
             "the host name {host:?} is not a device name, so set --device or {DEVICE_ENV}: {}",
             error.reason
         )
+    })
+}
+
+/// The server of the URL `url`, or of the default socket for none. An empty value counts as
+/// none.
+///
+/// # Errors
+///
+/// The text that names the URL and the reason.
+pub fn server_of(url: Option<&str>) -> Result<Server, String> {
+    if let Some(url) = url.filter(|url| !url.is_empty()) {
+        return parse_url(url);
+    }
+    let socket = SocketArgs::default().resolve();
+    Ok(Server {
+        url: format!("unix://{}", socket.display()),
+        socket,
+        wait: DEFAULT_WAIT,
     })
 }
 

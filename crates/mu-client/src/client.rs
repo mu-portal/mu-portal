@@ -371,6 +371,26 @@ impl PortalClient {
             .into_owned())
     }
 
+    /// Runs the migration of the configuration directory of the server, or with `restore` puts
+    /// back each migrated file.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails, also when the run fails at a file.
+    pub async fn migrate_config(
+        &self,
+        restore: bool,
+    ) -> Result<proto::MigrateConfigResponse, ClientError> {
+        let request = proto::MigrateConfigRequest {
+            restore,
+            ..Default::default()
+        };
+        Ok(self
+            .call("MigrateConfig", None, self.inner.migrate_config(request))
+            .await?
+            .into_owned())
+    }
+
     /// Adds a world with the fields of `request`.
     ///
     /// # Errors

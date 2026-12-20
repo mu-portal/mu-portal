@@ -227,7 +227,7 @@ pub struct Migrated {
     /// The path of the file in the directory.
     pub path: String,
     /// The names of the steps that ran on it.
-    pub steps: Vec<&'static str>,
+    pub steps: Vec<String>,
     /// The paths of its copies in the directory, one for each step.
     pub copies: Vec<String>,
 }
@@ -382,7 +382,7 @@ fn migrate_file(
     undo.files.push((file.path.clone(), file.bytes.clone()));
     Ok(Migrated {
         path: file.path.clone(),
-        steps: file.steps.clone(),
+        steps: file.steps.iter().map(|step| (*step).to_owned()).collect(),
         copies,
     })
 }

@@ -389,9 +389,9 @@ fn notice(notice: &Notice) -> proto::Notice {
 
 /// The reply of a migration call.
 fn migrated(outcome: &Outcome) -> proto::MigrateConfigResponse {
-    let file = |path: &str, steps: &[&str], copies: &[String]| proto::MigratedFile {
+    let file = |path: &str, steps: &[String], copies: &[String]| proto::MigratedFile {
         path: path.to_owned(),
-        steps: steps.iter().map(|step| (*step).to_owned()).collect(),
+        steps: steps.to_vec(),
         copies: copies.to_vec(),
         ..Default::default()
     };
