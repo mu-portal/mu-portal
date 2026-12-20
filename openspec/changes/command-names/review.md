@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: plan
-reviewed_at: 2026-12-20T15:16:26+00:00
-head: 9aebb76c20ef88e13ebffed0e58e4345e480d759
-round: 1
+reviewed_at: 2026-12-20T15:31:44+00:00
+head: 40c3da3393f5a736b2eb0c861954efff4d51d93a
+round: 2
 next_id: 21
 lenses:
   spec-lint: ok
@@ -14,13 +14,6 @@ lenses:
   second-opinion: not-applicable
 ---
 # Review
-
-## Incomplete lenses
-
-- plan-approach: partial, gaps: 1
-  - The deltas client-layout, client-model, client-notices, client-overlay, client-theme, history-search, input-history, line-rules, paced-send, player-names, terminal-client and text-match were searched for old entry names and for focus wording only, not read in full.
-
-The verdict covers only what the lenses checked. While the `ctl-lens` row of an incomplete lens is open, the verdict cannot be `approve`.
 
 ## Questions
 
@@ -55,26 +48,6 @@ None.
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-1 | plan-approach,plan-edges | blocker | in-change | pap-1: The table puts arrange-start in Layouts while every other arrange-* entry is in Arrange, so the noun arrange belongs to two groups and the dictionary check of D2 must fail on the shipped registry.; ped-1: The noun `arrange` belongs to two groups in the planned table: `arrange-start` is in Layouts and every other `arrange-*` entry is in Arrange, so the planned I1 check refuses the planned registry. | specs/client-commands/spec.md > Requirement: Each entry name follows the dictionary — "Each noun SHALL belong to one group." | pap-1: Put arrange-start in the group Arrange (or give it a Layouts noun such as layout-arrange), and update the table of the proposal, D4 and the statusline scenario that shows its group.; ped-1: Decide the group of `arrange-start` before task 2.3: move it to Arrange in the proposal table, D4 and the help, or give it a Layouts noun. Then add `arrange-start` to the full-registry case of `entry_names_follow_the_dictionary`. |  |  | unmet-requirement |
-| R-2 | plan-approach | blocker | in-change | Three key-sequences scenarios still need the default leader f n, which D7 drops, and they contradict the scenario The old focus letter does nothing of the same delta. | specs/key-sequences/spec.md > Scenario: The leader from the palette — "the user opens the palette, runs `leader`, and presses F and N" | In these three scenarios press W and N (Ctrl+W and Ctrl+N) in place of F and N, and run leader-start from the palette. |  |  | unmet-requirement |
-| R-3 | plan-approach | blocker | in-change | The entry-view scenario A default sequence expects ctrl+g f n on world-next, a sequence that D7 removes from the defaults; the requirement text still names the entry leader. | specs/entry-view/spec.md > Scenario: A default sequence — "the row of `world-next` holds `alt+right, alt+down, ctrl+g f n`" | Expect `alt+right, alt+down, ctrl+g w n`, and write leader-start for the entry in the requirement text. |  | severity? should-fix 0.65 | unmet-requirement |
-| R-4 | plan-approach | blocker | in-change | The statusline hint after the leader still lists f Focus and p Panes and the entries help and commands, which D4 and D7 remove, so the THEN cannot hold after the change. | specs/client-statusline/spec.md > Scenario: The hint after the leader — "starts with `leader: f Focus  w Worlds  p Panes  l Layouts  s Scroll  h help  c commands`" | Write the hint of the new defaults: w Worlds, e Editor, p Blocks, l and s by the groups of their entries, h help-toggle, c commands-toggle. |  |  | unmet-requirement |
-| R-5 | plan-approach | blocker | in-change | The entry-view delta keeps old entry names and the old count of groups in scenarios that D8 says are renamed, so their THEN steps cannot hold with the new registry, and task 5.11 writes tests from them. | specs/entry-view/spec.md > Scenario: /help opens the help layout — "a later row of it starts with `connect [world]`" | Apply the table to the whole entry-view delta: world-connect [world], eleven headings, client-quit, world-switch, editor-send, and help-toggle and commands-toggle in the requirement texts. |  |  | unmet-requirement |
-| R-6 | plan-approach | blocker | in-change | The client-config and layout-editing deltas still name the removed entries quit, help, commands and leader, and one scenario expects focus in a notice that names world-switch. | specs/client-config/spec.md > Scenario: An entry that needs an argument — "stderr contains `clients/global.toml`, `alt+f` and `focus`" | Expect world-switch in that notice, and write client-quit, help-toggle, commands-toggle and leader-start in the requirements of keys.modal, keys.arrange, the guide rows and the arrange defaults. |  | severity? should-fix 0.70 | unmet-requirement |
-| R-7 | plan-approach | blocker | in-change | The table gives layout-here two new names, but D1 says each old name has exactly one; a key may bind layout-here today, and if the step writes layout-use-world the layer stays bad. | specs/client-config/spec.md > Requirement: The step command-names rewrites old entry names — "SHALL replace each old name with its new name from the table of the change" | State in D1 that RENAMED_ENTRIES maps layout-here to layout-forget, and add a binding of layout-here to the sample and to old_entry_names_migrate. |  |  | unmet-requirement |
-| R-8 | plan-approach | blocker | in-change | The LikeC4 rewording is a document item, but task 6.5 verifies it with mise run check, not a read check, and no requirement carries it. | proposal.md > What Changes — "The LikeC4 model rewords the descriptions that say "the world in focus" or "the focus" for the world in play." | Give 6.5 a read check: Verify by a read of `architecture/model.c4`: no description says the world in focus or the focus for the world in play. |  |  | unmet-requirement |
-| R-9 | plan-approach | blocker | in-change | The rules of openspec/config.yaml are in the diff of this branch, but no requirement and no read check of tasks.md carries the item; task 6.6 only cites the rule. | proposal.md > What Changes — "`openspec/config.yaml` gets a rule for the proposal and a rule for the tasks" | Add a task with a read check: Verify by a read of `openspec/config.yaml`: the proposal rule and the tasks rule name the command reference, the glossary and the decision page Command names. |  | severity? should-fix 0.77 | unmet-requirement |
-| R-10 | plan-edges | blocker | in-change | Task 2.1 is the only cover of the layout-use-world requirement, and it runs only the mu-model tests. The client tests of the requirement are in mu-cli and mu-tui, and no task plans a test of the new scenario "The old command is unknown". | specs/layout-editing/spec.md > Scenario: The old command is unknown — "- **THEN** the screen shows a warning line that contains `layout-here`" | In task 2.1, or in a task of group 5 that covers this requirement, add `the_old_command_is_unknown` to crates/mu-cli/tests/client.rs next to `a_layout_for_this_world`. It runs `/layout-here bare` and asserts the warning and that no laptop.toml exists. Rename the four tests at client.rs:2888-2952 and the test at update.rs:1452. Verify with `cargo nextest run -p mu-cli -p mu-tui --locked -E 'test(this_world) + test(old_command_is_unknown) + test(layout_use_world)'`. |  | severity? should-fix 0.61 | unmet-requirement |
-| R-11 | plan-edges | blocker | in-change | The scenarios of "An old entry name is an unknown command" are covered only by task 2.2. That task runs only the keymap test binary and plans no test that types `/focus-2` or filters the palette. | specs/client-commands/spec.md > Scenario: A typed old name — "- **THEN** a warning line holds `focus-2`" | In task 2.2, add `a_typed_old_name` and `an_old_name_in_the_palette` to crates/mu-tui/tests/app.rs, next to `an_unknown_command`. Assert the warning, `[alpha/aria]` and `/focus-2` in the editor, and that the palette has no row. Add a loop that every old name of `RENAMED_ENTRIES` gives `EntryId::named(..) == None`. Verify with `cargo nextest run -p mu-tui --test app --locked -E 'test(a_typed_old_name) + test(an_old_name_in_the_palette)'`. |  | scope? deviates-design 0.64 | unmet-requirement |
-| R-12 | plan-edges | blocker | in-change | The delta still lets `[keys.modal]` bind `help`, `commands` and `quit`, and `[keys.arrange]` bind `quit`. These are old names that the old-form requirement makes bad. The rule refuses `help-toggle`, `commands-toggle` and `client-quit`, which the step writes in those tables. | specs/client-config/spec.md > Requirement: The table keys.modal binds the keys of a modal — "It SHALL map a key to the name of a modal entry, to `help`, to `commands`, to `quit`, or to `"none"`." | Write `help-toggle`, `commands-toggle` and `client-quit` in the four requirements of `[keys.modal]` and `[keys.arrange]`, and in the messages of `check_keys` at layer.rs:436 and 442. Add a step test to config_migration.rs that migrates `[keys.modal] "f1" = "help"` and `[keys.arrange] "q" = "quit"`, then passes the result to `check_keys`. |  |  | wrong-behaviour |
-| R-13 | plan-edges | blocker | in-change | Three key-sequences scenarios still press F after the leader and expect `[beta/bryn]`. D7 drops `leader f n`, and the scenario "The old focus letter does nothing" expects `[alpha/aria]` for the same keys, so task 5.14 cannot prove them. | specs/key-sequences/spec.md > Scenario: The leader from the palette — "- **WHEN** the user opens the palette, runs `leader`, and presses F and N" | Rewrite the three scenarios to `leader-start` and W then N, or Ctrl+W then Ctrl+N. Name in task 5.14 the tests that press those keys, in crates/mu-tui/tests/app.rs. |  | severity? should-fix 0.69 | unmet-requirement |
-| R-14 | plan-edges | blocker | in-change | The statusline hint scenarios expect the old defaults: an `f Focus` prefix, the group `Panes`, `help`, `commands` and `arrange`. Under D7 and D4, `leader s` holds Scroll and Search entries, so its hint is `more`, and no step of task 5.7 can prove the old text. | specs/client-statusline/spec.md > Scenario: The hint after the leader — "- **THEN** the row of the statusline starts with `leader: f Focus  w Worlds  p Panes  l Layouts  s Scroll  h help  c com" | Rewrite both THEN steps from the new defaults: `w Worlds`, `e Editor`, `p Blocks`, `l Layouts`, `s more`, `h help-toggle`, `c commands-toggle`, and `a arrange-start`. In task 5.7, name `the_hint_after_a_group` (app.rs:7823) and the leader hint test as the proof. |  | severity? should-fix 0.70 | unmet-requirement |
-| R-15 | plan-edges | blocker | in-change | Two entry-view scenarios name the removed entry `focus`. After the rename, no row starts with `focus` and no argument step of `focus` exists, so task 5.11 cannot prove them. | specs/entry-view/spec.md > Scenario: An equal name — "- **THEN** the first row of entries starts with `focus` and a space, and the row of `world-next` is below it" | Write `world-switch` in both scenarios. For "An equal name", the THEN asserts that `world-switch` ranks above `world-switch-1`, which is the equal-name edge. Task 5.11 names the two tests. |  |  | unmet-requirement |
-| R-16 | plan-edges | blocker | in-change | The scenario "An entry that needs an argument" binds `world-switch` and still expects `focus` in stderr. `check_keys` names the bound value, so stderr holds `world-switch` and the THEN fails. | specs/client-config/spec.md > Scenario: An entry that needs an argument — "- **THEN** stderr contains `clients/global.toml`, `alt+f` and `focus`" | Change the THEN step to `world-switch`, and have the test of task 5.2 in crates/mu-cli/tests/config_store.rs assert it. |  | severity? should-fix 0.80 | unmet-requirement |
-| R-17 | plan-approach | should-fix | in-change | D2 rejects the docs page as the dictionary because a test may not read a docs page, but the keymap tests already read the client guide, so the reason does not hold. | design.md > D2: A dictionary of nouns and verbs in code — "Alternative: the docs page as the dictionary. A test may not read a docs page, so review alone would hold it." | Give D2 a true reason (for example, the code owns the groups), or add a test that the reference page lists each noun and verb of the dictionary, as the guide test does for keys. |  |  | next-change |
-| R-20 | plan-approach | should-fix | in-change | lens plan-approach reported partial, gaps: 1 | review > lens-status — "plan-approach partial" | rerun the lens or accept the gap in the review |  |  | unmet-requirement |
-| R-18 | plan-edges | should-fix | in-change | Two client-config scenarios still test the dropped default prefix `leader f`. With no default under `leader f`, "None removes a default sequence" and "A layer replaces a clashing default" pass with the removal and clash logic broken. | specs/client-config/spec.md > Scenario: None removes a default sequence — "holds `[keys]` with `"leader f n" = "none"`" | Move both scenarios and their tests in task 5.2 to the new default prefix `leader w`: `"leader w n" = "none"`, then Ctrl+G W N shows `[alpha/aria]`, and `"leader w" = "world-prev"` clashes with `leader w n`. |  |  | false-test |
-| R-19 | plan-edges | should-fix | in-change | Nothing checks that a migrated binding loads. The I2 test checks only that each new name is in the entry table. It passes `layout-here` -> `layout-use-world`, which needs an argument, and a new name whose contexts lose a table, such as `undo` in `[keys.arrange]`. The step then leaves such a layer bad. | design.md > Invariants — "I2: No name of `RENAMED_ENTRIES` is a name of `ENTRIES`, and each new name is a name of `ENTRIES` or `none`." | In task 3.1, add `every_old_binding_loads_after_the_step` to crates/mu-server/tests/config_migration.rs. Build one layer that binds each bindable old name of 0.1.0 in every table where it ran, from a frozen copy of the old `ENTRY_NAMES`. Apply the step and pass each table to `check_keys`. State in D1 that `layout-here` maps to `layout-forget`. |  |  | wrong-behaviour |
 
 ## Repeats
 
@@ -92,10 +65,11 @@ None.
 | round | phase | kind | head | digest | specs | verdict | new | repeats | regressions | resolved | decision |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | plan | pass | 9aebb76c20ef88e13ebffed0e58e4345e480d759 | de0f010b681890b54030818c4c618ab0d81d7e3ca2dc39f40b9ac55c27514930 | 24e2bdfbd371 | changes-requested | 20 | 0 | 0 | 0 |  |
+| 2 | plan | check | 40c3da3393f5a736b2eb0c861954efff4d51d93a | badab5a3d343cbc6b49eea190ad799a38e5894c3716724027f442293a7450c28 | 95eeb23ce87b | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
-judge: 38 questions, 0.003 USD
+judge: 0 questions, 0.000 USD
 
 ## Coverage matrix
 
@@ -113,32 +87,6 @@ None.
 ## Dropped
 
 None.
-
-## Lens notes
-
-- plan-approach: Past the cap of 10 findings (should-fix, stale-citation): the Context of design.md and task 4.1 place the mu layout and mu world subcommands in crates/mu-cli/src/lib.rs, but they live in crates/mu-cli/src/layout_verb.rs (Hide at line 66, the value Focus of --worlds at line 170) and crates/mu-cli/src/world.rs (Password at line 79).
-- plan-approach: Past the cap (should-fix, false-test): the client-config scenario None removes a default sequence binds leader f n to none, a default that D7 drops, so it passes with the removal broken.
-- plan-approach: Past the cap: the command-completion scenario A prefix ranks first types /disc and expects disconnect; no name starts with disc after the rename, so it holds only as a substring of world-disconnect.
-- plan-approach: Past the cap: the entry-view scenario Two words of a name types foc nex and expects world-next; it holds only if the description of world-next keeps the word focus, which D8 rewords.
-- plan-approach: The Context of design.md says a doctor Step has a kind and a sample, but the doctor design D6 names the fields name, files, find and apply; the builder should follow the merged doctor code.
-- plan-approach: The What Changes item on docs asks that the client guide links to the reference; no read check states the link (6.2 reads guides/commands.md, 6.4 reads guides/client.md for old names).
-- plan-approach: Task 5.23 defers the rewording of focus prose in requirement texts (client-model, client-notices, terminal-client) to the apply, as D8 says; the stale entry names of pap-2 to pap-6 are not covered by that deferral.
-- plan-edges: I1: Each entry name is a noun of its group, a verb of the dictionary and an optional detail, and no noun is in two groups \| enforced at crates/mu-tui/src/dictionary.rs (new) \| boundary test entry_names_follow_the_dictionary (2 small registries; boundary cases in a note)
-- plan-edges: I2: No old name of RENAMED_ENTRIES is a current entry name, and each new name is an entry or none \| enforced at crates/mu-config/src/entries.rs \| boundary test renamed_entries_point_at_entries (membership only; see ped-9)
-- plan-edges: I3: The entry table of mu-config and the registry hold the same names \| enforced at crates/mu-config/src/entries.rs \| boundary test the_entry_table_matches_the_registry, crates/mu-tui/tests/keymap.rs:178 (exists)
-- plan-edges: I4: The step changes only values of [keys], [keys.modal], [keys.completion] and [keys.arrange] \| enforced at the step command-names \| boundary test none: the scenario's sample holds no value outside those tables that equals an old name
-- plan-edges: I5: Running the step again on its own output changes nothing \| enforced at doctor's same_text_twice on STEPS (openspec/changes/doctor/design.md) \| boundary test the unit test of doctor on STEPS
-- plan-edges: I6: A sequence bound to leader-start is refused \| enforced at crates/mu-config/src/layer.rs:422 through LEADER_ENTRY, which must become leader-start while LEADER of key.rs stays leader \| boundary test the scenario A sequence that binds the leader (task 5.2)
-- plan-edges: Dropped by the cap of 10 (should-fix): I4 has no boundary test. A client layer's [world-layouts] table (layer.rs:298) can hold a layout name equal to an old entry name, such as `search` or `output`. Add one to the sample of the step and assert it unchanged.
-- plan-edges: Dropped by the cap of 10 (should-fix): task 2.2 covers "Each entry has one group", but its command runs only --test keymap. The test each_group_holds_an_entry is in crates/mu-tui/tests/app.rs:2191 and names old entries (send, connect, quit).
-- plan-edges: Dropped by the cap of 10 (suggestion, unlisted-edge): no scenario refuses the client command `/output-set main worlds focus`. The mu-cli scenario refuses only the clap flag `--worlds focus`, and the layout parser of crates/mu-model/src/layouts.rs maps `worlds focus` separately.
-- plan-edges: Dropped by the cap of 10 (should-fix, no-boundary-test): task 2.3 tests the dictionary check on two small registries only. Add names the check must refuse: `arrange` and `search` (a noun alone), `world-1` (no verb), and `worlds-next` in Worlds (a prefix with no `-`). Add `search-quote-open` in Search, which it must accept (D2: a noun is one or more words).
-- plan-edges: Task 1.2 says to add every pair of the proposal table, and that table has identity rows such as editor-next -> editor-next. I2 refuses an identity pair, so its test holds the rule. The task text could say renamed pairs only.
-- plan-edges: The design calls the mu-config table ENTRIES, but its name at head is ENTRY_NAMES (crates/mu-config/src/entries.rs:153).
-- plan-edges: No enforcement script exists at head: doctor's migrate.rs is not merged, so no probe was run.
-- plan-fit: Design D1, I2 and I3 call the mu-config table `ENTRIES`; in the repository it is `ENTRY_NAMES` in crates/mu-config/src/entries.rs, and `ENTRIES` is the mu-tui registry. Use the right name when the tests are written.
-- plan-fit: The rename table, the dictionary and the step reuse existing places: entries.rs, registry.rs Group, the_entry_table_matches_the_registry, and the Step form of doctor (migrate.rs not in the tree yet, #256 planned). No repo-side rename or alias mechanism exists to reuse.
-- plan-fit: The verb list of the dictionary is repeated in dictionary.rs, the docs reference page and the decision page; only review holds the pages, as the config rules ask.
 
 ## Ledger
 
@@ -171,29 +119,29 @@ None.
 |---|---|---|
 | openspec/changes/command-names/.openspec.yaml | c9c03e4e01748a31bc9ede501dcc68b9280cadb3 |  |
 | openspec/changes/command-names/clarify.md | 0370b98b0c4f1e8a8871320c9b742be1c91af7a5 |  |
-| openspec/changes/command-names/design.md | e1a09d0a72461c6922523980f35b8f63939671a5 |  |
+| openspec/changes/command-names/design.md | a936fcb66e3fe459aca41e40b1bc9d61fb34bbeb |  |
 | openspec/changes/command-names/explore.md | 3412951925198ccc1bfa7a62776f88c680599321 |  |
-| openspec/changes/command-names/proposal.md | a574a835cdfe5c52de554331adfb4762878373b8 |  |
+| openspec/changes/command-names/proposal.md | c61b800870b5b1c409bb26eb18b78306b4d667f3 |  |
 | openspec/changes/command-names/specs/client-commands/spec.md | f68a0d7b5ebb6fb54830a501c307f1b9c196ea4c |  |
-| openspec/changes/command-names/specs/client-config/spec.md | e47a92d3a4f0d7d34b4a6e11fb251b18792acbc4 |  |
-| openspec/changes/command-names/specs/client-layout/spec.md | 7b3a1e4826afb41c16c7d8315cff2d7555f95d7a |  |
-| openspec/changes/command-names/specs/client-model/spec.md | 6a2ebd8352e87d1e63dbbb177374cfbbcfcf7cd8 |  |
-| openspec/changes/command-names/specs/client-notices/spec.md | 477e6bc3e0ce04f86aa3a52aa5072ba7b3eab2ce |  |
-| openspec/changes/command-names/specs/client-overlay/spec.md | 478541a9937edb2a55e32e0a6160666b4a8dcf9a |  |
-| openspec/changes/command-names/specs/client-statusline/spec.md | ce7a15d9b1c8981a7d6301075a5a4ae3885aee88 |  |
+| openspec/changes/command-names/specs/client-config/spec.md | d6e4796ae7d6589ea22c73bc45a8d630de0ff728 |  |
+| openspec/changes/command-names/specs/client-layout/spec.md | 390e77ae0cc52e7669634c66625e4e6a0992c750 |  |
+| openspec/changes/command-names/specs/client-model/spec.md | 7506e3e213d7add33052c5bee77d6de4cd0bf9c2 |  |
+| openspec/changes/command-names/specs/client-notices/spec.md | 260c7521a5c0fa0ba83d02d852b3ee3b1905fec6 |  |
+| openspec/changes/command-names/specs/client-overlay/spec.md | c6982be559519dbac3a96e5d0f39bf992c3695c0 |  |
+| openspec/changes/command-names/specs/client-statusline/spec.md | 3dc374b13f44a444a32b3019d8f9cfaa59b1f490 |  |
 | openspec/changes/command-names/specs/client-theme/spec.md | 7d28f31d6612c223c3534203dd92da6350b6eec0 |  |
-| openspec/changes/command-names/specs/command-completion/spec.md | 76b1770447f088fcb26f1f36cd7738ef513ea91b |  |
+| openspec/changes/command-names/specs/command-completion/spec.md | a4c1f3a48011fef75c716d32a3a7111d037a22f4 |  |
 | openspec/changes/command-names/specs/config-store/spec.md | 220c9edb5f580189552ad3470b7842147b244f28 |  |
-| openspec/changes/command-names/specs/entry-view/spec.md | 54e3609d518a367e43da7fec8f925d5d1c3dd45e |  |
-| openspec/changes/command-names/specs/history-search/spec.md | ea51a50c64fa8e9289a8bab0d9fc617535606aad |  |
-| openspec/changes/command-names/specs/input-history/spec.md | 33b004643edf412aefd3bce414b835183a3f9f93 |  |
-| openspec/changes/command-names/specs/key-sequences/spec.md | 3b7de38caf0a89a290a71bf85fb16f0d3dced40e |  |
-| openspec/changes/command-names/specs/layout-editing/spec.md | d88f7719d4bc390fb9d8a2fbfc3f740cd443a28b |  |
-| openspec/changes/command-names/specs/line-rules/spec.md | 8f48c75a586a66ad9dc83383abc6c3f539c24c76 |  |
-| openspec/changes/command-names/specs/paced-send/spec.md | 9d62263d0838b3dd2faa3a906d7b7f24cd134415 |  |
+| openspec/changes/command-names/specs/entry-view/spec.md | 7e3b9cce23e27633dad57d25f3320046548a3f65 |  |
+| openspec/changes/command-names/specs/history-search/spec.md | 223912d2c50af82da9b1daad93b8bd90031df89c |  |
+| openspec/changes/command-names/specs/input-history/spec.md | 879793fd7f6f9bb1acb5298e4e2716e202594c7f |  |
+| openspec/changes/command-names/specs/key-sequences/spec.md | fa261494dcebb9503f61bf901a6905ee30136b74 |  |
+| openspec/changes/command-names/specs/layout-editing/spec.md | 7fbdcdc0ad02887819140c7759a6323c082f423f |  |
+| openspec/changes/command-names/specs/line-rules/spec.md | fa12167a888640599ace815d5186fe3b966cdf8e |  |
+| openspec/changes/command-names/specs/paced-send/spec.md | a60423ef2bf4ce3c7136c202546fa1dcb5a63e32 |  |
 | openspec/changes/command-names/specs/player-names/spec.md | ad4002ddc45f77214a04938470c4b561207060a8 |  |
-| openspec/changes/command-names/specs/search-view/spec.md | ea8b614150e49a9c8c74f24198ac2f10e7973819 |  |
-| openspec/changes/command-names/specs/terminal-client/spec.md | 7e891bc7b68092937287cc81c411d5f06adaa90b |  |
+| openspec/changes/command-names/specs/search-view/spec.md | cb6d31b4a9b07a855dfa65af010c23ef14c44526 |  |
+| openspec/changes/command-names/specs/terminal-client/spec.md | b5e9fce0d5029f55fd077ff7731391cb1eeb7dda |  |
 | openspec/changes/command-names/specs/text-match/spec.md | ac5556ce6b832189ed25f145ad073543fe8713e7 |  |
 | openspec/changes/command-names/specs/world-editing/spec.md | 441151d5e49513cc108dba5fffde6d92f4835a5c |  |
-| openspec/changes/command-names/tasks.md | sha256:bd7fa5c1095ae55c969eea2867e98c3d13810416fb723e124db19ad61573389a |  |
+| openspec/changes/command-names/tasks.md | sha256:8d3094e1700d48281cdb3c4aace8e5b629356c6a5d1f2482b4acf09ce3390e8b |  |
