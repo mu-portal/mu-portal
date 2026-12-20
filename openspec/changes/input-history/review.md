@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-20T00:19:52+00:00
-head: 64ede71aa2f998eae5ebdd87d4f41ae0d74dc556
-round: 8
+reviewed_at: 2026-12-20T00:25:18+00:00
+head: 3e0569ded2fbc0882cc92bc92d5aa173be661f8b
+round: 9
 next_id: 42
 lenses:
   spec-lint: not-applicable
@@ -19,8 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-40 | verify | blocker | in-change | The test of the scenario 'A typed text of another client' cannot fail when a typed event marks its world as unseen. It moves the focus to beta/bryn before the line 'Bob waves.', so that line already marks alpha/aria as unseen through mark_unseen in on_event. The test then compares unseen with that value (true), and mark_unseen of a typed event would leave it true and give no Worlds change. So the THEN part 'alpha/aria is not marked as unseen' has no test that fails without it. | crates/mu-model/tests/fill.rs:274 — "rig.focus(BRYN);" | Give the line 'Bob waves.' while alpha/aria has the focus, so that it stays seen, then move the focus to beta/bryn, give the typed event, and assert that unseen is false. |  |  | false-test |
-| R-41 | verify | blocker | in-change | the requirement 'A typed text shows in no pane' is PARTIAL: The code holds: on_event returns for a typed event before mark_unseen, note and the pane lines. But the one test of the scenario 'A typed text of another client' makes alpha/aria unseen before the typed event, so a typed event that marks the world as unseen still passes it (ver-1). The part 'SHALL NOT mark its world as unseen' has no test that fails without it. | review > requirement — "A typed text shows in no pane" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -48,10 +46,11 @@ None.
 | 6 | implementation | pass | e2ccfb2cb90fd2c0bfb8e565d3d0a9974bbc9e81 | 2b142f8596b1a015d3e5a44c4a31a822b7b027586ad9267d2e164ebc82363b1c | 5a967da5da5d | changes-requested | 13 | 0 | 0 | 10 |  |
 | 7 | implementation | pass | 22ddf1a7ab75f5fb728f29c4fee72b7062fa53f3 | 1b823e8cb67d7f36f80a08d8433b11c214e32013c770f035f801a6229f5dc80e | 9974546b1318 | approve-with-notes | 1 | 0 | 0 | 12 |  |
 | 8 | implementation | pass | 64ede71aa2f998eae5ebdd87d4f41ae0d74dc556 | 1b823e8cb67d7f36f80a08d8433b11c214e32013c770f035f801a6229f5dc80e | 9974546b1318 | changes-requested | 2 | 0 | 0 | 1 |  |
+| 9 | implementation | retry | 3e0569ded2fbc0882cc92bc92d5aa173be661f8b | 1b823e8cb67d7f36f80a08d8433b11c214e32013c770f035f801a6229f5dc80e | 9974546b1318 | approve | 0 | 0 | 0 | 2 |  |
 
 ## Judge
 
-judge: 2 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -63,7 +62,7 @@ judge: 2 questions, 0.000 USD
 | The core records each typed text | MET | crates/mu-model/src/texts.rs:42 — "if let Some(typed) = self.session.at_mut(index).record(text) {"; crates/mu-model/src/commands.rs:346 — "&& let Some(typed) = self.session.at_mut(index).record(text)"; crates/mu-model/tests/fill.rs:184 — "fn a_sent_text_with_an_escaped_slash() {"; crates/mu-model/tests/fill.rs:207 — "fn a_client_command() {"; crates/mu-model/tests/fill.rs:225 — "fn a_quote_is_no_typed_text() {"; crates/mu-cli/tests/client.rs:5315 — "async fn the_history_survives_a_restart_of_the_client() {" |  | 8 |
 | RecordTyped writes a typed event | MET | crates/mu-core/src/session.rs:1911 — "let event = self.record(EventKind::Typed, origin, &text, depth).await?;"; crates/mu-core/src/portal.rs:541 — "self.submit(Envelope::player(Command::Typed {"; crates/mu-cli/tests/typed.rs:45 — "async fn a_typed_text_of_a_connected_world() {"; crates/mu-cli/tests/typed.rs:65 — "async fn a_typed_text_of_a_disconnected_world() {" |  | 8 |
 | RecordTyped refuses a bad request | MET | crates/mu-server/src/service.rs:731 — "if text.len() > TYPED_MAX {"; crates/mu-server/src/service.rs:738 — ".any(\|c\| c.is_control() && c != '\\n' && c != '\\t')"; crates/mu-cli/tests/typed.rs:95 — "async fn an_unknown_world() {"; crates/mu-cli/tests/typed.rs:110 — "async fn a_text_at_the_size_limit() {"; crates/mu-cli/tests/typed.rs:118 — "async fn a_carriage_return() {"; crates/mu-cli/tests/typed.rs:86 — "async fn a_tab_is_kept() {" |  | 8 |
-| A typed text shows in no pane | PARTIAL | crates/mu-model/src/server.rs:175 — "if event.kind.as_known() == Some(EventKind::EVENT_KIND_TYPED) {"; crates/mu-model/tests/fill.rs:274 — "rig.focus(BRYN);" | The code holds: on_event returns for a typed event before mark_unseen, note and the pane lines. But the one test of the scenario 'A typed text of another client' makes alpha/aria unseen before the typed event, so a typed event that marks the world as unseen still passes it (ver-1). The part 'SHALL NOT mark its world as unseen' has no test that fails without it. | 8 |
+| A typed text shows in no pane | MET | crates/mu-model/src/server.rs:175 — "if event.kind.as_known() == Some(EventKind::EVENT_KIND_TYPED) {"; crates/mu-model/src/state/session.rs:455 — "self.focus != Some(index) && !std::mem::replace(&mut self.worlds[index].unseen, true)"; crates/mu-model/tests/fill.rs:275 — "rig.focus(BRYN);"; crates/mu-model/tests/fill.rs:284 — "(before, false, vec![])" |  | 9 |
 | The core fills the history from the journal | MET | crates/mu-model/src/state/fill.rs:128 — "if self.replay_end > self.last_read {"; crates/mu-model/src/state/fill.rs:463 — "if history.prepend(kept) > 0 {"; crates/mu-model/src/server.rs:323 — "self.fill_listed(&ids);"; crates/mu-model/tests/fill.rs:307 — "fn a_start_of_the_client() {"; crates/mu-model/tests/fill.rs:346 — "fn the_list_comes_before_the_replay() {"; crates/mu-model/tests/fill.rs:370 — "fn a_world_that_joins_the_list_later() {" |  | 8 |
 | The fill keeps the rules of the history | MET | crates/mu-model/src/state/fill.rs:304 — "if text.is_empty() \|\| running.kept.last() == Some(&text) {"; crates/mu-model/src/state/fill.rs:308 — "if running.kept.len() == HISTORY_LIMIT {"; crates/mu-model/tests/fill.rs:394 — "fn more_than_1000_texts() {"; crates/mu-model/tests/fill.rs:404 — "fn a_repeated_text() {" |  | 8 |
 | A journal with no typed text fills from the sent lines | MET | crates/mu-model/src/state/fill.rs:317 — "if running.kind == FillKind::Typed && !running.found {"; crates/mu-model/src/state/fill.rs:443 — "if !text.contains('\\n') && text.starts_with('/') {"; crates/mu-model/tests/fill.rs:437 — "fn a_line_break_comes_back() {"; crates/mu-model/tests/fill.rs:449 — "fn a_sent_slash_comes_back_escaped() {"; crates/mu-model/tests/fill.rs:455 — "fn a_world_with_a_typed_text_reads_no_sent_line() {" |  | 8 |
@@ -108,7 +107,6 @@ judge: 2 questions, 0.000 USD
 | A text at the size limit | crates/mu-cli/tests/typed.rs: a_text_at_the_size_limit | covered | pass | 8 |
 | A carriage return | crates/mu-cli/tests/typed.rs: a_carriage_return | covered | pass | 8 |
 | A tab is kept | crates/mu-cli/tests/typed.rs: a_tab_is_kept | covered | pass | 8 |
-| A typed text of another client | crates/mu-model/tests/fill.rs: a_typed_text_of_another_client | partial | pass | 8 |
 | A start of the client | crates/mu-model/tests/fill.rs: a_start_of_the_client | covered | pass | 8 |
 | A text sent before the fill ends | crates/mu-model/tests/fill.rs: a_text_sent_before_the_fill_ends | covered | pass | 8 |
 | The list comes before the replay | crates/mu-model/tests/fill.rs: the_list_comes_before_the_replay | covered | pass | 8 |
@@ -144,6 +142,7 @@ judge: 2 questions, 0.000 USD
 | A query finds a typed text | crates/mu-cli/tests/search.rs: a_query_finds_a_typed_text; crates/mu-core/src/journal/contract.rs: a_search_for_typed_texts_with_a_query | covered | pass | 8 |
 | IC lines with the typed kind | crates/mu-cli/tests/search.rs: ic_lines_with_the_typed_kind; the_kinds_with_the_field | covered | pass | 8 |
 | No kind gives no typed text | crates/mu-cli/tests/search.rs: no_kind_gives_no_typed_text; crates/mu-core/src/journal/contract.rs: a_search_with_no_kind_reads_no_typed_text | covered | pass | 8 |
+| A typed text of another client | crates/mu-model/tests/fill.rs: a_typed_text_of_another_client | covered | pass | 9 |
 
 ### Not run
 
@@ -151,91 +150,91 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-core --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(journal)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli -p mu-server --locked -E 'binary(typed) | binary(search)'` (round 8)
-- exit 0: `mise run docs:check` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(history)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) | binary(texts) | binary(commands) | binary(paced)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) | binary(lines) | binary(load)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) | binary(search)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(the_history_survives_a_restart_of_the_client) | test(a_text_of_another_client_reaches_the_history) | test(a_journal_from_before_the_change)'` (round 8)
-- exit 0: `mise run lint:change-note` (round 8)
-- exit 0: `mise run check` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=a_move_of_the_focus_names_its_parts)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=a_prompt_names_its_pane)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=a_theme_names_the_configuration)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=an_expired_notice_names_the_notices)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(pictures) & test(=a_picture_names_its_part)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=the_lines_of_a_search_come)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_fill_of_a_history_ends)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_typed_text_of_another_client_comes)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_reset_empties_a_history)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(journal) & test(=sources_of_a_session)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=the_source_of_a_typed_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=a_refused_text_while_the_search_is_open)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=a_refused_text_at_the_limit_of_the_history)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=the_search_closes_when_its_world_leaves_the_list)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=the_fill_lands_while_the_search_is_open)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=a_text_of_another_client_while_the_search_is_open)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_sent_text_with_an_escaped_slash)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(client) & test(=the_history_survives_a_restart_of_the_client)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_sent_text_with_a_line_break)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_client_command)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_command_with_no_world_in_focus)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_quote_is_no_typed_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_typed_text_of_a_connected_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_typed_text_of_a_disconnected_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=an_unknown_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=an_empty_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_text_at_the_size_limit)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_carriage_return)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_tab_is_kept)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_typed_text_of_another_client)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_start_of_the_client)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_text_sent_before_the_fill_ends)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_list_comes_before_the_replay)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_world_that_joins_the_list_later)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=more_than_1000_texts)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_repeated_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_line_break_comes_back)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_sent_slash_comes_back_escaped)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(client) & test(=a_journal_from_before_the_change)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_world_with_a_typed_text_reads_no_sent_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_text_from_another_client)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(client) & test(=a_text_of_another_client_reaches_the_history)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=an_own_text_comes_back_from_the_stream)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_text_of_another_client_during_a_walk)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_fill_lands_during_a_walk)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_restart_of_the_server)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_reset_to_the_same_journal_during_a_fill)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=an_answer_of_record_typed_after_a_reset)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=another_journal)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_server_refuses_the_read)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_fill_call_that_fails_when_the_stream_is_lost)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_fill_runs_again_after_a_resume)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_fill_that_runs_again_adds_no_text_twice)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_search_fails_during_a_fill)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=two_kinds_named)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=an_unspecified_kind)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=an_unknown_kind)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=a_sent_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=only_the_lines_of_the_game)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=only_the_sent_lines_from_the_newest_one)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=a_prompt_is_no_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=the_login_line_is_no_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=only_the_typed_texts)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(a_search_for_typed_texts_reads_only_typed_texts)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=a_query_finds_a_typed_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(a_search_for_typed_texts_with_a_query)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=ic_lines_with_the_typed_kind)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=the_kinds_with_the_field)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=no_kind_gives_no_typed_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(a_search_with_no_kind_reads_no_typed_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_search_during_a_fill)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_search_that_comes_after_a_waiting_step)'` (round 8)
+- exit 0: `cargo nextest run -p mu-core --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(journal)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli -p mu-server --locked -E 'binary(typed) | binary(search)'` (round 9)
+- exit 0: `mise run docs:check` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(history)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) | binary(texts) | binary(commands) | binary(paced)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) | binary(lines) | binary(load)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) | binary(search)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(the_history_survives_a_restart_of_the_client) | test(a_text_of_another_client_reaches_the_history) | test(a_journal_from_before_the_change)'` (round 9)
+- exit 0: `mise run lint:change-note` (round 9)
+- exit 0: `mise run check` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=a_move_of_the_focus_names_its_parts)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=a_prompt_names_its_pane)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=a_theme_names_the_configuration)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=an_expired_notice_names_the_notices)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(pictures) & test(=a_picture_names_its_part)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=the_lines_of_a_search_come)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_fill_of_a_history_ends)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_typed_text_of_another_client_comes)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_reset_empties_a_history)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(journal) & test(=sources_of_a_session)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=the_source_of_a_typed_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=a_refused_text_while_the_search_is_open)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=a_refused_text_at_the_limit_of_the_history)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=the_search_closes_when_its_world_leaves_the_list)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=the_fill_lands_while_the_search_is_open)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=a_text_of_another_client_while_the_search_is_open)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_sent_text_with_an_escaped_slash)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(client) & test(=the_history_survives_a_restart_of_the_client)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_sent_text_with_a_line_break)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_client_command)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_command_with_no_world_in_focus)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_quote_is_no_typed_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_typed_text_of_a_connected_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_typed_text_of_a_disconnected_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=an_unknown_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=an_empty_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_text_at_the_size_limit)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_carriage_return)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_tab_is_kept)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_typed_text_of_another_client)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_start_of_the_client)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_text_sent_before_the_fill_ends)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_list_comes_before_the_replay)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_world_that_joins_the_list_later)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=more_than_1000_texts)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_repeated_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_line_break_comes_back)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_sent_slash_comes_back_escaped)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(client) & test(=a_journal_from_before_the_change)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_world_with_a_typed_text_reads_no_sent_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_text_from_another_client)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(client) & test(=a_text_of_another_client_reaches_the_history)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=an_own_text_comes_back_from_the_stream)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_text_of_another_client_during_a_walk)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_fill_lands_during_a_walk)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_restart_of_the_server)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_reset_to_the_same_journal_during_a_fill)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=an_answer_of_record_typed_after_a_reset)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=another_journal)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_server_refuses_the_read)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_fill_call_that_fails_when_the_stream_is_lost)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_fill_runs_again_after_a_resume)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_fill_that_runs_again_adds_no_text_twice)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_search_fails_during_a_fill)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=two_kinds_named)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=an_unspecified_kind)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=an_unknown_kind)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=a_sent_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=only_the_lines_of_the_game)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=only_the_sent_lines_from_the_newest_one)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=a_prompt_is_no_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=the_login_line_is_no_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=only_the_typed_texts)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(a_search_for_typed_texts_reads_only_typed_texts)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=a_query_finds_a_typed_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(a_search_for_typed_texts_with_a_query)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=ic_lines_with_the_typed_kind)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=the_kinds_with_the_field)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=no_kind_gives_no_typed_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(a_search_with_no_kind_reads_no_typed_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_search_during_a_fill)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_search_that_comes_after_a_waiting_step)'` (round 9)
 
 ## Dropped
 
@@ -243,30 +242,9 @@ None.
 
 ## Lens notes
 
-- verify: R-39 (fixed): the doc comment of StatePart::History at crates/mu-model/src/edge.rs:602 now says that a Reset that cleared a history with entries names the part, which matches fill_reset at crates/mu-model/src/state/fill.rs:398. The row is closed.
-- verify: a_reset_empties_a_history fails with the mark of fill_reset removed: the journal of the Reset has no event, so no fill step runs, and the only other marks of StatePart::History (fill.rs:378 and fill.rs:464) do not fire.
-- verify: The changes property test of crates/mu-model/tests/changes.rs skips StatePart::History, because the snapshot holds no history. So the history part is proved only by the three scenario tests of crates/mu-model/tests/fill.rs, which assert the exact parts or the presence of History.
-- verify: A send, a client command and the texts that take_back returns into a history change its entries and name no History part. D8 and the doc comment of StatePart::History decide this, because the client caused those changes, and returned texts have the part Returned. No scenario covers these inputs, so this lowers no grade.
-- verify: The read checks of tasks 1.4 and 5.3 hold: server-and-clients.mdx section 'The typed texts', guides/client.md section 'The history search' and terminal-client.mdx section 'The editors and the history' make each stated point.
-- verify: Every task of apply.json is done, and all 85 verification runs passed.
-- verify: Command::Typed is built only by Portal::record_typed (crates/mu-core/src/portal.rs:541), through Envelope::player, so every typed event gets the origin Player and Source::of gives it the source player. No script or system path builds a Typed command at head.
-- verify: Batch 2 reads no read check of tasks.md, by the batch rule.
-- verify: In the_fill_lands_while_the_search_is_open the row new is the newest row before and after the fill, so the fallback of Search::set_history to the last row gives the same selection. The scenario itself fixes that input. The keep of the selection by text is proved by a_text_of_another_client_while_the_search_is_open, where +who becomes the last row and one stays selected, and the list part of the fill test fails without the follow of StatePart::History in Model::take_change.
-- verify: The dropped-change path of prior row R-27 is fixed: Msg::Behind calls Model::catch_up (crates/mu-tui/src/update.rs:294), which runs sync and then follow_history (crates/mu-tui/src/model.rs:182). The test a_text_of_another_client_whose_change_is_dropped drops each change and asserts the list +who; sync alone does not touch the history search, so the test fails without the fix.
-- verify: Prior rows R-32 and R-33 are fixed: both new tests now assert the selected row (crates/mu-tui/tests/history_search.rs:673 and :686).
-- verify: unlisted-edge: the history holds 1000 texts, the history search has its oldest text selected, and a text of another client arrives. History::arrive drops that oldest text, and Search::set_history selects the last row. The existing test a_refused_text_at_the_limit_of_the_history asserts the same fallback for a refused text, and the requirement cannot keep a text selected that has no row.
-- verify: The new tests of this requirement are synchronous model tests that feed each message directly and rely on no wait.
-- verify: No test asserts that a typed event has the stream main, which the sentence of 'RecordTyped writes a typed event' states. The code records it with Streams::main() (crates/mu-core/src/session.rs:802), and no scenario names the stream.
-- verify: No test watches the fill stop at 1000 kept texts, for example by its count of steps. more_than_1000_texts gives the same history if the fill reads on, because History::prepend drops the oldest past 1000. The code stops (crates/mu-model/src/state/fill.rs:308).
-- verify: The property test own_events_enter_once asserts the count of each text only, not the order of the journal that I1 names. After a failed fill, a text of another client can land before an own text that the journal holds before it, which Not covered of design.md allows ('it comes late').
-- verify: unlisted-edge: Fills::resume queues again the failed fill of a world that left the list since, because unlisted only clears a queued world. Its next step reads the journal for a world that the client no longer shows, and a failure warns about that world. No scenario covers it.
-- verify: Batch 4 reads no read check of tasks.md, by the batch rule.
-- verify: R-31 and R-38 are not raised again. a_search_during_a_fill still passes with a first-in, first-out send_next, because the step of beta/bryn joins the queue after the search request. But the new test a_search_that_comes_after_a_waiting_step queues the step of the fill before a request of the search (waits = [Fill, Search]) and asserts one search call and no step, so it fails when send_next loses the rule that a request of the search goes first.
-- verify: D12 of design.md still names only a_search_during_a_fill as what enforces 'The fill waits behind a search'. The test that fails without the rule is a_search_that_comes_after_a_waiting_step. This is a remark on the enforcement table only. The code does not depart from D5.
-- verify: The part 'or of the lines around a line' of the SHALL sentence holds in the code, because send_next prefers every target other than Target::Fill (Around and Find included). No test queues a request of the lines around a line behind a waiting step of the fill. Neither scenario names that input, so the grade stays MET.
-- verify: no_kind_gives_no_typed_text uses the query `look` where the scenario names an empty query. The fake world writes a welcome line, so an empty query would return that game line; `look` still matches the typed text, and the test fails if the default kinds take typed texts. The contract test a_search_with_no_kind_reads_no_typed_text uses an empty query on both journals.
-- verify: a_query_finds_a_typed_text runs on a journal in memory. The file-journal path that skips line_index for a typed request is proved by the contract test a_search_for_typed_texts_with_a_query, which runs on the file journal with the 5-character word `waves` and fails if the index is read.
-- verify: Invariant I6 holds: LineKinds::BOTH in crates/mu-core/src/journal.rs sets typed to false, the handler maps an empty kind list to it, and the test no_kind_gives_no_typed_text exists and passed.
+- verify: R-40: fixed. Rig::new gives the focus to alpha/aria (state.rs:177-179), so the line 'Bob waves.' leaves alpha/aria seen (mark_unseen skips the world in focus, session.rs:455). The test then moves the focus to beta/bryn before the typed event, so a typed event that reached mark_unseen would set unseen to true and mark StatePart::Worlds, and the assertion (before, false, vec![]) would fail. Verification run 43 passed.
+- verify: R-41: fixed. on_event returns for a typed event before mark_unseen, note and the pane lines (server.rs:175-178), and the one test of the scenario now fails without that return.
+- verify: The parts 'names, state or times' of the SHALL sentence hold in the code, because note is never called for a typed event. The scenario's THEN names only the pane lines and the unseen mark, and the empty list of changes would also catch a state or time change through StatePart::Worlds. A change of the player names alone would not show in that test, but no scenario states it.
 
 ## Ledger
 
@@ -311,8 +289,8 @@ None.
 | R-37 | 6 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A typed text of another client joins the history"] | resolved | resolved in round 7 from fixed 8fb029498ccd3f6aba30e8d4d47a7a4de0d33798 | 6 |  |  | the requirement 'A typed text of another client joins the history' is PARTIAL: The code breaks the sentence: A `typed` event that this client wrote SHALL NOT enter the history a second time. Input: the user sends look and then b, the server writes both, the answer of look fails at the client and the answer of b succeeds. The event of look has no taken number, joins through Fills::joins, and the history holds look twice (ver-1). The scenarios hold and have tests. |
 | R-38 | 6 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The fill waits behind a search"] | resolved | resolved in round 7 from fixed 658045a0bb7021d5f3d7d320317639622d2d6d97 | 6 |  |  | the requirement 'The fill waits behind a search' is PARTIAL: The code meets the sentence and both scenarios. But the only test of the scenario 'A search during a fill' is masked (ver-1). With a first-in, first-out send_next it still passes. So no test fails when the rule 'the core SHALL send it before the next call of a fill' is removed. |
 | R-39 | 7 | 8 | should-fix | in-change | drift | ["path","crates/mu-model/src/edge.rs",603] | resolved | resolved in round 8 from fixed 7ccbcc0dfa1b847a659f06e57eedff60a7efd0d8 | 7 |  |  | The public doc comment of StatePart::History, which this change wrote, says that a Reset gives no History change. D8 and the code now name the history at a Reset that clears a history with entries, so the contract that a client reads contradicts the behaviour. |
-| R-40 | 8 | 8 | blocker | in-change | false-test | ["path","crates/mu-model/tests/fill.rs",274] | fixed | b9455424839e7ea1f0cbfb511035fdc365f4d113 | 8 |  |  | The test of the scenario 'A typed text of another client' cannot fail when a typed event marks its world as unseen. It moves the focus to beta/bryn before the line 'Bob waves.', so that line already marks alpha/aria as unseen through mark_unseen in on_event. The test then compares unseen with that value (true), and mark_unseen of a typed event would leave it true and give no Worlds change. So the THEN part 'alpha/aria is not marked as unseen' has no test that fails without it. |
-| R-41 | 8 | 8 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A typed text shows in no pane"] | fixed | b9455424839e7ea1f0cbfb511035fdc365f4d113 | 8 |  |  | the requirement 'A typed text shows in no pane' is PARTIAL: The code holds: on_event returns for a typed event before mark_unseen, note and the pane lines. But the one test of the scenario 'A typed text of another client' makes alpha/aria unseen before the typed event, so a typed event that marks the world as unseen still passes it (ver-1). The part 'SHALL NOT mark its world as unseen' has no test that fails without it. |
+| R-40 | 8 | 9 | blocker | in-change | false-test | ["path","crates/mu-model/tests/fill.rs",274] | resolved | resolved in round 9 from fixed b9455424839e7ea1f0cbfb511035fdc365f4d113 | 8 |  |  | The test of the scenario 'A typed text of another client' cannot fail when a typed event marks its world as unseen. It moves the focus to beta/bryn before the line 'Bob waves.', so that line already marks alpha/aria as unseen through mark_unseen in on_event. The test then compares unseen with that value (true), and mark_unseen of a typed event would leave it true and give no Worlds change. So the THEN part 'alpha/aria is not marked as unseen' has no test that fails without it. |
+| R-41 | 8 | 9 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A typed text shows in no pane"] | resolved | resolved in round 9 from fixed b9455424839e7ea1f0cbfb511035fdc365f4d113 | 8 |  |  | the requirement 'A typed text shows in no pane' is PARTIAL: The code holds: on_event returns for a typed event before mark_unseen, note and the pane lines. But the one test of the scenario 'A typed text of another client' makes alpha/aria unseen before the typed event, so a typed event that marks the world as unseen still passes it (ver-1). The part 'SHALL NOT mark its world as unseen' has no test that fails without it. |
 
 ## Reviewed files
 
@@ -347,7 +325,7 @@ None.
 | crates/mu-model/src/texts.rs | 33f9597b8d76756607e59f9d511916fad3cef403 | sha256:adc440dcc338356a4b88ea30a95df944675f0fede82286c421cbeb480ab33aec |
 | crates/mu-model/tests/changes.rs | 41295888b4ccc581114ddba06ed83312660f1d2c | sha256:757fe3bc0d2f5a765fb1c51d5c96a46f2a83d3689a46393ac3e80b4d8164ee24 |
 | crates/mu-model/tests/fill.proptest-regressions | d55234713c2c7389ca0cfe827fcb363feb468a0e | sha256:fe7c0dbb66077986b6ae099eb59ede8fed4fdf61cf8f0e09711856aa91013863 |
-| crates/mu-model/tests/fill.rs | 76e99dc0626cb3fafcd225c94673163ca8679203 | sha256:11baa19ebe3aaacbe9760a6f63cc9005bd296fe47ecb1f4d311533ec4d525e98 |
+| crates/mu-model/tests/fill.rs | 21c9cbdf3d2c4a3e73d4a12884bed6baa30c40dd | sha256:959ed19197c3ca5d9419501ed70f4ff2ccb42453e1e7beff7856f3bc77f60211 |
 | crates/mu-model/tests/history.rs | cf33f84c2538a7efcdf29a0a5f4b549b6d1c03bd | sha256:988611e42f5a1fbf4bf788835f1c133d1b6e0a1edf5f18697da650f3aaf8d0d1 |
 | crates/mu-model/tests/support/mod.rs | 29e21e0ac0a856fddea85764ea516a29ea2d566b | sha256:f6b4d3ebc97a70508444e97e9e5b34d0c2c551bb5b17a98359d6e66c94fab620 |
 | crates/mu-proto/proto/mu/v1/portal.proto | 25af43b17c031e61520a3f8dff43ed9ce681f8d3 | sha256:256ebe8d873ead29b77f2db4b2b2189e7ae20840c3336ed890b14036d28ab439 |
