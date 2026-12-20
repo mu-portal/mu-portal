@@ -9,7 +9,7 @@ This guide shows two verbs. `mu doctor` finds what is wrong with your installati
 
 ## Which files the verbs look at
 
-If a server answers on the socket, both verbs look at the files of that server: its configuration directory and its journal file. They ignore the variables that name the paths, such as `MU_CONFIG`. If you give a flag on the command line that names another path than the server uses, the verb stops with the exit status 2 and names both paths.
+If a server answers on the socket, both verbs look at the files of that server. These are its configuration directory and its journal file. They ignore the variables that name the paths, such as `MU_CONFIG`. If you give a flag on the command line that names another path than the server uses, the verb stops with the exit status 2 and names both paths.
 
 If no server answers, the verbs choose the paths as `mu server` does: from `--config`, `--journal-file` and `--journal-kind`, then from their variables, then the default paths.
 
