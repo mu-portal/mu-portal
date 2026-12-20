@@ -530,7 +530,6 @@ fn a_focus_move_ends_arrange_mode_and_puts_the_layout_back() {
     );
 }
 
-/// Types `text` and presses Enter.
 /// An output `comms` of every world below `main`, with a table.
 const COMMS_BELOW: &[&str] = &[
     "output",

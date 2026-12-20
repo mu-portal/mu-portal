@@ -418,7 +418,7 @@ fn image_pane(graphics: bool) -> PaneState {
     }))
 }
 
-/// Adds an image line of `alpha/aria` for `url` at the bottom of `pane`.
+/// Adds an image line for `url`, with no owner, at the bottom of `pane`.
 fn push_url(pane: &mut PaneState, url: &str) {
     push_url_of(pane, url, None);
 }
