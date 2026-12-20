@@ -9,7 +9,7 @@ Each layout must hold the output `main`. That rule fits one screen that is the w
 - A layout holds at most one `output` with the id `main`. A layout with none is a good layout.
 - The client accepts a change that leaves the layout with no `main`, from a command, the mouse and arrange mode.
 - In a layout with no `main`, the alert bar shows over the top row of the first output of the plan.
-- In a layout with no `main`, each other rule that names the pane of a world uses the first output of the plan. The scroll keys, the return to the bottom after a send and the pane of no world are such rules.
+- In a layout with no `main`, each other rule that names the pane of a world uses the first output of the plan. The scroll keys, the return to the bottom after a send and the pane of no world are such rules. The client core names that pane, so each client uses the same one.
 - The notice of a stream with no output does not change. So the stream `main` gets that notice in a layout that leaves it out, unless the stream is quiet.
 - The built-in layout `default` keeps its four lines.
 
@@ -50,6 +50,7 @@ None.
 ## Impact
 
 - `crates/mu-config`: the check of a layout. The server takes the check from this crate.
-- `crates/mu-tui`: the model, the alert bar, the pane of no world and the refusals of a change.
+- `crates/mu-model`: the pane of a world and the pane of no world in a layout with no `main`, and the refusals of a change that a command gives, such as `/pane hide main`.
+- `crates/mu-tui`: the place where the alert bar draws, the scroll keys and the return to the bottom after a send on the pane that the core names, the hint in the pane of no world, and the refusals of a change by the mouse and in arrange mode.
 - The guide of the layouts, and the decision page of the layout model.
 - No change to the API and no new dependency.

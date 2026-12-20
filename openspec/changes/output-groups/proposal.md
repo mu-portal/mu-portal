@@ -24,7 +24,7 @@ What you notice:
 - A pose in a page needs nothing new. The reply `:waves` goes out as a page that holds `:waves`.
 - A tab shows the lines of the game, also the echo of a page that the player sends. The client adds no line of its own.
 - The entry `pane-next` and a click on a name in the title row change the tab, as they do for a stack.
-- In the terminal client, the command `/reply <text>` sends the text to the person of the tab that shows.
+- The command `/reply <text>` sends the text to the person of the tab that shows. It is a command of the client core, so each client has it.
 - With the tab `all` in front, or in a pane with no `group`, `/reply` is refused with a reason.
 - A world whose type sets no page form refuses `/reply` with a reason.
 - A table with a `group` other than `stream` and `player` makes its layout bad.
@@ -42,7 +42,7 @@ Not in this change:
 - A count of new lines on a tab. #539 gives the read cursors for it.
 - A tab for each whisper. A whisper keeps its place in the log.
 - A group by another field, such as the world.
-- A native client. The tabs and the reply are for the terminal client, and a later client gets the same rules.
+- A native client. The rules of the tabs and the reply are in the client core, so a later client gets them. This change draws the tabs only in the terminal client.
 
 ## Capabilities
 
@@ -62,7 +62,8 @@ None.
 
 - `crates/mu-config`: the field `group`, the page form and the checks of both.
 - `crates/mu-server`: the names of a page that the player sends.
-- `crates/mu-tui`: the tabs of a pane, the title row and the command `/reply`.
-- `crates/mu-proto`: if the design needs a new field for the other characters, the event changes.
+- `crates/mu-model`: the tabs of a pane, the lines of each tab and the tab that shows, the entry `pane-next` and a click on a tab, and the command `/reply`.
+- `crates/mu-tui`: the title row, which draws the names of the tabs, and the click on a name in it.
+- `crates/mu-proto`: `ListWorlds` gives no page form today, so the core needs a new field of a world to write a reply. If the design needs a new field for the other characters, the event changes too.
 - The guide of the layouts, and the decision page of the layout model.
 - No new dependency.
