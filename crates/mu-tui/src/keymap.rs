@@ -665,8 +665,8 @@ impl Keymap {
 }
 
 impl Default for Keymap {
-    /// Ctrl+C and Ctrl+D quit. Alt+Right and Alt+Down move the focus to the next world, Alt+Left
-    /// and Alt+Up to the world before, and Alt+1 to Alt+9 give it to the world at that place. F1
+    /// Ctrl+C and Ctrl+D quit. Alt+Right and Alt+Down make the next world current, Alt+Left and
+    /// Alt+Up the world before, and Alt+1 to Alt+9 the world at that place. F1
     /// opens the help, and Ctrl+Shift+P the list of commands. Alt+E gives the input focus to the
     /// next editor, and Alt+L starts arrange mode. Ctrl+G starts a
     /// leader sequence, and [`Keymap::DEFAULT_SEQUENCES`] lists the sequences after it. Alt+Home

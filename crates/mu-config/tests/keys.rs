@@ -659,7 +659,7 @@ proptest! {
         let mut places = BTreeMap::new();
         for (steps, place) in bindings {
             let key = steps.join(" ");
-            table.insert(key.clone(), "quit".to_owned());
+            table.insert(key.clone(), "client-quit".to_owned());
             places.insert(key, place);
         }
         // Keys of one place clash only across layers, so give each key its own place.

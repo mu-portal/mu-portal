@@ -660,8 +660,8 @@ fn open_menu(model: &mut Model) {
 }
 
 /// Opens the history search of the current world, above or below the editor with the input
-/// focus. The search text is the text of the editor if that text is one line. With no world in
-/// focus, or no room for the frame, the search row and one row next to the editor, it does
+/// focus. The search text is the text of the editor if that text is one line. With no current
+/// world, or no room for the frame, the search row and one row next to the editor, it does
 /// nothing.
 fn open_history_search(model: &mut Model) {
     if model.arranges() || model.modal.is_some() {

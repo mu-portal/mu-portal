@@ -4385,8 +4385,8 @@ async fn a_removed_modal_key() {
     let (_session, mut client, _config) =
         with_layer(&["alpha/aria"], "[keys.modal]\n\"down\" = \"none\"\n").await;
     open_help(&mut client).await;
-    // The last three entries are help-toggle, commands-toggle and client-quit. From commands, a Down that moves and
-    // an Up come back to commands, so only a Down that does not move reaches help.
+    // The last three entries are help-toggle, commands-toggle and client-quit. From commands-toggle, a Down that
+    // moves and an Up come back to commands-toggle, so only a Down that does not move reaches help-toggle.
     client.send(END);
     detail_shows(&client, "· leave the client").await;
     client.send(UP);
