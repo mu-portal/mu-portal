@@ -8553,7 +8553,7 @@ fn a_person_before_the_first_page() {
 
 // A layout with no `main`: the pane of the world is the first output of the plan.
 
-/// The layout of the scenario "PageUp in a layout with no main".
+/// The layout of the scenarios of the scroll keys in a layout with no `main`.
 const NO_MAIN_SCROLL: &[&str] = &[
     "output as side",
     "editor below side",

@@ -29,7 +29,7 @@
 
 ## 6. The whole workspace
 
-- [ ] 6.1 Run every check of the workspace and of the specs, and fix each failure that the change causes. Make sure that no spec of the change still says that each layout holds `main`. Verify with `mise run check && mise run lint:specs`. Covers: none
+- [x] 6.1 Run every check of the workspace and of the specs, and fix each failure that the change causes. Make sure that no spec of the change still says that each layout holds `main`. Verify with `mise run check && mise run lint:specs`. Covers: none
 
 ## Workflow follow-up
 
