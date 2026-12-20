@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-20T15:14:50+00:00
-head: f5454bd89f1882cacb2b34fba48c8a2d6b60cb8c
-round: 5
+reviewed_at: 2026-12-20T15:23:25+00:00
+head: e60791ddef92effc76860efbc1266737a3ccfcf4
+round: 6
 next_id: 25
 lenses:
   spec-lint: not-applicable
@@ -19,10 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-24 | verify | blocker | in-change | the requirement 'The stream main of a layout with no main' is PARTIAL: The code holds: route gives the unshown stream main when no output of the layout shows it. But the only test of the scenario 'A layout with no main and no quiet stream' counts the warnings over all panes, so it passes when the notice is in a pane other than the pane of side (ver-1). | review > requirement — "The stream main of a layout with no main" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-13 | verify | should-fix | in-change | draw_output does not use is_world_pane. It compares the front block with world_block on its own, so view.rs still holds two copies of the test of the pane of a world, which D5 and task 3.2 put in one helper. | crates/mu-tui/src/view.rs:796 — "if id == model.seen.world_block" | In draw_output, test is_world_pane(model, pane) for the hint condition instead of id == model.seen.world_block. | new-evidence |  | drift |
-| R-22 | verify | should-fix | in-change | a_layout_with_no_main_and_no_quiet_stream counts the warning lines over every pane of the snapshot, but the scenario names the pane of side. The rig of Rig::with_config also holds the pane of side of beta/bryn and the first pane of no world, so the test still passes if the notice goes to one of those panes and not to the pane of side of alpha/aria. | crates/mu-model/tests/lines.rs:270 — "rig.snapshot()         .panes         .iter()         .flat_map(\|pane\| rig.core.lines(pane.id, None, 1000).lines)" | Read the warning lines of the pane of side of alpha/aria alone, for example with rig.lines(rig.pane("side")) and the kind of each line, and assert one warning there that names main and alpha/aria. Keep the check that no pane shows one or two. |  |  | false-test |
-| R-23 | verify | should-fix | in-change | D5 says draw_output draws the hint in the pane for which is_world_pane is true, and task 3.2 asks for no second comparison of world_block. draw_output compares the front block id with model.seen.world_block itself, a second copy of the rule of is_world_pane that can change apart from it. | design.md > D5: The terminal client reads the pane of a world from the snapshot — "`draw_output` draws the hint with no world in the pane for which `is_world_pane` is true." | In draw_output of crates/mu-tui/src/view.rs, replace the comparison id == model.seen.world_block with is_world_pane(model, pane), so the one helper holds the rule. |  |  | drift |
 
 ## Repeats
 
@@ -41,10 +37,11 @@ None.
 | 3 | implementation | pass | dd960562a5019fd5cc448666d9f54e47ce1b87d2 | f39f8f0ce709bacbe869f6cfc585dc451a118ba50af10bda325ef2783b9aac35 | e47c63200751 | changes-requested | 6 | 0 | 0 | 15 |  |
 | 4 | implementation | retry | e783601f39cb648435f65aea39d6776a9f53894b | f39f8f0ce709bacbe869f6cfc585dc451a118ba50af10bda325ef2783b9aac35 | e47c63200751 | approve | 0 | 0 | 0 | 6 |  |
 | 5 | implementation | pass | f5454bd89f1882cacb2b34fba48c8a2d6b60cb8c | f39f8f0ce709bacbe869f6cfc585dc451a118ba50af10bda325ef2783b9aac35 | e47c63200751 | changes-requested | 3 | 0 | 0 | 0 |  |
+| 6 | implementation | retry | e60791ddef92effc76860efbc1266737a3ccfcf4 | f39f8f0ce709bacbe869f6cfc585dc451a118ba50af10bda325ef2783b9aac35 | e47c63200751 | approve | 0 | 0 | 0 | 4 |  |
 
 ## Judge
 
-judge: 6 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -56,7 +53,7 @@ judge: 6 questions, 0.000 USD
 | The client draws the layout of the world in focus | MET | crates/mu-model/src/state/layout_set.rs:91 — "fn of(&self, world: Option<&str>) -> (&str, &Layout) {"; crates/mu-cli/tests/client.rs:5486 — "client.wait_rows("the layout bare", shows_greeting).await;"; crates/mu-cli/tests/client.rs:5509 — ""world-layouts.\\"alpha/aria\\" = \\"side\\" # clients/devices/side.toml""; crates/mu-cli/tests/client.rs:2377 — "wait_row(&client, 24, "the statusline", \|row\| {" |  | 5 |
 | A layout always keeps an output of the notices | MET | crates/mu-config/src/layout/table.rs:216 — ""a layout holds an `output` that shows the stream `notices`","; crates/mu-model/tests/layout_edit.rs:167 — "assert_eq!(saves(&rig).len(), 1);"; crates/mu-model/tests/layout_edit.rs:184 — "assert!(last.contains("notices"), "{last}");"; crates/mu-model/tests/layout_edit.rs:200 — "assert_eq!(show, Some(Patterns::new(&["main"]).unwrap()));"; crates/mu-tui/tests/arrange.rs:946 — "assert_eq!(effects, []);" |  | 5 |
 | The pane of a world | MET | crates/mu-model/src/key.rs:86 — "if outputs.clone().any(\|id\| *id == main) {"; crates/mu-model/src/key.rs:97 — ".find(\|stack\| stack.iter().any(\|block\| block.id == *first))"; crates/mu-model/src/state.rs:268 — "if self.outbox.is_marked(StatePart::Layout) {             self.make_world_pane();"; crates/mu-model/tests/snapshot.rs:219 — "assert_eq!(world_pane(&rig), key(Some(ARIA), "chat"));"; crates/mu-model/tests/snapshot.rs:246 — "assert_eq!(world_pane(&rig), PaneKey::new(Owner::All, block("side")));"; crates/mu-tui/tests/app.rs:8717 — "assert_eq!(screen(&mut app)[0], "side [chat]");" |  | 5 |
-| The stream main of a layout with no main | PARTIAL | crates/mu-model/src/state.rs:732 — "let missing = if keys.is_empty() {         layout.unshown(names).into_iter().cloned().collect()"; crates/mu-model/tests/lines.rs:293 — "warnings.len() == 1 && warnings[0].contains("main") && warnings[0].contains(ARIA),"; crates/mu-model/tests/lines.rs:310 — "assert_eq!(warnings(&rig), Vec::<String>::new());" | The code holds: route gives the unshown stream main when no output of the layout shows it. But the only test of the scenario 'A layout with no main and no quiet stream' counts the warnings over all panes, so it passes when the notice is in a pane other than the pane of side (ver-1). | 5 |
+| The stream main of a layout with no main | MET | crates/mu-model/src/state.rs:732 — "let missing = if keys.is_empty() {"; crates/mu-config/src/layout/mod.rs:252 — "named.retain(\|name\| !self.is_quiet(name));"; crates/mu-model/src/server.rs:249 — "if self.notices.first_no_output(stream.as_str(), &id) {"; crates/mu-model/tests/lines.rs:306 — "in_side.len() == 1 && in_side[0].contains("main") && in_side[0].contains(ARIA),"; crates/mu-model/tests/lines.rs:309 — "assert_eq!(warnings(&rig), in_side);"; crates/mu-model/tests/lines.rs:324 — "assert_eq!(warnings(&rig), Vec::<String>::new());" |  | 6 |
 | A snapshot names the pane of a world | MET | crates/mu-model/src/key.rs:86 — "if outputs.clone().any(\|id\| *id == main) {"; crates/mu-model/src/key.rs:98 — ".and_then(\|stack\| front_of(stack))"; crates/mu-model/src/state.rs:332 — "world_block: self.world_block(focused),"; crates/mu-model/src/state.rs:184 — "state.make_world_pane();"; crates/mu-model/src/state.rs:268 — "if self.outbox.is_marked(StatePart::Layout) {"; crates/mu-model/src/state.rs:664 — "StatePart::Layout => a.layout != b.layout \|\| a.world_block != b.world_block,"; crates/mu-model/tests/snapshot.rs:122 — ".pane_of(&snapshot.world_block)"; crates/mu-model/tests/snapshot.rs:125 — "pane.expect("the pane of the world is in the list").key"; crates/mu-model/tests/snapshot.rs:163 — "assert_eq!(world_pane(&rig), key(None, "side"));"; crates/mu-model/tests/snapshot.rs:179 — "assert_eq!(world_pane(&rig), key(Some(ARIA), "notices"));"; crates/mu-model/tests/snapshot.rs:193 — "assert_eq!(world_pane(&rig), key(Some(BRYN), "side"));"; crates/mu-model/tests/snapshot.rs:206 — "assert_eq!(world_pane(&rig), key(Some(ARIA), "chat"));"; crates/mu-model/tests/changes.rs:317 — "mine.world_block.clone_from(&now.world_block);" |  | 5 |
 | A warning or an error shows in the alert bar | MET | crates/mu-tui/src/view.rs:704 — "let Some(pane) = solved.panes.iter().find(\|pane\| is_world_pane(model, pane)) else {"; crates/mu-tui/src/view.rs:717 — "let style = model.part(part_of(level)).add_modifier(Modifier::REVERSED);"; crates/mu-model/src/key.rs:86 — "if outputs.clone().any(\|id\| *id == main) {"; crates/mu-tui/tests/app.rs:8647 — "top.starts_with(support::WARNING) && top.contains("unknown command") && reversed,"; crates/mu-tui/tests/app.rs:8650 — "assert_eq!(block_rows(&mut app, "side"), side);"; crates/mu-tui/tests/app.rs:8675 — "assert!(top.contains("unknown command") && reversed, "{top}");"; crates/mu-tui/tests/app.rs:4777 — ".all(\|&x\| buffer[(x, y)].modifier.contains(Modifier::REVERSED));" |  | 5 |
 | Keys and the mouse scroll the pane | MET | crates/mu-tui/src/model.rs:710 — "self.seen.world_pane()"; crates/mu-tui/src/update.rs:1336 — "Action::ScrollPage(pages) => in_pane(model, \|state\| state.scroll_pages(pages)),"; crates/mu-tui/src/update.rs:1310 — "in_pane(model, PaneState::to_bottom);"; crates/mu-model/src/key.rs:124 — "self.pane_of(&self.world_block)"; crates/mu-tui/tests/app.rs:8604 — "assert_eq!(pane_texts(&mut app, "chat").last().unwrap(), "40");"; crates/mu-tui/tests/app.rs:8617 — "pane_texts(&mut app, "side").last().unwrap(),"; crates/mu-tui/tests/app.rs:854 — "assert_eq!((rows[0].as_str(), rows[17].as_str()), ("20", "37"));" |  | 5 |
@@ -103,8 +100,6 @@ judge: 6 questions, 0.000 USD
 | The output in front of the stack | crates/mu-tui/tests/app.rs: the_output_in_front_of_the_stack; crates/mu-model/tests/snapshot.rs: the_output_in_front_of_the_stack | covered | pass | 5 |
 | The first output shows all worlds | crates/mu-model/tests/snapshot.rs: the_first_output_shows_all_worlds | covered | pass | 5 |
 | The pane of no world | crates/mu-model/tests/snapshot.rs: the_pane_of_no_world | covered | pass | 5 |
-| A layout with no main and no quiet stream | crates/mu-model/tests/lines.rs: a_layout_with_no_main_and_no_quiet_stream | partial | pass | 5 |
-| A second screen that is quiet | crates/mu-model/tests/lines.rs: a_second_screen_that_is_quiet | covered | pass | 5 |
 | A layout with main | crates/mu-model/tests/snapshot.rs: a_layout_with_main | covered | pass | 5 |
 | A layout with no main | crates/mu-model/tests/snapshot.rs: a_layout_with_no_main | covered | pass | 5 |
 | No world and a layout with no main | crates/mu-model/tests/snapshot.rs: no_world_and_a_layout_with_no_main | covered | pass | 5 |
@@ -129,6 +124,8 @@ judge: 6 questions, 0.000 USD
 | The hint | crates/mu-cli/tests/client.rs: the_hint | covered | pass | 5 |
 | The hint goes | crates/mu-tui/tests/app.rs: the_hint_goes | covered | pass | 5 |
 | The hint in a layout with no main | crates/mu-tui/tests/app.rs: the_hint_in_a_layout_with_no_main | covered | pass | 5 |
+| A layout with no main and no quiet stream | crates/mu-model/tests/lines.rs: a_layout_with_no_main_and_no_quiet_stream | covered | pass | 6 |
+| A second screen that is quiet | crates/mu-model/tests/lines.rs: a_second_screen_that_is_quiet | covered | pass | 6 |
 
 ### Not run
 
@@ -136,81 +133,81 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-cli --test client --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-config --test layout --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-model --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test layout_edit --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked` (round 5)
-- exit 0: `mise run check && mise run lint:specs` (round 5)
-- exit 0: `mise run docs:check` (round 5)
-- exit 0: `mise run lint:changes` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_tabs)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=the_editor_alone)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=nine_outputs)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_main_output_is_not_the_first_output_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=no_main_output)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=no_main_output_and_no_output_of_the_notices)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_second_main_output)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_second_screen_with_no_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=the_default_layout_keeps_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=the_table_of_main_with_all_worlds_in_a_layout_with_no_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=an_unknown_block)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_block_twice)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_block_that_is_not_placed_yet)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=no_editor)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=no_output_for_the_notices)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_percent_out_of_range)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=too_many_lines)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_world_with_its_own_layout)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_focus_moves_to_a_world_with_no_entry)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_layout_for_a_game)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_world_entry_comes_before_the_game_entry)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_world_in_focus_takes_the_default_layout)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_world_keeps_its_text_across_a_change_of_layout)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_world_entry_of_the_global_layer_beats_the_layout_of_a_device)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=hide_the_main_output)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=hide_the_only_output_of_the_notices)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=hide_a_second_output_of_the_notices)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=hide_main_while_another_output_shows_the_notices)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test layout_edit --locked -E 'test(=hide_main_while_another_output_shows_the_notices)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=hide_main_while_no_other_output_shows_the_notices)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=hide_main_in_arrange_mode)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test layout_edit --locked -E 'test(=place_main_again)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=the_lowest_numbered_output_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=the_main_output_beats_the_order_of_the_lines)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_output_in_front_of_the_stack)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=the_output_in_front_of_the_stack)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=the_first_output_shows_all_worlds)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=the_pane_of_no_world)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_layout_with_no_main_and_no_quiet_stream)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_second_screen_that_is_quiet)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=a_layout_with_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=a_layout_with_no_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=no_world_and_a_layout_with_no_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=a_hide_of_main_moves_the_pane_of_the_world)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=a_move_of_the_focus_to_a_world_with_no_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=a_new_block_in_front_of_the_stack)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_refused_hide)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_newer_warning_replaces_the_alert)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_warning_of_the_first_configuration_shows)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_alert_bar_in_a_layout_with_no_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_alert_bar_after_main_is_hidden)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=back_and_forward)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=new_line_while_scrolled_back)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=enter_returns_to_the_bottom)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=mouse_wheel_scrolls_three_rows)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=page_up_does_nothing_below_the_minimum)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=page_keys_do_nothing_below_the_minimum)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=page_up_in_a_layout_with_no_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=enter_returns_the_pane_of_the_world_to_the_bottom_in_a_layout_with_no_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=top_and_bottom)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=top_in_a_layout_with_no_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_hint)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_goes)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_in_a_layout_with_no_main)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-config --test layout --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-model --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test layout_edit --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked` (round 6)
+- exit 0: `mise run check && mise run lint:specs` (round 6)
+- exit 0: `mise run docs:check` (round 6)
+- exit 0: `mise run lint:changes` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_tabs)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=the_editor_alone)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=nine_outputs)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_main_output_is_not_the_first_output_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=no_main_output)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=no_main_output_and_no_output_of_the_notices)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_second_main_output)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_second_screen_with_no_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=the_default_layout_keeps_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=the_table_of_main_with_all_worlds_in_a_layout_with_no_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=an_unknown_block)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_block_twice)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_block_that_is_not_placed_yet)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=no_editor)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=no_output_for_the_notices)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_percent_out_of_range)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=too_many_lines)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_world_with_its_own_layout)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_focus_moves_to_a_world_with_no_entry)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_layout_for_a_game)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_world_entry_comes_before_the_game_entry)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_world_in_focus_takes_the_default_layout)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_world_keeps_its_text_across_a_change_of_layout)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_world_entry_of_the_global_layer_beats_the_layout_of_a_device)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=hide_the_main_output)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=hide_the_only_output_of_the_notices)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=hide_a_second_output_of_the_notices)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=hide_main_while_another_output_shows_the_notices)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test layout_edit --locked -E 'test(=hide_main_while_another_output_shows_the_notices)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=hide_main_while_no_other_output_shows_the_notices)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=hide_main_in_arrange_mode)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test layout_edit --locked -E 'test(=place_main_again)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=the_lowest_numbered_output_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=the_main_output_beats_the_order_of_the_lines)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_output_in_front_of_the_stack)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=the_output_in_front_of_the_stack)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=the_first_output_shows_all_worlds)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=the_pane_of_no_world)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_layout_with_no_main_and_no_quiet_stream)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_second_screen_that_is_quiet)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=a_layout_with_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=a_layout_with_no_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=no_world_and_a_layout_with_no_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=a_hide_of_main_moves_the_pane_of_the_world)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=a_move_of_the_focus_to_a_world_with_no_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=a_new_block_in_front_of_the_stack)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_refused_hide)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_newer_warning_replaces_the_alert)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_warning_of_the_first_configuration_shows)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_alert_bar_in_a_layout_with_no_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_alert_bar_after_main_is_hidden)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=back_and_forward)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=new_line_while_scrolled_back)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=enter_returns_to_the_bottom)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=mouse_wheel_scrolls_three_rows)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=page_up_does_nothing_below_the_minimum)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=page_keys_do_nothing_below_the_minimum)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=page_up_in_a_layout_with_no_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=enter_returns_the_pane_of_the_world_to_the_bottom_in_a_layout_with_no_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=top_and_bottom)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=top_in_a_layout_with_no_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_hint)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_goes)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_in_a_layout_with_no_main)'` (round 6)
 
 ## Dropped
 
@@ -218,20 +215,9 @@ None.
 
 ## Lens notes
 
-- verify: Every task of apply.json is done, and tasks.md has no Post-merge group.
-- verify: The read checks of task 5.1 hold: the layouts guide has the part A second screen with the setup, quiet, the pane of a world and /layout here side; layout-model.md says main is optional, an output of the notices is not, and names the pane of a world.
-- verify: Invariants I1 to I5 have their Enforced paths and their tests at head: table.rs check, state.rs flush and make_world_pane, key.rs world_block, snapshot.rs and changes.rs (layout_act with /pane hide main, Follower::copy of world_block).
-- verify: No decision drift found in D1, D3, D4 and D7 for the code of this batch.
-- verify: The comparison of world_block in differs for the part Layout (crates/mu-model/src/state.rs:664) cannot change a result: world_block is computed from the layout of the world in focus and the fronts, which LayoutInfo already holds, so no test fails when that comparison is removed. It is harmless and asks for no fix.
-- verify: The rule in world_block (crates/mu-model/src/key.rs:76) follows D3: main when placed, else the first output of Layout::steps, else the front of its stack through LayoutSet::front_of. The test the_lowest_numbered_output_line places side before chat in the tree but after it in the lines, so it tells the line order from the tree order.
-- verify: The pane is made at the end of State::new (state.rs:184), in State::world (state.rs:437) and in flush whenever the part Layout is marked (state.rs:268), which mark_all and mark_focus do for every call, every non-event input and every move of the focus. no_world_and_a_layout_with_no_main fails without the call in State::new, because Panes::new makes only the pane of main of no world.
-- verify: R-16 and R-17 (prior): top_of now reads the first row of the lines below the title row and asserts that its first and last cells are REVERSED, so a pane line of the notice no longer gives the same result; both tests fail when draw_alert_bar draws over another pane or nowhere.
-- verify: R-21 (prior): the grade of 'A warning or an error shows in the alert bar' is MET at this head.
-- verify: The tests of this requirement are synchronous unit tests of the model and the view, with no wait.
-- verify: The finding ver-1 also bears on the requirement 'A hint with no world' of another batch; the behaviour of draw_output is the same as with is_world_pane, so no grade is lowered.
-- verify: PageUp, PageDown, the wheel (scroll-up and scroll-down map to Action::ScrollRows), Enter after a send, Alt+Home and Alt+End all reach in_pane in crates/mu-tui/src/update.rs, which uses Model::focused_pane, which returns Snapshot::world_pane of world_block. So the sentence of each scroll requirement holds in a layout with no main also for the steps that only the default-layout tests exercise.
-- verify: The mu-tui tests of this batch are synchronous model tests with no wait, and the_hint of crates/mu-cli/tests/client.rs is unchanged, so no unproven-wait applies.
-- verify: Each of the three new scroll tests fails with the old rule of main: no main is placed, so the scroll would act on a pane that is not on the screen and the pane of side would keep its newest line. the_hint_in_a_layout_with_no_main fails with the old rule because no pane would show the hint.
+- verify: R-22 and R-24: a_layout_with_no_main_and_no_quiet_stream now reads the warnings of the pane of side of the world in focus (alpha/aria, per Rig::with_config) through rig.pane, which uses Snapshot::pane_of. It asserts exactly one warning there that names main and alpha/aria, and that the warnings of every pane equal those of side. The defect is gone, so no finding.
+- verify: R-13 and R-23: view.rs has one helper is_world_pane (line 693), the only comparison with world_block in mu-tui. draw_alert_bar (line 704) and draw_output (line 796) both call it. The defect is gone, so no finding.
+- verify: The verification runs of a_layout_with_no_main_and_no_quiet_stream and a_second_screen_that_is_quiet both exit 0.
 
 ## Ledger
 
@@ -249,7 +235,7 @@ None.
 | R-10 | 1 | 3 | should-fix | in-change | unmet-requirement | ["artifact",["specs/client-layout/spec.md","Scenario: A world entry of the global layer beats the layout of a device"],"holds `world-layouts.\\"alpha/aria\\" = \\"side\\"` with the source `clients/devices/side.toml`"] | resolved | resolved in round 3 from fixed 90a0f603d04e7d76ce07bec93db558ef68f6eb25 | 1 |  |  | Task 4.1 names the steps of a_world_entry_of_the_global_layer_beats_the_layout_of_a_device but no assertion for either THEN, so the layout bare before the command and the source of the entry go unchecked. |
 | R-11 | 1 | 3 | should-fix | in-change | false-test | ["artifact",["specs/client-layout/spec.md","Scenario: A second screen with no main"],"**THEN** no row shows `Welcome, aria.`, and no row shows a warning line"] | resolved | resolved in round 3 from fixed 90a0f603d04e7d76ce07bec93db558ef68f6eb25 | 1 |  |  | a_second_screen_with_no_main checks that no row shows the line and no warning, and an absence holds before the line comes, so waiting for the state it checks passes at once. |
 | R-12 | 1 | 3 | should-fix | in-change | drift | ["artifact",["design.md","D4: The snapshot names the pane of a world, and the core makes it"],"a new type `WorldPane` with the block id and the pane id"] | resolved | resolved in round 3 from fixed 90a0f603d04e7d76ce07bec93db558ef68f6eb25 | 1 |  | scope? deviates-design 0.74 | WorldPane carries a pane id beside the block id, but Snapshot::pane_of already maps an output block id to its pane id with key_of. The pane id is a second copy that can drift from the block id. |
-| R-13 | 1 | 5 | should-fix | in-change | drift | ["artifact",["design.md","D5: The terminal client reads the pane of a world from the snapshot"],"`draw_output` draws the hint with no world in the pane whose front block is the block of `world_pane`."] | fixed | 607903361d0b7b0392199160deeff0cb055759c4 | 5 |  | severity? suggestion 0.80 | D5 adds the same lookup in two places of view.rs: the placed pane whose front block is the block of world_pane, in draw_alert_bar and in draw_output. Tasks 3.2 name no shared helper. |
+| R-13 | 1 | 6 | should-fix | in-change | drift | ["artifact",["design.md","D5: The terminal client reads the pane of a world from the snapshot"],"`draw_output` draws the hint with no world in the pane whose front block is the block of `world_pane`."] | resolved | resolved in round 6 from fixed 607903361d0b7b0392199160deeff0cb055759c4 | 5 |  | severity? suggestion 0.80 | D5 adds the same lookup in two places of view.rs: the placed pane whose front block is the block of world_pane, in draw_alert_bar and in draw_output. Tasks 3.2 name no shared helper. |
 | R-14 | 1 | 3 | suggestion | in-change |  | ["path","crates/mu-config/tests/layout.rs",180] | resolved | resolved in round 3 from fixed 90a0f603d04e7d76ce07bec93db558ef68f6eb25 | 1 |  |  | The round-trip properties of a screen change never hide main: grown adds outputs b0, b1 that do not show notices, so the hide of the block of line 1 is always refused. |
 | R-15 | 1 | 3 | suggestion | in-change |  | ["path","crates/mu-model/tests/changes.rs",470] | resolved | resolved in round 3 from fixed 90a0f603d04e7d76ce07bec93db558ef68f6eb25 | 1 |  |  | The follower property checks that the parts of the changes rebuild the snapshot, but its layout acts hold only layouts with main and never hide main, so it never moves world_pane by a layout change. |
 | R-16 | 3 | 4 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/app.rs",8635] | resolved | resolved in round 4 from fixed b7c2840ed57f002d68b5a46ef78b30d3d337b771 | 3 |  |  | the_alert_bar_in_a_layout_with_no_main passes with no alert bar over chat. The output chat shows the stream notices, so the core also puts the warning line of /nosuch, with its leader, into the pane of chat. pane_texts drops the empty rows, so its first row is that pane line when draw_alert_bar draws nowhere, as the old lookup of main did. The test reads neither the top row of the lines nor the reversed cells. |
@@ -258,9 +244,9 @@ None.
 | R-19 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"At most one output is the main output"] | resolved | resolved in round 4 from fixed b7c2840ed57f002d68b5a46ef78b30d3d337b771 | 3 |  |  | the requirement 'At most one output is the main output' is PARTIAL: The code holds: check() no longer requires main, and the parser still refuses a second main. But the AND step of the scenario A second screen with no main, 'row 24 is the editor', is not asserted by a_second_screen_with_no_main or by any other test. |
 | R-20 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A layout always keeps an output of the notices"] | resolved | resolved in round 4 from fixed b7c2840ed57f002d68b5a46ef78b30d3d337b771 | 3 |  |  | the requirement 'A layout always keeps an output of the notices' is PARTIAL: The code holds: check() refuses a plan with no output of the notices and accepts one with no main. But the only test of the scenario Place main again, place_main_again, compares the table with a value that it read back, not with show = ["main"] (ver-1). |
 | R-21 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A warning or an error shows in the alert bar"] | resolved | resolved in round 4 from fixed b7c2840ed57f002d68b5a46ef78b30d3d337b771 | 3 |  |  | the requirement 'A warning or an error shows in the alert bar' is PARTIAL: The code draws the alert bar over the pane of the world in both new scenarios, but the tests of 'The alert bar in a layout with no main' and 'The alert bar after main is hidden' still pass with no alert bar there, because the warning line of the stream notices in the same pane gives the same first row (ver-1, ver-2). |
-| R-22 | 5 | 5 | should-fix | in-change | false-test | ["path","crates/mu-model/tests/lines.rs",270] | fixed | 607903361d0b7b0392199160deeff0cb055759c4 | 5 |  |  | a_layout_with_no_main_and_no_quiet_stream counts the warning lines over every pane of the snapshot, but the scenario names the pane of side. The rig of Rig::with_config also holds the pane of side of beta/bryn and the first pane of no world, so the test still passes if the notice goes to one of those panes and not to the pane of side of alpha/aria. |
-| R-23 | 5 | 5 | should-fix | in-change | drift | ["artifact",["design.md","D5: The terminal client reads the pane of a world from the snapshot"],"`draw_output` draws the hint with no world in the pane for which `is_world_pane` is true."] | fixed | 607903361d0b7b0392199160deeff0cb055759c4 | 5 |  |  | D5 says draw_output draws the hint in the pane for which is_world_pane is true, and task 3.2 asks for no second comparison of world_block. draw_output compares the front block id with model.seen.world_block itself, a second copy of the rule of is_world_pane that can change apart from it. |
-| R-24 | 5 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The stream main of a layout with no main"] | fixed | 607903361d0b7b0392199160deeff0cb055759c4 | 5 |  |  | the requirement 'The stream main of a layout with no main' is PARTIAL: The code holds: route gives the unshown stream main when no output of the layout shows it. But the only test of the scenario 'A layout with no main and no quiet stream' counts the warnings over all panes, so it passes when the notice is in a pane other than the pane of side (ver-1). |
+| R-22 | 5 | 6 | should-fix | in-change | false-test | ["path","crates/mu-model/tests/lines.rs",270] | resolved | resolved in round 6 from fixed 607903361d0b7b0392199160deeff0cb055759c4 | 5 |  |  | a_layout_with_no_main_and_no_quiet_stream counts the warning lines over every pane of the snapshot, but the scenario names the pane of side. The rig of Rig::with_config also holds the pane of side of beta/bryn and the first pane of no world, so the test still passes if the notice goes to one of those panes and not to the pane of side of alpha/aria. |
+| R-23 | 5 | 6 | should-fix | in-change | drift | ["artifact",["design.md","D5: The terminal client reads the pane of a world from the snapshot"],"`draw_output` draws the hint with no world in the pane for which `is_world_pane` is true."] | resolved | resolved in round 6 from fixed 607903361d0b7b0392199160deeff0cb055759c4 | 5 |  |  | D5 says draw_output draws the hint in the pane for which is_world_pane is true, and task 3.2 asks for no second comparison of world_block. draw_output compares the front block id with model.seen.world_block itself, a second copy of the rule of is_world_pane that can change apart from it. |
+| R-24 | 5 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The stream main of a layout with no main"] | resolved | resolved in round 6 from fixed 607903361d0b7b0392199160deeff0cb055759c4 | 5 |  |  | the requirement 'The stream main of a layout with no main' is PARTIAL: The code holds: route gives the unshown stream main when no output of the layout shows it. But the only test of the scenario 'A layout with no main and no quiet stream' counts the warnings over all panes, so it passes when the notice is in a pane other than the pane of side (ver-1). |
 
 ## Reviewed files
 
@@ -279,11 +265,11 @@ None.
 | crates/mu-model/tests/changes.proptest-regressions | 3fc281e4325181b00e74cbc054ac80929daf565a | sha256:bd29d6aff11ff9d3db2f5764f9db6e867f2709469a21d97d5213eebe5c8810c8 |
 | crates/mu-model/tests/changes.rs | 52b97e32c3c070e582e73ece313fd577c989617e | sha256:50ba9f093a76a30f6da0da706c6c7a1dfa972b1086bf67ba05e7a6d53773733f |
 | crates/mu-model/tests/layout_edit.rs | 35d95a7c96a270627433ca1f17d99b333a71d0e9 | sha256:c2738ad12aa678a79a4bcda16159a6942d9386292601ebdb64ddc8872b1f78bc |
-| crates/mu-model/tests/lines.rs | 770c8c663a3220cc86bd41b97d636e20c22da6e1 | sha256:23a0e1064390c5e176e6dce79404b15bfd5dc2746991aec4a8d8eec776814c4b |
+| crates/mu-model/tests/lines.rs | beb0fff6e55b3ee55435cd66c850cd6ae664ec36 | sha256:eac800df3e440f4f28fc37edf96f6265296a5e5602c48f351ac3cc52c059a0bb |
 | crates/mu-model/tests/snapshot.rs | 537d5a26c47b1169551ca2cd50aab078687e0b49 | sha256:dfaa52d33ee94564a06028643799a870d9f9b74a202e3ff07084e3cf2c2eb470 |
 | crates/mu-model/tests/support/mod.rs | 1598113f840a3dbdefd284e4457b3f5dd61652a0 | sha256:ce5332bd655594e2cd980a0d58bb024508e89f77ef856329ecdd69772447d5f3 |
 | crates/mu-tui/src/model.rs | 1cb1ad7700221f074a745183b6e7b47886534513 | sha256:acde13e15e89de436c33996473ec843b8b2e13c23c99e79d81cac7ab3a8a14a9 |
-| crates/mu-tui/src/view.rs | ec792c93d4af28af1e77638fe616689305fa1d75 | sha256:c9f82199d67eaf2e7f84b041be9ca070116205e4f6d0bc883164c24defa3a562 |
+| crates/mu-tui/src/view.rs | b9d16a1b454e24a2c7f508184c096d4924cbc35e | sha256:239026658a301e703bd878df05464f9483c6908330521c2141c731df6722269c |
 | crates/mu-tui/tests/app.rs | 78c1f7823af81e9f07ea4ad81d5fe2a1948122a0 | sha256:2ec9412bfc60a369752c44fec7df09998dc0bbefd5ac5aef6ef6e045038aa4c5 |
 | crates/mu-tui/tests/arrange.rs | ec4cf8f583236a4c8dc9f068d6cb7561ca12be8f | sha256:616d1f1cec4e2671360eaee412eabd2a0ec6a1af1cde6abf4fb28e9c0b26cfce |
 | crates/mu-tui/tests/support/client.rs | 68aba46eceb30dcbf656f562054f622fae8f8a4c | sha256:4262133225c0ecd0b3626c378570950a8ba4da264ca3c8da9159f4293aa57d79 |
