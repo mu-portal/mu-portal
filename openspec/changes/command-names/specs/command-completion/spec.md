@@ -226,7 +226,7 @@ WHEN `completion-menu` runs in a name list, or in a command with a name of at le
 - **THEN** no modal shows
 
 ### Requirement: Typing in the menu edits the command
-WHILE the completion menu is open, a printable character SHALL go to the editor, and the menu SHALL list the new matches. `modal-erase` SHALL delete the character before the cursor of the editor. `modal-run` SHALL put the selected match in place of the word, as `completion-accept` does, and close the menu. `modal-close` SHALL close the menu and keep the text. The menu SHALL close if an edit leaves no command and no name list, or if the focus moves. No key in it SHALL send a text.
+WHILE the completion menu is open, a printable character SHALL go to the editor, and the menu SHALL list the new matches. `modal-erase` SHALL delete the character before the cursor of the editor. `modal-run` SHALL put the selected match in place of the word, as `completion-accept` does, and close the menu. `modal-close` SHALL close the menu and keep the text. The menu SHALL close if an edit leaves no command and no name list, or if the current world changes. No key in it SHALL send a text.
 
 #### Scenario: Typing filters the menu
 - **GIVEN** the client runs with the fake world `alpha/aria`, the user typed `/la` and pressed Ctrl+Space

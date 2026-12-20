@@ -1,9 +1,9 @@
 ---
 verdict: approve
 phase: plan
-reviewed_at: 2026-12-20T15:43:59+00:00
-head: 3be1a670c69e96137529a4a8b6c2008ee9168a3d
-round: 4
+reviewed_at: 2026-12-20T16:12:42+00:00
+head: 2bb9b49da20ec14c8e10807fa86fb5da6431deed
+round: 5
 next_id: 21
 lenses:
   spec-lint: ok
@@ -68,6 +68,7 @@ None.
 | 2 | plan | check | 40c3da3393f5a736b2eb0c861954efff4d51d93a | badab5a3d343cbc6b49eea190ad799a38e5894c3716724027f442293a7450c28 | 95eeb23ce87b | approve | 0 | 0 | 0 | 0 |  |
 | 3 | plan | check | 6c0850bd3d14fb1f8c2a10164be66b86978dd909 | b6897f162e14e8fa0156f84b0d1b4900825c51954f16f4b28316cae0c3565d69 | e4a5603ef06a | approve | 0 | 0 | 0 | 0 |  |
 | 4 | plan | check | 3be1a670c69e96137529a4a8b6c2008ee9168a3d | 6190f22b0c8aece2eb5840b3bd401fcd6218107e9a8b3c3bce5a2a3b677ebd76 | d691be2ea577 | approve | 0 | 0 | 0 | 0 |  |
+| 5 | plan | check | 2bb9b49da20ec14c8e10807fa86fb5da6431deed | d642c426d1b27c7f409ee3a9190a9bccfd415789bd1c1d74ee558efa656d050c | 1411f761124f | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
@@ -127,12 +128,12 @@ None.
 | openspec/changes/command-names/specs/client-commands/spec.md | f68a0d7b5ebb6fb54830a501c307f1b9c196ea4c |  |
 | openspec/changes/command-names/specs/client-config/spec.md | d6e4796ae7d6589ea22c73bc45a8d630de0ff728 |  |
 | openspec/changes/command-names/specs/client-layout/spec.md | 1d6c90527080881d59501d25d97b99c2433da5b4 |  |
-| openspec/changes/command-names/specs/client-model/spec.md | 5f20ca07262114acc1ca31bda8ed599ae6f07025 |  |
+| openspec/changes/command-names/specs/client-model/spec.md | 7210da3c43983b7a2d9386adb8c0dbd58dc8d82c |  |
 | openspec/changes/command-names/specs/client-notices/spec.md | 1c63cedc8117358ea3499c490ce1c51362e17254 |  |
 | openspec/changes/command-names/specs/client-overlay/spec.md | c6982be559519dbac3a96e5d0f39bf992c3695c0 |  |
 | openspec/changes/command-names/specs/client-statusline/spec.md | 3dc374b13f44a444a32b3019d8f9cfaa59b1f490 |  |
 | openspec/changes/command-names/specs/client-theme/spec.md | 7d28f31d6612c223c3534203dd92da6350b6eec0 |  |
-| openspec/changes/command-names/specs/command-completion/spec.md | 8e70bd68a6b2e2b05323a7b99e4d9a81f11dd201 |  |
+| openspec/changes/command-names/specs/command-completion/spec.md | db7880f48ed6c13481fe6fa9397dcaa7d3e4d052 |  |
 | openspec/changes/command-names/specs/config-store/spec.md | 220c9edb5f580189552ad3470b7842147b244f28 |  |
 | openspec/changes/command-names/specs/entry-view/spec.md | 7e3b9cce23e27633dad57d25f3320046548a3f65 |  |
 | openspec/changes/command-names/specs/history-search/spec.md | 223912d2c50af82da9b1daad93b8bd90031df89c |  |
