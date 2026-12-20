@@ -2822,13 +2822,13 @@ fn hide() {
 }
 
 #[test]
-fn a_hidden_echo_marks_a_world_out_of_focus() {
+fn a_hidden_echo_gives_no_mark() {
     let mut app = two_worlds().with_echo(mu_config::Echo::Hide);
     press(&mut app, alt(KeyCode::Right));
     press(&mut app, alt(KeyCode::Left));
     assert_eq!(top(&mut app), "[alpha/aria] beta/bryn");
     on_event(&mut app, player("beta/bryn", "hello"));
-    assert_eq!(top(&mut app), "[alpha/aria] beta/bryn*");
+    assert_eq!(top(&mut app), "[alpha/aria] beta/bryn");
 }
 
 #[test]
