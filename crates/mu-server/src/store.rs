@@ -27,6 +27,7 @@ use sha2::{Digest as _, Sha256};
 use tokio::sync::{Mutex, watch};
 
 use crate::host::WorldRecipe;
+use crate::migrate::{self, Outcome, Step, old_form_text, old_forms};
 use crate::write;
 
 mod rename;
@@ -377,6 +378,82 @@ fn layer_rule(path: &str) -> Result<(), String> {
     Err(not_a_layer())
 }
 
+/// The note of the steps of `steps` that find an old form in the file at `path` of `snapshot`,
+/// or none.
+fn old_form_note(steps: &[Step], snapshot: &DirSnapshot, path: &str) -> Option<String> {
+    let SnapEntry::File(bytes) = snapshot.get(path)? else {
+        return None;
+    };
+    old_form_text_of(steps, path, std::str::from_utf8(bytes).ok()?)
+}
+
+/// The note of the steps of `steps` that find an old form in `text`, the text of the file at
+/// `path`, or none.
+fn old_form_text_of(steps: &[Step], path: &str, text: &str) -> Option<String> {
+    let names = old_forms(steps, path, text);
+    (!names.is_empty()).then(|| old_form_text(&names))
+}
+
+/// One notice for each error of the world files of `snapshot`, with the note of each old form.
+fn world_notices(steps: &[Step], snapshot: &DirSnapshot) -> Vec<Notice> {
+    let notices = WorldLoad::of(snapshot)
+        .errors()
+        .iter()
+        .map(|error| Notice::whole(error.path(), &error.to_string()))
+        .collect();
+    noted(steps, snapshot, notices)
+}
+
+/// Each notice that a reload of `snapshot` gives, with no write and no server: the world files,
+/// `server.toml` through `server_check`, then the entries under `clients/`. Each notice of a file
+/// in an old form names the steps of `steps` that find it.
+#[must_use]
+pub fn load_notices(
+    snapshot: &DirSnapshot,
+    steps: &[Step],
+    server_check: migrate::ServerFileCheck<'_>,
+) -> Vec<Notice> {
+    let mut notices = world_notices(steps, snapshot);
+    if let Err(error) = server_check(snapshot.server_file()) {
+        notices.push(Notice::whole(mu_core::world::SERVER_FILE, &error));
+    }
+    notices.extend(ClientPart::new(snapshot).with_old_forms(steps).notices());
+    notices
+}
+
+/// `notices` with the note of [`old_form_note`] at the end of each one whose file has an old
+/// form.
+fn noted(steps: &[Step], snapshot: &DirSnapshot, notices: Vec<Notice>) -> Vec<Notice> {
+    notices
+        .into_iter()
+        .map(
+            |notice| match old_form_note(steps, snapshot, &notice.path) {
+                Some(note) => Notice::whole(&notice.path, &format!("{}; {note}", notice.text)),
+                None => notice,
+            },
+        )
+        .collect()
+}
+
+/// The reason that the entry at `path` under `clients/` does not load, or none for a good layer
+/// or layout file.
+pub(crate) fn client_error(path: &str, entry: &SnapEntry) -> Option<String> {
+    match state(path, entry) {
+        State::Bad(notice) => Some(notice.text),
+        State::Good(_) | State::Layout(_) => None,
+    }
+}
+
+/// Whether `path` is the path of a layout file.
+pub(crate) fn is_layout_path(path: &str) -> bool {
+    layout_file(path).is_some()
+}
+
+/// Whether `path` is the path of a client layer.
+pub(crate) fn is_layer_path(path: &str) -> bool {
+    layer_rule(path).is_ok()
+}
+
 /// What the entry at `path` under `clients/` holds.
 fn state(path: &str, entry: &SnapEntry) -> State {
     let bad = |reason: &str| State::Bad(Notice::new(path, reason));
@@ -466,6 +543,25 @@ impl ClientPart {
         };
         part.rehash();
         part
+    }
+
+    /// The same part whose notice of each bad file in an old form names the steps of `steps`
+    /// that find it.
+    fn with_old_forms(mut self, steps: &[Step]) -> Self {
+        for (path, state) in &mut self.states {
+            if let (State::Bad(notice), Some(SnapEntry::File(bytes))) =
+                (&*state, self.entries.get(path))
+                && let Some(note) = std::str::from_utf8(bytes)
+                    .ok()
+                    .and_then(|text| old_form_text_of(steps, path, text))
+            {
+                *state = State::Bad(Notice::whole(
+                    &notice.path,
+                    &format!("{}; {note}", notice.text),
+                ));
+            }
+        }
+        self
     }
 
     /// The same part with `notices` for the bad world files, which each client gets.
@@ -1105,6 +1201,9 @@ pub struct Store {
     fake_worlds: BTreeSet<WorldId>,
     server_check: ServerCheck,
     report: NoticeSink,
+    /// The steps of the migration: the ones that `migrate` runs, and whose old forms a notice
+    /// names.
+    steps: &'static [Step],
 }
 
 impl Store {
@@ -1120,10 +1219,31 @@ impl Store {
         server_check: ServerCheck,
         report: NoticeSink,
     ) -> Result<Opened, ConfigError> {
-        let (worlds, global) = resolve_with_global(&[&snapshot])?;
+        Self::open_with_steps(root, snapshot, server_check, report, &[])
+    }
+
+    /// The store of [`Self::open`], whose errors and notices name each step of `steps` that
+    /// finds an old form in a bad file.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::open`].
+    pub fn open_with_steps(
+        root: Option<&Path>,
+        snapshot: DirSnapshot,
+        server_check: ServerCheck,
+        report: NoticeSink,
+        steps: &'static [Step],
+    ) -> Result<Opened, ConfigError> {
+        let (worlds, global) = resolve_with_global(&[&snapshot]).map_err(|error| {
+            match old_form_note(steps, &snapshot, error.path()) {
+                Some(note) => error.with_note(&note),
+                None => error,
+            }
+        })?;
         let (global_rules, global_scripts, global_quote) =
             (global.rules, global.scripts, global.quote);
-        let part = ClientPart::new(&snapshot);
+        let part = ClientPart::new(&snapshot).with_old_forms(steps);
         let notices = part.notices();
         for notice in &notices {
             report(notice);
@@ -1143,6 +1263,7 @@ impl Store {
             fake_worlds: BTreeSet::new(),
             server_check,
             report,
+            steps,
         };
         Ok(Opened {
             store,
@@ -1461,11 +1582,7 @@ impl Store {
 
     /// The reload of `snapshot`.
     fn reload_from(&self, snapshot: &DirSnapshot, kept: WorldNotices<'_>) -> Reloaded {
-        let mut notices: Vec<Notice> = WorldLoad::of(snapshot)
-            .errors()
-            .iter()
-            .map(|error| Notice::whole(error.path(), &error.to_string()))
-            .collect();
+        let mut notices = world_notices(self.steps, snapshot);
         let world_notices = match kept {
             WorldNotices::Read => notices.clone(),
             WorldNotices::Keep => self.client().world_notices.clone(),
@@ -1480,7 +1597,9 @@ impl Store {
         if let Err(error) = (self.server_check)(snapshot.server_file()) {
             notices.push(Notice::whole(mu_core::world::SERVER_FILE, &error));
         }
-        let part = ClientPart::new(snapshot).with_world_notices(world_notices);
+        let part = ClientPart::new(snapshot)
+            .with_old_forms(self.steps)
+            .with_world_notices(world_notices);
         notices.extend(part.notices());
         self.client.send_if_modified(|current| {
             if current.store_hash == part.store_hash {
@@ -1801,6 +1920,34 @@ impl Store {
                 reasons.join("; ")
             )))
         }
+    }
+
+    /// Runs the migration of the configuration directory with the steps of the store under the
+    /// lock of the writes, or with `restore` puts back each migrated file. The client layers
+    /// then load again.
+    ///
+    /// # Errors
+    ///
+    /// [`WriteError::Failed`] with the text of a failed run, which names the file. Also for a
+    /// store with no configuration directory, for a directory that the restore cannot read, and
+    /// for a reload after the work that cannot read the directory.
+    pub async fn migrate(self: &Arc<Self>, restore: bool) -> Result<Outcome, WriteError> {
+        let store = Arc::clone(self);
+        self.write(move |root, _| {
+            let failed = WriteError::Failed;
+            if restore {
+                return migrate::restore(root, store.steps, true)
+                    .map(Outcome::Restored)
+                    .map_err(failed);
+            }
+            let snapshot = DirSnapshot::take(root).map_err(|error| failed(error.to_string()))?;
+            migrate::run(root, &snapshot, store.steps, &|entry| {
+                (store.server_check)(entry)
+            })
+            .map(Outcome::Migrated)
+            .map_err(|error| failed(error.to_string()))
+        })
+        .await
     }
 
     /// Writes the layout file `name` with `plan` over the file with the version `base`, or as a new

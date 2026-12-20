@@ -31,6 +31,7 @@ At the stop, each provider shuts down on a helper thread of its own, so a slow t
 | `command` | span | `mu.world`, `mu.command`, `mu.origin`, `mu.depth` |
 | `world.connection` | span | `mu.world`, `mu.connection.end` |
 | `journal.migration` | span | `mu.journal.format.from`, `mu.journal.format.to` |
+| `config.migration` | span | `mu.config.migration.files`, `mu.config.migration.restore` |
 | `image.fetch` | span | `mu.world`, `mu.image.result` |
 | `mu.image.fetches` | sum | `mu.world`, `mu.image.result` |
 | `mu.journal.events` | sum | `mu.world`, `mu.event.kind` |
@@ -53,6 +54,8 @@ At the stop, each provider shuts down on a helper thread of its own, so a slow t
 `mu.script.error.kind` is the kind of a script error. A line rule gives `bad-name`, `too-many-streams`, `slow-match`, `slow-rule`, `engine-error` or `panicked`. A hidden list of players with no last line gives `list-cut`. A command that the engine dropped gives `depth`, `rate` or `line-break`. A Lua script gives `lua-error`, `lua-limit`, `lua-slow`, `lua-load` or `lua-log`.
 
 For each move of a journal file to a new format, the server makes one `journal.migration` span. The two attributes are the format numbers. The span holds no path and no text of an event, and a move that fails sets the status `ERROR`.
+
+For each migration or restore of the configuration files that writes, the server makes one `config.migration` span. `mu.config.migration.files` is the count of the files of the run, and `mu.config.migration.restore` is true for a restore. The span holds no path and no step name, and a run that fails sets the status `ERROR`. A run of `mu migrate` with no server exports no span, because only `mu server` exports telemetry.
 
 For each fetch of a picture from a host, the server makes one `image.fetch` span and adds 1 to `mu.image.fetches`. `mu.image.result` is `ok`, `blocked` for an address that is not public, `redirects`, `status`, `too-large`, `too-slow`, `not-a-picture`, `too-many-pixels` or `failed`. Each result but `ok` sets the status `ERROR`. A picture that the server keeps makes no span, and neither does a fetch that a limit of the server stops before it starts. The span and the metric hold no URL and no host, because another player can write them.
 

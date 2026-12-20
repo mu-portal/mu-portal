@@ -60,6 +60,13 @@ pub const FILE_WITH_MEMORY: &str = "a journal file needs the journal kind db: \
     give no --journal-file or MU_JOURNAL_FILE with --journal-kind memory";
 
 impl JournalArgs {
+    /// The path of `--journal-file` or of its variable, with no check of the kind. An empty
+    /// path counts as none.
+    #[must_use]
+    pub fn file(&self) -> Option<&std::path::Path> {
+        self.journal_file.as_ref().and_then(PathValue::path)
+    }
+
     /// The choice of the flags and their variables. An empty path counts as none.
     ///
     /// # Errors

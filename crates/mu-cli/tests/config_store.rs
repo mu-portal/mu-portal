@@ -1804,3 +1804,39 @@ async fn a_later_layer_replaces_a_clashing_sequence() {
         stderr(&output)
     );
 }
+
+#[tokio::test]
+async fn a_reload_after_a_migration() {
+    let dir = tempfile::tempdir().unwrap();
+    for (path, text) in [
+        ("clients/global.toml", "echo = \"hide\"\n"),
+        (
+            "clients/global.toml.before-echo-mode",
+            "echo_mode = \"hide\"\n",
+        ),
+        (
+            "characters/alpha/aria.toml.before-port-name",
+            "port_number = 4201\n",
+        ),
+    ] {
+        let path = dir.path().join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    let server = start(dir.path()).await;
+    let url = server_url(server.socket());
+    let output = mu_async(&["config", "reload", "--server", &url], &[]).await;
+    let text = stderr(&output);
+    assert!(
+        output.status.success() && !text.contains(".before-"),
+        "{text}"
+    );
+    assert!(
+        server
+            .stderr()
+            .iter()
+            .all(|line| !line.contains(".before-")),
+        "{:?}",
+        server.stderr()
+    );
+}

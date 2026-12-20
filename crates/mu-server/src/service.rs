@@ -25,6 +25,7 @@ use crate::control::{Answer, Busy, Control, up_worlds};
 use crate::convert;
 use crate::host::WorldRecipe;
 use crate::images::Images;
+use crate::migrate::Outcome;
 use mu_config::{DeviceName, Kind, NameError, Os};
 
 use crate::secrets::{
@@ -383,6 +384,42 @@ fn notice(notice: &Notice) -> proto::Notice {
         path: notice.path.clone(),
         text: notice.text.clone(),
         ..Default::default()
+    }
+}
+
+/// The reply of a migration call.
+fn migrated(outcome: &Outcome) -> proto::MigrateConfigResponse {
+    let file = |path: &str, steps: &[String], copies: &[String]| proto::MigratedFile {
+        path: path.to_owned(),
+        steps: steps.to_vec(),
+        copies: copies.to_vec(),
+        ..Default::default()
+    };
+    match outcome {
+        Outcome::Migrated(files) => proto::MigrateConfigResponse {
+            files: files
+                .iter()
+                .map(|done| file(&done.path, &done.steps, &done.copies))
+                .collect(),
+            ..Default::default()
+        },
+        Outcome::Restored(restored) => proto::MigrateConfigResponse {
+            files: restored
+                .files
+                .iter()
+                .map(|path| file(path, &[], &[]))
+                .collect(),
+            refused: restored
+                .refused
+                .iter()
+                .map(|(path, reason)| proto::Notice {
+                    path: path.clone(),
+                    text: format!("{path}: {reason}"),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        },
     }
 }
 
@@ -1280,6 +1317,27 @@ impl proto::PortalService for PortalApi {
             let recipe = Arc::clone(&self.recipe);
             let done = self.store.apply(self.portal.clone(), recipe).await;
             Response::ok(reloaded(&done))
+        })
+        .await
+    }
+
+    async fn migrate_config(
+        &self,
+        _ctx: RequestContext,
+        request: ServiceRequest<'_, proto::MigrateConfigRequest>,
+    ) -> ServiceResult<proto::MigrateConfigResponse> {
+        traced("MigrateConfig", async {
+            let restore = request.to_owned_message().restore;
+            let outcome = self.store.migrate(restore).await.map_err(|error| {
+                let text = match error {
+                    WriteError::Refused(text) | WriteError::Failed(text) => text,
+                    WriteError::Conflict(conflict) => conflict.to_string(),
+                };
+                ConnectError::failed_precondition(text)
+            })?;
+            let recipe = Arc::clone(&self.recipe);
+            self.store.apply(self.portal.clone(), recipe).await;
+            Response::ok(migrated(&outcome))
         })
         .await
     }

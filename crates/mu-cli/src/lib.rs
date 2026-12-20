@@ -8,10 +8,12 @@ pub mod client;
 pub mod config;
 pub mod config_file;
 pub mod config_verb;
+pub mod doctor_verb;
 pub mod env_path;
 pub mod journal;
 pub mod journal_verb;
 pub mod layout_verb;
+pub mod migrate_verb;
 pub mod password;
 pub mod reached;
 pub mod remote;
@@ -109,6 +111,10 @@ pub enum Verb {
     Journal(journal_verb::JournalVerbArgs),
     /// List, show, choose and change the layouts of a running server
     Layout(layout_verb::LayoutArgs),
+    /// Find what is wrong with the installation, and fix what mu can with --fix
+    Doctor(doctor_verb::DoctorArgs),
+    /// List the pending migrations of the journal and the configuration, and run them with --apply
+    Migrate(migrate_verb::MigrateArgs),
     /// Set, list, remove and check the secrets of a running server
     Secret(secret_verb::SecretArgs),
     /// Run the server
@@ -139,12 +145,22 @@ pub fn verb_names() -> Vec<String> {
 
 /// Runs the parsed command and returns the exit status of the process.
 pub fn run(cli: Cli) -> ExitCode {
+    run_with(cli, &clap::ArgMatches::default())
+}
+
+/// Runs the parsed command as [`run`] does. `matches` are the matches that `cli` came from, so a
+/// verb can tell a value of the command line from one of a variable.
+pub fn run_with(cli: Cli, matches: &clap::ArgMatches) -> ExitCode {
     match cli.verb {
         None => client::run(&cli.client),
         Some(Verb::Client(args)) => client::run(&args),
         Some(Verb::Config(args)) => config_verb::run(&args),
         Some(Verb::Journal(args)) => journal_verb::run(&args),
         Some(Verb::Layout(args)) => layout_verb::run(&args),
+        Some(Verb::Doctor(args)) => doctor_verb::run(&args, matches.subcommand_matches("doctor")),
+        Some(Verb::Migrate(args)) => {
+            migrate_verb::run(&args, matches.subcommand_matches("migrate"))
+        }
         Some(Verb::Secret(args)) => secret_verb::run(&args),
         Some(Verb::Server(args)) => server::run(&args),
         Some(Verb::World(args)) => world::run(&args),

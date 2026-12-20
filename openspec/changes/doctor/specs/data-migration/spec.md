@@ -85,9 +85,9 @@ A step SHALL change only the text of the form that it moves. Each comment, each 
 
 #### Scenario: A comment stays
 - **GIVEN** the list of steps holds the step `echo-mode`
-- **AND** `<dir>/clients/global.toml` holds the line `# my echo`, the line `echo_mode = "hide"  # quiet` and then `[keys]` with `"ctrl-q" = "quit"`
+- **AND** `<dir>/clients/global.toml` holds the line `# my echo`, the line `echo_mode = "hide"  # quiet` and then `[keys]` with `"alt+n" = "focus-next"`
 - **WHEN** the migration of the configuration runs on `<dir>` with the apply
-- **THEN** the file holds `# my echo`, `echo = "hide"  # quiet` and `[keys]` with `"ctrl-q" = "quit"`, in this order
+- **THEN** the file holds `# my echo`, `echo = "hide"  # quiet` and `[keys]` with `"alt+n" = "focus-next"`, in this order
 
 ### Requirement: A migration of a file keeps a copy of the old file
 Before a step writes a file, the migration SHALL write the old bytes to `<file>.before-<step>` beside it, with the mode of the file. The server SHALL count no such copy as a file of the configuration.

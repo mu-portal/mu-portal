@@ -14,6 +14,7 @@ use clap::{Args, ValueEnum};
 use mu_core::world::{DirSnapshot, built_in_names};
 use mu_core::{LineBreak, Reconnect, ResolvedWorld, SecretRef, WorldId, load_password};
 use mu_fake_server::FakeTransport;
+use mu_server::migrate::STEPS;
 use mu_server::secrets::SecretRouter;
 use mu_server::secrets::keychain::{Keychain, MemoryKeychain};
 use mu_server::{Control, Ending, Host, HostBuilder, Identity, Preflight, ServerCheck};
@@ -329,7 +330,7 @@ fn load(
         .transpose()
         .map_err(|error| error.to_string())?
         .unwrap_or_default();
-    let checked = server_config::check(dir.as_deref(), snapshot.server_file(), |name| {
+    let checked = server_config::check(dir.as_deref(), snapshot.server_file(), STEPS, |name| {
         std::env::var_os(name)
     })
     .map_err(|error| error.to_string())?;
@@ -386,13 +387,16 @@ fn load_worlds(
     // start before the server serves. A journal file opens before them.
     let check_dir = dir.map(Path::to_path_buf);
     let check: ServerCheck = Box::new(move |entry| {
-        server_config::check(check_dir.as_deref(), entry, |name| std::env::var_os(name))
-            .map(|_| ())
-            .map_err(|error| error.to_string())
+        server_config::check(check_dir.as_deref(), entry, STEPS, |name| {
+            std::env::var_os(name)
+        })
+        .map(|_| ())
+        .map_err(|error| error.to_string())
     });
     let mut builder = HostBuilder::new(dir, snapshot)
         .secrets(secrets)
         .server_check(check)
+        .migration_steps(STEPS)
         .notices(Box::new(|notice| crate::warn("server", notice)))
         .fake_ids(args.fake_worlds.iter().map(|fake| fake.id.clone()))
         .script_watch(args.script_watch == ScriptWatch::On)

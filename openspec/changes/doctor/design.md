@@ -88,9 +88,10 @@ A new module `crates/mu-server/src/migrate.rs` holds the type `Step` and the con
 A `Step` has:
 
 - `name`: lower case letters, digits and `-`. It names the copy and each line of output. A step that a release shipped keeps its name.
-- `files`: the kind of file that it reads: a world layer, `server.toml`, a client layer, or a layout file. The kinds follow the layout of the directory that `crates/mu-core/src/world/dir.rs` and the store define.
+- `kind`: the kind of file that it reads: a world layer, `server.toml`, a client layer, or a layout file. The kinds follow the layout of the directory that `crates/mu-core/src/world/dir.rs` and the store define.
 - `find`: a function from a `toml_edit::DocumentMut` to a bool, true for a file in the old form.
 - `apply`: a function that edits the `DocumentMut` in place.
+- `sample`: the text of a file in the old form, which the test of the step migrates.
 
 A function `check_names` refuses a list with a name that is empty, a name outside the rule, or a name that comes twice. The unit test `the_names_of_the_steps` runs it on a bad list, which it must refuse, and on `STEPS`, so the step of #543 meets it.
 
@@ -139,7 +140,7 @@ The error of `server.toml` does not come from the store. It comes from `server_c
 | Message | Fields |
 |---|---|
 | `MigrateConfigRequest` | `bool restore = 1` |
-| `MigrateConfigResponse` | `repeated MigratedFile files = 1` |
+| `MigrateConfigResponse` | `repeated MigratedFile files = 1`, and `repeated Notice refused = 2`, each file that a restore leaves with its reason |
 | `MigratedFile` | `string path = 1`, the path in the directory, `repeated string steps = 2` and `repeated string copies = 3` |
 
 The call always writes. A dry run with a server reads the files in the process of the verb, because it writes nothing. The server runs D7 or D8 under the write lock of the store, then reloads as `ReloadConfig` does. If the caller goes away, the call still finishes its files and the reload, as other write calls do. A failure gives `failed_precondition` with the text of D7, which names the file.
@@ -236,7 +237,7 @@ The snapshot leaves out each file whose name has the form `<name>.before-<step>`
 
 ## Invariants
 
-- I1: `mu doctor` with no `--fix` and `mu migrate` with no `--apply` write no file and change no mode. Enforced: `crates/mu-cli/src/doctor_verb.rs`. Test: `doctor_changes_nothing` and `migrate_lists_and_writes_nothing` in `crates/mu-cli/tests/doctor.rs`.
+- I1: `mu doctor` with no `--fix` and `mu migrate` with no `--apply` write no file and change no mode. Enforced: `crates/mu-cli/src/doctor_verb.rs` and `crates/mu-cli/src/migrate_verb.rs`. Test: `doctor_changes_nothing` in `crates/mu-cli/tests/doctor.rs`, and `a_pending_journal_migration` in `crates/mu-cli/tests/migrate.rs`.
 - I2: After a run of the migration that fails, each file of the directory holds the bytes that it held before the run, and no copy of the run is left. Enforced: `crates/mu-server/src/migrate.rs`. Test: `a_failed_run_puts_back_each_file` and `a_failed_run_keeps_an_earlier_copy` in `crates/mu-server/tests/config_migration.rs`.
 - I3: A step gives the same text for the same input text, so a restore can compare. Enforced: review of each step, and `crates/mu-server/src/migrate.rs` runs `apply` on a fresh `DocumentMut` each time. Test: `each_step_gives_the_same_text_twice` in `crates/mu-server/tests/config_migration.rs`, which runs the helper `same_text_twice` on the test steps, and `the_steps_give_the_same_text_twice` in `crates/mu-server/src/migrate.rs`, which runs it on `STEPS`.
 - I4: The server never runs `apply` outside the call `MigrateConfig`. Enforced: `crates/mu-server/src/store.rs` calls only `find`. Test: `a_start_keeps_the_old_file` in `crates/mu-server/tests/config_migration.rs`.

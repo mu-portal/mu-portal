@@ -1,0 +1,689 @@
+//! The migration of the configuration files, with steps of the test.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use connectrpc::client::{ClientConfig, Http2Connection, SharedHttp2Connection};
+use mu_core::world::DirSnapshot;
+use mu_proto as proto;
+use mu_server::migrate::{self, FileKind, MigrateError, Migrated, Step, same_text_twice};
+use mu_server::{Control, HostBuilder, HostError, Identity};
+use tempfile::TempDir;
+use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
+use toml_edit::{DocumentMut, Key, value};
+
+/// How long a test waits for a step of the server.
+const BOUND: Duration = Duration::from_secs(15);
+
+/// Moves the entry `old` of the root table to the key `new`, with its comments and its value.
+fn rename(file: &mut DocumentMut, old: &str, new: &str) {
+    if let Some((key, item)) = file.remove_entry(old) {
+        let renamed = Key::new(new).with_leaf_decor(key.leaf_decor().clone());
+        file.insert_formatted(&renamed, item);
+    }
+}
+
+/// Sets the string value at `key`, with the comments around the old value.
+fn set(file: &mut DocumentMut, key: &str, text: &str) {
+    if let Some(old) = file.get_mut(key).and_then(toml_edit::Item::as_value_mut) {
+        let decor = old.decor().clone();
+        *old = text.into();
+        *old.decor_mut() = decor;
+    } else {
+        file[key] = value(text);
+    }
+}
+
+fn has_echo_mode(file: &DocumentMut) -> bool {
+    file.contains_key("echo_mode")
+}
+
+const ECHO_MODE: Step = Step {
+    name: "echo-mode",
+    kind: FileKind::ClientLayer,
+    find: has_echo_mode,
+    apply: |file| rename(file, "echo_mode", "echo"),
+    sample: "echo_mode = \"hide\"\n",
+};
+
+const ECHO_SHOW: Step = Step {
+    name: "echo-show",
+    kind: FileKind::ClientLayer,
+    find: |file| file.get("echo").and_then(toml_edit::Item::as_str) == Some("visible"),
+    apply: |file| set(file, "echo", "show"),
+    sample: "echo = \"visible\"\n",
+};
+
+const BAD_ECHO: Step = Step {
+    name: "bad-echo",
+    kind: FileKind::ClientLayer,
+    find: has_echo_mode,
+    apply: |file| {
+        rename(file, "echo_mode", "echo");
+        set(file, "echo", "loud");
+    },
+    sample: "echo_mode = \"hide\"\n",
+};
+
+const PORT_NAME: Step = Step {
+    name: "port-name",
+    kind: FileKind::World,
+    find: |file| file.contains_key("port_number"),
+    apply: |file| rename(file, "port_number", "port"),
+    sample: "port_number = 4201\n",
+};
+
+/// The file that the step `edit-during` changes while it runs.
+static EDITED: OnceLock<PathBuf> = OnceLock::new();
+
+const EDIT_DURING: Step = Step {
+    name: "edit-during",
+    kind: FileKind::ClientLayer,
+    find: has_echo_mode,
+    apply: |file| {
+        if let Some(path) = EDITED.get() {
+            fs::write(path, "echo_mode = \"show\"\n").unwrap();
+        }
+        rename(file, "echo_mode", "echo");
+    },
+    sample: "echo_mode = \"hide\"\n",
+};
+
+fn write(root: &Path, path: &str, text: &str) {
+    let path = root.join(path);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+fn read(root: &Path, path: &str) -> String {
+    fs::read_to_string(root.join(path)).unwrap()
+}
+
+/// Each file under `root`, with its bytes.
+fn files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut found = BTreeMap::new();
+    let mut dirs = vec![root.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        for entry in fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else {
+                found.insert(path.clone(), fs::read(&path).unwrap());
+            }
+        }
+    }
+    found
+}
+
+fn migrate(root: &Path, steps: &[Step]) -> Result<Vec<Migrated>, MigrateError> {
+    let snapshot = DirSnapshot::take(root).unwrap();
+    migrate::run(root, &snapshot, steps, &|_| Ok(()))
+}
+
+/// Gives `dir` the mode `mode`, and fails the test if this process can still make a file in it,
+/// as root can.
+fn no_new_file(dir: &Path, mode: u32) {
+    fs::set_permissions(dir, fs::Permissions::from_mode(mode)).unwrap();
+    let probe = dir.join("probe");
+    if fs::write(&probe, "").is_ok() {
+        let _ = fs::remove_file(probe);
+        panic!("the test runs as a user that can write to a directory of the mode {mode:o}");
+    }
+}
+
+#[test]
+fn a_file_in_an_old_form() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "clients/global.toml", "echo_mode = \"hide\"\n");
+    write(root, "clients/devices/laptop.toml", "echo = \"show\"\n");
+    migrate(root, &[ECHO_MODE]).unwrap();
+    assert_eq!(read(root, "clients/global.toml"), "echo = \"hide\"\n");
+    assert_eq!(
+        read(root, "clients/devices/laptop.toml"),
+        "echo = \"show\"\n"
+    );
+}
+
+#[test]
+fn two_steps_on_one_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "clients/global.toml", "echo_mode = \"visible\"\n");
+    migrate(root, &[ECHO_MODE, ECHO_SHOW]).unwrap();
+    assert_eq!(read(root, "clients/global.toml"), "echo = \"show\"\n");
+    assert!(root.join("clients/global.toml.before-echo-mode").exists());
+    assert!(root.join("clients/global.toml.before-echo-show").exists());
+}
+
+#[test]
+fn a_file_of_another_kind() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "server.toml", "echo_mode = \"hide\"\n");
+    migrate(root, &[ECHO_MODE]).unwrap();
+    assert_eq!(read(root, "server.toml"), "echo_mode = \"hide\"\n");
+    assert!(!root.join("server.toml.before-echo-mode").exists());
+}
+
+#[test]
+fn a_comment_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(
+        root,
+        "clients/global.toml",
+        "# my echo\necho_mode = \"hide\"  # quiet\n\n[keys]\n\"alt+n\" = \"focus-next\"\n",
+    );
+    migrate(root, &[ECHO_MODE]).unwrap();
+    assert_eq!(
+        read(root, "clients/global.toml"),
+        "# my echo\necho = \"hide\"  # quiet\n\n[keys]\n\"alt+n\" = \"focus-next\"\n"
+    );
+}
+
+#[test]
+fn each_step_gives_the_same_text_twice() {
+    assert_eq!(same_text_twice(&[ECHO_MODE, ECHO_SHOW, BAD_ECHO]), Ok(()));
+}
+
+#[test]
+fn the_copy_of_a_migrated_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "clients/global.toml", "echo_mode = \"hide\"\n");
+    let file = root.join("clients/global.toml");
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).unwrap();
+    migrate(root, &[ECHO_MODE]).unwrap();
+    let copy = root.join("clients/global.toml.before-echo-mode");
+    assert_eq!(fs::read_to_string(&copy).unwrap(), "echo_mode = \"hide\"\n");
+    assert_eq!(
+        fs::metadata(&copy).unwrap().permissions().mode() & 0o777,
+        0o640
+    );
+}
+
+#[test]
+fn a_copy_of_other_bytes_stops_the_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "clients/global.toml", "echo_mode = \"hide\"\n");
+    write(root, "clients/global.toml.before-echo-mode", "keep");
+    let error = migrate(root, &[ECHO_MODE]).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("clients/global.toml.before-echo-mode")
+    );
+    assert_eq!(read(root, "clients/global.toml"), "echo_mode = \"hide\"\n");
+    assert_eq!(read(root, "clients/global.toml.before-echo-mode"), "keep");
+}
+
+#[test]
+fn an_equal_copy_lets_the_run_go_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "clients/global.toml", "echo_mode = \"hide\"\n");
+    write(
+        root,
+        "clients/global.toml.before-echo-mode",
+        "echo_mode = \"hide\"\n",
+    );
+    migrate(root, &[ECHO_MODE]).unwrap();
+    assert_eq!(read(root, "clients/global.toml"), "echo = \"hide\"\n");
+}
+
+#[test]
+fn a_step_that_gives_a_bad_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "clients/global.toml", "echo_mode = \"hide\"\n");
+    let error = migrate(root, &[BAD_ECHO]).unwrap_err().to_string();
+    assert!(error.contains("clients/global.toml"), "{error}");
+    assert!(error.contains("echo"), "{error}");
+    assert_eq!(read(root, "clients/global.toml"), "echo_mode = \"hide\"\n");
+    assert!(!root.join("clients/global.toml.before-bad-echo").exists());
+}
+
+/// The directory of the scenarios of a failed run. After the caller makes `clients/` read-only,
+/// the second file cannot get its copy.
+fn failing_dir(root: &Path) {
+    write(
+        root,
+        "clients/devices/laptop.toml",
+        "echo_mode = \"show\"\n",
+    );
+    write(root, "clients/global.toml", "echo_mode = \"hide\"\n");
+}
+
+#[test]
+fn a_failed_run_puts_back_each_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    failing_dir(root);
+    no_new_file(&root.join("clients"), 0o500);
+    let error = migrate(root, &[ECHO_MODE]);
+    fs::set_permissions(root.join("clients"), fs::Permissions::from_mode(0o700)).unwrap();
+    let error = error.unwrap_err();
+    assert_eq!(error.path, "clients/global.toml");
+    assert_eq!(
+        read(root, "clients/devices/laptop.toml"),
+        "echo_mode = \"show\"\n"
+    );
+    assert!(
+        !root
+            .join("clients/devices/laptop.toml.before-echo-mode")
+            .exists()
+    );
+}
+
+#[test]
+fn a_failed_run_keeps_an_earlier_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    failing_dir(root);
+    write(
+        root,
+        "clients/devices/laptop.toml.before-echo-mode",
+        "echo_mode = \"show\"\n",
+    );
+    no_new_file(&root.join("clients"), 0o500);
+    let result = migrate(root, &[ECHO_MODE]);
+    fs::set_permissions(root.join("clients"), fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(result.is_err());
+    assert_eq!(
+        read(root, "clients/devices/laptop.toml.before-echo-mode"),
+        "echo_mode = \"show\"\n"
+    );
+}
+
+#[test]
+fn a_hand_edit_during_a_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "clients/global.toml", "echo_mode = \"hide\"\n");
+    EDITED.set(root.join("clients/global.toml")).unwrap();
+    assert!(migrate(root, &[EDIT_DURING]).is_err());
+    assert_eq!(read(root, "clients/global.toml"), "echo_mode = \"show\"\n");
+}
+
+#[test]
+fn a_dry_run_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "clients/global.toml", "echo_mode = \"hide\"\n");
+    let before = files(root);
+    let planned = migrate::plan(&DirSnapshot::take(root).unwrap(), &[ECHO_MODE]);
+    assert_eq!(planned.len(), 1);
+    assert_eq!(files(root), before);
+}
+
+#[test]
+fn a_restore_after_a_migration() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "clients/global.toml", "echo_mode = \"hide\"\n");
+    migrate(root, &[ECHO_MODE]).unwrap();
+    let restored = migrate::restore(root, &[ECHO_MODE], true).unwrap();
+    assert_eq!(restored.files, ["clients/global.toml"]);
+    assert_eq!(read(root, "clients/global.toml"), "echo_mode = \"hide\"\n");
+}
+
+#[test]
+fn a_restore_through_a_linked_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("conf");
+    let elsewhere = dir.path().join("elsewhere");
+    write(&elsewhere, "global.toml", "echo_mode = \"hide\"\n");
+    fs::create_dir(&root).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, root.join("clients")).unwrap();
+    migrate(&root, &[ECHO_MODE]).unwrap();
+    let restored = migrate::restore(&root, &[ECHO_MODE], true).unwrap();
+    assert_eq!(restored.files, ["clients/global.toml"]);
+    assert_eq!(read(&elsewhere, "global.toml"), "echo_mode = \"hide\"\n");
+}
+
+#[test]
+fn a_restore_of_a_clients_directory_in_another_case() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "Clients/global.toml", "echo_mode = \"hide\"\n");
+    if !root.join("clients").exists() {
+        // The file system tells case apart, so Clients is no directory of the clients.
+        return;
+    }
+    migrate(root, &[ECHO_MODE]).unwrap();
+    let restored = migrate::restore(root, &[ECHO_MODE], true).unwrap();
+    assert_eq!(restored.files, ["clients/global.toml"]);
+    assert_eq!(read(root, "Clients/global.toml"), "echo_mode = \"hide\"\n");
+}
+
+#[test]
+fn a_restore_with_no_apply() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "clients/global.toml", "echo_mode = \"hide\"\n");
+    migrate(root, &[ECHO_MODE]).unwrap();
+    let restored = migrate::restore(root, &[ECHO_MODE], false).unwrap();
+    assert_eq!(restored.files, ["clients/global.toml"]);
+    assert_eq!(read(root, "clients/global.toml"), "echo = \"hide\"\n");
+}
+
+#[test]
+fn a_file_edited_after_the_migration() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "clients/global.toml", "echo_mode = \"hide\"\n");
+    migrate(root, &[ECHO_MODE]).unwrap();
+    write(root, "clients/global.toml", "echo = \"show\"\n");
+    let restored = migrate::restore(root, &[ECHO_MODE], true).unwrap();
+    assert_eq!(restored.files, Vec::<String>::new());
+    assert_eq!(restored.refused.len(), 1);
+    assert_eq!(restored.refused[0].0, "clients/global.toml");
+    assert_eq!(read(root, "clients/global.toml"), "echo = \"show\"\n");
+}
+
+#[test]
+fn a_restore_of_two_steps() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "clients/global.toml", "echo_mode = \"visible\"\n");
+    migrate(root, &[ECHO_MODE, ECHO_SHOW]).unwrap();
+    let restored = migrate::restore(root, &[ECHO_MODE, ECHO_SHOW], true).unwrap();
+    assert_eq!(restored.files, ["clients/global.toml"]);
+    assert_eq!(
+        read(root, "clients/global.toml"),
+        "echo_mode = \"visible\"\n"
+    );
+}
+
+/// A configuration directory with the game `alpha` and the world `alpha/aria`.
+fn world_dir() -> TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        dir.path(),
+        "games/alpha.toml",
+        "extends = \"tinymux\"\nhost = \"127.0.0.1\"\nport = 4201\n",
+    );
+    write(dir.path(), "characters/alpha/aria.toml", "");
+    dir
+}
+
+/// A builder of a host over `dir` with `steps`, whose notices go to the returned list.
+fn builder(dir: &Path, steps: &'static [Step]) -> (HostBuilder, Arc<Mutex<Vec<String>>>) {
+    let notices = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&notices);
+    let builder = HostBuilder::new(Some(dir), DirSnapshot::take(dir).unwrap())
+        .migration_steps(steps)
+        .notices(Box::new(move |notice| {
+            sink.lock().unwrap().push(notice.to_string());
+        }));
+    (builder, notices)
+}
+
+/// The notices of `notices` that hold `path`.
+fn notices_of(notices: &Mutex<Vec<String>>, path: &str) -> Vec<String> {
+    notices
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|notice| notice.contains(path))
+        .cloned()
+        .collect()
+}
+
+/// A host that serves, until the test drops it.
+struct Serving {
+    _dir: TempDir,
+    socket: PathBuf,
+    stop: Option<oneshot::Sender<()>>,
+    task: Option<JoinHandle<()>>,
+}
+
+impl Serving {
+    /// Opens the host of `builder` and serves it on a socket in a private directory.
+    async fn start(builder: HostBuilder) -> Self {
+        let host = builder.open().unwrap();
+        let dir = tempfile::Builder::new()
+            .permissions(fs::Permissions::from_mode(0o700))
+            .tempdir()
+            .unwrap();
+        let socket = dir.path().join("s.sock");
+        let identity = Identity {
+            version: "test".to_owned(),
+            binary_size: 0,
+            binary_modified_ns: 0,
+        };
+        let control = Control::new(identity, Box::new(|| Box::pin(async { Ok(()) })));
+        let (stop, stopped) = oneshot::channel::<()>();
+        let served = socket.clone();
+        let task = tokio::spawn(async move {
+            host.serve(&served, control, async move {
+                let _ = stopped.await;
+            })
+            .await
+            .unwrap();
+        });
+        // The socket file comes at the bind, before the listen, so only a connect shows that
+        // the host takes calls.
+        tokio::time::timeout(BOUND, async {
+            while tokio::net::UnixStream::connect(&socket).await.is_err() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the host listens on its socket");
+        Self {
+            _dir: dir,
+            socket,
+            stop: Some(stop),
+            task: Some(task),
+        }
+    }
+
+    /// A client of the API of the host.
+    fn client(&self) -> proto::PortalServiceClient<SharedHttp2Connection> {
+        let authority = axum::http::Uri::from_static("http://localhost");
+        let connection = Http2Connection::lazy_unix(&self.socket, authority.clone()).shared(16);
+        proto::PortalServiceClient::new(connection, ClientConfig::new(authority))
+    }
+}
+
+impl Drop for Serving {
+    fn drop(&mut self) {
+        if let Some(stop) = self.stop.take() {
+            let _ = stop.send(());
+        }
+        if let Some(task) = self.task.take() {
+            task.abort();
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_old_client_layer_at_start() {
+    let dir = world_dir();
+    write(dir.path(), "clients/global.toml", "echo_mode = \"hide\"\n");
+    let (builder, notices) = builder(dir.path(), &[ECHO_MODE]);
+    let serving = Serving::start(builder).await;
+    let lines = notices_of(&notices, "clients/global.toml");
+    assert!(
+        lines.len() == 1
+            && lines[0].contains("echo-mode")
+            && lines[0].contains("mu migrate --apply"),
+        "{lines:?}"
+    );
+    let worlds = serving
+        .client()
+        .list_worlds(proto::ListWorldsRequest::default())
+        .await
+        .unwrap()
+        .into_owned();
+    let ids: Vec<&str> = worlds
+        .worlds
+        .iter()
+        .map(|world| world.id.as_str())
+        .collect();
+    assert_eq!(ids, ["alpha/aria"]);
+}
+
+#[test]
+fn an_old_world_file_at_start() {
+    let dir = world_dir();
+    write(
+        dir.path(),
+        "characters/alpha/aria.toml",
+        "port_number = 4201\n",
+    );
+    let (builder, _) = builder(dir.path(), &[PORT_NAME]);
+    let Err(HostError::Config(error)) = builder.open() else {
+        panic!("the start of an old world file fails");
+    };
+    let error = error.to_string();
+    assert!(
+        error.contains("characters/alpha/aria.toml")
+            && error.contains("port-name")
+            && error.contains("mu migrate --apply"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_bad_file_in_no_old_form() {
+    let dir = world_dir();
+    write(dir.path(), "clients/global.toml", "echo = \"loud\"\n");
+    let (builder, notices) = builder(dir.path(), &[ECHO_MODE]);
+    drop(builder.open().unwrap());
+    let lines = notices_of(&notices, "clients/global.toml");
+    assert!(
+        lines.len() == 1 && lines[0].contains("echo") && !lines[0].contains("mu migrate"),
+        "{lines:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_start_keeps_the_old_file() {
+    let dir = world_dir();
+    write(dir.path(), "clients/global.toml", "echo_mode = \"hide\"\n");
+    let (builder, _) = builder(dir.path(), &[ECHO_MODE]);
+    let serving = Serving::start(builder).await;
+    serving
+        .client()
+        .reload_config(proto::ReloadConfigRequest::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        read(dir.path(), "clients/global.toml"),
+        "echo_mode = \"hide\"\n"
+    );
+    assert!(
+        !dir.path()
+            .join("clients/global.toml.before-echo-mode")
+            .exists()
+    );
+}
+
+/// The configuration of the device `laptop` of a TUI on Linux.
+async fn laptop_config(
+    client: &proto::PortalServiceClient<SharedHttp2Connection>,
+) -> proto::GetClientConfigResponse {
+    client
+        .get_client_config(proto::GetClientConfigRequest {
+            kind: "tui".to_owned(),
+            os: "linux".to_owned(),
+            device: "laptop".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .into_owned()
+}
+
+/// A call of the migration through `client`.
+async fn migrate_call(
+    client: &proto::PortalServiceClient<SharedHttp2Connection>,
+    restore: bool,
+) -> proto::MigrateConfigResponse {
+    client
+        .migrate_config(proto::MigrateConfigRequest {
+            restore,
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .into_owned()
+}
+
+#[tokio::test]
+async fn a_migration_through_the_server() {
+    let dir = world_dir();
+    write(dir.path(), "clients/global.toml", "echo_mode = \"hide\"\n");
+    let (builder, _) = builder(dir.path(), &[ECHO_MODE]);
+    let serving = Serving::start(builder).await;
+    let client = serving.client();
+    let reply = migrate_call(&client, false).await;
+    let files: Vec<(&str, Vec<&str>)> = reply
+        .files
+        .iter()
+        .map(|file| {
+            let steps = file.steps.iter().map(String::as_str).collect();
+            (file.path.as_str(), steps)
+        })
+        .collect();
+    assert_eq!(files, [("clients/global.toml", vec!["echo-mode"])]);
+    let config = laptop_config(&client).await;
+    assert_eq!(
+        (
+            config.echo.as_str(),
+            config.sources.get("echo").map(String::as_str)
+        ),
+        ("hide", Some("clients/global.toml"))
+    );
+}
+
+#[tokio::test]
+async fn a_server_with_nothing_to_migrate() {
+    let dir = world_dir();
+    write(dir.path(), "clients/global.toml", "echo = \"hide\"\n");
+    let before = files(dir.path());
+    let (builder, _) = builder(dir.path(), &[ECHO_MODE]);
+    let serving = Serving::start(builder).await;
+    let reply = migrate_call(&serving.client(), false).await;
+    assert_eq!(reply.files.len(), 0);
+    assert_eq!(files(dir.path()), before);
+}
+
+#[tokio::test]
+async fn a_restore_through_the_server() {
+    let dir = world_dir();
+    write(dir.path(), "clients/global.toml", "echo_mode = \"hide\"\n");
+    let (builder, _) = builder(dir.path(), &[ECHO_MODE]);
+    let serving = Serving::start(builder).await;
+    let client = serving.client();
+    migrate_call(&client, false).await;
+    assert_eq!(read(dir.path(), "clients/global.toml"), "echo = \"hide\"\n");
+    let reply = migrate_call(&client, true).await;
+    let paths: Vec<&str> = reply.files.iter().map(|file| file.path.as_str()).collect();
+    assert_eq!(paths, ["clients/global.toml"]);
+    assert_eq!(
+        read(dir.path(), "clients/global.toml"),
+        "echo_mode = \"hide\"\n"
+    );
+    let config = laptop_config(&client).await;
+    let notices: Vec<&str> = config
+        .notices
+        .iter()
+        .filter(|notice| notice.path == "clients/global.toml")
+        .map(|notice| notice.text.as_str())
+        .collect();
+    assert!(
+        notices.len() == 1 && notices[0].contains("echo-mode"),
+        "{notices:?}"
+    );
+}

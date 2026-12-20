@@ -17,6 +17,7 @@ use mu_core::{
 use thiserror::Error;
 
 use crate::control::{Control, Ending};
+use crate::migrate::Step;
 use crate::secrets::SecretRouter;
 use crate::serve::{self, Parts, ServeError, server_journal};
 use crate::service::Shown;
@@ -128,6 +129,7 @@ pub struct HostBuilder {
     script_watch: bool,
     wait_for_restore: bool,
     picture_file: Option<PathBuf>,
+    steps: &'static [Step],
 }
 
 impl HostBuilder {
@@ -147,6 +149,7 @@ impl HostBuilder {
             script_watch: false,
             wait_for_restore: false,
             picture_file: None,
+            steps: &[],
         }
     }
 
@@ -228,6 +231,14 @@ impl HostBuilder {
         self
     }
 
+    /// The steps of the migration of the configuration, whose old forms an error or a notice of
+    /// a bad file names. The default is none.
+    #[must_use]
+    pub fn migration_steps(mut self, steps: &'static [Step]) -> Self {
+        self.steps = steps;
+        self
+    }
+
     /// Opens the store and resolves the configured worlds.
     ///
     /// # Errors
@@ -242,11 +253,12 @@ impl HostBuilder {
             global_scripts,
             global_quote,
             ..
-        } = Store::open(
+        } = Store::open_with_steps(
             self.dir.as_deref(),
             self.snapshot,
             self.server_check,
             self.notices,
+            self.steps,
         )?;
         if let Some(id) = self
             .fake_ids

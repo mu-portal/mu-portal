@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use mu_core::SecretRef;
 pub use mu_core::world::SERVER_FILE;
 use mu_core::world::{Hidden, SnapEntry, parse_toml};
+use mu_server::migrate::{Step, old_form_text, old_forms};
 use mu_server::secrets::{OnePasswordSettings, StoreKind};
 use serde::Deserialize;
 
@@ -178,6 +179,14 @@ pub enum CheckError {
     /// A bad value of the secrets.
     #[error(transparent)]
     Secrets(#[from] SecretsError),
+    /// An error of a file in an old form, with the note that names the steps of its migration.
+    #[error("{error}; {note}")]
+    OldForm {
+        /// The error of the file.
+        error: Box<CheckError>,
+        /// The note of the steps and the command.
+        note: String,
+    },
 }
 
 /// What [`check`] gives: the export of the telemetry, if it is on, and the secrets.
@@ -218,12 +227,34 @@ pub fn read(dir: Option<&Path>, entry: Option<&SnapEntry>) -> Result<ServerFile,
 }
 
 /// Checks `server.toml` as the start and each reload do: [`read`], then the values of the
-/// export and of the secrets with the variables that `var` reads.
+/// export and of the secrets with the variables that `var` reads. The error of a file in an old
+/// form names each step of `steps` that finds it.
 ///
 /// # Errors
 ///
 /// A [`CheckError`] that names the file or the variable.
 pub fn check(
+    dir: Option<&Path>,
+    entry: Option<&SnapEntry>,
+    steps: &[Step],
+    var: impl Fn(&str) -> Option<OsString>,
+) -> Result<Checked, CheckError> {
+    checked(dir, entry, var).map_err(|error| {
+        let names = entry
+            .and_then(|entry| entry.text().ok())
+            .map_or_else(Vec::new, |text| old_forms(steps, SERVER_FILE, text));
+        if names.is_empty() {
+            error
+        } else {
+            CheckError::OldForm {
+                error: Box::new(error),
+                note: old_form_text(&names),
+            }
+        }
+    })
+}
+
+fn checked(
     dir: Option<&Path>,
     entry: Option<&SnapEntry>,
     var: impl Fn(&str) -> Option<OsString>,
@@ -248,6 +279,35 @@ mod tests {
         let dir = PathBuf::from("/etc/mu");
         let file = read(Some(&dir), Some(&entry(text))).unwrap();
         (dir, file)
+    }
+
+    #[test]
+    fn an_old_server_toml_at_start() {
+        const EXPORT_NAME: Step = Step {
+            name: "export-name",
+            kind: mu_server::migrate::FileKind::Server,
+            find: |file| file.contains_key("exporter"),
+            apply: |file| {
+                if let Some(item) = file.remove("exporter") {
+                    file.insert("export", item);
+                }
+            },
+            sample: "exporter = \"none\"\n",
+        };
+        let error = check(
+            Some(Path::new("/etc/mu")),
+            Some(&entry("exporter = \"none\"\n")),
+            &[EXPORT_NAME],
+            |_| None,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            error.contains("server.toml")
+                && error.contains("export-name")
+                && error.contains("mu migrate --apply"),
+            "{error}"
+        );
     }
 
     fn certificate(file: &ServerFile) -> &Path {

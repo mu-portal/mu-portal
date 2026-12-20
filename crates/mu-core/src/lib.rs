@@ -19,6 +19,7 @@ pub mod rules;
 pub mod script;
 pub mod secret;
 mod session;
+pub mod sqlite;
 pub mod telnet;
 pub mod tls;
 pub mod transport;

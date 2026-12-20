@@ -177,6 +177,18 @@ impl DirSnapshot {
     }
 }
 
+/// Whether `name` is the name of a copy that a migration of the configuration keeps beside a
+/// file: `<file>.before-<step>`, with a step name of lower case letters, digits and `-`.
+fn is_copy_name(name: &str) -> bool {
+    name.rsplit_once(".before-").is_some_and(|(stem, step)| {
+        !stem.is_empty()
+            && !step.is_empty()
+            && step
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    })
+}
+
 /// Whether `path` is the directory of the client layers or under it.
 #[must_use]
 pub fn is_under_clients(path: &str) -> bool {
@@ -320,8 +332,12 @@ impl Walker<'_> {
 
     /// Whether the snapshot keeps a file at `parts`: every file under the directory of the
     /// client layers, a Lua file under the directory of the scripts, and a file outside both
-    /// whose name ends in `.toml` in any case.
+    /// whose name ends in `.toml` in any case. A copy that a migration left is no file of the
+    /// configuration, so the snapshot keeps none.
     fn kept(parts: &[String]) -> bool {
+        if parts.last().is_some_and(|name| is_copy_name(name)) {
+            return false;
+        }
         match parts {
             [first, ..] if first == CLIENTS_DIR => true,
             [first, .., name] if first == SCRIPTS_DIR => is_lua_name(name),
@@ -443,6 +459,21 @@ mod tests {
 
     fn paths(snapshot: &DirSnapshot) -> Vec<&str> {
         snapshot.entries().map(|(path, _)| path).collect()
+    }
+
+    #[test]
+    fn a_copy_is_no_file_of_the_configuration() {
+        let snapshot = of(&[
+            "clients/global.toml",
+            "clients/global.toml.before-echo-mode",
+            "characters/alpha/aria.toml.before-port-name",
+            "scripts/global/a.lua.before-x",
+            "clients/global.toml.before-Echo",
+        ]);
+        assert_eq!(
+            paths(&snapshot),
+            ["clients/global.toml", "clients/global.toml.before-Echo"]
+        );
     }
 
     #[test]

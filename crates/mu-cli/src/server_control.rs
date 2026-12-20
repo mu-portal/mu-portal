@@ -267,6 +267,30 @@ fn restart(bootstrap: &BootstrapArgs, force: bool) -> Result<ExitCode, String> {
     })
 }
 
+/// Whether a server runs the build of this binary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Build {
+    /// The binary of the server has the size and the modification time of this one.
+    Same,
+    /// The binary of the server differs from this one.
+    Different,
+    /// The mark of one of the two binaries could not be read.
+    Unknown,
+}
+
+/// The build of `server`, compared with `mark`, the size and modification time of this binary.
+pub(crate) fn build_of(server: &proto::GetServerStatusResponse, mark: (u64, i64)) -> Build {
+    let theirs = (server.binary_size, server.binary_modified_ns);
+    // A mark of zeros is a file that could not be read.
+    if theirs == (0, 0) || mark == (0, 0) {
+        Build::Unknown
+    } else if theirs == mark {
+        Build::Same
+    } else {
+        Build::Different
+    }
+}
+
 /// What `status` shows of a running server.
 struct Running {
     server: proto::GetServerStatusResponse,
@@ -281,14 +305,10 @@ impl Running {
     /// line of this binary, and `mark` its size and modification time.
     fn lines(&self, mine: &str, mark: (u64, i64)) -> String {
         let one_line = |text: &str| filter(text, &STORE);
-        let theirs = (self.server.binary_size, self.server.binary_modified_ns);
-        // A mark of zeros is a file that could not be read.
-        let build = if theirs == (0, 0) || mark == (0, 0) {
-            "unknown"
-        } else if theirs == mark {
-            "same"
-        } else {
-            "different"
+        let build = match build_of(&self.server, mark) {
+            Build::Unknown => "unknown",
+            Build::Same => "same",
+            Build::Different => "different",
         };
         let config = self.config_dir.as_deref().unwrap_or("none");
         let mut text = format!(

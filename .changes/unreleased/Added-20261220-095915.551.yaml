@@ -1,0 +1,3 @@
+kind: Added
+body: Two verbs, `mu doctor` and `mu migrate`. `mu doctor` checks the journal, the pictures file, the configuration, the socket directory and the server, and `mu doctor --fix` runs the fixes that it can. `mu migrate` lists the pending migrations of the journal and of the configuration files, and runs them only with `--apply`. It keeps a copy of each changed file, and `mu migrate --restore --apply` puts the files back.
+time: 2026-12-20T09:59:15.551199-05:00

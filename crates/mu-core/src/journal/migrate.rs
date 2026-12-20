@@ -24,9 +24,7 @@ use super::file::{
 use crate::event::{Event, Seq};
 use crate::id::WorldId;
 use crate::lock::FileLock;
-
-/// The first 16 bytes of each SQLite database file.
-const SQLITE_MAGIC: &[u8; 16] = b"SQLite format 3\0";
+use crate::sqlite::sqlite_header;
 
 /// The schema of the format 1.
 const FORMAT_1: &str = "
@@ -153,32 +151,22 @@ pub fn state(path: &Path) -> Result<State, OpenError> {
     if plain_file(path)?.is_none_or(|metadata| metadata.len() == 0) {
         return Ok(State::Missing);
     }
-    let mut header = Vec::with_capacity(100);
-    File::open(path)
-        .and_then(|file| file.take(100).read_to_end(&mut header))
-        .map_err(|source| OpenError::Io {
-            path: path.to_owned(),
-            source,
-        })?;
-    let field = |at: usize| {
-        header
-            .get(at..at + 4)
-            .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
-            .map(|bytes| i64::from(i32::from_be_bytes(bytes)))
-    };
-    // The header keeps `user_version` at byte 60 and `application_id` at byte 68.
-    if !header.starts_with(SQLITE_MAGIC) || field(68) != Some(APPLICATION_ID) {
+    let header = sqlite_header(path).map_err(|source| OpenError::Io {
+        path: path.to_owned(),
+        source,
+    })?;
+    let Some(header) = header.filter(|header| header.application_id == APPLICATION_ID) else {
         return Ok(State::NotAJournal);
-    }
-    Ok(match field(60) {
+    };
+    Ok(match header.user_version {
         // No build writes a file with data and the format 0.
-        None | Some(..=0) => State::NotAJournal,
-        Some(FORMAT) => State::Current,
-        Some(found) if found > FORMAT => State::TooNew {
+        ..=0 => State::NotAJournal,
+        FORMAT => State::Current,
+        found if found > FORMAT => State::TooNew {
             found,
             supported: FORMAT,
         },
-        Some(from) => State::Pending { from, to: FORMAT },
+        from => State::Pending { from, to: FORMAT },
     })
 }
 
