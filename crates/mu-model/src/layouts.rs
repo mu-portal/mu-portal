@@ -396,7 +396,7 @@ impl State {
 }
 
 /// Each pane of `node` with more than one block, in the order of the tree.
-fn collect_stacks(node: &mu_config::layout::Node, stacks: &mut Vec<Vec<Block>>) {
+pub(crate) fn collect_stacks(node: &mu_config::layout::Node, stacks: &mut Vec<Vec<Block>>) {
     match node {
         mu_config::layout::Node::Pane(blocks) if blocks.len() > 1 => stacks.push(blocks.clone()),
         mu_config::layout::Node::Pane(_) => {}

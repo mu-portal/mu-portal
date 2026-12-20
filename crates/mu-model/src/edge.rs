@@ -209,6 +209,10 @@ pub struct Snapshot {
     pub layout: LayoutInfo,
     /// The id of the layout on the screen.
     pub layout_id: LayoutId,
+    /// The block of the pane of the world in focus, or of no world, in the layout on the screen.
+    /// The alert bar, the scroll keys and the hint of no world use that pane. A client finds it
+    /// with [`Snapshot::pane_of`].
+    pub world_block: BlockId,
     /// The edit of the layout that runs.
     pub edit: Option<EditInfo>,
     /// Each output pane, also a pane that no layout shows now.

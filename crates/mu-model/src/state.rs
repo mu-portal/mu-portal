@@ -20,7 +20,7 @@ use crate::edge::{
     StyledText, WorldInfo,
 };
 use crate::input::{Effect, Input};
-use crate::key::key_of;
+use crate::key::{key_of, world_block};
 use crate::load::Load;
 use crate::outbox::Outbox;
 
@@ -128,6 +128,7 @@ impl State {
             focus: None,
             layout: layout_info(&layouts, None),
             layout_id: LayoutId::NONE,
+            world_block: world_block(layouts.of(None), |blocks| layouts.front_of(blocks)),
             edit: None,
             panes: Vec::new(),
             status: None,
@@ -180,6 +181,7 @@ impl State {
                 }
             }
         }
+        state.make_world_pane();
         state.seen = state.parts();
         // The first snapshot holds all of this, so it is no change.
         state.outbox.forget_changes();
@@ -263,6 +265,9 @@ impl State {
 
     /// Ends a step with `end`, which gets the parts of the step that differ from the last change.
     fn flush(&mut self, end: impl FnOnce(&mut Outbox, &dyn Fn(StatePart) -> bool)) {
+        if self.outbox.is_marked(StatePart::Layout) {
+            self.make_world_pane();
+        }
         if self.outbox.has_parts() {
             let now = self.parts();
             let seen = std::mem::replace(&mut self.seen, now);
@@ -324,6 +329,7 @@ impl State {
             focus: focused.map(str::to_owned),
             layout: layout_info(&self.layouts, focused),
             layout_id: LayoutId::NONE,
+            world_block: self.world_block(focused),
             edit: self.layouts.edit(),
             panes: Vec::new(),
             status: self.notices.status(focused, self.now).map(shown),
@@ -428,7 +434,8 @@ impl State {
         let inserted = self.session.insert(id);
         if let Inserted::New(index) = inserted {
             self.outbox.mark(StatePart::Worlds);
-            self.pane_at(&PaneKey::main(Some(id)));
+            let key = self.world_key(Some(id));
+            self.pane_at(&key);
             if self.session.focus().is_none() {
                 self.set_focus(index);
             }
@@ -545,6 +552,25 @@ impl State {
         });
     }
 
+    /// The block of the pane of `world`, or of no world, by [`world_block`].
+    fn world_block(&self, world: Option<&str>) -> BlockId {
+        world_block(self.layouts.of(world), |blocks| {
+            self.layouts.front_of(blocks)
+        })
+    }
+
+    /// The key of the pane of `world`, or of no world.
+    fn world_key(&self, world: Option<&str>) -> PaneKey {
+        key_of(self.layouts.of(world), world, &self.world_block(world))
+    }
+
+    /// Makes the pane of the world in focus, or of no world, so the snapshot names a pane that
+    /// exists.
+    fn make_world_pane(&mut self) {
+        let key = self.world_key(self.focused());
+        self.pane_at(&key);
+    }
+
     /// The pane of `key`, made if it does not exist yet.
     pub(crate) fn pane_at(&mut self, key: &PaneKey) -> PaneId {
         pane_at(&mut self.panes, &mut self.outbox, key)
@@ -635,7 +661,7 @@ fn differs(part: StatePart, a: &Snapshot, b: &Snapshot) -> bool {
                 || a.list_failure != b.list_failure
         }
         StatePart::Focus => a.focus != b.focus,
-        StatePart::Layout => a.layout != b.layout,
+        StatePart::Layout => a.layout != b.layout || a.world_block != b.world_block,
         StatePart::Edit => a.edit != b.edit,
         StatePart::Notices => a.status != b.status || a.alert != b.alert,
         StatePart::Load => a.load != b.load || a.loads != b.loads,
