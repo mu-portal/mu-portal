@@ -174,9 +174,10 @@ fn too_many(count: usize) -> LayoutError {
     )
 }
 
-/// The checks of the tables against the plan: a table of `main` that keeps the world in focus,
-/// one output that shows the stream `notices`, and no table of a block that is no `output`. A
-/// layout can leave out `main`, and the parser already refuses a second one.
+/// The checks of the tables against the plan: no table of `main` sets `all_worlds`, because `main`
+/// shows the world in focus, one output shows the stream `notices`, and no table names a block
+/// that is no `output`. A layout can leave out `main`, and the parser already refuses a second
+/// one.
 pub(super) fn check(
     steps: &[Step],
     tables: &BTreeMap<BlockId, OutputTable>,

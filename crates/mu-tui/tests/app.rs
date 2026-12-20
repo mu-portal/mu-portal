@@ -4757,15 +4757,14 @@ fn a_notice_on_the_right_with_no_world() {
     );
 }
 
-/// The first row of the lines of the pane of `main` on an 80 by 24 screen, and whether its
-/// first and its last cell are reversed. The cell after a wide grapheme is hidden, and takes no
-/// style.
+/// [`top_of`] for `main`.
 fn top_of_main(app: &mut Client) -> (String, bool) {
     top_of(app, "main")
 }
 
-/// The first row of the lines of the pane of `id`, below its title row if it has one, and
-/// whether its first and its last cell are reversed, as [`top_of_main`] gives them.
+/// The first row of the lines of the pane of `id` on an 80 by 24 screen, below its title row if
+/// it has one, and whether its first and its last cell are reversed. The cell after a wide
+/// grapheme is hidden, and takes no style.
 fn top_of(app: &mut Client, id: &str) -> (String, bool) {
     let buffer = draw(app);
     let (left, right, top, _) = support::rect_of(app, id);
@@ -8561,7 +8560,8 @@ fn a_person_before_the_first_page() {
     );
 }
 
-// A layout with no `main`: the pane of the world is the first output of the plan.
+// A layout with no `main`: the pane of the world is the first output of the plan, or the output
+// in front of its stack.
 
 /// The layout of the scenarios of the scroll keys in a layout with no `main`.
 const NO_MAIN_SCROLL: &[&str] = &[

@@ -5482,7 +5482,7 @@ async fn a_world_entry_of_the_global_layer_beats_the_layout_of_a_device() {
         .file("clients/devices/side.toml", "layout = \"side\"\n")
         .file("clients/global.toml", "[world-layouts]\nalpha = \"bare\"\n");
     let (session, mut client) = attached_side(TWO_WORLDS, &config).await;
-    // Only the output `main` of `bare` shows the greeting.
+    // The greeting shows only in the output `main` of `bare`, so it proves that `bare` shows.
     client.wait_rows("the layout bare", shows_greeting).await;
     command(&mut client, "/layout here side");
     client
@@ -5537,7 +5537,7 @@ async fn hide_main_while_another_output_shows_the_notices() {
             joined(rows).contains("1. output as notices")
         })
         .await;
-    // The plan holds no line that places `main`, as in `editor below main`.
+    // No row names `main`: the plan has no line that places it or anchors to it.
     assert!(
         !joined(&client.rows()).contains("main"),
         "{}",

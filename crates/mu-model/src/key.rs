@@ -69,9 +69,10 @@ pub(crate) fn key_of(layout: &Layout, world: Option<&str>, id: &BlockId) -> Pane
     PaneKey::new(Owner::of_output(all_worlds, world), id.clone())
 }
 
-/// The block of the pane of a world in `layout`: `main` when the plan places it, else the output
-/// of the lowest-numbered output line, or the output in front of its stack. `front_of` gives the
-/// block in front of a stack. This is the one rule of the pane of a world.
+/// The block of the pane of a world in `layout`: `main` when the plan places it, even behind
+/// another output of its stack. Else the output of the lowest-numbered output line, or, when that
+/// output shares a pane, the output in front of that pane. `front_of` gives the block in front of
+/// a stack. Each place that needs the pane of a world uses this function.
 pub(crate) fn world_block(
     layout: &Layout,
     front_of: impl Fn(&[Block]) -> Option<&Block>,
@@ -85,7 +86,7 @@ pub(crate) fn world_block(
     if outputs.clone().any(|id| *id == main) {
         return main;
     }
-    // A good layout holds an output, so `main` is only a fallback.
+    // The layout check refuses a layout with no output, so this return only guards a bad one.
     let Some(first) = outputs.next() else {
         return main;
     };

@@ -427,7 +427,7 @@ impl State {
         self.outbox.mark(StatePart::Edit);
     }
 
-    /// The index of `id`, which this adds in its order, with the pane of its `main`, if it is
+    /// The index of `id`, which this adds in its order, with the pane of the world, if it is
     /// new. A new world takes the focus when no world has it, with the notices in its panes,
     /// and the focus stays on its world.
     pub(crate) fn world(&mut self, id: &str) -> Inserted {
@@ -552,7 +552,7 @@ impl State {
         });
     }
 
-    /// The block of the pane of `world`, or of no world, by [`world_block`].
+    /// The block of the pane of `world`, or of no world, by [`crate::key::world_block`].
     fn world_block(&self, world: Option<&str>) -> BlockId {
         world_block(self.layouts.of(world), |blocks| {
             self.layouts.front_of(blocks)

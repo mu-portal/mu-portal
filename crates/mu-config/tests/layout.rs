@@ -152,8 +152,8 @@ fn grown(moves: &[Move]) -> Layout {
     grown_from(moves, false)
 }
 
-/// As `grown`, and with `notices` the plan starts with a second output of the notices, so a
-/// change can hide `main`.
+/// As `grown`, and with `notices` the plan also places the output `notices` right of `main`, so
+/// a change can hide `main`.
 fn grown_from(moves: &[Move], notices: bool) -> Layout {
     let main = BlockId::of(BlockKind::Output);
     let mut steps = vec![

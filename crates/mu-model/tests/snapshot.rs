@@ -114,8 +114,8 @@ fn a_hidden_pane_keeps_its_id() {
 
 // The pane of a world.
 
-/// The key of the pane of the world that the snapshot names. The pane must be in the list of
-/// panes of the snapshot.
+/// The key of the pane of the world that the snapshot names. It fails when the pane is not in the
+/// list of panes of the snapshot.
 fn world_pane(rig: &Rig) -> PaneKey {
     let snapshot = rig.snapshot();
     let id = snapshot
