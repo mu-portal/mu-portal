@@ -38,8 +38,8 @@ IF the cursor is in the name of a command, THEN the word under the cursor SHALL 
 
 #### Scenario: A prefix ranks first
 - **GIVEN** the client runs with the fake world `alpha/aria`
-- **WHEN** the user types `/world-disc` and presses Ctrl+Space
-- **THEN** the first row of the completion menu holds `world-disconnect`
+- **WHEN** the user types `/se` and presses Ctrl+Space
+- **THEN** the first row of the completion menu holds `search-open`, and `editor-send-stop`, which holds `se` after a hyphen, comes later
 
 #### Scenario: No loose match of a name
 - **GIVEN** the client runs with the fake world `alpha/aria`

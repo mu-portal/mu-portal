@@ -6586,6 +6586,24 @@ fn the_menu_of_the_names() {
 }
 
 #[test]
+fn a_prefix_ranks_first_in_the_menu() {
+    let mut app = app(&["alpha/aria"]);
+    draw(&mut app);
+    type_text(&mut app, "/se");
+    ctrl_space(&mut app);
+    let rows = menu_rows(&app).expect("a menu");
+    let place = |name: &str| rows.iter().position(|row| row == name);
+    assert_eq!(
+        (
+            rows.first().map(String::as_str),
+            place("editor-send-stop").is_some()
+        ),
+        (Some("search-open"), true),
+        "{rows:?}"
+    );
+}
+
+#[test]
 fn the_menu_of_the_worlds() {
     let mut app = app(&["alpha/aria", "beta/bryn"]);
     draw(&mut app);
