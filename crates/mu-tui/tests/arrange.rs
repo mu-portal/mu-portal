@@ -925,3 +925,24 @@ fn a_reset_during_a_drag() {
         assert!(shown.iter().any(|row| row.contains(words)), "{shown:#?}");
     }
 }
+
+#[test]
+fn hide_main_in_arrange_mode() {
+    let mut app = laptop_with(&[
+        "output",
+        "editor below main",
+        "output as notices right of main",
+    ]);
+    arrange(&mut app);
+    let (x, y, _, _) = area_of(&app, "main");
+    let letter = draw(&mut app)[(x, y)].symbol().to_lowercase();
+    keys(&mut app, &format!("{letter}-"));
+    assert!(
+        mu_tui::solved_now(&app).pane_of(&block("main")).is_none(),
+        "{:?}",
+        app.layout().lines()
+    );
+    let effects = key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    assert_eq!(effects, []);
+    assert!(mu_tui::solved_now(&app).pane_of(&block("main")).is_some());
+}

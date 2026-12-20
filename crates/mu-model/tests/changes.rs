@@ -314,6 +314,7 @@ impl Follower {
             StatePart::Layout => {
                 mine.layout.clone_from(&now.layout);
                 mine.layout_id = now.layout_id;
+                mine.world_block.clone_from(&now.world_block);
             }
             StatePart::Edit => mine.edit = now.edit,
             StatePart::Notices => {
@@ -469,6 +470,11 @@ fn layout_act() -> impl Strategy<Value = Act> {
     let lines = prop::sample::select(vec![
         &["output", "editor below main"][..],
         &["output", "tabs above main", "editor below main"],
+        &[
+            "output",
+            "editor below main",
+            "output as notices right of main",
+        ],
         &["no sentence"],
     ]);
     let elsewhere = prop_oneof![
@@ -494,6 +500,7 @@ fn layout_act() -> impl Strategy<Value = Act> {
         Command::Place("tabs above main".to_owned()),
         Command::PaneHide("west".to_owned()),
         Command::PaneHide("tabs".to_owned()),
+        Command::PaneHide("main".to_owned()),
     ]);
     let kind = prop::sample::select(vec![EditKind::Arrange, EditKind::Drag]);
     prop_oneof![

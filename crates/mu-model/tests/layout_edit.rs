@@ -4,9 +4,10 @@ mod support;
 
 use mu_client::ClientEvent;
 use mu_config::layout::Layout;
+use mu_config::stream::Patterns;
 use mu_model::{Command, EditId, EditKind, Effect, Input, LayoutError, Level};
 use mu_proto::GetClientConfigResponse;
-use support::{ARIA, BRYN, Rig, reply, with_side, world_layout};
+use support::{ARIA, BRYN, Rig, block, reply, with_side, world_layout};
 
 /// A core where an edit showed a layout with `side`, with the layout from before it.
 fn editing() -> (Rig, EditId, Layout) {
@@ -138,4 +139,70 @@ fn a_late_step_leaves_a_new_edit() {
         (before, Some(second))
     );
     assert_eq!(saves(&rig), []);
+}
+
+// A hide of `main`.
+
+/// Whether the plan of the layout on the screen places `main`.
+fn places_main(rig: &Rig) -> bool {
+    rig.layout()
+        .steps()
+        .iter()
+        .any(|step| step.id == block("main"))
+}
+
+#[test]
+fn hide_main_while_another_output_shows_the_notices() {
+    let rig = Rig::with_layout(
+        &[
+            "output",
+            "editor below main",
+            "output as notices right of main",
+        ],
+        &[],
+    );
+    rig.take();
+    rig.run(Command::PaneHide("main".to_owned()));
+    assert!(!places_main(&rig), "{:?}", rig.layout().lines());
+    assert_eq!(saves(&rig).len(), 1);
+}
+
+#[test]
+fn hide_main_while_no_other_output_shows_the_notices() {
+    let rig = Rig::with_layout(
+        &[
+            "output",
+            "editor below main",
+            "output as pages right of main",
+        ],
+        &[],
+    );
+    rig.run(Command::PaneHide("main".to_owned()));
+    assert!(places_main(&rig), "{:?}", rig.layout().lines());
+    let warnings = rig.notices(ARIA, Level::Warning);
+    let last = warnings.last().expect("a warning");
+    assert!(last.contains("notices"), "{last}");
+}
+
+#[test]
+fn place_main_again() {
+    let rig = Rig::with_layout(
+        &["output as notices", "editor below notices"],
+        &[("main", &["main"], false)],
+    );
+    rig.run(Command::Place("output left of notices".to_owned()));
+    assert!(places_main(&rig), "{:?}", rig.layout().lines());
+    let show = rig
+        .layout()
+        .outputs()
+        .get(&block("main"))
+        .and_then(|table| table.show.clone());
+    assert_eq!(show, Some(Patterns::new(&["main"]).unwrap()));
+    rig.line(ARIA, "one");
+    let texts: Vec<String> = rig
+        .lines(rig.pane("main"))
+        .into_iter()
+        .map(|(_, text)| text)
+        .collect();
+    assert_eq!(texts, ["one"]);
 }

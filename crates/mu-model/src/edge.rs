@@ -209,6 +209,9 @@ pub struct Snapshot {
     pub layout: LayoutInfo,
     /// The id of the layout on the screen.
     pub layout_id: LayoutId,
+    /// The block of the pane of the world in focus, or of no world, in the layout on the screen.
+    /// A client finds that pane with [`Snapshot::world_pane`].
+    pub world_block: BlockId,
     /// The edit of the layout that runs.
     pub edit: Option<EditInfo>,
     /// Each output pane, also a pane that no layout shows now.
@@ -579,7 +582,8 @@ pub enum StatePart {
     Worlds,
     /// The world in focus.
     Focus,
-    /// The layout on the screen, and the names of the layouts.
+    /// The layout on the screen, the block of the pane of the world, and the names of the
+    /// layouts.
     Layout,
     /// The edit of the layout.
     Edit,

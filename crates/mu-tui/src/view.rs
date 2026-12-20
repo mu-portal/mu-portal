@@ -1,7 +1,7 @@
 //! [`view`]: draws the model. The solver of `mu-config` gives the rectangle of each pane of the
 //! layout, and one function draws each kind of block.
 
-use mu_config::layout::{Area, BLOCKS, BlockId, BlockKind, Border, Dir, Placed, Solved};
+use mu_config::layout::{Area, BLOCKS, BlockKind, Border, Dir, Placed, Solved};
 use mu_config::theme::Part;
 use mu_config::{KeyContext, WorldId};
 use ratatui::Frame;
@@ -688,19 +688,20 @@ fn draw_detail(
     );
 }
 
+/// Whether the block in front of `pane` is the block of the pane of a world that the snapshot
+/// names.
+fn is_world_pane(model: &Model, pane: &Placed) -> bool {
+    front(model, pane).is_some_and(|block| block.id == model.seen.world_block)
+}
+
 /// The alert bar: the hint or the notice that `Model::alert_bar` gives, over the top row of the
-/// lines of the pane of `main`, in the style of its level with `reverse` added. The alert bar
-/// moves no pane. With no pane of `main` on the screen, it does not draw.
+/// lines of the pane of the world, in the style of its level with `reverse` added. The alert bar
+/// moves no pane. With no pane of the world on the screen, it does not draw.
 fn draw_alert_bar(model: &Model, solved: &Solved, frame: &mut Frame) {
     let Some((level, text)) = model.alert_bar() else {
         return;
     };
-    let main = BlockId::of(BlockKind::Output);
-    let Some(pane) = solved
-        .panes
-        .iter()
-        .find(|pane| front(model, pane).is_some_and(|block| block.id == main))
-    else {
+    let Some(pane) = solved.panes.iter().find(|pane| is_world_pane(model, pane)) else {
         return;
     };
     let row = Area {
@@ -792,7 +793,7 @@ fn draw_output(model: &mut Model, pane: &Placed, frame: &mut Frame) {
         return;
     };
     let mut area = content(pane);
-    if id == BlockId::of(BlockKind::Output)
+    if is_world_pane(model, pane)
         && model.seen.worlds.is_empty()
         && !model.seen.listing
         && model.seen.list_failure.is_none()

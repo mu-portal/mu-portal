@@ -342,12 +342,63 @@ async fn five_editors() {
 
 #[tokio::test]
 async fn the_editor_alone() {
-    bad_layout(&["editor"], &[FILE, "main"]).await;
+    bad_layout(&["editor"], &[FILE, "notices"]).await;
 }
+
+const NO_MAIN: &[&str] = &["output as side", "editor below side"];
 
 #[tokio::test]
 async fn no_main_output() {
-    bad_layout(&["editor", "output as side above editor"], &[FILE, "main"]).await;
+    let tail = "[outputs.side]\nshow = [\"pages\", \"chan-*\", \"notices\"]";
+    let output = show_file(&with_tail(NO_MAIN, tail)).await;
+    let text = stdout(&output);
+    assert!(output.status.success(), "{}", stderr(&output));
+    for line in ["1. output as side", "2. editor below side"] {
+        assert!(text.lines().any(|each| each == line), "{text}");
+    }
+}
+
+#[tokio::test]
+async fn no_main_output_and_no_output_of_the_notices() {
+    let tail = "[outputs.side]\nshow = [\"pages\"]";
+    bad_file(&with_tail(NO_MAIN, tail), &[FILE, "notices"]).await;
+}
+
+#[tokio::test]
+async fn a_second_main_output() {
+    bad_layout(
+        &[
+            "output",
+            "editor below main",
+            "output as main right of editor",
+        ],
+        &["line 3", "main"],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn the_table_of_main_with_all_worlds_in_a_layout_with_no_main() {
+    let lines = ["output as notices", "editor below notices"];
+    let tail = "[outputs.main]\nall_worlds = true";
+    bad_file(&with_tail(&lines, tail), &["outputs.main", "all_worlds"]).await;
+}
+
+#[tokio::test]
+async fn the_default_layout_keeps_main() {
+    let dir = ConfigDir::empty();
+    let server = start(dir.path()).await;
+    let output = layout(&server, &["show", "default"]).await;
+    let text = stdout(&output);
+    for line in [
+        "1. output",
+        "2. tabs above main",
+        "3. editor below main",
+        "4. statusline below editor",
+        "quiet = [\"sent\"]",
+    ] {
+        assert!(text.lines().any(|each| each == line), "{text}");
+    }
 }
 
 // The quiet streams and the tables.

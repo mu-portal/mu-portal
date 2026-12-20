@@ -5386,3 +5386,192 @@ async fn a_journal_from_before_the_change() {
     client.wait_greeting().await;
     wait_in_the_history_search(&mut client, "//me waves").await;
 }
+
+// A layout with no `main`, on a second screen.
+
+/// The rule `page` that sends each line `You say, "page ...` to the stream `pages`.
+fn page_rule() -> String {
+    rule("page", "pattern = '^You say, \"page'\nstream = \"pages\"")
+}
+
+/// A server with `worlds` over `config`, and a client of the device `side` on it. The client
+/// does not wait for the greeting, because a layout with no `main` can hide it.
+async fn attached_side(worlds: &[&str], config: &ConfigDir) -> (Session, PtyClient) {
+    let mut session = Session::start(
+        ServerBuilder::new()
+            .fake_worlds(worlds)
+            .arg("--config")
+            .arg(config.path()),
+    )
+    .await;
+    for world in worlds {
+        session.welcome(world).await;
+    }
+    let client = PtyClient::start_args(
+        session.server.socket(),
+        session.server.dir().path(),
+        Answers::Default,
+        &["--device".as_ref(), "side".as_ref()],
+        &[],
+    );
+    (session, client)
+}
+
+/// Sends `page <text>` to `alpha/aria` from another client, and waits until the client shows
+/// the reply of the fake game.
+async fn page_from_elsewhere(session: &Session, client: &PtyClient, text: &str) {
+    session
+        .client
+        .send_text("alpha/aria", &format!("page {text}"))
+        .await
+        .unwrap();
+    let reply = format!("You say, \"page {text}\"");
+    client
+        .wait_rows("the page", |rows| {
+            rows.iter().any(|row| row.contains(&reply))
+        })
+        .await;
+}
+
+fn shows_greeting(rows: &[String]) -> bool {
+    rows.iter().any(|row| row.contains("Welcome, aria."))
+}
+
+#[tokio::test]
+async fn a_second_screen_with_no_main() {
+    let config = ConfigDir::empty()
+        .file("global.toml", &page_rule())
+        .file(
+            "clients/layouts/side.toml",
+            &layout_file(&[
+                "output as side",
+                "editor below side",
+                r#"quiet = ["*"]"#,
+                "[outputs.side]",
+                r#"show = ["pages", "chan-*", "notices"]"#,
+            ]),
+        )
+        .file("clients/devices/side.toml", "layout = \"side\"\n");
+    let (session, mut client) = attached_side(&["alpha/aria"], &config).await;
+    page_from_elsewhere(&session, &client, "hi").await;
+    let rows = client.rows();
+    assert!(
+        !shows_greeting(&rows) && warning_rows(&rows) == 0,
+        "{}",
+        client.contents()
+    );
+    // Row 24 is the editor: a typed text shows there.
+    client.send(b"x");
+    wait_row(&client, 24, "the editor", |row| row.trim() == "x").await;
+}
+
+#[tokio::test]
+async fn a_world_entry_of_the_global_layer_beats_the_layout_of_a_device() {
+    let config = ConfigDir::empty()
+        .file("global.toml", &page_rule())
+        .file("clients/layouts/bare.toml", &layout_file(BARE))
+        .file(
+            "clients/layouts/side.toml",
+            &layout_file(&[
+                "output as side",
+                "editor below side",
+                "[outputs.side]",
+                r#"show = ["pages", "notices"]"#,
+            ]),
+        )
+        .file("clients/devices/side.toml", "layout = \"side\"\n")
+        .file("clients/global.toml", "[world-layouts]\nalpha = \"bare\"\n");
+    let (session, mut client) = attached_side(TWO_WORLDS, &config).await;
+    // The greeting shows only in the output `main` of `bare`, so it proves that `bare` shows.
+    client.wait_rows("the layout bare", shows_greeting).await;
+    command(&mut client, "/layout here side");
+    client
+        .wait_rows("the layout side", |rows| !shows_greeting(rows))
+        .await;
+    page_from_elsewhere(&session, &client, "two").await;
+    assert!(!shows_greeting(&client.rows()), "{}", client.contents());
+    let output = mu_async(
+        &[
+            "config",
+            "show",
+            "--server",
+            &server_url(session.server.socket()),
+            "--device",
+            "side",
+        ],
+        &[],
+    )
+    .await;
+    let shown = support::stdout(&output);
+    assert!(
+        has_config_line(
+            &shown,
+            "world-layouts.\"alpha/aria\" = \"side\" # clients/devices/side.toml"
+        ),
+        "{shown}"
+    );
+}
+
+#[tokio::test]
+async fn hide_main_while_another_output_shows_the_notices() {
+    let (_session, mut client, _config) = with_layout(
+        &["alpha/aria"],
+        &[
+            "output",
+            "editor below main",
+            "output as notices right of main",
+            r#"quiet = ["sent"]"#,
+        ],
+    )
+    .await;
+    command(&mut client, "/pane hide main");
+    client
+        .wait_rows("no pane of main", |rows| {
+            !shows_greeting(rows) && !rows.iter().any(|row| row.contains('│'))
+        })
+        .await;
+    assert_eq!(warning_rows(&client.rows()), 0, "{}", client.contents());
+    command(&mut client, "/layout plan");
+    client
+        .wait_rows("the plan", |rows| {
+            joined(rows).contains("1. output as notices")
+        })
+        .await;
+    // No row names `main`: the plan has no line that places it or anchors to it.
+    assert!(
+        !joined(&client.rows()).contains("main"),
+        "{}",
+        client.contents()
+    );
+}
+
+#[tokio::test]
+async fn hide_main_while_no_other_output_shows_the_notices() {
+    let (_session, mut client, _config) = with_layout(
+        &["alpha/aria"],
+        &[
+            "output",
+            "editor below main",
+            "output as pages right of main",
+        ],
+    )
+    .await;
+    command(&mut client, "/pane hide main");
+    client
+        .wait_rows("the refusal in main", |rows| {
+            let main: Vec<String> = sides(rows)
+                .0
+                .into_iter()
+                .filter(|row| !row.trim().is_empty())
+                .collect();
+            main.iter()
+                .rposition(|row| support::is_warning(row.trim_start()))
+                .is_some_and(|last| packed(&main[last..]).contains("notices"))
+        })
+        .await;
+    assert!(
+        client.rows().iter().any(|row| row.contains("[main]")),
+        "{}",
+        client.contents()
+    );
+}

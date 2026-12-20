@@ -3,8 +3,9 @@
 mod support;
 
 use mu_config::Kind;
-use mu_model::{Bounds, Command, Input, PaneKey, Setup};
-use support::{ARIA, BRYN, Rig};
+use mu_model::{Bounds, Command, Input, Owner, PaneKey, Setup};
+use mu_proto::{GetClientConfigResponse, NamedLayout};
+use support::{ARIA, BRYN, Rig, block, plan, reply, world_layout};
 
 fn bounds(rig: &Rig, key: &PaneKey) -> Option<Bounds> {
     let panes = rig.snapshot().panes;
@@ -109,4 +110,148 @@ fn a_hidden_pane_keeps_its_id() {
     let with_the_id = snapshot.panes.iter().filter(|pane| pane.id == side).count();
     assert_eq!((rig.pane("side"), with_the_id), (side, 1));
     assert_eq!((rig.lines(side).len(), rig.lines(side)), (5, lines));
+}
+
+// The pane of a world.
+
+/// The key of the pane of the world that the snapshot names. It fails when the pane is not in the
+/// list of panes of the snapshot.
+fn world_pane(rig: &Rig) -> PaneKey {
+    let snapshot = rig.snapshot();
+    let id = snapshot
+        .pane_of(&snapshot.world_block)
+        .expect("the pane of the world exists");
+    let pane = snapshot.panes.into_iter().find(|pane| pane.id == id);
+    pane.expect("the pane of the world is in the list").key
+}
+
+fn key(world: Option<&str>, id: &str) -> PaneKey {
+    PaneKey::new(Owner::of(world), block(id))
+}
+
+const NO_MAIN: &[&str] = &["output as side", "editor below side"];
+const SIDE: (&str, &[&str], bool) = ("side", &["pages", "notices"], false);
+
+/// A configuration whose field `layout` names the layout of `lines` with the tables `outputs`.
+fn layout_reply(lines: &[&str], outputs: &[(&str, &[&str], bool)]) -> GetClientConfigResponse {
+    GetClientConfigResponse {
+        layout_name: "mine".to_owned(),
+        layout: plan(lines, outputs).into(),
+        ..reply("1")
+    }
+}
+
+#[test]
+fn a_layout_with_main() {
+    let rig = Rig::new();
+    assert_eq!(world_pane(&rig), PaneKey::main(Some(ARIA)));
+}
+
+#[test]
+fn a_layout_with_no_main() {
+    let rig = Rig::with_layout(NO_MAIN, &[SIDE]);
+    assert_eq!(world_pane(&rig), key(Some(ARIA), "side"));
+}
+
+#[test]
+fn no_world_and_a_layout_with_no_main() {
+    let rig = Rig::of(Setup {
+        configuration: Some(layout_reply(NO_MAIN, &[SIDE])),
+        ..Setup::new(Kind::Tui, "laptop".to_owned())
+    });
+    // Before its first list of the worlds, the core already names a pane that exists.
+    assert_eq!(world_pane(&rig), key(None, "side"));
+    rig.list(&[]);
+    assert_eq!(world_pane(&rig), key(None, "side"));
+}
+
+#[test]
+fn a_hide_of_main_moves_the_pane_of_the_world() {
+    let rig = Rig::with_layout(
+        &[
+            "output",
+            "editor below main",
+            "output as notices right of main",
+        ],
+        &[],
+    );
+    rig.run(Command::PaneHide("main".to_owned()));
+    assert_eq!(world_pane(&rig), key(Some(ARIA), "notices"));
+}
+
+#[test]
+fn a_move_of_the_focus_to_a_world_with_no_main() {
+    let side = NamedLayout {
+        plan: plan(NO_MAIN, &[SIDE]).into(),
+        ..world_layout(BRYN, "side", NO_MAIN)
+    };
+    let rig = Rig::with_config(GetClientConfigResponse {
+        world_layouts: vec![side],
+        ..reply("1")
+    });
+    rig.run(Command::FocusNext);
+    assert_eq!(world_pane(&rig), key(Some(BRYN), "side"));
+}
+
+const STACK: &[&str] = &[
+    "output as side",
+    "editor below side",
+    "output as chat with side",
+];
+
+#[test]
+fn a_new_block_in_front_of_the_stack() {
+    let rig = Rig::with_layout(STACK, &[SIDE]);
+    rig.run(Command::PaneNext);
+    assert_eq!(world_pane(&rig), key(Some(ARIA), "chat"));
+}
+
+#[test]
+fn the_lowest_numbered_output_line() {
+    let rig = Rig::with_layout(
+        &[
+            "editor",
+            "output as chat above editor",
+            "output as side left of chat",
+        ],
+        &[("chat", &["chan-*", "notices"], false)],
+    );
+    assert_eq!(world_pane(&rig), key(Some(ARIA), "chat"));
+}
+
+#[test]
+fn the_main_output_beats_the_order_of_the_lines() {
+    let rig = Rig::with_layout(
+        &[
+            "editor",
+            "output as side above editor",
+            "output left of side",
+        ],
+        &[],
+    );
+    assert_eq!(world_pane(&rig), PaneKey::main(Some(ARIA)));
+}
+
+#[test]
+fn the_output_in_front_of_the_stack() {
+    let rig = Rig::with_layout(STACK, &[SIDE]);
+    assert_eq!(world_pane(&rig), key(Some(ARIA), "side"));
+    rig.run(Command::PaneNext);
+    assert_eq!(world_pane(&rig), key(Some(ARIA), "chat"));
+}
+
+#[test]
+fn the_first_output_shows_all_worlds() {
+    let rig = Rig::with_layout(NO_MAIN, &[("side", &["pages", "notices"], true)]);
+    assert_eq!(world_pane(&rig), PaneKey::new(Owner::All, block("side")));
+}
+
+#[test]
+fn the_pane_of_no_world() {
+    let rig = Rig::of(Setup {
+        configuration: Some(layout_reply(NO_MAIN, &[SIDE])),
+        ..Setup::new(Kind::Tui, "laptop".to_owned())
+    });
+    rig.list(&[]);
+    assert_eq!(world_pane(&rig), key(None, "side"));
 }

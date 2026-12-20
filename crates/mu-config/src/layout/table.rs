@@ -174,8 +174,10 @@ fn too_many(count: usize) -> LayoutError {
     )
 }
 
-/// The checks of the tables against the plan: one `main` of the world in focus, one output that
-/// shows the stream `notices`, and no table of a block that is no `output`.
+/// The checks of the tables against the plan: no table of `main` sets `all_worlds`, because `main`
+/// shows the world in focus, one output shows the stream `notices`, and no table names a block
+/// that is no `output`. A layout can leave out `main`, and the parser already refuses a second
+/// one.
 pub(super) fn check(
     steps: &[Step],
     tables: &BTreeMap<BlockId, OutputTable>,
@@ -192,12 +194,6 @@ pub(super) fn check(
         }
     }
     let outputs = || steps.iter().filter(|step| step.kind == BlockKind::Output);
-    if !outputs().any(|step| step.id.as_str() == MAIN) {
-        return Err(LayoutError::whole(
-            MAIN,
-            "a layout holds an `output` with the id `main`",
-        ));
-    }
     if tables
         .iter()
         .any(|(id, table)| id.as_str() == MAIN && table.all_worlds)

@@ -520,7 +520,7 @@ impl Client {
     }
 
     pub fn focused_pane(&self) -> PaneId {
-        self.model.focused_pane().expect("the pane of `main`")
+        self.model.focused_pane().expect("the pane of the world")
     }
 }
 

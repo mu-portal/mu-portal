@@ -3,6 +3,8 @@
 
 use mu_config::layout::{Block, BlockId, BlockKind, Layout};
 
+use crate::layouts::collect_stacks;
+
 use crate::edge::{
     ArgKind, LayoutInfo, Owner, PaneId, PaneKey, Seen, Snapshot, StyledText, WorldInfo, WorldStatus,
 };
@@ -67,6 +69,36 @@ pub(crate) fn key_of(layout: &Layout, world: Option<&str>, id: &BlockId) -> Pane
     PaneKey::new(Owner::of_output(all_worlds, world), id.clone())
 }
 
+/// The block of the pane of a world in `layout`: `main` when the plan places it, even behind
+/// another output of its stack. Else the output of the lowest-numbered output line, or, when that
+/// output shares a pane, the output in front of that pane. `front_of` gives the block in front of
+/// a stack. Each place that needs the pane of a world uses this function.
+pub(crate) fn world_block(
+    layout: &Layout,
+    front_of: impl Fn(&[Block]) -> Option<&Block>,
+) -> BlockId {
+    let main = BlockId::of(BlockKind::Output);
+    let mut outputs = layout
+        .steps()
+        .iter()
+        .filter(|step| step.kind == BlockKind::Output)
+        .map(|step| &step.id);
+    if outputs.clone().any(|id| *id == main) {
+        return main;
+    }
+    // The layout check refuses a layout with no output, so this return only guards a bad one.
+    let Some(first) = outputs.next() else {
+        return main;
+    };
+    let mut stacks = Vec::new();
+    collect_stacks(layout.tree(), &mut stacks);
+    stacks
+        .iter()
+        .find(|stack| stack.iter().any(|block| block.id == *first))
+        .and_then(|stack| front_of(stack))
+        .map_or_else(|| first.clone(), |block| block.id.clone())
+}
+
 impl Snapshot {
     /// What a client that shows this snapshot gives with a command.
     #[must_use]
@@ -84,6 +116,12 @@ impl Snapshot {
     #[must_use]
     pub fn pane_of(&self, id: &BlockId) -> Option<PaneId> {
         self.pane(&key_of(&self.layout.layout, self.focus.as_deref(), id))
+    }
+
+    /// The pane of the world in focus, or of no world: the pane of [`Self::world_block`].
+    #[must_use]
+    pub fn world_pane(&self) -> Option<PaneId> {
+        self.pane_of(&self.world_block)
     }
 
     /// The pane of `key`, or none for a pane that does not exist yet.

@@ -67,6 +67,11 @@ impl Outbox {
         self.parts.insert(part);
     }
 
+    /// Whether this step marked `part`.
+    pub(crate) fn is_marked(&self, part: StatePart) -> bool {
+        self.parts.contains(&part)
+    }
+
     /// Notes that this step made `pane`.
     pub(crate) fn made(&mut self, pane: PaneId) {
         self.made.insert(StatePart::Pane(pane));

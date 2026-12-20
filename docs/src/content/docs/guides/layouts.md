@@ -20,7 +20,7 @@ A block is one part of the screen. mu has four kinds of block:
 
 Each block has an id. The id is the name of the block, with one exception: the id of `output` is `main`. So the line `output` makes the block `main`, and other lines name it as `main`. A second `output` or a second `editor` needs its own id, which you set with `as`: `output as notices`. mu turns each upper-case letter of an id to lower case.
 
-Each layout holds one `output` with the id `main`, and at least one `output` that shows the stream `notices`. A layout without them is bad. The client refuses a change that removes them, such as a hide of `main`.
+A layout holds at most one `output` with the id `main`, and the parser refuses a second one. A layout can leave out `main`, but it always holds at least one `output` that shows the stream `notices`. A layout without such an output is bad, and the client refuses a change that removes the last one. The section [A second screen](#a-second-screen) shows a layout with no `main`.
 
 ## The sentences
 
@@ -298,6 +298,32 @@ show = ["sent"]
 The table says that the output `sent` shows the stream `sent`. An output with no table shows the stream of its id, so here the table only makes the stream visible to a reader of the file.
 
 The command `/place output as sent right of main` adds the same pane to the layout on the screen. The command `/quiet chan-*` sets the quiet streams.
+
+## A second screen
+
+A second client of the same person can show other streams than the first one. For example, a laptop shows the game, and a second terminal beside it shows only the pages and the channels. Give that terminal a device name and a layout with no `main`:
+
+```toml
+# clients/layouts/side.toml
+place = ["output as side", "editor below side"]
+quiet = ["*"]
+
+[outputs.side]
+show = ["pages", "chan-*", "notices"]
+```
+
+```toml
+# clients/devices/side.toml
+layout = "side"
+```
+
+Then start the client with `mu client --device side`. The output `side` shows the pages, the channels and the notices of the world in focus. The table `[outputs.side]` is necessary, because the output `main` is not there to show the notices.
+
+The lines of the stream `main` show in no pane of this layout. So each world gives the notice of a stream with no output for `main`, one time, as for any other stream. The field `quiet = ["*"]` makes each stream quiet and stops that notice. If you want the notice for other streams, write `quiet = ["main"]`.
+
+The pane of a world is the pane that the scroll keys move, that the alert bar covers, and that returns to the bottom after you send a line. With no world, it also shows the hint. In a layout with `main`, it is the pane of `main`. In a layout with no `main`, it is the pane of the output on the lowest-numbered output line of the plan, here `side`. If that output is in a stack, it is the pane of the block in front of the stack.
+
+An entry of `[world-layouts]` in `clients/global.toml` beats the field `layout` of the device, on each device. So if `global.toml` gives the world `alpha/aria` or the game `alpha` its own layout, the second screen shows that layout for that world, and not `side`. To keep `side` on the second screen, focus that world there and run `/layout here side`. The command writes the entry into `clients/devices/side.toml`, and an entry of the device beats an entry of `global.toml`. Do it for each game or world that has an entry in `global.toml`.
 
 ## Change the layout in the client
 

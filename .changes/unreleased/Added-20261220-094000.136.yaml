@@ -1,0 +1,3 @@
+kind: Added
+body: A layout can now leave out the output `main`, so a second screen of the same person can show only side streams, such as the pages and the channels. A layout still needs an output that shows the notices. In a layout with no `main`, the alert bar, the scroll keys and the hint use the pane of the output on the lowest-numbered output line, or the block in front of its stack.
+time: 2026-12-20T09:40:00.136527-05:00

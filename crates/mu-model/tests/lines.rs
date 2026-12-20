@@ -7,8 +7,9 @@ use std::collections::HashMap;
 
 use mu_config::theme::Color;
 use mu_model::{Level, Line, LineKind, Page, PaneId, Setup, StyleRun, TextStyle};
+use mu_proto::GetClientConfigResponse;
 use proptest::prelude::*;
-use support::{ARIA, Rig};
+use support::{ARIA, Rig, plan, reply};
 
 /// A core with the pane of `main` of one world.
 struct World {
@@ -245,4 +246,80 @@ proptest! {
             }
         }
     }
+}
+
+// The stream `main` of a layout with no `main`.
+
+/// A core whose layout has only the output `side` of the pages and the notices, with the quiet
+/// streams `quiet`.
+fn no_main(quiet: &[&str]) -> Rig {
+    let mut layout = plan(
+        &["output as side", "editor below side"],
+        &[("side", &["pages", "notices"], false)],
+    );
+    layout.quiet = quiet.iter().map(ToString::to_string).collect();
+    Rig::with_config(GetClientConfigResponse {
+        layout_name: "mine".to_owned(),
+        layout: layout.into(),
+        ..reply("1")
+    })
+}
+
+/// The kind and the text of each line of each pane of the snapshot.
+fn all_lines(rig: &Rig) -> Vec<(LineKind, String)> {
+    rig.snapshot()
+        .panes
+        .iter()
+        .flat_map(|pane| rig.core.lines(pane.id, None, 1000).lines)
+        .map(|line| (line.kind, line.text))
+        .collect()
+}
+
+fn warnings(rig: &Rig) -> Vec<String> {
+    warnings_of(all_lines(rig))
+}
+
+/// The text of each warning line of `lines`.
+fn warnings_of(lines: Vec<(LineKind, String)>) -> Vec<String> {
+    lines
+        .into_iter()
+        .filter(|(kind, _)| *kind == LineKind::Notice(Level::Warning))
+        .map(|(_, text)| text)
+        .collect()
+}
+
+#[test]
+fn a_layout_with_no_main_and_no_quiet_stream() {
+    let rig = no_main(&[]);
+    rig.line(ARIA, "one");
+    rig.line(ARIA, "two");
+    let side = rig.pane("side");
+    let in_side = warnings_of(
+        rig.core
+            .lines(side, None, 1000)
+            .lines
+            .into_iter()
+            .map(|line| (line.kind, line.text))
+            .collect(),
+    );
+    assert!(
+        in_side.len() == 1 && in_side[0].contains("main") && in_side[0].contains(ARIA),
+        "{in_side:?}"
+    );
+    assert_eq!(warnings(&rig), in_side);
+    let texts: Vec<String> = all_lines(&rig).into_iter().map(|(_, text)| text).collect();
+    assert!(
+        !texts.iter().any(|text| text == "one" || text == "two"),
+        "{texts:?}"
+    );
+}
+
+#[test]
+fn a_second_screen_that_is_quiet() {
+    let rig = no_main(&["*"]);
+    rig.line(ARIA, "one");
+    rig.line_in(ARIA, "a page", &["pages"]);
+    let texts: Vec<String> = all_lines(&rig).into_iter().map(|(_, text)| text).collect();
+    assert!(texts.iter().any(|text| text == "a page"), "{texts:?}");
+    assert_eq!(warnings(&rig), Vec::<String>::new());
 }
