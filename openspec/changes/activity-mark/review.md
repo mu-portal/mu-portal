@@ -1,9 +1,9 @@
 ---
 verdict: approve
 phase: implementation
-reviewed_at: 2026-12-20T22:41:47+00:00
-head: 901238b30a8f1d1df38bb30298913222625c5c64
-round: 5
+reviewed_at: 2026-12-20T23:44:52+00:00
+head: c40fa62588b6cba186131b0d9273c39164907743
+round: 6
 next_id: 15
 lenses:
   spec-lint: not-applicable
@@ -39,6 +39,7 @@ None.
 | 3 | implementation | pass | c697085bc36cdcb1b45a7c21c7dcb3776b905593 | 80448c91c34642cb623762b852101cc3a18129fc4c0a4d35319f7eb173bdc9b4 | 4069288dc000 | changes-requested | 4 | 0 | 0 | 8 |  |
 | 4 | implementation | retry | 24b06ec5ae5f9d1b8d11f07691c3adafd16da146 | 80448c91c34642cb623762b852101cc3a18129fc4c0a4d35319f7eb173bdc9b4 | 4069288dc000 | approve | 0 | 0 | 0 | 4 |  |
 | 5 | implementation | pass | 901238b30a8f1d1df38bb30298913222625c5c64 | cd321b4f8dbb99863d95b1e057262b2987e314154d4e48a9864f76d1ff7adffe | 1a6cabd28da5 | approve | 0 | 0 | 0 | 0 |  |
+| 6 | implementation | pass | c40fa62588b6cba186131b0d9273c39164907743 | d664c7d589a454d438ebbc192c766d518c6719d1d743f8081b6b26eb0cbe5388 | 0f6afffa0644 | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
@@ -48,65 +49,65 @@ judge: 0 questions, 0.000 USD
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| A shown line gives the unseen mark | MET | crates/mu-model/src/server.rs:277 — "Some(EventKind::EVENT_KIND_LINE) => is_game(event),"; crates/mu-model/src/server.rs:303 — ".any(\|key\| loud_keys.contains(key) && (!prompt \|\| key.owner != Owner::All))"; crates/mu-model/src/server.rs:298 — ".filter(\|name\| !name.is_internal() && !layout.is_quiet(name))"; crates/mu-model/tests/unseen.rs:131 — "assert!(!marks(&rig, \|rig\| rig.line_in(BRYN, "quiet", &["chat"])));"; crates/mu-model/tests/unseen.rs:317 — "assert!(!marks(&rig, \|rig\| rig.next_event(prompt_in("> ", &["chat"]))));"; crates/mu-model/tests/unseen.rs:247 — "assert!(marks(&rig, \|rig\| rig.next_event(echo)));" |  | 5 |
-| Other events give no unseen mark | MET | crates/mu-model/src/server.rs:287 — "event.source.as_known() == Some(Source::SOURCE_SCRIPT)"; crates/mu-model/src/server.rs:289 — "_ => false,"; crates/mu-model/tests/unseen.rs:288 — "let rig = with_streams(&["main", "sent"], &[]);"; crates/mu-model/tests/unseen.rs:283 — "assert!(!marks(&rig, \|rig\| rig.next_event(sent_event(BRYN, 0, "look"))));"; crates/mu-model/tests/unseen.rs:165 — "assert!(!marks(&rig, \|rig\| rig.next_event(connected())));" |  | 5 |
-| A lost connection gives the unseen mark | MET | crates/mu-model/src/server.rs:190 — "&& self.session.at(index).state() == WorldStatus::Connected;"; crates/mu-model/src/server.rs:201 — "let goes = self.session.ask_again();"; crates/mu-model/tests/unseen.rs:336 — "assert!(marks(&rig, \|rig\| rig.next_event(disconnected())));"; crates/mu-model/tests/unseen.rs:388 — ".any(\|effect\| matches!(effect, Effect::ListWorlds))"; crates/mu-model/tests/unseen.rs:182 — "assert!(!marks(&rig, \|rig\| rig.next_event(disconnected())));" |  | 5 |
-| A returned send gives the unseen mark | MET | crates/mu-model/src/texts.rs:196 — "self.session.mark_unseen(index);"; crates/mu-model/tests/unseen.rs:199 — "assert!(unseen(&rig, ARIA));" |  | 5 |
-| The mark reads the streams as the outputs show them | MET | crates/mu-model/src/server.rs:208 — "Streams::from_wire(&event.streams)"; crates/mu-model/src/server.rs:291 — "if !counts \|\| keys.is_empty() {"; crates/mu-model/tests/unseen.rs:300 — "let rig = with_layout(&["main", "chat"], &["chat"], &["chat"], &[]);"; crates/mu-model/tests/unseen.rs:329 — "assert!(marks(&rig, \|rig\| rig.line_in(BRYN, "news", &["Bad Name!"])));" |  | 5 |
-| A prompt with no visible text gives no unseen mark | MET | crates/mu-model/src/server.rs:280 — "&& !convert(&event.text, &mut world.style())"; crates/mu-model/tests/unseen.rs:323 — "assert!(!marks(&rig, \|rig\| rig.prompt(BRYN, "\\u{1b}[1m")));"; crates/mu-model/tests/unseen.rs:159 — "assert!(!marks(&rig, \|rig\| rig.prompt(BRYN, "")));" |  | 5 |
-| The current world never gets the unseen mark | MET | crates/mu-model/src/state/session.rs:456 — "self.focus != Some(index) && !std::mem::replace(&mut self.worlds[index].unseen, true)"; crates/mu-model/tests/unseen.rs:344 — "assert!(!unseen(&rig, ARIA));"; crates/mu-model/tests/unseen.rs:354 — "assert!(!unseen(&rig, BRYN));" |  | 5 |
-| Alt and an arrow change the current world | MET | crates/mu-tui/src/keymap.rs:765 — "keymap.bind(Chord::with(code, Modifiers::ALT), EntryId::of(entry));"; crates/mu-tui/src/keymap.rs:751 — "keymap.bind(Chord::ctrl('n'), EntryId::of("history-next"));"; crates/mu-model/src/commands.rs:537 — "after.iter().chain(before).find_map(shown)"; crates/mu-tui/tests/app.rs:429 — "assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");"; crates/mu-tui/tests/app.rs:484 — "("[alpha/aria] beta/bryn*", "[alpha/aria] beta/bryn*")"; crates/mu-tui/tests/app.rs:445 — "assert_eq!(top(&mut app), "[alpha/aria] beta/bryn");" |  | 5 |
-| The tab of a world marks unseen news | MET | crates/mu-model/src/server.rs:289 — "_ => false,"; crates/mu-model/src/server.rs:211 — "if (lost \|\| self.is_news(index, event, &streams, &keys)) && self.session.mark_unseen(index)"; crates/mu-model/src/state/session.rs:431 — "self.worlds[index].unseen = false;"; crates/mu-tui/src/view.rs:941 — "let mark = if world.unseen { "*" } else { "" };"; crates/mu-tui/tests/app.rs:2829 — "with_echo_layout(&mut app, SENT_WITH_TABS, "hide");"; crates/mu-tui/tests/app.rs:2834 — "assert_eq!(top(&mut app), "[alpha/aria] beta/bryn");"; crates/mu-tui/tests/app.rs:2960 — "assert_eq!(top(&mut app), "[alpha/aria] beta/bryn");"; crates/mu-tui/tests/app.rs:503 — "assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");" |  | 5 |
+| A shown line gives the unseen mark | MET | crates/mu-model/src/server.rs:277 — "Some(EventKind::EVENT_KIND_LINE) => is_game(event),"; crates/mu-model/src/server.rs:298 — ".filter(\|name\| !name.is_internal() && !layout.is_quiet(name))"; crates/mu-model/src/server.rs:303 — "loud_keys.contains(key) && !(prompt && matches!(key.owner, Owner::Worlds(_)))"; crates/mu-model/tests/unseen.rs:131 — "assert!(!marks(&rig, \|rig\| rig.line_in(BRYN, "quiet", &["chat"])));"; crates/mu-model/tests/unseen.rs:317 — "assert!(!marks(&rig, \|rig\| rig.next_event(prompt_in("> ", &["chat"]))));"; crates/mu-model/tests/unseen.rs:311 — "assert!(marks(&rig, \|rig\| rig.line_in(BRYN, "news", &["chat"])));" |  | 6 |
+| Other events give no unseen mark | MET | crates/mu-model/src/server.rs:286 — "Some(EventKind::EVENT_KIND_ECHO) => {"; crates/mu-model/src/server.rs:289 — "_ => false,"; crates/mu-model/src/server.rs:178 — "if event.kind.as_known() == Some(EventKind::EVENT_KIND_TYPED) {"; crates/mu-model/tests/unseen.rs:283 — "assert!(!marks(&rig, \|rig\| rig.next_event(sent_event(BRYN, 0, "look"))));"; crates/mu-model/tests/unseen.rs:288 — "let rig = with_streams(&["main", "sent"], &[]);"; crates/mu-model/tests/unseen.rs:165 — "assert!(!marks(&rig, \|rig\| rig.next_event(connected())));" |  | 6 |
+| A lost connection gives the unseen mark | MET | crates/mu-model/src/server.rs:189 — "let lost = event.kind.as_known() == Some(EventKind::EVENT_KIND_DISCONNECTED)"; crates/mu-model/src/server.rs:201 — "let goes = self.session.ask_again();"; crates/mu-model/src/server.rs:211 — "if (lost \|\| self.is_news(index, event, &streams, &keys)) && self.session.mark_unseen(index)"; crates/mu-model/tests/unseen.rs:334 — "let rig = with_streams(&["chat"], &[]);"; crates/mu-model/tests/unseen.rs:182 — "assert!(!marks(&rig, \|rig\| rig.next_event(disconnected())));"; crates/mu-model/tests/unseen.rs:388 — ".any(\|effect\| matches!(effect, Effect::ListWorlds))" |  | 6 |
+| A returned send gives the unseen mark | MET | crates/mu-model/src/texts.rs:196 — "self.session.mark_unseen(index);"; crates/mu-model/tests/unseen.rs:198 — "rig.refuse(&send, "down");"; crates/mu-model/tests/unseen.rs:199 — "assert!(unseen(&rig, ARIA));" |  | 6 |
+| The mark reads the streams as the outputs show them | MET | crates/mu-model/src/server.rs:208 — "Streams::from_wire(&event.streams)"; crates/mu-model/src/server.rs:302 — "keys.iter().any(\|key\| {"; crates/mu-model/tests/unseen.rs:300 — "let rig = with_layout(&["main", "chat"], &["chat"], &["chat"], &[]);"; crates/mu-model/tests/unseen.rs:329 — "assert!(marks(&rig, \|rig\| rig.line_in(BRYN, "news", &["Bad Name!"])));" |  | 6 |
+| A prompt with no visible text gives no unseen mark | MET | crates/mu-model/src/server.rs:280 — "&& !convert(&event.text, &mut world.style())"; crates/mu-model/tests/unseen.rs:159 — "assert!(!marks(&rig, \|rig\| rig.prompt(BRYN, "")));"; crates/mu-model/tests/unseen.rs:323 — "assert!(!marks(&rig, \|rig\| rig.prompt(BRYN, "\\u{1b}[1m")));" |  | 6 |
+| The current world never gets the unseen mark | MET | crates/mu-model/src/state/session.rs:456 — "self.focus != Some(index) && !std::mem::replace(&mut self.worlds[index].unseen, true)"; crates/mu-model/tests/unseen.rs:344 — "assert!(!unseen(&rig, ARIA));"; crates/mu-model/tests/unseen.rs:354 — "assert!(!unseen(&rig, BRYN));" |  | 6 |
+| Alt and an arrow change the current world | MET | crates/mu-tui/src/keymap.rs:765 — "keymap.bind(Chord::with(code, Modifiers::ALT), EntryId::of(entry));"; crates/mu-tui/src/keymap.rs:760 — "(KeyCode::Right, "world-next"),"; crates/mu-tui/tests/app.rs:429 — "assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");"; crates/mu-tui/tests/app.rs:445 — "assert_eq!(top(&mut app), "[alpha/aria] beta/bryn");"; crates/mu-tui/tests/app.rs:484 — "("[alpha/aria] beta/bryn*", "[alpha/aria] beta/bryn*")"; crates/mu-tui/tests/app.rs:453 — "assert_eq!(top(&mut app), "no worlds");" |  | 6 |
+| The tab of a world marks unseen news | MET | crates/mu-model/src/server.rs:211 — "if (lost \|\| self.is_news(index, event, &streams, &keys)) && self.session.mark_unseen(index)"; crates/mu-model/src/server.rs:289 — "_ => false,"; crates/mu-model/src/state/session.rs:431 — "self.worlds[index].unseen = false;"; crates/mu-tui/src/view.rs:941 — "let mark = if world.unseen { "*" } else { "" };"; crates/mu-tui/tests/app.rs:2829 — "with_echo_layout(&mut app, SENT_WITH_TABS, "hide");"; crates/mu-tui/tests/app.rs:2834 — "assert_eq!(top(&mut app), "[alpha/aria] beta/bryn");"; crates/mu-tui/tests/app.rs:2959 — "assert_eq!(sent_rows(&mut app), ["beta/bryn: > @@"]);"; crates/mu-tui/tests/app.rs:503 — "assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");" |  | 6 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| A line in main | crates/mu-model/tests/unseen.rs: a_shown_line_marks | covered | pass | 5 |
-| A line of another shown stream | crates/mu-model/tests/unseen.rs: a_shown_line_of_another_stream_marks | covered | pass | 5 |
-| A line that no output shows | crates/mu-model/tests/unseen.rs: a_line_that_no_output_shows_does_not_mark | covered | pass | 5 |
-| A shown line of a quiet stream | crates/mu-model/tests/unseen.rs: a_shown_line_of_a_quiet_stream_does_not_mark | covered | pass | 5 |
-| A line of a quiet stream and a stream that is not quiet | crates/mu-model/tests/unseen.rs: a_line_of_a_quiet_and_a_loud_stream_marks | covered | pass | 5 |
-| A line that only an output of all worlds shows | crates/mu-model/tests/unseen.rs: a_line_that_only_an_output_of_all_worlds_shows_marks | covered | pass | 5 |
-| A prompt with text | crates/mu-model/tests/unseen.rs: a_prompt_with_text_marks | covered | pass | 5 |
-| A prompt that no output shows | crates/mu-model/tests/unseen.rs: a_prompt_that_no_output_shows_does_not_mark | covered | pass | 5 |
-| A prompt that only an output of all worlds shows | crates/mu-model/tests/unseen.rs: a_prompt_that_only_an_output_of_all_worlds_shows_does_not_mark | covered | pass | 5 |
-| A custom event of a script | crates/mu-model/tests/unseen.rs: a_custom_event_that_an_output_shows_marks | covered | pass | 5 |
-| A custom event that no output shows | crates/mu-model/tests/unseen.rs: a_custom_event_that_no_output_shows_does_not_mark | covered | pass | 5 |
-| An echo event of a script | crates/mu-model/tests/unseen.rs: the_echo_of_a_script_marks | covered | pass | 5 |
-| A connect | crates/mu-model/tests/unseen.rs: a_connect_does_not_mark | covered | pass | 5 |
-| A login | crates/mu-model/tests/unseen.rs: a_login_does_not_mark | covered | pass | 5 |
-| A message | crates/mu-model/tests/unseen.rs: a_message_does_not_mark | covered | pass | 5 |
-| A script error | crates/mu-model/tests/unseen.rs: a_script_error_does_not_mark | covered | pass | 5 |
-| The echo of a send | crates/mu-model/tests/unseen.rs: the_echo_of_a_send_does_not_mark | covered | pass | 5 |
-| The echo of a send that an output shows | crates/mu-model/tests/unseen.rs: the_echo_of_a_send_that_an_output_shows_does_not_mark | covered | pass | 5 |
-| The send of a script | crates/mu-model/tests/unseen.rs: the_send_of_a_script_does_not_mark | covered | pass | 5 |
-| An echo event of the player | crates/mu-model/tests/unseen.rs: an_echo_event_does_not_mark | covered | pass | 5 |
-| The connection drops | crates/mu-model/tests/unseen.rs: a_lost_connection_marks | covered | pass | 5 |
-| A lost connection that no output shows | crates/mu-model/tests/unseen.rs: a_lost_connection_that_no_output_shows_marks | covered | pass | 5 |
-| A list that is older than a connect | crates/mu-model/tests/unseen.rs: a_lost_connection_after_a_list_older_than_a_connect_marks | covered | pass | 5 |
-| A failed attempt to reconnect | crates/mu-model/tests/unseen.rs: a_failed_attempt_to_reconnect_does_not_mark | covered | pass | 5 |
-| A world that never connected | crates/mu-model/tests/unseen.rs: a_disconnect_of_a_world_that_was_not_connected_does_not_mark | covered | pass | 5 |
-| A refused send of a world that is not the current world | crates/mu-model/tests/unseen.rs: a_returned_send_marks | covered | pass | 5 |
-| A line that an omit hides | crates/mu-model/tests/unseen.rs: a_line_that_an_omit_hides_does_not_mark | covered | pass | 5 |
-| A line with a bad stream name | crates/mu-model/tests/unseen.rs: a_line_with_a_bad_stream_name_marks | covered | pass | 5 |
-| An empty prompt | crates/mu-model/tests/unseen.rs: an_empty_prompt_does_not_mark | covered | pass | 5 |
-| A prompt of only a color code | crates/mu-model/tests/unseen.rs: a_prompt_of_only_a_color_code_does_not_mark | covered | pass | 5 |
-| A line of the current world | crates/mu-model/tests/unseen.rs: a_line_of_the_current_world_does_not_mark | covered | pass | 5 |
-| The connection of the current world drops | crates/mu-model/tests/unseen.rs: a_lost_connection_of_the_current_world_does_not_mark | covered | pass | 5 |
-| Next world | crates/mu-tui/tests/app.rs: alt_right_moves_focus | covered | pass | 5 |
-| The second pair | crates/mu-tui/tests/app.rs: the_second_pair_moves_the_focus | covered | pass | 5 |
-| Ctrl+N and Ctrl+P keep the current world | crates/mu-tui/tests/app.rs: ctrl_n_and_ctrl_p_keep_the_focus | covered | pass | 5 |
-| Wrap around | crates/mu-tui/tests/app.rs: alt_left_wraps_around | covered | pass | 5 |
-| Next world wraps at the end | crates/mu-tui/tests/app.rs: alt_right_wraps_at_the_end | covered | pass | 5 |
-| Keys with no world | crates/mu-tui/tests/app.rs: keys_with_no_world | covered | pass | 5 |
-| One world stays the current world | crates/mu-tui/tests/app.rs: one_world_keeps_focus | covered | pass | 5 |
-| Activity mark | crates/mu-tui/tests/app.rs: activity_mark | covered | pass | 5 |
-| An anti-idle line gives no mark | crates/mu-tui/tests/app.rs: an_anti_idle_line_gives_no_mark | covered | pass | 5 |
-| An anti-idle line in an output of all worlds gives no mark | crates/mu-tui/tests/app.rs: an_anti_idle_line_in_a_pane_of_all_worlds_gives_no_mark | covered | pass | 5 |
-| The reply to an anti-idle line gives a mark | crates/mu-tui/tests/app.rs: the_reply_to_an_anti_idle_line_gives_a_mark | covered | pass | 5 |
-| An anti-idle line keeps a mark | crates/mu-tui/tests/app.rs: an_anti_idle_line_keeps_a_mark | covered | pass | 5 |
-| A hidden echo gives no mark | crates/mu-tui/tests/app.rs: a_hidden_echo_gives_no_mark | covered | pass | 5 |
+| A line in main | crates/mu-model/tests/unseen.rs: a_shown_line_marks | covered | pass | 6 |
+| A line of another shown stream | crates/mu-model/tests/unseen.rs: a_shown_line_of_another_stream_marks | covered | pass | 6 |
+| A line that no output shows | crates/mu-model/tests/unseen.rs: a_line_that_no_output_shows_does_not_mark | covered | pass | 6 |
+| A shown line of a quiet stream | crates/mu-model/tests/unseen.rs: a_shown_line_of_a_quiet_stream_does_not_mark | covered | pass | 6 |
+| A line of a quiet stream and a stream that is not quiet | crates/mu-model/tests/unseen.rs: a_line_of_a_quiet_and_a_loud_stream_marks | covered | pass | 6 |
+| A line that only an output of all worlds shows | crates/mu-model/tests/unseen.rs: a_line_that_only_an_output_of_all_worlds_shows_marks | covered | pass | 6 |
+| A prompt with text | crates/mu-model/tests/unseen.rs: a_prompt_with_text_marks | covered | pass | 6 |
+| A prompt that no output shows | crates/mu-model/tests/unseen.rs: a_prompt_that_no_output_shows_does_not_mark | covered | pass | 6 |
+| A prompt that only an output of all worlds shows | crates/mu-model/tests/unseen.rs: a_prompt_that_only_an_output_of_all_worlds_shows_does_not_mark | covered | pass | 6 |
+| A custom event of a script | crates/mu-model/tests/unseen.rs: a_custom_event_that_an_output_shows_marks | covered | pass | 6 |
+| A custom event that no output shows | crates/mu-model/tests/unseen.rs: a_custom_event_that_no_output_shows_does_not_mark | covered | pass | 6 |
+| An echo event of a script | crates/mu-model/tests/unseen.rs: the_echo_of_a_script_marks | covered | pass | 6 |
+| A connect | crates/mu-model/tests/unseen.rs: a_connect_does_not_mark | covered | pass | 6 |
+| A login | crates/mu-model/tests/unseen.rs: a_login_does_not_mark | covered | pass | 6 |
+| A message | crates/mu-model/tests/unseen.rs: a_message_does_not_mark | covered | pass | 6 |
+| A script error | crates/mu-model/tests/unseen.rs: a_script_error_does_not_mark | covered | pass | 6 |
+| The echo of a send | crates/mu-model/tests/unseen.rs: the_echo_of_a_send_does_not_mark | covered | pass | 6 |
+| The echo of a send that an output shows | crates/mu-model/tests/unseen.rs: the_echo_of_a_send_that_an_output_shows_does_not_mark | covered | pass | 6 |
+| The send of a script | crates/mu-model/tests/unseen.rs: the_send_of_a_script_does_not_mark | covered | pass | 6 |
+| An echo event of the player | crates/mu-model/tests/unseen.rs: an_echo_event_does_not_mark | covered | pass | 6 |
+| The connection drops | crates/mu-model/tests/unseen.rs: a_lost_connection_marks | covered | pass | 6 |
+| A lost connection that no output shows | crates/mu-model/tests/unseen.rs: a_lost_connection_that_no_output_shows_marks | covered | pass | 6 |
+| A list that is older than a connect | crates/mu-model/tests/unseen.rs: a_lost_connection_after_a_list_older_than_a_connect_marks | covered | pass | 6 |
+| A failed attempt to reconnect | crates/mu-model/tests/unseen.rs: a_failed_attempt_to_reconnect_does_not_mark | covered | pass | 6 |
+| A world that never connected | crates/mu-model/tests/unseen.rs: a_disconnect_of_a_world_that_was_not_connected_does_not_mark | covered | pass | 6 |
+| A refused send of a world that is not the current world | crates/mu-model/tests/unseen.rs: a_returned_send_marks | covered | pass | 6 |
+| A line that an omit hides | crates/mu-model/tests/unseen.rs: a_line_that_an_omit_hides_does_not_mark | covered | pass | 6 |
+| A line with a bad stream name | crates/mu-model/tests/unseen.rs: a_line_with_a_bad_stream_name_marks | covered | pass | 6 |
+| An empty prompt | crates/mu-model/tests/unseen.rs: an_empty_prompt_does_not_mark | covered | pass | 6 |
+| A prompt of only a color code | crates/mu-model/tests/unseen.rs: a_prompt_of_only_a_color_code_does_not_mark | covered | pass | 6 |
+| A line of the current world | crates/mu-model/tests/unseen.rs: a_line_of_the_current_world_does_not_mark | covered | pass | 6 |
+| The connection of the current world drops | crates/mu-model/tests/unseen.rs: a_lost_connection_of_the_current_world_does_not_mark | covered | pass | 6 |
+| Next world | crates/mu-tui/tests/app.rs: alt_right_moves_focus | covered | pass | 6 |
+| The second pair | crates/mu-tui/tests/app.rs: the_second_pair_moves_the_focus | covered | pass | 6 |
+| Ctrl+N and Ctrl+P keep the current world | crates/mu-tui/tests/app.rs: ctrl_n_and_ctrl_p_keep_the_focus | covered | pass | 6 |
+| Wrap around | crates/mu-tui/tests/app.rs: alt_left_wraps_around | covered | pass | 6 |
+| Next world wraps at the end | crates/mu-tui/tests/app.rs: alt_right_wraps_at_the_end | covered | pass | 6 |
+| Keys with no world | crates/mu-tui/tests/app.rs: keys_with_no_world | covered | pass | 6 |
+| One world stays the current world | crates/mu-tui/tests/app.rs: one_world_keeps_focus | covered | pass | 6 |
+| Activity mark | crates/mu-tui/tests/app.rs: activity_mark | covered | pass | 6 |
+| An anti-idle line gives no mark | crates/mu-tui/tests/app.rs: an_anti_idle_line_gives_no_mark | covered | pass | 6 |
+| An anti-idle line in an output of all worlds gives no mark | crates/mu-tui/tests/app.rs: an_anti_idle_line_in_a_pane_of_all_the_worlds_gives_no_mark | covered | pass | 6 |
+| The reply to an anti-idle line gives a mark | crates/mu-tui/tests/app.rs: the_reply_to_an_anti_idle_line_gives_a_mark | covered | pass | 6 |
+| An anti-idle line keeps a mark | crates/mu-tui/tests/app.rs: an_anti_idle_line_keeps_a_mark | covered | pass | 6 |
+| A hidden echo gives no mark | crates/mu-tui/tests/app.rs: a_hidden_echo_gives_no_mark | covered | pass | 6 |
 
 ### Not run
 
@@ -114,57 +115,57 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(/focus|wraps|keys_with_no_world/)'` (round 5)
-- exit 0: `ls .changes/unreleased` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_shown_line_marks)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_shown_line_of_another_stream_marks)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_that_no_output_shows_does_not_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_shown_line_of_a_quiet_stream_does_not_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_of_a_quiet_and_a_loud_stream_marks)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_that_only_an_output_of_all_worlds_shows_marks)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_prompt_with_text_marks)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_prompt_that_no_output_shows_does_not_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_prompt_that_only_an_output_of_all_worlds_shows_does_not_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_custom_event_that_an_output_shows_marks)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_custom_event_that_no_output_shows_does_not_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=the_echo_of_a_script_marks)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_connect_does_not_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_login_does_not_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_message_does_not_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_script_error_does_not_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=the_echo_of_a_send_does_not_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=the_echo_of_a_send_that_an_output_shows_does_not_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=the_send_of_a_script_does_not_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=an_echo_event_does_not_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_lost_connection_marks)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_lost_connection_that_no_output_shows_marks)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_disconnect_of_a_world_that_was_not_connected_does_not_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_returned_send_marks)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_that_an_omit_hides_does_not_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_with_a_bad_stream_name_marks)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=an_empty_prompt_does_not_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_prompt_of_only_a_color_code_does_not_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_of_the_current_world_does_not_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_lost_connection_of_the_current_world_does_not_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=alt_right_moves_focus)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_second_pair_moves_the_focus)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=ctrl_n_and_ctrl_p_keep_the_focus)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=alt_left_wraps_around)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=alt_right_wraps_at_the_end)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=keys_with_no_world)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=one_world_keeps_focus)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=activity_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_anti_idle_line_gives_no_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_anti_idle_line_in_a_pane_of_all_worlds_gives_no_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_reply_to_an_anti_idle_line_gives_a_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_anti_idle_line_keeps_a_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hidden_echo_gives_no_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_lost_connection_after_a_list_older_than_a_connect_marks)'` (round 5)
-- exit 0: `mise run check` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-model --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_failed_attempt_to_reconnect_does_not_mark)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(/focus|wraps|keys_with_no_world/)'` (round 6)
+- exit 0: `ls .changes/unreleased` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_shown_line_marks)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_shown_line_of_another_stream_marks)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_that_no_output_shows_does_not_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_shown_line_of_a_quiet_stream_does_not_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_of_a_quiet_and_a_loud_stream_marks)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_that_only_an_output_of_all_worlds_shows_marks)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_prompt_with_text_marks)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_prompt_that_no_output_shows_does_not_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_prompt_that_only_an_output_of_all_worlds_shows_does_not_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_custom_event_that_an_output_shows_marks)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_custom_event_that_no_output_shows_does_not_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=the_echo_of_a_script_marks)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_connect_does_not_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_login_does_not_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_message_does_not_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_script_error_does_not_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=the_echo_of_a_send_does_not_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=the_echo_of_a_send_that_an_output_shows_does_not_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=the_send_of_a_script_does_not_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=an_echo_event_does_not_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_lost_connection_marks)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_lost_connection_that_no_output_shows_marks)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_disconnect_of_a_world_that_was_not_connected_does_not_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_returned_send_marks)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_that_an_omit_hides_does_not_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_with_a_bad_stream_name_marks)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=an_empty_prompt_does_not_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_prompt_of_only_a_color_code_does_not_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_of_the_current_world_does_not_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_lost_connection_of_the_current_world_does_not_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=alt_right_moves_focus)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_second_pair_moves_the_focus)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=ctrl_n_and_ctrl_p_keep_the_focus)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=alt_left_wraps_around)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=alt_right_wraps_at_the_end)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=keys_with_no_world)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=one_world_keeps_focus)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=activity_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_anti_idle_line_gives_no_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_reply_to_an_anti_idle_line_gives_a_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_anti_idle_line_keeps_a_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hidden_echo_gives_no_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_lost_connection_after_a_list_older_than_a_connect_marks)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-model --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_failed_attempt_to_reconnect_does_not_mark)'` (round 6)
+- exit 0: `mise run check` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_anti_idle_line_in_a_pane_of_all_the_worlds_gives_no_mark)'` (round 6)
 
 ## Dropped
 
@@ -172,15 +173,18 @@ None.
 
 ## Lens notes
 
-- verify: unlisted-edge: on_listed calls learn even for a reply that can be older than a connect (crates/mu-model/src/server.rs:355), so between that stale reply (state Reconnecting) and the list that the core asks again, a disconnect of a live connection gives no mark. The requirement keys the mark on the state that the core holds, so no scenario gives a wrong result, and Not covered does not list it.
-- verify: The SHALL sentence of 'Other events give no unseen mark' also names an anti-idle input and a typed text. The code holds both: a typed event returns at crates/mu-model/src/server.rs:178-181 before the mark, and an input of the system falls to the arm `_ => false` of is_news. No scenario of this requirement names them; the anti-idle tests of crates/mu-tui/tests/app.rs belong to batch 2.
-- verify: Read checks of tasks 3.1 (docs/src/content/docs/guides/client.md, part The unseen mark) and 3.2 (docs/src/content/docs/guides/layouts.md, part Quiet streams) hold at head.
-- verify: No task is open: apply.json lists 10 of 10 done.
-- verify: Invariants I1, I2 and I3 of design.md: each Enforced path holds its check (session.rs:455 mark_unseen focus check, server.rs:273 is_news), and each named Test exists.
-- verify: Prior rows R-1, R-3 to R-8 and R-11 of this batch are gone at head: is_news intersects both routes (server.rs:301-303), the omit, bad-name, color-code and script-send tests exist, the lost-connection test with no shown output uses a layout that shows only chat, and an_echo_event_does_not_mark now uses a layout that shows sent with no quiet stream.
-- verify: R-12 and R-14 hold no more: a_hidden_echo_gives_no_mark now uses SENT_WITH_TABS through with_echo_layout, whose layout file has no quiet line, so sent is not quiet and the output sent shows it. keys and loud_keys both hold the sent pane, so only the kind rule of is_news (an input falls to `_ => false`) stops the mark, and the test fails if is_news accepts an input of the player.
-- verify: an_anti_idle_line_gives_no_mark runs in the default layout, where no output shows sent and sent is quiet, so the route alone also refuses the mark there. The clause 'whatever the layout shows' of the requirement is proved by an_anti_idle_line_in_a_pane_of_all_worlds_gives_no_mark, where sent shows in a pane of all worlds and is not quiet, so that test fails if is_news counts an anti-idle input. The test is unchanged by the diff.
-- verify: D5 holds: crates/mu-tui/src has no change, and tab_spans in crates/mu-tui/src/view.rs draws `*` from the field unseen of the snapshot.
+- verify: All 51 verification runs passed (exit 0), including mise run check and the full mu-model and mu-tui app suites.
+- verify: Read checks of tasks 3.1 (guides/client.md, section The unseen mark) and 3.2 (guides/layouts.md, section Quiet streams) hold: client.md lists the events that mark, says a lost connection marks, and says a failed attempt to reconnect and the echo of a send do not; layouts.md says the lines of a quiet stream give no mark even in an output that shows them.
+- verify: the_echo_of_a_send_does_not_mark runs on the layout default, where no output shows sent and sent is quiet, so the route alone also refuses the mark there. The scenario names the layout default, so the test proves its THEN; the kind rule of is_news for an input event is proved by the_echo_of_a_send_that_an_output_shows_does_not_mark, whose layout shows sent with no quiet stream.
+- verify: Prior row R-11 is gone: an_echo_event_does_not_mark now uses a layout that shows main and sent with no quiet stream, so an ECHO arm that accepted every source would mark and fail the test.
+- verify: The prompt check of is_news (Owner::Worlds) and the prompt path of on_event (key.owner.is_shared(), which matches Owner::Worlds) agree on which pane shows no prompt.
+- verify: Invariants I1 to I3: enforced at the named paths (mark_unseen in session.rs checks the focus; is_news and the lost check in server.rs), and each named test exists at head.
+- verify: No test of the change relies on a wait: the rig feeds each input to the core synchronously and reads the snapshot after it.
+- verify: R-12 and R-14 (prior rows, resolved): a_hidden_echo_gives_no_mark now uses SENT_WITH_TABS with echo hide. That layout shows the stream sent and has no quiet line, and route does not read the echo setting, so keys and loud_keys both hold the sent pane. The test now fails if is_news accepts an input of the player. Nothing raised again.
+- verify: an_anti_idle_line_gives_no_mark runs in the default layout, where no output shows sent, so the route alone refuses the mark there. The kind rule for an anti-idle input is proved by an_anti_idle_line_in_a_pane_of_all_the_worlds_gives_no_mark: its shared sent pane is in keys and in loud_keys, and an input is no prompt, so that test fails without the kind rule.
+- verify: activity_mark gives only the game line of the reply and does not send ping through the API. The THEN (beta/bryn* and then [beta/bryn] with no *) is asserted exactly, and the echo of the send gives no mark by the rule of is_news, so the missing send step weakens no THEN.
+- verify: The keys of the requirement 'Alt and an arrow change the current world' are unchanged by the diff: crates/mu-tui/src/keymap.rs binds Alt with Right/Down to world-next and Left/Up to world-prev. The seven key tests passed in verification-runs.txt, lines 33 to 39.
+- verify: Read checks of tasks.md are left to batch 1, as the batch rule says.
 
 ## Ledger
 
@@ -206,21 +210,21 @@ None.
 | path | content | patch |
 |---|---|---|
 | .changes/unreleased/Fixed-20261220-164937.691.yaml | 7b7e42dca2cc8a99691b2f91bf7b30524cab1556 | sha256:35016c8f58e0aae6c9be28bb2c6125caf1eb34a85033bd9d1e0e35df8d7e7ef0 |
-| crates/mu-model/src/server.rs | b985c86132ac15f0fecf45c1aa4b2592a744b34e | sha256:49b062fc291f7bbe4f1495e219e9d855f6d34abc19012f4cbc1ec137d99d18eb |
-| crates/mu-model/tests/support/mod.rs | 3d9be44c1ffd468094b1f2b157b0479c91270b97 | sha256:2cf330094c312c99ebb9916977e4be5ed9a8ec8705c1cc10595099bccad74126 |
-| crates/mu-model/tests/unseen.rs | 90a990d5a63f22db1f819958545371accb96c7ff | sha256:def1760f2cb501c6a9d3127a724142c5d3f692247557fd3c8d12c07baff552f6 |
-| crates/mu-tui/tests/app.rs | 794fe651dc3dc3f99fd620fd57bfbae047413fff | sha256:54904513bde854836aa4a1170bdcad8121e38648655199c6eeaf0d93b1a80851 |
-| docs/src/content/docs/guides/client.md | 70fdea4564eff1b3ddf601a50ae1761a5c79b7c6 | sha256:323a114f90eb6b5d4787eb0f828364a96944a3b5a521d41630e526d65d597c4d |
+| crates/mu-model/src/server.rs | 3df4837b7701624db4b5d5ac4fb117956c8a6f34 | sha256:9a3fb99042285caeac7626fad86f8ca1c733a8380350ca0a3c1842489596254a |
+| crates/mu-model/tests/support/mod.rs | 1d1a4c6d37a122be9a3d78f13b336dcfa019d92c | sha256:2cf330094c312c99ebb9916977e4be5ed9a8ec8705c1cc10595099bccad74126 |
+| crates/mu-model/tests/unseen.rs | 804673871a219dabae8f11ff8280987e25227034 | sha256:f6a53510ceefac1e0d0c756cdf1812d2286b0dc01dedac86c84aba8cf9afea77 |
+| crates/mu-tui/tests/app.rs | 4f20a24d938d3edc8167dcec5166866ac7946a32 | sha256:54904513bde854836aa4a1170bdcad8121e38648655199c6eeaf0d93b1a80851 |
+| docs/src/content/docs/guides/client.md | f33d6557b0cb12058861cf84bb200084b7e4b2f4 | sha256:c341014e7c18a6e8241225b9ce764dbb8472d7808e2e51701354b6768fe8307e |
 | docs/src/content/docs/guides/first-run.md | bd12f7fd2acb713ddc89b3943515247febcede9c | sha256:d09b010883d073924eb9c5a9d97cd786ee3075c3ec365b7f864a74584791c0b8 |
-| docs/src/content/docs/guides/layouts.md | b6e4e6e2ba18a7beea5dd08c445bc4c554475999 | sha256:d700f6e8cca8e58fc576f10fb3faa86ae47e5482e87514983155451a6cf66ff4 |
+| docs/src/content/docs/guides/layouts.md | 2a956c574f18d3bd5a010453836ee25dd5f0ac02 | sha256:d700f6e8cca8e58fc576f10fb3faa86ae47e5482e87514983155451a6cf66ff4 |
 | openspec/changes/activity-mark/.openspec.yaml | 211f73ac57112b78df283b56626a80bc44853b15 |  |
 | openspec/changes/activity-mark/clarify.md | 36bcb2a069bfa41484ea40d1fa9dce55bf5c3478 |  |
-| openspec/changes/activity-mark/design.md | 5dd0f78cf21f5f6a3d2955d66bb51b22c60451e2 |  |
+| openspec/changes/activity-mark/design.md | 81eb48c596577a55fd7c1de48826a748e909329a |  |
 | openspec/changes/activity-mark/explore.md | 78aaf58b42598609c0fd8d40761b1c2ba606317c |  |
-| openspec/changes/activity-mark/proposal.md | b44e71723bcfd17e8e4b96ec2a049cf2826cb77b |  |
-| openspec/changes/activity-mark/specs/client-model/spec.md | 46419f06fdc269041a6d7a4b6dc0aa379ca16a51 |  |
-| openspec/changes/activity-mark/specs/terminal-client/spec.md | 942a57eca95712499a86a6845bef33f128b7db30 |  |
-| openspec/changes/activity-mark/tasks.md | sha256:fea17245715b10bc7ad90be76303ad25aca8f2e13f2673dcf0d85e5d276d7d51 |  |
+| openspec/changes/activity-mark/proposal.md | 13ab1ef47ebae23f74113f96beecc62c070e821d |  |
+| openspec/changes/activity-mark/specs/client-model/spec.md | 8cab2ffa9253c0cd196e19e09086fe502cf7b6f9 |  |
+| openspec/changes/activity-mark/specs/terminal-client/spec.md | 032415f4a2de20152c0b5cde23c076333bf2999e |  |
+| openspec/changes/activity-mark/tasks.md | sha256:b0b4f39b9f61c32e82195febe012c69cbff53a10fbe52b1b93adb169553c9862 |  |
 | openspec/review.json | absent |  |
 
 ## Plan review (2026-12-20)
