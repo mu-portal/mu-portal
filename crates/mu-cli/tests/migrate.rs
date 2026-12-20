@@ -298,3 +298,78 @@ async fn a_configuration_path_that_is_a_file() {
         stderr(&output)
     );
 }
+
+// The step `output-worlds` on a layout file of 0.1.0.
+
+/// A layout file of 0.1.0 with an output `chat` of every world.
+const OLD_LAYOUT: &str = "place = [\"output\", \"editor below main\", \"output as chat right of main\"]\n\n[outputs.chat]\nall_worlds = true\n";
+
+/// A new private directory with the configuration of the layout file `OLD_LAYOUT`, and the path
+/// of that file.
+fn old_layout() -> (TempDir, PathBuf) {
+    let dir = private_tempdir();
+    let file = dir.path().join("clients/layouts/mine.toml");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, OLD_LAYOUT).unwrap();
+    (dir, file)
+}
+
+/// Runs `mu migrate` with `flags`, `--server` on the socket `s.sock` of `dir` and `MU_CONFIG` set
+/// to `dir`.
+async fn migrate_config(dir: &Path, flags: &[&str]) -> Output {
+    let url = server_url(&dir.join("s.sock"));
+    let mut args = vec!["migrate", "--server", url.as_str()];
+    args.extend_from_slice(flags);
+    mu_async(&args, &[("MU_CONFIG", dir.to_str())]).await
+}
+
+#[tokio::test]
+async fn the_plan_of_the_step() {
+    let (dir, file) = old_layout();
+    let output = migrate_config(dir.path(), &[]).await;
+    let out = stdout(&output);
+    assert!(
+        out.lines().any(
+            |line| line.contains("clients/layouts/mine.toml") && line.contains("output-worlds")
+        ) && out
+            .lines()
+            .any(|line| line.contains("nothing written") && line.contains("mu migrate --apply")),
+        "{out}{}",
+        stderr(&output)
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), OLD_LAYOUT);
+}
+
+#[tokio::test]
+async fn the_apply_of_the_step() {
+    let (dir, file) = old_layout();
+    let output = migrate_config(dir.path(), &["--apply"]).await;
+    let after = fs::read_to_string(&file).unwrap();
+    assert!(
+        output.status.success()
+            && after.contains("worlds = [\"*\"]")
+            && !after.contains("all_worlds"),
+        "{after}{}{}",
+        stdout(&output),
+        stderr(&output)
+    );
+    assert_eq!(
+        fs::read_to_string(beside(&file, ".before-output-worlds")).unwrap(),
+        OLD_LAYOUT
+    );
+}
+
+#[tokio::test]
+async fn the_restore_of_the_step() {
+    let (dir, file) = old_layout();
+    let applied = migrate_config(dir.path(), &["--apply"]).await;
+    assert!(applied.status.success(), "{}", stderr(&applied));
+    let output = migrate_config(dir.path(), &["--restore", "--apply"]).await;
+    assert!(
+        output.status.success(),
+        "{}{}",
+        stdout(&output),
+        stderr(&output)
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), OLD_LAYOUT);
+}

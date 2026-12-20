@@ -606,3 +606,32 @@ async fn a_configuration_path_that_is_a_file() {
     );
     exits(&output, 1);
 }
+
+// The step `output-worlds` on a layout file of 0.1.0.
+
+#[tokio::test]
+async fn mu_doctor_before_and_after_the_step() {
+    let (_dir, path) = new_dir();
+    let conf = base_conf(&path).file(
+        "clients/layouts/mine.toml",
+        "place = [\"output\", \"editor below main\", \"output as chat right of main\"]\n\n[outputs.chat]\nall_worlds = true\n",
+    );
+    let socket = path.join("s.sock");
+    let env = [("MU_CONFIG", conf.path().to_str())];
+    let before = doctor(&socket, &[], &env).await;
+    let old: Vec<String> = lines_of(&before, "configuration")
+        .into_iter()
+        .filter(|line| line.contains("clients/layouts/mine.toml"))
+        .collect();
+    assert_eq!(old.len(), 1, "{}{}", stdout(&before), stderr(&before));
+    holds(&old[0], &["problem", "output-worlds", "mu migrate --apply"]);
+    let url = server_url(&socket);
+    let migrated = mu_async(&["migrate", "--apply", "--server", url.as_str()], &env).await;
+    assert!(migrated.status.success(), "{}", stderr(&migrated));
+    let after = doctor(&socket, &[], &env).await;
+    assert!(
+        !stdout(&after).contains("clients/layouts/mine.toml"),
+        "{}",
+        stdout(&after)
+    );
+}

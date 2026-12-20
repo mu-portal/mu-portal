@@ -416,6 +416,20 @@ const SIDE: &[&str] = &[
 ];
 const TWO_LINES: &[&str] = &["output", "editor below main"];
 
+#[tokio::test]
+async fn the_old_field_all_worlds() {
+    let lines: Vec<&str> = SIDE
+        .iter()
+        .copied()
+        .chain(["[outputs.side]", "all_worlds = true"])
+        .collect();
+    bad_layout(
+        &lines,
+        &[FILE, "all_worlds", "output-worlds", "mu migrate --apply"],
+    )
+    .await;
+}
+
 /// Runs `mu layout plan-show mine` over the layout file `content`.
 async fn show_file(content: &str) -> Output {
     let dir = ConfigDir::empty().file(FILE, content);
