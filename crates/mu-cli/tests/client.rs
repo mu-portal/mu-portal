@@ -2804,7 +2804,7 @@ fn joined(rows: &[String]) -> String {
         .join(" ")
 }
 
-/// Runs `/block-hide tabs` and waits for the notice that names `/layout save`. The screen shows
+/// Runs `/block-hide tabs` and waits for the notice that names `/layout-save`. The screen shows
 /// no tabs, and the server holds no layout file.
 async fn not_saved(config: &ConfigDir, device: &str) {
     let (_session, mut client) = attached_as(&["alpha/aria"], config, device).await;
@@ -4799,7 +4799,7 @@ async fn a_layer_moves_the_history_search() {
 }
 
 #[tokio::test]
-async fn complete_is_not_a_command() {
+async fn completion_accept_is_not_a_command() {
     let (_session, mut client) = attached().await;
     client.send(b"/completion-accept\r");
     client
@@ -4812,7 +4812,7 @@ async fn complete_is_not_a_command() {
 }
 
 #[tokio::test]
-async fn complete_takes_another_key() {
+async fn completion_accept_takes_another_key() {
     let (mut session, mut client, _config) = with_layer(
         TWO_WORLDS,
         "[keys]\n\"alt+/\" = \"completion-accept\"\n\"tab\" = \"none\"\n",

@@ -341,7 +341,7 @@ impl State {
         }
     }
 
-    /// `/layout use <name>`: the field `layout` of the device layer takes `name`.
+    /// `/layout-use <name>`: the field `layout` of the device layer takes `name`.
     pub(crate) fn layout_use(&mut self, name: &str) {
         if self.choice() != Choice::Default {
             self.notice(
