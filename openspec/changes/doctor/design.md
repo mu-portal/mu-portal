@@ -88,9 +88,10 @@ A new module `crates/mu-server/src/migrate.rs` holds the type `Step` and the con
 A `Step` has:
 
 - `name`: lower case letters, digits and `-`. It names the copy and each line of output. A step that a release shipped keeps its name.
-- `files`: the kind of file that it reads: a world layer, `server.toml`, a client layer, or a layout file. The kinds follow the layout of the directory that `crates/mu-core/src/world/dir.rs` and the store define.
+- `kind`: the kind of file that it reads: a world layer, `server.toml`, a client layer, or a layout file. The kinds follow the layout of the directory that `crates/mu-core/src/world/dir.rs` and the store define.
 - `find`: a function from a `toml_edit::DocumentMut` to a bool, true for a file in the old form.
 - `apply`: a function that edits the `DocumentMut` in place.
+- `sample`: the text of a file in the old form, which the test of the step migrates.
 
 A function `check_names` refuses a list with a name that is empty, a name outside the rule, or a name that comes twice. The unit test `the_names_of_the_steps` runs it on a bad list, which it must refuse, and on `STEPS`, so the step of #543 meets it.
 
