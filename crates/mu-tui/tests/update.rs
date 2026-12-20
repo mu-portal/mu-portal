@@ -3876,12 +3876,12 @@ fn the_tiers_of_the_ranking() {
 #[test]
 fn a_whole_name_ranks_first() {
     use mu_model::rank::rank_words;
-    let texts = ["world-switch-1", "world-next", "focus"];
-    let ranked: Vec<&str> = rank_words("focus", &texts)
+    let texts = ["world-switch-1", "world-switch-2", "world-switch"];
+    let ranked: Vec<&str> = rank_words("world-switch", &texts)
         .into_iter()
         .map(|(place, _)| texts[place])
         .collect();
-    assert_eq!(ranked.first(), Some(&"focus"));
+    assert_eq!(ranked, ["world-switch", "world-switch-1", "world-switch-2"]);
 }
 
 #[test]

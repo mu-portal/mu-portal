@@ -2114,7 +2114,7 @@ fn connect_with_no_world_in_focus() {
 fn a_command_with_no_world_in_focus() {
     let mut app = app(&[]);
     assert_eq!(run_command(&mut app, "/help-toggle"), []);
-    assert!(help_has(&app, "connect"));
+    assert!(help_has(&app, "world-connect"));
 }
 
 /// Whether the open help modal has a line that holds `text`.
@@ -2149,7 +2149,10 @@ fn help_lists_the_entries() {
     let mut app = two_worlds();
     assert_eq!(run_command(&mut app, "/help-toggle"), []);
     assert_eq!(
-        (help_has(&app, "connect"), help_has(&app, "world-next")),
+        (
+            help_has(&app, "world-connect"),
+            help_has(&app, "world-next")
+        ),
         (true, true)
     );
 }
@@ -6046,7 +6049,7 @@ fn two_words_of_a_name() {
 #[test]
 fn no_loose_match_in_the_list_of_commands() {
     let mut app = two_worlds();
-    let buffer = palette_on(&mut app, 80, 24, "fcsnx");
+    let buffer = palette_on(&mut app, 80, 24, "wdcnt");
     assert_eq!(first_palette_row(&app, &buffer).trim_end(), "no match");
 }
 
@@ -6631,7 +6634,7 @@ fn undo_is_no_completion() {
 fn no_loose_match_of_a_name() {
     let mut app = app(&["alpha/aria"]);
     draw(&mut app);
-    type_text(&mut app, "/fon");
+    type_text(&mut app, "/wcn");
     ctrl_space(&mut app);
     let shown = screen(&mut app).iter().any(|row| row.contains("no match"));
     assert_eq!((menu_rows(&app), shown), (Some(Vec::new()), true));
@@ -7050,7 +7053,7 @@ proptest! {
 
 #[test]
 fn tab_takes_a_whole_name_first() {
-    // `focus` is the whole name of an entry, and `focus-next` and `focus-prev` also start with it.
+    // `world-switch` is the whole name of an entry, and `world-switch-1` also starts with it.
     let mut app = app(&["alpha/aria"]);
     type_text(&mut app, "/world-switch");
     press(&mut app, key(KeyCode::Tab));
@@ -7254,6 +7257,32 @@ fn a_resize_to_a_narrow_screen() {
     let mut app = open_disc_menu();
     let narrow = open_after_draw(&mut app, 2, 24);
     assert_eq!((narrow, app.input().as_str()), (false, "/disc"));
+}
+
+#[test]
+fn no_menu_with_no_room_beside_the_editor() {
+    // On 40 by 8, the long text gives the editor 2 rows, with 2 rows of output above it and 3
+    // below it, so the menu with its frame and one row fits on neither side.
+    let mut app = app(&["alpha/aria"]);
+    with_layout(
+        &mut app,
+        &[
+            "output",
+            "editor below main",
+            "output as low below editor, 1",
+        ],
+    );
+    sized(&mut app, 40, 8);
+    let text = format!("/world-connect {}", "a".repeat(220));
+    type_text(&mut app, &text);
+    sized(&mut app, 40, 8);
+    ctrl_space(&mut app);
+    let opened = app.modal().is_some();
+    sized(&mut app, 40, 8);
+    assert_eq!(
+        (opened, app.modal().is_none(), app.input()),
+        (false, true, text)
+    );
 }
 
 #[test]

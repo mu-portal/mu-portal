@@ -416,6 +416,7 @@ fn layout_commands() -> Vec<Command> {
         Command::LayoutEdit(text("3 output as side above main")),
         Command::LayoutSave(text("evening")),
         Command::LayoutUseWorld(text("mine")),
+        Command::LayoutForget,
         Command::LayoutNext,
     ]
 }

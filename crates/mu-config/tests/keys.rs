@@ -199,6 +199,16 @@ fn help_and_quit_bind_in_both_contexts() {
 }
 
 #[test]
+fn the_marks_bind_in_the_modal_table() {
+    let keys = BTreeMap::from([
+        ("f3".to_owned(), "search-mark".to_owned()),
+        ("f4".to_owned(), "search-range".to_owned()),
+        ("f5".to_owned(), "search-quote-preview".to_owned()),
+    ]);
+    assert!(check_keys(KeyContext::Modal, &keys).is_ok());
+}
+
+#[test]
 fn the_palette_on_a_key_of_a_layer() {
     for context in [KeyContext::Panes, KeyContext::Modal] {
         let keys = BTreeMap::from([("alt+p".to_owned(), "commands-toggle".to_owned())]);

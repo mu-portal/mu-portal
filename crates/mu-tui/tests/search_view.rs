@@ -427,7 +427,7 @@ fn the_list_of_commands_opens_the_view() {
     let modifiers = Modifiers::CONTROL.union(Modifiers::SHIFT);
     chord(&mut app, &journal, KeyCode::Char('p'), modifiers);
     assert_eq!(title(&app), Some("Commands"));
-    typed(&mut app, &journal, "search");
+    typed(&mut app, &journal, "search-open");
     key(&mut app, &journal, KeyCode::Enter);
     key(&mut app, &journal, KeyCode::Enter);
     assert_eq!(title(&app), Some("Search"));

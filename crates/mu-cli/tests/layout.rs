@@ -1297,6 +1297,25 @@ async fn describe_gives_each_block() {
 }
 
 #[tokio::test]
+async fn the_data_source_of_a_table() {
+    let dir = ConfigDir::empty().file(
+        "clients/layouts/mine.toml",
+        &with_tail(
+            &["output", "editor below main"],
+            "[outputs.main]\nomit = [\"pages\"]",
+        ),
+    );
+    let server = start(dir.path()).await;
+    let output = layout(&server, &["block-list", "mine"]).await;
+    let text = stdout(&output);
+    let main = text
+        .lines()
+        .find(|line| line.starts_with("1. main "))
+        .unwrap_or_else(|| panic!("no line of main: {text}"));
+    assert!(main.contains("without") && main.contains("pages"), "{main}");
+}
+
+#[tokio::test]
 async fn describe_of_an_unknown_layout() {
     let dir = ConfigDir::empty();
     let server = start(dir.path()).await;
