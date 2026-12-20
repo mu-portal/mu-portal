@@ -505,7 +505,7 @@ proptest! {
 
 // The search in the client: how it opens, its keys and how it ends.
 
-/// The world that has the focus in each test of the client.
+/// The current world in each test of the client.
 const ARIA: &str = "alpha/aria";
 
 /// `app` on a screen of `width` by `height`, after a draw.

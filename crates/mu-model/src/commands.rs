@@ -335,7 +335,7 @@ impl State {
         }
     }
 
-    /// Runs `text` as a command, or sends it to the world in focus of `seen`, whose editor held it.
+    /// Runs `text` as a command, or sends it to the current world of `seen`, whose editor held it.
     /// A text that the state took goes into the history of that world.
     pub(crate) fn send(&mut self, seen: &Seen, text: &str, mode: SendMode) -> Sent {
         let world = seen.focus.as_deref();

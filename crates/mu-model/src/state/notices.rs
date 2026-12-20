@@ -47,7 +47,7 @@ impl Shown {
         self.lasts.is_none_or(|lasts| now - self.since < lasts)
     }
 
-    /// Whether the notice shows at `now` with the world `focused` in focus.
+    /// Whether the notice shows at `now` with the world `focused` as the current world.
     fn shows(&self, focused: Option<&str>, now: i64) -> bool {
         self.lasts_at(now) && (self.owner == Owner::Client || self.owner.world() == focused)
     }
@@ -201,7 +201,7 @@ impl Notices {
         }
     }
 
-    /// The info notice that the statusline shows at `now` with the world `focused` in focus.
+    /// The info notice that the statusline shows at `now` with the world `focused` as the current world.
     pub(crate) fn status(&self, focused: Option<&str>, now: i64) -> Option<&Shown> {
         self.status
             .as_ref()

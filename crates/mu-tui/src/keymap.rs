@@ -621,7 +621,7 @@ impl Keymap {
         self.find(Chord::of_key(key))
     }
 
-    /// Ctrl+G, the default key of `leader`.
+    /// Ctrl+G, the default key of `leader-start`.
     #[must_use]
     pub const fn leader_chord() -> Chord {
         Chord::ctrl('g')
@@ -648,7 +648,7 @@ impl Keymap {
         ("leader c", "commands-toggle"),
     ];
 
-    /// Ctrl+Shift+P, the default key of `commands` in both contexts.
+    /// Ctrl+Shift+P, the default key of `commands-toggle` in both contexts.
     const fn palette_chord() -> Chord {
         Chord::with(
             KeyCode::Char('p'),

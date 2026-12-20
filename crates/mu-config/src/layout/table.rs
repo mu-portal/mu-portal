@@ -175,7 +175,7 @@ fn too_many(count: usize) -> LayoutError {
 }
 
 /// The checks of the tables against the plan: no table of `main` sets `all_worlds`, because `main`
-/// shows the world in focus, one output shows the stream `notices`, and no table names a block
+/// shows the current world, one output shows the stream `notices`, and no table names a block
 /// that is no `output`. A layout can leave out `main`, and the parser already refuses a second
 /// one.
 pub(super) fn check(
@@ -200,7 +200,7 @@ pub(super) fn check(
     {
         return Err(LayoutError::whole(
             MAIN,
-            "outputs.main.all_worlds: the output `main` shows the world in focus",
+            "outputs.main.all_worlds: the output `main` shows the current world",
         ));
     }
     let notices = [StreamName::notices()];

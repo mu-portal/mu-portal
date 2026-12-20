@@ -372,7 +372,7 @@ fn the_stream_ends_with_a_text_at_the_server() {
     );
 }
 
-// The entry send-stop ends the paced send of the world in focus
+// The entry send-stop ends the paced send of the current world
 
 #[test]
 fn a_stop_between_two_texts() {

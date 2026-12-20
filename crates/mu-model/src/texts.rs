@@ -174,7 +174,7 @@ impl State {
         }
     }
 
-    /// Stops the paced send of `world`, the world that the client showed in focus.
+    /// Stops the paced send of `world`, the world that the client showed as the current world.
     pub(crate) fn stop_paced(&mut self, world: Option<&str>) {
         let Some(world) = world else {
             self.hint(Level::Warning, &no_world("no send stops"));

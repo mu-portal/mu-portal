@@ -23,7 +23,7 @@ pub(crate) struct Editors {
     /// The ghost text and the undo steps of completion.
     completion: Completion,
     /// The editors whose next send does not go, because a load dropped text. None is for
-    /// a load that ended with no world in focus, and holds the next send of any editor.
+    /// a load that ended with no current world, and holds the next send of any editor.
     holds: HashSet<Option<PaneKey>>,
 }
 

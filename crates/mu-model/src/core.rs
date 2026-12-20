@@ -82,7 +82,7 @@ impl Core {
         self.shared.state().page(pane, before, count)
     }
 
-    /// Runs the typed `text` as a command, or sends it to the world in focus of `seen`, which is
+    /// Runs the typed `text` as a command, or sends it to the current world of `seen`, which is
     /// what the client showed. The focus of the core can be on another world already, and the text
     /// never goes to that one. A command acts on `seen`, as [`Self::run`] says. If the core did not
     /// refuse the text, the client clears its editor.

@@ -2290,7 +2290,7 @@ fn a_key_runs_connect_on_the_world_in_focus() {
 
 // The input history of each world, and its editor.
 
-/// Types `text` in the world in focus and presses Enter, and the server takes the send.
+/// Types `text` in the current world and presses Enter, and the server takes the send.
 fn send_and_take(app: &mut Client, world: &str, text: &str) {
     type_text(app, text);
     let effects = press(app, key(KeyCode::Enter));
@@ -2638,7 +2638,7 @@ enum HistoryStep {
 }
 
 impl HistoryStep {
-    /// True for a key that can change the editor of the world in focus.
+    /// True for a key that can change the editor of the current world.
     const fn edits(&self) -> bool {
         matches!(
             self,
@@ -2662,7 +2662,7 @@ fn history_step() -> impl Strategy<Value = HistoryStep> {
     ]
 }
 
-/// Opens the history search of the world in focus, erases the search text, moves up by `moves`
+/// Opens the history search of the current world, erases the search text, moves up by `moves`
 /// rows and presses Enter. With an empty history it presses Esc. Gives the place of the walk after
 /// Enter.
 fn search_history(app: &mut Client, moves: usize) -> Option<usize> {
@@ -4344,7 +4344,7 @@ fn a_refused_line_of_another_world_waits_in_its_notices() {
     let reply = refused(&released(&app, "alpha/aria", "hi"), "down");
     on_reply(&mut app, reply);
     support::dismiss(&mut app);
-    // The world in focus shows nothing of it.
+    // The current world shows nothing of it.
     assert!(!has_a_notice_row(&mut app, "notices"));
     assert!(!has_a_notice_row(&mut app, "main"));
     run_command(&mut app, "/world-switch alpha/aria");
@@ -5073,7 +5073,7 @@ fn a_warning_of_no_world(app: &mut Client, at: i64) {
     list_as(app, &["alpha/aria"]);
 }
 
-/// A warning of the world in focus at the clock time `at`: an unknown command.
+/// A warning of the current world at the clock time `at`: an unknown command.
 fn a_warning_of_the_world(app: &mut Client, at: i64) {
     update(app, Msg::Clock(at));
     run_command(app, "/nosuch");
@@ -7707,6 +7707,21 @@ fn the_default_leader_runs_a_sequence() {
 }
 
 #[test]
+fn the_leader_changes_the_world() {
+    let mut app = two_worlds();
+    press_all(&mut app, &[ctrl_g(), letter('w'), letter('n')]);
+    assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");
+}
+
+#[test]
+fn the_old_focus_letter_does_nothing() {
+    let mut app = two_worlds();
+    press_all(&mut app, &[ctrl_g(), letter('f'), letter('n')]);
+    let top = top(&mut app);
+    assert!(top.starts_with("[alpha/aria] "), "{top}");
+}
+
+#[test]
 fn the_leader_from_the_palette() {
     let mut app = two_worlds();
     palette_on(&mut app, 80, 24, "leader-start");
@@ -8601,7 +8616,7 @@ fn a_hidden_line_gives_no_missing_output_notice() {
 #[test]
 fn a_hidden_line_does_not_mark_its_world() {
     let mut app = two_worlds();
-    // The greetings left no mark on the world in focus, and the other world has one.
+    // The greetings left no mark on the current world, and the other world has one.
     support::run_command(&mut app, "/world-switch beta/bryn");
     support::run_command(&mut app, "/world-switch alpha/aria");
     on_event(

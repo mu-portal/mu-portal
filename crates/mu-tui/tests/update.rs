@@ -1917,6 +1917,24 @@ fn a_place_command_with_the_scope() {
 }
 
 #[test]
+fn the_current_world_in_an_output_command() {
+    let mut model = model();
+    run_command(&mut model, "/block-place output as notices right of main");
+    run_command(&mut model, "/output-set notices worlds all");
+    run_command(&mut model, "/output-set notices worlds focus");
+    run_command(&mut model, "/output-set notices worlds current");
+    run_command(&mut model, "/world-switch nowhere/nobody");
+    let rows = rows_of(&mut model, "notices");
+    assert!(
+        notices_of(&model, "worlds all or worlds current") == 1
+            && rows.iter().any(|row| row.contains("nowhere/nobody"))
+            && !rows.iter().any(|row| row.starts_with("alpha/aria: ")),
+        "{rows:?} {:?}",
+        model.notices()
+    );
+}
+
+#[test]
 fn a_notice_in_a_pane_of_all_worlds_has_its_world() {
     let mut model = model();
     with_layouts(&mut model, NOTICES_OF_ALL, &[]);
@@ -4060,7 +4078,7 @@ fn a_focus_that_moves_from_a_removed_world_is_told() {
     assert_eq!(
         notices_of(
             &model,
-            "beta/bryn left the list, so alpha/aria has the focus"
+            "beta/bryn left the list, so alpha/aria is the current world"
         ),
         1
     );
@@ -4858,12 +4876,12 @@ proptest::proptest! {
         proptest::prop_assert_eq!(model.layout().lines(), quiet.layout().lines());
         proptest::prop_assert_eq!(model.input(), quiet.input());
         proptest::prop_assert_eq!(model.input_id(), quiet.input_id());
-        // The frame shows the world in focus and the scroll position.
+        // The frame shows the current world and the scroll position.
         proptest::prop_assert_eq!(draw_at(&mut model, 80, 24), draw_at(&mut quiet, 80, 24));
     }
 }
 
-// The tables of a layout: what an output shows and omits, `/output` and `/quiet`.
+// The tables of a layout: what an output shows and omits, `/output-set` and `/quiet-set`.
 
 const COMMS_BESIDE: &[&str] = &[
     "output",
@@ -5380,7 +5398,7 @@ fn a_second_reset_cancels_a_quit_of_a_catch_up() {
 }
 
 /// A client with the text `a b c` in the editor of `alpha/aria`. Its core took a list without that
-/// world, so `beta/bryn` with the history `xy` has the focus there. The model did not take the
+/// world, so `beta/bryn` with the history `xy` is the current world there. The model did not take the
 /// change yet.
 fn behind_a_moved_focus() -> Client {
     let mut model = model();

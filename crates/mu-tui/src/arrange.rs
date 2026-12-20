@@ -245,7 +245,7 @@ fn place_change(layout: &Layout, pick: &Pick, place: Place) -> Option<Change> {
 }
 
 /// Each step that changes the layout gives the layout that goes on the screen, and each one but
-/// `undo` takes `layout`, the layout on the screen now. It gives none for a step that does nothing,
+/// `editor-undo` takes `layout`, the layout on the screen now. It gives none for a step that does nothing,
 /// and for a change that the layout rules refuse. After a refused change, the last row shows the
 /// reason.
 impl Arrange {
@@ -516,9 +516,9 @@ impl Model {
         Vec::new()
     }
 
-    /// Runs `entry` in arrange mode. `undo` undoes the last change of the mode, and not the text
-    /// of the editor. Each entry but `quit` and `leader` cancels a quit that a key armed, and
-    /// `undo` does it here because it does not run through `run_entry`.
+    /// Runs `entry` in arrange mode. `editor-undo` undoes the last change of the mode, and not the text
+    /// of the editor. Each entry but `client-quit` and `leader-start` cancels a quit that a key armed, and
+    /// `editor-undo` does it here because it does not run through `run_entry`.
     pub(crate) fn arrange_entry(&mut self, entry: EntryId) -> Vec<Effect> {
         if entry == EntryId::of("editor-undo") {
             self.keys.disarm_key();

@@ -223,7 +223,7 @@ impl Step {
 }
 
 impl Change {
-    /// The change of the command `/place <text>`.
+    /// The change of the command `/block-place <text>`.
     ///
     /// # Errors
     ///

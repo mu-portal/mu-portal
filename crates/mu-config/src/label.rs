@@ -151,7 +151,7 @@ impl Default for Label {
     }
 }
 
-/// One segment of the statusline, about the world in focus.
+/// One segment of the statusline, about the current world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Segment {
     /// The world id.

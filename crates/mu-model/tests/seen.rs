@@ -13,7 +13,7 @@ use support::{ARIA, BRYN, Rig, block, notice, parts, plan, reply, world_layout};
 
 const GIL: &str = "gamma/gil";
 
-/// A core with `worlds`, where the first one has the focus.
+/// A core with `worlds`, where the first one is the current world.
 fn with_worlds(worlds: &[&str]) -> Rig {
     Rig::of(Setup {
         configuration: Some(reply("1")),
@@ -116,7 +116,7 @@ fn a_line_keeps_the_ids() {
     assert_eq!(before, ids());
 }
 
-/// A connect fails for `reason`, which gives an error of the world in focus.
+/// A connect fails for `reason`, which gives an error of the current world.
 fn fail(rig: &Rig, reason: &str) {
     rig.port.feed(Input::Control {
         world: ARIA.to_owned(),
@@ -285,7 +285,7 @@ fn a_named_world_wins_over_the_shown_one() {
     assert_eq!(world_calls(&rig), [Effect::Connect { world }]);
 }
 
-/// The world in focus in the core.
+/// The current world in the core.
 fn focus(rig: &Rig) -> Option<String> {
     rig.snapshot().focus
 }

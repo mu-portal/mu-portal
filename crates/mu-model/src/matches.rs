@@ -112,7 +112,7 @@ impl State {
         own.chain(shared).collect()
     }
 
-    /// The players of the world in focus for the word before the byte `cursor` of `text`, or `None` if
+    /// The players of the current world for the word before the byte `cursor` of `text`, or `None` if
     /// the cursor is in no list of names, or the list holds a double quote. The word starts after the
     /// last comma before the cursor, or after the last space in a list with no comma. A match starts
     /// with the word in any case, and the list does not hold it yet. In a list that only spaces split,

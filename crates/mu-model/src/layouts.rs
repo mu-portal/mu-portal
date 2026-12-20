@@ -14,7 +14,7 @@ use crate::state::State;
 use crate::state::layout_writes::{Start, Write};
 use crate::state::session::World;
 
-/// The change that the words after the id of `/output <id>` give.
+/// The change that the words after the id of `/output-set <id>` give.
 fn table_change(field: &str, value: &str) -> Result<TableChange, String> {
     let list = || Patterns::read(value).map_err(|(word, reason)| format!("{word}: {reason}"));
     match (field, value) {
@@ -26,11 +26,11 @@ fn table_change(field: &str, value: &str) -> Result<TableChange, String> {
             omit: Some(list()?),
             ..TableChange::default()
         }),
-        ("worlds", "all" | "focus") => Ok(TableChange {
+        ("worlds", "all" | "current") => Ok(TableChange {
             all_worlds: Some(value == "all"),
             ..TableChange::default()
         }),
-        _ => Err("give show, omit, worlds all or worlds focus".to_owned()),
+        _ => Err("give show, omit, worlds all or worlds current".to_owned()),
     }
 }
 
@@ -165,7 +165,7 @@ impl State {
         }
     }
 
-    /// The change of `/place <sentence>`.
+    /// The change of `/block-place <sentence>`.
     pub(crate) fn place(&mut self, sentence: &str) {
         match Change::place(sentence) {
             Ok(change) => self.change_layout(change),
@@ -240,8 +240,8 @@ impl State {
         }
     }
 
-    /// `/output <id>`, which prints the table, or `/output <id> <field> <value>`, which changes
-    /// one field of it.
+    /// `/output-set <id>`, which prints the table, or `/output-set <id> <field> <value>`, which
+    /// changes one field of it.
     pub(crate) fn output(&mut self, text: &str) {
         let mut words = text.trim().splitn(3, char::is_whitespace);
         let id = words.next().unwrap_or_default();
@@ -276,7 +276,7 @@ impl State {
         }
     }
 
-    /// `/quiet`, which prints the quiet streams, or `/quiet <patterns>`, which sets them.
+    /// `/quiet-set`, which prints the quiet streams, or `/quiet-set <patterns>`, which sets them.
     pub(crate) fn quiet(&mut self, text: Option<&str>) {
         let Some(text) = text.map(str::trim).filter(|text| !text.is_empty()) else {
             let line = list_text("quiet", self.layout().quiet());

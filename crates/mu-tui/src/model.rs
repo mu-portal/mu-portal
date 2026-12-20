@@ -184,7 +184,7 @@ impl Model {
         self.follow_history();
     }
 
-    /// Reads the history of the world in focus again into an open history search.
+    /// Reads the history of the current world again into an open history search.
     fn follow_history(&mut self) {
         if let Some(focus) = &self.seen.focus
             && let Some(search) = self
@@ -285,8 +285,8 @@ impl Model {
 
     /// Follows the focus to another world, or to no world. Each edit, the matches, the completion
     /// menu, the history search and the search view belong to the world that had it. With `first`,
-    /// no world had the focus, so the text of each loose editor moves into the editor of the world
-    /// in focus.
+    /// there was no current world, so the text of each loose editor moves into the editor of the
+    /// current world.
     fn follow_focus(&mut self, first: bool) {
         self.edits.end();
         self.editors.completion_mut().edited();
@@ -366,7 +366,7 @@ impl Model {
         self.sync();
     }
 
-    /// Adds the notice `text` of `level` of the world in focus, or of no world. With `keep`, its
+    /// Adds the notice `text` of `level` of the current world, or of no world. With `keep`, its
     /// line comes back after a Reset of the journal.
     pub(crate) fn say(&mut self, level: Level, text: &str, keep: bool) {
         self.core.say(level, text.to_owned(), keep);
@@ -495,7 +495,7 @@ impl Model {
         self
     }
 
-    /// The id of the world in focus.
+    /// The id of the current world.
     #[must_use]
     pub fn focused(&self) -> Option<&str> {
         self.seen.focus.as_deref()
@@ -556,7 +556,7 @@ impl Model {
                 .any(|segment| segment.is_time())
     }
 
-    /// The layout on the screen: the layout of the world in focus.
+    /// The layout on the screen: the layout of the current world.
     #[must_use]
     pub const fn layout(&self) -> &Layout {
         &self.seen.layout.layout
@@ -582,7 +582,7 @@ impl Model {
             .map_or_else(String::new, EditorState::text)
     }
 
-    /// The state of the editor `id` of the world in focus, or of no world when no world has
+    /// The state of the editor `id` of the current world, or of no world when no world has
     /// the focus.
     #[must_use]
     pub fn editor(&self, id: &BlockId) -> Option<&EditorState> {
@@ -596,8 +596,8 @@ impl Model {
             .at(PaneKey::new(Owner::of(world), id.clone()), &self.caps)
     }
 
-    /// The editor with the input focus: of the world in focus, or of no world when no world
-    /// has the focus.
+    /// The editor with the input focus: of the current world, or of no world when there is no
+    /// current world.
     pub(crate) fn pose(&mut self) -> &mut EditorState {
         let world = self.focused().map(str::to_owned);
         let id = self.input_id();
@@ -621,7 +621,7 @@ impl Model {
             .map(EditorState::text)
     }
 
-    /// The pane of the `output` `id` of the world in focus.
+    /// The pane of the `output` `id` of the current world.
     #[must_use]
     pub fn pane_of_block(&self, id: &BlockId) -> Option<PaneId> {
         self.seen.pane_of(id)
@@ -703,7 +703,7 @@ impl Model {
         self.panes.get(id)
     }
 
-    /// The pane of the world in focus, or of no world when there is no current world, as the
+    /// The pane of the current world, or of no world when there is no current world, as the
     /// snapshot names it.
     #[must_use]
     pub fn focused_pane(&self) -> Option<PaneId> {

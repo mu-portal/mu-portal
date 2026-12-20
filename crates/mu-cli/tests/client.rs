@@ -1151,8 +1151,8 @@ fn last_hint_holds(rows: &[String], text: &str) -> bool {
         .is_some_and(|row| row.contains(text))
 }
 
-/// Sends `/quit`, then `between`, waits until `settled` holds, clears the editor with Ctrl+U,
-/// and sends `/quit` again. Then waits for the hint `waiting` after the last Enter: a client
+/// Sends `/client-quit`, then `between`, waits until `settled` holds, clears the editor with Ctrl+U,
+/// and sends `/client-quit` again. Then waits for the hint `waiting` after the last Enter: a client
 /// that quit would show no new hint.
 async fn quit_cancelled_by(between: &[u8], settled: impl Fn(&[String]) -> bool, waiting: &str) {
     let (_server, _relay, mut client) = a_text_waits().await;
@@ -2305,7 +2305,7 @@ async fn the_connected_time() {
     .await;
 }
 
-// The layout of the world in focus.
+// The layout of the current world.
 
 /// A server with the two worlds and `[world-layouts]` with `entries`, and a client on it.
 /// The layout file `bare` is in the directory too.
@@ -4827,7 +4827,7 @@ async fn complete_takes_another_key() {
 #[tokio::test]
 async fn a_rebound_key_of_the_menu() {
     // Down moves the selection only through the layer. With no binding it closes the menu, and
-    // the Enter after it would disconnect the world in focus.
+    // the Enter after it would disconnect the current world.
     let (mut session, mut client, _config) =
         with_layer(TWO_WORLDS, "[keys.completion]\n\"down\" = \"modal-down\"\n").await;
     client.send(b"/world-disconnect ");
@@ -4848,7 +4848,7 @@ async fn a_rebound_key_of_the_menu() {
 
 // The names of players.
 
-/// Makes the fake game of the world in focus send `line`, and waits until the client shows it.
+/// Makes the fake game of the current world send `line`, and waits until the client shows it.
 async fn game_says(client: &mut PtyClient, line: &str) {
     client.send(format!("@line {line}\r").as_bytes());
     client
@@ -5370,7 +5370,7 @@ async fn the_history_survives_a_restart_of_the_client() {
             !rows.iter().any(|row| row.contains("History"))
         })
         .await;
-    // Up gives `/search dragon`, then the text of two lines. In that text the next Up moves the
+    // Up gives `/search-open dragon`, then the text of two lines. In that text the next Up moves the
     // cursor to its first line, and one more Up gives the oldest text.
     client.send(b"\x1b[A\x1b[A\x1b[A\x1b[A");
     client

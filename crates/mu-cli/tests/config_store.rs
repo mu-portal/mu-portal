@@ -1173,22 +1173,76 @@ async fn an_unknown_name_that_was_never_an_entry() {
     );
 }
 
-#[tokio::test]
-async fn the_layer_loads_after_the_migration() {
-    let dir = ConfigDir::empty().file(
-        "clients/global.toml",
-        "# my keys\n[keys]\n\"alt+n\" = \"focus-next\"\n\"ctrl+o\" = \"send-lines\"\n\"f5\" = \"ignore\"\n\n[keys.modal]\n\"ctrl+a\" = \"search-worlds\"\n\"tab\" = \"search-kinds\"\n",
-    );
+/// The layer of the scenario "The migration rewrites the names".
+const OLD_LAYER: &str = "# my keys\n[keys]\n\"alt+n\" = \"focus-next\"\n\"ctrl+o\" = \"send-lines\"\n\"f5\" = \"ignore\"\n\n[keys.modal]\n\"ctrl+a\" = \"search-worlds\"\n\"tab\" = \"search-kinds\"\n";
+
+/// Runs `mu migrate --config` on `dir` with `flags`, with a server URL that no server serves.
+async fn migrate_config(dir: &ConfigDir, flags: &[&str]) -> Output {
     let sockets = private_tempdir();
     let socket = server_url(&sockets.path().join("s.sock"));
     let config = dir.path().to_str().unwrap();
-    let migrated = mu_async(
-        &[
-            "migrate", "--apply", "--server", &socket, "--config", config,
-        ],
-        &[("MU_JOURNAL_KIND", None)],
-    )
-    .await;
+    let mut args = vec!["migrate", "--server", &socket, "--config", config];
+    args.extend_from_slice(flags);
+    mu_async(&args, &[("MU_JOURNAL_KIND", None)]).await
+}
+
+#[tokio::test]
+async fn the_migration_rewrites_the_names() {
+    let dir = ConfigDir::empty().file("clients/global.toml", OLD_LAYER);
+    let output = migrate_config(&dir, &["--apply"]).await;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let text = fs::read_to_string(dir.path().join("clients/global.toml")).unwrap();
+    let copy = fs::read_to_string(dir.path().join("clients/global.toml.before-command-names"));
+    for line in [
+        "# my keys",
+        "\"alt+n\" = \"world-next\"",
+        "\"ctrl+o\" = \"editor-send-lines\"",
+        "\"f5\" = \"none\"",
+        "\"ctrl+a\" = \"none\"",
+        "\"tab\" = \"search-kind-next\"",
+    ] {
+        assert!(text.lines().any(|each| each == line), "{line}: {text}");
+    }
+    assert_eq!(copy.unwrap(), OLD_LAYER);
+}
+
+#[tokio::test]
+async fn a_leader_sequence_keeps_its_keys() {
+    let dir = ConfigDir::empty().file(
+        "clients/devices/laptop.toml",
+        "[keys]\n\"leader f n\" = \"focus-next\"\n",
+    );
+    let output = migrate_config(&dir, &["--apply"]).await;
+    let text = fs::read_to_string(dir.path().join("clients/devices/laptop.toml")).unwrap();
+    assert!(
+        output.status.success()
+            && text
+                .lines()
+                .any(|line| line == "\"leader f n\" = \"world-next\""),
+        "{text}{}",
+        stderr(&output)
+    );
+}
+
+#[tokio::test]
+async fn a_layer_with_new_names_only() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys]\n\"alt+n\" = \"world-next\"\n",
+    );
+    let output = migrate_config(&dir, &[]).await;
+    assert!(
+        output.status.success() && !stdout(&output).contains("clients/global.toml"),
+        "{}{}",
+        stdout(&output),
+        stderr(&output)
+    );
+}
+
+#[tokio::test]
+async fn the_layer_loads_after_the_migration() {
+    let dir = ConfigDir::empty().file("clients/global.toml", OLD_LAYER);
+    let migrated = migrate_config(&dir, &["--apply"]).await;
     assert!(migrated.status.success(), "{}", stderr(&migrated));
     let output = show_dir(&dir).await;
     assert_eq!(stderr(&output), "");

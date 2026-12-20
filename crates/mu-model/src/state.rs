@@ -104,7 +104,7 @@ pub(crate) struct State {
 
 impl State {
     /// A state at the time `now` with the configuration `configuration` and the worlds `known`,
-    /// where the first one has the focus. With no `known`, the state waits for its first list of the
+    /// where the first one is the current world. With no `known`, the state waits for its first list of the
     /// worlds, and asks for it.
     pub(crate) fn new(
         device: String,
@@ -409,12 +409,12 @@ impl State {
         self.panes.page(id, before, count)
     }
 
-    /// The id of the world in focus.
+    /// The id of the current world.
     pub(crate) fn focused(&self) -> Option<&str> {
         self.session.focused().map(World::id)
     }
 
-    /// The layout on the screen: the layout of the world in focus.
+    /// The layout on the screen: the layout of the current world.
     pub(crate) fn layout(&self) -> &Layout {
         self.layouts.of(self.focused())
     }
@@ -451,7 +451,7 @@ impl State {
             return;
         }
         let focus = self.session.focus();
-        // An edit belongs to the layout of the world in focus. So a move of the focus ends it, and
+        // An edit belongs to the layout of the current world. So a move of the focus ends it, and
         // puts back under that world the layout from before it, or the one of its last save.
         let ended = if focus == Some(index) {
             None
@@ -488,7 +488,7 @@ impl State {
                 self.set_focus(next);
                 if let Some(focus) = focus {
                     let text = format!(
-                        "{} left the list, so {} has the focus",
+                        "{} left the list, so {} is the current world",
                         self.session.at(focus).id(),
                         self.session.at(next).id()
                     );
@@ -564,7 +564,7 @@ impl State {
         key_of(self.layouts.of(world), world, &self.world_block(world))
     }
 
-    /// Makes the pane of the world in focus, or of no world, so the snapshot names a pane that
+    /// Makes the pane of the current world, or of no world, so the snapshot names a pane that
     /// exists.
     fn make_world_pane(&mut self) {
         let key = self.world_key(self.focused());
@@ -596,7 +596,7 @@ impl State {
         push_to(&mut self.panes, &mut self.outbox, key, owner, kind, text);
     }
 
-    /// Adds the notice `text` of `level` of the world in focus, or of no world, as a line of
+    /// Adds the notice `text` of `level` of the current world, or of no world, as a line of
     /// the stream `notices`. After a Reset clears the panes of the worlds, the line comes back
     /// in each pane that shows it then.
     pub(crate) fn notice(&mut self, level: Level, text: &str) {
@@ -611,7 +611,7 @@ impl State {
         self.notices.keep(owner, level, text, panes);
     }
 
-    /// Adds the notice `text` of `level` of the world in focus, or of no world, as a line of
+    /// Adds the notice `text` of `level` of the current world, or of no world, as a line of
     /// the stream `notices`. Unlike [`Self::notice`], the line does not come back after a
     /// Reset, because it is about one moment.
     pub(crate) fn hint(&mut self, level: Level, text: &str) {
@@ -620,7 +620,7 @@ impl State {
     }
 
     /// Adds the reply `text` to a command of the user, as an info line of the stream `notices`
-    /// of the world in focus. A reply shows only in the outputs of that stream.
+    /// of the current world. A reply shows only in the outputs of that stream.
     pub(crate) fn reply(&mut self, text: &str) {
         let owner = Owner::of(self.focused());
         self.add_line(&owner, Level::Info, text);
