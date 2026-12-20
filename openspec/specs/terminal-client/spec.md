@@ -308,7 +308,7 @@ At a Reset of the server, the client SHALL clear the lines, the unfinished line,
 - **AND** the cells of `after` have the default style
 
 ### Requirement: Keys and the mouse scroll the pane
-PageUp SHALL scroll the pane back by its height less one row, and PageDown SHALL scroll it forward by the same amount. The step SHALL be at least one row. Each step of the mouse wheel SHALL scroll it by 3 rows. If the user presses Enter, the pane of the world in focus SHALL return to the bottom.
+PageUp SHALL scroll the pane of the world in focus back by its height less one row, which the requirement "The pane of a world" of the capability client-layout gives, and PageDown SHALL scroll it forward by the same amount. The step SHALL be at least one row. Each step of the mouse wheel SHALL scroll it by 3 rows. If the user presses Enter, the pane of the world in focus SHALL return to the bottom.
 
 #### Scenario: Back and forward
 - **GIVEN** the client shows `alpha/aria`, and the world has more lines than the pane shows
@@ -341,6 +341,17 @@ PageUp SHALL scroll the pane back by its height less one row, and PageDown SHALL
 - **GIVEN** a terminal of 80 columns and 2 rows
 - **WHEN** the user presses PageUp and then PageDown
 - **THEN** row 1 shows `need 40x8, have 80x2`, and the client is still running
+
+#### Scenario: PageUp in a layout with no main
+- **GIVEN** the layout in use holds the lines `output as side`, `editor below side` and `output as chat right of side`, with `[outputs.side]` `show = ["main", "notices"]` and `[outputs.chat]` `show = ["main"]`
+- **AND** the client shows `alpha/aria`, and the world has more lines than each pane shows
+- **WHEN** the user presses PageUp
+- **THEN** the pane of `side` shows older lines, and the pane of `chat` shows the newest line on its last row
+
+#### Scenario: Enter returns the pane of the world to the bottom in a layout with no main
+- **GIVEN** the layout of the scenario "PageUp in a layout with no main", and the pane of `side` is scrolled back
+- **WHEN** the user types `hi` and presses Enter
+- **THEN** the pane of `side` shows `You say, "hi"` on its last row
 
 ### Requirement: Each world keeps its own scroll position
 Each world SHALL have its own pane, with its own scroll position and selection. A change of focus SHALL keep the position of each pane.
@@ -761,7 +772,7 @@ Alt+1 to Alt+9 SHALL give the focus to the world at that place in the top row. I
 - **THEN** the top row shows `[alpha/aria]`
 
 ### Requirement: Keys scroll the pane to its ends
-Alt+Home SHALL scroll the pane in focus to its oldest line, and Alt+End SHALL return it to the bottom.
+Alt+Home SHALL scroll the pane of the world in focus, which the requirement "The pane of a world" of the capability client-layout gives, to its oldest line, and Alt+End SHALL return it to the bottom.
 
 #### Scenario: Top and bottom
 - **GIVEN** the client shows `alpha/aria`, and the world has more lines than the pane shows
@@ -769,6 +780,11 @@ Alt+Home SHALL scroll the pane in focus to its oldest line, and Alt+End SHALL re
 - **THEN** the pane shows the oldest line of the world on its first row
 - **WHEN** the user presses Alt+End
 - **THEN** the pane shows the newest line on its last row
+
+#### Scenario: Top in a layout with no main
+- **GIVEN** the layout of the scenario "PageUp in a layout with no main", and the world has more lines than each pane shows
+- **WHEN** the user presses Alt+Home
+- **THEN** the pane of `side` shows the oldest line of the world on its first row
 
 ### Requirement: The echo line shows each line of a pose
 The client SHALL split the echo line of a send at each `line_break` of its world, and show each part on its own row. The first row SHALL have the prefix `> ` and each other row two spaces. A world with no known `line_break` SHALL show the text in one row.
@@ -839,7 +855,7 @@ In this spec, the top row SHALL be the block `tabs` of the layout. With the layo
 - **THEN** row 1 of the screen shows `[alpha/aria]`
 
 ### Requirement: A hint with no world
-WHILE the server has no world, the main output SHALL show a hint in the style `hint` of the theme. The hint SHALL say that the server has no worlds, how to add one, and that `/help` lists the commands. After the first world arrives, the hint SHALL go.
+WHILE the server has no world, the pane of no world, which the requirement "The pane of a world" of the capability client-layout gives, SHALL show a hint in the style `hint` of the theme. The hint SHALL say that the server has no worlds, how to add one, and that `/help` lists the commands. After the first world arrives, the hint SHALL go.
 
 #### Scenario: The hint
 - **GIVEN** a server with no world, and `COLORTERM` is `truecolor`
@@ -851,6 +867,11 @@ WHILE the server has no world, the main output SHALL show a hint in the style `h
 - **GIVEN** a model with no world, whose screen shows the hint
 - **WHEN** the model gets a list of worlds that holds `alpha/aria`
 - **THEN** the screen shows no row that contains `No worlds yet`
+
+#### Scenario: The hint in a layout with no main
+- **GIVEN** a server with no world, and the field `layout` names a layout with the lines `output as side`, `editor below side` and `output as chat right of side`, with `[outputs.side]` `show = ["pages", "notices"]`
+- **WHEN** the user starts `mu client`
+- **THEN** the pane of `side` shows a row that contains `No worlds yet`, and the pane of `chat` does not
 
 ### Requirement: The client follows the list of the worlds after a reload
 WHEN the server tells that its list of the worlds changed, the client SHALL ask for the list again, with no restart and no key press. If a list is with the server at that time, the client SHALL ask once more after its reply. The server SHALL name its instance id with each count of the changes of its list, because each start of the server counts from 0. The client SHALL ask for the list again when the instance id or the count differs from the last pair that it saw.
