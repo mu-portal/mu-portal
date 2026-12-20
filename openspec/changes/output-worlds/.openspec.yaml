@@ -1,2 +1,3 @@
 schema: spec-driven-reviewed
 created: 2026-12-13
+goal: "Today an output follows the world in focus, or shows every world with `all_worlds = true`. The change gives the table of an output a list `worlds` of patterns of world ids, and removes `all_worlds`."
