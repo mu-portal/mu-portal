@@ -65,6 +65,11 @@ rules:
     - List every choice that the owner will notice in use - each key, default,
       limit, refusal and untested item
     - Name each place where the change differs from the convention of the field
+    - If the change adds, renames or removes a client command or a `mu` verb,
+      or adds a noun, a verb or a concept that a player meets, name each docs
+      page that it changes - the command reference, the glossary and the
+      decision page Command names - and each word that it adds to the
+      dictionary of the commands
   specs:
     - Write each scenario so that a test on the built binary or on another
       observable output can decide it
@@ -94,6 +99,11 @@ rules:
     - Name the test for each spec scenario, or say that review alone covers it
     - Add no task that writes a test of a test, a test fixture, a documentation
       page or a tool that the project does not own
+    - If the change adds, renames or removes a client command or a `mu` verb,
+      or adds a noun, a verb or a concept that a player meets, add a task that
+      updates the dictionary of the commands in code, the command reference,
+      the glossary and the decision page Command names, and a task that
+      reviews those pages against the registry
 
 operations:
   apply:
