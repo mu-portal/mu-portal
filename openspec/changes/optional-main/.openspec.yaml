@@ -1,4 +1,4 @@
 schema: spec-driven-reviewed
-created: 2026-12-20
+created: 2026-12-13
 goal: |
   Today each layout must hold the output `main`. The change lets a layout leave it out, so that a second client of the same person can be a screen that shows only side streams, such as the pages and the channels.
