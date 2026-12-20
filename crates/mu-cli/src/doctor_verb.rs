@@ -136,9 +136,11 @@ fn doctor(args: &DoctorArgs, matches: Option<&ArgMatches>) -> Result<ExitCode, L
     if args.fix {
         let fixes: Vec<Fix> = findings.iter().filter_map(|finding| finding.fix).collect();
         // The mode goes first: a call of the server refuses a socket directory that is open.
-        // A socket of another user can answer for the server, so no fix calls it.
+        // A socket of another user can answer for the server, so no fix calls it. With no
+        // server, the migrations call no socket and run.
         let foreign = fixes.contains(&Fix::SocketMode) && fix_socket_mode(&target, &mut out);
-        if foreign && fixes.contains(&Fix::Migrate) {
+        let calls_server = matches!(looked.found, Found::Server { .. });
+        if foreign && calls_server && fixes.contains(&Fix::Migrate) {
             crate::report(&format_args!(
                 "mu {VERB}: the migrations wait, because another user owns the socket"
             ));
