@@ -59,7 +59,8 @@ impl OutputTable {
     }
 
     /// Whether the output takes a line of `world`: an output with `worlds` takes a line of a
-    /// world that one of its patterns matches, and a line of no world.
+    /// world that one of its patterns matches, and a line of no world. An output with no
+    /// `worlds` takes each line.
     #[must_use]
     pub fn admits(&self, world: Option<&str>) -> bool {
         match (&self.worlds, world) {
@@ -212,8 +213,8 @@ fn too_many(count: usize) -> LayoutError {
 /// The checks of the tables against the plan: no table of `main` sets `worlds`, because `main`
 /// shows the current world, one output shows the stream `notices` for every world, and no table
 /// names a block that is no `output`. An output with `worlds` shows `notices` for every world
-/// only if its list holds `*`. A layout can leave out `main`, and the parser already refuses a second
-/// one.
+/// only if its list holds the pattern `*` itself. A layout can leave out `main`, and the parser
+/// already refuses a second one.
 pub(super) fn check(
     steps: &[Step],
     tables: &BTreeMap<BlockId, OutputTable>,
@@ -241,7 +242,8 @@ pub(super) fn check(
     }) {
         return Err(LayoutError::whole(
             NOTICES,
-            "a layout holds an `output` that shows the stream `notices`",
+            "a layout holds an `output` that shows the stream `notices` of every world: one \
+             with no `worlds`, or with the pattern `*` in its list",
         ));
     }
     Ok(())

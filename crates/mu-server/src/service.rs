@@ -389,7 +389,11 @@ fn world_patterns(list: &proto::PatternList) -> Result<Option<WorldPatterns>, Co
     WorldPatterns::new(&list.patterns)
         .map(Some)
         .map_err(|(word, reason)| {
-            ConnectError::invalid_argument(format!("worlds: {}: {reason}", shown(&word)))
+            if word.is_empty() {
+                ConnectError::invalid_argument(format!("worlds: {reason}"))
+            } else {
+                ConnectError::invalid_argument(format!("worlds: {}: {reason}", shown(&word)))
+            }
         })
 }
 
