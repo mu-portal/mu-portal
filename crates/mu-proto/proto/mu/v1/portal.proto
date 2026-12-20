@@ -556,7 +556,7 @@ message MigrateConfigRequest {
 message MigrateConfigResponse {
   // Each file that the call changed, in the order of the paths.
   repeated MigratedFile files = 1;
-  // Each file that a restore left, because it no longer holds what a step wrote.
+  // Each file that a restore does not put back, with the reason.
   repeated Notice refused = 2;
 }
 

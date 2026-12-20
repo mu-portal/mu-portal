@@ -168,6 +168,26 @@ async fn a_flag_that_names_another_journal() {
 }
 
 #[tokio::test]
+async fn a_journal_file_that_is_no_journal() {
+    let dir = private_tempdir();
+    let path = dir.path().join("j.db");
+    fs::write(&path, "no journal").unwrap();
+    let output = migrate(dir.path(), &["--journal-file", path.to_str().unwrap()]).await;
+    let text = stderr(&output);
+    assert!(
+        output.status.code() == Some(1)
+            && text.contains(&path.display().to_string())
+            && text.contains("not a journal file"),
+        "{text}"
+    );
+    assert!(
+        !stdout(&output).contains("nothing to migrate"),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[tokio::test]
 async fn a_held_journal_of_an_older_format() {
     let (dir, path) = format_1();
     let before = fs::read(&path).unwrap();

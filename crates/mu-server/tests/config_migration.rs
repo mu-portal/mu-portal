@@ -251,7 +251,8 @@ fn a_step_that_gives_a_bad_file() {
     assert!(!root.join("clients/global.toml.before-bad-echo").exists());
 }
 
-/// The directory of the scenarios of a failed run: the second file cannot get its copy.
+/// The directory of the scenarios of a failed run. After the caller makes `clients/` read-only,
+/// the second file cannot get its copy.
 fn failing_dir(root: &Path) {
     write(
         root,

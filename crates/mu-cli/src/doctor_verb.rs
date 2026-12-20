@@ -1,6 +1,6 @@
 //! The verb `mu doctor`: it finds what is wrong with an installation of mu and prints one line
-//! for each finding. It writes nothing and starts no server. With `--fix` it runs each fix that it
-//! can, then runs the checks again.
+//! for each finding. It starts no server, and without `--fix` it writes nothing. With `--fix` it
+//! runs each fix that it can, then runs the checks again.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -135,26 +135,22 @@ fn doctor(args: &DoctorArgs, matches: Option<&ArgMatches>) -> Result<ExitCode, L
     let mut out = String::new();
     if args.fix {
         let fixes: Vec<Fix> = findings.iter().filter_map(|finding| finding.fix).collect();
+        // The mode goes first: a call of the server refuses a socket directory that is open.
+        if fixes.contains(&Fix::SocketMode) {
+            fix_socket_mode(&target, &mut out);
+        }
         if fixes.contains(&Fix::Migrate) {
-            let mut run = Run::default();
+            let mut run = Run::new(VERB);
             // A fix that fails prints its error, and the next fix still runs.
             if let Err(LookError::Usage(error) | LookError::Failed(error)) =
                 pending(&target, &looked, true, &mut run)
             {
                 crate::report(&format_args!("mu {VERB}: {error}"));
             }
-            out.push_str(&run.out);
+            out.push_str(&mu_config::filter(&run.out, &mu_config::REPORT));
         }
-        if fixes.contains(&Fix::SocketMode) {
-            let dir = socket_dir(&target.socket);
-            match fs::set_permissions(dir, fs::Permissions::from_mode(0o700)) {
-                Ok(()) => {
-                    let _ = writeln!(out, "{}: set the mode 0700", dir.display());
-                }
-                Err(error) => crate::report(&format_args!("mu {VERB}: {}: {error}", dir.display())),
-            }
-        }
-        // A fix changes no path and no server, so the second run looks at the same files.
+        // A fix changes no path and starts or stops no server, so the second run looks at the
+        // same files.
         findings = checks(&target, &looked, STEPS);
     }
     for finding in &findings {
@@ -169,6 +165,27 @@ fn doctor(args: &DoctorArgs, matches: Option<&ArgMatches>) -> Result<ExitCode, L
         Ok(ExitCode::from(1))
     } else {
         Ok(printed)
+    }
+}
+
+/// Sets the mode 0700 on the socket directory of `target`. A socket in it that another user owns
+/// was made while the directory was open, so the fix warns about it: the mode does not stop it.
+fn fix_socket_mode(target: &Server, out: &mut String) {
+    let dir = socket_dir(&target.socket);
+    if let Err(error) = fs::set_permissions(dir, fs::Permissions::from_mode(0o700)) {
+        crate::report(&format_args!("mu {VERB}: {}: {error}", dir.display()));
+        return;
+    }
+    let _ = writeln!(out, "{}: set the mode 0700", dir.display());
+    if let Ok(metadata) = fs::symlink_metadata(&target.socket)
+        && metadata.uid() != current_uid()
+    {
+        crate::report(&format_args!(
+            "mu {VERB}: {}: user {} owns the socket, so another user can still answer on it: stop \
+             the program that listens and remove the socket",
+            target.socket.display(),
+            metadata.uid()
+        ));
     }
 }
 
@@ -285,6 +302,7 @@ fn configuration(dir: Option<&Path>, steps: &[Step]) -> Vec<Finding> {
             .map_err(|error| error.to_string())
     };
     let notices = load_notices(&snapshot, steps, &check);
+    let planned = migrate::plan(&snapshot, steps);
     let mut findings: Vec<Finding> = notices
         .iter()
         .map(|notice| {
@@ -293,7 +311,8 @@ fn configuration(dir: Option<&Path>, steps: &[Step]) -> Vec<Finding> {
             } else {
                 format!("{}: {}", notice.path, notice.text)
             };
-            if text.contains(MIGRATE) {
+            // A file in an old form gets the fix, whatever the text of its notice says.
+            if planned.iter().any(|file| file.path == notice.path) {
                 Finding::problem(CHECK, text, Some(Fix::Migrate))
             } else {
                 Finding::problem(
@@ -304,7 +323,7 @@ fn configuration(dir: Option<&Path>, steps: &[Step]) -> Vec<Finding> {
             }
         })
         .collect();
-    for file in migrate::plan(&snapshot, steps) {
+    for file in planned {
         if !notices.iter().any(|notice| notice.path == file.path) {
             findings.push(Finding::problem(
                 CHECK,

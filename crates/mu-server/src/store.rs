@@ -1201,7 +1201,8 @@ pub struct Store {
     fake_worlds: BTreeSet<WorldId>,
     server_check: ServerCheck,
     report: NoticeSink,
-    /// The steps of the migration whose old forms a notice names.
+    /// The steps of the migration: the ones that `migrate` runs, and whose old forms a notice
+    /// names.
     steps: &'static [Step],
 }
 
@@ -1927,8 +1928,9 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// [`WriteError::Failed`] with the text of a failed run, which names the file, and for a
-    /// store with no configuration directory.
+    /// [`WriteError::Failed`] with the text of a failed run, which names the file. Also for a
+    /// store with no configuration directory, for a directory that the restore cannot read, and
+    /// for a reload after the work that cannot read the directory.
     pub async fn migrate(self: &Arc<Self>, restore: bool) -> Result<Outcome, WriteError> {
         let store = Arc::clone(self);
         self.write(move |root, _| {

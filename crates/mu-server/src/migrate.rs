@@ -232,23 +232,43 @@ pub struct Migrated {
     pub copies: Vec<String>,
 }
 
-/// The error of a run: the file where it failed, the reason, and each file that the undo could
-/// not put back.
+/// The error of a run: the file where it failed, the reason, each file that the undo could not
+/// put back, and each copy of the run that the undo could not remove.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MigrateError {
     /// The path of the file where the run failed.
     pub path: String,
     /// The reason.
     pub reason: String,
-    /// Each file that is not back, with the path of its copy.
-    pub not_back: Vec<(String, String)>,
+    /// Each file that is not back.
+    pub not_back: Vec<NotBack>,
+    /// Each copy of the run that is still there, with the reason.
+    pub copies_left: Vec<(String, String)>,
+}
+
+/// A file that the undo of a failed run could not put back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotBack {
+    /// The path of the file in the directory.
+    pub path: String,
+    /// The path of the copy of its text before the run: the copy of its first step.
+    pub copy: String,
+    /// Why the write of the file failed.
+    pub reason: String,
 }
 
 impl fmt::Display for MigrateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}: {}", self.path, self.reason)?;
-        for (path, copy) in &self.not_back {
-            write!(f, "; {path} is not back, its old text is in {copy}")?;
+        for file in &self.not_back {
+            write!(
+                f,
+                "; {} is not back ({}), its old text is in {}",
+                file.path, file.reason, file.copy
+            )?;
+        }
+        for (copy, reason) in &self.copies_left {
+            write!(f, "; the copy {copy} is still there ({reason})")?;
         }
         Ok(())
     }
@@ -259,34 +279,55 @@ impl std::error::Error for MigrateError {}
 /// What a run changed, so that a failure can put it back.
 #[derive(Default)]
 struct Undo {
-    files: Vec<(String, Vec<u8>)>,
+    /// Each changed file, with its bytes before the run and the copy of its first step.
+    files: Vec<(String, Vec<u8>, String)>,
+    /// Each copy that the run wrote.
     copies: Vec<String>,
 }
 
 impl Undo {
-    /// Puts back each file in the reverse order and removes each copy of the run. It gives each
-    /// file that it could not put back.
-    fn run(self, root: &Path) -> Vec<(String, String)> {
+    /// Puts back each file in the reverse order and removes each copy of the run, except the
+    /// copy of a file that is not back. It gives each file that it could not put back and each
+    /// copy that it could not remove.
+    fn run(self, root: &Path) -> (Vec<NotBack>, Vec<(String, String)>) {
         let mut not_back = Vec::new();
-        for (path, bytes) in self.files.iter().rev() {
+        for (path, bytes, copy) in self.files.iter().rev() {
             let text = String::from_utf8_lossy(bytes);
-            if write_whole(&root.join(path), path, &text).is_err() {
-                let copy = self
-                    .copies
-                    .iter()
-                    .find(|copy| copy.starts_with(&format!("{path}.before-")))
-                    .cloned()
-                    .unwrap_or_default();
-                not_back.push((path.clone(), copy));
+            if let Err(reason) = write_whole(&root.join(path), path, &text) {
+                not_back.push(NotBack {
+                    path: path.clone(),
+                    copy: copy.clone(),
+                    reason: bare(path, reason),
+                });
             }
         }
+        let mut copies_left = Vec::new();
         for copy in &self.copies {
-            if !not_back.iter().any(|(_, kept)| kept == copy) {
-                let _ = fs::remove_file(root.join(copy));
+            if !copy_of_not_back(&not_back, copy)
+                && let Err(error) = fs::remove_file(root.join(copy))
+                && error.kind() != std::io::ErrorKind::NotFound
+            {
+                copies_left.push((copy.clone(), error.to_string()));
             }
         }
-        not_back
+        (not_back, copies_left)
     }
+}
+
+/// The text `reason` of an error about the file at `path`, without the path in front.
+fn bare(path: &str, reason: String) -> String {
+    match reason.strip_prefix(&format!("{path}: ")) {
+        Some(rest) => rest.to_owned(),
+        None => reason,
+    }
+}
+
+/// Whether `copy` is a copy of a file in `not_back`, which keeps all its copies.
+fn copy_of_not_back(not_back: &[NotBack], copy: &str) -> bool {
+    not_back.iter().any(|file| {
+        copy.strip_prefix(&file.path)
+            .is_some_and(|rest| rest.starts_with(".before-"))
+    })
 }
 
 /// Runs the plan of `steps` on the directory `root`, whose snapshot is `snapshot`. It takes the
@@ -296,7 +337,7 @@ impl Undo {
 /// # Errors
 ///
 /// A [`MigrateError`] that names the file where the run failed. Each file that the run changed
-/// is then back, and each copy that it made is gone.
+/// is then back and each copy that it made is gone, except the ones that the error names.
 pub fn run(
     root: &Path,
     snapshot: &DirSnapshot,
@@ -311,6 +352,15 @@ pub fn run(
         otel.status_code = tracing::field::Empty,
     );
     span.in_scope(|| {
+        if let Err(reason) = check_names(steps.iter().map(|step| step.name)) {
+            span.record("otel.status_code", "ERROR");
+            return Err(MigrateError {
+                path: "the list of steps".to_owned(),
+                reason,
+                not_back: Vec::new(),
+                copies_left: Vec::new(),
+            });
+        }
         let mut undo = Undo::default();
         let mut migrated = Vec::new();
         for file in &planned {
@@ -318,11 +368,12 @@ pub fn run(
                 Ok(done) => migrated.push(done),
                 Err(reason) => {
                     span.record("otel.status_code", "ERROR");
-                    let not_back = undo.run(root);
+                    let (not_back, copies_left) = undo.run(root);
                     return Err(MigrateError {
                         path: file.path.clone(),
-                        reason,
+                        reason: bare(&file.path, reason),
                         not_back,
+                        copies_left,
                     });
                 }
             }
@@ -331,7 +382,7 @@ pub fn run(
     })
 }
 
-/// Runs the steps of `file`, and records what it changed in `undo`.
+/// Runs the steps of `file`, and adds to `undo` the file and each copy that it writes.
 fn migrate_file(
     root: &Path,
     snapshot: &DirSnapshot,
@@ -352,7 +403,9 @@ fn migrate_file(
             .iter()
             .find(|step| step.name == *name)
             .ok_or_else(|| format!("no step {name}"))?;
-        let mut document: DocumentMut = text.parse().map_err(|error| format!("{error}"))?;
+        let mut document: DocumentMut = text
+            .parse()
+            .map_err(|_| format!("the text before the step {name} is no TOML"))?;
         (step.apply)(&mut document);
         before.push((*name, std::mem::replace(&mut text, document.to_string())));
     }
@@ -379,7 +432,9 @@ fn migrate_file(
         return Err("the file changed during the run".to_owned());
     }
     write_whole(&target, &file.path, &text)?;
-    undo.files.push((file.path.clone(), file.bytes.clone()));
+    let first = copies.first().cloned().unwrap_or_default();
+    undo.files
+        .push((file.path.clone(), file.bytes.clone(), first));
     Ok(Migrated {
         path: file.path.clone(),
         steps: file.steps.iter().map(|step| (*step).to_owned()).collect(),
@@ -427,20 +482,22 @@ pub enum Outcome {
 pub struct Restored {
     /// The path of each file that the restore puts back, in the order of the paths.
     pub files: Vec<String>,
-    /// The path of each file that the restore leaves, with the reason.
+    /// The path of each file that the restore leaves, with the reason, which does not name the
+    /// path.
     pub refused: Vec<(String, String)>,
 }
 
 /// Puts back each file of `root` that has a copy `<file>.before-<step>` of a step of `steps`.
 /// For one file, it takes the copies from the last step of the list to the first, and puts a
-/// copy back only if the step, run on the copy, gives the present bytes of the file. It reads the
-/// directory itself, because the snapshot leaves the copies out. With no `apply`, it writes
-/// nothing. It keeps each copy.
+/// copy back only if the step, run on the copy, gives the present bytes of the file. It takes the
+/// files from a snapshot of `root`, and looks for each copy beside its file on the disk, because
+/// the snapshot leaves the copies out. With no `apply`, it writes nothing. It keeps each copy.
 ///
 /// # Errors
 ///
-/// The text of an error of the read of the directory.
+/// The text of a bad list of steps, or of an error of the read of the directory.
 pub fn restore(root: &Path, steps: &[Step], apply: bool) -> Result<Restored, String> {
+    check_names(steps.iter().map(|step| step.name))?;
     let copies = copies_in(root, steps)?;
     // A restore with no apply writes nothing, so it makes no span.
     let span = if apply {
@@ -459,6 +516,7 @@ pub fn restore(root: &Path, steps: &[Step], apply: bool) -> Result<Restored, Str
         match restored_text(root, steps, &path, &found) {
             Ok(text) => {
                 if apply && let Err(reason) = write_whole(&root.join(&path), &path, &text) {
+                    let reason = bare(&path, reason);
                     restored.refused.push((path, reason));
                     continue;
                 }
@@ -538,6 +596,61 @@ mod tests {
             r#""echo" comes twice, "Echo" is no step name, "" is no step name"#
         );
         assert_eq!(check_names(STEPS.iter().map(|step| step.name)), Ok(()));
+    }
+
+    const STEP: Step = Step {
+        name: "step",
+        kind: FileKind::ClientLayer,
+        find: |_| true,
+        apply: |_| {},
+        sample: "",
+    };
+
+    #[test]
+    fn a_bad_list_of_steps_runs_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let snapshot = DirSnapshot::take(dir.path()).unwrap();
+        let error = run(dir.path(), &snapshot, &[STEP, STEP], &|_| Ok(())).unwrap_err();
+        assert_eq!(error.reason, r#""step" comes twice"#);
+        assert_eq!(
+            restore(dir.path(), &[STEP, STEP], false).unwrap_err(),
+            r#""step" comes twice"#
+        );
+    }
+
+    #[test]
+    fn an_undo_that_cannot_write_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        // A directory in place of a copy, so the undo cannot remove it.
+        fs::create_dir(dir.path().join("b.toml.before-one")).unwrap();
+        let undo = Undo {
+            files: vec![(
+                "gone/a.toml".to_owned(),
+                b"old".to_vec(),
+                "gone/a.toml.before-one".to_owned(),
+            )],
+            copies: vec![
+                "gone/a.toml.before-two".to_owned(),
+                "b.toml.before-one".to_owned(),
+                "c.toml.before-one".to_owned(),
+            ],
+        };
+        let (not_back, copies_left) = undo.run(dir.path());
+        let [file] = not_back.as_slice() else {
+            panic!("{not_back:?}");
+        };
+        assert_eq!(file.path, "gone/a.toml");
+        assert_eq!(file.copy, "gone/a.toml.before-one");
+        assert!(
+            !file.reason.is_empty() && !file.reason.starts_with("gone/a.toml"),
+            "{}",
+            file.reason
+        );
+        let [(copy, reason)] = copies_left.as_slice() else {
+            panic!("{copies_left:?}");
+        };
+        assert_eq!(copy, "b.toml.before-one");
+        assert_ne!(reason, "");
     }
 
     #[test]

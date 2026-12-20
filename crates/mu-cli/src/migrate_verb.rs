@@ -70,7 +70,7 @@ pub(crate) enum Found {
     },
     /// Nothing listens.
     Nothing,
-    /// Something listens and does not answer, with the reason.
+    /// No good answer on the socket, with the reason.
     Silent(String),
 }
 
@@ -142,10 +142,10 @@ pub(crate) fn look(
     match found {
         Found::Server { status, config_dir } => {
             let journal_file = (status.journal != "memory").then(|| PathBuf::from(&status.journal));
+            // With a server, only a flag of the command line counts, and no variable of a path.
             if from_line("config") {
                 same_path("--config", config.named(), config_dir.as_deref())?;
             }
-            // With a server, only a flag of the command line counts, and no variable of a path.
             if from_line("journal_file") {
                 same_path("--journal-file", journal.file(), journal_file.as_deref())?;
             }
@@ -221,7 +221,7 @@ fn migrate_verb(args: &MigrateArgs, matches: Option<&ArgMatches>) -> Result<Exit
         checked_dir(dir, current_uid()).map_err(|error| LookError::Failed(error.to_string()))?;
     }
     let looked = look(probe(&target), &args.config, &args.journal, matches)?;
-    let mut run = Run::default();
+    let mut run = Run::new(VERB);
     let done = if args.restore {
         restore(&target, &looked, args.apply, &mut run)
     } else {
@@ -238,8 +238,9 @@ fn migrate_verb(args: &MigrateArgs, matches: Option<&ArgMatches>) -> Result<Exit
 }
 
 /// The output of a run, and whether a migration failed.
-#[derive(Default)]
 pub(crate) struct Run {
+    /// The verb that prints the errors.
+    verb: &'static str,
     /// The lines for stdout.
     pub(crate) out: String,
     /// Whether a migration failed. Its error is already on stderr.
@@ -247,12 +248,20 @@ pub(crate) struct Run {
 }
 
 impl Run {
+    pub(crate) fn new(verb: &'static str) -> Self {
+        Self {
+            verb,
+            out: String::new(),
+            failed: false,
+        }
+    }
+
     pub(crate) fn line(&mut self, line: &str) {
         let _ = writeln!(self.out, "{line}");
     }
 
     fn failure(&mut self, error: &dyn std::fmt::Display) {
-        crate::report(&format_args!("mu {VERB}: {error}"));
+        crate::report(&format_args!("mu {}: {error}", self.verb));
         self.failed = true;
     }
 }
@@ -266,14 +275,22 @@ struct PendingJournal {
 
 /// The pending journal migration of `looked`. A server that answers holds a current journal,
 /// so the verb reads no journal of a server.
-fn pending_journal(looked: &Looked) -> Option<PendingJournal> {
+fn pending_journal(looked: &Looked) -> Result<Option<PendingJournal>, String> {
     if matches!(looked.found, Found::Server { .. }) {
-        return None;
+        return Ok(None);
     }
-    let path = looked.journal.clone()?;
+    let Some(path) = looked.journal.clone() else {
+        return Ok(None);
+    };
+    let shown = path.display();
     match journal_migrate::state(&path) {
-        Ok(JournalState::Pending { from, to }) => Some(PendingJournal { path, from, to }),
-        _ => None,
+        Ok(JournalState::Pending { from, to }) => Ok(Some(PendingJournal { path, from, to })),
+        Ok(JournalState::Missing | JournalState::Current) => Ok(None),
+        Ok(JournalState::TooNew { found, supported }) => Err(format!(
+            "{shown}: format {found}, a later format than this build reads ({supported})"
+        )),
+        Ok(JournalState::NotAJournal) => Err(format!("{shown}: not a journal file of mu")),
+        Err(error) => Err(error.to_string()),
     }
 }
 
@@ -294,14 +311,18 @@ fn snapshot(looked: &Looked) -> Result<Option<(PathBuf, DirSnapshot)>, LookError
 ///
 /// # Errors
 ///
-/// A failure to read the configuration directory.
+/// A failure to read the configuration directory, or a failed call of the server.
 pub(crate) fn pending(
     target: &Server,
     looked: &Looked,
     apply: bool,
     run: &mut Run,
 ) -> Result<(), LookError> {
-    let journal = pending_journal(looked);
+    // A journal that cannot be read is a failure, and the configuration still goes on.
+    let journal = pending_journal(looked).unwrap_or_else(|error| {
+        run.failure(&error);
+        None
+    });
     // A configuration directory that does not read stops no migration of the journal: the
     // journal goes first, and the error of the directory comes after it.
     let config = snapshot(looked);
@@ -311,7 +332,9 @@ pub(crate) fn pending(
     };
     if journal.is_none() && planned.is_empty() {
         config?;
-        run.line("nothing to migrate");
+        if !run.failed {
+            run.line("nothing to migrate");
+        }
         return Ok(());
     }
     if !apply {
@@ -374,7 +397,10 @@ fn migrate_journal(journal: &PendingJournal, run: &mut Run) {
             path.display(),
             done.from
         )),
-        Ok(None) => {}
+        Ok(None) => run.line(&format!(
+            "{}: no migration ran, because the journal changed after the plan",
+            path.display()
+        )),
         Err(error) => run.failure(&error),
     }
 }
@@ -461,6 +487,16 @@ fn restore(target: &Server, looked: &Looked, apply: bool, run: &mut Run) -> Resu
 }
 
 /// The call `MigrateConfig` to the server of `target`, as an [`Outcome`].
+/// The path and the reason of a file that a restore of the server left. The text of a notice
+/// names its path, and the output names it once.
+fn refused(notice: mu_proto::Notice) -> (String, String) {
+    let reason = match notice.text.strip_prefix(&format!("{}: ", notice.path)) {
+        Some(rest) => rest.to_owned(),
+        None => notice.text,
+    };
+    (notice.path, reason)
+}
+
 fn call(target: &Server, restore: bool) -> Result<Outcome, LookError> {
     let reply = crate::remote::call(target, |client| async move {
         client.migrate_config(restore).await
@@ -469,11 +505,7 @@ fn call(target: &Server, restore: bool) -> Result<Outcome, LookError> {
     if restore {
         Ok(Outcome::Restored(migrate::Restored {
             files: reply.files.into_iter().map(|file| file.path).collect(),
-            refused: reply
-                .refused
-                .into_iter()
-                .map(|notice| (notice.path, notice.text))
-                .collect(),
+            refused: reply.refused.into_iter().map(refused).collect(),
         }))
     } else {
         Ok(Outcome::Migrated(
@@ -515,5 +547,26 @@ fn show(dir: &Path, outcome: &Outcome, run: &mut Run) {
                 run.failure(&format!("{}: {reason}", dir.join(path).display()));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refused_file_of_the_server_names_its_path_once() {
+        let notice = mu_proto::Notice {
+            path: "clients/global.toml".to_owned(),
+            text: "clients/global.toml: it no longer holds what the step wrote".to_owned(),
+            ..Default::default()
+        };
+        assert_eq!(
+            refused(notice),
+            (
+                "clients/global.toml".to_owned(),
+                "it no longer holds what the step wrote".to_owned()
+            )
+        );
     }
 }

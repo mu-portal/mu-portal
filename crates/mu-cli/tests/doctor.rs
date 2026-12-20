@@ -79,7 +79,7 @@ fn show(path: &Path) -> &str {
     path.to_str().unwrap()
 }
 
-/// A journal file of the format 3 at `path`.
+/// A journal file of the current format at `path`.
 fn current_journal(path: &Path) {
     drop(mu_core::FileJournal::open(path).unwrap());
 }
@@ -570,6 +570,28 @@ async fn a_failed_fix_lets_the_next_fix_run() {
     holds(&line_of(&output, "socket"), &["ok"]);
     holds(&line_of(&output, "journal"), &["ok", "format 3"]);
     holds(&stderr(&output), &[show(&conf)]);
+}
+
+#[tokio::test]
+async fn a_failed_fix_names_the_doctor() {
+    let (_dir, path) = new_dir();
+    let journal = path.join("j.db");
+    write_journal_fixture("journal-format-1.db", &journal);
+    let mut lock = journal.as_os_str().to_owned();
+    lock.push(".lock");
+    let _lock = mu_core::lock::lock_file(Path::new(&lock)).unwrap();
+    let output = doctor(
+        &path.join("s.sock"),
+        &["--fix", "--journal-file", show(&journal)],
+        &[FILE_JOURNAL],
+    )
+    .await;
+    let text = stderr(&output);
+    assert!(
+        text.contains("mu doctor:") && !text.contains("mu migrate:"),
+        "{text}"
+    );
+    holds(&line_of(&output, "journal"), &["problem", "format 1"]);
 }
 
 #[tokio::test]

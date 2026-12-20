@@ -178,7 +178,7 @@ impl DirSnapshot {
 }
 
 /// Whether `name` is the name of a copy that a migration of the configuration keeps beside a
-/// file: `<name>.before-<step>`, with a step name of lower case letters, digits and `-`.
+/// file: `<file>.before-<step>`, with a step name of lower case letters, digits and `-`.
 fn is_copy_name(name: &str) -> bool {
     name.rsplit_once(".before-").is_some_and(|(stem, step)| {
         !stem.is_empty()
