@@ -51,7 +51,7 @@ After the first step of a sequence, the client SHALL wait for the next key, with
 - **THEN** the top row shows `[beta/bryn]`
 
 ### Requirement: The default sequences of the panes
-By default, the panes SHALL bind these sequences, and no other. Each line gives the first keys, then each last key and its entry:
+By default, the panes SHALL bind only these sequences, as prefix, then each last key and its entry:
 - `leader w`: `n` `world-next`, `p` `world-prev`, `c` `world-connect`, `d` `world-disconnect`
 - `leader e`: `n` `editor-next`, `s` `editor-send-stop`
 - `leader p`: `n` `pane-next`
