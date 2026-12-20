@@ -1879,6 +1879,28 @@ fn an_output_of_all_the_worlds_shows_no_prompt() {
 }
 
 #[test]
+fn an_output_of_one_world_shows_no_prompt() {
+    let mut model = prompt_in(&[
+        "output",
+        "editor below main",
+        "output as log right of main",
+        "[outputs.log]",
+        r#"show = ["main"]"#,
+        r#"worlds = ["alpha/aria"]"#,
+    ]);
+    let log = rows_of(&mut model, "log");
+    let main = rows_of(&mut model, "main");
+    assert_eq!(
+        (
+            count(&log, |row| row.contains("HP 10>")),
+            count(&main, |row| row.contains("HP 10>")),
+        ),
+        (0, 1),
+        "{log:?} {main:?}"
+    );
+}
+
+#[test]
 fn a_pane_of_all_the_worlds_is_shared() {
     let mut model = model();
     with_layouts(&mut model, CHAT_OF_ALL, &[]);
