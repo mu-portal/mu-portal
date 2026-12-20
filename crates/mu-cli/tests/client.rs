@@ -4422,7 +4422,7 @@ async fn the_keys_of_a_layer() {
     open_help(&mut client).await;
     client.send(b"world-next");
     client
-        .wait_rows("both keys of focus-next", |rows| {
+        .wait_rows("both keys of world-next", |rows| {
             entry_row(rows, "world-next").is_some_and(|row| {
                 ["alt+right", "alt+down", "alt+n"]
                     .iter()
@@ -4439,7 +4439,7 @@ async fn a_removed_key_does_not_show() {
     open_help(&mut client).await;
     client.send(b"world-next");
     client
-        .wait_rows("the row of focus-next", |rows| {
+        .wait_rows("the row of world-next", |rows| {
             entry_row(rows, "world-next").is_some()
         })
         .await;
@@ -4947,18 +4947,29 @@ async fn the_players_of_two_worlds() {
         .send_text("beta/bryn", "@line Bob pages: hi")
         .await
         .unwrap();
-    game_says(&mut client, "done").await;
-    menu_holds(&mut client, &["no match"]).await;
+    client.send(b"/world-switch beta/bryn\r");
+    client
+        .wait_top("the focus on beta/bryn", |top| top.contains("[beta/bryn]"))
+        .await;
+    // The names come with the line, so the row of the line shows that the client holds Bob.
+    client
+        .wait_rows("the page of beta/bryn", |rows| {
+            rows.iter().any(|row| row.trim() == "Bob pages: hi")
+        })
+        .await;
+    menu_holds(&mut client, &["Bob"]).await;
     // Esc closes the menu, and Ctrl+U clears the editor.
     client.send(b"\x1b");
     client
         .wait_rows("no menu", |rows| menu_of_names(rows).is_none())
         .await;
-    client.send(b"\x15/world-switch beta/bryn\r");
+    client.send(b"\x15/world-switch alpha/aria\r");
     client
-        .wait_top("the focus on beta/bryn", |top| top.contains("[beta/bryn]"))
+        .wait_top("the focus on alpha/aria", |top| {
+            top.contains("[alpha/aria]")
+        })
         .await;
-    menu_holds(&mut client, &["Bob"]).await;
+    menu_holds(&mut client, &["no match"]).await;
 }
 
 #[tokio::test]

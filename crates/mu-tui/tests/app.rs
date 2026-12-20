@@ -4736,7 +4736,8 @@ fn tick(app: &mut Client, now_ms: i64) {
 }
 
 /// The color 97/175/239 of an info line. The model of a test has no `COLORTERM`, so it draws
-/// the nearest color of the 256-color table.
+/// the nearest color of the 256-color table. The test `the_built_in_values` of mu-config pins
+/// the exact color of `notice-info`, so a near color fails there.
 const INFO_FG: Color = Color::Indexed(75);
 
 #[test]
@@ -5853,7 +5854,7 @@ fn the_parts_of_the_page_have_their_styles() {
     let mut app = two_worlds();
     let buffer = page_on(&mut app, 120, 40, "client-quit");
     let area = modal_area(&app, &buffer);
-    let name = modal_cells(&app, &buffer, area.y + 1, "quit");
+    let name = modal_cells(&app, &buffer, area.y + 1, "client-quit");
     let (keys, _) = modal_row(&app, &buffer, "keys");
     let keys = modal_cells(&app, &buffer, keys, "ctrl+c");
     let (text, _) = modal_row(&app, &buffer, "leave the client");

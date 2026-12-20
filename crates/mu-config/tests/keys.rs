@@ -209,6 +209,16 @@ fn the_marks_bind_in_the_modal_table() {
 }
 
 #[test]
+fn the_finds_bind_in_the_modal_table() {
+    let keys = BTreeMap::from([
+        ("f6".to_owned(), "search-older".to_owned()),
+        ("f7".to_owned(), "search-newer".to_owned()),
+        ("f8".to_owned(), "search-kind-next".to_owned()),
+    ]);
+    assert!(check_keys(KeyContext::Modal, &keys).is_ok());
+}
+
+#[test]
 fn the_palette_on_a_key_of_a_layer() {
     for context in [KeyContext::Panes, KeyContext::Modal] {
         let keys = BTreeMap::from([("alt+p".to_owned(), "commands-toggle".to_owned())]);
@@ -518,7 +528,7 @@ fn a_sequence_in_another_table() {
         KeyContext::Arrange,
     ] {
         assert_eq!(
-            reason_in(context, "ctrl+o x", "quit"),
+            reason_in(context, "ctrl+o x", "client-quit"),
             "ctrl+o x is a key sequence, and only the table keys takes one"
         );
     }
