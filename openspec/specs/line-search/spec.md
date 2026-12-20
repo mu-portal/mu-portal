@@ -39,7 +39,7 @@ The match SHALL read the text of a line with no color code and no other code tha
 - **THEN** the reply holds no line
 
 ### Requirement: A line is a line of the game or a sent line
-The call SHALL read the events of the kind `line` from the game, and the events of the kind `input` from the player. It SHALL read no other event. The request SHALL name the kinds that it wants: the lines of the game, the sent lines, or both. A request that names no kind SHALL get both. IF a request names the kind `LINE_KIND_UNSPECIFIED`, or a kind that the API does not have, THEN the call SHALL fail with `invalid_argument`.
+The call SHALL read the events of the kinds `line` from the game, `input` from the player, and `typed`, and no other event. A request SHALL name the kinds of line that it wants. A request that names no kind SHALL get the lines of the game and the sent lines. IF a request names the kind `LINE_KIND_UNSPECIFIED`, or a kind that the API does not have, THEN the call SHALL fail with `invalid_argument`.
 
 #### Scenario: Two kinds named
 - **GIVEN** the game of `alpha/aria` sent the line `Bob waves.`, and a client called `Send` for `alpha/aria` with the text `wave bob`
@@ -80,6 +80,25 @@ The call SHALL read the events of the kind `line` from the game, and the events 
 - **GIVEN** the fake world `alpha/aria` reads its password from `ALPHA_PW`, and the world logged in
 - **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and no kind
 - **THEN** no event of the reply has the kind `login`
+
+#### Scenario: Only the typed texts
+- **GIVEN** a client called `Send` for `alpha/aria` with `/me waves`, and `RecordTyped` for `alpha/aria` with `//me waves`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and the kind `LINE_KIND_TYPED`
+- **THEN** the reply holds one event, with the kind `typed`, the source `player` and the text `//me waves`
+
+#### Scenario: A query finds a typed text
+- **GIVEN** a client called `RecordTyped` for `alpha/aria` with `//me waves`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `waves` and the kind `LINE_KIND_TYPED`
+- **THEN** the reply holds the `typed` event `//me waves`
+
+#### Scenario: IC lines with the typed kind
+- **WHEN** a client calls `SearchLines` with `ic` and the kind `LINE_KIND_TYPED`
+- **THEN** the call fails with `invalid_argument`
+
+#### Scenario: No kind gives no typed text
+- **GIVEN** a client called `RecordTyped` for `alpha/aria` with `look`, and no client sent a line
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and no kind
+- **THEN** the reply holds no event
 
 ### Requirement: A search reads one world or each world
 A request that names a world SHALL get only the lines of that world. A request that names no world SHALL get the lines of each world of the journal. IF the server has no world with the id of the request, THEN the call SHALL fail with `not_found`.
