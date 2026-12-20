@@ -2764,7 +2764,7 @@ async fn a_layout_that_changed_after_the_warning_stays() {
 async fn a_save_under_a_taken_name() {
     let config = ConfigDir::empty().file("clients/layouts/evening.toml", &layout_file(BARE));
     let (session, mut client) = attached_showing(&["alpha/aria"], &config).await;
-    command(&mut client, "/layout save evening");
+    command(&mut client, "/layout-save evening");
     wait_warning(&client, "a layout named evening exists", 2, true).await;
     assert_eq!(place_of(config.path(), "evening"), BARE);
     let shown = config_of(&session).await;
@@ -2843,7 +2843,7 @@ async fn use_a_built_in_layout() {
     let shown = after_save(
         &session,
         &mut client,
-        b"/layout use default\r",
+        b"/layout-use default\r",
         "the layout of the device",
         |shown| shown.contains("layout = \"default\" # clients/devices"),
     )
@@ -2864,7 +2864,7 @@ async fn save_under_a_name() {
     after_save(
         &session,
         &mut client,
-        b"/layout save evening\r",
+        b"/layout-save evening\r",
         "the layout of the device",
         |shown| shown.contains("layout = \"evening\""),
     )
@@ -2883,7 +2883,7 @@ async fn save_under_a_name() {
 #[tokio::test]
 async fn a_save_over_a_built_in_name() {
     let (_session, mut client, config) = with_layer(&["alpha/aria"], "").await;
-    client.send(b"/layout save default\r");
+    client.send(b"/layout-save default\r");
     client
         .wait_rows("the notice of the refused name", |rows| {
             rows.iter()
@@ -2990,7 +2990,7 @@ async fn a_use_behind_an_entry() {
     let shown = after_save(
         &session,
         &mut client,
-        b"/layout use default\r",
+        b"/layout-use default\r",
         "the layout of the device",
         |shown| shown.contains("layout = \"default\" # clients/devices"),
     )

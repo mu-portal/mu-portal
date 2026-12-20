@@ -384,20 +384,10 @@ impl State {
     ///
     /// The text of a notice that says why the command is bad.
     fn check(&self, from: Option<&str>, parse: &Parse<'_>) -> Result<Checked, String> {
-        // A command of two words, such as `/block hide`, is the entry `block-hide`.
-        let two_words = parse.arg.and_then(|arg| {
-            let (word, rest) = arg.split_once(' ').unwrap_or((arg, ""));
-            let name = format!("{}-{word}", parse.name);
-            let rest = rest.trim_start_matches(' ');
-            let entry = self.entry(&name)?;
-            Some((entry, name, (!rest.is_empty()).then_some(rest)))
-        });
-        let (entry, name, given) = match (self.entry(parse.name), two_words) {
-            (Some(entry), _) => (entry, parse.name.to_owned(), parse.arg),
-            (None, Some(found)) => found,
-            (None, None) => return Err(format!("unknown command /{}", parse.name)),
+        let Some(entry) = self.entry(parse.name) else {
+            return Err(format!("unknown command /{}", parse.name));
         };
-        let shown = format!("/{name}");
+        let shown = format!("/{}", parse.name);
         if let Found::Own(EntryInfo {
             no_command: Some(reason),
             ..
@@ -405,12 +395,12 @@ impl State {
         {
             return Err(format!("{shown} is not a command, because {reason}"));
         }
-        let given = arity(entry.arg(), given.map(str::to_owned), &shown)?;
+        let given = arity(entry.arg(), parse.arg.map(str::to_owned), &shown)?;
         if entry.arg().is_some_and(|arg| arg.kind == ArgKind::World) {
             let given = given.or_else(|| from.map(str::to_owned));
-            return Ok(entry.call(name, Some(self.world_arg(given, &shown)?)));
+            return Ok(entry.call(parse.name.to_owned(), Some(self.world_arg(given, &shown)?)));
         }
-        Ok(entry.call(name, given))
+        Ok(entry.call(parse.name.to_owned(), given))
     }
 
     /// `world`, if it shows now. If a command names no world, the caller gives the one that the client

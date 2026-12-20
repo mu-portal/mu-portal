@@ -31,7 +31,7 @@ Each entry name SHALL be a noun, then a verb, then an optional detail, joined wi
 - **THEN** the check names `refresh-player-names`
 
 ### Requirement: An old entry name is an unknown command
-IF the user types a command with a name that this change renamed or removed, THEN the client SHALL treat it as any unknown command: it SHALL keep the text in the editor and show a warning that names the command. No old name SHALL run an entry.
+IF the user types a command with a name that this change renamed or removed, THEN the client SHALL treat it as any unknown command: it SHALL keep the text in the editor and show a warning that names the command. No old name SHALL run an entry. The first word of a command SHALL be its whole entry name: the client SHALL NOT join it with the next word into an entry name.
 
 #### Scenario: A typed old name
 - **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `alpha/aria`
@@ -39,6 +39,18 @@ IF the user types a command with a name that this change renamed or removed, THE
 - **THEN** a warning line holds `focus-2`
 - **AND** the top row shows `[alpha/aria]`
 - **AND** the editor holds `/focus-2`
+
+#### Scenario: An old name with a word after it
+- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `alpha/aria`
+- **WHEN** the user types `/search open door` and presses Enter
+- **THEN** a warning line holds `unknown command /search`
+- **AND** the editor holds `/search open door`
+
+#### Scenario: Two words of an entry name
+- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `alpha/aria`
+- **WHEN** the user types `/block hide main` and presses Enter
+- **THEN** a warning line holds `unknown command /block`
+- **AND** the editor holds `/block hide main`
 
 #### Scenario: An old name in the palette
 - **GIVEN** the client runs with the built-in keys

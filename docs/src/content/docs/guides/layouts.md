@@ -349,7 +349,7 @@ You can change the layout while the client runs. The screen shows each change at
 | `/layout-save <name>` | Saves the layout on the screen under a new name |
 | `/layout-list` | Shows the name of each layout |
 
-Commas or spaces separate the patterns of `/output-set` and `/quiet-set`. A command can also take its two words apart, such as `/block place` for `/block-place`.
+Commas or spaces separate the patterns of `/output-set` and `/quiet-set`.
 
 The layout on the screen can change just before you press Enter, for example because another client saved it. A command that changes or saves the layout then changes nothing, because its line numbers and its blocks belong to the old layout. A notice says `the layout on the screen changed first, so this command changed nothing`. Your command stays in the editor. Look at the new layout, correct the command if it needs it, and press Enter again. `/layout-use` names its layout, so it always runs.
 

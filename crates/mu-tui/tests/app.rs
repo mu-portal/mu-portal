@@ -4686,7 +4686,7 @@ fn no_line_has_the_mark() {
     for _ in 0..app.input().chars().count() {
         press(&mut app, key(KeyCode::Backspace));
     }
-    run_command(&mut app, "/layout list");
+    run_command(&mut app, "/layout-list");
     update(
         &mut app,
         Msg::Layouts {

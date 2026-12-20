@@ -1400,7 +1400,7 @@ fn a_device_with_no_good_layout_name_does_not_save() {
 fn layout_list_asks_the_server() {
     let mut model = laptop();
     assert_eq!(
-        run_command(&mut model, "/layout list"),
+        run_command(&mut model, "/layout-list"),
         [Effect::ListLayouts { next: None }]
     );
 }
@@ -1423,7 +1423,7 @@ fn the_next_layout_wraps() {
     let mut model = laptop();
     let names = vec!["default".to_owned(), "focus".to_owned()];
     let next = |model: &mut Client| {
-        let asked = run_command(model, "/layout next");
+        let asked = run_command(model, "/layout-next");
         let [Effect::ListLayouts { next: Some(next) }] = &asked[..] else {
             panic!("{asked:?}");
         };
@@ -2457,7 +2457,7 @@ fn no_mark() {
     run_command(&mut model, "/nosuch");
     support::dismiss(&mut model);
     clear_input(&mut model);
-    run_command(&mut model, "/layout list");
+    run_command(&mut model, "/layout-list");
     update(
         &mut model,
         Msg::Layouts {

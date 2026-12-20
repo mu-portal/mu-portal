@@ -548,7 +548,7 @@ fn act() -> impl Strategy<Value = Act> {
         "/block-hide west",
         "/output-set west worlds all",
         "/world-connect",
-        "/layout next",
+        "/layout-next",
         "/scroll-top",
         "one\ntwo",
     ]);

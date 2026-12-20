@@ -137,6 +137,30 @@ fn an_entry_of_the_client_takes_no_argument() {
 }
 
 #[test]
+fn two_words_are_no_entry_name() {
+    let rig = Rig::new();
+    assert_eq!(
+        (rig.send("/block hide main"), rig.alert()),
+        (
+            Sent::Refused,
+            Some(notice(Level::Warning, "unknown command /block"))
+        )
+    );
+}
+
+#[test]
+fn an_old_name_with_a_word_after_it_is_unknown() {
+    let rig = with_entries(&["search-open"]);
+    assert_eq!(
+        (rig.send("/search open door"), rig.alert()),
+        (
+            Sent::Refused,
+            Some(notice(Level::Warning, "unknown command /search"))
+        )
+    );
+}
+
+#[test]
 fn an_entry_of_another_client_is_unknown() {
     let rig = Rig::new();
     assert_eq!(
