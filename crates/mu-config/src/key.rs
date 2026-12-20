@@ -3,6 +3,8 @@
 
 use std::fmt;
 
+use crate::LEADER_ENTRY;
+
 /// The modifiers held with a key.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[expect(
@@ -251,7 +253,7 @@ pub const SEQUENCE_MAX: usize = 4;
 /// One step of a [`KeySequence`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Step {
-    /// The word `leader`: each key that runs the entry `leader`.
+    /// The word `leader`: each key that runs the entry `leader-start`.
     Leader,
     /// A key with its modifiers.
     Key(KeyName),
@@ -286,9 +288,9 @@ impl KeySequence {
             reason,
         };
         if text == LEADER {
-            return Err(error(
-                "leader starts a key sequence: bind the leader key to the entry leader".to_owned(),
-            ));
+            return Err(error(format!(
+                "leader starts a key sequence: bind the leader key to the entry {LEADER_ENTRY}"
+            )));
         }
         if !text.contains(' ') {
             return KeyName::parse(text).map(|name| Self(vec![Step::Key(name)]));

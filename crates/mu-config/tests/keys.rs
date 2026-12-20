@@ -464,7 +464,7 @@ proptest! {
 #[test]
 fn bad_key_sequences() {
     for (text, step, reason) in [
-        ("leader", "leader", "starts a key sequence"),
+        ("leader", "leader", "to the entry leader-start"),
         ("ctrl+o  w", "", "one space between its keys"),
         (" ctrl+o w", "", "one space between its keys"),
         ("ctrl+o w ", "", "one space between its keys"),
