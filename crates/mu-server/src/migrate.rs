@@ -504,39 +504,22 @@ fn copies_in(
     root: &Path,
     steps: &[Step],
 ) -> Result<std::collections::BTreeMap<String, BTreeSet<&'static str>>, String> {
-    use std::os::unix::fs::MetadataExt as _;
+    // The files come from the snapshot, so a link, a loop and the case of a top-level name
+    // follow the rules of the run of a migration. Each copy lies beside its file.
+    let snapshot = DirSnapshot::take(root).map_err(|error| error.to_string())?;
     let mut found: std::collections::BTreeMap<String, BTreeSet<&'static str>> =
         std::collections::BTreeMap::new();
-    // The walk follows a link to a directory, as the run of a migration does, and enters each
-    // directory once, so a loop of links ends.
-    let id = |metadata: &fs::Metadata| (metadata.dev(), metadata.ino());
-    let mut entered = BTreeSet::from([id(&fs::metadata(root).map_err(|error| error.to_string())?)]);
-    let mut dirs = vec![String::new()];
-    while let Some(dir) = dirs.pop() {
-        let entries = fs::read_dir(root.join(&dir)).map_err(|error| format!("{dir}: {error}"))?;
-        for entry in entries {
-            let entry = entry.map_err(|error| format!("{dir}: {error}"))?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let path = if dir.is_empty() {
-                name
-            } else {
-                format!("{dir}/{name}")
-            };
-            if let Ok(metadata) = fs::metadata(entry.path())
-                && metadata.is_dir()
+    for (file, entry) in snapshot.entries() {
+        if !matches!(entry, SnapEntry::File(_)) {
+            continue;
+        }
+        for step in steps {
+            if FileKind::of(file) == Some(step.kind)
+                && root
+                    .join(format!("{file}{}", copy_suffix(step.name)))
+                    .is_file()
             {
-                if entered.insert(id(&metadata)) {
-                    dirs.push(path);
-                }
-                continue;
-            }
-            for step in steps {
-                if let Some(file) = path.strip_suffix(&copy_suffix(step.name))
-                    && FileKind::of(file) == Some(step.kind)
-                    && root.join(file).is_file()
-                {
-                    found.entry(file.to_owned()).or_default().insert(step.name);
-                }
+                found.entry(file.to_owned()).or_default().insert(step.name);
             }
         }
     }

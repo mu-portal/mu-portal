@@ -349,6 +349,21 @@ fn a_restore_through_a_linked_directory() {
 }
 
 #[test]
+fn a_restore_of_a_clients_directory_in_another_case() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "Clients/global.toml", "echo_mode = \"hide\"\n");
+    if !root.join("clients").exists() {
+        // The file system tells case apart, so Clients is no directory of the clients.
+        return;
+    }
+    migrate(root, &[ECHO_MODE]).unwrap();
+    let restored = migrate::restore(root, &[ECHO_MODE], true).unwrap();
+    assert_eq!(restored.files, ["clients/global.toml"]);
+    assert_eq!(read(root, "Clients/global.toml"), "echo_mode = \"hide\"\n");
+}
+
+#[test]
 fn a_restore_with_no_apply() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
