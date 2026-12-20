@@ -149,7 +149,7 @@ None.
 - `config-store`: the verbs `mu layout block-hide`, `block-size`, `block-place`, `plan-show`, `plan-insert`, `plan-edit`, `plan-delete`, `output-set`, `quiet-set` and `block-list`.
 - `world-editing`: the verb `mu world password-set`.
 - `search-view`: `search-open`, `search-quote-open`, `search-kind-next`, `search-quote-preview`, and the end of `search-worlds`.
-- `terminal-client`, `client-layout`, `client-model`, `client-overlay`, `client-statusline`, `client-notices`, `client-bootstrap`, `client-theme`, `command-completion`, `entry-view`, `history-search`, `input-history`, `paced-send`, `player-names`, `world-config`, `world-sessions`, `telemetry`, `live-games` and the other specs whose scenarios name an old entry or "the world in focus": the new names in their requirements and scenarios.
+- `terminal-client`, `client-layout`, `client-model`, `client-overlay`, `client-statusline`, `client-notices`, `client-theme`, `command-completion`, `entry-view`, `history-search`, `input-history`, `paced-send`, `player-names` and the other specs whose scenarios name an old entry or "the world in focus": the new names in their requirements and scenarios.
 
 ## Impact
 

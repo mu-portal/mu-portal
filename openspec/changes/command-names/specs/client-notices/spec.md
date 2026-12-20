@@ -78,7 +78,7 @@ An info notice that is not a reply SHALL show in the segment `notice` of the sta
 - **AND** when the clock reaches 5000 milliseconds, the row of the statusline holds no text of that notice
 
 ### Requirement: A warning or an error shows in the alert bar
-A warning or an error SHALL show in the alert bar: one row over the top row of the pane of `main` of the current world. The alert bar SHALL show the leader and the text of the newest warning or error that the requirement "The alert bar keeps one notice for each world" lets show. Its cells SHALL have the style of the part of its level, with `reverse` added. The alert bar SHALL NOT move a pane or change the rows of a pane. It SHALL cover the top row of `main` while it shows.
+A warning or an error SHALL show in the alert bar: one row over the top row of the lines of the pane of the current world, as client-layout defines it. The alert bar SHALL show the leader and the text of the newest warning or error that the requirement "The alert bar keeps one notice for each world" lets show. Its cells SHALL have the style of the part of its level, with `reverse` added. The alert bar SHALL NOT move a pane or change its rows.
 
 #### Scenario: A refused hide
 - **GIVEN** the layout `default` is in use in a terminal of 80 columns and 24 rows
@@ -97,6 +97,18 @@ A warning or an error SHALL show in the alert bar: one row over the top row of t
 - **GIVEN** the first configuration of the server holds the notice `clients/devices/laptop.toml: echo is no string`
 - **WHEN** the client starts
 - **THEN** the alert bar of the first frame shows a warning that contains `clients/devices/laptop.toml`
+
+#### Scenario: The alert bar in a layout with no main
+- **GIVEN** the layout in use holds the lines `editor`, `output as chat above editor` and `output as side left of chat`, with `[outputs.chat]` `show = ["chan-*", "notices"]`, in a terminal of 80 columns and 24 rows
+- **AND** the current world is the fake world `alpha/aria`
+- **WHEN** the user runs the command `/nosuch`
+- **THEN** the top row of the lines of the pane of `chat` starts with `🔶 ` and contains `unknown command`
+- **AND** the pane of `side` has the same rows as before the command
+
+#### Scenario: The alert bar after main is hidden
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as notices right of main`, with `quiet = ["sent"]`, in a terminal of 80 columns and 24 rows
+- **WHEN** the user runs the command `/block-hide main`, and then the command `/nosuch`
+- **THEN** the top row of the lines of the pane of `notices` contains `unknown command`
 
 ### Requirement: The alert bar and the statusline notice belong to a world
 Each warning or error in the alert bar, and each info notice in the statusline, SHALL belong to the world that was the current world when the notice came, or to no world when there was no current world. It SHALL show only while its world is the current world. A notice of no world SHALL show with each current world. The line of the notice SHALL stay in the notices output of its own world.

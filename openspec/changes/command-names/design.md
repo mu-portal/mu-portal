@@ -119,7 +119,7 @@ None.
 | A bad binding of a completion key makes its layer bad | D1, D8 |
 | The blocks of the screen | D1, D8 |
 | An output shows the lines of its id | D1, D8 |
-| One output is the main output | D1, D8 |
+| At most one output is the main output | D1, D8 |
 | A line stays in the output where it arrived | D1, D8 |
 | A layout can hold several editors | D1, D8 |
 | One editor has the input focus | D1, D8 |
@@ -136,7 +136,9 @@ None.
 | A bad list of patterns is refused | D1, D8 |
 | A line shows in each output that matches it | D1, D8 |
 | A stream with no output gets one notice | D1, D8 |
-| A layout always keeps main and the notices | D1, D8 |
+| A layout always keeps an output of the notices | D1, D8 |
+| The pane of a world | D1, D8 |
+| The stream main of a layout with no main | D1, D8 |
 | An output can show the streams of all worlds | D1, D8 |
 | A line in an output of all worlds names its owner | D1, D8 |
 | A world sends a line by its own layout | D1, D8 |
@@ -150,6 +152,7 @@ None.
 | A table omits the lines of a stream | D1, D8 |
 | The tables of a layout are checked | D1, D8 |
 | A snapshot gives the present state | D1, D8 |
+| A snapshot names the pane of a world | D1, D8 |
 | A text runs a command or goes to the current world | D1, D8 |
 | A client adds its own commands | D1, D8 |
 | The alert and the layout have an id | D1, D8 |
@@ -318,6 +321,7 @@ None.
 | Keys change the current world | D1, D8 |
 | Ctrl+C quits the client only | D1, D8 |
 | Keys and the mouse scroll the pane | D1, D8 |
+| Keys scroll the pane to its ends | D1, D8 |
 | Alt+Enter sends each line as a command | D1, D8 |
 | A refusal changes only its world | D1, D8 |
 | Alt+R joins the lines in place | D1, D8 |

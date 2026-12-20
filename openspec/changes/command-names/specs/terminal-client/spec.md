@@ -220,7 +220,7 @@ By default, Ctrl+C and Ctrl+D SHALL run the entry `client-quit`. The first press
 - **THEN** the client does not quit
 
 ### Requirement: Keys and the mouse scroll the pane
-PageUp SHALL scroll the pane back by its height less one row, and PageDown SHALL scroll it forward by the same amount. The step SHALL be at least one row. Each step of the mouse wheel SHALL scroll it by 3 rows. If the user presses Enter, the pane of the current world SHALL return to the bottom.
+PageUp SHALL scroll the pane of the current world back by its height less one row, which the requirement "The pane of a world" of the capability client-layout gives, and PageDown SHALL scroll it forward by the same amount. The step SHALL be at least one row. Each step of the mouse wheel SHALL scroll it by 3 rows. If the user presses Enter, the pane of the current world SHALL return to the bottom.
 
 #### Scenario: Back and forward
 - **GIVEN** the client shows `alpha/aria`, and the world has more lines than the pane shows
@@ -254,8 +254,19 @@ PageUp SHALL scroll the pane back by its height less one row, and PageDown SHALL
 - **WHEN** the user presses PageUp and then PageDown
 - **THEN** row 1 shows `need 40x8, have 80x2`, and the client is still running
 
+#### Scenario: PageUp in a layout with no main
+- **GIVEN** the layout in use holds the lines `output as side`, `editor below side` and `output as chat right of side`, with `[outputs.side]` `show = ["main", "notices"]` and `[outputs.chat]` `show = ["main"]`
+- **AND** the client shows `alpha/aria`, and the world has more lines than each pane shows
+- **WHEN** the user presses PageUp
+- **THEN** the pane of `side` shows older lines, and the pane of `chat` shows the newest line on its last row
+
+#### Scenario: Enter returns the pane of the world to the bottom in a layout with no main
+- **GIVEN** the layout of the scenario "PageUp in a layout with no main", and the pane of `side` is scrolled back
+- **WHEN** the user types `hi` and presses Enter
+- **THEN** the pane of `side` shows `You say, "hi"` on its last row
+
 ### Requirement: Alt+Enter sends each line as a command
-If the user presses Alt+Enter, the client SHALL send each line of the editor to the current world as its own text. It SHALL send the lines in order and clear the editor. An empty line SHALL go as an empty text. If the terminal reports the Ctrl modifier with Enter, Ctrl+Enter SHALL do the same. The client SHALL send a line only after the server answered the line before it. Each line SHALL go to the world that had the focus at the Alt+Enter. A later move of the focus SHALL NOT change that world.
+If the user presses Alt+Enter, the client SHALL send each line of the editor to the current world as its own text. It SHALL send the lines in order and clear the editor. An empty line SHALL go as an empty text. If the terminal reports the Ctrl modifier with Enter, Ctrl+Enter SHALL do the same. The client SHALL send a line only after the server answered the line before it. Each line SHALL go to the current world of the Alt+Enter, also after a later change.
 
 #### Scenario: Each line is a command
 - **GIVEN** the current world is the fake world `alpha/aria`
@@ -380,7 +391,7 @@ A line here is a line between line breaks, not a wrapped row. If the cursor is o
 - **THEN** the editor still holds `a` and `b`, and the cursor is on `a`
 
 ### Requirement: Each world keeps its own editor
-The client SHALL keep a pose editor for each world, with its text, its cursor and its walk of the history. The editor on screen SHALL be the editor of the current world. A change of the current world SHALL NOT change the text of an editor, and SHALL NOT end a walk. A send or a command during a walk SHALL end it, and the draft SHALL go into the history before the sent text. The text typed while there is no current world SHALL go into the editor of the first world that gets the focus.
+The client SHALL keep a pose editor for each world, with its text, its cursor and its walk of the history. The editor on screen SHALL be the editor of the current world. A change of the current world SHALL NOT change the text of an editor, and SHALL NOT end a walk. A send or a command during a walk SHALL end it, and the draft SHALL go into the history before the sent text. The text typed while there is no current world SHALL go into the editor of the first world that becomes the current world.
 
 #### Scenario: A send during a walk
 - **GIVEN** the user sent `one` to `alpha/aria`, typed `draft` and pressed Up
@@ -431,7 +442,7 @@ The client SHALL split the echo line of a send at each `line_break` of its world
 - **AND** the screen shows no row that holds `one%rtwo` and starts with `> `
 
 ### Requirement: A hint with no world
-WHILE the server has no world, the main output SHALL show a hint in the style `hint` of the theme. The hint SHALL say that the server has no worlds, how to add one, and that `/help-toggle` lists the commands. After the first world arrives, the hint SHALL go.
+WHILE the server has no world, the pane of no world, which the requirement "The pane of a world" of the capability client-layout gives, SHALL show a hint in the style `hint` of the theme. The hint SHALL say that the server has no worlds, how to add one, and that `/help-toggle` lists the commands. After the first world arrives, the hint SHALL go.
 
 #### Scenario: The hint
 - **GIVEN** a server with no world, and `COLORTERM` is `truecolor`
@@ -443,6 +454,11 @@ WHILE the server has no world, the main output SHALL show a hint in the style `h
 - **GIVEN** a model with no world, whose screen shows the hint
 - **WHEN** the model gets a list of worlds that holds `alpha/aria`
 - **THEN** the screen shows no row that contains `No worlds yet`
+
+#### Scenario: The hint in a layout with no main
+- **GIVEN** a server with no world, and the field `layout` names a layout with the lines `output as side`, `editor below side` and `output as chat right of side`, with `[outputs.side]` `show = ["pages", "notices"]`
+- **WHEN** the user starts `mu client`
+- **THEN** the pane of `side` shows a row that contains `No worlds yet`, and the pane of `chat` does not
 
 ### Requirement: The first press of a quit shows a hint
 The first press of a key of `client-quit` SHALL show the hint `press <key> again to quit` in the alert bar, with the key name or the key sequence of that press. IF texts wait for the server, THEN the hint SHALL be `<count> not sent yet; press <key> again to quit and drop them`. The hint SHALL show only while the quit is armed. It SHALL replace no notice, and it SHALL add no line to the notices output. When it goes, the alert bar SHALL show what it showed before.
@@ -624,7 +640,7 @@ WHEN the user first sends the editor that had the focus at the end of a catch-up
 - **THEN** `look` goes to the current world
 
 ### Requirement: The top row shows the first list
-The client SHALL open the screen before its first list of the worlds for the screen. Before that, `mu client` can list the worlds once to decide whether to start a server, and it gets its client configuration from the server. Until that list ends, the top row SHALL show `listing worlds`, and no world SHALL have the focus, also if events of a world arrive. Keys typed in that time SHALL edit an editor of no world, and a key that sends SHALL show that no world is in focus.
+The client SHALL open the screen before its first list of the worlds for the screen. Before that, `mu client` can list the worlds once to decide whether to start a server, and it gets its client configuration from the server. Until that list ends, the top row SHALL show `listing worlds`, and no world SHALL be the current world, also if events of a world arrive. Keys typed in that time SHALL edit an editor of no world, and a key that sends SHALL show that there is no current world.
 
 #### Scenario: Before the first list
 - **GIVEN** the client opened the screen, and its first list of the worlds did not end yet
@@ -711,3 +727,18 @@ For each world with a paced send, the top row SHALL show `(sending K/N)` after t
 - **GIVEN** the client shows the fake worlds `alpha/aria` and `beta/bryn`, a quote of two texts goes to `alpha/aria`, and the server did not answer the first text yet
 - **WHEN** the user presses Alt+Right
 - **THEN** the top row shows `alpha/aria (sending 1/2)` and `[beta/bryn]`
+
+### Requirement: Keys scroll the pane to its ends
+Alt+Home SHALL scroll the pane of the current world, which the requirement "The pane of a world" of the capability client-layout gives, to its oldest line, and Alt+End SHALL return it to the bottom.
+
+#### Scenario: Top and bottom
+- **GIVEN** the client shows `alpha/aria`, and the world has more lines than the pane shows
+- **WHEN** the user presses Alt+Home
+- **THEN** the pane shows the oldest line of the world on its first row
+- **WHEN** the user presses Alt+End
+- **THEN** the pane shows the newest line on its last row
+
+#### Scenario: Top in a layout with no main
+- **GIVEN** the layout of the scenario "PageUp in a layout with no main", and the world has more lines than each pane shows
+- **WHEN** the user presses Alt+Home
+- **THEN** the pane of `side` shows the oldest line of the world on its first row
