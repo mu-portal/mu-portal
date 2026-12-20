@@ -9,7 +9,7 @@
 
 ## 2. The terminal client
 
-- [x] 2.1 Rename `a_hidden_echo_marks_a_world_out_of_focus` in `crates/mu-tui/tests/app.rs` to `a_hidden_echo_gives_no_mark`, and make it expect no `*`. Make sure that the tests `activity_mark`, `an_anti_idle_line_gives_no_mark`, `an_anti_idle_line_in_a_pane_of_all_worlds_gives_no_mark`, `the_reply_to_an_anti_idle_line_gives_a_mark` and `an_anti_idle_line_keeps_a_mark` still pass with no change. Verify with `cargo nextest run -p mu-tui --test app --locked`. Covers: The tab of a world marks unseen news
+- [x] 2.1 Rename `a_hidden_echo_marks_a_world_out_of_focus` in `crates/mu-tui/tests/app.rs` to `a_hidden_echo_gives_no_mark`, and make it expect no `*`. Make sure that the tests `activity_mark`, `an_anti_idle_line_gives_no_mark`, `an_anti_idle_line_in_a_pane_of_all_the_worlds_gives_no_mark`, `the_reply_to_an_anti_idle_line_gives_a_mark` and `an_anti_idle_line_keeps_a_mark` still pass with no change. Verify with `cargo nextest run -p mu-tui --test app --locked`. Covers: The tab of a world marks unseen news
 - [x] 2.2 Make sure that the tests of the keys still pass with no change: `alt_right_moves_focus`, `the_second_pair_moves_the_focus`, `ctrl_n_and_ctrl_p_keep_the_focus`, `alt_left_wraps_around`, `alt_right_wraps_at_the_end`, `keys_with_no_world` and `one_world_keeps_focus`. Verify with `cargo nextest run -p mu-tui --test app --locked -E 'test(/focus|wraps|keys_with_no_world/)'`. Covers: Alt and an arrow change the current world
 
 ## 3. Documentation and the change note
