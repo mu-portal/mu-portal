@@ -37,7 +37,7 @@ The built-in theme sets no background color on a pane. The client keeps the back
 
 An overlay is client chrome that the client draws over the solved layout. It is not a block of the layout, so it moves no pane and changes no rows of a pane. The client has two kinds of overlay:
 
-- The alert bar, one row over the top row of `main`.
+- The alert bar, one row over the top row of the pane of the world, which is `main` in a layout with `main`.
 - A modal, one box with a frame and a title, such as the entry view.
 
 The client shows at most one modal at a time. It draws the modal last, over every pane, the alert bar and the statusline. A modal has its own key context. While the entry view or the history search is open, each key goes to the keymap of `[keys.modal]`. It does not go to the keymap of the panes. One key is different: the key that opens the history search moves the selection in it. A key that the modal context does not bind does nothing, except a typed character, which goes to the filter of the entry view or to the search text. A paste goes there too, and the mouse wheel moves the selection. Every other mouse event does nothing. Esc closes the modal before it removes the alert bar.

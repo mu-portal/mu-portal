@@ -208,7 +208,7 @@ Each notice goes to the block `notices` of its world. If the layout has no block
 - A warning shows in the alert bar for 10 seconds.
 - An error shows in the alert bar until you dismiss it, or until a newer warning or error of its world replaces it.
 
-The alert bar is one row over the top row of the lines of `main`. It shows the leader and the text in reverse, cut to the width of the pane. It moves no pane. The alert bar and the statusline notice show only while their world has the focus. A notice of no world shows with each focus.
+The alert bar is one row over the top row of the lines of the pane of the world, which is `main` in a layout with `main`. The guide [The layout of the client](/guides/layouts/#a-second-screen) names that pane for a layout with no `main`. It shows the leader and the text in reverse, cut to the width of the pane. It moves no pane. The alert bar and the statusline notice show only while their world has the focus. A notice of no world shows with each focus.
 
 Each world keeps its own warning or error, and the client keeps one more for no world. A newer warning or error replaces only the one of its own world. With a world in focus, the alert bar shows the newer of the notice of that world and the notice of no world. A warning of one world never hides an error of another world.
 

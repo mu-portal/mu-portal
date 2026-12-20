@@ -31,7 +31,7 @@ The plan is the layout. The server stores the plan, the API carries it, and the 
 
 Each block has an id. The id is the name of the block, or the word after `as`. The one exception is `output`, whose id is `main`. Commands, anchors and API calls name a block by its id. An id is written in the line, so no change to another line changes it. mu turns each upper-case letter of an id to lower case.
 
-An output shows the streams that the `show` of its table names, less the streams that its `omit` names. With no `show`, it shows the stream with the name of its id, and `main` shows `main` and `notices`. The id `main` gives the block no other role. A line goes to each output that shows it. So no block takes the lines of another block, and a hide or a move never sends lines to a new pane. Each layout must hold `main` and an output that shows `notices`, so each line in the stream `main` and each notice has an output. The echo of a send is in the stream `sent`, which `default` shows in no pane. Its `quiet` list stops the notice about it.
+An output shows the streams that the `show` of its table names, less the streams that its `omit` names. With no `show`, it shows the stream with the name of its id, and `main` shows `main` and `notices`. The id `main` gives the block no other role. A line goes to each output that shows it. So no block takes the lines of another block, and a hide or a move never sends lines to a new pane. A layout holds at most one `main`, and it can hold none, for example on a second screen that shows only side streams. Each layout must hold an output that shows `notices`, so each notice has an output. In a layout with no `main`, a line in the stream `main` gives the notice of a stream with no output, unless `main` is quiet. The pane of a world is the pane that the scroll keys, the alert bar and the hint use. It is the pane of `main`, or with no `main`, the pane of the output on the lowest-numbered output line, or of the block in front of its stack. The echo of a send is in the stream `sent`, which `default` shows in no pane. Its `quiet` list stops the notice about it.
 
 A sentence says where a block is, and a table says what it shows. So a move of a block never changes its streams, and a change of the streams never changes a line.
 
@@ -61,5 +61,5 @@ The plan is the source of truth, and not the tree, for one reason: the lines of 
 - A reader of sentences is part of mu. It uses the `winnow` parser library, which the `toml` crate already brings into the build.
 - Two property tests guard the writer. A line that mu writes reads back to the same step. A plan that mu writes builds the same tree, with the same ids.
 - A pane that floats over other panes does not fit this model, because each cell of the screen belongs to one pane.
-- The client refuses a change that leaves no `main` or no output of the notices. A layout with only an editor is bad.
+- The client refuses a change that leaves no output of the notices. A hide of `main` goes through when another output shows the notices. A layout with only an editor is bad.
 - A stream that no output shows gets one notice for each world. Its lines stay in the journal.
