@@ -472,3 +472,51 @@ async fn a_flag_that_names_the_same_directory() {
     assert_ne!(output.status.code(), Some(2), "{}", stderr(&output));
     holds(&line_of(&output, "configuration"), &["ok"]);
 }
+
+// mu doctor --fix runs each fix that it can
+
+#[tokio::test]
+async fn a_fix_of_an_old_journal() {
+    let (_dir, path) = new_dir();
+    let journal = path.join("j.db");
+    write_journal_fixture("journal-format-1.db", &journal);
+    let output = doctor(
+        &path.join("s.sock"),
+        &["--fix", "--journal-file", show(&journal)],
+        &[FILE_JOURNAL],
+    )
+    .await;
+    exits(&output, 0);
+    let user_version: i64 = Connection::open(&journal)
+        .unwrap()
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(user_version, 3);
+    assert!(path.join("j.db.format-1").exists());
+}
+
+#[tokio::test]
+async fn a_fix_of_an_open_socket_directory() {
+    let (_dir, path) = new_dir();
+    let run = path.join("run");
+    fs::create_dir(&run).unwrap();
+    fs::set_permissions(&run, fs::Permissions::from_mode(0o755)).unwrap();
+    let output = doctor(&run.join("s.sock"), &["--fix"], &[]).await;
+    assert_eq!(mode(&run), 0o700);
+    holds(&line_of(&output, "socket"), &["ok"]);
+}
+
+#[tokio::test]
+async fn a_problem_that_no_fix_solves() {
+    let (_dir, path) = new_dir();
+    let journal = path.join("j.db");
+    fs::write(&journal, "keep").unwrap();
+    let output = doctor(
+        &path.join("s.sock"),
+        &["--fix", "--journal-file", show(&journal)],
+        &[FILE_JOURNAL],
+    )
+    .await;
+    exits(&output, 1);
+    assert_eq!(fs::read_to_string(&journal).unwrap(), "keep");
+}
