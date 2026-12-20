@@ -1,0 +1,3 @@
+schema: spec-driven-reviewed
+created: 2026-12-20
+goal: "`mu` gets a verb `doctor` that finds what is wrong with an installation and fixes what it can, and one or more verbs that run the migrations of stored data."
