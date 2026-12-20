@@ -139,7 +139,7 @@ The error of `server.toml` does not come from the store. It comes from `server_c
 | Message | Fields |
 |---|---|
 | `MigrateConfigRequest` | `bool restore = 1` |
-| `MigrateConfigResponse` | `repeated MigratedFile files = 1` |
+| `MigrateConfigResponse` | `repeated MigratedFile files = 1`, and `repeated Notice refused = 2`, each file that a restore leaves with its reason |
 | `MigratedFile` | `string path = 1`, the path in the directory, `repeated string steps = 2` and `repeated string copies = 3` |
 
 The call always writes. A dry run with a server reads the files in the process of the verb, because it writes nothing. The server runs D7 or D8 under the write lock of the store, then reloads as `ReloadConfig` does. If the caller goes away, the call still finishes its files and the reload, as other write calls do. A failure gives `failed_precondition` with the text of D7, which names the file.

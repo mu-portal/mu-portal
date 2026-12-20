@@ -27,7 +27,7 @@ use sha2::{Digest as _, Sha256};
 use tokio::sync::{Mutex, watch};
 
 use crate::host::WorldRecipe;
-use crate::migrate::{Step, old_form_text, old_forms};
+use crate::migrate::{self, Outcome, Step, old_form_text, old_forms};
 use crate::write;
 
 mod rename;
@@ -384,7 +384,13 @@ fn old_form_note(steps: &[Step], snapshot: &DirSnapshot, path: &str) -> Option<S
     let SnapEntry::File(bytes) = snapshot.get(path)? else {
         return None;
     };
-    let names = old_forms(steps, path, std::str::from_utf8(bytes).ok()?);
+    old_form_text_of(steps, path, std::str::from_utf8(bytes).ok()?)
+}
+
+/// The note of the steps of `steps` that find an old form in `text`, the text of the file at
+/// `path`, or none.
+fn old_form_text_of(steps: &[Step], path: &str, text: &str) -> Option<String> {
+    let names = old_forms(steps, path, text);
     (!names.is_empty()).then(|| old_form_text(&names))
 }
 
@@ -510,6 +516,25 @@ impl ClientPart {
         };
         part.rehash();
         part
+    }
+
+    /// The same part whose notice of each bad file in an old form names the steps of `steps`
+    /// that find it.
+    fn with_old_forms(mut self, steps: &[Step]) -> Self {
+        for (path, state) in &mut self.states {
+            if let (State::Bad(notice), Some(SnapEntry::File(bytes))) =
+                (&*state, self.entries.get(path))
+                && let Some(note) = std::str::from_utf8(bytes)
+                    .ok()
+                    .and_then(|text| old_form_text_of(steps, path, text))
+            {
+                *state = State::Bad(Notice::whole(
+                    &notice.path,
+                    &format!("{}; {note}", notice.text),
+                ));
+            }
+        }
+        self
     }
 
     /// The same part with `notices` for the bad world files, which each client gets.
@@ -1190,8 +1215,8 @@ impl Store {
         })?;
         let (global_rules, global_scripts, global_quote) =
             (global.rules, global.scripts, global.quote);
-        let part = ClientPart::new(&snapshot);
-        let notices = noted(steps, &snapshot, part.notices());
+        let part = ClientPart::new(&snapshot).with_old_forms(steps);
+        let notices = part.notices();
         for notice in &notices {
             report(notice);
         }
@@ -1549,8 +1574,10 @@ impl Store {
         if let Err(error) = (self.server_check)(snapshot.server_file()) {
             notices.push(Notice::whole(mu_core::world::SERVER_FILE, &error));
         }
-        let part = ClientPart::new(snapshot).with_world_notices(world_notices);
-        notices.extend(noted(self.steps, snapshot, part.notices()));
+        let part = ClientPart::new(snapshot)
+            .with_old_forms(self.steps)
+            .with_world_notices(world_notices);
+        notices.extend(part.notices());
         self.client.send_if_modified(|current| {
             if current.store_hash == part.store_hash {
                 false
@@ -1870,6 +1897,33 @@ impl Store {
                 reasons.join("; ")
             )))
         }
+    }
+
+    /// Runs the migration of the configuration directory with the steps of the store under the
+    /// lock of the writes, or with `restore` puts back each migrated file. The client layers
+    /// then load again.
+    ///
+    /// # Errors
+    ///
+    /// [`WriteError::Failed`] with the text of a failed run, which names the file, and for a
+    /// store with no configuration directory.
+    pub async fn migrate(self: &Arc<Self>, restore: bool) -> Result<Outcome, WriteError> {
+        let store = Arc::clone(self);
+        self.write(move |root, _| {
+            let failed = WriteError::Failed;
+            if restore {
+                return migrate::restore(root, store.steps, true)
+                    .map(Outcome::Restored)
+                    .map_err(failed);
+            }
+            let snapshot = DirSnapshot::take(root).map_err(|error| failed(error.to_string()))?;
+            migrate::run(root, &snapshot, store.steps, &|entry| {
+                (store.server_check)(entry)
+            })
+            .map(Outcome::Migrated)
+            .map_err(|error| failed(error.to_string()))
+        })
+        .await
     }
 
     /// Writes the layout file `name` with `plan` over the file with the version `base`, or as a new

@@ -558,3 +558,102 @@ async fn a_start_keeps_the_old_file() {
             .exists()
     );
 }
+
+/// The configuration of the device `laptop` of a TUI on Linux.
+async fn laptop_config(
+    client: &proto::PortalServiceClient<SharedHttp2Connection>,
+) -> proto::GetClientConfigResponse {
+    client
+        .get_client_config(proto::GetClientConfigRequest {
+            kind: "tui".to_owned(),
+            os: "linux".to_owned(),
+            device: "laptop".to_owned(),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .into_owned()
+}
+
+/// A call of the migration through `client`.
+async fn migrate_call(
+    client: &proto::PortalServiceClient<SharedHttp2Connection>,
+    restore: bool,
+) -> proto::MigrateConfigResponse {
+    client
+        .migrate_config(proto::MigrateConfigRequest {
+            restore,
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .into_owned()
+}
+
+#[tokio::test]
+async fn a_migration_through_the_server() {
+    let dir = world_dir();
+    write(dir.path(), "clients/global.toml", "echo_mode = \"hide\"\n");
+    let (builder, _) = builder(dir.path(), &[ECHO_MODE]);
+    let serving = Serving::start(builder).await;
+    let client = serving.client();
+    let reply = migrate_call(&client, false).await;
+    let files: Vec<(&str, Vec<&str>)> = reply
+        .files
+        .iter()
+        .map(|file| {
+            let steps = file.steps.iter().map(String::as_str).collect();
+            (file.path.as_str(), steps)
+        })
+        .collect();
+    assert_eq!(files, [("clients/global.toml", vec!["echo-mode"])]);
+    let config = laptop_config(&client).await;
+    assert_eq!(
+        (
+            config.echo.as_str(),
+            config.sources.get("echo").map(String::as_str)
+        ),
+        ("hide", Some("clients/global.toml"))
+    );
+}
+
+#[tokio::test]
+async fn a_server_with_nothing_to_migrate() {
+    let dir = world_dir();
+    write(dir.path(), "clients/global.toml", "echo = \"hide\"\n");
+    let before = files(dir.path());
+    let (builder, _) = builder(dir.path(), &[ECHO_MODE]);
+    let serving = Serving::start(builder).await;
+    let reply = migrate_call(&serving.client(), false).await;
+    assert_eq!(reply.files.len(), 0);
+    assert_eq!(files(dir.path()), before);
+}
+
+#[tokio::test]
+async fn a_restore_through_the_server() {
+    let dir = world_dir();
+    write(dir.path(), "clients/global.toml", "echo_mode = \"hide\"\n");
+    let (builder, _) = builder(dir.path(), &[ECHO_MODE]);
+    let serving = Serving::start(builder).await;
+    let client = serving.client();
+    migrate_call(&client, false).await;
+    assert_eq!(read(dir.path(), "clients/global.toml"), "echo = \"hide\"\n");
+    let reply = migrate_call(&client, true).await;
+    let paths: Vec<&str> = reply.files.iter().map(|file| file.path.as_str()).collect();
+    assert_eq!(paths, ["clients/global.toml"]);
+    assert_eq!(
+        read(dir.path(), "clients/global.toml"),
+        "echo_mode = \"hide\"\n"
+    );
+    let config = laptop_config(&client).await;
+    let notices: Vec<&str> = config
+        .notices
+        .iter()
+        .filter(|notice| notice.path == "clients/global.toml")
+        .map(|notice| notice.text.as_str())
+        .collect();
+    assert!(
+        notices.len() == 1 && notices[0].contains("echo-mode"),
+        "{notices:?}"
+    );
+}

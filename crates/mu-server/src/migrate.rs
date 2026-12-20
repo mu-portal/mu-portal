@@ -412,6 +412,15 @@ fn check_load(
     }
 }
 
+/// What a migration call did: the files of a run, or what a restore found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// The files that a run changed.
+    Migrated(Vec<Migrated>),
+    /// What a restore did.
+    Restored(Restored),
+}
+
 /// What a restore found: each file that it puts back, and each file that it leaves with the
 /// reason.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

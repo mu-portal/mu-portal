@@ -54,6 +54,11 @@ service PortalService {
   // Reads the configuration directory again, and applies the new client layers and the worlds.
   rpc ReloadConfig(ReloadConfigRequest) returns (ReloadConfigResponse);
 
+  // Runs the migration of each configuration file in an old form, keeps a copy of each old
+  // file, then reloads the directory as ReloadConfig does. With restore, it puts back each
+  // migrated file from its copies.
+  rpc MigrateConfig(MigrateConfigRequest) returns (MigrateConfigResponse);
+
   // Returns each built-in layout and each good layout file, and the notice of each bad one.
   rpc ListLayouts(ListLayoutsRequest) returns (ListLayoutsResponse);
 
@@ -541,6 +546,27 @@ message EditLayoutResponse {
   bool rewritten = 3;
   // The version of the layout file that the edit wrote. Never empty.
   string version = 4;
+}
+
+message MigrateConfigRequest {
+  // Whether the call puts back each migrated file from its copies.
+  bool restore = 1;
+}
+
+message MigrateConfigResponse {
+  // Each file that the call changed, in the order of the paths.
+  repeated MigratedFile files = 1;
+  // Each file that a restore left, because it no longer holds what a step wrote.
+  repeated Notice refused = 2;
+}
+
+message MigratedFile {
+  // The path of the file in the configuration directory.
+  string path = 1;
+  // The names of the steps that ran on the file. A restore gives none.
+  repeated string steps = 2;
+  // The paths of the copies of the old file, one for each step. A restore gives none.
+  repeated string copies = 3;
 }
 
 message ReloadConfigRequest {}
