@@ -77,7 +77,7 @@ fn input() -> impl Strategy<Value = Msg> {
 proptest! {
     #[test]
     fn no_press_stays_after_a_message(
-        modal in prop::option::of(prop::sample::select(vec!["help", "commands", "complete-menu"])),
+        modal in prop::option::of(prop::sample::select(vec!["help-toggle", "commands-toggle", "completion-menu"])),
         inputs in prop::collection::vec(input(), 1..16),
     ) {
         let (core, _port) = mu_model::core(Setup {

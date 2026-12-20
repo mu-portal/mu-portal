@@ -827,7 +827,7 @@ fn draw_output(model: &mut Model, pane: &Placed, frame: &mut Frame) {
 const HINT: [&str; 3] = [
     "No worlds yet.",
     "Add a world to the configuration directory of the server. The guide First run shows how.",
-    "Type /help for the commands and the keys.",
+    "Type /help-toggle for the commands and the keys.",
 ];
 
 /// The rows of [`HINT`] in `width` columns: each line broken between words, and the last row of

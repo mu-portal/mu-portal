@@ -1,15 +1,15 @@
 ---
 source: crates/mu-tui/tests/app.rs
-assertion_line: 4956
+assertion_line: 5846
 expression: "text_rows(&buffer).join(\"\\n\")"
 ---
 [alpha/aria] beta/bryn*
-──╭connect───────────────────────────────────────────────────────────────────╮──
-We│ connect [world]                                                          │
+──╭world-connect─────────────────────────────────────────────────────────────╮──
+We│ world-connect [world]                                                    │
   │ group  Worlds                                                            │
   │ keys   ctrl+g w c                                                        │
   │                                                                          │
-  │ connect a world, the world in focus by default                           │
+  │ connect a world, the current world by default                            │
   │                                                                          │
   │                                                                          │
   │                                                                          │

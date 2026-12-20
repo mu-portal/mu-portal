@@ -139,7 +139,7 @@ fn the_segments_of_a_list() {
 #[test]
 fn a_layer_reads_the_modal_table_inside_keys() {
     let layer: ClientLayer =
-        toml::from_str("[keys]\n\"alt+n\" = \"focus-next\"\n\n[keys.modal]\nq = \"modal-close\"\n")
+        toml::from_str("[keys]\n\"alt+n\" = \"world-next\"\n\n[keys.modal]\nq = \"modal-close\"\n")
             .unwrap();
     let tables = mu_config::key_tables(&layer.keys.unwrap()).unwrap();
     assert_eq!(
@@ -147,7 +147,7 @@ fn a_layer_reads_the_modal_table_inside_keys() {
             tables.panes.get("alt+n").map(String::as_str),
             tables.modal.get("q").map(String::as_str)
         ),
-        (Some("focus-next"), Some("modal-close"))
+        (Some("world-next"), Some("modal-close"))
     );
 }
 

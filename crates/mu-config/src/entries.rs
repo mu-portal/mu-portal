@@ -152,21 +152,22 @@ const fn both(name: &'static str) -> EntryName {
 
 /// Every entry of the terminal client, in the order of its registry.
 pub const ENTRY_NAMES: &[EntryName] = &[
-    plain("send"),
-    plain("send-lines"),
-    plain("newline"),
-    plain("join-lines"),
-    plain("delete-to-line-start"),
+    plain("editor-send"),
+    plain("editor-send-lines"),
+    plain("editor-send-stop"),
+    plain("editor-newline"),
+    plain("editor-join-lines"),
+    plain("editor-delete-to-start"),
     EntryName {
-        name: "undo",
+        name: "editor-undo",
         needs_arg: false,
         contexts: Contexts::PANES.union(Contexts::ARRANGE),
     },
-    plain("redo"),
-    plain("complete"),
-    plain("complete-next"),
-    plain("complete-menu"),
-    plain("ignore"),
+    plain("editor-redo"),
+    plain("editor-next"),
+    plain("completion-accept"),
+    plain("completion-next"),
+    plain("completion-menu"),
     plain("history-prev"),
     plain("history-next"),
     plain("history-search"),
@@ -176,42 +177,46 @@ pub const ENTRY_NAMES: &[EntryName] = &[
     plain("scroll-down"),
     plain("scroll-top"),
     plain("scroll-bottom"),
-    plain("search"),
-    plain("quote"),
-    plain("focus-1"),
-    plain("focus-2"),
-    plain("focus-3"),
-    plain("focus-4"),
-    plain("focus-5"),
-    plain("focus-6"),
-    plain("focus-7"),
-    plain("focus-8"),
-    plain("focus-9"),
-    plain("alert-dismiss"),
-    plain("focus-next"),
-    plain("focus-prev"),
-    plain("editor-next"),
-    needs("focus"),
-    plain("connect"),
-    plain("disconnect"),
-    plain("refresh-player-names"),
-    plain("send-stop"),
-    needs("place"),
-    needs("pane-hide"),
-    needs("pane-size"),
-    needs("output"),
-    plain("quiet"),
+    plain("search-open"),
+    plain("search-quote-open"),
+    modal("search-kind-next"),
+    modal("search-older"),
+    modal("search-newer"),
+    modal("search-mark"),
+    modal("search-range"),
+    modal("search-quote-preview"),
+    plain("world-switch-1"),
+    plain("world-switch-2"),
+    plain("world-switch-3"),
+    plain("world-switch-4"),
+    plain("world-switch-5"),
+    plain("world-switch-6"),
+    plain("world-switch-7"),
+    plain("world-switch-8"),
+    plain("world-switch-9"),
+    plain("world-next"),
+    plain("world-prev"),
+    needs("world-switch"),
+    plain("world-connect"),
+    plain("world-disconnect"),
+    plain("players-refresh"),
+    needs("block-place"),
+    needs("block-hide"),
+    needs("block-size"),
     plain("pane-next"),
+    needs("output-set"),
     needs("layout-use"),
     needs("layout-save"),
     plain("layout-list"),
     plain("layout-next"),
-    plain("layout-plan"),
-    needs("layout-insert"),
-    needs("layout-delete"),
-    needs("layout-edit"),
-    plain("layout-here"),
-    plain("arrange"),
+    plain("plan-show"),
+    needs("plan-insert"),
+    needs("plan-edit"),
+    needs("plan-delete"),
+    needs("layout-use-world"),
+    plain("layout-forget"),
+    plain("quiet-set"),
+    plain("arrange-start"),
     arrange("arrange-save"),
     arrange("arrange-cancel"),
     arrange("arrange-pick-1"),
@@ -258,21 +263,68 @@ pub const ENTRY_NAMES: &[EntryName] = &[
     modal("modal-bottom"),
     menu("modal-run"),
     menu("modal-erase"),
-    modal("search-kinds"),
-    modal("search-worlds"),
-    modal("search-older"),
-    modal("search-newer"),
-    modal("search-mark"),
-    modal("search-range"),
-    modal("search-quote"),
-    plain("leader"),
-    both("help"),
-    both("commands"),
+    plain("alert-dismiss"),
+    plain("leader-start"),
+    both("help-toggle"),
+    both("commands-toggle"),
     EntryName {
-        name: "quit",
+        name: "client-quit",
         needs_arg: false,
         contexts: Contexts::ALL,
     },
+];
+
+/// The old name and the new name of each entry that the change command-names renamed or
+/// removed. The new name `none` makes a key do nothing. Only the migration step of
+/// command-names reads it, so an old name runs nothing.
+pub const RENAMED_ENTRIES: &[(&str, &str)] = &[
+    ("send", "editor-send"),
+    ("send-lines", "editor-send-lines"),
+    ("send-stop", "editor-send-stop"),
+    ("newline", "editor-newline"),
+    ("join-lines", "editor-join-lines"),
+    ("delete-to-line-start", "editor-delete-to-start"),
+    ("undo", "editor-undo"),
+    ("redo", "editor-redo"),
+    ("ignore", "none"),
+    ("complete", "completion-accept"),
+    ("complete-next", "completion-next"),
+    ("complete-menu", "completion-menu"),
+    ("search", "search-open"),
+    ("quote", "search-quote-open"),
+    ("search-kinds", "search-kind-next"),
+    ("search-quote", "search-quote-preview"),
+    ("search-worlds", "none"),
+    ("focus-1", "world-switch-1"),
+    ("focus-2", "world-switch-2"),
+    ("focus-3", "world-switch-3"),
+    ("focus-4", "world-switch-4"),
+    ("focus-5", "world-switch-5"),
+    ("focus-6", "world-switch-6"),
+    ("focus-7", "world-switch-7"),
+    ("focus-8", "world-switch-8"),
+    ("focus-9", "world-switch-9"),
+    ("focus-next", "world-next"),
+    ("focus-prev", "world-prev"),
+    ("focus", "world-switch"),
+    ("connect", "world-connect"),
+    ("disconnect", "world-disconnect"),
+    ("refresh-player-names", "players-refresh"),
+    ("place", "block-place"),
+    ("pane-hide", "block-hide"),
+    ("pane-size", "block-size"),
+    ("output", "output-set"),
+    ("layout-plan", "plan-show"),
+    ("layout-insert", "plan-insert"),
+    ("layout-edit", "plan-edit"),
+    ("layout-delete", "plan-delete"),
+    ("layout-here", "layout-forget"),
+    ("quiet", "quiet-set"),
+    ("arrange", "arrange-start"),
+    ("help", "help-toggle"),
+    ("commands", "commands-toggle"),
+    ("leader", "leader-start"),
+    ("quit", "client-quit"),
 ];
 
 impl EntryName {
@@ -280,5 +332,30 @@ impl EntryName {
     #[must_use]
     pub fn named(name: &str) -> Option<&'static Self> {
         ENTRY_NAMES.iter().find(|entry| entry.name == name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn renamed_entries_point_at_entries() {
+        let mut olds: Vec<&str> = RENAMED_ENTRIES.iter().map(|(old, _)| *old).collect();
+        let count = olds.len();
+        olds.sort_unstable();
+        olds.dedup();
+        assert_eq!(olds.len(), count, "an old name is in the table twice");
+        for (old, new) in RENAMED_ENTRIES {
+            assert!(EntryName::named(old).is_none(), "{old} is still an entry");
+            assert!(
+                *new == crate::layer::NONE || EntryName::named(new).is_some(),
+                "{old} becomes {new}, which is no entry"
+            );
+            assert!(
+                !RENAMED_ENTRIES.iter().any(|(other, _)| other == new),
+                "{new} is an old name too"
+            );
+        }
     }
 }

@@ -139,12 +139,12 @@ fn a_walk_gives_the_draft_back() {
 #[test]
 fn a_walk_is_in_the_named_world() {
     let rig = Rig::new();
-    rig.send("/focus beta/bryn");
+    rig.send("/world-switch beta/bryn");
     rig.send("b1");
     let older = rig.core.older(ARIA.to_owned(), "draft".to_owned());
     assert_eq!(
         (older.as_deref(), rig.core.newer(BRYN.to_owned())),
-        (Some("/focus beta/bryn"), None)
+        (Some("/world-switch beta/bryn"), None)
     );
 }
 

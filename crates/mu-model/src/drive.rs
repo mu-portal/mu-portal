@@ -29,7 +29,7 @@ pub struct Setup {
     /// The first configuration of the client, if the program has it.
     pub configuration: Option<GetClientConfigResponse>,
     /// The worlds that the program knows already. With none, the core asks the server for the
-    /// list of the worlds, and no world has the focus until the list comes.
+    /// list of the worlds, and there is no current world until the list comes.
     pub worlds: Option<Vec<String>>,
 }
 

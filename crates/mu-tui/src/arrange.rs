@@ -520,7 +520,7 @@ impl Model {
     /// of the editor. Each entry but `quit` and `leader` cancels a quit that a key armed, and
     /// `undo` does it here because it does not run through `run_entry`.
     pub(crate) fn arrange_entry(&mut self, entry: EntryId) -> Vec<Effect> {
-        if entry == EntryId::of("undo") {
+        if entry == EntryId::of("editor-undo") {
             self.keys.disarm_key();
             self.arrange_act(ArrangeAct::Undo);
             return Vec::new();

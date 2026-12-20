@@ -266,7 +266,7 @@ mod tests {
             .collect(),
             bindings: vec![proto::Binding {
                 key: "alt+n".to_owned(),
-                entry: "focus-next".to_owned(),
+                entry: "world-next".to_owned(),
                 ..Default::default()
             }],
             ..Default::default()
@@ -297,7 +297,7 @@ mod tests {
             ],
             bindings: vec![proto::Binding {
                 key: "alt+n".to_owned(),
-                entry: "focus-next".to_owned(),
+                entry: "world-next".to_owned(),
                 ..Default::default()
             }],
             ..Default::default()

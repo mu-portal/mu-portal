@@ -733,8 +733,10 @@ pub enum Command {
     LayoutDelete(String),
     /// Replace a line of the plan: the line, then a sentence.
     LayoutEdit(String),
-    /// Set the layout of the world in focus to the layout of this name, or remove it for none.
-    LayoutHere(Option<String>),
+    /// Set the layout of the current world to the layout of this name.
+    LayoutUseWorld(String),
+    /// Remove the layout of the current world, so the layout of its game or device shows.
+    LayoutForget,
 }
 
 /// The matches of the word under the cursor of a command or of a list of names.

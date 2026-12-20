@@ -411,7 +411,10 @@ fn ctrl_f_opens_the_view() {
 #[test]
 fn another_key_opens_the_view() {
     let mut app = client();
-    bind_keys(&mut app, &[(KeyContext::Panes, &[("alt+s", "search")])]);
+    bind_keys(
+        &mut app,
+        &[(KeyContext::Panes, &[("alt+s", "search-open")])],
+    );
     let journal = Journal::default();
     chord(&mut app, &journal, KeyCode::Char('s'), Modifiers::ALT);
     assert_eq!(title(&app), Some("Search"));
@@ -443,11 +446,11 @@ fn the_text_of_the_editor_stays() {
 }
 
 #[test]
-fn no_world_in_focus() {
+fn no_current_world() {
     let mut app = client_of(&[]);
     ctrl(&mut app, &Journal::default(), 'f');
     assert_eq!(title(&app), None);
-    let warning = support::warning("search needs a world in focus");
+    let warning = support::warning("there is no current world, so search-open opens no search");
     assert!(warnings(&mut app).contains(&warning));
 }
 
@@ -457,7 +460,7 @@ fn the_command_gives_the_text() {
         .game(ARIA, "The dragon enters the cave.")
         .game(ARIA, "two");
     let mut app = client();
-    let effects = support::run_command(&mut app, "/search drag cav");
+    let effects = support::run_command(&mut app, "/search-open drag cav");
     let rest = serve(&mut app, &journal, effects);
     assert_eq!(sends_of(&rest), []);
     assert_eq!(search_row(&mut app), "> drag cav");
@@ -473,7 +476,7 @@ fn the_command_opens_the_view() {
         .game_in(ARIA, "pages", "Bob pages: hi")
         .game(ARIA, "Bob waves.");
     let mut app = client();
-    let effects = support::run_command(&mut app, "/quote");
+    let effects = support::run_command(&mut app, "/search-quote-open");
     assert_eq!(serve(&mut app, &journal, effects), []);
     assert_eq!(title(&app), Some("Search"));
     let top = top_row(&mut app);
@@ -487,7 +490,7 @@ fn the_quote_command_gives_the_text() {
         .game(ARIA, "a dragon")
         .game(ARIA, "a cave");
     let mut app = client();
-    let effects = support::run_command(&mut app, "/quote dragon");
+    let effects = support::run_command(&mut app, "/search-quote-open dragon");
     assert_eq!(serve(&mut app, &journal, effects), []);
     assert_eq!(search_row(&mut app), "> dragon");
     assert_eq!(selected(&app), Some("a dragon"));
@@ -495,11 +498,12 @@ fn the_quote_command_gives_the_text() {
 }
 
 #[test]
-fn no_world_has_the_focus() {
+fn no_current_world_for_a_quote() {
     let mut app = client_of(&[]);
-    assert_eq!(support::run_command(&mut app, "/quote"), []);
+    assert_eq!(support::run_command(&mut app, "/search-quote-open"), []);
     assert_eq!(title(&app), None);
-    let warning = support::warning("quote needs a world in focus");
+    let warning =
+        support::warning("there is no current world, so search-quote-open opens no search");
     assert!(warnings(&mut app).contains(&warning));
 }
 
@@ -924,7 +928,11 @@ fn a_paste_past_the_limit() {
 fn a_long_text_of_the_command() {
     let journal = Journal::default();
     let mut app = client();
-    paste(&mut app, &journal, &format!("/search {}", "a".repeat(1100)));
+    paste(
+        &mut app,
+        &journal,
+        &format!("/search-open {}", "a".repeat(1100)),
+    );
     key(&mut app, &journal, KeyCode::Enter);
     assert_eq!(found(&app).text(), "a".repeat(1024));
 }
@@ -1108,7 +1116,10 @@ fn a_key_of_search_with_a_modal_key_under_it() {
         .game(ARIA, "a dragon")
         .game(ARIA, "a cave");
     let mut app = client();
-    bind_keys(&mut app, &[(KeyContext::Panes, &[("alt+up", "search")])]);
+    bind_keys(
+        &mut app,
+        &[(KeyContext::Panes, &[("alt+up", "search-open")])],
+    );
     ctrl(&mut app, &journal, 'f');
     assert_eq!(selected(&app), Some("a cave"));
     assert_eq!(press(&mut app, KeyCode::Up, Modifiers::ALT), []);
@@ -1145,7 +1156,10 @@ fn tab_in_the_list_of_commands() {
 fn another_key_for_the_kinds() {
     let journal = Journal::default();
     let mut app = client();
-    bind_keys(&mut app, &[(KeyContext::Modal, &[("f2", "search-kinds")])]);
+    bind_keys(
+        &mut app,
+        &[(KeyContext::Modal, &[("f2", "search-kind-next")])],
+    );
     ctrl(&mut app, &journal, 'f');
     key(&mut app, &journal, KeyCode::Function(2));
     let top = top_row(&mut app);
@@ -1155,9 +1169,9 @@ fn another_key_for_the_kinds() {
 #[test]
 fn a_modal_entry_is_no_command() {
     let mut app = client();
-    assert_eq!(support::run_command(&mut app, "/search-kinds"), []);
+    assert_eq!(support::run_command(&mut app, "/search-kind-next"), []);
     assert!(app.modal().is_none());
-    assert_eq!(app.input(), "/search-kinds");
+    assert_eq!(app.input(), "/search-kind-next");
     let rows = support::block_rows(&mut app, "main");
     assert!(rows.iter().any(|row| support::is_warning(row)), "{rows:?}");
 }
@@ -1202,7 +1216,7 @@ fn a_key_of_the_panes_in_the_view() {
 fn a_layer_that_binds_the_entry() {
     let journal = Journal::default();
     let mut app = client();
-    let keys: &[(&str, &str)] = &[("ctrl+a", "search-worlds"), ("f2", "search-kinds")];
+    let keys: &[(&str, &str)] = &[("ctrl+a", "none"), ("f2", "search-kind-next")];
     bind_keys(&mut app, &[(KeyContext::Modal, keys)]);
     ctrl(&mut app, &journal, 'f');
     ctrl(&mut app, &journal, 'a');
@@ -1310,7 +1324,7 @@ fn the_focus_moves_to_another_world() {
     let mut app = client_of(&[ARIA, BRYN]);
     ctrl(&mut app, &journal, 'f');
     let next = Msg::Run {
-        entry: EntryId::named("focus-next").expect("an entry"),
+        entry: EntryId::named("world-next").expect("an entry"),
         arg: None,
     };
     update(&mut app, next);
@@ -1853,7 +1867,7 @@ fn a_range_in_the_ic_lines() {
         .game(ARIA, "two")
         .sent(ARIA, "look");
     let mut app = client();
-    let effects = support::run_command(&mut app, "/quote");
+    let effects = support::run_command(&mut app, "/search-quote-open");
     assert_eq!(serve(&mut app, &journal, effects), []);
     ctrl(&mut app, &journal, 'r');
     key(&mut app, &journal, KeyCode::Up);

@@ -179,12 +179,12 @@ fn a_comment_stays() {
     write(
         root,
         "clients/global.toml",
-        "# my echo\necho_mode = \"hide\"  # quiet\n\n[keys]\n\"alt+n\" = \"focus-next\"\n",
+        "# my echo\necho_mode = \"hide\"  # quiet\n\n[keys]\n\"alt+n\" = \"world-next\"\n",
     );
     migrate(root, &[ECHO_MODE]).unwrap();
     assert_eq!(
         read(root, "clients/global.toml"),
-        "# my echo\necho = \"hide\"  # quiet\n\n[keys]\n\"alt+n\" = \"focus-next\"\n"
+        "# my echo\necho = \"hide\"  # quiet\n\n[keys]\n\"alt+n\" = \"world-next\"\n"
     );
 }
 

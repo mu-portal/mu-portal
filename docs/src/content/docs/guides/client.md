@@ -658,12 +658,12 @@ A key with modifiers and no binding runs the binding of the same key with no mod
 
 ### Default keys
 
-These are the keys of the client before any layer changes them. A row that starts with `leader` is a key sequence after Ctrl+G, as the part [Key sequences](#key-sequences) describes. Up on the first line of the editor and Down on its last line walk the history. Ctrl+P does what Up does, and Ctrl+N does what Down does. Each one moves the cursor one line, and on the first or the last line it walks the history. Alt+Right and Alt+Down move the focus to the next world, and Alt+Left and Alt+Up move it to the world before. Earlier versions of the client moved the focus with Ctrl+N and Ctrl+P. To get those keys back, bind them in `[keys]`:
+These are the keys of the client before any layer changes them. A row that starts with `leader` is a key sequence after Ctrl+G, as the part [Key sequences](#key-sequences) describes. Up on the first line of the editor and Down on its last line walk the history. Ctrl+P does what Up does, and Ctrl+N does what Down does. Each one moves the cursor one line, and on the first or the last line it walks the history. Alt+Right and Alt+Down switch to the next world, and Alt+Left and Alt+Up switch to the world before. Earlier versions of the client switched worlds with Ctrl+N and Ctrl+P. To get those keys back, bind them in `[keys]`:
 
 ```toml
 [keys]
-"ctrl+n" = "focus-next"
-"ctrl+p" = "focus-prev"
+"ctrl+n" = "world-next"
+"ctrl+p" = "world-prev"
 ```
 
 A table also lists each step of the mouse wheel that its context binds, as `wheel-up` and `wheel-down`. In the panes, each step scrolls the pane three rows.
@@ -672,66 +672,66 @@ The keys of the panes, which `[keys]` changes:
 
 | Key | Entry |
 |---|---|
-| `ctrl+c` | `quit` |
-| `ctrl+d` | `quit` |
-| `f1` | `help` |
-| `ctrl+shift+p` | `commands` |
+| `ctrl+c` | `client-quit` |
+| `ctrl+d` | `client-quit` |
+| `f1` | `help-toggle` |
+| `ctrl+shift+p` | `commands-toggle` |
 | `esc` | `alert-dismiss` |
-| `enter` | `send` |
-| `ctrl+m` | `send` |
-| `alt+enter` | `send-lines` |
-| `ctrl+enter` | `send-lines` |
-| `shift+enter` | `newline` |
-| `ctrl+j` | `newline` |
-| `alt+r` | `join-lines` |
-| `ctrl+u` | `delete-to-line-start` |
-| `ctrl+z` | `undo` |
-| `ctrl+shift+z` | `redo` |
-| `tab` | `complete` |
-| `shift+tab` | `complete-next` |
-| `ctrl+space` | `complete-menu` |
+| `enter` | `editor-send` |
+| `ctrl+m` | `editor-send` |
+| `alt+enter` | `editor-send-lines` |
+| `ctrl+enter` | `editor-send-lines` |
+| `shift+enter` | `editor-newline` |
+| `ctrl+j` | `editor-newline` |
+| `alt+r` | `editor-join-lines` |
+| `ctrl+u` | `editor-delete-to-start` |
+| `ctrl+z` | `editor-undo` |
+| `ctrl+shift+z` | `editor-redo` |
+| `tab` | `completion-accept` |
+| `shift+tab` | `completion-next` |
+| `ctrl+space` | `completion-menu` |
 | `up` | `history-prev` |
 | `down` | `history-next` |
 | `ctrl+p` | `history-prev` |
 | `ctrl+n` | `history-next` |
 | `ctrl+r` | `history-search` |
-| `ctrl+f` | `search` |
+| `ctrl+f` | `search-open` |
 | `pageup` | `scroll-page-up` |
 | `pagedown` | `scroll-page-down` |
 | `alt+home` | `scroll-top` |
 | `alt+end` | `scroll-bottom` |
-| `alt+right` | `focus-next` |
-| `alt+down` | `focus-next` |
-| `alt+left` | `focus-prev` |
-| `alt+up` | `focus-prev` |
-| `alt+1` | `focus-1` |
-| `alt+2` | `focus-2` |
-| `alt+3` | `focus-3` |
-| `alt+4` | `focus-4` |
-| `alt+5` | `focus-5` |
-| `alt+6` | `focus-6` |
-| `alt+7` | `focus-7` |
-| `alt+8` | `focus-8` |
-| `alt+9` | `focus-9` |
+| `alt+right` | `world-next` |
+| `alt+down` | `world-next` |
+| `alt+left` | `world-prev` |
+| `alt+up` | `world-prev` |
+| `alt+1` | `world-switch-1` |
+| `alt+2` | `world-switch-2` |
+| `alt+3` | `world-switch-3` |
+| `alt+4` | `world-switch-4` |
+| `alt+5` | `world-switch-5` |
+| `alt+6` | `world-switch-6` |
+| `alt+7` | `world-switch-7` |
+| `alt+8` | `world-switch-8` |
+| `alt+9` | `world-switch-9` |
 | `alt+e` | `editor-next` |
-| `alt+l` | `arrange` |
-| `ctrl+g` | `leader` |
-| `leader f n` | `focus-next` |
-| `leader f p` | `focus-prev` |
-| `leader f e` | `editor-next` |
-| `leader w c` | `connect` |
-| `leader w d` | `disconnect` |
-| `leader w s` | `send-stop` |
+| `alt+l` | `arrange-start` |
+| `ctrl+g` | `leader-start` |
+| `leader w n` | `world-next` |
+| `leader w p` | `world-prev` |
+| `leader w c` | `world-connect` |
+| `leader w d` | `world-disconnect` |
+| `leader e n` | `editor-next` |
+| `leader e s` | `editor-send-stop` |
 | `leader p n` | `pane-next` |
 | `leader l n` | `layout-next` |
 | `leader l l` | `layout-list` |
-| `leader l p` | `layout-plan` |
-| `leader l a` | `arrange` |
+| `leader l p` | `plan-show` |
+| `leader l a` | `arrange-start` |
 | `leader s t` | `scroll-top` |
 | `leader s b` | `scroll-bottom` |
-| `leader s q` | `quote` |
-| `leader h` | `help` |
-| `leader c` | `commands` |
+| `leader s q` | `search-quote-open` |
+| `leader h` | `help-toggle` |
+| `leader c` | `commands-toggle` |
 | `wheel-up` | `scroll-up` |
 | `wheel-down` | `scroll-down` |
 
@@ -748,17 +748,17 @@ The keys of a modal, which `[keys.modal]` changes:
 | `end` | `modal-bottom` |
 | `enter` | `modal-run` |
 | `backspace` | `modal-erase` |
-| `tab` | `search-kinds` |
+| `tab` | `search-kind-next` |
 | `ctrl+p` | `search-older` |
 | `ctrl+n` | `search-newer` |
 | `ctrl+t` | `search-mark` |
 | `ctrl+r` | `search-range` |
-| `alt+enter` | `search-quote` |
-| `ctrl+enter` | `search-quote` |
-| `f1` | `help` |
-| `ctrl+shift+p` | `commands` |
-| `ctrl+c` | `quit` |
-| `ctrl+d` | `quit` |
+| `alt+enter` | `search-quote-preview` |
+| `ctrl+enter` | `search-quote-preview` |
+| `f1` | `help-toggle` |
+| `ctrl+shift+p` | `commands-toggle` |
+| `ctrl+c` | `client-quit` |
+| `ctrl+d` | `client-quit` |
 | `wheel-up` | `modal-up` |
 | `wheel-down` | `modal-down` |
 
@@ -772,8 +772,8 @@ The keys of the completion menu, which `[keys.completion]` changes:
 | `esc` | `modal-close` |
 | `ctrl+space` | `modal-close` |
 | `backspace` | `modal-erase` |
-| `ctrl+c` | `quit` |
-| `ctrl+d` | `quit` |
+| `ctrl+c` | `client-quit` |
+| `ctrl+d` | `client-quit` |
 | `wheel-up` | `modal-up` |
 | `wheel-down` | `modal-down` |
 
@@ -818,9 +818,9 @@ The keys of arrange mode, which `[keys.arrange]` changes. No step of the mouse w
 | `<` | `arrange-shrink` |
 | `-` | `arrange-hide` |
 | `plus` | `arrange-add` |
-| `ctrl+z` | `undo` |
-| `ctrl+c` | `quit` |
-| `ctrl+d` | `quit` |
+| `ctrl+z` | `editor-undo` |
+| `ctrl+c` | `client-quit` |
+| `ctrl+d` | `client-quit` |
 
 ### Key names
 

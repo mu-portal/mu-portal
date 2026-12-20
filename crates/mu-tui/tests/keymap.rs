@@ -4,12 +4,52 @@ use std::collections::BTreeMap;
 
 use mu_config::{Binding, KeyContext, KeySequence, Step, check_keys};
 use mu_model::Command;
-use mu_tui::{Action, ENTRIES, EntryId, Hint, Keymap, Next, Wheel};
+use mu_tui::{Action, ENTRIES, EntryId, Group, Hint, Keymap, Next, Wheel, dictionary};
 
 mod support;
 
 fn named(name: &str) -> EntryId {
     EntryId::named(name).expect("the entry exists")
+}
+
+#[test]
+fn entry_names_follow_the_dictionary() {
+    let registry: Vec<(Group, &str)> = ENTRIES
+        .iter()
+        .map(|entry| (entry.group, entry.name))
+        .collect();
+    let faults = dictionary::check(&registry);
+    let other_group = dictionary::check(&[(Group::Editor, "world-next")]);
+    let verb_first = dictionary::check(&[(Group::Worlds, "refresh-player-names")]);
+    let accepted: Vec<&str> = [
+        (Group::Arrange, "arrange"),
+        (Group::Search, "search"),
+        (Group::Worlds, "world-1"),
+        (Group::Worlds, "worlds-next"),
+    ]
+    .into_iter()
+    .filter(|entry| dictionary::check(&[*entry]).is_empty())
+    .map(|(_, name)| name)
+    .collect();
+    let long_noun = dictionary::check(&[(Group::Search, "search-quote-open")]);
+    assert!(
+        faults.is_empty()
+            && matches!(other_group.as_slice(), [line] if line.contains("world-next") && line.contains("Worlds"))
+            && matches!(verb_first.as_slice(), [line] if line.contains("refresh-player-names"))
+            && accepted.is_empty()
+            && long_noun.is_empty(),
+        "{faults:?} {other_group:?} {verb_first:?} {accepted:?} {long_noun:?}"
+    );
+}
+
+#[test]
+fn old_names_name_no_entry() {
+    let named: Vec<&str> = mu_config::RENAMED_ENTRIES
+        .iter()
+        .map(|(old, _)| *old)
+        .filter(|old| EntryId::named(old).is_some())
+        .collect();
+    assert_eq!(named, Vec::<&str>::new());
 }
 
 #[test]
@@ -39,11 +79,11 @@ fn bindings_of(context: KeyContext, pairs: &[(&str, &str)]) -> Vec<(KeySequence,
 
 #[test]
 fn a_wheel_name_binds_a_step() {
-    let bindings = bindings_of(KeyContext::Panes, &[("wheel-down", "focus-next")]);
+    let bindings = bindings_of(KeyContext::Panes, &[("wheel-down", "world-next")]);
     let keymap = Keymap::with_bindings(KeyContext::Panes, &[], &bindings);
     assert_eq!(
         [keymap.wheel(Wheel::Up), keymap.wheel(Wheel::Down)],
-        [Some(named("scroll-up")), Some(named("focus-next"))]
+        [Some(named("scroll-up")), Some(named("world-next"))]
     );
 }
 
@@ -63,7 +103,7 @@ fn each_arrange_entry_has_a_default_key() {
     let unbound: Vec<&str> = ENTRIES
         .iter()
         .map(|entry| entry.name)
-        .filter(|name| name.starts_with("arrange-"))
+        .filter(|name| name.starts_with("arrange-") && *name != "arrange-start")
         .filter(|name| keymap.keys_of(named(name)).is_empty())
         .collect();
     assert_eq!(unbound, Vec::<&str>::new());
@@ -114,15 +154,20 @@ fn default_keymap_binds_entries_with_no_required_argument() {
 }
 
 #[test]
-fn focus_rows_match_their_index() {
+fn world_switch_rows_match_their_index() {
     let rows: Vec<(String, Action)> = (1..=9u8)
         .map(|n| {
-            let entry = named(&format!("focus-{n}")).entry();
+            let entry = named(&format!("world-switch-{n}")).entry();
             (entry.name.to_owned(), entry.action(None))
         })
         .collect();
     let expected: Vec<(String, Action)> = (1..=9u8)
-        .map(|n| (format!("focus-{n}"), Action::Shared(Command::FocusIndex(n))))
+        .map(|n| {
+            (
+                format!("world-switch-{n}"),
+                Action::Shared(Command::FocusIndex(n)),
+            )
+        })
         .collect();
     assert_eq!(rows, expected);
 }
@@ -137,17 +182,16 @@ fn edits_flag_matches_the_editing_rows() {
     assert_eq!(
         editing,
         [
-            "send",
-            "send-lines",
-            "newline",
-            "join-lines",
-            "delete-to-line-start",
-            "undo",
-            "redo",
-            "complete",
-            "complete-next",
-            "complete-menu",
-            "ignore",
+            "editor-send",
+            "editor-send-lines",
+            "editor-newline",
+            "editor-join-lines",
+            "editor-delete-to-start",
+            "editor-undo",
+            "editor-redo",
+            "completion-accept",
+            "completion-next",
+            "completion-menu",
             "history-prev",
             "history-next",
             "history-search"
@@ -185,27 +229,30 @@ fn the_entry_table_matches_the_registry() {
 #[test]
 fn shift_tab_matches_back_tab() {
     let mut keymap = Keymap::empty();
-    keymap.bind(parse("shift+tab"), named("focus-prev"));
+    keymap.bind(parse("shift+tab"), named("world-prev"));
     let keys = [
         KeyEvent::new(KeyCode::BackTab, Modifiers::SHIFT),
         KeyEvent::new(KeyCode::Tab, Modifiers::SHIFT),
     ];
     assert_eq!(
         keys.map(|key| keymap.get(&key)),
-        [Some(named("focus-prev")); 2]
+        [Some(named("world-prev")); 2]
     );
 }
 
 #[test]
 fn shift_and_a_letter_match_the_key() {
     let mut keymap = Keymap::empty();
-    keymap.bind(parse("shift+z"), named("quit"));
+    keymap.bind(parse("shift+z"), named("client-quit"));
     let keys = [
         KeyEvent::new(KeyCode::Char('z'), Modifiers::SHIFT),
         KeyEvent::new(KeyCode::Char('Z'), Modifiers::SHIFT),
         KeyEvent::new(KeyCode::Char('Z'), Modifiers::NONE),
     ];
-    assert_eq!(keys.map(|key| keymap.get(&key)), [Some(named("quit")); 3]);
+    assert_eq!(
+        keys.map(|key| keymap.get(&key)),
+        [Some(named("client-quit")); 3]
+    );
 }
 
 #[test]
@@ -414,7 +461,7 @@ fn a_chord_names_each_key_of_the_guide() {
 #[test]
 fn keys_of_lists_each_chord_of_an_entry() {
     let names: Vec<String> = Keymap::default()
-        .keys_of(named("send"))
+        .keys_of(named("editor-send"))
         .into_iter()
         .filter_map(Chord::name)
         .map(|name| name.to_string())
@@ -441,10 +488,10 @@ fn the_focus_keys_are_off_ctrl_n_and_ctrl_p() {
     assert_eq!(
         found,
         [
-            Some("focus-next"),
-            Some("focus-next"),
-            Some("focus-prev"),
-            Some("focus-prev"),
+            Some("world-next"),
+            Some("world-next"),
+            Some("world-prev"),
+            Some("world-prev"),
             Some("history-next"),
             Some("history-prev"),
         ]
@@ -502,7 +549,7 @@ fn the_default_sequences_follow_the_leader() {
         .map(|(text, entry)| ((*text).to_owned(), *entry))
         .collect();
     assert_eq!(
-        (texts, keymap.keys_of(named("leader"))),
+        (texts, keymap.keys_of(named("leader-start"))),
         (expected, vec![Chord::ctrl('g')])
     );
 }
@@ -511,18 +558,18 @@ fn the_default_sequences_follow_the_leader() {
 fn a_layer_drops_a_clashing_default() {
     let bindings = bindings_of(
         KeyContext::Panes,
-        &[("leader f", "focus-prev"), ("ctrl+g x", "focus-next")],
+        &[("leader w", "world-prev"), ("ctrl+g x", "world-next")],
     );
     let keymap = Keymap::with_bindings(KeyContext::Panes, &[], &bindings);
     let texts: Vec<String> = keymap
         .sequences()
         .map(|(sequence, _)| sequence.to_string())
-        .filter(|text| text.starts_with("leader f") || text.starts_with("ctrl+g"))
+        .filter(|text| text.starts_with("leader w") || text.starts_with("ctrl+g"))
         .collect();
     assert_eq!(
-        (texts, keymap.keys_of(named("leader"))),
+        (texts, keymap.keys_of(named("leader-start"))),
         (
-            vec!["ctrl+g x".to_owned(), "leader f".to_owned()],
+            vec!["ctrl+g x".to_owned(), "leader w".to_owned()],
             Vec::new()
         )
     );
@@ -534,14 +581,14 @@ fn next_walks_a_sequence() {
     let ctrl_n = KeyEvent::new(KeyCode::Char('n'), Modifiers::CONTROL);
     assert_eq!(
         [
-            keymap.next(&[Step::Leader], &key(KeyCode::Char('f'))),
-            keymap.next(&[Step::Leader, step("f")], &key(KeyCode::Char('n'))),
-            keymap.next(&[Step::Leader, step("f")], &key(KeyCode::Char('x'))),
+            keymap.next(&[Step::Leader], &key(KeyCode::Char('w'))),
+            keymap.next(&[Step::Leader, step("w")], &key(KeyCode::Char('n'))),
+            keymap.next(&[Step::Leader, step("w")], &key(KeyCode::Char('x'))),
             keymap.next(&[], &ctrl_n),
         ],
         [
-            Next::Wait(step("f")),
-            Next::Run(named("focus-next")),
+            Next::Wait(step("w")),
+            Next::Run(named("world-next")),
             Next::Stop,
             Next::Stop,
         ]
@@ -551,20 +598,20 @@ fn next_walks_a_sequence() {
 #[test]
 fn next_falls_back_to_the_plain_key() {
     let keymap = Keymap::default();
-    let shift_f = KeyEvent::new(KeyCode::Char('F'), Modifiers::SHIFT);
-    let ctrl_f = KeyEvent::new(KeyCode::Char('f'), Modifiers::CONTROL);
+    let shift_w = KeyEvent::new(KeyCode::Char('W'), Modifiers::SHIFT);
+    let ctrl_w = KeyEvent::new(KeyCode::Char('w'), Modifiers::CONTROL);
     assert_eq!(
         [
-            keymap.next(&[Step::Leader], &shift_f),
-            keymap.next(&[Step::Leader], &ctrl_f)
+            keymap.next(&[Step::Leader], &shift_w),
+            keymap.next(&[Step::Leader], &ctrl_w)
         ],
-        [Next::Wait(step("f")), Next::Wait(step("f"))]
+        [Next::Wait(step("w")), Next::Wait(step("w"))]
     );
 }
 
 #[test]
 fn a_chord_starts_a_sequence_with_no_fallback() {
-    let bindings = bindings_of(KeyContext::Panes, &[("ctrl+o w", "focus-next")]);
+    let bindings = bindings_of(KeyContext::Panes, &[("ctrl+o w", "world-next")]);
     let keymap = Keymap::with_bindings(KeyContext::Panes, &[], &bindings);
     let ctrl_o = KeyEvent::new(KeyCode::Char('o'), Modifiers::CONTROL);
     assert_eq!(
@@ -576,7 +623,7 @@ fn a_chord_starts_a_sequence_with_no_fallback() {
         [
             Next::Wait(step("ctrl+o")),
             Next::Stop,
-            Next::Run(named("focus-next"))
+            Next::Run(named("world-next"))
         ]
     );
 }
@@ -586,10 +633,9 @@ fn none_removes_a_sequence() {
     let bindings = bindings_of(
         KeyContext::Panes,
         &[
-            ("leader f n", "none"),
-            ("leader w c", "none"),
-            ("leader w d", "none"),
-            ("leader w s", "none"),
+            ("leader w n", "none"),
+            ("leader e n", "none"),
+            ("leader e s", "none"),
         ],
     );
     let keymap = Keymap::with_bindings(KeyContext::Panes, &[], &bindings);
@@ -597,8 +643,8 @@ fn none_removes_a_sequence() {
         .sequences()
         .map(|(sequence, _)| sequence.to_string())
         .collect();
-    let after_f: Vec<Step> = keymap
-        .hint(&[Step::Leader, step("f")])
+    let after_w: Vec<Step> = keymap
+        .hint(&[Step::Leader, step("w")])
         .into_iter()
         .map(|(step, _)| step)
         .collect();
@@ -610,10 +656,10 @@ fn none_removes_a_sequence() {
     assert!(
         !texts
             .iter()
-            .any(|text| text.starts_with("leader f n") || text.starts_with("leader w"))
-            && !after_f.contains(&step("n"))
-            && !after_leader.contains(&step("w"))
-            && keymap.next(&[Step::Leader, step("f")], &key(KeyCode::Char('n'))) == Next::Stop,
+            .any(|text| text.starts_with("leader w n") || text.starts_with("leader e"))
+            && !after_w.contains(&step("n"))
+            && !after_leader.contains(&step("e"))
+            && keymap.next(&[Step::Leader, step("w")], &key(KeyCode::Char('n'))) == Next::Stop,
         "{texts:?}"
     );
 }
@@ -622,21 +668,21 @@ fn none_removes_a_sequence() {
 fn the_hint_names_entries_and_groups() {
     let keymap = Keymap::default();
     assert_eq!(
-        keymap.hint(&[Step::Leader, step("w")]),
+        keymap.hint(&[Step::Leader, step("e")]),
         [
-            (step("c"), Hint::Entry(named("connect"))),
-            (step("d"), Hint::Entry(named("disconnect"))),
-            (step("s"), Hint::Entry(named("send-stop")))
+            (step("n"), Hint::Entry(named("editor-next"))),
+            (step("s"), Hint::Entry(named("editor-send-stop")))
         ]
     );
     assert_eq!(
         keymap.hint(&[Step::Leader])[0],
         (
-            step("f"),
+            step("w"),
             Hint::Under(vec![
-                named("focus-next"),
-                named("focus-prev"),
-                named("editor-next")
+                named("world-next"),
+                named("world-prev"),
+                named("world-connect"),
+                named("world-disconnect")
             ])
         )
     );
@@ -660,7 +706,7 @@ proptest! {
         let mut keys: BTreeMap<String, String> = BTreeMap::new();
         for (leader, text) in texts {
             let text = if leader { format!("leader {text}") } else { text };
-            let value = if none { "none" } else { "quit" };
+            let value = if none { "none" } else { "client-quit" };
             keys.insert(text, value.to_owned());
         }
         // Only a reply with no clash of its own can come from the server.
@@ -674,13 +720,13 @@ proptest! {
 
 #[test]
 fn a_shadowed_key_drops_its_clashing_defaults() {
-    let shadowed = [KeySequence::parse("leader f").unwrap()];
-    let bindings = bindings_of(KeyContext::Panes, &[("leader f n", "ignore")]);
+    let shadowed = [KeySequence::parse("leader w").unwrap()];
+    let bindings = bindings_of(KeyContext::Panes, &[("leader w n", "editor-redo")]);
     let keymap = Keymap::with_bindings(KeyContext::Panes, &shadowed, &bindings);
-    let after_f: Vec<(String, EntryId)> = keymap
+    let after_w: Vec<(String, EntryId)> = keymap
         .sequences()
-        .filter(|(sequence, _)| sequence.to_string().starts_with("leader f"))
+        .filter(|(sequence, _)| sequence.to_string().starts_with("leader w"))
         .map(|(sequence, entry)| (sequence.to_string(), entry))
         .collect();
-    assert_eq!(after_f, [("leader f n".to_owned(), named("ignore"))]);
+    assert_eq!(after_w, [("leader w n".to_owned(), named("editor-redo"))]);
 }

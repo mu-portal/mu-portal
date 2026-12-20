@@ -1319,7 +1319,7 @@ async fn an_edit_gives_the_same_file_as_the_command() {
         .await
         .expect("the watch of the configuration");
     hashes.next().await.expect("the current store hash");
-    client.send(b"/pane hide tabs\r");
+    client.send(b"/block-hide tabs\r");
     wait_until(BOUND, "the save of the client", async {
         while place_of(first.path(), "mine").len() != 2 {
             hashes.next().await.expect("the next store hash");

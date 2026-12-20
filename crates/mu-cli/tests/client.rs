@@ -1056,18 +1056,18 @@ async fn connects_alpha(text: &[u8]) {
 
 #[tokio::test]
 async fn connect_the_world_in_focus() {
-    connects_alpha(b"/connect\r").await;
+    connects_alpha(b"/world-connect\r").await;
 }
 
 #[tokio::test]
 async fn a_trailing_space_is_no_argument() {
-    connects_alpha(b"/connect \r").await;
+    connects_alpha(b"/world-connect \r").await;
 }
 
 #[tokio::test]
 async fn disconnect_a_named_world() {
     let (mut session, mut client) = attached().await;
-    client.send(b"/disconnect beta/bryn\r");
+    client.send(b"/world-disconnect beta/bryn\r");
     session
         .kind("beta/bryn", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
@@ -1083,7 +1083,7 @@ async fn disconnect_a_named_world() {
 #[tokio::test]
 async fn disconnect_an_unknown_world() {
     let (session, mut client) = attached().await;
-    client.send(b"/disconnect gamma/gil\r");
+    client.send(b"/world-disconnect gamma/gil\r");
     client
         .wait_rows("a hint that names the world", |rows| {
             rows.iter()
@@ -1095,7 +1095,7 @@ async fn disconnect_an_unknown_world() {
 
 #[tokio::test]
 async fn a_key_and_a_command_give_the_same_focus() {
-    for input in [ALT_RIGHT, b"/focus-next\r"] {
+    for input in [ALT_RIGHT, b"/world-next\r"] {
         let (_session, mut client) = attached().await;
         client.send(input);
         client
@@ -1107,7 +1107,7 @@ async fn a_key_and_a_command_give_the_same_focus() {
 #[tokio::test]
 async fn quit_by_command() {
     let (session, mut client) = attached().await;
-    client.send(b"/quit\r");
+    client.send(b"/client-quit\r");
     let status = client.exit_within(BOUND).await.expect("the client exits");
     assert!(status.success(), "{status:?}");
     assert_eq!(session.client.list_worlds().await.unwrap().len(), 2);
@@ -1131,14 +1131,14 @@ async fn a_text_waits() -> (ServerProcess, Relay, PtyClient) {
 #[tokio::test]
 async fn quit_twice_while_a_text_waits() {
     let (_server, _relay, mut client) = a_text_waits().await;
-    client.send(b"/quit\r");
+    client.send(b"/client-quit\r");
     client
         .wait_rows("the quit hint", |rows| {
             rows.iter()
                 .any(|row| support::is_warning(row) && row.contains("1 line not sent yet"))
         })
         .await;
-    client.send(b"/quit\r");
+    client.send(b"/client-quit\r");
     let status = client.exit_within(BOUND).await.expect("the client exits");
     assert!(status.success(), "{status:?}");
 }
@@ -1156,7 +1156,7 @@ fn last_hint_holds(rows: &[String], text: &str) -> bool {
 /// that quit would show no new hint.
 async fn quit_cancelled_by(between: &[u8], settled: impl Fn(&[String]) -> bool, waiting: &str) {
     let (_server, _relay, mut client) = a_text_waits().await;
-    client.send(b"/quit\r");
+    client.send(b"/client-quit\r");
     client
         .wait_rows("the first quit hint", |rows| {
             last_hint_holds(rows, "1 line not sent yet")
@@ -1166,7 +1166,7 @@ async fn quit_cancelled_by(between: &[u8], settled: impl Fn(&[String]) -> bool, 
     client
         .wait_rows("the text between the quits", settled)
         .await;
-    client.send(b"\x15/quit\r");
+    client.send(b"\x15/client-quit\r");
     client
         .wait_rows("the quit hint after the last Enter", |rows| {
             last_hint_holds(rows, waiting)
@@ -1197,7 +1197,7 @@ async fn a_game_text_cancels_the_quit() {
 #[tokio::test]
 async fn a_good_command_cancels_the_quit() {
     quit_cancelled_by(
-        b"/focus-next\r",
+        b"/world-next\r",
         |rows| rows[0].contains("[beta/bryn]"),
         "1 line not sent yet",
     )
@@ -1543,7 +1543,7 @@ async fn key_gives_focus(worlds: &[&str], bindings: &str, key: &[u8], world: &st
 async fn a_new_binding() {
     key_gives_focus(
         TWO_WORLDS,
-        "\"alt+n\" = \"focus-next\"",
+        "\"alt+n\" = \"world-next\"",
         b"\x1bn",
         "beta/bryn",
     )
@@ -1554,7 +1554,7 @@ async fn a_new_binding() {
 async fn the_default_keys_stay() {
     key_gives_focus(
         TWO_WORLDS,
-        "\"alt+n\" = \"focus-next\"",
+        "\"alt+n\" = \"world-next\"",
         ALT_RIGHT,
         "beta/bryn",
     )
@@ -1565,7 +1565,7 @@ async fn the_default_keys_stay() {
 async fn a_binding_of_shift_tab() {
     key_gives_focus(
         THREE_WORLDS,
-        "\"shift+tab\" = \"focus-prev\"",
+        "\"shift+tab\" = \"world-prev\"",
         b"\x1b[Z",
         "gamma/gil",
     )
@@ -1576,7 +1576,7 @@ async fn a_binding_of_shift_tab() {
 async fn a_binding_replaces_a_default() {
     key_gives_focus(
         THREE_WORLDS,
-        "\"alt+right\" = \"focus-prev\"",
+        "\"alt+right\" = \"world-prev\"",
         ALT_RIGHT,
         "gamma/gil",
     )
@@ -1597,7 +1597,7 @@ async fn alt_up_moves_the_focus_back_in_a_terminal() {
 async fn a_layer_brings_back_the_old_focus_keys() {
     key_gives_focus(
         TWO_WORLDS,
-        "\"ctrl+n\" = \"focus-next\"",
+        "\"ctrl+n\" = \"world-next\"",
         b"\x0e",
         "beta/bryn",
     )
@@ -1657,14 +1657,16 @@ async fn a_binding_of_ctrl_shift_z() {
 
 #[tokio::test]
 async fn a_key_bound_to_connect_with_no_world_in_focus() {
-    let config =
-        ConfigDir::empty().file("clients/global.toml", "[keys]\n\"alt+c\" = \"connect\"\n");
+    let config = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys]\n\"alt+c\" = \"world-connect\"\n",
+    );
     let (_session, mut client) = attached_with(&[], &config, Answers::Default).await;
     client.send(b"\x1bc");
     client
         .wait_rows("the hint", |rows| {
             rows.iter()
-                .any(|row| support::is_warning(row) && row.contains("no world"))
+                .any(|row| support::is_warning(row) && row.contains("no current world"))
         })
         .await;
     // The client still reads keys.
@@ -1697,7 +1699,7 @@ fn bind_alt_n(config: &ConfigDir) {
     write_layer(
         config,
         "clients/devices/laptop.toml",
-        "[keys]\n\"alt+n\" = \"focus-next\"\n",
+        "[keys]\n\"alt+n\" = \"world-next\"\n",
     );
     write_layer(config, "clients/global.toml", "colour = \"red\"\n");
 }
@@ -2269,7 +2271,7 @@ async fn the_state_after_a_disconnect() {
         row.starts_with("alpha/aria | connected")
     })
     .await;
-    client.send(b"/disconnect\r");
+    client.send(b"/world-disconnect\r");
     wait_row(&client, 24, "the disconnected state", |row| {
         row.starts_with("alpha/aria | disconnected")
     })
@@ -2486,7 +2488,7 @@ async fn a_save_from_a_built_in_layout() {
     let shown = after_save(
         &session,
         &mut client,
-        b"/pane hide tabs\r",
+        b"/block-hide tabs\r",
         "the layout of the device",
         |shown| has_config_line(shown, "layout = \"laptop\" # clients/devices/laptop.toml"),
     )
@@ -2505,7 +2507,7 @@ async fn a_save_to_a_player_layout() {
     after_save(
         &session,
         &mut client,
-        b"/place tabs at top\r",
+        b"/block-place tabs at top\r",
         "the third line of the layout",
         |shown| shown.contains("#   3. tabs at top"),
     )
@@ -2535,7 +2537,7 @@ async fn a_second_client_gets_the_change() {
         .await;
     // The greeting shows only after the replay, so no box hides the tabs after it.
     second.wait_greeting().await;
-    first.send(b"/pane hide tabs\r");
+    first.send(b"/block-hide tabs\r");
     second
         .wait_top("no tabs in the second client", |top| {
             !top.contains("[alpha/aria]")
@@ -2547,7 +2549,7 @@ async fn a_second_client_gets_the_change() {
 async fn the_server_refuses() {
     let config = ConfigDir::empty().file("clients/devices/laptop.toml", "echo = ");
     let (_session, mut client) = attached_showing(&["alpha/aria"], &config).await;
-    client.send(b"/pane hide tabs\r");
+    client.send(b"/block-hide tabs\r");
     client
         .wait_rows("the notice of the refused save", |rows| {
             // The bad layer gives its own notice at attach, so the wait names the refusal. The
@@ -2577,7 +2579,7 @@ async fn a_save_from_the_built_in_layout_of_one_world() {
     let shown = after_save(
         &session,
         &mut client,
-        b"/pane hide tabs\r",
+        b"/block-hide tabs\r",
         "the entry of the world",
         |shown| {
             has_config_line(
@@ -2603,7 +2605,7 @@ async fn the_other_world_keeps_its_layout() {
     after_save(
         &session,
         &mut client,
-        b"/pane hide tabs\r",
+        b"/block-hide tabs\r",
         "the entry of the world",
         |shown| shown.contains("laptop.alpha.aria"),
     )
@@ -2662,7 +2664,7 @@ async fn a_hand_edit_wins_over_a_change() {
     let hand = ["output", "editor below main"];
     let config = config.file("clients/layouts/mine.toml", &layout_file(&hand));
     let side = "output as side right of main";
-    command(&mut client, &format!("/place {side}"));
+    command(&mut client, &format!("/block-place {side}"));
     // The layout of the server is on the screen, with no tabs and no second pane.
     wait_warning(
         &client,
@@ -2676,7 +2678,7 @@ async fn a_hand_edit_wins_over_a_change() {
     after_save(
         &session,
         &mut client,
-        format!("/place {side}\r").as_bytes(),
+        format!("/block-place {side}\r").as_bytes(),
         "the change after the hand edit",
         |shown| shown.contains(side),
     )
@@ -2693,7 +2695,7 @@ async fn a_gone_layout_is_not_written_again() {
     let (_session, mut client) = attached_showing(&["alpha/aria"], &config).await;
     let file = config.path().join("clients/layouts/mine.toml");
     std::fs::remove_file(&file).unwrap();
-    command(&mut client, "/pane hide tabs");
+    command(&mut client, "/block-hide tabs");
     client
         .wait_rows("the warning and the built-in layout", |rows| {
             joined(rows).contains("the layout mine is gone")
@@ -2705,21 +2707,21 @@ async fn a_gone_layout_is_not_written_again() {
 }
 
 /// A client on a server whose layout file `laptop` has the lines of [`BARE`]. It shows the
-/// built-in layout, and the warning that `laptop` exists, after `/pane hide tabs`.
+/// built-in layout, and the warning that `laptop` exists, after `/block-hide tabs`.
 async fn warned() -> (Session, PtyClient, ConfigDir) {
     let config = ConfigDir::empty().file("clients/layouts/laptop.toml", &layout_file(BARE));
     let (session, mut client) = attached_showing(&["alpha/aria"], &config).await;
-    command(&mut client, "/pane hide tabs");
+    command(&mut client, "/block-hide tabs");
     wait_warning(&client, "a layout named laptop exists", 2, true).await;
     (session, client, config)
 }
 
-/// Runs `/pane hide tabs`, and waits until the layout of the device is `laptop`.
+/// Runs `/block-hide tabs`, and waits until the layout of the device is `laptop`.
 async fn replace_laptop(session: &Session, client: &mut PtyClient) {
     after_save(
         session,
         client,
-        b"/pane hide tabs\r",
+        b"/block-hide tabs\r",
         "the layout of the device",
         |shown| has_config_line(shown, "layout = \"laptop\" # clients/devices/laptop.toml"),
     )
@@ -2744,7 +2746,7 @@ async fn a_layout_that_changed_after_the_warning_stays() {
     assert!(edit.status.success(), "{}", support::stderr(&edit));
     let other = [BARE, &["tabs at top"]].concat();
     dismiss(&mut client).await;
-    command(&mut client, "/pane hide tabs");
+    command(&mut client, "/block-hide tabs");
     wait_warning(&client, "a layout named laptop exists", 3, true).await;
     assert_eq!(place_of(config.path(), "laptop"), other);
     replace_laptop(&session, &mut client).await;
@@ -2772,7 +2774,7 @@ async fn two_quick_changes_both_land() {
     after_save(
         &session,
         &mut client,
-        b"/pane hide tabs\r/place output as side right of main\r",
+        b"/block-hide tabs\r/block-place output as side right of main\r",
         "the second change",
         |shown| shown.contains("output as side right of main"),
     )
@@ -2795,16 +2797,16 @@ fn joined(rows: &[String]) -> String {
         .join(" ")
 }
 
-/// Runs `/pane hide tabs` and waits for the notice that names `/layout save`. The screen shows
+/// Runs `/block-hide tabs` and waits for the notice that names `/layout save`. The screen shows
 /// no tabs, and the server holds no layout file.
 async fn not_saved(config: &ConfigDir, device: &str) {
     let (_session, mut client) = attached_as(&["alpha/aria"], config, device).await;
-    client.send(b"/pane hide tabs\r");
+    client.send(b"/block-hide tabs\r");
     client
         .wait_rows("the notice of a layout that is not saved", |rows| {
             rows.iter()
                 .any(|row| row.starts_with("🔶 the layout is not saved"))
-                && joined(rows).contains("/layout save")
+                && joined(rows).contains("/layout-save")
                 && !rows[0].starts_with("[alpha/aria]")
         })
         .await;
@@ -2890,7 +2892,7 @@ async fn a_layout_for_this_world() {
     let shown = after_save(
         &session,
         &mut client,
-        b"/layout here bare\r",
+        b"/layout-use-world bare\r",
         "the entry of the world",
         |shown| shown.contains("world-layouts"),
     )
@@ -2913,7 +2915,7 @@ async fn remove_the_layout_of_this_world() {
     after_save(
         &session,
         &mut client,
-        b"/layout here bare\r",
+        b"/layout-use-world bare\r",
         "the entry of the world",
         |shown| shown.contains("world-layouts"),
     )
@@ -2924,7 +2926,7 @@ async fn remove_the_layout_of_this_world() {
     after_save(
         &session,
         &mut client,
-        b"/layout here\r",
+        b"/layout-forget\r",
         "no entry of the world",
         |shown| !shown.contains("world-layouts"),
     )
@@ -2935,14 +2937,14 @@ async fn remove_the_layout_of_this_world() {
 }
 
 #[tokio::test]
-async fn no_world_in_focus_for_layout_here() {
+async fn no_current_world_for_layout_use_world() {
     let config = ConfigDir::empty().file("clients/layouts/bare.toml", &layout_file(BARE));
     let (_session, mut client) = attached_with(&[], &config, Answers::Default).await;
-    client.send(b"/layout here bare\r");
+    client.send(b"/layout-use-world bare\r");
     client
         .wait_rows("the notice", |rows| {
             rows.iter()
-                .any(|row| support::is_warning(row) && row.contains("no world has the focus"))
+                .any(|row| support::is_warning(row) && row.contains("there is no current world"))
         })
         .await;
     assert!(!config.path().join("clients/devices/laptop.toml").exists());
@@ -2951,12 +2953,25 @@ async fn no_world_in_focus_for_layout_here() {
 #[tokio::test]
 async fn an_unknown_layout_for_this_world() {
     let (_session, mut client, config) = with_layer(&["alpha/aria"], "").await;
-    client.send(b"/layout here gone\r");
+    client.send(b"/layout-use-world gone\r");
     client
         .wait_rows("the notice", |rows| {
             rows.iter()
                 .any(|row| row.starts_with("🔶 the server did not take the change"))
                 && joined(rows).contains("gone")
+        })
+        .await;
+    assert!(!config.path().join("clients/devices/laptop.toml").exists());
+}
+
+#[tokio::test]
+async fn the_old_command_is_unknown() {
+    let (_session, mut client, config) = with_layer(&["alpha/aria"], "").await;
+    client.send(b"/layout-here bare\r");
+    client
+        .wait_rows("the notice", |rows| {
+            rows.iter()
+                .any(|row| support::is_warning(row) && row.contains("layout-here"))
         })
         .await;
     assert!(!config.path().join("clients/devices/laptop.toml").exists());
@@ -2978,11 +2993,11 @@ async fn a_use_behind_an_entry() {
         "{shown}"
     );
     client
-        .wait_rows("the notice that names /layout here", |rows| {
+        .wait_rows("the notice that names /layout-forget", |rows| {
             rows.iter().any(|row| {
                 support::is_warning(row.trim_start())
                     && row.contains("this world has a layout of its own")
-            }) && joined(rows).contains("/layout here")
+            }) && joined(rows).contains("/layout-forget")
                 && !rows[0].starts_with("[alpha/aria]")
         })
         .await;
@@ -3148,10 +3163,10 @@ async fn dismiss(client: &mut PtyClient) {
         .await;
 }
 
-/// Runs `/focus nowhere/nobody`, waits for its notice, and clears the command that stays in
+/// Runs `/world-switch nowhere/nobody`, waits for its notice, and clears the command that stays in
 /// the editor.
 async fn unknown_focus(client: &mut PtyClient) {
-    let text = "/focus nowhere/nobody";
+    let text = "/world-switch nowhere/nobody";
     command(client, text);
     let notice = "🔶noworldisnamednowhere/nobody";
     client
@@ -3372,7 +3387,7 @@ async fn a_notice_shows_under_the_world_in_focus_only() {
 async fn an_output_that_comes_later_starts_with_new_lines() {
     let (_session, mut client, _config) = with_layer(&["alpha/aria"], "").await;
     unknown_focus(&mut client).await;
-    command(&mut client, "/place output as notices right of main");
+    command(&mut client, "/block-place output as notices right of main");
     client
         .wait_rows("the pane of the notices", |rows| {
             rows.iter().any(|row| row.contains("[notices]"))
@@ -3541,7 +3556,7 @@ async fn a_channel_with_no_output() {
 #[tokio::test]
 async fn hide_the_main_output() {
     let (_session, mut client, _config) = with_layer(&["alpha/aria"], "").await;
-    command(&mut client, "/pane hide main");
+    command(&mut client, "/block-hide main");
     client
         .wait_rows("the refusal", |rows| {
             rows.iter()
@@ -3564,7 +3579,7 @@ async fn hide_the_main_output() {
 #[tokio::test]
 async fn hide_the_only_output_of_the_notices() {
     let (_session, mut client, _config) = sidebar().await;
-    command(&mut client, "/pane hide notices");
+    command(&mut client, "/block-hide notices");
     client
         .wait_rows("the refusal in the notices", |rows| {
             let notices: Vec<String> = sides(rows)
@@ -3596,7 +3611,7 @@ async fn hide_a_second_output_of_the_notices() {
         ],
     )
     .await;
-    command(&mut client, "/pane hide notices");
+    command(&mut client, "/block-hide notices");
     client
         .wait_rows("no pane of the notices", |rows| {
             !rows
@@ -3609,9 +3624,9 @@ async fn hide_a_second_output_of_the_notices() {
 #[tokio::test]
 async fn a_page_from_another_world() {
     let (_session, mut client, _config) = with_rules(TWO_WORLDS, CHAT_OF_ALL, &chat_rule()).await;
-    command(&mut client, "/focus beta/bryn");
+    command(&mut client, "/world-switch beta/bryn");
     say(&mut client, &["[Public] hi"]).await;
-    command(&mut client, "/focus alpha/aria");
+    command(&mut client, "/world-switch alpha/aria");
     client
         .wait_rows("the page of beta/bryn beside main of alpha/aria", |rows| {
             let (main, chat) = sides(rows);
@@ -3627,7 +3642,7 @@ async fn a_page_from_another_world() {
 async fn two_worlds_in_one_pane() {
     let (_session, mut client, _config) = with_rules(TWO_WORLDS, CHAT_OF_ALL, &chat_rule()).await;
     say(&mut client, &["[Public] one"]).await;
-    command(&mut client, "/focus beta/bryn");
+    command(&mut client, "/world-switch beta/bryn");
     say(&mut client, &["[Public] two"]).await;
     let chat: Vec<String> = sides(&client.rows())
         .1
@@ -3690,11 +3705,11 @@ async fn a_world_with_another_layout() {
         )
         .file("global.toml", &chat_rule());
     let (_session, mut client) = attached_showing(TWO_WORLDS, &config).await;
-    command(&mut client, "/focus beta/bryn");
+    command(&mut client, "/world-switch beta/bryn");
     client.send(b"[Public] two\r");
     // The stream `chat` has no output in the layout of beta/bryn.
     wait_notice(&client, &["streamchat", "beta/bryn"]).await;
-    command(&mut client, "/focus alpha/aria");
+    command(&mut client, "/world-switch alpha/aria");
     client
         .wait_rows("the pane of chat", |rows| {
             rows.iter().any(|row| row.contains("[chat]"))
@@ -4015,7 +4030,7 @@ async fn the_hint() {
     let (_session, client, _config) = themed(&[], None, TRUECOLOR).await;
     let hint = |look: &Look| look.fg == rgb(127, 132, 142) && look.italic;
     wait_cells(&client, "No worlds yet", hint).await;
-    let help = client.look_of("Type /help for the commands and the keys.");
+    let help = client.look_of("Type /help-toggle for the commands and the keys.");
     assert!(help.iter().all(hint), "{help:?}");
 }
 
@@ -4363,7 +4378,7 @@ async fn a_removed_modal_key() {
     let (_session, mut client, _config) =
         with_layer(&["alpha/aria"], "[keys.modal]\n\"down\" = \"none\"\n").await;
     open_help(&mut client).await;
-    // The last three entries are help, commands and quit. From commands, a Down that moves and
+    // The last three entries are help-toggle, commands-toggle and client-quit. From commands, a Down that moves and
     // an Up come back to commands, so only a Down that does not move reaches help.
     client.send(END);
     detail_shows(&client, "· leave the client").await;
@@ -4396,12 +4411,12 @@ async fn open_commands(client: &mut PtyClient) {
 #[tokio::test]
 async fn the_keys_of_a_layer() {
     let (_session, mut client, _config) =
-        with_layer(&["alpha/aria"], "[keys]\n\"alt+n\" = \"focus-next\"\n").await;
+        with_layer(&["alpha/aria"], "[keys]\n\"alt+n\" = \"world-next\"\n").await;
     open_help(&mut client).await;
-    client.send(b"focus-next");
+    client.send(b"world-next");
     client
         .wait_rows("both keys of focus-next", |rows| {
-            entry_row(rows, "focus-next").is_some_and(|row| {
+            entry_row(rows, "world-next").is_some_and(|row| {
                 ["alt+right", "alt+down", "alt+n"]
                     .iter()
                     .all(|key| row.contains(key))
@@ -4415,14 +4430,14 @@ async fn a_removed_key_does_not_show() {
     let (_session, mut client, _config) =
         with_layer(&["alpha/aria"], "[keys]\n\"alt+right\" = \"none\"\n").await;
     open_help(&mut client).await;
-    client.send(b"focus-next");
+    client.send(b"world-next");
     client
         .wait_rows("the row of focus-next", |rows| {
-            entry_row(rows, "focus-next").is_some()
+            entry_row(rows, "world-next").is_some()
         })
         .await;
     let rows = client.rows();
-    let row = entry_row(&rows, "focus-next").unwrap();
+    let row = entry_row(&rows, "world-next").unwrap();
     assert!(
         !row.contains("alt+right") && row.contains("alt+down"),
         "{row}"
@@ -4441,7 +4456,7 @@ async fn a_bound_letter_does_not_filter() {
 #[tokio::test]
 async fn the_palette_on_a_key_of_a_layer() {
     let (_session, mut client, _config) =
-        with_layer(&["alpha/aria"], "[keys]\n\"alt+p\" = \"commands\"\n").await;
+        with_layer(&["alpha/aria"], "[keys]\n\"alt+p\" = \"commands-toggle\"\n").await;
     client.send(b"\x1bp");
     client
         .wait_rows("the list of commands", |rows| {
@@ -4510,7 +4525,7 @@ async fn a_removed_arrange_key() {
 async fn the_wheel_focuses_the_next_world() {
     let (_session, mut client, _config) = with_layer(
         &["alpha/aria", "beta/bryn"],
-        "[keys]\n\"wheel-down\" = \"focus-next\"\n",
+        "[keys]\n\"wheel-down\" = \"world-next\"\n",
     )
     .await;
     client
@@ -4547,7 +4562,7 @@ async fn a_modal_key_that_runs_the_entry_run() {
         .wait_top("the mark of beta/bryn", |top| top.contains("beta/bryn*"))
         .await;
     open_commands(&mut client).await;
-    client.send(b"focus-next\t");
+    client.send(b"world-next\t");
     client
         .wait_top("the focus on beta/bryn", |top| top.contains("[beta/bryn]"))
         .await;
@@ -4559,7 +4574,7 @@ async fn a_modal_key_that_runs_the_entry_run() {
 async fn the_palette_and_a_key_give_the_same_focus() {
     let (_session, mut client) = attached().await;
     open_commands(&mut client).await;
-    client.send(b"focus-next\r");
+    client.send(b"world-next\r");
     client
         .wait_top("the focus on beta/bryn", |top| top.contains("[beta/bryn]"))
         .await;
@@ -4574,13 +4589,13 @@ async fn a_theme_that_changes_the_selection() {
     .await;
     open_commands(&mut client).await;
     client
-        .wait_screen("the selected row of send", |screen| {
+        .wait_screen("the selected row of editor-send", |screen| {
             screen
                 .rows(0, 80)
-                .position(|row| row.contains("│ send  "))
+                .position(|row| row.contains("│ editor-send  "))
                 .and_then(|row| u16::try_from(row).ok())
                 .is_some_and(|row| {
-                    // The column of `send`, read from the cells: a wide character on the left
+                    // The column of `editor-send`, read from the cells: a wide character on the left
                     // takes two cells.
                     let holds = |col: u16, text: &str| {
                         screen
@@ -4588,14 +4603,14 @@ async fn a_theme_that_changes_the_selection() {
                             .is_some_and(|cell| cell.contents() == text)
                     };
                     let Some(col) = (0..76).find(|&col| {
-                        ["s", "e", "n", "d"]
+                        ["e", "d", "i", "t", "o", "r", "-", "s", "e", "n", "d"]
                             .iter()
                             .zip(col..)
                             .all(|(text, col)| holds(col, text))
                     }) else {
                         return false;
                     };
-                    (col..col + 4).all(|col| {
+                    (col..col + 11).all(|col| {
                         screen
                             .cell(row, col)
                             .is_some_and(|cell| cell.underline() && !cell.inverse())
@@ -4655,7 +4670,7 @@ async fn editor_starts(client: &PtyClient, text: &str) {
 #[tokio::test]
 async fn tab_completes_a_world() {
     let (mut session, mut client) = attached().await;
-    client.send(b"/disconnect be\t\r");
+    client.send(b"/world-disconnect be\t\r");
     session
         .kind("beta/bryn", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
@@ -4710,7 +4725,7 @@ async fn enter_in_the_menu_accepts_and_does_not_run() {
         })
         .await;
     client.send(b"\r");
-    editor_starts(&client, "/disconnect").await;
+    editor_starts(&client, "/world-disconnect").await;
     assert!(connected(&session, "alpha/aria").await);
     // The accepted text ends with a space, so the argument follows it.
     client.send(b"beta/bryn\r");
@@ -4779,21 +4794,21 @@ async fn a_layer_moves_the_history_search() {
 #[tokio::test]
 async fn complete_is_not_a_command() {
     let (_session, mut client) = attached().await;
-    client.send(b"/complete\r");
+    client.send(b"/completion-accept\r");
     client
         .wait_rows("the warning", |rows| {
             rows.iter()
                 .any(|row| support::is_warning(row) && row.contains("not a command"))
         })
         .await;
-    editor_starts(&client, "/complete").await;
+    editor_starts(&client, "/completion-accept").await;
 }
 
 #[tokio::test]
 async fn complete_takes_another_key() {
     let (mut session, mut client, _config) = with_layer(
         TWO_WORLDS,
-        "[keys]\n\"alt+/\" = \"complete\"\n\"tab\" = \"none\"\n",
+        "[keys]\n\"alt+/\" = \"completion-accept\"\n\"tab\" = \"none\"\n",
     )
     .await;
     client.send(b"/disc\x1b/beta/bryn\r");
@@ -4808,8 +4823,8 @@ async fn a_rebound_key_of_the_menu() {
     // the Enter after it would disconnect the world in focus.
     let (mut session, mut client, _config) =
         with_layer(TWO_WORLDS, "[keys.completion]\n\"down\" = \"modal-down\"\n").await;
-    client.send(b"/disconnect ");
-    editor_starts(&client, "/disconnect").await;
+    client.send(b"/world-disconnect ");
+    editor_starts(&client, "/world-disconnect").await;
     client.send(CTRL_SPACE);
     client
         .wait_rows("the menu", |rows| {
@@ -4932,7 +4947,7 @@ async fn the_players_of_two_worlds() {
     client
         .wait_rows("no menu", |rows| menu_of_names(rows).is_none())
         .await;
-    client.send(b"\x15/focus beta/bryn\r");
+    client.send(b"\x15/world-switch beta/bryn\r");
     client
         .wait_top("the focus on beta/bryn", |top| top.contains("[beta/bryn]"))
         .await;
@@ -4972,15 +4987,15 @@ async fn no_players_with_no_name_commands() {
 
 #[tokio::test]
 async fn the_default_leader_focuses_the_next_world() {
-    key_gives_focus(TWO_WORLDS, "", b"\x07fn", "beta/bryn").await;
+    key_gives_focus(TWO_WORLDS, "", b"\x07wn", "beta/bryn").await;
 }
 
 #[tokio::test]
 async fn a_layer_moves_the_leader() {
     key_gives_focus(
         TWO_WORLDS,
-        "\"ctrl+o\" = \"leader\"\n\"ctrl+g\" = \"none\"",
-        b"\x0ffn",
+        "\"ctrl+o\" = \"leader-start\"\n\"ctrl+g\" = \"none\"",
+        b"\x0fwn",
         "beta/bryn",
     )
     .await;
@@ -4988,7 +5003,7 @@ async fn a_layer_moves_the_leader() {
 
 #[tokio::test]
 async fn a_sequence_of_a_layer() {
-    let text = "[keys]\n\"ctrl+o w n\" = \"focus-next\"\n";
+    let text = "[keys]\n\"ctrl+o w n\" = \"world-next\"\n";
     let (_session, mut client, _config) = with_layer(TWO_WORLDS, text).await;
     client.send(b"\x0fwn");
     client
@@ -5001,7 +5016,7 @@ async fn a_sequence_of_a_layer() {
 async fn a_sequence_on_the_leader_key() {
     key_gives_focus(
         TWO_WORLDS,
-        "\"ctrl+g x\" = \"focus-next\"",
+        "\"ctrl+g x\" = \"world-next\"",
         b"\x07x",
         "beta/bryn",
     )
@@ -5024,38 +5039,38 @@ async fn keys_type(bindings: &str, keys: &[u8], text: &str) {
 
 #[tokio::test]
 async fn a_removed_leader_starts_no_sequence() {
-    keys_type("\"ctrl+g\" = \"none\"", b"\x07fn", "fn").await;
+    keys_type("\"ctrl+g\" = \"none\"", b"\x07wn", "wn").await;
 }
 
 #[tokio::test]
 async fn none_removes_a_default_sequence() {
     // The `n` ends the wait and does nothing, and the `x` shows that the client read it.
-    keys_type("\"leader f n\" = \"none\"", b"\x07fnx", "x").await;
+    keys_type("\"leader w n\" = \"none\"", b"\x07wnx", "x").await;
 }
 
 #[tokio::test]
 async fn a_layer_replaces_a_clashing_default() {
-    let text = "[keys]\n\"leader f\" = \"focus-prev\"\n";
+    let text = "[keys]\n\"leader w\" = \"world-prev\"\n";
     let (_session, mut client, _config) = with_layer(THREE_WORLDS, text).await;
-    client.send(b"\x07f");
+    client.send(b"\x07w");
     client
         .wait_top("the focus", |top| top.contains("[gamma/gil]"))
         .await;
     client.send(F1);
-    client.send(b"focus-next");
+    client.send(b"world-next");
     client
         .wait_rows("the help", |rows| {
-            rows.iter().any(|row| row.contains("focus-next "))
+            rows.iter().any(|row| row.contains("world-next "))
         })
         .await;
     let row = client
         .rows()
         .iter()
-        .find(|row| row.contains("focus-next "))
+        .find(|row| row.contains("world-next "))
         .cloned()
         .unwrap_or_default();
     assert!(
-        row.contains("alt+right") && !row.contains("ctrl+g f n"),
+        row.contains("alt+right") && !row.contains("ctrl+g w n"),
         "{row}"
     );
 }
@@ -5063,15 +5078,18 @@ async fn a_layer_replaces_a_clashing_default() {
 #[tokio::test]
 async fn a_shadowed_binding_keeps_its_defaults_out() {
     let config = ConfigDir::empty()
-        .file("clients/global.toml", "[keys]\n\"leader f\" = \"help\"\n")
+        .file(
+            "clients/global.toml",
+            "[keys]\n\"leader w\" = \"help-toggle\"\n",
+        )
         .file(
             "clients/devices/laptop.toml",
-            "[keys]\n\"leader f n\" = \"ignore\"\n",
+            "[keys]\n\"leader w n\" = \"editor-redo\"\n",
         );
     let (_session, mut client) = attached_with(TWO_WORLDS, &config, Answers::Default).await;
-    // With no shadowed `leader f`, the default `leader f p` runs focus-prev. Here `p` ends the
+    // With no shadowed `leader w`, the default `leader w p` runs world-prev. Here `p` ends the
     // wait and does nothing. The `x` shows that the client read the keys.
-    client.send(b"\x07fpx");
+    client.send(b"\x07wpx");
     editor_holds(&client, "x").await;
     assert!(
         client.rows()[0].contains("[alpha/aria]"),
@@ -5226,15 +5244,18 @@ async fn search_view_shows(client: &PtyClient, text: &str) {
 #[tokio::test]
 async fn another_key_opens_the_search_view() {
     let (_session, mut client, _config) =
-        with_layer(&["alpha/aria"], "[keys]\n\"alt+s\" = \"search\"\n").await;
+        with_layer(&["alpha/aria"], "[keys]\n\"alt+s\" = \"search-open\"\n").await;
     client.send(b"\x1bs");
     search_view_shows(&client, "all lines").await;
 }
 
 #[tokio::test]
 async fn another_key_for_the_kinds_of_the_search_view() {
-    let (_session, mut client, _config) =
-        with_layer(&["alpha/aria"], "[keys.modal]\n\"f2\" = \"search-kinds\"\n").await;
+    let (_session, mut client, _config) = with_layer(
+        &["alpha/aria"],
+        "[keys.modal]\n\"f2\" = \"search-kind-next\"\n",
+    )
+    .await;
     // Ctrl+F.
     client.send(b"\x06");
     search_view_shows(&client, "all lines").await;
@@ -5265,7 +5286,7 @@ async fn the_search_view_finds_a_line_of_an_earlier_run() {
     client
         .wait_top("the world", |top| top.contains("alpha/aria"))
         .await;
-    client.send(b"/search drag cav\r");
+    client.send(b"/search-open drag cav\r");
     // A row of the search view starts with its frame, and then holds the line.
     let found = |row: &String| row.starts_with('│') && row.contains(DRAGON);
     client
@@ -5315,21 +5336,21 @@ async fn wait_in_the_history_search(client: &mut PtyClient, text: &str) {
 async fn the_history_survives_a_restart_of_the_client() {
     let (session, mut client) = attached().await;
     // Ctrl+J is the byte LF.
-    client.send(b"//me waves\rone\ntwo\r/search dragon\r");
+    client.send(b"//me waves\rone\ntwo\r/search-open dragon\r");
     client
         .wait_rows("the search view", |rows| {
             rows.iter().any(|row| row.contains("Search: alpha/aria"))
         })
         .await;
     let texts = typed_texts(&session, 3).await;
-    assert_eq!(texts, ["/search dragon", "one\ntwo", "//me waves"]);
+    assert_eq!(texts, ["/search-open dragon", "one\ntwo", "//me waves"]);
     client.send(b"\x1b");
     client
         .wait_rows("the closed search view", |rows| {
             !rows.iter().any(|row| row.contains("Search: alpha/aria"))
         })
         .await;
-    client.send(b"/quit\r");
+    client.send(b"/client-quit\r");
     let status = client.exit_within(BOUND).await.expect("the client exits");
     assert!(status.success(), "{status:?}");
 
@@ -5484,7 +5505,7 @@ async fn a_world_entry_of_the_global_layer_beats_the_layout_of_a_device() {
     let (session, mut client) = attached_side(TWO_WORLDS, &config).await;
     // The greeting shows only in the output `main` of `bare`, so it proves that `bare` shows.
     client.wait_rows("the layout bare", shows_greeting).await;
-    command(&mut client, "/layout here side");
+    command(&mut client, "/layout-use-world side");
     client
         .wait_rows("the layout side", |rows| !shows_greeting(rows))
         .await;
@@ -5524,14 +5545,14 @@ async fn hide_main_while_another_output_shows_the_notices() {
         ],
     )
     .await;
-    command(&mut client, "/pane hide main");
+    command(&mut client, "/block-hide main");
     client
         .wait_rows("no pane of main", |rows| {
             !shows_greeting(rows) && !rows.iter().any(|row| row.contains('│'))
         })
         .await;
     assert_eq!(warning_rows(&client.rows()), 0, "{}", client.contents());
-    command(&mut client, "/layout plan");
+    command(&mut client, "/plan-show");
     client
         .wait_rows("the plan", |rows| {
             joined(rows).contains("1. output as notices")
@@ -5556,7 +5577,7 @@ async fn hide_main_while_no_other_output_shows_the_notices() {
         ],
     )
     .await;
-    command(&mut client, "/pane hide main");
+    command(&mut client, "/block-hide main");
     client
         .wait_rows("the refusal in main", |rows| {
             let main: Vec<String> = sides(rows)

@@ -170,7 +170,7 @@ fn filled(journal: &[Event]) -> Rig {
 fn with_search() -> Rig {
     let rig = Rig::new();
     rig.core.add_entries(vec![EntryInfo {
-        name: "search".to_owned(),
+        name: "search-open".to_owned(),
         arg: Some(Arg {
             kind: ArgKind::Text,
             required: true,
@@ -206,18 +206,18 @@ fn a_sent_text_with_a_line_break() {
 #[test]
 fn a_client_command() {
     let rig = with_search();
-    rig.send("/search dragon");
+    rig.send("/search-open dragon");
     let sends = sends_of(&rig.take().0);
     assert_eq!(
         (recorded(&rig), sends),
-        (vec![pair(ARIA, "/search dragon")], vec![])
+        (vec![pair(ARIA, "/search-open dragon")], vec![])
     );
 }
 
 #[test]
 fn a_command_with_no_world_in_focus() {
     let rig = with_search();
-    rig.send_for(None, "/search dragon");
+    rig.send_for(None, "/search-open dragon");
     assert_eq!(recorded(&rig), []);
 }
 

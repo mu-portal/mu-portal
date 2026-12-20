@@ -387,7 +387,7 @@ fn enter_with_no_world() {
     let rows = rows(&mut app);
     assert!(
         rows.iter()
-            .any(|row| support::is_warning(row) && row.contains("no world")),
+            .any(|row| support::is_warning(row) && row.contains("no current world")),
         "{rows:?}"
     );
     assert_eq!(app.input(), "hi");
@@ -1517,12 +1517,12 @@ fn one_line_waits() -> Client {
     app
 }
 
-/// `two_worlds` with `"leader q" = "quit"` in `[keys]`.
+/// `two_worlds` with `"leader q" = "client-quit"` in `[keys]`.
 fn leader_q_quits() -> Client {
     let mut app = two_worlds();
     support::bind_keys(
         &mut app,
-        &[(mu_config::KeyContext::Panes, &[("leader q", "quit")])],
+        &[(mu_config::KeyContext::Panes, &[("leader q", "client-quit")])],
     );
     app
 }
@@ -1576,7 +1576,7 @@ fn the_hint_names_the_sequence_that_ran() {
         &mut app,
         &[(
             mu_config::KeyContext::Panes,
-            &[("leader q", "quit"), ("leader x", "quit")],
+            &[("leader q", "client-quit"), ("leader x", "client-quit")],
         )],
     );
     press_all(&mut app, &[ctrl_g(), letter('x')]);
@@ -1750,7 +1750,7 @@ fn ctrl_d_ends_the_sequence() {
 fn a_key_quits_after_a_quit_command() {
     let mut app = one_line_waits();
     update(&mut app, Msg::Clock(0));
-    assert_eq!(run_command(&mut app, "/quit"), []);
+    assert_eq!(run_command(&mut app, "/client-quit"), []);
     assert!(quits_at(&mut app, 5000, ctrl('c')));
 }
 
@@ -1993,20 +1993,20 @@ fn top_and_bottom() {
 #[test]
 fn a_command_does_not_reach_the_game() {
     let mut app = two_worlds();
-    assert_eq!(run_command(&mut app, "/focus-next"), []);
+    assert_eq!(run_command(&mut app, "/world-next"), []);
     assert_eq!(app.input(), "");
 }
 
 #[test]
 fn several_lines_are_not_a_command() {
     let mut app = two_worlds();
-    type_lines(&mut app, &["/quit", "two"]);
+    type_lines(&mut app, &["/client-quit", "two"]);
     assert_eq!(
         support::sends_of(&press(&mut app, alt_enter())),
-        [("alpha/aria", "/quit")]
+        [("alpha/aria", "/client-quit")]
     );
     assert_eq!(
-        support::sends_of(&sent(&mut app, "alpha/aria", "/quit")),
+        support::sends_of(&sent(&mut app, "alpha/aria", "/client-quit")),
         [("alpha/aria", "two")]
     );
 }
@@ -2037,11 +2037,40 @@ fn an_unknown_command() {
 }
 
 #[test]
+fn a_typed_old_name() {
+    let mut app = two_worlds();
+    let held = bad_command(&mut app, "/focus-2", "focus-2");
+    assert_eq!(
+        (held, top(&mut app).replace('*', "")),
+        (
+            ("/focus-2".to_owned(), true),
+            "[alpha/aria] beta/bryn".to_owned()
+        )
+    );
+}
+
+#[test]
+fn an_old_name_in_the_palette() {
+    let mut app = two_worlds();
+    let buffer = palette_on(&mut app, 80, 24, "refresh-player-names");
+    let area = modal_area(&app, &buffer);
+    let rows: Vec<String> = (area.y + 2..area.bottom() - 1)
+        .map(|y| support::row_of(&buffer, y, area.x + 2..area.right() - 2))
+        .collect();
+    assert!(
+        !rows
+            .iter()
+            .any(|row| row.starts_with("refresh-player-names")),
+        "{rows:?}"
+    );
+}
+
+#[test]
 fn a_missing_world() {
     let mut app = two_worlds();
     assert_eq!(
-        bad_command(&mut app, "/focus", "needs a world"),
-        ("/focus".to_owned(), true)
+        bad_command(&mut app, "/world-switch", "needs a world"),
+        ("/world-switch".to_owned(), true)
     );
 }
 
@@ -2049,8 +2078,8 @@ fn a_missing_world() {
 fn an_unknown_world() {
     let mut app = two_worlds();
     assert_eq!(
-        bad_command(&mut app, "/focus gamma/gil", "gamma/gil"),
-        ("/focus gamma/gil".to_owned(), true)
+        bad_command(&mut app, "/world-switch gamma/gil", "gamma/gil"),
+        ("/world-switch gamma/gil".to_owned(), true)
     );
 }
 
@@ -2058,8 +2087,8 @@ fn an_unknown_world() {
 fn an_argument_to_an_entry_that_takes_none() {
     let mut app = two_worlds();
     assert_eq!(
-        bad_command(&mut app, "/quit now", "takes no argument"),
-        ("/quit now".to_owned(), true)
+        bad_command(&mut app, "/client-quit now", "takes no argument"),
+        ("/client-quit now".to_owned(), true)
     );
 }
 
@@ -2067,8 +2096,8 @@ fn an_argument_to_an_entry_that_takes_none() {
 fn an_editing_entry_is_not_a_command() {
     let mut app = two_worlds();
     assert_eq!(
-        bad_command(&mut app, "/undo", "not a command"),
-        ("/undo".to_owned(), true)
+        bad_command(&mut app, "/editor-undo", "not a command"),
+        ("/editor-undo".to_owned(), true)
     );
 }
 
@@ -2076,15 +2105,15 @@ fn an_editing_entry_is_not_a_command() {
 fn connect_with_no_world_in_focus() {
     let mut app = app(&[]);
     assert_eq!(
-        bad_command(&mut app, "/connect", "no world"),
-        ("/connect".to_owned(), true)
+        bad_command(&mut app, "/world-connect", "no current world"),
+        ("/world-connect".to_owned(), true)
     );
 }
 
 #[test]
 fn a_command_with_no_world_in_focus() {
     let mut app = app(&[]);
-    assert_eq!(run_command(&mut app, "/help"), []);
+    assert_eq!(run_command(&mut app, "/help-toggle"), []);
     assert!(help_has(&app, "connect"));
 }
 
@@ -2104,23 +2133,23 @@ fn help_has(app: &Client, text: &str) -> bool {
 #[test]
 fn focus_by_name() {
     let mut app = two_worlds();
-    run_command(&mut app, "/focus beta/bryn");
+    run_command(&mut app, "/world-switch beta/bryn");
     assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");
 }
 
 #[test]
 fn a_world_with_a_trailing_space() {
     let mut app = two_worlds();
-    run_command(&mut app, "/focus beta/bryn ");
+    run_command(&mut app, "/world-switch beta/bryn ");
     assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");
 }
 
 #[test]
 fn help_lists_the_entries() {
     let mut app = two_worlds();
-    assert_eq!(run_command(&mut app, "/help"), []);
+    assert_eq!(run_command(&mut app, "/help-toggle"), []);
     assert_eq!(
-        (help_has(&app, "connect"), help_has(&app, "focus-next")),
+        (help_has(&app, "connect"), help_has(&app, "world-next")),
         (true, true)
     );
 }
@@ -2149,19 +2178,19 @@ fn the_help_lists_the_completion_entries() {
     {
         match row {
             Row::Heading(heading) => group = Some(*heading),
-            Row::Entry { id, .. } if id.entry().name.starts_with("complete") => {
+            Row::Entry { id, .. } if id.entry().name.starts_with("completion-") => {
                 found.push((id.entry().name, group));
             }
             _ => {}
         }
     }
-    let editor = Some(mu_tui::Group::Editor);
+    let completion = Some(mu_tui::Group::Completion);
     assert_eq!(
         found,
         [
-            ("complete", editor),
-            ("complete-next", editor),
-            ("complete-menu", editor)
+            ("completion-accept", completion),
+            ("completion-next", completion),
+            ("completion-menu", completion)
         ]
     );
 }
@@ -2189,28 +2218,55 @@ fn tab_in_the_help_does_nothing() {
 
 #[test]
 fn each_group_holds_an_entry() {
-    let group_of = |name: &str| mu_tui::EntryId::named(name).map(|id| id.entry().group);
-    for group in mu_tui::Group::ALL {
-        assert!(
-            mu_tui::ENTRIES.iter().any(|entry| entry.group == group),
-            "{} holds no entry",
-            group.heading()
-        );
+    use mu_tui::Group;
+    use mu_tui::entry_view::Row;
+    let mut app = two_worlds();
+    let mut terminal = Terminal::new(TestBackend::new(120, 200)).unwrap();
+    terminal.draw(|frame| view(&mut app, frame)).unwrap();
+    press(&mut app, key(KeyCode::Function(1)));
+    let mut under: Vec<(Group, Vec<&str>)> = Vec::new();
+    for row in app
+        .modal()
+        .expect("the help")
+        .view()
+        .expect("the entry view")
+        .rows()
+    {
+        match row {
+            Row::Heading(group) => under.push((*group, Vec::new())),
+            Row::Entry { id, .. } => {
+                if let Some((_, names)) = under.last_mut() {
+                    names.push(id.entry().name);
+                }
+            }
+            _ => {}
+        }
     }
+    let headings: Vec<Group> = under.iter().map(|(group, _)| *group).collect();
+    let group_of = |name: &str| {
+        under
+            .iter()
+            .find(|(_, names)| names.contains(&name))
+            .map(|(group, _)| *group)
+    };
+    assert!(
+        headings == Group::ALL && under.iter().all(|(_, names)| !names.is_empty()),
+        "{under:?}"
+    );
     assert_eq!(
         [
-            group_of("send"),
-            group_of("connect"),
+            group_of("editor-send"),
+            group_of("world-connect"),
             group_of("layout-use"),
             group_of("modal-run"),
-            group_of("quit"),
+            group_of("client-quit"),
         ],
         [
-            Some(mu_tui::Group::Editor),
-            Some(mu_tui::Group::Worlds),
-            Some(mu_tui::Group::Layouts),
-            Some(mu_tui::Group::Modal),
-            Some(mu_tui::Group::Client),
+            Some(Group::Editor),
+            Some(Group::Worlds),
+            Some(Group::Layouts),
+            Some(Group::Modal),
+            Some(Group::Client),
         ]
     );
 }
@@ -2221,7 +2277,7 @@ fn a_key_runs_connect_on_the_world_in_focus() {
     let mut keymap = mu_tui::Keymap::default();
     keymap.bind(
         mu_tui::Chord::with(KeyCode::Char('c'), Modifiers::ALT),
-        mu_tui::EntryId::named("connect").unwrap(),
+        mu_tui::EntryId::named("world-connect").unwrap(),
     );
     let mut app = app.with_keymap(keymap);
     assert_eq!(
@@ -2706,7 +2762,7 @@ proptest! {
 #[test]
 fn a_command_enters_the_history_of_the_world_before_it() {
     let mut app = two_worlds();
-    type_text(&mut app, "/focus beta/bryn");
+    type_text(&mut app, "/world-switch beta/bryn");
     assert_eq!(press(&mut app, key(KeyCode::Enter)), []);
     assert_eq!(app.focused(), Some("beta/bryn"));
     assert_eq!(
@@ -2714,7 +2770,7 @@ fn a_command_enters_the_history_of_the_world_before_it() {
             app.history("alpha/aria").unwrap(),
             app.history("beta/bryn").unwrap()
         ),
-        (vec!["/focus beta/bryn"], vec![])
+        (vec!["/world-switch beta/bryn"], vec![])
     );
 }
 
@@ -3003,7 +3059,11 @@ fn a_send_before_the_first_list() {
     let mut app = starting();
     type_text(&mut app, "hi");
     assert_eq!(press(&mut app, key(KeyCode::Enter)), []);
-    assert!(has_notice(&mut app, "no world"), "{:?}", rows(&mut app));
+    assert!(
+        has_notice(&mut app, "no current world"),
+        "{:?}",
+        rows(&mut app)
+    );
     assert_eq!(app.input(), "hi");
 }
 
@@ -3035,7 +3095,11 @@ fn an_event_before_the_first_list() {
     assert_eq!(top(&mut app), "listing worlds");
     type_text(&mut app, "hi");
     assert_eq!(press(&mut app, key(KeyCode::Enter)), []);
-    assert!(has_notice(&mut app, "no world"), "{:?}", rows(&mut app));
+    assert!(
+        has_notice(&mut app, "no current world"),
+        "{:?}",
+        rows(&mut app)
+    );
 }
 
 #[test]
@@ -3045,7 +3109,11 @@ fn a_focus_key_before_the_first_list() {
     press(&mut app, alt(KeyCode::Char('1')));
     type_text(&mut app, "hi");
     assert_eq!(press(&mut app, key(KeyCode::Enter)), []);
-    assert!(has_notice(&mut app, "no world"), "{:?}", rows(&mut app));
+    assert!(
+        has_notice(&mut app, "no current world"),
+        "{:?}",
+        rows(&mut app)
+    );
 }
 
 #[test]
@@ -3104,7 +3172,7 @@ fn a_reset_during_the_first_list() {
 #[test]
 fn an_entry_that_needs_a_world_runs_with_none() {
     let mut app = two_worlds();
-    let focus = mu_tui::EntryId::named("focus").unwrap();
+    let focus = mu_tui::EntryId::named("world-switch").unwrap();
     assert_eq!(
         update(
             &mut app,
@@ -3116,15 +3184,15 @@ fn an_entry_that_needs_a_world_runs_with_none() {
         []
     );
     assert!(
-        has_notice(&mut app, "focus needs a world"),
+        has_notice(&mut app, "world-switch needs a world"),
         "{:?}",
         screen(&mut app)
     );
-    let next = mu_tui::EntryId::named("focus-next").unwrap();
+    let next = mu_tui::EntryId::named("world-next").unwrap();
     let arg = Some("beta/bryn".to_owned());
     assert_eq!(update(&mut app, Msg::Run { entry: next, arg }), []);
     assert!(
-        has_notice(&mut app, "focus-next takes no argument"),
+        has_notice(&mut app, "world-next takes no argument"),
         "{:?}",
         screen(&mut app)
     );
@@ -3150,7 +3218,7 @@ fn the_hint_of_returned_lines_counts_what_history_kept() {
 fn a_focus_command_before_the_first_list() {
     let mut app = starting();
     on_event(&mut app, game("alpha/aria", "Welcome, aria."));
-    type_text(&mut app, "/focus alpha/aria");
+    type_text(&mut app, "/world-switch alpha/aria");
     assert_eq!(press(&mut app, key(KeyCode::Enter)), []);
     assert!(
         has_notice(&mut app, "the worlds are not listed yet"),
@@ -3353,7 +3421,7 @@ fn notice_lines(rows: &[String]) -> Vec<&String> {
 #[test]
 fn one_output_shows_the_notices_too() {
     let mut app = two_worlds();
-    run_command(&mut app, "/focus nowhere/nobody");
+    run_command(&mut app, "/world-switch nowhere/nobody");
     support::dismiss(&mut app);
     let rows = block_rows(&mut app, "main");
     assert!(rows.contains(&"Welcome, aria.".to_owned()), "{rows:?}");
@@ -3364,7 +3432,7 @@ fn one_output_shows_the_notices_too() {
 fn an_output_for_the_notices() {
     let mut app = two_worlds();
     with_layout(&mut app, SIDE_NOTICES);
-    run_command(&mut app, "/focus nowhere/nobody");
+    run_command(&mut app, "/world-switch nowhere/nobody");
     let side = block_rows(&mut app, "notices");
     support::dismiss(&mut app);
     assert_eq!(notice_lines(&side).len(), 1, "{side:?}");
@@ -3390,7 +3458,7 @@ fn an_output_with_no_stream_yet() {
 #[test]
 fn the_first_output_merges_in_the_order_of_arrival() {
     let mut app = two_worlds();
-    run_command(&mut app, "/focus nowhere/nobody");
+    run_command(&mut app, "/world-switch nowhere/nobody");
     on_event(&mut app, game("alpha/aria", "A bell rings."));
     support::dismiss(&mut app);
     let rows = block_rows(&mut app, "main");
@@ -3404,9 +3472,9 @@ fn the_first_output_merges_in_the_order_of_arrival() {
 fn an_output_that_comes_later_starts_with_new_lines() {
     let mut app = two_worlds().with_device("laptop");
     // The bad command stays in the editor, so Ctrl+U removes it before the next command.
-    run_command(&mut app, "/focus nowhere/nobody");
+    run_command(&mut app, "/world-switch nowhere/nobody");
     press(&mut app, ctrl('u'));
-    run_command(&mut app, "/place output as notices right of main");
+    run_command(&mut app, "/block-place output as notices right of main");
     assert_eq!(block_rows(&mut app, "notices"), ["[notices]"]);
     support::dismiss(&mut app);
     let main = block_rows(&mut app, "main");
@@ -3420,7 +3488,7 @@ fn an_output_that_comes_later_starts_with_new_lines() {
 #[test]
 fn a_notice_shows_under_the_world_in_focus_only() {
     let mut app = two_worlds();
-    run_command(&mut app, "/focus nowhere/nobody");
+    run_command(&mut app, "/world-switch nowhere/nobody");
     support::dismiss(&mut app);
     assert_eq!(press(&mut app, alt(KeyCode::Right)), []);
     let rows = block_rows(&mut app, "main");
@@ -3819,7 +3887,10 @@ fn notice_with(app: &mut Client, texts: &[&str]) -> bool {
 #[test]
 fn add_the_notices() {
     let mut app = laptop();
-    let effects = run_command(&mut app, "/place output as notices right of main, 30%");
+    let effects = run_command(
+        &mut app,
+        "/block-place output as notices right of main, 30%",
+    );
     assert_eq!(divider_column(&mut app), Some(56));
     assert_eq!(block_rows(&mut app, "notices"), ["[notices]"]);
     let lines = saved(&effects, "laptop");
@@ -3830,7 +3901,7 @@ fn add_the_notices() {
 fn a_quiet_line_is_no_placement_sentence() {
     let mut app = laptop();
     let before = app.layout().lines();
-    assert_eq!(run_command(&mut app, "/place quiet chan-*"), []);
+    assert_eq!(run_command(&mut app, "/block-place quiet chan-*"), []);
     assert!(notice_with(&mut app, &["quiet"]));
     assert_eq!(app.layout().lines(), before);
 }
@@ -3838,7 +3909,7 @@ fn a_quiet_line_is_no_placement_sentence() {
 #[test]
 fn move_the_tabs() {
     let mut app = laptop();
-    run_command(&mut app, "/place tabs below main");
+    run_command(&mut app, "/block-place tabs below main");
     let rows = screen(&mut app);
     // The tabs are on row 19, between the rules over and under them.
     assert!(rows[19].starts_with("[alpha/aria]"), "{rows:?}");
@@ -3855,7 +3926,10 @@ fn move_the_tabs() {
 fn a_bad_sentence() {
     let mut app = laptop();
     let before = app.layout().lines();
-    assert_eq!(run_command(&mut app, "/place spawns right of main"), []);
+    assert_eq!(
+        run_command(&mut app, "/block-place spawns right of main"),
+        []
+    );
     assert!(notice_with(&mut app, &["spawns"]));
     assert_eq!(app.layout().lines(), before);
 }
@@ -3863,14 +3937,14 @@ fn a_bad_sentence() {
 #[test]
 fn hide_the_tabs() {
     let mut app = laptop();
-    run_command(&mut app, "/pane hide tabs");
+    run_command(&mut app, "/block-hide tabs");
     assert_eq!(screen(&mut app)[0], "Welcome, aria.");
 }
 
 #[test]
 fn the_editor_stays() {
     let mut app = laptop();
-    assert_eq!(run_command(&mut app, "/pane hide editor"), []);
+    assert_eq!(run_command(&mut app, "/block-hide editor"), []);
     assert!(notice_with(&mut app, &["editor"]));
     assert_eq!(app.layout().lines().len(), 4);
 }
@@ -3880,7 +3954,7 @@ fn hide_a_second_editor() {
     let mut app = laptop_with(TWO_EDITORS);
     press(&mut app, alt(KeyCode::Char('e')));
     assert_eq!(app.input_id(), block("scratch"));
-    run_command(&mut app, "/pane hide scratch");
+    run_command(&mut app, "/block-hide scratch");
     type_text(&mut app, "x");
     assert_eq!(app.input_id(), block("editor"));
     assert_eq!(text_of(&app, "alpha/aria", "editor"), "x");
@@ -3890,21 +3964,21 @@ fn hide_a_second_editor() {
 #[test]
 fn resize_the_notices() {
     let mut app = laptop_with(sidebar_lines());
-    run_command(&mut app, "/pane size notices 50%");
+    run_command(&mut app, "/block-size notices 50%");
     assert_eq!(divider_column(&mut app), Some(40));
 }
 
 #[test]
 fn a_size_of_fill_removes_the_size() {
     let mut app = laptop_with(sidebar_lines());
-    run_command(&mut app, "/pane size notices fill");
+    run_command(&mut app, "/block-size notices fill");
     assert_eq!(app.layout().lines()[4], "output as notices right of main");
 }
 
 #[test]
 fn a_size_of_the_first_block() {
     let mut app = laptop_with(sidebar_lines());
-    assert_eq!(run_command(&mut app, "/pane size main 60%"), []);
+    assert_eq!(run_command(&mut app, "/block-size main 60%"), []);
     assert_eq!(app.layout().lines(), support::sidebar_place());
     assert!(notice_with(&mut app, &["notices"]));
 }
@@ -3912,7 +3986,7 @@ fn a_size_of_the_first_block() {
 #[test]
 fn a_resize_changes_one_line() {
     let mut app = laptop_with(sidebar_lines());
-    run_command(&mut app, "/pane size notices 40%");
+    run_command(&mut app, "/block-size notices 40%");
     let lines = app.layout().lines();
     assert_eq!(lines[4], "output as notices right of main, 40%");
     assert_eq!(lines[..4], sidebar_lines()[..4]);
@@ -3926,7 +4000,7 @@ fn a_hide_of_an_anchor_shows_a_notice() {
         "tabs above notices",
         "editor at bottom",
     ]);
-    run_command(&mut app, "/pane hide notices");
+    run_command(&mut app, "/block-hide notices");
     let ids: Vec<String> = app
         .layout()
         .steps()
@@ -3968,7 +4042,7 @@ fn the_next_block_of_a_stack() {
 #[test]
 fn list_the_plan() {
     let mut app = laptop();
-    assert_eq!(run_command(&mut app, "/layout plan"), []);
+    assert_eq!(run_command(&mut app, "/plan-show"), []);
     let rows = screen(&mut app);
     let places = [
         "💬 1. output",
@@ -3987,7 +4061,7 @@ fn list_the_plan() {
 #[test]
 fn insert_in_the_middle() {
     let mut app = laptop_with(&["output", "editor below main", "statusline below editor"]);
-    run_command(&mut app, "/layout insert 3 output as notices right of main");
+    run_command(&mut app, "/plan-insert 3 output as notices right of main");
     assert_eq!(app.layout().lines()[2], "output as notices right of main");
     assert_eq!(app.layout().lines()[3], "statusline below editor");
     // The notices are beside the output only, and the editor takes the whole width.
@@ -4000,7 +4074,7 @@ fn edit_a_line_by_its_id() {
     let mut app = laptop_with(sidebar_lines());
     run_command(
         &mut app,
-        "/layout edit notices output as notices left of main, 20%",
+        "/plan-edit notices output as notices left of main, 20%",
     );
     let lines = app.layout().lines();
     assert_eq!(lines[4], "output as notices left of main, 20%");
@@ -4011,7 +4085,7 @@ fn edit_a_line_by_its_id() {
 #[test]
 fn delete_a_line_that_others_need() {
     let mut app = laptop();
-    assert_eq!(run_command(&mut app, "/layout delete 1"), []);
+    assert_eq!(run_command(&mut app, "/plan-delete 1"), []);
     assert_eq!(app.layout().lines().len(), 4);
     assert!(notice_with(&mut app, &["line 2", "main"]));
 }
@@ -4266,14 +4340,14 @@ fn a_refused_line_of_another_world_waits_in_its_notices() {
     let mut app = laptop_with(sidebar_lines());
     type_text(&mut app, "hi");
     assert_ne!(press(&mut app, key(KeyCode::Enter)), [] as [Effect; 0]);
-    run_command(&mut app, "/focus beta/bryn");
+    run_command(&mut app, "/world-switch beta/bryn");
     let reply = refused(&released(&app, "alpha/aria", "hi"), "down");
     on_reply(&mut app, reply);
     support::dismiss(&mut app);
     // The world in focus shows nothing of it.
     assert!(!has_a_notice_row(&mut app, "notices"));
     assert!(!has_a_notice_row(&mut app, "main"));
-    run_command(&mut app, "/focus alpha/aria");
+    run_command(&mut app, "/world-switch alpha/aria");
     support::dismiss(&mut app);
     assert_eq!(block_rows(&mut app, "notices").last().unwrap(), "🔶 down");
     assert!(!has_a_notice_row(&mut app, "main"));
@@ -4306,7 +4380,7 @@ fn enter_with_no_world_goes_to_the_notices_block() {
 #[test]
 fn a_command_that_changes_nothing() {
     let mut app = laptop();
-    assert_eq!(run_command(&mut app, "/place tabs above main"), []);
+    assert_eq!(run_command(&mut app, "/block-place tabs above main"), []);
     assert_eq!(app.layout_name(), "default");
     assert_eq!(app.input(), "");
 }
@@ -4359,17 +4433,14 @@ fn a_focus_move_during_a_drag_ends_the_drag_and_puts_the_layout_back() {
     draw(&mut app);
     assert_ne!(app.layout().lines(), support::sidebar_place());
     // The key of the next world moves the focus while the button is down.
-    enter_cleared(&mut app, "/focus beta/bryn");
+    enter_cleared(&mut app, "/world-switch beta/bryn");
     assert_eq!(app.layout().lines(), support::sidebar_place());
     mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), 40, 5);
     let effects = mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 40, 5);
     assert_eq!(effects, []);
     assert_eq!(app.layout().lines(), support::sidebar_place());
     let rows = block_rows(&mut app, "notices");
-    assert!(
-        rows.iter().any(|row| row.contains("the drag ended")),
-        "{rows:?}"
-    );
+    assert!(rows.join(" ").contains("the drag ended"), "{rows:?}");
 }
 
 #[test]
@@ -4582,7 +4653,8 @@ fn the_first_reset_keeps_a_warning_of_no_world() {
     );
     let rows = screen(&mut app);
     assert!(
-        rows.iter().any(|row| row.contains("client: 🔶 no world")),
+        rows.iter()
+            .any(|row| row.contains("client: 🔶 there is no current world")),
         "{rows:#?}"
     );
 }
@@ -4667,7 +4739,7 @@ const INFO_FG: Color = Color::Indexed(75);
 #[test]
 fn a_rewritten_plan() {
     let mut app = rewrite_app(&["alpha/aria"], &["notice"]);
-    run_command(&mut app, "/pane hide notices");
+    run_command(&mut app, "/block-hide notices");
     let buffer = draw(&mut app);
     let rows = text_rows(&buffer);
     let main_row = rows[..23]
@@ -4705,7 +4777,7 @@ fn a_notice_on_both_sides() {
         &["notice"],
         &["notice"],
     ));
-    run_command(&mut app, "/pane hide notices");
+    run_command(&mut app, "/block-hide notices");
     let buffer = draw(&mut app);
     assert_eq!(
         (buffer[(0, 23)].fg, buffer[(79, 23)].fg),
@@ -4718,7 +4790,7 @@ fn a_notice_on_both_sides() {
 #[test]
 fn the_notice_goes_after_5_seconds() {
     let mut app = rewrite_app(&["alpha/aria"], &["notice"]);
-    run_command(&mut app, "/pane hide notices");
+    run_command(&mut app, "/block-hide notices");
     tick(&mut app, 4999);
     let before = bottom_row(&mut app);
     tick(&mut app, 5000);
@@ -4731,7 +4803,7 @@ fn the_notice_goes_after_5_seconds() {
 #[test]
 fn a_notice_with_no_world() {
     let mut app = rewrite_app(&[], &["world", "state", "notice"]);
-    run_command(&mut app, "/pane hide notices");
+    run_command(&mut app, "/block-hide notices");
     let row = bottom_row(&mut app);
     assert!(
         row.starts_with(&format!("no world | {}", support::INFO)),
@@ -4749,7 +4821,7 @@ fn a_notice_on_the_right_with_no_world() {
         &["world"],
         &["notice"],
     ));
-    run_command(&mut app, "/pane hide notices");
+    run_command(&mut app, "/block-hide notices");
     let row = bottom_row(&mut app);
     assert!(
         row.starts_with(&format!("no world | {}", support::INFO)),
@@ -4789,7 +4861,7 @@ fn places(app: &Client) -> Vec<(u16, u16, u16, u16)> {
 fn a_refused_hide() {
     let mut app = two_worlds();
     let before = places(&app);
-    run_command(&mut app, "/pane hide main");
+    run_command(&mut app, "/block-hide main");
     let (row, reversed) = top_of_main(&mut app);
     assert!(
         row.starts_with(support::WARNING) && row.contains("main") && reversed,
@@ -4808,7 +4880,7 @@ fn clear_input(app: &mut Client) {
 #[test]
 fn a_newer_warning_replaces_the_alert() {
     let mut app = two_worlds();
-    run_command(&mut app, "/pane hide main");
+    run_command(&mut app, "/block-hide main");
     clear_input(&mut app);
     run_command(&mut app, "/nosuch");
     let (row, _) = top_of_main(&mut app);
@@ -4822,7 +4894,7 @@ fn a_newer_warning_replaces_the_alert() {
 fn a_warning_goes_after_10_seconds() {
     let mut app = two_worlds();
     update(&mut app, Msg::Clock(0));
-    run_command(&mut app, "/pane hide main");
+    run_command(&mut app, "/block-hide main");
     tick(&mut app, 9999);
     let before = app.shows_an_alert();
     tick(&mut app, 10_000);
@@ -4870,7 +4942,7 @@ fn the_alert_bar_moves_no_pane() {
 #[test]
 fn no_chrome_cell_blinks() {
     let mut app = rewrite_app(&["alpha/aria", "beta/bryn"], &["world", "notice"]);
-    run_command(&mut app, "/pane hide notices");
+    run_command(&mut app, "/block-hide notices");
     clear_input(&mut app);
     run_command(&mut app, "/nosuch");
     assert!(app.shows_an_alert());
@@ -4925,11 +4997,11 @@ fn a_refused_line_of_a_world_that_lost_the_focus() {
     let mut app = laptop_with(sidebar_lines());
     type_text(&mut app, "hi");
     assert_ne!(press(&mut app, key(KeyCode::Enter)), [] as [Effect; 0]);
-    run_command(&mut app, "/focus beta/bryn");
+    run_command(&mut app, "/world-switch beta/bryn");
     let reply = refused(&released(&app, "alpha/aria", "hi"), "down");
     on_reply(&mut app, reply);
     let on_beta = alert_row(&mut app);
-    run_command(&mut app, "/focus alpha/aria");
+    run_command(&mut app, "/world-switch alpha/aria");
     assert_eq!(
         (on_beta, alert_row(&mut app)),
         (None, Some(support::warning("down")))
@@ -4942,11 +5014,11 @@ fn esc_keeps_the_alert_of_a_world_without_the_focus() {
     let mut app = laptop_with(sidebar_lines());
     type_text(&mut app, "hi");
     assert_ne!(press(&mut app, key(KeyCode::Enter)), [] as [Effect; 0]);
-    run_command(&mut app, "/focus beta/bryn");
+    run_command(&mut app, "/world-switch beta/bryn");
     let reply = refused(&released(&app, "alpha/aria", "hi"), "down");
     on_reply(&mut app, reply);
     press(&mut app, key(KeyCode::Escape));
-    run_command(&mut app, "/focus alpha/aria");
+    run_command(&mut app, "/world-switch alpha/aria");
     assert_eq!(alert_row(&mut app), Some(support::warning("down")));
 }
 
@@ -4961,7 +5033,7 @@ fn a_notice_of_no_world() {
     );
     let (row, reversed) = top_of_main(&mut app);
     assert!(
-        reversed && row.starts_with(support::WARNING) && row.contains("no world"),
+        reversed && row.starts_with(support::WARNING) && row.contains("no current world"),
         "{row}"
     );
 }
@@ -4972,7 +5044,7 @@ fn a_warning_of_another_world_keeps_an_error() {
     an_error(&mut app);
     assert_eq!(support::refuse_a_line(&mut app, "beta/bryn", "down"), []);
     let on_alpha = alert_row(&mut app);
-    run_command(&mut app, "/focus beta/bryn");
+    run_command(&mut app, "/world-switch beta/bryn");
     assert_eq!(
         (on_alpha, alert_row(&mut app)),
         (
@@ -5014,7 +5086,7 @@ fn a_newer_notice_of_no_world() {
     list_as(&mut app, &["alpha/aria"]);
     a_warning_of_the_world(&mut app, 0);
     a_warning_of_no_world(&mut app, 1000);
-    assert!(alert_row(&mut app).is_some_and(|text| text.contains("no world")));
+    assert!(alert_row(&mut app).is_some_and(|text| text.contains("no current world")));
 }
 
 #[test]
@@ -5050,7 +5122,7 @@ fn an_older_error_shows_again() {
     tick(&mut app, 11_000);
     assert_eq!(
         (
-            before.is_some_and(|text| text.contains("no world")),
+            before.is_some_and(|text| text.contains("no current world")),
             alert_row(&mut app)
         ),
         (
@@ -5111,7 +5183,7 @@ fn the_look_of_an_error_alert() {
 #[test]
 fn the_look_of_a_statusline_notice() {
     let mut app = rewrite_app(&["alpha/aria"], &["world", "notice"]);
-    run_command(&mut app, "/pane hide notices");
+    run_command(&mut app, "/block-hide notices");
     insta::assert_snapshot!(look(&mut app));
 }
 
@@ -5497,18 +5569,18 @@ fn the_columns_line_up() {
             .1
             .find(entry.description)
     };
-    let (send, connect) = (column("send"), column("connect"));
+    let (send, connect) = (column("editor-send"), column("world-connect"));
     assert!(send.is_some() && send == connect, "{send:?} {connect:?}");
 }
 
 #[test]
 fn the_matched_characters() {
     let mut app = two_worlds();
-    let buffer = palette_on(&mut app, 80, 24, "quit");
-    let (y, _) = modal_row(&app, &buffer, "quit");
-    let cells = modal_cells(&app, &buffer, y, "quit");
+    let buffer = palette_on(&mut app, 80, 24, "client-quit");
+    let (y, _) = modal_row(&app, &buffer, "client-quit");
+    let cells = modal_cells(&app, &buffer, y, "client-quit");
     assert!(
-        cells.len() == 4
+        cells.len() == 11
             && cells.iter().all(|cell| {
                 cell.fg == xterm(0x61, 0xaf, 0xef) && cell.modifier.contains(Modifier::BOLD)
             }),
@@ -5528,7 +5600,10 @@ fn the_selected_row() {
     let row = support::row_of(&buffer, area.y + 2, columns.clone());
     let next = support::row_of(&buffer, area.y + 3, columns);
     assert!(
-        first && !second && row.starts_with("send ") && next.starts_with("send-lines "),
+        first
+            && !second
+            && row.starts_with("editor-send ")
+            && next.starts_with("editor-send-lines "),
         "{row} / {next}"
     );
 }
@@ -5539,8 +5614,8 @@ fn a_heading_and_a_key() {
     let buffer = help_on(&mut app, 120, 200);
     let (heading, _) = modal_row(&app, &buffer, "── Editor");
     let heading = modal_cells(&app, &buffer, heading, "Editor");
-    let (focus, _) = modal_row(&app, &buffer, "focus-next ");
-    let keys = modal_cells(&app, &buffer, focus, "alt+right");
+    let (next, _) = modal_row(&app, &buffer, "world-next ");
+    let keys = modal_cells(&app, &buffer, next, "alt+right");
     let area = modal_area(&app, &buffer);
     let hint = modal_cells(&app, &buffer, area.y + 1, "type to filter");
     assert!(
@@ -5620,8 +5695,8 @@ fn all_in(cells: &[Cell], fg: Color, bold: bool) -> bool {
 fn the_columns_of_the_help_have_their_styles() {
     let mut app = two_worlds();
     let buffer = help_on(&mut app, 160, 100);
-    let (y, row) = modal_row(&app, &buffer, "connect ");
-    let name = modal_cells(&app, &buffer, y, "connect");
+    let (y, row) = modal_row(&app, &buffer, "world-connect ");
+    let name = modal_cells(&app, &buffer, y, "world-connect");
     let argument = modal_cells(&app, &buffer, y, "[world]");
     let description = modal_cells(&app, &buffer, y, "connect a world");
     assert!(
@@ -5636,8 +5711,8 @@ fn the_columns_of_the_help_have_their_styles() {
 fn the_columns_of_the_palette_have_their_styles() {
     let mut app = two_worlds();
     let buffer = palette_on(&mut app, 120, 40, "");
-    let (y, row) = modal_row(&app, &buffer, "send-lines ");
-    let name = modal_cells(&app, &buffer, y, "send-lines");
+    let (y, row) = modal_row(&app, &buffer, "editor-send-lines ");
+    let name = modal_cells(&app, &buffer, y, "editor-send-lines");
     let description = modal_cells(&app, &buffer, y, "send each line");
     assert!(
         all_in(&name, xterm(0xab, 0xb2, 0xbf), true)
@@ -5652,7 +5727,7 @@ fn the_columns_of_the_palette_have_their_styles() {
 #[test]
 fn the_description_of_the_detail_has_its_style() {
     let mut app = two_worlds();
-    let buffer = palette_on(&mut app, 80, 24, "quit");
+    let buffer = palette_on(&mut app, 80, 24, "client-quit");
     let area = modal_area(&app, &buffer);
     let y = (area.bottom() - 3..area.bottom() - 1)
         .find(|&y| {
@@ -5666,7 +5741,7 @@ fn the_description_of_the_detail_has_its_style() {
 #[test]
 fn a_value_has_the_style_of_a_name() {
     let mut app = two_worlds();
-    palette_on(&mut app, 120, 40, "connect");
+    palette_on(&mut app, 120, 40, "world-connect");
     assert_eq!(press(&mut app, key(KeyCode::Enter)), []);
     let buffer = draw_at(&mut app, 120, 40);
     let (y, row) = modal_row(&app, &buffer, "alpha/aria");
@@ -5677,9 +5752,9 @@ fn a_value_has_the_style_of_a_name() {
 #[test]
 fn a_match_on_a_name() {
     let mut app = two_worlds();
-    let buffer = palette_on(&mut app, 80, 24, "undo");
-    let (y, row) = modal_row(&app, &buffer, "undo ");
-    let cells = modal_cells(&app, &buffer, y, "undo");
+    let buffer = palette_on(&mut app, 80, 24, "editor-undo");
+    let (y, row) = modal_row(&app, &buffer, "editor-undo ");
+    let cells = modal_cells(&app, &buffer, y, "editor-undo");
     assert!(all_in(&cells, xterm(0x61, 0xaf, 0xef), true), "{row}");
 }
 
@@ -5698,7 +5773,7 @@ fn a_layer_sets_the_argument_part() {
         .insert("modal-argument.fg".to_owned(), "\"green\"".to_owned());
     app.apply_config(config);
     let buffer = help_on(&mut app, 160, 100);
-    let (y, row) = modal_row(&app, &buffer, "connect ");
+    let (y, row) = modal_row(&app, &buffer, "world-connect ");
     let argument = modal_cells(&app, &buffer, y, "[world]");
     let area = modal_area(&app, &buffer);
     let hint = modal_cells(&app, &buffer, area.y + 1, "type to filter");
@@ -5744,14 +5819,14 @@ fn description_of(name: &str) -> &'static str {
 #[test]
 fn the_page_of_an_entry_with_keys() {
     let mut app = two_worlds();
-    let buffer = page_on(&mut app, 120, 40, "quit");
+    let buffer = page_on(&mut app, 120, 40, "client-quit");
     let rows = page_rows(&app, &buffer);
     let row = |label: &str| rows.iter().find(|row| row.starts_with(label)).cloned();
     assert!(
-        app.modal().unwrap().title() == "quit"
+        app.modal().unwrap().title() == "client-quit"
             && row("group").is_some_and(|row| row.contains("Client"))
             && row("keys").is_some_and(|row| row.contains("ctrl+c"))
-            && words_of(&rows).contains(description_of("quit")),
+            && words_of(&rows).contains(description_of("client-quit")),
         "{rows:#?}"
     );
 }
@@ -5759,10 +5834,10 @@ fn the_page_of_an_entry_with_keys() {
 #[test]
 fn the_page_of_an_entry_with_an_argument_and_no_key() {
     let mut app = two_worlds();
-    let buffer = page_on(&mut app, 120, 40, "layout-here");
+    let buffer = page_on(&mut app, 120, 40, "players-refresh");
     let rows = page_rows(&app, &buffer);
     assert!(
-        rows[0].starts_with("layout-here [layout name]")
+        rows[0].starts_with("players-refresh [world]")
             && rows
                 .iter()
                 .any(|row| row.starts_with("keys") && row.contains("no key")),
@@ -5773,7 +5848,7 @@ fn the_page_of_an_entry_with_an_argument_and_no_key() {
 #[test]
 fn the_parts_of_the_page_have_their_styles() {
     let mut app = two_worlds();
-    let buffer = page_on(&mut app, 120, 40, "quit");
+    let buffer = page_on(&mut app, 120, 40, "client-quit");
     let area = modal_area(&app, &buffer);
     let name = modal_cells(&app, &buffer, area.y + 1, "quit");
     let (keys, _) = modal_row(&app, &buffer, "keys");
@@ -5792,10 +5867,10 @@ fn the_parts_of_the_page_have_their_styles() {
 fn a_description_longer_than_the_detail_area() {
     let mut app = two_worlds();
     help_on(&mut app, 40, 40);
-    type_text(&mut app, "layout-insert");
+    type_text(&mut app, "plan-insert");
     let buffer = draw_at(&mut app, 40, 40);
     let detail = detail_of(&app, &buffer);
-    let description = description_of("layout-insert");
+    let description = description_of("plan-insert");
     assert!(!detail.contains(description), "{detail}");
     assert_eq!(press(&mut app, key(KeyCode::Enter)), []);
     let buffer = draw_at(&mut app, 40, 40);
@@ -5806,7 +5881,7 @@ fn a_description_longer_than_the_detail_area() {
 #[test]
 fn the_labels_of_the_page() {
     let mut app = two_worlds();
-    let buffer = page_on(&mut app, 120, 40, "quit");
+    let buffer = page_on(&mut app, 120, 40, "client-quit");
     let (group, group_row) = modal_row(&app, &buffer, "group");
     let (keys, keys_row) = modal_row(&app, &buffer, "keys");
     let label = modal_cells(&app, &buffer, group, "group")
@@ -5842,7 +5917,7 @@ fn the_page_does_not_shrink_the_view() {
 #[test]
 fn the_look_of_the_page() {
     let mut app = two_worlds();
-    let buffer = page_on(&mut app, 80, 24, "connect");
+    let buffer = page_on(&mut app, 80, 24, "world-connect");
     insta::assert_snapshot!(text_rows(&buffer).join("\n"));
 }
 
@@ -5861,14 +5936,14 @@ fn detail_of(app: &Client, buffer: &Buffer) -> String {
 fn the_palette_has_no_keys_column() {
     let mut app = two_worlds();
     let buffer = palette_on(&mut app, 120, 40, "");
-    let (_, send) = modal_row(&app, &buffer, "send ");
+    let (_, send) = modal_row(&app, &buffer, "editor-send ");
     assert!(!send.contains("enter"), "{send}");
 }
 
 #[test]
 fn the_detail_of_the_selected_entry() {
     let mut app = two_worlds();
-    let buffer = palette_on(&mut app, 80, 24, "quit");
+    let buffer = palette_on(&mut app, 80, 24, "client-quit");
     let area = modal_area(&app, &buffer);
     let rule = support::row_of(&buffer, area.bottom() - 4, area.x + 2..area.right() - 2);
     let detail = detail_of(&app, &buffer);
@@ -5896,13 +5971,13 @@ fn an_entry_with_no_key() {
 #[test]
 fn the_detail_in_the_argument_step() {
     let mut app = two_worlds();
-    palette_on(&mut app, 80, 24, "layout-here");
+    palette_on(&mut app, 80, 24, "layout-use-world");
     assert_eq!(press(&mut app, key(KeyCode::Enter)), []);
     let buffer = draw_at(&mut app, 80, 24);
     let detail = detail_of(&app, &buffer);
     assert!(
-        app.modal().unwrap().title() == "layout-here"
-            && detail.starts_with("no key · set the layout of the world in focus"),
+        app.modal().unwrap().title() == "layout-use-world"
+            && detail.starts_with("no key · set the layout of the current world"),
         "{detail}"
     );
 }
@@ -5963,9 +6038,9 @@ fn first_palette_row(app: &Client, buffer: &Buffer) -> String {
 #[test]
 fn two_words_of_a_name() {
     let mut app = two_worlds();
-    let buffer = palette_on(&mut app, 80, 24, "foc nex");
+    let buffer = palette_on(&mut app, 80, 24, "wor nex");
     let row = first_palette_row(&app, &buffer);
-    assert!(row.starts_with("focus-next "), "{row}");
+    assert!(row.starts_with("world-next "), "{row}");
 }
 
 #[test]
@@ -5977,16 +6052,11 @@ fn no_loose_match_in_the_list_of_commands() {
 
 #[test]
 fn a_name_that_starts_with_the_filter() {
-    let mut app = two_worlds();
-    let buffer = palette_on(&mut app, 80, 24, "conn");
-    let (connect, _) = modal_row(&app, &buffer, "connect ");
-    let (disconnect, _) = modal_row(&app, &buffer, "disconnect ");
-    assert!(connect < disconnect, "{connect} {disconnect}");
-
-    // The registry has `history-search` before `search`, so only the rank puts `search` first.
+    // The registry has `history-search` before `search-open`, so only the rank puts
+    // `search-open` first.
     let mut app = two_worlds();
     let buffer = palette_on(&mut app, 80, 24, "sear");
-    let (search, _) = modal_row(&app, &buffer, "search ");
+    let (search, _) = modal_row(&app, &buffer, "search-open ");
     let (history, _) = modal_row(&app, &buffer, "history-search ");
     assert!(search < history, "{search} {history}");
 }
@@ -5994,11 +6064,11 @@ fn a_name_that_starts_with_the_filter() {
 #[test]
 fn an_equal_name() {
     let mut app = two_worlds();
-    let buffer = palette_on(&mut app, 80, 24, "focus");
+    let buffer = palette_on(&mut app, 80, 24, "world-switch");
     let row = first_palette_row(&app, &buffer);
-    let (next, _) = modal_row(&app, &buffer, "focus-next ");
+    let (next, _) = modal_row(&app, &buffer, "world-switch-1 ");
     assert!(
-        row.starts_with("focus ") && next > modal_area(&app, &buffer).y + 2,
+        row.starts_with("world-switch ") && next > modal_area(&app, &buffer).y + 2,
         "{row} {next}"
     );
 }
@@ -6055,9 +6125,9 @@ fn shift_tab(app: &mut Client) {
 fn tab_completes_a_block_id() {
     let mut app = app(&["alpha/aria"]);
     with_layout(&mut app, TWO_EDITORS);
-    type_text(&mut app, "/pane-hide scr");
+    type_text(&mut app, "/block-hide scr");
     press(&mut app, key(KeyCode::Tab));
-    assert_eq!(app.input(), "/pane-hide scratch");
+    assert_eq!(app.input(), "/block-hide scratch");
 }
 
 #[test]
@@ -6065,7 +6135,7 @@ fn tab_completes_a_match_that_is_not_a_prefix() {
     let mut app = app(&["alpha/aria"]);
     type_text(&mut app, "/isconn");
     press(&mut app, key(KeyCode::Tab));
-    assert_eq!(app.input(), "/disconnect ");
+    assert_eq!(app.input(), "/world-disconnect ");
 }
 
 #[test]
@@ -6073,15 +6143,15 @@ fn tab_adds_a_space_after_a_name_with_an_argument() {
     let mut app = app(&["alpha/aria"]);
     type_text(&mut app, "/disc");
     press(&mut app, key(KeyCode::Tab));
-    assert_eq!(app.input(), "/disconnect ");
+    assert_eq!(app.input(), "/world-disconnect ");
 }
 
 #[test]
 fn tab_takes_the_first_value_of_an_empty_argument() {
     let mut app = app(&["alpha/aria", "beta/bryn"]);
-    type_text(&mut app, "/focus ");
+    type_text(&mut app, "/world-switch ");
     press(&mut app, key(KeyCode::Tab));
-    assert_eq!(app.input(), "/focus alpha/aria");
+    assert_eq!(app.input(), "/world-switch alpha/aria");
 }
 
 #[test]
@@ -6135,7 +6205,7 @@ fn one_redo_puts_a_completion_back() {
         &mut app,
         KeyEvent::new(KeyCode::Char('z'), Modifiers::CONTROL | Modifiers::SHIFT),
     );
-    assert_eq!(app.input(), "/disconnect ");
+    assert_eq!(app.input(), "/world-disconnect ");
 }
 
 proptest! {
@@ -6180,9 +6250,9 @@ fn no_ghost_text_for_one_character() {
 #[test]
 fn a_key_hides_the_ghost_text() {
     let mut app = app(&["alpha/aria"]);
-    type_and_pause(&mut app, "/disc");
+    type_and_pause(&mut app, "/world-disc");
     type_text(&mut app, "o");
-    assert_eq!(editor_row(&mut app), "/disco");
+    assert_eq!(editor_row(&mut app), "/world-disco");
 }
 
 #[test]
@@ -6214,9 +6284,9 @@ fn no_ghost_text_with_the_cursor_inside() {
 #[test]
 fn no_ghost_text_for_an_entry_with_no_argument() {
     let mut app = app(&["alpha/aria"]);
-    type_text(&mut app, "/quit no");
+    type_text(&mut app, "/client-quit no");
     every_pause(&mut app);
-    assert_eq!(editor_row(&mut app), "/quit no");
+    assert_eq!(editor_row(&mut app), "/client-quit no");
 }
 
 #[test]
@@ -6231,7 +6301,7 @@ fn no_ghost_text_on_several_lines() {
 #[test]
 fn a_paste_hides_the_ghost_text() {
     let mut app = app(&["alpha/aria"]);
-    let old = type_for_ghost(&mut app, "/disc").expect("a pause");
+    let old = type_for_ghost(&mut app, "/world-disc").expect("a pause");
     update(&mut app, Msg::Ghost(old));
     let effects = update(&mut app, Msg::Terminal(TermEvent::Paste("o".to_owned())));
     let new = match effects.as_slice() {
@@ -6248,7 +6318,7 @@ fn a_paste_hides_the_ghost_text() {
     update(&mut app, Msg::Ghost(new));
     assert_eq!(
         (hidden.as_str(), editor_row(&mut app).as_str()),
-        ("/disco", "/disconnect")
+        ("/world-disco", "/world-disconnect")
     );
 }
 
@@ -6260,16 +6330,21 @@ fn ghost_fg() -> Color {
 #[test]
 fn the_ghost_text_shows_the_rest_of_a_name() {
     let mut app = app(&["alpha/aria"]);
-    type_and_pause(&mut app, "/disc");
+    type_and_pause(&mut app, "/world-disc");
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     terminal.draw(|frame| view(&mut app, frame)).unwrap();
     let cursor = terminal.backend_mut().get_cursor_position().unwrap();
     let buffer = terminal.backend().buffer().clone();
     let row = support::row_of(&buffer, cursor.y, 0..80);
-    let ghost: Vec<Color> = (5..11).map(|x| buffer[(x, cursor.y)].fg).collect();
+    let ghost: Vec<Color> = (11..17).map(|x| buffer[(x, cursor.y)].fg).collect();
     assert_eq!(
         (row.as_str(), ghost, cursor.x, app.input()),
-        ("/disconnect", vec![ghost_fg(); 6], 5, "/disc".to_owned())
+        (
+            "/world-disconnect",
+            vec![ghost_fg(); 6],
+            11,
+            "/world-disc".to_owned()
+        )
     );
 }
 
@@ -6277,14 +6352,14 @@ fn the_ghost_text_shows_the_rest_of_a_name() {
 fn the_ghost_text_names_a_match_that_is_not_a_prefix() {
     let mut app = app(&["alpha/aria"]);
     type_and_pause(&mut app, "/isconn");
-    assert_eq!(editor_row(&mut app), "/isconn \u{2192} disconnect");
+    assert_eq!(editor_row(&mut app), "/isconn \u{2192} world-disconnect");
 }
 
 #[test]
 fn the_ghost_text_shows_the_rest_of_a_value() {
     let mut app = app(&["alpha/aria", "beta/bryn"]);
-    type_and_pause(&mut app, "/focus be");
-    assert_eq!(editor_row(&mut app), "/focus beta/bryn");
+    type_and_pause(&mut app, "/world-switch be");
+    assert_eq!(editor_row(&mut app), "/world-switch beta/bryn");
 }
 
 #[test]
@@ -6295,9 +6370,12 @@ fn a_layer_sets_the_ghost_text() {
         .theme
         .insert("completion-ghost.fg".to_owned(), "\"red\"".to_owned());
     app.apply_config(reply);
-    type_and_pause(&mut app, "/disc");
-    let cells = cells_of(&mut app, "/disconnect");
-    assert_eq!(looks(&cells[5..]), vec![(Color::Red, Modifier::empty()); 6]);
+    type_and_pause(&mut app, "/world-disc");
+    let cells = cells_of(&mut app, "/world-disconnect");
+    assert_eq!(
+        looks(&cells[11..]),
+        vec![(Color::Red, Modifier::empty()); 6]
+    );
 }
 
 proptest! {
@@ -6344,20 +6422,23 @@ fn a_pause_after_shift_tab_keeps_the_cycle() {
 #[test]
 fn shift_tab_shows_the_next_match() {
     let mut app = app(&["alpha/aria", "beta/bryn"]);
-    type_text(&mut app, "/focus a");
+    type_text(&mut app, "/world-switch a");
     shift_tab(&mut app);
     let shown = editor_row(&mut app);
     press(&mut app, key(KeyCode::Tab));
     assert_eq!(
         (shown.as_str(), app.input()),
-        ("/focus a \u{2192} beta/bryn", "/focus beta/bryn".to_owned())
+        (
+            "/world-switch a \u{2192} beta/bryn",
+            "/world-switch beta/bryn".to_owned()
+        )
     );
 }
 
 #[test]
 fn shift_tab_wraps_to_the_first() {
     let mut app = app(&["alpha/aria", "beta/bryn", "gamma/gil"]);
-    type_text(&mut app, "/focus ");
+    type_text(&mut app, "/world-switch ");
     let shown: Vec<String> = (0..4)
         .map(|_| {
             shift_tab(&mut app);
@@ -6367,10 +6448,10 @@ fn shift_tab_wraps_to_the_first() {
     assert_eq!(
         shown,
         [
-            "/focus beta/bryn",
-            "/focus gamma/gil",
-            "/focus alpha/aria",
-            "/focus beta/bryn"
+            "/world-switch beta/bryn",
+            "/world-switch gamma/gil",
+            "/world-switch alpha/aria",
+            "/world-switch beta/bryn"
         ]
     );
 }
@@ -6378,16 +6459,16 @@ fn shift_tab_wraps_to_the_first() {
 #[test]
 fn the_hint_of_a_required_argument() {
     let mut app = app(&["alpha/aria"]);
-    type_text(&mut app, "/focus ");
+    type_text(&mut app, "/world-switch ");
     let row = editor_row(&mut app);
     let cells = cells_of(&mut app, &row);
-    let ghost = cells[7..].iter().all(|cell| cell.fg == ghost_fg());
+    let ghost = cells[14..].iter().all(|cell| cell.fg == ghost_fg());
     assert_eq!(
         (row.as_str(), ghost, app.input()),
         (
-            "/focus <world>  give the focus to a world",
+            "/world-switch <world>  switch to a world",
             true,
-            "/focus ".to_owned()
+            "/world-switch ".to_owned()
         )
     );
 }
@@ -6395,47 +6476,47 @@ fn the_hint_of_a_required_argument() {
 #[test]
 fn the_hint_of_an_optional_argument() {
     let mut app = app(&["alpha/aria"]);
-    type_text(&mut app, "/connect");
+    type_text(&mut app, "/world-connect");
     assert_eq!(
         editor_row(&mut app),
-        "/connect [world]  connect a world, the world in focus by default"
+        "/world-connect [world]  connect a world, the current world by default"
     );
 }
 
 #[test]
 fn the_hint_of_an_entry_with_no_argument() {
     let mut app = app(&["alpha/aria"]);
-    type_text(&mut app, "/quit");
+    type_text(&mut app, "/client-quit");
     assert_eq!(
         editor_row(&mut app),
-        "/quit  leave the client; a second quit drops the lines not sent yet"
+        "/client-quit  leave the client; a second quit drops the lines not sent yet"
     );
 }
 
 #[test]
 fn a_typed_argument_hides_the_hint() {
     let mut app = app(&["alpha/aria", "beta/bryn"]);
-    type_text(&mut app, "/focus b");
-    assert_eq!(editor_row(&mut app), "/focus b");
+    type_text(&mut app, "/world-switch b");
+    assert_eq!(editor_row(&mut app), "/world-switch b");
 }
 
 #[test]
 fn the_hint_stops_at_the_edge() {
     let mut app = app(&["alpha/aria"]);
-    type_text(&mut app, "/connect");
+    type_text(&mut app, "/world-connect");
     let mut terminal = Terminal::new(TestBackend::new(40, 24)).unwrap();
     terminal.draw(|frame| view(&mut app, frame)).unwrap();
     let cursor = terminal.backend_mut().get_cursor_position().unwrap();
     let row = support::row_of(terminal.backend().buffer(), cursor.y, 0..40);
-    assert_eq!(row, "/connect [world]  connect a world, the w");
+    assert_eq!(row, "/world-connect [world]  connect a world,");
 }
 
 #[test]
 fn a_hint_is_not_part_of_the_text() {
     let mut app = app(&["alpha/aria"]);
-    type_text(&mut app, "/quit");
+    type_text(&mut app, "/client-quit");
     draw(&mut app);
-    assert_eq!(app.input(), "/quit");
+    assert_eq!(app.input(), "/client-quit");
 }
 
 // The completion menu.
@@ -6487,7 +6568,7 @@ fn menu_and_editor(app: &mut Client, terminal: &mut Terminal<TestBackend>) -> (R
 fn the_menu_of_the_names() {
     let mut app = app(&["alpha/aria"]);
     draw(&mut app);
-    type_text(&mut app, "/la");
+    type_text(&mut app, "/layo");
     ctrl_space(&mut app);
     let rows = menu_rows(&app).expect("a menu");
     assert_eq!(
@@ -6504,7 +6585,7 @@ fn the_menu_of_the_names() {
 fn the_menu_of_the_worlds() {
     let mut app = app(&["alpha/aria", "beta/bryn"]);
     draw(&mut app);
-    type_text(&mut app, "/focus ");
+    type_text(&mut app, "/world-switch ");
     ctrl_space(&mut app);
     assert_eq!(
         (
@@ -6590,7 +6671,7 @@ fn the_menu_on_a_narrow_screen() {
     let world = format!("alpha/{}", "x".repeat(44));
     let mut app = app(&[world.as_str()]);
     let mut terminal = sized(&mut app, 40, 24);
-    type_text(&mut app, "/connect ");
+    type_text(&mut app, "/world-connect ");
     ctrl_space(&mut app);
     let (area, _) = menu_and_editor(&mut app, &mut terminal);
     assert_eq!((area.x, area.right()), (0, 40));
@@ -6670,20 +6751,15 @@ proptest! {
 
 #[test]
 fn the_menu_shows_its_whole_title() {
-    let mut app = app(&["alpha/aria"]);
-    draw(&mut app);
-    type_text(&mut app, "/qui");
+    let mut app = players(&["Al"]);
+    type_text(&mut app, "page ");
     ctrl_space(&mut app);
     let buffer = draw(&mut app);
     let modal = app.modal().expect("a modal");
     let title = modal.menu().map(|menu| menu.title().to_owned());
     assert_eq!(
         (modal.area(buffer.area).width, title, menu_rows(&app)),
-        (
-            11,
-            Some("command".to_owned()),
-            Some(vec!["quiet".to_owned(), "quit".to_owned()])
-        )
+        (8, Some("name".to_owned()), Some(vec!["Al".to_owned()]))
     );
 }
 
@@ -6701,7 +6777,7 @@ fn typing_filters_the_menu() {
         (
             true,
             "/layout-u".to_owned(),
-            Some(vec!["layout-use".to_owned()])
+            Some(vec!["layout-use".to_owned(), "layout-use-world".to_owned()])
         )
     );
 }
@@ -6715,7 +6791,7 @@ fn enter_in_the_menu_accepts_and_does_not_run() {
     let effects = press(&mut app, key(KeyCode::Enter));
     assert_eq!(
         (effects, app.modal().is_none(), app.input()),
-        (Vec::new(), true, "/disconnect ".to_owned())
+        (Vec::new(), true, "/world-disconnect ".to_owned())
     );
 }
 
@@ -6761,12 +6837,12 @@ fn a_send_key_in_the_menu_sends_nothing() {
     // A whole command, so a send would disconnect the world.
     let mut app = app(&["alpha/aria"]);
     draw(&mut app);
-    type_text(&mut app, "/disconnect");
+    type_text(&mut app, "/world-disconnect");
     ctrl_space(&mut app);
     let effects = press(&mut app, ctrl('m'));
     assert_eq!(
         (effects, app.modal().is_none(), app.input()),
-        (Vec::new(), true, "/disconnect".to_owned())
+        (Vec::new(), true, "/world-disconnect".to_owned())
     );
 }
 
@@ -6889,7 +6965,10 @@ fn a_wheel_bound_to_newline() {
     let mut app = app(&["alpha/aria"]);
     support::bind_keys(
         &mut app,
-        &[(mu_config::KeyContext::Panes, &[("wheel-down", "newline")])],
+        &[(
+            mu_config::KeyContext::Panes,
+            &[("wheel-down", "editor-newline")],
+        )],
     );
     draw(&mut app);
     type_and_pause(&mut app, "/disc");
@@ -6903,7 +6982,7 @@ fn a_wheel_bound_to_newline() {
     );
     assert_eq!(
         (after_wheel.as_str(), app.input().as_str()),
-        ("/disconnect \n", "/disconnect ")
+        ("/world-disconnect \n", "/world-disconnect ")
     );
 }
 
@@ -6924,14 +7003,14 @@ fn ctrl_space_closes_the_menu() {
 fn an_edit_in_the_menu_hides_the_ghost_text() {
     let mut app = app(&["alpha/aria"]);
     draw(&mut app);
-    type_and_pause(&mut app, "/disc");
+    type_and_pause(&mut app, "/world-disc");
     ctrl_space(&mut app);
     type_and_pause(&mut app, "o");
     let shown = editor_row(&mut app);
     type_text(&mut app, "n");
     assert_eq!(
         (shown.as_str(), editor_row(&mut app).as_str()),
-        ("/disconnect", "/discon")
+        ("/world-disconnect", "/world-discon")
     );
 }
 
@@ -6958,7 +7037,7 @@ proptest! {
     ) {
         let mut app = app(&["alpha/aria"]);
         draw(&mut app);
-        type_text(&mut app, "/disconnect");
+        type_text(&mut app, "/world-disconnect");
         ctrl_space(&mut app);
         prop_assert!(app.modal().is_some());
         let effects = press(&mut app, KeyEvent::new(code, modifiers));
@@ -6973,19 +7052,19 @@ proptest! {
 fn tab_takes_a_whole_name_first() {
     // `focus` is the whole name of an entry, and `focus-next` and `focus-prev` also start with it.
     let mut app = app(&["alpha/aria"]);
-    type_text(&mut app, "/focus");
+    type_text(&mut app, "/world-switch");
     press(&mut app, key(KeyCode::Tab));
-    assert_eq!(app.input(), "/focus ");
+    assert_eq!(app.input(), "/world-switch ");
 }
 
 #[test]
 fn a_key_with_no_edit_ends_the_cycle() {
     let mut app = app(&["alpha/aria", "beta/bryn"]);
-    type_text(&mut app, "/focus a");
+    type_text(&mut app, "/world-switch a");
     shift_tab(&mut app);
     press(&mut app, key(KeyCode::PageUp));
     shift_tab(&mut app);
-    assert_eq!(editor_row(&mut app), "/focus a \u{2192} beta/bryn");
+    assert_eq!(editor_row(&mut app), "/world-switch a \u{2192} beta/bryn");
 }
 
 #[test]
@@ -7018,7 +7097,7 @@ fn shift_enter_in_the_menu_closes_it_and_breaks_the_line() {
 fn the_menu_is_its_longest_line_and_4_columns_wide() {
     let mut app = app(&["abc/def"]);
     let mut terminal = sized(&mut app, 80, 24);
-    type_text(&mut app, "/focus ");
+    type_text(&mut app, "/world-switch ");
     ctrl_space(&mut app);
     let (area, _) = menu_and_editor(&mut app, &mut terminal);
     assert_eq!(area.width, 7 + 4);
@@ -7031,27 +7110,27 @@ fn tab_over_a_selection_completes_the_whole_word() {
     press(&mut app, key(KeyCode::Home));
     press(&mut app, KeyEvent::new(KeyCode::End, Modifiers::SHIFT));
     press(&mut app, key(KeyCode::Tab));
-    assert_eq!(app.input(), "/disconnect ");
+    assert_eq!(app.input(), "/world-disconnect ");
 }
 
 #[test]
 fn undo_takes_back_a_completion_into_an_empty_argument() {
     let mut app = app(&["alpha/aria"]);
-    type_text(&mut app, "/focus  ");
+    type_text(&mut app, "/world-switch  ");
     press(&mut app, key(KeyCode::Left));
     press(&mut app, key(KeyCode::Tab));
     let completed = app.input();
     press(&mut app, ctrl('z'));
     assert_eq!(
         (completed.as_str(), app.input().as_str()),
-        ("/focus  alpha/aria", "/focus  ")
+        ("/world-switch  alpha/aria", "/world-switch  ")
     );
 }
 
 #[test]
 fn the_ghost_text_comes_back_after_an_undo() {
     let mut app = app(&["alpha/aria"]);
-    type_text(&mut app, "/disc");
+    type_text(&mut app, "/world-disc");
     press(&mut app, key(KeyCode::Tab));
     let generation = press(&mut app, ctrl('z'))
         .into_iter()
@@ -7066,7 +7145,7 @@ fn the_ghost_text_comes_back_after_an_undo() {
     update(&mut app, Msg::Ghost(generation));
     assert_eq!(
         (app.input(), editor_row(&mut app)),
-        ("/disc".to_owned(), "/disconnect".to_owned())
+        ("/world-disc".to_owned(), "/world-disconnect".to_owned())
     );
 }
 
@@ -7556,7 +7635,7 @@ fn a_name_with_text_after_it_gets_no_second_space() {
         press(&mut app, key(KeyCode::Left));
     }
     press(&mut app, key(KeyCode::Tab));
-    assert_eq!(app.input(), "/disconnect beta");
+    assert_eq!(app.input(), "/world-disconnect beta");
 }
 
 #[test]
@@ -7620,7 +7699,7 @@ fn aria_input(app: &Client) -> String {
 #[test]
 fn the_default_leader_runs_a_sequence() {
     let mut app = two_worlds();
-    press_all(&mut app, &[ctrl_g(), letter('f'), letter('n')]);
+    press_all(&mut app, &[ctrl_g(), letter('w'), letter('n')]);
     assert_eq!(
         (top(&mut app), app.waiting().is_empty()),
         ("alpha/aria [beta/bryn]".to_owned(), true)
@@ -7630,18 +7709,18 @@ fn the_default_leader_runs_a_sequence() {
 #[test]
 fn the_leader_from_the_palette() {
     let mut app = two_worlds();
-    palette_on(&mut app, 80, 24, "leader");
+    palette_on(&mut app, 80, 24, "leader-start");
     assert_eq!(press(&mut app, key(KeyCode::Enter)), []);
     let waits = app.modal().is_none() && app.waiting() == [mu_config::Step::Leader];
-    press_all(&mut app, &[letter('f'), letter('n')]);
+    press_all(&mut app, &[letter('w'), letter('n')]);
     assert!(waits && top(&mut app) == "alpha/aria [beta/bryn]");
 }
 
 #[test]
 fn a_later_step_with_a_modifier() {
     let mut app = two_worlds();
-    let shift_f = KeyEvent::new(KeyCode::Char('F'), Modifiers::SHIFT);
-    press_all(&mut app, &[ctrl_g(), shift_f, letter('n')]);
+    let shift_w = KeyEvent::new(KeyCode::Char('W'), Modifiers::SHIFT);
+    press_all(&mut app, &[ctrl_g(), shift_w, letter('n')]);
     assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");
 }
 
@@ -7649,7 +7728,7 @@ fn a_later_step_with_a_modifier() {
 fn a_sequence_has_no_timeout() {
     let mut app = two_worlds();
     update(&mut app, Msg::Clock(0));
-    press_all(&mut app, &[ctrl_g(), letter('f')]);
+    press_all(&mut app, &[ctrl_g(), letter('w')]);
     update(&mut app, Msg::Clock(3_600_000));
     press_all(&mut app, &[letter('n')]);
     assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");
@@ -7700,7 +7779,7 @@ fn ctrl_c_ends_the_sequence() {
 #[test]
 fn a_paste_ends_the_sequence() {
     let mut app = two_worlds();
-    press_all(&mut app, &[ctrl_g(), letter('f')]);
+    press_all(&mut app, &[ctrl_g(), letter('w')]);
     update(&mut app, Msg::Terminal(TermEvent::Paste("n".to_owned())));
     assert_eq!(
         (
@@ -7715,7 +7794,7 @@ fn a_paste_ends_the_sequence() {
 #[test]
 fn output_does_not_end_the_sequence() {
     let mut app = two_worlds();
-    press_all(&mut app, &[ctrl_g(), letter('f')]);
+    press_all(&mut app, &[ctrl_g(), letter('w')]);
     on_event(&mut app, game("alpha/aria", "A breeze blows."));
     press_all(&mut app, &[letter('n')]);
     assert_eq!(top(&mut app).replace('*', ""), "alpha/aria [beta/bryn]");
@@ -7725,7 +7804,7 @@ fn output_does_not_end_the_sequence() {
 fn a_mouse_move_keeps_the_sequence() {
     let mut app = two_worlds();
     draw(&mut app);
-    press_all(&mut app, &[ctrl_g(), letter('f')]);
+    press_all(&mut app, &[ctrl_g(), letter('w')]);
     left(&mut app, MouseEventKind::Moved, 10, 10);
     left(&mut app, MouseEventKind::Up(MouseButton::Left), 10, 10);
     press_all(&mut app, &[letter('n')]);
@@ -7736,7 +7815,7 @@ fn a_mouse_move_keeps_the_sequence() {
 fn a_click_ends_the_sequence() {
     let mut app = two_worlds();
     draw(&mut app);
-    press_all(&mut app, &[ctrl_g(), letter('f')]);
+    press_all(&mut app, &[ctrl_g(), letter('w')]);
     left(&mut app, MouseEventKind::Down(MouseButton::Left), 10, 10);
     left(&mut app, MouseEventKind::Up(MouseButton::Left), 10, 10);
     press_all(&mut app, &[letter('n')]);
@@ -7750,7 +7829,7 @@ fn a_click_ends_the_sequence() {
 fn a_wheel_step_ends_the_sequence() {
     let mut app = two_worlds();
     draw(&mut app);
-    press_all(&mut app, &[ctrl_g(), letter('f')]);
+    press_all(&mut app, &[ctrl_g(), letter('w')]);
     wheel(&mut app, MouseEventKind::ScrollUp);
     assert_eq!(app.waiting(), []);
 }
@@ -7759,10 +7838,10 @@ fn a_wheel_step_ends_the_sequence() {
 fn a_new_configuration_ends_the_sequence() {
     let mut app = two_worlds();
     support::bind_keys(&mut app, &[]);
-    press_all(&mut app, &[ctrl_g(), letter('f')]);
+    press_all(&mut app, &[ctrl_g(), letter('w')]);
     support::bind_keys(
         &mut app,
-        &[(mu_config::KeyContext::Panes, &[("alt+x", "quit")])],
+        &[(mu_config::KeyContext::Panes, &[("alt+x", "client-quit")])],
     );
     assert_eq!(app.waiting(), []);
 }
@@ -7771,7 +7850,7 @@ fn a_new_configuration_ends_the_sequence() {
 fn the_same_configuration_keeps_the_sequence() {
     let mut app = two_worlds();
     support::bind_keys(&mut app, &[]);
-    press_all(&mut app, &[ctrl_g(), letter('f')]);
+    press_all(&mut app, &[ctrl_g(), letter('w')]);
     support::bind_keys(&mut app, &[]);
     press_all(&mut app, &[letter('n')]);
     assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");
@@ -7804,7 +7883,7 @@ fn the_leader_opens_a_quote() {
 #[test]
 fn the_leader_stops_a_send() {
     let mut app = app(&["alpha/aria"]);
-    press_all(&mut app, &[ctrl_g(), letter('w'), letter('s')]);
+    press_all(&mut app, &[ctrl_g(), letter('e'), letter('s')]);
     let warning = support::warning("no send runs for alpha/aria");
     assert!(rows(&mut app).contains(&warning), "{:?}", rows(&mut app));
 }
@@ -7815,7 +7894,7 @@ fn each_default_chord_still_works() {
     press(&mut app, alt(KeyCode::Right));
     let moved = top(&mut app) == "alpha/aria [beta/bryn]";
     press(&mut app, key(KeyCode::Function(1)));
-    assert!(moved && help_has(&app, "focus-next"));
+    assert!(moved && help_has(&app, "world-next"));
 }
 
 #[test]
@@ -7824,7 +7903,7 @@ fn the_hint_after_the_leader() {
     press_all(&mut app, &[ctrl_g()]);
     assert_eq!(
         statusline(&app),
-        "leader: f Focus  w Worlds  p Panes  l Layouts  s Scroll  h help  c commands"
+        "leader: w Worlds  e Editor  p Blocks  l more  s more  h help-toggle  c commands-"
     );
 }
 
@@ -7834,7 +7913,7 @@ fn the_hint_after_a_group() {
     press_all(&mut app, &[ctrl_g(), letter('l')]);
     assert_eq!(
         statusline(&app),
-        "leader l: n layout-next  l layout-list  p layout-plan  a arrange"
+        "leader l: n layout-next  l layout-list  p plan-show  a arrange-start"
     );
 }
 
@@ -7845,7 +7924,7 @@ fn a_group_of_more_than_one_kind() {
         &mut app,
         &[(
             mu_config::KeyContext::Panes,
-            &[("leader x a", "quit"), ("leader x b", "focus-next")],
+            &[("leader x a", "client-quit"), ("leader x b", "world-next")],
         )],
     );
     press_all(&mut app, &[ctrl_g()]);
@@ -7870,7 +7949,7 @@ fn the_segments_come_back() {
 fn the_help_lists_a_default_sequence() {
     let mut app = two_worlds();
     press(&mut app, key(KeyCode::Function(1)));
-    assert!(help_has(&app, "alt+right, alt+down, ctrl+g f n"));
+    assert!(help_has(&app, "alt+right, alt+down, ctrl+g w n"));
 }
 
 /// Whether the help of `app`, with the panes bound to `pairs`, lists `text`.
@@ -7884,7 +7963,7 @@ fn help_after(pairs: &[(&str, &str)], text: &str) -> bool {
 #[test]
 fn a_sequence_follows_the_leader_key() {
     assert!(help_after(
-        &[("ctrl+o", "leader"), ("ctrl+g", "none")],
+        &[("ctrl+o", "leader-start"), ("ctrl+g", "none")],
         "ctrl+o l n"
     ));
 }
@@ -7892,7 +7971,7 @@ fn a_sequence_follows_the_leader_key() {
 #[test]
 fn a_sequence_with_a_wheel_leader() {
     assert!(help_after(
-        &[("wheel-up", "leader"), ("ctrl+g", "none")],
+        &[("wheel-up", "leader-start"), ("ctrl+g", "none")],
         "wheel-up l n"
     ));
 }
@@ -7907,7 +7986,7 @@ fn a_sequence_cancels_the_second_quit() {
     let mut app = three_lines_sent();
     support::bind_keys(
         &mut app,
-        &[(mu_config::KeyContext::Panes, &[("ctrl+o w", "focus-next")])],
+        &[(mu_config::KeyContext::Panes, &[("ctrl+o w", "world-next")])],
     );
     press(&mut app, ctrl('c'));
     // The `x` is not a next key, so it ends the wait.
@@ -7920,7 +7999,10 @@ fn a_sequence_that_completes_nothing_types_nothing() {
     let mut app = two_worlds();
     support::bind_keys(
         &mut app,
-        &[(mu_config::KeyContext::Panes, &[("leader x", "complete")])],
+        &[(
+            mu_config::KeyContext::Panes,
+            &[("leader x", "completion-accept")],
+        )],
     );
     press_all(&mut app, &[ctrl_g(), letter('x')]);
     assert_eq!(aria_input(&app), "");
@@ -8031,7 +8113,7 @@ fn a_quit_hint_on_a_small_screen() {
 #[test]
 fn a_quit_command_warning_on_a_small_screen() {
     let mut app = one_line_waits();
-    assert_eq!(run_command(&mut app, "/quit"), []);
+    assert_eq!(run_command(&mut app, "/client-quit"), []);
     rows_sized(&mut app, 80, 24);
     let rows = rows_sized(&mut app, 30, 24);
     assert!(
@@ -8152,7 +8234,7 @@ fn another_key_cancels_a_quit_command() {
     let mut app = two_worlds();
     type_text(&mut app, "one");
     press(&mut app, key(KeyCode::Enter));
-    type_text(&mut app, "/quit");
+    type_text(&mut app, "/client-quit");
     assert_eq!(press(&mut app, key(KeyCode::Enter)), []);
     rows_sized(&mut app, 30, 24);
     assert_eq!(press(&mut app, key(KeyCode::Char('x'))), []);
@@ -8263,7 +8345,7 @@ fn holds(rows: &[String], text: &str) -> bool {
 #[test]
 fn a_reset_closes_the_list_of_commands() {
     let mut app = two_worlds();
-    run_command(&mut app, "/commands");
+    run_command(&mut app, "/commands-toggle");
     assert!(app.modal().is_some());
     stream(&mut app, [reset_to(1, 3)]);
     stream(&mut app, events(1..=3));
@@ -8482,7 +8564,7 @@ fn the_hint_shows_in_place_of_disconnected() {
 fn refresh_player_names_asks_for_the_world_in_focus() {
     let mut app = two_worlds();
     assert_eq!(
-        support::run_command(&mut app, "/refresh-player-names"),
+        support::run_command(&mut app, "/players-refresh"),
         [Effect::RefreshPlayerNames {
             world: "alpha/aria".to_owned()
         }]
@@ -8493,7 +8575,7 @@ fn refresh_player_names_asks_for_the_world_in_focus() {
 fn refresh_player_names_asks_for_the_world_it_names() {
     let mut app = two_worlds();
     assert_eq!(
-        support::run_command(&mut app, "/refresh-player-names beta/bryn"),
+        support::run_command(&mut app, "/players-refresh beta/bryn"),
         [Effect::RefreshPlayerNames {
             world: "beta/bryn".to_owned()
         }]
@@ -8520,8 +8602,8 @@ fn a_hidden_line_gives_no_missing_output_notice() {
 fn a_hidden_line_does_not_mark_its_world() {
     let mut app = two_worlds();
     // The greetings left no mark on the world in focus, and the other world has one.
-    support::run_command(&mut app, "/focus beta/bryn");
-    support::run_command(&mut app, "/focus alpha/aria");
+    support::run_command(&mut app, "/world-switch beta/bryn");
+    support::run_command(&mut app, "/world-switch alpha/aria");
     on_event(
         &mut app,
         game_event("beta/bryn", "hidden", &["__player_names"]),
@@ -8662,7 +8744,7 @@ fn the_alert_bar_after_main_is_hidden() {
             r#"quiet = ["sent"]"#,
         ],
     );
-    run_command(&mut app, "/pane hide main");
+    run_command(&mut app, "/block-hide main");
     assert!(
         mu_tui::solved(&app, 80, 24)
             .pane_of(&block("main"))

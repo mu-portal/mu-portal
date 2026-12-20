@@ -60,12 +60,12 @@ const fn with_arg(
     }
 }
 
-/// The entry `focus-<n>` for the place `n` of the worlds.
-macro_rules! focus_place {
+/// The entry `world-switch-<n>` for the place `n` of the worlds.
+macro_rules! world_switch_place {
     ($n:literal) => {
         plain(
-            concat!("focus-", $n),
-            concat!("give the focus to world ", $n, " of the top row"),
+            concat!("world-switch-", $n),
+            concat!("switch to world ", $n, " of the top row"),
             |_| Command::FocusIndex($n),
         )
     };
@@ -73,89 +73,79 @@ macro_rules! focus_place {
 
 /// Every entry that each client has.
 pub const SHARED_ENTRIES: &[SharedEntry] = &[
-    focus_place!(1),
-    focus_place!(2),
-    focus_place!(3),
-    focus_place!(4),
-    focus_place!(5),
-    focus_place!(6),
-    focus_place!(7),
-    focus_place!(8),
-    focus_place!(9),
-    plain(
-        "alert-dismiss",
-        "remove the alert bar of a warning or an error",
-        |_| Command::AlertDismiss,
-    ),
-    plain("focus-next", "give the focus to the next world", |_| {
+    world_switch_place!(1),
+    world_switch_place!(2),
+    world_switch_place!(3),
+    world_switch_place!(4),
+    world_switch_place!(5),
+    world_switch_place!(6),
+    world_switch_place!(7),
+    world_switch_place!(8),
+    world_switch_place!(9),
+    plain("world-next", "switch to the next world", |_| {
         Command::FocusNext
     }),
-    plain("focus-prev", "give the focus to the previous world", |_| {
+    plain("world-prev", "switch to the previous world", |_| {
         Command::FocusPrev
     }),
     with_arg(
-        "focus",
-        "give the focus to a world",
+        "world-switch",
+        "switch to a world",
         ArgKind::World,
         true,
         |world| Command::Focus(world.unwrap_or_default()),
     ),
     with_arg(
-        "connect",
-        "connect a world, the world in focus by default",
+        "world-connect",
+        "connect a world, the current world by default",
         ArgKind::World,
         false,
         Command::Connect,
     ),
     with_arg(
-        "disconnect",
-        "disconnect a world, the world in focus by default",
+        "world-disconnect",
+        "disconnect a world, the current world by default",
         ArgKind::World,
         false,
         Command::Disconnect,
     ),
     with_arg(
-        "refresh-player-names",
-        "ask a game for its players, the world in focus by default",
+        "players-refresh",
+        "ask a game for its players, the current world by default",
         ArgKind::World,
         false,
         Command::RefreshPlayerNames,
     ),
-    plain(
-        "send-stop",
-        "stop the send of several lines to the world in focus",
-        |_| Command::SendStop,
-    ),
     with_arg(
-        "place",
+        "block-place",
         "put a block on the screen with a sentence, such as: tabs at top",
         ArgKind::Text,
         true,
         |text| Command::Place(text.unwrap_or_default()),
     ),
     with_arg(
-        "pane-hide",
+        "block-hide",
         "take a block off the screen",
         ArgKind::Block,
         true,
         |id| Command::PaneHide(id.unwrap_or_default()),
     ),
     with_arg(
-        "pane-size",
+        "block-size",
         "set the size of a block: its id, then 30%, 12, max 3 or fill",
         ArgKind::Text,
         true,
         |text| Command::PaneSize(text.unwrap_or_default()),
     ),
     with_arg(
-        "output",
+        "output-set",
         "the streams of an output: its id, then show, omit or worlds",
         ArgKind::Text,
         true,
         |text| Command::Output(text.unwrap_or_default()),
     ),
     with_arg(
-        "quiet",
+        "quiet-set",
         "show or set the quiet streams of the layout, - for none",
         ArgKind::Text,
         false,
@@ -187,37 +177,52 @@ pub const SHARED_ENTRIES: &[SharedEntry] = &[
         |_| Command::LayoutNext,
     ),
     plain(
-        "layout-plan",
+        "plan-show",
         "show the numbered lines of the layout on the screen",
         |_| Command::LayoutPlan,
     ),
     with_arg(
-        "layout-insert",
+        "plan-insert",
         "put a line into the plan: its number, then a sentence",
         ArgKind::Text,
         true,
         |text| Command::LayoutInsert(text.unwrap_or_default()),
     ),
     with_arg(
-        "layout-delete",
+        "plan-delete",
         "remove a line of the plan, by its number or the id of its block",
         ArgKind::Text,
         true,
         |line| Command::LayoutDelete(line.unwrap_or_default()),
     ),
     with_arg(
-        "layout-edit",
+        "plan-edit",
         "replace a line of the plan: its number or id, then a sentence",
         ArgKind::Text,
         true,
         |text| Command::LayoutEdit(text.unwrap_or_default()),
     ),
     with_arg(
-        "layout-here",
-        "set the layout of the world in focus, or remove it with no name",
+        "layout-use-world",
+        "set the layout of the current world",
         ArgKind::Layout,
-        false,
-        Command::LayoutHere,
+        true,
+        |name| Command::LayoutUseWorld(name.unwrap_or_default()),
+    ),
+    plain(
+        "layout-forget",
+        "remove the layout of the current world, so the layout of its game or device shows",
+        |_| Command::LayoutForget,
+    ),
+    plain(
+        "editor-send-stop",
+        "stop the send of several lines to the current world",
+        |_| Command::SendStop,
+    ),
+    plain(
+        "alert-dismiss",
+        "remove the alert bar of a warning or an error",
+        |_| Command::AlertDismiss,
     ),
 ];
 
@@ -295,7 +300,8 @@ impl Needs {
             | Command::LayoutDelete(_)
             | Command::LayoutEdit(_)
             | Command::LayoutSave(_)
-            | Command::LayoutHere(_)
+            | Command::LayoutUseWorld(_)
+            | Command::LayoutForget
             | Command::LayoutNext => Self::LayoutOrWarning,
             Command::PaneNext | Command::PaneFront(_) => Self::Layout,
             // An output with no field and a quiet with no value print, as `State::output` and
@@ -378,7 +384,7 @@ impl State {
     ///
     /// The text of a notice that says why the command is bad.
     fn check(&self, from: Option<&str>, parse: &Parse<'_>) -> Result<Checked, String> {
-        // A command of two words, such as `/pane hide`, is the entry `pane-hide`.
+        // A command of two words, such as `/block hide`, is the entry `block-hide`.
         let two_words = parse.arg.and_then(|arg| {
             let (word, rest) = arg.split_once(' ').unwrap_or((arg, ""));
             let name = format!("{}-{word}", parse.name);
@@ -480,15 +486,17 @@ impl State {
                 }
             }
             Command::Connect(world) => {
-                self.world_call(seen, world, "connect", |world| Effect::Connect { world });
-            }
-            Command::Disconnect(world) => {
-                self.world_call(seen, world, "disconnect", |world| Effect::Disconnect {
+                self.world_call(seen, world, "world-connect", |world| Effect::Connect {
                     world,
                 });
             }
+            Command::Disconnect(world) => {
+                self.world_call(seen, world, "world-disconnect", |world| {
+                    Effect::Disconnect { world }
+                });
+            }
             Command::RefreshPlayerNames(world) => {
-                self.world_call(seen, world, "refresh-player-names", |world| {
+                self.world_call(seen, world, "players-refresh", |world| {
                     Effect::RefreshPlayerNames { world }
                 });
             }
@@ -517,7 +525,8 @@ impl State {
             Command::LayoutInsert(text) => self.layout_insert(&text),
             Command::LayoutDelete(line) => self.layout_delete(&line),
             Command::LayoutEdit(text) => self.layout_edit(&text),
-            Command::LayoutHere(name) => self.layout_here(name.as_deref()),
+            Command::LayoutUseWorld(name) => self.world_layout(Some(&name)),
+            Command::LayoutForget => self.world_layout(None),
         }
     }
 
@@ -560,11 +569,11 @@ impl State {
         if self.session.first_list() {
             self.hint(
                 Level::Warning,
-                "the worlds are not listed yet, so the focus does not move",
+                "the worlds are not listed yet, so the current world does not change",
             );
             return;
         }
-        match self.world_arg(Some(world), "/focus") {
+        match self.world_arg(Some(world), "/world-switch") {
             Ok(world) => {
                 if let Some(index) = self.session.find(&world) {
                     self.set_focus(index);

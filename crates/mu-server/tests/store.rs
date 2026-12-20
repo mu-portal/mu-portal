@@ -89,7 +89,7 @@ fn an_unset_echo_keeps_the_earlier_echo() {
     write(
         dir.path(),
         "clients/devices/laptop.toml",
-        "[keys]\n\"alt+n\" = \"focus-next\"\n",
+        "[keys]\n\"alt+n\" = \"world-next\"\n",
     );
     let config = client(dir.path(), "laptop");
     assert_eq!(
@@ -114,7 +114,7 @@ fn keys_merge_key_by_key() {
     write(
         dir.path(),
         "clients/global.toml",
-        "[keys]\n\"alt+n\" = \"focus-next\"\n\"alt+p\" = \"focus-prev\"\n",
+        "[keys]\n\"alt+n\" = \"world-next\"\n\"alt+p\" = \"world-prev\"\n",
     );
     write(
         dir.path(),
@@ -128,7 +128,7 @@ fn keys_merge_key_by_key() {
             (binding(&config, "alt+p"), source(&config, "keys.alt+p")),
         ],
         [
-            (Some("focus-next"), "clients/global.toml"),
+            (Some("world-next"), "clients/global.toml"),
             (Some("none"), "clients/os/linux.toml"),
         ]
     );
@@ -140,7 +140,7 @@ fn two_names_across_layers_are_one_key() {
     write(
         dir.path(),
         "clients/global.toml",
-        "[keys]\n\"ctrl+shift+z\" = \"quit\"\n",
+        "[keys]\n\"ctrl+shift+z\" = \"client-quit\"\n",
     );
     write(
         dir.path(),
@@ -166,7 +166,7 @@ fn the_key_period_merges_as_one_key() {
     write(
         dir.path(),
         "clients/global.toml",
-        "[keys]\n\"alt+.\" = \"quit\"\n",
+        "[keys]\n\"alt+.\" = \"client-quit\"\n",
     );
     write(
         dir.path(),
@@ -697,7 +697,7 @@ proptest! {
     #[test]
     fn a_device_write_keeps_each_other_line(
         top in prop::collection::vec(kept_line(), 0..6),
-        keys in prop::collection::vec("\"alt\\+[a-z]\" = \"focus-next\"", 0..3),
+        keys in prop::collection::vec("\"alt\\+[a-z]\" = \"world-next\"", 0..3),
         entries in prop::collection::vec("[b-z][a-z]{0,6} = \"focus\"", 0..3),
         key in prop_oneof![Just("alpha/aria"), Just("alpha")],
         set_layout in any::<bool>(),
@@ -1315,19 +1315,19 @@ fn the_reply_names_each_shadowed_key() {
     write(
         dir.path(),
         "clients/global.toml",
-        "[keys]\n\"leader f\" = \"help\"\n",
+        "[keys]\n\"leader f\" = \"help-toggle\"\n",
     );
     write(
         dir.path(),
         "clients/devices/laptop.toml",
-        "[keys]\n\"leader f n\" = \"ignore\"\n",
+        "[keys]\n\"leader f n\" = \"none\"\n",
     );
     let config = client(dir.path(), "laptop");
     assert_eq!(
         (config.shadowed_keys, config.bindings),
         (
             vec!["leader f".to_owned()],
-            vec![("leader f n".to_owned(), "ignore".to_owned())]
+            vec![("leader f n".to_owned(), "none".to_owned())]
         )
     );
 }

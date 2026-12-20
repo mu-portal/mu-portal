@@ -225,10 +225,10 @@ fn a_world_that_the_core_does_not_have() {
 #[test]
 fn a_text_that_starts_with_a_slash() {
     let rig = connected();
-    assert!(start(&rig, ARIA, &["/focus beta/bryn"], 0));
+    assert!(start(&rig, ARIA, &["/world-switch beta/bryn"], 0));
     assert_eq!(
         (sends_of(&rig.take().0), rig.snapshot().focus.as_deref()),
-        (vec![pair(ARIA, "/focus beta/bryn")], Some(ARIA))
+        (vec![pair(ARIA, "/world-switch beta/bryn")], Some(ARIA))
     );
 }
 
@@ -283,7 +283,7 @@ fn another_world() {
 fn a_command_during_a_paced_send() {
     let rig = connected();
     started(&rig, ARIA, &["one", "two"], 0);
-    rig.send("/focus beta/bryn");
+    rig.send("/world-switch beta/bryn");
     assert_eq!(
         (rig.snapshot().focus.as_deref(), paced(&rig, ARIA)),
         (Some(BRYN), Some((1, 2)))
@@ -379,7 +379,7 @@ fn a_stop_between_two_texts() {
     let rig = connected();
     let one = started(&rig, ARIA, &["one", "two", "three"], 1000);
     let wait = accepted(&rig, &one);
-    let took = rig.send("/send-stop");
+    let took = rig.send("/editor-send-stop");
     end_wait(&rig, &wait[0]);
     assert_eq!(
         (took, rig.notices(ARIA, Level::Info), rig.take().0),
@@ -395,7 +395,7 @@ fn a_stop_between_two_texts() {
 fn a_stop_with_a_text_at_the_server() {
     let rig = connected();
     let one = started(&rig, ARIA, &["one", "two"], 1000);
-    rig.send("/send-stop");
+    rig.send("/editor-send-stop");
     let before_the_answer = rig.notices(ARIA, Level::Info);
     let effects = accepted(&rig, &one);
     assert_eq!(
@@ -411,7 +411,7 @@ fn a_stop_with_a_text_at_the_server() {
 #[test]
 fn no_paced_send() {
     let rig = connected();
-    rig.send("/send-stop");
+    rig.send("/editor-send-stop");
     assert_eq!(
         rig.alert(),
         Some(notice(Level::Warning, "no send runs for alpha/aria"))
@@ -423,7 +423,7 @@ fn the_paced_send_of_another_world_goes_on() {
     let rig = connected();
     started(&rig, ARIA, &["one", "two"], 0);
     rig.focus(BRYN);
-    rig.send("/send-stop");
+    rig.send("/editor-send-stop");
     assert_eq!(paced(&rig, ARIA), Some((1, 2)));
 }
 
@@ -455,7 +455,7 @@ fn the_texts_that_did_not_go_yet() {
 fn the_texts_after_a_stop_with_a_text_at_the_server() {
     let rig = connected();
     let _ = started(&rig, ARIA, &["one", "two", "three"], 1000);
-    rig.send("/send-stop");
+    rig.send("/editor-send-stop");
     assert_eq!(rig.snapshot().unsent, 1);
 }
 
@@ -533,7 +533,7 @@ fn look_after(end: End) -> (Pairs, Pairs) {
         End::Refusal => rig.refuse(&one, "down"),
         End::Stream => rig.lose(),
         End::Stop => {
-            rig.send("/send-stop");
+            rig.send("/editor-send-stop");
             rig.accept(&one);
         }
     }

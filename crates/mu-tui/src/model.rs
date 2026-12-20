@@ -703,7 +703,7 @@ impl Model {
         self.panes.get(id)
     }
 
-    /// The pane of the world in focus, or of no world when no world has the focus, as the
+    /// The pane of the world in focus, or of no world when there is no current world, as the
     /// snapshot names it.
     #[must_use]
     pub fn focused_pane(&self) -> Option<PaneId> {

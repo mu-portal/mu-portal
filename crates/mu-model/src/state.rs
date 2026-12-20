@@ -466,7 +466,7 @@ impl State {
             self.replay_notices();
         }
         // The player now reads the notices of this world, so the line goes there.
-        self.say_ended("the focus moved", ended);
+        self.say_ended("the current world changed", ended);
     }
 
     /// Marks what a move of the focus can change.

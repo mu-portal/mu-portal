@@ -87,7 +87,7 @@ fn alerts_of_two_worlds_have_two_ids() {
 fn another_content_is_another_layout() {
     let rig = Rig::new();
     let before = rig.snapshot().layout_id;
-    rig.send("/place output as side right of main");
+    rig.send("/block-place output as side right of main");
     assert_ne!(before, rig.snapshot().layout_id);
 }
 
@@ -269,7 +269,10 @@ fn a_world_command_with_no_shown_world_is_refused() {
         rig.core.run(seen, command);
         let alert = rig.alert().expect("a warning");
         assert_eq!(world_calls(&rig), []);
-        assert!(alert.text.contains("no world has the focus"), "{alert:?}");
+        assert!(
+            alert.text.contains("there is no current world"),
+            "{alert:?}"
+        );
     }
 }
 
@@ -301,7 +304,7 @@ fn a_typed_place_counts_in_the_shown_list() {
     let rig = Rig::new();
     let seen = rig.seen();
     rig.list(&[ARIA, "alpha/zed", BRYN]);
-    assert_eq!(rig.send_seen(&seen, "/focus-2"), Sent::Taken);
+    assert_eq!(rig.send_seen(&seen, "/world-switch-2"), Sent::Taken);
     assert_eq!(focus(&rig).as_deref(), Some(BRYN));
 }
 
@@ -412,7 +415,7 @@ fn layout_commands() -> Vec<Command> {
         Command::LayoutDelete(text("3")),
         Command::LayoutEdit(text("3 output as side above main")),
         Command::LayoutSave(text("evening")),
-        Command::LayoutHere(Some(text("mine"))),
+        Command::LayoutUseWorld(text("mine")),
         Command::LayoutNext,
     ]
 }
@@ -471,7 +474,7 @@ fn a_typed_layout_command_stays_in_the_editor() {
     let seen = rig.seen();
     serve(&rig, "mine", LEFT);
     let layout = rig.layout();
-    assert_eq!(rig.send_seen(&seen, "/layout delete 3"), Sent::Refused);
+    assert_eq!(rig.send_seen(&seen, "/plan-delete 3"), Sent::Refused);
     assert_eq!(
         (rig.layout(), rig.alert()),
         (layout, Some(warning(STOPPED)))
@@ -484,7 +487,7 @@ fn a_typed_layout_command_with_no_shown_world_stays_in_the_editor() {
     let rig = with_worlds(&[]);
     let seen = rig.seen();
     rig.list(&[ARIA]);
-    assert_eq!(rig.send_seen(&seen, "/layout delete 2"), Sent::Refused);
+    assert_eq!(rig.send_seen(&seen, "/plan-delete 2"), Sent::Refused);
     assert_eq!(rig.alert(), Some(warning(STOPPED)));
 }
 
