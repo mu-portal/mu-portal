@@ -2741,7 +2741,14 @@ async fn a_taken_name_is_replaced_by_the_same_change() {
 async fn a_layout_that_changed_after_the_warning_stays() {
     let (session, mut client, config) = warned().await;
     let url = server_url(session.server.socket());
-    let args = ["layout", "place", "laptop", "tabs at top", "--server", &url];
+    let args = [
+        "layout",
+        "block-place",
+        "laptop",
+        "tabs at top",
+        "--server",
+        &url,
+    ];
     let edit = mu_async(&args, &[]).await;
     assert!(edit.status.success(), "{}", support::stderr(&edit));
     let other = [BARE, &["tabs at top"]].concat();

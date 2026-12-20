@@ -32,12 +32,12 @@ fn mine<S: AsRef<str>>(lines: &[S]) -> ConfigDir {
 }
 
 /// Starts a server over a directory with the bad layout file `mine` of `lines`, runs
-/// `mu layout show mine`, and asserts one line of stderr that holds each of `texts`, and the
+/// `mu layout plan-show mine`, and asserts one line of stderr that holds each of `texts`, and the
 /// exit status 1.
 async fn bad_layout<S: AsRef<str>>(lines: &[S], texts: &[&str]) {
     let dir = mine(lines);
     let server = start(dir.path()).await;
-    let output = layout(&server, &["show", "mine"]).await;
+    let output = layout(&server, &["plan-show", "mine"]).await;
     let stderr = stderr(&output);
     let matching: Vec<&str> = stderr
         .lines()
@@ -116,7 +116,7 @@ async fn the_picture_of_classic() {
         &layout_file(&["output", "tabs above main", "editor below main"]),
     );
     let server = start(dir.path()).await;
-    let output = layout(&server, &["show", "classic"]).await;
+    let output = layout(&server, &["plan-show", "classic"]).await;
     let text = stdout(&output);
     for line in ["1. output", "2. tabs above main", "3. editor below main"] {
         assert!(text.lines().any(|each| each == line), "{text}");
@@ -132,7 +132,7 @@ async fn the_picture_of_classic() {
 async fn the_picture_of_default() {
     let dir = ConfigDir::empty();
     let server = start(dir.path()).await;
-    let output = layout(&server, &["show", "default"]).await;
+    let output = layout(&server, &["plan-show", "default"]).await;
     let text = stdout(&output);
     for line in [
         "1. output",
@@ -154,7 +154,7 @@ async fn the_picture_of_default() {
 async fn the_numbers_of_the_lines() {
     let dir = ConfigDir::empty();
     let server = start(dir.path()).await;
-    let output = layout(&server, &["show", "default"]).await;
+    let output = layout(&server, &["plan-show", "default"]).await;
     let text = stdout(&output);
     for line in [
         "1. output",
@@ -170,7 +170,7 @@ async fn the_numbers_of_the_lines() {
 async fn a_layout_that_no_file_and_no_built_in_has() {
     let dir = ConfigDir::empty();
     let server = start(dir.path()).await;
-    let output = layout(&server, &["show", "gone"]).await;
+    let output = layout(&server, &["plan-show", "gone"]).await;
     assert!(
         output.status.code() == Some(1) && stderr(&output).contains("gone"),
         "{}",
@@ -295,7 +295,7 @@ async fn the_length_of_an_id() {
     };
     let dir = mine(&lines(64));
     let server = start(dir.path()).await;
-    let output = layout(&server, &["show", "mine"]).await;
+    let output = layout(&server, &["plan-show", "mine"]).await;
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     bad_layout(&lines(65), &["line 3", "64"]).await;
 }
@@ -388,7 +388,7 @@ async fn the_table_of_main_with_all_worlds_in_a_layout_with_no_main() {
 async fn the_default_layout_keeps_main() {
     let dir = ConfigDir::empty();
     let server = start(dir.path()).await;
-    let output = layout(&server, &["show", "default"]).await;
+    let output = layout(&server, &["plan-show", "default"]).await;
     let text = stdout(&output);
     for line in [
         "1. output",
@@ -416,14 +416,14 @@ const SIDE: &[&str] = &[
 ];
 const TWO_LINES: &[&str] = &["output", "editor below main"];
 
-/// Runs `mu layout show mine` over the layout file `content`.
+/// Runs `mu layout plan-show mine` over the layout file `content`.
 async fn show_file(content: &str) -> Output {
     let dir = ConfigDir::empty().file(FILE, content);
     let server = start(dir.path()).await;
-    layout(&server, &["show", "mine"]).await
+    layout(&server, &["plan-show", "mine"]).await
 }
 
-/// Asserts that `mu layout show` of the file `content` prints each line of `wanted`, in order.
+/// Asserts that `mu layout plan-show` of the file `content` prints each line of `wanted`, in order.
 async fn shows(content: &str, wanted: &[&str]) {
     let output = show_file(content).await;
     let text = stdout(&output);
@@ -437,7 +437,7 @@ async fn shows(content: &str, wanted: &[&str]) {
     }
 }
 
-/// Asserts that `mu layout show` of the file `content` fails with one line of stderr that holds
+/// Asserts that `mu layout plan-show` of the file `content` fails with one line of stderr that holds
 /// each of `texts`.
 async fn bad_file(content: &str, texts: &[&str]) {
     let output = show_file(content).await;
@@ -939,11 +939,15 @@ async fn an_edit_places_a_block() {
     let server = start(dir.path()).await;
     let output = layout(
         &server,
-        &["place", "mine", "output as notices right of main, 30%"],
+        &[
+            "block-place",
+            "mine",
+            "output as notices right of main, 30%",
+        ],
     )
     .await;
     assert!(output.status.success(), "{}", stderr(&output));
-    let shown = layout(&server, &["show", "mine"]).await;
+    let shown = layout(&server, &["plan-show", "mine"]).await;
     let text = stdout(&shown);
     assert!(
         text.lines()
@@ -957,7 +961,11 @@ async fn an_edit_places_a_block() {
 async fn an_edit_of_a_built_in_layout() {
     let dir = ConfigDir::empty();
     let server = start(dir.path()).await;
-    let output = layout(&server, &["hide", "default", "tabs", "--device", "laptop"]).await;
+    let output = layout(
+        &server,
+        &["block-hide", "default", "tabs", "--device", "laptop"],
+    )
+    .await;
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(
         place_of(dir.path(), "laptop"),
@@ -987,7 +995,7 @@ async fn an_edit_of_the_built_in_layout_of_one_world() {
     let output = layout(
         &server,
         &[
-            "place",
+            "block-place",
             "default",
             "tabs at top",
             "--device",
@@ -1012,7 +1020,7 @@ async fn an_edit_of_the_built_in_layout_of_one_world() {
 async fn a_bad_edit() {
     let dir = mine(TWO_LINES);
     let server = start(dir.path()).await;
-    let output = layout(&server, &["hide", "mine", "editor"]).await;
+    let output = layout(&server, &["block-hide", "mine", "editor"]).await;
     assert!(
         output.status.code() == Some(1) && stderr(&output).contains("editor"),
         "{}",
@@ -1027,11 +1035,16 @@ async fn an_insert_from_the_command_line() {
     let server = start(dir.path()).await;
     let output = layout(
         &server,
-        &["insert", "mine", "2", "output as notices right of main"],
+        &[
+            "plan-insert",
+            "mine",
+            "2",
+            "output as notices right of main",
+        ],
     )
     .await;
     assert!(output.status.success(), "{}", stderr(&output));
-    let shown = layout(&server, &["show", "mine"]).await;
+    let shown = layout(&server, &["plan-show", "mine"]).await;
     let text = stdout(&shown);
     for line in ["2. output as notices right of main", "3. editor below main"] {
         assert!(text.lines().any(|each| each == line), "{text}");
@@ -1039,7 +1052,7 @@ async fn an_insert_from_the_command_line() {
 }
 
 /// Runs each `mu layout` command on a server with the layout file `mine` of `content`, asserts
-/// that each one succeeds, and returns the lines of `mu layout show mine`.
+/// that each one succeeds, and returns the lines of `mu layout plan-show mine`.
 async fn edited(content: &str, commands: &[&[&str]]) -> Vec<String> {
     let dir = ConfigDir::empty().file(FILE, content);
     let server = start(dir.path()).await;
@@ -1047,7 +1060,7 @@ async fn edited(content: &str, commands: &[&[&str]]) -> Vec<String> {
         let output = layout(&server, command).await;
         assert!(output.status.success(), "{}", stderr(&output));
     }
-    let shown = layout(&server, &["show", "mine"]).await;
+    let shown = layout(&server, &["plan-show", "mine"]).await;
     stdout(&shown).lines().map(str::to_owned).collect()
 }
 
@@ -1074,7 +1087,7 @@ async fn a_table_from_the_command_line() {
     let shown = edited(
         &layout_file(&lines),
         &[&[
-            "output",
+            "output-set",
             "mine",
             "comms",
             "--show",
@@ -1099,7 +1112,7 @@ async fn a_table_from_the_command_line() {
 async fn a_field_that_the_verb_does_not_name_stays() {
     let shown = edited(
         &comms(),
-        &[&["output", "mine", "comms", "--omit", "chan-new"]],
+        &[&["output-set", "mine", "comms", "--omit", "chan-new"]],
     )
     .await;
     for line in ["show = [\"chan-*\"]", "omit = [\"chan-new\"]"] {
@@ -1109,7 +1122,7 @@ async fn a_field_that_the_verb_does_not_name_stays() {
 
 #[tokio::test]
 async fn an_empty_value_resets_a_field() {
-    let shown = edited(&comms(), &[&["output", "mine", "comms", "--show", ""]]).await;
+    let shown = edited(&comms(), &[&["output-set", "mine", "comms", "--show", ""]]).await;
     assert!(
         shown.iter().any(|line| line == "omit = [\"chan-ooc\"]")
             && !shown.iter().any(|line| line.starts_with("show")),
@@ -1121,7 +1134,7 @@ async fn an_empty_value_resets_a_field() {
 async fn the_quiet_streams_from_the_command_line() {
     let shown = edited(
         &layout_file(TWO_LINES),
-        &[&["quiet", "mine", "sent", "chan-*"]],
+        &[&["quiet-set", "mine", "sent", "chan-*"]],
     )
     .await;
     assert!(
@@ -1135,7 +1148,7 @@ async fn the_quiet_streams_from_the_command_line() {
 #[tokio::test]
 async fn a_dash_empties_the_quiet_streams() {
     let content = with_tail(TWO_LINES, "quiet = [\"sent\"]");
-    let shown = edited(&content, &[&["quiet", "mine", "-"]]).await;
+    let shown = edited(&content, &[&["quiet-set", "mine", "-"]]).await;
     assert!(
         !shown.iter().any(|line| line.starts_with("quiet = [\"")),
         "{shown:?}"
@@ -1162,18 +1175,18 @@ async fn refused_command(args: &[&str], word: &str) -> Option<i32> {
 
 #[tokio::test]
 async fn an_output_verb_with_no_field() {
-    refused_command(&["output", "mine", "main"], "--show").await;
+    refused_command(&["output-set", "mine", "main"], "--show").await;
 }
 
 #[tokio::test]
 async fn a_mistyped_id_from_the_command_line() {
-    let code = refused_command(&["output", "mine", "comm", "--show", "chan-*"], "comm").await;
+    let code = refused_command(&["output-set", "mine", "comm", "--show", "chan-*"], "comm").await;
     assert_eq!(code, Some(1));
 }
 
 #[tokio::test]
 async fn a_bad_pattern_from_the_command_line() {
-    refused_command(&["quiet", "mine", "!sent"], "!sent").await;
+    refused_command(&["quiet-set", "mine", "!sent"], "!sent").await;
 }
 
 #[tokio::test]
@@ -1208,7 +1221,7 @@ async fn a_delete_by_id() {
         "output as side right of main",
     ]);
     let server = start(dir.path()).await;
-    let output = layout(&server, &["delete", "mine", "side"]).await;
+    let output = layout(&server, &["plan-delete", "mine", "side"]).await;
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(place_of(dir.path(), "mine"), TWO_LINES);
 }
@@ -1251,7 +1264,13 @@ async fn describe_gives_each_block() {
     let output = layout(
         &server,
         &[
-            "describe", "side", "--width", "80", "--height", "24", "--json",
+            "block-list",
+            "side",
+            "--width",
+            "80",
+            "--height",
+            "24",
+            "--json",
         ],
     )
     .await;
@@ -1281,7 +1300,7 @@ async fn describe_gives_each_block() {
 async fn describe_of_an_unknown_layout() {
     let dir = ConfigDir::empty();
     let server = start(dir.path()).await;
-    let output = layout(&server, &["describe", "gone"]).await;
+    let output = layout(&server, &["block-list", "gone"]).await;
     assert!(
         output.status.code() == Some(1) && stderr(&output).contains("gone"),
         "{}",
@@ -1329,7 +1348,7 @@ async fn an_edit_gives_the_same_file_as_the_command() {
     // The second server gets the same change from the command line.
     let second = with_mine();
     let server = start(second.path()).await;
-    let output = layout(&server, &["hide", "mine", "tabs"]).await;
+    let output = layout(&server, &["block-hide", "mine", "tabs"]).await;
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(
         place_of(first.path(), "mine"),
@@ -1349,13 +1368,13 @@ async fn a_size_of_fill_from_the_command_line() {
         "output as notices right of main, 30%",
     ]);
     let server = start(dir.path()).await;
-    let output = layout(&server, &["size", "mine", "notices", "40%"]).await;
+    let output = layout(&server, &["block-size", "mine", "notices", "40%"]).await;
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(
         place_of(dir.path(), "mine")[2],
         "output as notices right of main, 40%"
     );
-    let output = layout(&server, &["size", "mine", "notices", "fill"]).await;
+    let output = layout(&server, &["block-size", "mine", "notices", "fill"]).await;
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(
         place_of(dir.path(), "mine")[2],
@@ -1372,7 +1391,7 @@ async fn a_save_through_a_linked_directory() {
     std::os::unix::fs::symlink(real.path().join("clients"), config.path().join("clients"))
         .expect("a link");
     let server = start(config.path()).await;
-    let output = layout(&server, &["place", "mine", "tabs above main"]).await;
+    let output = layout(&server, &["block-place", "mine", "tabs above main"]).await;
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(
         place_of(real.path(), "mine"),
@@ -1432,7 +1451,7 @@ async fn describe_of_a_bad_layout_file_says_what_is_wrong() {
     // The plan of the file has no editor.
     let dir = mine(&["output"]);
     let server = start(dir.path()).await;
-    let output = layout(&server, &["describe", "mine"]).await;
+    let output = layout(&server, &["block-list", "mine"]).await;
     assert_eq!(output.status.code(), Some(1));
     let text = stderr(&output);
     assert!(text.contains("clients/layouts/mine.toml"), "{text}");
@@ -1656,7 +1675,7 @@ async fn an_edit_keeps_a_hand_edit() {
     let edited = ["output", "editor below main", "tabs at top"];
     fs::write(dir.path().join(FILE), layout_file(&edited)).unwrap();
     let side = "output as side right of main";
-    let output = layout(&server, &["place", "mine", side]).await;
+    let output = layout(&server, &["block-place", "mine", side]).await;
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(
         place_of(dir.path(), "mine"),
@@ -1669,7 +1688,7 @@ async fn an_edit_of_a_file_that_became_bad() {
     let dir = mine(TWO_LINES);
     let server = start(dir.path()).await;
     fs::write(dir.path().join(FILE), "place = ").unwrap();
-    let output = layout(&server, &["place", "mine", "tabs at top"]).await;
+    let output = layout(&server, &["block-place", "mine", "tabs at top"]).await;
     assert!(
         output.status.code() == Some(1) && stderr(&output).contains(FILE),
         "{}",
@@ -1686,7 +1705,7 @@ async fn an_edit_of_a_file_that_is_gone() {
     let dir = mine(TWO_LINES);
     let server = start(dir.path()).await;
     fs::remove_file(dir.path().join(FILE)).unwrap();
-    let output = layout(&server, &["place", "mine", "tabs at top"]).await;
+    let output = layout(&server, &["block-place", "mine", "tabs at top"]).await;
     assert!(
         output.status.code() == Some(1) && stderr(&output).contains("mine"),
         "{}",
@@ -1700,7 +1719,7 @@ async fn an_edit_of_a_new_file() {
     let dir = ConfigDir::empty();
     let server = start(dir.path()).await;
     let dir = dir.file(FILE, &layout_file(TWO_LINES));
-    let output = layout(&server, &["place", "mine", "tabs at top"]).await;
+    let output = layout(&server, &["block-place", "mine", "tabs at top"]).await;
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(
         place_of(dir.path(), "mine"),
@@ -1712,7 +1731,7 @@ async fn an_edit_of_a_new_file() {
 async fn an_edit_reads_only_a_layout_file() {
     let dir = ConfigDir::empty().file("clients/global.toml", "echo = \"show\"\n");
     let server = start(dir.path()).await;
-    let output = layout(&server, &["place", "../global", "tabs at top"]).await;
+    let output = layout(&server, &["block-place", "../global", "tabs at top"]).await;
     assert!(
         stderr(&output).contains("no good layout is named"),
         "{}",
@@ -1722,9 +1741,9 @@ async fn an_edit_reads_only_a_layout_file() {
 
 // An edit of a built-in layout whose new name is taken.
 
-/// Runs `mu layout hide default tabs --device laptop` with `flags`.
+/// Runs `mu layout block-hide default tabs --device laptop` with `flags`.
 async fn hide_tabs(server: &ServerProcess, flags: &[&str]) -> Output {
-    let args = ["hide", "default", "tabs", "--device", "laptop"];
+    let args = ["block-hide", "default", "tabs", "--device", "laptop"];
     layout(server, &[&args[..], flags].concat()).await
 }
 
@@ -1775,7 +1794,72 @@ async fn the_replace_flag_with_a_free_name() {
 async fn the_replace_flag_with_a_player_layout() {
     let dir = mine(&["output", "editor below main", "tabs at top"]);
     let server = start(dir.path()).await;
-    let output = layout(&server, &["hide", "mine", "tabs", "--replace"]).await;
+    let output = layout(&server, &["block-hide", "mine", "tabs", "--replace"]).await;
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(place_of(dir.path(), "mine"), TWO_LINES);
+}
+
+/// A configuration directory with the layout file `bare` of [`TWO_LINES`].
+fn with_bare() -> ConfigDir {
+    ConfigDir::empty().file("clients/layouts/bare.toml", &layout_file(TWO_LINES))
+}
+
+#[tokio::test]
+async fn a_new_verb() {
+    let dir = with_bare();
+    let server = start(dir.path()).await;
+    let output = layout(&server, &["plan-show", "bare"]).await;
+    let shown = stdout(&output);
+    assert!(
+        output.status.success()
+            && shown.lines().any(|line| line == "1. output")
+            && shown.lines().any(|line| line == "2. editor below main"),
+        "{shown}{}",
+        stderr(&output)
+    );
+}
+
+#[tokio::test]
+async fn an_old_verb_of_mu_layout() {
+    let dir = with_bare();
+    let server = start(dir.path()).await;
+    let output = layout(&server, &["hide", "bare", "notes"]).await;
+    assert!(
+        output.status.code() == Some(2) && stderr(&output).contains("hide"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[tokio::test]
+async fn an_old_verb_of_mu_world() {
+    let output = mu_async(&["world", "password", "alpha/aria"], &[]).await;
+    assert!(
+        output.status.code() == Some(2) && stderr(&output).contains("password"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[tokio::test]
+async fn the_current_world_in_an_output() {
+    let dir = with_bare();
+    let server = start(dir.path()).await;
+    let current = layout(
+        &server,
+        &["output-set", "--worlds", "current", "bare", "main"],
+    )
+    .await;
+    let focus = layout(
+        &server,
+        &["output-set", "--worlds", "focus", "bare", "main"],
+    )
+    .await;
+    assert_eq!(
+        (current.status.code(), focus.status.code()),
+        (Some(0), Some(2)),
+        "{}{}",
+        stderr(&current),
+        stderr(&focus)
+    );
 }

@@ -1347,18 +1347,18 @@ async fn a_new_password() {
     let dir = ConfigDir::empty();
     let mut session = Session::start(serving(dir.path())).await;
     ok(&add_stdin(&session.server, "alpha/aria", &aria_login(), "old-pw\n").await);
-    let output = world_stdin(&session.server, &["password", "alpha/aria"], "new-pw\n").await;
+    let output = world_stdin(&session.server, &["password-set", "alpha/aria"], "new-pw\n").await;
     ok(&output);
     assert_eq!(stdout(&output), "alpha/aria: password changed\n");
     reads(&mut session, "reader", "keychain:mu/alpha/aria", "new-pw").await;
 }
 
-/// Runs `mu world password alpha/aria` with a new password on stdin, on a server of a base
+/// Runs `mu world password-set alpha/aria` with a new password on stdin, on a server of a base
 /// directory whose character file is `character`.
 async fn password_of(character: &str) -> Output {
     let dir = ConfigDir::base().file("characters/alpha/aria.toml", character);
     let server = serving(dir.path()).start().await;
-    world_stdin(&server, &["password", "alpha/aria"], "new-pw\n").await
+    world_stdin(&server, &["password-set", "alpha/aria"], "new-pw\n").await
 }
 
 #[tokio::test]

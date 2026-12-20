@@ -20,7 +20,7 @@ Load the skill `rust-best-practices` before the first change of Rust code. Do no
 
 ## 4. The mu verbs
 
-- [ ] 4.1 Rename the subcommands of `mu layout` in `crates/mu-cli/src/layout_verb.rs` and of `mu world` in `crates/mu-cli/src/world.rs` as D6 says, with no alias, and change `--worlds focus` to `--worlds current`. Add the tests of the scenarios "A new verb", "An old verb of mu layout", "An old verb of mu world" and "The current world in an output" to `crates/mu-cli/tests`. Make sure that the tests pass. Verify with `cargo nextest run -p mu-cli --locked -E 'test(old_verb) + test(new_verb) + test(current_world_in_an_output)'`. Covers: The verbs of mu layout and mu world take the names of the client commands
+- [x] 4.1 Rename the subcommands of `mu layout` in `crates/mu-cli/src/layout_verb.rs` and of `mu world` in `crates/mu-cli/src/world.rs` as D6 says, with no alias, and change `--worlds focus` to `--worlds current`. Add the tests of the scenarios "A new verb", "An old verb of mu layout", "An old verb of mu world" and "The current world in an output" to `crates/mu-cli/tests`. Make sure that the tests pass. Verify with `cargo nextest run -p mu-cli --locked -E 'test(old_verb) + test(new_verb) + test(current_world_in_an_output)'`. Covers: The verbs of mu layout and mu world take the names of the client commands
 
 ## 5. The tests and specs of each capability
 

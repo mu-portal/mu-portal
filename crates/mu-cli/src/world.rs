@@ -76,7 +76,7 @@ enum WorldCommand {
     Import(ImportArgs),
     /// Ask for a new password of a world, and ask the server to write it over the item that it
     /// made for the world
-    Password {
+    PasswordSet {
         /// The id of the world, `<game>/<character>`
         id: WorldId,
         #[command(flatten)]
@@ -173,7 +173,7 @@ pub fn run(args: &WorldArgs) -> ExitCode {
         },
         WorldCommand::Add(args) => add(args),
         WorldCommand::Import(args) => world_import::run(args),
-        WorldCommand::Password { id, bootstrap } => password(id, bootstrap),
+        WorldCommand::PasswordSet { id, bootstrap } => password(id, bootstrap),
         WorldCommand::Remove { id, bootstrap } => remove(id, bootstrap),
         WorldCommand::Rename {
             old,
