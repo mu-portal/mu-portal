@@ -172,7 +172,7 @@ pub struct Line {
     /// The number of the line in its pane.
     pub number: u64,
     /// The owner of the line, in the shared pane of an output with `worlds`: the id of its world,
-    /// or [`CLIENT_OWNER`] for a line of no world. None in each other pane.
+    /// or `client` for a line of no world. None in each other pane.
     pub owner: Option<String>,
     /// What the line is.
     pub kind: LineKind,
