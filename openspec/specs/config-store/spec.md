@@ -573,7 +573,7 @@ The call `EditLayout` SHALL take the name of a layout, one change, and an option
 #### Scenario: A table from the command line
 - **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as comms right of main`, and a server serves that directory
 - **WHEN** the user runs `mu layout output-set mine comms --show 'chan-*,pages' --omit chan-ooc --worlds all`
-- **THEN** `mu layout plan-show mine` holds `show = ["chan-*", "pages"]`, `omit = ["chan-ooc"]` and `all_worlds = true`
+- **THEN** `mu layout plan-show mine` holds `show = ["chan-*", "pages"]`, `omit = ["chan-ooc"]` and `worlds = ["*"]`
 
 #### Scenario: A field that the verb does not name stays
 - **GIVEN** a layout file `mine` whose output `comms` has `show = ["chan-*"]`, and a server serves it
@@ -1112,4 +1112,47 @@ The verbs of `mu layout` and `mu world` that do the act of a client command SHAL
 - **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu layout output-set --server unix://<dir>/s.sock --worlds current bare main`
 - **THEN** the exit status is 0
-- **AND** `mu layout output-set --server unix://<dir>/s.sock --worlds focus bare main` exits with status 2
+- **AND** `mu layout output-set --server unix://<dir>/s.sock --worlds focus bare main` exits with status 1, and stderr contains `focus`
+
+### Requirement: The table of an output in the API carries its worlds
+The table of an output that the API gives SHALL carry the list `worlds`, which is empty for an output that follows the current world. A change of a table SHALL carry `worlds` as an optional list: an absent list SHALL keep the field, an empty list SHALL remove it, and any other list SHALL replace it. The API SHALL hold no field `all_worlds`.
+
+#### Scenario: The list in a list of layouts
+- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as comms right of main`, and `[outputs.comms]` with `worlds = ["alpha/*"]`, and a server serves that directory
+- **WHEN** a client calls `ListLayouts`
+- **THEN** the table `comms` of the layout `mine` has the worlds `alpha/*`
+
+#### Scenario: An absent list in a change
+- **GIVEN** a layout file `mine` whose output `comms` has `show = ["chan-*"]` and `worlds = ["*"]`, and a server serves it
+- **WHEN** a client calls `EditLayout` with a change of the table `comms` that holds the list `show` of `pages` and no list of worlds
+- **THEN** the file holds `show = ["pages"]` and `worlds = ["*"]`
+
+#### Scenario: An empty list in a change
+- **GIVEN** a layout file `mine` whose output `comms` has `show = ["chan-*"]` and `worlds = ["*"]`, and a server serves it
+- **WHEN** a client calls `EditLayout` with a change of the table `comms` that holds an empty list of worlds
+- **THEN** the file holds `show = ["chan-*"]` and no `worlds`
+
+### Requirement: The flag worlds of mu layout output-set takes the value of the command
+The flag `--worlds` of `mu layout output-set` SHALL take the values of the argument `worlds` of `/output-set`: a list of patterns, split by commas or spaces, `all` or `current`. IF a pattern is bad, THEN the verb SHALL exit with status 1, name the pattern and write nothing. IF the value is empty, THEN the verb SHALL exit with status 1, name `--worlds` and write nothing.
+
+#### Scenario: A list of worlds from the command line
+- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as comms right of main`, and a server serves that directory
+- **WHEN** the user runs `mu layout output-set mine comms --worlds 'alpha/*,beta/bryn'`
+- **THEN** `mu layout plan-show mine` holds `worlds = ["alpha/*", "beta/bryn"]`
+
+#### Scenario: The current world from the command line
+- **GIVEN** a layout file `mine` whose output `comms` has `show = ["chan-*"]` and `worlds = ["*"]`, and a server serves it
+- **WHEN** the user runs `mu layout output-set mine comms --worlds current`
+- **THEN** `mu layout plan-show mine` holds `show = ["chan-*"]` and no `worlds`
+
+#### Scenario: A bad world pattern from the command line
+- **GIVEN** a layout file `mine` whose plan places `comms`, and a server serves it
+- **WHEN** the user runs `mu layout output-set mine comms --worlds alpha`
+- **THEN** the exit status is 1, and stderr contains `alpha`
+- **AND** the file holds the same bytes as before
+
+#### Scenario: An empty worlds flag
+- **GIVEN** a layout file `mine` whose output `comms` has `worlds = ["*"]`, and a server serves it
+- **WHEN** the user runs `mu layout output-set mine comms --worlds ''`
+- **THEN** the exit status is 1, and stderr contains `--worlds`
+- **AND** the file holds the same bytes as before
