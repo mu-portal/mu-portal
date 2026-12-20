@@ -372,7 +372,7 @@ fn the_stream_ends_with_a_text_at_the_server() {
     );
 }
 
-// The entry send-stop ends the paced send of the current world
+// The entry editor-send-stop ends the paced send of the current world
 
 #[test]
 fn a_stop_between_two_texts() {
@@ -561,7 +561,7 @@ enum Step {
     Answer { taken: bool },
     /// The stream of the server ends.
     Lost,
-    /// The client runs `send-stop`.
+    /// The client runs `editor-send-stop`.
     Stop,
     /// A wait ends: the one with the number `index` of all the waits so far, also an old one.
     Wait { index: usize },

@@ -1693,7 +1693,7 @@ async fn wait_notice(client: &PtyClient, texts: &[&str]) {
         .await;
 }
 
-/// Writes the binding Alt+N to `focus-next` for `laptop`, and a bad `clients/global.toml`. The
+/// Writes the binding Alt+N to `world-next` for `laptop`, and a bad `clients/global.toml`. The
 /// notice of the bad file shows when the client applied the configuration with the binding.
 fn bind_alt_n(config: &ConfigDir) {
     write_layer(

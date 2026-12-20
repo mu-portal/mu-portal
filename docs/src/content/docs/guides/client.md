@@ -267,7 +267,7 @@ The table `[keys.modal]` changes these keys. A mouse click does nothing.
 
 ## Completion of a command
 
-A command is a line that starts with `/`, such as `/world-switch beta/bryn`. While you type a command, the client can complete the name and the argument. The word under the cursor is the name, or the argument if the cursor is after the name. A name matches the entries that run as a command. An argument matches the worlds, the block ids of the layout in use, or the layout names, as the entry takes. The client matches and ranks them as the list of commands does. A name equal to the word comes first, then each name that starts with the word, then each name that holds it at another place. Scattered letters do not match, so `/fon` does not find `focus-next`.
+A command is a line that starts with `/`, such as `/world-switch beta/bryn`. While you type a command, the client can complete the name and the argument. The word under the cursor is the name, or the argument if the cursor is after the name. A name matches the entries that run as a command. An argument matches the worlds, the block ids of the layout in use, or the layout names, as the entry takes. The client matches and ranks them as the list of commands does. A name equal to the word comes first, then each name that starts with the word, then each name that holds it at another place. Scattered letters do not match, so `/wcn` does not find `world-connect`.
 
 ### The ghost text
 

@@ -166,7 +166,7 @@ fn filled(journal: &[Event]) -> Rig {
 
 // The core records each typed text
 
-/// A core with the entry `search` of a client, which takes a text.
+/// A core with the entry `search-open` of a client, which takes a text.
 fn with_search() -> Rig {
     let rig = Rig::new();
     rig.core.add_entries(vec![EntryInfo {

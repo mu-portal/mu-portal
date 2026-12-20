@@ -194,7 +194,7 @@ Arrange mode, which moves the blocks of the screen with keys or the mouse.
 | `arrange-right` |  | arrange | `right` | no | Place the pick right of the second block |
 | `arrange-stack` |  | arrange | `=` | no | Stack the pick with the second block |
 | `arrange-grow` |  | arrange | `>` | no | Make the pick larger by one step |
-| `arrange-shrink` | `<` | arrange |  | no | Make the pick smaller by one step |
+| `arrange-shrink` |  | arrange | `<` | no | Make the pick smaller by one step |
 | `arrange-hide` |  | arrange | `-` | no | Hide the pick |
 | `arrange-add` |  | arrange | `plus` | no | List the blocks that the layout can take, to pick one |
 

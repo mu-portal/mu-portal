@@ -412,7 +412,7 @@ fn on_input_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
 }
 
 /// On a screen under the minimum, only a single key bound to `client-quit` acts, and any other key
-/// cancels a quit that waits, whether a key or `/quit` armed it. An unbound printable key there
+/// cancels a quit that waits, whether a key or `/client-quit` armed it. An unbound printable key there
 /// counts as dropped text of a load that runs. While the journal loads,
 /// [`on_load_key`] takes the key. Else arrange mode takes a key first. Else the keymap of an
 /// open modal applies, as [`modal_entry`] says, or the keymap of the
