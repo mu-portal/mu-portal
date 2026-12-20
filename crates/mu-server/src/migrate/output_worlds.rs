@@ -74,7 +74,7 @@ fn move_all_worlds(file: &mut DocumentMut) {
         let Some(table) = item.as_table_like_mut() else {
             continue;
         };
-        let Some(every) = table.get(ALL_WORLDS).map(|item| item.as_bool()) else {
+        let Some(every) = table.get(ALL_WORLDS).map(Item::as_bool) else {
             continue;
         };
         match every {
