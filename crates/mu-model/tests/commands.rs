@@ -75,7 +75,7 @@ fn a_command_with_no_world_is_for_the_world_of_its_editor() {
     let rig = Rig::new();
     rig.focus(BRYN);
     rig.take();
-    assert_eq!(rig.send_for(Some(ARIA), "/connect"), Sent::Taken);
+    assert_eq!(rig.send_for(Some(ARIA), "/world-connect"), Sent::Taken);
     let world = ARIA.to_owned();
     assert_eq!(rig.take().0, [Effect::Connect { world }]);
 }
@@ -85,7 +85,7 @@ fn a_shared_command_runs() {
     let rig = Rig::new();
     assert_eq!(
         (
-            rig.send("/focus beta/bryn"),
+            rig.send("/world-switch beta/bryn"),
             rig.snapshot().focus.as_deref()
         ),
         (Sent::Taken, Some(BRYN))
@@ -137,6 +137,30 @@ fn an_entry_of_the_client_takes_no_argument() {
 }
 
 #[test]
+fn two_words_are_no_entry_name() {
+    let rig = Rig::new();
+    assert_eq!(
+        (rig.send("/block hide main"), rig.alert()),
+        (
+            Sent::Refused,
+            Some(notice(Level::Warning, "unknown command /block"))
+        )
+    );
+}
+
+#[test]
+fn an_old_name_with_a_word_after_it_is_unknown() {
+    let rig = with_entries(&["search-open"]);
+    assert_eq!(
+        (rig.send("/search open door"), rig.alert()),
+        (
+            Sent::Refused,
+            Some(notice(Level::Warning, "unknown command /search"))
+        )
+    );
+}
+
+#[test]
 fn an_entry_of_another_client_is_unknown() {
     let rig = Rig::new();
     assert_eq!(
@@ -153,7 +177,7 @@ fn the_matches_hold_both_tables() {
     let rig = with_entries(&["editor-next"]);
     let found = matches(&rig, "/next", 5).expect("matches");
     assert!(
-        ["editor-next", "focus-next"]
+        ["editor-next", "world-next"]
             .iter()
             .all(|name| found.iter().any(|each| each == name)),
         "{found:?}"
@@ -169,7 +193,7 @@ fn a_cursor_inside_a_character_gives_no_matches() {
 #[test]
 fn a_cursor_past_the_end_gives_no_matches() {
     let rig = Rig::new();
-    assert_eq!(matches(&rig, "/focus", 7), None);
+    assert_eq!(matches(&rig, "/world-switch", 14), None);
 }
 
 #[test]
@@ -190,16 +214,16 @@ fn entries_that_come_twice_match_once() {
 fn a_client_cannot_hide_a_shared_command() {
     let rig = Rig::new();
     rig.core.add_entries(vec![EntryInfo {
-        name: "focus-next".to_owned(),
+        name: "world-next".to_owned(),
         arg: None,
         no_command: Some("it is a key".to_owned()),
     }]);
     assert_eq!(
         (
-            matches(&rig, "/focus-next", 11),
-            rig.send("/focus-next"),
+            matches(&rig, "/world-next", 11),
+            rig.send("/world-next"),
             rig.snapshot().focus.as_deref()
         ),
-        (Some(vec!["focus-next".to_owned()]), Sent::Taken, Some(BRYN))
+        (Some(vec!["world-next".to_owned()]), Sent::Taken, Some(BRYN))
     );
 }

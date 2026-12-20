@@ -5,7 +5,7 @@ use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::Path;
 use std::process::{Command, Output};
 
-use support::process::{ServerBuilder, ServerProcess, server_url};
+use support::process::{ServerBuilder, ServerProcess, private_tempdir, server_url};
 use support::{BARE, BASE_GAME, ConfigDir, layout_file, mu_async, reload, stderr, stdout};
 
 mod support;
@@ -196,7 +196,10 @@ async fn a_line_break_in_a_layer_name() {
 
 #[tokio::test]
 async fn a_line_break_in_a_binding() {
-    let dir = ConfigDir::empty().file("clients/global.toml", "[keys]\n\"alt+\\n\" = \"quit\"\n");
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys]\n\"alt+\\n\" = \"client-quit\"\n",
+    );
     let server = start(dir.path()).await;
     assert_eq!(
         lines_with(&server, "clients/global.toml").len(),
@@ -332,7 +335,7 @@ async fn keys_merge_key_by_key() {
     let dir = ConfigDir::empty()
         .file(
             "clients/global.toml",
-            "[keys]\n\"alt+n\" = \"focus-next\"\n\"alt+p\" = \"focus-prev\"\n",
+            "[keys]\n\"alt+n\" = \"world-next\"\n\"alt+p\" = \"world-prev\"\n",
         )
         .file(
             &format!("clients/os/{}.toml", os()),
@@ -340,7 +343,7 @@ async fn keys_merge_key_by_key() {
         );
     let output = show_dir(&dir).await;
     assert!(
-        has_line(&output, "\"alt+n\" = \"focus-next\" # clients/global.toml")
+        has_line(&output, "\"alt+n\" = \"world-next\" # clients/global.toml")
             && has_line(
                 &output,
                 &format!("\"alt+p\" = \"none\" # clients/os/{}.toml", os())
@@ -406,11 +409,11 @@ async fn a_modal_entry_that_the_menu_does_not_use() {
 async fn an_entry_of_the_panes_in_the_modal_table() {
     let dir = ConfigDir::empty().file(
         "clients/global.toml",
-        "[keys.modal]\n\"ctrl+n\" = \"focus-next\"\n",
+        "[keys.modal]\n\"ctrl+n\" = \"world-next\"\n",
     );
     stderr_has(
         &show_dir(&dir).await,
-        &["clients/global.toml", "ctrl+n", "focus-next"],
+        &["clients/global.toml", "ctrl+n", "world-next"],
     );
 }
 
@@ -425,7 +428,10 @@ async fn a_modal_entry_in_the_keys_table() {
 
 #[tokio::test]
 async fn an_unknown_key_context() {
-    let dir = ConfigDir::empty().file("clients/global.toml", "[keys.editor]\n\"q\" = \"quit\"\n");
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys.editor]\n\"q\" = \"client-quit\"\n",
+    );
     stderr_has(&show_dir(&dir).await, &["clients/global.toml", "editor"]);
 }
 
@@ -463,11 +469,11 @@ async fn an_arrange_entry_in_the_keys_table() {
 async fn an_entry_of_the_panes_in_the_arrange_table() {
     let dir = ConfigDir::empty().file(
         "clients/global.toml",
-        "[keys.arrange]\n\"ctrl+n\" = \"focus-next\"\n",
+        "[keys.arrange]\n\"ctrl+n\" = \"world-next\"\n",
     );
     stderr_has(
         &show_dir(&dir).await,
-        &["clients/global.toml", "ctrl+n", "focus-next"],
+        &["clients/global.toml", "ctrl+n", "world-next"],
     );
 }
 
@@ -516,7 +522,7 @@ async fn two_names_of_one_key_in_two_layers() {
     let dir = ConfigDir::empty()
         .file(
             "clients/global.toml",
-            "[keys]\n\"ctrl+shift+z\" = \"quit\"\n",
+            "[keys]\n\"ctrl+shift+z\" = \"client-quit\"\n",
         )
         .file(
             "clients/devices/laptop.toml",
@@ -555,7 +561,7 @@ async fn a_layer_without_echo_keeps_the_earlier_echo() {
         .file("clients/global.toml", "echo = \"hide\"\n")
         .file(
             "clients/devices/laptop.toml",
-            "[keys]\n\"alt+n\" = \"focus-next\"\n",
+            "[keys]\n\"alt+n\" = \"world-next\"\n",
         );
     let output = show_dir(&dir).await;
     assert!(
@@ -567,10 +573,16 @@ async fn a_layer_without_echo_keeps_the_earlier_echo() {
 
 #[tokio::test]
 async fn a_binding_of_a_dot() {
-    let dir = ConfigDir::empty().file("clients/global.toml", "[keys]\n\"alt+.\" = \"quit\"\n");
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys]\n\"alt+.\" = \"client-quit\"\n",
+    );
     let output = show_dir(&dir).await;
     assert!(
-        has_line(&output, "\"alt+period\" = \"quit\" # clients/global.toml"),
+        has_line(
+            &output,
+            "\"alt+period\" = \"client-quit\" # clients/global.toml"
+        ),
         "{}",
         stdout(&output)
     );
@@ -597,7 +609,7 @@ async fn no_notice_for_a_bad_layer_of_another_device() {
 async fn show_filters_a_control_character_in_a_notice() {
     let dir = ConfigDir::empty().file(
         "clients/global.toml",
-        "[keys]\n\"alt+\\u001b\" = \"quit\"\n",
+        "[keys]\n\"alt+\\u001b\" = \"client-quit\"\n",
     );
     let output = show_dir(&dir).await;
     let stderr = stderr(&output);
@@ -1073,7 +1085,7 @@ async fn a_file_that_cannot_be_read() {
 async fn two_names_of_one_key() {
     let dir = ConfigDir::empty().file(
         "clients/global.toml",
-        "[keys]\n\"ctrl+shift+z\" = \"quit\"\n\"shift+ctrl+z\" = \"none\"\n",
+        "[keys]\n\"ctrl+shift+z\" = \"client-quit\"\n\"shift+ctrl+z\" = \"none\"\n",
     );
     stderr_has(
         &show_dir(&dir).await,
@@ -1083,7 +1095,10 @@ async fn two_names_of_one_key() {
 
 #[tokio::test]
 async fn an_uppercase_key() {
-    let dir = ConfigDir::empty().file("clients/global.toml", "[keys]\n\"ctrl+N\" = \"quit\"\n");
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys]\n\"ctrl+N\" = \"client-quit\"\n",
+    );
     stderr_has(&show_dir(&dir).await, &["clients/global.toml", "ctrl+N"]);
 }
 
@@ -1091,14 +1106,17 @@ async fn an_uppercase_key() {
 async fn a_control_character() {
     let dir = ConfigDir::empty().file(
         "clients/global.toml",
-        "[keys]\n\"alt+\\u007f\" = \"quit\"\n",
+        "[keys]\n\"alt+\\u007f\" = \"client-quit\"\n",
     );
     one_line_with(&show_dir(&dir).await, &["clients/global.toml"]);
 }
 
 #[tokio::test]
 async fn shift_with_a_digit() {
-    let dir = ConfigDir::empty().file("clients/global.toml", "[keys]\n\"shift+1\" = \"quit\"\n");
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys]\n\"shift+1\" = \"client-quit\"\n",
+    );
     stderr_has(&show_dir(&dir).await, &["clients/global.toml", "shift+1"]);
 }
 
@@ -1112,17 +1130,142 @@ async fn an_unknown_entry() {
 }
 
 #[tokio::test]
+async fn an_old_name_in_the_keys_table() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys]\n\"alt+n\" = \"focus-next\"\n",
+    );
+    stderr_has(
+        &show_dir(&dir).await,
+        &[
+            "clients/global.toml",
+            "step command-names",
+            "mu migrate --apply",
+        ],
+    );
+}
+
+#[tokio::test]
+async fn an_old_name_in_the_modal_table() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys.modal]\n\"ctrl+a\" = \"search-worlds\"\n",
+    );
+    stderr_has(
+        &show_dir(&dir).await,
+        &[
+            "clients/global.toml",
+            "step command-names",
+            "mu migrate --apply",
+        ],
+    );
+}
+
+#[tokio::test]
+async fn an_unknown_name_that_was_never_an_entry() {
+    let dir = ConfigDir::empty().file("clients/global.toml", "[keys]\n\"alt+n\" = \"fly\"\n");
+    let output = show_dir(&dir).await;
+    stderr_has(&output, &["clients/global.toml", "alt+n", "fly"]);
+    assert!(
+        !stderr(&output).contains("command-names"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+/// The layer of the scenario "The migration rewrites the names".
+const OLD_LAYER: &str = "# my keys\n[keys]\n\"alt+n\" = \"focus-next\"\n\"ctrl+o\" = \"send-lines\"\n\"f5\" = \"ignore\"\n\n[keys.modal]\n\"ctrl+a\" = \"search-worlds\"\n\"tab\" = \"search-kinds\"\n";
+
+/// Runs `mu migrate --config` on `dir` with `flags`, with a server URL that no server serves.
+async fn migrate_config(dir: &ConfigDir, flags: &[&str]) -> Output {
+    let sockets = private_tempdir();
+    let socket = server_url(&sockets.path().join("s.sock"));
+    let config = dir.path().to_str().unwrap();
+    let mut args = vec!["migrate", "--server", &socket, "--config", config];
+    args.extend_from_slice(flags);
+    mu_async(&args, &[("MU_JOURNAL_KIND", None)]).await
+}
+
+#[tokio::test]
+async fn the_migration_rewrites_the_names() {
+    let dir = ConfigDir::empty().file("clients/global.toml", OLD_LAYER);
+    let output = migrate_config(&dir, &["--apply"]).await;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let text = fs::read_to_string(dir.path().join("clients/global.toml")).unwrap();
+    let copy = fs::read_to_string(dir.path().join("clients/global.toml.before-command-names"));
+    for line in [
+        "# my keys",
+        "\"alt+n\" = \"world-next\"",
+        "\"ctrl+o\" = \"editor-send-lines\"",
+        "\"f5\" = \"none\"",
+        "\"ctrl+a\" = \"none\"",
+        "\"tab\" = \"search-kind-next\"",
+    ] {
+        assert!(text.lines().any(|each| each == line), "{line}: {text}");
+    }
+    assert_eq!(copy.unwrap(), OLD_LAYER);
+}
+
+#[tokio::test]
+async fn a_leader_sequence_keeps_its_keys() {
+    let dir = ConfigDir::empty().file(
+        "clients/devices/laptop.toml",
+        "[keys]\n\"leader f n\" = \"focus-next\"\n",
+    );
+    let output = migrate_config(&dir, &["--apply"]).await;
+    let text = fs::read_to_string(dir.path().join("clients/devices/laptop.toml")).unwrap();
+    assert!(
+        output.status.success()
+            && text
+                .lines()
+                .any(|line| line == "\"leader f n\" = \"world-next\""),
+        "{text}{}",
+        stderr(&output)
+    );
+}
+
+#[tokio::test]
+async fn a_layer_with_new_names_only() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys]\n\"alt+n\" = \"world-next\"\n",
+    );
+    let output = migrate_config(&dir, &[]).await;
+    assert!(
+        output.status.success() && !stdout(&output).contains("clients/global.toml"),
+        "{}{}",
+        stdout(&output),
+        stderr(&output)
+    );
+}
+
+#[tokio::test]
+async fn the_layer_loads_after_the_migration() {
+    let dir = ConfigDir::empty().file("clients/global.toml", OLD_LAYER);
+    let migrated = migrate_config(&dir, &["--apply"]).await;
+    assert!(migrated.status.success(), "{}", stderr(&migrated));
+    let output = show_dir(&dir).await;
+    assert_eq!(stderr(&output), "");
+}
+
+#[tokio::test]
 async fn an_unknown_key_name() {
-    let dir = ConfigDir::empty().file("clients/global.toml", "[keys]\n\"hyper+n\" = \"quit\"\n");
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys]\n\"hyper+n\" = \"client-quit\"\n",
+    );
     stderr_has(&show_dir(&dir).await, &["clients/global.toml", "hyper+n"]);
 }
 
 #[tokio::test]
 async fn an_entry_that_needs_an_argument() {
-    let dir = ConfigDir::empty().file("clients/global.toml", "[keys]\n\"alt+f\" = \"focus\"\n");
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys]\n\"alt+f\" = \"world-switch\"\n",
+    );
     stderr_has(
         &show_dir(&dir).await,
-        &["clients/global.toml", "alt+f", "focus"],
+        &["clients/global.toml", "alt+f", "world-switch"],
     );
 }
 
@@ -1685,11 +1828,11 @@ async fn the_source_of_a_sequence() {
 
 #[tokio::test]
 async fn the_canonical_name_of_a_sequence() {
-    let output = show_global_keys("\"shift+ctrl+o w\" = \"focus-next\"\n").await;
+    let output = show_global_keys("\"shift+ctrl+o w\" = \"world-next\"\n").await;
     assert!(
         has_line(
             &output,
-            "\"ctrl+shift+o w\" = \"focus-next\" # clients/global.toml"
+            "\"ctrl+shift+o w\" = \"world-next\" # clients/global.toml"
         ),
         "{}",
         stdout(&output)
@@ -1698,10 +1841,12 @@ async fn the_canonical_name_of_a_sequence() {
 
 #[tokio::test]
 async fn four_steps_are_a_sequence() {
-    let output = show_global_keys("\"ctrl+o a b c\" = \"quit\"\n").await;
+    let output = show_global_keys("\"ctrl+o a b c\" = \"client-quit\"\n").await;
     assert!(
-        has_line(&output, "\"ctrl+o a b c\" = \"quit\" # clients/global.toml")
-            && stderr(&output).is_empty(),
+        has_line(
+            &output,
+            "\"ctrl+o a b c\" = \"client-quit\" # clients/global.toml"
+        ) && stderr(&output).is_empty(),
         "{}{}",
         stdout(&output),
         stderr(&output)
@@ -1711,7 +1856,7 @@ async fn four_steps_are_a_sequence() {
 #[tokio::test]
 async fn too_many_steps() {
     stderr_has(
-        &show_global_keys("\"ctrl+o a b c d\" = \"quit\"\n").await,
+        &show_global_keys("\"ctrl+o a b c d\" = \"client-quit\"\n").await,
         &["clients/global.toml", "ctrl+o a b c d"],
     );
 }
@@ -1719,7 +1864,7 @@ async fn too_many_steps() {
 #[tokio::test]
 async fn the_leader_after_the_first_step() {
     stderr_has(
-        &show_global_keys("\"ctrl+o leader\" = \"quit\"\n").await,
+        &show_global_keys("\"ctrl+o leader\" = \"client-quit\"\n").await,
         &["clients/global.toml", "ctrl+o leader"],
     );
 }
@@ -1727,7 +1872,7 @@ async fn the_leader_after_the_first_step() {
 #[tokio::test]
 async fn esc_as_a_later_step() {
     stderr_has(
-        &show_global_keys("\"leader esc\" = \"quit\"\n").await,
+        &show_global_keys("\"leader esc\" = \"client-quit\"\n").await,
         &["clients/global.toml", "leader esc"],
     );
 }
@@ -1743,7 +1888,7 @@ async fn a_wheel_step_in_a_sequence() {
 #[tokio::test]
 async fn a_sequence_that_binds_the_leader() {
     stderr_has(
-        &show_global_keys("\"ctrl+o x\" = \"leader\"\n").await,
+        &show_global_keys("\"ctrl+o x\" = \"leader-start\"\n").await,
         &["clients/global.toml", "ctrl+o x"],
     );
 }
@@ -1760,7 +1905,7 @@ async fn a_sequence_in_the_modal_table() {
 #[tokio::test]
 async fn a_bad_step_in_a_sequence() {
     stderr_has(
-        &show_global_keys("\"ctrl+o hyper+x\" = \"quit\"\n").await,
+        &show_global_keys("\"ctrl+o hyper+x\" = \"client-quit\"\n").await,
         &["clients/global.toml", "hyper+x"],
     );
 }
@@ -1768,7 +1913,7 @@ async fn a_bad_step_in_a_sequence() {
 #[tokio::test]
 async fn a_clash_in_one_layer() {
     stderr_has(
-        &show_global_keys("\"ctrl+o\" = \"quit\"\n\"ctrl+o w\" = \"focus-next\"\n").await,
+        &show_global_keys("\"ctrl+o\" = \"client-quit\"\n\"ctrl+o w\" = \"world-next\"\n").await,
         &["clients/global.toml", "ctrl+o and ctrl+o w clash"],
     );
 }
@@ -1776,7 +1921,10 @@ async fn a_clash_in_one_layer() {
 #[tokio::test]
 async fn two_names_of_one_sequence() {
     stderr_has(
-        &show_global_keys("\"ctrl+shift+o w\" = \"quit\"\n\"shift+ctrl+o w\" = \"help\"\n").await,
+        &show_global_keys(
+            "\"ctrl+shift+o w\" = \"client-quit\"\n\"shift+ctrl+o w\" = \"help-toggle\"\n",
+        )
+        .await,
         &["clients/global.toml", "ctrl+shift+o w", "shift+ctrl+o w"],
     );
 }
@@ -1786,18 +1934,18 @@ async fn a_later_layer_replaces_a_clashing_sequence() {
     let dir = ConfigDir::empty()
         .file(
             "clients/global.toml",
-            "[keys]\n\"ctrl+o w\" = \"focus-next\"\n",
+            "[keys]\n\"ctrl+o w\" = \"world-next\"\n",
         )
         .file(
             "clients/devices/laptop.toml",
-            "[keys]\n\"ctrl+o\" = \"focus-prev\"\n",
+            "[keys]\n\"ctrl+o\" = \"world-prev\"\n",
         );
     let output = show_dir(&dir).await;
     let text = stdout(&output);
     assert!(
         has_line(
             &output,
-            "\"ctrl+o\" = \"focus-prev\" # clients/devices/laptop.toml"
+            "\"ctrl+o\" = \"world-prev\" # clients/devices/laptop.toml"
         ) && !text.contains("ctrl+o w")
             && stderr(&output).is_empty(),
         "{text}{}",

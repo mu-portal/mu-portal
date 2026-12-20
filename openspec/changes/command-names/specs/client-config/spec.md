@@ -2,6 +2,14 @@
 
 ## ADDED Requirements
 
+### Requirement: A modified key does not take none in the completion menu
+WHILE the completion menu is open, a key with a modifier SHALL NOT take `"none"` from the same key with no modifier in `[keys.completion]`. Such a key SHALL close the menu, as any other key does.
+
+#### Scenario: A modified key of a menu key bound to none
+- **GIVEN** `clients/global.toml` holds `[keys.completion]` with `"tab" = "none"`, and a server serves that directory with the fake world `alpha/aria`
+- **WHEN** the user starts `mu client`, types `/la`, presses Ctrl+Space and then Alt+Tab
+- **THEN** the menu is closed
+
 ### Requirement: A layer with an old entry name is in an old form
 IF a binding of `[keys]`, `[keys.modal]`, `[keys.completion]` or `[keys.arrange]` of a client layer names an entry that this change renamed or removed, THEN the layer SHALL be bad, as a layer with an unknown entry is, and its notice SHALL end with `old form, step command-names: run mu migrate --apply`.
 

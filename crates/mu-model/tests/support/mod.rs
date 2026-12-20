@@ -41,7 +41,8 @@ pub struct Rig {
 }
 
 impl Rig {
-    /// A core with the worlds `alpha/aria` and `beta/bryn`, where the first one has the focus.
+    /// A core with the worlds `alpha/aria` and `beta/bryn`, where the first one is the current
+    /// world.
     pub fn new() -> Self {
         Self::with_config(reply("1"))
     }
@@ -278,7 +279,7 @@ impl Rig {
         self.port.feed(Input::Listed(Ok(worlds.collect())));
     }
 
-    /// Gives `text` to the core, from the editor of the world in focus.
+    /// Gives `text` to the core, from the editor of the current world.
     pub fn send(&self, text: &str) -> Sent {
         self.send_seen(&self.seen(), text)
     }
@@ -312,7 +313,7 @@ impl Rig {
         self.run(Command::Focus(world.to_owned()));
     }
 
-    /// Sends `text` to the world in focus, and gives the send that goes to the server.
+    /// Sends `text` to the current world, and gives the send that goes to the server.
     pub fn sent(&self, text: &str) -> Send {
         assert_eq!(self.send(text), Sent::Taken);
         send_of(&self.take().0).expect("a send that goes to the server")

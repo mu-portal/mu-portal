@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the `statusline` block of the layout, the segments that it shows about the world in focus, and the `[statusline]` table that picks them.
+Defines the `statusline` block of the layout, the segments that it shows about the current world, and the `[statusline]` table that picks them.
 
 ## Requirements
 

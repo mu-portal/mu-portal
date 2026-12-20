@@ -68,7 +68,7 @@ async fn a_typed_text_of_a_disconnected_world() {
     session
         .kind(ARIA, EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
-    let text = "/connect alpha/aria";
+    let text = "/world-connect alpha/aria";
     let seq = session.client.record_typed(ARIA, text).await.unwrap();
     let event = session.kind(ARIA, EventKind::EVENT_KIND_TYPED, 0).await;
     assert_eq!((event.seq, event.text.as_str()), (seq, text));

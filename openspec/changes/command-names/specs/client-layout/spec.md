@@ -187,8 +187,8 @@ A line SHALL take two or more anchors joined with `and`, such as `output as noti
 - **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main and editor, 33%`
 - **WHEN** the user starts `mu client` in a terminal of 80 columns and 24 rows
 - **THEN** rows 1 and 24 take the whole width
-- **AND** the pane of `notices` takes columns 55 to 80 of rows 2 to 23, and a divider shows in column 54
-- **AND** the editor takes columns 1 to 53 of row 23
+- **AND** the pane of `notices` takes columns 55 to 80 of rows 3 to 22, and a divider shows in column 54
+- **AND** the editor takes columns 1 to 53 of row 22
 
 #### Scenario: Anchors that are not neighbors
 - **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `tabs above main`, `editor below main` and `output as notices right of tabs and editor`

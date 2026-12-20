@@ -1,5 +1,5 @@
-//! The history search: the content of the modal that lists the input history of the world in
-//! focus, narrows it with typed text, and gives the selected text back to the editor.
+//! The history search: the content of the modal that lists the input history of the current
+//! world, narrows it with typed text, and gives the selected text back to the editor.
 
 use std::collections::HashSet;
 

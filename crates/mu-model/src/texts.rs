@@ -12,9 +12,9 @@ use crate::state::paced::{Ended, Stop, TEXTS_MAX, WAIT_MAX_MS};
 use crate::state::session::Returns;
 use crate::state::{State, line_count};
 
-/// The text `no world has the focus, so <what>`.
+/// The text `there is no current world, so <what>`.
 pub(crate) fn no_world(what: &str) -> String {
-    format!("no world has the focus, so {what}")
+    format!("there is no current world, so {what}")
 }
 
 /// The text of a notice for a name that no world that shows has.
@@ -174,7 +174,7 @@ impl State {
         }
     }
 
-    /// Stops the paced send of `world`, the world that the client showed in focus.
+    /// Stops the paced send of `world`, the world that the client showed as the current world.
     pub(crate) fn stop_paced(&mut self, world: Option<&str>) {
         let Some(world) = world else {
             self.hint(Level::Warning, &no_world("no send stops"));

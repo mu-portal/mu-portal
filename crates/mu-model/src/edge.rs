@@ -193,7 +193,7 @@ pub struct Snapshot {
     pub revision: u64,
     /// The worlds that show, in their order.
     pub worlds: Vec<WorldInfo>,
-    /// Whether the core waits for its first list of the worlds. No world has the focus then.
+    /// Whether the core waits for its first list of the worlds. There is no current world then.
     pub listing: bool,
     /// The reason of the last list of the worlds, if it failed.
     pub list_failure: Option<String>,
@@ -203,13 +203,13 @@ pub struct Snapshot {
     /// typed texts that wait for the end of a paced send, and the texts of a paced send that did
     /// not go yet.
     pub unsent: u32,
-    /// The id of the world in focus.
+    /// The id of the current world.
     pub focus: Option<String>,
-    /// The layout on the screen: the layout of the world in focus.
+    /// The layout on the screen: the layout of the current world.
     pub layout: LayoutInfo,
     /// The id of the layout on the screen.
     pub layout_id: LayoutId,
-    /// The block of the pane of the world in focus, or of no world, in the layout on the screen.
+    /// The block of the pane of the current world, or of no world, in the layout on the screen.
     /// A client finds that pane with [`Snapshot::world_pane`].
     pub world_block: BlockId,
     /// The edit of the layout that runs.
@@ -353,7 +353,7 @@ pub enum Toward {
 /// showed, and never from a new one. In Rust, [`Snapshot::seen`] gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seen {
-    /// The id of the world in focus.
+    /// The id of the current world.
     pub focus: Option<String>,
     /// The ids of the worlds, in their order.
     pub worlds: Vec<String>,
@@ -378,7 +378,7 @@ pub struct ReturnedFor {
 pub struct WorldInfo {
     /// The id, such as `alpha/aria`.
     pub id: String,
-    /// Whether the world has news that came while it did not have the focus.
+    /// Whether the world has news that came while it was not the current world.
     pub unseen: bool,
     /// Whether the world is connected.
     pub state: WorldStatus,
@@ -580,7 +580,7 @@ pub enum StatePart {
     /// The worlds, the list of them, whether the core lost the server, and the texts that the
     /// server did not answer yet.
     Worlds,
-    /// The world in focus.
+    /// The current world.
     Focus,
     /// The layout on the screen, the block of the pane of the world, and the names of the
     /// layouts.
@@ -679,27 +679,28 @@ pub struct EntryInfo {
 /// A command that each client has. Most of them are entries with a name that a user types.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
-    /// Give the focus to the next world, after the last world the first.
+    /// Make the next world current, after the last world the first.
     FocusNext,
-    /// Give the focus to the previous world, before the first world the last.
+    /// Make the previous world current, before the first world the last.
     FocusPrev,
-    /// Give the focus to the world at this place, from 1, of the list that the client showed. With
+    /// Make current the world at this place, from 1, of the list that the client showed. With
     /// no world at that place, do nothing. For a world that left the list, add a notice.
     FocusIndex(u8),
-    /// Give the focus to this world. For a world that the core does not hold, add a notice.
+    /// Make this world current. For a world that the core does not hold, add a notice.
     Focus(String),
     /// Remove the warning or the error that the client showed.
     AlertDismiss,
-    /// Ask the server to connect this world, or for none, the world that the client showed in focus.
+    /// Ask the server to connect this world, or for none, the world that the client showed as the
+    /// current world.
     Connect(Option<String>),
-    /// Ask the server to disconnect this world, or for none, the world that the client showed in
-    /// focus.
+    /// Ask the server to disconnect this world, or for none, the world that the client showed as
+    /// the current world.
     Disconnect(Option<String>),
     /// Ask the game of a world for the list of its players. By default, it is the world that the
-    /// client showed in focus.
+    /// client showed as the current world.
     RefreshPlayerNames(Option<String>),
-    /// End the paced send of the world that the client showed in focus. Its texts that did not go
-    /// to the server go away. With no paced send of that world, add a notice.
+    /// End the paced send of the world that the client showed as the current world. Its texts that
+    /// did not go to the server go away. With no paced send of that world, add a notice.
     SendStop,
     /// Ask the server for the list of the worlds, unless a list is with the server.
     ListWorlds,
@@ -733,8 +734,10 @@ pub enum Command {
     LayoutDelete(String),
     /// Replace a line of the plan: the line, then a sentence.
     LayoutEdit(String),
-    /// Set the layout of the world in focus to the layout of this name, or remove it for none.
-    LayoutHere(Option<String>),
+    /// Set the layout of the current world to the layout of this name.
+    LayoutUseWorld(String),
+    /// Remove the layout of the current world, so the layout of its game or device shows.
+    LayoutForget,
 }
 
 /// The matches of the word under the cursor of a command or of a list of names.

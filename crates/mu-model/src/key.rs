@@ -118,7 +118,7 @@ impl Snapshot {
         self.pane(&key_of(&self.layout.layout, self.focus.as_deref(), id))
     }
 
-    /// The pane of the world in focus, or of no world: the pane of [`Self::world_block`].
+    /// The pane of the current world, or of no world: the pane of [`Self::world_block`].
     #[must_use]
     pub fn world_pane(&self) -> Option<PaneId> {
         self.pane_of(&self.world_block)
@@ -139,7 +139,7 @@ impl Snapshot {
         self.worlds.iter().find(|world| world.id == id)
     }
 
-    /// The world in focus.
+    /// The current world.
     #[must_use]
     pub fn focused(&self) -> Option<&WorldInfo> {
         self.world(self.focus.as_deref()?)

@@ -9,6 +9,7 @@ pub mod arrange;
 pub mod completion;
 mod config;
 mod diacritics;
+pub mod dictionary;
 mod editor;
 pub mod entry_view;
 mod geometry;

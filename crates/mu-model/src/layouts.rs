@@ -14,7 +14,7 @@ use crate::state::State;
 use crate::state::layout_writes::{Start, Write};
 use crate::state::session::World;
 
-/// The change that the words after the id of `/output <id>` give.
+/// The change that the words after the id of `/output-set <id>` give.
 fn table_change(field: &str, value: &str) -> Result<TableChange, String> {
     let list = || Patterns::read(value).map_err(|(word, reason)| format!("{word}: {reason}"));
     match (field, value) {
@@ -26,11 +26,11 @@ fn table_change(field: &str, value: &str) -> Result<TableChange, String> {
             omit: Some(list()?),
             ..TableChange::default()
         }),
-        ("worlds", "all" | "focus") => Ok(TableChange {
+        ("worlds", "all" | "current") => Ok(TableChange {
             all_worlds: Some(value == "all"),
             ..TableChange::default()
         }),
-        _ => Err("give show, omit, worlds all or worlds focus".to_owned()),
+        _ => Err("give show, omit, worlds all or worlds current".to_owned()),
     }
 }
 
@@ -138,7 +138,7 @@ impl State {
             Err(error) => {
                 self.notice(
                     Level::Warning,
-                    &format!("the layout is not saved: {error}. Use /layout save <name>"),
+                    &format!("the layout is not saved: {error}. Use /layout-save <name>"),
                 );
             }
         }
@@ -165,7 +165,7 @@ impl State {
         }
     }
 
-    /// The change of `/place <sentence>`.
+    /// The change of `/block-place <sentence>`.
     pub(crate) fn place(&mut self, sentence: &str) {
         match Change::place(sentence) {
             Ok(change) => self.change_layout(change),
@@ -175,7 +175,7 @@ impl State {
         }
     }
 
-    /// The change of `/pane hide <id>`.
+    /// The change of `/block-hide <id>`.
     pub(crate) fn pane_hide(&mut self, id: &str) {
         match BlockId::new(id) {
             Ok(id) => self.change_layout(Change::Hide(id)),
@@ -185,12 +185,12 @@ impl State {
         }
     }
 
-    /// The change of `/pane size <id> <size>`. The size `fill` removes the size.
+    /// The change of `/block-size <id> <size>`. The size `fill` removes the size.
     pub(crate) fn pane_size(&mut self, text: &str) {
         let Some((id, size)) = text.split_once(' ') else {
             self.notice(
                 Level::Warning,
-                "/pane size needs the id of a block and a size",
+                "/block-size needs the id of a block and a size",
             );
             return;
         };
@@ -226,7 +226,7 @@ impl State {
         self.layouts.bring_to_front(first, next);
     }
 
-    /// The replies of `/layout plan`: each line with its number, then the quiet streams and
+    /// The replies of `/plan-show`: each line with its number, then the quiet streams and
     /// the tables.
     pub(crate) fn layout_plan(&mut self) {
         let layout = self.layout();
@@ -240,8 +240,8 @@ impl State {
         }
     }
 
-    /// `/output <id>`, which prints the table, or `/output <id> <field> <value>`, which changes
-    /// one field of it.
+    /// `/output-set <id>`, which prints the table, or `/output-set <id> <field> <value>`, which
+    /// changes one field of it.
     pub(crate) fn output(&mut self, text: &str) {
         let mut words = text.trim().splitn(3, char::is_whitespace);
         let id = words.next().unwrap_or_default();
@@ -276,7 +276,7 @@ impl State {
         }
     }
 
-    /// `/quiet`, which prints the quiet streams, or `/quiet <patterns>`, which sets them.
+    /// `/quiet-set`, which prints the quiet streams, or `/quiet-set <patterns>`, which sets them.
     pub(crate) fn quiet(&mut self, text: Option<&str>) {
         let Some(text) = text.map(str::trim).filter(|text| !text.is_empty()) else {
             let line = list_text("quiet", self.layout().quiet());
@@ -291,7 +291,7 @@ impl State {
         }
     }
 
-    /// The change of `/layout insert <number> <sentence>`.
+    /// The change of `/plan-insert <number> <sentence>`.
     pub(crate) fn layout_insert(&mut self, text: &str) {
         let parsed = text.split_once(' ').and_then(|(number, sentence)| {
             Some((number.parse::<usize>().ok()?, Step::parse(sentence.trim())))
@@ -304,13 +304,13 @@ impl State {
             None => {
                 self.notice(
                     Level::Warning,
-                    "/layout insert needs the number of the new line and a sentence",
+                    "/plan-insert needs the number of the new line and a sentence",
                 );
             }
         }
     }
 
-    /// The change of `/layout delete <line>`.
+    /// The change of `/plan-delete <line>`.
     pub(crate) fn layout_delete(&mut self, line: &str) {
         match LineRef::parse(line.trim()) {
             Ok(line) => self.change_layout(Change::Delete(line)),
@@ -320,10 +320,10 @@ impl State {
         }
     }
 
-    /// The change of `/layout edit <line> <sentence>`.
+    /// The change of `/plan-edit <line> <sentence>`.
     pub(crate) fn layout_edit(&mut self, text: &str) {
         let Some((line, sentence)) = text.split_once(' ') else {
-            self.notice(Level::Warning, "/layout edit needs a line and a sentence");
+            self.notice(Level::Warning, "/plan-edit needs a line and a sentence");
             return;
         };
         let change = LineRef::parse(line)
@@ -341,37 +341,37 @@ impl State {
         }
     }
 
-    /// `/layout use <name>`: the field `layout` of the device layer takes `name`.
+    /// `/layout-use <name>`: the field `layout` of the device layer takes `name`.
     pub(crate) fn layout_use(&mut self, name: &str) {
         if self.choice() != Choice::Default {
             self.notice(
                 Level::Warning,
-                "this world has a layout of its own, so the screen does not change. Use /layout here <name>",
+                "this world has a layout of its own, so the screen does not change. Use /layout-forget to remove it",
             );
         }
         self.choose_layout(Some(name.to_owned()), Choice::Default);
     }
 
-    /// `/layout here <name>`, or `/layout here` with no name.
-    pub(crate) fn layout_here(&mut self, name: Option<&str>) {
+    /// `/layout-use-world <name>`, or `/layout-forget` with no name.
+    pub(crate) fn world_layout(&mut self, name: Option<&str>) {
         let Some(world) = self.focused().map(str::to_owned) else {
             self.notice(
                 Level::Warning,
-                "no world has the focus, so /layout here sets no layout",
+                "there is no current world, so the layout of no world changes",
             );
             return;
         };
         let Ok(key) = world.parse::<WorldKey>() else {
             self.notice(
                 Level::Warning,
-                &format!("{world} is no world id, so /layout here sets no layout"),
+                &format!("{world} is no world id, so the layout of no world changes"),
             );
             return;
         };
         self.choose_layout(name.map(str::to_owned), Choice::Entry(key));
     }
 
-    /// `/layout save <name>`: the layout on the screen under `name`, which the
+    /// `/layout-save <name>`: the layout on the screen under `name`, which the
     /// choice in use then names.
     pub(crate) fn layout_save(&mut self, name: &str) {
         match LayoutName::new(name) {

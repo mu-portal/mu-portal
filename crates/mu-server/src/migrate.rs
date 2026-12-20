@@ -16,6 +16,10 @@ use toml_edit::DocumentMut;
 use crate::store::{client_error, is_layer_path, is_layout_path};
 use crate::write::{read_whole, write_copy, write_whole};
 
+mod command_names;
+
+pub use command_names::COMMAND_NAMES;
+
 /// The kind of configuration file that a step reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileKind {
@@ -67,7 +71,7 @@ pub struct Step {
 }
 
 /// The steps that the build ships, in the order in which they run.
-pub const STEPS: &[Step] = &[];
+pub const STEPS: &[Step] = &[COMMAND_NAMES];
 
 /// The check of a file of the kind `server.toml`, as the start and each reload run it.
 pub type ServerFileCheck<'a> = &'a dyn Fn(Option<&SnapEntry>) -> Result<(), String>;

@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: A modal draws over the panes and moves none
-The client SHALL show at most one modal. It SHALL draw the modal after every pane, the alert bar and the statusline, so the modal covers them. The client SHALL clear each cell under the modal before it draws the modal. Each pane SHALL keep its place and its rows. Each cell outside the modal SHALL show what it shows with no modal, in the style of `modal-backdrop` added to its own style. The completion menu and the history search SHALL add no backdrop.
+The client SHALL show at most one modal. It SHALL draw the modal after every pane, the alert bar and the statusline, so the modal covers them. The client SHALL clear each cell under the modal before it draws the modal. Each pane SHALL keep its place and its rows. Each cell outside the modal SHALL show what it shows with no modal, in the style of `modal-backdrop` added to its own style. The completion menu, the history search and the search view SHALL add no backdrop.
 
 #### Scenario: The panes keep their place
 - **GIVEN** the client runs on a screen of 80 columns and 24 rows with the fake world `alpha/aria`, and `main` shows the line `hello`
@@ -27,8 +27,13 @@ The client SHALL show at most one modal. It SHALL draw the modal after every pan
 - **WHEN** the user presses Ctrl+R
 - **THEN** a modal shows, and no cell outside it has the attribute `dim`
 
+#### Scenario: The search view has no backdrop
+- **GIVEN** `clients/global.toml` holds `[theme.modal-backdrop]` with `dim = true`
+- **WHEN** the user presses Ctrl+F
+- **THEN** the search view shows, and no cell outside it has the attribute `dim`
+
 ### Requirement: A modal scrolls its lines
-A modal SHALL open at its first line, and the history search at its last line. IF the lines of a modal do not fit, THEN the bottom row of its frame SHALL show the rows in view as `<first>-<last>/<count>`. The move entries `modal-up`, `modal-down`, `modal-page-up`, `modal-page-down`, `modal-top` and `modal-bottom` SHALL move the selection of the entry view and of the history search. The modal SHALL scroll the fewest lines that bring the selected row into view.
+A modal SHALL open at its first line, and the history search and the search view at their last. IF the lines of a modal do not fit, THEN the bottom row of its frame SHALL show the rows in view as `<first>-<last>/<count>`, except in the search view. The move entries `modal-up`, `modal-down`, `modal-page-up`, `modal-page-down`, `modal-top` and `modal-bottom` SHALL move the selection of the entry view and of the history search. The modal SHALL scroll the fewest lines that show the selected row.
 
 #### Scenario: Page down in the help
 - **GIVEN** the view is open in the help layout on a screen of 80 columns and 24 rows
@@ -154,7 +159,7 @@ The frame and one row of the completion menu need 3 columns and 3 rows. IF they 
 - **AND** the editor row still shows `/disc`
 
 ### Requirement: The completion menu has its own key context
-WHILE a modal of the kind `completion` is open, each key SHALL go to the completion context and not to the modal context. A key that the completion context binds SHALL run its entry. A printable character that it does not bind SHALL go to the editor. A paste SHALL close the menu and go to the editor. Each other key SHALL close the menu and then go to the keymap of the panes. A key that the panes bind to `send` or `editor-send-lines` SHALL only close the menu.
+WHILE a modal of the kind `completion` is open, each key SHALL go to the completion context and not to the modal context. A key that the completion context binds SHALL run its entry. A printable character that it does not bind SHALL go to the editor. A paste SHALL close the menu and go to the editor. Each other key SHALL close the menu and then go to the keymap of the panes. A key that the panes bind to `editor-send` or `editor-send-lines` SHALL only close the menu.
 
 #### Scenario: A letter reaches the editor
 - **GIVEN** the user typed `/dis` and pressed Ctrl+Space
@@ -178,7 +183,7 @@ WHILE a modal of the kind `completion` is open, each key SHALL go to the complet
 - **THEN** no modal shows, and the editor holds `/disc x`
 
 ### Requirement: The content of a modal gives its size
-Except for the history search, a modal SHALL be as wide as its longest line, plus 2 columns of frame and 2 of padding. The title of the completion menu SHALL count as one of its lines. Its height SHALL be its lines, plus 2 rows of frame. The lines of the entry view SHALL be its filter row and the rows of its full help layout. The entry view SHALL leave 2 columns left and right, and 1 row above and below. If it does not fit, it SHALL fill that space. The client SHALL center it.
+Except the history search and the search view, a modal SHALL be as wide as its longest line, plus 2 columns of frame and 2 of padding. The title of the completion menu SHALL count as one of its lines. Its height SHALL be its lines, plus 2 rows of frame. The lines of the entry view SHALL be its filter row and the rows of its full help layout. The entry view SHALL leave 2 columns left and right, and 1 row above and below. If it does not fit, it SHALL fill that space. The client SHALL center it.
 
 #### Scenario: A modal in the center
 - **GIVEN** the client runs on a screen of 120 columns and 40 rows

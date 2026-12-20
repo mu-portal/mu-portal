@@ -623,7 +623,7 @@ fn shown(id: &BlockId, table: &OutputTable) -> String {
     let worlds = if table.all_worlds {
         "all worlds"
     } else {
-        "the world in focus"
+        "the current world"
     };
     let streams = if patterns.len() == 1 {
         "stream"
@@ -651,9 +651,9 @@ pub fn describe(layout: &Layout, width: u16, height: u16) -> Vec<Described> {
             let source = match step.kind {
                 BlockKind::Tabs => "one tab for each world of the server".to_owned(),
                 BlockKind::Editor => {
-                    "the text that the player types for the world in focus".to_owned()
+                    "the text that the player types for the current world".to_owned()
                 }
-                BlockKind::Statusline => "the segments of the world in focus".to_owned(),
+                BlockKind::Statusline => "the segments of the current world".to_owned(),
                 BlockKind::Output => shown(&step.id, &layout.table(&step.id)),
             };
             Described {

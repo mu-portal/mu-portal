@@ -481,7 +481,7 @@ fn command(text: &str) -> (String, Vec<Effect>, String) {
 
 #[test]
 fn connect_with_a_trailing_space_takes_the_world_in_focus() {
-    let (input, effects, _) = command("/connect ");
+    let (input, effects, _) = command("/world-connect ");
     assert_eq!(
         (input.as_str(), effects),
         (
@@ -513,23 +513,23 @@ fn a_space_after_the_slash_is_an_unknown_command() {
 
 #[test]
 fn quit_with_an_argument_is_a_bad_command() {
-    let (input, effects, notice) = command("/quit now");
+    let (input, effects, notice) = command("/client-quit now");
     assert_eq!(
         (
             input.as_str(),
             effects,
             notice.contains("takes no argument")
         ),
-        ("/quit now", vec![], true)
+        ("/client-quit now", vec![], true)
     );
 }
 
 #[test]
-fn ignore_is_not_a_command() {
-    let (input, effects, notice) = command("/ignore");
+fn an_editing_entry_is_not_a_command() {
+    let (input, effects, notice) = command("/editor-newline");
     assert_eq!(
         (input.as_str(), effects, notice.contains("not a command")),
-        ("/ignore", vec![], true)
+        ("/editor-newline", vec![], true)
     );
 }
 
@@ -537,9 +537,9 @@ proptest::proptest! {
     #[test]
     fn trailing_spaces_are_no_argument(spaces in 0usize..8, world in proptest::bool::ANY) {
         let (text, expected) = if world {
-            (format!("/disconnect beta/bryn{}", " ".repeat(spaces)), "beta/bryn")
+            (format!("/world-disconnect beta/bryn{}", " ".repeat(spaces)), "beta/bryn")
         } else {
-            (format!("/disconnect{}", " ".repeat(spaces)), "alpha/aria")
+            (format!("/world-disconnect{}", " ".repeat(spaces)), "alpha/aria")
         };
         let (input, effects, _) = command(&text);
         proptest::prop_assert_eq!(
@@ -1262,7 +1262,7 @@ fn a_layout_argument_lists_the_layouts() {
 #[test]
 fn a_save_from_a_built_in_layout_takes_the_device_name() {
     let mut model = laptop();
-    let effects = run_command(&mut model, "/pane hide tabs");
+    let effects = run_command(&mut model, "/block-hide tabs");
     assert_eq!(
         effects,
         [Effect::SaveLayout {
@@ -1288,7 +1288,7 @@ fn a_save_from_the_built_in_layout_of_a_world_sets_its_entry() {
     let mut config = config;
     "default".clone_into(&mut config.world_layouts[0].name);
     configure(&mut model, config);
-    let effects = run_command(&mut model, "/pane hide tabs");
+    let effects = run_command(&mut model, "/block-hide tabs");
     assert_eq!(
         effects,
         [Effect::SaveLayout {
@@ -1315,7 +1315,7 @@ fn a_save_to_a_player_layout_keeps_its_name() {
     let mut config = layout_config(&["output", "editor below main"], &[], &["world"], &[]);
     "mine".clone_into(&mut config.layout_name);
     configure(&mut model, config);
-    let effects = run_command(&mut model, "/place tabs at top");
+    let effects = run_command(&mut model, "/block-place tabs at top");
     assert_eq!(
         effects,
         [Effect::SaveLayout {
@@ -1334,7 +1334,7 @@ fn a_failed_save_puts_the_layout_back() {
     let mut config = layout_config(DEFAULT, &[], &["world"], &[]);
     "default".clone_into(&mut config.layout_name);
     configure(&mut model, config);
-    run_command(&mut model, "/pane hide tabs");
+    run_command(&mut model, "/block-hide tabs");
     assert_eq!(model.layout_name(), "laptop");
     let effects = update(
         &mut model,
@@ -1355,13 +1355,13 @@ fn a_change_after_a_failed_save_sets_the_choice_again() {
     let mut config = layout_config(DEFAULT, &[], &["world"], &[]);
     "default".clone_into(&mut config.layout_name);
     configure(&mut model, config);
-    run_command(&mut model, "/pane hide tabs");
+    run_command(&mut model, "/block-hide tabs");
     update(
         &mut model,
         Msg::LayoutSaved(Err(LayoutError::Failed("down".to_owned()))),
     );
     // The layout is the built-in one again, so the next save sets the choice of the device.
-    let effects = run_command(&mut model, "/pane hide tabs");
+    let effects = run_command(&mut model, "/block-hide tabs");
     assert!(
         matches!(
             effects.as_slice(),
@@ -1374,7 +1374,7 @@ fn a_change_after_a_failed_save_sets_the_choice_again() {
 #[test]
 fn a_failed_save_with_no_configuration_gives_the_default_layout() {
     let mut model = laptop();
-    run_command(&mut model, "/pane hide tabs");
+    run_command(&mut model, "/block-hide tabs");
     let effects = update(
         &mut model,
         Msg::LayoutSaved(Err(LayoutError::Failed("down".to_owned()))),
@@ -1387,20 +1387,20 @@ fn a_failed_save_with_no_configuration_gives_the_default_layout() {
 #[test]
 fn a_device_with_no_good_layout_name_does_not_save() {
     let mut model = model().with_device("default");
-    let effects = run_command(&mut model, "/pane hide tabs");
+    let effects = run_command(&mut model, "/block-hide tabs");
     assert_eq!(effects, []);
     assert_eq!(
         model.layout().lines(),
         ["output", "editor below main", "statusline below editor",]
     );
-    assert_eq!(notices_of(&model, "/layout save"), 1);
+    assert_eq!(notices_of(&model, "/layout-save"), 1);
 }
 
 #[test]
 fn layout_list_asks_the_server() {
     let mut model = laptop();
     assert_eq!(
-        run_command(&mut model, "/layout list"),
+        run_command(&mut model, "/layout-list"),
         [Effect::ListLayouts { next: None }]
     );
 }
@@ -1423,7 +1423,7 @@ fn the_next_layout_wraps() {
     let mut model = laptop();
     let names = vec!["default".to_owned(), "focus".to_owned()];
     let next = |model: &mut Client| {
-        let asked = run_command(model, "/layout next");
+        let asked = run_command(model, "/layout-next");
         let [Effect::ListLayouts { next: Some(next) }] = &asked[..] else {
             panic!("{asked:?}");
         };
@@ -1449,19 +1449,23 @@ fn the_next_layout_wraps() {
 }
 
 #[test]
-fn layout_here_sets_the_entry_of_the_world_in_focus() {
+fn layout_use_world_sets_the_entry_of_the_current_world() {
     let mut model = laptop();
     assert_eq!(
-        run_command(&mut model, "/layout here focus"),
+        run_command(&mut model, "/layout-use-world focus"),
         [Effect::UseLayout {
             device: "laptop".to_owned(),
             name: Some("focus".to_owned()),
             choice: aria_entry(),
         }]
     );
-    update(&mut model, Msg::LayoutSaved(Ok(None)));
+}
+
+#[test]
+fn layout_forget_removes_the_entry_of_the_current_world() {
+    let mut model = laptop();
     assert_eq!(
-        run_command(&mut model, "/layout here"),
+        run_command(&mut model, "/layout-forget"),
         [Effect::UseLayout {
             device: "laptop".to_owned(),
             name: None,
@@ -1508,7 +1512,7 @@ fn the_last_good_layout_comes_back() {
     store_hash(&mut model, "h2");
     update(&mut model, Msg::Config(Ok(Box::new(bad))));
     assert_eq!(model.layout().lines(), DEFAULT[..4]);
-    run_command(&mut model, "/pane hide tabs");
+    run_command(&mut model, "/block-hide tabs");
     update(
         &mut model,
         Msg::LayoutSaved(Err(LayoutError::Failed("down".to_owned()))),
@@ -1898,9 +1902,9 @@ fn a_pane_of_all_worlds_stays_at_a_focus_change() {
 #[test]
 fn a_place_command_with_the_scope() {
     let mut model = model();
-    run_command(&mut model, "/place output as notices right of main");
-    run_command(&mut model, "/output notices worlds all");
-    run_command(&mut model, "/focus nowhere/nobody");
+    run_command(&mut model, "/block-place output as notices right of main");
+    run_command(&mut model, "/output-set notices worlds all");
+    run_command(&mut model, "/world-switch nowhere/nobody");
     let rows = rows_of(&mut model, "notices");
     let text: String = rows.concat().split_whitespace().collect();
     assert!(
@@ -1913,10 +1917,28 @@ fn a_place_command_with_the_scope() {
 }
 
 #[test]
+fn the_current_world_in_an_output_command() {
+    let mut model = model();
+    run_command(&mut model, "/block-place output as notices right of main");
+    run_command(&mut model, "/output-set notices worlds all");
+    run_command(&mut model, "/output-set notices worlds focus");
+    run_command(&mut model, "/output-set notices worlds current");
+    run_command(&mut model, "/world-switch nowhere/nobody");
+    let rows = rows_of(&mut model, "notices");
+    assert!(
+        notices_of(&model, "worlds all or worlds current") == 1
+            && rows.iter().any(|row| row.contains("nowhere/nobody"))
+            && !rows.iter().any(|row| row.starts_with("alpha/aria: ")),
+        "{rows:?} {:?}",
+        model.notices()
+    );
+}
+
+#[test]
 fn a_notice_in_a_pane_of_all_worlds_has_its_world() {
     let mut model = model();
     with_layouts(&mut model, NOTICES_OF_ALL, &[]);
-    run_command(&mut model, "/focus nowhere/nobody");
+    run_command(&mut model, "/world-switch nowhere/nobody");
     let rows = rows_of(&mut model, "notices");
     assert_eq!(
         count(&rows, |row| row
@@ -2435,7 +2457,7 @@ fn no_mark() {
     run_command(&mut model, "/nosuch");
     support::dismiss(&mut model);
     clear_input(&mut model);
-    run_command(&mut model, "/layout list");
+    run_command(&mut model, "/layout-list");
     update(
         &mut model,
         Msg::Layouts {
@@ -2885,7 +2907,14 @@ fn any_input() -> impl Strategy<Value = Input> {
 fn closes_or_quits(code: KeyCode, held: Modifiers) -> bool {
     let event = termina::event::KeyEvent::new(code, held);
     mu_tui::Keymap::modal().get(&event).is_some_and(|entry| {
-        ["modal-run", "modal-close", "help", "commands", "quit"].contains(&entry.entry().name)
+        [
+            "modal-run",
+            "modal-close",
+            "help-toggle",
+            "commands-toggle",
+            "client-quit",
+        ]
+        .contains(&entry.entry().name)
     })
 }
 
@@ -2896,7 +2925,7 @@ proptest! {
     ) {
         let mut model = model();
         type_text(&mut model, "draft");
-        update(&mut model, Msg::Run { entry: mu_tui::EntryId::named("send").unwrap(), arg: None });
+        update(&mut model, Msg::Run { entry: mu_tui::EntryId::named("editor-send").unwrap(), arg: None });
         type_text(&mut model, "kept");
         draw_at(&mut model, 80, 24);
         open_help(&mut model);
@@ -2957,7 +2986,7 @@ fn the_wheel_scrolls_the_modal() {
     let mut model = help_at(80, 24);
     mouse(&mut model, MouseEventKind::ScrollDown, 40, 12);
     assert!(
-        selected(&model).starts_with("send-lines "),
+        selected(&model).starts_with("editor-send-lines "),
         "{}",
         selected(&model)
     );
@@ -2970,7 +2999,7 @@ fn the_wheel_moves_the_selection() {
     open_palette(&mut model);
     mouse(&mut model, MouseEventKind::ScrollDown, 40, 12);
     assert!(
-        selected(&model).starts_with("send-lines "),
+        selected(&model).starts_with("editor-send-lines "),
         "{}",
         selected(&model)
     );
@@ -3006,7 +3035,7 @@ fn down_moves_one_line() {
     update(
         &mut model,
         Msg::Run {
-            entry: mu_tui::EntryId::named("send").unwrap(),
+            entry: mu_tui::EntryId::named("editor-send").unwrap(),
             arg: None,
         },
     );
@@ -3022,7 +3051,7 @@ fn down_moves_one_line() {
     assert!(
         walked == "draft"
             && moved == 0
-            && row.starts_with("send-lines ")
+            && row.starts_with("editor-send-lines ")
             && model.input() == "draft",
         "{row}"
     );
@@ -3038,7 +3067,9 @@ fn down_moves_the_selection() {
     let second = selected(&model);
     press(&mut model, KeyCode::Escape, Modifiers::NONE);
     assert!(
-        first.starts_with("send ") && second.starts_with("send-lines ") && model.input() == "kept",
+        first.starts_with("editor-send ")
+            && second.starts_with("editor-send-lines ")
+            && model.input() == "kept",
         "{first} / {second}"
     );
 }
@@ -3058,13 +3089,13 @@ fn down_skips_the_empty_row_and_the_heading() {
     };
     select(&mut model, id.entry().name);
     press(&mut model, KeyCode::Down, Modifiers::NONE);
-    let first_history = mu_tui::ENTRIES
+    let first_completion = mu_tui::ENTRIES
         .iter()
-        .find(|entry| entry.group == mu_tui::Group::History)
+        .find(|entry| entry.group == mu_tui::Group::Completion)
         .unwrap()
         .name;
     assert!(
-        selected(&model).starts_with(&format!("{first_history} ")),
+        selected(&model).starts_with(&format!("{first_completion} ")),
         "{}",
         selected(&model)
     );
@@ -3137,7 +3168,7 @@ fn up_at_the_first_entry() {
         press(&mut model, code, Modifiers::NONE);
     }
     assert!(
-        offset(&model) == 0 && selected(&model) == first && first.starts_with("send "),
+        offset(&model) == 0 && selected(&model) == first && first.starts_with("editor-send "),
         "{first}"
     );
 }
@@ -3200,12 +3231,12 @@ proptest! {
 fn slash_help_opens_the_help_layout() {
     let mut model = model();
     let before = block_rows(&mut model, "main");
-    run_command(&mut model, "/help");
+    run_command(&mut model, "/help-toggle");
     let rows = row_texts(&model);
     let worlds = rows.iter().position(|row| row == "── Worlds ");
     let connect = rows
         .iter()
-        .position(|row| row.starts_with("connect [world]"));
+        .position(|row| row.starts_with("world-connect [world]"));
     let title = title(&model);
     press(&mut model, KeyCode::Escape, Modifiers::NONE);
     let after = block_rows(&mut model, "main");
@@ -3234,8 +3265,17 @@ fn the_groups_are_in_order() {
     assert_eq!(
         headings,
         [
-            "Editor", "History", "Scroll", "Focus", "Worlds", "Panes", "Layouts", "Arrange",
-            "Modal", "Client"
+            "Editor",
+            "Completion",
+            "History",
+            "Scroll",
+            "Search",
+            "Worlds",
+            "Blocks",
+            "Layouts",
+            "Arrange",
+            "Modal",
+            "Client"
         ]
     );
 }
@@ -3251,7 +3291,7 @@ fn the_keys_of_an_entry() {
             .cloned()
             .unwrap_or_default()
     };
-    let (send, quit) = (row_of("send"), row_of("quit"));
+    let (send, quit) = (row_of("editor-send"), row_of("client-quit"));
     assert!(
         send.contains("enter, ctrl+m") && quit.contains("ctrl+c, ctrl+d"),
         "{send} / {quit}"
@@ -3282,7 +3322,7 @@ fn ctrl_shift_p_opens_the_palette() {
     let rows = row_texts(&model);
     assert!(
         title(&model) == "Commands"
-            && first_entry(&model).starts_with("send ")
+            && first_entry(&model).starts_with("editor-send ")
             && !rows.iter().any(|row| row.contains("──")),
         "{rows:?}"
     );
@@ -3299,9 +3339,9 @@ fn the_palette_lists_no_modal_entry() {
     open_help(&mut model);
     let help = row_texts(&model);
     assert!(
-        !palette
-            .iter()
-            .any(|row| row.starts_with("modal-") || row.starts_with("arrange-"))
+        !palette.iter().any(|row| row.starts_with("modal-")
+            || (row.starts_with("arrange-") && !row.starts_with("arrange-start")))
+            && palette.iter().any(|row| row.starts_with("arrange-start"))
             && closed
             && help.iter().any(|row| row.starts_with("modal-run"))
             && help.iter().any(|row| row.starts_with("arrange-save")),
@@ -3360,7 +3400,7 @@ fn backspace_on_an_empty_filter() {
     press(&mut model, KeyCode::Backspace, Modifiers::NONE);
     let filter = filter_row(&mut model);
     assert!(
-        filter.contains("type to filter") && selected(&model).starts_with("send-lines "),
+        filter.contains("type to filter") && selected(&model).starts_with("editor-send-lines "),
         "{filter} / {}",
         selected(&model)
     );
@@ -3389,7 +3429,8 @@ fn a_filter_in_the_help() {
     type_text(&mut model, "discon");
     let rows = row_texts(&model);
     assert!(
-        first_entry(&model).starts_with("disconnect") && !rows.iter().any(|row| row.contains("──")),
+        first_entry(&model).starts_with("world-disconnect")
+            && !rows.iter().any(|row| row.contains("──")),
         "{rows:?}"
     );
 }
@@ -3405,7 +3446,7 @@ fn case_does_not_matter() {
     }
     type_text(&mut model, "undo");
     assert!(
-        upper == ["no match"] && first_entry(&model).starts_with("undo "),
+        upper == ["no match"] && first_entry(&model).starts_with("editor-undo "),
         "{upper:?} / {}",
         first_entry(&model)
     );
@@ -3435,17 +3476,17 @@ fn enter_in_the_help_runs_nothing() {
     press(&mut model, KeyCode::Escape, Modifiers::NONE);
     assert_eq!(
         (shown.as_str(), effects, model.input().as_str()),
-        ("send", vec![], "hi")
+        ("editor-send", vec![], "hi")
     );
 }
 
-/// Opens the help at 80 by 24, types `conn`, selects `connect` and opens its page.
+/// Opens the help at 80 by 24, types `conn`, selects `world-connect` and opens its page.
 fn page_of_connect() -> Client {
     let mut model = help_at(80, 24);
     type_text(&mut model, "conn");
-    select(&mut model, "connect");
+    select(&mut model, "world-connect");
     assert_eq!(press(&mut model, KeyCode::Enter, Modifiers::NONE), []);
-    assert_eq!(title(&model), "connect");
+    assert_eq!(title(&model), "world-connect");
     model
 }
 
@@ -3456,7 +3497,7 @@ fn esc_returns_to_the_help() {
     assert!(
         title(&model) == "Help"
             && filter_row(&mut model) == "> conn"
-            && selected(&model).starts_with("connect "),
+            && selected(&model).starts_with("world-connect "),
         "{}",
         selected(&model)
     );
@@ -3494,9 +3535,9 @@ fn keys_do_nothing_on_the_page() {
     press(&mut model, KeyCode::Escape, Modifiers::NONE);
     assert!(
         effects.is_empty()
-            && shown == "connect"
+            && shown == "world-connect"
             && filter_row(&mut model) == "> conn"
-            && selected(&model).starts_with("connect "),
+            && selected(&model).starts_with("world-connect "),
         "{shown} {effects:?} {}",
         selected(&model)
     );
@@ -3522,7 +3563,7 @@ fn ctrl_shift_p_on_the_page() {
 #[test]
 fn run_an_entry_from_the_palette() {
     let mut model = model();
-    let effects = run_in_palette(&mut model, "focus-next", "focus-next");
+    let effects = run_in_palette(&mut model, "world-next", "world-next");
     assert_eq!(
         (model.modal().is_none(), effects, model.focused()),
         (true, vec![], Some("beta/bryn"))
@@ -3533,7 +3574,7 @@ fn run_an_entry_from_the_palette() {
 fn run_an_editing_entry() {
     let mut model = model();
     paste(&mut model, "hi");
-    run_in_palette(&mut model, "undo", "undo");
+    run_in_palette(&mut model, "editor-undo", "editor-undo");
     assert_eq!(
         (model.modal().is_none(), model.input().as_str()),
         (true, "")
@@ -3543,14 +3584,14 @@ fn run_an_editing_entry() {
 #[test]
 fn help_from_the_palette() {
     let mut model = model();
-    run_in_palette(&mut model, "help", "help");
+    run_in_palette(&mut model, "help-toggle", "help-toggle");
     assert_eq!(title(&model), "Help");
 }
 
 #[test]
 fn quit_from_the_palette() {
     let mut model = model();
-    let effects = run_in_palette(&mut model, "quit", "quit");
+    let effects = run_in_palette(&mut model, "client-quit", "client-quit");
     assert_eq!(effects, [Effect::Quit]);
 }
 
@@ -3571,7 +3612,7 @@ fn the_argument_step_ranks_prefixes_first() {
         "xan/x".to_owned(),
         "anx/x".to_owned(),
     ]));
-    run_in_palette(&mut model, "focus", "focus");
+    run_in_palette(&mut model, "world-switch", "world-switch");
     type_text(&mut model, "an");
     assert_eq!(row_texts(&model), ["anx/x", "xan/x"]);
 }
@@ -3579,11 +3620,11 @@ fn the_argument_step_ranks_prefixes_first() {
 #[test]
 fn the_title_of_the_step() {
     let mut model = model();
-    run_in_palette(&mut model, "connect", "connect");
+    run_in_palette(&mut model, "world-connect", "world-connect");
     assert_eq!(
         (title(&model), row_texts(&model)),
         (
-            "connect".to_owned(),
+            "world-connect".to_owned(),
             vec!["alpha/aria".to_owned(), "beta/bryn".to_owned()]
         )
     );
@@ -3592,14 +3633,14 @@ fn the_title_of_the_step() {
 #[test]
 fn esc_returns_to_the_list() {
     let mut model = model();
-    run_in_palette(&mut model, "conn", "connect");
+    run_in_palette(&mut model, "conn", "world-connect");
     let step = title(&model);
     press(&mut model, KeyCode::Escape, Modifiers::NONE);
     assert!(
-        step == "connect"
+        step == "world-connect"
             && title(&model) == "Commands"
             && filter_row(&mut model) == "> conn"
-            && selected(&model).starts_with("connect "),
+            && selected(&model).starts_with("world-connect "),
         "{}",
         selected(&model)
     );
@@ -3608,7 +3649,7 @@ fn esc_returns_to_the_list() {
 #[test]
 fn f1_in_the_argument_step() {
     let mut model = model();
-    run_in_palette(&mut model, "conn", "connect");
+    run_in_palette(&mut model, "conn", "world-connect");
     press(&mut model, KeyCode::Function(1), Modifiers::NONE);
     assert_eq!(
         (title(&model), filter_row(&mut model)),
@@ -3619,7 +3660,7 @@ fn f1_in_the_argument_step() {
 #[test]
 fn pick_a_world() {
     let mut model = model();
-    run_in_palette(&mut model, "focus", "focus");
+    run_in_palette(&mut model, "world-switch", "world-switch");
     type_text(&mut model, "bry");
     let effects = press(&mut model, KeyCode::Enter, Modifiers::NONE);
     assert_eq!(
@@ -3647,7 +3688,7 @@ fn text_for_a_text_argument() {
 #[test]
 fn an_optional_argument_left_empty() {
     let mut model = model();
-    run_in_palette(&mut model, "disconnect", "disconnect");
+    run_in_palette(&mut model, "world-disconnect", "world-disconnect");
     let effects = press(&mut model, KeyCode::Enter, Modifiers::NONE);
     assert_eq!(
         (model.modal().is_none(), effects),
@@ -3664,18 +3705,18 @@ fn an_optional_argument_left_empty() {
 fn a_required_argument_left_empty() {
     let mut model = model();
     let before = model.layout().lines();
-    run_in_palette(&mut model, "pane-hide", "pane-hide");
+    run_in_palette(&mut model, "block-hide", "block-hide");
     let effects = press(&mut model, KeyCode::Enter, Modifiers::NONE);
     assert_eq!(
         (title(&model), effects, model.layout().lines()),
-        ("pane-hide".to_owned(), vec![], before)
+        ("block-hide".to_owned(), vec![], before)
     );
 }
 
 #[test]
 fn text_that_matches_no_value() {
     let mut model = model();
-    run_in_palette(&mut model, "focus", "focus");
+    run_in_palette(&mut model, "world-switch", "world-switch");
     type_text(&mut model, "zzz");
     press(&mut model, KeyCode::Enter, Modifiers::NONE);
     let rows = block_rows(&mut model, "main");
@@ -3694,7 +3735,7 @@ fn down_selects_the_first_value() {
     let mut model = model();
     press(&mut model, KeyCode::Right, Modifiers::ALT);
     assert_eq!(model.focused(), Some("beta/bryn"));
-    run_in_palette(&mut model, "focus", "focus");
+    run_in_palette(&mut model, "world-switch", "world-switch");
     press(&mut model, KeyCode::Down, Modifiers::NONE);
     press(&mut model, KeyCode::Enter, Modifiers::NONE);
     assert_eq!(
@@ -3706,7 +3747,7 @@ fn down_selects_the_first_value() {
 #[test]
 fn up_selects_the_last_value() {
     let mut model = model();
-    run_in_palette(&mut model, "focus", "focus");
+    run_in_palette(&mut model, "world-switch", "world-switch");
     press(&mut model, KeyCode::Up, Modifiers::NONE);
     press(&mut model, KeyCode::Enter, Modifiers::NONE);
     assert_eq!(
@@ -3735,7 +3776,7 @@ fn home_shows_the_first_heading() {
     assert_eq!(press(&mut model, KeyCode::End, Modifiers::NONE), []);
     assert_eq!(press(&mut model, KeyCode::Home, Modifiers::NONE), []);
     assert!(
-        offset(&model) == 0 && selected(&model).starts_with("send "),
+        offset(&model) == 0 && selected(&model).starts_with("editor-send "),
         "{}",
         offset(&model)
     );
@@ -3767,7 +3808,7 @@ fn a_mark_on_a_combined_character() {
     );
     // The second value holds `e` and a combining acute accent: two characters, one grapheme.
     view.open_step(
-        EntryId::named("connect").expect("connect"),
+        EntryId::named("world-connect").expect("world-connect"),
         vec!["cafe\u{301}x".to_owned()],
     );
     view.type_text("x");
@@ -3819,24 +3860,29 @@ fn the_tiers_of_the_ranking() {
     }
     let mut model = model();
     open_help(&mut model);
-    type_text(&mut model, "edit");
-    let first: Vec<String> = row_texts(&model)
+    type_text(&mut model, "search");
+    let names: Vec<String> = row_texts(&model)
         .into_iter()
-        .take(2)
         .map(|row| row.split(' ').next().unwrap_or_default().to_owned())
         .collect();
-    assert_eq!(first, ["editor-next", "layout-edit"]);
+    assert_eq!(
+        (
+            names.first().map(String::as_str),
+            names.last().map(String::as_str)
+        ),
+        (Some("search-open"), Some("history-search"))
+    );
 }
 
 #[test]
 fn a_whole_name_ranks_first() {
     use mu_model::rank::rank_words;
-    let texts = ["focus-1", "focus-next", "focus"];
-    let ranked: Vec<&str> = rank_words("focus", &texts)
+    let texts = ["world-switch-1", "world-switch-2", "world-switch"];
+    let ranked: Vec<&str> = rank_words("world-switch", &texts)
         .into_iter()
         .map(|(place, _)| texts[place])
         .collect();
-    assert_eq!(ranked.first(), Some(&"focus"));
+    assert_eq!(ranked, ["world-switch", "world-switch-1", "world-switch-2"]);
 }
 
 #[test]
@@ -3850,7 +3896,7 @@ fn a_click_into_another_editor_forgets_the_completion() {
         let mut model = model();
         configure(&mut model, layout_config(two, &[], &["world"], &[]));
         if held {
-            type_text(&mut model, "/focus be");
+            type_text(&mut model, "/world-switch be");
             for generation in 0..64 {
                 update(&mut model, Msg::Ghost(generation));
             }
@@ -3895,12 +3941,12 @@ fn editor_next(model: &mut Client) {
 fn editor_next_forgets_the_completion() {
     // The completion takes two steps of the history of its editor, and one undo takes both back.
     let after_undo = |typed: &str, completes: bool| {
-        let mut model = two_editors("/disconnect ");
+        let mut model = two_editors("/world-disconnect ");
         type_text(&mut model, typed);
         if completes {
             press(&mut model, KeyCode::Tab, Modifiers::NONE);
         }
-        assert_eq!(model.input(), "/disconnect ");
+        assert_eq!(model.input(), "/world-disconnect ");
         editor_next(&mut model);
         assert_eq!(model.input_id().to_string(), "scratch");
         press(&mut model, KeyCode::Char('z'), Modifiers::CONTROL);
@@ -3908,20 +3954,20 @@ fn editor_next_forgets_the_completion() {
     };
     assert_eq!(
         after_undo("/isconn", true),
-        after_undo("/disconnect ", false)
+        after_undo("/world-disconnect ", false)
     );
 }
 
 #[test]
 fn a_click_into_an_editor_with_the_same_text_forgets_the_completion() {
     let after_click = |shown: bool| {
-        let mut model = two_editors("/focus be");
-        type_text(&mut model, "/focus be");
+        let mut model = two_editors("/world-switch be");
+        type_text(&mut model, "/world-switch be");
         if shown {
             for generation in 0..64 {
                 update(&mut model, Msg::Ghost(generation));
             }
-            assert_ne!(block_rows(&mut model, "editor"), ["/focus be"]);
+            assert_ne!(block_rows(&mut model, "editor"), ["/world-switch be"]);
         }
         draw_at(&mut model, 80, 24);
         let (left, _, top, _) = support::rect_of(&model, "scratch");
@@ -3936,7 +3982,7 @@ fn a_click_into_an_editor_with_the_same_text_forgets_the_completion() {
 #[test]
 fn a_click_into_the_same_editor_keeps_the_completion() {
     let mut model = model();
-    let text = "/focus-";
+    let text = "/world-switch-";
     type_text(&mut model, text);
     let cursor = u32::try_from(text.len()).unwrap();
     let matches = model.core.matches(text.to_owned(), cursor).unwrap();
@@ -4033,7 +4079,7 @@ fn a_focus_that_moves_from_a_removed_world_is_told() {
     assert_eq!(
         notices_of(
             &model,
-            "beta/bryn left the list, so alpha/aria has the focus"
+            "beta/bryn left the list, so alpha/aria is the current world"
         ),
         1
     );
@@ -4108,7 +4154,7 @@ fn the_last_world_leaves() {
             && model.focused().is_none()
             && rows
                 .iter()
-                .any(|row| row.contains("no world has the focus")),
+                .any(|row| row.contains("there is no current world")),
         "{effects:?} {rows:?}"
     );
 }
@@ -4389,7 +4435,7 @@ fn one_wait_of_the_box_at_a_time() {
 #[test]
 fn a_key_sequence_quits_during_a_catch_up() {
     let mut model = model();
-    let keys: &[(&str, &str)] = &[("leader q", "quit")];
+    let keys: &[(&str, &str)] = &[("leader q", "client-quit")];
     support::bind_keys(&mut model, &[(mu_config::KeyContext::Panes, keys)]);
     stream(&mut model, reset_to(1, 3));
     let mut effects = Vec::new();
@@ -4430,7 +4476,7 @@ fn no_key_crosses_the_live_point() {
 fn a_quit_armed_before_the_reset() {
     let mut model = model();
     run_command(&mut model, "one");
-    let armed = run_command(&mut model, "/quit");
+    let armed = run_command(&mut model, "/client-quit");
     assert!(!armed.contains(&Effect::Quit), "{armed:?}");
     stream(&mut model, reset_to(1, 3));
     let effects = update(&mut model, ctrl_c());
@@ -4547,7 +4593,7 @@ fn a_held_send_of_lines_keeps_the_lines() {
     type_text(&mut model, "x");
     replay(&mut model, [1]);
     paste(&mut model, "one\ntwo");
-    let entry = mu_tui::EntryId::named("send-lines").unwrap();
+    let entry = mu_tui::EntryId::named("editor-send-lines").unwrap();
     let effects = update(&mut model, Msg::Run { entry, arg: None });
     assert!(
         !effects.iter().any(|e| matches!(e, Effect::Send(_))),
@@ -4561,7 +4607,7 @@ fn a_command_leaves_the_held_send() {
     let mut model = catching_up(1);
     type_text(&mut model, "x");
     replay(&mut model, [1]);
-    assert_ne!(run_command(&mut model, "/connect"), []);
+    assert_ne!(run_command(&mut model, "/world-connect"), []);
     assert_eq!(model.input(), "");
     let effects = run_command(&mut model, "look");
     assert_eq!(model.input(), "look");
@@ -4831,12 +4877,12 @@ proptest::proptest! {
         proptest::prop_assert_eq!(model.layout().lines(), quiet.layout().lines());
         proptest::prop_assert_eq!(model.input(), quiet.input());
         proptest::prop_assert_eq!(model.input_id(), quiet.input_id());
-        // The frame shows the world in focus and the scroll position.
+        // The frame shows the current world and the scroll position.
         proptest::prop_assert_eq!(draw_at(&mut model, 80, 24), draw_at(&mut quiet, 80, 24));
     }
 }
 
-// The tables of a layout: what an output shows and omits, `/output` and `/quiet`.
+// The tables of a layout: what an output shows and omits, `/output-set` and `/quiet-set`.
 
 const COMMS_BESIDE: &[&str] = &[
     "output",
@@ -4984,10 +5030,10 @@ fn a_bad_table_from_the_server_keeps_the_layout() {
 #[test]
 fn name_the_streams_of_a_new_pane() {
     let mut model = laptop();
-    run_command(&mut model, "/place output as comms right of main");
+    run_command(&mut model, "/block-place output as comms right of main");
     let version = LayoutVersion::named("v1".to_owned());
     update(&mut model, Msg::LayoutSaved(Ok(version)));
-    let effects = run_command(&mut model, "/output comms show chan-*, pages");
+    let effects = run_command(&mut model, "/output-set comms show chan-*, pages");
     let saved = effects.iter().find_map(|effect| match effect {
         Effect::SaveLayout { plan, .. } => plan.outputs.get("comms"),
         _ => None,
@@ -4996,7 +5042,7 @@ fn name_the_streams_of_a_new_pane() {
         saved.and_then(|table| table.show.clone()),
         Some(texts(&["chan-*", "pages"]))
     );
-    run_command(&mut model, "/output comms");
+    run_command(&mut model, "/output-set comms");
     let screen = whole_screen(&mut model);
     assert!(screen.contains(r#"show = ["chan-*", "pages"]"#), "{screen}");
 }
@@ -5005,23 +5051,23 @@ fn name_the_streams_of_a_new_pane() {
 fn back_to_the_default_drops_the_table() {
     let mut model = laptop();
     with_layouts(&mut model, COMMS_BESIDE, &[]);
-    run_command(&mut model, "/output comms show");
-    run_command(&mut model, "/output comms omit");
+    run_command(&mut model, "/output-set comms show");
+    run_command(&mut model, "/output-set comms omit");
     assert!(model.layout().outputs().is_empty());
 }
 
 #[test]
 fn a_table_change_that_is_refused_changes_nothing() {
     for (command, word) in [
-        ("/output comm show chan-*", "comm"),
-        ("/output main omit notices", "notices"),
-        ("/output main omit !pages", "!pages"),
-        ("/output main worlds some", "worlds"),
+        ("/output-set comm show chan-*", "comm"),
+        ("/output-set main omit notices", "notices"),
+        ("/output-set main omit !pages", "!pages"),
+        ("/output-set main worlds some", "worlds"),
         (
-            "/place output as comms showing chan-* right of main",
+            "/block-place output as comms showing chan-* right of main",
             "showing",
         ),
-        ("/quiet !sent", "!sent"),
+        ("/quiet-set !sent", "!sent"),
     ] {
         let mut model = laptop();
         let effects = run_command(&mut model, command);
@@ -5041,16 +5087,16 @@ fn a_hidden_output_keeps_its_table() {
     let mut model = laptop();
     with_layouts(&mut model, COMMS_BESIDE, &[]);
     let table = model.layout().outputs().clone();
-    run_command(&mut model, "/pane hide comms");
-    run_command(&mut model, "/place output as comms right of main");
+    run_command(&mut model, "/block-hide comms");
+    run_command(&mut model, "/block-place output as comms right of main");
     assert_eq!(model.layout().outputs(), &table);
 }
 
 #[test]
 fn set_and_print_the_quiet_streams() {
     let mut model = laptop();
-    run_command(&mut model, "/quiet sent chan-*");
-    run_command(&mut model, "/quiet");
+    run_command(&mut model, "/quiet-set sent chan-*");
+    run_command(&mut model, "/quiet-set");
     let screen = whole_screen(&mut model);
     assert!(screen.contains(r#"quiet = ["sent", "chan-*"]"#), "{screen}");
 }
@@ -5058,7 +5104,7 @@ fn set_and_print_the_quiet_streams() {
 #[test]
 fn no_quiet_stream_gives_the_notice_of_sent() {
     let mut model = laptop();
-    run_command(&mut model, "/quiet -");
+    run_command(&mut model, "/quiet-set -");
     send_echo(&mut model, "alpha/aria", "hello");
     support::dismiss(&mut model);
     assert_eq!(hints_of(&mut model, "alpha/aria", "sent"), 1);
@@ -5068,8 +5114,8 @@ fn no_quiet_stream_gives_the_notice_of_sent() {
 fn the_plan_shows_the_quiet_streams_and_the_tables() {
     let mut model = laptop();
     with_layouts(&mut model, COMMS_BESIDE, &[]);
-    run_command(&mut model, "/quiet sent");
-    run_command(&mut model, "/layout plan");
+    run_command(&mut model, "/quiet-set sent");
+    run_command(&mut model, "/plan-show");
     let screen = whole_screen(&mut model);
     let places = [
         "3. output as comms right of main",
@@ -5104,7 +5150,7 @@ fn a_rewrite_keeps_the_quiet_streams_and_the_tables() {
         model.layout().quiet().clone(),
         model.layout().outputs().clone(),
     );
-    run_command(&mut model, "/pane hide notices");
+    run_command(&mut model, "/block-hide notices");
     assert_eq!(
         (
             model.layout().quiet().clone(),
@@ -5117,9 +5163,9 @@ fn a_rewrite_keeps_the_quiet_streams_and_the_tables() {
 #[test]
 fn a_new_pane_of_all_worlds_names_the_owner_of_a_notice() {
     let mut model = laptop();
-    run_command(&mut model, "/place output as notices right of main");
-    run_command(&mut model, "/output notices worlds all");
-    run_command(&mut model, "/focus nowhere/nobody");
+    run_command(&mut model, "/block-place output as notices right of main");
+    run_command(&mut model, "/output-set notices worlds all");
+    run_command(&mut model, "/world-switch nowhere/nobody");
     // The pane is narrow, so the notice takes two rows.
     let notice = rows_of(&mut model, "notices").join(" ");
     assert!(
@@ -5269,7 +5315,7 @@ fn a_key_connects_the_world_on_the_screen() {
     let mut keymap = mu_tui::Keymap::default();
     keymap.bind(
         mu_tui::Chord::with(KeyCode::Char('c'), Modifiers::ALT),
-        mu_tui::EntryId::named("connect").expect("connect"),
+        mu_tui::EntryId::named("world-connect").expect("world-connect"),
     );
     let mut model = model().with_keymap(keymap);
     move_the_core(&model);
@@ -5280,7 +5326,7 @@ fn a_key_connects_the_world_on_the_screen() {
 #[test]
 fn a_typed_command_is_for_the_world_on_the_screen() {
     let mut model = model();
-    type_text(&mut model, "/connect");
+    type_text(&mut model, "/world-connect");
     move_the_core(&model);
     let effects = press(&mut model, KeyCode::Enter, Modifiers::NONE);
     assert!(effects.contains(&connect_aria()), "{effects:?}");
@@ -5353,11 +5399,11 @@ fn a_second_reset_cancels_a_quit_of_a_catch_up() {
 }
 
 /// A client with the text `a b c` in the editor of `alpha/aria`. Its core took a list without that
-/// world, so `beta/bryn` with the history `xy` has the focus there. The model did not take the
-/// change yet.
+/// world, so `beta/bryn` with the history `xy` is the current world there. The model did not take
+/// the change yet.
 fn behind_a_moved_focus() -> Client {
     let mut model = model();
-    for text in ["/focus beta/bryn", "xy", "/focus alpha/aria"] {
+    for text in ["/world-switch beta/bryn", "xy", "/world-switch alpha/aria"] {
         run_command(&mut model, text);
     }
     type_text(&mut model, "a b c");
@@ -5380,7 +5426,7 @@ fn a_walk_stays_in_the_world_of_its_editor() {
     update(&mut model, listed(&["alpha/aria", "beta/bryn"]));
     let texts = ["alpha/aria", "beta/bryn"].map(|world| model.input_of(world).unwrap());
     // The text of the walk stays in the editor where the walk began.
-    assert_eq!(texts, ["/focus beta/bryn", ""]);
+    assert_eq!(texts, ["/world-switch beta/bryn", ""]);
 }
 
 #[test]

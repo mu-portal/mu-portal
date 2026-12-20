@@ -42,7 +42,7 @@ WHEN the user runs the entry `search-open`, the client SHALL open the search vie
 #### Scenario: No world in focus
 - **GIVEN** a server with no world
 - **WHEN** the user presses Ctrl+F
-- **THEN** no modal shows, and a warning line holds `search-open needs a current world`
+- **THEN** no modal shows, and a warning line holds `there is no current world, so search-open opens no search`
 
 ### Requirement: The search text has a limit
 The search text SHALL hold at most 1024 bytes. IF a typed character, a paste or the text of the command `search-open` does not fit, THEN the view SHALL take the longest part from its start that fits and that ends at the end of a character, and it SHALL drop the rest.
@@ -161,7 +161,7 @@ WHEN the user runs the entry `search-quote-open`, the client SHALL open the sear
 #### Scenario: No world has the focus
 - **GIVEN** the client runs with no world
 - **WHEN** the user types `/search-quote-open` and presses Enter
-- **THEN** no modal shows, and a warning line holds `search-quote-open needs a current world`
+- **THEN** no modal shows, and a warning line holds `there is no current world, so search-quote-open opens no search`
 
 ### Requirement: A key starts a range and keeps it
 WHEN the user runs `search-range` on a selected line with no open range, the client SHALL open a range that starts at that line. WHILE a range is open, each line from its start to the selected line that can take a mark SHALL show as marked. WHEN the user runs `search-range` with an open range, the client SHALL give each of these lines a mark and close the range. WHILE a range is open, `search-mark` SHALL do nothing.
@@ -408,6 +408,39 @@ WHEN the user runs `search-mark` on a selected line, the client SHALL mark that 
 - **GIVEN** `alpha/aria` is the current world, and the search view shows the sent line `> wave bob` selected
 - **WHEN** the user presses Ctrl+T
 - **THEN** a warning line holds `only a game line can be marked`, and the bottom row of the frame holds no `marked`
+
+### Requirement: The search view uses the modal context
+WHILE the search view is open, each key SHALL go to the modal context, by the rules that the capability `client-overlay` gives for the history search. Outside the review step, an unbound printable character and a paste SHALL go to the search text. A key other than a printable character that `[keys]` binds to `search-open` SHALL do nothing while the view is open, unless `[keys.modal]` binds that key.
+
+#### Scenario: Typed text does not reach the editor
+- **GIVEN** the editor is empty, and the search view is open
+- **WHEN** the user types `abc` and presses Esc
+- **THEN** the editor is empty, and the server records no player event
+
+#### Scenario: Ctrl+F in the view
+- **GIVEN** the search view is open with the text `dragon`
+- **WHEN** the user presses Ctrl+F
+- **THEN** the search row still holds `> dragon`
+
+### Requirement: The search view takes the room next to the editor
+The search view SHALL be as wide as the screen. It SHALL take its place by the rules of the history search: above the editor with the input focus. If only the other side has room, it SHALL sit below the editor. Its box SHALL take each row of that side. The frame, the search row and one row of a line need 4 rows. IF they fit on neither side, THEN `search-open` and `search-quote-open` SHALL do nothing. WHEN a resize or a growing editor leaves an open search view no room, the client SHALL close it.
+
+#### Scenario: Above the editor
+- **GIVEN** the layout `default` is in use on a screen of 80 columns and 24 rows
+- **WHEN** the user presses Ctrl+F
+- **THEN** the frame of the modal starts in column 1 and row 1, ends in column 80, and its bottom row is the row above the rule of the editor
+
+#### Scenario: No room
+- **GIVEN** the layout has the lines `output`, `editor below main` and `statusline below editor`
+- **AND** the client runs on a screen of 80 columns and 8 rows, and the editor holds the lines `a` and `b`
+- **WHEN** the user presses Ctrl+F
+- **THEN** no modal shows, and the editor holds the lines `a` and `b`
+
+#### Scenario: A resize closes the view
+- **GIVEN** the layout has the lines `output`, `editor below main` and `statusline below editor`
+- **AND** the client runs on a screen of 80 columns and 24 rows, the editor holds the lines `a` and `b`, and the search view is open
+- **WHEN** the screen changes to 80 columns and 8 rows, and then back to 80 columns and 24 rows
+- **THEN** no modal shows, and the editor holds the lines `a` and `b`
 
 ## REMOVED Requirements
 

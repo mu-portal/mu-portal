@@ -17,7 +17,7 @@ pub const THEME_TABLE: &str = "theme";
 pub enum Part {
     /// A tab of a world.
     Tab,
-    /// The tab of the world in focus.
+    /// The tab of the current world.
     TabFocus,
     /// The tab of a world with unseen lines.
     TabUnseen,

@@ -116,6 +116,7 @@ What you notice:
 
 - After the update, a client layer with an old name in a binding is in an old form. The client skips the whole layer, as it does with any bad layer today, and the notice ends with `old form, step command-names: run mu migrate --apply`. `mu migrate --apply` rewrites the names, keeps the comments, and leaves `<file>.before-command-names` beside the file.
 - A typed old name, such as `/focus-1`, is an unknown command, as any unknown name is today. No table of old names gives a hint.
+- A command typed in two words, such as `/block place` or `/layout use`, is an unknown command. Type the name with `-`, such as `/block-place`.
 - A script that calls an old `mu` verb, such as `mu layout hide`, gets a usage error.
 - The default keys keep their chords. Only the leader sequences `leader f n`, `leader f p`, `leader f e` and `leader w s` move to `leader w n`, `leader w p`, `leader e n` and `leader e s`.
 - `arrange-hide` stays next to `block-hide`. Every key of arrange mode keeps the prefix `arrange-`, and `arrange-hide` acts on the picked block with no argument.

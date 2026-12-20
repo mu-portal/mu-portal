@@ -411,7 +411,7 @@ impl State {
                 Start::New { .. },
             ) => {
                 let text = format!(
-                    "a layout named {name} exists. Do the same again to replace it, or use /layout save <name>"
+                    "a layout named {name} exists. Do the same again to replace it, or use /layout-save <name>"
                 );
                 self.writes.await_confirmation(save, existing);
                 text

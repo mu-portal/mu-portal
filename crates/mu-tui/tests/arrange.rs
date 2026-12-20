@@ -267,7 +267,7 @@ fn a_letter_bound_to_undo_still_picks() {
     let mut keymap = mu_tui::Keymap::default();
     keymap.bind(
         mu_tui::Chord::plain(KeyCode::Char('a')),
-        mu_tui::EntryId::named("undo").expect("the entry"),
+        mu_tui::EntryId::named("editor-undo").expect("the entry"),
     );
     let mut app = laptop().with_keymap(keymap);
     arrange(&mut app);
@@ -484,7 +484,7 @@ fn a_configuration_with_the_same_revision_keeps_arrange_mode() {
 #[test]
 fn a_failed_save_ends_arrange_mode_with_its_own_reason() {
     let mut app = laptop_with(&["output", "editor below main"]);
-    run_command(&mut app, "/place tabs at top");
+    run_command(&mut app, "/block-place tabs at top");
     arrange(&mut app);
     let effects = update(
         &mut app,
@@ -513,7 +513,7 @@ fn a_focus_move_ends_arrange_mode_and_puts_the_layout_back() {
     update(
         &mut app,
         Msg::Run {
-            entry: mu_tui::EntryId::named("focus-next").expect("an entry"),
+            entry: mu_tui::EntryId::named("world-next").expect("an entry"),
             arg: None,
         },
     );
@@ -523,7 +523,8 @@ fn a_focus_move_ends_arrange_mode_and_puts_the_layout_back() {
     assert!(
         app.notices()
             .iter()
-            .any(|line| line.contains("the focus moved") && line.contains("arrange mode ended")),
+            .any(|line| line.contains("the current world changed")
+                && line.contains("arrange mode ended")),
         "{:?}",
         app.notices()
     );
@@ -556,7 +557,7 @@ fn a_move_keeps_the_table() {
 fn a_place_command_keeps_the_table() {
     let mut app = laptop_with(COMMS_BELOW);
     let table = app.layout().outputs().clone();
-    run_command(&mut app, "/place output as comms right of main");
+    run_command(&mut app, "/block-place output as comms right of main");
     assert_eq!(app.layout().lines()[2], "output as comms right of main");
     assert_eq!(app.layout().outputs(), &table);
 }
@@ -599,7 +600,7 @@ fn an_entry_of_the_panes_does_nothing_in_arrange_mode() {
 
 #[test]
 fn undo_on_another_key() {
-    let mut app = laptop_keys(&[("u", "undo")]);
+    let mut app = laptop_keys(&[("u", "editor-undo")]);
     arrange(&mut app);
     keys(&mut app, "a-");
     assert_eq!(app.layout().lines().len(), 3);
@@ -676,7 +677,7 @@ fn the_wheel_does_nothing_in_arrange_mode() {
 
 #[test]
 fn a_wheel_binding_in_arrange_mode() {
-    let mut app = laptop_keys(&[("wheel-up", "undo")]);
+    let mut app = laptop_keys(&[("wheel-up", "editor-undo")]);
     arrange(&mut app);
     keys(&mut app, "a-");
     assert_eq!(mouse(&mut app, MouseEventKind::ScrollUp, 10, 10), []);

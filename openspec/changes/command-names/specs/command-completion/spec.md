@@ -38,12 +38,12 @@ IF the cursor is in the name of a command, THEN the word under the cursor SHALL 
 
 #### Scenario: A prefix ranks first
 - **GIVEN** the client runs with the fake world `alpha/aria`
-- **WHEN** the user types `/world-disc` and presses Ctrl+Space
-- **THEN** the first row of the completion menu holds `world-disconnect`
+- **WHEN** the user types `/se` and presses Ctrl+Space
+- **THEN** the first row of the completion menu holds `search-open`, and `editor-send-stop`, which holds `se` after a hyphen, comes later
 
 #### Scenario: No loose match of a name
 - **GIVEN** the client runs with the fake world `alpha/aria`
-- **WHEN** the user types `/fon` and presses Ctrl+Space
+- **WHEN** the user types `/wcn` and presses Ctrl+Space
 - **THEN** the completion menu shows `no match`
 
 ### Requirement: The ghost text shows the best match
@@ -51,20 +51,43 @@ WHEN no key came for 250 ms in a command, the editor SHALL show the best match a
 
 #### Scenario: The rest of a name
 - **GIVEN** the client runs with the fake world `alpha/aria`, on a screen of 80 columns and 24 rows
-- **WHEN** the user types `/disc` and no key comes for 250 ms
-- **THEN** the editor row shows `/disc` and then `onnect`, and the cells of `onnect` have the style of `completion-ghost`
-- **AND** the editor holds `/disc`
-- **AND** the terminal cursor is on the cell after `/disc`
+- **WHEN** the user types `/world-disc` and no key comes for 250 ms
+- **THEN** the editor row shows `/world-disc` and then `onnect`, and the cells of `onnect` have the style of `completion-ghost`
+- **AND** the editor holds `/world-disc`
+- **AND** the terminal cursor is on the cell after `/world-disc`
 
 #### Scenario: A match that is not a prefix
 - **GIVEN** the client runs with the fake world `alpha/aria`
 - **WHEN** the user types `/isconn` and no key comes for 250 ms
-- **THEN** the editor row shows `/isconn → disconnect`
+- **THEN** the editor row shows `/isconn → world-disconnect`
 
 #### Scenario: The rest of a value
 - **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`
 - **WHEN** the user types `/world-switch be` and no key comes for 250 ms
 - **THEN** the editor row shows `/world-switch be` and then `ta/bryn`
+
+### Requirement: The ghost text waits for a pause
+IF the word under the cursor has fewer than 2 characters, THEN the editor SHALL show no match as ghost text. It SHALL also show none until 250 ms passed since the last key. Each change of the text or of the cursor SHALL hide the ghost text until the next pause. This holds for a key, a paste and an edit in the completion menu.
+
+#### Scenario: Before the pause
+- **GIVEN** the client runs with the fake world `alpha/aria`
+- **WHEN** the user types `/disc`, and less than 250 ms passed since the `c`
+- **THEN** the editor row shows `/disc` and no more
+
+#### Scenario: One character
+- **GIVEN** the client runs with the fake world `alpha/aria`
+- **WHEN** the user types `/d` and no key comes for 250 ms
+- **THEN** the editor row shows `/d` and no more
+
+#### Scenario: A paste hides the ghost text
+- **GIVEN** the editor shows `/world-disc` with the ghost text `onnect`
+- **WHEN** the terminal sends a bracketed paste of `o`
+- **THEN** the editor row shows `/world-disco` and no more, until the next pause
+
+#### Scenario: A key hides the ghost text
+- **GIVEN** the editor shows `/world-disc` with the ghost text `onnect`
+- **WHEN** the user types `o`
+- **THEN** the editor row shows `/world-disco` and no more, until the next pause
 
 ### Requirement: No ghost text outside a command
 IF the text is not a command and the cursor is in no name list, THEN the editor SHALL show no ghost text. The same SHALL hold with the cursor before the end of the text, or with no match. It SHALL also hold for a word typed as an argument of text, or as an argument of an entry with no argument.
@@ -117,7 +140,7 @@ WHEN the name of a command is the name of an entry that runs as a command, no ar
 #### Scenario: The hint stops at the edge
 - **GIVEN** the client runs on a screen of 40 columns with the fake world `alpha/aria`
 - **WHEN** the user types `/world-connect`
-- **THEN** the editor row shows `/world-connect [world]  connect a world, the w`, cut at the last column of the editor
+- **THEN** the editor row shows `/world-connect [world]  connect a world,`, cut at the last column of the editor
 
 #### Scenario: A hint is not part of the text
 - **GIVEN** the current world is the fake world `alpha/aria`
@@ -192,7 +215,7 @@ WHEN `completion-menu` runs in a name list, or in a command with a name of at le
 
 #### Scenario: The menu of the names
 - **GIVEN** the client runs with the fake world `alpha/aria`
-- **WHEN** the user types `/la` and presses Ctrl+Space
+- **WHEN** the user types `/layo` and presses Ctrl+Space
 - **THEN** a modal shows with the title `command`, and each of its rows holds the name of an entry that starts with `layout-`
 
 #### Scenario: The menu of the worlds

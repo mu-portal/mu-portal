@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The screen rules that each client of `mu` shares, which the crate `mu-model` holds: the worlds, the focus, the panes, the lines, the commands and the layouts. A client reads them through a snapshot, pages of lines and a listener, and it draws them in its own way.
+The screen rules that each client of `mu` shares, which the crate `mu-model` holds: the worlds, the current world, the panes, the lines, the commands and the layouts. A client reads them through a snapshot, pages of lines and a listener, and it draws them in its own way.
 
 ## Requirements
 

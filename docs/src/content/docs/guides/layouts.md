@@ -16,7 +16,7 @@ A block is one part of the screen. mu has four kinds of block:
 | `tabs` | One tab for each world | None or one |
 | `output` | Lines of text | Up to eight |
 | `editor` | The text that you type | One to four |
-| `statusline` | One row of facts about the world in focus | None or one |
+| `statusline` | One row of facts about the current world | None or one |
 
 Each block has an id. The id is the name of the block, with one exception: the id of `output` is `main`. So the line `output` makes the block `main`, and other lines name it as `main`. A second `output` or a second `editor` needs its own id, which you set with `as`: `output as notices`. mu turns each upper-case letter of an id to lower case.
 
@@ -57,10 +57,10 @@ A pane of `output` keeps at least 2 rows and 10 columns while the terminal has r
 
 ## The built-in layout
 
-mu ships one layout, `default`. The command `mu layout show <name>` prints the numbered lines of a layout and a picture of it.
+mu ships one layout, `default`. The command `mu layout plan-show <name>` prints the numbered lines of a layout and a picture of it.
 
 ```text
-$ mu layout show default
+$ mu layout plan-show default
 1. output
 2. tabs above main
 3. editor below main
@@ -112,7 +112,7 @@ place = [
 ```
 
 ```text
-$ mu layout show evening
+$ mu layout plan-show evening
 1. output
 2. tabs above main
 3. editor below main
@@ -149,7 +149,7 @@ A layout file says what an output shows in a table `[outputs.<id>]`, where `<id>
 |---|---|---|
 | `show` | The patterns of the streams that the output shows | The stream with the name of the id. `main` shows `main` and `notices` |
 | `omit` | The patterns of the streams that the output leaves out | No stream is left out |
-| `all_worlds` | `true` makes one pane that shows the streams of every world. `main` cannot set it | The world in focus |
+| `all_worlds` | `true` makes one pane that shows the streams of every world. `main` cannot set it | The current world |
 
 - A pattern is a glob: `*` matches any text and `?` matches one character. It has the characters of a stream name, `*` and `?`, at most 64 of them, and it starts with no digit. It cannot be a word of the sentences.
 - A list holds at most 32 patterns, and `show` at least one.
@@ -211,7 +211,7 @@ The pane of `comms` shows each channel except `chan-ooc`. The lines of `chan-ooc
 
 In an output of all worlds, each line starts with its owner and `: `, in dim text. The owner of a line of a world is the id of the world, such as `alpha/aria: `. The owner of a notice is the world that the notice is about. A notice that is about no world has the owner `client`.
 
-An output of all worlds is one pane for every world. It keeps its lines when the focus moves. A line of a world goes only to the outputs that the layout of that world names. So if the world in focus has a layout with no such output, the pane does not show.
+An output of all worlds is one pane for every world. It keeps its lines when another world becomes the current world. A line of a world goes only to the outputs that the layout of that world names. So if the current world has a layout with no such output, the pane does not show.
 
 With more than one `output` on the screen, each pane of outputs shows a title row with the id of each of its blocks. The id in square brackets is the block that shows.
 
@@ -229,7 +229,7 @@ place = [
 ```
 
 ```text
-$ mu layout show wide
+$ mu layout plan-show wide
 1. output
 2. editor below main
 3. editor as scratch right of editor
@@ -247,7 +247,7 @@ $ mu layout show wide
 └───────────────────┴──────────────────┘
 ```
 
-Each editor keeps one text for each world. Enter sends the text of the editor with the input focus to the world in focus. The editors of a world share its input history. Editors side by side take the rows of the tallest one.
+Each editor keeps one text for each world. Enter sends the text of the editor with the input focus to the current world. The editors of a world share its input history. Editors side by side take the rows of the tallest one.
 
 ## A layout for one world
 
@@ -262,7 +262,7 @@ layout = "default"
 alpha = "evening"
 ```
 
-The client draws the layout of the world in focus. It takes the entry of the world id. With no such entry, it takes the entry of the game. With neither, it takes the field `layout`. So the screen can change when the focus changes.
+The client draws the layout of the current world. It takes the entry of the world id. With no such entry, it takes the entry of the game. With neither, it takes the field `layout`. So the screen can change when the current world changes.
 
 If an entry names a layout that does not exist, the entry does not apply, and a notice names it.
 
@@ -297,7 +297,7 @@ show = ["sent"]
 
 The table says that the output `sent` shows the stream `sent`. An output with no table shows the stream of its id, so here the table only makes the stream visible to a reader of the file.
 
-The command `/place output as sent right of main` adds the same pane to the layout on the screen. The command `/quiet chan-*` sets the quiet streams.
+The command `/block-place output as sent right of main` adds the same pane to the layout on the screen. The command `/quiet-set chan-*` sets the quiet streams.
 
 ## A second screen
 
@@ -317,13 +317,13 @@ show = ["pages", "chan-*", "notices"]
 layout = "side"
 ```
 
-Then start the client with `mu client --device side`. The output `side` shows the pages, the channels and the notices of the world in focus. The table `[outputs.side]` is necessary, because the output `main` is not there to show the notices.
+Then start the client with `mu client --device side`. The output `side` shows the pages, the channels and the notices of the current world. The table `[outputs.side]` is necessary, because the output `main` is not there to show the notices.
 
 The lines of the stream `main` show in no pane of this layout. So each world gives the notice of a stream with no output for `main`, one time, as for any other stream. The field `quiet = ["*"]` makes each stream quiet and stops that notice. If you want the notice for other streams, write `quiet = ["main"]`.
 
 The pane of a world is the pane that the scroll keys move, that the alert bar covers, and that returns to the bottom after you send a line. With no world, it also shows the hint. In a layout with `main`, it is the pane of `main`. In a layout with no `main`, it is the pane of the output on the lowest-numbered output line of the plan, here `side`. If that output is in a stack, it is the pane of the block in front of the stack.
 
-An entry of `[world-layouts]` in `clients/global.toml` beats the field `layout` of the device, on each device. So if `global.toml` gives the world `alpha/aria` or the game `alpha` its own layout, the second screen shows that layout for that world, and not `side`. To keep `side` on the second screen, focus that world there and run `/layout here side`. The command writes the entry into `clients/devices/side.toml`, and an entry of the device beats an entry of `global.toml`. Do it for each game or world that has an entry in `global.toml`.
+An entry of `[world-layouts]` in `clients/global.toml` beats the field `layout` of the device, on each device. So if `global.toml` gives the world `alpha/aria` or the game `alpha` its own layout, the second screen shows that layout for that world, and not `side`. To keep `side` on the second screen, switch to that world there and run `/layout-use-world side`. The command writes the entry into `clients/devices/side.toml`, and an entry of the device beats an entry of `global.toml`. Do it for each game or world that has an entry in `global.toml`.
 
 ## Change the layout in the client
 
@@ -331,28 +331,29 @@ You can change the layout while the client runs. The screen shows each change at
 
 | Command | Result |
 |---|---|
-| `/place <sentence>` | Puts a block on the screen. A block that is on the screen moves, and its table stays |
-| `/pane hide <id>` | Takes a block off the screen. The last editor stays |
-| `/pane size <id> <size>` | Sets the size of a block. The size `fill` removes it |
-| `/output <id>` | Shows the table of an output |
-| `/output <id> show <patterns>` | Sets the streams that the output shows. With no pattern, it gives the default again |
-| `/output <id> omit <patterns>` | Sets the streams that the output leaves out. With no pattern, it leaves out none |
-| `/output <id> worlds all` or `worlds focus` | Shows every world in one pane, or the world in focus |
-| `/quiet <patterns>` | Sets the quiet streams. `/quiet` shows them, and `/quiet -` empties the list |
-| `/layout plan` | Shows the numbered lines of the layout, its quiet streams and its tables |
-| `/layout insert <number> <sentence>` | Puts a line at that number |
-| `/layout edit <line> <sentence>` | Replaces a line. The line is a number or the id of its block |
-| `/layout delete <line>` | Removes a line |
-| `/layout use <name>` | Sets the layout of this device |
-| `/layout here <name>` | Sets the layout of the world in focus. With no name, it removes that choice |
-| `/layout save <name>` | Saves the layout on the screen under a new name |
-| `/layout list` | Shows the name of each layout |
+| `/block-place <sentence>` | Puts a block on the screen. A block that is on the screen moves, and its table stays |
+| `/block-hide <id>` | Takes a block off the screen. The last editor stays |
+| `/block-size <id> <size>` | Sets the size of a block. The size `fill` removes it |
+| `/output-set <id>` | Shows the table of an output |
+| `/output-set <id> show <patterns>` | Sets the streams that the output shows. With no pattern, it gives the default again |
+| `/output-set <id> omit <patterns>` | Sets the streams that the output leaves out. With no pattern, it leaves out none |
+| `/output-set <id> worlds all` or `worlds current` | Shows every world in one pane, or the current world |
+| `/quiet-set <patterns>` | Sets the quiet streams. `/quiet-set` shows them, and `/quiet-set -` empties the list |
+| `/plan-show` | Shows the numbered lines of the layout, its quiet streams and its tables |
+| `/plan-insert <number> <sentence>` | Puts a line at that number |
+| `/plan-edit <line> <sentence>` | Replaces a line. The line is a number or the id of its block |
+| `/plan-delete <line>` | Removes a line |
+| `/layout-use <name>` | Sets the layout of this device |
+| `/layout-use-world <name>` | Sets the layout of the current world |
+| `/layout-forget` | Removes the layout of the current world, so the layout of its game or device shows |
+| `/layout-save <name>` | Saves the layout on the screen under a new name |
+| `/layout-list` | Shows the name of each layout |
 
-Commas or spaces separate the patterns of `/output` and `/quiet`.
+Commas or spaces separate the patterns of `/output-set` and `/quiet-set`.
 
-The layout on the screen can change just before you press Enter, for example because another client saved it. A command that changes or saves the layout then changes nothing, because its line numbers and its blocks belong to the old layout. A notice says `the layout on the screen changed first, so this command changed nothing`. Your command stays in the editor. Look at the new layout, correct the command if it needs it, and press Enter again. `/layout use` names its layout, so it always runs.
+The layout on the screen can change just before you press Enter, for example because another client saved it. A command that changes or saves the layout then changes nothing, because its line numbers and its blocks belong to the old layout. A notice says `the layout on the screen changed first, so this command changed nothing`. Your command stays in the editor. Look at the new layout, correct the command if it needs it, and press Enter again. `/layout-use` names its layout, so it always runs.
 
-Two entries have no command of two words. `pane-next` shows the next block of a stack, and `layout-next` uses the next layout in the order of the names. Neither has a default single key. The sequences `leader p n` and `leader l n` run them, and `[keys]` can bind other keys to them.
+Two entries take no argument and have no single key. `pane-next` shows the next block of a stack, and `layout-next` uses the next layout in the order of the names. Neither has a default single key. The sequences `leader p n` and `leader l n` run them, and `[keys]` can bind other keys to them.
 
 The mouse changes sizes:
 
@@ -364,7 +365,7 @@ A drag inside a pane still selects text. A size from a drag is a whole percent, 
 
 ### Arrange mode
 
-Alt+L, or the command `/arrange`, starts arrange mode. Each block shows its mark at its top left corner, and the last row shows the keys of the mode. The mark is the key that picks the block, a letter by default. Typed text does not reach the editor, and the editor keeps its text.
+Alt+L, or the command `/arrange-start`, starts arrange mode. Each block shows its mark at its top left corner, and the last row shows the keys of the mode. The mark is the key that picks the block, a letter by default. Typed text does not reach the editor, and the editor keeps its text.
 
 | Key | Result |
 |---|---|
@@ -390,7 +391,7 @@ The client saves nothing before Enter. If the layout rules refuse a move, the sc
 - If the layout is built in, the change makes a new layout with the name of the device. The layer of the device then names it.
 - If an entry of `[world-layouts]` chose the built-in layout, the new layout has the name `<device>.<game>.<character>`. Only that entry then names it, so the other worlds keep their screen.
 
-If the new name is not a good layout name, the client does not save, and a notice tells you to use `/layout save <name>`. That happens for a name of more than 64 characters, and for a device with the name of a built-in layout.
+If the new name is not a good layout name, the client does not save, and a notice tells you to use `/layout-save <name>`. That happens for a name of more than 64 characters, and for a device with the name of a built-in layout.
 
 If the server refuses a save, a notice gives the reason, and the screen goes back to the layout that the server holds.
 
@@ -404,7 +405,7 @@ If the layout file is gone, the server does not make it again, and a notice says
 
 ### A name that is taken
 
-A change of a built-in layout and `/layout save <name>` make a new layout. If a layout with that name exists, the server does not replace it. The notice says `a layout named evening exists. Do the same again to replace it, or use /layout save <name>`.
+A change of a built-in layout and `/layout-save <name>` make a new layout. If a layout with that name exists, the server does not replace it. The notice says `a layout named evening exists. Do the same again to replace it, or use /layout-save <name>`.
 
 Make the same change again to replace the existing layout. The client asks again if you make another change or choose another layout first, or if the existing layout changed after the notice.
 
@@ -419,21 +420,21 @@ The verb `mu layout` changes a layout on a running server. A script or an agent 
 | Command | Result |
 |---|---|
 | `mu layout list` | Each layout with its picture |
-| `mu layout show <name>` | The numbered lines of one layout, its quiet streams and tables, and its picture |
+| `mu layout plan-show <name>` | The numbered lines of one layout, its quiet streams and tables, and its picture |
 | `mu layout use <name>` | The layout of this device |
 | `mu layout use <name> --world <world>` | The layout of one world on this device. `--game <game>` sets it for a game |
 | `mu layout forget --world <world>` | Removes the layout of one world. `--game <game>` removes it for a game |
-| `mu layout place <layout> "<sentence>"` | Puts a block on the screen, or moves it |
-| `mu layout hide <layout> <id>` | Takes a block off the screen |
-| `mu layout size <layout> <id> <size>` | Sets the size of a block |
-| `mu layout insert <layout> <number> "<sentence>"` | Puts a line at that number |
-| `mu layout edit <layout> <line> "<sentence>"` | Replaces a line. The line is a number or the id of its block |
-| `mu layout delete <layout> <line>` | Removes a line |
-| `mu layout output <layout> <id>` | Sets the table of an output with `--show <patterns>`, `--omit <patterns>` and `--worlds all` or `focus`. It needs at least one of them. An empty value resets a field |
-| `mu layout quiet <layout> <patterns>` | Sets the quiet streams. `-` empties the list |
-| `mu layout describe <name>` | Each block with its rectangle and what it shows. `--json` prints one JSON document |
+| `mu layout block-place <layout> "<sentence>"` | Puts a block on the screen, or moves it |
+| `mu layout block-hide <layout> <id>` | Takes a block off the screen |
+| `mu layout block-size <layout> <id> <size>` | Sets the size of a block |
+| `mu layout plan-insert <layout> <number> "<sentence>"` | Puts a line at that number |
+| `mu layout plan-edit <layout> <line> "<sentence>"` | Replaces a line. The line is a number or the id of its block |
+| `mu layout plan-delete <layout> <line>` | Removes a line |
+| `mu layout output-set <layout> <id>` | Sets the table of an output with `--show <patterns>`, `--omit <patterns>` and `--worlds all` or `current`. It needs at least one of them. An empty value resets a field |
+| `mu layout quiet-set <layout> <patterns>` | Sets the quiet streams. `-` empties the list |
+| `mu layout block-list <name>` | Each block with its rectangle and what it shows. `--json` prints one JSON document |
 
-For example, `mu layout output sidebar comms --show 'chan-*,pages'` sets the streams of the output `comms`.
+For example, `mu layout output-set sidebar comms --show 'chan-*,pages'` sets the streams of the output `comms`.
 
 Each command takes `--server` and `--device` as `mu client` does. No command starts a server.
 
@@ -447,15 +448,15 @@ If two people or two scripts change one layout, name a line by the id of its blo
 
 A change keeps your other lines where it can. If no change of one line gives the screen, mu writes the whole plan again and says so. Each block keeps its id.
 
-`mu layout describe` tells a caller with no screen where each block is. With the layout file `sidebar` of the section [Several outputs](#several-outputs):
+`mu layout block-list` tells a caller with no screen where each block is. With the layout file `sidebar` of the section [Several outputs](#several-outputs):
 
 ```text
-$ mu layout describe sidebar
-1. main (output): column 1, row 3, 55 by 18: the stream main of the world in focus
+$ mu layout block-list sidebar
+1. main (output): column 1, row 3, 55 by 18: the stream main of the current world
 2. tabs (tabs): column 1, row 1, 80 by 1: one tab for each world of the server
-3. editor (editor): column 1, row 22, 80 by 1: the text that the player types for the world in focus
-4. statusline (statusline): column 1, row 24, 80 by 1: the segments of the world in focus
-5. notices (output): column 57, row 3, 24 by 18: the stream notices of the world in focus
+3. editor (editor): column 1, row 22, 80 by 1: the text that the player types for the current world
+4. statusline (statusline): column 1, row 24, 80 by 1: the segments of the current world
+5. notices (output): column 57, row 3, 24 by 18: the stream notices of the current world
 ```
 
-An agent cannot see the live screen of a client: the world in focus, the block in front of a stack, and the scroll position.
+An agent cannot see the live screen of a client: the current world, the block in front of a stack, and the scroll position.

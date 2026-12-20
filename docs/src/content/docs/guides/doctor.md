@@ -67,6 +67,8 @@ The migration checks the old file first, and keeps a copy of it as `<file>.forma
 
 If a server runs, the server writes its own configuration directory and then reads it again. If no server runs, the verb writes the files itself.
 
+The step `command-names` writes the new name of each entry of the client into the key bindings of each client layer. The page [Command names](/decisions/command-names/) lists the old names with their new names.
+
 Before a step changes a file, the run keeps the text before the step as `<file>.before-<step>`, beside the file. mu never deletes these copies. The server and `mu config reload` do not read them.
 
 If a step gives a file that does not load, or you edit a file during the run, the run fails. It then puts back each file that it changed and removes each copy that it made, so the directory is as before the run.

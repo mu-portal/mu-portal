@@ -14,7 +14,7 @@ pub enum BlockKind {
     Output,
     /// Typed text.
     Editor,
-    /// One row of segments about the world in focus.
+    /// One row of segments about the current world.
     Statusline,
 }
 

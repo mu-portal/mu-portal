@@ -31,7 +31,7 @@ enum LayoutCommand {
         bootstrap: BootstrapArgs,
     },
     /// Print the numbered lines of one layout and a picture of its panes
-    Show {
+    PlanShow {
         /// The name of the layout
         name: String,
         #[command(flatten)]
@@ -54,7 +54,7 @@ enum LayoutCommand {
         bootstrap: BootstrapArgs,
     },
     /// Put a block on the screen of a layout, with a sentence such as "tabs at top"
-    Place {
+    BlockPlace {
         /// The name of the layout
         layout: String,
         /// The sentence
@@ -63,7 +63,7 @@ enum LayoutCommand {
         edit: EditArgs,
     },
     /// Take a block off the screen of a layout
-    Hide {
+    BlockHide {
         /// The name of the layout
         layout: String,
         /// The id of the block
@@ -72,7 +72,7 @@ enum LayoutCommand {
         edit: EditArgs,
     },
     /// Set the size of a block of a layout, such as 30%, 12 or "max 3", or fill for no size
-    Size {
+    BlockSize {
         /// The name of the layout
         layout: String,
         /// The id of the block
@@ -83,7 +83,7 @@ enum LayoutCommand {
         edit: EditArgs,
     },
     /// Put a line into the plan of a layout
-    Insert {
+    PlanInsert {
         /// The name of the layout
         layout: String,
         /// The number of the new line, from 1
@@ -94,7 +94,7 @@ enum LayoutCommand {
         edit: EditArgs,
     },
     /// Replace one line of the plan of a layout
-    Edit {
+    PlanEdit {
         /// The name of the layout
         layout: String,
         /// The number of the line, or the id of its block
@@ -105,7 +105,7 @@ enum LayoutCommand {
         edit: EditArgs,
     },
     /// Remove one line of the plan of a layout
-    Delete {
+    PlanDelete {
         /// The name of the layout
         layout: String,
         /// The number of the line, or the id of its block
@@ -115,7 +115,7 @@ enum LayoutCommand {
     },
     /// Set the streams that an output of a layout shows and omits, and its worlds
     #[command(group(ArgGroup::new("field").required(true).multiple(true)))]
-    Output {
+    OutputSet {
         /// The name of the layout
         layout: String,
         /// The id of the output
@@ -133,8 +133,7 @@ enum LayoutCommand {
         edit: EditArgs,
     },
     /// Set the quiet streams of a layout, or `-` for none
-    #[command(name = "quiet")]
-    QuietStreams {
+    QuietSet {
         /// The name of the layout
         layout: String,
         /// The patterns of the streams
@@ -144,7 +143,7 @@ enum LayoutCommand {
         edit: EditArgs,
     },
     /// Print each block of a layout with its rectangle and what it shows
-    Describe {
+    BlockList {
         /// The name of the layout
         name: String,
         /// The columns of the screen
@@ -166,8 +165,8 @@ enum LayoutCommand {
 enum Worlds {
     /// Every world, in one pane
     All,
-    /// The world in focus
-    Focus,
+    /// The current world
+    Current,
 }
 
 /// The message of the patterns that the text of `option` gives.
@@ -180,7 +179,7 @@ fn patterns(option: &str, text: &str) -> Result<proto::PatternList, String> {
     })
 }
 
-/// The change of `mu layout output`.
+/// The change of `mu layout output-set`.
 fn output_change(
     id: &str,
     show: Option<&str>,
@@ -241,7 +240,7 @@ fn fail(error: &dyn std::fmt::Display) -> ExitCode {
 pub fn run(args: &LayoutArgs) -> ExitCode {
     let result = match &args.command {
         LayoutCommand::List { bootstrap } => list(bootstrap),
-        LayoutCommand::Show { name, bootstrap } => show(bootstrap, name),
+        LayoutCommand::PlanShow { name, bootstrap } => show(bootstrap, name),
         LayoutCommand::Use {
             name,
             target,
@@ -251,15 +250,15 @@ pub fn run(args: &LayoutArgs) -> ExitCode {
             Some(key) => choose(bootstrap, "", Some(key)),
             None => Err("give --world or --game".to_owned()),
         },
-        LayoutCommand::Place {
+        LayoutCommand::BlockPlace {
             layout,
             sentence,
             edit,
         } => change(layout, edit, EditChange::Place(sentence.clone())),
-        LayoutCommand::Hide { layout, id, edit } => {
+        LayoutCommand::BlockHide { layout, id, edit } => {
             change(layout, edit, EditChange::Hide(id.clone()))
         }
-        LayoutCommand::Size {
+        LayoutCommand::BlockSize {
             layout,
             id,
             size,
@@ -273,7 +272,7 @@ pub fn run(args: &LayoutArgs) -> ExitCode {
                 ..Default::default()
             })),
         ),
-        LayoutCommand::Insert {
+        LayoutCommand::PlanInsert {
             layout,
             number,
             sentence,
@@ -287,7 +286,7 @@ pub fn run(args: &LayoutArgs) -> ExitCode {
                 ..Default::default()
             })),
         ),
-        LayoutCommand::Edit {
+        LayoutCommand::PlanEdit {
             layout,
             line,
             sentence,
@@ -301,10 +300,10 @@ pub fn run(args: &LayoutArgs) -> ExitCode {
                 ..Default::default()
             })),
         ),
-        LayoutCommand::Delete { layout, line, edit } => {
+        LayoutCommand::PlanDelete { layout, line, edit } => {
             change(layout, edit, EditChange::Delete(line.clone()))
         }
-        LayoutCommand::Output {
+        LayoutCommand::OutputSet {
             layout,
             id,
             show,
@@ -313,13 +312,13 @@ pub fn run(args: &LayoutArgs) -> ExitCode {
             edit,
         } => output_change(id, show.as_deref(), omit.as_deref(), *worlds)
             .and_then(|each| change(layout, edit, each)),
-        LayoutCommand::QuietStreams {
+        LayoutCommand::QuietSet {
             layout,
             patterns: texts,
             edit,
         } => patterns("quiet", &texts.join(" "))
             .and_then(|list| change(layout, edit, EditChange::QuietStreams(Box::new(list)))),
-        LayoutCommand::Describe {
+        LayoutCommand::BlockList {
             name,
             width,
             height,

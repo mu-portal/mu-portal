@@ -133,7 +133,7 @@ fn warnings(rig: &Rig) -> Vec<String> {
 const CHANGED_FIRST: &str =
     "the layout mine changed on the server first, so this change is not saved";
 const LAPTOP_EXISTS: &str =
-    "a layout named laptop exists. Do the same again to replace it, or use /layout save <name>";
+    "a layout named laptop exists. Do the same again to replace it, or use /layout-save <name>";
 
 /// The lines of the built-in layout.
 const DEFAULT: &[&str] = &[

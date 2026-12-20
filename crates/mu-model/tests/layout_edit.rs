@@ -81,7 +81,7 @@ fn a_move_of_the_focus_ends_an_edit() {
     // The world that gets the focus keeps its own layout.
     let other = rig.layout();
     assert_ne!(other, before);
-    assert_dropped(&rig, &other, BRYN, "the focus moved");
+    assert_dropped(&rig, &other, BRYN, "the current world changed");
     rig.focus(ARIA);
     assert_eq!(rig.layout(), before);
 }

@@ -111,8 +111,8 @@ fn a_dot_key_has_the_canonical_name_period() {
 #[test]
 fn two_names_of_one_key_in_one_layer() {
     let keys = BTreeMap::from([
-        ("ctrl+shift+z".to_owned(), "redo".to_owned()),
-        ("shift+ctrl+z".to_owned(), "undo".to_owned()),
+        ("ctrl+shift+z".to_owned(), "editor-redo".to_owned()),
+        ("shift+ctrl+z".to_owned(), "editor-undo".to_owned()),
     ]);
     let error = check_keys(KeyContext::Panes, &keys).expect_err("two names");
     assert_eq!(
@@ -126,17 +126,17 @@ fn two_names_of_one_key_in_one_layer() {
 
 #[test]
 fn an_uppercase_key() {
-    assert!(reason("ctrl+N", "quit").contains("uppercase"));
+    assert!(reason("ctrl+N", "client-quit").contains("uppercase"));
 }
 
 #[test]
 fn a_control_character() {
-    assert!(reason("alt+\u{7f}", "quit").contains("control character"));
+    assert!(reason("alt+\u{7f}", "client-quit").contains("control character"));
 }
 
 #[test]
 fn shift_with_a_digit() {
-    assert!(reason("shift+1", "quit").contains("shift with 1"));
+    assert!(reason("shift+1", "client-quit").contains("shift with 1"));
 }
 
 #[test]
@@ -146,24 +146,24 @@ fn an_unknown_entry() {
 
 #[test]
 fn an_unknown_key_name() {
-    assert!(reason("hyper+n", "quit").contains("is no modifier"));
+    assert!(reason("hyper+n", "client-quit").contains("is no modifier"));
 }
 
 #[test]
 fn an_entry_that_needs_an_argument() {
-    assert!(reason("alt+f", "focus").starts_with("focus needs an argument"));
+    assert!(reason("alt+f", "world-switch").starts_with("world-switch needs an argument"));
 }
 
 #[test]
 fn none_and_an_entry_are_bindings() {
     let keys = BTreeMap::from([
-        ("alt+n".to_owned(), "focus-next".to_owned()),
+        ("alt+n".to_owned(), "world-next".to_owned()),
         ("ctrl+n".to_owned(), "none".to_owned()),
     ]);
     assert_eq!(
         check_keys(KeyContext::Panes, &keys).expect("good"),
         [
-            (parse("alt+n").into(), Binding::Entry("focus-next")),
+            (parse("alt+n").into(), Binding::Entry("world-next")),
             (parse("ctrl+n").into(), Binding::None)
         ]
     );
@@ -171,9 +171,9 @@ fn none_and_an_entry_are_bindings() {
 
 #[test]
 fn an_entry_of_the_panes_in_the_modal_table() {
-    let reason = reason_in(KeyContext::Modal, "ctrl+n", "focus-next");
+    let reason = reason_in(KeyContext::Modal, "ctrl+n", "world-next");
     assert!(
-        reason.starts_with("focus-next does not run in a modal"),
+        reason.starts_with("world-next does not run in a modal"),
         "{reason}"
     );
 }
@@ -191,17 +191,37 @@ fn a_modal_entry_in_the_keys_table() {
 fn help_and_quit_bind_in_both_contexts() {
     for context in [KeyContext::Panes, KeyContext::Modal] {
         let keys = BTreeMap::from([
-            ("f1".to_owned(), "help".to_owned()),
-            ("ctrl+c".to_owned(), "quit".to_owned()),
+            ("f1".to_owned(), "help-toggle".to_owned()),
+            ("ctrl+c".to_owned(), "client-quit".to_owned()),
         ]);
         assert!(check_keys(context, &keys).is_ok(), "{context:?}");
     }
 }
 
 #[test]
+fn the_marks_bind_in_the_modal_table() {
+    let keys = BTreeMap::from([
+        ("f3".to_owned(), "search-mark".to_owned()),
+        ("f4".to_owned(), "search-range".to_owned()),
+        ("f5".to_owned(), "search-quote-preview".to_owned()),
+    ]);
+    assert!(check_keys(KeyContext::Modal, &keys).is_ok());
+}
+
+#[test]
+fn the_finds_bind_in_the_modal_table() {
+    let keys = BTreeMap::from([
+        ("f6".to_owned(), "search-older".to_owned()),
+        ("f7".to_owned(), "search-newer".to_owned()),
+        ("f8".to_owned(), "search-kind-next".to_owned()),
+    ]);
+    assert!(check_keys(KeyContext::Modal, &keys).is_ok());
+}
+
+#[test]
 fn the_palette_on_a_key_of_a_layer() {
     for context in [KeyContext::Panes, KeyContext::Modal] {
-        let keys = BTreeMap::from([("alt+p".to_owned(), "commands".to_owned())]);
+        let keys = BTreeMap::from([("alt+p".to_owned(), "commands-toggle".to_owned())]);
         assert!(check_keys(context, &keys).is_ok(), "{context:?}");
     }
 }
@@ -210,7 +230,7 @@ fn the_palette_on_a_key_of_a_layer() {
 fn an_unknown_key_context() {
     let keys = BTreeMap::from([(
         "editor".to_owned(),
-        KeyValue::Table(BTreeMap::from([("q".to_owned(), "quit".to_owned())])),
+        KeyValue::Table(BTreeMap::from([("q".to_owned(), "client-quit".to_owned())])),
     )]);
     let error = key_tables(&keys).expect_err("editor");
     assert_eq!(
@@ -221,7 +241,7 @@ fn an_unknown_key_context() {
 
 #[test]
 fn every_context_runs_quit() {
-    let keys = BTreeMap::from([("ctrl+c".to_owned(), "quit".to_owned())]);
+    let keys = BTreeMap::from([("ctrl+c".to_owned(), "client-quit".to_owned())]);
     for context in KeyContext::ALL {
         assert!(check_keys(context, &keys).is_ok(), "{context:?}");
     }
@@ -229,8 +249,8 @@ fn every_context_runs_quit() {
 
 #[test]
 fn undo_binds_in_the_panes_and_arrange_mode() {
-    let undo = BTreeMap::from([("u".to_owned(), "undo".to_owned())]);
-    let help = BTreeMap::from([("f1".to_owned(), "help".to_owned())]);
+    let undo = BTreeMap::from([("u".to_owned(), "editor-undo".to_owned())]);
+    let help = BTreeMap::from([("f1".to_owned(), "help-toggle".to_owned())]);
     let taken: Vec<(KeyContext, bool)> = KeyContext::ALL
         .into_iter()
         .map(|context| (context, check_keys(context, &undo).is_ok()))
@@ -252,7 +272,7 @@ fn the_arrange_table_is_apart_from_the_bindings() {
     let keys = BTreeMap::from([
         (
             "alt+n".to_owned(),
-            KeyValue::Binding("focus-next".to_owned()),
+            KeyValue::Binding("world-next".to_owned()),
         ),
         (
             "arrange".to_owned(),
@@ -275,9 +295,9 @@ fn the_arrange_table_is_apart_from_the_bindings() {
 
 #[test]
 fn an_entry_of_the_panes_in_the_arrange_table() {
-    let reason = reason_in(KeyContext::Arrange, "ctrl+n", "focus-next");
+    let reason = reason_in(KeyContext::Arrange, "ctrl+n", "world-next");
     assert!(
-        reason.starts_with("focus-next does not run in arrange mode"),
+        reason.starts_with("world-next does not run in arrange mode"),
         "{reason}"
     );
 }
@@ -303,7 +323,7 @@ fn the_modal_table_is_apart_from_the_bindings() {
     let keys = BTreeMap::from([
         (
             "alt+n".to_owned(),
-            KeyValue::Binding("focus-next".to_owned()),
+            KeyValue::Binding("world-next".to_owned()),
         ),
         (
             "modal".to_owned(),
@@ -454,7 +474,7 @@ proptest! {
 #[test]
 fn bad_key_sequences() {
     for (text, step, reason) in [
-        ("leader", "leader", "starts a key sequence"),
+        ("leader", "leader", "to the entry leader-start"),
         ("ctrl+o  w", "", "one space between its keys"),
         (" ctrl+o w", "", "one space between its keys"),
         ("ctrl+o w ", "", "one space between its keys"),
@@ -484,10 +504,10 @@ fn bad_key_sequences() {
 #[test]
 fn four_steps_are_a_sequence() {
     assert_eq!(sequence("ctrl+o a b c").steps().len(), 4);
-    let keys = BTreeMap::from([("ctrl+o a b c".to_owned(), "quit".to_owned())]);
+    let keys = BTreeMap::from([("ctrl+o a b c".to_owned(), "client-quit".to_owned())]);
     assert_eq!(
         check_keys(KeyContext::Panes, &keys).expect("good"),
-        [(sequence("ctrl+o a b c"), Binding::Entry("quit"))]
+        [(sequence("ctrl+o a b c"), Binding::Entry("client-quit"))]
     );
 }
 
@@ -508,7 +528,7 @@ fn a_sequence_in_another_table() {
         KeyContext::Arrange,
     ] {
         assert_eq!(
-            reason_in(context, "ctrl+o x", "quit"),
+            reason_in(context, "ctrl+o x", "client-quit"),
             "ctrl+o x is a key sequence, and only the table keys takes one"
         );
     }
@@ -517,24 +537,26 @@ fn a_sequence_in_another_table() {
 #[test]
 fn a_sequence_that_binds_the_leader() {
     assert_eq!(
-        reason("ctrl+o x", "leader"),
-        "a sequence cannot run leader: bind leader to one key"
+        reason("ctrl+o x", "leader-start"),
+        "a sequence cannot run leader-start: bind leader-start to one key"
     );
 }
 
 #[test]
 fn leader_binds_only_in_the_panes() {
-    let keys = BTreeMap::from([("ctrl+o".to_owned(), "leader".to_owned())]);
+    let keys = BTreeMap::from([("ctrl+o".to_owned(), "leader-start".to_owned())]);
     assert_eq!(
         check_keys(KeyContext::Panes, &keys).expect("good"),
-        [(sequence("ctrl+o"), Binding::Entry("leader"))]
+        [(sequence("ctrl+o"), Binding::Entry("leader-start"))]
     );
     for context in [
         KeyContext::Modal,
         KeyContext::Completion,
         KeyContext::Arrange,
     ] {
-        assert!(reason_in(context, "ctrl+o", "leader").starts_with("leader does not run"));
+        assert!(
+            reason_in(context, "ctrl+o", "leader-start").starts_with("leader-start does not run")
+        );
     }
 }
 
@@ -552,21 +574,24 @@ fn refused(bindings: &[(&str, &str)]) -> (String, String) {
 fn a_clash_in_one_layer() {
     let clash = "a key cannot run an entry and start a sequence";
     assert_eq!(
-        refused(&[("ctrl+o", "quit"), ("ctrl+o w", "focus-next")]),
+        refused(&[("ctrl+o", "client-quit"), ("ctrl+o w", "world-next")]),
         (
             "ctrl+o w".to_owned(),
             format!("ctrl+o and ctrl+o w clash: {clash}")
         )
     );
     assert_eq!(
-        refused(&[("leader f", "help"), ("leader f n", "none")]),
+        refused(&[("leader f", "help-toggle"), ("leader f n", "none")]),
         (
             "leader f n".to_owned(),
             format!("leader f and leader f n clash: {clash}")
         )
     );
     assert_eq!(
-        refused(&[("ctrl+o a b", "quit"), ("ctrl+o a b c", "help")]),
+        refused(&[
+            ("ctrl+o a b", "client-quit"),
+            ("ctrl+o a b c", "help-toggle")
+        ]),
         (
             "ctrl+o a b c".to_owned(),
             format!("ctrl+o a b and ctrl+o a b c clash: {clash}")
@@ -577,10 +602,10 @@ fn a_clash_in_one_layer() {
 #[test]
 fn the_leader_word_clashes_only_with_itself() {
     let keys = BTreeMap::from([
-        ("ctrl+g".to_owned(), "leader".to_owned()),
-        ("leader f n".to_owned(), "focus-next".to_owned()),
-        ("ctrl+o w".to_owned(), "focus-prev".to_owned()),
-        ("ctrl+o x".to_owned(), "help".to_owned()),
+        ("ctrl+g".to_owned(), "leader-start".to_owned()),
+        ("leader f n".to_owned(), "world-next".to_owned()),
+        ("ctrl+o w".to_owned(), "world-prev".to_owned()),
+        ("ctrl+o x".to_owned(), "help-toggle".to_owned()),
     ]);
     assert!(check_keys(KeyContext::Panes, &keys).is_ok());
 }
@@ -588,7 +613,10 @@ fn the_leader_word_clashes_only_with_itself() {
 #[test]
 fn two_names_of_one_sequence_in_one_layer() {
     assert_eq!(
-        refused(&[("ctrl+shift+o w", "quit"), ("shift+ctrl+o w", "help")]),
+        refused(&[
+            ("ctrl+shift+o w", "client-quit"),
+            ("shift+ctrl+o w", "help-toggle")
+        ]),
         (
             "shift+ctrl+o w".to_owned(),
             "ctrl+shift+o w and shift+ctrl+o w name the same key".to_owned()
@@ -599,10 +627,10 @@ fn two_names_of_one_sequence_in_one_layer() {
 #[test]
 fn the_later_layer_wins_a_clash() {
     let mut table = BTreeMap::from([
-        ("ctrl+o".to_owned(), "focus-prev".to_owned()),
-        ("ctrl+o w".to_owned(), "focus-next".to_owned()),
-        ("ctrl+o x".to_owned(), "help".to_owned()),
-        ("alt+n".to_owned(), "quit".to_owned()),
+        ("ctrl+o".to_owned(), "world-prev".to_owned()),
+        ("ctrl+o w".to_owned(), "world-next".to_owned()),
+        ("ctrl+o x".to_owned(), "help-toggle".to_owned()),
+        ("alt+n".to_owned(), "client-quit".to_owned()),
     ]);
     let places = BTreeMap::from([
         ("ctrl+o", 2),
@@ -631,7 +659,7 @@ proptest! {
         let mut places = BTreeMap::new();
         for (steps, place) in bindings {
             let key = steps.join(" ");
-            table.insert(key.clone(), "quit".to_owned());
+            table.insert(key.clone(), "client-quit".to_owned());
             places.insert(key, place);
         }
         // Keys of one place clash only across layers, so give each key its own place.

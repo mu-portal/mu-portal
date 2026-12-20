@@ -25,7 +25,7 @@ sidebar:
 | `mu-core` | Server engine, with no knowledge of the wire format |
 | `mu-server` | API server: the adapter between the engine and the schema |
 | `mu-client` | API client, with the resume of the event stream |
-| `mu-model` | The screen rules that each client shares: the worlds, the focus, the lines, the history, the layouts and the shared commands, with no terminal |
+| `mu-model` | The screen rules that each client shares: the worlds, the current world, the lines, the history, the layouts and the shared commands, with no terminal |
 | `mu-tui` | Terminal client |
 | `mu-cli` | The `mu` binary and its verbs |
 | `mu-fake-server` | Fake games for the tests and for the `--fake-world` flag |

@@ -375,7 +375,7 @@ impl std::error::Error for KeyError {}
 ///
 /// A [`KeyError`] for the first bad key, unknown entry, entry that needs an argument, entry
 /// that does not run in `context`, two names of one key, key sequence outside `[keys]`, key
-/// sequence that runs `leader`, or key that both runs an entry and starts a sequence.
+/// sequence that runs `leader-start`, or key that both runs an entry and starts a sequence.
 pub fn check_keys(
     context: KeyContext,
     keys: &BTreeMap<String, String>,
@@ -421,7 +421,7 @@ pub fn check_keys(
             }
             if is_sequence && entry.name == LEADER_ENTRY {
                 return Err(error(
-                    "a sequence cannot run leader: bind leader to one key".to_owned(),
+                    "a sequence cannot run leader-start: bind leader-start to one key".to_owned(),
                 ));
             }
             if !entry.contexts.has(context) {
@@ -433,13 +433,13 @@ pub fn check_keys(
                         format!("{value} runs only in a modal, so bind it in keys.modal")
                     }
                     KeyContext::Modal => format!(
-                        "{value} does not run in a modal: keys.modal binds the modal entries, help, commands and quit"
+                        "{value} does not run in a modal: keys.modal binds the modal entries, help-toggle, commands-toggle and client-quit"
                     ),
                     KeyContext::Completion => format!(
-                        "{value} does not run in the completion menu: keys.completion binds modal-up, modal-down, modal-run, modal-close, modal-erase and quit"
+                        "{value} does not run in the completion menu: keys.completion binds modal-up, modal-down, modal-run, modal-close, modal-erase and client-quit"
                     ),
                     KeyContext::Arrange => format!(
-                        "{value} does not run in arrange mode: keys.arrange binds the arrange entries, undo and quit"
+                        "{value} does not run in arrange mode: keys.arrange binds the entries of arrange mode other than arrange-start, editor-undo and client-quit"
                     ),
                 }));
             }
@@ -452,7 +452,7 @@ pub fn check_keys(
 }
 
 /// The name of the entry that starts a leader sequence.
-pub const LEADER_ENTRY: &str = "leader";
+pub const LEADER_ENTRY: &str = "leader-start";
 
 /// Drops each key of the merged table `table` that clashes with a key of a later layer, and
 /// gives the dropped keys. `place_of` gives the place of the layer that set a key, later layers

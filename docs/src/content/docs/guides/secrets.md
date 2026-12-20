@@ -108,7 +108,7 @@ A name has 1 to 64 letters, digits, `-` and `_`. Another name is a usage error w
 To give a world a new password, run:
 
 ```bash
-mu world password alpha/aria
+mu world password-set alpha/aria
 ```
 
 The command asks for the password as an add asks. The server writes it over the old one, and the command prints `alpha/aria: password changed`.
@@ -130,6 +130,6 @@ A `mu` with no such signature has no lasting identity. `cargo build` gives such 
 The server turns off each dialog of the Keychain. So if a build has no access to an item, the read fails with an error. It never opens a dialog. A signed build also has no access to the item of an unsigned build. To give it access, make the item again:
 
 1. In Keychain Access, delete the item. The item of a world has the name `mu: <game>/<character>`. A secret of the server has the service `mu-server`.
-2. Set the value again with `mu world password` or `mu secret set`. The server makes a new item that this build owns.
+2. Set the value again with `mu world password-set` or `mu secret set`. The server makes a new item that this build owns.
 
 Delete the item first. The server cannot replace an item that it cannot read, so without the delete the command fails. The next signed build can read the new item of a signed build, so you do these steps only once.

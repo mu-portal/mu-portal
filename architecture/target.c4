@@ -30,7 +30,7 @@ model {
 
     ipadApp = client 'iPad app' {
       #planned
-      description 'Planned. A second screen that shows side streams only, such as pages and channels. It can follow the focus of another surface.'
+      description 'Planned. A second screen that shows side streams only, such as pages and channels. It can follow the current world of another surface.'
     }
 
     iphoneApp = client 'iPhone app' {
@@ -85,7 +85,7 @@ model {
       }
 
       screenRules = part 'Screen rules' {
-        description 'Layer 4, the crate mu-model. It is one concrete type and has no terminal. It holds the worlds, the focus, the route of a line to its panes, the lines of each pane, the history, the layouts and the shared commands. Its interface is a snapshot with a number, pages of lines, and a listener that gets each change.'
+        description 'Layer 4, the crate mu-model. It is one concrete type and has no terminal. It holds the worlds, the current world, the route of a line to its panes, the lines of each pane, the history, the layouts and the shared commands. Its interface is a snapshot with a number, pages of lines, and a listener that gets each change.'
       }
 
       binding = part 'Binding' {

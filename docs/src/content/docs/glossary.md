@@ -1,0 +1,42 @@
+---
+title: Glossary
+description: The meaning of each term that the commands of mu client use, such as the current world, the focus, a block and a pane.
+---
+
+Each term on this page has one meaning, and the commands, the help and the guides use it only in that meaning. The page [The client commands](/guides/commands/) lists the commands that use these terms.
+
+## current world
+
+The current world is the world in play: the world whose name is in square brackets on the top row. The outputs of the layout show its lines, unless an output shows every world. A text that you send goes to the current world. If you name no world in a command that takes one, such as `world-connect`, the command acts on the current world. `world-next`, `world-prev` and `world-switch` change the current world. The guide [First run](/guides/first-run/) shows the screen.
+
+## focus
+
+The focus is the place where the keys go: an editor of the layout, a modal or arrange mode. Only one place has the focus. `editor-next` gives the input focus to the next editor. The focus never names a world. The world in play is the [current world](#current-world). The guide [Layouts](/guides/layouts/#several-editors) describes the editors.
+
+## block
+
+A block is one part of the screen: `tabs`, `output`, `editor` or `statusline`. Each block has an id, such as `main` for the first output. `block-place`, `block-hide` and `block-size` change the blocks of the layout on the screen. The guide [Layouts](/guides/layouts/#the-blocks) lists the blocks.
+
+## pane
+
+A pane is a rectangle of the screen that holds one block, or a [stack](#stack) of blocks. A block always takes its place in a pane, so a pane is where a block shows, and a block is what shows there. `pane-next` shows the next block of the stack of a pane. The guide [Layouts](/guides/layouts/#the-sentences) shows how a sentence makes a pane.
+
+## stack
+
+A stack is two or more blocks that share one pane, as the sentence `output as channels with notices` makes. A title row shows a tab for each block, and one block of the stack shows at a time. `pane-next` and a click on a tab change the block that shows. The guide [Layouts](/guides/layouts/#several-outputs) shows a stack.
+
+## plan
+
+A plan is the ordered list of the lines of a layout. Each line places one block with a sentence, such as `editor below main`. `plan-show` shows the numbered lines, and `plan-insert`, `plan-edit` and `plan-delete` change them. The guide [Layouts](/guides/layouts/#the-sentences) describes the sentences.
+
+## layout
+
+A layout is a [plan](#plan) with its quiet streams and the tables of its outputs. It gives the screen its shape. The built-in layout is `default`, and you can write your own. `layout-use`, `layout-use-world`, `layout-save` and `layout-forget` choose and keep layouts. The guide [Layouts](/guides/layouts/) describes them.
+
+## output
+
+An output is a [block](#block) that shows the lines of one or more [streams](#stream). The first output has the id `main`. `output-set` sets the streams that an output shows or leaves out, and whether it shows the current world or every world. The guide [Layouts](/guides/layouts/#several-outputs) describes the outputs.
+
+## stream
+
+A stream is a named set of lines. The lines of a world are in the stream `main`, and the notices of the client are in the stream `notices`. The line rules of the server send a line of a game to other streams. An [output](#output) shows the streams that it names. If no output shows a stream, the stream gives a notice, unless `quiet-set` names it. The guide [The configuration](/guides/configuration/#line-rules) describes the line rules.

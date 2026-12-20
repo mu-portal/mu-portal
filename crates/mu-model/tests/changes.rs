@@ -543,12 +543,12 @@ fn act() -> impl Strategy<Value = Act> {
     let text = prop::sample::select(vec![
         "look",
         "/nosuch",
-        "/focus beta/bryn",
-        "/focus alpha/aria",
-        "/pane hide west",
-        "/output west worlds all",
-        "/connect",
-        "/layout next",
+        "/world-switch beta/bryn",
+        "/world-switch alpha/aria",
+        "/block-hide west",
+        "/output-set west worlds all",
+        "/world-connect",
+        "/layout-next",
         "/scroll-top",
         "one\ntwo",
     ]);

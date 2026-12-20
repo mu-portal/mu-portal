@@ -1734,6 +1734,12 @@ fn a_table_of_the_editor() {
 }
 
 #[test]
+fn an_empty_table_of_the_editor() {
+    let text = bad(&COMMS[..2], "[outputs.editor]\n");
+    assert!(text.contains("outputs.editor"), "{text}");
+}
+
+#[test]
 fn an_unknown_field_of_a_table() {
     let text = bad(&COMMS[..2], "[outputs.main]\nshows = [\"main\"]\n");
     assert!(text.contains("shows"), "{text}");

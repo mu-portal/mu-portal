@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines how the client runs a key sequence: the entry `leader`, the wait for the next key, the end of a sequence, and the default sequences of the panes.
+Defines how the client runs a key sequence: the entry `leader-start`, the wait for the next key, the end of a sequence, and the default sequences of the panes.
 
 ## Requirements
 

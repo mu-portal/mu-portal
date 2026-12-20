@@ -119,17 +119,17 @@ pub enum Action {
     ModalRun,
     /// Remove the last character of the filter of the modal.
     ModalErase,
-    /// Open or close the palette, which the entry `commands` runs.
+    /// Open or close the palette, which the entry `commands-toggle` runs.
     Palette,
-    /// Send the text of the pose editor to the world in focus as one command, and return its
+    /// Send the text of the pose editor to the current world as one command, and return its
     /// pane to the bottom.
     Submit,
-    /// Send each line of the pose editor to the world in focus as its own command, in order,
+    /// Send each line of the pose editor to the current world as its own command, in order,
     /// and return its pane to the bottom.
     SubmitLines,
     /// Insert a line break in the pose editor.
     Newline,
-    /// Replace each line break of the pose editor with the line break of the world in focus.
+    /// Replace each line break of the pose editor with the line break of the current world.
     JoinLines,
     /// Delete the selection of the pose editor. With no selection, delete the text from the
     /// start of the line to the cursor.
@@ -147,8 +147,6 @@ pub enum Action {
     CompleteNext,
     /// In a command or a list of names, open the menu of the matches of the word under the cursor.
     CompleteMenu,
-    /// Do nothing. An entry with it keeps a key from the pose editor.
-    Ignore,
     /// Scroll the pane in focus by this many pages: back for a negative count, forward for a
     /// positive one. A page is the height of the text area less one row, and at least one row. The text
     /// area has no row of the unfinished line.
@@ -170,7 +168,7 @@ pub enum Action {
     /// On the last line of the pose editor, put the next entry of the history, or the draft
     /// after the newest entry, in the editor. On another line, move the cursor down.
     HistoryNext,
-    /// Open the search of the history of the world in focus.
+    /// Open the search of the history of the current world.
     HistorySearch,
     /// Open the search view, with this search text.
     Search(Option<String>),
@@ -178,8 +176,6 @@ pub enum Action {
     Quote(Option<String>),
     /// In the search view, show the next kinds of line.
     SearchKinds,
-    /// Nothing. It is the action of the entry `search-worlds`.
-    SearchWorlds,
     /// In the search view, go to the next match on this side of the selected line.
     SearchFind(Toward),
     /// In the search view, mark the selected line, or remove its mark.
@@ -403,7 +399,7 @@ fn on_paste(model: &mut Model, text: &str) -> Vec<Effect> {
 
 /// The entries of the panes that keep the ghost text and the undo steps of completion
 /// themselves, so a key or a wheel step runs them with no snapshot of the editor.
-const UNTRACKED: [&str; 3] = ["complete-next", "undo", "redo"];
+const UNTRACKED: [&str; 3] = ["completion-next", "editor-undo", "editor-redo"];
 
 /// Handles `key` as [`dispatch_key`] does, with the name of the key in `Keys` while it
 /// runs.
@@ -415,20 +411,23 @@ fn on_input_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     effects
 }
 
-/// On a screen under the minimum, only a single key bound to `quit` acts, and any other key
-/// cancels a quit that waits, whether a key or `/quit` armed it. An unbound printable key there
-/// counts as dropped text of a load that runs. While the journal loads,
-/// [`on_load_key`] takes the key. Else arrange mode takes a key first. Else the keymap of an
-/// open modal applies, as [`modal_entry`] says, or the keymap of the
-/// panes with no modal. A key that the keymap does not bind cancels a quit that waits for a second press. With no modal,
-/// the pose editor then takes that key. With a modal, a printable character with no modifier or
-/// with only Shift goes to the filter, and any other key does nothing.
+/// On a screen under the minimum, only a single key bound to `client-quit` acts, and any other key
+/// cancels a quit that waits, whether a key or `/client-quit` armed it. An unbound printable key
+/// there counts as dropped text of a load that runs. While the journal loads, [`on_load_key`] takes
+/// the key. Else arrange mode takes a key first. Else the keymap of an open modal applies, as
+/// [`modal_entry`] says, or the keymap of the panes with no modal. A key that the keymap does not
+/// bind cancels a quit that waits for a second press. With no modal, the pose editor then takes
+/// that key. With a modal, a printable character with no modifier or with only Shift goes to the
+/// filter, and any other key does nothing. A key bound to `none` runs nothing and reaches no editor
+/// in each place.
 fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     if model.too_small() {
         return match model.keymap().get(&key) {
-            Some(entry) if entry == EntryId::of("quit") => run_key_entry(model, entry, Some(key)),
+            Some(entry) if entry == EntryId::of("client-quit") => {
+                run_key_entry(model, entry, Some(key))
+            }
             entry => {
-                if entry.is_none() && printable(&key).is_some() {
+                if entry.is_none() && !model.keymap().silences(&key) && printable(&key).is_some() {
                     drop_text(model);
                 }
                 model.keys.disarm();
@@ -451,7 +450,8 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     }
     if model.modal.is_none() {
         match model.keys.step(&key) {
-            // A quit that a key armed stays, so a second press of a sequence of `quit` quits.
+            // A quit that a key armed stays, so a second press of a sequence of `client-quit`
+            // quits.
             Stepped::Waits => return Vec::new(),
             Stepped::Runs(entry) => return run_key_entry(model, entry, None),
             // A key that is not a next key ends the wait and does nothing else.
@@ -462,15 +462,19 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
             Stepped::Single => {}
         }
     }
-    let entry = if model.modal.is_some() {
-        modal_entry(model, &key)
+    let (entry, silent) = if model.modal.is_some() {
+        let silent = model.keys.keymap(KeyContext::Modal).silences(&key);
+        (modal_entry(model, &key), silent)
     } else {
-        model.keymap().get(&key)
+        (model.keymap().get(&key), model.keymap().silences(&key))
     };
     if let Some(entry) = entry {
         return run_key_entry(model, entry, Some(key));
     }
     model.keys.disarm_key();
+    if silent {
+        return Vec::new();
+    }
     match model.modal.as_mut() {
         None => {
             let before = snapshot(model);
@@ -488,11 +492,12 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     Vec::new()
 }
 
-/// A key while the journal loads. Only a key or a key sequence of `quit` acts, through the keymap of
-/// the panes. A step of a sequence, such as the leader key, leaves an armed quit. Each other key
-/// ends a sequence that waits and cancels the quit. While a sequence waits, that is also true of
-/// a single key of `quit`. A printable key that runs no entry and is no step of a sequence counts
-/// as dropped text, see [`drop_text`]. A key that ends a waiting sequence does not count.
+/// A key while the journal loads. Only a key or a key sequence of `client-quit` acts, through the
+/// keymap of the panes. A step of a sequence, such as the leader key, leaves an armed quit. Each
+/// other key ends a sequence that waits and cancels the quit. While a sequence waits, that is also
+/// true of a single key of `client-quit`. A printable key that runs no entry and is no step of a
+/// sequence counts as dropped text, see [`drop_text`]. A key that ends a waiting sequence does not
+/// count.
 fn on_load_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     let (entry, single) = match model.keys.step(&key) {
         Stepped::Waits => return Vec::new(),
@@ -500,14 +505,16 @@ fn on_load_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
         Stepped::Ended => (None, None),
         Stepped::Single => {
             let entry = model.keymap().get(&key);
-            if entry.is_none() && printable(&key).is_some() {
+            if entry.is_none() && !model.keymap().silences(&key) && printable(&key).is_some() {
                 drop_text(model);
             }
             (entry, Some(key))
         }
     };
     match entry {
-        Some(entry) if [EntryId::of("quit"), EntryId::of("leader")].contains(&entry) => {
+        Some(entry)
+            if [EntryId::of("client-quit"), EntryId::of("leader-start")].contains(&entry) =>
+        {
             run_key_entry(model, entry, single)
         }
         _ => {
@@ -523,23 +530,26 @@ fn drop_text(model: &mut Model) {
 }
 
 /// The modal entries that act only in the search view.
-const SEARCH_VIEW_ENTRIES: [&str; 7] = [
-    "search-kinds",
-    "search-worlds",
+const SEARCH_VIEW_ENTRIES: [&str; 6] = [
+    "search-kind-next",
     "search-older",
     "search-newer",
     "search-mark",
     "search-range",
-    "search-quote",
+    "search-quote-preview",
 ];
 
 /// The entry that `key` runs in the modal context. A key that the panes bind to `history-search`
-/// moves the selection of an open history search up, and a key that the panes bind to `search`
+/// moves the selection of an open history search up, and a key that the panes bind to `search-open`
 /// does nothing in an open search view. Neither is true of a printable character, nor of a key
 /// that the modal context binds exactly. An entry of the search view does nothing in the history
-/// search, so its key does not count as bound there.
+/// search, so its key does not count as bound there. A key that the modal context binds to
+/// `none` runs nothing.
 fn modal_entry(model: &Model, key: &KeyEvent) -> Option<EntryId> {
     let keys = model.keys.keymap(KeyContext::Modal);
+    if keys.silences(key) {
+        return None;
+    }
     let bound = keys.get_exact(key);
     let opens = |entry: &str| {
         printable(key).is_none() && model.keymap().get_exact(key) == Some(EntryId::of(entry))
@@ -549,22 +559,22 @@ fn modal_entry(model: &Model, key: &KeyEvent) -> Option<EntryId> {
     if open.search().is_some() && idle && opens("history-search") {
         return Some(EntryId::of("modal-up"));
     }
-    if open.search_view().is_some() && bound.is_none() && opens("search") {
+    if open.search_view().is_some() && bound.is_none() && opens("search-open") {
         return None;
     }
     keys.get(key)
 }
 
-/// Runs `entry`, which the single key `key` runs, or the last key of a sequence with `None`. In
-/// the panes, each entry outside `UNTRACKED` runs between a snapshot of the editor and the check
-/// of the edit. If `complete` completes nothing, a single key goes to the editor, and the key of
+/// Runs `entry`, which the single key `key` runs, or the last key of a sequence with `None`. In the
+/// panes, each entry outside `UNTRACKED` runs between a snapshot of the editor and the check of the
+/// edit. If `completion-accept` completes nothing, a single key goes to the editor, and the key of
 /// a sequence does not.
 fn run_key_entry(model: &mut Model, entry: EntryId, key: Option<KeyEvent>) -> Vec<Effect> {
     let name = entry.entry().name;
     if model.modal.is_some() || UNTRACKED.contains(&name) {
         return run_entry(model, entry, None);
     }
-    if name == "complete" {
+    if name == "completion-accept" {
         model.keys.disarm_key();
         if crate::completion::complete(model) {
             return Vec::new();
@@ -594,11 +604,16 @@ fn printable(key: &KeyEvent) -> Option<char> {
 
 /// A key while the completion menu is open. The completion keymap runs its entry. A printable
 /// character goes to the editor, and the menu ranks again. Any other key closes the menu. A key
-/// that the panes bind to `send` or `send-lines` does no more. Each other key then goes to the
-/// keymap of the panes. So a key that closes the menu never sends the command that is half typed.
+/// that the panes bind to `editor-send` or `editor-send-lines` does no more. Each other key then
+/// goes to the keymap of the panes. So a key that closes the menu never sends the command that is
+/// half typed.
 fn on_menu_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
-    if let Some(entry) = model.keys.keymap(KeyContext::Completion).get_exact(&key) {
+    let keys = model.keys.keymap(KeyContext::Completion);
+    if let Some(entry) = keys.get_exact(&key) {
         return run_entry(model, entry, None);
+    }
+    if keys.silences_exact(&key) {
+        return Vec::new();
     }
     if printable(&key).is_some() {
         model.pose().textarea().input(input_key(key));
@@ -608,7 +623,7 @@ fn on_menu_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     let sends = model
         .keymap()
         .get(&key)
-        .is_some_and(|entry| ["send", "send-lines"].contains(&entry.entry().name));
+        .is_some_and(|entry| ["editor-send", "editor-send-lines"].contains(&entry.entry().name));
     if sends {
         return Vec::new();
     }
@@ -647,9 +662,9 @@ fn open_menu(model: &mut Model) {
     fit_modal(model);
 }
 
-/// Opens the history search of the world in focus, above or below the editor with the input
-/// focus. The search text is the text of the editor if that text is one line. With no world in
-/// focus, or no room for the frame, the search row and one row next to the editor, it does
+/// Opens the history search of the current world, above or below the editor with the input
+/// focus. The search text is the text of the editor if that text is one line. With no current
+/// world, or no room for the frame, the search row and one row next to the editor, it does
 /// nothing.
 fn open_history_search(model: &mut Model) {
     if model.arranges() || model.modal.is_some() {
@@ -672,8 +687,8 @@ fn open_history_search(model: &mut Model) {
     fit_modal(model);
 }
 
-/// Opens the search view of the world in focus with the lines of `kinds`, above or below the
-/// editor with the input focus. The search text is `text`. With no world in focus, it warns in
+/// Opens the search view of the current world with the lines of `kinds`, above or below the
+/// editor with the input focus. The search text is `text`. With no current world, it warns in
 /// the name of the entry `entry`. With no room for the frame, the search row and one row next to
 /// the editor, it does nothing.
 fn open_search(model: &mut Model, entry: &str, kinds: SearchKinds, text: Option<&str>) {
@@ -681,7 +696,7 @@ fn open_search(model: &mut Model, entry: &str, kinds: SearchKinds, text: Option<
         return;
     }
     let Some(world) = model.seen.focus.clone() else {
-        let warning = format!("{entry} needs a world in focus");
+        let warning = format!("there is no current world, so {entry} opens no search");
         model.say(Level::Warning, &warning, false);
         return;
     };
@@ -795,8 +810,8 @@ fn on_ghost(model: &mut Model, generation: u64) -> Vec<Effect> {
     Vec::new()
 }
 
-/// Runs undo, redo, `complete`, `complete-next` or `complete-menu`. Undo and redo take the steps
-/// of the last completion at once, and then wait for the pause before the ghost text.
+/// Runs undo, redo, `completion-accept`, `completion-next` or `completion-menu`. Undo and redo take
+/// the steps of the last completion at once, and then wait for the pause before the ghost text.
 fn act_completion(model: &mut Model, action: &Action) -> Vec<Effect> {
     match action {
         Action::Undo => {
@@ -1069,10 +1084,10 @@ fn wheel(model: &mut Model, step: Wheel) -> Vec<Effect> {
 }
 
 /// Builds the action of `entry` with `arg` and runs it. An entry that needs an argument and has
-/// none, or that takes none and has one, runs nothing and gives a hint. A quit while
-/// `Keys` holds the name of an input runs [`quit_key`] with that name. A quit with no name runs
-/// [`quit_command`]. Every action but a quit and `leader` cancels a quit that a key armed, and
-/// so does an entry that runs nothing. While the hint shows, `alert-dismiss` only cancels it.
+/// none, or that takes none and has one, runs nothing and gives a hint. A quit while `Keys` holds
+/// the name of an input runs [`quit_key`] with that name. A quit with no name runs
+/// [`quit_command`]. Every action but a quit and `leader-start` cancels a quit that a key armed,
+/// and so does an entry that runs nothing. While the hint shows, `alert-dismiss` only cancels it.
 pub(crate) fn run_entry(model: &mut Model, entry: EntryId, arg: Option<String>) -> Vec<Effect> {
     let press = model.keys.take_press();
     let name = entry.entry().name;
@@ -1102,9 +1117,9 @@ pub(crate) fn run_entry(model: &mut Model, entry: EntryId, arg: Option<String>) 
     act(model, action, press.as_deref())
 }
 
-/// A press of a key of `quit`, by the name `key` of the key, the key sequence or the wheel step.
-/// It quits if a quit is armed. Else it arms the quit for a short time and closes an open modal, so
-/// the alert bar shows the hint.
+/// A press of a key of `client-quit`, by the name `key` of the key, the key sequence or the wheel
+/// step. It quits if a quit is armed. Else it arms the quit for a short time and closes an open
+/// modal, so the alert bar shows the hint.
 pub(crate) fn quit_key(model: &mut Model, key: String) -> Vec<Effect> {
     if model.keys.armed(model.now_ms) {
         return vec![Effect::Quit];
@@ -1114,9 +1129,9 @@ pub(crate) fn quit_key(model: &mut Model, key: String) -> Vec<Effect> {
     Vec::new()
 }
 
-/// A quit by `/quit`, by the list of commands or by another run of `quit` with no key. It quits
-/// at once, unless lines wait to be sent and no quit is armed. Then it arms the quit and warns of
-/// the lines.
+/// A quit by `/client-quit`, by the list of commands or by another run of `client-quit` with no
+/// key. It quits at once, unless lines wait to be sent and no quit is armed. Then it arms the quit
+/// and warns of the lines.
 fn quit_command(model: &mut Model) -> Vec<Effect> {
     if model.waiting_lines() == 0 || model.keys.armed(model.now_ms) {
         return vec![Effect::Quit];
@@ -1252,7 +1267,7 @@ fn modal_run(model: &mut Model) -> Vec<Effect> {
 }
 
 /// Enter in the history search: closes it, and puts the entry at `place` of the history of the
-/// world in focus in the editor, with the cursor at its end. A walk of the history starts at that
+/// current world in the editor, with the cursor at its end. A walk of the history starts at that
 /// entry, with the text of the editor as its draft. An open walk keeps its draft. With no
 /// `place`, nothing changes.
 fn search_run(model: &mut Model, place: Option<usize>) -> Vec<Effect> {
@@ -1331,8 +1346,6 @@ fn act(model: &mut Model, action: Action, press: Option<&str>) -> Vec<Effect> {
         | Action::Complete
         | Action::CompleteNext
         | Action::CompleteMenu => act_completion(model, &action),
-        // The entry `search-worlds` stays for a layer of an older build, and it does nothing.
-        Action::Ignore | Action::SearchWorlds => Vec::new(),
         Action::ScrollPage(pages) => in_pane(model, |state| state.scroll_pages(pages)),
         Action::ScrollRows(rows) => in_pane(model, |state| state.scroll_rows(rows)),
         Action::ScrollTop => in_pane(model, PaneState::to_top),
@@ -1350,11 +1363,11 @@ fn act(model: &mut Model, action: Action, press: Option<&str>) -> Vec<Effect> {
             Vec::new()
         }
         Action::Search(text) => {
-            open_search(model, "search", SearchKinds::All, text.as_deref());
+            open_search(model, "search-open", SearchKinds::All, text.as_deref());
             Vec::new()
         }
         Action::Quote(text) => {
-            open_search(model, "quote", SearchKinds::Ic, text.as_deref());
+            open_search(model, "search-quote-open", SearchKinds::Ic, text.as_deref());
             Vec::new()
         }
         Action::SearchKinds => {
@@ -1382,7 +1395,7 @@ fn act(model: &mut Model, action: Action, press: Option<&str>) -> Vec<Effect> {
     }
 }
 
-/// Up: the previous entry of the history of the world in focus. The first Up saves the text of
+/// Up: the previous entry of the history of the current world. The first Up saves the text of
 /// the editor as the draft of a new walk. With no older entry, nothing changes.
 fn history_prev(model: &mut Model) {
     let textarea = model.pose().textarea();
@@ -1398,7 +1411,7 @@ fn history_prev(model: &mut Model) {
     model.pose().set_text_at_start(&text);
 }
 
-/// Down: the next entry of the history of the world in focus, or after the newest entry the
+/// Down: the next entry of the history of the current world, or after the newest entry the
 /// draft, which ends the walk. With no walk, nothing changes.
 fn history_next(model: &mut Model) {
     let textarea = model.pose().textarea();
@@ -1423,10 +1436,10 @@ fn in_pane(model: &mut Model, change: impl FnOnce(&mut PaneState)) -> Vec<Effect
     Vec::new()
 }
 
-/// Opens the entry view in `layout`, the entry of `help` or `commands`. If the view is open in
-/// that layout, closes it. If it is open in the other layout, switches to `layout` and keeps the
-/// filter. In the argument step, help switches to the help and palette closes the view. Arrange
-/// mode keeps its keys, so this does nothing while it is on.
+/// Opens the entry view in `layout`, the entry of `help-toggle` or `commands-toggle`. If the view
+/// is open in that layout, closes it. If it is open in the other layout, switches to `layout` and
+/// keeps the filter. In the argument step, help switches to the help and palette closes the view.
+/// Arrange mode keeps its keys, so this does nothing while it is on.
 fn open_view(model: &mut Model, layout: Layout) {
     if model.arranges() {
         return;
@@ -1462,7 +1475,7 @@ fn open_view(model: &mut Model, layout: Layout) {
 }
 
 /// Gives the text of the pose editor to the core, which runs it as a command or sends it to the
-/// world in focus: as one line, or for `lines` as one line for each line of the text. The editor
+/// current world: as one line, or for `lines` as one line for each line of the text. The editor
 /// keeps a text that the core refuses. After a load that dropped text, the first send of the editor
 /// that had the focus does not go, and a warning names `press`, the key that sent it, if there is
 /// one. Any text but a quit cancels an armed quit.
@@ -1497,7 +1510,7 @@ fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> Vec<Effect> {
         Sent::Entry(call) => EntryId::named(&call.name),
         Sent::Taken | Sent::Refused => None,
     };
-    if entry != Some(EntryId::of("quit")) {
+    if entry != Some(EntryId::of("client-quit")) {
         model.keys.disarm();
     }
     match (entry, sent) {
@@ -1506,15 +1519,15 @@ fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> Vec<Effect> {
     }
 }
 
-/// Replaces each line break of the pose editor with the line break of the world in focus. The
+/// Replaces each line break of the pose editor with the line break of the current world. The
 /// edit goes through the text area, so two undos bring the lines back: one for the joined text,
-/// and one for the lines. If no list held the world in focus yet, the editor stays as it is, and
+/// and one for the lines. If no list held the current world yet, the editor stays as it is, and
 /// the client asks for the list of the worlds.
 fn join_lines(model: &mut Model) {
     let Some(world) = model.seen.focused() else {
         model.say(
             Level::Warning,
-            "no world has the focus, so no line break joins the lines",
+            "there is no current world, so no line break joins the lines",
             false,
         );
         return;
@@ -1522,10 +1535,10 @@ fn join_lines(model: &mut Model) {
     if !world.listed {
         let hint = match &model.seen.list_failure {
             Some(reason) => format!(
-                "the client does not know the line break of the world in focus: the last list of \
+                "the client does not know the line break of the current world: the last list of \
                  the worlds failed ({reason}), so it asks again"
             ),
-            None => "the client does not know the line break of the world in focus yet, try again"
+            None => "the client does not know the line break of the current world yet, try again"
                 .to_owned(),
         };
         model.say(Level::Warning, &hint, false);
@@ -1535,7 +1548,7 @@ fn join_lines(model: &mut Model) {
     let Some(line_break) = world.line_break.clone() else {
         model.say(
             Level::Warning,
-            "the world in focus sets no line break, so the lines stay as they are",
+            "the current world sets no line break, so the lines stay as they are",
             false,
         );
         return;

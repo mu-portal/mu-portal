@@ -1,6 +1,7 @@
 //! The migration of the configuration files, with steps of the test.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
@@ -179,12 +180,12 @@ fn a_comment_stays() {
     write(
         root,
         "clients/global.toml",
-        "# my echo\necho_mode = \"hide\"  # quiet\n\n[keys]\n\"alt+n\" = \"focus-next\"\n",
+        "# my echo\necho_mode = \"hide\"  # quiet\n\n[keys]\n\"alt+n\" = \"world-next\"\n",
     );
     migrate(root, &[ECHO_MODE]).unwrap();
     assert_eq!(
         read(root, "clients/global.toml"),
-        "# my echo\necho = \"hide\"  # quiet\n\n[keys]\n\"alt+n\" = \"focus-next\"\n"
+        "# my echo\necho = \"hide\"  # quiet\n\n[keys]\n\"alt+n\" = \"world-next\"\n"
     );
 }
 
@@ -685,5 +686,247 @@ async fn a_restore_through_the_server() {
     assert!(
         notices.len() == 1 && notices[0].contains("echo-mode"),
         "{notices:?}"
+    );
+}
+
+/// Each entry of 0.1.0 that a key could run, with the tables that could bind it: `P` for
+/// `[keys]`, `M` for `[keys.modal]`, `C` for `[keys.completion]` and `A` for `[keys.arrange]`.
+/// A copy, so that a later change of the entry table does not change it.
+const ENTRIES_0_1_0: &[(&str, &str)] = &[
+    ("send", "P"),
+    ("send-lines", "P"),
+    ("newline", "P"),
+    ("join-lines", "P"),
+    ("delete-to-line-start", "P"),
+    ("undo", "PA"),
+    ("redo", "P"),
+    ("complete", "P"),
+    ("complete-next", "P"),
+    ("complete-menu", "P"),
+    ("ignore", "P"),
+    ("history-prev", "P"),
+    ("history-next", "P"),
+    ("history-search", "P"),
+    ("scroll-page-up", "P"),
+    ("scroll-page-down", "P"),
+    ("scroll-up", "P"),
+    ("scroll-down", "P"),
+    ("scroll-top", "P"),
+    ("scroll-bottom", "P"),
+    ("focus-1", "P"),
+    ("focus-2", "P"),
+    ("focus-3", "P"),
+    ("focus-4", "P"),
+    ("focus-5", "P"),
+    ("focus-6", "P"),
+    ("focus-7", "P"),
+    ("focus-8", "P"),
+    ("focus-9", "P"),
+    ("alert-dismiss", "P"),
+    ("focus-next", "P"),
+    ("focus-prev", "P"),
+    ("editor-next", "P"),
+    ("connect", "P"),
+    ("disconnect", "P"),
+    ("refresh-player-names", "P"),
+    ("quiet", "P"),
+    ("pane-next", "P"),
+    ("layout-list", "P"),
+    ("layout-next", "P"),
+    ("layout-plan", "P"),
+    ("layout-here", "P"),
+    ("arrange", "P"),
+    ("arrange-save", "A"),
+    ("arrange-cancel", "A"),
+    ("arrange-pick-1", "A"),
+    ("arrange-pick-2", "A"),
+    ("arrange-pick-3", "A"),
+    ("arrange-pick-4", "A"),
+    ("arrange-pick-5", "A"),
+    ("arrange-pick-6", "A"),
+    ("arrange-pick-7", "A"),
+    ("arrange-pick-8", "A"),
+    ("arrange-pick-9", "A"),
+    ("arrange-pick-10", "A"),
+    ("arrange-pick-11", "A"),
+    ("arrange-pick-12", "A"),
+    ("arrange-pick-13", "A"),
+    ("arrange-pick-14", "A"),
+    ("arrange-pick-15", "A"),
+    ("arrange-pick-16", "A"),
+    ("arrange-pick-17", "A"),
+    ("arrange-pick-18", "A"),
+    ("arrange-pick-19", "A"),
+    ("arrange-pick-20", "A"),
+    ("arrange-pick-21", "A"),
+    ("arrange-pick-22", "A"),
+    ("arrange-pick-23", "A"),
+    ("arrange-pick-24", "A"),
+    ("arrange-pick-25", "A"),
+    ("arrange-pick-26", "A"),
+    ("arrange-above", "A"),
+    ("arrange-below", "A"),
+    ("arrange-left", "A"),
+    ("arrange-right", "A"),
+    ("arrange-stack", "A"),
+    ("arrange-grow", "A"),
+    ("arrange-shrink", "A"),
+    ("arrange-hide", "A"),
+    ("arrange-add", "A"),
+    ("modal-close", "MC"),
+    ("modal-up", "MC"),
+    ("modal-down", "MC"),
+    ("modal-page-up", "M"),
+    ("modal-page-down", "M"),
+    ("modal-top", "M"),
+    ("modal-bottom", "M"),
+    ("modal-run", "MC"),
+    ("modal-erase", "MC"),
+    ("leader", "P"),
+    ("help", "PM"),
+    ("commands", "PM"),
+    ("quit", "PMCA"),
+];
+
+/// A client layer with old entry names in each keys table, a leader sequence, a comment, and a
+/// `[world-layouts]` value that is the name of an old entry.
+const OLD_NAMES: &str = r#"# my keys
+[keys]
+"alt+n" = "focus-next" # next world
+"ctrl+o" = "send-lines"
+"f5" = "ignore"
+"leader f n" = "focus-next"
+
+[keys.modal]
+"ctrl+a" = "search-worlds"
+"tab" = "search-kinds"
+
+[keys.completion]
+"ctrl+q" = "quit"
+
+[keys.arrange]
+"u" = "undo"
+
+[world-layouts]
+"alpha/aria" = "quit"
+"#;
+
+#[test]
+fn old_entry_names_migrate() {
+    let dir = TempDir::new().unwrap();
+    write(dir.path(), "clients/global.toml", OLD_NAMES);
+    let migrated = migrate(dir.path(), migrate::STEPS).unwrap();
+    assert_eq!(
+        (migrated.len(), read(dir.path(), "clients/global.toml")),
+        (
+            1,
+            r#"# my keys
+[keys]
+"alt+n" = "world-next" # next world
+"ctrl+o" = "editor-send-lines"
+"f5" = "none"
+"leader f n" = "world-next"
+
+[keys.modal]
+"ctrl+a" = "none"
+"tab" = "search-kind-next"
+
+[keys.completion]
+"ctrl+q" = "client-quit"
+
+[keys.arrange]
+"u" = "editor-undo"
+
+[world-layouts]
+"alpha/aria" = "quit"
+"#
+            .to_owned()
+        )
+    );
+}
+
+#[test]
+fn old_modal_and_arrange_names_migrate() {
+    let dir = TempDir::new().unwrap();
+    write(
+        dir.path(),
+        "clients/global.toml",
+        "[keys]\n\"f9\" = \"layout-here\"\n\n[keys.modal]\n\"f1\" = \"help\"\n\n[keys.arrange]\n\"q\" = \"quit\"\n",
+    );
+    migrate(dir.path(), migrate::STEPS).unwrap();
+    assert_eq!(
+        read(dir.path(), "clients/global.toml"),
+        "[keys]\n\"f9\" = \"layout-forget\"\n\n[keys.modal]\n\"f1\" = \"help-toggle\"\n\n[keys.arrange]\n\"q\" = \"client-quit\"\n"
+    );
+}
+
+/// A key for each place in a table: `alt+a` to `alt+z`, then `ctrl+alt+a` to `ctrl+alt+z`.
+fn key_of(place: usize) -> String {
+    let letter = char::from(b'a' + u8::try_from(place % 26).unwrap());
+    if place < 26 {
+        format!("alt+{letter}")
+    } else {
+        format!("ctrl+alt+{letter}")
+    }
+}
+
+#[test]
+fn every_old_binding_loads_after_the_step() {
+    let mut text = String::new();
+    for (letter, table) in [
+        ('P', "keys"),
+        ('M', "keys.modal"),
+        ('C', "keys.completion"),
+        ('A', "keys.arrange"),
+    ] {
+        writeln!(text, "[{table}]").unwrap();
+        let names = ENTRIES_0_1_0
+            .iter()
+            .filter(|(_, tables)| tables.contains(letter));
+        for (place, (name, _)) in names.enumerate() {
+            writeln!(text, "\"{}\" = \"{name}\"", key_of(place)).unwrap();
+        }
+    }
+    let dir = TempDir::new().unwrap();
+    write(dir.path(), "clients/global.toml", &text);
+    let migrated = migrate(dir.path(), migrate::STEPS).map_err(|error| error.reason);
+    let after = read(dir.path(), "clients/global.toml");
+    assert_eq!(
+        (
+            migrated.map(|files| files.len()),
+            migrate::old_forms(migrate::STEPS, "clients/global.toml", &after),
+        ),
+        (Ok(1), Vec::<&str>::new()),
+        "{after}"
+    );
+}
+
+#[test]
+fn a_leader_sequence_keeps_its_keys() {
+    let dir = TempDir::new().unwrap();
+    write(
+        dir.path(),
+        "clients/devices/laptop.toml",
+        "[keys]\n\"leader f n\" = \"focus-next\"\n",
+    );
+    migrate(dir.path(), migrate::STEPS).unwrap();
+    assert_eq!(
+        read(dir.path(), "clients/devices/laptop.toml"),
+        "[keys]\n\"leader f n\" = \"world-next\"\n"
+    );
+}
+
+#[test]
+fn new_names_need_no_step() {
+    let text = "[keys]\n\"alt+n\" = \"world-next\"\n";
+    let dir = TempDir::new().unwrap();
+    write(dir.path(), "clients/global.toml", text);
+    assert_eq!(
+        (
+            migrate::old_forms(migrate::STEPS, "clients/global.toml", text),
+            migrate(dir.path(), migrate::STEPS).unwrap(),
+            read(dir.path(), "clients/global.toml"),
+        ),
+        (Vec::<&str>::new(), Vec::new(), text.to_owned())
     );
 }

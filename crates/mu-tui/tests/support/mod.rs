@@ -191,12 +191,12 @@ pub fn refuse_a_line(model: &mut Client, world: &str, reason: &str) -> Vec<Effec
         .filter(|focused| *focused != world)
         .map(str::to_owned);
     if back.is_some() || model.focused().is_none() {
-        run_command(model, &format!("/focus {world}"));
+        run_command(model, &format!("/world-switch {world}"));
     }
     type_text(model, "hi");
     let send = send_of(&press(model, KeyCode::Enter, Modifiers::NONE));
     if let Some(back) = back {
-        run_command(model, &format!("/focus {back}"));
+        run_command(model, &format!("/world-switch {back}"));
     }
     update(model, Msg::Reply(refused(&send, reason)))
 }

@@ -1,0 +1,88 @@
+---
+title: Command names
+description: Each command of the client is a noun, a verb and an optional detail, a dictionary in code holds the nouns and the verbs, and mu migrate writes the new names into the key bindings.
+sidebar:
+  order: 35
+---
+
+## Decision
+
+Six rules name the commands of `mu client` and the subcommands of `mu layout` and `mu world`.
+
+1. The name of each entry is a noun, then a verb, then an optional detail, joined with `-`, as in `world-switch-3`. Each noun belongs to one group of the help, and an entry is in the group of its noun.
+2. The dictionary in the code of the client holds the nouns of each group and the list of the verbs. A test of each build checks each entry name against it, so a name that breaks the rule fails the build. The page [The client commands](/guides/commands/) copies the dictionary.
+3. "Focus" means only the place where the keys go. The world in play is "the current world", and the commands that change it start with `world-`.
+4. "Block" and "pane" keep the meanings of the layout model. A block is a thing that a line of a layout places, with an id. A pane is the rectangle that shows one block or a stack of blocks. A command that acts on a block by its id starts with `block-`, and a command that acts on a pane starts with `pane-`.
+5. A subcommand of `mu layout` or `mu world` that does the act of a client command takes the name of that command, such as `mu layout block-hide` for `/block-hide`. The top-level verbs of `mu`, such as `mu client`, are not entries, and the rule does not apply to them.
+6. No old name stays as an alias. An old name in a key binding makes the client layer bad, and the configuration step `command-names` of `mu migrate` writes the new name.
+
+The [glossary](/glossary/) gives the meaning of each term of the commands.
+
+## The old names
+
+These entries changed their names. Each other entry kept its name, and some moved to another group of the help.
+
+| Old name | New name |
+|---|---|
+| `send`, `send-lines`, `send-stop` | `editor-send`, `editor-send-lines`, `editor-send-stop` |
+| `newline`, `join-lines`, `delete-to-line-start` | `editor-newline`, `editor-join-lines`, `editor-delete-to-start` |
+| `undo`, `redo` | `editor-undo`, `editor-redo` |
+| `ignore` | none: a binding to `none` makes a key do nothing |
+| `complete`, `complete-next`, `complete-menu` | `completion-accept`, `completion-next`, `completion-menu` |
+| `search`, `quote` | `search-open`, `search-quote-open` |
+| `search-kinds`, `search-quote` | `search-kind-next`, `search-quote-preview` |
+| `search-worlds` | none: the search view shows the lines of one world |
+| `focus-1` to `focus-9` | `world-switch-1` to `world-switch-9` |
+| `focus-next`, `focus-prev`, `focus` | `world-next`, `world-prev`, `world-switch` |
+| `connect`, `disconnect` | `world-connect`, `world-disconnect` |
+| `refresh-player-names` | `players-refresh` |
+| `place`, `pane-hide`, `pane-size` | `block-place`, `block-hide`, `block-size` |
+| `output` | `output-set`, and its value `worlds focus` is now `worlds current` |
+| `layout-plan`, `layout-insert`, `layout-edit`, `layout-delete` | `plan-show`, `plan-insert`, `plan-edit`, `plan-delete` |
+| `layout-here` | `layout-use-world <name>`, and `layout-forget` with no name |
+| `quiet` | `quiet-set` |
+| `arrange` | `arrange-start` |
+| `help`, `commands`, `leader`, `quit` | `help-toggle`, `commands-toggle`, `leader-start`, `client-quit` |
+
+The subcommands of `mu layout` changed too: `show`, `place`, `hide`, `size`, `insert`, `edit`, `delete`, `output`, `quiet` and `describe` are now `plan-show`, `block-place`, `block-hide`, `block-size`, `plan-insert`, `plan-edit`, `plan-delete`, `output-set`, `quiet-set` and `block-list`. The value `--worlds focus` is now `--worlds current`. `mu world password` is now `mu world password-set`.
+
+The default key sequences follow the nouns. `leader w n` and `leader w p` change the current world, `leader e n` gives the input focus to the next editor, and `leader e s` stops a send of several lines. `leader f n`, `leader f p`, `leader f e` and `leader w s` are gone.
+
+## Questions and answers
+
+### Why does the noun come first?
+
+The help and the list of commands sort and filter by the start of the name. With the noun first, the entries of one thing stand together in a sorted list, such as each `world-` entry. The noun also gives the group, so a reader who knows the group can guess the start of the name.
+
+### Why are a block and a pane different?
+
+The layout model had the two words before the commands used them. A line of a layout places a block, and the block has an id. Several blocks can share one pane as a stack, and the pane shows one of them at a time. So "hide the block `notices`" and "show the next block of this pane" act on different things. The old commands used "pane" for both, and the names did not tell which one a command changed.
+
+### Why does focus mean only the keys?
+
+The old names used "focus" for three things: the world in play, the editor that takes the keys, and the pane that the player moved to. A reader could not tell from `focus-next` which one moved. Each terminal program and each editor uses "focus" for the place where the keys go, so the word keeps that meaning. The world in play got its own term, the current world.
+
+### Why is there no alias for an old name?
+
+The first release was one week old when the names changed, so few players had bindings to keep. An alias keeps two names for each entry in the help, the completion and the docs, and a new player then meets both. A migration step changes each binding one time, and after it only one name exists.
+
+### What happens to my key bindings?
+
+A client layer that binds a key to an old name is bad, and the server skips the whole layer, not only its keys. The client then shows a notice that names the file and ends with `old form, step command-names: run mu migrate --apply`. The default keys still work during that time.
+
+### What do I run after the update?
+
+Run `mu migrate --apply` one time. The step `command-names` writes the new name of each entry into the values of `[keys]`, `[keys.modal]`, `[keys.completion]` and `[keys.arrange]`. It keeps each key, each comment and each other value. It writes `none` for `ignore` and `search-worlds`, and `layout-forget` for `layout-here`. Before it writes a file, it keeps the old text as `<file>.before-command-names`. `mu migrate --restore --apply` puts the old text back. The guide [Check and migrate](/guides/doctor/#mu-migrate) describes the verb. A script that calls an old subcommand of `mu layout` or `mu world` gets a usage error, so change the script by the table above.
+
+## Reason
+
+Before this decision, the names followed no single rule. "Focus" had three meanings, the commands called a block a pane, some names put the verb first, and some entries did the same thing as others or nothing. A player could not guess the name of a command from what it does, and each new command added one more form.
+
+A rule that a test checks holds for each later command. The dictionary is in code, and not only on a docs page, because a test can read the code and cannot read a docs page. The rules of the OpenSpec configuration ask each change that adds or renames a command, a noun or a verb to update the command reference, the glossary and this page.
+
+## Consequences
+
+- An old name of an entry runs nothing. A typed `/focus` gives the warning of an unknown command, as any other unknown name does.
+- The step writes `none` for a binding of `ignore`. A single key bound to `none` does nothing, as a key of `ignore` did. A key sequence bound to `none` is removed, so the help and the statusline no longer list it.
+- A new entry needs a noun of its group and a verb of the list, or a change of the dictionary.
+- The top-level verbs of `mu` keep their own names.

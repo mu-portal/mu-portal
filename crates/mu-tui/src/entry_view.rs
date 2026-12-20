@@ -1,5 +1,5 @@
 //! The entry view: the content of the modal that shows the help and the palette. The palette is
-//! the list of commands that the entry `commands` opens, with the title `Commands`. The view
+//! the list of commands that the entry `commands-toggle` opens, with the title `Commands`. The view
 //! holds one list of the entries of the registry in two layouts, a filter, a selection and the
 //! argument step of the palette.
 
@@ -699,8 +699,8 @@ fn span(text: String, on: bool, base: Style, style: Style) -> Span<'static> {
     Span::styled(text, if on { base.patch(style) } else { base })
 }
 
-/// The text of the word `leader` in the help: the first chord of `panes` that runs `leader`, else
-/// its first wheel step that runs it, else `leader`.
+/// The text of the word `leader` in the help: the first chord of `panes` that runs `leader-start`,
+/// else its first wheel step that runs it, else `leader`.
 fn leader_text(panes: &Keymap) -> String {
     let leader = EntryId::of(LEADER_ENTRY);
     panes

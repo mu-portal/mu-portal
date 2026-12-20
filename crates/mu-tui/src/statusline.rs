@@ -1,4 +1,4 @@
-//! The statusline: one row of segments about the world in focus.
+//! The statusline: one row of segments about the current world.
 
 use mu_config::Segment;
 
@@ -11,7 +11,7 @@ use mu_model::{Level, clean};
 /// The text between two segments of one side.
 const BETWEEN: &str = " | ";
 
-/// The row of the statusline with no world in focus, in front of the notice.
+/// The row of the statusline with no current world, in front of the notice.
 const NO_WORLD: &str = "no world";
 
 /// A time of `ms` milliseconds as `M:SS`, or as `H:MM:SS` from one hour. A time before 0 is
@@ -27,8 +27,8 @@ pub fn time(ms: i64) -> String {
     }
 }
 
-/// The value of `segment` for the world in focus, or none for a segment with no value now. The
-/// segment `notice` holds no world, so it has its value with no world in focus too.
+/// The value of `segment` for the current world, or none for a segment with no value now. The
+/// segment `notice` holds no world, so it has its value with no current world too.
 fn value(model: &Model, segment: Segment) -> Option<String> {
     if segment == Segment::Notice {
         return model
@@ -67,7 +67,7 @@ fn side(model: &Model, segments: &[Segment]) -> (String, Option<Range<usize>>) {
 
 /// The row of the statusline in `width` columns: the left segments from the left edge, and the
 /// right segments to the right edge. If the two sides do not fit, the right side shows in
-/// full and the left side is cut at its end. With no world in focus, the row is `no world` and
+/// full and the left side is cut at its end. With no current world, the row is `no world` and
 /// the segment `notice` of either side.
 #[must_use]
 pub fn row(model: &Model, width: u16) -> String {

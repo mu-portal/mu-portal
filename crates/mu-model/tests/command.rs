@@ -4,8 +4,8 @@ use mu_model::command::{CursorAt, WordKind, parse, word};
 
 #[test]
 fn parse_knows_the_place_of_the_cursor() {
-    let text = "/focus  beta/bryn ";
-    let places: Vec<CursorAt> = [0, 6, 7, 8, 17, 18]
+    let text = "/world-switch  beta/bryn ";
+    let places: Vec<CursorAt> = [0, 13, 14, 15, 24, 25]
         .into_iter()
         .map(|cursor| parse(text, cursor).expect("a command").cursor)
         .collect();
@@ -34,32 +34,32 @@ fn command_word(text: &str, cursor: usize) -> (WordKind, std::ops::Range<usize>,
 #[test]
 fn the_command_word_in_the_name() {
     assert_eq!(
-        command_word("/foc beta", 2),
-        (WordKind::Name, 1..4, "foc".to_owned())
+        command_word("/wor beta", 2),
+        (WordKind::Name, 1..4, "wor".to_owned())
     );
 }
 
 #[test]
 fn the_command_word_in_the_argument() {
     assert_eq!(
-        command_word("/focus  be", 10),
-        (WordKind::Arg, 8..10, "be".to_owned())
+        command_word("/world-switch  be", 17),
+        (WordKind::Arg, 15..17, "be".to_owned())
     );
 }
 
 #[test]
 fn the_command_word_of_an_empty_argument() {
     assert_eq!(
-        command_word("/focus ", 7),
-        (WordKind::Arg, 7..7, String::new())
+        command_word("/world-switch ", 14),
+        (WordKind::Arg, 14..14, String::new())
     );
 }
 
 #[test]
 fn the_command_word_past_the_argument() {
     assert_eq!(
-        command_word("/focus be ", 10),
-        (WordKind::Arg, 7..9, "be".to_owned())
+        command_word("/world-switch be ", 17),
+        (WordKind::Arg, 14..16, "be".to_owned())
     );
 }
 

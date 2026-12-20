@@ -1,0 +1,3 @@
+kind: Fixed
+body: A layout file with an empty table of a block that is no output, such as `[outputs.editor]` with no field, is now bad, as a table of that block with a field already was.
+time: 2026-12-20T13:49:51.992106-05:00

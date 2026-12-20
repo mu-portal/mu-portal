@@ -505,7 +505,7 @@ proptest! {
 
 // The search in the client: how it opens, its keys and how it ends.
 
-/// The world that has the focus in each test of the client.
+/// The current world in each test of the client.
 const ARIA: &str = "alpha/aria";
 
 /// `app` on a screen of `width` by `height`, after a draw.
@@ -740,14 +740,17 @@ fn no_search_with_no_world() {
 #[test]
 fn ctrl_r_in_the_completion_menu() {
     let mut app = client_of(&[ARIA, "beta/bryn"]);
-    assert_eq!(support::run_command(&mut app, "/focus beta/bryn"), []);
+    assert_eq!(
+        support::run_command(&mut app, "/world-switch beta/bryn"),
+        []
+    );
     alt(&mut app, KeyCode::Left);
-    type_text(&mut app, "/foc");
+    type_text(&mut app, "/world-s");
     ctrl(&mut app, ' ');
     assert!(app.modal().and_then(Modal::menu).is_some());
     ctrl(&mut app, 'r');
-    assert_eq!(filter(&app), "/foc");
-    assert_eq!(listed(&app), ["/focus beta/bryn"]);
+    assert_eq!(filter(&app), "/world-s");
+    assert_eq!(listed(&app), ["/world-switch beta/bryn"]);
 }
 
 #[test]

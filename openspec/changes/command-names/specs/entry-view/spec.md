@@ -32,7 +32,7 @@ The command `/commands-toggle` and the entry `commands-toggle` SHALL open the en
 #### Scenario: The palette lists no modal entry
 - **GIVEN** the client runs on a screen of 120 columns and 200 rows
 - **WHEN** the user presses Ctrl+Shift+P
-- **THEN** no row of the list starts with `modal-` or `arrange-`
+- **THEN** no row of the list starts with `modal-`, and the only row that starts with `arrange-` is the row of `arrange-start`
 - **AND** after Ctrl+Shift+P closes it and F1 opens the help, a row starts with `modal-run` and a row starts with `arrange-save`
 
 ### Requirement: A row shows the entry, its keys and its description
@@ -70,8 +70,8 @@ In the argument step, the detail area SHALL show the entry of the step. With no 
 
 #### Scenario: The detail in the argument step
 - **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, and the view is open in the palette layout
-- **WHEN** the user selects the row of `world-connect` and presses Enter
-- **THEN** the detail area starts with `no key · connect a world`
+- **WHEN** the user selects the row of `layout-use-world` and presses Enter
+- **THEN** the detail area starts with `no key · set the layout of the current world`
 
 #### Scenario: No detail in a small box
 - **GIVEN** the client runs on a screen of 40 columns and 9 rows
@@ -148,7 +148,7 @@ IF the filter holds text, THEN each layout SHALL show one flat list of the entri
 
 #### Scenario: No loose match
 - **GIVEN** the view is open in the palette layout
-- **WHEN** the user types `fcsnx`
+- **WHEN** the user types `wdcnt`
 - **THEN** the list shows the one row `no match`
 
 ### Requirement: The view marks the match
@@ -177,7 +177,7 @@ The characters of a row that match the filter SHALL be in the style of `modal-ma
 #### Scenario: Down skips a heading
 - **GIVEN** the view is open in the help layout, and the last entry of the group `Editor` is selected
 - **WHEN** the user presses Down
-- **THEN** the first entry of the group `History` is selected
+- **THEN** the first entry of the group `Completion` is selected
 
 #### Scenario: Up at the first entry
 - **GIVEN** the view is open, and the first entry is selected
@@ -324,8 +324,8 @@ The page SHALL show in the view, with the name of the entry as its title, and wi
 #### Scenario: The page of an entry with an argument and no key
 - **GIVEN** the client runs with the built-in keys on a screen of 120 columns and 40 rows
 - **AND** the view is open in the help layout
-- **WHEN** the user types `world-connect` and presses Enter
-- **THEN** the first row of the page starts with `world-connect [world]`
+- **WHEN** the user types `players-refresh` and presses Enter
+- **THEN** the first row of the page starts with `players-refresh [world]`
 - **AND** a row starts with `keys` and holds `no key`
 
 #### Scenario: The parts of the page have their styles
@@ -421,8 +421,8 @@ Among the entries whose name matches the filter, a name equal to the filter SHAL
 
 #### Scenario: A name that starts with the filter
 - **GIVEN** the view is open in the palette layout
-- **WHEN** the user types `world-con`
-- **THEN** the row of `world-connect` is above the row of `world-disconnect`
+- **WHEN** the user types `sear`
+- **THEN** the row of `search-open` is above the row of `history-search`
 
 #### Scenario: An equal name
 - **GIVEN** the view is open in the palette layout

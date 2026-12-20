@@ -1,28 +1,29 @@
 ---
 source: crates/mu-tui/tests/app.rs
+assertion_line: 5942
 expression: "help_look(80, 24)"
 ---
 [alpha/aria] beta/bryn*
 ──╭Help──────────────────────────────────────────────────────────────────────╮──
 We│ > type to filter                                                         │
   │ ── Editor ────────────────────────────────────────────────────────────── │
-  │ send                          enter, ctrl+m                    send the  │
-  │ send-lines                    alt+enter, ctrl+enter            send each │
-  │ newline                       shift+enter, ctrl+j              insert a  │
-  │ join-lines                    alt+r                            join the  │
-  │ delete-to-line-start          ctrl+u                           delete fr │
-  │ undo                          ctrl+z                           undo the  │
-  │ redo                          ctrl+shift+z                     bring bac │
-  │ complete                      tab                              in a comm │
-  │ complete-next                 shift+tab                        in a comm │
-  │ complete-menu                 ctrl+space                       in a comm │
-  │ ignore                                                         do nothin │
+  │ editor-send                     enter, ctrl+m                    send th │
+  │ editor-send-lines               alt+enter, ctrl+enter            send ea │
+  │ editor-send-stop                ctrl+g e s                       stop th │
+  │ editor-newline                  shift+enter, ctrl+j              insert  │
+  │ editor-join-lines               alt+r                            join th │
+  │ editor-delete-to-start          ctrl+u                           delete  │
+  │ editor-undo                     ctrl+z                           undo th │
+  │ editor-redo                     ctrl+shift+z                     bring b │
+  │ editor-next                     alt+e, ctrl+g e n                give th │
   │                                                                          │
-  │ ── History ───────────────────────────────────────────────────────────── │
-  │ history-prev                  up, ctrl+p                       on the fi │
-  │ history-next                  down, ctrl+n                     on the la │
+  │ ── Completion ────────────────────────────────────────────────────────── │
+  │ completion-accept               tab                              in a co │
+  │ completion-next                 shift+tab                        in a co │
+  │ completion-menu                 ctrl+space                       in a co │
+  │                                                                          │
   │ ──────────────────────────────────────────────────────────────────────── │
 ──│ enter, ctrl+m · send the text of the editor as one line                  │──
   │                                                                          │
-──╰──────────────────────────────────────────────────────────────────1-16/132╯──
+──╰──────────────────────────────────────────────────────────────────1-16/133╯──
 alpha/aria
