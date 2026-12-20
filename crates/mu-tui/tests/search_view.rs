@@ -1267,6 +1267,32 @@ fn two_lines_on(height: u16) -> Client {
 }
 
 #[test]
+fn the_view_has_no_backdrop() {
+    let mut app = client();
+    let mut reply = GetClientConfigResponse {
+        revision: "dim".to_owned(),
+        echo: "dim".to_owned(),
+        layout_name: "test".to_owned(),
+        layout: support::plan(&["output", "editor below main"]).into(),
+        theme: support::builtin_theme(),
+        ..Default::default()
+    };
+    reply
+        .theme
+        .insert("modal-backdrop.dim".to_owned(), "true".to_owned());
+    app.apply_config(reply);
+    draw(&mut app);
+    ctrl(&mut app, &Journal::default(), 'f');
+    let buffer = draw(&mut app);
+    let area = box_of(&app, &buffer);
+    let dim = buffer
+        .area
+        .positions()
+        .any(|at| !area.contains(at) && buffer[at].modifier.contains(Modifier::DIM));
+    assert!(!dim);
+}
+
+#[test]
 fn above_the_editor() {
     let mut app = opened(&Journal::default());
     let buffer = draw(&mut app);

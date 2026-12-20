@@ -116,6 +116,6 @@ WHILE a sequence waits, a key that is not one of its next steps SHALL end the wa
 - **AND** two more presses of Ctrl+C quit it
 
 #### Scenario: Ctrl+D ends the sequence and does not disconnect
-- **GIVEN** the client runs with the built-in keys, and `alpha/aria` is the current world and has is connected
+- **GIVEN** the client runs with the built-in keys, and `alpha/aria` is the current world and is connected
 - **WHEN** the user presses Ctrl+G, W and Ctrl+D
 - **THEN** the client still runs, `alpha/aria` is still connected, and no alert bar shows
