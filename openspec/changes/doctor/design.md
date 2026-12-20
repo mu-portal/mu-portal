@@ -237,7 +237,7 @@ The snapshot leaves out each file whose name has the form `<name>.before-<step>`
 
 ## Invariants
 
-- I1: `mu doctor` with no `--fix` and `mu migrate` with no `--apply` write no file and change no mode. Enforced: `crates/mu-cli/src/doctor_verb.rs`. Test: `doctor_changes_nothing` and `migrate_lists_and_writes_nothing` in `crates/mu-cli/tests/doctor.rs`.
+- I1: `mu doctor` with no `--fix` and `mu migrate` with no `--apply` write no file and change no mode. Enforced: `crates/mu-cli/src/doctor_verb.rs` and `crates/mu-cli/src/migrate_verb.rs`. Test: `doctor_changes_nothing` in `crates/mu-cli/tests/doctor.rs`, and `a_pending_journal_migration` in `crates/mu-cli/tests/migrate.rs`.
 - I2: After a run of the migration that fails, each file of the directory holds the bytes that it held before the run, and no copy of the run is left. Enforced: `crates/mu-server/src/migrate.rs`. Test: `a_failed_run_puts_back_each_file` and `a_failed_run_keeps_an_earlier_copy` in `crates/mu-server/tests/config_migration.rs`.
 - I3: A step gives the same text for the same input text, so a restore can compare. Enforced: review of each step, and `crates/mu-server/src/migrate.rs` runs `apply` on a fresh `DocumentMut` each time. Test: `each_step_gives_the_same_text_twice` in `crates/mu-server/tests/config_migration.rs`, which runs the helper `same_text_twice` on the test steps, and `the_steps_give_the_same_text_twice` in `crates/mu-server/src/migrate.rs`, which runs it on `STEPS`.
 - I4: The server never runs `apply` outside the call `MigrateConfig`. Enforced: `crates/mu-server/src/store.rs` calls only `find`. Test: `a_start_keeps_the_old_file` in `crates/mu-server/tests/config_migration.rs`.
