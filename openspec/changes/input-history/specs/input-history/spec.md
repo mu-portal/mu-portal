@@ -135,7 +135,7 @@ IF the journal holds no `typed` event of a world, THEN the fill SHALL read its s
 - **THEN** the history of `alpha/aria` holds only `new`
 
 ### Requirement: A typed text of another client joins the history
-WHEN the stream gives a `typed` event that this client did not write, of a world whose fill started, the core SHALL add its text to the history of that world as the newest entry. A `typed` event that this client wrote SHALL NOT enter the history a second time.
+WHEN the stream gives a `typed` event that this client did not write, of a world whose fill started, the core SHALL add its text to the history of that world as the newest entry. A `typed` event that this client wrote SHALL NOT enter the history a second time. The one exception is an event whose `RecordTyped` call failed at the client after the server wrote the event. The client cannot know the number of that event, so the event joins as a text of another client.
 
 #### Scenario: A text from another client
 - **GIVEN** the history of `alpha/aria` holds `one`, and its fill ended

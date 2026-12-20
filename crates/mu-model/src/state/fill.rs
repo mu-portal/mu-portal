@@ -393,10 +393,14 @@ impl State {
     }
 
     /// Drops each fill and each history for a new replay that ends with the event `last_seq`.
+    /// A history that held entries names the history part, so an open history search drops the
+    /// texts of the old journal.
     pub(crate) fn fill_reset(&mut self, last_seq: u64) {
         self.fills.reset(last_seq);
         self.searches.drop_fill();
-        self.session.clear_histories();
+        if self.session.clear_histories() {
+            self.outbox.mark(StatePart::History);
+        }
     }
 
     /// Starts the fill of each world whose fill failed, after the stream resumed.
