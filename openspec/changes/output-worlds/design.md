@@ -121,6 +121,7 @@ None.
 | A bad list of worlds is refused | D2 |
 | An output of a set of worlds keeps the notices only with the pattern of every world | D3 |
 | The output-set command changes the table of an output | D2, D8 |
+| The output-set command takes a list of worlds | D2, D8 |
 | EditLayout changes one line of a layout | D7, D8 |
 | The table of an output in the API carries its worlds | D7 |
 | The flag worlds of mu layout output-set takes the value of the command | D2, D8 |
