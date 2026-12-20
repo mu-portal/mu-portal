@@ -222,12 +222,14 @@ fn migrate_verb(args: &MigrateArgs, matches: Option<&ArgMatches>) -> Result<Exit
     }
     let looked = look(probe(&target), &args.config, &args.journal, matches)?;
     let mut run = Run::default();
-    if args.restore {
-        restore(&target, &looked, args.apply, &mut run)?;
+    let done = if args.restore {
+        restore(&target, &looked, args.apply, &mut run)
     } else {
-        pending(&target, &looked, args.apply, &mut run)?;
-    }
+        pending(&target, &looked, args.apply, &mut run)
+    };
+    // Each migration that ran before an error keeps its line.
     let printed = crate::print_filtered(VERB, &run.out);
+    done?;
     Ok(if run.failed {
         ExitCode::from(1)
     } else {

@@ -234,3 +234,33 @@ async fn the_variables_of_the_journal_with_a_server() {
         stderr(&output)
     );
 }
+
+#[tokio::test]
+async fn a_failed_directory_keeps_the_line_of_the_journal() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (dir, path) = format_1();
+    let conf = dir.path().join("conf");
+    fs::create_dir(&conf).unwrap();
+    fs::set_permissions(&conf, fs::Permissions::from_mode(0o000)).unwrap();
+    let output = migrate(
+        dir.path(),
+        &[
+            "--apply",
+            "--journal-file",
+            path.to_str().unwrap(),
+            "--config",
+            conf.to_str().unwrap(),
+        ],
+    )
+    .await;
+    fs::set_permissions(&conf, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(format_of(&path), 3);
+    assert!(
+        stdout(&output).contains(&path.display().to_string())
+            && stderr(&output).contains(&conf.display().to_string())
+            && output.status.code() == Some(1),
+        "{}{}",
+        stdout(&output),
+        stderr(&output)
+    );
+}
