@@ -173,7 +173,7 @@ WHEN a pane gets lines, the core SHALL give the listener one change with the pan
 - **THEN** the listener gets a change with `one` and a change with `two`, and the snapshot has the revision of the first one
 
 ### Requirement: Each other change names its parts
-WHEN something other than a new line changes, the core SHALL give the listener one change with the names of the parts that changed. The parts SHALL be the worlds, the focus, the layout, the edit of the layout and the notices that show. They SHALL also be the load of the journal, the configuration of the client, the returned texts, the pictures that wait for the client, the search, the lines around a line, and one pane.
+WHEN something other than a new line changes, the core SHALL give the listener one change with the names of the parts that changed. The parts SHALL be the worlds, the focus, the layout, the edit of the layout and the notices that show. They SHALL also be the load of the journal, the configuration of the client, the returned texts, the pictures that wait for the client, the search, the lines around a line, the history of the worlds, and one pane.
 
 #### Scenario: The focus moves
 - **GIVEN** the worlds `alpha/aria` and `beta/bryn`, where `beta/bryn` is unseen
@@ -207,6 +207,21 @@ WHEN something other than a new line changes, the core SHALL give the listener o
 - **GIVEN** the client started a search
 - **WHEN** the server answers with a line
 - **THEN** the change names the search, and it names no pane
+
+#### Scenario: The fill of a history ends
+- **GIVEN** the core reads the `typed` events of `alpha/aria`
+- **WHEN** the last answer of the fill comes
+- **THEN** the change names the history, and it names no pane
+
+#### Scenario: A typed text of another client comes
+- **GIVEN** the fill of `alpha/aria` ended
+- **WHEN** the stream gives a `typed` event of another client for `alpha/aria`
+- **THEN** the change names the history, and it names no pane
+
+#### Scenario: A Reset empties a history
+- **GIVEN** the history of `alpha/aria` holds `old`
+- **WHEN** a Reset to another journal comes, and that journal holds no typed or sent event of `alpha/aria`
+- **THEN** the change names the history, and the history of `alpha/aria` is empty
 
 ### Requirement: The load of a journal gives one change for its lines
 WHILE a journal loads, the core SHALL give the listener no change for an event of the journal. A change from a command of the client or from an answer of the server SHALL go out at once. WHEN the load ends, the core SHALL give one change that names each pane that changed. A snapshot SHALL give the count of the events that the core read and the count of all events of the load. It SHALL also count the loads that started.
