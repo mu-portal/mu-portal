@@ -278,6 +278,62 @@ impl Store {
     }
 }
 
+/// The state of a file of the pictures, as its header gives it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileState {
+    /// No file, or an empty one. The server makes it with the first picture.
+    Missing,
+    /// A file of the format of this build.
+    Current,
+    /// A file of an older format, which the server moves to the format of this build.
+    Older {
+        /// The format of the file.
+        found: i64,
+        /// The format of this build.
+        supported: i64,
+    },
+    /// A file of a later format, which the server replaces.
+    Later {
+        /// The format of the file.
+        found: i64,
+        /// The format of this build.
+        supported: i64,
+    },
+    /// A file that is no file of the pictures, which the server replaces.
+    NotAPicturesFile,
+}
+
+/// Reads the state of the file of the pictures at `path` from its header, with no lock and no
+/// write. A running server can use the file.
+///
+/// # Errors
+///
+/// The error of the read of the file.
+pub fn state(path: &Path) -> io::Result<FileState> {
+    match fs::metadata(path) {
+        Ok(metadata) if metadata.len() == 0 => return Ok(FileState::Missing),
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(FileState::Missing),
+        Err(error) => return Err(error),
+    }
+    let Some(header) = mu_core::sqlite::sqlite_header(path)?
+        .filter(|header| header.application_id == i64::from(APPLICATION_ID))
+    else {
+        return Ok(FileState::NotAPicturesFile);
+    };
+    Ok(match header.user_version {
+        FORMAT => FileState::Current,
+        found if found > FORMAT => FileState::Later {
+            found,
+            supported: FORMAT,
+        },
+        found => FileState::Older {
+            found,
+            supported: FORMAT,
+        },
+    })
+}
+
 /// Opens the file at `path`, brings an empty one to the format of this build, and drops the
 /// pictures that are too old at `now_ms`.
 fn open(path: &Path, now_ms: i64) -> Result<Connection, Fault> {
@@ -442,4 +498,53 @@ fn add(
         [],
     )?;
     transaction.commit()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_state_of_a_missing_file() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(
+            state(&dir.path().join("images.db")).unwrap(),
+            FileState::Missing
+        );
+    }
+
+    #[test]
+    fn the_state_of_a_current_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("images.db");
+        fs::File::create(&path).unwrap();
+        drop(open(&path, 0).unwrap());
+        assert_eq!(state(&path).unwrap(), FileState::Current);
+    }
+
+    #[test]
+    fn the_state_of_a_later_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("images.db");
+        fs::File::create(&path).unwrap();
+        let conn = open(&path, 0).unwrap();
+        conn.pragma_update(None, "user_version", FORMAT + 1)
+            .unwrap();
+        drop(conn);
+        assert_eq!(
+            state(&path).unwrap(),
+            FileState::Later {
+                found: FORMAT + 1,
+                supported: FORMAT
+            }
+        );
+    }
+
+    #[test]
+    fn the_state_of_a_text_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("images.db");
+        fs::write(&path, "keep").unwrap();
+        assert_eq!(state(&path).unwrap(), FileState::NotAPicturesFile);
+    }
 }
