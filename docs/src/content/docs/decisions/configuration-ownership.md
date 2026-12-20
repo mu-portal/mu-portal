@@ -70,6 +70,16 @@ The server compares and writes under one lock, so two saves through the API neve
 
 A later write of another configuration file can use the same rule.
 
+### A migration
+
+A new build can read a configuration file in a new form. The server never moves a file to the new form by itself. A file in an old form that no longer loads gets a notice that names the step and `mu migrate --apply`, and the player runs that verb.
+
+`mu migrate --apply` writes through the server that runs, with the call `MigrateConfig`, so the server writes its own directory under the same lock as each other write, and then reloads. If no server runs, the verb writes the files in its own process. In both cases each write passes the same functions, so a link stays a link and a file keeps its mode. `MigrateConfig` writes configuration files, so it stays behind a transport that only the owner of the server can reach, as `AddWorld` does.
+
+Before a step changes a file, the run keeps the text before the step as `<file>.before-<step>`, with the mode of the file. A copy of a run that succeeds stays, and mu never deletes it. The run checks each new text with the check of a load before it writes. If a step gives a file that does not load, or a file changed by hand during the run, the run fails. It then writes back each file that it changed and removes each copy that it made, so the directory is as before the run. If that undo itself fails at a file, the error names the file and its copy, and the player can put it back by hand.
+
+`mu migrate --restore --apply` puts the files back. For each file with copies, it takes the copies from the last step to the first, and puts a copy back only if the step, run on the copy, gives the present text of the file. A file that a player edited after the migration fails that compare, so the restore names it and leaves it as it is. A restore with a server runs through `MigrateConfig` too.
+
 ## Reason
 
 A lease is a lock that one client holds while it edits. The server does not use one for a layout. An editor or a sync tool does not know the lease, so it changes the file anyway. The server also has to end the lease of a client that went away. A version needs no state in the server, and it finds each change, whoever made it.

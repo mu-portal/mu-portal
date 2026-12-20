@@ -53,4 +53,20 @@ Two functions of the module `mu_core::journal::migrate` are the whole interface:
 - `state` reads the header of a journal file with no lock and no write. Its answer is one of five states: missing, current, older, later or not a journal.
 - `run` moves an older file to the current format. Its caller holds the lock of the file.
 
-The project plans `mu doctor` and a migration verb, and mu does not have them yet. `mu doctor` will find the migration state with `state`. Its fix mode and the migration verb will call `run`. The names of these verbs and of the fix mode are still open.
+`mu doctor` reports the state of the journal file with `state`. `mu migrate --apply` and `mu doctor --fix` take the lock of the file and call `run`, so a player can move a journal with no start of the server. The guide [Check and migrate](/guides/doctor/) describes both verbs.
+
+### The configuration files
+
+The configuration files are TOML files that the player writes, so they are the one exception to the rule of the library. No migration library keeps the comments and the layout of a TOML file. A configuration file moves through a named step instead, and the step edits the file with the crate `toml_edit`, which keeps each comment and the order of the keys. The files of SQLite, the journal and the pictures, keep `rusqlite_migration`.
+
+The list `STEPS` in `crates/mu-server/src/migrate.rs` holds each step, in the order in which they run. To move a file to a new form, add one `Step` to the end of the list. A step gives:
+
+1. Its name, in lower case letters, digits and `-`. The name names the copy `<file>.before-<name>` of each file that the step changes, so a step that a release shipped keeps its name.
+2. The kind of file that it reads: a world file, `server.toml`, a client layer or a layout file. A step never reads a file of another kind.
+3. `find`, which says whether a file has the old form. It reads the content, and not the name of the file.
+4. `apply`, which moves the old form to the new one. It gives the same text for the same input, because the restore depends on it.
+5. `sample`, the text of a file in the old form.
+
+The new text must pass the check of a load of its kind of file in the same build, because the run checks it before it writes. Each step gets a test of its own in `crates/mu-server/tests/config_migration.rs` that migrates an old file and shows that the new file loads. A test of the built binary runs `mu migrate --apply` on such a file too.
+
+The server never runs a step by itself. A file in an old form that no longer loads gets a notice that names the step and `mu migrate --apply`. The player runs that verb, or `mu doctor --fix`. The decision [Configuration ownership](/decisions/configuration-ownership/) states who writes a migrated file, the copies, the undo of a failed run and the restore.
