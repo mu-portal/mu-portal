@@ -136,10 +136,13 @@ fn doctor(args: &DoctorArgs, matches: Option<&ArgMatches>) -> Result<ExitCode, L
     if args.fix {
         let fixes: Vec<Fix> = findings.iter().filter_map(|finding| finding.fix).collect();
         // The mode goes first: a call of the server refuses a socket directory that is open.
-        if fixes.contains(&Fix::SocketMode) {
-            fix_socket_mode(&target, &mut out);
-        }
-        if fixes.contains(&Fix::Migrate) {
+        // A socket of another user can answer for the server, so no fix calls it.
+        let foreign = fixes.contains(&Fix::SocketMode) && fix_socket_mode(&target, &mut out);
+        if foreign && fixes.contains(&Fix::Migrate) {
+            crate::report(&format_args!(
+                "mu {VERB}: the migrations wait, because another user owns the socket"
+            ));
+        } else if fixes.contains(&Fix::Migrate) {
             let mut run = Run::new(VERB);
             // A fix that fails prints its error, and the next fix still runs.
             if let Err(LookError::Usage(error) | LookError::Failed(error)) =
@@ -170,11 +173,12 @@ fn doctor(args: &DoctorArgs, matches: Option<&ArgMatches>) -> Result<ExitCode, L
 
 /// Sets the mode 0700 on the socket directory of `target`. A socket in it that another user owns
 /// was made while the directory was open, so the fix warns about it: the mode does not stop it.
-fn fix_socket_mode(target: &Server, out: &mut String) {
+/// It gives whether another user owns the socket.
+fn fix_socket_mode(target: &Server, out: &mut String) -> bool {
     let dir = socket_dir(&target.socket);
     if let Err(error) = fs::set_permissions(dir, fs::Permissions::from_mode(0o700)) {
         crate::report(&format_args!("mu {VERB}: {}: {error}", dir.display()));
-        return;
+        return false;
     }
     let _ = writeln!(out, "{}: set the mode 0700", dir.display());
     if let Ok(metadata) = fs::symlink_metadata(&target.socket)
@@ -186,7 +190,9 @@ fn fix_socket_mode(target: &Server, out: &mut String) {
             target.socket.display(),
             metadata.uid()
         ));
+        return true;
     }
+    false
 }
 
 /// The findings of each check, in the order of the report.
