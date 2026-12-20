@@ -442,13 +442,18 @@ pub struct Restored {
 /// The text of an error of the read of the directory.
 pub fn restore(root: &Path, steps: &[Step], apply: bool) -> Result<Restored, String> {
     let copies = copies_in(root, steps)?;
-    let span = tracing::info_span!(
-        "config.migration",
-        mu.config.migration.files = copies.len(),
-        mu.config.migration.restore = true,
-        otel.status_code = tracing::field::Empty,
-    );
-    let _entered = apply.then(|| span.enter());
+    // A restore with no apply writes nothing, so it makes no span.
+    let span = if apply {
+        tracing::info_span!(
+            "config.migration",
+            mu.config.migration.files = copies.len(),
+            mu.config.migration.restore = true,
+            otel.status_code = tracing::field::Empty,
+        )
+    } else {
+        tracing::Span::none()
+    };
+    let _entered = span.enter();
     let mut restored = Restored::default();
     for (path, found) in copies {
         match restored_text(root, steps, &path, &found) {
@@ -462,7 +467,7 @@ pub fn restore(root: &Path, steps: &[Step], apply: bool) -> Result<Restored, Str
             Err(reason) => restored.refused.push((path, reason)),
         }
     }
-    if apply && !restored.refused.is_empty() {
+    if !restored.refused.is_empty() {
         span.record("otel.status_code", "ERROR");
     }
     Ok(restored)
