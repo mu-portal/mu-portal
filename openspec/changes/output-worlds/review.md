@@ -1,9 +1,9 @@
 ---
-verdict: approve-with-notes
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-20T23:09:32+00:00
-head: f0f93a86ebba0a39ee26a504ed5f94aef7ae0537
-round: 5
+reviewed_at: 2026-12-20T23:50:15+00:00
+head: 0b6fc01561c78ac1575a71699983b4b248c93558
+round: 6
 next_id: 25
 lenses:
   spec-lint: not-applicable
@@ -19,7 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-24 | verify | should-fix | in-change | D9 (stored-data rule 4) and I3 name every_world_becomes_a_list as the test that migrates the sample and loads the result. At head that test migrates its own small layout. The sample is migrated by the_sample_of_output_worlds_loads, which the design does not name, so the design points a reader at the wrong proof of the sample. | design.md > D9: The step output-worlds — "which migrates the sample and loads the result" | In D9 rule 4 and in the Test: line of I3, name the_sample_of_output_worlds_loads as the test that migrates the sample and loads it, or make every_world_becomes_a_list migrate the sample. |  |  | drift |
 
 ## Repeats
 
@@ -38,162 +37,163 @@ None.
 | 3 | implementation | pass | db3c58576f161f15b68667d1fa0b3c5b43032a97 | f2db31e77d963e227815b9c4934df0769761e4c2b9eb596a4c4129afd061f9d4 | 22589ddbf3c0 | changes-requested | 7 | 0 | 0 | 16 |  |
 | 4 | implementation | retry | a9bac7dfcb7dbb452a434b93c50acf78b8ed7684 | f2db31e77d963e227815b9c4934df0769761e4c2b9eb596a4c4129afd061f9d4 | 22589ddbf3c0 | approve | 0 | 0 | 0 | 7 |  |
 | 5 | implementation | pass | f0f93a86ebba0a39ee26a504ed5f94aef7ae0537 | 9ebc63e5a1e175361a81f736e3df38b29741674b7df5ce37727278c91db5a5b2 | 1caafe954477 | approve-with-notes | 1 | 0 | 0 | 0 |  |
+| 6 | implementation | pass | 0b6fc01561c78ac1575a71699983b4b248c93558 | aa51bb4a638befa201815a49df4f663b1bb101932d1d28fe8478e6e951b547ff | 1caafe954477 | approve | 0 | 0 | 0 | 1 |  |
 
 ## Judge
 
-judge: 2 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| An output can show the streams of a set of worlds | MET | crates/mu-config/src/layout/table.rs:67 — "(Some(worlds), Some(world)) => worlds.matches(world),"; crates/mu-model/src/key.rs:26 — "Some(worlds) => Self::Worlds(worlds.to_texts()),"; crates/mu-config/src/layout/table.rs:229 — ".any(\|(id, table)\| id.as_str() == MAIN && table.worlds.is_some())"; crates/mu-cli/tests/client.rs:3781 — "assert_eq!("; crates/mu-cli/tests/client.rs:3179 — "warning_rows(&main) == 1 && texts.iter().all(\|part\| text.contains(part)),"; crates/mu-cli/tests/layout.rs:563 — "output.status.success() && stdout(&output).contains("worlds = [\\"zeta/*\\"]")," |  | 5 |
-| A line in an output of a set of worlds names its owner | MET | crates/mu-model/src/state/lines.rs:339 — ".then(\|\| owner.world().unwrap_or(crate::edge::CLIENT_OWNER));"; crates/mu-tui/src/window.rs:111 — "Some(owner) => prefixed(owner, shown),"; crates/mu-tui/src/window.rs:140 — "let mut moved = vec![(0, Style::default().add_modifier(Modifier::DIM))];"; crates/mu-cli/tests/client.rs:3818 — ".any(\|row\| row.trim() == "alpha/aria: You say, \\"[Public] one\\"")"; crates/mu-cli/tests/client.rs:3848 — ".strip_prefix("client: ")" |  | 5 |
-| A world sends a line by its own layout | MET | crates/mu-model/src/state.rs:728 — "let layout = layouts.of(world);"; crates/mu-model/src/key.rs:76 — "PaneKey::new(Owner::of_output(table.worlds.as_ref(), world), id.clone())"; crates/mu-cli/tests/client.rs:3892 — "!packed(&sides(&client.rows()).1).contains("beta/bryn:"),"; crates/mu-cli/tests/client.rs:3756 — "!packed(&sides(&client.rows()).1).contains("beta/bryn:")," |  | 5 |
-| A line shows in each output that matches it | MET | crates/mu-config/src/layout/mod.rs:236 — "table.admits(world) && table.shows(id, streams)"; crates/mu-config/src/layout/mod.rs:252 — ".filter(\|(_, table)\| table.admits(world))"; crates/mu-cli/tests/client.rs:3914 — "one_warning_in_main(&mut client, &["streampages", "alpha/aria"]).await;"; crates/mu-cli/tests/client.rs:3539 — ".all(\|rows\| rows.iter().any(\|row\| row.trim() == "Welcome, aria."))" |  | 5 |
-| The tables of a layout are checked | MET | crates/mu-config/src/layout/table.rs:28 — "#[serde(deny_unknown_fields)]"; crates/mu-config/src/layout/table.rs:200 — "format!("outputs.{id}: this block is no `output`"),"; crates/mu-cli/tests/layout.rs:428 — "&[FILE, "all_worlds", "output-worlds", "mu migrate --apply"],"; crates/mu-config/tests/layout.rs:1804 — "assert!(text.contains("32"), "{text}");" |  | 5 |
-| At most one output is the main output | MET | crates/mu-config/src/layout/table.rs:233 — ""outputs.main.worlds: the output `main` shows the current world","; crates/mu-cli/tests/layout.rs:384 — "bad_file(&with_tail(&lines, tail), &["outputs.main", "worlds"]).await;"; crates/mu-cli/tests/client.rs:3323 — "assert_eq!(" |  | 5 |
-| The pane of a world | MET | crates/mu-model/src/key.rs:93 — "if outputs.clone().any(\|id\| *id == main) {"; crates/mu-model/src/state.rs:565 — "key_of(self.layouts.of(world), world, &self.world_block(world))"; crates/mu-model/tests/snapshot.rs:248 — "PaneKey::new(Owner::Worlds(vec!["*".to_owned()]), block("side"))"; crates/mu-tui/tests/app.rs:8886 — "assert_eq!(screen(&mut app)[0], "side [chat]");" |  | 5 |
-| A place changes no table | MET | crates/mu-config/src/layout/mod.rs:224 — "self.outputs.get(id).cloned().unwrap_or_default()"; crates/mu-tui/tests/arrange.rs:561 — "assert_eq!(app.layout().outputs(), &table);"; crates/mu-tui/tests/update.rs:5124 — "assert_eq!(model.layout().outputs(), &table);"; crates/mu-cli/tests/layout.rs:502 — "shows(&with_tail(TWO_LINES, tail), &["[outputs.gone]"]).await;" |  | 5 |
-| A prompt goes to the outputs that show its streams | MET | crates/mu-model/src/server.rs:215 — "for key in keys.iter().filter(\|key\| !key.owner.is_shared()) {"; crates/mu-model/src/key.rs:26 — "Some(worlds) => Self::Worlds(worlds.to_texts()),"; crates/mu-tui/tests/update.rs:1889 — "r#"worlds = ["alpha/aria"]"#,"; crates/mu-tui/tests/update.rs:1898 — "(0, 1),"; crates/mu-tui/tests/update.rs:1878 — "assert_eq!(count(&rows, \|row\| row.contains("HP 10>")), 0, "{rows:?}");"; crates/mu-tui/tests/update.rs:1863 — "(1, 1, 0)" |  | 5 |
-| A bad list of worlds is refused | MET | crates/mu-config/src/world_id.rs:221 — "let glob = text.to_ascii_lowercase();"; crates/mu-config/src/world_id.rs:230 — "if glob.len() > WORLD_KEY_MAX {"; crates/mu-config/src/world_id.rs:233 — "if !glob.contains(['*', '?']) && glob.parse::<WorldId>().is_err() {"; crates/mu-config/src/world_id.rs:279 — "if texts.len() > PATTERNS_MAX {"; crates/mu-config/src/layout/table.rs:177 — "LayoutError::whole(word, format!("outputs.{id}.worlds: {reason}"))"; crates/mu-config/tests/layout.rs:1986 — "let text = bad(SIDE, &side_worlds(&[format!("{}*", "a".repeat(129))]));"; crates/mu-config/tests/layout.rs:1971 — "assert_eq!((worlds.as_slice().len(), worlds.matches(&long)), (32, true));"; crates/mu-cli/tests/layout.rs:588 — "shows(&with_tail(SIDE, tail), &["worlds = [\\"alpha/*\\"]"]).await;"; crates/mu-cli/tests/layout.rs:580 — "&["outputs.side.worlds", "alpha/a_b*"]," |  | 5 |
-| An output of a set of worlds keeps the notices only with the pattern of every world | MET | crates/mu-config/src/layout/table.rs:241 — "&& table.worlds.as_ref().is_none_or(WorldPatterns::has_every)"; crates/mu-config/src/layout/mod.rs:388 — "Self::from_parts(self.steps.clone(), self.quiet.clone(), outputs)"; crates/mu-cli/tests/layout.rs:597 — "bad_file(&with_tail(ONLY_SIDE, tail), &[FILE, "notices"]).await;"; crates/mu-cli/tests/layout.rs:604 — "assert!(output.status.success(), "{}", stderr(&output));"; crates/mu-tui/tests/update.rs:5228 — ".any(\|row\| row.contains("🔶") && row.contains("notices")),"; crates/mu-tui/tests/update.rs:5233 — "Some(texts(&["*"]))" |  | 5 |
-| A line has a kind and no part of the theme | MET | crates/mu-model/src/edge.rs:101 — "pub enum LineKind {"; crates/mu-model/src/edge.rs:176 — "pub owner: Option<String>,"; crates/mu-model/src/state/lines.rs:335 — "let owner = pane"; crates/mu-model/src/state/lines.rs:339 — ".then(\|\| owner.world().unwrap_or(crate::edge::CLIENT_OWNER));"; crates/mu-model/src/key.rs:26 — "Some(worlds) => Self::Worlds(worlds.to_texts()),"; crates/mu-model/src/commands.rs:388 — "return Err(format!("unknown command /{}", parse.name));"; crates/mu-model/tests/lines.rs:172 — "(LineKind::Notice(Level::Warning), "unknown command /nosuch")"; crates/mu-model/tests/lines.rs:189 — "assert_eq!((line.text.as_str(), line.runs), ("ab", vec![red]));"; crates/mu-model/tests/lines.rs:202 — "("pages", &["pages"], &["*"]),"; crates/mu-model/tests/lines.rs:209 — "(Some(ARIA), "hi")" |  | 5 |
-| No line has the mark of a notice | MET | crates/mu-tui/src/window.rs:110 — "match line.owner.as_deref() {"; crates/mu-tui/src/window.rs:138 — "let prefix = format!("{}: ", clean(owner));"; crates/mu-tui/src/window.rs:130 — "Some(leader) if !leader.is_empty() => format!("{} {text}", clean(leader)),"; crates/mu-model/src/state/lines.rs:339 — ".then(\|\| owner.world().unwrap_or(crate::edge::CLIENT_OWNER));"; crates/mu-tui/tests/app.rs:4705 — "holds("alpha/aria: 🔶 unknown command")"; crates/mu-tui/tests/app.rs:4708 — "&& !holds("-- "),"; crates/mu-tui/tests/update.rs:2510 — "&& !holds("-- ")," |  | 5 |
-| EditLayout changes one line of a layout | MET | crates/mu-server/src/service.rs:756 — "worlds: output"; crates/mu-config/src/layout/table.rs:88 — "worlds: change.worlds.unwrap_or_else(\|\| self.worlds.clone()),"; crates/mu-config/src/layout/table.rs:113 — "lines.push(quoted_list("worlds", &worlds.to_texts()));"; crates/mu-config/src/world_id.rs:370 — "WORLDS_ALL => Ok(Some(WorldPatterns::every())),"; crates/mu-cli/tests/layout.rs:1168 — ""worlds = [\\"*\\"]","; crates/mu-cli/tests/layout.rs:1017 — ".any(\|line\| line == "3. output as notices right of main, 30%"),"; crates/mu-cli/tests/layout.rs:1520 — "fs::read_to_string(first.path().join("clients/layouts/mine.toml")).unwrap(),"; crates/mu-cli/tests/layout.rs:1112 — "for line in ["2. output as notices right of main", "3. editor below main"] {"; crates/mu-cli/tests/layout.rs:1369 — "assert_eq!(place_of(dir.path(), "mine"), TWO_LINES);"; crates/mu-cli/tests/layout.rs:1261 — "for line in ["show = [\\"chan-*\\"]", "omit = [\\"chan-new\\"]"] {"; crates/mu-cli/tests/layout.rs:1271 — "&& !shown.iter().any(\|line\| line.starts_with("show")),"; crates/mu-cli/tests/layout.rs:1321 — "refused_command(&["output-set", "mine", "main"], "--show").await;"; crates/mu-cli/tests/layout.rs:1286 — ".any(\|line\| line == "quiet = [\\"sent\\", \\"chan-*\\"]")," |  | 5 |
-| The verbs of mu layout and mu world take the names of the client commands | MET | crates/mu-cli/src/layout_verb.rs:118 — "OutputSet {"; crates/mu-config/src/world_id.rs:371 — "WORLDS_CURRENT => Ok(None),"; crates/mu-cli/src/lib.rs:54 — "ExitCode::from(1)"; crates/mu-cli/tests/layout.rs:1977 — "&& shown.lines().any(\|line\| line == "1. output")"; crates/mu-cli/tests/layout.rs:1990 — "output.status.code() == Some(2) && stderr(&output).contains("hide"),"; crates/mu-cli/tests/layout.rs:2000 — "output.status.code() == Some(2) && stderr(&output).contains("password"),"; crates/mu-cli/tests/layout.rs:2026 — "(Some(0), Some(1), true)," |  | 5 |
-| The table of an output in the API carries its worlds | MET | crates/mu-proto/proto/mu/v1/portal.proto:348 — "repeated string worlds = 4;"; crates/mu-proto/proto/mu/v1/portal.proto:367 — "PatternList worlds = 5;"; crates/mu-proto/proto/mu/v1/portal.proto:351 — "reserved "all_worlds";"; crates/mu-server/src/service.rs:346 — "worlds: table.worlds.unwrap_or_default(),"; crates/mu-server/src/service.rs:386 — "if list.patterns.is_empty() {"; crates/mu-config/src/layout/table.rs:88 — "worlds: change.worlds.unwrap_or_else(\|\| self.worlds.clone()),"; crates/mu-cli/tests/client_library.rs:728 — "assert_eq!(mine.plan.outputs["comms"].worlds, ["alpha/*"]);"; crates/mu-cli/tests/client_library.rs:764 — "text.contains("show = [\\"pages\\"]") && text.contains("worlds = [\\"*\\"]"),"; crates/mu-cli/tests/client_library.rs:773 — "text.contains("show = [\\"chan-*\\"]") && !text.contains("worlds")," |  | 5 |
-| The flag worlds of mu layout output-set takes the value of the command | MET | crates/mu-cli/src/layout_verb.rs:176 — "let list = worlds_value(text).map_err(\|(word, reason)\| {"; crates/mu-cli/src/layout_verb.rs:178 — "format!("--worlds: {reason}")"; crates/mu-cli/src/layout_verb.rs:198 — "let worlds = worlds.map(world_patterns).transpose()?;"; crates/mu-config/src/world_id.rs:372 — "text => WorldPatterns::read(text).map(Some),"; crates/mu-config/src/stream.rs:199 — "text.split(\|c: char\| c == ',' \|\| c.is_whitespace())"; crates/mu-cli/tests/layout.rs:1197 — ".any(\|line\| line == "worlds = [\\"alpha/*\\", \\"beta/bryn\\"]"),"; crates/mu-cli/tests/layout.rs:1215 — "&& !shown.iter().any(\|line\| line.starts_with("worlds")),"; crates/mu-cli/tests/layout.rs:1231 — "assert_eq!(fs::read_to_string(dir.path().join(FILE)).unwrap(), content);"; crates/mu-cli/tests/layout.rs:1239 — ""alpha","; crates/mu-cli/tests/layout.rs:1249 — ""--worlds"," |  | 5 |
-| The step output-worlds moves all_worlds to worlds | MET | crates/mu-server/src/migrate.rs:76 — "pub const STEPS: &[Step] = &[COMMAND_NAMES, OUTPUT_WORLDS];"; crates/mu-server/src/migrate/output_worlds.rs:63 — ".is_some_and(\|value\| value.as_bool().is_some())"; crates/mu-server/src/migrate/output_worlds.rs:82 — "Some(_) if id.get() == MAIN => {"; crates/mu-server/src/migrate/output_worlds.rs:85 — "Some(true) if !table.contains_key(WORLDS) => replace_with_every(table),"; crates/mu-server/src/migrate.rs:217 — "let ours: Vec<&Step> = steps.iter().filter(\|step\| step.kind == kind).collect();"; crates/mu-server/src/migrate.rs:665 — "assert_eq!(names, ["command-names", "output-worlds"]);"; crates/mu-server/tests/config_migration.rs:1083 — "(Ok(Vec::new()), text.to_owned(), false)"; crates/mu-server/tests/config_migration.rs:1028 — "layout_of_0_1_0("[outputs]\\nchat = { show = [\\"chat\\"], worlds = [\\"*\\"] }\\n")" |  | 5 |
-| The built binary migrates an old layout file | MET | crates/mu-server/src/migrate.rs:139 — "format!("old form, step {steps}: run mu migrate --apply")"; crates/mu-server/src/migrate.rs:424 — "let copy = format!("{}{}", file.path, copy_suffix(name));"; crates/mu-cli/tests/migrate.rs:336 — ".any(\|line\| line.contains("nothing written") && line.contains("mu migrate --apply")),"; crates/mu-cli/tests/migrate.rs:357 — "fs::read_to_string(beside(&file, ".before-output-worlds")).unwrap(),"; crates/mu-cli/tests/migrate.rs:374 — "assert_eq!(fs::read_to_string(&file).unwrap(), OLD_LAYOUT);"; crates/mu-cli/tests/doctor.rs:627 — "holds(&old[0], &["problem", "output-worlds", "mu migrate --apply"]);" |  | 5 |
-| The output-set command changes the table of an output | MET | crates/mu-model/src/layouts.rs:277 — "match table_change(field, value) {"; crates/mu-model/src/layouts.rs:169 — "self.notice(Level::Warning, &error.to_string());"; crates/mu-config/src/layout/mod.rs:375 — "if !self.holds(BlockKind::Output, id) && !self.outputs.contains_key(id) {"; crates/mu-config/src/layout/table.rs:229 — ".any(\|(id, table)\| id.as_str() == MAIN && table.worlds.is_some())"; crates/mu-config/src/world_id.rs:233 — "if !glob.contains(['*', '?']) && glob.parse::<WorldId>().is_err() {"; crates/mu-tui/tests/update.rs:5197 — "refused_on(DEFAULT, "/output-set main worlds all", "worlds");"; crates/mu-tui/tests/update.rs:5202 — "refused_on(COMMS_BESIDE, "/output-set comms worlds alpha", "alpha");"; crates/mu-tui/tests/update.rs:5094 — "("/output-set comm show chan-*", "comm"),"; crates/mu-cli/tests/layout.rs:1326 — "let code = refused_command(&["output-set", "mine", "comm", "--show", "chan-*"], "comm").await;" |  | 5 |
-| The output-set command takes a list of worlds | MET | crates/mu-config/src/world_id.rs:365 — "match text.trim() {"; crates/mu-config/src/world_id.rs:370 — "WORLDS_ALL => Ok(Some(WorldPatterns::every())),"; crates/mu-config/src/world_id.rs:371 — "WORLDS_CURRENT => Ok(None),"; crates/mu-config/src/stream.rs:199 — "text.split(\|c: char\| c == ',' \|\| c.is_whitespace())"; crates/mu-model/src/layouts.rs:30 — "worlds: Some(worlds_value(value).map_err(\|(word, reason)\| {"; crates/mu-tui/tests/update.rs:5145 — "saved.and_then(\|table\| table.worlds.clone()),"; crates/mu-tui/tests/update.rs:5164 — "assert!(screen.contains(r#"worlds = ["*"]"#), "{screen}");"; crates/mu-tui/tests/update.rs:5174 — "(table.show.map(\|show\| show.to_texts()), table.worlds),"; crates/mu-tui/tests/update.rs:5207 — "refused_on(COMMS_BESIDE, "/output-set comms worlds", "worlds");" |  | 5 |
-| Keys change the current world | MET | crates/mu-tui/src/keymap.rs:760 — "(KeyCode::Right, "world-next"),"; crates/mu-model/src/server.rs:190 — "let marked = !is_anti_idle(event) && !internal && self.session.mark_unseen(index);"; crates/mu-tui/src/window.rs:110 — "match line.owner.as_deref() {"; crates/mu-model/src/state/lines.rs:335 — "let owner = pane"; crates/mu-tui/tests/app.rs:2956 — "assert_eq!(sent_rows(&mut app), ["beta/bryn: > @@"]);"; crates/mu-tui/tests/app.rs:2957 — "assert_eq!(top(&mut app), "[alpha/aria] beta/bryn");"; crates/mu-tui/tests/app.rs:503 — "assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");" |  | 5 |
-| The echo of a send is in the stream sent | MET | crates/mu-model/src/server.rs:203 — "let streams = if is_echo(event) {"; crates/mu-model/src/server.rs:204 — "Streams::sent()"; crates/mu-model/src/server.rs:588 — "event.source.as_known() == Some(Source::SOURCE_PLAYER) \|\| is_anti_idle(event)"; crates/mu-tui/tests/app.rs:2982 — "assert_eq!(sent_rows(&mut app), ["> hello"]);"; crates/mu-tui/tests/app.rs:3015 — "["alpha/aria: > one", "beta/bryn: > two"]"; crates/mu-tui/tests/app.rs:2883 — ".any(\|row\| row.starts_with("> ") \|\| row.contains("sent"))," |  | 5 |
+| An output can show the streams of a set of worlds | MET | crates/mu-config/src/layout/table.rs:67 — "(Some(worlds), Some(world)) => worlds.matches(world),"; crates/mu-model/src/key.rs:26 — "Some(worlds) => Self::Worlds(worlds.to_texts()),"; crates/mu-config/src/layout/table.rs:229 — ".any(\|(id, table)\| id.as_str() == MAIN && table.worlds.is_some())"; crates/mu-cli/tests/client.rs:3781 — "assert_eq!("; crates/mu-cli/tests/client.rs:3774 — "one_warning_in_main(&mut client, &["streamchat", "gamma/gil"]).await;"; crates/mu-cli/tests/layout.rs:563 — "output.status.success() && stdout(&output).contains("worlds = [\\"zeta/*\\"]")," |  | 6 |
+| A line in an output of a set of worlds names its owner | MET | crates/mu-model/src/state/lines.rs:339 — ".then(\|\| owner.world().unwrap_or(crate::edge::CLIENT_OWNER));"; crates/mu-tui/src/window.rs:140 — "let mut moved = vec![(0, Style::default().add_modifier(Modifier::DIM))];"; crates/mu-cli/tests/client.rs:3818 — ".any(\|row\| row.trim() == "alpha/aria: You say, \\"[Public] one\\"")"; crates/mu-cli/tests/client.rs:3848 — ".strip_prefix("client: ")" |  | 6 |
+| A world sends a line by its own layout | MET | crates/mu-model/src/state.rs:728 — "let layout = layouts.of(world);"; crates/mu-model/src/key.rs:76 — "PaneKey::new(Owner::of_output(table.worlds.as_ref(), world), id.clone())"; crates/mu-cli/tests/client.rs:3892 — "!packed(&sides(&client.rows()).1).contains("beta/bryn:")," |  | 6 |
+| A line shows in each output that matches it | MET | crates/mu-config/src/layout/mod.rs:236 — "table.admits(world) && table.shows(id, streams)"; crates/mu-config/src/layout/mod.rs:252 — ".filter(\|(_, table)\| table.admits(world))"; crates/mu-cli/tests/client.rs:3914 — "one_warning_in_main(&mut client, &["streampages", "alpha/aria"]).await;" |  | 6 |
+| The tables of a layout are checked | MET | crates/mu-config/src/layout/table.rs:28 — "#[serde(deny_unknown_fields)]"; crates/mu-server/src/migrate/output_worlds.rs:63 — ".is_some_and(\|value\| value.as_bool().is_some())"; crates/mu-cli/tests/layout.rs:428 — "&[FILE, "all_worlds", "output-worlds", "mu migrate --apply"],"; crates/mu-cli/tests/layout.rs:47 — "matching.len() == 1 && output.status.code() == Some(1) && stdout(&output).is_empty()," |  | 6 |
+| At most one output is the main output | MET | crates/mu-config/src/layout/table.rs:233 — ""outputs.main.worlds: the output `main` shows the current world","; crates/mu-cli/tests/layout.rs:384 — "bad_file(&with_tail(&lines, tail), &["outputs.main", "worlds"]).await;"; crates/mu-cli/tests/layout.rs:464 — "matching == 1 && output.status.code() == Some(1) && stdout(&output).is_empty()," |  | 6 |
+| The pane of a world | MET | crates/mu-model/src/key.rs:93 — "if outputs.clone().any(\|id\| *id == main) {"; crates/mu-model/src/key.rs:125 — "self.pane(&key_of(&self.layout.layout, self.focus.as_deref(), id))"; crates/mu-model/tests/snapshot.rs:248 — "PaneKey::new(Owner::Worlds(vec!["*".to_owned()]), block("side"))" |  | 6 |
+| A place changes no table | MET | crates/mu-config/src/layout/mod.rs:356 — "Self::from_parts(steps, self.quiet.clone(), self.outputs.clone())"; crates/mu-tui/tests/arrange.rs:561 — "assert_eq!(app.layout().outputs(), &table);"; crates/mu-tui/tests/update.rs:5124 — "assert_eq!(model.layout().outputs(), &table);" |  | 6 |
+| A prompt goes to the outputs that show its streams | MET | crates/mu-model/src/server.rs:215 — "for key in keys.iter().filter(\|key\| !key.owner.is_shared()) {"; crates/mu-model/src/key.rs:26 — "Some(worlds) => Self::Worlds(worlds.to_texts()),"; crates/mu-tui/tests/update.rs:1889 — "r#"worlds = ["alpha/aria"]"#,"; crates/mu-tui/tests/update.rs:1898 — "(0, 1),"; crates/mu-tui/tests/update.rs:1863 — "(1, 1, 0)" |  | 6 |
+| A bad list of worlds is refused | MET | crates/mu-config/src/world_id.rs:221 — "let glob = text.to_ascii_lowercase();"; crates/mu-config/src/world_id.rs:233 — "if !glob.contains(['*', '?']) && glob.parse::<WorldId>().is_err() {"; crates/mu-config/src/world_id.rs:279 — "if texts.len() > PATTERNS_MAX {"; crates/mu-config/src/layout/table.rs:177 — "LayoutError::whole(word, format!("outputs.{id}.worlds: {reason}"))"; crates/mu-cli/tests/layout.rs:572 — "bad_file(&with_tail(SIDE, tail), &["outputs.side.worlds"]).await;"; crates/mu-config/tests/layout.rs:1988 — "text.contains("outputs.side.worlds") && text.contains("129"),"; crates/mu-cli/tests/layout.rs:588 — "shows(&with_tail(SIDE, tail), &["worlds = [\\"alpha/*\\"]"]).await;" |  | 6 |
+| An output of a set of worlds keeps the notices only with the pattern of every world | MET | crates/mu-config/src/layout/table.rs:241 — "&& table.worlds.as_ref().is_none_or(WorldPatterns::has_every)"; crates/mu-config/src/world_id.rs:332 — "self.0.iter().any(\|pattern\| pattern.text == EVERY)"; crates/mu-config/src/layout/mod.rs:179 — "table::check(&steps, &outputs)?;"; crates/mu-cli/tests/layout.rs:597 — "bad_file(&with_tail(ONLY_SIDE, tail), &[FILE, "notices"]).await;"; crates/mu-tui/tests/update.rs:5232 — "table_of(&model, "side").worlds.map(\|list\| list.to_texts())," |  | 6 |
+| A line has a kind and no part of the theme | MET | crates/mu-model/src/edge.rs:176 — "pub owner: Option<String>,"; crates/mu-model/src/state/lines.rs:335 — "let owner = pane"; crates/mu-model/src/state/lines.rs:339 — ".then(\|\| owner.world().unwrap_or(crate::edge::CLIENT_OWNER));"; crates/mu-model/src/key.rs:26 — "Some(worlds) => Self::Worlds(worlds.to_texts()),"; crates/mu-model/src/edge.rs:101 — "pub enum LineKind {"; crates/mu-model/tests/lines.rs:170 — "(LineKind::Notice(Level::Warning), "unknown command /nosuch")"; crates/mu-model/tests/lines.rs:189 — "assert_eq!((line.text.as_str(), line.runs), ("ab", vec![red]));"; crates/mu-model/tests/lines.rs:209 — "(Some(ARIA), "hi")" |  | 6 |
+| No line has the mark of a notice | MET | crates/mu-tui/src/window.rs:110 — "match line.owner.as_deref() {"; crates/mu-tui/src/window.rs:138 — "let prefix = format!("{}: ", clean(owner));"; crates/mu-tui/src/window.rs:130 — "Some(leader) if !leader.is_empty() => format!("{} {text}", clean(leader)),"; crates/mu-model/src/state/lines.rs:339 — ".then(\|\| owner.world().unwrap_or(crate::edge::CLIENT_OWNER));"; crates/mu-tui/tests/app.rs:4705 — "holds("alpha/aria: 🔶 unknown command")"; crates/mu-tui/tests/app.rs:4708 — "&& !holds("-- "),"; crates/mu-tui/tests/update.rs:2510 — "&& !holds("-- ")," |  | 6 |
+| EditLayout changes one line of a layout | MET | crates/mu-cli/src/layout_verb.rs:198 — "let worlds = worlds.map(world_patterns).transpose()?;"; crates/mu-server/src/service.rs:756 — "worlds: output"; crates/mu-config/src/layout/table.rs:88 — "worlds: change.worlds.unwrap_or_else(\|\| self.worlds.clone()),"; crates/mu-cli/tests/layout.rs:1168 — ""worlds = [\\"*\\"]","; crates/mu-cli/tests/layout.rs:1017 — ".any(\|line\| line == "3. output as notices right of main, 30%")," |  | 6 |
+| The verbs of mu layout and mu world take the names of the client commands | MET | crates/mu-cli/src/layout_verb.rs:118 — "OutputSet {"; crates/mu-config/src/world_id.rs:371 — "WORLDS_CURRENT => Ok(None),"; crates/mu-cli/tests/layout.rs:2026 — "(Some(0), Some(1), true),"; crates/mu-cli/tests/layout.rs:1990 — "output.status.code() == Some(2) && stderr(&output).contains("hide")," |  | 6 |
+| The table of an output in the API carries its worlds | MET | crates/mu-proto/proto/mu/v1/portal.proto:348 — "repeated string worlds = 4;"; crates/mu-proto/proto/mu/v1/portal.proto:367 — "PatternList worlds = 5;"; crates/mu-server/src/service.rs:346 — "worlds: table.worlds.unwrap_or_default(),"; crates/mu-server/src/service.rs:386 — "if list.patterns.is_empty() {"; crates/mu-cli/tests/client_library.rs:728 — "assert_eq!(mine.plan.outputs["comms"].worlds, ["alpha/*"]);"; crates/mu-cli/tests/client_library.rs:764 — "text.contains("show = [\\"pages\\"]") && text.contains("worlds = [\\"*\\"]"),"; crates/mu-cli/tests/client_library.rs:773 — "text.contains("show = [\\"chan-*\\"]") && !text.contains("worlds")," |  | 6 |
+| The flag worlds of mu layout output-set takes the value of the command | MET | crates/mu-cli/src/layout_verb.rs:176 — "let list = worlds_value(text).map_err(\|(word, reason)\| {"; crates/mu-config/src/world_id.rs:366 — """ => Err(("; crates/mu-cli/tests/layout.rs:1197 — ".any(\|line\| line == "worlds = [\\"alpha/*\\", \\"beta/bryn\\"]"),"; crates/mu-cli/tests/layout.rs:1215 — "&& !shown.iter().any(\|line\| line.starts_with("worlds")),"; crates/mu-cli/tests/layout.rs:1227 — "output.status.code() == Some(1) && stderr(&output).contains(word),"; crates/mu-cli/tests/layout.rs:1231 — "assert_eq!(fs::read_to_string(dir.path().join(FILE)).unwrap(), content);" |  | 6 |
+| The step output-worlds moves all_worlds to worlds | MET | crates/mu-server/src/migrate.rs:76 — "pub const STEPS: &[Step] = &[COMMAND_NAMES, OUTPUT_WORLDS];"; crates/mu-server/src/migrate/output_worlds.rs:63 — ".is_some_and(\|value\| value.as_bool().is_some())"; crates/mu-server/src/migrate/output_worlds.rs:82 — "Some(_) if id.get() == MAIN => {"; crates/mu-server/src/migrate/output_worlds.rs:85 — "Some(true) if !table.contains_key(WORLDS) => replace_with_every(table),"; crates/mu-server/src/migrate.rs:665 — "assert_eq!(names, ["command-names", "output-worlds"]);"; crates/mu-server/tests/config_migration.rs:961 — "layout_of_0_1_0("[outputs.chat]\\nshow = [\\"chat\\"]\\nworlds = [\\"*\\"]\\n")"; crates/mu-server/tests/config_migration.rs:1083 — "(Ok(Vec::new()), text.to_owned(), false)" |  | 6 |
+| The built binary migrates an old layout file | MET | crates/mu-server/src/migrate.rs:418 — "check_load(snapshot, server_check, &file.path, &text)?;"; crates/mu-server/src/migrate.rs:424 — "let copy = format!("{}{}", file.path, copy_suffix(name));"; crates/mu-cli/tests/migrate.rs:340 — "assert_eq!(fs::read_to_string(&file).unwrap(), OLD_LAYOUT);"; crates/mu-cli/tests/migrate.rs:357 — "fs::read_to_string(beside(&file, ".before-output-worlds")).unwrap(),"; crates/mu-cli/tests/migrate.rs:374 — "assert_eq!(fs::read_to_string(&file).unwrap(), OLD_LAYOUT);"; crates/mu-cli/tests/doctor.rs:627 — "holds(&old[0], &["problem", "output-worlds", "mu migrate --apply"]);"; crates/mu-cli/tests/doctor.rs:633 — "!stdout(&after).contains("clients/layouts/mine.toml")," |  | 6 |
+| The output-set command changes the table of an output | MET | crates/mu-model/src/layouts.rs:29 — "("worlds", _) => Ok(TableChange {"; crates/mu-model/src/layouts.rs:277 — "match table_change(field, value) {"; crates/mu-config/src/layout/table.rs:88 — "worlds: change.worlds.unwrap_or_else(\|\| self.worlds.clone()),"; crates/mu-config/src/layout/table.rs:233 — ""outputs.main.worlds: the output `main` shows the current world","; crates/mu-config/src/world_id.rs:233 — "if !glob.contains(['*', '?']) && glob.parse::<WorldId>().is_err() {"; crates/mu-tui/tests/update.rs:5197 — "refused_on(DEFAULT, "/output-set main worlds all", "worlds");"; crates/mu-tui/tests/update.rs:5202 — "refused_on(COMMS_BESIDE, "/output-set comms worlds alpha", "alpha");"; crates/mu-tui/tests/update.rs:5188 — "assert_eq!(model.layout(), &before, "{command}");"; crates/mu-tui/tests/update.rs:5108 — "assert_eq!(model.layout().lines(), DEFAULT[..4], "{command}");"; crates/mu-cli/tests/layout.rs:1326 — "let code = refused_command(&["output-set", "mine", "comm", "--show", "chan-*"], "comm").await;" |  | 6 |
+| The output-set command takes a list of worlds | MET | crates/mu-config/src/world_id.rs:364 — "pub fn worlds_value(text: &str) -> Result<Option<WorldPatterns>, (String, &'static str)> {"; crates/mu-config/src/world_id.rs:370 — "WORLDS_ALL => Ok(Some(WorldPatterns::every())),"; crates/mu-config/src/world_id.rs:371 — "WORLDS_CURRENT => Ok(None),"; crates/mu-config/src/stream.rs:199 — "text.split(\|c: char\| c == ',' \|\| c.is_whitespace())"; crates/mu-tui/tests/update.rs:5140 — "let effects = run_command(&mut model, "/output-set comms worlds alpha/*, beta/bryn");"; crates/mu-tui/tests/update.rs:5164 — "assert!(screen.contains(r#"worlds = ["*"]"#), "{screen}");"; crates/mu-tui/tests/update.rs:5175 — "(Some(texts(&["chan-*"])), None)"; crates/mu-tui/tests/update.rs:5207 — "refused_on(COMMS_BESIDE, "/output-set comms worlds", "worlds");" |  | 6 |
+| Keys change the current world | MET | crates/mu-tui/src/keymap.rs:765 — "keymap.bind(Chord::with(code, Modifiers::ALT), EntryId::of(entry));"; crates/mu-model/src/server.rs:190 — "let marked = !is_anti_idle(event) && !internal && self.session.mark_unseen(index);"; crates/mu-model/src/state/lines.rs:339 — ".then(\|\| owner.world().unwrap_or(crate::edge::CLIENT_OWNER));"; crates/mu-tui/src/window.rs:111 — "Some(owner) => prefixed(owner, shown),"; crates/mu-tui/tests/app.rs:2956 — "assert_eq!(sent_rows(&mut app), ["beta/bryn: > @@"]);"; crates/mu-tui/tests/app.rs:2957 — "assert_eq!(top(&mut app), "[alpha/aria] beta/bryn");"; crates/mu-tui/tests/app.rs:503 — "assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");"; crates/mu-tui/tests/app.rs:484 — "("[alpha/aria] beta/bryn*", "[alpha/aria] beta/bryn*")" |  | 6 |
+| The echo of a send is in the stream sent | MET | crates/mu-model/src/server.rs:203 — "let streams = if is_echo(event) {"; crates/mu-model/src/server.rs:204 — "Streams::sent()"; crates/mu-tui/tests/app.rs:3013 — "sent_rows(&mut app),"; crates/mu-tui/tests/app.rs:3015 — "["alpha/aria: > one", "beta/bryn: > two"]"; crates/mu-tui/tests/app.rs:2982 — "assert_eq!(sent_rows(&mut app), ["> hello"]);"; crates/mu-tui/tests/update.rs:2310 — "assert_eq!(hints_of(&mut model, "alpha/aria", "sent"), 1);" |  | 6 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| A page from another world | crates/mu-cli/tests/client.rs: a_page_from_another_world | covered | pass | 5 |
-| Two worlds of three | crates/mu-cli/tests/client.rs: two_worlds_of_three | covered | pass | 5 |
-| A list that leaves out the current world | crates/mu-cli/tests/client.rs: a_list_that_leaves_out_the_current_world | covered | pass | 5 |
-| A pattern that matches no world | crates/mu-cli/tests/layout.rs: a_pattern_that_matches_no_world | covered | pass | 5 |
-| Patterns of all worlds | crates/mu-cli/tests/layout.rs: patterns_of_all_worlds | covered | pass | 5 |
-| The main output of all worlds | crates/mu-cli/tests/layout.rs: the_main_output_of_all_worlds | covered | pass | 5 |
-| The id all | crates/mu-cli/tests/layout.rs: the_id_all | covered | pass | 5 |
-| The scope after the place | crates/mu-cli/tests/layout.rs: the_scope_after_the_place | covered | pass | 5 |
-| A place command with the scope | crates/mu-tui/tests/update.rs: a_place_command_with_the_scope | covered | pass | 5 |
-| Two worlds in one pane | crates/mu-cli/tests/client.rs: two_worlds_in_one_pane | covered | pass | 5 |
-| One world in the list | crates/mu-cli/tests/client.rs: one_world_in_the_list | covered | pass | 5 |
-| A notice in an output of all worlds | crates/mu-cli/tests/client.rs: a_notice_in_an_output_of_all_the_worlds | covered | pass | 5 |
-| A notice of no world in a list of one game | crates/mu-cli/tests/client.rs: a_notice_of_no_world_in_a_list_of_one_game | covered | pass | 5 |
-| A world with another layout | crates/mu-cli/tests/client.rs: a_world_with_another_layout | covered | pass | 5 |
-| Two lists for one id | crates/mu-cli/tests/client.rs: two_lists_for_one_id | covered | pass | 5 |
-| Two outputs show main | crates/mu-cli/tests/client.rs: two_outputs_show_main | covered | pass | 5 |
-| A line in two streams of one output | crates/mu-cli/tests/client.rs: a_line_in_two_streams_of_one_output | covered | pass | 5 |
-| A stream that only a list of other worlds shows | crates/mu-cli/tests/client.rs: a_stream_that_only_a_list_of_other_worlds_shows | covered | pass | 5 |
-| A table of the editor | crates/mu-cli/tests/layout.rs: a_table_of_the_editor | covered | pass | 5 |
-| An unknown field of a table | crates/mu-cli/tests/layout.rs: an_unknown_field_of_a_table | covered | pass | 5 |
-| The old field all_worlds | crates/mu-cli/tests/layout.rs: the_old_field_all_worlds | covered | pass | 5 |
-| A table of no line has no part in a check | crates/mu-cli/tests/layout.rs: a_table_of_no_line_has_no_part_in_a_check | covered | pass | 5 |
-| A table of no line takes no line | crates/mu-tui/tests/update.rs: a_table_of_no_line_takes_no_line | covered | pass | 5 |
-| Thirty-two tables | crates/mu-config/tests/layout.rs: thirty_two_tables_are_not_too_many | covered | pass | 5 |
-| Too many tables | crates/mu-config/tests/layout.rs: too_many_tables | covered | pass | 5 |
-| The main output is not the first output line | crates/mu-cli/tests/client.rs: the_main_output_is_not_the_first_output_line | covered | pass | 5 |
-| No main output | crates/mu-cli/tests/layout.rs: no_main_output | covered | pass | 5 |
-| No main output and no output of the notices | crates/mu-cli/tests/layout.rs: no_main_output_and_no_output_of_the_notices | covered | pass | 5 |
-| A second main output | crates/mu-cli/tests/layout.rs: a_second_main_output | covered | pass | 5 |
-| A second screen with no main | crates/mu-cli/tests/client.rs: a_second_screen_with_no_main | covered | pass | 5 |
-| The default layout keeps main | crates/mu-cli/tests/layout.rs: the_default_layout_keeps_main | covered | pass | 5 |
-| The table of main with all worlds in a layout with no main | crates/mu-cli/tests/layout.rs: the_table_of_main_with_all_worlds_in_a_layout_with_no_main | covered | pass | 5 |
-| The lowest-numbered output line | crates/mu-model/tests/snapshot.rs: the_lowest_numbered_output_line | covered | pass | 5 |
-| The main output beats the order of the lines | crates/mu-model/tests/snapshot.rs: the_main_output_beats_the_order_of_the_lines | covered | pass | 5 |
-| The output in front of the stack | crates/mu-model/tests/snapshot.rs: the_output_in_front_of_the_stack; crates/mu-tui/tests/app.rs: the_output_in_front_of_the_stack | covered | pass | 5 |
-| The first output shows all worlds | crates/mu-model/tests/snapshot.rs: the_first_output_shows_all_the_worlds | covered | pass | 5 |
-| The pane of no world | crates/mu-model/tests/snapshot.rs: the_pane_of_no_world | covered | pass | 5 |
-| A move keeps the table | crates/mu-tui/tests/arrange.rs: a_place_command_keeps_the_table | covered | pass | 5 |
-| A hidden output keeps its table | crates/mu-tui/tests/update.rs: a_hidden_output_keeps_its_table | covered | pass | 5 |
-| A table of no line | crates/mu-cli/tests/layout.rs: a_table_of_no_line | covered | pass | 5 |
-| A prompt in two outputs | crates/mu-tui/tests/update.rs: a_prompt_goes_to_each_output_that_shows_its_stream | covered | pass | 5 |
-| No prompt in an output of all worlds | crates/mu-tui/tests/update.rs: an_output_of_all_the_worlds_shows_no_prompt | covered | pass | 5 |
-| No prompt in an output of one world | crates/mu-tui/tests/update.rs: an_output_of_one_world_shows_no_prompt | covered | pass | 5 |
-| An empty list of worlds | crates/mu-cli/tests/layout.rs: an_empty_list_of_worlds | covered | pass | 5 |
-| A game name with no wildcard | crates/mu-config/tests/layout.rs: a_game_name_with_no_wildcard | covered | pass | 5 |
-| An empty pattern | crates/mu-config/tests/layout.rs: an_empty_pattern | covered | pass | 5 |
-| A character that no world id holds | crates/mu-cli/tests/layout.rs: a_character_that_no_world_id_holds | covered | pass | 5 |
-| A list of worlds at both limits | crates/mu-config/tests/layout.rs: a_list_of_worlds_at_both_limits | covered | pass | 5 |
-| A list of 33 worlds | crates/mu-config/tests/layout.rs: a_list_of_33_worlds | covered | pass | 5 |
-| A pattern of 130 characters | crates/mu-config/tests/layout.rs: a_pattern_of_130_characters | covered | pass | 5 |
-| A pattern in upper case | crates/mu-cli/tests/layout.rs: a_pattern_in_upper_case | covered | pass | 5 |
-| The only notices output of one game | crates/mu-cli/tests/layout.rs: the_only_notices_output_of_one_game | covered | pass | 5 |
-| The only notices output of every world | crates/mu-cli/tests/layout.rs: the_only_notices_output_of_every_world | covered | pass | 5 |
-| A command that narrows the only notices output | crates/mu-tui/tests/update.rs: a_command_that_narrows_the_only_notices_output | covered | pass | 5 |
-| A notice | crates/mu-model/tests/lines.rs: a_notice_has_its_kind | covered | pass | 5 |
-| A line with a color of the game | crates/mu-model/tests/lines.rs: a_game_color_is_a_run | covered | pass | 5 |
-| A pane of all worlds | crates/mu-model/tests/lines.rs: a_line_names_its_owner | covered | pass | 5 |
-| No mark | crates/mu-tui/tests/app.rs: no_line_has_the_mark; crates/mu-tui/tests/update.rs: no_mark | covered | pass | 5 |
-| An edit places a block | crates/mu-cli/tests/layout.rs: an_edit_places_a_block | covered | pass | 5 |
-| An edit gives the same file as the command | crates/mu-cli/tests/layout.rs: an_edit_gives_the_same_file_as_the_command | covered | pass | 5 |
-| An insert from the command line | crates/mu-cli/tests/layout.rs: an_insert_from_the_command_line | covered | pass | 5 |
-| A delete by id | crates/mu-cli/tests/layout.rs: a_delete_by_id | covered | pass | 5 |
-| A table from the command line | crates/mu-cli/tests/layout.rs: a_table_from_the_command_line | covered | pass | 5 |
-| A field that the verb does not name stays | crates/mu-cli/tests/layout.rs: a_field_that_the_verb_does_not_name_stays | covered | pass | 5 |
-| An empty value resets a field | crates/mu-cli/tests/layout.rs: an_empty_value_resets_a_field | covered | pass | 5 |
-| An output verb with no field | crates/mu-cli/tests/layout.rs: an_output_verb_with_no_field | covered | pass | 5 |
-| The quiet streams from the command line | crates/mu-cli/tests/layout.rs: the_quiet_streams_from_the_command_line | covered | pass | 5 |
-| A new verb | crates/mu-cli/tests/layout.rs: a_new_verb | covered | pass | 5 |
-| An old verb of mu layout | crates/mu-cli/tests/layout.rs: an_old_verb_of_mu_layout | covered | pass | 5 |
-| An old verb of mu world | crates/mu-cli/tests/layout.rs: an_old_verb_of_mu_world | covered | pass | 5 |
-| The current world in an output | crates/mu-cli/tests/layout.rs: the_current_world_in_an_output | covered | pass | 5 |
-| The list in a list of layouts | crates/mu-cli/tests/client_library.rs: the_list_in_a_list_of_layouts | covered | pass | 5 |
-| An absent list in a change | crates/mu-cli/tests/client_library.rs: an_absent_list_in_a_change | covered | pass | 5 |
-| An empty list in a change | crates/mu-cli/tests/client_library.rs: an_empty_list_in_a_change | covered | pass | 5 |
-| A list of worlds from the command line | crates/mu-cli/tests/layout.rs: a_list_of_worlds_from_the_command_line | covered | pass | 5 |
-| The current world from the command line | crates/mu-cli/tests/layout.rs: the_current_world_from_the_command_line | covered | pass | 5 |
-| A bad world pattern from the command line | crates/mu-cli/tests/layout.rs: a_bad_world_pattern_from_the_command_line | covered | pass | 5 |
-| An empty worlds flag | crates/mu-cli/tests/layout.rs: an_empty_worlds_flag | covered | pass | 5 |
-| Every world becomes a list | crates/mu-server/tests/config_migration.rs: every_world_becomes_a_list | covered | pass | 5 |
-| The current world loses the line | crates/mu-server/tests/config_migration.rs: the_current_world_loses_the_line | covered | pass | 5 |
-| A comment stays beside the new key | crates/mu-server/tests/config_migration.rs: a_comment_stays_beside_the_new_key | covered | pass | 5 |
-| The table main | crates/mu-server/tests/config_migration.rs: the_table_main | covered | pass | 5 |
-| The table main with every world | crates/mu-server/tests/config_migration.rs: the_table_main_with_every_world | covered | pass | 5 |
-| An inline table of outputs | crates/mu-server/tests/config_migration.rs: an_inline_table_of_outputs | covered | pass | 5 |
-| A table with both keys | crates/mu-server/tests/config_migration.rs: a_table_with_both_keys | covered | pass | 5 |
-| A value that is no boolean | crates/mu-server/tests/config_migration.rs: a_value_that_is_no_boolean | covered | pass | 5 |
-| A client layer with the key | crates/mu-server/tests/config_migration.rs: a_client_layer_with_the_key | covered | pass | 5 |
-| The plan of the step | crates/mu-cli/tests/migrate.rs: the_plan_of_the_step | covered | pass | 5 |
-| The apply of the step | crates/mu-cli/tests/migrate.rs: the_apply_of_the_step | covered | pass | 5 |
-| The restore of the step | crates/mu-cli/tests/migrate.rs: the_restore_of_the_step | covered | pass | 5 |
-| mu doctor before and after the step | crates/mu-cli/tests/doctor.rs: mu_doctor_before_and_after_the_step | covered | pass | 5 |
-| Name the streams of a new pane | crates/mu-tui/tests/update.rs: name_the_streams_of_a_new_pane | covered | pass | 5 |
-| Back to the default | crates/mu-tui/tests/update.rs: back_to_the_default_drops_the_table | covered | pass | 5 |
-| An id with no output | crates/mu-tui/tests/update.rs: a_table_change_that_is_refused_changes_nothing (case /output-set comm show chan-*) | covered | pass | 5 |
-| A mistyped id from the command line | crates/mu-cli/tests/layout.rs: a_mistyped_id_from_the_command_line | covered | pass | 5 |
-| A refused change | crates/mu-tui/tests/update.rs: a_table_change_that_is_refused_changes_nothing (case /output-set main omit notices) | covered | pass | 5 |
-| A bad pattern | crates/mu-tui/tests/update.rs: a_table_change_that_is_refused_changes_nothing (case /output-set main omit !pages) | covered | pass | 5 |
-| A list of worlds for main | crates/mu-tui/tests/update.rs: a_list_of_worlds_for_main | covered | pass | 5 |
-| A bad world pattern | crates/mu-tui/tests/update.rs: a_bad_world_pattern | covered | pass | 5 |
-| A list of worlds | crates/mu-tui/tests/update.rs: a_list_of_worlds | covered | pass | 5 |
-| Every world by a word | crates/mu-tui/tests/update.rs: every_world_by_a_word | covered | pass | 5 |
-| Back to the current world | crates/mu-tui/tests/update.rs: back_to_the_current_world | covered | pass | 5 |
-| Worlds with no value | crates/mu-tui/tests/update.rs: worlds_with_no_value | covered | pass | 5 |
-| Next world | crates/mu-tui/tests/app.rs: alt_right_moves_focus | covered | pass | 5 |
-| The second pair | crates/mu-tui/tests/app.rs: the_second_pair_moves_the_focus | covered | pass | 5 |
-| Ctrl+N and Ctrl+P keep the focus | crates/mu-tui/tests/app.rs: ctrl_n_and_ctrl_p_keep_the_focus | covered | pass | 5 |
-| Wrap around | crates/mu-tui/tests/app.rs: alt_left_wraps_around | covered | pass | 5 |
-| Next world wraps at the end | crates/mu-tui/tests/app.rs: alt_right_wraps_at_the_end | covered | pass | 5 |
-| Keys with no world | crates/mu-tui/tests/app.rs: keys_with_no_world | covered | pass | 5 |
-| One world keeps the focus | crates/mu-tui/tests/app.rs: one_world_keeps_focus | covered | pass | 5 |
-| Activity mark | crates/mu-tui/tests/app.rs: activity_mark | covered | pass | 5 |
-| An anti-idle line gives no mark | crates/mu-tui/tests/app.rs: an_anti_idle_line_gives_no_mark | covered | pass | 5 |
-| An anti-idle line in a pane of all worlds gives no mark | crates/mu-tui/tests/app.rs: an_anti_idle_line_in_a_pane_of_all_the_worlds_gives_no_mark | covered | pass | 5 |
-| The reply to an anti-idle line gives a mark | crates/mu-tui/tests/app.rs: the_reply_to_an_anti_idle_line_gives_a_mark | covered | pass | 5 |
-| An anti-idle line keeps a mark | crates/mu-tui/tests/app.rs: an_anti_idle_line_keeps_a_mark | covered | pass | 5 |
-| A hidden echo gives a mark | crates/mu-tui/tests/app.rs: a_hidden_echo_marks_a_world_out_of_focus | covered | pass | 5 |
-| The default layout shows no echo | crates/mu-tui/tests/app.rs: the_default_layout_shows_no_echo | covered | pass | 5 |
-| An output for the echo | crates/mu-tui/tests/app.rs: an_output_for_the_echo | covered | pass | 5 |
-| An output for the echo of all worlds | crates/mu-tui/tests/app.rs: an_output_for_the_echo_of_all_the_worlds | covered | pass | 5 |
+| A page from another world | crates/mu-cli/tests/client.rs: a_page_from_another_world | covered | pass | 6 |
+| Two worlds of three | crates/mu-cli/tests/client.rs: two_worlds_of_three | covered | pass | 6 |
+| A list that leaves out the current world | crates/mu-cli/tests/client.rs: a_list_that_leaves_out_the_current_world | covered | pass | 6 |
+| A pattern that matches no world | crates/mu-cli/tests/layout.rs: a_pattern_that_matches_no_world | covered | pass | 6 |
+| Patterns of all worlds | crates/mu-cli/tests/layout.rs: patterns_of_all_worlds | covered | pass | 6 |
+| The main output of all worlds | crates/mu-cli/tests/layout.rs: the_main_output_of_all_worlds | covered | pass | 6 |
+| The id all | crates/mu-cli/tests/layout.rs: the_id_all | covered | pass | 6 |
+| The scope after the place | crates/mu-cli/tests/layout.rs: the_scope_after_the_place | covered | pass | 6 |
+| A place command with the scope | crates/mu-tui/tests/update.rs: a_place_command_with_the_scope | covered | pass | 6 |
+| Two worlds in one pane | crates/mu-cli/tests/client.rs: two_worlds_in_one_pane | covered | pass | 6 |
+| One world in the list | crates/mu-cli/tests/client.rs: one_world_in_the_list | covered | pass | 6 |
+| A notice in an output of all worlds | crates/mu-cli/tests/client.rs: a_notice_in_an_output_of_all_the_worlds | covered | pass | 6 |
+| A notice of no world in a list of one game | crates/mu-cli/tests/client.rs: a_notice_of_no_world_in_a_list_of_one_game | covered | pass | 6 |
+| A world with another layout | crates/mu-cli/tests/client.rs: a_world_with_another_layout | covered | pass | 6 |
+| Two lists for one id | crates/mu-cli/tests/client.rs: two_lists_for_one_id | covered | pass | 6 |
+| Two outputs show main | crates/mu-cli/tests/client.rs: two_outputs_show_main | covered | pass | 6 |
+| A line in two streams of one output | crates/mu-cli/tests/client.rs: a_line_in_two_streams_of_one_output | covered | pass | 6 |
+| A stream that only a list of other worlds shows | crates/mu-cli/tests/client.rs: a_stream_that_only_a_list_of_other_worlds_shows | covered | pass | 6 |
+| A table of the editor | crates/mu-cli/tests/layout.rs: a_table_of_the_editor | covered | pass | 6 |
+| An unknown field of a table | crates/mu-cli/tests/layout.rs: an_unknown_field_of_a_table | covered | pass | 6 |
+| The old field all_worlds | crates/mu-cli/tests/layout.rs: the_old_field_all_worlds | covered | pass | 6 |
+| A table of no line has no part in a check | crates/mu-cli/tests/layout.rs: a_table_of_no_line_has_no_part_in_a_check | covered | pass | 6 |
+| A table of no line takes no line | crates/mu-tui/tests/update.rs: a_table_of_no_line_takes_no_line | covered | pass | 6 |
+| Thirty-two tables | crates/mu-config/tests/layout.rs: thirty_two_tables_are_not_too_many | covered | pass | 6 |
+| Too many tables | crates/mu-config/tests/layout.rs: too_many_tables | covered | pass | 6 |
+| The main output is not the first output line | crates/mu-cli/tests/client.rs: the_main_output_is_not_the_first_output_line | covered | pass | 6 |
+| No main output | crates/mu-cli/tests/layout.rs: no_main_output | covered | pass | 6 |
+| No main output and no output of the notices | crates/mu-cli/tests/layout.rs: no_main_output_and_no_output_of_the_notices | covered | pass | 6 |
+| A second main output | crates/mu-cli/tests/layout.rs: a_second_main_output | covered | pass | 6 |
+| A second screen with no main | crates/mu-cli/tests/client.rs: a_second_screen_with_no_main | covered | pass | 6 |
+| The default layout keeps main | crates/mu-cli/tests/layout.rs: the_default_layout_keeps_main | covered | pass | 6 |
+| The table of main with all worlds in a layout with no main | crates/mu-cli/tests/layout.rs: the_table_of_main_with_all_worlds_in_a_layout_with_no_main | covered | pass | 6 |
+| The lowest-numbered output line | crates/mu-model/tests/snapshot.rs: the_lowest_numbered_output_line | covered | pass | 6 |
+| The main output beats the order of the lines | crates/mu-model/tests/snapshot.rs: the_main_output_beats_the_order_of_the_lines | covered | pass | 6 |
+| The output in front of the stack | crates/mu-model/tests/snapshot.rs: the_output_in_front_of_the_stack; crates/mu-tui/tests/app.rs: the_output_in_front_of_the_stack | covered | pass | 6 |
+| The first output shows all worlds | crates/mu-model/tests/snapshot.rs: the_first_output_shows_all_the_worlds | covered | pass | 6 |
+| The pane of no world | crates/mu-model/tests/snapshot.rs: the_pane_of_no_world | covered | pass | 6 |
+| A move keeps the table | crates/mu-tui/tests/arrange.rs: a_place_command_keeps_the_table | covered | pass | 6 |
+| A hidden output keeps its table | crates/mu-tui/tests/update.rs: a_hidden_output_keeps_its_table | covered | pass | 6 |
+| A table of no line | crates/mu-cli/tests/layout.rs: a_table_of_no_line | covered | pass | 6 |
+| A prompt in two outputs | crates/mu-tui/tests/update.rs: a_prompt_goes_to_each_output_that_shows_its_stream | covered | pass | 6 |
+| No prompt in an output of all worlds | crates/mu-tui/tests/update.rs: an_output_of_all_the_worlds_shows_no_prompt | covered | pass | 6 |
+| No prompt in an output of one world | crates/mu-tui/tests/update.rs: an_output_of_one_world_shows_no_prompt | covered | pass | 6 |
+| An empty list of worlds | crates/mu-cli/tests/layout.rs: an_empty_list_of_worlds | covered | pass | 6 |
+| A game name with no wildcard | crates/mu-config/tests/layout.rs: a_game_name_with_no_wildcard | covered | pass | 6 |
+| An empty pattern | crates/mu-config/tests/layout.rs: an_empty_pattern | covered | pass | 6 |
+| A character that no world id holds | crates/mu-cli/tests/layout.rs: a_character_that_no_world_id_holds | covered | pass | 6 |
+| A list of worlds at both limits | crates/mu-config/tests/layout.rs: a_list_of_worlds_at_both_limits | covered | pass | 6 |
+| A list of 33 worlds | crates/mu-config/tests/layout.rs: a_list_of_33_worlds | covered | pass | 6 |
+| A pattern of 130 characters | crates/mu-config/tests/layout.rs: a_pattern_of_130_characters | covered | pass | 6 |
+| A pattern in upper case | crates/mu-cli/tests/layout.rs: a_pattern_in_upper_case | covered | pass | 6 |
+| The only notices output of one game | crates/mu-cli/tests/layout.rs: the_only_notices_output_of_one_game | covered | pass | 6 |
+| The only notices output of every world | crates/mu-cli/tests/layout.rs: the_only_notices_output_of_every_world | covered | pass | 6 |
+| A command that narrows the only notices output | crates/mu-tui/tests/update.rs: a_command_that_narrows_the_only_notices_output | covered | pass | 6 |
+| A notice | crates/mu-model/tests/lines.rs: a_notice_has_its_kind | covered | pass | 6 |
+| A line with a color of the game | crates/mu-model/tests/lines.rs: a_game_color_is_a_run | covered | pass | 6 |
+| A pane of all worlds | crates/mu-model/tests/lines.rs: a_line_names_its_owner | covered | pass | 6 |
+| No mark | crates/mu-tui/tests/app.rs: no_line_has_the_mark | covered | pass | 6 |
+| An edit places a block | crates/mu-cli/tests/layout.rs: an_edit_places_a_block | covered | pass | 6 |
+| An edit gives the same file as the command | crates/mu-cli/tests/layout.rs: an_edit_gives_the_same_file_as_the_command | covered | pass | 6 |
+| An insert from the command line | crates/mu-cli/tests/layout.rs: an_insert_from_the_command_line | covered | pass | 6 |
+| A delete by id | crates/mu-cli/tests/layout.rs: a_delete_by_id | covered | pass | 6 |
+| A table from the command line | crates/mu-cli/tests/layout.rs: a_table_from_the_command_line | covered | pass | 6 |
+| A field that the verb does not name stays | crates/mu-cli/tests/layout.rs: a_field_that_the_verb_does_not_name_stays | covered | pass | 6 |
+| An empty value resets a field | crates/mu-cli/tests/layout.rs: an_empty_value_resets_a_field | covered | pass | 6 |
+| An output verb with no field | crates/mu-cli/tests/layout.rs: an_output_verb_with_no_field | covered | pass | 6 |
+| The quiet streams from the command line | crates/mu-cli/tests/layout.rs: the_quiet_streams_from_the_command_line | covered | pass | 6 |
+| A new verb | crates/mu-cli/tests/layout.rs: a_new_verb | covered | pass | 6 |
+| An old verb of mu layout | crates/mu-cli/tests/layout.rs: an_old_verb_of_mu_layout | covered | pass | 6 |
+| An old verb of mu world | crates/mu-cli/tests/layout.rs: an_old_verb_of_mu_world | covered | pass | 6 |
+| The current world in an output | crates/mu-cli/tests/layout.rs: the_current_world_in_an_output | covered | pass | 6 |
+| The list in a list of layouts | crates/mu-cli/tests/client_library.rs: the_list_in_a_list_of_layouts | covered | pass | 6 |
+| An absent list in a change | crates/mu-cli/tests/client_library.rs: an_absent_list_in_a_change | covered | pass | 6 |
+| An empty list in a change | crates/mu-cli/tests/client_library.rs: an_empty_list_in_a_change | covered | pass | 6 |
+| A list of worlds from the command line | crates/mu-cli/tests/layout.rs: a_list_of_worlds_from_the_command_line | covered | pass | 6 |
+| The current world from the command line | crates/mu-cli/tests/layout.rs: the_current_world_from_the_command_line | covered | pass | 6 |
+| A bad world pattern from the command line | crates/mu-cli/tests/layout.rs: a_bad_world_pattern_from_the_command_line | covered | pass | 6 |
+| An empty worlds flag | crates/mu-cli/tests/layout.rs: an_empty_worlds_flag | covered | pass | 6 |
+| Every world becomes a list | crates/mu-server/tests/config_migration.rs: every_world_becomes_a_list | covered | pass | 6 |
+| The current world loses the line | crates/mu-server/tests/config_migration.rs: the_current_world_loses_the_line | covered | pass | 6 |
+| A comment stays beside the new key | crates/mu-server/tests/config_migration.rs: a_comment_stays_beside_the_new_key | covered | pass | 6 |
+| The table main | crates/mu-server/tests/config_migration.rs: the_table_main | covered | pass | 6 |
+| The table main with every world | crates/mu-server/tests/config_migration.rs: the_table_main_with_every_world | covered | pass | 6 |
+| An inline table of outputs | crates/mu-server/tests/config_migration.rs: an_inline_table_of_outputs | covered | pass | 6 |
+| A table with both keys | crates/mu-server/tests/config_migration.rs: a_table_with_both_keys | covered | pass | 6 |
+| A value that is no boolean | crates/mu-server/tests/config_migration.rs: a_value_that_is_no_boolean | covered | pass | 6 |
+| A client layer with the key | crates/mu-server/tests/config_migration.rs: a_client_layer_with_the_key | covered | pass | 6 |
+| The plan of the step | crates/mu-cli/tests/migrate.rs: the_plan_of_the_step | covered | pass | 6 |
+| The apply of the step | crates/mu-cli/tests/migrate.rs: the_apply_of_the_step | covered | pass | 6 |
+| The restore of the step | crates/mu-cli/tests/migrate.rs: the_restore_of_the_step | covered | pass | 6 |
+| mu doctor before and after the step | crates/mu-cli/tests/doctor.rs: mu_doctor_before_and_after_the_step | covered | pass | 6 |
+| Name the streams of a new pane | crates/mu-tui/tests/update.rs: name_the_streams_of_a_new_pane | covered | pass | 6 |
+| Back to the default | crates/mu-tui/tests/update.rs: back_to_the_default_drops_the_table | covered | pass | 6 |
+| An id with no output | crates/mu-tui/tests/update.rs: a_table_change_that_is_refused_changes_nothing (/output-set comm show chan-*) | covered | pass | 6 |
+| A mistyped id from the command line | crates/mu-cli/tests/layout.rs: a_mistyped_id_from_the_command_line | covered | pass | 6 |
+| A refused change | crates/mu-tui/tests/update.rs: a_table_change_that_is_refused_changes_nothing (/output-set main omit notices) | covered | pass | 6 |
+| A bad pattern | crates/mu-tui/tests/update.rs: a_table_change_that_is_refused_changes_nothing (/output-set main omit !pages) | covered | pass | 6 |
+| A list of worlds for main | crates/mu-tui/tests/update.rs: a_list_of_worlds_for_main | covered | pass | 6 |
+| A bad world pattern | crates/mu-tui/tests/update.rs: a_bad_world_pattern | covered | pass | 6 |
+| A list of worlds | crates/mu-tui/tests/update.rs: a_list_of_worlds | covered | pass | 6 |
+| Every world by a word | crates/mu-tui/tests/update.rs: every_world_by_a_word | covered | pass | 6 |
+| Back to the current world | crates/mu-tui/tests/update.rs: back_to_the_current_world | covered | pass | 6 |
+| Worlds with no value | crates/mu-tui/tests/update.rs: worlds_with_no_value | covered | pass | 6 |
+| Next world | crates/mu-tui/tests/app.rs: alt_right_moves_focus | covered | pass | 6 |
+| The second pair | crates/mu-tui/tests/app.rs: the_second_pair_moves_the_focus | covered | pass | 6 |
+| Ctrl+N and Ctrl+P keep the focus | crates/mu-tui/tests/app.rs: ctrl_n_and_ctrl_p_keep_the_focus | covered | pass | 6 |
+| Wrap around | crates/mu-tui/tests/app.rs: alt_left_wraps_around | covered | pass | 6 |
+| Next world wraps at the end | crates/mu-tui/tests/app.rs: alt_right_wraps_at_the_end | covered | pass | 6 |
+| Keys with no world | crates/mu-tui/tests/app.rs: keys_with_no_world | covered | pass | 6 |
+| One world keeps the focus | crates/mu-tui/tests/app.rs: one_world_keeps_focus | covered | pass | 6 |
+| Activity mark | crates/mu-tui/tests/app.rs: activity_mark | covered | pass | 6 |
+| An anti-idle line gives no mark | crates/mu-tui/tests/app.rs: an_anti_idle_line_gives_no_mark | covered | pass | 6 |
+| An anti-idle line in a pane of all worlds gives no mark | crates/mu-tui/tests/app.rs: an_anti_idle_line_in_a_pane_of_all_the_worlds_gives_no_mark | covered | pass | 6 |
+| The reply to an anti-idle line gives a mark | crates/mu-tui/tests/app.rs: the_reply_to_an_anti_idle_line_gives_a_mark | covered | pass | 6 |
+| An anti-idle line keeps a mark | crates/mu-tui/tests/app.rs: an_anti_idle_line_keeps_a_mark | covered | pass | 6 |
+| A hidden echo gives a mark | crates/mu-tui/tests/app.rs: a_hidden_echo_marks_a_world_out_of_focus | covered | pass | 6 |
+| The default layout shows no echo | crates/mu-tui/tests/app.rs: the_default_layout_shows_no_echo | covered | pass | 6 |
+| An output for the echo | crates/mu-tui/tests/app.rs: an_output_for_the_echo; crates/mu-tui/tests/app.rs: the_main_output_shows_no_echo; crates/mu-cli/tests/client.rs: the_default_dims | covered | pass | 6 |
+| An output for the echo of all worlds | crates/mu-tui/tests/app.rs: an_output_for_the_echo_of_all_the_worlds | covered | pass | 6 |
 
 ### Not run
 
@@ -201,35 +201,36 @@ None.
 
 ## Verification runs
 
-- exit 0: `openspec validate output-worlds --strict` (round 5)
-- exit 0: `cargo tree -p mu-config --locked -i wildmatch` (round 5)
-- exit 0: `cargo nextest run -p mu-config --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(worlds) + test(world_id) + test(wildcard) + test(upper_case) + test(notices_output) + test(matches_no_world)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(the_list_in_a_list_of_layouts) + test(list_in_a_change)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(from_the_command_line) + test(current_world_in_an_output) + test(empty_worlds_flag)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(worlds) + test(world_in_the_list) + test(lists_for_one_id) + test(other_worlds_shows) + test(another_world) + test(another_layout) + test(one_game) + test(leaves_out_the_current_world)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test update --test arrange --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(shows_no_prompt) + test(prompt_goes_to_each_output)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui -p mu-model --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(output_worlds) + test(steps) + binary(config_migration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test migrate --test doctor --test layout --locked -E 'test(the_step) + test(the_old_field_all_worlds)'` (round 5)
-- exit 0: `mise run docs:check` (round 5)
-- exit 0: `mise run lint:changes` (round 5)
-- exit 0: `mise run check && mise run lint:specs && ! rg -n 'all_worlds' crates docs --glob '!crates/mu-server/src/migrate/output_worlds.rs' --glob '!crates/mu-server/tests/config_migration.rs' --glob '!crates/mu-cli/tests/migrate.rs' --glob '!crates/mu-cli/tests/doctor.rs' --glob '!crates/mu-cli/tests/layout.rs' --glob '!crates/mu-proto/proto/mu/v1/portal.proto' --glob '!docs/src/content/docs/guides/layouts.md' --glob '!docs/src/content/docs/guides/doctor.md'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_line_in_two_streams_of_one_output) + test(=a_list_that_leaves_out_the_current_world) + test(=a_notice_in_an_output_of_all_the_worlds) + test(=a_notice_of_no_world_in_a_list_of_one_game) + test(=a_page_from_another_world) + test(=a_second_screen_with_no_main) + test(=a_stream_that_only_a_list_of_other_worlds_shows) + test(=a_world_with_another_layout) + test(=one_world_in_the_list) + test(=the_main_output_is_not_the_first_output_line) + test(=two_lists_for_one_id) + test(=two_outputs_show_main) + test(=two_worlds_in_one_pane) + test(=two_worlds_of_three)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=an_absent_list_in_a_change) + test(=an_empty_list_in_a_change) + test(=the_list_in_a_list_of_layouts)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=mu_doctor_before_and_after_the_step)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_bad_world_pattern_from_the_command_line) + test(=a_character_that_no_world_id_holds) + test(=a_delete_by_id) + test(=a_field_that_the_verb_does_not_name_stays) + test(=a_list_of_worlds_from_the_command_line) + test(=a_mistyped_id_from_the_command_line) + test(=a_new_verb) + test(=a_pattern_in_upper_case) + test(=a_pattern_that_matches_no_world) + test(=a_second_main_output) + test(=a_table_from_the_command_line) + test(=a_table_of_no_line) + test(=a_table_of_no_line_has_no_part_in_a_check) + test(=a_table_of_the_editor) + test(=an_edit_gives_the_same_file_as_the_command) + test(=an_edit_places_a_block) + test(=an_empty_list_of_worlds) + test(=an_empty_value_resets_a_field) + test(=an_empty_worlds_flag) + test(=an_insert_from_the_command_line) + test(=an_old_verb_of_mu_layout) + test(=an_old_verb_of_mu_world) + test(=an_output_verb_with_no_field) + test(=an_unknown_field_of_a_table) + test(=no_main_output) + test(=no_main_output_and_no_output_of_the_notices) + test(=patterns_of_all_worlds) + test(=the_current_world_from_the_command_line) + test(=the_current_world_in_an_output) + test(=the_default_layout_keeps_main) + test(=the_id_all) + test(=the_main_output_of_all_worlds) + test(=the_old_field_all_worlds) + test(=the_only_notices_output_of_every_world) + test(=the_only_notices_output_of_one_game) + test(=the_quiet_streams_from_the_command_line) + test(=the_scope_after_the_place) + test(=the_table_of_main_with_all_worlds_in_a_layout_with_no_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(=the_apply_of_the_step) + test(=the_plan_of_the_step) + test(=the_restore_of_the_step)'` (round 5)
-- exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=a_game_name_with_no_wildcard) + test(=a_list_of_33_worlds) + test(=a_list_of_worlds_at_both_limits) + test(=a_pattern_of_130_characters) + test(=an_empty_pattern) + test(=thirty_two_tables_are_not_too_many) + test(=too_many_tables)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_game_color_is_a_run) + test(=a_line_names_its_owner) + test(=a_notice_has_its_kind)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=the_first_output_shows_all_the_worlds) + test(=the_lowest_numbered_output_line) + test(=the_main_output_beats_the_order_of_the_lines) + test(=the_output_in_front_of_the_stack) + test(=the_pane_of_no_world)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(=a_client_layer_with_the_key) + test(=a_comment_stays_beside_the_new_key) + test(=a_table_with_both_keys) + test(=a_value_that_is_no_boolean) + test(=an_inline_table_of_outputs) + test(=every_world_becomes_a_list) + test(=the_current_world_loses_the_line) + test(=the_table_main) + test(=the_table_main_with_every_world)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hidden_echo_marks_a_world_out_of_focus) + test(=activity_mark) + test(=alt_left_wraps_around) + test(=alt_right_moves_focus) + test(=alt_right_wraps_at_the_end) + test(=an_anti_idle_line_gives_no_mark) + test(=an_anti_idle_line_in_a_pane_of_all_the_worlds_gives_no_mark) + test(=an_anti_idle_line_keeps_a_mark) + test(=an_output_for_the_echo) + test(=an_output_for_the_echo_of_all_the_worlds) + test(=ctrl_n_and_ctrl_p_keep_the_focus) + test(=keys_with_no_world) + test(=no_line_has_the_mark) + test(=one_world_keeps_focus) + test(=the_default_layout_shows_no_echo) + test(=the_main_output_shows_no_echo) + test(=the_output_in_front_of_the_stack) + test(=the_reply_to_an_anti_idle_line_gives_a_mark) + test(=the_second_pair_moves_the_focus)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_place_command_keeps_the_table)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_bad_world_pattern) + test(=a_command_that_narrows_the_only_notices_output) + test(=a_hidden_output_keeps_its_table) + test(=a_list_of_worlds) + test(=a_list_of_worlds_for_main) + test(=a_place_command_with_the_scope) + test(=a_table_change_that_is_refused_changes_nothing) + test(=a_table_of_no_line_takes_no_line) + test(=back_to_the_current_world) + test(=back_to_the_default_drops_the_table) + test(=every_world_by_a_word) + test(=name_the_streams_of_a_new_pane) + test(=no_mark) + test(=worlds_with_no_value)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_prompt_goes_to_each_output_that_shows_its_stream) + test(=an_output_of_all_the_worlds_shows_no_prompt) + test(=an_output_of_one_world_shows_no_prompt)'` (round 5)
+- exit 0: `openspec validate output-worlds --strict` (round 6)
+- exit 0: `cargo tree -p mu-config --locked -i wildmatch` (round 6)
+- exit 0: `cargo nextest run -p mu-config --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(worlds) + test(world_id) + test(wildcard) + test(upper_case) + test(notices_output) + test(matches_no_world)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(the_list_in_a_list_of_layouts) + test(list_in_a_change)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(from_the_command_line) + test(current_world_in_an_output) + test(empty_worlds_flag)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(worlds) + test(world_in_the_list) + test(lists_for_one_id) + test(other_worlds_shows) + test(another_world) + test(another_layout) + test(one_game) + test(leaves_out_the_current_world)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test update --test arrange --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(shows_no_prompt) + test(prompt_goes_to_each_output)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui -p mu-model --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(output_worlds) + test(steps) + binary(config_migration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test migrate --test doctor --test layout --locked -E 'test(the_step) + test(the_old_field_all_worlds)'` (round 6)
+- exit 0: `mise run docs:check` (round 6)
+- exit 0: `mise run lint:changes` (round 6)
+- exit 0: `mise run check && mise run lint:specs && ! rg -n 'all_worlds' crates docs --glob '!crates/mu-server/src/migrate/output_worlds.rs' --glob '!crates/mu-server/tests/config_migration.rs' --glob '!crates/mu-cli/tests/migrate.rs' --glob '!crates/mu-cli/tests/doctor.rs' --glob '!crates/mu-cli/tests/layout.rs' --glob '!crates/mu-proto/proto/mu/v1/portal.proto' --glob '!docs/src/content/docs/guides/layouts.md' --glob '!docs/src/content/docs/guides/doctor.md'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_line_in_two_streams_of_one_output) + test(=a_list_that_leaves_out_the_current_world) + test(=a_notice_in_an_output_of_all_the_worlds) + test(=a_notice_of_no_world_in_a_list_of_one_game) + test(=a_page_from_another_world) + test(=a_second_screen_with_no_main) + test(=a_stream_that_only_a_list_of_other_worlds_shows) + test(=a_world_with_another_layout) + test(=one_world_in_the_list) + test(=the_main_output_is_not_the_first_output_line) + test(=two_lists_for_one_id) + test(=two_outputs_show_main) + test(=two_worlds_in_one_pane) + test(=two_worlds_of_three)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=an_absent_list_in_a_change) + test(=an_empty_list_in_a_change) + test(=the_list_in_a_list_of_layouts)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=mu_doctor_before_and_after_the_step)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_bad_world_pattern_from_the_command_line) + test(=a_character_that_no_world_id_holds) + test(=a_delete_by_id) + test(=a_field_that_the_verb_does_not_name_stays) + test(=a_list_of_worlds_from_the_command_line) + test(=a_mistyped_id_from_the_command_line) + test(=a_new_verb) + test(=a_pattern_in_upper_case) + test(=a_pattern_that_matches_no_world) + test(=a_second_main_output) + test(=a_table_from_the_command_line) + test(=a_table_of_no_line) + test(=a_table_of_no_line_has_no_part_in_a_check) + test(=a_table_of_the_editor) + test(=an_edit_gives_the_same_file_as_the_command) + test(=an_edit_places_a_block) + test(=an_empty_list_of_worlds) + test(=an_empty_value_resets_a_field) + test(=an_empty_worlds_flag) + test(=an_insert_from_the_command_line) + test(=an_old_verb_of_mu_layout) + test(=an_old_verb_of_mu_world) + test(=an_output_verb_with_no_field) + test(=an_unknown_field_of_a_table) + test(=no_main_output) + test(=no_main_output_and_no_output_of_the_notices) + test(=patterns_of_all_worlds) + test(=the_current_world_from_the_command_line) + test(=the_current_world_in_an_output) + test(=the_default_layout_keeps_main) + test(=the_id_all) + test(=the_main_output_of_all_worlds) + test(=the_old_field_all_worlds) + test(=the_only_notices_output_of_every_world) + test(=the_only_notices_output_of_one_game) + test(=the_quiet_streams_from_the_command_line) + test(=the_scope_after_the_place) + test(=the_table_of_main_with_all_worlds_in_a_layout_with_no_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(=the_apply_of_the_step) + test(=the_plan_of_the_step) + test(=the_restore_of_the_step)'` (round 6)
+- exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=a_game_name_with_no_wildcard) + test(=a_list_of_33_worlds) + test(=a_list_of_worlds_at_both_limits) + test(=a_pattern_of_130_characters) + test(=an_empty_pattern) + test(=thirty_two_tables_are_not_too_many) + test(=too_many_tables)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_game_color_is_a_run) + test(=a_line_names_its_owner) + test(=a_notice_has_its_kind)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=the_first_output_shows_all_the_worlds) + test(=the_lowest_numbered_output_line) + test(=the_main_output_beats_the_order_of_the_lines) + test(=the_output_in_front_of_the_stack) + test(=the_pane_of_no_world)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(=a_client_layer_with_the_key) + test(=a_comment_stays_beside_the_new_key) + test(=a_table_with_both_keys) + test(=a_value_that_is_no_boolean) + test(=an_inline_table_of_outputs) + test(=every_world_becomes_a_list) + test(=the_current_world_loses_the_line) + test(=the_table_main) + test(=the_table_main_with_every_world)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hidden_echo_marks_a_world_out_of_focus) + test(=activity_mark) + test(=alt_left_wraps_around) + test(=alt_right_moves_focus) + test(=alt_right_wraps_at_the_end) + test(=an_anti_idle_line_gives_no_mark) + test(=an_anti_idle_line_in_a_pane_of_all_the_worlds_gives_no_mark) + test(=an_anti_idle_line_keeps_a_mark) + test(=an_output_for_the_echo) + test(=an_output_for_the_echo_of_all_the_worlds) + test(=ctrl_n_and_ctrl_p_keep_the_focus) + test(=keys_with_no_world) + test(=no_line_has_the_mark) + test(=one_world_keeps_focus) + test(=the_default_layout_shows_no_echo) + test(=the_main_output_shows_no_echo) + test(=the_output_in_front_of_the_stack) + test(=the_reply_to_an_anti_idle_line_gives_a_mark) + test(=the_second_pair_moves_the_focus)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_place_command_keeps_the_table)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_bad_world_pattern) + test(=a_command_that_narrows_the_only_notices_output) + test(=a_hidden_output_keeps_its_table) + test(=a_list_of_worlds) + test(=a_list_of_worlds_for_main) + test(=a_place_command_with_the_scope) + test(=a_table_change_that_is_refused_changes_nothing) + test(=a_table_of_no_line_takes_no_line) + test(=back_to_the_current_world) + test(=back_to_the_default_drops_the_table) + test(=every_world_by_a_word) + test(=name_the_streams_of_a_new_pane) + test(=no_mark) + test(=worlds_with_no_value)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_prompt_goes_to_each_output_that_shows_its_stream) + test(=an_output_of_all_the_worlds_shows_no_prompt) + test(=an_output_of_one_world_shows_no_prompt)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_default_dims)'` (round 6)
 
 ## Dropped
 
@@ -237,42 +238,39 @@ None.
 
 ## Lens notes
 
-- verify: All 17 tasks of apply.json are done, and all 28 verification runs exited 0.
-- verify: Read check of task 7.1 on docs/src/content/docs/guides/layouts.md holds: the part An output of a set of worlds gives a two-world example, and the part A layout file of an older build names mu migrate --apply.
-- verify: Read check of task 7.1 on docs/src/content/docs/guides/commands.md holds: the row of output-set names worlds with patterns, all or current.
+- verify: Read check of task 7.1 on docs/src/content/docs/guides/layouts.md holds: the part An output of a set of worlds shows the channels of alpha/aria and beta/bryn in one pane, and the part A layout file of an older build names mu migrate --apply.
+- verify: Read check of task 7.1 on docs/src/content/docs/guides/commands.md holds: the row of output-set names the forms worlds with patterns, all or current.
 - verify: Read check of task 7.2 holds: the row of output-set in commands.md and the description in crates/mu-model/src/commands.rs line 142 hold the same text.
-- verify: Prior rows R-18, R-19, R-20, R-21 and R-22 are gone at head: one_warning_in_main in crates/mu-cli/tests/client.rs line 3173 dismisses the alert bar and counts exactly one warning row left of the divider.
-- verify: The wait in two_worlds_of_three, a_list_that_leaves_out_the_current_world and a_stream_that_only_a_list_of_other_worlds_shows holds: the core pushes the notice in the same event that routes the line to no pane, so the drawn notice proves the line was handled.
-- verify: an_empty_pattern passes even when the empty check of WorldPattern::new (crates/mu-config/src/world_id.rs:222) is removed, because the world-id rule at line 233 also refuses an empty pattern with no wildcard. The scenario still holds through either check, so this is no false test. The message 'a pattern is not empty' is never asserted.
-- verify: a_prompt_goes_to_each_output_that_shows_its_stream is not changed by the diff. It counts drawn rows equal to HP 10>, so it does not tell an unfinished line from a finished one. The THEN of the scenario says 'as their unfinished line'.
-- verify: unlisted-edge: a list such as ["**"] or ["*/*"] matches every world but has no pattern `*`, so the check of the notices does not count it (has_every compares the text with `*`). This follows the requirement as written. No scenario covers it, and Not covered of design.md does not list it.
-- verify: Waits: the binary tests of crates/mu-cli/tests/layout.rs start the server through ServerBuilder::start (crates/mu-cli/tests/support/process.rs:229), which waits for the serving line of the server. The plan-show verb then connects to that server. The tests of crates/mu-tui/tests/update.rs are synchronous and have no wait.
-- verify: Read checks of tasks.md are left to batch 1, as the batch rules say.
-- verify: Batch 3 grades one requirement. apply.json lists all 17 tasks as done, so no open-task finding. Read checks of tasks.md belong to batch 1.
-- verify: The SHALL sentence covers any list of worlds, not only ["*"]: Panes::push keys the owner on Owner::is_shared, which matches every Owner::Worlds list, so a list such as ["alpha/*"] also gives each line its owner. The scenario names only ["*"], and its test uses that list.
-- verify: D4 and D6 hold at head: Owner::Worlds(Vec<String>) in crates/mu-model/src/edge.rs, Owner::of_output in crates/mu-model/src/key.rs, and Look::line in crates/mu-tui/src/window.rs draws the prefix from line.owner with no Look.all_worlds field.
-- verify: The verification runs 9, 26 and 28 select no_mark and no_line_has_the_mark, and each exited 0.
-- verify: no_line_has_the_mark asserts the prefixed line alpha/aria: 🔶 unknown command beside the absence of the mark, so the owner prefix path of an output with worlds = ["*"] runs in the test and the absence check is not vacuous.
-- verify: D6 holds at head: Look in crates/mu-tui/src/window.rs has no all_worlds field, and the prefix is drawn from line.owner, which crates/mu-model/src/state/lines.rs sets only for a shared pane, with client for a line of no world.
-- verify: Both tests are synchronous unit tests with no wait on another component, so no wait needs a proof.
-- verify: Batch 5 reads no read check of tasks.md; batch 1 owns them. All 17 tasks of apply.json are done, and verification-runs.txt records 0 failed runs; runs 18 and 20 pass every test of this batch by exact name.
-- verify: an_empty_worlds_flag: if the empty arm of worlds_value (crates/mu-config/src/world_id.rs:366) were removed, WorldPatterns::new still refuses the empty split with word '' and the verb still prints '--worlds: ...' with status 1, so the test does not pin that arm. The scenario's behaviour holds either way, so this is no finding.
-- verify: a_bad_world_pattern_from_the_command_line: the client-side refusal in world_patterns of crates/mu-cli/src/layout_verb.rs and the server-side refusal in world_patterns of crates/mu-server/src/service.rs give the same status 1 and name the pattern; either one satisfies the scenario, which states the behaviour of the binary.
-- verify: unlisted-edge: `mu layout output-set --worlds All` (or ALL) is refused as a bad pattern, while patterns themselves are lower-cased; no scenario names the case of the words all and current, and Not covered does not list it.
-- verify: unlisted-edge: `--worlds 'all,beta/bryn'` mixes the word all with a pattern; it is refused because all is no world id. No scenario covers a word inside a list.
-- verify: R-7, R-8 and R-17 stay closed: the_table_main_with_every_world tests the main branch with true (without it the step writes worlds into main and check_load refuses the run), an_inline_table_of_outputs and the sample hold an inline table, and a_client_layer_with_the_key now asserts Ok(Vec::new()), which a run of the step on the client layer turns into an error.
-- verify: A layout with all_worlds of another type in main and all_worlds = true in another table keeps the value in main, and the run fails (a_value_in_main_that_is_no_boolean). D9 says main loses all_worlds whatever its value, but Not covered lists a value of all_worlds that is no boolean, so this lowers no grade.
-- verify: a_table_with_both_keys does not tell the guard !table.contains_key(WORLDS) apart from its absence, because entry_format(..).or_insert keeps an existing worlds. The behavior of the scenario is still tested: a write that replaced worlds fails the test.
-- verify: The scenario sentence 'the layout mine loads' and 'mu takes the layout mine' are proven through migrate::run, which calls check_load (client_error of the store) on the new text before it writes, so a count of 1 means the layout loaded.
-- verify: The after half of mu_doctor_before_and_after_the_step asserts only the absence of the path in stdout, so an empty stdout would also pass; the scenario states only that no line holds the path.
-- verify: back_to_the_current_world asserts the table of the layout (show chan-* and worlds None) and not the printed text of /output-set comms. The print is OutputTable::text, which writes worlds only for Some, and a_list_of_worlds and every_world_by_a_word assert that print, so the row is graded covered.
-- verify: worlds_with_no_value: with the empty arm of worlds_value removed, WorldPatterns::new still refuses the empty list, and the warning names worlds through the command text prefix. The scenario's THEN holds either way, and the test still fails if an empty value removed the field (no warning on COMMS_BESIDE), so it is no masked check of the scenario.
-- verify: unlisted-edge: worlds_value matches the words all and current only in lower case, so /output-set comms worlds ALL is refused as a bad pattern, while patterns are lower-cased. No scenario or Not covered entry names the case of the two words.
-- verify: a_list_of_worlds_for_main uses the good pattern all, so only the check of outputs.main.worlds in crates/mu-config/src/layout/table.rs can refuse it: without that check the DEFAULT layout still passes the notices check and the change would save.
-- verify: Batch 8 reads no read check of tasks.md; batch 1 owns them.
-- verify: Every task of apply.json is done, so no open-task finding.
-- verify: The tests of both requirements drive the client model in process with no wait, so no wait needs a proof.
-- verify: The scenario An output for the echo of all worlds names beta/bob, and its test uses beta/bryn of two_worlds; the behavior asserted is the same.
+- verify: Invariants I1 to I4 are enforced at their Enforced paths, and their named tests exist (two_lists_for_one_id, world_patterns_round_trip, output_worlds_follows_command_names, the_sample_of_output_worlds_loads, a_list_of_worlds). Row R-24 is fixed: design.md D9 rule 4 and I3 now name the_sample_of_output_worlds_loads, which exists at crates/mu-server/tests/config_migration.rs:967.
+- verify: Wait risk, no finding: two_lists_for_one_id (crates/mu-cli/tests/client.rs:3884) waits for Welcome, aria. on the left side and then asserts the right side holds no beta/bryn:. PtyClient feeds vt100 chunk by chunk, so a frame split by a read after the main cells could leave the old chat row. That needs the chat row at or below the row of the greeting, which this review did not confirm, so no order is named.
+- verify: The scenario A move keeps the table is also run by a_move_keeps_the_table in crates/mu-tui/tests/arrange.rs, which drags the block, while a_place_command_keeps_the_table runs the /block-place of the WHEN step. Both compare the whole table, worlds included.
+- verify: an_empty_pattern (crates/mu-config/tests/layout.rs:2003) still passes if the empty check of WorldPattern::new (crates/mu-config/src/world_id.rs:222) is removed, because the world-id check at line 233 refuses an empty text with the same field name. The behavior of the scenario holds either way, so this is no finding.
+- verify: The scenarios A game name with no wildcard and An empty pattern name mu layout plan-show, and their tests read the layout through mu-config. The tests of mu-cli in crates/mu-cli/tests/layout.rs (an_empty_list_of_worlds, a_character_that_no_world_id_holds) prove that plan-show prints the same error of the field worlds on one line of stderr.
+- verify: The scenario A command that narrows the only notices output checks the table with table_of in place of the printout of /output-set side. It asserts the same value, worlds = ["*"].
+- verify: The prompt path has one writer of the unfinished line, crates/mu-model/src/server.rs:217, and it skips each shared key, so no other path gives a pane of worlds a prompt.
+- verify: The new tests of this batch are synchronous model tests or runs of the mu binary that end before they assert, so no wait applies.
+- verify: Batch 3 grades only the requirement A line has a kind and no part of the theme, so it reads no read check of tasks.md.
+- verify: The tests of this requirement are synchronous unit tests of the core with no wait, so no unproven-wait applies.
+- verify: a_line_names_its_owner fails if Owner::of_output loses its Worlds branch (the pane key becomes the world, and Panes::push keeps no owner) or if Panes::push stops keeping the owner of a shared pane.
+- verify: Both tests of the scenario No mark (app.rs no_line_has_the_mark and update.rs no_mark) put in the echo of the login as a credential event with the text connect aria ****, and do not send the text through the editor. The THEN is about the drawn rows, so the assertion still checks it.
+- verify: app.rs no_line_has_the_mark asserts the rows alpha/aria: 🔶 unknown command and alpha/aria: 💬 layouts: default. So a mark put after the owner prefix also fails it, besides the check that no row holds the mark.
+- verify: No source file under crates/*/src holds the text of the mark, and the built-in leaders are emoji, so the only thing that comes before the text of a line is the leader of the theme and the owner prefix <owner>: of window.rs prefixed.
+- verify: a_bad_world_pattern_from_the_command_line would also pass if the verb sent the raw text, because world_patterns of crates/mu-server/src/service.rs refuses `alpha` with status 1 and the same word. The scenario states only what the verb does, so this is no finding.
+- verify: Batch 5 owns no read check and no row of prior.json: R-24 belongs to no requirement of this batch.
+- verify: R-17 is gone at head: a_client_layer_with_the_key now asserts that the run gives Ok with no migrated file, so a step that ran on clients/global.toml would make check_load refuse the run and fail the test.
+- verify: R-24 is gone at head: D9 rule 4 and I3 of design.md name the_sample_of_output_worlds_loads, which exists in crates/mu-server/tests/config_migration.rs and migrates the sample through migrate::run, whose check_load loads the new text.
+- verify: The 'and the layout loads' and 'mu takes the layout mine' steps hold through migrate::run: check_load runs client_error on the new text before the write, and migrated_layout unwraps the run, so a layout that does not load fails each test.
+- verify: the_table_main covers main with false only, which the general drop branch also removes; the_table_main_with_every_world covers the main branch, because without it main would get worlds and check_load would refuse the run.
+- verify: A non-boolean all_worlds in main stays (a_value_in_main_that_is_no_boolean). D9 says main loses all_worlds whatever its value, but Not covered of design.md lists a value of all_worlds that is no boolean, so this lowers no grade.
+- verify: The four binary tests run the mu process to its end and wait on no other component, so they rely on no wait.
+- verify: back_to_the_current_world asserts the table of the layout (show chan-*, worlds none) and does not run /output-set comms to read the printed text; the print comes from OutputTable::text, which writes worlds only when it is set (crates/mu-config/src/layout/table.rs:112), and a_list_of_worlds and every_world_by_a_word assert the printed form.
+- verify: worlds_with_no_value: the empty arm of worlds_value (crates/mu-config/src/world_id.rs:366) is also refused by the empty-list check of WorldPatterns::new, and the warning holds the command text `comms worlds`. The scenario behaviour (warning naming worlds, no effect, same layout) still fails the test if the refusal is removed, so no finding.
+- verify: unlisted-edge: `/output-set comms worlds ALL` or `CURRENT` in upper case is refused as a bad pattern, because worlds_value compares the trimmed text with `all` and `current` before WorldPattern lowers the case. No scenario or line of Not covered names the case of the two words.
+- verify: The prior rows of prior.json belong to other requirements of other batches; none names the two requirements of batch 7.
+- verify: The scenario An output for the echo of all worlds names the fake world beta/bob; its test an_output_for_the_echo_of_all_the_worlds uses beta/bryn. The world name plays no part in the THEN, so this is no gap.
+- verify: The part of the echo SHALL sentence 'whatever streams the event carries' is proven by the_echo_with_no_quiet_line in crates/mu-tui/tests/update.rs: send_echo gives the player event the stream main, and the test asserts one hint of the stream sent, which only the forced stream sent gives.
+- verify: The unit tests of app.rs inject the player event that the server sends after Enter; the round trip of a typed line to the pane of sent is proven end to end by the_default_dims in crates/mu-cli/tests/client.rs, which asserts the dim row '> hello' right of the divider.
+- verify: D6 holds: Look in crates/mu-tui/src/window.rs has no field all_worlds, and the prefix is drawn from line.owner alone; the owner is set only for a shared pane in crates/mu-model/src/state/lines.rs push.
 
 ## Ledger
 
@@ -301,7 +299,7 @@ None.
 | R-21 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"An output can show the streams of a set of worlds"] | resolved | resolved in round 4 from fixed 12026de2c65c5feb5b8087c2b07221e8d35a3dd6 | 3 |  |  | the requirement 'An output can show the streams of a set of worlds' is PARTIAL: The code holds the whole SHALL sentence. The scenarios Two worlds of three and A list that leaves out the current world have only tests with a weak-assertion finding (ver-3, ver-1): no test fails when the one warning line is missing from main or is shown twice. |
 | R-22 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A line shows in each output that matches it"] | resolved | resolved in round 4 from fixed 12026de2c65c5feb5b8087c2b07221e8d35a3dd6 | 3 |  |  | the requirement 'A line shows in each output that matches it' is PARTIAL: The code holds the SHALL sentence. The scenario A stream that only a list of other worlds shows has only a test with a weak-assertion finding (ver-2): it passes when the warning shows only in the alert bar and not in the pane of main. |
 | R-23 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The step output-worlds moves all_worlds to worlds"] | resolved | resolved in round 4 from fixed 12026de2c65c5feb5b8087c2b07221e8d35a3dd6 | 3 |  |  | the requirement 'The step output-worlds moves all_worlds to worlds' is PARTIAL: The code holds every part of the sentence and each scenario, but the only test of the scenario 'A client layer with the key' is masked (ver-1): it passes even when the step runs on the client layer, because the check of the new text refuses it before any write. |
-| R-24 | 5 | 5 | should-fix | in-change | drift | ["artifact",["design.md","D9: The step output-worlds"],"which migrates the sample and loads the result"] | fixed | 5524b46dbce0da1c02ce635d89bdb598093c935b | 5 |  |  | D9 (stored-data rule 4) and I3 name every_world_becomes_a_list as the test that migrates the sample and loads the result. At head that test migrates its own small layout. The sample is migrated by the_sample_of_output_worlds_loads, which the design does not name, so the design points a reader at the wrong proof of the sample. |
+| R-24 | 5 | 6 | should-fix | in-change | drift | ["artifact",["design.md","D9: The step output-worlds"],"which migrates the sample and loads the result"] | resolved | resolved in round 6 from fixed 5524b46dbce0da1c02ce635d89bdb598093c935b | 5 |  |  | D9 (stored-data rule 4) and I3 name every_world_becomes_a_list as the test that migrates the sample and loads the result. At head that test migrates its own small layout. The sample is migrated by the_sample_of_output_worlds_loads, which the design does not name, so the design points a reader at the wrong proof of the sample. |
 
 ## Reviewed files
 
@@ -357,7 +355,7 @@ None.
 | docs/src/content/docs/guides/layouts.md | 88d8a040d9504b727c1d31e49e38ef6040206104 | sha256:bf8700232c849e7c629091391be7319553f5ef4722ed58fa6f90864bf572a8f7 |
 | openspec/changes/output-worlds/.openspec.yaml | a23d9514b74146c8b251768157dc193b5239edaf |  |
 | openspec/changes/output-worlds/clarify.md | c2e64f5190eb475edd2cf721dd5df33b237b8cee |  |
-| openspec/changes/output-worlds/design.md | d07d10cbbb794f742714e1ce43a2c167f4623bf2 |  |
+| openspec/changes/output-worlds/design.md | 0cf7d9f947c17bf4998367b1400cce7f2feb0cc1 |  |
 | openspec/changes/output-worlds/explore.md | f1e3942da1eba4035f8276bb95cfdf899d501273 |  |
 | openspec/changes/output-worlds/proposal.md | 1caa4b4149720666b942f8118f88bb869139b2b4 |  |
 | openspec/changes/output-worlds/specs/client-layout/spec.md | d61d4583e43a3fd9336f6d73dc8a5fb68aa24534 |  |
