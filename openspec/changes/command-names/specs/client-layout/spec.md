@@ -20,7 +20,7 @@ The blocks SHALL be `tabs`, `output`, `editor` and `statusline`. `tabs` shows th
 #### Scenario: The editor alone
 - **GIVEN** `clients/layouts/mine.toml` holds the line `editor`
 - **WHEN** the user runs `mu layout plan-show mine`
-- **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `main`
+- **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `notices`
 
 #### Scenario: Nine outputs
 - **GIVEN** `clients/layouts/mine.toml` holds `editor` and nine lines that each place an `output` with its own id
@@ -52,20 +52,6 @@ Each line of text SHALL have one or more streams. The client SHALL take the stre
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as sent right of main`, and the current world is the fake world `alpha/aria`
 - **WHEN** the user types `hello` and presses Enter
 - **THEN** the pane of `main` shows no row that starts with `> `
-
-### Requirement: One output is the main output
-Each layout SHALL hold exactly one `output` with the id `main`. A line `output` with no `as` SHALL make the block `main`, so each other `output` SHALL set its own id with `as`. The id `main` SHALL give the block no other role than its default `show`.
-
-#### Scenario: The main output is not the first output line
-- **GIVEN** a layout holds the lines `editor`, `output as notices above editor` and `output left of notices`
-- **AND** the layout also has the table `outputs.main` with `show = ["main"]` and `quiet = ["sent"]`
-- **WHEN** a world sends the line `A line.`, and the user runs the command `/world-switch nowhere/nobody`
-- **THEN** the pane of `main` shows `A line.`, and the pane of `notices` shows a warning line
-
-#### Scenario: No main output
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `editor` and `output as side above editor`
-- **WHEN** the user runs `mu layout plan-show mine`
-- **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `main`
 
 ### Requirement: A line stays in the output where it arrived
 At the arrival of a line, the client SHALL put it into each `output` that shows one of its streams at that time. The client SHALL use the outputs for the world of the line. A later change of the layout SHALL NOT move the line. A notice SHALL be a line of the stream `notices` for the current world. The notice of a line that the server refused SHALL be a line of the stream `notices` for the world of that line, and SHALL come back after a Reset.
@@ -306,7 +292,7 @@ A layout SHALL be bad in each of these cases, and its notice SHALL name the line
 - a block or an id that an earlier line placed
 - an anchor that is not on an earlier line
 - no `editor`
-- no `output` with the id `main`, or no `output` that shows the stream `notices`
+- no `output` that shows the stream `notices`
 - more than 32 lines, or more than 8 levels of splits
 
 #### Scenario: An unknown block
@@ -412,6 +398,14 @@ The client SHALL draw the layout of the current world. That SHALL be the layout 
 - **WHEN** the user runs the entry `world-next`, and then the entry `world-prev`
 - **THEN** the editor holds `draft`, and row 24 is the editor
 
+#### Scenario: A world entry of the global layer beats the layout of a device
+- **GIVEN** `clients/global.toml` holds `[world-layouts]` with `alpha = "bare"`, `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, `clients/devices/side.toml` holds `layout = "side"`, and `clients/layouts/side.toml` holds `place` with the lines `output as side` and `editor below side`, and `[outputs.side]` with `show = ["pages", "notices"]`
+- **AND** a server has the fake worlds `alpha/aria` and `beta/bryn`
+- **WHEN** the user starts `mu client --device side`, and the current world is `alpha/aria`
+- **THEN** the layout on the screen is `bare`
+- **WHEN** the user runs the command `/layout-use-world side`
+- **THEN** the layout on the screen is `side`, and `mu config show --device side` holds `world-layouts."alpha/aria" = "side"` with the source `clients/devices/side.toml`
+
 ### Requirement: A bad list of patterns is refused
 A list `show`, `omit` or `quiet` SHALL hold at most 32 patterns of at most 64 characters, and `show` at least 1. A pattern that is empty, starts with `!`, `re:`, `/` or a digit, is a word of the sentences, or holds a character other than those of a stream name, `*` and `?`, SHALL be bad. The error SHALL name the field.
 
@@ -511,26 +505,6 @@ IF no output of the layout of its world shows a line, THEN the client SHALL show
 - **GIVEN** the layout `default` is in use, and a line of `alpha/aria` with the streams `pages` and `main` came
 - **WHEN** a line of `alpha/aria` with the one stream `pages` comes
 - **THEN** the pane of `main` shows one warning line that contains `pages` and `alpha/aria`
-
-### Requirement: A layout always keeps main and the notices
-A change can leave the layout with no `main`, or with no output that shows `notices`. Then the client SHALL refuse the change, also from a command, the mouse or arrange mode. The refusal SHALL change nothing, and SHALL show a notice with the reason.
-
-#### Scenario: Hide the main output
-- **GIVEN** the layout `default` is in use
-- **WHEN** the user runs the command `/block-hide main`
-- **THEN** the pane of `main` still shows
-- **AND** the pane of `main` shows a warning line that contains `main`
-
-#### Scenario: Hide the only output of the notices
-- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`
-- **AND** the layout also has the table `outputs.main` with `show = ["main"]`
-- **WHEN** the user runs the command `/block-hide notices`
-- **THEN** the pane of `notices` still shows, and its last line is a warning line that contains `notices`
-
-#### Scenario: Hide a second output of the notices
-- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as notices right of main`
-- **WHEN** the user runs the command `/block-hide notices`
-- **THEN** the screen shows no pane of `notices`
 
 ### Requirement: An output can show the streams of all worlds
 An `output` whose table has `all_worlds = true` SHALL show its streams for every world, in one pane. If the current world changes, it SHALL keep its lines. The table of `main` SHALL NOT set `all_worlds`.
@@ -780,3 +754,130 @@ A layout SHALL be bad if a key of `outputs` is no id, if a table holds a field o
 - **GIVEN** a layout file with 33 tables of `outputs`
 - **WHEN** mu reads it
 - **THEN** the error holds `32`
+
+### Requirement: At most one output is the main output
+A layout SHALL hold at most one `output` with the id `main`, and a layout with none SHALL be good. A line `output` with no `as` SHALL make the block `main`, so each other `output` SHALL set its own id with `as`. The id `main` SHALL give the block no other role than its default `show`, and than the pane of a world that the requirement "The pane of a world" gives it.
+
+#### Scenario: The main output is not the first output line
+- **GIVEN** a layout holds the lines `editor`, `output as notices above editor` and `output left of notices`
+- **AND** the layout also has the table `outputs.main` with `show = ["main"]` and `quiet = ["sent"]`
+- **WHEN** a world sends the line `A line.`, and the user runs the command `/world-switch nowhere/nobody`
+- **THEN** the pane of `main` shows `A line.`, and the pane of `notices` shows a warning line
+
+#### Scenario: No main output
+- **GIVEN** `clients/layouts/side.toml` holds `place` with the lines `output as side` and `editor below side`, and `[outputs.side]` with `show = ["pages", "chan-*", "notices"]`
+- **WHEN** the user runs `mu layout plan-show side`
+- **THEN** the exit status is 0, and stdout holds `1. output as side` and `2. editor below side`
+
+#### Scenario: No main output and no output of the notices
+- **GIVEN** `clients/layouts/mine.toml` holds the lines `editor` and `output as side above editor`
+- **WHEN** the user runs `mu layout plan-show mine`
+- **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `notices`
+
+#### Scenario: A second main output
+- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as main right of editor`
+- **WHEN** the user runs `mu layout plan-show mine`
+- **THEN** stderr holds one line that contains `line 3` and `main`
+
+#### Scenario: A second screen with no main
+- **GIVEN** `clients/layouts/side.toml` holds `place` with the lines `output as side` and `editor below side`, `quiet = ["*"]`, and `[outputs.side]` with `show = ["pages", "chan-*", "notices"]`
+- **AND** `clients/devices/side.toml` holds `layout = "side"`, and a server has the fake world `alpha/aria`
+- **WHEN** the user starts `mu client --device side` in a terminal of 80 columns and 24 rows, the world `alpha/aria` sends `Welcome, aria.` in the stream `main`, and then the line `Hi there.` in the stream `pages`
+- **THEN** the pane of `side` shows `Hi there.`
+- **AND** no row shows `Welcome, aria.`, and no row shows a warning line
+- **AND** row 24 is the editor
+
+#### Scenario: The default layout keeps main
+- **GIVEN** the configuration directory of the server holds no `clients` directory, and a server serves it
+- **WHEN** the user runs `mu layout plan-show default`
+- **THEN** stdout holds `1. output`, `2. tabs above main`, `3. editor below main` and `4. statusline below editor`, and `quiet = ["sent"]`
+
+#### Scenario: The table of main with all worlds in a layout with no main
+- **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output as notices` and `editor below notices`, and `[outputs.main]` with `all_worlds = true`
+- **WHEN** the user runs `mu layout plan-show mine`
+- **THEN** stderr holds one line that contains `outputs.main` and `all_worlds`
+
+### Requirement: A layout always keeps an output of the notices
+IF a change leaves the layout with no output that shows `notices`, THEN the client SHALL refuse the change, also from a command, the mouse or arrange mode. The refusal SHALL change nothing, and SHALL show a notice with the reason. A change that leaves the layout with no `main` and with an output that shows `notices` SHALL NOT be refused, and SHALL ask for no confirmation.
+
+#### Scenario: Hide the main output
+- **GIVEN** the layout `default` is in use
+- **WHEN** the user runs the command `/block-hide main`
+- **THEN** the pane of `main` still shows
+- **AND** the pane of `main` shows a warning line that contains `main`
+
+#### Scenario: Hide the only output of the notices
+- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`
+- **AND** the layout also has the table `outputs.main` with `show = ["main"]`
+- **WHEN** the user runs the command `/block-hide notices`
+- **THEN** the pane of `notices` still shows, and its last line is a warning line that contains `notices`
+
+#### Scenario: Hide a second output of the notices
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as notices right of main`
+- **WHEN** the user runs the command `/block-hide notices`
+- **THEN** the screen shows no pane of `notices`
+
+#### Scenario: Hide main while another output shows the notices
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as notices right of main`, with `quiet = ["sent"]`
+- **WHEN** the user runs the command `/block-hide main`
+- **THEN** the screen shows no pane of `main`, and the plan holds no line that places `main`
+- **AND** the client asks the server to save the layout one time
+
+#### Scenario: Hide main while no other output shows the notices
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as pages right of main`
+- **WHEN** the user runs the command `/block-hide main`
+- **THEN** the pane of `main` still shows, and its last line is a warning line that contains `notices`
+
+#### Scenario: Hide main in arrange mode
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as notices right of main`, and arrange mode is on
+- **WHEN** the user picks `main` and presses the key of `arrange-hide`
+- **THEN** the screen shows no pane of `main`
+- **WHEN** the user presses Esc
+- **THEN** the pane of `main` shows again, and the server got no save
+
+#### Scenario: Place main again
+- **GIVEN** the layout in use holds the lines `output as notices` and `editor below notices`, with `[outputs.main]` `show = ["main"]`
+- **WHEN** the user runs the command `/block-place output left of notices`
+- **THEN** the pane of `main` shows, and its table has `show = ["main"]`
+
+### Requirement: The pane of a world
+The pane of a world SHALL be the pane of the output `main` of the layout of that world. IF that layout holds no `main`, THEN it SHALL be the pane of the output on the lowest-numbered output line of the plan, also when that output shows no line of the world or shows all worlds. WHILE another output is in front of the stack of that output, it SHALL be the pane of the output in front. The pane of no world SHALL follow the same rule in the layout of no world.
+
+#### Scenario: The lowest-numbered output line
+- **GIVEN** the layout of `alpha/aria` holds the lines `editor`, `output as chat above editor` and `output as side left of chat`, with `[outputs.chat]` `show = ["chan-*", "notices"]`, and `alpha/aria` is the current world
+- **WHEN** the client takes a snapshot
+- **THEN** the pane of the world is the pane of `chat`
+
+#### Scenario: The main output beats the order of the lines
+- **GIVEN** the layout of `alpha/aria` holds the lines `editor`, `output as side above editor` and `output left of side`, and `alpha/aria` is the current world
+- **WHEN** the client takes a snapshot
+- **THEN** the pane of the world is the pane of `main` of `alpha/aria`
+
+#### Scenario: The output in front of the stack
+- **GIVEN** the layout of `alpha/aria` holds the lines `output as side`, `editor below side` and `output as chat with side`, with `[outputs.side]` `show = ["pages", "notices"]`, and `alpha/aria` is the current world
+- **WHEN** the user runs the entry `pane-next`, and the client takes a snapshot
+- **THEN** the title row shows `side [chat]`, and the pane of the world is the pane of `chat`
+
+#### Scenario: The first output shows all worlds
+- **GIVEN** the layout of `alpha/aria` holds the lines `output as side` and `editor below side`, with `[outputs.side]` `show = ["pages", "notices"]` and `all_worlds = true`, and `alpha/aria` is the current world
+- **WHEN** the client takes a snapshot
+- **THEN** the pane of the world is the one pane of `side` of all worlds
+
+#### Scenario: The pane of no world
+- **GIVEN** the field `layout` names a layout with the lines `output as side` and `editor below side`, with `[outputs.side]` `show = ["pages", "notices"]`, and the server has no world
+- **WHEN** the client takes a snapshot
+- **THEN** the pane of the world is the pane of `side` of no world
+
+### Requirement: The stream main of a layout with no main
+WHILE no output of the layout of a world shows the stream `main`, a line of that world in the one stream `main` SHALL give the notice of a stream with no output, unless `main` is a quiet stream of that layout. The text and the count of that notice SHALL be the ones of the requirement "A stream with no output gets one notice".
+
+#### Scenario: A layout with no main and no quiet stream
+- **GIVEN** the layout of `alpha/aria` holds the lines `output as side` and `editor below side`, with `[outputs.side]` `show = ["pages", "notices"]` and no quiet stream, and `alpha/aria` is the current world
+- **WHEN** the world `alpha/aria` sends `one` and `two` in the stream `main`
+- **THEN** the pane of `side` shows one warning line that contains `main` and `alpha/aria`
+- **AND** no pane shows `one` or `two`
+
+#### Scenario: A second screen that is quiet
+- **GIVEN** the layout of `alpha/aria` holds the lines `output as side` and `editor below side`, with `[outputs.side]` `show = ["pages", "notices"]` and `quiet = ["*"]`, and `alpha/aria` is the current world
+- **WHEN** the world `alpha/aria` sends `one` in the stream `main`
+- **THEN** the screen shows no warning line
