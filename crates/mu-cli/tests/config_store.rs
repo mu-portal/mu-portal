@@ -5,7 +5,7 @@ use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::Path;
 use std::process::{Command, Output};
 
-use support::process::{ServerBuilder, ServerProcess, server_url};
+use support::process::{ServerBuilder, ServerProcess, private_tempdir, server_url};
 use support::{BARE, BASE_GAME, ConfigDir, layout_file, mu_async, reload, stderr, stdout};
 
 mod support;
@@ -1127,6 +1127,71 @@ async fn an_unknown_entry() {
         &show_dir(&dir).await,
         &["clients/global.toml", "alt+n", "fly"],
     );
+}
+
+#[tokio::test]
+async fn an_old_name_in_the_keys_table() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys]\n\"alt+n\" = \"focus-next\"\n",
+    );
+    stderr_has(
+        &show_dir(&dir).await,
+        &[
+            "clients/global.toml",
+            "step command-names",
+            "mu migrate --apply",
+        ],
+    );
+}
+
+#[tokio::test]
+async fn an_old_name_in_the_modal_table() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys.modal]\n\"ctrl+a\" = \"search-worlds\"\n",
+    );
+    stderr_has(
+        &show_dir(&dir).await,
+        &[
+            "clients/global.toml",
+            "step command-names",
+            "mu migrate --apply",
+        ],
+    );
+}
+
+#[tokio::test]
+async fn an_unknown_name_that_was_never_an_entry() {
+    let dir = ConfigDir::empty().file("clients/global.toml", "[keys]\n\"alt+n\" = \"fly\"\n");
+    let output = show_dir(&dir).await;
+    stderr_has(&output, &["clients/global.toml", "alt+n", "fly"]);
+    assert!(
+        !stderr(&output).contains("command-names"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[tokio::test]
+async fn the_layer_loads_after_the_migration() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "# my keys\n[keys]\n\"alt+n\" = \"focus-next\"\n\"ctrl+o\" = \"send-lines\"\n\"f5\" = \"ignore\"\n\n[keys.modal]\n\"ctrl+a\" = \"search-worlds\"\n\"tab\" = \"search-kinds\"\n",
+    );
+    let sockets = private_tempdir();
+    let socket = server_url(&sockets.path().join("s.sock"));
+    let config = dir.path().to_str().unwrap();
+    let migrated = mu_async(
+        &[
+            "migrate", "--apply", "--server", &socket, "--config", config,
+        ],
+        &[("MU_JOURNAL_KIND", None)],
+    )
+    .await;
+    assert!(migrated.status.success(), "{}", stderr(&migrated));
+    let output = show_dir(&dir).await;
+    assert_eq!(stderr(&output), "");
 }
 
 #[tokio::test]
