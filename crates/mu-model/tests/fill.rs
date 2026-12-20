@@ -271,17 +271,17 @@ fn a_draft_writes_no_typed_text() {
 #[test]
 fn a_typed_text_of_another_client() {
     let rig = Rig::new();
-    rig.focus(BRYN);
     rig.line(ARIA, "Bob waves.");
+    rig.focus(BRYN);
     let pane = rig.main(ARIA);
     let before = rig.lines(pane);
-    let unseen = rig.snapshot().world(ARIA).expect("aria").unseen;
     rig.take();
+    rig.changed();
     rig.typed(ARIA, "look");
     let world = rig.snapshot().world(ARIA).cloned().expect("aria");
     assert_eq!(
         (rig.lines(pane), world.unseen, rig.changed()),
-        (before, unseen, vec![])
+        (before, false, vec![])
     );
 }
 

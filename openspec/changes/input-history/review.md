@@ -1,10 +1,10 @@
 ---
-verdict: approve-with-notes
+verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-19T22:55:09+00:00
-head: 22ddf1a7ab75f5fb728f29c4fee72b7062fa53f3
-round: 7
-next_id: 40
+reviewed_at: 2026-12-20T00:19:52+00:00
+head: 64ede71aa2f998eae5ebdd87d4f41ae0d74dc556
+round: 8
+next_id: 42
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,7 +19,8 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-39 | verify | should-fix | in-change | The public doc comment of StatePart::History, which this change wrote, says that a Reset gives no History change. D8 and the code now name the history at a Reset that clears a history with entries, so the contract that a client reads contradicts the behaviour. | crates/mu-model/src/edge.rs:603 — "/// joined one. A send, a command and a Reset give no such change." | Change the doc comment of StatePart::History in crates/mu-model/src/edge.rs to say that a Reset that clears a history with entries also gives this change, and that a send and a command give none. |  |  | drift |
+| R-40 | verify | blocker | in-change | The test of the scenario 'A typed text of another client' cannot fail when a typed event marks its world as unseen. It moves the focus to beta/bryn before the line 'Bob waves.', so that line already marks alpha/aria as unseen through mark_unseen in on_event. The test then compares unseen with that value (true), and mark_unseen of a typed event would leave it true and give no Worlds change. So the THEN part 'alpha/aria is not marked as unseen' has no test that fails without it. | crates/mu-model/tests/fill.rs:274 — "rig.focus(BRYN);" | Give the line 'Bob waves.' while alpha/aria has the focus, so that it stays seen, then move the focus to beta/bryn, give the typed event, and assert that unseen is false. |  |  | false-test |
+| R-41 | verify | blocker | in-change | the requirement 'A typed text shows in no pane' is PARTIAL: The code holds: on_event returns for a typed event before mark_unseen, note and the pane lines. But the one test of the scenario 'A typed text of another client' makes alpha/aria unseen before the typed event, so a typed event that marks the world as unseen still passes it (ver-1). The part 'SHALL NOT mark its world as unseen' has no test that fails without it. | review > requirement — "A typed text shows in no pane" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -46,6 +47,7 @@ None.
 | 5 | plan | check | 5453d0f02c2e1ab29f75f3cffe0fd7c07ac23fcd | b658adafadb6b61804376d449fc83f4e9ed6850d39683c8b3ca5a7c6210e398d | e90dcf2509ad | approve | 0 | 0 | 0 | 0 |  |
 | 6 | implementation | pass | e2ccfb2cb90fd2c0bfb8e565d3d0a9974bbc9e81 | 2b142f8596b1a015d3e5a44c4a31a822b7b027586ad9267d2e164ebc82363b1c | 5a967da5da5d | changes-requested | 13 | 0 | 0 | 10 |  |
 | 7 | implementation | pass | 22ddf1a7ab75f5fb728f29c4fee72b7062fa53f3 | 1b823e8cb67d7f36f80a08d8433b11c214e32013c770f035f801a6229f5dc80e | 9974546b1318 | approve-with-notes | 1 | 0 | 0 | 12 |  |
+| 8 | implementation | pass | 64ede71aa2f998eae5ebdd87d4f41ae0d74dc556 | 1b823e8cb67d7f36f80a08d8433b11c214e32013c770f035f801a6229f5dc80e | 9974546b1318 | changes-requested | 2 | 0 | 0 | 1 |  |
 
 ## Judge
 
@@ -55,93 +57,93 @@ judge: 2 questions, 0.000 USD
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| Each other change names its parts | MET | crates/mu-model/src/state/fill.rs:401 — "if self.session.clear_histories() {"; crates/mu-model/src/state/fill.rs:463 — "if history.prepend(kept) > 0 {"; crates/mu-model/src/state/fill.rs:376 — "&& self.session.at_mut(index).history_mut().arrive(text)"; crates/mu-model/src/state.rs:648 — "StatePart::History \| StatePart::Pane(_) => true,"; crates/mu-model/tests/fill.rs:388 — "assert_eq!(rig.changed(), [Changed::Parts(vec![StatePart::History])]);"; crates/mu-model/tests/fill.rs:515 — "assert_eq!((names, history(&rig, ARIA)), (true, Vec::<String>::new()));"; crates/mu-model/tests/fill.rs:644 — "assert_eq!(rig.changed(), [Changed::Parts(vec![StatePart::History])]);" |  | 7 |
-| Each event names its source | MET | crates/mu-core/src/event.rs:155 — "EventKind::Input \| EventKind::Echo \| EventKind::Typed => match origin {"; crates/mu-core/src/portal.rs:541 — "self.submit(Envelope::player(Command::Typed {"; crates/mu-core/src/session.rs:1911 — "let event = self.record(EventKind::Typed, origin, &text, depth).await?;"; crates/mu-core/src/session.rs:860 — "source: Source::of(kind, origin),"; crates/mu-cli/tests/typed.rs:82 — "assert_eq!(event.source, Source::SOURCE_PLAYER);"; crates/mu-cli/tests/journal.rs:117 — "source(EventKind::EVENT_KIND_INPUT, Some("hello")),"; crates/mu-core/src/event.rs:228 — "assert_eq!(Source::of(kind, Origin::Player), Source::Player);" |  | 7 |
-| The search follows its world | MET | crates/mu-tui/src/model.rs:165 — "matches!(&change.what, Changed::Parts(parts) if parts.contains(&StatePart::History));"; crates/mu-tui/src/model.rs:184 — "self.follow_history();"; crates/mu-tui/src/history_search.rs:151 — "let place = selected.and_then(\|text\| self.texts().position(\|each\| each == text));"; crates/mu-model/src/state/fill.rs:378 — "self.outbox.mark(StatePart::History);"; crates/mu-tui/tests/history_search.rs:675 — "(strings(&["one", "two", "new"]), Some("new"))"; crates/mu-tui/tests/history_search.rs:688 — "(strings(&["one", "+who"]), Some("one"))"; crates/mu-tui/tests/history_search.rs:697 — "assert_eq!(listed(&app), ["+who"]);"; crates/mu-tui/tests/history_search.rs:1201 — "assert_eq!(selected(&app), Some("old"));"; crates/mu-tui/tests/history_search.rs:1246 — "assert_eq!((title(&app), app.focused()), (None, Some("beta/bryn")));" |  | 7 |
-| The core records each typed text | MET | crates/mu-model/src/texts.rs:42 — "if let Some(typed) = self.session.at_mut(index).record(text) {"; crates/mu-model/src/commands.rs:346 — "&& let Some(typed) = self.session.at_mut(index).record(text)"; crates/mu-model/tests/fill.rs:191 — "vec![pair(ARIA, "//me waves")],"; crates/mu-cli/tests/client.rs:5325 — "assert_eq!(texts, ["/search dragon", "one\\ntwo", "//me waves"]);" |  | 7 |
-| RecordTyped writes a typed event | MET | crates/mu-core/src/session.rs:1911 — "let event = self.record(EventKind::Typed, origin, &text, depth).await?;"; crates/mu-server/src/service.rs:1065 — ".record_typed(&world, request.text)"; crates/mu-cli/tests/typed.rs:51 — "(seq, "look", Source::SOURCE_PLAYER.into())"; crates/mu-cli/tests/typed.rs:74 — "assert_eq!((event.seq, event.text.as_str()), (seq, text));" |  | 7 |
-| RecordTyped refuses a bad request | MET | crates/mu-server/src/service.rs:738 — ".any(\|c\| c.is_control() && c != '\\n' && c != '\\t')"; crates/mu-server/src/service.rs:731 — "if text.len() > TYPED_MAX {"; crates/mu-cli/tests/typed.rs:39 — "assert_eq!(after, before + 1);"; crates/mu-cli/tests/typed.rs:89 — "assert_eq!(typed_texts(&session).await, ["a\\tb"]);" |  | 7 |
-| A typed text shows in no pane | MET | crates/mu-model/src/server.rs:175 — "if event.kind.as_known() == Some(EventKind::EVENT_KIND_TYPED) {"; crates/mu-model/tests/fill.rs:284 — "(before, unseen, vec![])" |  | 7 |
-| The core fills the history from the journal | MET | crates/mu-model/src/state/fill.rs:128 — "if self.replay_end > self.last_read {"; crates/mu-model/src/state/fill.rs:463 — "if history.prepend(kept) > 0 {"; crates/mu-model/tests/fill.rs:316 — "assert_eq!(ups, [Some("two".to_owned()), Some("one".to_owned())]);"; crates/mu-model/tests/fill.rs:330 — "assert_eq!(history(&rig, ARIA), ["one", "two"]);" |  | 7 |
-| The fill keeps the rules of the history | MET | crates/mu-model/src/state/fill.rs:304 — "if text.is_empty() \|\| running.kept.last() == Some(&text) {"; crates/mu-model/src/state/fill.rs:308 — "if running.kept.len() == HISTORY_LIMIT {"; crates/mu-model/tests/fill.rs:400 — "assert_eq!(history(&rig, ARIA), wanted);"; crates/mu-model/tests/fill.rs:410 — "assert_eq!(history(&filled(&journal), ARIA), ["a", "b"]);" |  | 7 |
-| A journal with no typed text fills from the sent lines | MET | crates/mu-model/src/state/fill.rs:317 — "if running.kind == FillKind::Typed && !running.found {"; crates/mu-model/src/state/fill.rs:443 — "if !text.contains('\\n') && text.starts_with('/') {"; crates/mu-model/tests/fill.rs:451 — "assert_eq!(history(&rig, ARIA), ["//me waves"]);"; crates/mu-model/tests/fill.rs:461 — "(vec![step(ARIA, FillKind::Typed, 3)], strings(&["new"]))" |  | 7 |
-| A typed text of another client joins the history | MET | crates/mu-model/src/state/fill.rs:223 — "if reads \|\| own.taken.contains(&seq) {"; crates/mu-model/src/state/fill.rs:203 — "let Some(own) = self.worlds.get_mut(world).filter(\|own\| own.open > 0) else {"; crates/mu-model/tests/fill.rs:636 — "assert_eq!(history(&rig, ARIA), ["one", "+who"]);"; crates/mu-model/tests/fill.rs:658 — "assert_eq!(history(&rig, ARIA), ["one", "look", "b"]);" |  | 7 |
-| A new entry keeps an open walk | MET | crates/mu-model/src/history.rs:61 — "walk.place += added;"; crates/mu-model/src/history.rs:36 — "pub fn arrive(&mut self, text: &str) -> bool {"; crates/mu-model/tests/fill.rs:687 — "[Some("+who".to_owned()), Some("draft".to_owned())]"; crates/mu-model/tests/fill.rs:711 — "[Some("two".to_owned()), Some("draft".to_owned())]" |  | 7 |
-| A resume needs no fill | MET | crates/mu-model/src/state/fill.rs:161 — ".filter(\|(_, own)\| own.status == Status::Failed)"; crates/mu-model/tests/fill.rs:727 — "(vec![], strings(&["one", "+who"]))" |  | 7 |
-| A new journal fills the history again | MET | crates/mu-model/src/state/fill.rs:401 — "if self.session.clear_histories() {"; crates/mu-model/src/state/fill.rs:183 — "if resets != self.resets {"; crates/mu-model/src/server.rs:96 — "self.return_waiting(STARTED_AGAIN);"; crates/mu-model/tests/fill.rs:491 — "assert_eq!(history(&rig, ARIA), ["+who"]);"; crates/mu-model/tests/fill.rs:503 — "assert_eq!(history(&rig, ARIA), ["new"]);" |  | 7 |
-| A failed fill gives a warning and runs again | MET | crates/mu-model/src/state/fill.rs:426 — "let text = format!("the input history of {world} did not load: {reason}");"; crates/mu-model/src/state/fill.rs:295 — "if taken.is_some_and(\|taken\| taken.contains(&event.seq)) {"; crates/mu-model/tests/fill.rs:748 — "strings(&["the input history of alpha/aria did not load: unavailable"]),"; crates/mu-model/tests/fill.rs:765 — "(vec![], vec![step(ARIA, FillKind::Typed, 2)])"; crates/mu-model/tests/fill.rs:799 — "assert_eq!((count("two"), count("+who")), (1, 1));" |  | 7 |
-| The fill waits behind a search | MET | crates/mu-model/src/state/search.rs:490 — "let first = self.waits.iter().position(\|waits\| *waits != Target::Fill);"; crates/mu-model/src/state/search.rs:354 — "self.waits.retain(\|waits\| *waits == Target::Fill);"; crates/mu-model/src/state/fill.rs:234 — "if self.running.is_none() {"; crates/mu-model/tests/fill.rs:560 — "(rig.snapshot().search_failed, steps(&effects)),"; crates/mu-model/tests/fill.rs:596 — "assert_eq!((searches_of(&effects).len(), steps(&effects)), (1, vec![]));"; crates/mu-model/tests/fill.rs:572 — "assert_eq!(steps(&rig.take().0), [step(ARIA, FillKind::Typed, 3)]);" |  | 7 |
-| A line is a line of the game or a sent line | MET | crates/mu-core/src/journal.rs:126 — "(EventKind::Typed, Source::Player) => self.typed,"; crates/mu-core/src/journal.rs:107 — "pub const BOTH: Self = Self {"; crates/mu-server/src/service.rs:796 — "Some(proto::LineKind::LINE_KIND_TYPED) => kinds.typed = true,"; crates/mu-server/src/service.rs:797 — "Some(proto::LineKind::LINE_KIND_UNSPECIFIED) \| None => {"; crates/mu-server/src/service.rs:809 — "if (kinds.sent \|\| kinds.typed) && !request.kinds.is_empty() {"; crates/mu-core/src/journal/file.rs:1279 — "let expression = if request.kinds.typed {"; crates/mu-cli/tests/search.rs:366 — "assert_eq!("; crates/mu-cli/tests/search.rs:394 — "let (refusal, _) = refused(&session.server, request).await;"; crates/mu-cli/tests/search.rs:403 — "assert_eq!(texts(&reply), [""; 0]);"; crates/mu-core/src/journal/contract.rs:937 — "assert_eq!(found(&*journal, &request), ["//me waves"]);"; crates/mu-core/src/journal/contract.rs:927 — "assert_eq!(found(&*journal, &request), ["/me waves", "Bob waves."]);" |  | 7 |
+| Each other change names its parts | MET | crates/mu-model/src/state/fill.rs:401 — "if self.session.clear_histories() {"; crates/mu-model/src/state/fill.rs:463 — "if history.prepend(kept) > 0 {"; crates/mu-model/src/state/fill.rs:376 — "&& self.session.at_mut(index).history_mut().arrive(text)"; crates/mu-model/tests/fill.rs:388 — "assert_eq!(rig.changed(), [Changed::Parts(vec![StatePart::History])]);"; crates/mu-model/tests/fill.rs:644 — "assert_eq!(rig.changed(), [Changed::Parts(vec![StatePart::History])]);"; crates/mu-model/tests/fill.rs:515 — "assert_eq!((names, history(&rig, ARIA)), (true, Vec::<String>::new()));"; crates/mu-model/tests/changes.rs:167 — "[parts(&[StatePart::Worlds, StatePart::Focus])]" |  | 8 |
+| Each event names its source | MET | crates/mu-core/src/event.rs:155 — "EventKind::Input \| EventKind::Echo \| EventKind::Typed => match origin {"; crates/mu-core/src/portal.rs:541 — "self.submit(Envelope::player(Command::Typed {"; crates/mu-core/src/session.rs:1911 — "let event = self.record(EventKind::Typed, origin, &text, depth).await?;"; crates/mu-core/src/session.rs:860 — "source: Source::of(kind, origin),"; crates/mu-server/src/convert.rs:43 — "EventKind::Typed => proto::EventKind::EVENT_KIND_TYPED,"; crates/mu-cli/tests/typed.rs:82 — "assert_eq!(event.source, Source::SOURCE_PLAYER);"; crates/mu-cli/tests/journal.rs:121 — "assert_eq!(echo.source, Source::SOURCE_GAME);"; crates/mu-core/src/event.rs:228 — "assert_eq!(Source::of(kind, Origin::Player), Source::Player);" |  | 8 |
+| The search follows its world | MET | crates/mu-tui/src/model.rs:165 — "matches!(&change.what, Changed::Parts(parts) if parts.contains(&StatePart::History));"; crates/mu-tui/src/model.rs:182 — "pub(crate) fn catch_up(&mut self) {"; crates/mu-tui/src/model.rs:195 — "search.set_history(&self.core.history(focus.clone()));"; crates/mu-model/src/state/fill.rs:378 — "self.outbox.mark(StatePart::History);"; crates/mu-model/src/state/fill.rs:464 — "self.outbox.mark(StatePart::History);"; crates/mu-tui/src/history_search.rs:151 — "let place = selected.and_then(\|text\| self.texts().position(\|each\| each == text));"; crates/mu-tui/tests/history_search.rs:673 — "(listed(&app), selected(&app)),"; crates/mu-tui/tests/history_search.rs:688 — "(strings(&["one", "+who"]), Some("one"))"; crates/mu-tui/tests/history_search.rs:696 — "app.drop_changes_of(ClientEvent::Event(typed(1, "+who")));"; crates/mu-tui/tests/history_search.rs:1201 — "assert_eq!(selected(&app), Some("old"));"; crates/mu-tui/tests/history_search.rs:1246 — "assert_eq!((title(&app), app.focused()), (None, Some("beta/bryn")));" |  | 8 |
+| The core records each typed text | MET | crates/mu-model/src/texts.rs:42 — "if let Some(typed) = self.session.at_mut(index).record(text) {"; crates/mu-model/src/commands.rs:346 — "&& let Some(typed) = self.session.at_mut(index).record(text)"; crates/mu-model/tests/fill.rs:184 — "fn a_sent_text_with_an_escaped_slash() {"; crates/mu-model/tests/fill.rs:207 — "fn a_client_command() {"; crates/mu-model/tests/fill.rs:225 — "fn a_quote_is_no_typed_text() {"; crates/mu-cli/tests/client.rs:5315 — "async fn the_history_survives_a_restart_of_the_client() {" |  | 8 |
+| RecordTyped writes a typed event | MET | crates/mu-core/src/session.rs:1911 — "let event = self.record(EventKind::Typed, origin, &text, depth).await?;"; crates/mu-core/src/portal.rs:541 — "self.submit(Envelope::player(Command::Typed {"; crates/mu-cli/tests/typed.rs:45 — "async fn a_typed_text_of_a_connected_world() {"; crates/mu-cli/tests/typed.rs:65 — "async fn a_typed_text_of_a_disconnected_world() {" |  | 8 |
+| RecordTyped refuses a bad request | MET | crates/mu-server/src/service.rs:731 — "if text.len() > TYPED_MAX {"; crates/mu-server/src/service.rs:738 — ".any(\|c\| c.is_control() && c != '\\n' && c != '\\t')"; crates/mu-cli/tests/typed.rs:95 — "async fn an_unknown_world() {"; crates/mu-cli/tests/typed.rs:110 — "async fn a_text_at_the_size_limit() {"; crates/mu-cli/tests/typed.rs:118 — "async fn a_carriage_return() {"; crates/mu-cli/tests/typed.rs:86 — "async fn a_tab_is_kept() {" |  | 8 |
+| A typed text shows in no pane | PARTIAL | crates/mu-model/src/server.rs:175 — "if event.kind.as_known() == Some(EventKind::EVENT_KIND_TYPED) {"; crates/mu-model/tests/fill.rs:274 — "rig.focus(BRYN);" | The code holds: on_event returns for a typed event before mark_unseen, note and the pane lines. But the one test of the scenario 'A typed text of another client' makes alpha/aria unseen before the typed event, so a typed event that marks the world as unseen still passes it (ver-1). The part 'SHALL NOT mark its world as unseen' has no test that fails without it. | 8 |
+| The core fills the history from the journal | MET | crates/mu-model/src/state/fill.rs:128 — "if self.replay_end > self.last_read {"; crates/mu-model/src/state/fill.rs:463 — "if history.prepend(kept) > 0 {"; crates/mu-model/src/server.rs:323 — "self.fill_listed(&ids);"; crates/mu-model/tests/fill.rs:307 — "fn a_start_of_the_client() {"; crates/mu-model/tests/fill.rs:346 — "fn the_list_comes_before_the_replay() {"; crates/mu-model/tests/fill.rs:370 — "fn a_world_that_joins_the_list_later() {" |  | 8 |
+| The fill keeps the rules of the history | MET | crates/mu-model/src/state/fill.rs:304 — "if text.is_empty() \|\| running.kept.last() == Some(&text) {"; crates/mu-model/src/state/fill.rs:308 — "if running.kept.len() == HISTORY_LIMIT {"; crates/mu-model/tests/fill.rs:394 — "fn more_than_1000_texts() {"; crates/mu-model/tests/fill.rs:404 — "fn a_repeated_text() {" |  | 8 |
+| A journal with no typed text fills from the sent lines | MET | crates/mu-model/src/state/fill.rs:317 — "if running.kind == FillKind::Typed && !running.found {"; crates/mu-model/src/state/fill.rs:443 — "if !text.contains('\\n') && text.starts_with('/') {"; crates/mu-model/tests/fill.rs:437 — "fn a_line_break_comes_back() {"; crates/mu-model/tests/fill.rs:449 — "fn a_sent_slash_comes_back_escaped() {"; crates/mu-model/tests/fill.rs:455 — "fn a_world_with_a_typed_text_reads_no_sent_line() {" |  | 8 |
+| A typed text of another client joins the history | MET | crates/mu-model/src/state/fill.rs:220 — "Status::Started { bound } => seq <= bound,"; crates/mu-model/src/state/fill.rs:203 — "let Some(own) = self.worlds.get_mut(world).filter(\|own\| own.open > 0) else {"; crates/mu-model/tests/fill.rs:633 — "fn a_text_from_another_client() {"; crates/mu-model/tests/fill.rs:648 — "fn an_own_text_comes_back_from_the_stream() {" |  | 8 |
+| A new entry keeps an open walk | MET | crates/mu-model/src/history.rs:61 — "walk.place += added;"; crates/mu-model/src/state/fill.rs:376 — "&& self.session.at_mut(index).history_mut().arrive(text)"; crates/mu-model/tests/fill.rs:675 — "fn a_text_of_another_client_during_a_walk() {"; crates/mu-model/tests/fill.rs:693 — "fn the_fill_lands_during_a_walk() {" |  | 8 |
+| A resume needs no fill | MET | crates/mu-model/src/state/fill.rs:161 — ".filter(\|(_, own)\| own.status == Status::Failed)"; crates/mu-model/tests/fill.rs:719 — "fn a_restart_of_the_server() {" |  | 8 |
+| A new journal fills the history again | MET | crates/mu-model/src/server.rs:79 — "self.fill_reset(last_seq);"; crates/mu-model/src/state/fill.rs:183 — "if resets != self.resets {"; crates/mu-model/src/state/fill.rs:401 — "if self.session.clear_histories() {"; crates/mu-model/tests/fill.rs:468 — "fn a_reset_to_the_same_journal_during_a_fill() {"; crates/mu-model/tests/fill.rs:481 — "fn an_answer_of_record_typed_after_a_reset() {"; crates/mu-model/tests/fill.rs:495 — "fn another_journal() {" |  | 8 |
+| A failed fill gives a warning and runs again | MET | crates/mu-model/src/state/fill.rs:424 — "&& !self.session.lost()"; crates/mu-model/src/state/fill.rs:295 — "if taken.is_some_and(\|taken\| taken.contains(&event.seq)) {"; crates/mu-model/tests/fill.rs:734 — "fn the_server_refuses_the_read() {"; crates/mu-model/tests/fill.rs:756 — "fn a_fill_call_that_fails_when_the_stream_is_lost() {"; crates/mu-model/tests/fill.rs:770 — "fn the_fill_runs_again_after_a_resume() {"; crates/mu-model/tests/fill.rs:780 — "fn a_fill_that_runs_again_adds_no_text_twice() {" |  | 8 |
+| The fill waits behind a search | MET | crates/mu-model/src/state/search.rs:490 — "let first = self.waits.iter().position(\|waits\| *waits != Target::Fill);"; crates/mu-model/src/state/search.rs:354 — "self.waits.retain(\|waits\| *waits == Target::Fill);"; crates/mu-model/src/state/fill.rs:235 — "let world = self.queue.pop_front()?;"; crates/mu-model/tests/fill.rs:596 — "assert_eq!((searches_of(&effects).len(), steps(&effects)), (1, vec![]));"; crates/mu-model/tests/fill.rs:562 — "(true, vec![step(ARIA, FillKind::Typed, 2)])"; crates/mu-model/tests/fill.rs:578 — "assert_eq!((searches_of(&effects).len(), steps(&effects)), (1, vec![]));" |  | 8 |
+| A line is a line of the game or a sent line | MET | crates/mu-core/src/journal.rs:126 — "(EventKind::Typed, Source::Player) => self.typed,"; crates/mu-core/src/journal.rs:107 — "pub const BOTH: Self = Self {"; crates/mu-server/src/service.rs:796 — "Some(proto::LineKind::LINE_KIND_TYPED) => kinds.typed = true,"; crates/mu-server/src/service.rs:809 — "if (kinds.sent \|\| kinds.typed) && !request.kinds.is_empty() {"; crates/mu-core/src/journal/file.rs:1279 — "let expression = if request.kinds.typed {"; crates/mu-cli/tests/search.rs:366 — "assert_eq!("; crates/mu-cli/tests/search.rs:403 — "assert_eq!(texts(&reply), [""; 0]);"; crates/mu-cli/tests/search.rs:1094 — "assert_eq!(results, [None, None, refused, refused, refused, refused]);"; crates/mu-core/src/journal/contract.rs:937 — "assert_eq!(found(&*journal, &request), ["//me waves"]);"; crates/mu-core/src/journal/contract.rs:927 — "assert_eq!(found(&*journal, &request), ["/me waves", "Bob waves."]);" |  | 8 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| The focus moves | crates/mu-model/tests/changes.rs: a_move_of_the_focus_names_its_parts | covered | pass | 7 |
-| A prompt changes | crates/mu-model/tests/changes.rs: a_prompt_names_its_pane | covered | pass | 7 |
-| The theme changes | crates/mu-model/tests/changes.rs: a_theme_names_the_configuration | covered | pass | 7 |
-| A notice goes after its time | crates/mu-model/tests/changes.rs: an_expired_notice_names_the_notices | covered | pass | 7 |
-| A notice shows until its time | crates/mu-model/tests/changes.rs: an_expired_notice_names_the_notices | covered | pass | 7 |
-| A picture comes | crates/mu-model/tests/pictures.rs: a_picture_names_its_part | covered | pass | 7 |
-| The lines of a search come | crates/mu-model/tests/changes.rs: the_lines_of_a_search_come | covered | pass | 7 |
-| The fill of a history ends | crates/mu-model/tests/fill.rs: the_fill_of_a_history_ends | covered | pass | 7 |
-| A typed text of another client comes | crates/mu-model/tests/fill.rs: a_typed_text_of_another_client_comes | covered | pass | 7 |
-| A Reset empties a history | crates/mu-model/tests/fill.rs: a_reset_empties_a_history | covered | pass | 7 |
-| Sources of a session | crates/mu-cli/tests/journal.rs: sources_of_a_session | covered | pass | 7 |
-| The source of a typed text | crates/mu-cli/tests/typed.rs: the_source_of_a_typed_text | covered | pass | 7 |
-| A refused text while the search is open | crates/mu-tui/tests/history_search.rs: a_refused_text_while_the_search_is_open | covered | pass | 7 |
-| A refused text at the limit of the history | crates/mu-tui/tests/history_search.rs: a_refused_text_at_the_limit_of_the_history | covered | pass | 7 |
-| The world leaves the list | crates/mu-tui/tests/history_search.rs: the_search_closes_when_its_world_leaves_the_list | covered | pass | 7 |
-| The fill lands while the search is open | crates/mu-tui/tests/history_search.rs: the_fill_lands_while_the_search_is_open | covered | pass | 7 |
-| A text of another client while the search is open | crates/mu-tui/tests/history_search.rs: a_text_of_another_client_while_the_search_is_open | covered | pass | 7 |
-| A sent text with an escaped slash | crates/mu-model/tests/fill.rs: a_sent_text_with_an_escaped_slash; crates/mu-cli/tests/client.rs: the_history_survives_a_restart_of_the_client | covered | pass | 7 |
-| A sent text with a line break | crates/mu-model/tests/fill.rs: a_sent_text_with_a_line_break; crates/mu-cli/tests/client.rs: the_history_survives_a_restart_of_the_client | covered | pass | 7 |
-| A client command | crates/mu-model/tests/fill.rs: a_client_command; crates/mu-cli/tests/client.rs: the_history_survives_a_restart_of_the_client | covered | pass | 7 |
-| A command with no world in focus | crates/mu-model/tests/fill.rs: a_command_with_no_world_in_focus | covered | pass | 7 |
-| A quote is no typed text | crates/mu-model/tests/fill.rs: a_quote_is_no_typed_text | covered | pass | 7 |
-| A typed text of a connected world | crates/mu-cli/tests/typed.rs: a_typed_text_of_a_connected_world | covered | pass | 7 |
-| A typed text of a disconnected world | crates/mu-cli/tests/typed.rs: a_typed_text_of_a_disconnected_world | covered | pass | 7 |
-| An unknown world | crates/mu-cli/tests/typed.rs: an_unknown_world | covered | pass | 7 |
-| An empty text | crates/mu-cli/tests/typed.rs: an_empty_text | covered | pass | 7 |
-| A text at the size limit | crates/mu-cli/tests/typed.rs: a_text_at_the_size_limit | covered | pass | 7 |
-| A carriage return | crates/mu-cli/tests/typed.rs: a_carriage_return | covered | pass | 7 |
-| A tab is kept | crates/mu-cli/tests/typed.rs: a_tab_is_kept | covered | pass | 7 |
-| A typed text of another client | crates/mu-model/tests/fill.rs: a_typed_text_of_another_client | covered | pass | 7 |
-| A start of the client | crates/mu-model/tests/fill.rs: a_start_of_the_client; crates/mu-cli/tests/client.rs: the_history_survives_a_restart_of_the_client | covered | pass | 7 |
-| A text sent before the fill ends | crates/mu-model/tests/fill.rs: a_text_sent_before_the_fill_ends | covered | pass | 7 |
-| The list comes before the replay | crates/mu-model/tests/fill.rs: the_list_comes_before_the_replay | covered | pass | 7 |
-| A world that joins the list later | crates/mu-model/tests/fill.rs: a_world_that_joins_the_list_later | covered | pass | 7 |
-| More than 1000 texts | crates/mu-model/tests/fill.rs: more_than_1000_texts | covered | pass | 7 |
-| A repeated text | crates/mu-model/tests/fill.rs: a_repeated_text | covered | pass | 7 |
-| A line break comes back | crates/mu-model/tests/fill.rs: a_line_break_comes_back | covered | pass | 7 |
-| A sent slash comes back escaped | crates/mu-model/tests/fill.rs: a_sent_slash_comes_back_escaped; crates/mu-cli/tests/client.rs: a_journal_from_before_the_change | covered | pass | 7 |
-| A world with a typed text reads no sent line | crates/mu-model/tests/fill.rs: a_world_with_a_typed_text_reads_no_sent_line | covered | pass | 7 |
-| A text from another client | crates/mu-model/tests/fill.rs: a_text_from_another_client; crates/mu-cli/tests/client.rs: a_text_of_another_client_reaches_the_history | covered | pass | 7 |
-| An own text comes back from the stream | crates/mu-model/tests/fill.rs: an_own_text_comes_back_from_the_stream | covered | pass | 7 |
-| A text of another client during a walk | crates/mu-model/tests/fill.rs: a_text_of_another_client_during_a_walk | covered | pass | 7 |
-| The fill lands during a walk | crates/mu-model/tests/fill.rs: the_fill_lands_during_a_walk | covered | pass | 7 |
-| A restart of the server | crates/mu-model/tests/fill.rs: a_restart_of_the_server | covered | pass | 7 |
-| A Reset to the same journal during a fill | crates/mu-model/tests/fill.rs: a_reset_to_the_same_journal_during_a_fill | covered | pass | 7 |
-| An answer of RecordTyped after a Reset | crates/mu-model/tests/fill.rs: an_answer_of_record_typed_after_a_reset | covered | pass | 7 |
-| Another journal | crates/mu-model/tests/fill.rs: another_journal | covered | pass | 7 |
-| The server refuses the read | crates/mu-model/tests/fill.rs: the_server_refuses_the_read | covered | pass | 7 |
-| A fill call fails when the stream is lost | crates/mu-model/tests/fill.rs: a_fill_call_that_fails_when_the_stream_is_lost | covered | pass | 7 |
-| The fill runs again after a resume | crates/mu-model/tests/fill.rs: the_fill_runs_again_after_a_resume | covered | pass | 7 |
-| A fill that runs again adds no text twice | crates/mu-model/tests/fill.rs: a_fill_that_runs_again_adds_no_text_twice | covered | pass | 7 |
-| A search fails during a fill | crates/mu-model/tests/fill.rs: a_search_fails_during_a_fill | covered | pass | 7 |
-| A search during a fill | crates/mu-model/tests/fill.rs: a_search_during_a_fill, a_search_that_comes_after_a_waiting_step | covered | pass | 7 |
-| Two kinds named | crates/mu-cli/tests/search.rs: two_kinds_named | covered | pass | 7 |
-| An unspecified kind | crates/mu-cli/tests/search.rs: an_unspecified_kind | covered | pass | 7 |
-| An unknown kind | crates/mu-cli/tests/search.rs: an_unknown_kind | covered | pass | 7 |
-| A sent line | crates/mu-cli/tests/search.rs: a_sent_line | covered | pass | 7 |
-| Only the lines of the game | crates/mu-cli/tests/search.rs: only_the_lines_of_the_game | covered | pass | 7 |
-| Only the sent lines, from the newest one | crates/mu-cli/tests/search.rs: only_the_sent_lines_from_the_newest_one | covered | pass | 7 |
-| A prompt is no line | crates/mu-cli/tests/search.rs: a_prompt_is_no_line | covered | pass | 7 |
-| The login line is no line | crates/mu-cli/tests/search.rs: the_login_line_is_no_line | covered | pass | 7 |
-| Only the typed texts | crates/mu-cli/tests/search.rs: only_the_typed_texts; crates/mu-core/src/journal/contract.rs: a_search_for_typed_texts_reads_only_typed_texts | covered | pass | 7 |
-| A query finds a typed text | crates/mu-cli/tests/search.rs: a_query_finds_a_typed_text; crates/mu-core/src/journal/contract.rs: a_search_for_typed_texts_with_a_query | covered | pass | 7 |
-| IC lines with the typed kind | crates/mu-cli/tests/search.rs: ic_lines_with_the_typed_kind; crates/mu-cli/tests/search.rs: the_kinds_with_the_field | covered | pass | 7 |
-| No kind gives no typed text | crates/mu-cli/tests/search.rs: no_kind_gives_no_typed_text; crates/mu-core/src/journal/contract.rs: a_search_with_no_kind_reads_no_typed_text | covered | pass | 7 |
+| The focus moves | crates/mu-model/tests/changes.rs: a_move_of_the_focus_names_its_parts | covered | pass | 8 |
+| A prompt changes | crates/mu-model/tests/changes.rs: a_prompt_names_its_pane | covered | pass | 8 |
+| The theme changes | crates/mu-model/tests/changes.rs: a_theme_names_the_configuration | covered | pass | 8 |
+| A notice goes after its time | crates/mu-model/tests/changes.rs: an_expired_notice_names_the_notices | covered | pass | 8 |
+| A notice shows until its time | crates/mu-model/tests/changes.rs: an_expired_notice_names_the_notices | covered | pass | 8 |
+| A picture comes | crates/mu-model/tests/pictures.rs: a_picture_names_its_part | covered | pass | 8 |
+| The lines of a search come | crates/mu-model/tests/changes.rs: the_lines_of_a_search_come | covered | pass | 8 |
+| The fill of a history ends | crates/mu-model/tests/fill.rs: the_fill_of_a_history_ends | covered | pass | 8 |
+| A typed text of another client comes | crates/mu-model/tests/fill.rs: a_typed_text_of_another_client_comes | covered | pass | 8 |
+| A Reset empties a history | crates/mu-model/tests/fill.rs: a_reset_empties_a_history | covered | pass | 8 |
+| Sources of a session | crates/mu-cli/tests/journal.rs: sources_of_a_session | covered | pass | 8 |
+| The source of a typed text | crates/mu-cli/tests/typed.rs: the_source_of_a_typed_text | covered | pass | 8 |
+| A refused text while the search is open | crates/mu-tui/tests/history_search.rs: a_refused_text_while_the_search_is_open | covered | pass | 8 |
+| A refused text at the limit of the history | crates/mu-tui/tests/history_search.rs: a_refused_text_at_the_limit_of_the_history | covered | pass | 8 |
+| The world leaves the list | crates/mu-tui/tests/history_search.rs: the_search_closes_when_its_world_leaves_the_list | covered | pass | 8 |
+| The fill lands while the search is open | crates/mu-tui/tests/history_search.rs: the_fill_lands_while_the_search_is_open | covered | pass | 8 |
+| A text of another client while the search is open | crates/mu-tui/tests/history_search.rs: a_text_of_another_client_while_the_search_is_open | covered | pass | 8 |
+| A sent text with an escaped slash | crates/mu-model/tests/fill.rs: a_sent_text_with_an_escaped_slash; crates/mu-cli/tests/client.rs: the_history_survives_a_restart_of_the_client | covered | pass | 8 |
+| A sent text with a line break | crates/mu-model/tests/fill.rs: a_sent_text_with_a_line_break; crates/mu-cli/tests/client.rs: the_history_survives_a_restart_of_the_client | covered | pass | 8 |
+| A client command | crates/mu-model/tests/fill.rs: a_client_command | covered | pass | 8 |
+| A command with no world in focus | crates/mu-model/tests/fill.rs: a_command_with_no_world_in_focus | covered | pass | 8 |
+| A quote is no typed text | crates/mu-model/tests/fill.rs: a_quote_is_no_typed_text | covered | pass | 8 |
+| A typed text of a connected world | crates/mu-cli/tests/typed.rs: a_typed_text_of_a_connected_world | covered | pass | 8 |
+| A typed text of a disconnected world | crates/mu-cli/tests/typed.rs: a_typed_text_of_a_disconnected_world | covered | pass | 8 |
+| An unknown world | crates/mu-cli/tests/typed.rs: an_unknown_world | covered | pass | 8 |
+| An empty text | crates/mu-cli/tests/typed.rs: an_empty_text | covered | pass | 8 |
+| A text at the size limit | crates/mu-cli/tests/typed.rs: a_text_at_the_size_limit | covered | pass | 8 |
+| A carriage return | crates/mu-cli/tests/typed.rs: a_carriage_return | covered | pass | 8 |
+| A tab is kept | crates/mu-cli/tests/typed.rs: a_tab_is_kept | covered | pass | 8 |
+| A typed text of another client | crates/mu-model/tests/fill.rs: a_typed_text_of_another_client | partial | pass | 8 |
+| A start of the client | crates/mu-model/tests/fill.rs: a_start_of_the_client | covered | pass | 8 |
+| A text sent before the fill ends | crates/mu-model/tests/fill.rs: a_text_sent_before_the_fill_ends | covered | pass | 8 |
+| The list comes before the replay | crates/mu-model/tests/fill.rs: the_list_comes_before_the_replay | covered | pass | 8 |
+| A world that joins the list later | crates/mu-model/tests/fill.rs: a_world_that_joins_the_list_later | covered | pass | 8 |
+| More than 1000 texts | crates/mu-model/tests/fill.rs: more_than_1000_texts | covered | pass | 8 |
+| A repeated text | crates/mu-model/tests/fill.rs: a_repeated_text | covered | pass | 8 |
+| A line break comes back | crates/mu-model/tests/fill.rs: a_line_break_comes_back | covered | pass | 8 |
+| A sent slash comes back escaped | crates/mu-model/tests/fill.rs: a_sent_slash_comes_back_escaped | covered | pass | 8 |
+| A world with a typed text reads no sent line | crates/mu-model/tests/fill.rs: a_world_with_a_typed_text_reads_no_sent_line | covered | pass | 8 |
+| A text from another client | crates/mu-model/tests/fill.rs: a_text_from_another_client | covered | pass | 8 |
+| An own text comes back from the stream | crates/mu-model/tests/fill.rs: an_own_text_comes_back_from_the_stream | covered | pass | 8 |
+| A text of another client during a walk | crates/mu-model/tests/fill.rs: a_text_of_another_client_during_a_walk | covered | pass | 8 |
+| The fill lands during a walk | crates/mu-model/tests/fill.rs: the_fill_lands_during_a_walk | covered | pass | 8 |
+| A restart of the server | crates/mu-model/tests/fill.rs: a_restart_of_the_server | covered | pass | 8 |
+| A Reset to the same journal during a fill | crates/mu-model/tests/fill.rs: a_reset_to_the_same_journal_during_a_fill | covered | pass | 8 |
+| An answer of RecordTyped after a Reset | crates/mu-model/tests/fill.rs: an_answer_of_record_typed_after_a_reset | covered | pass | 8 |
+| Another journal | crates/mu-model/tests/fill.rs: another_journal | covered | pass | 8 |
+| The server refuses the read | crates/mu-model/tests/fill.rs: the_server_refuses_the_read | covered | pass | 8 |
+| A fill call fails when the stream is lost | crates/mu-model/tests/fill.rs: a_fill_call_that_fails_when_the_stream_is_lost | covered | pass | 8 |
+| The fill runs again after a resume | crates/mu-model/tests/fill.rs: the_fill_runs_again_after_a_resume | covered | pass | 8 |
+| A fill that runs again adds no text twice | crates/mu-model/tests/fill.rs: a_fill_that_runs_again_adds_no_text_twice | covered | pass | 8 |
+| A search fails during a fill | crates/mu-model/tests/fill.rs: a_search_fails_during_a_fill | covered | pass | 8 |
+| A search during a fill | crates/mu-model/tests/fill.rs: a_search_during_a_fill; crates/mu-model/tests/fill.rs: a_search_that_comes_after_a_waiting_step | covered | pass | 8 |
+| Two kinds named | crates/mu-cli/tests/search.rs: two_kinds_named | covered | pass | 8 |
+| An unspecified kind | crates/mu-cli/tests/search.rs: an_unspecified_kind | covered | pass | 8 |
+| An unknown kind | crates/mu-cli/tests/search.rs: an_unknown_kind | covered | pass | 8 |
+| A sent line | crates/mu-cli/tests/search.rs: a_sent_line | covered | pass | 8 |
+| Only the lines of the game | crates/mu-cli/tests/search.rs: only_the_lines_of_the_game | covered | pass | 8 |
+| Only the sent lines, from the newest one | crates/mu-cli/tests/search.rs: only_the_sent_lines_from_the_newest_one | covered | pass | 8 |
+| A prompt is no line | crates/mu-cli/tests/search.rs: a_prompt_is_no_line | covered | pass | 8 |
+| The login line is no line | crates/mu-cli/tests/search.rs: the_login_line_is_no_line | covered | pass | 8 |
+| Only the typed texts | crates/mu-cli/tests/search.rs: only_the_typed_texts; crates/mu-core/src/journal/contract.rs: a_search_for_typed_texts_reads_only_typed_texts | covered | pass | 8 |
+| A query finds a typed text | crates/mu-cli/tests/search.rs: a_query_finds_a_typed_text; crates/mu-core/src/journal/contract.rs: a_search_for_typed_texts_with_a_query | covered | pass | 8 |
+| IC lines with the typed kind | crates/mu-cli/tests/search.rs: ic_lines_with_the_typed_kind; the_kinds_with_the_field | covered | pass | 8 |
+| No kind gives no typed text | crates/mu-cli/tests/search.rs: no_kind_gives_no_typed_text; crates/mu-core/src/journal/contract.rs: a_search_with_no_kind_reads_no_typed_text | covered | pass | 8 |
 
 ### Not run
 
@@ -149,91 +151,91 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-core --locked` (round 7)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(journal)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli -p mu-server --locked -E 'binary(typed) | binary(search)'` (round 7)
-- exit 0: `mise run docs:check` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(history)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) | binary(texts) | binary(commands) | binary(paced)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) | binary(lines) | binary(load)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) | binary(search)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill)'` (round 7)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(the_history_survives_a_restart_of_the_client) | test(a_text_of_another_client_reaches_the_history) | test(a_journal_from_before_the_change)'` (round 7)
-- exit 0: `mise run lint:change-note` (round 7)
-- exit 0: `mise run check` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=a_move_of_the_focus_names_its_parts)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=a_prompt_names_its_pane)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=a_theme_names_the_configuration)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=an_expired_notice_names_the_notices)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(pictures) & test(=a_picture_names_its_part)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=the_lines_of_a_search_come)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_fill_of_a_history_ends)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_typed_text_of_another_client_comes)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_reset_empties_a_history)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(journal) & test(=sources_of_a_session)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=the_source_of_a_typed_text)'` (round 7)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=a_refused_text_while_the_search_is_open)'` (round 7)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=a_refused_text_at_the_limit_of_the_history)'` (round 7)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=the_search_closes_when_its_world_leaves_the_list)'` (round 7)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=the_fill_lands_while_the_search_is_open)'` (round 7)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=a_text_of_another_client_while_the_search_is_open)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_sent_text_with_an_escaped_slash)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(client) & test(=the_history_survives_a_restart_of_the_client)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_sent_text_with_a_line_break)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_client_command)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_command_with_no_world_in_focus)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_quote_is_no_typed_text)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_typed_text_of_a_connected_world)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_typed_text_of_a_disconnected_world)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=an_unknown_world)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=an_empty_text)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_text_at_the_size_limit)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_carriage_return)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_tab_is_kept)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_typed_text_of_another_client)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_start_of_the_client)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_text_sent_before_the_fill_ends)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_list_comes_before_the_replay)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_world_that_joins_the_list_later)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=more_than_1000_texts)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_repeated_text)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_line_break_comes_back)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_sent_slash_comes_back_escaped)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(client) & test(=a_journal_from_before_the_change)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_world_with_a_typed_text_reads_no_sent_line)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_text_from_another_client)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(client) & test(=a_text_of_another_client_reaches_the_history)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=an_own_text_comes_back_from_the_stream)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_text_of_another_client_during_a_walk)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_fill_lands_during_a_walk)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_restart_of_the_server)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_reset_to_the_same_journal_during_a_fill)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=an_answer_of_record_typed_after_a_reset)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=another_journal)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_server_refuses_the_read)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_fill_call_that_fails_when_the_stream_is_lost)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_fill_runs_again_after_a_resume)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_fill_that_runs_again_adds_no_text_twice)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_search_fails_during_a_fill)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=two_kinds_named)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=an_unspecified_kind)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=an_unknown_kind)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=a_sent_line)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=only_the_lines_of_the_game)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=only_the_sent_lines_from_the_newest_one)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=a_prompt_is_no_line)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=the_login_line_is_no_line)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=only_the_typed_texts)'` (round 7)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(a_search_for_typed_texts_reads_only_typed_texts)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=a_query_finds_a_typed_text)'` (round 7)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(a_search_for_typed_texts_with_a_query)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=ic_lines_with_the_typed_kind)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=the_kinds_with_the_field)'` (round 7)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=no_kind_gives_no_typed_text)'` (round 7)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(a_search_with_no_kind_reads_no_typed_text)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_search_during_a_fill)'` (round 7)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_search_that_comes_after_a_waiting_step)'` (round 7)
+- exit 0: `cargo nextest run -p mu-core --locked` (round 8)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(journal)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli -p mu-server --locked -E 'binary(typed) | binary(search)'` (round 8)
+- exit 0: `mise run docs:check` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(history)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) | binary(texts) | binary(commands) | binary(paced)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) | binary(lines) | binary(load)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) | binary(search)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill)'` (round 8)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(the_history_survives_a_restart_of_the_client) | test(a_text_of_another_client_reaches_the_history) | test(a_journal_from_before_the_change)'` (round 8)
+- exit 0: `mise run lint:change-note` (round 8)
+- exit 0: `mise run check` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=a_move_of_the_focus_names_its_parts)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=a_prompt_names_its_pane)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=a_theme_names_the_configuration)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=an_expired_notice_names_the_notices)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(pictures) & test(=a_picture_names_its_part)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(changes) & test(=the_lines_of_a_search_come)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_fill_of_a_history_ends)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_typed_text_of_another_client_comes)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_reset_empties_a_history)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(journal) & test(=sources_of_a_session)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=the_source_of_a_typed_text)'` (round 8)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=a_refused_text_while_the_search_is_open)'` (round 8)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=a_refused_text_at_the_limit_of_the_history)'` (round 8)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=the_search_closes_when_its_world_leaves_the_list)'` (round 8)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=the_fill_lands_while_the_search_is_open)'` (round 8)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(history_search) & test(=a_text_of_another_client_while_the_search_is_open)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_sent_text_with_an_escaped_slash)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(client) & test(=the_history_survives_a_restart_of_the_client)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_sent_text_with_a_line_break)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_client_command)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_command_with_no_world_in_focus)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_quote_is_no_typed_text)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_typed_text_of_a_connected_world)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_typed_text_of_a_disconnected_world)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=an_unknown_world)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=an_empty_text)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_text_at_the_size_limit)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_carriage_return)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(typed) & test(=a_tab_is_kept)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_typed_text_of_another_client)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_start_of_the_client)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_text_sent_before_the_fill_ends)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_list_comes_before_the_replay)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_world_that_joins_the_list_later)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=more_than_1000_texts)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_repeated_text)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_line_break_comes_back)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_sent_slash_comes_back_escaped)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(client) & test(=a_journal_from_before_the_change)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_world_with_a_typed_text_reads_no_sent_line)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_text_from_another_client)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(client) & test(=a_text_of_another_client_reaches_the_history)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=an_own_text_comes_back_from_the_stream)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_text_of_another_client_during_a_walk)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_fill_lands_during_a_walk)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_restart_of_the_server)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_reset_to_the_same_journal_during_a_fill)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=an_answer_of_record_typed_after_a_reset)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=another_journal)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_server_refuses_the_read)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_fill_call_that_fails_when_the_stream_is_lost)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=the_fill_runs_again_after_a_resume)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_fill_that_runs_again_adds_no_text_twice)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_search_fails_during_a_fill)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=two_kinds_named)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=an_unspecified_kind)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=an_unknown_kind)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=a_sent_line)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=only_the_lines_of_the_game)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=only_the_sent_lines_from_the_newest_one)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=a_prompt_is_no_line)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=the_login_line_is_no_line)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=only_the_typed_texts)'` (round 8)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(a_search_for_typed_texts_reads_only_typed_texts)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=a_query_finds_a_typed_text)'` (round 8)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(a_search_for_typed_texts_with_a_query)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=ic_lines_with_the_typed_kind)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=the_kinds_with_the_field)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(search) & test(=no_kind_gives_no_typed_text)'` (round 8)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(a_search_with_no_kind_reads_no_typed_text)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_search_during_a_fill)'` (round 8)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'binary(fill) & test(=a_search_that_comes_after_a_waiting_step)'` (round 8)
 
 ## Dropped
 
@@ -241,30 +243,30 @@ None.
 
 ## Lens notes
 
-- verify: R-26 and R-35 are gone at head: fill_reset marks StatePart::History when clear_histories reports a history with entries (fill.rs:398-404), and a_reset_empties_a_history fails without that mark, because the only other History marks are in typed_event and fill_step.
-- verify: A send or a client command changes a history and names no History part. D8 states this, and the parts are defined by their doc comments in edge.rs (as Load names no progress), so the grade is not lowered for it.
-- verify: Read checks of tasks 1.4 and 5.3 hold: server-and-clients.mdx (The typed texts), guides/client.md (The history search) and terminal-client.mdx (The editors and the history) each make the statement of their read check.
-- verify: No task of apply.json is open.
-- verify: Source::of gives a typed event the source of its origin, so a typed event with the origin Script or System would get that source. The only constructor of Command::Typed at head is Portal::record_typed, which wraps it in Envelope::player, so every typed event that the code can write has the source player.
-- verify: The wait Session::kind in crates/mu-cli/tests/support/process.rs reads the event stream of the client under test until the typed event arrives, so it proves the state that the assertion reads.
-- verify: The search follows its world: every path that adds texts to a history from the journal or from another client marks StatePart::History (fill.rs:378 for a live or released typed event, fill.rs:464 for a fill step, including the steps that a RecordTyped answer releases). differs() in state.rs:648 always keeps that mark, and the outbox puts it in a Changed::Parts change of its own, so take_change (model.rs:163) sees it.
-- verify: R-27 is gone: Msg::Behind now calls Model::catch_up (update.rs:294), and catch_up reads the history into an open search again (model.rs:182-185). The test a_text_of_another_client_whose_change_is_dropped drops every change and sends Msg::Behind, and without catch_up the list would stay empty.
-- verify: R-32 and R-33 are gone: both new tests now send or receive a text before they open the search, and assert the selected row. In the_fill_lands_while_the_search_is_open, the row new is also the last row, which build() selects by default. So with the scenario's own input, that test cannot tell keeping the selection apart from moving it to the last row. The scenario's THEN is the same either way, and both paths run the same set_history. a_text_of_another_client_while_the_search_is_open does tell them apart, because +who becomes the last row and one stays selected.
-- verify: The new TUI tests are synchronous model tests and rely on no wait.
-- verify: This batch writes no unstated-document finding, because only batch 1 reads the read checks.
-- verify: I1 of design.md names the order of the journal, and task 4.2 says own_events_enter_once asserts it, but that property test (crates/mu-model/tests/fill.rs:1018) compares only the count of each text. The scenario tests a_text_from_another_client and an_own_text_comes_back_from_the_stream assert the order, so no grade drops.
-- verify: The SHALL sentence of 'RecordTyped writes a typed event' names the stream main. The code gives it (Session::record uses Streams::main()), but no test of crates/mu-cli/tests/typed.rs asserts the stream of the event.
-- verify: D1 says the command Typed runs no hook. Session::record_in calls run_handlers on the typed event, as it does for Command::Echo. This review reads hook as the send hook of the proposal, so it raises no decision-drift.
-- verify: proposal.md (What you notice) says RecordTyped refuses a control character other than a line feed, while the spec and the code also keep a tab. The artifact text differs, and the code follows the spec.
-- verify: Prior rows R-28, R-29, R-30 and R-37 of batch 4 requirements: the spec now holds the exception for a lost answer, an_own_text_comes_back_from_the_stream fails when the hold of D4 is removed (look would arrive after b), and a_reset_to_the_same_journal_during_a_fill fails when drop_fill is removed (the stale text would enter). None is raised again.
-- verify: Prior rows R-31 and R-38 are gone at head: the new test a_search_that_comes_after_a_waiting_step (crates/mu-model/tests/fill.rs:582) puts the fill step in the waits queue before a search request (waits = [Fill, Search]) and asserts one search call and no step, so a first-in, first-out send_next fails it. a_search_during_a_fill alone stays masked by FIFO order, as R-31 said.
-- verify: D12 of design.md still names only a_search_during_a_fill as what enforces 'The fill waits behind a search'. The test that fails without the priority rule is a_search_that_comes_after_a_waiting_step. This is a remark on the enforcement table only. The code does not depart from D5.
-- verify: No test puts a request of the lines around a line, or a find, in the queue ahead of a waiting fill step. send_next (crates/mu-model/src/state/search.rs:490) gives the same priority to each non-Fill target, so the code meets the sentence. Both scenarios name the search alone, so the grade does not drop.
-- verify: 'The fills of the worlds SHALL run one after the other' holds through Fills::running (crates/mu-model/src/state/fill.rs:234), which starts a world from the queue only when no fill runs. a_search_during_a_fill asserts that the list of alpha/aria and beta/bryn gives only the step of alpha/aria.
-- verify: All tests here drive the synchronous core through the Rig. No wait is involved, so no unproven-wait applies.
-- verify: The tests of crates/mu-cli/tests/search.rs run a server with MU_JOURNAL_KIND=memory (crates/mu-cli/tests/support/mod.rs:92), so the file journal's skip of line_index for typed texts (crates/mu-core/src/journal/file.rs:1279) is proven only by the contract test a_search_for_typed_texts_with_a_query, which journal_contract! runs for both journals (journal.rs:804, file.rs:1818). Its query `waves` would go through the index without the fix, so it fails on the file journal if the skip is removed.
-- verify: no_kind_gives_no_typed_text uses the query `look` where the scenario names an empty query. The contract test a_search_with_no_kind_reads_no_typed_text covers the empty query on both journals, so the scenario holds.
-- verify: Only batch 1 reads the read checks of tasks.md, so this batch wrote no unstated-document finding.
+- verify: R-39 (fixed): the doc comment of StatePart::History at crates/mu-model/src/edge.rs:602 now says that a Reset that cleared a history with entries names the part, which matches fill_reset at crates/mu-model/src/state/fill.rs:398. The row is closed.
+- verify: a_reset_empties_a_history fails with the mark of fill_reset removed: the journal of the Reset has no event, so no fill step runs, and the only other marks of StatePart::History (fill.rs:378 and fill.rs:464) do not fire.
+- verify: The changes property test of crates/mu-model/tests/changes.rs skips StatePart::History, because the snapshot holds no history. So the history part is proved only by the three scenario tests of crates/mu-model/tests/fill.rs, which assert the exact parts or the presence of History.
+- verify: A send, a client command and the texts that take_back returns into a history change its entries and name no History part. D8 and the doc comment of StatePart::History decide this, because the client caused those changes, and returned texts have the part Returned. No scenario covers these inputs, so this lowers no grade.
+- verify: The read checks of tasks 1.4 and 5.3 hold: server-and-clients.mdx section 'The typed texts', guides/client.md section 'The history search' and terminal-client.mdx section 'The editors and the history' make each stated point.
+- verify: Every task of apply.json is done, and all 85 verification runs passed.
+- verify: Command::Typed is built only by Portal::record_typed (crates/mu-core/src/portal.rs:541), through Envelope::player, so every typed event gets the origin Player and Source::of gives it the source player. No script or system path builds a Typed command at head.
+- verify: Batch 2 reads no read check of tasks.md, by the batch rule.
+- verify: In the_fill_lands_while_the_search_is_open the row new is the newest row before and after the fill, so the fallback of Search::set_history to the last row gives the same selection. The scenario itself fixes that input. The keep of the selection by text is proved by a_text_of_another_client_while_the_search_is_open, where +who becomes the last row and one stays selected, and the list part of the fill test fails without the follow of StatePart::History in Model::take_change.
+- verify: The dropped-change path of prior row R-27 is fixed: Msg::Behind calls Model::catch_up (crates/mu-tui/src/update.rs:294), which runs sync and then follow_history (crates/mu-tui/src/model.rs:182). The test a_text_of_another_client_whose_change_is_dropped drops each change and asserts the list +who; sync alone does not touch the history search, so the test fails without the fix.
+- verify: Prior rows R-32 and R-33 are fixed: both new tests now assert the selected row (crates/mu-tui/tests/history_search.rs:673 and :686).
+- verify: unlisted-edge: the history holds 1000 texts, the history search has its oldest text selected, and a text of another client arrives. History::arrive drops that oldest text, and Search::set_history selects the last row. The existing test a_refused_text_at_the_limit_of_the_history asserts the same fallback for a refused text, and the requirement cannot keep a text selected that has no row.
+- verify: The new tests of this requirement are synchronous model tests that feed each message directly and rely on no wait.
+- verify: No test asserts that a typed event has the stream main, which the sentence of 'RecordTyped writes a typed event' states. The code records it with Streams::main() (crates/mu-core/src/session.rs:802), and no scenario names the stream.
+- verify: No test watches the fill stop at 1000 kept texts, for example by its count of steps. more_than_1000_texts gives the same history if the fill reads on, because History::prepend drops the oldest past 1000. The code stops (crates/mu-model/src/state/fill.rs:308).
+- verify: The property test own_events_enter_once asserts the count of each text only, not the order of the journal that I1 names. After a failed fill, a text of another client can land before an own text that the journal holds before it, which Not covered of design.md allows ('it comes late').
+- verify: unlisted-edge: Fills::resume queues again the failed fill of a world that left the list since, because unlisted only clears a queued world. Its next step reads the journal for a world that the client no longer shows, and a failure warns about that world. No scenario covers it.
+- verify: Batch 4 reads no read check of tasks.md, by the batch rule.
+- verify: R-31 and R-38 are not raised again. a_search_during_a_fill still passes with a first-in, first-out send_next, because the step of beta/bryn joins the queue after the search request. But the new test a_search_that_comes_after_a_waiting_step queues the step of the fill before a request of the search (waits = [Fill, Search]) and asserts one search call and no step, so it fails when send_next loses the rule that a request of the search goes first.
+- verify: D12 of design.md still names only a_search_during_a_fill as what enforces 'The fill waits behind a search'. The test that fails without the rule is a_search_that_comes_after_a_waiting_step. This is a remark on the enforcement table only. The code does not depart from D5.
+- verify: The part 'or of the lines around a line' of the SHALL sentence holds in the code, because send_next prefers every target other than Target::Fill (Around and Find included). No test queues a request of the lines around a line behind a waiting step of the fill. Neither scenario names that input, so the grade stays MET.
+- verify: no_kind_gives_no_typed_text uses the query `look` where the scenario names an empty query. The fake world writes a welcome line, so an empty query would return that game line; `look` still matches the typed text, and the test fails if the default kinds take typed texts. The contract test a_search_with_no_kind_reads_no_typed_text uses an empty query on both journals.
+- verify: a_query_finds_a_typed_text runs on a journal in memory. The file-journal path that skips line_index for a typed request is proved by the contract test a_search_for_typed_texts_with_a_query, which runs on the file journal with the 5-character word `waves` and fails if the index is read.
+- verify: Invariant I6 holds: LineKinds::BOTH in crates/mu-core/src/journal.rs sets typed to false, the handler maps an empty kind list to it, and the test no_kind_gives_no_typed_text exists and passed.
 
 ## Ledger
 
@@ -308,7 +310,9 @@ None.
 | R-36 | 6 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The search follows its world"] | resolved | resolved in round 7 from fixed 658045a0bb7021d5f3d7d320317639622d2d6d97 | 6 |  |  | the requirement 'The search follows its world' is PARTIAL: The sentence says 'when texts join that history from the journal or from another client, the list SHALL show the new history'. Input: a text of another client joins while the change queue is full. The History change is dropped, Msg::Behind only calls sync(), and the open list stays old (ver-1). Also, the two new scenarios have no test that asserts the selected row stays selected (ver-2, ver-3). |
 | R-37 | 6 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A typed text of another client joins the history"] | resolved | resolved in round 7 from fixed 8fb029498ccd3f6aba30e8d4d47a7a4de0d33798 | 6 |  |  | the requirement 'A typed text of another client joins the history' is PARTIAL: The code breaks the sentence: A `typed` event that this client wrote SHALL NOT enter the history a second time. Input: the user sends look and then b, the server writes both, the answer of look fails at the client and the answer of b succeeds. The event of look has no taken number, joins through Fills::joins, and the history holds look twice (ver-1). The scenarios hold and have tests. |
 | R-38 | 6 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The fill waits behind a search"] | resolved | resolved in round 7 from fixed 658045a0bb7021d5f3d7d320317639622d2d6d97 | 6 |  |  | the requirement 'The fill waits behind a search' is PARTIAL: The code meets the sentence and both scenarios. But the only test of the scenario 'A search during a fill' is masked (ver-1). With a first-in, first-out send_next it still passes. So no test fails when the rule 'the core SHALL send it before the next call of a fill' is removed. |
-| R-39 | 7 | 7 | should-fix | in-change | drift | ["path","crates/mu-model/src/edge.rs",603] | fixed | 7ccbcc0dfa1b847a659f06e57eedff60a7efd0d8 | 7 |  |  | The public doc comment of StatePart::History, which this change wrote, says that a Reset gives no History change. D8 and the code now name the history at a Reset that clears a history with entries, so the contract that a client reads contradicts the behaviour. |
+| R-39 | 7 | 8 | should-fix | in-change | drift | ["path","crates/mu-model/src/edge.rs",603] | resolved | resolved in round 8 from fixed 7ccbcc0dfa1b847a659f06e57eedff60a7efd0d8 | 7 |  |  | The public doc comment of StatePart::History, which this change wrote, says that a Reset gives no History change. D8 and the code now name the history at a Reset that clears a history with entries, so the contract that a client reads contradicts the behaviour. |
+| R-40 | 8 | 8 | blocker | in-change | false-test | ["path","crates/mu-model/tests/fill.rs",274] |  |  |  |  |  | The test of the scenario 'A typed text of another client' cannot fail when a typed event marks its world as unseen. It moves the focus to beta/bryn before the line 'Bob waves.', so that line already marks alpha/aria as unseen through mark_unseen in on_event. The test then compares unseen with that value (true), and mark_unseen of a typed event would leave it true and give no Worlds change. So the THEN part 'alpha/aria is not marked as unseen' has no test that fails without it. |
+| R-41 | 8 | 8 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A typed text shows in no pane"] |  |  |  |  |  | the requirement 'A typed text shows in no pane' is PARTIAL: The code holds: on_event returns for a typed event before mark_unseen, note and the pane lines. But the one test of the scenario 'A typed text of another client' makes alpha/aria unseen before the typed event, so a typed event that marks the world as unseen still passes it (ver-1). The part 'SHALL NOT mark its world as unseen' has no test that fails without it. |
 
 ## Reviewed files
 
@@ -331,7 +335,7 @@ None.
 | crates/mu-core/src/session.rs | 5a555690c2f88fda112518b3ada5735ec76862fb | sha256:592239fb490f986114dfa7ea839b9a3a89e9b3793d003211b847190a581f07dd |
 | crates/mu-model/src/calls.rs | 8863d64e3b6cd02524260c48cf7302318e518a9e | sha256:7d6cffc7a3b0c764207d7f57e71e2dcae3c6ea2480d953580bfe04d6a9807ae6 |
 | crates/mu-model/src/commands.rs | 7072e46a707c42bb2fa1b377b0c22b644ee971a7 | sha256:6ef4dd18a738245fb2d67d00b17deef3b38a2f5cf81a0068dd2affce3fc87705 |
-| crates/mu-model/src/edge.rs | 4d9fdcf0d5a55212cbbe7e49d1a85061d97d0bd6 | sha256:3851a98b39352d732e9ec3eb5cb1a98ba0796998891f57e929fb465d8b8f97f0 |
+| crates/mu-model/src/edge.rs | 190f4a6413727f39af74c0eb2637d4d2cfdc9ab8 | sha256:c6fdb4f0d111c70ecd1b77b9219be3a28665e0c65a534adcebb261a565199b7c |
 | crates/mu-model/src/history.rs | 6b2821b768596e5d3bddbd5d4c44c39af6102090 | sha256:b515f50d42f3e23f9e01a0459c55258445163c62976e018a82f64d644ce3ef6e |
 | crates/mu-model/src/input.rs | ecff56c571fc1437bcecd25a1d991fb96e031691 | sha256:a1553b74ce7289ec1c0514d0c3961b02678c08a9e2cd7f4911d022c3da7cb232 |
 | crates/mu-model/src/lib.rs | d64cbdf9fd7b50fe89416742177e05ca12ada89c | sha256:ff7203d2c148ffdbfd817f45b0066f511afac87f2e1236bf2d7272638e791b2e |
