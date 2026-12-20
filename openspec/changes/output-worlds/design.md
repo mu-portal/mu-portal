@@ -30,9 +30,9 @@ The implementation starts after command-names merges, on a branch from the `main
 
 ### D2: A list of world patterns in mu-config
 
-A new type `WorldPatterns` in `crates/mu-config/src/world_id.rs` holds at least 1 and at most `PATTERNS_MAX` (32) patterns. Each `WorldPattern` keeps its text in lower case and a `wildmatch::WildMatch`, as `Pattern` of `crates/mu-config/src/stream.rs` does. A pattern holds at most `2 * PART_MAX + 1` (129) characters, the length of the longest world id, and only `a` to `z`, `0` to `9`, `-`, `/`, `*` and `?`. A pattern with no `*` and no `?` must parse as a `WorldId` (explore C6). `matches(&str)` takes the id of a world.
+A new type `WorldPatterns` in `crates/mu-config/src/world_id.rs` holds at least 1 and at most `stream::PATTERNS_MAX` (32) patterns, the limit that `Patterns` uses. Each `WorldPattern` keeps its text in lower case and a `wildmatch::WildMatch`, as `Pattern` of `crates/mu-config/src/stream.rs` does. A pattern holds at most `WORLD_KEY_MAX` (129) characters, the length of the longest world id, and only `a` to `z`, `0` to `9`, `-`, `/`, `*` and `?`. A pattern with no `*` and no `?` must parse as a `WorldId` (explore C6). `matches(&str)` takes the id of a world.
 
-`WorldPatterns::read(text)` splits a typed value on spaces and commas, as `Patterns::read` does. A function `worlds_value(text)` gives the change of a typed value: `all` is the list `["*"]`, `current` removes the field, an empty text is an error, and any other text is a list. `/output-set` and `mu layout output-set` both call it, so the two forms cannot drift.
+`WorldPatterns::read(text)` and `Patterns::read` split a typed value on spaces and commas with one shared function of `stream.rs`, so the two lists split a value the same way. Only the check of each pattern differs. A function `worlds_value(text)` gives the change of a typed value: `all` is the list `["*"]`, `current` removes the field, an empty text is an error, and any other text is a list. `/output-set` and `mu layout output-set` both call it, so the two forms cannot drift.
 
 `OutputTable.all_worlds` becomes `worlds: Option<WorldPatterns>`. `TableFile` gets `worlds: Option<Vec<String>>`, and `all_worlds` leaves it. Because `TableFile` has `deny_unknown_fields`, a file with `all_worlds` gives the error of an unknown field that names it, and the store adds the tail of the old form (doctor D9). `TableChange.all_worlds` becomes `worlds: Option<Option<WorldPatterns>>`: none keeps the field, `Some(None)` removes it, and `Some(Some(list))` sets it. The text of a table writes `worlds = [...]` after `omit`.
 
@@ -50,11 +50,11 @@ The check of the tables (`check` in `crates/mu-config/src/layout/table.rs`) refu
 
 `Layout::showing` and `Layout::unshown` of `crates/mu-config/src/layout/mod.rs` take the world of the line too. If no pattern of an output with `worlds` matches the id of the world of a line, the output does not take the line. It takes a line of no world (a notice of the client with the owner `client`) whatever its patterns (explore C9). `route` keeps the layout of the world of the line, so the requirement "A world sends a line by its own layout" holds. A stream that no output takes for that world is in the list of the notice of a stream with no output, so the notice names the world that lost the line.
 
-A pane with an owner `Worlds` keeps the owner of each line, and shows no prompt, as a pane with `All` does today (explore C12).
+A pane with an owner `Worlds` keeps the owner of each line, and shows no prompt, as a pane with `All` does today (explore C12). The core gives a line of no world in such a pane the owner `client`. So each line of a shared pane has an owner. No world id can be `client`, because a world id holds a `/`.
 
 ### D6: The terminal client draws the owner of a line
 
-`Look.all_worlds` of `crates/mu-tui/src/window.rs` goes away. The core gives an owner only to a line of a shared pane. So if a line has an owner, the window draws the dim owner prefix. So the rule of the prefix stays in mu-model, and the terminal client only draws it.
+`Look.all_worlds` of `crates/mu-tui/src/window.rs` goes away. The core gives an owner to each line of a shared pane, and `client` to a line of no world there (D5), and no owner to a line of any other pane. So if a line has an owner, the window draws the dim owner prefix, and a notice of the client keeps its prefix `client: `. So the rule of the prefix stays in mu-model, and the terminal client only draws it.
 
 ### D7: The API
 
@@ -62,7 +62,7 @@ A pane with an owner `Worlds` keeps the owner of each line, and shows no prompt,
 
 ### D8: The commands
 
-`table_change` of `crates/mu-model/src/layouts.rs` takes `worlds <value>` through `worlds_value`. With no value, the command is refused with a warning that names `worlds`. `mu layout output-set --worlds` becomes a text flag, which calls `worlds_value` and sends the list in `OutputChange.worlds`. A bad pattern exits with status 1 and names it, as a bad `--show` does. The description of the argument of `output-set` in the registry names the three forms.
+`table_change` of `crates/mu-model/src/layouts.rs` takes `worlds <value>` through `worlds_value`. With no value, the command is refused with a warning that names `worlds`. `mu layout output-set --worlds` becomes a text flag, which calls `worlds_value` and sends the list in `OutputChange.worlds`. A bad pattern exits with status 1 and names it, as a bad `--show` does. So `--worlds focus` exits with status 1, because `focus` is no world id, and the scenario of command-names that expects status 2 changes with this change. An empty value exits with status 1 and names `--worlds`. The description of the argument of `output-set` in the shared entries of `crates/mu-model/src/commands.rs` names the three forms.
 
 ### D9: The step output-worlds
 
@@ -70,14 +70,14 @@ The step goes at the end of `STEPS`, after `command-names`, with `kind: FileKind
 
 - `find` gives true for a file with a table of `outputs` that holds `all_worlds` with a boolean value. A value of another type is no old form, and the file stays bad with the reason of today.
 - `apply` visits each table of `outputs`, as a table or an inline table. For `main`, it removes `all_worlds` whatever its value, because 0.1.0 refused it there (explore C10). For a table that has `worlds`, it removes `all_worlds` and keeps `worlds`. Else `true` becomes `worlds = ["*"]` at the same place with the same comments, and `false` is removed.
-- `sample` is a layout file with a comment, a table with `all_worlds = true`, a table with `all_worlds = false`, and `[outputs.main]` with `all_worlds = false`.
+- `sample` is a layout file with a comment, a table with `all_worlds = true`, a table with `all_worlds = false`, an inline table of `outputs` with `all_worlds = true`, and `[outputs.main]` with `all_worlds = false`.
 
 The rules of stored data (contributing/stored-data):
 
 1. The old format is a table with `all_worlds = true` or `false`. The new format is a table with `worlds = ["*"]`, or no field. Each value has its place in the list above, and no value is lost: `false` and the field of `main` meant "the current world", which a table with no `worlds` means.
 2. The library is `toml_edit`, the exception of the owner for configuration files.
 3. The journal does not change. The copy of the layout file is `<file>.before-output-worlds`, beside the file.
-4. The test with old data is `every_world_becomes_a_list` in `crates/mu-server/tests/config_migration.rs`, which migrates the sample and loads the result, and the binary tests of task 5.3.
+4. The test with old data is `every_world_becomes_a_list` in `crates/mu-server/tests/config_migration.rs`, which migrates the sample and loads the result, and the binary tests of task 6.2.
 
 ### D10: Docs
 
@@ -124,16 +124,17 @@ None.
 | EditLayout changes one line of a layout | D7, D8 |
 | The table of an output in the API carries its worlds | D7 |
 | The flag worlds of mu layout output-set takes the value of the command | D2, D8 |
+| The verbs of mu layout and mu world take the names of the client commands | D8 |
 | The step output-worlds moves all_worlds to worlds | D9 |
 | The built binary migrates an old layout file | D9 |
 | No line has the mark of a notice | D6 |
-| Keys change the current world | D5 |
-| The echo of a send is in the stream sent | D5 |
+| Keys change the current world | D5, D6 |
+| The echo of a send is in the stream sent | D5, D6 |
 | A line has a kind and no part of the theme | D4, D6 |
 
 ## Reuse
 
-- `WorldPatterns` and `WorldPattern` in `crates/mu-config/src/world_id.rs` follow `Pattern` and `Patterns` of `crates/mu-config/src/stream.rs`, with the crate `wildmatch` that `show` uses, and the id rules of `WorldId` in the same file.
+- `WorldPatterns` and `WorldPattern` in `crates/mu-config/src/world_id.rs` follow `Pattern` and `Patterns` of `crates/mu-config/src/stream.rs`, with the crate `wildmatch` that `show` uses, the limit `PATTERNS_MAX` and the split function of that file, and the id rules and `WORLD_KEY_MAX` of `WorldId`.
 - The field and its checks follow `show` and `omit` in `crates/mu-config/src/layout/table.rs` and `crates/mu-config/src/layout/mod.rs`.
 - The owner of a pane follows `Owner::All` in `crates/mu-model/src/edge.rs` and `crates/mu-model/src/key.rs`.
 - The command follows `table_change` in `crates/mu-model/src/layouts.rs`, and the verb follows `output_change` in `crates/mu-cli/src/layout_verb.rs`.
@@ -144,7 +145,7 @@ None.
 ## Invariants
 
 - I1: A pane whose owner is `Worlds` holds the list of the table that made it, and a pane of one world never gets a line of another world. Enforced: `crates/mu-model/src/key.rs` and `crates/mu-model/src/state/lines.rs`. Test: `two_lists_for_one_id` in `crates/mu-cli/tests/client.rs`.
-- I2: A pattern with no wildcard is a world id, and each pattern holds at most 129 characters. Enforced: `crates/mu-config/src/world_id.rs`. Test: `a_game_name_with_no_wildcard` and `a_pattern_of_130_characters` in `crates/mu-config/tests/layout.rs`.
+- I2: A pattern with no wildcard is a world id, and each pattern holds at most 129 characters. Enforced: `crates/mu-config/src/world_id.rs`. Test: `a_game_name_with_no_wildcard` and `a_pattern_of_130_characters` in `crates/mu-config/tests/layout.rs`, and the property test `world_patterns_round_trip` in `crates/mu-config/src/world_id.rs`.
 - I3: The step `output-worlds` comes after `command-names` in `STEPS`, gives the same text twice, and its sample loads after the step. Enforced: `crates/mu-server/src/migrate.rs`. Test: the unit tests `the_names_of_the_steps` and `the_steps_give_the_same_text_twice` on `STEPS`, the new unit test `output_worlds_follows_command_names`, and `every_world_becomes_a_list` in `crates/mu-server/tests/config_migration.rs`.
 - I4: `/output-set` and `mu layout output-set` read a value of `worlds` with one function. Enforced: `worlds_value` in `crates/mu-config/src/world_id.rs`. Test: `a_list_of_worlds` in `crates/mu-tui/tests/update.rs` and `a_list_of_worlds_from_the_command_line` in `crates/mu-cli/tests/layout.rs`.
 - I5: The API holds no field `all_worlds`, and its numbers are reserved. Enforced: `crates/mu-proto/proto/mu/v1/portal.proto`. Test: none: the build of the generated code fails on a reused number, and review holds the reserved lines.

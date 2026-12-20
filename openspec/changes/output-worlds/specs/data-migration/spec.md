@@ -26,6 +26,18 @@ The list of configuration steps SHALL hold the step `output-worlds`, after the s
 - **WHEN** the migration of the configuration runs on `<dir>` with the apply
 - **THEN** the table `main` holds no `all_worlds` and no `worlds`, and the table `chat` holds `worlds = ["*"]`
 
+#### Scenario: The table main with every world
+- **GIVEN** `<dir>/clients/layouts/mine.toml` holds the lines `output` and `editor below main`, and `[outputs.main]` with `all_worlds = true`
+- **WHEN** the migration of the configuration runs on `<dir>` with the apply
+- **THEN** the table `main` holds no `all_worlds` and no `worlds`
+- **AND** mu takes the layout `mine`
+
+#### Scenario: An inline table of outputs
+- **GIVEN** `<dir>/clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as chat right of main`, and an `[outputs]` table with `chat = { show = ["chat"], all_worlds = true }`
+- **WHEN** the migration of the configuration runs on `<dir>` with the apply
+- **THEN** the inline table `chat` holds `show = ["chat"]` and `worlds = ["*"]`, and no `all_worlds`
+- **AND** mu takes the layout `mine`
+
 #### Scenario: A table with both keys
 - **GIVEN** `<dir>/clients/layouts/mine.toml` holds `[outputs.chat]` with `all_worlds = true` and `worlds = ["alpha/*"]`
 - **WHEN** the migration of the configuration runs on `<dir>` with the apply

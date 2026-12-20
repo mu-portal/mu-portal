@@ -11,6 +11,7 @@ The change uses the names of command-names (#691): `/output-set`, `mu layout out
 - The table of an output can set `worlds`, a list of patterns of world ids.
 - An output with `worlds` shows its streams for each world that matches a pattern, in one pane. If the current world changes, it keeps its lines.
 - **BREAKING**: the field `all_worlds` goes away, with no alias and no warning period. `worlds = ["*"]` says the same thing.
+- Each requirement and scenario that names `all_worlds` today names `worlds` instead, such as the rule that a place changes no table.
 - **BREAKING**: in the API, `OutputTable.worlds` and `OutputChange.worlds` replace `all_worlds`, with no alias. The old field numbers and the old name are reserved.
 - A migration step `output-worlds` writes `worlds = ["*"]` in place of `all_worlds = true` in a layout file, and drops `all_worlds = false`. `mu migrate --apply` and `mu doctor --fix` run it.
 - An output with no `worlds` follows the current world, as it does today.

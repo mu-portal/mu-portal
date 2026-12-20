@@ -25,7 +25,7 @@ An `output` whose table has `worlds` SHALL show its streams for each world that 
 - **AND** the layout in use holds the lines `output`, `editor below main` and `output as chat right of main`, with `[outputs.chat]` `worlds = ["alpha/*", "beta/bryn"]`, and the server has the fake worlds `alpha/aria`, `beta/bryn` and `gamma/gil`
 - **WHEN** the user sends `[Public] one` to `alpha/aria`, `[Public] two` to `beta/bryn` and `[Public] three` to `gamma/gil`
 - **THEN** the pane of `chat` shows `alpha/aria: You say, "[Public] one"` and `beta/bryn: You say, "[Public] two"`
-- **AND** no pane of `chat` shows `[Public] three`
+- **AND** the client shows one warning line that contains `chat` and `gamma/gil`, and after that line no pane of `chat` shows `[Public] three`
 
 #### Scenario: A list that leaves out the current world
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\['` and `stream = "chat"`
@@ -266,6 +266,11 @@ IF the list `worlds` of a table is empty, holds more than 32 patterns, or holds 
 - **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main`, `output as side right of main` and `[outputs.side]` with `worlds = ["alpha"]`
 - **WHEN** the user runs `mu layout plan-show mine`
 - **THEN** stderr holds one line that contains `outputs.side.worlds` and `alpha`
+
+#### Scenario: An empty pattern
+- **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main`, `output as side right of main` and `[outputs.side]` with `worlds = [""]`
+- **WHEN** the user runs `mu layout plan-show mine`
+- **THEN** stderr holds one line that contains `outputs.side.worlds`
 
 #### Scenario: A character that no world id holds
 - **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main`, `output as side right of main` and `[outputs.side]` with `worlds = ["alpha/a_b*"]`
