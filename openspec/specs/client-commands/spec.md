@@ -10,54 +10,54 @@ The client SHALL have one registry of entries. Each entry SHALL have a unique na
 
 #### Scenario: Help lists the entries
 - **GIVEN** the client runs
-- **WHEN** the user types `/help` and presses Enter
-- **THEN** the help modal shows a line that holds `connect`
-- **AND** the help modal shows a line that holds `focus-next`
+- **WHEN** the user types `/help-toggle` and presses Enter
+- **THEN** the help modal shows a line that holds `world-connect`
+- **AND** the help modal shows a line that holds `world-next`
 - **AND** the server records no player event
 
 #### Scenario: An entry takes the id of a block
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `editor as scratch right of editor`
-- **WHEN** the client lists the values of the argument of the entry `pane-hide`
+- **WHEN** the client lists the values of the argument of the entry `block-hide`
 - **THEN** the values are `main`, `editor` and `scratch`
 
 ### Requirement: Each front end runs an entry the same way
 A key, a command and the entry view SHALL only choose an entry and its argument. The client SHALL run the entry the same way for each of them. An entry that acts on the text of the editor SHALL NOT run from a command, because the command is that text. A key can run every entry that needs no argument, an editing entry included. The palette layout of the entry view can run every entry, an editing entry included.
 
 #### Scenario: A key and a command give the same focus
-- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the world in focus is `alpha/aria`
-- **WHEN** the user presses Alt+Right, or types `/focus-next` and presses Enter
+- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `alpha/aria`
+- **WHEN** the user presses Alt+Right, or types `/world-next` and presses Enter
 - **THEN** in both cases the top row shows `[beta/bryn]`
 
 #### Scenario: An editing entry is not a command
-- **WHEN** the user types `/undo` and presses Enter
+- **WHEN** the user types `/editor-undo` and presses Enter
 - **THEN** the screen shows a warning line that contains `not a command`
-- **AND** the editor holds `/undo`
+- **AND** the editor holds `/editor-undo`
 
 #### Scenario: The palette and a key give the same focus
-- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the world in focus is `alpha/aria`
-- **WHEN** the user presses Ctrl+Shift+P, types `focus-next` and presses Enter
+- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `alpha/aria`
+- **WHEN** the user presses Ctrl+Shift+P, types `world-next` and presses Enter
 - **THEN** the top row shows `[beta/bryn]`, as after Alt+Right
 
 ### Requirement: A line that starts with a slash is a command
 A command is a text of one line that starts with `/` and not with `//`. Enter and Alt+Enter SHALL run a command and SHALL NOT send it to the game. The first word after `/` SHALL name an entry, and the rest SHALL be its argument. A command that runs SHALL clear the editor. A text of several lines SHALL NOT run a command.
 
 #### Scenario: A command does not reach the game
-- **GIVEN** the world in focus is the fake world `alpha/aria`
-- **WHEN** the user types `/focus-next` and presses Enter
+- **GIVEN** the current world is the fake world `alpha/aria`
+- **WHEN** the user types `/world-next` and presses Enter
 - **THEN** the server records no player event
 - **AND** the editor is empty
 
 #### Scenario: Several lines are not a command
-- **GIVEN** the world in focus is the fake world `alpha/aria`
-- **WHEN** the user types `/quit`, presses Ctrl+J, types `two` and presses Alt+Enter
-- **THEN** the server records the player events `/quit` and `two` for `alpha/aria`
+- **GIVEN** the current world is the fake world `alpha/aria`
+- **WHEN** the user types `/client-quit`, presses Ctrl+J, types `two` and presses Alt+Enter
+- **THEN** the server records the player events `/client-quit` and `two` for `alpha/aria`
 - **AND** the client is still running
 
 ### Requirement: Two slashes send one slash
 If the text is one line that starts with `//`, the client SHALL send it without its first `/`.
 
 #### Scenario: An escaped slash
-- **GIVEN** the world in focus is the fake world `alpha/aria`
+- **GIVEN** the current world is the fake world `alpha/aria`
 - **WHEN** the user types `//me waves` and presses Enter
 - **THEN** the server records a player event `/me waves` for `alpha/aria`
 
@@ -70,116 +70,160 @@ A bad command names no entry, or an entry that does not run as a command. It can
 - **AND** the editor holds `/fly`
 
 #### Scenario: A missing world
-- **WHEN** the user types `/focus` and presses Enter
+- **WHEN** the user types `/world-switch` and presses Enter
 - **THEN** the screen shows a warning line that contains `needs a world`
-- **AND** the editor holds `/focus`
+- **AND** the editor holds `/world-switch`
 
 #### Scenario: An argument to an entry that takes none
-- **WHEN** the user types `/quit now` and presses Enter
+- **WHEN** the user types `/client-quit now` and presses Enter
 - **THEN** the screen shows a warning line that contains `takes no argument`
-- **AND** the editor holds `/quit now`
+- **AND** the editor holds `/client-quit now`
 - **AND** the client is still running
 
 #### Scenario: An unknown world
 - **GIVEN** a server with the fake world `alpha/aria`
-- **WHEN** the user types `/focus gamma/gil` and presses Enter
+- **WHEN** the user types `/world-switch gamma/gil` and presses Enter
 - **THEN** the screen shows a warning line that contains `gamma/gil`
-- **AND** the editor holds `/focus gamma/gil`
+- **AND** the editor holds `/world-switch gamma/gil`
 
-### Requirement: Connect and disconnect a world
-`/connect` SHALL ask the server to connect the world that it names, and `/disconnect` to disconnect it. With no world, each SHALL act on the world in focus. With no world and no world in focus, it SHALL be a bad command. If the server refuses, the client SHALL show the reason as a warning line.
+### Requirement: Connect and disconnect a world by command
+`/world-connect` SHALL ask the server to connect the world that it names, and `/world-disconnect` to disconnect it. With no world, each SHALL act on the current world. With no world and no current world, it SHALL be a bad command. If the server refuses, the client SHALL show the reason as a warning line.
 
 #### Scenario: Connect the world in focus
-- **GIVEN** the world in focus is the fake world `alpha/aria`, and a test disconnected it through the API
-- **WHEN** the user types `/connect` and presses Enter
+- **GIVEN** the current world is the fake world `alpha/aria`, and a test disconnected it through the API
+- **WHEN** the user types `/world-connect` and presses Enter
 - **THEN** the server connects `alpha/aria`
 - **AND** the screen shows `Welcome, aria.` after the disconnect
 
 #### Scenario: Disconnect a named world
-- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the world in focus is `alpha/aria`
-- **WHEN** the user types `/disconnect beta/bryn` and presses Enter
+- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `alpha/aria`
+- **WHEN** the user types `/world-disconnect beta/bryn` and presses Enter
 - **THEN** the server reports `beta/bryn` as disconnected
 - **AND** `alpha/aria` is still connected
 
 #### Scenario: A key bound to connect with no world in focus
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+c" = "connect"`, and a server serves that directory with no world
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+c" = "world-connect"`, and a server serves that directory with no world
 - **WHEN** the user starts `mu client` and presses Alt+C
-- **THEN** the screen shows a warning line that contains `no world`
+- **THEN** the screen shows a warning line that contains `no current world`
 - **AND** the client is still running
 
 #### Scenario: Connect with no world in focus
 - **GIVEN** a server with no world
-- **WHEN** the user types `/connect` and presses Enter
-- **THEN** the screen shows a warning line that contains `no world`
-- **AND** the editor holds `/connect`
+- **WHEN** the user types `/world-connect` and presses Enter
+- **THEN** the screen shows a warning line that contains `no current world`
+- **AND** the editor holds `/world-connect`
 
 #### Scenario: A trailing space is no argument
-- **GIVEN** the world in focus is the fake world `alpha/aria`, and a test disconnected it through the API
-- **WHEN** the user types `/connect ` with a trailing space and presses Enter
+- **GIVEN** the current world is the fake world `alpha/aria`, and a test disconnected it through the API
+- **WHEN** the user types `/world-connect ` with a trailing space and presses Enter
 - **THEN** the server connects `alpha/aria`
 
 #### Scenario: Disconnect an unknown world
 - **GIVEN** a server with the fake world `alpha/aria`
-- **WHEN** the user types `/disconnect gamma/gil` and presses Enter
+- **WHEN** the user types `/world-disconnect gamma/gil` and presses Enter
 - **THEN** the screen shows a warning line that contains `gamma/gil`
 - **AND** `alpha/aria` is still connected
 
-### Requirement: Focus a world by name
-`/focus <world>` SHALL give the focus to that world.
+### Requirement: Switch to a world by name
+`/world-switch <world>` SHALL make that world the current world.
 
 #### Scenario: Focus by name
-- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the world in focus is `alpha/aria`
-- **WHEN** the user types `/focus beta/bryn` and presses Enter
+- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `alpha/aria`
+- **WHEN** the user types `/world-switch beta/bryn` and presses Enter
 - **THEN** the top row shows `[beta/bryn]`
 
 #### Scenario: A world with a trailing space
-- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the world in focus is `alpha/aria`
-- **WHEN** the user types `/focus beta/bryn ` with a trailing space and presses Enter
+- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `alpha/aria`
+- **WHEN** the user types `/world-switch beta/bryn ` with a trailing space and presses Enter
 - **THEN** the top row shows `[beta/bryn]`
 
-### Requirement: Quit by command
-`/quit`, and the entry `quit` that the entry view runs, SHALL quit at once, with no hint. IF texts wait for the server, THEN the first `/quit` SHALL NOT quit. It SHALL show a warning line with their count and arm the quit. The keys that type the next command SHALL NOT cancel that arm, except as "Below the minimum only quit acts" says. A second `/quit` or a key of `quit` SHALL then quit. Any other send or command, also a bad command, SHALL cancel the arm.
+### Requirement: Quit by the command client-quit
+`/client-quit`, and the entry `client-quit` that the entry view runs, SHALL quit at once, with no hint. IF texts wait for the server, THEN the first `/client-quit` SHALL NOT quit. It SHALL show a warning line with their count and arm the quit. The keys that type the next command SHALL NOT cancel that arm, except as "Below the minimum only quit acts" says. A second `/client-quit` or a key of `client-quit` SHALL then quit. Any other send or command, also a bad command, SHALL cancel the arm.
 
 #### Scenario: Quit
 - **GIVEN** no text of a world waits for the server
-- **WHEN** the user types `/quit` and presses Enter
+- **WHEN** the user types `/client-quit` and presses Enter
 - **THEN** the client exits with status 0
 - **AND** the server is still running
 
 #### Scenario: Quit from the list of commands
 - **GIVEN** no text of a world waits for the server
-- **WHEN** the user presses Ctrl+Shift+P, types `quit` and presses Enter
+- **WHEN** the user presses Ctrl+Shift+P, types `client-quit` and presses Enter
 - **THEN** the client quits
 
 #### Scenario: Quit twice while a text waits
 - **GIVEN** a text of `alpha/aria` waits for the server
-- **WHEN** the user types `/quit` and presses Enter
+- **WHEN** the user types `/client-quit` and presses Enter
 - **THEN** the screen shows a warning line and holds `1 line not sent yet`
-- **WHEN** the user types `/quit` and presses Enter again
+- **WHEN** the user types `/client-quit` and presses Enter again
 - **THEN** the client exits with status 0
 
 #### Scenario: A key of quit after a /quit while a text waits
-- **GIVEN** a text of `alpha/aria` waits for the server, and the user submitted `/quit` at the time 0 of the clock of the client
+- **GIVEN** a text of `alpha/aria` waits for the server, and the user submitted `/client-quit` at the time 0 of the clock of the client
 - **WHEN** the user presses Ctrl+C at the time 5000 milliseconds
 - **THEN** the client quits
 
 #### Scenario: Another command cancels the quit
 - **GIVEN** a text of `alpha/aria` waits for the server
-- **WHEN** the user types `/quit` and presses Enter, then types `/fly` and presses Enter, presses Ctrl+U to clear the editor, then types `/quit` and presses Enter
+- **WHEN** the user types `/client-quit` and presses Enter, then types `/fly` and presses Enter, presses Ctrl+U to clear the editor, then types `/client-quit` and presses Enter
 - **THEN** the client is still running
 - **AND** after the last Enter the screen shows a warning line and holds `1 line not sent yet`
 
 #### Scenario: A command with no world in focus
 - **GIVEN** a server with no world
-- **WHEN** the user types `/help` and presses Enter
-- **THEN** the help modal shows a line that holds `connect`
+- **WHEN** the user types `/help-toggle` and presses Enter
+- **THEN** the help modal shows a line that holds `world-connect`
 - **AND** the client is still running
 
 ### Requirement: Each entry has one group
-Each entry of the registry SHALL have one group. The groups SHALL be, in order, `Editor`, `History`, `Scroll`, `Focus`, `Worlds`, `Panes`, `Layouts`, `Arrange`, `Modal` and `Client`. Each group SHALL hold at least one entry.
+Each entry of the registry SHALL have one group. The groups SHALL be, in order, `Editor`, `Completion`, `History`, `Scroll`, `Search`, `Worlds`, `Blocks`, `Layouts`, `Arrange`, `Modal` and `Client`. Each group SHALL hold at least one entry.
 
 #### Scenario: Each group holds an entry
 - **GIVEN** the client runs on a screen of 120 columns and 200 rows
 - **WHEN** the user presses F1
-- **THEN** a row of an entry shows under each of the ten headings
-- **AND** `send` shows under `Editor`, `connect` under `Worlds`, `layout-use` under `Layouts`, `modal-run` under `Modal` and `quit` under `Client`
+- **THEN** a row of an entry shows under each of the eleven headings
+- **AND** `editor-send` shows under `Editor`, `world-connect` under `Worlds`, `layout-use` under `Layouts`, `modal-run` under `Modal` and `client-quit` under `Client`
+
+### Requirement: Each entry name follows the dictionary
+Each entry name SHALL be a noun, then a verb, then an optional detail, joined with `-`. The noun SHALL be a noun that the dictionary of the commands lists for the group of the entry, and the verb SHALL be a verb that the dictionary lists. Each noun SHALL belong to one group. A number at the end of a name, as in `world-switch-3`, SHALL count as its detail.
+
+#### Scenario: Every entry of the registry
+- **WHEN** a test reads each entry of the registry with its group, and the dictionary of the commands
+- **THEN** each name starts with a noun of the dictionary for its group, and its second word is a verb of the dictionary
+
+#### Scenario: A noun that belongs to another group
+- **GIVEN** a registry with the entry `world-next` in the group `Editor`
+- **WHEN** a test checks the registry against the dictionary
+- **THEN** the check names `world-next` and the group `Worlds`
+
+#### Scenario: A verb first
+- **GIVEN** a registry with the entry `refresh-player-names` in the group `Worlds`
+- **WHEN** a test checks the registry against the dictionary
+- **THEN** the check names `refresh-player-names`
+
+### Requirement: An old entry name is an unknown command
+IF the user types a command with a name that this change renamed or removed, THEN the client SHALL treat it as any unknown command: it SHALL keep the text in the editor and show a warning that names the command. No old name SHALL run an entry. The first word of a command SHALL be its whole entry name: the client SHALL NOT join it with the next word into an entry name.
+
+#### Scenario: A typed old name
+- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `alpha/aria`
+- **WHEN** the user types `/focus-2` and presses Enter
+- **THEN** a warning line holds `focus-2`
+- **AND** the top row shows `[alpha/aria]`
+- **AND** the editor holds `/focus-2`
+
+#### Scenario: An old name with a word after it
+- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `alpha/aria`
+- **WHEN** the user types `/search open door` and presses Enter
+- **THEN** a warning line holds `unknown command /search`
+- **AND** the editor holds `/search open door`
+
+#### Scenario: Two words of an entry name
+- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `alpha/aria`
+- **WHEN** the user types `/block hide main` and presses Enter
+- **THEN** a warning line holds `unknown command /block`
+- **AND** the editor holds `/block hide main`
+
+#### Scenario: An old name in the palette
+- **GIVEN** the client runs with the built-in keys
+- **WHEN** the user presses Ctrl+Shift+P and types `refresh-player-names`
+- **THEN** the view shows no row of `refresh-player-names`

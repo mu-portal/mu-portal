@@ -28,7 +28,7 @@ The client SHALL draw each part of the chrome with the style of that part in the
 - **AND** the cells of `notices` in the title row have the foreground color red 127, green 132 and blue 142
 
 #### Scenario: A game line keeps its colors
-- **GIVEN** `clients/global.toml` holds `[theme.title]` with `bg = "blue"` and `italic = true`, the world in focus is the fake world `alpha/aria`, and `COLORTERM` is `truecolor`
+- **GIVEN** `clients/global.toml` holds `[theme.title]` with `bg = "blue"` and `italic = true`, the current world is the fake world `alpha/aria`, and `COLORTERM` is `truecolor`
 - **WHEN** the world sends a line whose text is red by an SGR sequence, and then a line with no SGR sequence
 - **THEN** the cells of the first line have the foreground color red, and not a color of the theme
 - **AND** the cells of the second line have the default foreground and background colors, and are not italic
@@ -166,7 +166,7 @@ The built-in theme SHALL also set these values, with no background color:
 A `leader` SHALL be a string of at most 4 graphemes with no control character. It SHALL merge as any other field of a client layer. IF a layer sets `leader` on a part other than `notice-info`, `notice-warning`, `notice-error` and `system`, THEN the layer SHALL be bad. IF a leader is too long, holds a control character or is not a string, THEN the layer SHALL be bad. The notice SHALL name the file of the layer and the path of the field.
 
 #### Scenario: A leader of the user
-- **GIVEN** `clients/global.toml` holds `[theme.notice-warning]` with `leader = "!!"`, and the world in focus is the fake world `alpha/aria`
+- **GIVEN** `clients/global.toml` holds `[theme.notice-warning]` with `leader = "!!"`, and the current world is the fake world `alpha/aria`
 - **WHEN** the user runs the command `/nosuch`
 - **THEN** the pane of `main` shows a line that starts with `!! ` and contains `unknown command`
 
@@ -233,7 +233,7 @@ The client SHALL draw the entry view with eight more parts of the chrome: `modal
 #### Scenario: A layer sets a new part
 - **GIVEN** `clients/global.toml` holds `[theme.modal-description]` with `fg = "green"`
 - **WHEN** the user presses F1
-- **THEN** the cells of the description of `send` have the color green
+- **THEN** the cells of the description of `editor-send` have the color green
 
 ### Requirement: The built-in styles of the entry view parts
 The built-in theme SHALL also set these values, with no background color:
@@ -248,19 +248,19 @@ The style of `modal-match` and the style of `modal-selected` SHALL add to the st
 #### Scenario: The selected row
 - **GIVEN** the client runs with the built-in theme
 - **WHEN** the user presses Ctrl+Shift+P
-- **THEN** each cell of the row of `send` inside the padding has the attribute `reverse`
-- **AND** no cell of the row of `send-lines` has the attribute `reverse`
+- **THEN** each cell of the row of `editor-send` inside the padding has the attribute `reverse`
+- **AND** no cell of the row of `editor-send-lines` has the attribute `reverse`
 
 #### Scenario: A heading and a key
 - **GIVEN** the client runs with the built-in theme
 - **WHEN** the user presses F1
 - **THEN** the cells of the heading `Editor` have the color `#c678dd` and bold
-- **AND** the cells of `alt+right` in the row of `focus-next` have the color `#e5c07b`
+- **AND** the cells of `alt+right` in the row of `world-next` have the color `#e5c07b`
 
 #### Scenario: A theme that changes the selection
 - **GIVEN** `clients/global.toml` holds `[theme.modal-selected]` with `reverse = false` and `underline = true`
 - **WHEN** the user presses Ctrl+Shift+P
-- **THEN** the cells of the row of `send` have the attribute `underline` and not `reverse`
+- **THEN** the cells of the row of `editor-send` have the attribute `underline` and not `reverse`
 
 ### Requirement: The built-in styles of the row parts
 The built-in theme SHALL also set these values, with no background color:
@@ -273,13 +273,13 @@ The style of `modal-match` and the style of `modal-selected` SHALL add to these 
 #### Scenario: A layer sets the argument part
 - **GIVEN** `clients/global.toml` holds `[theme.modal-argument]` with `fg = "green"`
 - **WHEN** the user presses F1
-- **THEN** the cells of `[world]` in the row of `connect` have the color green
+- **THEN** the cells of `[world]` in the row of `world-connect` have the color green
 - **AND** the cells of the filter hint `type to filter` keep the color `#5c6370`
 
 #### Scenario: A match on a name
 - **GIVEN** the client runs with the built-in theme
-- **WHEN** the user presses Ctrl+Shift+P and types `undo`
-- **THEN** the cells of `undo` in the row of `undo` have the color `#61afef` and bold
+- **WHEN** the user presses Ctrl+Shift+P and types `editor-undo`
+- **THEN** the cells of `editor-undo` in the row of `editor-undo` have the color `#61afef` and bold
 
 ### Requirement: The ghost text has a style
 The client SHALL draw the ghost text of completion with the part `completion-ghost`. Its built-in style SHALL be `fg = "#5c6370"` and no other field, the gray of the faint parts of the built-in theme. A layer SHALL set it in `[theme]`, as it sets each other part.
@@ -291,7 +291,7 @@ The client SHALL draw the ghost text of completion with the part `completion-gho
 
 #### Scenario: A layer sets the ghost text
 - **GIVEN** `clients/global.toml` holds `[theme.completion-ghost]` with `fg = "green"`, and the client runs with the fake world `alpha/aria`
-- **WHEN** the user types `/disc` and no key comes for 250 ms
+- **WHEN** the user types `/world-disc` and no key comes for 250 ms
 - **THEN** the cells of `onnect` have the foreground color green
 
 ### Requirement: A marked row of the search view has a style
