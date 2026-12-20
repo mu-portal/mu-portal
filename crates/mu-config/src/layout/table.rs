@@ -122,10 +122,11 @@ pub(super) fn list(field: &str, texts: &[String]) -> Result<Patterns, LayoutErro
         .map_err(|(word, reason)| LayoutError::whole(word, format!("{field}: {reason}")))
 }
 
-/// The checked tables of `files`. A table with each field at its default is not kept.
+/// The checked tables of `files`, and the id of each table. A table with each field at its
+/// default is not kept, but its id still has a part in [`check_kinds`].
 pub(super) fn read(
     files: &BTreeMap<String, TableFile>,
-) -> Result<BTreeMap<BlockId, OutputTable>, LayoutError> {
+) -> Result<(BTreeMap<BlockId, OutputTable>, Vec<BlockId>), LayoutError> {
     if files.len() > TABLES_MAX {
         return Err(too_many(files.len()));
     }
@@ -164,7 +165,25 @@ pub(super) fn read(
             tables.insert(id, table);
         }
     }
-    Ok(tables)
+    Ok((tables, seen))
+}
+
+/// Refuses a table of `ids` that names a block of `steps` that is no `output`.
+pub(super) fn check_kinds<'a>(
+    steps: &[Step],
+    mut ids: impl Iterator<Item = &'a BlockId>,
+) -> Result<(), LayoutError> {
+    match ids.find(|id| {
+        steps
+            .iter()
+            .any(|step| step.id == **id && step.kind != BlockKind::Output)
+    }) {
+        Some(id) => Err(LayoutError::whole(
+            id.as_str(),
+            format!("outputs.{id}: this block is no `output`"),
+        )),
+        None => Ok(()),
+    }
 }
 
 fn too_many(count: usize) -> LayoutError {
@@ -185,14 +204,7 @@ pub(super) fn check(
     if tables.len() > TABLES_MAX {
         return Err(too_many(tables.len()));
     }
-    for step in steps {
-        if step.kind != BlockKind::Output && tables.contains_key(&step.id) {
-            return Err(LayoutError::whole(
-                step.id.as_str(),
-                format!("outputs.{}: this block is no `output`", step.id),
-            ));
-        }
-    }
+    check_kinds(steps, tables.keys())?;
     let outputs = || steps.iter().filter(|step| step.kind == BlockKind::Output);
     if tables
         .iter()

@@ -125,7 +125,9 @@ impl Layout {
     pub fn from_file(file: &LayoutFile) -> Result<Self, LayoutError> {
         let steps = read_lines(&file.place)?;
         let quiet = table::list("quiet", &file.quiet)?;
-        Self::from_parts(steps, quiet, table::read(&file.outputs)?)
+        let (tables, ids) = table::read(&file.outputs)?;
+        table::check_kinds(&steps, ids.iter())?;
+        Self::from_parts(steps, quiet, tables)
     }
 
     /// Checks a plan of steps with no quiet stream and no table, and builds its tree.
