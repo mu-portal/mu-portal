@@ -8550,3 +8550,169 @@ fn a_person_before_the_first_page() {
         "{screen:?}"
     );
 }
+
+// A layout with no `main`: the pane of the world is the first output of the plan.
+
+/// The layout of the scenario "PageUp in a layout with no main".
+const NO_MAIN_SCROLL: &[&str] = &[
+    "output as side",
+    "editor below side",
+    "output as chat right of side",
+    "[outputs.side]",
+    r#"show = ["main", "notices"]"#,
+    "[outputs.chat]",
+    r#"show = ["main"]"#,
+];
+
+/// The texts of the rows of the pane of `id` below its title row, with no scroll bar.
+fn pane_texts(app: &mut Client, id: &str) -> Vec<String> {
+    pane_lines(app, id)
+        .into_iter()
+        .map(|row| row.split("  ").next().unwrap_or_default().to_owned())
+        .collect()
+}
+
+/// A client of `alpha/aria` with the layout `lines`, after `count` lines of the game whose texts
+/// are their numbers.
+fn numbered_in(lines: &[&str], count: u32) -> Client {
+    let mut app = app(&["alpha/aria"]);
+    with_layout(&mut app, lines);
+    for n in 1..=count {
+        on_event(&mut app, game("alpha/aria", &n.to_string()));
+    }
+    draw(&mut app);
+    app
+}
+
+#[test]
+fn page_up_in_a_layout_with_no_main() {
+    let mut app = numbered_in(NO_MAIN_SCROLL, 40);
+    assert_eq!(pane_texts(&mut app, "side").last().unwrap(), "40");
+    press(&mut app, key(KeyCode::PageUp));
+    let side = pane_texts(&mut app, "side");
+    assert!(!side.contains(&"40".to_owned()), "{side:?}");
+    assert_eq!(pane_texts(&mut app, "chat").last().unwrap(), "40");
+}
+
+#[test]
+fn enter_returns_the_pane_of_the_world_to_the_bottom_in_a_layout_with_no_main() {
+    let mut app = numbered_in(NO_MAIN_SCROLL, 40);
+    press(&mut app, key(KeyCode::PageUp));
+    let side = pane_texts(&mut app, "side");
+    assert!(!side.contains(&"40".to_owned()), "{side:?}");
+    type_text(&mut app, "hi");
+    press(&mut app, key(KeyCode::Enter));
+    on_event(&mut app, event("alpha/aria", Source::SOURCE_PLAYER, "hi"));
+    on_event(&mut app, game("alpha/aria", "You say, \"hi\""));
+    assert_eq!(
+        pane_texts(&mut app, "side").last().unwrap(),
+        "You say, \"hi\""
+    );
+}
+
+#[test]
+fn top_in_a_layout_with_no_main() {
+    let mut app = numbered_in(NO_MAIN_SCROLL, 40);
+    press(&mut app, alt(KeyCode::Home));
+    assert_eq!(pane_texts(&mut app, "side")[0], "1");
+}
+
+#[test]
+fn the_alert_bar_in_a_layout_with_no_main() {
+    let mut app = app(&["alpha/aria"]);
+    with_layout(
+        &mut app,
+        &[
+            "editor",
+            "output as chat above editor",
+            "output as side left of chat",
+            "[outputs.chat]",
+            r#"show = ["chan-*", "notices"]"#,
+        ],
+    );
+    let side = block_rows(&mut app, "side");
+    run_command(&mut app, "/nosuch");
+    let top = pane_texts(&mut app, "chat")[0].clone();
+    assert!(
+        top.starts_with(support::WARNING) && top.contains("unknown command"),
+        "{top}"
+    );
+    assert_eq!(block_rows(&mut app, "side"), side);
+}
+
+#[test]
+fn the_alert_bar_after_main_is_hidden() {
+    let mut app = app(&["alpha/aria"]);
+    with_layout(
+        &mut app,
+        &[
+            "output",
+            "editor below main",
+            "output as notices right of main",
+            r#"quiet = ["sent"]"#,
+        ],
+    );
+    run_command(&mut app, "/pane hide main");
+    assert!(
+        mu_tui::solved(&app, 80, 24)
+            .pane_of(&block("main"))
+            .is_none(),
+        "main still shows"
+    );
+    clear_input(&mut app);
+    run_command(&mut app, "/nosuch");
+    let top = pane_lines(&mut app, "notices")[0].clone();
+    assert!(top.contains("unknown command"), "{top}");
+}
+
+#[test]
+fn the_hint_in_a_layout_with_no_main() {
+    let mut app = after_list(Ok(Vec::new()));
+    with_layout(
+        &mut app,
+        &[
+            "output as side",
+            "editor below side",
+            "output as chat right of side",
+            "[outputs.side]",
+            r#"show = ["pages", "notices"]"#,
+        ],
+    );
+    let has_hint = |rows: Vec<String>| rows.iter().any(|row| row.contains("No worlds yet"));
+    assert!(has_hint(block_rows(&mut app, "side")));
+    assert!(!has_hint(block_rows(&mut app, "chat")));
+}
+
+#[test]
+fn the_output_in_front_of_the_stack() {
+    let mut app = app(&["alpha/aria"]);
+    with_layout(
+        &mut app,
+        &[
+            "output as side",
+            "editor below side",
+            "output as chat with side",
+            "[outputs.side]",
+            r#"show = ["pages", "notices"]"#,
+        ],
+    );
+    let next = mu_tui::EntryId::named("pane-next").expect("the entry");
+    update(
+        &mut app,
+        Msg::Run {
+            entry: next,
+            arg: None,
+        },
+    );
+    assert_eq!(screen(&mut app)[0], "side [chat]");
+    for n in 1..=40 {
+        on_event(
+            &mut app,
+            game_event("alpha/aria", &n.to_string(), &["chat"]),
+        );
+    }
+    assert_eq!(pane_texts(&mut app, "chat").last().unwrap(), "40");
+    press(&mut app, key(KeyCode::PageUp));
+    let chat = pane_texts(&mut app, "chat");
+    assert!(!chat.contains(&"40".to_owned()), "{chat:?}");
+}
