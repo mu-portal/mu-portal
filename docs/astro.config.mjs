@@ -24,6 +24,7 @@ export default defineConfig({
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/seanb4t/mu-portal' }],
 			sidebar: [
 				{ label: 'Overview', slug: '' },
+				{ label: 'Glossary', slug: 'glossary' },
 				{ label: 'Guides', items: [{ autogenerate: { directory: 'guides' } }] },
 				{ label: 'Decisions', items: [{ autogenerate: { directory: 'decisions' } }] },
 				{ label: 'Architecture', items: [{ autogenerate: { directory: 'architecture' } }] },

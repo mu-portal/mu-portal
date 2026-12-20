@@ -55,7 +55,7 @@ The plan is the source of truth, and not the tree, for one reason: the lines of 
 
 ## Consequences
 
-- The order of the lines decides the shape. The same lines in another order can give another screen. Each listing shows the number of each line, and `mu layout show` prints a picture beside the lines.
+- The order of the lines decides the shape. The same lines in another order can give another screen. Each listing shows the number of each line, and `mu layout plan-show` prints a picture beside the lines.
 - No one writes the tree by hand, and no file holds it.
 - A new block is one row of the catalog and one draw function. The model does not change.
 - A reader of sentences is part of mu. It uses the `winnow` parser library, which the `toml` crate already brings into the build.

@@ -41,7 +41,7 @@ The client draws its layout on a screen of at least 40 columns and 8 rows. On a 
 
 When the screen gets smaller than 40 by 8, the client closes an open modal. Arrange mode and a drag of a border end with no save. When the screen is big enough again, a notice says that the screen was too small. A selection of text under way ends, and a key sequence that waits for its next key ends.
 
-While the screen is too small, only Ctrl+C, Ctrl+D, or another single key of the entry `quit`, acts. A key sequence bound to `quit` does not run there. Every other key, paste and mouse event does nothing. A paste is lost, so paste again after the screen is big enough. As on a big screen, a key of `quit` quits only on its second press within 2 seconds. The first press shows a short hint on the first row, for example `press ctrl+c again to quit`. If lines wait to be sent, the hint also counts them, for example `1 unsent; ctrl+c again quits`. A key still cancels a quit that waits for its second press, also one that `/quit` started. If `/quit` started the quit while lines wait, the first row shows a short warning until they are sent, for example `1 unsent; quit again drops them`. The editor keeps its text, and the output of your worlds keeps arriving. When the screen is big enough again, the client draws its layout with no modal open.
+While the screen is too small, only Ctrl+C, Ctrl+D, or another single key of the entry `client-quit`, acts. A key sequence bound to `client-quit` does not run there. Every other key, paste and mouse event does nothing. A paste is lost, so paste again after the screen is big enough. As on a big screen, a key of `client-quit` quits only on its second press within 2 seconds. The first press shows a short hint on the first row, for example `press ctrl+c again to quit`. If lines wait to be sent, the hint also counts them, for example `1 unsent; ctrl+c again quits`. A key still cancels a quit that waits for its second press, also one that `/client-quit` started. If `/client-quit` started the quit while lines wait, the first row shows a short warning until they are sent, for example `1 unsent; quit again drops them`. The editor keeps its text, and the output of your worlds keeps arriving. When the screen is big enough again, the client draws its layout with no modal open.
 
 ## The loading of the journal
 
@@ -51,9 +51,9 @@ If the journal takes longer than 100 milliseconds to load, the client shows a bo
 
 While the box shows, the client drops what you type and paste. If it dropped text, a warning says so when the loading ends. The first send from that editor does not go to the world, so you can read the line. Press the key again to send it.
 
-While the journal loads, only the keys of the entry `quit` act, also a key sequence. They quit on their second press within 2 seconds, and the box shows the hint, for example `press ctrl+c again to quit`. Every other key, paste and mouse event runs nothing. Typed text and a paste are lost, so type them again after the client draws its layout. When the loading starts and when it ends, the client cancels a quit that waits for its second press. It also ends a key sequence that waits for its next key.
+While the journal loads, only the keys of the entry `client-quit` act, also a key sequence. They quit on their second press within 2 seconds, and the box shows the hint, for example `press ctrl+c again to quit`. Every other key, paste and mouse event runs nothing. Typed text and a paste are lost, so type them again after the client draws its layout. When the loading starts and when it ends, the client cancels a quit that waits for its second press. It also ends a key sequence that waits for its next key.
 
-If the client layers bind no key to `quit`, no key acts while the journal loads. If the server also does not answer, only a signal from another terminal ends the client.
+If the client layers bind no key to `client-quit`, no key acts while the journal loads. If the server also does not answer, only a signal from another terminal ends the client.
 
 The box takes the parts `modal`, `modal-frame`, `modal-title` and `notice-warning` of the theme. The loaded part of the bar takes `modal-title`, and the rest of the bar takes `modal-frame`.
 
@@ -91,7 +91,7 @@ The layers merge in this order, from first to last: the defaults, the global lay
 echo = "show"
 
 [keys]
-"alt+n" = "focus-next"
+"alt+n" = "world-next"
 ```
 
 ```toml
@@ -121,7 +121,7 @@ The server reads the layers at its start. If you change a layer while the server
 
 ## The echo line
 
-The echo line is in the stream `sent`. The output `main` does not show it, and the layout `default` shows it in no pane. To see the echo line, add an output for `sent` to the layout, for example with the command `/place output as sent right of main`. The guide [Layouts](/guides/layouts/#quiet-streams) shows how.
+The echo line is in the stream `sent`. The output `main` does not show it, and the layout `default` shows it in no pane. To see the echo line, add an output for `sent` to the layout, for example with the command `/block-place output as sent right of main`. The guide [Layouts](/guides/layouts/#quiet-streams) shows how.
 
 With `show`, the echo line has the normal style. With `dim`, it has the dim style. With `hide`, the client shows no echo line. The game can still show your text in its own words, such as `You say, "hello"`.
 
@@ -164,11 +164,11 @@ label = "{number}:{character}"
 | `{character}` | The part of the id after the `/` |
 | `{number}` | The place of the world in the tabs, from 1 |
 
-Write `{{` for the character `{`, and `}}` for the character `}`. The client keeps its marks around the label. The marks are square brackets for the world in focus, `*` for unseen lines, and the count of the sends that wait.
+Write `{{` for the character `{`, and `}}` for the character `}`. The client keeps its marks around the label. The marks are square brackets for the current world, `*` for unseen lines, and the count of the sends that wait.
 
 ## The statusline
 
-The block `statusline` shows one row of segments about the world in focus. A layout must hold the block, as the built-in layout `default` does. The table `[statusline]` picks the segments of the left side and of the right side.
+The block `statusline` shows one row of segments about the current world. A layout must hold the block, as the built-in layout `default` does. The table `[statusline]` picks the segments of the left side and of the right side.
 
 ```toml
 # clients/global.toml
@@ -188,7 +188,7 @@ right = ["idle"]
 
 The defaults are `left = ["world", "state", "notice"]` and `right = ["idle"]`. A segment with no value does not show. A time shows as `M:SS` under one hour, and as `H:MM:SS` from one hour. A layer that sets one list replaces the whole list of an earlier layer, and keeps the other list.
 
-If the two sides do not fit in the row, the right side shows in full and the left side is cut. With no world in focus, the row shows `no world`. If a side lists `notice`, the notice follows after ` | `, such as `no world | 💬 no change of one line gives this screen`.
+If the two sides do not fit in the row, the right side shows in full and the left side is cut. With no current world, the row shows `no world`. If a side lists `notice`, the notice follows after ` | `, such as `no world | 💬 no change of one line gives this screen`.
 
 ## Notices
 
@@ -204,17 +204,17 @@ A system line is a line about a world, such as a connect or a disconnect. It has
 
 Each notice goes to the block `notices` of its world. If the layout has no block `notices`, the notice goes to `main`. A notice also shows in one more place, by its level:
 
-- An info notice shows in the segment `notice` of the statusline for 5 seconds. A reply to a command, such as the list of `/layout list`, does not show there.
+- An info notice shows in the segment `notice` of the statusline for 5 seconds. A reply to a command, such as the list of `/layout-list`, does not show there.
 - A warning shows in the alert bar for 10 seconds.
 - An error shows in the alert bar until you dismiss it, or until a newer warning or error of its world replaces it.
 
-The alert bar is one row over the top row of the lines of the pane of the world, which is `main` in a layout with `main`. The guide [The layout of the client](/guides/layouts/#a-second-screen) names that pane for a layout with no `main`. It shows the leader and the text in reverse, cut to the width of the pane. It moves no pane. The alert bar and the statusline notice show only while their world has the focus. A notice of no world shows with each focus.
+The alert bar is one row over the top row of the lines of the pane of the world, which is `main` in a layout with `main`. The guide [The layout of the client](/guides/layouts/#a-second-screen) names that pane for a layout with no `main`. It shows the leader and the text in reverse, cut to the width of the pane. It moves no pane. The alert bar and the statusline notice show only while their world is the current world. A notice of no world shows with each current world.
 
-Each world keeps its own warning or error, and the client keeps one more for no world. A newer warning or error replaces only the one of its own world. With a world in focus, the alert bar shows the newer of the notice of that world and the notice of no world. A warning of one world never hides an error of another world.
+Each world keeps its own warning or error, and the client keeps one more for no world. A newer warning or error replaces only the one of its own world. With a current world, the alert bar shows the newer of the notice of that world and the notice of no world. A warning of one world never hides an error of another world.
 
 Press Esc to dismiss the notice in the alert bar. If that notice hid an older one, the older notice then shows, and a second Esc dismisses it. The text stays in the block of the notices, and the editor keeps its text. With no alert bar, Esc does nothing. If a modal is open, the first Esc closes the modal, and a second Esc dismisses the notice in the alert bar. The entry is `alert-dismiss`, so a layer can bind it to another key. In arrange mode, Esc keeps its meaning of that mode.
 
-The hint of a quit also shows in the alert bar. The first press of a key of `quit`, such as Ctrl+C or Ctrl+D, shows it, for example `press ctrl+c again to quit`. If lines wait to be sent, the hint counts them, for example `1 line not sent yet; press ctrl+c again to quit and drop them`. The hint is not a notice. It goes to no block, and it replaces no notice. It shows for 2 seconds, or until you press another key. Then the alert bar shows what it showed before. Esc on the hint ends the quit and removes only the hint.
+The hint of a quit also shows in the alert bar. The first press of a key of `client-quit`, such as Ctrl+C or Ctrl+D, shows it, for example `press ctrl+c again to quit`. If lines wait to be sent, the hint counts them, for example `1 line not sent yet; press ctrl+c again to quit and drop them`. The hint is not a notice. It goes to no block, and it replaces no notice. It shows for 2 seconds, or until you press another key. Then the alert bar shows what it showed before. Esc on the hint ends the quit and removes only the hint.
 
 If the server starts again, the client puts each kept notice back in its block once. The alert bar and the statusline notice do not come back.
 
@@ -222,14 +222,14 @@ If the server starts again, the client puts each kept notice back in its block o
 
 The help and the list of commands are one view in two layouts. The view is a modal: a box that the client draws in the middle of the screen, over the panes. The panes keep their place under it, and the lines of the worlds still arrive.
 
-- Press F1, or run `/help`, to open the help. The help is for reading. It lists each entry of the client under its group, such as Editor, History or Layouts. The heading of a group is a rule with its name, and an empty row separates two groups. Each row shows the name and the argument of the entry, its keys, and what it does. Enter opens the page of the entry and runs nothing.
-- Press Ctrl+Shift+P, or run `/commands`, to open the list of commands. It lists each entry in one flat list, with no keys column. Enter runs the selected entry, as its command does. So `quit` from the list quits at once, with no second press.
+- Press F1, or run `/help-toggle`, to open the help. The help is for reading. It lists each entry of the client under its group, such as Editor, History or Layouts. The heading of a group is a rule with its name, and an empty row separates two groups. Each row shows the name and the argument of the entry, its keys, and what it does. Enter opens the page of the entry and runs nothing.
+- Press Ctrl+Shift+P, or run `/commands-toggle`, to open the list of commands. It lists each entry in one flat list, with no keys column. Enter runs the selected entry, as its command does. So `client-quit` from the list quits at once, with no second press.
 
 The same key closes its layout, and the other key changes the layout. The view keeps its size while it is open, so a filter does not make it smaller. In arrange mode, F1 does nothing, and Ctrl+Shift+P picks as `p` does, unless `[keys.arrange]` binds it to `none`.
 
 ### The filter
 
-The first row of the view is the filter row. Type to filter the entries. The filter is a list of words. An entry matches if its name holds each word as one piece, in the order of the filter, so `foc nex` finds `focus-next`. An entry also matches if its name with its description after it holds the words in that way. Scattered letters do not match, so `fcsnx` finds nothing. The view marks the characters that match. An entry whose name matches comes first: a name equal to the filter, then each name that starts with it, then each other name. The entries that match only with their description come after them. A paste adds its first line to the filter. Backspace removes the last character. The editor keeps its text while the view is open.
+The first row of the view is the filter row. Type to filter the entries. The filter is a list of words. An entry matches if its name holds each word as one piece, in the order of the filter, so `wor nex` finds `world-next`. An entry also matches if its name with its description after it holds the words in that way. Scattered letters do not match, so `fcsnx` finds nothing. The view marks the characters that match. An entry whose name matches comes first: a name equal to the filter, then each name that starts with it, then each other name. The entries that match only with their description come after them. A paste adds its first line to the filter. Backspace removes the last character. The editor keeps its text while the view is open.
 
 A letter that `[keys.modal]` binds runs its entry and does not go to the filter. With no match, the view shows one row that says so.
 
@@ -267,13 +267,13 @@ The table `[keys.modal]` changes these keys. A mouse click does nothing.
 
 ## Completion of a command
 
-A command is a line that starts with `/`, such as `/focus beta/bryn`. While you type a command, the client can complete the name and the argument. The word under the cursor is the name, or the argument if the cursor is after the name. A name matches the entries that run as a command. An argument matches the worlds, the block ids of the layout in use, or the layout names, as the entry takes. The client matches and ranks them as the list of commands does. A name equal to the word comes first, then each name that starts with the word, then each name that holds it at another place. Scattered letters do not match, so `/fon` does not find `focus-next`.
+A command is a line that starts with `/`, such as `/world-switch beta/bryn`. While you type a command, the client can complete the name and the argument. The word under the cursor is the name, or the argument if the cursor is after the name. A name matches the entries that run as a command. An argument matches the worlds, the block ids of the layout in use, or the layout names, as the entry takes. The client matches and ranks them as the list of commands does. A name equal to the word comes first, then each name that starts with the word, then each name that holds it at another place. Scattered letters do not match, so `/fon` does not find `focus-next`.
 
 ### The ghost text
 
 If you stop typing for 250 ms, the editor shows the best match after the cursor in gray text. This ghost text is not part of the text of the editor, and Enter does not send it. If the match starts with the word, the ghost text is the rest of the match. Otherwise it is an arrow and the match, such as `/isconn → disconnect`. The ghost text needs the cursor at the end of a text of one line, and 2 or more characters in the word. The next key hides it.
 
-If the name is the whole name of an entry and you typed no argument, the editor shows at once the argument and the description of the entry. For example, `/focus ` shows `<world>  give the focus to a world`. An argument in angle brackets is required, and an argument in square brackets is optional.
+If the name is the whole name of an entry and you typed no argument, the editor shows at once the argument and the description of the entry. For example, `/world-switch ` shows `<world>  switch to a world`. An argument in angle brackets is required, and an argument in square brackets is optional.
 
 ### Tab and Shift+Tab
 
@@ -293,7 +293,7 @@ While the menu is open, the table `[keys.completion]` binds its keys:
 - Esc and Ctrl+Space close the menu and keep the text.
 - Backspace deletes the character before the cursor of the editor.
 
-A printable character goes to the editor, and the menu lists the matches of the new word. A paste closes the menu and goes to the editor. Up, Left and the other keys of the editor close the menu, then act as they do with no menu. A key that `[keys]` binds to `send` or `send-lines` only closes the menu, so the menu never sends a line. If an edit leaves no command and no list of names, the menu closes. The section [The keys of the completion menu](#the-keys-of-the-completion-menu) tells how to change these keys.
+A printable character goes to the editor, and the menu lists the matches of the new word. A paste closes the menu and goes to the editor. Up, Left and the other keys of the editor close the menu, then act as they do with no menu. A key that `[keys]` binds to `editor-send` or `editor-send-lines` only closes the menu, so the menu never sends a line. If an edit leaves no command and no list of names, the menu closes. The section [The keys of the completion menu](#the-keys-of-the-completion-menu) tells how to change these keys.
 
 The part `completion-ghost` of the theme sets the style of the ghost text and of the argument hint.
 
@@ -301,7 +301,7 @@ The part `completion-ghost` of the theme sets the style of the ghost text and of
 
 The client also completes the names of players in a line for the game, such as `page bo`. The ghost text, Tab, Shift+Tab and the menu work as in a command.
 
-A list of names is the text after a name command and a space, up to the first `=`. The name commands come from the world in focus. On a TinyMUX world, they are `p`, `page`, `w` and `whisper`. The [table of names](/guides/configuration/#the-names-of-players) changes them. A list with a double quote has no completion.
+A list of names is the text after a name command and a space, up to the first `=`. The name commands come from the current world. On a TinyMUX world, they are `p`, `page`, `w` and `whisper`. The [table of names](/guides/configuration/#the-names-of-players) changes them. A list with a double quote has no completion.
 
 The client learns a name in three ways:
 
@@ -309,7 +309,7 @@ The client learns a name in three ways:
 - You send a page or a whisper. The client learns each name in its list.
 - The game lists its players. The client learns each name in the list.
 
-mu asks the game for that list after a login. To ask again, use `/refresh-player-names`, or `/refresh-player-names <world>` for another world. [The list of the players](/guides/configuration/#the-list-of-the-players) tells how to set it up.
+mu asks the game for that list after a login. To ask again, use `/players-refresh`, or `/players-refresh <world>` for another world. [The list of the players](/guides/configuration/#the-list-of-the-players) tells how to set it up.
 
 Each world has its own list of at most 1,000 names. The names that you paged or whispered with come first, then the names that only the list of the game gave, each group with the newest first. The own character is not in it. A new client reads the journal of the server, so it knows the same names.
 
@@ -319,7 +319,7 @@ With no comma in the list, spaces split the names. So after a name with a space,
 
 ## The history search
 
-Press Ctrl+R to search the texts and commands that you sent in the world in focus. The search is a modal with the title `History`, as wide as the screen and next to the editor. It shows at most 10 texts at a time, with the newest at the bottom. A text that you sent several times shows once. A password that you typed as a line shows too, so take care when others can see your screen. The search is not a command, but you can also open it from the list of commands.
+Press Ctrl+R to search the texts and commands that you sent in the current world. The search is a modal with the title `History`, as wide as the screen and next to the editor. It shows at most 10 texts at a time, with the newest at the bottom. A text that you sent several times shows once. A password that you typed as a line shows too, so take care when others can see your screen. The search is not a command, but you can also open it from the list of commands.
 
 The server keeps the texts and the commands that you typed in each world, in its journal. So each client has the same history, also after you start a client again or the server restarts. A text comes back as you typed it: a text of two lines keeps its line break, and `//me waves` keeps both slashes. A text that you type in another client joins the history of the world as its newest text, also while the search is open. A journal that an older server wrote holds only the lines that went to the game, so the history then holds those lines.
 
@@ -363,7 +363,7 @@ The search sits above the editor. If its frame, one text and the search row do n
 
 ## The search view
 
-Press Ctrl+F to read and search the lines of the world in focus. The view reads the journal of the server. So it also shows a line of an earlier day, and a line that the pane does not hold anymore. The command `/search` opens the view too. A text after the command is the search text, as in `/search dragon cave`. You can also open the view from the list of commands. With no world in focus, the view does not open, and the client shows a warning.
+Press Ctrl+F to read and search the lines of the current world. The view reads the journal of the server. So it also shows a line of an earlier day, and a line that the pane does not hold anymore. The command `/search-open` opens the view too. A text after the command is the search text, as in `/search-open dragon cave`. You can also open the view from the list of commands. With no current world, the view does not open, and the client shows a warning.
 
 The search view is a modal with the title `Search`, as wide as the screen. It shows the lines of the world in the order of the journal, with the oldest at the top. The newest line is in the last row, and the selection starts there. Each line of the game shows as the pane shows it, with the colors of the game and with its wrap. A line that you sent starts with `> `. The pane of the world does not scroll, and the text of the editor stays in the editor.
 
@@ -373,7 +373,7 @@ The top row of the frame shows the world, the kinds of line, and the date and th
 
 The last row inside the frame is the search row. With an empty search text, it shows `type to find`. Type to find a line. The view hides no line. It shows each line of the world, and it marks the characters that match in each line that it shows.
 
-After each change of the search text, the view selects the newest line that matches and that is not newer than the selected line. No key starts the find. If the view does not hold that line, it reads the journal for it, so a find reaches each line of the journal. With `/search dragon cave`, the view opens on the newest line that matches.
+After each change of the search text, the view selects the newest line that matches and that is not newer than the selected line. No key starts the find. If the view does not hold that line, it reads the journal for it, so a find reaches each line of the journal. With `/search-open dragon cave`, the view opens on the newest line that matches.
 
 Enter goes to the next older match, and Ctrl+P does the same. Ctrl+N goes to the next newer match. While a find runs, the bottom row of the frame shows `searching`. If a find gives no line, the selection stays, and the bottom row shows `no older match` or `no newer match`. With an empty search text, these keys do nothing.
 
@@ -407,7 +407,7 @@ When the view opens, it loads the 100 newest lines. When the selection reaches t
 
 The section [A quote of the log](#a-quote-of-the-log) tells what the marks, the range and the review step do. A paste adds its first line to the search text. The section [The keys of a modal](#the-keys-of-a-modal) tells how to change these keys.
 
-The view sits above the editor and takes each row there. If its frame, one line and the search row do not fit there, it sits below the editor. They need 4 rows. If they fit in neither place, Ctrl+F does nothing. If a resize leaves an open view no room, the view closes, and the editor keeps its text. The view also closes when the focus moves to another world, and when the server starts a new journal. The next view starts with an empty search text, with all lines and with no marked line.
+The view sits above the editor and takes each row there. If its frame, one line and the search row do not fit there, it sits below the editor. They need 4 rows. If they fit in neither place, Ctrl+F does nothing. If a resize leaves an open view no room, the view closes, and the editor keeps its text. The view also closes when another world becomes the current world, and when the server starts a new journal. The next view starts with an empty search text, with all lines and with no marked line.
 
 If the server does not answer a call of the view, the client shows a warning that starts with `the search failed:`. The view shows it too: in the bottom row of its frame, or as the one row of a view with no line. The view keeps its lines and its selection, and the client does not try again by itself. The next find, the next change of the kinds and the next move that needs more lines call the server again.
 
@@ -417,7 +417,7 @@ A quote sends lines of the log of a world back to the game. For example, a playe
 
 ### How to mark lines
 
-Run `/quote`, or press Ctrl+G, then S, then Q. The search view opens on the IC lines of the world in focus. So it leaves out the lines that are not part of the scene, such as the lines of a channel that `quote.exclude` names. A text after the command is the search text, as in `/quote dragon`. You can also mark lines in a view that Ctrl+F opened.
+Run `/search-quote-open`, or press Ctrl+G, then S, then Q. The search view opens on the IC lines of the current world. So it leaves out the lines that are not part of the scene, such as the lines of a channel that `quote.exclude` names. A text after the command is the search text, as in `/search-quote-open dragon`. You can also mark lines in a view that Ctrl+F opened.
 
 Ctrl+T marks the selected line, and Ctrl+T on a marked line removes its mark. Only a line of the game takes a mark. A marked line shows in the style of the theme part `modal-marked`, and the bottom row of the frame shows the count, such as `3 marked`. The marks stay while the view is open. They also stay for a line that the view no longer shows, and through a find or a change of the kinds. The pane of the world shows no mark. When the view closes, the client drops each mark.
 
@@ -451,7 +451,7 @@ The lines go as plain text, in the order of the journal, each one time. The clie
 
 A world has one send of this kind at a time. A line that you type for that world during the send waits for its end, and the top row counts it, as in `[alpha/aria] (sending 2/5) (1 waiting)`. When the send ends, the lines that you typed go in the order of their typing. A line for another world goes at once, and a command runs at once. The texts of a quote do not go into the history of the world, and a text that starts with `/` does not run as a command.
 
-To stop a send, run `/send-stop` in its world, or press Ctrl+G, then W, then S. The texts that did not go yet do not go, and the client gives a notice with the counts, such as `the send stopped: 2 of 5 sent`. The lines that you typed then go. With no send in that world, `/send-stop` gives a warning. A quit during a send drops the texts that did not go yet, so the hint of the quit counts them with the lines that wait to be sent.
+To stop a send, run `/editor-send-stop` in its world, or press Ctrl+G, then E, then S. The texts that did not go yet do not go, and the client gives a notice with the counts, such as `the send stopped: 2 of 5 sent`. The lines that you typed then go. With no send in that world, `/editor-send-stop` gives a warning. A quit during a send drops the texts that did not go yet, so the hint of the quit counts them with the lines that wait to be sent.
 
 The send also stops if the server refuses a text, and if the connection to the server ends. The client then gives a warning with the same counts and the reason. If you leave the client during a send, the rest of the send does not go. The client does not send it at its next start.
 
@@ -469,7 +469,7 @@ underline = true
 | Part | Where it shows |
 |---|---|
 | `tab` | A tab of a world |
-| `tab-focus` | The tab of the world in focus |
+| `tab-focus` | The tab of the current world |
 | `tab-unseen` | The tab of a world with lines that you did not see |
 | `rule` | A rule between two panes |
 | `rule-active` | The rule under the mouse, and the rule that you drag |
@@ -574,9 +574,9 @@ COLORTERM=truecolor mu client
 
 ## The keys table
 
-Each line of `[keys]` binds one key to one entry. An entry is one thing that the client can do, such as `focus-next` or `send`. The help of the client lists each entry with what it does. To open the help, press F1 or run `/help`. A binding replaces the default binding of that key. The value `none` removes the binding, so the key does nothing. Each key that no layer names keeps its default.
+Each line of `[keys]` binds one key to one entry. An entry is one thing that the client can do, such as `world-next` or `editor-send`. The help of the client lists each entry with what it does, and the page [The client commands](/guides/commands/) lists each entry with its group and its keys. To open the help, press F1 or run `/help-toggle`. A binding replaces the default binding of that key. The value `none` removes the binding, so the key does nothing. Each key that no layer names keeps its default.
 
-An entry that needs a world, such as `focus`, cannot go on a key. Run it as a command instead, such as `/focus beta/bryn`.
+An entry that needs a world, such as `world-switch`, cannot go on a key. Run it as a command instead, such as `/world-switch beta/bryn`.
 
 ### The keys of a modal
 
@@ -599,25 +599,24 @@ A modal is a box that the client draws over its panes, such as the help. While a
 | `modal-up`, `modal-down` | Move the selection by one row |
 | `modal-page-up`, `modal-page-down` | Move the selection by one page |
 | `modal-top`, `modal-bottom` | Move the selection to the first or the last row |
-| `search-kinds` | In the search view, change the kinds of line |
+| `search-kind-next` | In the search view, change the kinds of line |
 | `search-older`, `search-newer` | In the search view, go to the next older or the next newer match |
 | `search-mark` | In the search view, mark the selected line, or remove its mark |
 | `search-range` | In the search view, start a range at the selected line, or keep the open range |
-| `search-quote` | In the search view, show the review step of a quote |
-| `search-worlds` | Do nothing. The search view shows the lines of one world. The entry stays so that a layer that binds it stays good |
-| `help` | Open or close the help |
-| `commands` | Open or close the list of commands |
-| `quit` | Leave the client, as in `[keys]` |
+| `search-quote-preview` | In the search view, show the review step of a quote |
+| `help-toggle` | Open or close the help |
+| `commands-toggle` | Open or close the list of commands |
+| `client-quit` | Leave the client, as in `[keys]` |
 
 The modal entries do not run as commands, and `[keys]` cannot bind them. If a layer removes every key of `modal-close`, no key closes a modal. If `[keys.modal]` binds a plain letter, such as `q` above, you cannot type that letter in the filter or the search text.
 
 One key of `[keys]` still applies in the history search. The key of `history-search` moves the selection up by one row. If `[keys.modal]` binds the same key, that binding wins. But a binding to an entry of the search view, such as the default `search-range` on Ctrl+R, does nothing in the history search, so the key still moves the selection up. A key that types a character, such as `~`, goes to the search text instead.
 
-In the search view, the key of `search` does nothing, unless `[keys.modal]` binds the same key. A key of `search` that types a character goes to the search text.
+In the search view, the key of `search-open` does nothing, unless `[keys.modal]` binds the same key. A key of `search-open` that types a character goes to the search text.
 
 ### The keys of the completion menu
 
-The completion menu is the list of matches that Ctrl+Space opens next to the editor. While it is open, the table `[keys.completion]` binds its keys. It uses the same key names, and it merges key by key, as `[keys]` does. It binds only `modal-up`, `modal-down`, `modal-run`, `modal-close`, `modal-erase` and `quit`.
+The completion menu is the list of matches that Ctrl+Space opens next to the editor. While it is open, the table `[keys.completion]` binds its keys. It uses the same key names, and it merges key by key, as `[keys]` does. It binds only `modal-up`, `modal-down`, `modal-run`, `modal-close`, `modal-erase` and `client-quit`.
 
 ```toml
 # clients/global.toml
@@ -626,11 +625,11 @@ The completion menu is the list of matches that Ctrl+Space opens next to the edi
 "up" = "modal-up"
 ```
 
-A key that `[keys.completion]` does not bind closes the menu and then acts as it does with no menu. A printable character is different: it goes to the editor, and the menu stays open. A key bound to `none` does nothing, and the menu stays open. A key that `[keys]` binds to `send` or `send-lines` only closes the menu, so no key in the menu sends a line.
+A key that `[keys.completion]` does not bind closes the menu and then acts as it does with no menu. A printable character is different: it goes to the editor, and the menu stays open. A key bound to `none` does nothing, and the menu stays open. A key that `[keys]` binds to `editor-send` or `editor-send-lines` only closes the menu, so no key in the menu sends a line.
 
 ### The keys of arrange mode
 
-Arrange mode is the mode that Alt+L starts, to move the blocks of the screen. The guide [The layout of the client](/guides/layouts/) describes it. While the mode is on, the keys of `[keys]` do not apply. The table `[keys.arrange]` binds the keys of the mode instead. It uses the same key names and the value `none`, and it merges key by key, as `[keys]` does. It binds only the arrange entries, `undo` and `quit`.
+Arrange mode is the mode that Alt+L starts, to move the blocks of the screen. The guide [The layout of the client](/guides/layouts/) describes it. While the mode is on, the keys of `[keys]` do not apply. The table `[keys.arrange]` binds the keys of the mode instead. It uses the same key names and the value `none`, and it merges key by key, as `[keys]` does. It binds only the arrange entries, `editor-undo` and `client-quit`.
 
 ```toml
 # clients/global.toml
@@ -652,9 +651,9 @@ These are the arrange entries:
 | `arrange-hide` | Hides the pick |
 | `arrange-add` | Lists the blocks that the layout can take. A pick key of the list picks one |
 
-The slots of the pick entries follow the blocks in the order of the screen. Each block shows the first key of its pick entry as its mark, in uppercase, such as `A` or `F2`. A block whose pick entry has no key shows no mark, but a drag can still move it. The last row of the mode names the keys of the arrange keymap. In the mode, `undo` takes back the last change of the mode, and not the text of the editor.
+The slots of the pick entries follow the blocks in the order of the screen. Each block shows the first key of its pick entry as its mark, in uppercase, such as `A` or `F2`. A block whose pick entry has no key shows no mark, but a drag can still move it. The last row of the mode names the keys of the arrange keymap. In the mode, `editor-undo` takes back the last change of the mode, and not the text of the editor.
 
-A key with modifiers and no binding runs the binding of the same key with no modifiers, so Ctrl+A picks as `a` does. Bind the key to `none` to stop that. The arrange entries do not run as commands, and `[keys]` cannot bind them. If you bind a letter to another entry, that letter no longer picks its block, and the last row names the pick keys `marks`. If a layer removes every key of `arrange-save`, `arrange-cancel` and `quit`, no key ends the mode. Then only a new configuration ends it.
+A key with modifiers and no binding runs the binding of the same key with no modifiers, so Ctrl+A picks as `a` does. Bind the key to `none` to stop that. The arrange entries do not run as commands, and `[keys]` cannot bind them. If you bind a letter to another entry, that letter no longer picks its block, and the last row names the pick keys `marks`. If a layer removes every key of `arrange-save`, `arrange-cancel` and `client-quit`, no key ends the mode. Then only a new configuration ends it.
 
 ### Default keys
 
@@ -845,27 +844,27 @@ A control character, such as a tab or a carriage return, is not a key name. Use 
 
 ### Key sequences
 
-A key sequence is two to four keys that you press one after the other. In `[keys]`, write the key names of the sequence with one space between them, such as `"ctrl+o w" = "focus-next"`. The first key of a sequence can also be the word `leader`. The word stands for each key that runs the entry `leader`. By default, Ctrl+G runs `leader`. So `"leader l n" = "layout-next"` means Ctrl+G, then L, then N.
+A key sequence is two to four keys that you press one after the other. In `[keys]`, write the key names of the sequence with one space between them, such as `"ctrl+o w" = "world-next"`. The first key of a sequence can also be the word `leader`. The word stands for each key that runs the entry `leader-start`. By default, Ctrl+G runs `leader-start`. So `"leader l n" = "layout-next"` means Ctrl+G, then L, then N.
 
 ```toml
 # clients/global.toml
 [keys]
-"ctrl+o" = "leader"
+"ctrl+o" = "leader-start"
 "ctrl+g" = "none"
-"leader x" = "layout-plan"
+"leader x" = "plan-show"
 ```
 
-This layer moves the leader to Ctrl+O, and binds `leader x` to `layout-plan`. The default sequences then start with Ctrl+O. The entry `leader` can also run from the list of commands, or as the command `/leader`.
+This layer moves the leader to Ctrl+O, and binds `leader x` to `plan-show`. The default sequences then start with Ctrl+O. The entry `leader-start` can also run from the list of commands, or as the command `/leader-start`.
 
 After the first key of a sequence, the client waits for the next key. The wait has no time limit. While a sequence waits, the statusline shows the keys so far and each next key. A next key that ends a sequence shows the entry that it runs. A next key that goes on shows the group of the entries after it, or `more` for entries of more than one group:
 
 ```text
-leader: f Focus  w Worlds  p Panes  l Layouts  s Scroll  h help  c commands
+leader: w Worlds  e Editor  p Blocks  l more  s more  h help-toggle  c commands-toggle
 ```
 
 A key that is not a next key ends the wait. The client then drops that key, so it does nothing else. Esc, Ctrl+C and Ctrl+D also end the wait and do nothing else. So to quit during a wait, press Ctrl+C two more times. A press of a mouse button, a step of the mouse wheel and a paste also end the wait. Then they act as they do with no wait. A move of the mouse and output from a world do not end the wait. A later key of a sequence can have a modifier held, such as Shift+F. If no sequence names it, it runs as the same key with no modifier.
 
-The help lists each sequence of an entry after its single keys, such as `alt+right, alt+down, ctrl+g f n`. The help shows the word `leader` as the key that runs `leader`.
+The help lists each sequence of an entry after its single keys, such as `alt+right, alt+down, ctrl+g w n`. The help shows the word `leader` as the key that runs `leader-start`.
 
 Only `[keys]` takes a key sequence. These key sequences make their layer bad:
 
@@ -873,10 +872,10 @@ Only `[keys]` takes a key sequence. These key sequences make their layer bad:
 - `esc` after the first key. Esc always ends a wait.
 - A wheel name in a sequence.
 - More than four keys, a space at an end, or two spaces in a row. To name the space bar, write `space`.
-- A sequence bound to `leader`.
+- A sequence bound to `leader-start`.
 - A sequence in `[keys.modal]`, `[keys.completion]` or `[keys.arrange]`.
 
-A key cannot both run an entry and start a sequence. If one layer binds a key and also a sequence whose first keys are that key, the layer is bad, such as `ctrl+o` and `ctrl+o w`. If a later layer binds such a key, only the binding of the later layer applies. The defaults count as the earliest layer. For example, a layer with `"ctrl+g x" = "focus-next"` removes the default leader on Ctrl+G. The word `leader` clashes only with the word `leader`.
+A key cannot both run an entry and start a sequence. If one layer binds a key and also a sequence whose first keys are that key, the layer is bad, such as `ctrl+o` and `ctrl+o w`. If a later layer binds such a key, only the binding of the later layer applies. The defaults count as the earliest layer. For example, a layer with `"ctrl+g x" = "world-next"` removes the default leader on Ctrl+G. The word `leader` clashes only with the word `leader`.
 
 `"none"` on a key sequence removes the sequence. The help and the statusline then no longer list it.
 
@@ -892,9 +891,9 @@ The key Alt+E runs `editor-next`, which gives the input focus to the next editor
 
 Some terminals do not send each key. In Terminal.app on macOS, the Option key types a character unless the setting "Use Option as Meta key" is on. So Alt+1 to Alt+9, Alt+Home and Alt+End do not reach the client. Terminal.app also sends Ctrl+Shift+Z as Ctrl+Z, so the key runs undo and not redo. In such a terminal, bind those entries to other keys in `[keys]`.
 
-Terminal.app and Ghostty on macOS send Option+Left and Option+Right as the word moves Esc B and Esc F by default. So these keys move the cursor by one word in the editor, and do not move the focus. In such a terminal, Alt+Up and Alt+Down, and the sequences `leader f n` and `leader f p`, still move the focus. The client reads Alt and an arrow only from the code `CSI 1;3` and the letter of the arrow, which most terminals send. A terminal that sends Esc and then the code of the arrow gives the client Esc and some typed text.
+Terminal.app and Ghostty on macOS send Option+Left and Option+Right as the word moves Esc B and Esc F by default. So these keys move the cursor by one word in the editor, and do not switch the world. In such a terminal, Alt+Up and Alt+Down, and the sequences `leader w n` and `leader w p`, still switch the world. The client reads Alt and an arrow only from the code `CSI 1;3` and the letter of the arrow, which most terminals send. A terminal that sends Esc and then the code of the arrow gives the client Esc and some typed text.
 
-A terminal without the kitty keyboard protocol sends Ctrl+Shift+P as Ctrl+P, so the key runs `history-prev` and does not open the list of commands. In such a terminal, run `/commands`, or bind `commands` to another key in `[keys]` and `[keys.modal]`.
+A terminal without the kitty keyboard protocol sends Ctrl+Shift+P as Ctrl+P, so the key runs `history-prev` and does not open the list of commands. In such a terminal, run `/commands-toggle`, or bind `commands-toggle` to another key in `[keys]` and `[keys.modal]`.
 
 ## A bad layer
 
@@ -906,8 +905,10 @@ These layers are bad:
 - A file that is not TOML. The notice names the file and the line.
 - An unknown field or table, such as `[server]`, or a value of the wrong type. The notice names the file and the field.
 - An `echo` value that is not `show`, `dim` or `hide`.
-- A layer with a bad binding. The notice names the file and the binding. These bindings are bad: a bad key name, an unknown entry, and an entry that needs a world. A modal entry in `[keys]` is bad, and so is an entry other than a modal entry, `help`, `commands` and `quit` in `[keys.modal]`. An entry other than `modal-up`, `modal-down`, `modal-run`, `modal-close`, `modal-erase` and `quit` in `[keys.completion]` is bad. An arrange entry in `[keys]`, `[keys.modal]` or `[keys.completion]` is bad, and so is an entry other than an arrange entry, `undo` and `quit` in `[keys.arrange]`. A table in `[keys]` other than `modal`, `completion` and `arrange`, such as `[keys.editor]`, is also bad. Two names of the same key in one layer are also bad, such as `ctrl+shift+z` and `shift+ctrl+z`. The part [Key sequences](#key-sequences) lists the bad key sequences.
+- A layer with a bad binding. The notice names the file and the binding. These bindings are bad: a bad key name, an unknown entry, and an entry that needs a world. A modal entry in `[keys]` is bad, and so is an entry other than a modal entry, `help-toggle`, `commands-toggle` and `client-quit` in `[keys.modal]`. An entry other than `modal-up`, `modal-down`, `modal-run`, `modal-close`, `modal-erase` and `client-quit` in `[keys.completion]` is bad. An arrange entry in `[keys]`, `[keys.modal]` or `[keys.completion]` is bad, and so is an entry other than an arrange entry, `editor-undo` and `client-quit` in `[keys.arrange]`. A table in `[keys]` other than `modal`, `completion` and `arrange`, such as `[keys.editor]`, is also bad. Two names of the same key in one layer are also bad, such as `ctrl+shift+z` and `shift+ctrl+z`. The part [Key sequences](#key-sequences) lists the bad key sequences.
 - A file under `clients/` that is not one of the layer files, such as `clients/extra.toml` or `clients/os/windows.toml`.
+
+A layer that binds a key to an old name of an entry, such as `focus-next` or `quit`, is bad too. The notice of such a layer ends with `old form, step command-names: run mu migrate --apply`. Run `mu migrate --apply` once, and the step writes the new name of each entry into the layer. It keeps each key and each comment. The page [Command names](/decisions/command-names/) lists the old names with their new names.
 
 ## See the configuration of a client
 
@@ -931,7 +932,7 @@ mu config reload
 
 `mu config reload` takes the flag `--server` with the same rules as `mu client`. It never starts a server. The server applies the new client layers, and each attached client gets its new keys, echo line, layout, tab label and statusline.
 
-The server also applies the worlds, and each attached client follows its list. A new world gets a tab. A removed world loses its tab, and the focus moves from it to the next world. A notice names the world that left and the world that has the focus. The client keeps the lines, the editor text and the history of that world, and shows them if the world comes back. The page [Configuration](/guides/configuration/) tells what a reload does with each world, and the lines that the command prints.
+The server also applies the worlds, and each attached client follows its list. A new world gets a tab. A removed world loses its tab, and the next world becomes the current world. A notice names the world that left and the new current world. The client keeps the lines, the editor text and the history of that world, and shows them if the world comes back. The page [Configuration](/guides/configuration/) tells what a reload does with each world, and the lines that the command prints.
 
 The server does not apply a change to `server.toml`. If that file changed after the start of the server, the command prints one line on stdout: `server.toml: the change applies at the restart of the server`. To apply the change, run `mu server restart`. The guide [The server process](/guides/server/) tells what a restart keeps.
 

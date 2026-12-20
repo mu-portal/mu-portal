@@ -14,7 +14,7 @@ A client of `mu` is a stack of layers, from the wire to the screen. Each layer i
 | Wire | `mu-proto` | The messages and the service | Generated code |
 | Transport | `mu-client` | How a client reaches a server | A trait, because more than one transport will ship |
 | Connection | `mu-client` | The rules of the connection | One concrete type |
-| Screen rules | `mu-model` | The worlds, the focus, the lines of each pane, the history, the layouts and the shared commands | One concrete type, and one trait that the client implements |
+| Screen rules | `mu-model` | The worlds, the current world, the lines of each pane, the history, the layouts and the shared commands | One concrete type, and one trait that the client implements |
 | View | `mu-tui`, and later the native app | What a person sees and types | One for each client |
 
 The [target architecture](/architecture/target/) shows which layers are built.
@@ -59,18 +59,18 @@ The Unix socket is the one implementation that ships, `UnixTransport`. The contr
 
 ### The screen rules have one interface
 
-`mu-model` holds the rules that each client of the player shares. They say which world has the focus, which pane gets a line, which command a text runs, and what a notice says. It draws nothing. A client uses it through three things:
+`mu-model` holds the rules that each client of the player shares. They say which world is the current world, which pane gets a line, which command a text runs, and what a notice says. It draws nothing. A client uses it through three things:
 
 - The snapshot gives the state in one copy: the worlds, the panes, the notices and the layout. It holds no line. It has a number, and each change has the next one.
 - A page gives some lines of one pane. Each line has a number that stays the same while the pane holds the line.
 - The listener gets each change: the new lines of the panes, or the names of the parts that changed. If a client misses a change, it takes a new snapshot. A gap in the numbers shows a missed change, but only when the next change comes. So a listener that drops a change tells its client at once.
 
-The state of `mu-model` can change before a client draws the change. The player then presses a key for what the screen still shows. So each command and each typed text carries the value `Seen`. It holds the world in focus, the list of the worlds, the id of the notice in the alert bar, and the id of the layout. The client takes it from the snapshot that it showed, and not from a new one. `mu-model` acts on the targets of that value:
+The state of `mu-model` can change before a client draws the change. The player then presses a key for what the screen still shows. So each command and each typed text carries the value `Seen`. It holds the current world, the list of the worlds, the id of the notice in the alert bar, and the id of the layout. The client takes it from the snapshot that it showed, and not from a new one. `mu-model` acts on the targets of that value:
 
-- A text and a command for a world go to the world that the client showed in focus. A walk through the history names its world too.
+- A text and a command for a world go to the world that the client showed as the current world. A walk through the history names its world too.
 - A dismiss removes the notice that the client showed, and a newer notice stays.
 - A step or a number of a focus key counts in the list that the client showed. A step goes past a world that left the list.
-- A change of the layout runs only if the client showed the present layout. Otherwise nothing changes, and a notice says so. A step of a stack stops the same way, with no notice. `/layout use` names its layout, so it always runs.
+- A change of the layout runs only if the client showed the present layout. Otherwise nothing changes, and a notice says so. A step of a stack stops the same way, with no notice. `/layout-use` names its layout, so it always runs.
 
 If the one target of a command is gone, the command changes nothing. It never takes another target in its place.
 

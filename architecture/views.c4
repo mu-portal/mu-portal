@@ -27,7 +27,7 @@ views {
 
   dynamic view keyPress {
     title 'One key press'
-    description 'Enter sends the text of the pose editor to the world in focus.'
+    description 'Enter sends the text of the pose editor to the current world.'
     player -> mu.terminal.loop 'presses Enter'
     mu.terminal.loop -> mu.terminal.keymap 'looks up the key'
     mu.terminal.keymap -> mu.terminal.update 'the entry send'

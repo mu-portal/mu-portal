@@ -69,7 +69,7 @@ rules:
       or adds a noun, a verb or a concept that a player meets, name each docs
       page that it changes - the command reference, the glossary and the
       decision page Command names - and each word that it adds to the
-      dictionary of the commands
+      dictionary of the commands in code
   specs:
     - Write each scenario so that a test on the built binary or on another
       observable output can decide it
