@@ -292,7 +292,7 @@ If an entry names a layout that does not exist, the entry does not apply, and a 
 
 ## Quiet streams
 
-The field `quiet` of a layout names its quiet streams: the streams that never give the notice of a stream with no output.
+The field `quiet` of a layout names its quiet streams: the streams that never give the notice of a stream with no output, and never give the `*` mark of a world tab.
 
 ```toml
 quiet = ["sent", "chan-*"]
@@ -300,7 +300,7 @@ quiet = ["sent", "chan-*"]
 
 - The patterns follow the rules of `show`. An empty list, or no field, makes no stream quiet.
 - A quiet stream that no output shows gives no notice, and the client does not remember its pair. Its lines show in no pane, and they stay in the journal of the server.
-- An output that shows a quiet stream shows its lines as usual.
+- An output that shows a quiet stream shows its lines as usual. But those lines give no `*` mark to the tab of their world. A line that is also in a stream that is not quiet gives the mark, if an output shows it. The guide [The client configuration](/guides/client/#the-unseen-mark) lists the events that give the mark.
 
 For example, this layout shows the echo of your sends beside the output, and keeps the channels quiet:
 

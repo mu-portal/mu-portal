@@ -1,0 +1,3 @@
+schema: spec-driven-reviewed
+created: 2026-12-20
+goal: "The `*` activity mark of a world tab shows for events that the player cannot see. Fix: a world gets the mark only for a line that a pane of its layout shows, in a stream that is not quiet. A line that shows in a pane still marks. Ask before you settle them: does a prompt with text count as news? A disconnect? A returned send?"

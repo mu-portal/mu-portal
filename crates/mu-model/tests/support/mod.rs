@@ -150,6 +150,12 @@ impl Rig {
         self.feed(ClientEvent::Event(event));
     }
 
+    /// Gives `event` to the core as the next event of the stream, whatever number it holds.
+    pub fn next_event(&self, event: Event) {
+        let seq = self.seq.get() + 1;
+        self.give_event(Event { seq, ..event });
+    }
+
     /// The stream gives a `typed` event `text` of `world`. Gives its number.
     pub fn typed(&self, world: &str, text: &str) -> u64 {
         let seq = self.seq.get() + 1;
@@ -274,6 +280,16 @@ impl Rig {
         let worlds = worlds.iter().map(|id| World {
             id: (*id).to_owned(),
             state: WorldState::WORLD_STATE_CONNECTED.into(),
+            ..Default::default()
+        });
+        self.port.feed(Input::Listed(Ok(worlds.collect())));
+    }
+
+    /// The server lists `worlds`, each in its state.
+    pub fn list_states(&self, worlds: &[(&str, WorldState)]) {
+        let worlds = worlds.iter().map(|(id, state)| World {
+            id: (*id).to_owned(),
+            state: (*state).into(),
             ..Default::default()
         });
         self.port.feed(Input::Listed(Ok(worlds.collect())));

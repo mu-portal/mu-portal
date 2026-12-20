@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'The `*` mark of a world tab now shows only for news: a line of the game, a prompt with visible text or a line of a script that an output of the layout shows in a stream that is not quiet, a lost connection, or a text that the server gives back. A connect, a login, a failed attempt to reconnect, a message, a script error and a line that no output shows no longer mark. Breaking: a quiet stream now also stops the mark, even in an output that shows it, and the echo of a send no longer marks, also with `echo = "hide"`.'
+time: 2026-12-20T16:49:37.691083-05:00

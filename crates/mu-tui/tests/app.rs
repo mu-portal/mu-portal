@@ -2822,13 +2822,16 @@ fn hide() {
 }
 
 #[test]
-fn a_hidden_echo_marks_a_world_out_of_focus() {
-    let mut app = two_worlds().with_echo(mu_config::Echo::Hide);
+fn a_hidden_echo_gives_no_mark() {
+    // An output shows `sent` and no stream is quiet, so only the kind of the event stops the mark:
+    // a send of the player is no news, whatever the style of the echo.
+    let mut app = two_worlds();
+    with_echo_layout(&mut app, SENT_WITH_TABS, "hide");
     press(&mut app, alt(KeyCode::Right));
     press(&mut app, alt(KeyCode::Left));
     assert_eq!(top(&mut app), "[alpha/aria] beta/bryn");
     on_event(&mut app, player("beta/bryn", "hello"));
-    assert_eq!(top(&mut app), "[alpha/aria] beta/bryn*");
+    assert_eq!(top(&mut app), "[alpha/aria] beta/bryn");
 }
 
 #[test]

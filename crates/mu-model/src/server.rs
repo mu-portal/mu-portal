@@ -7,7 +7,10 @@ use mu_config::stream::{StreamName, Streams};
 use mu_proto::{Event, EventKind, GetClientConfigResponse, Source, World as ProtoWorld};
 
 use crate::convert::{convert, offset};
-use crate::edge::{Level, LineKind, Owner, Sender, StatePart, StyleRun, StyledText, TextStyle};
+use crate::edge::{
+    Level, LineKind, Owner, PaneKey, Sender, StatePart, StyleRun, StyledText, TextStyle,
+    WorldStatus,
+};
 use crate::input::{ControlError, Effect, Input, LayoutError, NextLayout};
 use crate::load::Load;
 use crate::state::State;
@@ -181,23 +184,22 @@ impl State {
         if matches!(inserted, Inserted::New(_)) {
             self.list_worlds();
         }
-        // An anti-idle line and a line of a stream of mu are no activity.
-        let internal = !event.streams.is_empty()
-            && Streams::from_wire(&event.streams)
-                .names()
-                .iter()
-                .all(StreamName::is_internal);
-        let marked = !is_anti_idle(event) && !internal && self.session.mark_unseen(index);
-        if self.session.at_mut(index).note(event) || marked {
+        // A disconnect of a connected world gives the mark, whatever the outputs show. The state
+        // is the one before `note` takes the event.
+        let lost = event.kind.as_known() == Some(EventKind::EVENT_KIND_DISCONNECTED)
+            && self.session.at(index).state() == WorldStatus::Connected;
+        if self.session.at_mut(index).note(event) {
             self.outbox.mark(StatePart::Worlds);
         }
         // The list gives the state after a connect or a disconnect, such as the wait for the next
-        // attempt.
+        // attempt. A list that is with the server can be older than the event, so the core asks
+        // again after it.
         if matches!(
             event.kind.as_known(),
             Some(EventKind::EVENT_KIND_CONNECTED | EventKind::EVENT_KIND_DISCONNECTED)
         ) {
-            self.list_worlds();
+            let goes = self.session.ask_again();
+            self.list_if(goes);
         }
         let id = self.session.at(index).id().to_owned();
         let streams = if is_echo(event) {
@@ -206,6 +208,10 @@ impl State {
             Streams::from_wire(&event.streams)
         };
         let (keys, missing) = self.route(Some(&id), streams.names());
+        if (lost || self.is_news(index, event, &streams, &keys)) && self.session.mark_unseen(index)
+        {
+            self.outbox.mark(StatePart::Worlds);
+        }
         let owner = Owner::World(id.clone());
         if event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT) && is_game(event) {
             // A prompt is the unfinished line of each pane of its world that shows one of its
@@ -256,6 +262,46 @@ impl State {
                 );
             }
         }
+    }
+
+    /// Whether `event` of the world at `index` is news that gives the unseen mark: a line of the
+    /// game, a prompt with visible text, or a line that a script records for the player, which an
+    /// output of the layout of the world shows in one of its `streams` that is neither quiet nor a
+    /// stream of mu. The streams that are not quiet can route to an output that omits another
+    /// stream of the event, so only a pane that is also in `keys`, the panes that show the whole
+    /// event, counts. A shared pane of a set of worlds shows no prompt, so it does not count for one.
+    fn is_news(&self, index: usize, event: &Event, streams: &Streams, keys: &[PaneKey]) -> bool {
+        let world = self.session.at(index);
+        let prompt = event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT);
+        let counts = match event.kind.as_known() {
+            Some(EventKind::EVENT_KIND_LINE) => is_game(event),
+            Some(EventKind::EVENT_KIND_PROMPT) => {
+                is_game(event)
+                    && !convert(&event.text, &mut world.style())
+                        .text
+                        .trim()
+                        .is_empty()
+            }
+            Some(EventKind::EVENT_KIND_CUSTOM) => true,
+            Some(EventKind::EVENT_KIND_ECHO) => {
+                event.source.as_known() == Some(Source::SOURCE_SCRIPT)
+            }
+            _ => false,
+        };
+        if !counts || keys.is_empty() {
+            return false;
+        }
+        let layout = self.layouts.of(Some(world.id()));
+        let loud: Vec<StreamName> = streams
+            .names()
+            .iter()
+            .filter(|name| !name.is_internal() && !layout.is_quiet(name))
+            .cloned()
+            .collect();
+        let (loud_keys, _) = self.route(Some(world.id()), &loud);
+        keys.iter().any(|key| {
+            loud_keys.contains(key) && !(prompt && matches!(key.owner, Owner::Worlds(_)))
+        })
     }
 
     /// The kind and the rows of `event`, an event of the world at `index` that is no prompt. None
