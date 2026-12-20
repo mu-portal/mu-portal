@@ -377,6 +377,25 @@ fn layer_rule(path: &str) -> Result<(), String> {
     Err(not_a_layer())
 }
 
+/// The reason that the entry at `path` under `clients/` does not load, or none for a good layer
+/// or layout file.
+pub(crate) fn client_error(path: &str, entry: &SnapEntry) -> Option<String> {
+    match state(path, entry) {
+        State::Bad(notice) => Some(notice.text),
+        State::Good(_) | State::Layout(_) => None,
+    }
+}
+
+/// Whether `path` is the path of a layout file.
+pub(crate) fn is_layout_path(path: &str) -> bool {
+    layout_file(path).is_some()
+}
+
+/// Whether `path` is the path of a client layer.
+pub(crate) fn is_layer_path(path: &str) -> bool {
+    layer_rule(path).is_ok()
+}
+
 /// What the entry at `path` under `clients/` holds.
 fn state(path: &str, entry: &SnapEntry) -> State {
     let bad = |reason: &str| State::Bad(Notice::new(path, reason));
