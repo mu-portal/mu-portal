@@ -3168,8 +3168,6 @@ fn command(client: &mut PtyClient, text: &str) {
     client.send(format!("{text}\r").as_bytes());
 }
 
-/// Presses Esc to remove the alert bar over the top row of `main`, and waits until the alert bar goes.
-/// The alert bar is the only row that the client draws in reverse.
 /// Dismisses the alert bar, then asserts that the pane of `main`, left of the rule, holds one
 /// warning, and that its text holds each of `texts`, with no whitespace.
 async fn one_warning_in_main(client: &mut PtyClient, texts: &[&str]) {
@@ -3184,6 +3182,8 @@ async fn one_warning_in_main(client: &mut PtyClient, texts: &[&str]) {
     );
 }
 
+/// Presses Esc to remove the alert bar over the top row of `main`, and waits until the alert bar goes.
+/// The alert bar is the only row that the client draws in reverse.
 async fn dismiss(client: &mut PtyClient) {
     client.send(b"\x1b");
     client
