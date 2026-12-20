@@ -6,7 +6,7 @@ The registry of the terminal client (`crates/mu-tui/src/registry.rs`) holds ever
 
 The change doctor (#256) adds `mu migrate` and an ordered list `STEPS` of configuration migration steps in `crates/mu-server/src/migrate.rs`. A step has a name, the files it reads, a `find` that detects the old form by content, and an `apply` that edits a `toml_edit` document. The builder follows the fields of the merged doctor code. A bad client layer whose `find` matches gets a notice that ends with `old form, step <name>: run mu migrate --apply`. Before a run writes, it loads the new text with the client-layer check, so the new names must be valid in the same build as the step.
 
-The main specs still write some layout commands in an older form with a space, such as `/pane hide` and `/layout here`. The code takes only the forms with `-`. The deltas write the new names, so this drift ends with the change. The deltas also reword each requirement that says "the focus" for the world in play, and the notice texts `no world has the focus` and `the focus moved` become `there is no current world` and `the current world changed`.
+The main specs still write some layout commands in an older form with a space, such as `/pane hide` and `/layout here`. The code also joined the two words of such a command into an entry name. The change removes that join, so only the forms with `-` run. The deltas write the new names, so this drift ends with the change. The deltas also reword each requirement that says "the focus" for the world in play, and the notice texts `no world has the focus` and `the focus moved` become `there is no current world` and `the current world changed`.
 
 ## Goals / Non-Goals
 

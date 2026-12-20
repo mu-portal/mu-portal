@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the history search of the client: a modal that lists the input history of the world in focus, narrows it with typed text, and puts the selected text in the editor.
+Defines the history search of the client: a modal that lists the input history of the current world, narrows it with typed text, and puts the selected text in the editor.
 
 ## Requirements
 

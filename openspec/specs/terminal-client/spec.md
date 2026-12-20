@@ -1,7 +1,7 @@
 # terminal-client Specification
 
 ## Purpose
-Defines what the plain terminal client shows and sends: the list of worlds, the lines of the world in focus, one input line, and the keys that move the focus.
+Defines what the plain terminal client shows and sends: the list of worlds, the lines of the current world, one input line, and the keys that change the current world.
 
 ## Requirements
 
