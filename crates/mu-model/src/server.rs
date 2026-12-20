@@ -8,7 +8,8 @@ use mu_proto::{Event, EventKind, GetClientConfigResponse, Source, World as Proto
 
 use crate::convert::{convert, offset};
 use crate::edge::{
-    Level, LineKind, Owner, Sender, StatePart, StyleRun, StyledText, TextStyle, WorldStatus,
+    Level, LineKind, Owner, PaneKey, Sender, StatePart, StyleRun, StyledText, TextStyle,
+    WorldStatus,
 };
 use crate::input::{ControlError, Effect, Input, LayoutError, NextLayout};
 use crate::load::Load;
@@ -203,7 +204,8 @@ impl State {
             Streams::from_wire(&event.streams)
         };
         let (keys, missing) = self.route(Some(&id), streams.names());
-        if (lost || self.is_news(&id, event, &streams)) && self.session.mark_unseen(index) {
+        if (lost || self.is_news(index, event, &streams, &keys)) && self.session.mark_unseen(index)
+        {
             self.outbox.mark(StatePart::Worlds);
         }
         let owner = Owner::World(id.clone());
@@ -258,33 +260,42 @@ impl State {
         }
     }
 
-    /// Whether `event` of `world` is news that gives the unseen mark: a line of the game, a prompt
-    /// with text, or a line that a script records for the player, which a pane of the layout of
-    /// `world` shows in one of its `streams` that is neither quiet nor a stream of mu. A pane of
-    /// all worlds shows no prompt, so it does not count for one.
-    fn is_news(&self, world: &str, event: &Event, streams: &Streams) -> bool {
+    /// Whether `event` of the world at `index` is news that gives the unseen mark: a line of the
+    /// game, a prompt with visible text, or a line that a script records for the player, which an
+    /// output of the layout of the world shows in one of its `streams` that is neither quiet nor a
+    /// stream of mu. `keys` are the panes that show the event, so an output that omits one of its
+    /// streams does not count. A pane of all worlds shows no prompt, so it does not count for one.
+    fn is_news(&self, index: usize, event: &Event, streams: &Streams, keys: &[PaneKey]) -> bool {
+        let world = self.session.at(index);
         let prompt = event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT);
         let counts = match event.kind.as_known() {
             Some(EventKind::EVENT_KIND_LINE) => is_game(event),
-            Some(EventKind::EVENT_KIND_PROMPT) => is_game(event) && !event.text.is_empty(),
+            Some(EventKind::EVENT_KIND_PROMPT) => {
+                is_game(event)
+                    && !convert(&event.text, &mut world.style())
+                        .text
+                        .trim()
+                        .is_empty()
+            }
             Some(EventKind::EVENT_KIND_CUSTOM) => true,
             Some(EventKind::EVENT_KIND_ECHO) => {
                 event.source.as_known() == Some(Source::SOURCE_SCRIPT)
             }
             _ => false,
         };
-        if !counts {
+        if !counts || keys.is_empty() {
             return false;
         }
-        let layout = self.layouts.of(Some(world));
+        let layout = self.layouts.of(Some(world.id()));
         let loud: Vec<StreamName> = streams
             .names()
             .iter()
             .filter(|name| !name.is_internal() && !layout.is_quiet(name))
             .cloned()
             .collect();
-        let (keys, _) = self.route(Some(world), &loud);
-        keys.iter().any(|key| !prompt || key.owner != Owner::All)
+        let (loud_keys, _) = self.route(Some(world.id()), &loud);
+        keys.iter()
+            .any(|key| loud_keys.contains(key) && (!prompt || key.owner != Owner::All))
     }
 
     /// The kind and the rows of `event`, an event of the world at `index` that is no prompt. None

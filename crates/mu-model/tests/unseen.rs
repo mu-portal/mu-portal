@@ -1,4 +1,4 @@
-//! The unseen mark of a world: which events of a world without the focus give it.
+//! The unseen mark of a world: which events of a world that is not the current world give it.
 
 mod support;
 
@@ -11,8 +11,8 @@ fn unseen(rig: &Rig, world: &str) -> bool {
     rig.snapshot().world(world).expect("a world").unseen
 }
 
-/// Gives `act` to a core where `alpha/aria` has the focus and `beta/bryn` has no mark yet, and
-/// says whether `beta/bryn` has the mark after it.
+/// Gives `act` to a core where `alpha/aria` is the current world and `beta/bryn` has no mark yet,
+/// and says whether `beta/bryn` has the mark after it.
 fn marks(rig: &Rig, act: impl FnOnce(&Rig)) -> bool {
     let snapshot = rig.snapshot();
     assert_eq!(snapshot.focus.as_deref(), Some(ARIA));
@@ -54,9 +54,16 @@ fn disconnected() -> Event {
 /// A core whose layout has the one output `main`, which shows `shown` and the notices, and the
 /// quiet streams `quiet`.
 fn with_streams(shown: &[&str], quiet: &[&str]) -> Rig {
+    with_layout(shown, &[], quiet, &[])
+}
+
+/// A core whose layout has the output `main`, which shows `shown` and the notices and omits
+/// `omitted`, the quiet streams `quiet`, and, unless `everywhere` is empty, the output `all` of
+/// every world, which shows `everywhere`.
+fn with_layout(shown: &[&str], omitted: &[&str], quiet: &[&str], everywhere: &[&str]) -> Rig {
     let owned = |texts: &[&str]| texts.iter().map(ToString::to_string).collect::<Vec<_>>();
+    let mut place = owned(&["output", "editor below main"]);
     let mut file = LayoutFile {
-        place: owned(&["output", "editor below main"]),
         quiet: owned(quiet),
         ..Default::default()
     };
@@ -64,9 +71,22 @@ fn with_streams(shown: &[&str], quiet: &[&str]) -> Rig {
         "main".to_owned(),
         TableFile {
             show: Some([owned(shown), owned(&["notices"])].concat()),
+            omit: owned(omitted),
             ..Default::default()
         },
     );
+    if !everywhere.is_empty() {
+        place.push("output as all right of main".to_owned());
+        file.outputs.insert(
+            "all".to_owned(),
+            TableFile {
+                show: Some(owned(everywhere)),
+                all_worlds: true,
+                ..Default::default()
+            },
+        );
+    }
+    file.place = place;
     let rig = Rig::with_config(GetClientConfigResponse {
         layout_name: "mine".to_owned(),
         layout: mu_model::plan_message(file).into(),
@@ -74,6 +94,15 @@ fn with_streams(shown: &[&str], quiet: &[&str]) -> Rig {
     });
     assert_eq!(rig.port.kept_notices(), []);
     rig
+}
+
+fn prompt_in(text: &str, streams: &[&str]) -> Event {
+    event(
+        EventKind::EVENT_KIND_PROMPT,
+        Source::SOURCE_GAME,
+        text,
+        streams,
+    )
 }
 
 #[test]
@@ -89,7 +118,7 @@ fn a_shown_line_of_another_stream_marks() {
 }
 
 #[test]
-fn a_line_that_no_pane_shows_does_not_mark() {
+fn a_line_that_no_output_shows_does_not_mark() {
     let rig = with_streams(&["main"], &[]);
     assert!(!marks(&rig, |rig| rig.line_in(BRYN, "hidden", &["chat"])));
 }
@@ -117,15 +146,9 @@ fn a_prompt_with_text_marks() {
 }
 
 #[test]
-fn a_prompt_that_no_pane_shows_does_not_mark() {
+fn a_prompt_that_no_output_shows_does_not_mark() {
     let rig = with_streams(&["main"], &[]);
-    let prompt = event(
-        EventKind::EVENT_KIND_PROMPT,
-        Source::SOURCE_GAME,
-        "> ",
-        &["chat"],
-    );
-    assert!(!marks(&rig, |rig| rig.next_event(prompt)));
+    assert!(!marks(&rig, |rig| rig.next_event(prompt_in("> ", &["chat"]))));
 }
 
 #[test]
@@ -187,7 +210,7 @@ fn a_login_does_not_mark() {
 }
 
 #[test]
-fn a_custom_event_that_a_pane_shows_marks() {
+fn a_custom_event_that_an_output_shows_marks() {
     let rig = Rig::new();
     let custom = event(
         EventKind::EVENT_KIND_CUSTOM,
@@ -199,7 +222,7 @@ fn a_custom_event_that_a_pane_shows_marks() {
 }
 
 #[test]
-fn a_custom_event_that_no_pane_shows_does_not_mark() {
+fn a_custom_event_that_no_output_shows_does_not_mark() {
     let rig = with_streams(&["main"], &[]);
     let custom = event(
         EventKind::EVENT_KIND_CUSTOM,
@@ -253,7 +276,7 @@ fn the_echo_of_a_send_does_not_mark() {
 }
 
 #[test]
-fn the_echo_of_a_send_that_a_pane_shows_does_not_mark() {
+fn the_echo_of_a_send_that_an_output_shows_does_not_mark() {
     let rig = with_streams(&["main", "sent"], &[]);
     assert!(!marks(&rig, |rig| rig.next_event(sent_event(BRYN, 0, "look"))));
 }
@@ -268,4 +291,75 @@ fn an_echo_event_does_not_mark() {
         &["main"],
     );
     assert!(!marks(&rig, |rig| rig.next_event(echo)));
+}
+
+#[test]
+fn a_line_that_an_omit_hides_does_not_mark() {
+    let rig = with_layout(&["main", "chat"], &["chat"], &["chat"], &[]);
+    assert!(!marks(&rig, |rig| rig.line_in(
+        BRYN,
+        "hidden",
+        &["main", "chat"]
+    )));
+}
+
+#[test]
+fn a_line_that_only_an_output_of_all_worlds_shows_marks() {
+    let rig = with_layout(&["main"], &[], &[], &["chat"]);
+    assert!(marks(&rig, |rig| rig.line_in(BRYN, "news", &["chat"])));
+}
+
+#[test]
+fn a_prompt_that_only_an_output_of_all_worlds_shows_does_not_mark() {
+    let rig = with_layout(&["main"], &[], &[], &["chat"]);
+    assert!(!marks(&rig, |rig| rig.next_event(prompt_in("> ", &["chat"]))));
+}
+
+#[test]
+fn a_prompt_of_only_a_color_code_does_not_mark() {
+    let rig = Rig::new();
+    assert!(!marks(&rig, |rig| rig.prompt(BRYN, "\u{1b}[1m")));
+}
+
+#[test]
+fn a_line_with_a_bad_stream_name_marks() {
+    let rig = Rig::new();
+    assert!(marks(&rig, |rig| rig.line_in(BRYN, "news", &["Bad Name!"])));
+}
+
+#[test]
+fn a_lost_connection_that_no_output_shows_marks() {
+    let rig = with_streams(&["chat"], &[]);
+    rig.next_event(connected());
+    assert!(marks(&rig, |rig| rig.next_event(disconnected())));
+}
+
+#[test]
+fn a_line_of_the_current_world_does_not_mark() {
+    let rig = Rig::new();
+    assert_eq!(rig.snapshot().focus.as_deref(), Some(ARIA));
+    rig.line(ARIA, "news");
+    assert!(!unseen(&rig, ARIA));
+}
+
+#[test]
+fn a_lost_connection_of_the_current_world_does_not_mark() {
+    let rig = Rig::new();
+    rig.focus(BRYN);
+    assert_eq!(rig.snapshot().focus.as_deref(), Some(BRYN));
+    rig.next_event(connected());
+    rig.next_event(disconnected());
+    assert!(!unseen(&rig, BRYN));
+}
+
+#[test]
+fn the_send_of_a_script_does_not_mark() {
+    let rig = Rig::new();
+    let send = event(
+        EventKind::EVENT_KIND_INPUT,
+        Source::SOURCE_SCRIPT,
+        "look",
+        &["main"],
+    );
+    assert!(!marks(&rig, |rig| rig.next_event(send)));
 }
