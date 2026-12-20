@@ -393,6 +393,7 @@ fn load_worlds(
     let mut builder = HostBuilder::new(dir, snapshot)
         .secrets(secrets)
         .server_check(check)
+        .migration_steps(mu_server::migrate::STEPS)
         .notices(Box::new(|notice| crate::warn("server", notice)))
         .fake_ids(args.fake_worlds.iter().map(|fake| fake.id.clone()))
         .script_watch(args.script_watch == ScriptWatch::On)

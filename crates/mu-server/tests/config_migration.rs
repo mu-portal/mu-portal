@@ -4,11 +4,21 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
+use connectrpc::client::{ClientConfig, Http2Connection, SharedHttp2Connection};
 use mu_core::world::DirSnapshot;
+use mu_proto as proto;
 use mu_server::migrate::{self, FileKind, MigrateError, Migrated, Step, same_text_twice};
+use mu_server::{Control, HostBuilder, HostError, Identity};
+use tempfile::TempDir;
+use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
 use toml_edit::{DocumentMut, Key, value};
+
+/// How long a test waits for a step of the server.
+const BOUND: Duration = Duration::from_secs(15);
 
 /// Moves the entry `old` of the root table to the key `new`, with its comments and its value.
 fn rename(file: &mut DocumentMut, old: &str, new: &str) {
@@ -58,6 +68,14 @@ const BAD_ECHO: Step = Step {
         set(file, "echo", "loud");
     },
     sample: "echo_mode = \"hide\"\n",
+};
+
+const PORT_NAME: Step = Step {
+    name: "port-name",
+    kind: FileKind::World,
+    find: |file| file.contains_key("port_number"),
+    apply: |file| rename(file, "port_number", "port"),
+    sample: "port_number = 4201\n",
 };
 
 /// The file that the step `edit-during` changes while it runs.
@@ -335,7 +353,7 @@ fn a_file_edited_after_the_migration() {
     migrate(root, &[ECHO_MODE]).unwrap();
     write(root, "clients/global.toml", "echo = \"show\"\n");
     let restored = migrate::restore(root, &[ECHO_MODE], true).unwrap();
-    assert!(restored.files.is_empty());
+    assert_eq!(restored.files, Vec::<String>::new());
     assert_eq!(restored.refused.len(), 1);
     assert_eq!(restored.refused[0].0, "clients/global.toml");
     assert_eq!(read(root, "clients/global.toml"), "echo = \"show\"\n");
@@ -352,5 +370,191 @@ fn a_restore_of_two_steps() {
     assert_eq!(
         read(root, "clients/global.toml"),
         "echo_mode = \"visible\"\n"
+    );
+}
+
+/// A configuration directory with the game `alpha` and the world `alpha/aria`.
+fn world_dir() -> TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        dir.path(),
+        "games/alpha.toml",
+        "extends = \"tinymux\"\nhost = \"127.0.0.1\"\nport = 4201\n",
+    );
+    write(dir.path(), "characters/alpha/aria.toml", "");
+    dir
+}
+
+/// A builder of a host over `dir` with `steps`, whose notices go to the returned list.
+fn builder(dir: &Path, steps: &'static [Step]) -> (HostBuilder, Arc<Mutex<Vec<String>>>) {
+    let notices = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&notices);
+    let builder = HostBuilder::new(Some(dir), DirSnapshot::take(dir).unwrap())
+        .migration_steps(steps)
+        .notices(Box::new(move |notice| {
+            sink.lock().unwrap().push(notice.to_string());
+        }));
+    (builder, notices)
+}
+
+/// The notices of `notices` that hold `path`.
+fn notices_of(notices: &Mutex<Vec<String>>, path: &str) -> Vec<String> {
+    notices
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|notice| notice.contains(path))
+        .cloned()
+        .collect()
+}
+
+/// A host that serves, until the test drops it.
+struct Serving {
+    _dir: TempDir,
+    socket: PathBuf,
+    stop: Option<oneshot::Sender<()>>,
+    task: Option<JoinHandle<()>>,
+}
+
+impl Serving {
+    /// Opens the host of `builder` and serves it on a socket in a private directory.
+    async fn start(builder: HostBuilder) -> Self {
+        let host = builder.open().unwrap();
+        let dir = tempfile::Builder::new()
+            .permissions(fs::Permissions::from_mode(0o700))
+            .tempdir()
+            .unwrap();
+        let socket = dir.path().join("s.sock");
+        let identity = Identity {
+            version: "test".to_owned(),
+            binary_size: 0,
+            binary_modified_ns: 0,
+        };
+        let control = Control::new(identity, Box::new(|| Box::pin(async { Ok(()) })));
+        let (stop, stopped) = oneshot::channel::<()>();
+        let served = socket.clone();
+        let task = tokio::spawn(async move {
+            host.serve(&served, control, async move {
+                let _ = stopped.await;
+            })
+            .await
+            .unwrap();
+        });
+        // The socket file comes at the bind, before the listen, so only a connect shows that
+        // the host takes calls.
+        tokio::time::timeout(BOUND, async {
+            while tokio::net::UnixStream::connect(&socket).await.is_err() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the host listens on its socket");
+        Self {
+            _dir: dir,
+            socket,
+            stop: Some(stop),
+            task: Some(task),
+        }
+    }
+
+    /// A client of the API of the host.
+    fn client(&self) -> proto::PortalServiceClient<SharedHttp2Connection> {
+        let authority = axum::http::Uri::from_static("http://localhost");
+        let connection = Http2Connection::lazy_unix(&self.socket, authority.clone()).shared(16);
+        proto::PortalServiceClient::new(connection, ClientConfig::new(authority))
+    }
+}
+
+impl Drop for Serving {
+    fn drop(&mut self) {
+        if let Some(stop) = self.stop.take() {
+            let _ = stop.send(());
+        }
+        if let Some(task) = self.task.take() {
+            task.abort();
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_old_client_layer_at_start() {
+    let dir = world_dir();
+    write(dir.path(), "clients/global.toml", "echo_mode = \"hide\"\n");
+    let (builder, notices) = builder(dir.path(), &[ECHO_MODE]);
+    let serving = Serving::start(builder).await;
+    let lines = notices_of(&notices, "clients/global.toml");
+    assert!(
+        lines.len() == 1
+            && lines[0].contains("echo-mode")
+            && lines[0].contains("mu migrate --apply"),
+        "{lines:?}"
+    );
+    let worlds = serving
+        .client()
+        .list_worlds(proto::ListWorldsRequest::default())
+        .await
+        .unwrap()
+        .into_owned();
+    let ids: Vec<&str> = worlds
+        .worlds
+        .iter()
+        .map(|world| world.id.as_str())
+        .collect();
+    assert_eq!(ids, ["alpha/aria"]);
+}
+
+#[test]
+fn an_old_world_file_at_start() {
+    let dir = world_dir();
+    write(
+        dir.path(),
+        "characters/alpha/aria.toml",
+        "port_number = 4201\n",
+    );
+    let (builder, _) = builder(dir.path(), &[PORT_NAME]);
+    let Err(HostError::Config(error)) = builder.open() else {
+        panic!("the start of an old world file fails");
+    };
+    let error = error.to_string();
+    assert!(
+        error.contains("characters/alpha/aria.toml")
+            && error.contains("port-name")
+            && error.contains("mu migrate --apply"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_bad_file_in_no_old_form() {
+    let dir = world_dir();
+    write(dir.path(), "clients/global.toml", "echo = \"loud\"\n");
+    let (builder, notices) = builder(dir.path(), &[ECHO_MODE]);
+    drop(builder.open().unwrap());
+    let lines = notices_of(&notices, "clients/global.toml");
+    assert!(
+        lines.len() == 1 && lines[0].contains("echo") && !lines[0].contains("mu migrate"),
+        "{lines:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_start_keeps_the_old_file() {
+    let dir = world_dir();
+    write(dir.path(), "clients/global.toml", "echo_mode = \"hide\"\n");
+    let (builder, _) = builder(dir.path(), &[ECHO_MODE]);
+    let serving = Serving::start(builder).await;
+    serving
+        .client()
+        .reload_config(proto::ReloadConfigRequest::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        read(dir.path(), "clients/global.toml"),
+        "echo_mode = \"hide\"\n"
+    );
+    assert!(
+        !dir.path()
+            .join("clients/global.toml.before-echo-mode")
+            .exists()
     );
 }

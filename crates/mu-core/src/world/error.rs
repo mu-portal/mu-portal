@@ -43,6 +43,13 @@ impl ConfigError {
         &self.place
     }
 
+    /// The same error with `note` at the end of its message.
+    #[must_use]
+    pub fn with_note(mut self, note: &str) -> Self {
+        self.message = format!("{}; {note}", self.message);
+        self
+    }
+
     /// The file path of the place, without the line and the column.
     #[must_use]
     pub fn path(&self) -> &str {

@@ -27,6 +27,7 @@ use sha2::{Digest as _, Sha256};
 use tokio::sync::{Mutex, watch};
 
 use crate::host::WorldRecipe;
+use crate::migrate::{Step, old_form_text, old_forms};
 use crate::write;
 
 mod rename;
@@ -375,6 +376,30 @@ fn layer_rule(path: &str) -> Result<(), String> {
         }
     }
     Err(not_a_layer())
+}
+
+/// The note of the steps of `steps` that find an old form in the file at `path` of `snapshot`,
+/// or none.
+fn old_form_note(steps: &[Step], snapshot: &DirSnapshot, path: &str) -> Option<String> {
+    let SnapEntry::File(bytes) = snapshot.get(path)? else {
+        return None;
+    };
+    let names = old_forms(steps, path, std::str::from_utf8(bytes).ok()?);
+    (!names.is_empty()).then(|| old_form_text(&names))
+}
+
+/// `notices` with the note of [`old_form_note`] at the end of each one whose file has an old
+/// form.
+fn noted(steps: &[Step], snapshot: &DirSnapshot, notices: Vec<Notice>) -> Vec<Notice> {
+    notices
+        .into_iter()
+        .map(
+            |notice| match old_form_note(steps, snapshot, &notice.path) {
+                Some(note) => Notice::whole(&notice.path, &format!("{}; {note}", notice.text)),
+                None => notice,
+            },
+        )
+        .collect()
 }
 
 /// The reason that the entry at `path` under `clients/` does not load, or none for a good layer
@@ -1124,6 +1149,8 @@ pub struct Store {
     fake_worlds: BTreeSet<WorldId>,
     server_check: ServerCheck,
     report: NoticeSink,
+    /// The steps of the migration whose old forms a notice names.
+    steps: &'static [Step],
 }
 
 impl Store {
@@ -1139,11 +1166,32 @@ impl Store {
         server_check: ServerCheck,
         report: NoticeSink,
     ) -> Result<Opened, ConfigError> {
-        let (worlds, global) = resolve_with_global(&[&snapshot])?;
+        Self::open_with_steps(root, snapshot, server_check, report, &[])
+    }
+
+    /// The store of [`Self::open`], whose errors and notices name each step of `steps` that
+    /// finds an old form in a bad file.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::open`].
+    pub fn open_with_steps(
+        root: Option<&Path>,
+        snapshot: DirSnapshot,
+        server_check: ServerCheck,
+        report: NoticeSink,
+        steps: &'static [Step],
+    ) -> Result<Opened, ConfigError> {
+        let (worlds, global) = resolve_with_global(&[&snapshot]).map_err(|error| {
+            match old_form_note(steps, &snapshot, error.path()) {
+                Some(note) => error.with_note(&note),
+                None => error,
+            }
+        })?;
         let (global_rules, global_scripts, global_quote) =
             (global.rules, global.scripts, global.quote);
         let part = ClientPart::new(&snapshot);
-        let notices = part.notices();
+        let notices = noted(steps, &snapshot, part.notices());
         for notice in &notices {
             report(notice);
         }
@@ -1162,6 +1210,7 @@ impl Store {
             fake_worlds: BTreeSet::new(),
             server_check,
             report,
+            steps,
         };
         Ok(Opened {
             store,
@@ -1480,11 +1529,12 @@ impl Store {
 
     /// The reload of `snapshot`.
     fn reload_from(&self, snapshot: &DirSnapshot, kept: WorldNotices<'_>) -> Reloaded {
-        let mut notices: Vec<Notice> = WorldLoad::of(snapshot)
+        let notices: Vec<Notice> = WorldLoad::of(snapshot)
             .errors()
             .iter()
             .map(|error| Notice::whole(error.path(), &error.to_string()))
             .collect();
+        let mut notices = noted(self.steps, snapshot, notices);
         let world_notices = match kept {
             WorldNotices::Read => notices.clone(),
             WorldNotices::Keep => self.client().world_notices.clone(),
@@ -1500,7 +1550,7 @@ impl Store {
             notices.push(Notice::whole(mu_core::world::SERVER_FILE, &error));
         }
         let part = ClientPart::new(snapshot).with_world_notices(world_notices);
-        notices.extend(part.notices());
+        notices.extend(noted(self.steps, snapshot, part.notices()));
         self.client.send_if_modified(|current| {
             if current.store_hash == part.store_hash {
                 false
