@@ -324,8 +324,8 @@ The page SHALL show in the view, with the name of the entry as its title, and wi
 #### Scenario: The page of an entry with an argument and no key
 - **GIVEN** the client runs with the built-in keys on a screen of 120 columns and 40 rows
 - **AND** the view is open in the help layout
-- **WHEN** the user types `world-connect` and presses Enter
-- **THEN** the first row of the page starts with `world-connect [world]`
+- **WHEN** the user types `players-refresh` and presses Enter
+- **THEN** the first row of the page starts with `players-refresh [world]`
 - **AND** a row starts with `keys` and holds `no key`
 
 #### Scenario: The parts of the page have their styles
@@ -421,8 +421,8 @@ Among the entries whose name matches the filter, a name equal to the filter SHAL
 
 #### Scenario: A name that starts with the filter
 - **GIVEN** the view is open in the palette layout
-- **WHEN** the user types `world-con`
-- **THEN** the row of `world-connect` is above the row of `world-disconnect`
+- **WHEN** the user types `sear`
+- **THEN** the row of `search-open` is above the row of `history-search`
 
 #### Scenario: An equal name
 - **GIVEN** the view is open in the palette layout
