@@ -158,7 +158,7 @@ The blocks of the screen, the panes that hold them and the outputs.
 | `block-hide` | `<block id>` | none |  | yes | Take a block off the screen |
 | `block-size` | `<text>` | none |  | yes | Set the size of a block: its id, then 30%, 12, max 3 or fill |
 | `pane-next` |  | panes | `leader p n` | yes | Show the next block of a stack |
-| `output-set` | `<text>` | none |  | yes | The streams of an output: its id, then show, omit or worlds |
+| `output-set` | `<text>` | none |  | yes | An output: its id, then show or omit, or worlds with patterns, all or current |
 
 ### Layouts
 

@@ -69,7 +69,9 @@ If a server runs, the server writes its own configuration directory and then rea
 
 The step `command-names` writes the new name of each entry of the client into the key bindings of each client layer. The page [Command names](/decisions/command-names/) lists the old names with their new names.
 
-Before a step changes a file, the run keeps the text before the step as `<file>.before-<step>`, beside the file. mu never deletes these copies. The server and `mu config reload` do not read them.
+The step `output-worlds` writes `worlds = ["*"]` in place of `all_worlds = true` in each table of an output of a layout file, and removes `all_worlds = false`. The guide [Layouts](/guides/layouts/#an-output-of-a-set-of-worlds) describes the field `worlds`.
+
+Before a step changes a file, the run keeps the text before the step as `<file>.before-<step>`, beside the file, such as `clients/layouts/mine.toml.before-output-worlds`. mu never deletes these copies. The server and `mu config reload` do not read them.
 
 If a step gives a file that does not load, or you edit a file during the run, the run fails. It then puts back each file that it changed and removes each copy that it made, so the directory is as before the run.
 

@@ -930,3 +930,156 @@ fn new_names_need_no_step() {
         (Vec::<&str>::new(), Vec::new(), text.to_owned())
     );
 }
+
+// The step `output-worlds`, on layout files of 0.1.0.
+
+const LAYOUT: &str = "clients/layouts/mine.toml";
+
+/// A layout file of 0.1.0 with the plan of `main` and `chat`, and `tables` after it.
+fn layout_of_0_1_0(tables: &str) -> String {
+    format!(
+        "place = [\"output\", \"editor below main\", \"output as chat right of main\"]\n\n{tables}"
+    )
+}
+
+/// Runs every step on the layout file `text`, and gives the count of the migrated files and the
+/// file after the run.
+fn migrated_layout(text: &str) -> (usize, String) {
+    let dir = TempDir::new().unwrap();
+    write(dir.path(), LAYOUT, text);
+    let migrated = migrate(dir.path(), migrate::STEPS).unwrap();
+    (migrated.len(), read(dir.path(), LAYOUT))
+}
+
+#[test]
+fn every_world_becomes_a_list() {
+    let old = layout_of_0_1_0("[outputs.chat]\nshow = [\"chat\"]\nall_worlds = true\n");
+    assert_eq!(
+        migrated_layout(&old),
+        (
+            1,
+            layout_of_0_1_0("[outputs.chat]\nshow = [\"chat\"]\nworlds = [\"*\"]\n")
+        )
+    );
+}
+
+#[test]
+fn the_sample_of_output_worlds_loads() {
+    let (count, after) = migrated_layout(migrate::OUTPUT_WORLDS.sample);
+    assert_eq!(
+        (count, migrate::old_forms(migrate::STEPS, LAYOUT, &after)),
+        (1, Vec::<&str>::new()),
+        "{after}"
+    );
+}
+
+#[test]
+fn the_current_world_loses_the_line() {
+    let old = layout_of_0_1_0("[outputs.chat]\nshow = [\"chat\"]\nall_worlds = false\n");
+    assert_eq!(
+        migrated_layout(&old),
+        (1, layout_of_0_1_0("[outputs.chat]\nshow = [\"chat\"]\n"))
+    );
+}
+
+#[test]
+fn a_comment_stays_beside_the_new_key() {
+    let old = layout_of_0_1_0(
+        "# chat of all games\n[outputs.chat]\nall_worlds = true  # everywhere\nshow = [\"chat\"]\n",
+    );
+    assert_eq!(
+        migrated_layout(&old).1,
+        layout_of_0_1_0(
+            "# chat of all games\n[outputs.chat]\nworlds = [\"*\"]  # everywhere\nshow = [\"chat\"]\n"
+        )
+    );
+}
+
+#[test]
+fn the_table_main() {
+    let old = layout_of_0_1_0(
+        "[outputs.main]\nall_worlds = false\n\n[outputs.chat]\nall_worlds = true\n",
+    );
+    assert_eq!(
+        migrated_layout(&old).1,
+        layout_of_0_1_0("[outputs.main]\n\n[outputs.chat]\nworlds = [\"*\"]\n")
+    );
+}
+
+#[test]
+fn the_table_main_with_every_world() {
+    let old = "place = [\"output\", \"editor below main\"]\n\n[outputs.main]\nall_worlds = true\n";
+    assert_eq!(
+        migrated_layout(old),
+        (
+            1,
+            "place = [\"output\", \"editor below main\"]\n\n[outputs.main]\n".to_owned()
+        )
+    );
+}
+
+#[test]
+fn an_inline_table_of_outputs() {
+    let old = layout_of_0_1_0("[outputs]\nchat = { show = [\"chat\"], all_worlds = true }\n");
+    assert_eq!(
+        migrated_layout(&old),
+        (
+            1,
+            layout_of_0_1_0("[outputs]\nchat = { show = [\"chat\"], worlds = [\"*\"] }\n")
+        )
+    );
+}
+
+#[test]
+fn a_table_with_both_keys() {
+    let old = layout_of_0_1_0("[outputs.chat]\nall_worlds = true\nworlds = [\"alpha/*\"]\n");
+    assert_eq!(
+        migrated_layout(&old).1,
+        layout_of_0_1_0("[outputs.chat]\nworlds = [\"alpha/*\"]\n")
+    );
+}
+
+#[test]
+fn a_value_that_is_no_boolean() {
+    let dir = TempDir::new().unwrap();
+    write(
+        dir.path(),
+        LAYOUT,
+        &layout_of_0_1_0("[outputs.chat]\nall_worlds = \"yes\"\n"),
+    );
+    let snapshot = DirSnapshot::take(dir.path()).unwrap();
+    let planned: Vec<String> = migrate::plan(&snapshot, migrate::STEPS)
+        .into_iter()
+        .map(|file| file.path)
+        .collect();
+    assert_eq!(planned, Vec::<String>::new());
+}
+
+#[test]
+fn a_value_in_main_that_is_no_boolean() {
+    let old = layout_of_0_1_0(
+        "[outputs.main]\nall_worlds = \"yes\"\n\n[outputs.chat]\nall_worlds = true\n",
+    );
+    let dir = TempDir::new().unwrap();
+    write(dir.path(), LAYOUT, &old);
+    let migrated = migrate(dir.path(), migrate::STEPS);
+    assert_eq!((migrated.is_err(), read(dir.path(), LAYOUT)), (true, old));
+}
+
+#[test]
+fn a_client_layer_with_the_key() {
+    let text = "[outputs.chat]\nall_worlds = true\n";
+    let dir = TempDir::new().unwrap();
+    write(dir.path(), "clients/global.toml", text);
+    let migrated = migrate(dir.path(), migrate::STEPS).map_err(|error| error.reason);
+    assert_eq!(
+        (
+            migrated,
+            read(dir.path(), "clients/global.toml"),
+            dir.path()
+                .join("clients/global.toml.before-output-worlds")
+                .exists()
+        ),
+        (Ok(Vec::new()), text.to_owned(), false)
+    );
+}

@@ -530,8 +530,7 @@ fn a_focus_move_ends_arrange_mode_and_puts_the_layout_back() {
     );
 }
 
-/// Types `text` and presses Enter.
-/// An output `comms` of all worlds below `main`, with a table.
+/// An output `comms` of every world below `main`, with a table.
 const COMMS_BELOW: &[&str] = &[
     "output",
     "editor below main",
@@ -539,7 +538,7 @@ const COMMS_BELOW: &[&str] = &[
     "[outputs.comms]",
     r#"show = ["chan-*"]"#,
     r#"omit = ["chan-ooc"]"#,
-    "all_worlds = true",
+    "worlds = [\"*\"]",
 ];
 
 #[test]

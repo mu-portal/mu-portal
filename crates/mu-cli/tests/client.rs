@@ -3092,8 +3092,24 @@ const CHAT_OF_ALL: &[&str] = &[
     "editor below main",
     "output as chat right of main",
     "[outputs.chat]",
-    "all_worlds = true",
+    "worlds = [\"*\"]",
 ];
+
+/// The lines of a layout with an output `chat` right of `main` for the worlds `list`, in the
+/// form of a TOML array.
+fn chat_of(list: &str) -> Vec<String> {
+    let mut lines: Vec<String> = CHAT_OF_ALL[..3].iter().map(ToString::to_string).collect();
+    // The echo is quiet, as in the built-in layout, so a notice of a line of chat stands alone.
+    lines.push(r#"quiet = ["sent"]"#.to_owned());
+    lines.push(CHAT_OF_ALL[3].to_owned());
+    lines.push(format!("worlds = {list}"));
+    lines
+}
+
+/// `lines` as text slices.
+fn texts(lines: &[String]) -> Vec<&str> {
+    lines.iter().map(String::as_str).collect()
+}
 
 /// A server with `worlds`, the layout `lines` and `global.toml` of `global`, and a client on
 /// it that shows the greeting of the first world.
@@ -3150,6 +3166,20 @@ async fn say(client: &mut PtyClient, lines: &[&str]) {
 /// Runs the command `text`.
 fn command(client: &mut PtyClient, text: &str) {
     client.send(format!("{text}\r").as_bytes());
+}
+
+/// Dismisses the alert bar, then asserts that the pane of `main`, left of the rule, holds one
+/// warning, and that its text holds each of `texts`, with no whitespace.
+async fn one_warning_in_main(client: &mut PtyClient, texts: &[&str]) {
+    dismiss(client).await;
+    let rows = client.rows();
+    let main = sides(&rows).0;
+    let text = packed(&main);
+    assert!(
+        warning_rows(&main) == 1 && texts.iter().all(|part| text.contains(part)),
+        "{}",
+        client.contents()
+    );
 }
 
 /// Presses Esc to remove the alert bar over the top row of `main`, and waits until the alert bar goes.
@@ -3669,7 +3699,7 @@ async fn two_worlds_in_one_pane() {
 }
 
 #[tokio::test]
-async fn a_notice_in_an_output_of_all_worlds() {
+async fn a_notice_in_an_output_of_all_the_worlds() {
     // The default layout also shows `no worlds`, so the line waits for the pane of the notices.
     let config = layout_dir(
         &[
@@ -3680,7 +3710,7 @@ async fn a_notice_in_an_output_of_all_worlds() {
             "[outputs.main]",
             r#"show = ["main"]"#,
             "[outputs.notices]",
-            "all_worlds = true",
+            "worlds = [\"*\"]",
         ],
         "",
     );
@@ -3724,6 +3754,166 @@ async fn a_world_with_another_layout() {
         .await;
     assert!(
         !packed(&sides(&client.rows()).1).contains("beta/bryn:"),
+        "{}",
+        client.contents()
+    );
+}
+
+#[tokio::test]
+async fn two_worlds_of_three() {
+    let lines = chat_of("[\"alpha/*\", \"beta/bryn\"]");
+    let worlds = ["alpha/aria", "beta/bryn", "gamma/gil"];
+    let (_session, mut client, _config) = with_rules(&worlds, &texts(&lines), &chat_rule()).await;
+    say(&mut client, &["[Public] one"]).await;
+    command(&mut client, "/world-switch beta/bryn");
+    say(&mut client, &["[Public] two"]).await;
+    command(&mut client, "/world-switch gamma/gil");
+    client.send(b"[Public] three\r");
+    // The line of gamma/gil goes to no pane, so the client waits for its notice.
+    wait_notice(&client, &["streamchat", "gamma/gil"]).await;
+    one_warning_in_main(&mut client, &["streamchat", "gamma/gil"]).await;
+    let chat: Vec<String> = sides(&client.rows())
+        .1
+        .iter()
+        .map(|row| row.trim().to_owned())
+        .filter(|row| row.contains("[Public]"))
+        .collect();
+    assert_eq!(
+        chat,
+        [
+            "alpha/aria: You say, \"[Public] one\"",
+            "beta/bryn: You say, \"[Public] two\""
+        ],
+        "{}",
+        client.contents()
+    );
+}
+
+#[tokio::test]
+async fn a_list_that_leaves_out_the_current_world() {
+    let lines = chat_of("[\"beta/*\"]");
+    let (_session, mut client, _config) =
+        with_rules(&["alpha/aria"], &texts(&lines), &chat_rule()).await;
+    client.send(b"[Public] hi\r");
+    wait_notice(&client, &["streamchat", "alpha/aria"]).await;
+    one_warning_in_main(&mut client, &["streamchat", "alpha/aria"]).await;
+    assert!(
+        !packed(&client.rows()).contains("Yousay,\"[Public]hi\""),
+        "{}",
+        client.contents()
+    );
+}
+
+#[tokio::test]
+async fn one_world_in_the_list() {
+    let lines = chat_of("[\"alpha/aria\"]");
+    let (_session, mut client, _config) =
+        with_rules(&["alpha/aria"], &texts(&lines), &chat_rule()).await;
+    client.send(b"[Public] one\r");
+    client
+        .wait_rows("the line with its owner in chat", |rows| {
+            sides(rows)
+                .1
+                .iter()
+                .any(|row| row.trim() == "alpha/aria: You say, \"[Public] one\"")
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn a_notice_of_no_world_in_a_list_of_one_game() {
+    // The tabs show `no worlds`, which the start of the client waits for.
+    let config = layout_dir(
+        &[
+            "output",
+            "tabs above main",
+            "editor below main",
+            "output as notices right of main",
+            "[outputs.notices]",
+            "worlds = [\"alpha/*\"]",
+        ],
+        "",
+    );
+    let (_session, mut client) = attached_with(&[], &config, Answers::Default).await;
+    client
+        .wait_rows("the pane of the notices", |rows| {
+            rows.iter().any(|row| row.contains("[notices]"))
+        })
+        .await;
+    client.send(b"hi\r");
+    client
+        .wait_rows("the notice of no world with the owner client", |rows| {
+            sides(rows).1.iter().any(|row| {
+                row.trim_start()
+                    .strip_prefix("client: ")
+                    .is_some_and(support::is_warning)
+            })
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn two_lists_for_one_id() {
+    let config = ConfigDir::empty()
+        .file(
+            "clients/layouts/game.toml",
+            &layout_file(&texts(&chat_of("[\"alpha/*\"]"))),
+        )
+        .file(
+            "clients/layouts/every.toml",
+            &layout_file(&texts(&chat_of("[\"*\"]"))),
+        )
+        .file(
+            "clients/global.toml",
+            "[world-layouts]\n\"alpha/aria\" = \"game\"\n\"beta/bryn\" = \"every\"\n",
+        )
+        .file("global.toml", &chat_rule());
+    let (_session, mut client) = attached_showing(TWO_WORLDS, &config).await;
+    command(&mut client, "/world-switch beta/bryn");
+    client.send(b"[Public] two\r");
+    client
+        .wait_rows("the line in the chat of every world", |rows| {
+            sides(rows)
+                .1
+                .iter()
+                .any(|row| row.trim() == "beta/bryn: You say, \"[Public] two\"")
+        })
+        .await;
+    command(&mut client, "/world-switch alpha/aria");
+    client
+        .wait_rows("main of alpha/aria", |rows| {
+            sides(rows)
+                .0
+                .iter()
+                .any(|row| row.trim() == "Welcome, aria.")
+        })
+        .await;
+    assert!(
+        !packed(&sides(&client.rows()).1).contains("beta/bryn:"),
+        "{}",
+        client.contents()
+    );
+}
+
+#[tokio::test]
+async fn a_stream_that_only_a_list_of_other_worlds_shows() {
+    let lines = [
+        "output",
+        "editor below main",
+        "output as pages right of main",
+        r#"quiet = ["sent"]"#,
+        "[outputs.main]",
+        "omit = [\"pages\"]",
+        "[outputs.pages]",
+        "worlds = [\"beta/*\"]",
+    ];
+    let page = rule("page", "pattern = '^You say, \"page'\nstream = \"pages\"");
+    let (_session, mut client, _config) = with_rules(&["alpha/aria"], &lines, &page).await;
+    client.send(b"page hi\r");
+    wait_notice(&client, &["streampages", "alpha/aria"]).await;
+    one_warning_in_main(&mut client, &["streampages", "alpha/aria"]).await;
+    assert!(
+        !packed(&client.rows()).contains("Yousay,\"pagehi\""),
         "{}",
         client.contents()
     );

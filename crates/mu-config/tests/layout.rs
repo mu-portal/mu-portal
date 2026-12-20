@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use mu_config::WorldPatterns;
 use mu_config::layout::{
     BLOCKS, BUILT_IN, BlockId, BlockKind, Dir, Edge, LINE_MAX, Layout, LayoutFile, LineRef, Node,
     OutputTable, PartSize, Place, Side, Size, SizeRule, Step, TableChange, TableFile, WORDS,
@@ -73,13 +74,13 @@ fn globs(sizes: std::ops::Range<usize>) -> impl Strategy<Value = Vec<String>> {
 
 /// A table of an output that is not `main`, which the layout rules always take.
 fn table() -> impl Strategy<Value = TableFile> {
-    (prop::option::of(globs(1..3)), globs(0..3), any::<bool>()).prop_map(
-        |(show, omit, all_worlds)| TableFile {
+    (prop::option::of(globs(1..3)), globs(0..3), any::<bool>()).prop_map(|(show, omit, every)| {
+        TableFile {
             show,
             omit,
-            all_worlds,
-        },
-    )
+            worlds: every.then(|| vec!["*".to_owned()]),
+        }
+    })
 }
 
 /// `layout` with quiet streams, a table for some of its outputs, an `omit` of `main` and a
@@ -238,7 +239,7 @@ proptest! {
         let table = OutputTable {
             show: show.map(|texts| list(&texts)),
             omit: list(&omit),
-            all_worlds: false,
+            worlds: None,
         };
         let id = id_of("a");
         let names = |texts: &[String]| -> Vec<StreamName> {
@@ -1719,7 +1720,7 @@ fn bad(lines: &[&str], rest: &str) -> String {
 
 const COMMS: &[&str] = &["output", "editor below main", "output as comms below main"];
 
-const COMMS_TABLE: &str = "[outputs.comms]\nshow = [\"chan-*\"]\nall_worlds = true\n";
+const COMMS_TABLE: &str = "[outputs.comms]\nshow = [\"chan-*\"]\nworlds = [\"*\"]\n";
 
 #[test]
 fn a_quiet_pattern_of_65_characters() {
@@ -1781,13 +1782,13 @@ fn a_table_and_its_patterns_in_upper_case() {
 
 #[test]
 fn a_table_at_its_default_is_not_kept() {
-    let layout = good(COMMS, "[outputs.comms]\nomit = []\nall_worlds = false\n");
+    let layout = good(COMMS, "[outputs.comms]\nomit = []\n");
     assert!(layout.outputs().is_empty());
 }
 
 fn tables_of(count: usize) -> String {
     let tables: Vec<String> = (0..count)
-        .map(|number| format!("[outputs.o{number}]\nall_worlds = true\n"))
+        .map(|number| format!("[outputs.o{number}]\nworlds = [\"*\"]\n"))
         .collect();
     tables.concat()
 }
@@ -1876,7 +1877,7 @@ fn the_words_of_the_old_sentences_are_ids() {
 fn the_text_of_the_quiet_streams_and_the_tables() {
     let layout = good(
         COMMS,
-        "quiet = [\"sent\", \"chan-*\"]\n[outputs.comms]\nshow = [\"pages\"]\nomit = [\"ooc\"]\nall_worlds = true\n[outputs.main]\nomit = [\"pages\"]\n",
+        "quiet = [\"sent\", \"chan-*\"]\n[outputs.comms]\nshow = [\"pages\"]\nomit = [\"ooc\"]\nworlds = [\"alpha/*\", \"beta/bryn\"]\n[outputs.main]\nomit = [\"pages\"]\n",
     );
     assert_eq!(
         layout.tables_text(),
@@ -1885,7 +1886,7 @@ fn the_text_of_the_quiet_streams_and_the_tables() {
             "[outputs.comms]",
             "show = [\"pages\"]",
             "omit = [\"ooc\"]",
-            "all_worlds = true",
+            "worlds = [\"alpha/*\", \"beta/bryn\"]",
             "[outputs.main]",
             "omit = [\"pages\"]",
         ]
@@ -1910,22 +1911,22 @@ fn streams(texts: &[&str]) -> Vec<StreamName> {
 fn an_omitted_line_names_the_stream_of_no_show_or_else_the_omitted_one() {
     let omit_pages = good(&COMMS[..2], "[outputs.main]\nomit = [\"pages\"]\n");
     let line = streams(&["pages", "main"]);
-    assert_eq!(omit_pages.showing(&line).count(), 0);
-    assert_eq!(omit_pages.unshown(&line), [&line[0]]);
+    assert_eq!(omit_pages.showing(None, &line).count(), 0);
+    assert_eq!(omit_pages.unshown(None, &line), [&line[0]]);
 
     let wildcard = good(
         &COMMS[..2],
         "quiet = [\"chan-ooc\"]\n[outputs.main]\nshow = [\"main\", \"notices\", \"chan-*\"]\nomit = [\"chan-ooc\"]\n",
     );
     let line = streams(&["chan-ooc", "main"]);
-    assert_eq!(wildcard.showing(&line).count(), 0);
-    assert_eq!(wildcard.unshown(&line), Vec::<&StreamName>::new());
+    assert_eq!(wildcard.showing(None, &line).count(), 0);
+    assert_eq!(wildcard.unshown(None, &line), Vec::<&StreamName>::new());
 }
 
 #[test]
 fn a_table_of_no_line_takes_no_line_and_no_notices() {
     let layout = good(&COMMS[..2], "[outputs.gone]\nshow = [\"pages\"]\n");
-    assert_eq!(layout.showing(&streams(&["pages"])).count(), 0);
+    assert_eq!(layout.showing(None, &streams(&["pages"])).count(), 0);
     let text = bad(
         &COMMS[..2],
         "[outputs.main]\nshow = [\"main\"]\n[outputs.gone]\nshow = [\"notices\"]\n",
@@ -1940,12 +1941,87 @@ fn the_only_output_of_the_notices_omits_them() {
 }
 
 #[test]
-fn the_main_output_of_all_worlds() {
-    let text = bad(&COMMS[..2], "[outputs.main]\nall_worlds = true\n");
+fn the_main_output_of_all_the_worlds() {
+    let text = bad(&COMMS[..2], "[outputs.main]\nworlds = [\"*\"]\n");
     assert!(
-        text.contains("outputs.main") && text.contains("all_worlds"),
+        text.contains("outputs.main") && text.contains("worlds"),
         "{text}"
     );
+}
+
+const SIDE: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as side right of main",
+];
+
+fn side_worlds(patterns: &[String]) -> String {
+    let quoted: Vec<String> = patterns.iter().map(|text| format!("\"{text}\"")).collect();
+    format!("[outputs.side]\nworlds = [{}]\n", quoted.join(", "))
+}
+
+#[test]
+fn a_list_of_worlds_at_both_limits() {
+    let long = format!("{}/{}", "a".repeat(64), "b".repeat(64));
+    let mut patterns: Vec<String> = (0..31).map(|number| format!("g{number}/*")).collect();
+    patterns.push(long.clone());
+    let layout = good(SIDE, &side_worlds(&patterns));
+    let table = layout.table(&id_of("side"));
+    let worlds = table.worlds.expect("a list");
+    assert_eq!((worlds.as_slice().len(), worlds.matches(&long)), (32, true));
+}
+
+#[test]
+fn a_list_of_33_worlds() {
+    let patterns: Vec<String> = (0..33).map(|number| format!("g{number}/*")).collect();
+    let text = bad(SIDE, &side_worlds(&patterns));
+    assert!(
+        text.contains("outputs.side.worlds") && text.contains("32"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_pattern_of_130_characters() {
+    let text = bad(SIDE, &side_worlds(&[format!("{}*", "a".repeat(129))]));
+    assert!(
+        text.contains("outputs.side.worlds") && text.contains("129"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_game_name_with_no_wildcard() {
+    let text = bad(SIDE, &side_worlds(&["alpha".to_owned()]));
+    assert!(
+        text.contains("outputs.side.worlds") && text.contains("alpha"),
+        "{text}"
+    );
+}
+
+#[test]
+fn an_empty_pattern() {
+    let text = bad(SIDE, &side_worlds(&[String::new()]));
+    assert!(text.contains("outputs.side.worlds"), "{text}");
+}
+
+#[test]
+fn a_list_of_worlds_takes_only_its_worlds_and_no_world() {
+    let layout = good(
+        SIDE,
+        "[outputs.main]\nomit = [\"pages\"]\n[outputs.side]\nshow = [\"pages\"]\nworlds = [\"alpha/*\"]\n",
+    );
+    let line = streams(&["pages"]);
+    let side = |world| layout.showing(world, &line).cloned().collect::<Vec<_>>();
+    assert_eq!(
+        (
+            side(Some("alpha/aria")),
+            side(None),
+            side(Some("beta/bryn"))
+        ),
+        (vec![id_of("side")], vec![id_of("side")], vec![])
+    );
+    assert_eq!(layout.unshown(Some("beta/bryn"), &line), [&line[0]]);
 }
 
 fn output(id: &str, change: TableChange) -> mu_config::layout::Change {
@@ -1977,7 +2053,7 @@ fn a_change_sets_one_field_of_a_table() {
             "[outputs.comms]",
             "show = [\"chan-*\"]",
             "omit = [\"chan-ooc\"]",
-            "all_worlds = true"
+            "worlds = [\"*\"]"
         ]
     );
 }
@@ -2023,7 +2099,10 @@ fn a_hidden_output_keeps_its_table() {
         .hide(&id_of("comms"))
         .expect("good")
         .layout;
-    assert!(hidden.table(&id_of("comms")).all_worlds);
+    assert_eq!(
+        hidden.table(&id_of("comms")).worlds,
+        Some(WorldPatterns::every())
+    );
     // Its table can still change.
     assert!(hidden.apply(output("comms", show("pages"))).is_ok());
     let text = hidden
@@ -2042,7 +2121,7 @@ fn a_move_and_a_rewrite_keep_the_tables_and_the_quiet_streams() {
             "tabs above notices",
             "editor at bottom",
         ],
-        "quiet = [\"sent\"]\n[outputs.notices]\nall_worlds = true\n",
+        "quiet = [\"sent\"]\n[outputs.notices]\nworlds = [\"*\"]\n",
     );
     let changed = before.hide(&id_of("notices")).expect("good");
     assert!(changed.rewritten);
@@ -2152,10 +2231,10 @@ fn a_second_main_output() {
 }
 
 #[test]
-fn the_main_table_of_all_worlds_with_no_main() {
+fn the_main_table_of_all_the_worlds_with_no_main() {
     let text = bad(
         &["output as notices", "editor below notices"],
-        "[outputs.main]\nall_worlds = true\n",
+        "[outputs.main]\nworlds = [\"*\"]\n",
     );
     assert!(text.contains("outputs.main"), "{text}");
 }

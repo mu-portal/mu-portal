@@ -56,7 +56,7 @@ The verbs of `mu layout` and `mu world` that do the act of a client command SHAL
 #### Scenario: A new verb
 - **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu layout plan-show --server unix://<dir>/s.sock bare`
-- **THEN** stdout holds `1 output` and `2 editor below main`
+- **THEN** stdout holds `1. output` and `2. editor below main`
 - **AND** the exit status is 0
 
 #### Scenario: An old verb of mu layout

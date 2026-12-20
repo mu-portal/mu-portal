@@ -1,6 +1,7 @@
 //! Functions of the types of [`edge`](crate::edge) that take or give borrowed values. They are for
 //! callers in Rust, so they are apart from the types that a generated binding can carry.
 
+use mu_config::WorldPatterns;
 use mu_config::layout::{Block, BlockId, BlockKind, Layout};
 
 use crate::layouts::collect_stacks;
@@ -16,16 +17,22 @@ impl Owner {
         world.map_or(Self::Client, |id| Self::World(id.to_owned()))
     }
 
-    /// The owner of the pane of an output in the layout of `world`: `All` for an output of
-    /// all worlds, and the owner of `world` for each other output. This is the one
+    /// The owner of the pane of an output in the layout of `world`: `Worlds` with the list of
+    /// an output with `worlds`, and the owner of `world` for each other output. This is the one
     /// rule of the owner of an output pane.
     #[must_use]
-    pub fn of_output(all_worlds: bool, world: Option<&str>) -> Self {
-        if all_worlds {
-            Self::All
-        } else {
-            Self::of(world)
+    pub fn of_output(worlds: Option<&WorldPatterns>, world: Option<&str>) -> Self {
+        match worlds {
+            Some(worlds) => Self::Worlds(worlds.to_texts()),
+            None => Self::of(world),
         }
+    }
+
+    /// Whether the owner is `Worlds`: the pane of an output with `worlds`, which more than one
+    /// world can share.
+    #[must_use]
+    pub const fn is_shared(&self) -> bool {
+        matches!(self, Self::Worlds(_))
     }
 
     /// The world of the owner `World`, and none for each other owner.
@@ -33,7 +40,7 @@ impl Owner {
     pub fn world(&self) -> Option<&str> {
         match self {
             Self::World(id) => Some(id),
-            Self::Client | Self::All => None,
+            Self::Client | Self::Worlds(_) => None,
         }
     }
 }
@@ -65,8 +72,8 @@ impl From<&str> for StyledText {
 /// The key of the pane of the `output` `id` in `layout`, the layout of `world`, by
 /// [`Owner::of_output`].
 pub(crate) fn key_of(layout: &Layout, world: Option<&str>, id: &BlockId) -> PaneKey {
-    let all_worlds = layout.table(id).all_worlds;
-    PaneKey::new(Owner::of_output(all_worlds, world), id.clone())
+    let table = layout.table(id);
+    PaneKey::new(Owner::of_output(table.worlds.as_ref(), world), id.clone())
 }
 
 /// The block of the pane of a world in `layout`: `main` when the plan places it, even behind

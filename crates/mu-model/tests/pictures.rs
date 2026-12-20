@@ -39,9 +39,9 @@ fn two_pages() -> Rig {
             "editor below main",
         ],
         &[
-            ("west", &["pages"], false),
-            ("east", &["pages"], false),
-            ("main", &["main", "notices"], false),
+            ("west", &["pages"], &[]),
+            ("east", &["pages"], &[]),
+            ("main", &["main", "notices"], &[]),
         ],
     ))
 }
@@ -142,7 +142,7 @@ fn a_load_holds_the_image_lines() {
 fn an_image_line_marks_nothing() {
     let rig = draws(Rig::with_layout(
         &["output", "editor below main"],
-        &[("main", &["main", "sent", "notices"], false)],
+        &[("main", &["main", "sent", "notices"], &[])],
     ));
     // The text line of an anti-idle line marks nothing, so only its image line could.
     rig.feed(ClientEvent::Event(Event {

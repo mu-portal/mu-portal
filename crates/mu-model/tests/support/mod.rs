@@ -57,7 +57,7 @@ impl Rig {
     }
 
     /// The core of [`Self::new`] with the layout of [`plan`].
-    pub fn with_layout(lines: &[&str], outputs: &[(&str, &[&str], bool)]) -> Self {
+    pub fn with_layout(lines: &[&str], outputs: &[(&str, &[&str], &[&str])]) -> Self {
         let rig = Self::with_config(GetClientConfigResponse {
             layout_name: "mine".to_owned(),
             layout: plan(lines, outputs).into(),
@@ -524,17 +524,17 @@ pub fn reply(revision: &str) -> GetClientConfigResponse {
 }
 
 /// The plan of the sentences `lines`, with the table of each output: its id, its streams, and
-/// whether it shows them of all worlds.
-pub fn plan(lines: &[&str], outputs: &[(&str, &[&str], bool)]) -> mu_proto::Plan {
+/// the patterns of its worlds, none for the current world.
+pub fn plan(lines: &[&str], outputs: &[(&str, &[&str], &[&str])]) -> mu_proto::Plan {
     let owned = |texts: &[&str]| texts.iter().map(ToString::to_string).collect::<Vec<_>>();
     let mut file = LayoutFile {
         place: owned(lines),
         ..Default::default()
     };
-    for (id, show, all_worlds) in outputs {
+    for (id, show, worlds) in outputs {
         let table = file.outputs.entry((*id).to_owned()).or_default();
         table.show = Some(owned(show));
-        table.all_worlds = *all_worlds;
+        table.worlds = (!worlds.is_empty()).then(|| owned(worlds));
     }
     mu_model::plan_message(file)
 }

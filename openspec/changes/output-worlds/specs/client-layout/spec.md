@@ -252,6 +252,25 @@ A `/block-place` SHALL change no table. A table SHALL stay when its output is hi
 - **WHEN** the user runs `mu layout plan-show mine`
 - **THEN** the exit status is 0, and stdout holds `[outputs.gone]`
 
+### Requirement: A prompt goes to the outputs that show its streams
+A prompt of a world SHALL be the unfinished line of each `output` of that world that shows it. An `output` with `worlds` SHALL show no prompt, because its pane is shared. This SHALL hold for a list that matches one world too.
+
+#### Scenario: A prompt in two outputs
+- **GIVEN** the layout in use holds the lines `output`, `editor below main`, `output as log right of main` and `output as chat below log`, with `[outputs.log]` `show = ["main"]` and `[outputs.chat]` `show = ["chan-*"]`
+- **WHEN** the world `alpha/aria` sends the prompt `HP 10>` in the stream `main`
+- **THEN** the panes of `main` and `log` show `HP 10>` as their unfinished line, and the pane of `chat` does not
+
+#### Scenario: No prompt in an output of all worlds
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as log right of main`, with `[outputs.log]` `show = ["main"]` and `worlds = ["*"]`
+- **WHEN** the world `alpha/aria` sends the prompt `HP 10>` in the stream `main`
+- **THEN** the pane of `log` does not show `HP 10>`
+
+#### Scenario: No prompt in an output of one world
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as log right of main`, with `[outputs.log]` `show = ["main"]` and `worlds = ["alpha/aria"]`
+- **WHEN** the world `alpha/aria` sends the prompt `HP 10>` in the stream `main`
+- **THEN** the pane of `log` does not show `HP 10>`
+- **AND** the pane of `main` shows `HP 10>` as its unfinished line
+
 ## ADDED Requirements
 
 ### Requirement: A bad list of worlds is refused

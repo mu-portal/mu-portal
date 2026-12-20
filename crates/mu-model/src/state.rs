@@ -727,11 +727,11 @@ fn route(
 ) -> (Vec<PaneKey>, Vec<StreamName>) {
     let layout = layouts.of(world);
     let keys: Vec<PaneKey> = layout
-        .showing(names)
+        .showing(world, names)
         .map(|id| key_of(layout, world, id))
         .collect();
     let missing = if keys.is_empty() {
-        layout.unshown(names).into_iter().cloned().collect()
+        layout.unshown(world, names).into_iter().cloned().collect()
     } else {
         Vec::new()
     };

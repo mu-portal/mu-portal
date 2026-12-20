@@ -20,7 +20,7 @@ A block is one part of the screen. mu has four kinds of block:
 
 Each block has an id. The id is the name of the block, with one exception: the id of `output` is `main`. So the line `output` makes the block `main`, and other lines name it as `main`. A second `output` or a second `editor` needs its own id, which you set with `as`: `output as notices`. mu turns each upper-case letter of an id to lower case.
 
-A layout holds at most one `output` with the id `main`, and the parser refuses a second one. A layout can leave out `main`, but it always holds at least one `output` that shows the stream `notices`. A layout without such an output is bad, and the client refuses a change that removes the last one. The section [A second screen](#a-second-screen) shows a layout with no `main`.
+A layout holds at most one `output` with the id `main`, and the parser refuses a second one. A layout can leave out `main`, but it always holds at least one `output` that shows the stream `notices` of every world: an output with no `worlds`, or one whose `worlds` holds `*`. A layout without such an output is bad, and the client refuses a change that removes the last one. The section [A second screen](#a-second-screen) shows a layout with no `main`.
 
 ## The sentences
 
@@ -149,14 +149,15 @@ A layout file says what an output shows in a table `[outputs.<id>]`, where `<id>
 |---|---|---|
 | `show` | The patterns of the streams that the output shows | The stream with the name of the id. `main` shows `main` and `notices` |
 | `omit` | The patterns of the streams that the output leaves out | No stream is left out |
-| `all_worlds` | `true` makes one pane that shows the streams of every world. `main` cannot set it | The current world |
+| `worlds` | The patterns of the worlds whose streams the output shows, in one pane. `main` cannot set it | The current world |
 
 - A pattern is a glob: `*` matches any text and `?` matches one character. It has the characters of a stream name, `*` and `?`, at most 64 of them, and it starts with no digit. It cannot be a word of the sentences.
-- A list holds at most 32 patterns, and `show` at least one.
+- A pattern of `worlds` matches the whole id of a world, such as `alpha/aria`. `*` matches any text, `/` too, and `?` matches one character. It has the characters of a world id, `*` and `?`, at most 129 of them. A pattern with no `*` and no `?` is a whole world id. mu turns each upper-case letter to lower case. A pattern that matches no world is no error.
+- A list holds at most 32 patterns, and `show` and `worlds` at least one.
 - `omit` wins over `show`. A line that has a stream of `omit` does not show in that output, also if another of its streams matches `show`.
 - A table stays when its output is hidden, and applies again when a line places that id. A table of an id that no line places has no effect. A layout holds at most 32 tables.
 - A line shows in each output that shows it, and one time in each such output. A line stays in the outputs where it arrived. An output that you add later starts with the new lines only.
-- A prompt of a world shows as the unfinished last line of each output of that world that shows its stream, which is `main`. An output of all worlds shows no prompt, because the worlds share it.
+- A prompt of a world shows as the unfinished last line of each output of that world that shows its stream, which is `main`. An output with `worlds` shows no prompt, because the worlds share it.
 - If no output of the layout of a world shows a line, the client shows one notice for each stream of the line that no `show` matches. If `show` matches each of them, the notice names each stream that an `omit` matches. The notice names the stream and the world, and goes to the notices of that world. A quiet stream gets none. The client shows no other such notice for that stream and that world. It remembers at most 256 pairs of a stream and a world, and forgets the oldest pair past that limit. A forgotten pair gets the notice again. A Reset forgets every pair, so the replay of the journal shows the notice again. The line stays in the journal of the server.
 
 If a layout has its own output for `notices`, give `main` the table `show = ["main"]`. Without it, `main` shows the notices too. For example, this layout file puts the notices beside the output, and its notices show only in the pane of `notices`. Its field `quiet` keeps the echo quiet, as in `default`:
@@ -202,16 +203,39 @@ show = ["chan-*"]
 omit = ["chan-ooc"]
 
 [outputs.pages]
-all_worlds = true
+worlds = ["*"]
 ```
 
 The pane of `comms` shows each channel except `chan-ooc`. The lines of `chan-ooc` show in `main` alone, so they give no notice. The pane of `pages` shows the pages of every world. The pane of `notices` shares one pane with `comms` as a stack.
 
-### The owner of a line
+### An output of a set of worlds
 
-In an output of all worlds, each line starts with its owner and `: `, in dim text. The owner of a line of a world is the id of the world, such as `alpha/aria: `. The owner of a notice is the world that the notice is about. A notice that is about no world has the owner `client`.
+An output with `worlds` shows its streams for each world that one of its patterns matches, in one pane. The pane keeps its lines when another world becomes the current world. `worlds = ["*"]` matches every world. This example shows the channels of the two characters `alpha/aria` and `beta/bryn` in one pane, and the channels of each other world in no pane:
 
-An output of all worlds is one pane for every world. It keeps its lines when another world becomes the current world. A line of a world goes only to the outputs that the layout of that world names. So if the current world has a layout with no such output, the pane does not show.
+```toml
+# clients/layouts/two.toml
+place = [
+  "output",
+  "editor below main",
+  "output as comms right of main, 40%",
+]
+
+[outputs.comms]
+show = ["chan-*"]
+worlds = ["alpha/aria", "beta/bryn"]
+```
+
+To show every character of the game `alpha` and the character `beta/bryn`, write `worlds = ["alpha/*", "beta/bryn"]`.
+
+Each line in such an output starts with its owner and `: `, in dim text, also if the list matches one world. The owner of a line of a world is the id of the world, such as `alpha/aria: `. The owner of a notice is the world that the notice is about.
+
+A notice that is about no world shows in each output with `worlds` that shows the stream `notices`, whatever its patterns, with the owner `client`. The output that shows the notices of every world has no `worlds`, or a `worlds` that holds `*`, so a layout with one notices output cannot give it the list `["alpha/*"]`.
+
+A line of a world goes only to the outputs that the layout of that world names. Each id and list has its own pane: if two layouts give the id `comms` two different lists, the screen has two panes of `comms`, and each world shows the pane of its own layout. If the current world has a layout with no such output, the pane does not show.
+
+### A layout file of an older build
+
+An older build wrote `all_worlds = true` in place of `worlds = ["*"]`. The client skips a layout file with `all_worlds`, and the notice of the server, `mu layout list` and `mu doctor` name the step `output-worlds`. Run `mu migrate --apply` to move the file. It writes `worlds = ["*"]` in place of `all_worlds = true`, removes `all_worlds = false`, and keeps the old text as `<file>.before-output-worlds`. The guide [mu doctor](/guides/doctor/) describes the migration.
 
 With more than one `output` on the screen, each pane of outputs shows a title row with the id of each of its blocks. The id in square brackets is the block that shows.
 
@@ -337,7 +361,8 @@ You can change the layout while the client runs. The screen shows each change at
 | `/output-set <id>` | Shows the table of an output |
 | `/output-set <id> show <patterns>` | Sets the streams that the output shows. With no pattern, it gives the default again |
 | `/output-set <id> omit <patterns>` | Sets the streams that the output leaves out. With no pattern, it leaves out none |
-| `/output-set <id> worlds all` or `worlds current` | Shows every world in one pane, or the current world |
+| `/output-set <id> worlds <patterns>` | Shows the worlds that the patterns match in one pane. Commas or spaces split the patterns |
+| `/output-set <id> worlds all` or `worlds current` | Shows every world in one pane, or only the current world |
 | `/quiet-set <patterns>` | Sets the quiet streams. `/quiet-set` shows them, and `/quiet-set -` empties the list |
 | `/plan-show` | Shows the numbered lines of the layout, its quiet streams and its tables |
 | `/plan-insert <number> <sentence>` | Puts a line at that number |
@@ -430,7 +455,7 @@ The verb `mu layout` changes a layout on a running server. A script or an agent 
 | `mu layout plan-insert <layout> <number> "<sentence>"` | Puts a line at that number |
 | `mu layout plan-edit <layout> <line> "<sentence>"` | Replaces a line. The line is a number or the id of its block |
 | `mu layout plan-delete <layout> <line>` | Removes a line |
-| `mu layout output-set <layout> <id>` | Sets the table of an output with `--show <patterns>`, `--omit <patterns>` and `--worlds all` or `current`. It needs at least one of them. An empty value resets a field |
+| `mu layout output-set <layout> <id>` | Sets the table of an output with `--show <patterns>`, `--omit <patterns>` and `--worlds`, which takes patterns, `all` or `current`. It needs at least one of them. An empty `--show` or `--omit` resets its field, and an empty `--worlds` is an error |
 | `mu layout quiet-set <layout> <patterns>` | Sets the quiet streams. `-` empties the list |
 | `mu layout block-list <name>` | Each block with its rectangle and what it shows. `--json` prints one JSON document |
 

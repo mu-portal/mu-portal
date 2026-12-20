@@ -2939,7 +2939,7 @@ fn an_anti_idle_line_gives_no_mark() {
 }
 
 #[test]
-fn an_anti_idle_line_in_a_pane_of_all_worlds_gives_no_mark() {
+fn an_anti_idle_line_in_a_pane_of_all_the_worlds_gives_no_mark() {
     let mut app = two_seen_worlds();
     with_layout(
         &mut app,
@@ -2949,7 +2949,7 @@ fn an_anti_idle_line_in_a_pane_of_all_worlds_gives_no_mark() {
             "editor below main",
             "output as sent right of main",
             "[outputs.sent]",
-            "all_worlds = true",
+            "worlds = [\"*\"]",
         ],
     );
     on_event(&mut app, anti_idle("beta/bryn", "@@"));
@@ -2993,7 +2993,7 @@ fn the_main_output_shows_no_echo() {
 }
 
 #[test]
-fn an_output_for_the_echo_of_all_worlds() {
+fn an_output_for_the_echo_of_all_the_worlds() {
     let mut app = two_worlds();
     app.apply_config(config_with(
         &[
@@ -3001,7 +3001,7 @@ fn an_output_for_the_echo_of_all_worlds() {
             "editor below main",
             "output as sent right of main",
             "[outputs.sent]",
-            "all_worlds = true",
+            "worlds = [\"*\"]",
         ],
         &[],
         "{world}",
@@ -4637,7 +4637,7 @@ fn the_first_reset_keeps_a_warning_of_no_world() {
             "[outputs.main]",
             r#"show = ["main"]"#,
             "[outputs.notices]",
-            "all_worlds = true",
+            "worlds = [\"*\"]",
         ],
         &[],
         "{world}",
@@ -4675,7 +4675,7 @@ fn no_line_has_the_mark() {
             "[outputs.main]",
             r#"show = ["main"]"#,
             "[outputs.notices]",
-            "all_worlds = true",
+            "worlds = [\"*\"]",
         ],
         &[],
         "{world}",

@@ -17,8 +17,10 @@ use crate::store::{client_error, is_layer_path, is_layout_path};
 use crate::write::{read_whole, write_copy, write_whole};
 
 mod command_names;
+mod output_worlds;
 
 pub use command_names::COMMAND_NAMES;
+pub use output_worlds::OUTPUT_WORLDS;
 
 /// The kind of configuration file that a step reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,7 +73,7 @@ pub struct Step {
 }
 
 /// The steps that the build ships, in the order in which they run.
-pub const STEPS: &[Step] = &[COMMAND_NAMES];
+pub const STEPS: &[Step] = &[COMMAND_NAMES, OUTPUT_WORLDS];
 
 /// The check of a file of the kind `server.toml`, as the start and each reload run it.
 pub type ServerFileCheck<'a> = &'a dyn Fn(Option<&SnapEntry>) -> Result<(), String>;
@@ -655,6 +657,12 @@ mod tests {
         };
         assert_eq!(copy, "b.toml.before-one");
         assert_ne!(reason, "");
+    }
+
+    #[test]
+    fn output_worlds_follows_command_names() {
+        let names: Vec<&str> = STEPS.iter().map(|step| step.name).collect();
+        assert_eq!(names, ["command-names", "output-worlds"]);
     }
 
     #[test]

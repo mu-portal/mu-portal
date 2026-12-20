@@ -1,0 +1,3 @@
+kind: Changed
+body: 'Breaking: the table of an output takes a list worlds of world patterns, such as worlds = ["alpha/*", "beta/bryn"], in place of all_worlds, and shows the streams of each world that a pattern matches in one pane. worlds = ["*"] is every world. /output-set <id> worlds and mu layout output-set --worlds take patterns, all or current, and the API carries the list worlds with no field all_worlds and no alias. A layout file with all_worlds is skipped, and its notice says to run mu migrate --apply: the step output-worlds writes worlds = ["*"] in place of all_worlds = true and removes all_worlds = false. Each line in such an output starts with its owner, and a notice of no world has the owner client.'
+time: 2026-12-20T17:04:59.416589-05:00

@@ -44,8 +44,6 @@ pub struct Look {
     pub theme: Arc<Theme>,
     /// Whether the terminal shows 24-bit colors.
     pub truecolor: bool,
-    /// Whether the pane is of all worlds. Each of its lines then starts with its owner.
-    pub all_worlds: bool,
 }
 
 impl Default for Look {
@@ -53,7 +51,6 @@ impl Default for Look {
         Self {
             theme: Arc::new(Theme::builtin()),
             truecolor: false,
-            all_worlds: false,
         }
     }
 }
@@ -109,10 +106,10 @@ impl Look {
             spans,
             link: image,
         };
-        if self.all_worlds {
-            prefixed(line.owner.as_deref().unwrap_or("client"), shown)
-        } else {
-            shown
+        // The core gives an owner to each line of a shared pane, and to no other line.
+        match line.owner.as_deref() {
+            Some(owner) => prefixed(owner, shown),
+            None => shown,
         }
     }
 }

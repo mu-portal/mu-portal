@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use mu_config::theme::Theme;
-use mu_model::{Core, NewLines, Owner, PaneId, PaneInfo, PaneKey};
+use mu_model::{Core, NewLines, PaneId, PaneInfo};
 
 use crate::pane::{Caps, PaneState};
 use crate::pictures::Pictures;
@@ -13,7 +13,6 @@ use crate::window::{Look, Source};
 /// An output pane.
 #[derive(Debug)]
 struct Pane {
-    key: PaneKey,
     state: PaneState,
 }
 
@@ -24,11 +23,10 @@ pub(crate) struct Panes {
 }
 
 /// What each pane needs to draw a line.
-fn look(key: &PaneKey, theme: &Arc<Theme>, caps: &Caps) -> Look {
+fn look(theme: &Arc<Theme>, caps: &Caps) -> Look {
     Look {
         theme: Arc::clone(theme),
         truecolor: caps.truecolor,
-        all_worlds: key.owner == Owner::All,
     }
 }
 
@@ -47,13 +45,10 @@ impl Panes {
         let pane = self.panes.entry(id).or_insert_with(|| {
             let core = core.clone();
             let source = Source::new(move |before, count| core.lines(id, before, count));
-            let look = look(&info.key, theme, caps);
+            let look = look(theme, caps);
             let mut state = PaneState::of(source, look, Arc::clone(caps));
             state.set_pictures(Arc::clone(pictures));
-            Pane {
-                key: info.key.clone(),
-                state,
-            }
+            Pane { state }
         });
         let state = &mut pane.state;
         let oldest = info.bounds.oldest;
@@ -94,7 +89,7 @@ impl Panes {
     pub(crate) fn draw_with(&mut self, theme: &Arc<Theme>, caps: &Arc<Caps>) {
         for pane in self.panes.values_mut() {
             pane.state.set_caps(Arc::clone(caps));
-            pane.state.set_look(look(&pane.key, theme, caps));
+            pane.state.set_look(look(theme, caps));
         }
     }
 }

@@ -184,8 +184,8 @@ impl Notices {
         }
     }
 
-    /// Notes that the panes of each world and the panes of all worlds lost their lines. The
-    /// panes of no world keep theirs.
+    /// Notes that the panes of each world and the shared panes of a list of worlds lost their
+    /// lines. The panes of no world keep theirs.
     pub(crate) fn clear_worlds(&mut self) {
         for kept in &mut self.kept {
             kept.panes.retain(|key| key.owner == Owner::Client);

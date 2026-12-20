@@ -4,11 +4,11 @@
 use std::fmt::Write as _;
 use std::process::ExitCode;
 
-use clap::{ArgGroup, Args, Subcommand, ValueEnum};
+use clap::{ArgGroup, Args, Subcommand};
 use mu_client::{ClientError, Refusal};
 use mu_config::layout::{Layout, REWRITTEN, numbered, preview};
 use mu_config::stream::Patterns;
-use mu_config::{STORE, filter};
+use mu_config::{STORE, WorldPatterns, filter, worlds_value};
 use mu_proto as proto;
 use proto::__buffa::oneof::edit_layout_request::Change as EditChange;
 
@@ -126,9 +126,10 @@ enum LayoutCommand {
         /// The patterns of the streams to leave out. Empty for none
         #[arg(long, group = "field")]
         omit: Option<String>,
-        /// The worlds of the output
+        /// The patterns of the worlds to show, such as "alpha/*,beta/bryn", `all` for every
+        /// world, or `current` for the current world
         #[arg(long, group = "field")]
-        worlds: Option<Worlds>,
+        worlds: Option<String>,
         #[command(flatten)]
         edit: EditArgs,
     },
@@ -160,15 +161,6 @@ enum LayoutCommand {
     },
 }
 
-/// The worlds of an output.
-#[derive(Clone, Copy, Debug, ValueEnum)]
-enum Worlds {
-    /// Every world, in one pane
-    All,
-    /// The current world
-    Current,
-}
-
 /// The message of the patterns that the text of `option` gives.
 fn patterns(option: &str, text: &str) -> Result<proto::PatternList, String> {
     let list = Patterns::read(text)
@@ -179,20 +171,36 @@ fn patterns(option: &str, text: &str) -> Result<proto::PatternList, String> {
     })
 }
 
+/// The message of the value of `--worlds`: an empty list for `current`, which removes the field.
+fn world_patterns(text: &str) -> Result<proto::PatternList, String> {
+    let list = worlds_value(text).map_err(|(word, reason)| {
+        if word.is_empty() {
+            format!("--worlds: {reason}")
+        } else {
+            format!("--worlds: {}: {reason}", filter(&word, &STORE))
+        }
+    })?;
+    Ok(proto::PatternList {
+        patterns: list.as_ref().map_or_else(Vec::new, WorldPatterns::to_texts),
+        ..Default::default()
+    })
+}
+
 /// The change of `mu layout output-set`.
 fn output_change(
     id: &str,
     show: Option<&str>,
     omit: Option<&str>,
-    worlds: Option<Worlds>,
+    worlds: Option<&str>,
 ) -> Result<EditChange, String> {
     let show = show.map(|text| patterns("--show", text)).transpose()?;
     let omit = omit.map(|text| patterns("--omit", text)).transpose()?;
+    let worlds = worlds.map(world_patterns).transpose()?;
     Ok(EditChange::Output(Box::new(proto::OutputChange {
         id: id.to_owned(),
         show: show.into(),
         omit: omit.into(),
-        all_worlds: worlds.map(|worlds| matches!(worlds, Worlds::All)),
+        worlds: worlds.into(),
         ..Default::default()
     })))
 }
@@ -310,7 +318,7 @@ pub fn run(args: &LayoutArgs) -> ExitCode {
             omit,
             worlds,
             edit,
-        } => output_change(id, show.as_deref(), omit.as_deref(), *worlds)
+        } => output_change(id, show.as_deref(), omit.as_deref(), worlds.as_deref())
             .and_then(|each| change(layout, edit, each)),
         LayoutCommand::QuietSet {
             layout,
