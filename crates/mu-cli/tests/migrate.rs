@@ -203,3 +203,34 @@ async fn the_verb_with_nothing_to_restore() {
         stderr(&output)
     );
 }
+
+#[tokio::test]
+async fn the_variables_of_the_journal_with_a_server() {
+    let dir = Arc::new(private_tempdir());
+    let config = private_tempdir();
+    let path = dir.path().join("j.db");
+    let _server = ServerBuilder::new()
+        .in_dir(&dir)
+        .journal_file(&path)
+        .env("MU_CONFIG", Some(config.path()))
+        .start()
+        .await;
+    let url = server_url(&dir.path().join("s.sock"));
+    let output = mu_async(
+        &[
+            "migrate",
+            "--server",
+            url.as_str(),
+            "--journal-file",
+            path.to_str().unwrap(),
+        ],
+        &[("MU_JOURNAL_KIND", Some("memory"))],
+    )
+    .await;
+    assert!(
+        output.status.success() && stdout(&output).contains("nothing to migrate"),
+        "{}{}",
+        stdout(&output),
+        stderr(&output)
+    );
+}

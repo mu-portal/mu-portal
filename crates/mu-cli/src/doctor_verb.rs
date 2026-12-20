@@ -137,7 +137,12 @@ fn doctor(args: &DoctorArgs, matches: Option<&ArgMatches>) -> Result<ExitCode, L
         let fixes: Vec<Fix> = findings.iter().filter_map(|finding| finding.fix).collect();
         if fixes.contains(&Fix::Migrate) {
             let mut run = Run::default();
-            pending(&target, &looked, true, &mut run)?;
+            // A fix that fails prints its error, and the next fix still runs.
+            if let Err(LookError::Usage(error) | LookError::Failed(error)) =
+                pending(&target, &looked, true, &mut run)
+            {
+                crate::report(&format_args!("mu {VERB}: {error}"));
+            }
             out.push_str(&run.out);
         }
         if fixes.contains(&Fix::SocketMode) {

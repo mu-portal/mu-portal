@@ -139,21 +139,15 @@ pub(crate) fn look(
     let from_line = |id: &str| {
         matches.and_then(|matches| matches.value_source(id)) == Some(ValueSource::CommandLine)
     };
-    let journal_flag = journal
-        .choice()
-        .map_err(|error| LookError::Usage(error.to_owned()))?;
     match found {
         Found::Server { status, config_dir } => {
             let journal_file = (status.journal != "memory").then(|| PathBuf::from(&status.journal));
             if from_line("config") {
                 same_path("--config", config.named(), config_dir.as_deref())?;
             }
+            // With a server, only a flag of the command line counts, and no variable of a path.
             if from_line("journal_file") {
-                let named = match &journal_flag {
-                    crate::journal::Choice::File(path) => Some(path.as_path()),
-                    _ => None,
-                };
-                same_path("--journal-file", named, journal_file.as_deref())?;
+                same_path("--journal-file", journal.file(), journal_file.as_deref())?;
             }
             Ok(Looked {
                 found: Found::Server {
@@ -164,11 +158,16 @@ pub(crate) fn look(
                 journal: journal_file,
             })
         }
-        found => Ok(Looked {
-            found,
-            config: config.dir_from_env(),
-            journal: journal_path(&journal_flag).map_err(LookError::Failed)?,
-        }),
+        found => {
+            let choice = journal
+                .choice()
+                .map_err(|error| LookError::Usage(error.to_owned()))?;
+            Ok(Looked {
+                found,
+                config: config.dir_from_env(),
+                journal: journal_path(&choice).map_err(LookError::Failed)?,
+            })
+        }
     }
 }
 

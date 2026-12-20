@@ -520,3 +520,53 @@ async fn a_problem_that_no_fix_solves() {
     exits(&output, 1);
     assert_eq!(fs::read_to_string(&journal).unwrap(), "keep");
 }
+
+#[tokio::test]
+async fn the_variables_of_the_paths_with_a_server() {
+    let (dir, path) = new_dir();
+    let journal = path.join("j.db");
+    let server = ServerBuilder::new()
+        .in_dir(&dir)
+        .journal_file(&journal)
+        .start()
+        .await;
+    let output = doctor(
+        server.socket(),
+        &[],
+        &[
+            ("MU_JOURNAL_KIND", Some("memory")),
+            ("MU_JOURNAL_FILE", Some(show(&path.join("other.db")))),
+        ],
+    )
+    .await;
+    holds(&line_of(&output, "journal"), &["ok", show(&journal)]);
+}
+
+#[tokio::test]
+async fn a_failed_fix_lets_the_next_fix_run() {
+    let (_dir, path) = new_dir();
+    let journal = path.join("j.db");
+    write_journal_fixture("journal-format-1.db", &journal);
+    let conf = path.join("conf");
+    fs::create_dir(&conf).unwrap();
+    fs::set_permissions(&conf, fs::Permissions::from_mode(0o000)).unwrap();
+    let run = path.join("run");
+    fs::create_dir(&run).unwrap();
+    fs::set_permissions(&run, fs::Permissions::from_mode(0o755)).unwrap();
+    let output = doctor(
+        &run.join("s.sock"),
+        &[
+            "--fix",
+            "--config",
+            show(&conf),
+            "--journal-file",
+            show(&journal),
+        ],
+        &[FILE_JOURNAL],
+    )
+    .await;
+    fs::set_permissions(&conf, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(mode(&run), 0o700);
+    holds(&line_of(&output, "socket"), &["ok"]);
+    holds(&stderr(&output), &[show(&conf)]);
+}
