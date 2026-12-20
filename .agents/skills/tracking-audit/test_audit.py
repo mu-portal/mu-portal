@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from audit import is_draft, plan_gaps
+from audit import first_issue, is_draft, plan_gaps
 
 PHASE = {"title": "Phase 1"}
 
@@ -42,6 +42,28 @@ class Draft(unittest.TestCase):
 
     def test_a_change_with_a_spec_delta_is_no_draft(self) -> None:
         self.assertFalse(is_draft(change_folder("proposal.md", "specs/layout/spec.md")))
+
+
+def proposal(text: str) -> Path:
+    path = Path(tempfile.mkdtemp()) / "proposal.md"
+    path.write_text(text)
+    return path
+
+
+class FirstIssue(unittest.TestCase):
+    def test_the_tracked_by_line_wins_over_an_earlier_issue(self) -> None:
+        text = "Follows #542.\n\nThe change is tracked by issue #691.\n"
+        self.assertEqual(first_issue(proposal(text)), 691)
+
+    def test_the_tracked_by_line_is_case_insensitive(self) -> None:
+        text = "See #542. Tracked By Issue #691.\n"
+        self.assertEqual(first_issue(proposal(text)), 691)
+
+    def test_without_the_line_the_first_issue_counts(self) -> None:
+        self.assertEqual(first_issue(proposal("Part of #7, then #8.\n")), 7)
+
+    def test_a_proposal_without_an_issue_has_none(self) -> None:
+        self.assertIsNone(first_issue(proposal("No reference.\n")))
 
 
 class PlanGaps(unittest.TestCase):

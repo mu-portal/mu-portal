@@ -28,6 +28,7 @@ DRAFT_FILES = {"proposal.md", ".openspec.yaml"}
 NO_ISSUE_PR = re.compile(r"^(chore|fix)\((openspec|deps)\)")
 RENOVATE = {"app/renovate", "app/fzymgc-renovate", "renovate", "renovate[bot]"}
 ISSUE_REF = re.compile(r"#(\d+)")
+TRACKED_BY = re.compile(r"tracked by issue #(\d+)", re.IGNORECASE)
 CLOSES_NONE = re.compile(r"^[\s>*-]*Closes:\s*none\b", re.IGNORECASE | re.MULTILINE)
 PART_OF = re.compile(
     r"^[\s>*-]*(?:Part of|Refs)\s+#(\d+)", re.IGNORECASE | re.MULTILINE
@@ -123,7 +124,8 @@ def plan_gaps(
 
 
 def first_issue(proposal: Path) -> int | None:
-    match = ISSUE_REF.search(proposal.read_text())
+    text = proposal.read_text()
+    match = TRACKED_BY.search(text) or ISSUE_REF.search(text)
     return int(match[1]) if match else None
 
 
