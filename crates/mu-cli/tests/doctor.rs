@@ -568,5 +568,6 @@ async fn a_failed_fix_lets_the_next_fix_run() {
     fs::set_permissions(&conf, fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(mode(&run), 0o700);
     holds(&line_of(&output, "socket"), &["ok"]);
+    holds(&line_of(&output, "journal"), &["ok", "format 3"]);
     holds(&stderr(&output), &[show(&conf)]);
 }

@@ -296,11 +296,15 @@ pub(crate) fn pending(
     run: &mut Run,
 ) -> Result<(), LookError> {
     let journal = pending_journal(looked);
-    let config = snapshot(looked)?;
-    let planned = config
-        .as_ref()
-        .map_or_else(Vec::new, |(_, snapshot)| migrate::plan(snapshot, STEPS));
+    // A configuration directory that does not read stops no migration of the journal: the
+    // journal goes first, and the error of the directory comes after it.
+    let config = snapshot(looked);
+    let planned = match &config {
+        Ok(Some((_, snapshot))) => migrate::plan(snapshot, STEPS),
+        _ => Vec::new(),
+    };
     if journal.is_none() && planned.is_empty() {
+        config?;
         run.line("nothing to migrate");
         return Ok(());
     }
@@ -313,7 +317,7 @@ pub(crate) fn pending(
                 journal.to
             ));
         }
-        if let Some((dir, _)) = &config {
+        if let Ok(Some((dir, _))) = &config {
             for file in &planned {
                 run.line(&format!(
                     "{}: configuration step {}",
@@ -323,12 +327,12 @@ pub(crate) fn pending(
             }
         }
         run.line("nothing written: run mu migrate --apply to write");
-        return Ok(());
+        return config.map(drop);
     }
     if let Some(journal) = &journal {
         migrate_journal(journal, run);
     }
-    if let Some((dir, snapshot)) = config.filter(|_| !planned.is_empty()) {
+    if let Some((dir, snapshot)) = config?.filter(|_| !planned.is_empty()) {
         migrate_config(target, looked, &dir, &snapshot, run)?;
     }
     Ok(())
