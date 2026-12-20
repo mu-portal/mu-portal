@@ -276,7 +276,12 @@ fn all_lines(rig: &Rig) -> Vec<(LineKind, String)> {
 }
 
 fn warnings(rig: &Rig) -> Vec<String> {
-    all_lines(rig)
+    warnings_of(all_lines(rig))
+}
+
+/// The text of each warning line of `lines`.
+fn warnings_of(lines: Vec<(LineKind, String)>) -> Vec<String> {
+    lines
         .into_iter()
         .filter(|(kind, _)| *kind == LineKind::Notice(Level::Warning))
         .map(|(_, text)| text)
@@ -288,11 +293,20 @@ fn a_layout_with_no_main_and_no_quiet_stream() {
     let rig = no_main(&[]);
     rig.line(ARIA, "one");
     rig.line(ARIA, "two");
-    let warnings = warnings(&rig);
-    assert!(
-        warnings.len() == 1 && warnings[0].contains("main") && warnings[0].contains(ARIA),
-        "{warnings:?}"
+    let side = rig.pane("side");
+    let in_side = warnings_of(
+        rig.core
+            .lines(side, None, 1000)
+            .lines
+            .into_iter()
+            .map(|line| (line.kind, line.text))
+            .collect(),
     );
+    assert!(
+        in_side.len() == 1 && in_side[0].contains("main") && in_side[0].contains(ARIA),
+        "{in_side:?}"
+    );
+    assert_eq!(warnings(&rig), in_side);
     let texts: Vec<String> = all_lines(&rig).into_iter().map(|(_, text)| text).collect();
     assert!(
         !texts.iter().any(|text| text == "one" || text == "two"),

@@ -793,7 +793,7 @@ fn draw_output(model: &mut Model, pane: &Placed, frame: &mut Frame) {
         return;
     };
     let mut area = content(pane);
-    if id == model.seen.world_block
+    if is_world_pane(model, pane)
         && model.seen.worlds.is_empty()
         && !model.seen.listing
         && model.seen.list_failure.is_none()
