@@ -1060,14 +1060,15 @@ fn a_client_layer_with_the_key() {
     let text = "[outputs.chat]\nall_worlds = true\n";
     let dir = TempDir::new().unwrap();
     write(dir.path(), "clients/global.toml", text);
-    let _ = migrate(dir.path(), migrate::STEPS);
+    let migrated = migrate(dir.path(), migrate::STEPS).map_err(|error| error.reason);
     assert_eq!(
         (
+            migrated,
             read(dir.path(), "clients/global.toml"),
             dir.path()
                 .join("clients/global.toml.before-output-worlds")
                 .exists()
         ),
-        (text.to_owned(), false)
+        (Ok(Vec::new()), text.to_owned(), false)
     );
 }

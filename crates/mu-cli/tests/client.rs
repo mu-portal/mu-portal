@@ -3098,7 +3098,10 @@ const CHAT_OF_ALL: &[&str] = &[
 /// The lines of a layout with an output `chat` right of `main` for the worlds `list`, in the
 /// form of a TOML array.
 fn chat_of(list: &str) -> Vec<String> {
-    let mut lines: Vec<String> = CHAT_OF_ALL[..4].iter().map(ToString::to_string).collect();
+    let mut lines: Vec<String> = CHAT_OF_ALL[..3].iter().map(ToString::to_string).collect();
+    // The echo is quiet, as in the built-in layout, so a notice of a line of chat stands alone.
+    lines.push(r#"quiet = ["sent"]"#.to_owned());
+    lines.push(CHAT_OF_ALL[3].to_owned());
     lines.push(format!("worlds = {list}"));
     lines
 }
@@ -3167,6 +3170,20 @@ fn command(client: &mut PtyClient, text: &str) {
 
 /// Presses Esc to remove the alert bar over the top row of `main`, and waits until the alert bar goes.
 /// The alert bar is the only row that the client draws in reverse.
+/// Dismisses the alert bar, then asserts that the pane of `main`, left of the rule, holds one
+/// warning, and that its text holds each of `texts`, with no whitespace.
+async fn one_warning_in_main(client: &mut PtyClient, texts: &[&str]) {
+    dismiss(client).await;
+    let rows = client.rows();
+    let main = sides(&rows).0;
+    let text = packed(&main);
+    assert!(
+        warning_rows(&main) == 1 && texts.iter().all(|part| text.contains(part)),
+        "{}",
+        client.contents()
+    );
+}
+
 async fn dismiss(client: &mut PtyClient) {
     client.send(b"\x1b");
     client
@@ -3754,6 +3771,7 @@ async fn two_worlds_of_three() {
     client.send(b"[Public] three\r");
     // The line of gamma/gil goes to no pane, so the client waits for its notice.
     wait_notice(&client, &["streamchat", "gamma/gil"]).await;
+    one_warning_in_main(&mut client, &["streamchat", "gamma/gil"]).await;
     let chat: Vec<String> = sides(&client.rows())
         .1
         .iter()
@@ -3778,6 +3796,7 @@ async fn a_list_that_leaves_out_the_current_world() {
         with_rules(&["alpha/aria"], &texts(&lines), &chat_rule()).await;
     client.send(b"[Public] hi\r");
     wait_notice(&client, &["streamchat", "alpha/aria"]).await;
+    one_warning_in_main(&mut client, &["streamchat", "alpha/aria"]).await;
     assert!(
         !packed(&client.rows()).contains("Yousay,\"[Public]hi\""),
         "{}",
@@ -3882,6 +3901,7 @@ async fn a_stream_that_only_a_list_of_other_worlds_shows() {
         "output",
         "editor below main",
         "output as pages right of main",
+        r#"quiet = ["sent"]"#,
         "[outputs.main]",
         "omit = [\"pages\"]",
         "[outputs.pages]",
@@ -3891,6 +3911,7 @@ async fn a_stream_that_only_a_list_of_other_worlds_shows() {
     let (_session, mut client, _config) = with_rules(&["alpha/aria"], &lines, &page).await;
     client.send(b"page hi\r");
     wait_notice(&client, &["streampages", "alpha/aria"]).await;
+    one_warning_in_main(&mut client, &["streampages", "alpha/aria"]).await;
     assert!(
         !packed(&client.rows()).contains("Yousay,\"pagehi\""),
         "{}",
