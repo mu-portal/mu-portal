@@ -1,5 +1,5 @@
 ---
-verdict: approve-with-notes
+verdict: approve
 phase: implementation
 reviewed_at: 2026-12-20T16:36:50+00:00
 head: db899f0f32396188e437c2d638b64262599c4d83
@@ -30,6 +30,7 @@ None.
 | id | severity | disposition | reason | ticket |
 |---|---|---|---|---|
 | R-33 | should-fix | accepted | the test of the row exists and passes; only the runs file of round 7 lacked its line, and round 8 runs it |  |
+| R-38 | should-fix | accepted | issue 700 holds the owner check of the socket for every verb, which removes this difference from mu migrate |  |
 
 ## Rounds
 
@@ -293,7 +294,7 @@ None.
 | R-32 | 7 | 8 | blocker | in-change | unmet-requirement | ["path","crates/mu-server/src/migrate.rs",519] | resolved | resolved in round 8 from fixed 2d27ea969fb5745c9c253dcfdf55a00f7370f9e1 | 7 |  |  | copies_in names each found file by the name on disk, but the snapshot and the run name a top-level clients directory in another case `clients`, as config-store states for a file system that ignores case. On such a file system (the default on macOS), a migration of <dir>/Clients/global.toml with the step echo-mode writes Clients/global.toml.before-echo-mode. copies_in then gives the file the path Clients/global.toml, FileKind::of takes it for a world file (is_under_clients and the layout check compare the exact name clients), the ClientLayer step does not match, and mu migrate --restore prints nothing to restore and --restore --apply (and MigrateConfig with restore) puts nothing back. The same holds for Server.toml, which the snapshot names server.toml. |
 | R-33 | 7 | 7 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A file in an old form"] | accepted | ticket: none; reason: the test of the row exists and passes; only the runs file of round 7 lacked its line, and round 8 runs it |  |  |  | covered row 'A file in an old form' has no verification run |
 | R-34 | 9 | 10 | blocker | in-change | unmet-requirement | ["path","crates/mu-cli/src/doctor_verb.rs",141] | resolved | resolved in round 10 from fixed d63a85e51a593fe1b044171c5e7394bcf48a23bb | 9 |  | severity? should-fix 0.60 | In fix mode, mu doctor skips every migration when the socket directory fix finds a socket that another user owns. It does this even when nothing answered on that socket at the probe. In that case (Found::Nothing), the journal migration and the in-process configuration run call no socket, so the skip protects nothing. Input: <dir>/run is the user's directory with mode 0755. <dir>/run/s.sock is a stale socket that root left, for example after sudo mu server. Nothing listens on it, and <dir>/j.db has the format 1. mu doctor --fix --server unix://<dir>/run/s.sock --journal-file <dir>/j.db sets 0700, prints 'the migrations wait', leaves j.db at the format 1 and exits 1. design.md records no deviation from D4 for this. |
-| R-38 | 10 | 10 | should-fix | in-change | drift | ["path","crates/mu-cli/src/doctor_verb.rs",143] |  |  |  |  |  | In fix mode, mu doctor holds back the migrations when a server answers on a socket that another user owns, and prints 'the migrations wait'. D4 says the migration fix runs by the code of mu migrate --apply, and mu migrate --apply has no such hold-back: it checks only the socket directory (checked_dir), so after the mode 0700 it would call that server. design.md records no deviation from D4 for this rule. In this build no input reaches it with a wrong result, because STEPS is empty and a server that answers holds a current journal, so the grade stands. |
+| R-38 | 10 | 10 | should-fix | in-change | drift | ["path","crates/mu-cli/src/doctor_verb.rs",143] | accepted | ticket: none; reason: issue 700 holds the owner check of the socket for every verb, which removes this difference from mu migrate |  |  |  | In fix mode, mu doctor holds back the migrations when a server answers on a socket that another user owns, and prints 'the migrations wait'. D4 says the migration fix runs by the code of mu migrate --apply, and mu migrate --apply has no such hold-back: it checks only the socket directory (checked_dir), so after the mode 0700 it would call that server. design.md records no deviation from D4 for this rule. In this build no input reaches it with a wrong result, because STEPS is empty and a server that answers holds a current journal, so the grade stands. |
 
 ## Reviewed files
 
