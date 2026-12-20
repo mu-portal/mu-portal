@@ -7,7 +7,7 @@ Each term on this page has one meaning, and the commands, the help and the guide
 
 ## current world
 
-The current world is the world in play: the world whose name is in square brackets on the top row. The outputs of the layout show its lines, unless an output shows every world. A text that you send goes to the current world. If you name no world in a command that takes one, such as `world-connect`, the command acts on the current world. `world-next`, `world-prev` and `world-switch` change the current world. The guide [First run](/guides/first-run/) shows the screen.
+The current world is the world in play: the world whose name is in square brackets on the top row. The outputs of the layout show its lines, unless an output shows a set of worlds. A text that you send goes to the current world. If you name no world in a command that takes one, such as `world-connect`, the command acts on the current world. `world-next`, `world-prev` and `world-switch` change the current world. The guide [First run](/guides/first-run/) shows the screen.
 
 ## focus
 
@@ -35,7 +35,7 @@ A layout is a [plan](#plan) with its quiet streams and the tables of its outputs
 
 ## output
 
-An output is a [block](#block) that shows the lines of one or more [streams](#stream). The first output has the id `main`. `output-set` sets the streams that an output shows or leaves out, and whether it shows the current world or every world. The guide [Layouts](/guides/layouts/#several-outputs) describes the outputs.
+An output is a [block](#block) that shows the lines of one or more [streams](#stream). The first output has the id `main`. `output-set` sets the streams that an output shows or leaves out, and the worlds whose lines it shows in one pane. The guide [Layouts](/guides/layouts/#several-outputs) describes the outputs.
 
 ## stream
 

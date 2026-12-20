@@ -9,7 +9,7 @@ sidebar:
 
 The screen of the client is made of blocks. A block is one part of the screen: `tabs`, `output`, `editor` or `statusline`. One catalog in the `mu-config` crate names each block, how many times a layout can hold it, and how it gets its size.
 
-A layout is a plan: an ordered list of lines. Each line places one block. Beside the plan, a layout can hold the list `quiet`, the streams that give no notice when no output shows them, and a table for each output that needs one. A table holds `show`, `omit` and `all_worlds`.
+A layout is a plan: an ordered list of lines. Each line places one block. Beside the plan, a layout can hold the list `quiet`, the streams that give no notice when no output shows them, and a table for each output that needs one. A table holds `show`, `omit` and `worlds`, the patterns of the worlds that the output shows in one pane.
 
 ```text
 1. output
