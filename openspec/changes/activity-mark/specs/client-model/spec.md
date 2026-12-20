@@ -102,7 +102,7 @@ The core SHALL NOT mark a world as unseen for a connect, a login, a message, a s
 - **THEN** the snapshot does not mark `beta/bryn` as unseen
 
 #### Scenario: An echo event of the player
-- **GIVEN** the layout `default`, and `alpha/aria` is the current world
+- **GIVEN** the output `main` shows the streams `main` and `sent`, no stream is quiet, and `alpha/aria` is the current world
 - **WHEN** the stream gives an echo event of `beta/bryn` with the source `player`
 - **THEN** the snapshot does not mark `beta/bryn` as unseen
 
@@ -118,6 +118,12 @@ WHEN a world that is not the current world gets a disconnect event while the cor
 - **GIVEN** the output `main` shows only the stream `chat`, `alpha/aria` is the current world, and `beta/bryn` connected
 - **WHEN** the stream gives a disconnect event of `beta/bryn` in the stream `main`
 - **THEN** the snapshot marks `beta/bryn` as unseen
+
+#### Scenario: A list that is older than a connect
+- **GIVEN** `alpha/aria` is the current world, `beta/bryn` disconnected and has no mark, the list of the worlds that the disconnect asked for is still with the server when `beta/bryn` connects again, and its reply says that `beta/bryn` reconnects
+- **WHEN** the next list says that `beta/bryn` is connected, and then the stream gives a disconnect event of `beta/bryn`
+- **THEN** the core asked for that next list after the old reply
+- **AND** the snapshot marks `beta/bryn` as unseen
 
 #### Scenario: A failed attempt to reconnect
 - **GIVEN** `beta/bryn` connected and then disconnected, the user made `beta/bryn` and then `alpha/aria` the current world, and `beta/bryn` has no mark

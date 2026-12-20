@@ -32,7 +32,7 @@ Alternative: a second walk over the outputs of the layout. It copies the rules o
 
 ### D3: A disconnect marks when the world was connected before it
 
-`on_event` reads the state of the world before `World::note` takes the event. If that state is `Connected`, the disconnect marks. The drop is news, so no output check applies. The system line of the drop can show in no output. A failed attempt to reconnect comes while the state is `Disconnected` or `Reconnecting`, so it gives no mark.
+`on_event` reads the state of the world before `World::note` takes the event. If that state is `Connected`, the disconnect marks. The drop is news, so no output check applies. The system line of the drop can show in no output. A failed attempt to reconnect comes while the state is `Disconnected` or `Reconnecting`, so it gives no mark. A list of the worlds also sets the state, and a list that the server built before a connect or a disconnect can come after it. So after a connect or a disconnect, the core asks for the list with `Session::ask_again`, as it does after a Reset. A reply that was with the server then brings one more list, and that list gives the state after the event.
 
 Alternative: a cause in the disconnect event from the server. It needs a change of the protocol, and the requester accepted the mark for a disconnect that the player asked for (explore.md, C6).
 

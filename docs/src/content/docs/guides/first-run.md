@@ -85,7 +85,7 @@ To copy text, drag over it with the left mouse button. The client shows the sele
 
 The client reads the mouse, so a plain drag does not make a selection of the terminal. In Rex, hold Shift while you drag to select text with the terminal.
 
-A world out of focus that gets a line shows `*` after its id. An [anti-idle line](/guides/configuration/#connect-keepalive-anti-idle-and-reconnect) of the server gives no mark. The mark goes when that world becomes the current world.
+When a world that is not the current world gets news, such as a line of the game that an output shows, its tab shows `*` after its id. An [anti-idle line](/guides/configuration/#connect-keepalive-anti-idle-and-reconnect) of the server gives no mark. The mark goes when that world becomes the current world. The guide [The client configuration](/guides/client/#the-unseen-mark) lists the events that give the mark.
 
 ## Stop the server
 
