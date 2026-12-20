@@ -14,8 +14,9 @@
 
 ## 3. Documentation and the change note
 
-- [ ] 3.1 Say in the guide of the client which events give the `*` mark, and say in the part "Quiet streams" of the guide of the layouts that a quiet stream gives no mark. Make sure that the pages agree with the specs. Verify by a read of `docs/src/content/docs/guides/client.md` and `docs/src/content/docs/guides/layouts.md`: a player learns which events mark a tab, that a lost connection marks and a failed attempt to reconnect does not, and that a quiet stream that an output shows gives no mark. Covers: none
-- [ ] 3.2 Add a change note with `changie new` of the kind for a fix. Make sure that it names the new rule of the mark and the two breaking parts. Verify with `ls .changes/unreleased`. Covers: none
+- [ ] 3.1 Say in the guide of the client which events give the `*` mark of a tab. Make sure that the page agrees with the specs. Verify by a read of `docs/src/content/docs/guides/client.md`: a player learns which events mark a tab, that a lost connection marks, and that a failed attempt to reconnect and the echo of a send do not. Covers: none
+- [ ] 3.2 Say in the part "Quiet streams" of the guide of the layouts that a quiet stream gives no `*` mark. Make sure that the page agrees with the specs. Verify by a read of `docs/src/content/docs/guides/layouts.md`: a player learns that the lines of a quiet stream give no mark, also when an output shows them. Covers: none
+- [ ] 3.3 Add a change note with `changie new` of the kind for a fix. Make sure that it names the new rule of the mark and the two breaking parts. Verify with `ls .changes/unreleased`. Covers: none
 
 ## 4. Checks
 
