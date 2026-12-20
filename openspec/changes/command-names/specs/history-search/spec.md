@@ -11,7 +11,7 @@ WHEN the user runs the entry `history-search`, the client SHALL open the history
 - **THEN** a modal with the title `History` shows the rows `one` and `two`
 
 #### Scenario: Only the world in focus
-- **GIVEN** the user sent `one` to `alpha/aria` and `two` to `beta/bryn`, and `alpha/aria` has the focus
+- **GIVEN** the user sent `one` to `alpha/aria` and `two` to `beta/bryn`, and `alpha/aria` is the current world
 - **WHEN** the user presses Ctrl+R
 - **THEN** the list shows `one` and does not show `two`
 
@@ -399,7 +399,7 @@ The frame, the search row and one row of the list need 4 rows. IF they fit neith
 - **THEN** no modal shows, and the editor holds the lines `a` and `b`
 
 ### Requirement: The search follows its world
-WHEN a text that the server refused goes back into the history of the current world while the search is open, or when texts join that history from the journal or from another client, the list SHALL show the new history, and the selected text SHALL stay selected. WHEN the focus moves to another world or to none, the client SHALL close the search.
+WHEN a text that the server refused goes back into the history of the current world while the search is open, or when texts join that history from the journal or from another client, the list SHALL show the new history, and the selected text SHALL stay selected. WHEN the current world changes or to none, the client SHALL close the search.
 
 #### Scenario: A refused text while the search is open
 - **GIVEN** the user sent `old`, typed the lines `one` and `two`, and pressed Alt+Enter, so `two` waits behind `one`
@@ -416,7 +416,7 @@ WHEN a text that the server refused goes back into the history of the current wo
 #### Scenario: The world leaves the list
 - **GIVEN** the history search is open for `alpha/aria`, and the client also shows `beta/bryn`
 - **WHEN** `alpha/aria` leaves the list of the worlds
-- **THEN** no modal shows, and `beta/bryn` has the focus
+- **THEN** no modal shows, and `beta/bryn` is the current world
 
 #### Scenario: The fill lands while the search is open
 - **GIVEN** the user sent `new` to `alpha/aria` after the start, the journal holds the `typed` event `old` from before the start, and the history search is open with the row `new` selected
@@ -427,3 +427,12 @@ WHEN a text that the server refused goes back into the history of the current wo
 - **GIVEN** the history search is open for `alpha/aria`, and the row `one` is selected
 - **WHEN** another client records `+who` for `alpha/aria`
 - **THEN** the list shows `+who` in its last row, and the row `one` is still selected
+
+### Requirement: Help replaces the search
+WHEN the user runs `help-toggle` or `commands-toggle` in the history search, the client SHALL close the search and open the entry view in the layout of that entry, with an empty filter. WHEN that view closes, the editor SHALL hold the text that it held before the search.
+
+#### Scenario: F1 in the search
+- **GIVEN** the editor holds `draft`, and the history search is open
+- **WHEN** the user presses F1
+- **THEN** the title of the modal is `Help`, and the filter row shows `type to filter`
+- **AND** after Esc no modal shows, and the editor holds `draft`

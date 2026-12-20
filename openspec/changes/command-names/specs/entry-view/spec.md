@@ -3,30 +3,30 @@
 ## MODIFIED Requirements
 
 ### Requirement: Help opens the entry view in the help layout
-The command `/help-toggle` and the entry `help-toggle` SHALL open the entry view in the help layout, and F1 SHALL run `help` by default. The title of the view SHALL be `Help`. The help layout SHALL list the entries under the heading of their group, in the order of the groups. Inside a group, the entries SHALL keep the order of the registry. A heading SHALL be a rule that holds the name of its group. The client SHALL add no line to the notices output for help.
+The command `/help-toggle` and the entry `help-toggle` SHALL open the entry view in the help layout, and F1 SHALL run `help-toggle` by default. The title of the view SHALL be `Help`. The help layout SHALL list the entries under the heading of their group, in the order of the groups. Inside a group, the entries SHALL keep the order of the registry. A heading SHALL be a rule that holds the name of its group. The client SHALL add no line to the notices output for help.
 
 #### Scenario: /help opens the help layout
 - **GIVEN** the client runs with the fake world `alpha/aria`
 - **WHEN** the user types `/help-toggle` and presses Enter
 - **THEN** a modal with the title `Help` shows, and a row of it holds `Worlds`
-- **AND** a later row of it starts with `connect [world]`
+- **AND** a later row of it starts with `world-connect [world]`
 - **AND** the editor is empty
-- **AND** after Esc, no row of `main` holds `connect [world]`
+- **AND** after Esc, no row of `main` holds `world-connect [world]`
 
 #### Scenario: The groups are in order
 - **GIVEN** the client runs on a screen of 120 columns and 200 rows
 - **WHEN** the user presses F1
-- **THEN** the view has ten headings
+- **THEN** the view has eleven headings
 - **AND** from top to bottom they are `Editor`, `Completion`, `History`, `Scroll`, `Search`, `Worlds`, `Blocks`, `Layouts`, `Arrange`, `Modal` and `Client`
 
 ### Requirement: Palette opens the entry view in the palette layout
-The command `/commands-toggle` and the entry `commands-toggle` SHALL open the entry view in the palette layout. By default, Ctrl+Shift+P SHALL run `commands` in the panes and in a modal. The title of the view SHALL be `Commands`. The palette layout SHALL list each entry except the modal entries and the arrange entries, in one flat list, in the order of the registry, with no heading.
+The command `/commands-toggle` and the entry `commands-toggle` SHALL open the entry view in the palette layout. By default, Ctrl+Shift+P SHALL run `commands-toggle` in the panes and in a modal. The title of the view SHALL be `Commands`. The palette layout SHALL list each entry except the modal entries and the arrange entries, in one flat list, in the order of the registry, with no heading.
 
 #### Scenario: Ctrl+Shift+P opens the palette
 - **GIVEN** the client runs with the fake world `alpha/aria`
 - **WHEN** the user presses Ctrl+Shift+P
 - **THEN** a modal with the title `Commands` shows
-- **AND** its first row of entries starts with `send`
+- **AND** its first row of entries starts with `editor-send`
 - **AND** no row of it holds `Worlds` alone
 
 #### Scenario: The palette lists no modal entry
@@ -132,7 +132,7 @@ IF the filter holds text, THEN each layout SHALL show one flat list of the entri
 #### Scenario: A filter in the help
 - **GIVEN** the view is open in the help layout
 - **WHEN** the user types `discon`
-- **THEN** the first row of entries starts with `disconnect`
+- **THEN** the first row of entries starts with `world-disconnect`
 - **AND** no row of the view holds `Worlds` alone
 
 #### Scenario: Case does not matter
@@ -143,7 +143,7 @@ IF the filter holds text, THEN each layout SHALL show one flat list of the entri
 
 #### Scenario: Two words of a name
 - **GIVEN** the view is open in the palette layout
-- **WHEN** the user types `foc nex`
+- **WHEN** the user types `wor nex`
 - **THEN** the first row of entries starts with `world-next`
 
 #### Scenario: No loose match
@@ -157,7 +157,7 @@ The characters of a row that match the filter SHALL be in the style of `modal-ma
 #### Scenario: The matched characters
 - **GIVEN** the client runs with the built-in theme, and the view is open in the palette layout
 - **WHEN** the user types `client-quit`
-- **THEN** the four cells of `quit` in the first row of entries have the color `#61afef` and bold
+- **THEN** the cells of `client-quit` in the first row of entries have the color `#61afef` and bold
 
 #### Scenario: No match
 - **GIVEN** the view is open
@@ -169,7 +169,7 @@ The characters of a row that match the filter SHALL be in the style of `modal-ma
 `modal-up` and `modal-down` SHALL move the selection by one row of an entry. `modal-page-up` and `modal-page-down` SHALL move it by the rows in view less one, and by at least one row. `modal-top` and `modal-bottom` SHALL move it to the first and the last row of an entry. A move SHALL stop at the first and the last row of an entry.
 
 #### Scenario: Down moves the selection
-- **GIVEN** the view is open in the palette layout, and `send` is selected
+- **GIVEN** the view is open in the palette layout, and `editor-send` is selected
 - **WHEN** the user presses Down
 - **THEN** the row of `editor-send-lines` is selected
 - **AND** the editor keeps its text and the history of sends is not walked
@@ -193,14 +193,14 @@ The characters of a row that match the filter SHALL be in the style of `modal-ma
 In the help layout, `modal-run` SHALL open the page of the selected entry and SHALL run no entry. In the palette layout, `modal-run` SHALL run the selected entry. IF the entry takes an argument, THEN `modal-run` SHALL open the argument step instead. Every entry SHALL close the view, then run as a key runs it. An entry that acts on the text of the editor SHALL act on the editor. An entry that opens a modal SHALL replace the view.
 
 #### Scenario: Enter in the help runs nothing
-- **GIVEN** the editor holds `hi`, the fake world `alpha/aria` has the focus, and the view is open in the help layout
+- **GIVEN** the editor holds `hi`, the fake world `alpha/aria` is the current world, and the view is open in the help layout
 - **WHEN** the user presses Enter
-- **THEN** the modal still shows, with the title `send`
+- **THEN** the modal still shows, with the title `editor-send`
 - **AND** the server records no player event
 - **AND** after Esc twice the editor holds `hi`
 
 #### Scenario: Run an entry from the palette
-- **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, `alpha/aria` has the focus, and the view is open in the palette layout
+- **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, `alpha/aria` is the current world, and the view is open in the palette layout
 - **WHEN** the user types `world-next` and presses Enter
 - **THEN** no modal shows
 - **AND** the top row shows `[beta/bryn]`
@@ -231,7 +231,7 @@ The argument step SHALL show in the same view. Its title SHALL be the name of th
 - **AND** the list holds `alpha/aria` and `beta/bryn`
 
 #### Scenario: Esc returns to the list
-- **GIVEN** the view is open in the palette layout, the filter holds `conn`, and the user opened the argument step of `connect`
+- **GIVEN** the view is open in the palette layout, the filter holds `conn`, and the user opened the argument step of `world-connect`
 - **WHEN** the user presses Esc
 - **THEN** the title of the modal is `Commands`
 - **AND** the filter row holds `> conn`
@@ -241,7 +241,7 @@ The argument step SHALL show in the same view. Its title SHALL be the name of th
 With an empty input, no value SHALL be selected until a move entry selects one. Text in the input SHALL select the first value that matches it. `modal-run` SHALL run the entry with the selected value. With no value selected and text in the input, `modal-run` SHALL run the entry with the text. IF the input is empty and no value is selected, THEN `modal-run` SHALL run an entry with an optional argument with no argument. In that case it SHALL do nothing for an entry with a required argument.
 
 #### Scenario: Pick a world
-- **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, `alpha/aria` has the focus, and the view is open in the palette layout
+- **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, `alpha/aria` is the current world, and the view is open in the palette layout
 - **WHEN** the user types `world-switch`, selects the row of `world-switch`, presses Enter, types `bry` and presses Enter
 - **THEN** no modal shows
 - **AND** the top row shows `[beta/bryn]`
@@ -253,7 +253,7 @@ With an empty input, no value SHALL be selected until a move entry selects one. 
 - **AND** the layout `mine` exists
 
 #### Scenario: An optional argument left empty
-- **GIVEN** the fake world `alpha/aria` has the focus and is connected, and the view is open in the palette layout
+- **GIVEN** the fake world `alpha/aria` is the current world and is connected, and the view is open in the palette layout
 - **WHEN** the user selects the row of `world-disconnect`, presses Enter, and presses Enter again
 - **THEN** no modal shows
 - **AND** `alpha/aria` is disconnected
@@ -265,7 +265,7 @@ With an empty input, no value SHALL be selected until a move entry selects one. 
 - **AND** no block of the layout is hidden
 
 #### Scenario: Text that matches no value
-- **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, `alpha/aria` has the focus, and the user opened the argument step of `focus`
+- **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, `alpha/aria` is the current world, and the user opened the argument step of `world-switch`
 - **WHEN** the user types `zzz` and presses Enter
 - **THEN** no modal shows
 - **AND** the alert bar shows a warning that holds `zzz`
@@ -290,7 +290,7 @@ In both layouts, the name of an entry SHALL be in the style of `modal-name`. The
 #### Scenario: The columns of the help have their styles
 - **GIVEN** the client runs with the built-in theme on a screen of 160 columns and 100 rows
 - **WHEN** the user presses F1
-- **THEN** the cells of `connect` in its row have the color `#abb2bf` and bold
+- **THEN** the cells of `world-connect` in its row have the color `#abb2bf` and bold
 - **AND** the cells of `[world]` in that row have the color `#5c6370`
 - **AND** the cells of `connect a world` in that row have the color `#7f848e`
 
@@ -317,7 +317,7 @@ The page SHALL show in the view, with the name of the entry as its title, and wi
 - **GIVEN** the client runs with the built-in keys on a screen of 120 columns and 40 rows
 - **AND** the view is open in the help layout
 - **WHEN** the user types `client-quit` and presses Enter
-- **THEN** the title of the modal is `quit`
+- **THEN** the title of the modal is `client-quit`
 - **AND** a row starts with `group` and holds `Client`, and a row starts with `keys` and holds `ctrl+c`
 - **AND** the page holds the full description of `client-quit`
 
@@ -325,14 +325,14 @@ The page SHALL show in the view, with the name of the entry as its title, and wi
 - **GIVEN** the client runs with the built-in keys on a screen of 120 columns and 40 rows
 - **AND** the view is open in the help layout
 - **WHEN** the user types `world-connect` and presses Enter
-- **THEN** the first row of the page starts with `connect [world]`
+- **THEN** the first row of the page starts with `world-connect [world]`
 - **AND** a row starts with `keys` and holds `no key`
 
 #### Scenario: The parts of the page have their styles
 - **GIVEN** the client runs with the built-in theme and the built-in keys on a screen of 120 columns and 40 rows
 - **AND** the view is open in the help layout
 - **WHEN** the user types `client-quit` and presses Enter
-- **THEN** the cells of `quit` in the first row of the page have the color `#abb2bf` and bold
+- **THEN** the cells of `client-quit` in the first row of the page have the color `#abb2bf` and bold
 - **AND** the cells of `ctrl+c` have the color `#e5c07b`
 - **AND** the cells of `leave the client` have the color `#7f848e`
 
@@ -385,7 +385,7 @@ On the page, `modal-close` SHALL leave the page and show the list again, with it
 - **AND** after Esc the filter row holds `> conn`
 
 ### Requirement: Help and commands on the page
-On the page, `help` SHALL close the view, and `commands` SHALL switch the view to the palette layout with the filter of the list.
+On the page, `help-toggle` SHALL close the view, and `commands-toggle` SHALL switch the view to the palette layout with the filter of the list.
 
 #### Scenario: F1 on the page closes the view
 - **GIVEN** the view is open in the help layout, and the user opened the page of `world-connect`
@@ -399,12 +399,12 @@ On the page, `help` SHALL close the view, and `commands` SHALL switch the view t
 - **AND** the filter row holds `> conn`
 
 ### Requirement: The keys of an entry show its key sequences
-The keys of an entry SHALL include each key sequence that binds it, after its single keys. A sequence SHALL show its steps by their key names, joined by one space. Its word `leader` SHALL show as the first key of the panes that runs `leader`: a single key first, then a wheel step. IF no key runs `leader`, THEN the word SHALL show as `leader`.
+The keys of an entry SHALL include each key sequence that binds it, after its single keys. A sequence SHALL show its steps by their key names, joined by one space. Its word `leader` SHALL show as the first key of the panes that runs `leader-start`: a single key first, then a wheel step. IF no key runs `leader-start`, THEN the word SHALL show as `leader`.
 
 #### Scenario: A default sequence
 - **GIVEN** the client runs with the built-in keys
 - **WHEN** the user presses F1
-- **THEN** the row of `world-next` holds `alt+right, alt+down, ctrl+g f n`
+- **THEN** the row of `world-next` holds `alt+right, alt+down, ctrl+g w n`
 
 #### Scenario: A sequence follows the leader key
 - **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+o" = "leader-start"` and `"ctrl+g" = "none"`, and a server serves that directory with the fake world `alpha/aria`
@@ -421,10 +421,55 @@ Among the entries whose name matches the filter, a name equal to the filter SHAL
 
 #### Scenario: A name that starts with the filter
 - **GIVEN** the view is open in the palette layout
-- **WHEN** the user types `conn`
+- **WHEN** the user types `world-con`
 - **THEN** the row of `world-connect` is above the row of `world-disconnect`
 
 #### Scenario: An equal name
 - **GIVEN** the view is open in the palette layout
 - **WHEN** the user types `world-switch`
-- **THEN** the first row of entries starts with `focus` and a space, and the row of `world-next` is below it
+- **THEN** the first row of entries starts with `world-switch` and a space, and the row of `world-switch-1` is below it
+
+### Requirement: Help and palette close or switch the view
+IF the view is open in the layout of `help-toggle` or `commands-toggle`, THEN the entry SHALL close it. IF the view is open in the other layout, THEN the entry SHALL switch the view to its own layout and keep the filter. In the argument step, `help-toggle` SHALL leave the step and switch to the help layout with the filter of the list. In the argument step, `commands-toggle` SHALL close the view. Arrange mode SHALL keep its keys, so both entries SHALL do nothing while it is on.
+
+#### Scenario: F1 closes the help
+- **GIVEN** the view is open in the help layout
+- **WHEN** the user presses F1
+- **THEN** no modal shows
+
+#### Scenario: Switch from the help to the palette
+- **GIVEN** the view is open in the help layout, and the filter holds `lay`
+- **WHEN** the user presses Ctrl+Shift+P
+- **THEN** the title of the modal is `Commands`
+- **AND** the filter row holds `lay`
+
+#### Scenario: Ctrl+Shift+P closes the palette
+- **GIVEN** the view is open in the palette layout
+- **WHEN** the user presses Ctrl+Shift+P
+- **THEN** no modal shows
+
+#### Scenario: F1 in the argument step
+- **GIVEN** the view is open in the palette layout, the filter holds `conn`, and the user opened the argument step of `world-connect`
+- **WHEN** the user presses F1
+- **THEN** the title of the modal is `Help`
+- **AND** the filter row holds `> conn`
+
+#### Scenario: No help in arrange mode
+- **GIVEN** arrange mode is on
+- **WHEN** the user presses F1
+- **THEN** no modal shows, and arrange mode is still on
+
+### Requirement: A move selects a value in the argument step
+In the argument step with no value selected, `modal-down`, `modal-page-down` and `modal-top` SHALL select the first value. From there, `modal-up`, `modal-page-up` and `modal-bottom` SHALL select the last value.
+
+#### Scenario: Down selects the first value
+- **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, `beta/bryn` is the current world, and the user opened the argument step of `world-switch`
+- **WHEN** the user presses Down and Enter
+- **THEN** no modal shows
+- **AND** the top row shows `[alpha/aria]`
+
+#### Scenario: Up selects the last value
+- **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, `alpha/aria` is the current world, and the user opened the argument step of `world-switch`
+- **WHEN** the user presses Up and Enter
+- **THEN** no modal shows
+- **AND** the top row shows `[beta/bryn]`

@@ -19,7 +19,7 @@ WHEN the user runs the entry `search-open`, the client SHALL open the search vie
 - **THEN** a modal with the title `Search` shows, and its search row shows `type to find`
 
 #### Scenario: The command gives the text
-- **GIVEN** the journal holds the lines `The dragon enters the cave.` and `two` of the game for `alpha/aria`, which has the focus
+- **GIVEN** the journal holds the lines `The dragon enters the cave.` and `two` of the game for `alpha/aria`, which is the current world
 - **WHEN** the user types `/search-open drag cav` and presses Enter
 - **THEN** the search row holds `> drag cav`, and the row of `The dragon enters the cave.` is selected
 - **AND** the editor is empty, and the server records no player event
@@ -58,7 +58,7 @@ The search text SHALL hold at most 1024 bytes. IF a typed character, a paste or 
 - **THEN** the search text holds 1024 letters `a`
 
 #### Scenario: A long text of the command
-- **GIVEN** the world `alpha/aria` has the focus
+- **GIVEN** the world `alpha/aria` is the current world
 - **WHEN** the user runs `/search-open` with a text of 1100 letters `a`
 - **THEN** the search view is open, and the search text holds 1024 letters `a`
 
@@ -71,7 +71,7 @@ The search text SHALL hold at most 1024 bytes. IF a typed character, a paste or 
 WHEN the user runs `search-kind-next` in the search view, the kinds SHALL change from all lines to the lines of the game, then to the IC lines, then to the sent lines, then to all lines again. The view SHALL then show the lines of the new kinds, and it SHALL select the newest of them that is not newer than the line that was selected. IF no such line exists, THEN it SHALL select the oldest line of the new kinds. The search text SHALL stay.
 
 #### Scenario: Three steps
-- **GIVEN** `global.toml` has the rule `pages` with `pattern = '^Bob pages'` and `stream = "pages"`, and the fake world `alpha/aria` has the focus
+- **GIVEN** `global.toml` has the rule `pages` with `pattern = '^Bob pages'` and `stream = "pages"`, and the fake world `alpha/aria` is the current world
 - **AND** the journal holds the lines `Bob waves.` and `Bob pages: hi` of the game and then the sent line `wave bob` for `alpha/aria`, and the search view is open with the row of `> wave bob` selected
 - **WHEN** the user presses Tab three times
 - **THEN** after the first Tab the top row of the frame holds `game lines`, the view shows only `Bob waves.` and `Bob pages: hi`, and the row of `Bob pages: hi` is selected
@@ -154,7 +154,7 @@ WHEN the user runs the entry `search-quote-open`, the client SHALL open the sear
 - **AND** the view shows the row of `Bob waves.` and no row of `Bob pages: hi`
 
 #### Scenario: The quote command gives the text
-- **GIVEN** the journal holds the lines `a dragon` and `a cave` of the game for `alpha/aria`, which has the focus
+- **GIVEN** the journal holds the lines `a dragon` and `a cave` of the game for `alpha/aria`, which is the current world
 - **WHEN** the user types `/search-quote-open dragon` and presses Enter
 - **THEN** the search row holds `> dragon`, the row of `a dragon` is selected, and the view also shows the row of `a cave`
 
@@ -167,7 +167,7 @@ WHEN the user runs the entry `search-quote-open`, the client SHALL open the sear
 WHEN the user runs `search-range` on a selected line with no open range, the client SHALL open a range that starts at that line. WHILE a range is open, each line from its start to the selected line that can take a mark SHALL show as marked. WHEN the user runs `search-range` with an open range, the client SHALL give each of these lines a mark and close the range. WHILE a range is open, `search-mark` SHALL do nothing.
 
 #### Scenario: A range that grows and shrinks
-- **GIVEN** the search view shows the rows of `t1` to `t9` of the game for `alpha/aria`, which has the focus, with the row of `t9` selected
+- **GIVEN** the search view shows the rows of `t1` to `t9` of the game for `alpha/aria`, which is the current world, with the row of `t9` selected
 - **WHEN** the user presses Ctrl+R, then Up four times, then Down
 - **THEN** after the four Up the bottom row of the frame holds `5 marked`, and the rows of `t5` to `t9` have the style of `modal-marked`
 - **AND** after Down it holds `4 marked`, and the row of `t5` has no such style
@@ -183,7 +183,7 @@ WHEN the user runs `search-range` on a selected line with no open range, the cli
 - **THEN** the bottom row of the frame holds `6 marked`, and the row of `t4` has no style of `modal-marked`
 
 #### Scenario: A range over sent lines
-- **GIVEN** `alpha/aria` has the focus, and the search view shows the rows `one`, `> look` and `two` with all lines, with the row of `two` selected
+- **GIVEN** `alpha/aria` is the current world, and the search view shows the rows `one`, `> look` and `two` with all lines, with the row of `two` selected
 - **WHEN** the user presses Ctrl+R, then Up two times
 - **THEN** the bottom row of the frame holds `2 marked`, and the row of `> look` has no style of `modal-marked`
 
@@ -193,7 +193,7 @@ WHEN the user runs `search-range` on a selected line with no open range, the cli
 - **THEN** the bottom row of the frame still holds `2 marked`
 
 #### Scenario: A range in the IC lines
-- **GIVEN** `global.toml` has the rule `pages` with `pattern = '^Bob pages'` and `stream = "pages"`, and `alpha/aria` has the focus
+- **GIVEN** `global.toml` has the rule `pages` with `pattern = '^Bob pages'` and `stream = "pages"`, and `alpha/aria` is the current world
 - **AND** the journal holds the lines `one`, `Bob pages: hi` and `two` of the game for `alpha/aria`, and then the sent line `look`
 - **WHEN** the user types `/search-quote-open`, presses Enter, then Ctrl+R, then Up, then Alt+Enter
 - **THEN** the review step shows the rows `one` and `two`, and no row of `Bob pages: hi`
@@ -288,6 +288,126 @@ The entries `search-mark`, `search-range` and `search-quote-preview` SHALL be mo
 #### Scenario: A mark entry is no command
 - **WHEN** the user types `/search-mark` and presses Enter
 - **THEN** the screen shows a warning line, and the editor holds `/search-mark`
+
+### Requirement: Help replaces the search view
+WHEN the user runs `help-toggle` or `commands-toggle` in the search view, the client SHALL close the search view and open the entry view in the layout of that entry, with an empty filter. WHEN that view closes, the editor SHALL hold the text that it held before the search.
+
+#### Scenario: F1 in the search view
+- **GIVEN** the editor holds `draft`, and the search view is open
+- **WHEN** the user presses F1
+- **THEN** the title of the modal is `Help`, and the filter row shows `type to filter`
+- **AND** after Esc no modal shows, and the editor holds `draft`
+
+### Requirement: Esc closes the search view
+WHEN the user runs `modal-close` in the search view, with no open range and outside the review step, the client SHALL close the search view. The editor SHALL keep its text and its cursor. The next `search-open` or `search-quote-open` SHALL start with no memory of the view before it.
+
+#### Scenario: One Esc
+- **GIVEN** the editor holds `draft`, and the user pressed Ctrl+F, typed `t`, and pressed Enter
+- **WHEN** the user presses Esc
+- **THEN** no modal shows, and the editor holds `draft`
+
+#### Scenario: A new search starts empty
+- **GIVEN** the user pressed Ctrl+F, typed `dragon`, pressed Tab, and pressed Esc
+- **WHEN** the user presses Ctrl+F
+- **THEN** the search row shows `type to find`, and the top row of the frame holds `all lines`
+
+### Requirement: The newest line is at the bottom
+WHEN the view opens, it SHALL show the newest lines of its world and its kinds, with the newest line in the last row. With an empty search text, the newest line SHALL be selected, in the style of `modal-selected`. With a search text, the view SHALL select the newest line that matches, by the rule of a typed text.
+
+#### Scenario: An empty search text
+- **GIVEN** the journal holds the lines `one`, `two` and `three` of the game for `alpha/aria`, in this order, and `alpha/aria` is the current world
+- **WHEN** the user presses Ctrl+F
+- **THEN** the last three rows of the view hold `one`, `two` and `three` from top to bottom
+- **AND** the row of `three` is selected
+
+### Requirement: The search view shows the lines of one world
+The search view SHALL show lines of the journal of one world, in the order of the journal, with the oldest at the top. It SHALL show each line of the kinds of the view, also a line that does not match the search text. Each line SHALL show as the output pane shows it, with the colors of the game and with its wrap. The pane of the world SHALL NOT scroll.
+
+#### Scenario: The lines between two matches
+- **GIVEN** the journal holds the lines `a dragon`, `two` and `a drake` of the game for `alpha/aria`, which is the current world
+- **WHEN** the user presses Ctrl+F and types `dra`
+- **THEN** the view shows the rows `a dragon`, `two` and `a drake` from top to bottom
+
+#### Scenario: The colors of the game
+- **GIVEN** the client runs with the built-in theme, and the journal holds a line of the game for `alpha/aria` with the code for red and the text `a dragon`
+- **WHEN** the user presses Ctrl+F
+- **THEN** the cells of `a dragon` have the red of the theme
+
+#### Scenario: A long line wraps
+- **GIVEN** the client runs on a screen of 80 columns and 24 rows, and the journal holds one line of the game for `alpha/aria` with 100 letters `a` and then ` lantern`
+- **WHEN** the user presses Ctrl+F
+- **THEN** the view shows that line in 2 rows, and no row holds `…`
+
+#### Scenario: The sent lines show with the game lines
+- **GIVEN** the journal holds the line `one` of the game, the sent line `look` and the line `two` of the game for `alpha/aria`
+- **WHEN** the user presses Ctrl+F
+- **THEN** the view shows the rows `one`, `> look` and `two` from top to bottom
+
+#### Scenario: The pane stays
+- **GIVEN** the journal holds 300 lines of the game for `alpha/aria`, and the output pane shows its newest line
+- **WHEN** the user presses Ctrl+F, then Home, then Esc
+- **THEN** the output pane shows the same rows as before the search
+
+### Requirement: Typed text finds while the user types
+WHEN the search text changes to a text that is not empty, the view SHALL select the newest line that matches the text and that is not newer than the selected line, with no key to start it. It SHALL read the journal for a line that it does not hold. IF no such line exists, THEN the selection SHALL stay. A line matches by the rule of the capability `text-match`.
+
+#### Scenario: Each character moves the selection
+- **GIVEN** the journal holds the lines `a dragon`, `a drake` and `three` of the game for `alpha/aria`, which is the current world, and the search view is open
+- **WHEN** the user types `dra`, and then `g`
+- **THEN** after `dra` the row of `a drake` is selected
+- **AND** after `g` the row of `a dragon` is selected, and the view still shows the three rows
+
+#### Scenario: Backspace keeps the selection
+- **GIVEN** the same lines, and the search view is open with the text `drag` and the row of `a dragon` selected
+- **WHEN** the user presses Backspace
+- **THEN** the search row holds `> dra`, and the row of `a dragon` is still selected
+
+#### Scenario: No line matches
+- **GIVEN** the journal holds the lines `one` and `two` of the game for `alpha/aria`, and the search view is open
+- **WHEN** the user types `zzzz`
+- **THEN** the row of `two` is still selected, and the bottom row of the frame holds `no older match`
+
+#### Scenario: A match far before the loaded lines
+- **GIVEN** the journal holds the line `a dragon` and then the lines `t1` to `t500` of the game for `alpha/aria`, and the search view is open
+- **WHEN** the user types `dragon`
+- **THEN** after the answer of the server, the row of `a dragon` is selected, and the view shows the row of `t1` below it
+
+#### Scenario: The selected line matches
+- **GIVEN** the journal holds the lines `a dragon` and `two dragons` of the game for `alpha/aria`, and the search view is open
+- **WHEN** the user types `dragon`
+- **THEN** the row of `two dragons` is selected
+
+### Requirement: The search view closes with its world and its journal
+The search view SHALL NOT add a line that the journal gets while the view is open, until the user moves down from the newest line of the view. WHEN the current world changes to another world or to none, the client SHALL close the search view. WHEN the server gives the client a new journal, the client SHALL close the search view.
+
+#### Scenario: A new line does not come into the view
+- **GIVEN** the search view of `alpha/aria` shows the rows of `one` and `two`
+- **WHEN** the game of `alpha/aria` sends the line `three`
+- **THEN** the view still shows the two rows, and no row of `three`
+
+#### Scenario: The world leaves the list
+- **GIVEN** the search view is open for `alpha/aria`, and the client also shows `beta/bryn`
+- **WHEN** `alpha/aria` leaves the list of the worlds
+- **THEN** no modal shows, and `beta/bryn` is the current world
+
+#### Scenario: A new journal
+- **GIVEN** the search view is open
+- **WHEN** the stream of the server gives a first message with another journal id
+- **THEN** no modal shows
+
+### Requirement: A key marks a line of the game
+WHEN the user runs `search-mark` on a selected line, the client SHALL mark that line, or remove its mark if it has one. Only a line of the game SHALL take a mark. IF the selected line is a sent line, THEN `search-mark` SHALL mark nothing, and the client SHALL show a warning.
+
+#### Scenario: A mark and its removal
+- **GIVEN** the search view shows the rows of `one`, `two` and `three` of the game for `alpha/aria`, which is the current world, with the row of `three` selected
+- **WHEN** the user presses Ctrl+T, then Up, then Ctrl+T, then Ctrl+T again
+- **THEN** after the second Ctrl+T the bottom row of the frame holds `2 marked`
+- **AND** after the third Ctrl+T it holds `1 marked`
+
+#### Scenario: A mark on a sent line
+- **GIVEN** `alpha/aria` is the current world, and the search view shows the sent line `> wave bob` selected
+- **WHEN** the user presses Ctrl+T
+- **THEN** a warning line holds `only a game line can be marked`, and the bottom row of the frame holds no `marked`
 
 ## REMOVED Requirements
 

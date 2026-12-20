@@ -250,7 +250,7 @@ The client SHALL save the layout after each of these: a command that changed it,
 - **THEN** the second client shows no tabs
 
 ### Requirement: A new configuration ends an edit of the layout
-Arrange mode and a drag of a border SHALL end with no save when the client takes a configuration with a new revision, when a save fails, when the focus moves to another world, and when the screen goes under 40 columns or under 8 rows. After a move of the focus, the layout from before the edit SHALL be back under that world. The client SHALL show a line that names what ended the edit, and after a small screen it SHALL show that line at the first frame that is big enough again.
+Arrange mode and a drag of a border SHALL end with no save when the client takes a configuration with a new revision, when a save fails, when the current world changes, and when the screen goes under 40 columns or under 8 rows. After a move of the focus, the layout from before the edit SHALL be back under that world. The client SHALL show a line that names what ended the edit, and after a small screen it SHALL show that line at the first frame that is big enough again.
 
 #### Scenario: A new configuration ends arrange mode
 - **GIVEN** the layout `mine` is in use, and arrange mode is on with a block picked
@@ -276,7 +276,7 @@ Arrange mode and a drag of a border SHALL end with no save when the client takes
 #### Scenario: A focus move ends arrange mode
 - **GIVEN** the layout `mine` is in use for both worlds, arrange mode is on, and the user hid the tabs in the mode
 - **WHEN** the entry `world-next` runs
-- **THEN** arrange mode is off, the layout holds the tabs again, and a notice contains `the focus moved`
+- **THEN** arrange mode is off, the layout holds the tabs again, and a notice contains `the current world changed`
 
 #### Scenario: A focus move ends a drag
 - **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%` as the player layout `mine`, and the user holds a drag of the divider 10 columns to the left
@@ -426,14 +426,14 @@ WHEN the user presses the left button on a rule between two parts of a split of 
 - **THEN** the layout does not change, and row 2 is still a rule
 
 ### Requirement: The default keys of arrange mode
-By default, the arrange context SHALL bind these keys, and no other key and no wheel step:
+By default, the arrange context SHALL bind only these keys, and no wheel step:
 
 - Enter to `arrange-save`, and Esc to `arrange-cancel`
 - the letters `a` to `z` to `arrange-pick-1` to `arrange-pick-26`
 - Up, Down, Left and Right to `arrange-above`, `arrange-below`, `arrange-left` and `arrange-right`
 - `=` to `arrange-stack`, `>` to `arrange-grow`, and `<` to `arrange-shrink`
 - `-` to `arrange-hide`, and `plus` to `arrange-add`
-- Ctrl+Z to `editor-undo`, and Ctrl+C and Ctrl+D to `quit`
+- Ctrl+Z to `editor-undo`, and Ctrl+C and Ctrl+D to `client-quit`
 
 #### Scenario: Ctrl+C quits in arrange mode
 - **GIVEN** no text waits for the server, and arrange mode is on
@@ -617,5 +617,19 @@ The client SHALL send its saves and its choices of a layout to the server one af
 
 #### Scenario: A change in another world
 - **GIVEN** `alpha/aria` and `beta/bryn` each have an entry that names the layout `mine`
-- **WHEN** the user changes the layout in `alpha/aria`, moves the focus to `beta/bryn` and changes the layout there before the server answers
+- **WHEN** the user changes the layout in `alpha/aria`, makes `beta/bryn` the current world and changes the layout there before the server answers
 - **THEN** the second save holds both changes
+
+### Requirement: Arrange mode has its own key context
+While arrange mode is on, each key and each wheel step SHALL go to the arrange context, and not to the keymap of the panes. A key that the context binds SHALL run its entry. A key with modifiers and no binding of its own SHALL run the binding of the same key with no modifier. Every other key SHALL do nothing. The arrange entries SHALL NOT run as commands.
+
+#### Scenario: An entry of the panes does nothing
+- **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, `alpha/aria` is the current world, and arrange mode is on
+- **WHEN** the user presses Ctrl+N, then Esc
+- **THEN** `alpha/aria` is still the current world
+
+#### Scenario: An arrange entry is no command
+- **GIVEN** the client runs with the fake world `alpha/aria`, and arrange mode is off
+- **WHEN** the user types `/arrange-save` and presses Enter
+- **THEN** the screen shows a warning line
+- **AND** the editor holds `/arrange-save`

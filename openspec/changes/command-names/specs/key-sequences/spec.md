@@ -28,7 +28,7 @@ The registry SHALL hold the entry `leader-start` in the group `Client`. It SHALL
 
 #### Scenario: The leader from the palette
 - **GIVEN** the client runs with the built-in keys and the fake worlds `alpha/aria` and `beta/bryn`
-- **WHEN** the user opens the palette, runs `leader`, and presses F and N
+- **WHEN** the user opens the palette, runs `leader-start`, and presses W and N
 - **THEN** the top row shows `[beta/bryn]`
 
 ### Requirement: A sequence waits for its next key
@@ -42,12 +42,12 @@ After the first step of a sequence, the client SHALL wait for the next key, with
 
 #### Scenario: A later step with a modifier
 - **GIVEN** the client runs with the built-in keys and the fake worlds `alpha/aria` and `beta/bryn`
-- **WHEN** the user presses Ctrl+G, Ctrl+F and Ctrl+N
+- **WHEN** the user presses Ctrl+G, Ctrl+W and Ctrl+N
 - **THEN** the top row shows `[beta/bryn]`
 
 #### Scenario: No timeout
 - **GIVEN** the client runs with the built-in keys and the fake worlds `alpha/aria` and `beta/bryn`
-- **WHEN** the user presses Ctrl+G and F, 2 seconds of the clock of the client pass, and the user presses N
+- **WHEN** the user presses Ctrl+G and W, 2 seconds of the clock of the client pass, and the user presses N
 - **THEN** the top row shows `[beta/bryn]`
 
 ### Requirement: The default sequences of the panes
@@ -93,3 +93,29 @@ By default, the panes SHALL bind only these sequences, as prefix, then each last
 - **GIVEN** the client runs with the built-in keys and the fake worlds `alpha/aria` and `beta/bryn`, with `alpha/aria` as the current world
 - **WHEN** the user presses Ctrl+G, F and N
 - **THEN** the top row shows `[alpha/aria]`
+
+### Requirement: A key that is not a next key ends the sequence
+WHILE a sequence waits, a key that is not one of its next steps SHALL end the wait. That key SHALL do nothing else. This SHALL hold for Esc, for Ctrl+C, for Ctrl+D and for a printable key. So Esc SHALL end the wait and SHALL NOT dismiss the alert bar. The next key after the end SHALL act as usual.
+
+#### Scenario: Esc ends the sequence and keeps the alert
+- **GIVEN** the client runs with the built-in keys, and the alert bar shows an error
+- **WHEN** the user presses Ctrl+G and Esc
+- **THEN** the alert bar still shows the error
+- **AND** a second Esc removes the alert bar
+
+#### Scenario: A wrong key does nothing
+- **GIVEN** the client runs with the built-in keys and the fake worlds `alpha/aria` and `beta/bryn`
+- **WHEN** the user presses Ctrl+G, Q and then types `hi`
+- **THEN** the editor holds `hi`
+- **AND** the top row shows `[alpha/aria]`
+
+#### Scenario: Ctrl+C ends the sequence and does not quit
+- **GIVEN** the client runs with the built-in keys
+- **WHEN** the user presses Ctrl+G and Ctrl+C
+- **THEN** the client still runs, and no alert bar shows
+- **AND** two more presses of Ctrl+C quit it
+
+#### Scenario: Ctrl+D ends the sequence and does not disconnect
+- **GIVEN** the client runs with the built-in keys, and `alpha/aria` is the current world and has is connected
+- **WHEN** the user presses Ctrl+G, W and Ctrl+D
+- **THEN** the client still runs, `alpha/aria` is still connected, and no alert bar shows

@@ -82,7 +82,7 @@ Client commands, in the order of the new help groups:
 | `layout-here <name>` | `layout-use-world <name>` | Layouts |
 | `layout-here` with no name | `layout-forget` | Layouts |
 | `quiet [streams]` | `quiet-set [streams]` | Layouts (was Panes) |
-| `arrange` | `arrange-start` | Layouts |
+| `arrange` | `arrange-start` | Arrange |
 | `arrange-save`, `arrange-cancel`, `arrange-pick-1` to `arrange-pick-26`, `arrange-above`, `arrange-below`, `arrange-left`, `arrange-right`, `arrange-stack`, `arrange-grow`, `arrange-shrink`, `arrange-hide`, `arrange-add` | unchanged | Arrange |
 | `modal-close`, `modal-up`, `modal-down`, `modal-page-up`, `modal-page-down`, `modal-top`, `modal-bottom`, `modal-run`, `modal-erase` | unchanged | Modal |
 | `help` | `help-toggle` | Client |

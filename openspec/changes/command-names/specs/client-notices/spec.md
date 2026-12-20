@@ -99,14 +99,14 @@ A warning or an error SHALL show in the alert bar: one row over the top row of t
 - **THEN** the alert bar of the first frame shows a warning that contains `clients/devices/laptop.toml`
 
 ### Requirement: The alert bar and the statusline notice belong to a world
-Each warning or error in the alert bar, and each info notice in the statusline, SHALL belong to the world that had the focus when the notice came, or to no world when none had the focus. It SHALL show only while its world has the focus. A notice of no world SHALL show with each focus. The line of the notice SHALL stay in the notices output of its own world.
+Each warning or error in the alert bar, and each info notice in the statusline, SHALL belong to the world that was the current world when the notice came, or to no world when there was no current world. It SHALL show only while its world is the current world. A notice of no world SHALL show with each current world. The line of the notice SHALL stay in the notices output of its own world.
 
 #### Scenario: A refused line of a world that lost the focus
 - **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, and `alpha/aria` as the current world
 - **AND** the user sent a line to `alpha/aria`, and its reply did not come yet
-- **WHEN** the focus moves to `beta/bryn`, and then the server refuses the line
+- **WHEN** the current world changes to `beta/bryn`, and then the server refuses the line
 - **THEN** no cell of the pane of `main` of `beta/bryn` is reversed
-- **AND** when the focus moves back to `alpha/aria` within 10 seconds, the alert bar shows the warning of the refusal
+- **AND** when the current world changes back to `alpha/aria` within 10 seconds, the alert bar shows the warning of the refusal
 - **AND** the notices output of `alpha/aria` holds the warning line
 
 #### Scenario: A notice of no world
@@ -120,27 +120,64 @@ The alert bar SHALL keep one warning or error for each world, and one for no wor
 
 #### Scenario: A warning of another world keeps an error
 - **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, and the alert bar of `alpha/aria` holds an error that the user did not dismiss
-- **WHEN** a warning of `beta/bryn` comes, and the focus then moves to `alpha/aria`
+- **WHEN** a warning of `beta/bryn` comes, and the current world then changes to `alpha/aria`
 - **THEN** the alert bar shows the error of `alpha/aria`
-- **AND** when the focus moves to `beta/bryn` within 10 seconds, the alert bar shows the warning of `beta/bryn`
+- **AND** when the current world changes to `beta/bryn` within 10 seconds, the alert bar shows the warning of `beta/bryn`
 
 #### Scenario: A newer notice of no world
-- **GIVEN** `alpha/aria` has the focus, and its alert bar holds a warning that came at the time 0 of the clock of the client
+- **GIVEN** `alpha/aria` is the current world, and its alert bar holds a warning that came at the time 0 of the clock of the client
 - **WHEN** a warning of no world comes at the time 1000 of the clock of the client
 - **THEN** the alert bar shows the warning of no world
 
 #### Scenario: A newer notice of the world
-- **GIVEN** `alpha/aria` has the focus, and a warning of no world came at the time 0 of the clock of the client
+- **GIVEN** `alpha/aria` is the current world, and a warning of no world came at the time 0 of the clock of the client
 - **WHEN** a warning of `alpha/aria` comes at the time 1000 of the clock of the client
 - **THEN** the alert bar shows the warning of `alpha/aria`
 
 #### Scenario: An older error shows again
-- **GIVEN** `alpha/aria` has the focus, and its alert bar holds an error that came at the time 0 of the clock of the client
+- **GIVEN** `alpha/aria` is the current world, and its alert bar holds an error that came at the time 0 of the clock of the client
 - **WHEN** a warning of no world comes at the time 1000 of the clock of the client
 - **THEN** at the time 10999 the alert bar shows the warning of no world
 - **AND** at the time 11000 the alert bar shows the error of `alpha/aria`
 
 #### Scenario: Two notices at the same time
-- **GIVEN** `alpha/aria` has the focus
+- **GIVEN** `alpha/aria` is the current world
 - **WHEN** a warning of no world and a warning of `alpha/aria` both come at the time 0 of the clock of the client
 - **THEN** the alert bar shows the warning of `alpha/aria`
+
+### Requirement: The alert bar goes after its time or a dismiss
+A warning SHALL leave the alert bar 10 seconds after the client adds it, by the clock of the client. An error SHALL stay in the alert bar until the user dismisses it. The entry `alert-dismiss` SHALL remove the warning or error that the alert bar shows. An older notice that it hid SHALL then show. Esc SHALL run it by default. With no alert bar, `alert-dismiss` SHALL do nothing. A line of the notices output SHALL stay after the alert bar goes.
+
+#### Scenario: A warning goes after 10 seconds
+- **GIVEN** the alert bar shows a warning that came at the time 0 of the clock of the client
+- **WHEN** the clock of the client reaches 9999 milliseconds
+- **THEN** the alert bar still shows the warning
+- **AND** when the clock reaches 10000 milliseconds, the top row of the pane of `main` shows no alert bar
+
+#### Scenario: An error stays
+- **GIVEN** the alert bar shows an error that came at the time 0 of the clock of the client
+- **WHEN** the clock of the client reaches 60 seconds
+- **THEN** the alert bar still shows the error
+
+#### Scenario: Esc dismisses the alert bar
+- **GIVEN** the alert bar shows an error, and the editor holds `hi`
+- **WHEN** the user presses Esc
+- **THEN** the top row of the pane of `main` shows no alert bar
+- **AND** the editor holds `hi`
+- **AND** the outputs that show the stream `notices` still show the error line
+
+#### Scenario: Esc with no alert bar
+- **GIVEN** no alert bar shows, and the editor holds `hi`
+- **WHEN** the user presses Esc
+- **THEN** the editor holds `hi`, and each pane shows the same rows as before
+
+#### Scenario: Esc keeps the alert bar of another world
+- **GIVEN** the server refused a line of `alpha/aria` with the reason `down` while `beta/bryn` is the current world
+- **WHEN** the user presses Esc, and then makes `alpha/aria` the current world
+- **THEN** the alert bar shows the warning `down`
+
+#### Scenario: Esc shows the older notice
+- **GIVEN** `alpha/aria` is the current world, its alert bar holds an error, and a warning of no world came after it
+- **WHEN** the user presses Esc
+- **THEN** the alert bar shows the error of `alpha/aria`
+- **AND** when the user presses Esc again, the top row of the pane of `main` shows no alert bar

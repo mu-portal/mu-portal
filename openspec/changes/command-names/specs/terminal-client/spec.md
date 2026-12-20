@@ -86,7 +86,7 @@ If the user presses Enter, the client SHALL send the whole text of the editor to
 - **AND** the editor still holds `one` and `two` on 2 rows
 
 ### Requirement: Keys change the current world
-Alt+Right and Alt+Down SHALL move the focus to the next world, and Alt+Left and Alt+Up to the one before. Ctrl+N and Ctrl+P SHALL NOT move the focus by default. Each direction SHALL wrap around at the end of the list. A world out of focus can have a line that the user did not see. For such a world, the client SHALL show `*` after its id. An anti-idle line SHALL NOT give that mark, whatever the layout shows. If that world gets the focus, the mark SHALL go.
+Alt+Right and Alt+Down SHALL make the next world the current world, and Alt+Left and Alt+Up the one before. Ctrl+N and Ctrl+P SHALL NOT change the current world by default. Each direction SHALL wrap around at the end of the list. A world that is not the current world can have a line that the user did not see. For such a world, the client SHALL show `*` after its id. An anti-idle line SHALL NOT give that mark, whatever the layout shows. If that world becomes the current world, the mark SHALL go.
 
 #### Scenario: Next world
 - **GIVEN** the current world is `alpha/aria`, and `beta/bryn` is the next world
@@ -264,7 +264,7 @@ If the user presses Alt+Enter, the client SHALL send each line of the editor to 
 - **AND** the editor is empty and takes one row
 
 #### Scenario: The focus moves between two lines
-- **GIVEN** the worlds `alpha/aria` and `beta/bryn`, the focus on `alpha/aria`, and the editor with the lines `one` and `two`
+- **GIVEN** the worlds `alpha/aria` and `beta/bryn`, `alpha/aria` as the current world, and the editor with the lines `one` and `two`
 - **WHEN** the user presses Alt+Enter, and presses Alt+Right before the server answers `one`
 - **THEN** the server gets `one` and `two` for `alpha/aria`
 - **AND** the server gets no line for `beta/bryn`
@@ -280,7 +280,7 @@ After a refusal, the client SHALL NOT change the editor or the history of anothe
 - **AND** after Up the editor holds `b2`
 
 ### Requirement: Alt+R joins the lines in place
-If the user presses Alt+R, the client SHALL replace each line break of the editor with the `line_break` of the current world. It SHALL send nothing. If that world has no `line_break`, or no world is in focus, the client SHALL NOT change the editor. A `line_break` from the server that is empty or holds a control character SHALL count as no `line_break`. It SHALL then show a warning line that contains `line break`.
+If the user presses Alt+R, the client SHALL replace each line break of the editor with the `line_break` of the current world. It SHALL send nothing. If that world has no `line_break`, or there is no current world, the client SHALL NOT change the editor. A `line_break` from the server that is empty or holds a control character SHALL count as no `line_break`. It SHALL then show a warning line that contains `line break`.
 
 #### Scenario: The lines become one line
 - **GIVEN** the current world is the fake world `alpha/aria`
@@ -380,7 +380,7 @@ A line here is a line between line breaks, not a wrapped row. If the cursor is o
 - **THEN** the editor still holds `a` and `b`, and the cursor is on `a`
 
 ### Requirement: Each world keeps its own editor
-The client SHALL keep a pose editor for each world, with its text, its cursor and its walk of the history. The editor on screen SHALL be the editor of the current world. A change of the focus SHALL NOT change the text of an editor, and SHALL NOT end a walk. A send or a command during a walk SHALL end it, and the draft SHALL go into the history before the sent text. The text typed while no world has the focus SHALL go into the editor of the first world that gets the focus.
+The client SHALL keep a pose editor for each world, with its text, its cursor and its walk of the history. The editor on screen SHALL be the editor of the current world. A change of the current world SHALL NOT change the text of an editor, and SHALL NOT end a walk. A send or a command during a walk SHALL end it, and the draft SHALL go into the history before the sent text. The text typed while there is no current world SHALL go into the editor of the first world that gets the focus.
 
 #### Scenario: A send during a walk
 - **GIVEN** the user sent `one` to `alpha/aria`, typed `draft` and pressed Up
@@ -403,7 +403,7 @@ The client SHALL keep a pose editor for each world, with its text, its cursor an
 - **AND** after Down the editor holds `draft`
 
 ### Requirement: Alt and a digit switch to a world
-Alt+1 to Alt+9 SHALL give the focus to the world at that place in the top row. If no world is at that place, the key SHALL do nothing.
+Alt+1 to Alt+9 SHALL make the world at that place in the top row the current world. If no world is at that place, the key SHALL do nothing.
 
 #### Scenario: The second world
 - **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `alpha/aria`
@@ -480,7 +480,7 @@ The first press of a key of `client-quit` SHALL show the hint `press <key> again
 - **THEN** no output that shows the stream `notices` holds `press ctrl+c`
 
 #### Scenario: The hint keeps an error of the world
-- **GIVEN** the alert bar shows an error of `alpha/aria`, which has the focus
+- **GIVEN** the alert bar shows an error of `alpha/aria`, which is the current world
 - **WHEN** the user presses Ctrl+C, and then types `x`
 - **THEN** after the Ctrl+C the alert bar shows `press ctrl+c again to quit`
 - **AND** after the `x` the alert bar shows the error
@@ -609,9 +609,9 @@ WHEN the user first sends the editor that had the focus at the end of a catch-up
 
 #### Scenario: A send in another world
 - **GIVEN** a catch-up dropped text with `alpha/aria` as the current world, and its editor holds `secret`
-- **WHEN** the user moves the focus to `beta/bryn` and sends `hi`
+- **WHEN** the user makes `beta/bryn` the current world and sends `hi`
 - **THEN** `hi` goes to `beta/bryn`
-- **AND** the first Enter after the focus is back on `alpha/aria` sends nothing
+- **AND** the first Enter after `alpha/aria` is the current world again sends nothing
 
 #### Scenario: A catch-up with no world in focus
 - **GIVEN** the first list of the worlds did not end, and a catch-up dropped text
@@ -622,3 +622,92 @@ WHEN the user first sends the editor that had the focus at the end of a catch-up
 - **GIVEN** a catch-up ended, and the user typed nothing during it
 - **WHEN** the user types `look` and presses Enter
 - **THEN** `look` goes to the current world
+
+### Requirement: The top row shows the first list
+The client SHALL open the screen before its first list of the worlds for the screen. Before that, `mu client` can list the worlds once to decide whether to start a server, and it gets its client configuration from the server. Until that list ends, the top row SHALL show `listing worlds`, and no world SHALL have the focus, also if events of a world arrive. Keys typed in that time SHALL edit an editor of no world, and a key that sends SHALL show that no world is in focus.
+
+#### Scenario: Before the first list
+- **GIVEN** the client opened the screen, and its first list of the worlds did not end yet
+- **WHEN** the client draws the screen
+- **THEN** the top row shows `listing worlds`
+- **WHEN** the list ends with the world `alpha/aria`
+- **THEN** the top row shows `[alpha/aria]`
+
+#### Scenario: A send before the first list
+- **GIVEN** the client opened the screen, and its first list of the worlds did not end yet
+- **WHEN** the user types `hi` and presses Enter
+- **THEN** the screen shows a warning line that contains `no world`
+- **AND** the server records no player event, and the editor holds `hi`
+
+#### Scenario: Text typed before the first list
+- **GIVEN** the client opened the screen, and its first list of the worlds did not end yet
+- **WHEN** the user types `hi`, and the list ends with the world `alpha/aria`
+- **THEN** the editor holds `hi`
+- **WHEN** the user presses Enter
+- **THEN** the server records a player event `hi` for `alpha/aria`
+
+#### Scenario: An event before the first list
+- **GIVEN** the client opened the screen, and its first list of the worlds did not end yet
+- **WHEN** an event of `alpha/aria` arrives, and the user types `hi` and presses Enter
+- **THEN** the screen shows a warning line that contains `no world`
+- **AND** the server records no player event for `alpha/aria`
+
+#### Scenario: A focus key before the first list
+- **GIVEN** the client opened the screen, its first list of the worlds did not end yet, and an event of `alpha/aria` arrived
+- **WHEN** the user presses Alt+1, types `hi` and presses Enter
+- **THEN** the screen shows a warning line that contains `no world`
+
+#### Scenario: A failed first list after an event
+- **GIVEN** the client opened the screen, its first list of the worlds did not end yet, and an event of `alpha/aria` arrived
+- **WHEN** the reply to the list is the error `boom`
+- **THEN** the top row shows `[alpha/aria]`
+
+#### Scenario: A notice before the first list
+- **GIVEN** the terminal does not answer the probe of its width, and the first list of the worlds did not end yet
+- **WHEN** the list ends with the world `alpha/aria`
+- **THEN** the pane of `alpha/aria` shows a warning line that contains `the terminal gave no character widths`
+
+#### Scenario: The first list fails
+- **GIVEN** the client opened the screen, and its first list of the worlds did not end yet
+- **WHEN** the reply to the list is the error `boom`
+- **THEN** the top row shows `no worlds`, not `listing worlds`
+- **AND** the screen shows an error line that contains `boom`
+
+### Requirement: A world that leaves the list leaves the screen
+WHEN a successful list does not hold a world, the client SHALL hide that world and its tab, and make the next world the current world. It SHALL keep the lines, the editor text and the history of the world, and SHALL show them if a later list holds the world again.
+
+#### Scenario: A removed world leaves
+- **GIVEN** `mu client` shows `alpha/aria` and `beta/bryn`, with `beta/bryn` as the current world
+- **WHEN** the user removes the character file of `beta/bryn` and runs `mu config reload`
+- **THEN** the screen shows no tab of `beta/bryn`, and `alpha/aria` is the current world
+
+#### Scenario: A world comes back
+- **GIVEN** the client hid `beta/bryn`, which had the line `hello` in its pane
+- **WHEN** a later list holds `beta/bryn`, and the user makes it the current world
+- **THEN** the screen shows `hello`
+
+#### Scenario: Old events of a removed world
+- **GIVEN** the journal holds events of `beta/bryn`, and the server no longer lists it
+- **WHEN** the user starts `mu client`
+- **THEN** the screen shows no tab of `beta/bryn`
+
+#### Scenario: The last world leaves
+- **GIVEN** the client shows only `alpha/aria`
+- **WHEN** a list holds no world
+- **THEN** there is no current world, and a send shows that there is no current world
+
+### Requirement: The top row shows a paced send
+For each world with a paced send, the top row SHALL show `(sending K/N)` after the world, where N is the count of the texts of the paced send and K is the number of the text that is with the server or goes next. WHEN the paced send ends, the top row SHALL show the world with no such mark.
+
+#### Scenario: The steps of a quote of two texts
+- **GIVEN** a quote of two texts goes to `alpha/aria`, and the server did not answer the first text yet
+- **THEN** the top row shows `[alpha/aria] (sending 1/2)`
+- **WHEN** the server takes the first text
+- **THEN** the top row shows `[alpha/aria] (sending 2/2)`
+- **WHEN** the server takes the second text
+- **THEN** the top row shows `[alpha/aria]` with no mark
+
+#### Scenario: A world that is not in focus
+- **GIVEN** the client shows the fake worlds `alpha/aria` and `beta/bryn`, a quote of two texts goes to `alpha/aria`, and the server did not answer the first text yet
+- **WHEN** the user presses Alt+Right
+- **THEN** the top row shows `alpha/aria (sending 1/2)` and `[beta/bryn]`

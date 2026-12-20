@@ -2,11 +2,11 @@
 
 ## Context
 
-The registry of the terminal client (`crates/mu-tui/src/registry.rs`) holds every entry with its group. The shared entries come from `crates/mu-model/src/commands.rs`. The configuration crate keeps its own list of entry names and key contexts (`crates/mu-config/src/entries.rs`), and a test holds that list in step with the registry (`the_entry_table_matches_the_registry` in `crates/mu-tui/tests/keymap.rs`). An unknown entry name in a binding makes its client layer bad, and the server skips a bad layer. The `mu` verbs are clap subcommands in `crates/mu-cli/src/lib.rs`.
+The registry of the terminal client (`crates/mu-tui/src/registry.rs`) holds every entry with its group. The shared entries come from `crates/mu-model/src/commands.rs`. The configuration crate keeps its own list of entry names and key contexts (`crates/mu-config/src/entries.rs`), and a test holds that list in step with the registry (`the_entry_table_matches_the_registry` in `crates/mu-tui/tests/keymap.rs`). An unknown entry name in a binding makes its client layer bad, and the server skips a bad layer. The `mu` verbs are clap subcommands: `mu layout` in `crates/mu-cli/src/layout_verb.rs` and `mu world` in `crates/mu-cli/src/world.rs`.
 
-The change doctor (#256) adds `mu migrate` and an ordered list `STEPS` of configuration migration steps in `crates/mu-server/src/migrate.rs`. A step has a `name`, a `kind`, a `find` that detects the old form by content, an `apply` that edits a `toml_edit` document, and a `sample` of an old file. A bad client layer whose `find` matches gets a notice that ends with `old form, step <name>: run mu migrate --apply`. Before a run writes, it loads the new text with the client-layer check, so the new names must be valid in the same build as the step.
+The change doctor (#256) adds `mu migrate` and an ordered list `STEPS` of configuration migration steps in `crates/mu-server/src/migrate.rs`. A step has a name, the files it reads, a `find` that detects the old form by content, and an `apply` that edits a `toml_edit` document. The builder follows the fields of the merged doctor code. A bad client layer whose `find` matches gets a notice that ends with `old form, step <name>: run mu migrate --apply`. Before a run writes, it loads the new text with the client-layer check, so the new names must be valid in the same build as the step.
 
-The main specs still write some layout commands in an older form with a space, such as `/pane hide` and `/layout here`. The code takes only the forms with `-`. The deltas write the new names, so this drift ends with the change.
+The main specs still write some layout commands in an older form with a space, such as `/pane hide` and `/layout here`. The code takes only the forms with `-`. The deltas write the new names, so this drift ends with the change. The deltas also reword each requirement that says "the focus" for the world in play, and the notice texts `no world has the focus` and `the focus moved` become `there is no current world` and `the current world changed`.
 
 ## Goals / Non-Goals
 
@@ -26,15 +26,15 @@ The main specs still write some layout commands in an older form with a space, s
 
 ### D1: One rename table, read only by the migration step
 
-`crates/mu-config/src/entries.rs` gets a table `RENAMED_ENTRIES` of pairs, old name to new name, with `none` as the new value of `ignore` and `search-worlds`. The migration step reads it. The registry, the keymap, the command check and the palette never read it, so an old name is unknown everywhere at run time. The table lives in `mu-config`, because both `mu-server` and `mu-tui` depend on it already, and it holds the list of entry names.
+`crates/mu-config/src/entries.rs` gets a table `RENAMED_ENTRIES` of pairs, old name to new name, with `none` as the new value of `ignore` and `search-worlds`, and `layout-forget` as the new value of `layout-here`. A key binding passes no argument, so a binding of `layout-here` always ran the form with no name. The table holds only names that change, and no pair of a name with itself. The migration step reads it. The registry, the keymap, the command check and the palette never read it, so an old name is unknown everywhere at run time. The table lives in `mu-config`, because both `mu-server` and `mu-tui` depend on it already, and it holds the list of entry names.
 
-Each old name maps to exactly one new name, and no new name is an old name with another act. So the step never needs the context of a binding to choose. A unit test holds this property and checks that each new name is a name of `ENTRIES` or `none`.
+Each old name maps to exactly one new name, and no new name is an old name with another act. So the step never needs the context of a binding to choose. A unit test holds this property and checks that each new name is a name of `ENTRY_NAMES` or `none`.
 
 Alternative: hidden aliases in the registry. The owner refused them in the exploration, because 0.1.0 is one week old.
 
 ### D2: A dictionary of nouns and verbs in code
 
-`crates/mu-tui/src/dictionary.rs` holds, for each `Group`, its nouns, and one list of verbs. A noun is one or more words, such as `world` or `search-quote`. A test in `crates/mu-tui/tests/keymap.rs` checks each entry of `ENTRIES`: its name starts with a noun of its group, the next word is a verb of the list, and no noun belongs to two groups. The check is a function of the crate, so the test of the scenario "A noun that belongs to another group" can run it on a small registry.
+`crates/mu-tui/src/dictionary.rs` holds, for each `Group`, its nouns, and one list of verbs. A noun is one or more words, such as `world` or `search-quote`. A test in `crates/mu-tui/tests/keymap.rs` checks each entry of `ENTRIES`: its name starts with a noun of its group, the next word is a verb of the list, and no noun belongs to two groups. The check is a function of the crate, so the test of the scenario "A noun that belongs to another group" can run it on a small registry. The test also gives it names that it must refuse: `arrange` and `search` (a noun with no verb), `world-1` (no verb), and `worlds-next` in `Worlds` (a noun that is a prefix with no `-`). It must accept `search-quote-open` in `Search`, because a noun can be more than one word.
 
 The dictionary sits in `mu-tui`, because the groups are a type of that crate. The shared entries of `mu-model` get their group in the registry, so they pass the same check. The verb list holds the verbs of the table: send, newline, join, delete, undo, redo, next, prev, accept, menu, search, page, up, down, top, bottom, open, kind, older, newer, mark, range, preview, switch, connect, disconnect, refresh, place, hide, size, set, use, save, list, show, insert, edit, forget, start, cancel, pick, above, below, left, right, stack, grow, shrink, add, close, run, erase, toggle, quit and dismiss. A number counts as a detail.
 
@@ -48,7 +48,7 @@ The step checks the value only, so a key such as `"leader f n"` stays. The new d
 
 ### D4: The help groups
 
-`enum Group` becomes `Editor`, `Completion`, `History`, `Scroll`, `Search`, `Worlds`, `Blocks`, `Layouts`, `Arrange`, `Modal` and `Client`, in that order, and `Group::ALL` follows. The modal moves of every list stay in `Modal`. The entries that only the search view has move to `Search`, with `search-open` and `search-quote-open`.
+`enum Group` becomes `Editor`, `Completion`, `History`, `Scroll`, `Search`, `Worlds`, `Blocks`, `Layouts`, `Arrange`, `Modal` and `Client`, in that order, and `Group::ALL` follows. The modal moves of every list stay in `Modal`. The entries that only the search view has move to `Search`, with `search-open` and `search-quote-open`. `arrange-start` moves from `Layouts` to `Arrange`, so the noun `arrange` belongs to one group. Its default key `leader l a` stays, so the hint after `leader l` shows `more`.
 
 ### D5: layout-here splits in two
 
@@ -64,7 +64,7 @@ The keymap binds `leader w n`, `leader w p`, `leader e n` and `leader e s`, and 
 
 ### D8: Mechanical renames in specs, code and docs
 
-Every spec, test and docs page that names an entry or a verb takes the new name from the table of the proposal. "The world in focus" becomes "the current world". A requirement title that names an old command is renamed. The scenario titles keep their text, because a test may name them. Prose that still says "the focus" for the world in play is reworded during the apply. The LikeC4 descriptions get the same wording. The new docs pages are a decision page, a reference page and a glossary of the terms of the commands. The new rules of `openspec/config.yaml` make later changes keep them current.
+Every spec, test and docs page that names an entry or a verb takes the new name from the table of the proposal. "The world in focus" becomes "the current world". A requirement title that names an old command is renamed. The scenario titles keep their text, because a test may name them. Prose that still says "the focus" for the world in play is reworded in the deltas, and a main requirement that holds an old name or that prose is in the deltas as MODIFIED. The LikeC4 descriptions get the same wording. The new docs pages are a decision page, a reference page and a glossary of the terms of the commands. The new rules of `openspec/config.yaml` make later changes keep them current.
 
 ## Risks / Trade-offs
 
@@ -115,6 +115,8 @@ None.
 | A key of the keys table can be a key sequence | D1, D8 |
 | A bad key sequence makes its layer bad | D1, D8 |
 | A key is not both a binding and the start of a sequence | D1, D8 |
+| The table keys.completion binds the keys of the completion menu | D1, D8 |
+| A bad binding of a completion key makes its layer bad | D1, D8 |
 | The blocks of the screen | D1, D8 |
 | An output shows the lines of its id | D1, D8 |
 | One output is the main output | D1, D8 |
@@ -154,6 +156,12 @@ None.
 | A command says what the client showed | D1, D8 |
 | A change of the current world counts in the shown list | D1, D8 |
 | A change of the layout needs the shown layout | D1, D8 |
+| Each change has the next revision number | D1, D8 |
+| A text and a walk name their world | D1, D8 |
+| An edit of the layout has one owner | D1, D8 |
+| A dismiss removes the shown alert | D1, D8 |
+| A step of a stack needs the shown layout | D1, D8 |
+| The next layout starts at the key press | D1, D8 |
 | The level follows the cause | D1, D8 |
 | Each kind of line has a leader and a style | D1, D8 |
 | An empty leader shows the text alone | D1, D8 |
@@ -163,6 +171,7 @@ None.
 | A warning or an error shows in the alert bar | D1, D8 |
 | The alert bar and the statusline notice belong to a world | D1, D8 |
 | The alert bar keeps one notice for each world | D1, D8 |
+| The alert bar goes after its time or a dismiss | D1, D8 |
 | A modal draws over the panes and moves none | D1, D8 |
 | A modal scrolls its lines | D1, D8 |
 | A modal has its own key context | D1, D8 |
@@ -170,6 +179,9 @@ None.
 | The completion menu sits on the editor | D1, D8 |
 | The completion menu needs room above the editor | D1, D8 |
 | The completion menu has its own key context | D1, D8 |
+| The content of a modal gives its size | D1, D8 |
+| The default keys of the modal context | D1, D8 |
+| The default keys of the completion context | D1, D8 |
 | The segments of the statusline | D1, D8 |
 | No current world | D1, D8 |
 | The times count each second | D1, D8 |
@@ -227,6 +239,8 @@ None.
 | Help and commands on the page | D1, D8 |
 | The keys of an entry show its key sequences | D1, D8 |
 | A name that is nearer to the filter ranks first | D1, D8 |
+| Help and palette close or switch the view | D1, D8 |
+| A move selects a value in the argument step | D1, D8 |
 | Ctrl+R opens the history search | D1, D8 |
 | The text of the editor starts the search | D1, D8 |
 | The newest text is at the bottom | D1, D8 |
@@ -242,17 +256,19 @@ None.
 | The search goes below the editor | D1, D8 |
 | The search needs room next to the editor | D1, D8 |
 | The search follows its world | D1, D8 |
+| Help replaces the search | D1, D8 |
 | The core records each typed text | D1, D8 |
 | RecordTyped writes a typed event | D1, D8 |
 | The entry leader-start starts a leader sequence | D1, D7 |
 | A sequence waits for its next key | D1, D8 |
 | The default sequences of the panes | D7 |
+| A key that is not a next key ends the sequence | D1, D8 |
 | The block-place command puts a block on the screen | D1, D8 |
 | The block commands hide and resize a block | D1, D8 |
 | The plan commands show and edit the lines | D1, D8 |
 | A change keeps the other lines of the plan | D1, D8 |
 | A drag of a divider resizes two panes | D1, D8 |
-| Arrange mode marks each block | D1, D8 |
+| Arrange mode marks each block | D4, D8 |
 | Arrange mode moves a block with three keys | D1, D8 |
 | Arrange mode adds, hides and resizes | D1, D8 |
 | Each finished change saves the layout | D1, D8 |
@@ -270,6 +286,7 @@ None.
 | The same save again replaces the layout | D1, D8 |
 | A choice that fails changes nothing on the screen | D1, D8 |
 | The saves of one client go in their order | D1, D8 |
+| Arrange mode has its own key context | D1, D8 |
 | An internal stream belongs to mu | D1, D8 |
 | A text of a paced send is no command and no history | D1, D8 |
 | A typed text waits for the end of a paced send | D1, D8 |
@@ -289,6 +306,13 @@ None.
 | A key opens the review step | D1, D8 |
 | Enter in the review step sends the quote | D1, D8 |
 | The marks have modal entries | D1, D8 |
+| Help replaces the search view | D1, D8 |
+| Esc closes the search view | D1, D8 |
+| The newest line is at the bottom | D1, D8 |
+| The search view shows the lines of one world | D1, D8 |
+| Typed text finds while the user types | D1, D8 |
+| The search view closes with its world and its journal | D1, D8 |
+| A key marks a line of the game | D1, D8 |
 | The screen has three parts | D1, D8 |
 | Enter sends the input to the current world | D1, D8 |
 | Keys change the current world | D1, D8 |
@@ -310,6 +334,9 @@ None.
 | Only quit acts during a catch-up | D1, D8 |
 | The client reads its input during a catch-up | D1, D8 |
 | The first send after dropped text is held | D1, D8 |
+| The top row shows the first list | D1, D8 |
+| A world that leaves the list leaves the screen | D1, D8 |
+| The top row shows a paced send | D1, D8 |
 | The match gives the characters that the words took | D1, D8 |
 | mu world password-set stores a new password | D1, D8 |
 | The server knows the items that it made | D1, D8 |
@@ -320,16 +347,18 @@ None.
 - The dictionary `crates/mu-tui/src/dictionary.rs` (new) follows the groups of `crates/mu-tui/src/registry.rs`, and its test joins the checks of names in `crates/mu-tui/tests/keymap.rs`.
 - The migration step follows the `Step` form of the change doctor, in its file `migrate.rs` of `mu-server` (added by #256), and edits with `toml_edit`, which the workspace has.
 - The split of `layout-here` follows the shared entries of `crates/mu-model/src/commands.rs` and the layout commands of `crates/mu-model/src/layouts.rs`.
-- The verb renames follow the clap subcommands of `crates/mu-cli/src/lib.rs`.
+- The verb renames follow the clap subcommands of `crates/mu-cli/src/layout_verb.rs` and `crates/mu-cli/src/world.rs`.
 - The default keys follow `crates/mu-tui/src/keymap.rs`.
 - The new pages follow `docs/src/content/docs/decisions/layout-model.md` and `docs/src/content/docs/guides/client.md`, as `docs/src/content/docs/decisions/command-names.md` (new), `docs/src/content/docs/guides/commands.md` (new) and `docs/src/content/docs/glossary.md` (new).
 
 ## Invariants
 
 - I1: Each entry name starts with a noun of its group and a verb of the dictionary, and no noun is in two groups. Enforced: `crates/mu-tui/src/dictionary.rs`. Test: `entry_names_follow_the_dictionary` in `crates/mu-tui/tests/keymap.rs`.
-- I2: No name of `RENAMED_ENTRIES` is a name of `ENTRIES`, and each new name is a name of `ENTRIES` or `none`. Enforced: `crates/mu-config/src/entries.rs`. Test: `renamed_entries_point_at_entries` in `crates/mu-config/src/entries.rs`.
+- I2: No name of `RENAMED_ENTRIES` is a name of `ENTRY_NAMES`, and each new name is a name of `ENTRY_NAMES` or `none`. Enforced: `crates/mu-config/src/entries.rs`. Test: `renamed_entries_point_at_entries` in `crates/mu-config/src/entries.rs`.
+- I5: Each binding of an old name, in each keys table where that name ran in 0.1.0, loads with no notice after the step. Enforced: the `RENAMED_ENTRIES` of `crates/mu-config/src/entries.rs` and the key check of `crates/mu-config/src/layer.rs`. Test: `every_old_binding_loads_after_the_step` in `crates/mu-server/tests/config_migration.rs`, which builds its layer from a frozen copy of the entry names and contexts of 0.1.0.
+- I6: A sequence bound to `leader-start` is refused. Enforced: `crates/mu-config/src/layer.rs`. Test: the test of the scenario "A sequence that binds the leader" in `crates/mu-cli/tests/config_store.rs`.
 - I3: The entry table of `mu-config` and the registry hold the same names. Enforced: `crates/mu-config/src/entries.rs`. Test: `the_entry_table_matches_the_registry` in `crates/mu-tui/tests/keymap.rs`.
-- I4: The step changes only values of the four keys tables. Enforced: the step `command-names` of doctor. Test: the scenario "The migration rewrites the names" on the built binary.
+- I4: The step changes only values of the four keys tables. Enforced: the step `command-names` of doctor. Test: `old_entry_names_migrate` in `crates/mu-server/tests/config_migration.rs`, whose sample also holds a `[world-layouts]` value equal to an old entry name, which stays.
 
 ## Not covered
 

@@ -13,7 +13,7 @@ The client SHALL show at most one modal. It SHALL draw the modal after every pan
 - **AND** the row of the statusline shows the same text as before F1
 
 #### Scenario: Events still show under the modal
-- **GIVEN** the help modal is open, and the fake world `alpha/aria` has the focus
+- **GIVEN** the help modal is open, and the fake world `alpha/aria` is the current world
 - **WHEN** the game sends the line `later`
 - **THEN** after the user presses Esc, `main` shows the line `later`
 
@@ -63,9 +63,9 @@ While the entry view or the history search is open, each key SHALL go to the mod
 - **AND** the server records no player event
 
 #### Scenario: An entry of the panes does nothing
-- **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, `alpha/aria` has the focus, and the view is open in the help layout
+- **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, `alpha/aria` is the current world, and the view is open in the help layout
 - **WHEN** the user presses Ctrl+N
-- **THEN** after Esc `alpha/aria` still has the focus
+- **THEN** after Esc `alpha/aria` is still the current world
 
 #### Scenario: Ctrl+R in the list of commands
 - **GIVEN** the history of the current world holds `one`, the view is open in the palette layout, and the user pressed Down one time
@@ -176,3 +176,79 @@ WHILE a modal of the kind `completion` is open, each key SHALL go to the complet
 - **GIVEN** the user typed `/dis` and pressed Ctrl+Space
 - **WHEN** the user pastes `c x`
 - **THEN** no modal shows, and the editor holds `/disc x`
+
+### Requirement: The content of a modal gives its size
+Except for the history search, a modal SHALL be as wide as its longest line, plus 2 columns of frame and 2 of padding. The title of the completion menu SHALL count as one of its lines. Its height SHALL be its lines, plus 2 rows of frame. The lines of the entry view SHALL be its filter row and the rows of its full help layout. The entry view SHALL leave 2 columns left and right, and 1 row above and below. If it does not fit, it SHALL fill that space. The client SHALL center it.
+
+#### Scenario: A modal in the center
+- **GIVEN** the client runs on a screen of 120 columns and 40 rows
+- **WHEN** the user presses F1
+- **THEN** the columns to the left and to the right of the frame of the modal differ in count by at most 1
+- **AND** the rows above and below the frame differ in count by at most 1
+
+#### Scenario: A screen too small for the help
+- **GIVEN** the client runs on a screen of 40 columns and 12 rows
+- **WHEN** the user presses F1
+- **THEN** the frame of the modal starts in column 3 and row 2, and ends in column 38 and row 11
+
+#### Scenario: The size follows a resize
+- **GIVEN** the help modal is open on a screen of 80 columns and 24 rows
+- **WHEN** the screen becomes 50 columns and 14 rows
+- **THEN** the frame of the modal ends at least 2 columns before the right edge and at least 1 row before the bottom edge
+
+#### Scenario: A menu narrower than its title
+- **GIVEN** the current world is the fake world `alpha/aria`, whose game sent `Al pages: a`
+- **WHEN** the user types `page ` and presses Ctrl+Space
+- **THEN** the menu lists `Al` under the title `name`, and the menu is 8 columns wide
+
+### Requirement: The default keys of the modal context
+By default, the modal context SHALL bind Esc to `modal-close`, Enter to `modal-run` and Backspace to `modal-erase`. It SHALL bind F1 to `help-toggle`, Ctrl+Shift+P to `commands-toggle`, and Ctrl+C and Ctrl+D to `client-quit`. A first press of `client-quit` SHALL close the modal, so its hint shows. Up, Down, PageUp, PageDown, Home and End SHALL run `modal-up`, `modal-down`, `modal-page-up`, `modal-page-down`, `modal-top` and `modal-bottom`. A modal entry SHALL NOT run as a command.
+
+#### Scenario: Ctrl+C still quits
+- **GIVEN** no text waits for the server, and the view is open in the help layout
+- **WHEN** the user presses Ctrl+C
+- **THEN** the modal closes, the alert bar shows `press ctrl+c again to quit`, and the client still runs
+- **WHEN** the user presses Ctrl+C again
+- **THEN** the client quits
+
+#### Scenario: Ctrl+D quits from a modal
+- **GIVEN** no text waits for the server, and the view is open in the help layout
+- **WHEN** the user presses Ctrl+D two times
+- **THEN** the client quits
+
+#### Scenario: Ctrl+C with a text that waits closes the modal
+- **GIVEN** a text waits for the server, and the view is open in the help layout
+- **WHEN** the user presses Ctrl+C
+- **THEN** the modal closes
+- **AND** the alert bar shows the warning that the text is not sent yet
+- **AND** the client still runs
+
+#### Scenario: A modal entry is no command
+- **GIVEN** the client runs with the fake world `alpha/aria`, and no modal is open
+- **WHEN** the user types `/modal-run` and presses Enter
+- **THEN** the screen shows a warning line
+- **AND** the editor holds `/modal-run`
+
+### Requirement: The default keys of the completion context
+By default, the completion context SHALL bind Tab to `modal-down`, Shift+Tab to `modal-up`, Enter to `modal-run`, Esc and Ctrl+Space to `modal-close`, Backspace to `modal-erase`, and Ctrl+C and Ctrl+D to `client-quit`. It SHALL bind no other key. The modal context SHALL keep its default keys.
+
+#### Scenario: Tab moves the selection of the menu
+- **GIVEN** the user typed `/la` and pressed Ctrl+Space
+- **WHEN** the user presses Tab, then Shift+Tab
+- **THEN** after the Tab the second row of the menu is selected
+- **AND** after the Shift+Tab the first row is selected
+
+#### Scenario: Ctrl+Space closes the menu
+- **GIVEN** the user typed `/disc` and pressed Ctrl+Space
+- **WHEN** the user presses Ctrl+Space
+- **THEN** no modal shows, and the editor holds `/disc`
+
+#### Scenario: Ctrl+D quits from the menu
+- **GIVEN** no text waits for the server, and the user typed `/la` and pressed Ctrl+Space
+- **WHEN** the user presses Ctrl+D two times
+- **THEN** the client quits
+
+#### Scenario: Tab in the help does nothing
+- **GIVEN** the view is open in the help layout, and the first entry is selected
+- **WHEN** the user presses Tab
+- **THEN** the first entry is still selected

@@ -38,8 +38,8 @@ IF the cursor is in the name of a command, THEN the word under the cursor SHALL 
 
 #### Scenario: A prefix ranks first
 - **GIVEN** the client runs with the fake world `alpha/aria`
-- **WHEN** the user types `/disc` and presses Ctrl+Space
-- **THEN** the first row of the completion menu holds `disconnect`
+- **WHEN** the user types `/world-disc` and presses Ctrl+Space
+- **THEN** the first row of the completion menu holds `world-disconnect`
 
 #### Scenario: No loose match of a name
 - **GIVEN** the client runs with the fake world `alpha/aria`
@@ -95,7 +95,7 @@ WHEN the name of a command is the name of an entry that runs as a command, no ar
 #### Scenario: A required argument
 - **GIVEN** the client runs with the fake world `alpha/aria`
 - **WHEN** the user types `/world-switch `
-- **THEN** with no pause the editor row shows `/world-switch <world>  give the focus to a world`
+- **THEN** with no pause the editor row shows `/world-switch <world>  switch to a world`
 - **AND** the cells after `/world-switch ` have the style of `completion-ghost`
 - **AND** the editor holds `/world-switch `
 
@@ -253,7 +253,7 @@ WHILE the completion menu is open, a printable character SHALL go to the editor,
 #### Scenario: The world of the menu leaves the list
 - **GIVEN** the current world is `alpha/aria`, the client holds its player name `Bob`, and the user typed `page ` and pressed Ctrl+Space
 - **WHEN** a new list of the worlds holds `beta/bryn` and not `alpha/aria`
-- **THEN** `beta/bryn` has the focus, and no modal shows
+- **THEN** `beta/bryn` is the current world, and no modal shows
 
 #### Scenario: A send key in the menu sends nothing
 - **GIVEN** the current world is the fake world `alpha/aria`, the user typed `/disc` and pressed Ctrl+Space
@@ -314,7 +314,7 @@ A name list SHALL be the text of the editor after a name command and one or more
 - **THEN** the editor holds the same text as with no binding of Tab
 
 #### Scenario: A world with no name commands
-- **GIVEN** a configured world `alpha/aria` with `names.commands = []`, whose game sent `Bob pages: hi`, has the focus
+- **GIVEN** a configured world `alpha/aria` with `names.commands = []`, whose game sent `Bob pages: hi`, is the current world
 - **WHEN** the user types `page bo` and presses Tab
 - **THEN** the editor holds the same text as with no binding of Tab
 

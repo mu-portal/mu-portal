@@ -71,21 +71,21 @@ Each layout SHALL hold exactly one `output` with the id `main`. A line `output` 
 At the arrival of a line, the client SHALL put it into each `output` that shows one of its streams at that time. The client SHALL use the outputs for the world of the line. A later change of the layout SHALL NOT move the line. A notice SHALL be a line of the stream `notices` for the current world. The notice of a line that the server refused SHALL be a line of the stream `notices` for the world of that line, and SHALL come back after a Reset.
 
 #### Scenario: A refused line goes to the notices
-- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor`, `output as notices right of main, 30%` and `alpha/aria` has the focus
+- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor`, `output as notices right of main, 30%` and `alpha/aria` is the current world
 - **AND** the layout also has the table `outputs.main` with `show = ["main"]` and `quiet = ["sent"]`
 - **WHEN** the user sends the line `hi`, and the server refuses it with the reason `down`
 - **THEN** the last line of the pane of `notices` is the warning line `down`
 - **AND** the pane of `main` shows no notice line
 
 #### Scenario: A refused line of a world that lost the focus
-- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor`, `output as notices right of main, 30%` and `alpha/aria` has the focus
+- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor`, `output as notices right of main, 30%` and `alpha/aria` is the current world
 - **AND** the layout also has the table `outputs.main` with `show = ["main"]` and `quiet = ["sent"]`
 - **WHEN** the user sends the line `hi`, runs the command `/world-switch beta/bryn`, and the server then refuses the line with the reason `down`
 - **THEN** no pane shows a notice line
 - **AND** after the command `/world-switch alpha/aria`, the last line of the pane of `notices` is the warning line `down`
 
 #### Scenario: A refused line after a Reset
-- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor`, `output as notices right of main, 30%` and `alpha/aria` has the focus
+- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor`, `output as notices right of main, 30%` and `alpha/aria` is the current world
 - **AND** the layout also has the table `outputs.main` with `show = ["main"]` and `quiet = ["sent"]`
 - **WHEN** the server refuses a line of `alpha/aria` with the reason `down`, and then sends a Reset
 - **THEN** the pane of `notices` shows the warning line `down` one time
@@ -97,7 +97,7 @@ At the arrival of a line, the client SHALL put it into each `output` that shows 
 - **THEN** the pane of `notices` shows a warning line, and the pane of `main` shows none
 
 #### Scenario: A notice shows under the world in focus only
-- **GIVEN** the layout `default` is in use, a server has the fake worlds `alpha/aria` and `beta/bryn`, and `alpha/aria` has the focus
+- **GIVEN** the layout `default` is in use, a server has the fake worlds `alpha/aria` and `beta/bryn`, and `alpha/aria` is the current world
 - **WHEN** the user runs the command `/world-switch nowhere/nobody`, and then the entry `world-next`
 - **THEN** the pane of `main` shows `Welcome, bryn.` and no line that contains `nowhere/nobody`
 
@@ -108,7 +108,7 @@ At the arrival of a line, the client SHALL put it into each `output` that shows 
 - **AND** the pane of `main` shows a warning line that contains `nowhere/nobody`
 
 ### Requirement: A layout can hold several editors
-Each `editor` after the first SHALL set its own id with `as`. Each editor SHALL keep its own text for each world, and one more text while no world has the focus. A key that sends SHALL send the text of the editor with the input focus to the current world, and SHALL clear only that editor. The editors of a world SHALL share the input history of that world.
+Each `editor` after the first SHALL set its own id with `as`. Each editor SHALL keep its own text for each world, and one more text while there is no current world. A key that sends SHALL send the text of the editor with the input focus to the current world, and SHALL clear only that editor. The editors of a world SHALL share the input history of that world.
 
 #### Scenario: Two editors keep two texts
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `editor as scratch right of editor`
@@ -390,7 +390,7 @@ The client SHALL draw the layout of the current world. That SHALL be the layout 
 #### Scenario: The focus moves to a world with no entry
 - **GIVEN** the client of the scenario "A world with its own layout"
 - **WHEN** the user runs the entry `world-next`
-- **THEN** the tab of `beta/bryn` has the focus, and row 24 is the statusline
+- **THEN** the tab of `beta/bryn` is the current world, and row 24 is the statusline
 
 #### Scenario: A layout for a game
 - **GIVEN** `clients/global.toml` holds `[world-layouts]` with `alpha = "bare"`, `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and a server has the fake worlds `alpha/aria` and `beta/bryn`
@@ -485,7 +485,7 @@ IF no output of the layout of its world shows a line, THEN the client SHALL show
 - **THEN** the pane of `main` shows one line that contains `chan-public`
 
 #### Scenario: The notice of a stream goes to the world of the line
-- **GIVEN** the layout `default` is in use, the fake worlds `alpha/aria` and `beta/bob` exist, and `beta/bob` has the focus
+- **GIVEN** the layout `default` is in use, the fake worlds `alpha/aria` and `beta/bob` exist, and `beta/bob` is the current world
 - **WHEN** a line of the stream `chan-public` of `alpha/aria` comes
 - **THEN** the pane of `main` of `beta/bob` shows no line that contains `chan-public`
 - **AND** after the command `/world-switch alpha/aria`, the pane of `main` shows one line that contains `chan-public`
@@ -533,7 +533,7 @@ A change can leave the layout with no `main`, or with no output that shows `noti
 - **THEN** the screen shows no pane of `notices`
 
 ### Requirement: An output can show the streams of all worlds
-An `output` whose table has `all_worlds = true` SHALL show its streams for every world, in one pane. If the focus moves, it SHALL keep its lines. The table of `main` SHALL NOT set `all_worlds`.
+An `output` whose table has `all_worlds = true` SHALL show its streams for every world, in one pane. If the current world changes, it SHALL keep its lines. The table of `main` SHALL NOT set `all_worlds`.
 
 #### Scenario: A page from another world
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\['` and `stream = "chat"`
@@ -582,7 +582,7 @@ In an output of all worlds, each line SHALL start with its owner and `: `. The o
 - **THEN** the pane of `notices` shows a line that starts with `client: 🔶 `
 
 ### Requirement: A world sends a line by its own layout
-A line of a world SHALL go to the panes that the layout of that world names for its streams. A pane of all worlds SHALL show the lines of each world whose layout has an output of all worlds with that id. If the focus moves to a world whose layout has no such output, that pane SHALL NOT show.
+A line of a world SHALL go to the panes that the layout of that world names for its streams. A pane of all worlds SHALL show the lines of each world whose layout has an output of all worlds with that id. If the current world changes to a world whose layout has no such output, that pane SHALL NOT show.
 
 #### Scenario: A world with another layout
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\['` and `stream = "chat"`
@@ -675,7 +675,7 @@ A quiet stream of the layout of its world SHALL give no notice of a stream with 
 
 #### Scenario: The quiet streams of the layout of the world of the line
 - **GIVEN** the layout `default` is in use for `alpha/aria`, and `beta/bob` has a world layout with the lines `output` and `editor below main`
-- **AND** `alpha/aria` has the focus
+- **AND** `alpha/aria` is the current world
 - **WHEN** a player event of `beta/bob` and a player event of `alpha/aria` come
 - **THEN** the pane of `main` of `alpha/aria` shows no line that contains `sent`
 - **AND** after the command `/world-switch beta/bob`, the pane of `main` shows one warning line that contains `sent` and `beta/bob`

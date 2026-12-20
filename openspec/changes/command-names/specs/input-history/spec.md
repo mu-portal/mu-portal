@@ -21,7 +21,7 @@ WHEN the core adds a text that the player sent or ran as a client command to the
 - **THEN** the journal holds a `typed` event `/search-open dragon` for `alpha/aria` and no `input` event for it
 
 #### Scenario: A command with no world in focus
-- **GIVEN** no world has the focus
+- **GIVEN** there is no current world
 - **WHEN** the user runs `/search-open dragon`
 - **THEN** the core calls `RecordTyped` for no world
 

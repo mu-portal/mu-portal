@@ -12,7 +12,7 @@ The core SHALL give each text of a paced send to the server as it is. A text tha
 
 #### Scenario: A text that starts with a slash
 - **WHEN** the core starts a paced send to `alpha/aria` with the one text `/world-switch beta/bryn`
-- **THEN** the server gets `/world-switch beta/bryn` for `alpha/aria`, and `alpha/aria` still has the focus
+- **THEN** the server gets `/world-switch beta/bryn` for `alpha/aria`, and `alpha/aria` is still the current world
 
 #### Scenario: The history
 - **GIVEN** the history of `alpha/aria` ends with `look`
@@ -34,29 +34,29 @@ WHILE a paced send to a world runs, the core SHALL take a typed text for that wo
 - **THEN** the server gets `look` for `beta/bryn` before it answers the text of `alpha/aria`
 
 #### Scenario: A command during a paced send
-- **GIVEN** a paced send to `alpha/aria` runs, and `alpha/aria` has the focus
+- **GIVEN** a paced send to `alpha/aria` runs, and `alpha/aria` is the current world
 - **WHEN** the client gives the text `/world-switch beta/bryn`
-- **THEN** `beta/bryn` has the focus, and the paced send still runs
+- **THEN** `beta/bryn` is the current world, and the paced send still runs
 
 ### Requirement: The entry editor-send-stop ends the paced send of the current world
 The registry SHALL hold the entry `editor-send-stop` in the group `Editor`. It SHALL take no argument, and it SHALL run as a command. WHEN it runs, the core SHALL end the paced send of the current world and drop the texts that did not go to the server, with a notice that holds the count of the texts that went and the count of all texts. The kept typed texts SHALL then go. IF no paced send of that world runs, THEN the entry SHALL give a warning.
 
 #### Scenario: A stop between two texts
-- **GIVEN** a paced send to `alpha/aria`, which has the focus, has the texts `one`, `two` and `three`, and the server took `one`
+- **GIVEN** a paced send to `alpha/aria`, which is the current world, has the texts `one`, `two` and `three`, and the server took `one`
 - **WHEN** the client gives the text `/editor-send-stop` before the wait passed
 - **THEN** a notice has the text `the send stopped: 1 of 3 sent`, and the server gets no `two`
 
 #### Scenario: A stop with a text at the server
-- **GIVEN** a paced send to `alpha/aria`, which has the focus, has the texts `one` and `two`, and the server did not answer `one` yet
+- **GIVEN** a paced send to `alpha/aria`, which is the current world, has the texts `one` and `two`, and the server did not answer `one` yet
 - **WHEN** the client gives the text `/editor-send-stop`, and the server then takes `one`
 - **THEN** the notice has the text `the send stopped: 1 of 2 sent`, and the server gets no `two`
 
 #### Scenario: No paced send
-- **GIVEN** `alpha/aria` has the focus, and no paced send runs
+- **GIVEN** `alpha/aria` is the current world, and no paced send runs
 - **WHEN** the client gives the text `/editor-send-stop`
 - **THEN** a warning has the text `no send runs for alpha/aria`
 
 #### Scenario: The paced send of another world goes on
-- **GIVEN** a paced send to `alpha/aria` runs, and `beta/bryn` has the focus
+- **GIVEN** a paced send to `alpha/aria` runs, and `beta/bryn` is the current world
 - **WHEN** the client gives the text `/editor-send-stop`
 - **THEN** the paced send to `alpha/aria` still runs

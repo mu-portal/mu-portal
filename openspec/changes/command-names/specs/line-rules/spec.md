@@ -23,8 +23,8 @@ A stream whose name starts with `__` SHALL be internal, and only mu SHALL write 
 
 #### Scenario: A wildcard does not match
 - **GIVEN** a layout with the line `output as all right of main` and `show = ["*"]` in the table `[outputs.all]`
-- **WHEN** a hidden reply arrives for a world out of focus, and then for the current world
-- **THEN** no line of a reply shows, no notice names `__player_names`, and the world out of focus has no `*` mark
+- **WHEN** a hidden reply arrives for a world that is not the current world, and then for the current world
+- **THEN** no line of a reply shows, no notice names `__player_names`, and the world that is not the current world has no `*` mark
 
 #### Scenario: The exact name shows the stream
 - **GIVEN** a layout with the line `output as names right of main` and `show = ["__player_names"]` in the table `[outputs.names]`
