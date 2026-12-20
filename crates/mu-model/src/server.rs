@@ -7,7 +7,9 @@ use mu_config::stream::{StreamName, Streams};
 use mu_proto::{Event, EventKind, GetClientConfigResponse, Source, World as ProtoWorld};
 
 use crate::convert::{convert, offset};
-use crate::edge::{Level, LineKind, Owner, Sender, StatePart, StyleRun, StyledText, TextStyle};
+use crate::edge::{
+    Level, LineKind, Owner, Sender, StatePart, StyleRun, StyledText, TextStyle, WorldStatus,
+};
 use crate::input::{ControlError, Effect, Input, LayoutError, NextLayout};
 use crate::load::Load;
 use crate::state::State;
@@ -181,14 +183,9 @@ impl State {
         if matches!(inserted, Inserted::New(_)) {
             self.list_worlds();
         }
-        // An anti-idle line and a line of a stream of mu are no activity.
-        let internal = !event.streams.is_empty()
-            && Streams::from_wire(&event.streams)
-                .names()
-                .iter()
-                .all(StreamName::is_internal);
-        let marked = !is_anti_idle(event) && !internal && self.session.mark_unseen(index);
-        if self.session.at_mut(index).note(event) || marked {
+        let lost = event.kind.as_known() == Some(EventKind::EVENT_KIND_DISCONNECTED)
+            && self.session.at(index).state() == WorldStatus::Connected;
+        if self.session.at_mut(index).note(event) {
             self.outbox.mark(StatePart::Worlds);
         }
         // The list gives the state after a connect or a disconnect, such as the wait for the next
@@ -206,6 +203,9 @@ impl State {
             Streams::from_wire(&event.streams)
         };
         let (keys, missing) = self.route(Some(&id), streams.names());
+        if (lost || self.is_news(&id, event, &streams)) && self.session.mark_unseen(index) {
+            self.outbox.mark(StatePart::Worlds);
+        }
         let owner = Owner::World(id.clone());
         if event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT) && is_game(event) {
             // A prompt is the unfinished line of each pane of its world that shows one of its
@@ -256,6 +256,35 @@ impl State {
                 );
             }
         }
+    }
+
+    /// Whether `event` of `world` is news that gives the unseen mark: a line of the game, a prompt
+    /// with text, or a line that a script records for the player, which a pane of the layout of
+    /// `world` shows in one of its `streams` that is neither quiet nor a stream of mu. A pane of
+    /// all worlds shows no prompt, so it does not count for one.
+    fn is_news(&self, world: &str, event: &Event, streams: &Streams) -> bool {
+        let prompt = event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT);
+        let counts = match event.kind.as_known() {
+            Some(EventKind::EVENT_KIND_LINE) => is_game(event),
+            Some(EventKind::EVENT_KIND_PROMPT) => is_game(event) && !event.text.is_empty(),
+            Some(EventKind::EVENT_KIND_CUSTOM) => true,
+            Some(EventKind::EVENT_KIND_ECHO) => {
+                event.source.as_known() == Some(Source::SOURCE_SCRIPT)
+            }
+            _ => false,
+        };
+        if !counts {
+            return false;
+        }
+        let layout = self.layouts.of(Some(world));
+        let loud: Vec<StreamName> = streams
+            .names()
+            .iter()
+            .filter(|name| !name.is_internal() && !layout.is_quiet(name))
+            .cloned()
+            .collect();
+        let (keys, _) = self.route(Some(world), &loud);
+        keys.iter().any(|key| !prompt || key.owner != Owner::All)
     }
 
     /// The kind and the rows of `event`, an event of the world at `index` that is no prompt. None

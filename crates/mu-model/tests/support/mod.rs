@@ -150,6 +150,12 @@ impl Rig {
         self.feed(ClientEvent::Event(event));
     }
 
+    /// Gives `event` to the core as the next event of the stream, whatever number it holds.
+    pub fn next_event(&self, event: Event) {
+        let seq = self.seq.get() + 1;
+        self.give_event(Event { seq, ..event });
+    }
+
     /// The stream gives a `typed` event `text` of `world`. Gives its number.
     pub fn typed(&self, world: &str, text: &str) -> u64 {
         let seq = self.seq.get() + 1;
