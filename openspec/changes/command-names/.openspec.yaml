@@ -1,0 +1,3 @@
+schema: spec-driven-reviewed
+created: 2026-12-20
+goal: "One grammar for every command name, and one meaning for \"focus\". One word for a part of the screen: pane or block. A table of each old name and its new name, for every client command. Key bindings in the config store name commands. A rename keeps them working, through aliases or a migration (rule: stored data from 0.1.0 on ships a migration). The help groups follow the new names. Are the mu command-line verbs in scope: In scope. no backwward compat aliases - not been out there long enough that it matters and we'll make this a breaking change"
