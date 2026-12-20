@@ -362,7 +362,7 @@ The command `layout-next` SHALL ask the server for the names of the layouts. WHE
 - **THEN** the core asks the server to set `mine` for the layout of the device
 
 ### Requirement: A snapshot names the pane of a world
-A snapshot SHALL name the pane of the current world, or of no world when there is no current world, by the rule of the requirement "The pane of a world" of the capability client-layout. It SHALL give the id of the block of that pane, and the snapshot SHALL hold the pane of that block. The core SHALL make that pane when it starts, when a world comes, and when the layout on the screen or the focus changes, so the snapshot always names a pane that exists.
+A snapshot SHALL name the pane of the current world, or of no world when there is no current world, by the rule of the requirement "The pane of a world" of the capability client-layout. It SHALL give the id of the block of that pane, and the snapshot SHALL hold the pane of that block. The core SHALL make that pane when it starts, when a world comes, and when the layout on the screen or the current world changes, so the snapshot always names a pane that exists.
 
 #### Scenario: A layout with main
 - **GIVEN** a core with the layout `default` and the world `alpha/aria`, which is the current world
