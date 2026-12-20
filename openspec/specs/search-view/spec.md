@@ -6,28 +6,28 @@ Defines the search view of the terminal client: a modal that finds lines of a wo
 
 ## Requirements
 
-### Requirement: The entry search opens the search view
-WHEN the user runs the entry `search`, the client SHALL open the search view, a modal with the title `Search`, for the world in focus, with the kinds `all lines`. By default, `[keys]` SHALL bind Ctrl+F to `search`. The entry SHALL run as a command with an optional text, and the list of commands SHALL hold it. The search text SHALL be the text of the command, or empty. The entry SHALL be in the group `Scroll`. IF no world has the focus, THEN `search` SHALL open no view and show a warning.
+### Requirement: The entry search-open opens the search view
+WHEN the user runs the entry `search-open`, the client SHALL open the search view, a modal with the title `Search`, for the current world, with the kinds `all lines`. By default, `[keys]` SHALL bind Ctrl+F to it. The entry SHALL run as a command with an optional text, and the list of commands SHALL hold it. The search text SHALL be the text of the command, or empty. The entry SHALL be in the group `Search`. IF there is no current world, THEN the entry SHALL open no view and show a warning.
 
 #### Scenario: Ctrl+F opens the view
-- **GIVEN** the client runs with the fake world `alpha/aria` in focus
+- **GIVEN** the client runs with the fake world `alpha/aria` as the current world
 - **WHEN** the user presses Ctrl+F
 - **THEN** a modal with the title `Search` shows, and its search row shows `type to find`
 
 #### Scenario: The command gives the text
-- **GIVEN** the journal holds the lines `The dragon enters the cave.` and `two` of the game for `alpha/aria`, which has the focus
-- **WHEN** the user types `/search drag cav` and presses Enter
+- **GIVEN** the journal holds the lines `The dragon enters the cave.` and `two` of the game for `alpha/aria`, which is the current world
+- **WHEN** the user types `/search-open drag cav` and presses Enter
 - **THEN** the search row holds `> drag cav`, and the row of `The dragon enters the cave.` is selected
 - **AND** the editor is empty, and the server records no player event
 
 #### Scenario: Another key opens the view
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+s" = "search"`, and a server serves that directory with the fake world `alpha/aria`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+s" = "search-open"`, and a server serves that directory with the fake world `alpha/aria`
 - **WHEN** the user presses Alt+S
 - **THEN** a modal with the title `Search` shows
 
 #### Scenario: The list of commands opens the view
-- **GIVEN** the client runs with the fake world `alpha/aria` in focus
-- **WHEN** the user presses Ctrl+Shift+P, types `search` and presses Enter two times
+- **GIVEN** the client runs with the fake world `alpha/aria` as the current world
+- **WHEN** the user presses Ctrl+Shift+P, types `search-open` and presses Enter two times
 - **THEN** a modal with the title `Search` shows, and its search row shows `type to find`
 
 #### Scenario: The text of the editor stays
@@ -38,13 +38,13 @@ WHEN the user runs the entry `search`, the client SHALL open the search view, a 
 #### Scenario: No world in focus
 - **GIVEN** a server with no world
 - **WHEN** the user presses Ctrl+F
-- **THEN** no modal shows, and a warning line holds `search needs a world in focus`
+- **THEN** no modal shows, and a warning line holds `there is no current world, so search-open opens no search`
 
 ### Requirement: The newest line is at the bottom
 WHEN the view opens, it SHALL show the newest lines of its world and its kinds, with the newest line in the last row. With an empty search text, the newest line SHALL be selected, in the style of `modal-selected`. With a search text, the view SHALL select the newest line that matches, by the rule of a typed text.
 
 #### Scenario: An empty search text
-- **GIVEN** the journal holds the lines `one`, `two` and `three` of the game for `alpha/aria`, in this order, and `alpha/aria` has the focus
+- **GIVEN** the journal holds the lines `one`, `two` and `three` of the game for `alpha/aria`, in this order, and `alpha/aria` is the current world
 - **WHEN** the user presses Ctrl+F
 - **THEN** the last three rows of the view hold `one`, `two` and `three` from top to bottom
 - **AND** the row of `three` is selected
@@ -59,7 +59,7 @@ The last row inside the frame SHALL be the search row. It SHALL show `> ` and th
 - **AND** after Esc the editor is empty
 
 ### Requirement: The search text has a limit
-The search text SHALL hold at most 1024 bytes. IF a typed character, a paste or the text of the command `search` does not fit, THEN the view SHALL take the longest part from its start that fits and that ends at the end of a character, and it SHALL drop the rest.
+The search text SHALL hold at most 1024 bytes. IF a typed character, a paste or the text of the command `search-open` does not fit, THEN the view SHALL take the longest part from its start that fits and that ends at the end of a character, and it SHALL drop the rest.
 
 #### Scenario: A wide character at the limit
 - **GIVEN** the search view is open, and the search text holds 1023 letters `a`
@@ -72,8 +72,8 @@ The search text SHALL hold at most 1024 bytes. IF a typed character, a paste or 
 - **THEN** the search text holds 1024 letters `a`
 
 #### Scenario: A long text of the command
-- **GIVEN** the world `alpha/aria` has the focus
-- **WHEN** the user runs `/search` with a text of 1100 letters `a`
+- **GIVEN** the world `alpha/aria` is the current world
+- **WHEN** the user runs `/search-open` with a text of 1100 letters `a`
 - **THEN** the search view is open, and the search text holds 1024 letters `a`
 
 #### Scenario: A search text at the limit
@@ -82,10 +82,10 @@ The search text SHALL hold at most 1024 bytes. IF a typed character, a paste or 
 - **THEN** the search text still holds 1024 letters `a` and no `b`
 
 ### Requirement: A key cycles the kinds of line
-WHEN the user runs `search-kinds` in the search view, the kinds SHALL change from all lines to the lines of the game, then to the IC lines, then to the sent lines, then to all lines again. The view SHALL then show the lines of the new kinds, and it SHALL select the newest of them that is not newer than the line that was selected. IF no such line exists, THEN it SHALL select the oldest line of the new kinds. The search text SHALL stay.
+WHEN the user runs `search-kind-next` in the search view, the kinds SHALL change from all lines to the lines of the game, then to the IC lines, then to the sent lines, then to all lines again. The view SHALL then show the lines of the new kinds, and it SHALL select the newest of them that is not newer than the line that was selected. IF no such line exists, THEN it SHALL select the oldest line of the new kinds. The search text SHALL stay.
 
 #### Scenario: Three steps
-- **GIVEN** `global.toml` has the rule `pages` with `pattern = '^Bob pages'` and `stream = "pages"`, and the fake world `alpha/aria` has the focus
+- **GIVEN** `global.toml` has the rule `pages` with `pattern = '^Bob pages'` and `stream = "pages"`, and the fake world `alpha/aria` is the current world
 - **AND** the journal holds the lines `Bob waves.` and `Bob pages: hi` of the game and then the sent line `wave bob` for `alpha/aria`, and the search view is open with the row of `> wave bob` selected
 - **WHEN** the user presses Tab three times
 - **THEN** after the first Tab the top row of the frame holds `game lines`, the view shows only `Bob waves.` and `Bob pages: hi`, and the row of `Bob pages: hi` is selected
@@ -131,7 +131,7 @@ WHEN the view opens, it SHALL load the 100 newest lines of its kinds. WHEN the s
 - **THEN** the row of `t1500` is selected
 
 ### Requirement: The search view uses the modal context
-WHILE the search view is open, each key SHALL go to the modal context, by the rules that the capability `client-overlay` gives for the history search. Outside the review step, an unbound printable character and a paste SHALL go to the search text. A key other than a printable character that `[keys]` binds to `search` SHALL do nothing while the view is open, unless `[keys.modal]` binds that key.
+WHILE the search view is open, each key SHALL go to the modal context, by the rules that the capability `client-overlay` gives for the history search. Outside the review step, an unbound printable character and a paste SHALL go to the search text. A key other than a printable character that `[keys]` binds to `search-open` SHALL do nothing while the view is open, unless `[keys.modal]` binds that key.
 
 #### Scenario: Typed text does not reach the editor
 - **GIVEN** the editor is empty, and the search view is open
@@ -144,7 +144,7 @@ WHILE the search view is open, each key SHALL go to the modal context, by the ru
 - **THEN** the search row still holds `> dragon`
 
 ### Requirement: The search view takes the room next to the editor
-The search view SHALL be as wide as the screen. It SHALL take its place by the rules of the history search: above the editor with the input focus. If only the other side has room, it SHALL sit below the editor. Its box SHALL take each row of that side. The frame, the search row and one row of a line need 4 rows. IF they fit on neither side, THEN `search` and `quote` SHALL do nothing. WHEN a resize or a growing editor leaves an open search view no room, the client SHALL close it.
+The search view SHALL be as wide as the screen. It SHALL take its place by the rules of the history search: above the editor with the input focus. If only the other side has room, it SHALL sit below the editor. Its box SHALL take each row of that side. The frame, the search row and one row of a line need 4 rows. IF they fit on neither side, THEN `search-open` and `search-quote-open` SHALL do nothing. WHEN a resize or a growing editor leaves an open search view no room, the client SHALL close it.
 
 #### Scenario: Above the editor
 - **GIVEN** the layout `default` is in use on a screen of 80 columns and 24 rows
@@ -172,7 +172,7 @@ IF a call of the search view fails, THEN the client SHALL show a warning that st
 - **THEN** a warning line starts with `the search failed:`, and the row of `t500` is still selected
 
 ### Requirement: Help replaces the search view
-WHEN the user runs `help` or `commands` in the search view, the client SHALL close the search view and open the entry view in the layout of that entry, with an empty filter. WHEN that view closes, the editor SHALL hold the text that it held before the search.
+WHEN the user runs `help-toggle` or `commands-toggle` in the search view, the client SHALL close the search view and open the entry view in the layout of that entry, with an empty filter. WHEN that view closes, the editor SHALL hold the text that it held before the search.
 
 #### Scenario: F1 in the search view
 - **GIVEN** the editor holds `draft`, and the search view is open
@@ -184,7 +184,7 @@ WHEN the user runs `help` or `commands` in the search view, the client SHALL clo
 The search view SHALL show lines of the journal of one world, in the order of the journal, with the oldest at the top. It SHALL show each line of the kinds of the view, also a line that does not match the search text. Each line SHALL show as the output pane shows it, with the colors of the game and with its wrap. The pane of the world SHALL NOT scroll.
 
 #### Scenario: The lines between two matches
-- **GIVEN** the journal holds the lines `a dragon`, `two` and `a drake` of the game for `alpha/aria`, which has the focus
+- **GIVEN** the journal holds the lines `a dragon`, `two` and `a drake` of the game for `alpha/aria`, which is the current world
 - **WHEN** the user presses Ctrl+F and types `dra`
 - **THEN** the view shows the rows `a dragon`, `two` and `a drake` from top to bottom
 
@@ -225,7 +225,7 @@ WHILE the view reads its first lines, it SHALL show the one row `loading`, with 
 WHEN the search text changes to a text that is not empty, the view SHALL select the newest line that matches the text and that is not newer than the selected line, with no key to start it. It SHALL read the journal for a line that it does not hold. IF no such line exists, THEN the selection SHALL stay. A line matches by the rule of the capability `text-match`.
 
 #### Scenario: Each character moves the selection
-- **GIVEN** the journal holds the lines `a dragon`, `a drake` and `three` of the game for `alpha/aria`, which has the focus, and the search view is open
+- **GIVEN** the journal holds the lines `a dragon`, `a drake` and `three` of the game for `alpha/aria`, which is the current world, and the search view is open
 - **WHEN** the user types `dra`, and then `g`
 - **THEN** after `dra` the row of `a drake` is selected
 - **AND** after `g` the row of `a dragon` is selected, and the view still shows the three rows
@@ -315,7 +315,7 @@ WHILE the search text is not empty, the matched characters of each line that the
 The top row of the frame SHALL hold the title `Search`, the id of the world, the kinds, and the date and the time of the selected line. The kinds SHALL be `all lines`, `game lines`, `IC lines` or `sent lines`. The date and the time SHALL be in the time zone of the system of the client, as `YYYY-MM-DD HH:MM`. With no selected line, the top row SHALL hold no date.
 
 #### Scenario: The world and the kinds
-- **GIVEN** the client runs with the fake world `alpha/aria` in focus
+- **GIVEN** the client runs with the fake world `alpha/aria` as the current world
 - **WHEN** the user presses Ctrl+F
 - **THEN** the top row of the frame holds `Search`, `alpha/aria` and `all lines`
 
@@ -343,7 +343,7 @@ In the search view, `modal-up` and `modal-down` SHALL move the selection by one 
 - **THEN** the row of `one` is selected
 
 ### Requirement: Esc closes the search view
-WHEN the user runs `modal-close` in the search view, with no open range and outside the review step, the client SHALL close the search view. The editor SHALL keep its text and its cursor. The next `search` or `quote` SHALL start with no memory of the view before it.
+WHEN the user runs `modal-close` in the search view, with no open range and outside the review step, the client SHALL close the search view. The editor SHALL keep its text and its cursor. The next `search-open` or `search-quote-open` SHALL start with no memory of the view before it.
 
 #### Scenario: One Esc
 - **GIVEN** the editor holds `draft`, and the user pressed Ctrl+F, typed `t`, and pressed Enter
@@ -356,7 +356,7 @@ WHEN the user runs `modal-close` in the search view, with no open range and outs
 - **THEN** the search row shows `type to find`, and the top row of the frame holds `all lines`
 
 ### Requirement: The search view closes with its world and its journal
-The search view SHALL NOT add a line that the journal gets while the view is open, until the user moves down from the newest line of the view. WHEN the focus moves to another world or to none, the client SHALL close the search view. WHEN the server gives the client a new journal, the client SHALL close the search view.
+The search view SHALL NOT add a line that the journal gets while the view is open, until the user moves down from the newest line of the view. WHEN the current world changes to another world or to none, the client SHALL close the search view. WHEN the server gives the client a new journal, the client SHALL close the search view.
 
 #### Scenario: A new line does not come into the view
 - **GIVEN** the search view of `alpha/aria` shows the rows of `one` and `two`
@@ -366,7 +366,7 @@ The search view SHALL NOT add a line that the journal gets while the view is ope
 #### Scenario: The world leaves the list
 - **GIVEN** the search view is open for `alpha/aria`, and the client also shows `beta/bryn`
 - **WHEN** `alpha/aria` leaves the list of the worlds
-- **THEN** no modal shows, and `beta/bryn` has the focus
+- **THEN** no modal shows, and `beta/bryn` is the current world
 
 #### Scenario: A new journal
 - **GIVEN** the search view is open
@@ -374,10 +374,10 @@ The search view SHALL NOT add a line that the journal gets while the view is ope
 - **THEN** no modal shows
 
 ### Requirement: The kinds and the finds have modal entries
-The entries `search-kinds`, `search-older` and `search-newer` SHALL be modal entries in the group `Modal`. The table `[keys.modal]` SHALL take each of them as the entry of a key. A modal entry SHALL NOT run as a command. By default, the modal context SHALL bind Tab to `search-kinds`, Ctrl+P to `search-older` and Ctrl+N to `search-newer`. In a modal other than the search view, each of them SHALL do nothing.
+The entries `search-kind-next`, `search-older` and `search-newer` SHALL be modal entries in the group `Search`. The table `[keys.modal]` SHALL take each of them as the entry of a key. A modal entry SHALL NOT run as a command. By default, the modal context SHALL bind Tab to `search-kind-next`, Ctrl+P to `search-older` and Ctrl+N to `search-newer`. In a modal other than the search view, each of them SHALL do nothing.
 
 #### Scenario: Another key for the kinds
-- **GIVEN** `clients/global.toml` holds `[keys.modal]` with `"f2" = "search-kinds"`, and the search view is open
+- **GIVEN** `clients/global.toml` holds `[keys.modal]` with `"f2" = "search-kind-next"`, and the search view is open
 - **WHEN** the user presses F2
 - **THEN** the top row of the frame holds `game lines`
 
@@ -387,8 +387,8 @@ The entries `search-kinds`, `search-older` and `search-newer` SHALL be modal ent
 - **THEN** the row of `a dragon` is selected
 
 #### Scenario: A modal entry is no command
-- **WHEN** the user types `/search-kinds` and presses Enter
-- **THEN** the screen shows a warning line, and the editor holds `/search-kinds`
+- **WHEN** the user types `/search-kind-next` and presses Enter
+- **THEN** the screen shows a warning line, and the editor holds `/search-kind-next`
 
 #### Scenario: The find keys in the list of commands
 - **GIVEN** the list of commands is open
@@ -400,51 +400,37 @@ The entries `search-kinds`, `search-older` and `search-newer` SHALL be modal ent
 - **WHEN** the user presses Ctrl+N
 - **THEN** the search view is still open, and the top row of its frame holds `alpha/aria`
 
-### Requirement: The entry search-worlds stays and does nothing
-The entry `search-worlds` SHALL stay a modal entry in the group `Modal`, and `[keys.modal]` SHALL take it as the entry of a key. So a client layer from before this change stays good. The entry SHALL do nothing in each modal, and the modal context SHALL bind no key to it by default.
-
-#### Scenario: A layer that binds the entry
-- **GIVEN** `clients/global.toml` holds `[keys.modal]` with `"ctrl+a" = "search-worlds"` and `"f2" = "search-kinds"`, and the search view is open for `alpha/aria`
-- **WHEN** the user presses Ctrl+A, and then F2
-- **THEN** after Ctrl+A the top row of the frame holds `alpha/aria` and `all lines`, and no warning line shows
-- **AND** after F2 the top row of the frame holds `game lines`
-
-#### Scenario: Ctrl+A with the built-in keys
-- **GIVEN** the client runs with the built-in keys, and the search view is open for `alpha/aria` with the text `dra`
-- **WHEN** the user presses Ctrl+A
-- **THEN** the top row of the frame holds `alpha/aria`, and the search row holds `> dra`
-
-### Requirement: The entry quote opens the search view on the IC lines
-WHEN the user runs the entry `quote`, the client SHALL open the search view for the world in focus, with the kinds `IC lines` and no marked line. The entry SHALL run as a command with an optional text, and the list of commands SHALL hold it. The search text SHALL be the text of the command, or empty. The entry SHALL be in the group `Scroll`. IF no world has the focus, THEN `quote` SHALL open no view, and the client SHALL show a warning.
+### Requirement: The entry search-quote-open opens the search view on the IC lines
+WHEN the user runs the entry `search-quote-open`, the client SHALL open the search view for the current world, with the kinds `IC lines` and no marked line. The entry SHALL run as a command with an optional text, and the list of commands SHALL hold it. The search text SHALL be the text of the command, or empty. The entry SHALL be in the group `Search`. IF no world is the current world, THEN `search-quote-open` SHALL open no view, and the client SHALL show a warning.
 
 #### Scenario: The command opens the view
-- **GIVEN** `global.toml` has the rule `pages` with `pattern = '^Bob pages'` and `stream = "pages"`, and the client runs with the fake world `alpha/aria` in focus
+- **GIVEN** `global.toml` has the rule `pages` with `pattern = '^Bob pages'` and `stream = "pages"`, and the client runs with the fake world `alpha/aria` as the current world
 - **AND** the journal holds the lines `Bob pages: hi` and `Bob waves.` of the game for `alpha/aria`
-- **WHEN** the user types `/quote` and presses Enter
+- **WHEN** the user types `/search-quote-open` and presses Enter
 - **THEN** a modal with the title `Search` shows, and the top row of its frame holds `alpha/aria` and `IC lines`
 - **AND** the view shows the row of `Bob waves.` and no row of `Bob pages: hi`
 
 #### Scenario: The quote command gives the text
-- **GIVEN** the journal holds the lines `a dragon` and `a cave` of the game for `alpha/aria`, which has the focus
-- **WHEN** the user types `/quote dragon` and presses Enter
+- **GIVEN** the journal holds the lines `a dragon` and `a cave` of the game for `alpha/aria`, which is the current world
+- **WHEN** the user types `/search-quote-open dragon` and presses Enter
 - **THEN** the search row holds `> dragon`, the row of `a dragon` is selected, and the view also shows the row of `a cave`
 
 #### Scenario: No world has the focus
 - **GIVEN** the client runs with no world
-- **WHEN** the user types `/quote` and presses Enter
-- **THEN** no modal shows, and a warning line holds `quote needs a world in focus`
+- **WHEN** the user types `/search-quote-open` and presses Enter
+- **THEN** no modal shows, and a warning line holds `there is no current world, so search-quote-open opens no search`
 
 ### Requirement: A key marks a line of the game
 WHEN the user runs `search-mark` on a selected line, the client SHALL mark that line, or remove its mark if it has one. Only a line of the game SHALL take a mark. IF the selected line is a sent line, THEN `search-mark` SHALL mark nothing, and the client SHALL show a warning.
 
 #### Scenario: A mark and its removal
-- **GIVEN** the search view shows the rows of `one`, `two` and `three` of the game for `alpha/aria`, which has the focus, with the row of `three` selected
+- **GIVEN** the search view shows the rows of `one`, `two` and `three` of the game for `alpha/aria`, which is the current world, with the row of `three` selected
 - **WHEN** the user presses Ctrl+T, then Up, then Ctrl+T, then Ctrl+T again
 - **THEN** after the second Ctrl+T the bottom row of the frame holds `2 marked`
 - **AND** after the third Ctrl+T it holds `1 marked`
 
 #### Scenario: A mark on a sent line
-- **GIVEN** `alpha/aria` has the focus, and the search view shows the sent line `> wave bob` selected
+- **GIVEN** `alpha/aria` is the current world, and the search view shows the sent line `> wave bob` selected
 - **WHEN** the user presses Ctrl+T
 - **THEN** a warning line holds `only a game line can be marked`, and the bottom row of the frame holds no `marked`
 
@@ -452,7 +438,7 @@ WHEN the user runs `search-mark` on a selected line, the client SHALL mark that 
 WHEN the user runs `search-range` on a selected line with no open range, the client SHALL open a range that starts at that line. WHILE a range is open, each line from its start to the selected line that can take a mark SHALL show as marked. WHEN the user runs `search-range` with an open range, the client SHALL give each of these lines a mark and close the range. WHILE a range is open, `search-mark` SHALL do nothing.
 
 #### Scenario: A range that grows and shrinks
-- **GIVEN** the search view shows the rows of `t1` to `t9` of the game for `alpha/aria`, which has the focus, with the row of `t9` selected
+- **GIVEN** the search view shows the rows of `t1` to `t9` of the game for `alpha/aria`, which is the current world, with the row of `t9` selected
 - **WHEN** the user presses Ctrl+R, then Up four times, then Down
 - **THEN** after the four Up the bottom row of the frame holds `5 marked`, and the rows of `t5` to `t9` have the style of `modal-marked`
 - **AND** after Down it holds `4 marked`, and the row of `t5` has no such style
@@ -468,7 +454,7 @@ WHEN the user runs `search-range` on a selected line with no open range, the cli
 - **THEN** the bottom row of the frame holds `6 marked`, and the row of `t4` has no style of `modal-marked`
 
 #### Scenario: A range over sent lines
-- **GIVEN** `alpha/aria` has the focus, and the search view shows the rows `one`, `> look` and `two` with all lines, with the row of `two` selected
+- **GIVEN** `alpha/aria` is the current world, and the search view shows the rows `one`, `> look` and `two` with all lines, with the row of `two` selected
 - **WHEN** the user presses Ctrl+R, then Up two times
 - **THEN** the bottom row of the frame holds `2 marked`, and the row of `> look` has no style of `modal-marked`
 
@@ -478,9 +464,9 @@ WHEN the user runs `search-range` on a selected line with no open range, the cli
 - **THEN** the bottom row of the frame still holds `2 marked`
 
 #### Scenario: A range in the IC lines
-- **GIVEN** `global.toml` has the rule `pages` with `pattern = '^Bob pages'` and `stream = "pages"`, and `alpha/aria` has the focus
+- **GIVEN** `global.toml` has the rule `pages` with `pattern = '^Bob pages'` and `stream = "pages"`, and `alpha/aria` is the current world
 - **AND** the journal holds the lines `one`, `Bob pages: hi` and `two` of the game for `alpha/aria`, and then the sent line `look`
-- **WHEN** the user types `/quote`, presses Enter, then Ctrl+R, then Up, then Alt+Enter
+- **WHEN** the user types `/search-quote-open`, presses Enter, then Ctrl+R, then Up, then Alt+Enter
 - **THEN** the review step shows the rows `one` and `two`, and no row of `Bob pages: hi`
 
 ### Requirement: A find or a change of the kinds keeps an open range as marks
@@ -535,7 +521,7 @@ WHILE at least one line is marked or in an open range, the bottom row of the fra
 - **THEN** the bottom row of the frame holds `3 marked`
 
 ### Requirement: A quote holds at most 1000 marked lines
-IF a run of `search-mark`, a second `search-range` or `search-quote` gives more than 1000 marked lines, THEN it SHALL do nothing, and the client SHALL show a warning. An open range SHALL stay open. WHILE a range is open, the view SHALL ask for more lines only while the range holds at most 900 lines, so that no line of the range leaves the view.
+IF a run of `search-mark`, a second `search-range` or `search-quote-preview` gives more than 1000 marked lines, THEN it SHALL do nothing, and the client SHALL show a warning. An open range SHALL stay open. WHILE a range is open, the view SHALL ask for more lines only while the range holds at most 900 lines, so that no line of the range leaves the view.
 
 #### Scenario: The line 1001
 - **GIVEN** the journal holds 1200 lines of the game for `alpha/aria`, and the user marked 1000 of them with a range
@@ -566,7 +552,7 @@ IF a run of `search-mark`, a second `search-range` or `search-quote` gives more 
 - **THEN** the row of `t1000` is selected, and the bottom row of the frame holds `1000 marked`
 
 ### Requirement: A key opens the review step
-WHEN the user runs `search-quote` with at least one marked line, the search view SHALL show the review step. The review step SHALL show each marked line and no other line, with the oldest at the top, each with its whole text, with its wrap and with no color of the game. IF no line is marked, THEN `search-quote` SHALL do nothing, and the client SHALL show a warning.
+WHEN the user runs `search-quote-preview` with at least one marked line, the search view SHALL show the review step. The review step SHALL show each marked line and no other line, with the oldest at the top, each with its whole text, with its wrap and with no color of the game. IF no line is marked, THEN `search-quote-preview` SHALL do nothing, and the client SHALL show a warning.
 
 #### Scenario: The marked lines in the order of the journal
 - **GIVEN** the search view shows the rows of `one`, `two` and `three` of the game for `alpha/aria`, and the user marked `three` and then `one`
@@ -625,7 +611,7 @@ The last row inside the frame of the review step SHALL hold `> ` and the prefix.
 - **THEN** the last row inside the frame holds `> say`
 
 ### Requirement: Enter in the review step sends the quote
-WHEN the user runs `modal-run` in the review step, the client SHALL give the core the quote: the world in focus, the marked lines and the prefix. IF the core took the quote, THEN the client SHALL close the search view. IF the core did not take it, THEN the review step SHALL stay open with its lines and its prefix. In the review step, `search-mark`, `search-range`, `search-kinds`, `search-older`, `search-newer` and `search-quote` SHALL do nothing.
+WHEN the user runs `modal-run` in the review step, the client SHALL give the core the quote: the current world, the marked lines and the prefix. IF the core took the quote, THEN the client SHALL close the search view. IF the core did not take it, THEN the review step SHALL stay open with its lines and its prefix. In the review step, `search-mark`, `search-range`, `search-kind-next`, `search-older`, `search-newer` and `search-quote-preview` SHALL do nothing.
 
 #### Scenario: A quote of two lines
 - **GIVEN** `global.toml` sets `quote.prefix = "@emit "`, the user marked the lines `one` and `two` of the fake world `alpha/aria`, and pressed Alt+Enter
@@ -668,7 +654,7 @@ WHEN the user runs `modal-close` with an open range, the client SHALL close the 
 - **AND** the search row holds `> dragon`, and the bottom row of the frame holds `1 marked`
 
 ### Requirement: The marks have modal entries
-The entries `search-mark`, `search-range` and `search-quote` SHALL be modal entries in the group `Modal`. The table `[keys.modal]` SHALL take each of them as the entry of a key. By default, the modal context SHALL bind Ctrl+T to `search-mark`, Ctrl+R to `search-range`, and Alt+Enter and Ctrl+Enter to `search-quote`. In a modal other than the search view, and with no selected line, each of them SHALL do nothing.
+The entries `search-mark`, `search-range` and `search-quote-preview` SHALL be modal entries in the group `Search`. The table `[keys.modal]` SHALL take each of them as the entry of a key. By default, the modal context SHALL bind Ctrl+T to `search-mark`, Ctrl+R to `search-range`, and Alt+Enter and Ctrl+Enter to `search-quote-preview`. In a modal other than the search view, and with no selected line, each of them SHALL do nothing.
 
 #### Scenario: Another key for the mark
 - **GIVEN** `clients/global.toml` holds `[keys.modal]` with `"f3" = "search-mark"`, and the search view shows a line of the game for `alpha/aria` selected

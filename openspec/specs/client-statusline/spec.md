@@ -20,7 +20,7 @@ The block `statusline` SHALL show one row. The segments of `left` SHALL start at
 - **THEN** the row of the statusline starts with `alpha/x` and ends with `connected`
 
 ### Requirement: The segments of the statusline
-`[statusline]` SHALL hold `left` and `right`, two lists of segments. Their defaults SHALL be `["world", "state", "notice"]` and `["idle"]`. These segments SHALL be about the world in focus:
+`[statusline]` SHALL hold `left` and `right`, two lists of segments. Their defaults SHALL be `["world", "state", "notice"]` and `["idle"]`. These segments SHALL be about the current world:
 
 - `world`: the world id
 - `state`: `connecting`, `connected`, `disconnected` or `reconnecting`
@@ -29,17 +29,17 @@ The block `statusline` SHALL show one row. The segments of `left` SHALL start at
 - `typed`: the count of characters in the editor with the input focus
 
 #### Scenario: The typed count
-- **GIVEN** the layout `default` is in use, `[statusline]` with `left = ["typed"]` and `right = []`, and the world in focus is the fake world `alpha/aria`
+- **GIVEN** the layout `default` is in use, `[statusline]` with `left = ["typed"]` and `right = []`, and the current world is the fake world `alpha/aria`
 - **WHEN** the user types `héllo`
 - **THEN** the row of the statusline starts with `5`
 
 #### Scenario: The state after a disconnect
-- **GIVEN** the layout `default` is in use, the default segments, and the connected fake world `alpha/aria` in focus
-- **WHEN** the user runs the command `/disconnect`
+- **GIVEN** the layout `default` is in use, the default segments, and the connected fake world `alpha/aria` as the current world
+- **WHEN** the user runs the command `/world-disconnect`
 - **THEN** the row of the statusline starts with `alpha/aria | disconnected`
 
 #### Scenario: The idle time after a send
-- **GIVEN** the layout `default` is in use, `[statusline]` with `left = []` and `right = ["idle"]`, and the connected fake world `alpha/aria` in focus
+- **GIVEN** the layout `default` is in use, `[statusline]` with `left = []` and `right = ["idle"]`, and the connected fake world `alpha/aria` as the current world
 - **WHEN** the user types `hi` and presses Enter
 - **THEN** the row of the statusline ends with a time from `0:00` to `0:09`
 
@@ -49,12 +49,12 @@ The block `statusline` SHALL show one row. The segments of `left` SHALL start at
 - **THEN** the row of the statusline starts with a time from `0:00` to `0:09`
 
 #### Scenario: No connected time while disconnected
-- **GIVEN** the layout `default` is in use, `[statusline]` with `left = ["world", "connected"]` and `right = []`, and the disconnected fake world `alpha/aria` in focus
+- **GIVEN** the layout `default` is in use, `[statusline]` with `left = ["world", "connected"]` and `right = []`, and the disconnected fake world `alpha/aria` as the current world
 - **WHEN** the client draws the screen
 - **THEN** the row of the statusline holds `alpha/aria` and no `|`
 
-### Requirement: No world in focus
-With no world in focus, the statusline SHALL show `no world` at the left edge. If a side lists `notice`, the segment `notice` SHALL follow `no world` after ` | `. The statusline SHALL show no other segment.
+### Requirement: No current world
+With no current world, the statusline SHALL show `no world` at the left edge. If a side lists `notice`, the segment `notice` SHALL follow `no world` after ` | `. The statusline SHALL show no other segment.
 
 #### Scenario: No worlds
 - **GIVEN** the layout `default` is in use, and a server with no world
@@ -83,7 +83,7 @@ A time SHALL show as `M:SS` under one hour and as `H:MM:SS` from one hour. A tim
 While the layout holds `statusline`, and its segments hold `connected` or `idle`, the client SHALL draw the screen again once a second. Without such a segment, the client SHALL NOT draw for the clock alone.
 
 #### Scenario: A tick moves the idle time
-- **GIVEN** a model with the layout `default`, and the last send to the world in focus at time T
+- **GIVEN** a model with the layout `default`, and the last send to the current world at time T
 - **WHEN** the model gets a tick of the clock at T plus 3 seconds
 - **THEN** the segment shows `0:03`
 
@@ -134,15 +134,15 @@ WHILE a key sequence waits, the row of the statusline SHALL show a hint in place
 #### Scenario: The hint after the leader
 - **GIVEN** the layout `default` is in use with the built-in keys
 - **WHEN** the user presses Ctrl+G
-- **THEN** the row of the statusline starts with `leader: f Focus  w Worlds  p Panes  l Layouts  s Scroll  h help  c commands`
+- **THEN** the row of the statusline starts with `leader: w Worlds  e Editor  p Blocks  l more  s more  h help-toggle  c commands-toggle`
 
 #### Scenario: The hint after a group
 - **GIVEN** the layout `default` is in use with the built-in keys
 - **WHEN** the user presses Ctrl+G and L
-- **THEN** the row of the statusline starts with `leader l: n layout-next  l layout-list  p layout-plan  a arrange`
+- **THEN** the row of the statusline starts with `leader l: n layout-next  l layout-list  p plan-show  a arrange-start`
 
 #### Scenario: A group of more than one kind
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"leader x n" = "layout-next"` and `"leader x f" = "focus-next"`, and a server serves that directory
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"leader x n" = "layout-next"` and `"leader x f" = "world-next"`, and a server serves that directory
 - **WHEN** the user starts `mu client` and presses Ctrl+G
 - **THEN** the row of the statusline holds `x more`
 

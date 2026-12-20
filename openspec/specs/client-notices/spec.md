@@ -25,7 +25,7 @@ The notice SHALL be a warning if the client or the server refuses what the user 
 - **THEN** the pane of `main` shows a warning line that contains `no answer`
 
 #### Scenario: A bad command is a warning
-- **GIVEN** the layout `default` is in use, and the world in focus is the fake world `alpha/aria`
+- **GIVEN** the layout `default` is in use, and the current world is the fake world `alpha/aria`
 - **WHEN** the user runs the command `/nosuch`
 - **THEN** the screen shows a warning line that contains `unknown command`
 
@@ -38,13 +38,13 @@ The notice SHALL be a warning if the client or the server refuses what the user 
 The client SHALL show a notice of the level info, warning or error with the part `notice-info`, `notice-warning` or `notice-error` of the theme. It SHALL show an event of the system or a credential with the part `system`. Such a line SHALL start with the `leader` of its part and one space, and the text SHALL follow. Each cell of the line SHALL have the style of the part.
 
 #### Scenario: The leader and the style of a warning
-- **GIVEN** the configuration directory of the server holds no `clients` directory, `COLORTERM` is `truecolor`, and the world in focus is the fake world `alpha/aria`
+- **GIVEN** the configuration directory of the server holds no `clients` directory, `COLORTERM` is `truecolor`, and the current world is the fake world `alpha/aria`
 - **WHEN** the user runs the command `/nosuch`
 - **THEN** the pane of `main` shows a line that starts with `🔶 ` and contains `unknown command`
 - **AND** the cells of that line have the foreground color red 229, green 192 and blue 123
 
 #### Scenario: A system line
-- **GIVEN** the world in focus is the fake world `alpha/aria`, and the configuration directory of the server holds no `clients` directory
+- **GIVEN** the current world is the fake world `alpha/aria`, and the configuration directory of the server holds no `clients` directory
 - **WHEN** the user sends `connect aria secret`
 - **THEN** the screen shows the line `🔌 connect aria ****`
 
@@ -52,7 +52,7 @@ The client SHALL show a notice of the level info, warning or error with the part
 With an empty `leader`, a line of that part SHALL be the text alone, with no space in front.
 
 #### Scenario: An empty leader
-- **GIVEN** `clients/global.toml` holds `[theme.notice-warning]` with `leader = ""`, and the world in focus is the fake world `alpha/aria`
+- **GIVEN** `clients/global.toml` holds `[theme.notice-warning]` with `leader = ""`, and the current world is the fake world `alpha/aria`
 - **WHEN** the user runs the command `/nosuch`
 - **THEN** the pane of `main` shows a line that starts with `unknown command`
 
@@ -61,16 +61,16 @@ No line that the client adds SHALL hold the mark `-- ` in front of its text, als
 
 #### Scenario: No mark
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as notices right of main`, with `[outputs.main]` `show = ["main"]` and `[outputs.notices]` `all_worlds = true`
-- **AND** the world in focus is the fake world `alpha/aria`
-- **WHEN** the user runs the commands `/nosuch` and `/layout list`, and sends `connect aria secret`
+- **AND** the current world is the fake world `alpha/aria`
+- **WHEN** the user runs the commands `/nosuch` and `/layout-list`, and sends `connect aria secret`
 - **THEN** no row of the screen holds `-- `
 
 ### Requirement: A reply shows only in the notices output
-A notice that answers a command of the user SHALL be a reply. The lines of `/layout list` and `/layout plan` SHALL be replies. Help SHALL show in the help modal and SHALL add no reply. A reply SHALL be an info line in the outputs that show the stream `notices`. It SHALL NOT show in the statusline.
+A notice that answers a command of the user SHALL be a reply. The lines of `/layout-list` and `/plan-show` SHALL be replies. Help SHALL show in the help modal and SHALL add no reply. A reply SHALL be an info line in the outputs that show the stream `notices`. It SHALL NOT show in the statusline.
 
 #### Scenario: The list of the layouts
-- **GIVEN** the layout `default` is in use, and the world in focus is the fake world `alpha/aria`
-- **WHEN** the user runs the command `/layout list`
+- **GIVEN** the layout `default` is in use, and the current world is the fake world `alpha/aria`
+- **WHEN** the user runs the command `/layout-list`
 - **THEN** the pane of `main` shows an info line that contains `layouts:` and `default`
 - **AND** the row of the statusline holds no `layouts:`
 
@@ -80,7 +80,7 @@ An info notice that is not a reply SHALL show in the segment `notice` of the sta
 #### Scenario: A rewritten plan
 - **GIVEN** the layout in use holds the lines `output`, `output as notices right of main`, `tabs above notices`, `editor at bottom` and `statusline below editor`
 - **AND** `[statusline]` holds `left = ["notice"]` and `right = []`, and `COLORTERM` is `truecolor`
-- **WHEN** the user runs the command `/pane hide notices`
+- **WHEN** the user runs the command `/block-hide notices`
 - **THEN** the row of the statusline starts with `💬 ` and contains `plan`
 - **AND** the cells of the notice in that row have the foreground color red 97, green 175 and blue 239
 - **AND** the pane of `main` shows an info line that contains `plan`
@@ -92,18 +92,18 @@ An info notice that is not a reply SHALL show in the segment `notice` of the sta
 - **AND** when the clock reaches 5000 milliseconds, the row of the statusline holds no text of that notice
 
 ### Requirement: A warning or an error shows in the alert bar
-A warning or an error SHALL show in the alert bar: one row over the top row of the lines of the pane of the world in focus, as client-layout defines it. The alert bar SHALL show the leader and the text of the newest warning or error that the requirement "The alert bar keeps one notice for each world" lets show. Its cells SHALL have the style of the part of its level, with `reverse` added. The alert bar SHALL NOT move a pane or change its rows.
+A warning or an error SHALL show in the alert bar: one row over the top row of the lines of the pane of the current world, as client-layout defines it. The alert bar SHALL show the leader and the text of the newest warning or error that the requirement "The alert bar keeps one notice for each world" lets show. Its cells SHALL have the style of the part of its level, with `reverse` added. The alert bar SHALL NOT move a pane or change its rows.
 
 #### Scenario: A refused hide
 - **GIVEN** the layout `default` is in use in a terminal of 80 columns and 24 rows
-- **AND** the world in focus is the fake world `alpha/aria`
-- **WHEN** the user runs the command `/pane hide main`
+- **AND** the current world is the fake world `alpha/aria`
+- **WHEN** the user runs the command `/block-hide main`
 - **THEN** the top row of the pane of `main` starts with `🔶 ` and contains `main`
 - **AND** the cells of that row are reversed
 - **AND** each other pane has the same rows as before the command
 
 #### Scenario: A newer warning replaces the alert bar
-- **GIVEN** the alert bar shows the warning of the command `/pane hide main`
+- **GIVEN** the alert bar shows the warning of the command `/block-hide main`
 - **WHEN** the user runs the command `/nosuch`
 - **THEN** the alert bar contains `unknown command` and not `main`
 
@@ -114,32 +114,32 @@ A warning or an error SHALL show in the alert bar: one row over the top row of t
 
 #### Scenario: The alert bar in a layout with no main
 - **GIVEN** the layout in use holds the lines `editor`, `output as chat above editor` and `output as side left of chat`, with `[outputs.chat]` `show = ["chan-*", "notices"]`, in a terminal of 80 columns and 24 rows
-- **AND** the world in focus is the fake world `alpha/aria`
+- **AND** the current world is the fake world `alpha/aria`
 - **WHEN** the user runs the command `/nosuch`
 - **THEN** the top row of the lines of the pane of `chat` starts with `🔶 ` and contains `unknown command`
 - **AND** the pane of `side` has the same rows as before the command
 
 #### Scenario: The alert bar after main is hidden
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as notices right of main`, with `quiet = ["sent"]`, in a terminal of 80 columns and 24 rows
-- **WHEN** the user runs the command `/pane hide main`, and then the command `/nosuch`
+- **WHEN** the user runs the command `/block-hide main`, and then the command `/nosuch`
 - **THEN** the top row of the lines of the pane of `notices` contains `unknown command`
 
 ### Requirement: The alert bar and the statusline notice belong to a world
-Each warning or error in the alert bar, and each info notice in the statusline, SHALL belong to the world that had the focus when the notice came, or to no world when none had the focus. It SHALL show only while its world has the focus. A notice of no world SHALL show with each focus. The line of the notice SHALL stay in the notices output of its own world.
+Each warning or error in the alert bar, and each info notice in the statusline, SHALL belong to the world that was the current world when the notice came, or to no world when there was no current world. It SHALL show only while its world is the current world. A notice of no world SHALL show with each current world. The line of the notice SHALL stay in the notices output of its own world.
 
 #### Scenario: A refused line of a world that lost the focus
-- **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, and `alpha/aria` in focus
+- **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, and `alpha/aria` as the current world
 - **AND** the user sent a line to `alpha/aria`, and its reply did not come yet
-- **WHEN** the focus moves to `beta/bryn`, and then the server refuses the line
+- **WHEN** the current world changes to `beta/bryn`, and then the server refuses the line
 - **THEN** no cell of the pane of `main` of `beta/bryn` is reversed
-- **AND** when the focus moves back to `alpha/aria` within 10 seconds, the alert bar shows the warning of the refusal
+- **AND** when the current world changes back to `alpha/aria` within 10 seconds, the alert bar shows the warning of the refusal
 - **AND** the notices output of `alpha/aria` holds the warning line
 
 #### Scenario: A notice of no world
-- **GIVEN** the client has no world in focus
+- **GIVEN** the client has no current world
 - **WHEN** the user presses Enter with text in the editor
-- **AND** the first list of the worlds then puts `alpha/aria` in focus
-- **THEN** the alert bar shows a warning line that contains `no world`
+- **AND** the first list of the worlds then puts `alpha/aria` as the current world
+- **THEN** the alert bar shows a warning line that contains `no current world`
 
 ### Requirement: The alert bar goes after its time or a dismiss
 A warning SHALL leave the alert bar 10 seconds after the client adds it, by the clock of the client. An error SHALL stay in the alert bar until the user dismisses it. The entry `alert-dismiss` SHALL remove the warning or error that the alert bar shows. An older notice that it hid SHALL then show. Esc SHALL run it by default. With no alert bar, `alert-dismiss` SHALL do nothing. A line of the notices output SHALL stay after the alert bar goes.
@@ -168,12 +168,12 @@ A warning SHALL leave the alert bar 10 seconds after the client adds it, by the 
 - **THEN** the editor holds `hi`, and each pane shows the same rows as before
 
 #### Scenario: Esc keeps the alert bar of another world
-- **GIVEN** the server refused a line of `alpha/aria` with the reason `down` while `beta/bryn` has the focus
-- **WHEN** the user presses Esc, and then moves the focus to `alpha/aria`
+- **GIVEN** the server refused a line of `alpha/aria` with the reason `down` while `beta/bryn` is the current world
+- **WHEN** the user presses Esc, and then makes `alpha/aria` the current world
 - **THEN** the alert bar shows the warning `down`
 
 #### Scenario: Esc shows the older notice
-- **GIVEN** `alpha/aria` has the focus, its alert bar holds an error, and a warning of no world came after it
+- **GIVEN** `alpha/aria` is the current world, its alert bar holds an error, and a warning of no world came after it
 - **WHEN** the user presses Esc
 - **THEN** the alert bar shows the error of `alpha/aria`
 - **AND** when the user presses Esc again, the top row of the pane of `main` shows no alert bar
@@ -198,32 +198,32 @@ A Reset SHALL replay the kept notices into the outputs. Each SHALL keep its leve
 - **THEN** the pane of `main` shows the error line `alpha/aria: boom` one time
 
 ### Requirement: The alert bar keeps one notice for each world
-The alert bar SHALL keep one warning or error for each world, and one for no world. A new warning or error SHALL replace only the one of its own world, or the one of no world. With a world in focus, the alert bar SHALL show the newer of the notice of that world and the notice of no world, of the ones that still show by their time. If the two came at the same time, the notice of the world SHALL show.
+The alert bar SHALL keep one warning or error for each world, and one for no world. A new warning or error SHALL replace only the one of its own world, or the one of no world. With a current world, the alert bar SHALL show the newer of the notice of that world and the notice of no world, of the ones that still show by their time. If the two came at the same time, the notice of the world SHALL show.
 
 #### Scenario: A warning of another world keeps an error
 - **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, and the alert bar of `alpha/aria` holds an error that the user did not dismiss
-- **WHEN** a warning of `beta/bryn` comes, and the focus then moves to `alpha/aria`
+- **WHEN** a warning of `beta/bryn` comes, and the current world then changes to `alpha/aria`
 - **THEN** the alert bar shows the error of `alpha/aria`
-- **AND** when the focus moves to `beta/bryn` within 10 seconds, the alert bar shows the warning of `beta/bryn`
+- **AND** when the current world changes to `beta/bryn` within 10 seconds, the alert bar shows the warning of `beta/bryn`
 
 #### Scenario: A newer notice of no world
-- **GIVEN** `alpha/aria` has the focus, and its alert bar holds a warning that came at the time 0 of the clock of the client
+- **GIVEN** `alpha/aria` is the current world, and its alert bar holds a warning that came at the time 0 of the clock of the client
 - **WHEN** a warning of no world comes at the time 1000 of the clock of the client
 - **THEN** the alert bar shows the warning of no world
 
 #### Scenario: A newer notice of the world
-- **GIVEN** `alpha/aria` has the focus, and a warning of no world came at the time 0 of the clock of the client
+- **GIVEN** `alpha/aria` is the current world, and a warning of no world came at the time 0 of the clock of the client
 - **WHEN** a warning of `alpha/aria` comes at the time 1000 of the clock of the client
 - **THEN** the alert bar shows the warning of `alpha/aria`
 
 #### Scenario: An older error shows again
-- **GIVEN** `alpha/aria` has the focus, and its alert bar holds an error that came at the time 0 of the clock of the client
+- **GIVEN** `alpha/aria` is the current world, and its alert bar holds an error that came at the time 0 of the clock of the client
 - **WHEN** a warning of no world comes at the time 1000 of the clock of the client
 - **THEN** at the time 10999 the alert bar shows the warning of no world
 - **AND** at the time 11000 the alert bar shows the error of `alpha/aria`
 
 #### Scenario: Two notices at the same time
-- **GIVEN** `alpha/aria` has the focus
+- **GIVEN** `alpha/aria` is the current world
 - **WHEN** a warning of no world and a warning of `alpha/aria` both come at the time 0 of the clock of the client
 - **THEN** the alert bar shows the warning of `alpha/aria`
 

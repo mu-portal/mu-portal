@@ -10,23 +10,23 @@ Keeps the input history of each world in the journal of the server, so that each
 WHEN the core adds a text that the player sent or ran as a client command to the history of a world, the core SHALL call `RecordTyped` for that world with the text exactly as the editor held it. A text that goes into no history SHALL get no call.
 
 #### Scenario: A sent text with an escaped slash
-- **GIVEN** the world in focus is the fake world `alpha/aria`
+- **GIVEN** the current world is the fake world `alpha/aria`
 - **WHEN** the user sends `//me waves`
 - **THEN** the journal holds a `typed` event `//me waves` and an `input` event `/me waves` for `alpha/aria`
 
 #### Scenario: A sent text with a line break
-- **GIVEN** the world in focus is the fake world `alpha/aria`, whose `line_break` is `%r`
+- **GIVEN** the current world is the fake world `alpha/aria`, whose `line_break` is `%r`
 - **WHEN** the user types `one`, Ctrl+J and `two`, and presses Enter
 - **THEN** the journal holds a `typed` event whose text is `one`, a line feed and `two`, and an `input` event `one%rtwo`
 
 #### Scenario: A client command
-- **GIVEN** the world in focus is the fake world `alpha/aria`
-- **WHEN** the user runs `/search dragon`
-- **THEN** the journal holds a `typed` event `/search dragon` for `alpha/aria` and no `input` event for it
+- **GIVEN** the current world is the fake world `alpha/aria`
+- **WHEN** the user runs `/search-open dragon`
+- **THEN** the journal holds a `typed` event `/search-open dragon` for `alpha/aria` and no `input` event for it
 
 #### Scenario: A command with no world in focus
-- **GIVEN** no world has the focus
-- **WHEN** the user runs `/search dragon`
+- **GIVEN** there is no current world
+- **WHEN** the user runs `/search-open dragon`
 - **THEN** the core calls `RecordTyped` for no world
 
 #### Scenario: A quote is no typed text
@@ -45,7 +45,7 @@ WHEN a client calls `RecordTyped` with a world and a text, the server SHALL writ
 
 #### Scenario: A typed text of a disconnected world
 - **GIVEN** a server with the fake world `alpha/aria`, which is disconnected
-- **WHEN** a client calls `RecordTyped` for `alpha/aria` with `/connect alpha/aria`
+- **WHEN** a client calls `RecordTyped` for `alpha/aria` with `/world-connect alpha/aria`
 - **THEN** the answer holds the sequence number of a `typed` event with that text
 
 ### Requirement: RecordTyped refuses a bad request

@@ -9,12 +9,12 @@ Defines the fields of a client layer that the server serves to a client: the key
 `[keys]` SHALL map a key to the name of an entry that runs in the panes, or to `"none"`. A key SHALL be modifiers from `ctrl`, `alt`, `shift` and `super`, then one key, joined with `+`. That key SHALL be `plus`, `period`, a special key name, or one character other than an uppercase letter, a control character or `+`. `.` and `period` SHALL be one key. A binding SHALL replace the default of its key. A key bound to `"none"` SHALL do nothing. Keys that no layer names SHALL keep their defaults.
 
 #### Scenario: A new binding
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+n" = "focus-next"`, and a server serves that directory with the fake worlds `alpha/aria` and `beta/bryn`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+n" = "world-next"`, and a server serves that directory with the fake worlds `alpha/aria` and `beta/bryn`
 - **WHEN** the user starts `mu client` and presses Alt+N
 - **THEN** the top row shows `[beta/bryn]`
 
 #### Scenario: The default keys stay
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+n" = "focus-next"`, and a server serves that directory with the fake worlds `alpha/aria` and `beta/bryn`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+n" = "world-next"`, and a server serves that directory with the fake worlds `alpha/aria` and `beta/bryn`
 - **WHEN** the user starts `mu client` and presses Alt+Right
 - **THEN** the top row shows `[beta/bryn]`
 
@@ -24,17 +24,17 @@ Defines the fields of a client layer that the server serves to a client: the key
 - **THEN** the top row shows `[alpha/aria]`
 
 #### Scenario: A binding replaces a default
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+right" = "focus-prev"`, and a server serves that directory with the fake worlds `alpha/aria`, `beta/bryn` and `gamma/gil`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+right" = "world-prev"`, and a server serves that directory with the fake worlds `alpha/aria`, `beta/bryn` and `gamma/gil`
 - **WHEN** the user starts `mu client` and presses Alt+Right
 - **THEN** the top row shows `[gamma/gil]`
 
 #### Scenario: A layer brings back the old focus keys
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+n" = "focus-next"`, and a server serves that directory with the fake worlds `alpha/aria` and `beta/bryn`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+n" = "world-next"`, and a server serves that directory with the fake worlds `alpha/aria` and `beta/bryn`
 - **WHEN** the user starts `mu client` and presses Ctrl+N
 - **THEN** the top row shows `[beta/bryn]`
 
 #### Scenario: None on a key with a modifier
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+enter" = "none"`, and the world in focus is the fake world `alpha/aria`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+enter" = "none"`, and the current world is the fake world `alpha/aria`
 - **WHEN** the user types `hi` and presses Alt+Enter
 - **THEN** the server records no player event
 - **AND** the editor holds `hi`
@@ -43,23 +43,23 @@ Defines the fields of a client layer that the server serves to a client: the key
 The field `echo` SHALL be one of `show`, `dim` and `hide`, and its default SHALL be `dim`. With `show`, the client SHALL show the echo line of a send with no dim attribute. With `dim`, it SHALL show it with the dim attribute. With `hide`, it SHALL NOT show it. Each of these SHALL hold in each output that shows the stream `sent`.
 
 #### Scenario: The default dims
-- **GIVEN** no client layer holds `echo`, the layout in use holds the lines `output`, `editor below main` and `output as sent right of main`, and the world in focus is the fake world `alpha/aria`
+- **GIVEN** no client layer holds `echo`, the layout in use holds the lines `output`, `editor below main` and `output as sent right of main`, and the current world is the fake world `alpha/aria`
 - **WHEN** the user types `hello` and presses Enter
 - **THEN** the cells of `> hello` are dim
 
 #### Scenario: Show
-- **GIVEN** `clients/global.toml` holds `echo = "show"`, the layout in use holds the lines `output`, `editor below main` and `output as sent right of main`, and the world in focus is the fake world `alpha/aria`
+- **GIVEN** `clients/global.toml` holds `echo = "show"`, the layout in use holds the lines `output`, `editor below main` and `output as sent right of main`, and the current world is the fake world `alpha/aria`
 - **WHEN** the user types `hello` and presses Enter
 - **THEN** the screen shows `> hello`, and its cells are not dim
 
 #### Scenario: Hide
-- **GIVEN** `clients/global.toml` holds `echo = "hide"`, the layout in use holds the lines `output`, `editor below main` and `output as sent right of main`, and the world in focus is the fake world `alpha/aria`
+- **GIVEN** `clients/global.toml` holds `echo = "hide"`, the layout in use holds the lines `output`, `editor below main` and `output as sent right of main`, and the current world is the fake world `alpha/aria`
 - **WHEN** the user types `hello` and presses Enter
 - **THEN** the screen shows `You say, "hello"`
 - **AND** the screen shows no row that starts with `> `
 
 #### Scenario: A hidden echo gives no notice
-- **GIVEN** `clients/global.toml` holds `echo = "hide"`, the layout in use holds the lines `output` and `editor below main`, and the world in focus is the fake world `alpha/aria`
+- **GIVEN** `clients/global.toml` holds `echo = "hide"`, the layout in use holds the lines `output` and `editor below main`, and the current world is the fake world `alpha/aria`
 - **WHEN** the user types `hello` and presses Enter
 - **THEN** the screen shows `You say, "hello"`, and no line that contains `sent`
 
@@ -128,22 +128,22 @@ A binding of `[keys]` SHALL make its layer bad in each of these cases:
 The terminal reports Shift and such a character as the shifted character, such as `!`. The notice SHALL name the file and the binding.
 
 #### Scenario: Two names of one key
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+shift+z" = "redo"` and `"shift+ctrl+z" = "undo"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+shift+z" = "editor-redo"` and `"shift+ctrl+z" = "editor-undo"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
 - **THEN** stderr contains `clients/global.toml`, `ctrl+shift+z` and `shift+ctrl+z`
 
 #### Scenario: An uppercase key
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+N" = "quit"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+N" = "client-quit"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
 - **THEN** stderr contains `clients/global.toml` and `ctrl+N`
 
 #### Scenario: A control character
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+\u007f" = "quit"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+\u007f" = "client-quit"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
 - **THEN** stderr holds one line that contains `clients/global.toml`
 
 #### Scenario: Shift with a digit
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"shift+1" = "quit"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"shift+1" = "client-quit"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
 - **THEN** stderr contains `clients/global.toml` and `shift+1`
 
@@ -153,17 +153,17 @@ The terminal reports Shift and such a character as the shifted character, such a
 - **THEN** stderr contains `clients/global.toml`, `alt+n` and `fly`
 
 #### Scenario: An unknown key name
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"hyper+n" = "quit"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"hyper+n" = "client-quit"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
 - **THEN** stderr contains `clients/global.toml` and `hyper+n`
 
 #### Scenario: An entry that needs an argument
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+f" = "focus"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+f" = "world-switch"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stderr contains `clients/global.toml`, `alt+f` and `focus`
+- **THEN** stderr contains `clients/global.toml`, `alt+f` and `world-switch`
 
 #### Scenario: A binding of Shift+Tab
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"shift+tab" = "focus-prev"`, and a server serves that directory with the fake worlds `alpha/aria`, `beta/bryn` and `gamma/gil`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"shift+tab" = "world-prev"`, and a server serves that directory with the fake worlds `alpha/aria`, `beta/bryn` and `gamma/gil`
 - **WHEN** the user starts `mu client` and presses Shift+Tab
 - **THEN** the top row shows `[gamma/gil]`
 
@@ -173,7 +173,7 @@ The terminal reports Shift and such a character as the shifted character, such a
 - **THEN** the editor is empty
 
 ### Requirement: The table keys.modal binds the keys of a modal
-The keys of the modal context SHALL come from the table `[keys.modal]`, inside `[keys]`. It SHALL map a key to the name of a modal entry, to `help`, to `commands`, to `quit`, or to `"none"`. Its keys SHALL use the key names of `[keys]`. It SHALL merge key by key, as `[keys]` does. Each binding SHALL replace the default binding of that key in the modal context. A key bound to `"none"` SHALL do nothing in a modal. The keys that no layer names SHALL keep their defaults.
+The keys of the modal context SHALL come from the table `[keys.modal]`, inside `[keys]`. It SHALL map a key to the name of a modal entry, to `help-toggle`, to `commands-toggle`, to `client-quit`, or to `"none"`. Its keys SHALL use the key names of `[keys]`. It SHALL merge key by key, as `[keys]` does. Each binding SHALL replace the default binding of that key in the modal context. A key bound to `"none"` SHALL do nothing in a modal. The keys that no layer names SHALL keep their defaults.
 
 #### Scenario: A rebound key closes the modal
 - **GIVEN** `clients/global.toml` holds `[keys.modal]` with `"f2" = "modal-close"`, and a server serves that directory with the fake world `alpha/aria`
@@ -192,17 +192,17 @@ The keys of the modal context SHALL come from the table `[keys.modal]`, inside `
 
 #### Scenario: A modal key that runs the entry run
 - **GIVEN** `clients/global.toml` holds `[keys.modal]` with `"tab" = "modal-run"`, and a server serves that directory with the fake worlds `alpha/aria` and `beta/bryn`
-- **WHEN** the user starts `mu client`, presses Ctrl+Shift+P, types `focus-next` and presses Tab
+- **WHEN** the user starts `mu client`, presses Ctrl+Shift+P, types `world-next` and presses Tab
 - **THEN** no modal shows
 - **AND** the top row shows `[beta/bryn]`
 
 ### Requirement: A bad binding of a modal key makes its layer bad
-A binding of `[keys.modal]` SHALL make its layer bad in each case that makes a binding of `[keys]` bad. IF it names an entry that is not a modal entry, `help`, `commands` or `quit`, THEN it SHALL also make its layer bad. A binding of `[keys]` that names a modal entry SHALL make its layer bad. A table in `[keys]` other than `modal`, `completion` and `arrange` SHALL make its layer bad. The notice SHALL name the file and the binding.
+A binding of `[keys.modal]` SHALL make its layer bad in each case that makes a binding of `[keys]` bad. IF it names an entry that is not a modal entry, `help-toggle`, `commands-toggle` or `client-quit`, THEN it SHALL also make its layer bad. A binding of `[keys]` that names a modal entry SHALL make its layer bad. A table in `[keys]` other than `modal`, `completion` and `arrange` SHALL make its layer bad. The notice SHALL name the file and the binding.
 
 #### Scenario: An entry of the panes in the modal table
-- **GIVEN** `clients/global.toml` holds `[keys.modal]` with `"ctrl+n" = "focus-next"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys.modal]` with `"ctrl+n" = "world-next"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stderr contains `clients/global.toml`, `ctrl+n` and `focus-next`
+- **THEN** stderr contains `clients/global.toml`, `ctrl+n` and `world-next`
 
 #### Scenario: A modal entry in the keys table
 - **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+x" = "modal-run"`, and a server serves that directory on `<dir>/s.sock`
@@ -210,7 +210,7 @@ A binding of `[keys.modal]` SHALL make its layer bad in each case that makes a b
 - **THEN** stderr contains `clients/global.toml`, `alt+x` and `modal-run`
 
 #### Scenario: An unknown key context
-- **GIVEN** `clients/global.toml` holds `[keys.editor]` with `"q" = "quit"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys.editor]` with `"q" = "client-quit"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
 - **THEN** stderr contains `clients/global.toml` and `editor`
 
@@ -218,7 +218,7 @@ A binding of `[keys.modal]` SHALL make its layer bad in each case that makes a b
 The table `[keys]` SHALL bind the keys of the panes context. The entries that run in the panes SHALL be each entry of the registry except the modal entries and the arrange entries. `[keys]` SHALL hold no table except `[keys.modal]`, `[keys.completion]` and `[keys.arrange]`.
 
 #### Scenario: The palette on a key of a layer
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+p" = "commands"`, and a server serves that directory with the fake world `alpha/aria`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+p" = "commands-toggle"`, and a server serves that directory with the fake world `alpha/aria`
 - **WHEN** the user starts `mu client` and presses Alt+P
 - **THEN** a modal with the title `Commands` shows
 
@@ -228,7 +228,7 @@ The table `[keys]` SHALL bind the keys of the panes context. The entries that ru
 - **THEN** stderr contains `clients/global.toml`, `alt+s` and `arrange-save`
 
 ### Requirement: The table keys.completion binds the keys of the completion menu
-The keys of the completion context SHALL come from the table `[keys.completion]`, inside `[keys]`. It SHALL map a key to `modal-up`, `modal-down`, `modal-run`, `modal-close`, `modal-erase`, `quit` or `"none"`. It SHALL use the key names of `[keys]` and merge key by key. A key bound to `"none"` SHALL do nothing while the menu is open. The menu SHALL stay open, and the editor SHALL NOT change.
+The keys of the completion context SHALL come from the table `[keys.completion]`, inside `[keys]`. It SHALL map a key to `modal-up`, `modal-down`, `modal-run`, `modal-close`, `modal-erase`, `client-quit` or `"none"`. It SHALL use the key names of `[keys]` and merge key by key. A key bound to `"none"` SHALL do nothing while the menu is open. The menu SHALL stay open, and the editor SHALL NOT change.
 
 #### Scenario: A rebound key of the menu
 - **GIVEN** `clients/global.toml` holds `[keys.completion]` with `"down" = "modal-down"`, and a server serves that directory with the fake world `alpha/aria`
@@ -247,7 +247,7 @@ The keys of the completion context SHALL come from the table `[keys.completion]`
 - **AND** the editor holds `/la`
 
 ### Requirement: A bad binding of a completion key makes its layer bad
-IF a binding of `[keys.completion]` names an entry other than `modal-up`, `modal-down`, `modal-run`, `modal-close`, `modal-erase` or `quit`, THEN it SHALL make its layer bad. Each case that makes a binding of `[keys]` bad SHALL also make it bad. The notice SHALL name the file and the binding.
+IF a binding of `[keys.completion]` names an entry other than `modal-up`, `modal-down`, `modal-run`, `modal-close`, `modal-erase` or `client-quit`, THEN it SHALL make its layer bad. Each case that makes a binding of `[keys]` bad SHALL also make it bad. The notice SHALL name the file and the binding.
 
 #### Scenario: A modal entry that the menu does not use
 - **GIVEN** `clients/global.toml` holds `[keys.completion]` with `"home" = "modal-top"`, and a server serves that directory on `<dir>/s.sock`
@@ -255,7 +255,7 @@ IF a binding of `[keys.completion]` names an entry other than `modal-up`, `modal
 - **THEN** stderr contains `clients/global.toml`, `home` and `modal-top`
 
 ### Requirement: The table keys.arrange binds the keys of arrange mode
-The keys of the arrange context SHALL come from the table `[keys.arrange]`, inside `[keys]`. It SHALL map a key to the name of an arrange entry, to `undo`, to `quit`, or to `"none"`. It SHALL use the key names of `[keys]` and merge key by key. Each binding SHALL replace the default binding of that key in arrange mode. A key bound to `"none"` SHALL do nothing in arrange mode. The keys that no layer names SHALL keep their defaults.
+The keys of the arrange context SHALL come from the table `[keys.arrange]`, inside `[keys]`. It SHALL map a key to the name of an arrange entry, to `editor-undo`, to `client-quit`, or to `"none"`. It SHALL use the key names of `[keys]` and merge key by key. Each binding SHALL replace the default binding of that key in arrange mode. A key bound to `"none"` SHALL do nothing in arrange mode. The keys that no layer names SHALL keep their defaults.
 
 #### Scenario: A rebound save key
 - **GIVEN** `clients/global.toml` holds `[keys.arrange]` with `"s" = "arrange-save"`, and a server serves that directory with the fake world `alpha/aria`
@@ -274,12 +274,12 @@ The keys of the arrange context SHALL come from the table `[keys.arrange]`, insi
 - **THEN** stdout holds `keys.arrange.q` with the value `arrange-cancel` and the source `clients/devices/laptop.toml`
 
 ### Requirement: A bad binding of an arrange key makes its layer bad
-A binding of `[keys.arrange]` SHALL make its layer bad in each case that makes a binding of `[keys]` bad. IF it names an entry that is not an arrange entry, `undo` or `quit`, THEN it SHALL also make its layer bad. A binding of `[keys]`, `[keys.modal]` or `[keys.completion]` that names an arrange entry SHALL make its layer bad. The notice SHALL name the file and the binding.
+A binding of `[keys.arrange]` SHALL make its layer bad in each case that makes a binding of `[keys]` bad. IF it names an entry that is not an arrange entry, `editor-undo` or `client-quit`, THEN it SHALL also make its layer bad. A binding of `[keys]`, `[keys.modal]` or `[keys.completion]` that names an arrange entry SHALL make its layer bad. The notice SHALL name the file and the binding.
 
 #### Scenario: An entry of the panes in the arrange table
-- **GIVEN** `clients/global.toml` holds `[keys.arrange]` with `"ctrl+n" = "focus-next"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys.arrange]` with `"ctrl+n" = "world-next"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stderr contains `clients/global.toml`, `ctrl+n` and `focus-next`
+- **THEN** stderr contains `clients/global.toml`, `ctrl+n` and `world-next`
 
 #### Scenario: An arrange entry in the modal table
 - **GIVEN** `clients/global.toml` holds `[keys.modal]` with `"q" = "arrange-cancel"`, and a server serves that directory on `<dir>/s.sock`
@@ -290,7 +290,7 @@ A binding of `[keys.arrange]` SHALL make its layer bad in each case that makes a
 The key names SHALL include `wheel-up` and `wheel-down`, one for each step of the mouse wheel. `[keys]`, `[keys.modal]`, `[keys.completion]` and `[keys.arrange]` SHALL each take them, with the entries of that table. A binding of a wheel name SHALL replace the default of that step in its context. A wheel name bound to `"none"` SHALL make that step do nothing. A wheel step with a modifier held SHALL run the binding of the step.
 
 #### Scenario: The wheel focuses the next world
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"wheel-down" = "focus-next"`, and a server serves that directory with the fake worlds `alpha/aria` and `beta/bryn`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"wheel-down" = "world-next"`, and a server serves that directory with the fake worlds `alpha/aria` and `beta/bryn`
 - **WHEN** the user starts `mu client` and turns the wheel down one step
 - **THEN** the top row shows `[beta/bryn]`
 
@@ -318,12 +318,12 @@ The part "Default keys" of `docs/src/content/docs/guides/client.md` SHALL hold o
 #### Scenario: The arrange table of the guide
 - **GIVEN** the file `docs/src/content/docs/guides/client.md` of the repository
 - **WHEN** a reader reads the fourth table of the part "Default keys"
-- **THEN** it holds the row `ctrl+z` with `undo`, the row `a` with `arrange-pick-1`, and no row of a wheel step
+- **THEN** it holds the row `ctrl+z` with `editor-undo`, the row `a` with `arrange-pick-1`, and no row of a wheel step
 
 #### Scenario: The quit rows of the guide
 - **GIVEN** the file `docs/src/content/docs/guides/client.md` of the repository
 - **WHEN** a reader reads each table of the part "Default keys"
-- **THEN** it holds the row `ctrl+c` with `quit` and the row `ctrl+d` with `quit`
+- **THEN** it holds the row `ctrl+c` with `client-quit` and the row `ctrl+d` with `client-quit`
 
 #### Scenario: The wheel rows of the guide
 - **GIVEN** the file `docs/src/content/docs/guides/client.md` of the repository
@@ -333,7 +333,7 @@ The part "Default keys" of `docs/src/content/docs/guides/client.md` SHALL hold o
 #### Scenario: The sequence rows of the guide
 - **GIVEN** the file `docs/src/content/docs/guides/client.md` of the repository
 - **WHEN** a reader reads the first table of the part "Default keys"
-- **THEN** it holds the row `ctrl+g` with `leader` and the row `leader l n` with `layout-next`
+- **THEN** it holds the row `ctrl+g` with `leader-start` and the row `leader l n` with `layout-next`
 
 ### Requirement: A key of the keys table can be a key sequence
 A key of `[keys]` SHALL be a key name or a key sequence. A sequence SHALL be two to four steps with one space between them. Each step SHALL be a key name. The first step can also be the word `leader`. A sequence SHALL bind its entry as a key name does. `"none"` SHALL remove the sequence of that name, so that it shows in no list of keys. The canonical name of a sequence SHALL be the canonical name of each step, joined by one space.
@@ -344,13 +344,13 @@ A key of `[keys]` SHALL be a key name or a key sequence. A sequence SHALL be two
 - **THEN** stdout holds the line `"leader x n" = "layout-next" # clients/devices/laptop.toml`
 
 #### Scenario: The canonical name of a sequence
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"shift+ctrl+o w" = "focus-next"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"shift+ctrl+o w" = "world-next"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stdout holds `"ctrl+shift+o w" = "focus-next"`
+- **THEN** stdout holds `"ctrl+shift+o w" = "world-next"`
 
 #### Scenario: None removes a default sequence
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"leader f n" = "none"`, and a server serves that directory with the fake worlds `alpha/aria` and `beta/bryn`
-- **WHEN** the user starts `mu client` and presses Ctrl+G, F and N
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"leader w n" = "none"`, and a server serves that directory with the fake worlds `alpha/aria` and `beta/bryn`
+- **WHEN** the user starts `mu client` and presses Ctrl+G, W and N
 - **THEN** the top row shows `[alpha/aria]`
 
 ### Requirement: A bad key sequence makes its layer bad
@@ -359,32 +359,32 @@ A key sequence SHALL make its layer bad in each case that makes a key name bad, 
 - `esc` after the first step
 - a wheel name in a sequence
 - more than four steps, a space at an end, or two spaces in a row
-- a sequence bound to `leader`
+- a sequence bound to `leader-start`
 - a sequence in `[keys.modal]`, `[keys.completion]` or `[keys.arrange]`
 
 #### Scenario: Too many steps
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+o a b c d" = "quit"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+o a b c d" = "client-quit"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
 - **THEN** stderr contains `clients/global.toml` and `ctrl+o a b c d`
 
 #### Scenario: Two names of one sequence
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+shift+o w" = "quit"` and `"shift+ctrl+o w" = "help"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+shift+o w" = "client-quit"` and `"shift+ctrl+o w" = "help-toggle"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
 - **THEN** stderr contains `clients/global.toml`, `ctrl+shift+o w` and `shift+ctrl+o w`
 
 #### Scenario: Four steps are a sequence
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+o a b c" = "quit"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+o a b c" = "client-quit"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stdout holds `"ctrl+o a b c" = "quit"`
+- **THEN** stdout holds `"ctrl+o a b c" = "client-quit"`
 - **AND** stderr is empty
 
 #### Scenario: The leader after the first step
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+o leader" = "quit"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+o leader" = "client-quit"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
 - **THEN** stderr contains `clients/global.toml` and `ctrl+o leader`
 
 #### Scenario: Esc as a later step
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"leader esc" = "quit"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"leader esc" = "client-quit"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
 - **THEN** stderr contains `clients/global.toml` and `leader esc`
 
@@ -394,7 +394,7 @@ A key sequence SHALL make its layer bad in each case that makes a key name bad, 
 - **THEN** stderr contains `clients/global.toml` and `leader wheel-up`
 
 #### Scenario: A sequence that binds the leader
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+o x" = "leader"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+o x" = "leader-start"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
 - **THEN** stderr contains `clients/global.toml` and `ctrl+o x`
 
@@ -404,7 +404,7 @@ A key sequence SHALL make its layer bad in each case that makes a key name bad, 
 - **THEN** stderr contains `clients/global.toml` and `ctrl+o x`
 
 #### Scenario: A bad step
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+o hyper+x" = "quit"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+o hyper+x" = "client-quit"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
 - **THEN** stderr contains `clients/global.toml` and `hyper+x`
 
@@ -412,23 +412,23 @@ A key sequence SHALL make its layer bad in each case that makes a key name bad, 
 IF one layer binds a key, and also a sequence whose first steps are that key, THEN the layer SHALL be bad. The notice SHALL name the file and both bindings. IF a binding of a later layer clashes in this way with an earlier binding, THEN only the later binding SHALL apply. An earlier binding is a binding of an earlier layer or of the defaults. The word `leader` SHALL clash only with the word `leader`.
 
 #### Scenario: A clash in one layer
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+o" = "quit"` and `"ctrl+o w" = "focus-next"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+o" = "client-quit"` and `"ctrl+o w" = "world-next"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
 - **THEN** stderr contains `clients/global.toml` and `ctrl+o and ctrl+o w clash`
 
 #### Scenario: A later layer replaces a clashing sequence
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+o w" = "focus-next"`, and `clients/devices/laptop.toml` holds `[keys]` with `"ctrl+o" = "focus-prev"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+o w" = "world-next"`, and `clients/devices/laptop.toml` holds `[keys]` with `"ctrl+o" = "world-prev"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stdout holds the line `"ctrl+o" = "focus-prev" # clients/devices/laptop.toml`
+- **THEN** stdout holds the line `"ctrl+o" = "world-prev" # clients/devices/laptop.toml`
 - **AND** stdout holds no `ctrl+o w`
 
 #### Scenario: A layer replaces a clashing default
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"leader f" = "focus-prev"`, and a server serves that directory with the fake worlds `alpha/aria`, `beta/bryn` and `gamma/gil`
-- **WHEN** the user starts `mu client` and presses Ctrl+G and F
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"leader w" = "world-prev"`, and a server serves that directory with the fake worlds `alpha/aria`, `beta/bryn` and `gamma/gil`
+- **WHEN** the user starts `mu client` and presses Ctrl+G and W
 - **THEN** the top row shows `[gamma/gil]`
 
 #### Scenario: A sequence on the leader key replaces the default leader
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+g x" = "focus-next"`, and a server serves that directory with the fake worlds `alpha/aria` and `beta/bryn`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+g x" = "world-next"`, and a server serves that directory with the fake worlds `alpha/aria` and `beta/bryn`
 - **WHEN** the user starts `mu client` and presses Ctrl+G and X
 - **THEN** the top row shows `[beta/bryn]`
 
@@ -439,3 +439,54 @@ The part "The echo line" of `docs/src/content/docs/guides/client.md` SHALL say t
 - **GIVEN** the file `docs/src/content/docs/guides/client.md` of the repository
 - **WHEN** a reader reads the part "The echo line"
 - **THEN** it names the stream `sent` and holds the line `output as sent right of main`
+
+### Requirement: A modified key does not take none in the completion menu
+WHILE the completion menu is open, a key with a modifier SHALL NOT take `"none"` from the same key with no modifier in `[keys.completion]`. Such a key SHALL close the menu, as any other key does.
+
+#### Scenario: A modified key of a menu key bound to none
+- **GIVEN** `clients/global.toml` holds `[keys.completion]` with `"tab" = "none"`, and a server serves that directory with the fake world `alpha/aria`
+- **WHEN** the user starts `mu client`, types `/la`, presses Ctrl+Space and then Alt+Tab
+- **THEN** the menu is closed
+
+### Requirement: A layer with an old entry name is in an old form
+IF a binding of `[keys]`, `[keys.modal]`, `[keys.completion]` or `[keys.arrange]` of a client layer names an entry that this change renamed or removed, THEN the layer SHALL be bad, as a layer with an unknown entry is, and its notice SHALL end with `old form, step command-names: run mu migrate --apply`.
+
+#### Scenario: An old name in the keys table
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+n" = "focus-next"`, and a server serves that directory on `<dir>/s.sock`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **THEN** stderr contains `clients/global.toml`, `step command-names` and `mu migrate --apply`
+
+#### Scenario: An old name in the modal table
+- **GIVEN** `clients/global.toml` holds `[keys.modal]` with `"ctrl+a" = "search-worlds"`, and a server serves that directory on `<dir>/s.sock`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **THEN** stderr contains `clients/global.toml`, `step command-names` and `mu migrate --apply`
+
+#### Scenario: An unknown name that was never an entry
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+n" = "fly"`, and a server serves that directory on `<dir>/s.sock`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **THEN** stderr contains `clients/global.toml`, `alt+n` and `fly`
+- **AND** stderr does not contain `command-names`
+
+### Requirement: The step command-names rewrites old entry names
+The configuration migration step `command-names` SHALL find a client layer whose `[keys]` tables name an old entry, and SHALL replace each old name with its new name from the table of the change. It SHALL write `none` for `ignore` and `search-worlds`. It SHALL change no key, no other value, and no comment.
+
+#### Scenario: The migration rewrites the names
+- **GIVEN** `clients/global.toml` holds a comment line `# my keys`, `[keys]` with `"alt+n" = "focus-next"`, `"ctrl+o" = "send-lines"` and `"f5" = "ignore"`, and `[keys.modal]` with `"ctrl+a" = "search-worlds"` and `"tab" = "search-kinds"`
+- **WHEN** the user runs `mu migrate --apply --config <dir>`
+- **THEN** the file holds `"alt+n" = "world-next"`, `"ctrl+o" = "editor-send-lines"`, `"f5" = "none"`, `"ctrl+a" = "none"`, `"tab" = "search-kind-next"` and the line `# my keys`
+- **AND** `clients/global.toml.before-command-names` holds the old bytes
+
+#### Scenario: A leader sequence keeps its keys
+- **GIVEN** `clients/devices/laptop.toml` holds `[keys]` with `"leader f n" = "focus-next"`
+- **WHEN** the user runs `mu migrate --apply --config <dir>`
+- **THEN** the file holds `"leader f n" = "world-next"`
+
+#### Scenario: A layer with new names only
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+n" = "world-next"`
+- **WHEN** the user runs `mu migrate --config <dir>`
+- **THEN** stdout lists no step for `clients/global.toml`
+
+#### Scenario: The layer loads after the migration
+- **GIVEN** the configuration directory of the scenario "The migration rewrites the names", after the run, and a server serves that directory on `<dir>/s.sock`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **THEN** stderr is empty

@@ -7,7 +7,7 @@ Defines the modal of the terminal client, one box that the client draws over its
 ## Requirements
 
 ### Requirement: A modal draws over the panes and moves none
-The client SHALL show at most one modal. It SHALL draw the modal after every pane, the alert bar and the statusline, so the modal covers them. The client SHALL clear each cell under the modal before it draws the modal. Each pane SHALL keep its place and its rows. Each cell outside the modal SHALL show what it shows with no modal, in the style of `modal-backdrop` added to its own style. The completion menu and the history search SHALL add no backdrop.
+The client SHALL show at most one modal. It SHALL draw the modal after every pane, the alert bar and the statusline, so the modal covers them. The client SHALL clear each cell under the modal before it draws the modal. Each pane SHALL keep its place and its rows. Each cell outside the modal SHALL show what it shows with no modal, in the style of `modal-backdrop` added to its own style. The completion menu, the history search and the search view SHALL add no backdrop.
 
 #### Scenario: The panes keep their place
 - **GIVEN** the client runs on a screen of 80 columns and 24 rows with the fake world `alpha/aria`, and `main` shows the line `hello`
@@ -17,7 +17,7 @@ The client SHALL show at most one modal. It SHALL draw the modal after every pan
 - **AND** the row of the statusline shows the same text as before F1
 
 #### Scenario: Events still show under the modal
-- **GIVEN** the help modal is open, and the fake world `alpha/aria` has the focus
+- **GIVEN** the help modal is open, and the fake world `alpha/aria` is the current world
 - **WHEN** the game sends the line `later`
 - **THEN** after the user presses Esc, `main` shows the line `later`
 
@@ -27,12 +27,17 @@ The client SHALL show at most one modal. It SHALL draw the modal after every pan
 - **THEN** a modal shows, and no cell outside it has the attribute `dim`
 
 #### Scenario: The history search has no backdrop
-- **GIVEN** `clients/global.toml` holds `[theme.modal-backdrop]` with `dim = true`, and the history of the world in focus holds `one`
+- **GIVEN** `clients/global.toml` holds `[theme.modal-backdrop]` with `dim = true`, and the history of the current world holds `one`
 - **WHEN** the user presses Ctrl+R
 - **THEN** a modal shows, and no cell outside it has the attribute `dim`
 
+#### Scenario: The search view has no backdrop
+- **GIVEN** `clients/global.toml` holds `[theme.modal-backdrop]` with `dim = true`
+- **WHEN** the user presses Ctrl+F
+- **THEN** the search view shows, and no cell outside it has the attribute `dim`
+
 ### Requirement: The content of a modal gives its size
-Except for the history search, a modal SHALL be as wide as its longest line, plus 2 columns of frame and 2 of padding. The title of the completion menu SHALL count as one of its lines. Its height SHALL be its lines, plus 2 rows of frame. The lines of the entry view SHALL be its filter row and the rows of its full help layout. The entry view SHALL leave 2 columns left and right, and 1 row above and below. If it does not fit, it SHALL fill that space. The client SHALL center it.
+Except the history search and the search view, a modal SHALL be as wide as its longest line, plus 2 columns of frame and 2 of padding. The title of the completion menu SHALL count as one of its lines. Its height SHALL be its lines, plus 2 rows of frame. The lines of the entry view SHALL be its filter row and the rows of its full help layout. The entry view SHALL leave 2 columns left and right, and 1 row above and below. If it does not fit, it SHALL fill that space. The client SHALL center it.
 
 #### Scenario: A modal in the center
 - **GIVEN** the client runs on a screen of 120 columns and 40 rows
@@ -51,9 +56,9 @@ Except for the history search, a modal SHALL be as wide as its longest line, plu
 - **THEN** the frame of the modal ends at least 2 columns before the right edge and at least 1 row before the bottom edge
 
 #### Scenario: A menu narrower than its title
-- **GIVEN** the client runs with the fake world `alpha/aria`, and the editor holds `/qui`
-- **WHEN** the user presses Ctrl+Space
-- **THEN** the menu lists `quit` under the title `command`, and the menu is 11 columns wide
+- **GIVEN** the current world is the fake world `alpha/aria`, whose game sent `Al pages: a`
+- **WHEN** the user types `page ` and presses Ctrl+Space
+- **THEN** the menu lists `Al` under the title `name`, and the menu is 8 columns wide
 
 ### Requirement: A modal has a frame and a title
 A modal SHALL have a frame with rounded corners in the style of `modal-frame`. Its title SHALL be on the top row of the frame, in the style of `modal-title`. Its lines SHALL be in the style of `modal`. The cells of the modal SHALL keep the background of the terminal unless the theme sets one.
@@ -66,7 +71,7 @@ A modal SHALL have a frame with rounded corners in the style of `modal-frame`. I
 - **AND** no cell of the modal has a background color
 
 ### Requirement: A modal scrolls its lines
-A modal SHALL open at its first line, and the history search at its last line. IF the lines of a modal do not fit, THEN the bottom row of its frame SHALL show the rows in view as `<first>-<last>/<count>`. The move entries `modal-up`, `modal-down`, `modal-page-up`, `modal-page-down`, `modal-top` and `modal-bottom` SHALL move the selection of the entry view and of the history search. The modal SHALL scroll the fewest lines that bring the selected row into view.
+A modal SHALL open at its first line, and the history search and the search view at their last. IF the lines of a modal do not fit, THEN the bottom row of its frame SHALL show the rows in view as `<first>-<last>/<count>`, except in the search view. The move entries `modal-up`, `modal-down`, `modal-page-up`, `modal-page-down`, `modal-top` and `modal-bottom` SHALL move the selection of the entry view and of the history search. The modal SHALL scroll the fewest lines that show the selected row.
 
 #### Scenario: Page down in the help
 - **GIVEN** the view is open in the help layout on a screen of 80 columns and 24 rows
@@ -84,7 +89,7 @@ A modal SHALL open at its first line, and the history search at its last line. I
 - **AND** the editor keeps its text and the history of sends is not walked
 
 #### Scenario: The history search opens at its last line
-- **GIVEN** the history of the world in focus holds `t1` to `t20`, sent in this order, on a screen of 80 columns and 24 rows
+- **GIVEN** the history of the current world holds `t1` to `t20`, sent in this order, on a screen of 80 columns and 24 rows
 - **WHEN** the user presses Ctrl+R
 - **THEN** the last row of the list shows `t20`
 - **AND** the bottom row of the frame holds `11-20/20`
@@ -126,12 +131,12 @@ While the entry view or the history search is open, each key SHALL go to the mod
 - **AND** the server records no player event
 
 #### Scenario: An entry of the panes does nothing
-- **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, `alpha/aria` has the focus, and the view is open in the help layout
+- **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, `alpha/aria` is the current world, and the view is open in the help layout
 - **WHEN** the user presses Ctrl+N
-- **THEN** after Esc `alpha/aria` still has the focus
+- **THEN** after Esc `alpha/aria` is still the current world
 
 #### Scenario: Ctrl+R in the list of commands
-- **GIVEN** the history of the world in focus holds `one`, the view is open in the palette layout, and the user pressed Down one time
+- **GIVEN** the history of the current world holds `one`, the view is open in the palette layout, and the user pressed Down one time
 - **WHEN** the user presses Ctrl+R
 - **THEN** the title of the modal is still `Commands`, and the same row is selected
 
@@ -142,7 +147,7 @@ While the entry view or the history search is open, each key SHALL go to the mod
 - **AND** after Esc the editor holds `draft`
 
 ### Requirement: The default keys of the modal context
-By default, the modal context SHALL bind Esc to `modal-close`, Enter to `modal-run` and Backspace to `modal-erase`. It SHALL bind F1 to `help`, Ctrl+Shift+P to `commands`, and Ctrl+C and Ctrl+D to `quit`. A first press of `quit` SHALL close the modal, so its hint shows. Up, Down, PageUp, PageDown, Home and End SHALL run `modal-up`, `modal-down`, `modal-page-up`, `modal-page-down`, `modal-top` and `modal-bottom`. A modal entry SHALL NOT run as a command.
+By default, the modal context SHALL bind Esc to `modal-close`, Enter to `modal-run` and Backspace to `modal-erase`. It SHALL bind F1 to `help-toggle`, Ctrl+Shift+P to `commands-toggle`, and Ctrl+C and Ctrl+D to `client-quit`. A first press of `client-quit` SHALL close the modal, so its hint shows. Up, Down, PageUp, PageDown, Home and End SHALL run `modal-up`, `modal-down`, `modal-page-up`, `modal-page-down`, `modal-top` and `modal-bottom`. A modal entry SHALL NOT run as a command.
 
 #### Scenario: Ctrl+C still quits
 - **GIVEN** no text waits for the server, and the view is open in the help layout
@@ -209,7 +214,7 @@ While a modal is open, each step of the mouse wheel SHALL run the binding of `wh
 - **THEN** the first row of the menu is still selected
 
 #### Scenario: The wheel moves the history search
-- **GIVEN** the history of the world in focus holds `one` and `two`, sent in this order, and the user pressed Ctrl+R
+- **GIVEN** the history of the current world holds `one` and `two`, sent in this order, and the user pressed Ctrl+R
 - **WHEN** the user turns the wheel up one step
 - **THEN** the row `one` is selected
 
@@ -231,12 +236,12 @@ A modal of the kind `completion` SHALL put the bottom row of its frame on the ro
 - **AND** the editor row still shows `/la`
 
 #### Scenario: A narrow screen
-- **GIVEN** the client runs on a screen of 40 columns and 24 rows with a world whose id is 50 characters long, and the user typed `/connect `
+- **GIVEN** the client runs on a screen of 40 columns and 24 rows with a world whose id is 50 characters long, and the user typed `/world-connect `
 - **WHEN** the user presses Ctrl+Space
 - **THEN** the frame of the modal starts in column 1 and ends in column 40
 
 ### Requirement: The completion menu needs room above the editor
-The frame and one row of the completion menu need 3 columns and 3 rows. IF they fit neither above nor below the editor, THEN `complete-menu` SHALL do nothing.
+The frame and one row of the completion menu need 3 columns and 3 rows. IF they fit neither above nor below the editor, THEN `completion-menu` SHALL do nothing.
 
 #### Scenario: No room above the editor
 - **GIVEN** the client runs on a screen of 80 columns and 24 rows, the user typed `/disc`, and the screen changes to 80 columns and 3 rows
@@ -255,7 +260,7 @@ The frame and one row of the completion menu need 3 columns and 3 rows. IF they 
 - **AND** the editor row still shows `/disc`
 
 ### Requirement: The completion menu has its own key context
-WHILE a modal of the kind `completion` is open, each key SHALL go to the completion context and not to the modal context. A key that the completion context binds SHALL run its entry. A printable character that it does not bind SHALL go to the editor. A paste SHALL close the menu and go to the editor. Each other key SHALL close the menu and then go to the keymap of the panes. A key that the panes bind to `send` or `send-lines` SHALL only close the menu.
+WHILE a modal of the kind `completion` is open, each key SHALL go to the completion context and not to the modal context. A key that the completion context binds SHALL run its entry. A printable character that it does not bind SHALL go to the editor. A paste SHALL close the menu and go to the editor. Each other key SHALL close the menu and then go to the keymap of the panes. A key that the panes bind to `editor-send` or `editor-send-lines` SHALL only close the menu.
 
 #### Scenario: A letter reaches the editor
 - **GIVEN** the user typed `/dis` and pressed Ctrl+Space
@@ -279,7 +284,7 @@ WHILE a modal of the kind `completion` is open, each key SHALL go to the complet
 - **THEN** no modal shows, and the editor holds `/disc x`
 
 ### Requirement: The default keys of the completion context
-By default, the completion context SHALL bind Tab to `modal-down`, Shift+Tab to `modal-up`, Enter to `modal-run`, Esc and Ctrl+Space to `modal-close`, Backspace to `modal-erase`, and Ctrl+C and Ctrl+D to `quit`. It SHALL bind no other key. The modal context SHALL keep its default keys.
+By default, the completion context SHALL bind Tab to `modal-down`, Shift+Tab to `modal-up`, Enter to `modal-run`, Esc and Ctrl+Space to `modal-close`, Backspace to `modal-erase`, and Ctrl+C and Ctrl+D to `client-quit`. It SHALL bind no other key. The modal context SHALL keep its default keys.
 
 #### Scenario: Tab moves the selection of the menu
 - **GIVEN** the user typed `/la` and pressed Ctrl+Space
