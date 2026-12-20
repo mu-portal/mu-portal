@@ -279,7 +279,11 @@ fn pending_journal(looked: &Looked) -> Option<PendingJournal> {
 
 /// The snapshot of the configuration directory of `looked`, or none for no directory.
 fn snapshot(looked: &Looked) -> Result<Option<(PathBuf, DirSnapshot)>, LookError> {
-    let Some(dir) = looked.config.clone().filter(|dir| dir.is_dir()) else {
+    let Some(dir) = looked
+        .config
+        .clone()
+        .filter(|dir| !crate::doctor_verb::absent(dir))
+    else {
         return Ok(None);
     };
     let snapshot = DirSnapshot::take(&dir).map_err(|error| LookError::Failed(error.to_string()))?;
@@ -413,7 +417,11 @@ fn migrate_config(
 }
 
 fn restore(target: &Server, looked: &Looked, apply: bool, run: &mut Run) -> Result<(), LookError> {
-    let Some(dir) = looked.config.clone().filter(|dir| dir.is_dir()) else {
+    let Some(dir) = looked
+        .config
+        .clone()
+        .filter(|dir| !crate::doctor_verb::absent(dir))
+    else {
         run.line("nothing to restore");
         return Ok(());
     };

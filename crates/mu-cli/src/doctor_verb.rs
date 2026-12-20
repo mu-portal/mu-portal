@@ -24,7 +24,7 @@ use crate::journal::{JournalArgs, default_pictures};
 use crate::migrate_verb::{Found, LookError, Looked, Run, look, pending, probe, target};
 use crate::server_config;
 use crate::server_control::{Build, build_of};
-use crate::socket::{current_uid, socket_dir};
+use crate::socket::{PrivateDirError, checked_dir, current_uid, socket_dir};
 
 const VERB: &str = "doctor";
 
@@ -258,7 +258,9 @@ fn pictures_file(path: Option<std::path::PathBuf>) -> Finding {
 /// the server, and one for each file in an old form that still loads.
 fn configuration(dir: Option<&Path>, steps: &[Step]) -> Vec<Finding> {
     const CHECK: &str = "configuration";
-    let Some(dir) = dir.filter(|dir| dir.is_dir()) else {
+    // Only a path that does not exist counts as no directory. Any other path loads as the
+    // server loads it, so a file or an error of the read is a problem.
+    let Some(dir) = dir.filter(|dir| !absent(dir)) else {
         return vec![Finding::ok(
             CHECK,
             dir.map_or_else(
@@ -324,51 +326,55 @@ fn socket(target: &Server) -> Finding {
     const CHECK: &str = "socket";
     let dir = socket_dir(&target.socket);
     let shown = dir.display();
-    let metadata = match fs::symlink_metadata(dir) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Finding::ok(
+    // The mode is only for the text: the rule is the one of checked_dir, as the server uses it.
+    let mode = || {
+        fs::symlink_metadata(dir).map_or_else(
+            |_| "unknown".to_owned(),
+            |metadata| format!("{:04o}", metadata.mode() & 0o7777),
+        )
+    };
+    match checked_dir(dir, current_uid()) {
+        Ok(()) => Finding::ok(CHECK, format!("{shown}: private, mode {}", mode())),
+        Err(PrivateDirError::Io { source, .. })
+            if source.kind() == std::io::ErrorKind::NotFound =>
+        {
+            Finding::ok(
                 CHECK,
                 format!("{shown}: no directory yet, the server makes it private"),
-            );
+            )
         }
-        Err(error) => {
-            return Finding::problem(
-                CHECK,
-                format!("{shown}: {error}; no command fixes it"),
-                None,
-            );
-        }
-    };
-    let mode = metadata.mode() & 0o7777;
-    if !metadata.is_dir() {
-        return Finding::problem(
+        Err(PrivateDirError::Io { source, .. }) => Finding::problem(
+            CHECK,
+            format!("{shown}: {source}; no command fixes it"),
+            None,
+        ),
+        Err(PrivateDirError::NotADirectory(_)) => Finding::problem(
             CHECK,
             format!("{shown}: not a directory; no command fixes it"),
             None,
-        );
-    }
-    if metadata.uid() != current_uid() {
-        return Finding::problem(
+        ),
+        Err(PrivateDirError::Owner { owner, .. }) => Finding::problem(
             CHECK,
             format!(
-                "{shown}: user {} owns it, with the mode {mode:04o}; no command fixes it: choose \
-                 a socket in a directory of your own",
-                metadata.uid()
+                "{shown}: user {owner} owns it, with the mode {}; no command fixes it: choose a \
+                 socket in a directory of your own",
+                mode()
             ),
             None,
-        );
-    }
-    if mode & 0o077 != 0 {
-        return Finding::problem(
+        ),
+        Err(PrivateDirError::Open { mode, .. }) => Finding::problem(
             CHECK,
             format!(
                 "{shown}: the mode {mode:04o} gives access to other users: run mu doctor --fix"
             ),
             Some(Fix::SocketMode),
-        );
+        ),
     }
-    Finding::ok(CHECK, format!("{shown}: private, mode {mode:04o}"))
+}
+
+/// Whether nothing is at `path`, through each link.
+pub(crate) fn absent(path: &Path) -> bool {
+    fs::metadata(path).is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
 }
 
 fn server(target: &Server, found: &Found) -> Finding {

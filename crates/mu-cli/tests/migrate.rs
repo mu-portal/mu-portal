@@ -264,3 +264,17 @@ async fn a_failed_directory_keeps_the_line_of_the_journal() {
         stderr(&output)
     );
 }
+
+#[tokio::test]
+async fn a_configuration_path_that_is_a_file() {
+    let dir = private_tempdir();
+    let conf = dir.path().join("conf");
+    fs::write(&conf, "").unwrap();
+    let output = migrate(dir.path(), &["--config", conf.to_str().unwrap()]).await;
+    assert!(
+        output.status.code() == Some(1) && stderr(&output).contains(&conf.display().to_string()),
+        "{}{}",
+        stdout(&output),
+        stderr(&output)
+    );
+}

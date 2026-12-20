@@ -571,3 +571,16 @@ async fn a_failed_fix_lets_the_next_fix_run() {
     holds(&line_of(&output, "journal"), &["ok", "format 3"]);
     holds(&stderr(&output), &[show(&conf)]);
 }
+
+#[tokio::test]
+async fn a_configuration_path_that_is_a_file() {
+    let (_dir, path) = new_dir();
+    let conf = path.join("conf");
+    fs::write(&conf, "").unwrap();
+    let output = doctor(&path.join("s.sock"), &["--config", show(&conf)], &[]).await;
+    holds(
+        &line_of(&output, "configuration"),
+        &["problem", show(&conf)],
+    );
+    exits(&output, 1);
+}

@@ -504,8 +504,13 @@ fn copies_in(
     root: &Path,
     steps: &[Step],
 ) -> Result<std::collections::BTreeMap<String, BTreeSet<&'static str>>, String> {
+    use std::os::unix::fs::MetadataExt as _;
     let mut found: std::collections::BTreeMap<String, BTreeSet<&'static str>> =
         std::collections::BTreeMap::new();
+    // The walk follows a link to a directory, as the run of a migration does, and enters each
+    // directory once, so a loop of links ends.
+    let id = |metadata: &fs::Metadata| (metadata.dev(), metadata.ino());
+    let mut entered = BTreeSet::from([id(&fs::metadata(root).map_err(|error| error.to_string())?)]);
     let mut dirs = vec![String::new()];
     while let Some(dir) = dirs.pop() {
         let entries = fs::read_dir(root.join(&dir)).map_err(|error| format!("{dir}: {error}"))?;
@@ -517,11 +522,12 @@ fn copies_in(
             } else {
                 format!("{dir}/{name}")
             };
-            let kind = entry
-                .file_type()
-                .map_err(|error| format!("{path}: {error}"))?;
-            if kind.is_dir() {
-                dirs.push(path);
+            if let Ok(metadata) = fs::metadata(entry.path())
+                && metadata.is_dir()
+            {
+                if entered.insert(id(&metadata)) {
+                    dirs.push(path);
+                }
                 continue;
             }
             for step in steps {

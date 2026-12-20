@@ -335,6 +335,20 @@ fn a_restore_after_a_migration() {
 }
 
 #[test]
+fn a_restore_through_a_linked_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("conf");
+    let elsewhere = dir.path().join("elsewhere");
+    write(&elsewhere, "global.toml", "echo_mode = \"hide\"\n");
+    fs::create_dir(&root).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, root.join("clients")).unwrap();
+    migrate(&root, &[ECHO_MODE]).unwrap();
+    let restored = migrate::restore(&root, &[ECHO_MODE], true).unwrap();
+    assert_eq!(restored.files, ["clients/global.toml"]);
+    assert_eq!(read(&elsewhere, "global.toml"), "echo_mode = \"hide\"\n");
+}
+
+#[test]
 fn a_restore_with_no_apply() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
