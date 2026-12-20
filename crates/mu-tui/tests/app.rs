@@ -5517,7 +5517,7 @@ fn a_filter_does_not_shrink_the_view() {
     );
     let buffer = draw_at(&mut app, 120, 40);
     let before = modal_area(&app, &buffer);
-    type_text(&mut app, "quit");
+    type_text(&mut app, "client-quit");
     let buffer = draw_at(&mut app, 120, 40);
     let after = modal_area(&app, &buffer);
     assert_eq!(before, after);
@@ -6682,9 +6682,12 @@ fn the_menu_on_a_short_screen() {
     ctrl_space(&mut app);
     let (area, editor) = menu_and_editor(&mut app, &mut terminal);
     let row = support::row_of(terminal.backend().buffer(), editor.y, 0..80);
+    let frame = support::row_of(terminal.backend().buffer(), area.bottom() - 1, 0..80);
+    let range = format!("1-{}/8", area.height - 2);
     assert_eq!(
-        (area.y, area.bottom(), row.as_str()),
-        (0, editor.y - 1, "/la")
+        (area.y, area.bottom(), row.as_str(), frame.contains(&range)),
+        (0, editor.y - 1, "/la", true),
+        "{frame}"
     );
 }
 
@@ -7968,6 +7971,13 @@ fn the_hint_after_the_leader() {
         statusline(&app),
         "leader: w Worlds  e Editor  p Blocks  l more  s more  h help-toggle  c commands-"
     );
+    assert!(
+        mu_tui::statusline::row(&app, 200).starts_with(
+            "leader: w Worlds  e Editor  p Blocks  l more  s more  h help-toggle  c commands-toggle"
+        ),
+        "{}",
+        mu_tui::statusline::row(&app, 200)
+    );
 }
 
 #[test]
@@ -8624,7 +8634,7 @@ fn the_hint_shows_in_place_of_disconnected() {
 // The list of the players of a game.
 
 #[test]
-fn refresh_player_names_asks_for_the_world_in_focus() {
+fn players_refresh_asks_for_the_current_world() {
     let mut app = two_worlds();
     assert_eq!(
         support::run_command(&mut app, "/players-refresh"),
@@ -8635,7 +8645,7 @@ fn refresh_player_names_asks_for_the_world_in_focus() {
 }
 
 #[test]
-fn refresh_player_names_asks_for_the_world_it_names() {
+fn players_refresh_asks_for_the_world_it_names() {
     let mut app = two_worlds();
     assert_eq!(
         support::run_command(&mut app, "/players-refresh beta/bryn"),

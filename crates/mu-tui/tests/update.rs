@@ -3341,6 +3341,7 @@ fn the_palette_lists_no_modal_entry() {
     assert!(
         !palette.iter().any(|row| row.starts_with("modal-")
             || (row.starts_with("arrange-") && !row.starts_with("arrange-start")))
+            && palette.iter().any(|row| row.starts_with("arrange-start"))
             && closed
             && help.iter().any(|row| row.starts_with("modal-run"))
             && help.iter().any(|row| row.starts_with("arrange-save")),
@@ -3425,7 +3426,7 @@ fn a_paste_with_a_carriage_return() {
 fn a_filter_in_the_help() {
     let mut model = model();
     open_help(&mut model);
-    type_text(&mut model, "world-discon");
+    type_text(&mut model, "discon");
     let rows = row_texts(&model);
     assert!(
         first_entry(&model).starts_with("world-disconnect")
