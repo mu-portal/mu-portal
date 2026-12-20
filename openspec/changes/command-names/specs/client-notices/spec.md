@@ -125,7 +125,7 @@ Each warning or error in the alert bar, and each info notice in the statusline, 
 - **GIVEN** the client has no current world
 - **WHEN** the user presses Enter with text in the editor
 - **AND** the first list of the worlds then puts `alpha/aria` as the current world
-- **THEN** the alert bar shows a warning line that contains `no world`
+- **THEN** the alert bar shows a warning line that contains `no current world`
 
 ### Requirement: The alert bar keeps one notice for each world
 The alert bar SHALL keep one warning or error for each world, and one for no world. A new warning or error SHALL replace only the one of its own world, or the one of no world. With a current world, the alert bar SHALL show the newer of the notice of that world and the notice of no world, of the ones that still show by their time. If the two came at the same time, the notice of the world SHALL show.

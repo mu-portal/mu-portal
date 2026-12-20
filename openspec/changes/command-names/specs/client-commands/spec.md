@@ -146,13 +146,13 @@ A bad command names no entry, or an entry that does not run as a command. It can
 #### Scenario: A key bound to connect with no world in focus
 - **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+c" = "world-connect"`, and a server serves that directory with no world
 - **WHEN** the user starts `mu client` and presses Alt+C
-- **THEN** the screen shows a warning line that contains `no world`
+- **THEN** the screen shows a warning line that contains `no current world`
 - **AND** the client is still running
 
 #### Scenario: Connect with no world in focus
 - **GIVEN** a server with no world
 - **WHEN** the user types `/world-connect` and presses Enter
-- **THEN** the screen shows a warning line that contains `no world`
+- **THEN** the screen shows a warning line that contains `no current world`
 - **AND** the editor holds `/world-connect`
 
 #### Scenario: A trailing space is no argument

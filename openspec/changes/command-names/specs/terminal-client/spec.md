@@ -52,7 +52,7 @@ If the user presses Enter, the client SHALL send the whole text of the editor to
 #### Scenario: Enter with no world
 - **GIVEN** a server with no world
 - **WHEN** the user types `hi` and presses Enter
-- **THEN** the screen shows a warning line that contains `no world`
+- **THEN** the screen shows a warning line that contains `no current world`
 - **AND** the input line still holds `hi`
 
 #### Scenario: A refused line
@@ -652,7 +652,7 @@ The client SHALL open the screen before its first list of the worlds for the scr
 #### Scenario: A send before the first list
 - **GIVEN** the client opened the screen, and its first list of the worlds did not end yet
 - **WHEN** the user types `hi` and presses Enter
-- **THEN** the screen shows a warning line that contains `no world`
+- **THEN** the screen shows a warning line that contains `no current world`
 - **AND** the server records no player event, and the editor holds `hi`
 
 #### Scenario: Text typed before the first list
@@ -665,13 +665,13 @@ The client SHALL open the screen before its first list of the worlds for the scr
 #### Scenario: An event before the first list
 - **GIVEN** the client opened the screen, and its first list of the worlds did not end yet
 - **WHEN** an event of `alpha/aria` arrives, and the user types `hi` and presses Enter
-- **THEN** the screen shows a warning line that contains `no world`
+- **THEN** the screen shows a warning line that contains `no current world`
 - **AND** the server records no player event for `alpha/aria`
 
 #### Scenario: A focus key before the first list
 - **GIVEN** the client opened the screen, its first list of the worlds did not end yet, and an event of `alpha/aria` arrived
 - **WHEN** the user presses Alt+1, types `hi` and presses Enter
-- **THEN** the screen shows a warning line that contains `no world`
+- **THEN** the screen shows a warning line that contains `no current world`
 
 #### Scenario: A failed first list after an event
 - **GIVEN** the client opened the screen, its first list of the worlds did not end yet, and an event of `alpha/aria` arrived

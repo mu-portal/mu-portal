@@ -42,7 +42,7 @@ WHEN the user runs the entry `search-open`, the client SHALL open the search vie
 #### Scenario: No world in focus
 - **GIVEN** a server with no world
 - **WHEN** the user presses Ctrl+F
-- **THEN** no modal shows, and a warning line holds `search-open needs a current world`
+- **THEN** no modal shows, and a warning line holds `there is no current world, so search-open opens no search`
 
 ### Requirement: The search text has a limit
 The search text SHALL hold at most 1024 bytes. IF a typed character, a paste or the text of the command `search-open` does not fit, THEN the view SHALL take the longest part from its start that fits and that ends at the end of a character, and it SHALL drop the rest.
@@ -161,7 +161,7 @@ WHEN the user runs the entry `search-quote-open`, the client SHALL open the sear
 #### Scenario: No world has the focus
 - **GIVEN** the client runs with no world
 - **WHEN** the user types `/search-quote-open` and presses Enter
-- **THEN** no modal shows, and a warning line holds `search-quote-open needs a current world`
+- **THEN** no modal shows, and a warning line holds `there is no current world, so search-quote-open opens no search`
 
 ### Requirement: A key starts a range and keeps it
 WHEN the user runs `search-range` on a selected line with no open range, the client SHALL open a range that starts at that line. WHILE a range is open, each line from its start to the selected line that can take a mark SHALL show as marked. WHEN the user runs `search-range` with an open range, the client SHALL give each of these lines a mark and close the range. WHILE a range is open, `search-mark` SHALL do nothing.

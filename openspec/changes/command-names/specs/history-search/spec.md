@@ -35,9 +35,9 @@ WHEN the user runs the entry `history-search`, the client SHALL open the history
 - **THEN** no modal shows
 
 #### Scenario: Ctrl+R in the completion menu
-- **GIVEN** the history of the current world holds `/world-switch beta/bryn`, the user typed `/foc`, and pressed Ctrl+Space
+- **GIVEN** the history of the current world holds `/world-switch beta/bryn`, the user typed `/world-s`, and pressed Ctrl+Space
 - **WHEN** the user presses Ctrl+R
-- **THEN** the history search is open, and the search row holds `> /foc`
+- **THEN** the history search is open, and the search row holds `> /world-s`
 
 ### Requirement: The text of the editor starts the search
 WHEN the history search opens, the search text SHALL be the text of the editor with the input focus, if that text is one line. Each tab SHALL become one space in the search text. IF the editor holds several lines or no text, THEN the search text SHALL be empty. The text of the editor SHALL stay in the editor.

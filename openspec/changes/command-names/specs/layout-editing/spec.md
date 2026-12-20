@@ -118,7 +118,7 @@ The command `/block-place <sentence>` SHALL take one placement sentence that is 
 - **AND** the screen shows a warning line that contains `line 2` and `main`
 
 ### Requirement: A change keeps the other lines of the plan
-A change from `/block-place`, `/pane`, the mouse or arrange mode asks for one screen. It SHALL change only the line of its block, if that plan gives the screen. A line of a moved block SHALL go to the end of the plan if its new anchor comes later. If no such plan exists, mu SHALL write the whole plan again from the screen, and the client SHALL show a notice that the lines changed. Each of these changes SHALL keep the quiet streams and the tables.
+A change from `/block-place`, `/block-hide`, `/block-size`, the mouse or arrange mode asks for one screen. It SHALL change only the line of its block, if that plan gives the screen. A line of a moved block SHALL go to the end of the plan if its new anchor comes later. If no such plan exists, mu SHALL write the whole plan again from the screen, and the client SHALL show a notice that the lines changed. Each of these changes SHALL keep the quiet streams and the tables.
 
 #### Scenario: Arrange mode writes the plan again
 - **GIVEN** the layout in use holds the lines `output`, `output as notices right of main`, `tabs above notices` and `editor at bottom`, and arrange mode is on
@@ -207,7 +207,7 @@ With no block picked, the key of `arrange-add` SHALL list the blocks that are no
 - **THEN** the tabs show again
 
 #### Scenario: A letter bound to undo still picks
-- **GIVEN** `clients/global.toml` holds `[keys]` with `a = "undo"`, the layout `default` is in use, the current world is `alpha/aria`, and arrange mode is on
+- **GIVEN** `clients/global.toml` holds `[keys]` with `a = "editor-undo"`, the layout `default` is in use, the current world is `alpha/aria`, and arrange mode is on
 - **WHEN** the user presses `a`, `b` and the Down key
 - **THEN** the row that shows `[alpha/aria]` is between the output and the editor
 

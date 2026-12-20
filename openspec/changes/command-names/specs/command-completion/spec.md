@@ -43,7 +43,7 @@ IF the cursor is in the name of a command, THEN the word under the cursor SHALL 
 
 #### Scenario: No loose match of a name
 - **GIVEN** the client runs with the fake world `alpha/aria`
-- **WHEN** the user types `/fon` and presses Ctrl+Space
+- **WHEN** the user types `/wcn` and presses Ctrl+Space
 - **THEN** the completion menu shows `no match`
 
 ### Requirement: The ghost text shows the best match
@@ -140,7 +140,7 @@ WHEN the name of a command is the name of an entry that runs as a command, no ar
 #### Scenario: The hint stops at the edge
 - **GIVEN** the client runs on a screen of 40 columns with the fake world `alpha/aria`
 - **WHEN** the user types `/world-connect`
-- **THEN** the editor row shows `/world-connect [world]  connect a world, the w`, cut at the last column of the editor
+- **THEN** the editor row shows `/world-connect [world]  connect a world,`, cut at the last column of the editor
 
 #### Scenario: A hint is not part of the text
 - **GIVEN** the current world is the fake world `alpha/aria`
