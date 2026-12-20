@@ -51,13 +51,13 @@ After the first step of a sequence, the client SHALL wait for the next key, with
 - **THEN** the top row shows `[beta/bryn]`
 
 ### Requirement: The default sequences of the panes
-By default, the panes SHALL bind these sequences, and no other:
-- `leader w n` `world-next`, `leader w p` `world-prev`, `leader w c` `world-connect` and `leader w d` `world-disconnect`
-- `leader e n` `editor-next` and `leader e s` `editor-send-stop`
-- `leader p n` `pane-next`
-- `leader l n` `layout-next`, `leader l l` `layout-list`, `leader l p` `plan-show` and `leader l a` `arrange-start`
-- `leader s t` `scroll-top`, `leader s b` `scroll-bottom` and `leader s q` `search-quote-open`
-- `leader h` `help-toggle` and `leader c` `commands-toggle`
+By default, the panes SHALL bind these sequences, and no other. Each line gives the first keys, then each last key and its entry:
+- `leader w`: `n` `world-next`, `p` `world-prev`, `c` `world-connect`, `d` `world-disconnect`
+- `leader e`: `n` `editor-next`, `s` `editor-send-stop`
+- `leader p`: `n` `pane-next`
+- `leader l`: `n` `layout-next`, `l` `layout-list`, `p` `plan-show`, `a` `arrange-start`
+- `leader s`: `t` `scroll-top`, `b` `scroll-bottom`, `q` `search-quote-open`
+- `leader`: `h` `help-toggle`, `c` `commands-toggle`
 
 #### Scenario: The leader opens the help
 - **GIVEN** the client runs with the built-in keys

@@ -11,7 +11,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: The entry search-open opens the search view
-WHEN the user runs the entry `search-open`, the client SHALL open the search view, a modal with the title `Search`, for the current world, with the kinds `all lines`. By default, `[keys]` SHALL bind Ctrl+F to `search-open`. The entry SHALL run as a command with an optional text, and the list of commands SHALL hold it. The search text SHALL be the text of the command, or empty. The entry SHALL be in the group `Scroll`. IF no world is the current world, THEN `search-open` SHALL open no view and show a warning.
+WHEN the user runs the entry `search-open`, the client SHALL open the search view, a modal with the title `Search`, for the current world, with the kinds `all lines`. By default, `[keys]` SHALL bind Ctrl+F to it. The entry SHALL run as a command with an optional text, and the list of commands SHALL hold it. The search text SHALL be the text of the command, or empty. The entry SHALL be in the group `Search`. IF there is no current world, THEN the entry SHALL open no view and show a warning.
 
 #### Scenario: Ctrl+F opens the view
 - **GIVEN** the client runs with the fake world `alpha/aria` as the current world
