@@ -3,7 +3,8 @@
 mod support;
 
 use mu_config::layout::{LayoutFile, TableFile};
-use mu_proto::{Event, EventKind, GetClientConfigResponse, Source};
+use mu_model::Effect;
+use mu_proto::{Event, EventKind, GetClientConfigResponse, Source, WorldState};
 use support::{ARIA, BRYN, Rig, reply, sent_event};
 
 /// Whether `world` has the unseen mark.
@@ -21,7 +22,8 @@ fn marks(rig: &Rig, act: impl FnOnce(&Rig)) -> bool {
     unseen(rig, BRYN)
 }
 
-/// The next event of `beta/bryn`: `kind` from `source`, with `text` in `streams`.
+/// An event of `beta/bryn`: `kind` from `source`, with `text` in `streams`. [`Rig::next_event`]
+/// gives it its number.
 fn event(kind: EventKind, source: Source, text: &str, streams: &[&str]) -> Event {
     Event {
         world: BRYN.to_owned(),
@@ -362,4 +364,32 @@ fn the_send_of_a_script_does_not_mark() {
         &["main"],
     );
     assert!(!marks(&rig, |rig| rig.next_event(send)));
+}
+
+#[test]
+fn a_lost_connection_after_a_list_older_than_a_connect_marks() {
+    let rig = Rig::new();
+    rig.next_event(connected());
+    rig.take();
+    rig.next_event(disconnected());
+    rig.focus(BRYN);
+    rig.focus(ARIA);
+    // The list that the disconnect asked for is still with the server when the world connects
+    // again, and its reply holds the state of before the connect.
+    rig.next_event(connected());
+    rig.list_states(&[
+        (ARIA, WorldState::WORLD_STATE_CONNECTED),
+        (BRYN, WorldState::WORLD_STATE_RECONNECTING),
+    ]);
+    let (effects, _) = rig.take();
+    assert!(
+        effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::ListWorlds))
+    );
+    rig.list_states(&[
+        (ARIA, WorldState::WORLD_STATE_CONNECTED),
+        (BRYN, WorldState::WORLD_STATE_CONNECTED),
+    ]);
+    assert!(marks(&rig, |rig| rig.next_event(disconnected())));
 }

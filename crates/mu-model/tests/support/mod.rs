@@ -285,6 +285,16 @@ impl Rig {
         self.port.feed(Input::Listed(Ok(worlds.collect())));
     }
 
+    /// The server lists `worlds`, each in its state.
+    pub fn list_states(&self, worlds: &[(&str, WorldState)]) {
+        let worlds = worlds.iter().map(|(id, state)| World {
+            id: (*id).to_owned(),
+            state: (*state).into(),
+            ..Default::default()
+        });
+        self.port.feed(Input::Listed(Ok(worlds.collect())));
+    }
+
     /// Gives `text` to the core, from the editor of the current world.
     pub fn send(&self, text: &str) -> Sent {
         self.send_seen(&self.seen(), text)

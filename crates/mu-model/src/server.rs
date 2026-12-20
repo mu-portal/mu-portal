@@ -184,18 +184,22 @@ impl State {
         if matches!(inserted, Inserted::New(_)) {
             self.list_worlds();
         }
+        // A disconnect of a connected world gives the mark, whatever the outputs show. The state
+        // is the one before `note` takes the event.
         let lost = event.kind.as_known() == Some(EventKind::EVENT_KIND_DISCONNECTED)
             && self.session.at(index).state() == WorldStatus::Connected;
         if self.session.at_mut(index).note(event) {
             self.outbox.mark(StatePart::Worlds);
         }
         // The list gives the state after a connect or a disconnect, such as the wait for the next
-        // attempt.
+        // attempt. A list that is with the server can be older than the event, so the core asks
+        // again after it.
         if matches!(
             event.kind.as_known(),
             Some(EventKind::EVENT_KIND_CONNECTED | EventKind::EVENT_KIND_DISCONNECTED)
         ) {
-            self.list_worlds();
+            let goes = self.session.ask_again();
+            self.list_if(goes);
         }
         let id = self.session.at(index).id().to_owned();
         let streams = if is_echo(event) {
@@ -263,8 +267,9 @@ impl State {
     /// Whether `event` of the world at `index` is news that gives the unseen mark: a line of the
     /// game, a prompt with visible text, or a line that a script records for the player, which an
     /// output of the layout of the world shows in one of its `streams` that is neither quiet nor a
-    /// stream of mu. `keys` are the panes that show the event, so an output that omits one of its
-    /// streams does not count. A pane of all worlds shows no prompt, so it does not count for one.
+    /// stream of mu. The streams that are not quiet can route to an output that omits another
+    /// stream of the event, so only a pane that is also in `keys`, the panes that show the whole
+    /// event, counts. A pane of all worlds shows no prompt, so it does not count for one.
     fn is_news(&self, index: usize, event: &Event, streams: &Streams, keys: &[PaneKey]) -> bool {
         let world = self.session.at(index);
         let prompt = event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT);

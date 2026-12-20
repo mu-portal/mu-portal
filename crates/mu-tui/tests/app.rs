@@ -2823,7 +2823,8 @@ fn hide() {
 
 #[test]
 fn a_hidden_echo_gives_no_mark() {
-    // An output shows `sent` and no stream is quiet, so only the rule of the echo stops the mark.
+    // An output shows `sent` and no stream is quiet, so only the kind of the event stops the mark:
+    // a send of the player is no news, whatever the style of the echo.
     let mut app = two_worlds();
     with_echo_layout(&mut app, SENT_WITH_TABS, "hide");
     press(&mut app, alt(KeyCode::Right));
