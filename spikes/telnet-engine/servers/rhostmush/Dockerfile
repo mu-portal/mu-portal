@@ -1,5 +1,5 @@
 # RhostMUSH built from upstream source, telnet on port 4201.
-FROM debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 # The trunk repository has no tags, so the source is a commit SHA on its master branch.
 # The custom manager for RhostMUSH in renovate.json reads this SHA and follows master.
