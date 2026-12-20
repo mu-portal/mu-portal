@@ -77,7 +77,7 @@ The rules of stored data (contributing/stored-data):
 1. The old format is a table with `all_worlds = true` or `false`. The new format is a table with `worlds = ["*"]`, or no field. Each value has its place in the list above, and no value is lost: `false` and the field of `main` meant "the current world", which a table with no `worlds` means.
 2. The library is `toml_edit`, the exception of the owner for configuration files.
 3. The journal does not change. The copy of the layout file is `<file>.before-output-worlds`, beside the file.
-4. The test with old data is `every_world_becomes_a_list` in `crates/mu-server/tests/config_migration.rs`, which migrates the sample and loads the result, and the binary tests of task 6.2.
+4. The test with old data is `the_sample_of_output_worlds_loads` in `crates/mu-server/tests/config_migration.rs`, which migrates the sample and loads the result, and the binary tests of task 6.2.
 
 ### D10: Docs
 
@@ -147,7 +147,7 @@ None.
 
 - I1: A pane whose owner is `Worlds` holds the list of the table that made it, and a pane of one world never gets a line of another world. Enforced: `crates/mu-model/src/key.rs` and `crates/mu-model/src/state/lines.rs`. Test: `two_lists_for_one_id` in `crates/mu-cli/tests/client.rs`.
 - I2: A pattern with no wildcard is a world id, and each pattern holds at most 129 characters. Enforced: `crates/mu-config/src/world_id.rs`. Test: `a_game_name_with_no_wildcard` and `a_pattern_of_130_characters` in `crates/mu-config/tests/layout.rs`, and the property test `world_patterns_round_trip` in `crates/mu-config/src/world_id.rs`.
-- I3: The step `output-worlds` comes after `command-names` in `STEPS`, gives the same text twice, and its sample loads after the step. Enforced: `crates/mu-server/src/migrate.rs`. Test: the unit tests `the_names_of_the_steps` and `the_steps_give_the_same_text_twice` on `STEPS`, the new unit test `output_worlds_follows_command_names`, and `every_world_becomes_a_list` in `crates/mu-server/tests/config_migration.rs`.
+- I3: The step `output-worlds` comes after `command-names` in `STEPS`, gives the same text twice, and its sample loads after the step. Enforced: `crates/mu-server/src/migrate.rs`. Test: the unit tests `the_names_of_the_steps` and `the_steps_give_the_same_text_twice` on `STEPS`, the new unit test `output_worlds_follows_command_names`, and `the_sample_of_output_worlds_loads` in `crates/mu-server/tests/config_migration.rs`.
 - I4: `/output-set` and `mu layout output-set` read a value of `worlds` with one function. Enforced: `worlds_value` in `crates/mu-config/src/world_id.rs`. Test: `a_list_of_worlds` in `crates/mu-tui/tests/update.rs` and `a_list_of_worlds_from_the_command_line` in `crates/mu-cli/tests/layout.rs`.
 - I5: The API holds no field `all_worlds`, and its numbers are reserved. Enforced: `crates/mu-proto/proto/mu/v1/portal.proto`. Test: none: the build of the generated code fails on a reused number, and review holds the reserved lines.
 
