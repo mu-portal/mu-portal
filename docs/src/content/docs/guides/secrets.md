@@ -74,7 +74,13 @@ In 1Password, the item of a world is a Login item in the vault of `[secrets.onep
 
 After a drop, the server reads the password again at each attempt to connect. If the read fails, the cause decides what happens.
 
-Some causes can end by themselves. These are a run of `op` that fails, whatever its error says, a read that does not end within one minute, and an error of the Keychain that needs no person. The world then stays in the state `reconnecting` and tries again later. Its disconnect event names the reference, the cause and the time to the next attempt. `op` gives no safe way to tell a network failure from an item that is gone, so an item that you deleted in 1Password gets more attempts too. The guide [The configuration files](/guides/configuration/#connect-keepalive-anti-idle-and-reconnect) tells the waits and the limit.
+Some causes can end by themselves:
+
+- A run of `op` fails, whatever its error says.
+- A read does not end within one minute.
+- The Keychain gives an error that needs no person.
+
+The world then stays in the state `reconnecting` and tries again later. Its disconnect event names the reference, the cause and the time to the next attempt. `op` gives no safe way to tell a network failure from an item that is gone. So an item that you deleted in 1Password gets more attempts too. The guide [The configuration files](/guides/configuration/#connect-keepalive-anti-idle-and-reconnect) tells the waits and the limit.
 
 Other causes need you, so the world stops and its state is `disconnected`:
 

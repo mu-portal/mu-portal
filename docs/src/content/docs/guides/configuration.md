@@ -208,7 +208,7 @@ A field takes its value from the last file that sets it. A table, such as `login
 
 ## Types and extends
 
-A game must name its type with `extends`. A type in `types/` names its parent with `extends` too. The chain ends at a built-in type or at a type in `types/` with no `extends`. A built-in type sets only the quirks of its server and [its line rules](#the-line-rules-of-the-built-in-types). Examples of a quirk are the encoding, the login template, the anti-idle command, the line break, the pattern of the quit command, [the names of players](#the-names-of-players) and [the quote values](#quotes-of-the-log). It also holds the scripts of [the commands of the built-in types](#the-commands-of-the-built-in-types). It does not set a preference such as `columns`, so a value in `global.toml` reaches each world.
+A game must name its type with `extends`. A type in `types/` names its parent with `extends` too. The chain ends at a built-in type or at a type in `types/` with no `extends`. A built-in type sets only the quirks of its server and [its line rules](#the-line-rules-of-the-built-in-types). Examples of a quirk are the encoding, the login template, the anti-idle command, the line break and the pattern of the quit command. [The names of players](#the-names-of-players) and [the quote values](#quotes-of-the-log) are quirks too. It also holds the scripts of [the commands of the built-in types](#the-commands-of-the-built-in-types). It does not set a preference such as `columns`, so a value in `global.toml` reaches each world.
 
 The built-in types are:
 
