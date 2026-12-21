@@ -54,7 +54,7 @@ pub enum WorldState {
     Connected,
     /// The world has no connection.
     Disconnected,
-    /// The world waits for its next attempt to connect.
+    /// The world waits for its next attempt to connect, or an attempt reads the secret.
     Reconnecting,
 }
 
@@ -650,8 +650,9 @@ struct Session {
     password: Option<Secret>,
     /// The failed attempts in a row since the last `Connect` call or stable connection.
     failed: u32,
-    /// The kind of the last failure, and the count of failures of this kind in a row. None after
-    /// a `Connect` call that started a connect, and after a stable connection.
+    /// The kind of the last failure, and the count of failures of this kind in a row. None at
+    /// the start and after a `Connect` call that started a connect. The drop of a stable
+    /// connection starts the count again at 1.
     in_row: Option<(FailureKind, u32)>,
     /// Whether the last connect was an attempt of the reconnect, not a `Connect` call.
     attempt: bool,
@@ -1227,9 +1228,9 @@ impl Session {
         state_gauge(self.world(), status.state, 1);
     }
 
-    /// Ends the connection, the connect or the wait for `cause`, records it on the span of the
-    /// connection and in the journal with one try, and answers each waiting frame. Then the world waits for
-    /// its next attempt, or stays down.
+    /// Ends the connection, the connect, the wait or the attempt for `cause`, records it on the span
+    /// of the connection and in the journal with one try, and answers each waiting frame. Then the
+    /// world waits for its next attempt, or stays down.
     fn down(&mut self, cause: Cause, reason: &str, depth: u8) {
         self.route.reset();
         if matches!(self.settings.secret, Some(SecretSource::Store(..))) {
@@ -1305,6 +1306,7 @@ impl Session {
     /// What the world does after a drop for `cause` of a stream that opened at `opened`, with the
     /// last `quit` command of its connection. It also counts the drop as a failed attempt when the
     /// last connect was a reconnect attempt, or starts the count again after a stable connection.
+    /// A quit command that explains the end keeps the world down, and the counts do not change.
     fn after_drop(
         &mut self,
         cause: Cause,

@@ -1490,8 +1490,17 @@ async fn a_quit_whose_write_fails() {
 
 #[tokio::test(start_paused = true)]
 async fn a_quit_whose_write_hangs() {
-    let portal = quitting(quit_world(Some(QUIT)), BrokenTransport::stalling_writes()).await;
-    portal.send(&id("alpha/aria"), "QUIT").await.unwrap_err();
+    let transport = BrokenTransport::stalling_writes();
+    let stalled = transport.stalled();
+    let portal = quitting(quit_world(Some(QUIT)), transport).await;
+    // The write ends later than the quit time allows, as it does on a real clock.
+    let late = async {
+        stalled.notified().await;
+        tokio::time::advance(Duration::from_secs(11)).await;
+    };
+    let aria = id("alpha/aria");
+    let (sent, ()) = tokio::join!(portal.send(&aria, "QUIT"), late);
+    sent.unwrap_err();
     assert_eq!(state_after_drop(&portal, 1).await, WorldState::Disconnected);
 }
 
@@ -1550,6 +1559,26 @@ async fn a_quit_pattern_over_the_limit() {
         errors[0].text
     );
     assert!(!errors[0].text.contains(LONG_LINE), "{}", errors[0].text);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_quit_pattern_after_one_that_failed() {
+    let script = Script::new()
+        .wait_for(format!("{LONG_LINE}\r\n"))
+        .wait_for("QUIT\r\n")
+        .close();
+    let portal = quitting(quit_world(Some(SLOW_QUIT)), ScriptedGame::new(script)).await;
+    type_line(&portal, LONG_LINE).await;
+    assert_eq!(of_kind(&portal, EventKind::ScriptError).len(), 1);
+    portal
+        .replace(WorldSetup::new(
+            quit_world(Some(QUIT)),
+            None,
+            Arc::new(ScriptedGame::new(Script::new())),
+        ))
+        .unwrap();
+    type_line(&portal, "QUIT").await;
+    assert_eq!(state_after_drop(&portal, 1).await, WorldState::Disconnected);
 }
 
 #[tokio::test(start_paused = true)]

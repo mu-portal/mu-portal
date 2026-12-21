@@ -2,8 +2,8 @@
 //! [`Login::new`](super::Login::new), [`Keepalive::new`](super::Keepalive::new),
 //! [`AntiIdle::new`](super::AntiIdle::new),
 //! [`LineBreak::new`](super::LineBreak::new), [`MatchKib::new`](super::MatchKib::new),
-//! [`QuitPattern::new`](super::QuitPattern::new), [`Names::new`](super::Names::new) and [`Quote::new`](super::Quote::new) run the same checks
-//! of their values.
+//! [`QuitPattern::new`](super::QuitPattern::new), [`Names::new`](super::Names::new) and
+//! [`Quote::new`](super::Quote::new) run the same checks of their values.
 
 use std::collections::{BTreeMap, BTreeSet};
 

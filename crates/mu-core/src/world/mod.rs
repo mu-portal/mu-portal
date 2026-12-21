@@ -405,7 +405,8 @@ impl Default for AntiIdle {
 pub struct QuitPattern(Regex);
 
 impl QuitPattern {
-    /// The pattern `text`, with the syntax and the limits of the pattern of a line rule.
+    /// The pattern `text`, with the syntax and the limits of the pattern of a line rule. An empty
+    /// text gives a pattern that matches each line, so the caller drops an empty text first.
     ///
     /// # Errors
     ///
@@ -448,8 +449,8 @@ pub struct Exponential {
 }
 
 impl Exponential {
-    /// A wait whose base starts at `first`, doubles with each attempt, and never passes `cap`, before the extra time of
-    /// [`Exponential::wait`].
+    /// A wait whose base starts at `first`, doubles with each attempt, and never passes `cap`,
+    /// before the extra time of [`Exponential::wait`].
     #[must_use]
     pub const fn new(first: Duration, cap: Duration) -> Self {
         Self {
@@ -461,7 +462,7 @@ impl Exponential {
 
     /// The same wait, with a base that grows by `factor` with each attempt.
     #[must_use]
-    pub const fn with_factor(self, factor: u32) -> Self {
+    const fn with_factor(self, factor: u32) -> Self {
         Self { factor, ..self }
     }
 
@@ -502,7 +503,8 @@ impl Backoff {
     /// The default of `reconnect.secret_max`, in seconds.
     const SECRET_MAX: u32 = 600;
 
-    /// A backoff with the default waits after a failed read of the secret, from `initial` seconds up to `max` seconds, which stops after `attempts`.
+    /// A backoff from `initial` seconds up to `max` seconds, which stops after `attempts`. The
+    /// waits after a failed read of the secret have the default factor and the default cap.
     ///
     /// # Errors
     ///
@@ -525,7 +527,8 @@ impl Backoff {
     }
 
     /// The same backoff, whose waits after failed reads of the secret grow by `factor` up to
-    /// `max` seconds. The cap can be less than the first wait, and each wait is then the cap.
+    /// `max` seconds. The cap can be less than the first wait, and each wait is then the cap plus
+    /// the extra time.
     ///
     /// # Errors
     ///
@@ -549,7 +552,7 @@ impl Backoff {
         self.initial
     }
 
-    /// The cap of each wait, in seconds.
+    /// The cap of each wait after a drop or a failed connect, in seconds.
     #[must_use]
     pub fn max(&self) -> u32 {
         self.max
@@ -573,10 +576,11 @@ impl Backoff {
         self.secret_max
     }
 
-    /// The wait before the attempt `attempt`, from 1: see [`Exponential::wait`].
+    /// The wait after the drop or the failed connect `failures` in a row, from 1: see
+    /// [`Exponential::wait`].
     #[must_use]
-    pub fn wait(&self, attempt: u32, draw: u32) -> Duration {
-        self.waits(self.max).wait(attempt, draw)
+    pub fn wait(&self, failures: u32, draw: u32) -> Duration {
+        self.waits(self.max).wait(failures, draw)
     }
 
     /// The wait after the failed read `reads` of the secret in a row, from 1: see
@@ -619,12 +623,12 @@ pub enum Reconnect {
 }
 
 impl Reconnect {
-    /// The wait before the attempt `attempt`, as [`Backoff::wait`] gives it, or none with no
-    /// reconnect.
+    /// The wait after the drop or the failed connect `failures` in a row, as [`Backoff::wait`]
+    /// gives it, or none with no reconnect.
     #[must_use]
-    pub fn wait(&self, attempt: u32, draw: u32) -> Option<Duration> {
+    pub fn wait(&self, failures: u32, draw: u32) -> Option<Duration> {
         match self {
-            Self::Backoff(backoff) => Some(backoff.wait(attempt, draw)),
+            Self::Backoff(backoff) => Some(backoff.wait(failures, draw)),
             Self::Off => None,
         }
     }
@@ -699,7 +703,7 @@ pub struct ResolvedWorld {
     /// that takes only a text of one line.
     pub line_break: Option<LineBreak>,
     /// The pattern of the line that asks the game to close the connection, or none for a world
-    /// that connects again after each close.
+    /// with no quit command.
     pub quit_pattern: Option<QuitPattern>,
     /// The login, or none for a world that logs in by hand.
     pub login: Option<Login>,

@@ -182,7 +182,8 @@ pub enum SecretError {
 }
 
 impl SecretError {
-    /// Whether only a person can repair the cause, so a later read with no change fails too.
+    /// Whether only a person can repair the cause, so a later read with no change fails too. False
+    /// also for a cause that the store cannot tell apart, such as each failure of `op`.
     #[must_use]
     pub fn needs_person(&self) -> bool {
         match self {

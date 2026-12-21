@@ -244,7 +244,7 @@ pub struct ReconnectFields {
     /// The first wait, in seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub initial: Option<u32>,
-    /// The cap of each wait, in seconds.
+    /// The cap of each wait after a drop or a failed connect, in seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max: Option<u32>,
     /// The number of failed attempts in a row before the world stops, or 0 for no limit.
