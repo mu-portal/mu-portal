@@ -480,7 +480,10 @@ impl State {
         if needs == Needs::Nothing {
             return true;
         }
-        let layout = self.focused() == seen.focus.as_deref() && self.layout_id() == seen.layout;
+        // The check stamps no new id, because a new id drops the tabs, and a refused command
+        // changes nothing.
+        let focused = self.focused();
+        let layout = focused == seen.focus.as_deref() && self.layouts.has_id(focused, seen.layout);
         let tabs = !matches!(needs, Needs::Tab | Needs::TabOrWarning)
             || (layout && self.has_its_tabs(seen, command));
         if layout && tabs {

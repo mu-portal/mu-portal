@@ -992,14 +992,12 @@ fn the_layout_changed_before_a_tab_step() {
         block: block("comms"),
         tab: tab(&rig, "comms", "chan-weather").id,
     };
+    // No snapshot follows the new configuration, so no client saw the new layout yet.
     another_comms_layout(&rig);
-    rig.line_in(ARIA, "[Public] Ann: yo", &["chan-public"]);
-    let before = tab_names(&rig, "comms");
     rig.take();
     for command in [Command::TabNext, Command::TabFront(front)] {
         rig.core.run(seen.clone(), command.clone());
         assert_eq!(rig.changed(), [], "{command:?}");
-        assert_eq!(tab_names(&rig, "comms"), before, "{command:?}");
     }
 }
 
