@@ -5,6 +5,7 @@
 use mu_config::layout::{Area, Block, BlockId, Placed, Solved, solve};
 use mu_model::TabId;
 use ratatui::layout::Rect;
+use unicode_width::UnicodeWidthStr;
 
 use crate::completion::Anchor;
 use crate::model::Model;
@@ -89,7 +90,9 @@ pub(crate) fn tab_cells(model: &Model, pane: &Placed) -> Vec<TabCell> {
     if model.layout().table(&block.id).group.is_none() {
         return Vec::new();
     }
-    let width = |text: &str| u16::try_from(text.len()).unwrap_or(u16::MAX);
+    // A name can hold a character of more than one byte, so a cell takes the columns that the
+    // terminal draws.
+    let width = |text: &str| u16::try_from(text.width()).unwrap_or(u16::MAX);
     let blocks_end = title_cells(model, pane)
         .last()
         .map_or(pane.area.x, |(_, _, columns)| columns.end);

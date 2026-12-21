@@ -5858,3 +5858,34 @@ fn the_leader_steps_a_tab() {
         "[comms] | all [chan-public] chan-weather"
     );
 }
+
+#[test]
+fn a_click_on_a_tab_after_a_wide_name() {
+    let mut model = model();
+    with_layouts(
+        &mut model,
+        &[
+            "output",
+            "editor below main",
+            "output as pages right of main, 60%",
+            "[outputs.pages]",
+            r#"show = ["pages"]"#,
+            r#"group = "player""#,
+        ],
+        &[],
+    );
+    // The é of José takes two bytes and one column.
+    page_line(&mut model, "alpha/aria", "José pages: hi", &["José"]);
+    page_line(&mut model, "alpha/aria", "Bob pages: yo", &["Bob"]);
+    let title = title_row(&mut model, "pages");
+    let (left, _, top, _) = support::rect_of(&model, "pages");
+    let at = title.find("Bob").expect("the tab in the title row");
+    let column = left - 1 + u16::try_from(title[..at].chars().count()).expect("a column");
+    for kind in [
+        MouseEventKind::Down(MouseButton::Left),
+        MouseEventKind::Up(MouseButton::Left),
+    ] {
+        mouse(&mut model, kind, column, top - 1);
+    }
+    assert_eq!(title_row(&mut model, "pages"), "[pages] | all José [Bob]");
+}
