@@ -1,5 +1,5 @@
 ---
-verdict: approve-with-notes
+verdict: approve
 phase: implementation
 reviewed_at: 2026-12-21T16:40:49+00:00
 head: bb8ed55cdc7a5fa09d8bcd725b46f8c801e7e466
@@ -27,7 +27,9 @@ None.
 
 ## Accepted
 
-None.
+| id | severity | disposition | reason | ticket |
+|---|---|---|---|---|
+| R-15 | should-fix | deferred | The design text does not record that journal waits do not count to the 10 seconds after a quit command. The code and its test are right, and a design edit now needs a new review round. | https://github.com/seanb4t/mu-portal/issues/733 |
 
 ## Rounds
 
@@ -252,7 +254,7 @@ None.
 | R-12 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The wait before each attempt grows"] | resolved | resolved in round 4 from fixed 3ba8926cd9d3e6c90d47da6a38f2138a08eaaac6 | 3 |  |  | the requirement 'The wait before each attempt grows' is PARTIAL: Both scenarios hold, and so do the formula, the reset by a failed read and the reset by a stable connection. The code breaks "A `Connect` call, a stable connection and a failed read of the secret SHALL start `k` again." for one input: a world after 5 failed connects gets a `Connect` call whose read of the secret fails. k stays at 5, so the next refused connect waits as attempt 6 and not as attempt 1. The code follows D3, so the sentence of the spec is what to correct (ver-1). |
 | R-13 | 5 | 6 | blocker | in-change | wrong-behaviour | ["artifact",["specs/world-connection/spec.md","Requirement: A close after a quit command is a wish of the player"],"at most 10 seconds after a quit command, the world SHALL go to the state `disconnected` and SHALL NOT reconnect"] | resolved | resolved in round 6 from fixed b598426bba4831b3d882a7fd4c1a4a0f7d4d499a | 5 |  |  | The 10 seconds run while the session waits to retry a failed record, and it reads no close then. If the journal fails for 7 tries from the input event of QUIT, the next read comes 12.7 s after the write. A game that closed 1 s after QUIT then gets a reconnect. |
 | R-14 | 5 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A close after a quit command is a wish of the player"] | resolved | resolved in round 6 from fixed b598426bba4831b3d882a7fd4c1a4a0f7d4d499a | 5 |  |  | the requirement 'A close after a quit command is a wish of the player' is PARTIAL: Each scenario holds and has a test that fails without its behavior. The code breaks "at most 10 seconds after a quit command, the world SHALL go to the state `disconnected` and SHALL NOT reconnect" for one input: the journal fails for 7 tries from the input event of QUIT and then works, and the game closes 1 second after QUIT. The session reads the close 12.7 seconds after the write, so the world goes to `reconnecting` (ver-1). design.md does not list this input under Not covered. |
-| R-15 | 6 | 6 | should-fix | in-change | drift | ["artifact",["design.md","D8: A close within 10 seconds of a quit rests"],"the quit is still in its write or its write ended at most 10 seconds ago"] |  |  |  |  |  | D8 counts 10 seconds from the end of the write. The code now moves that time forward by each wait for a failed journal, so a close more than 10 seconds after the write can rest too. No decision of design.md records this. |
+| R-15 | 6 | 6 | should-fix | in-change | drift | ["artifact",["design.md","D8: A close within 10 seconds of a quit rests"],"the quit is still in its write or its write ended at most 10 seconds ago"] | deferred | ticket: https://github.com/seanb4t/mu-portal/issues/733; reason: The design text does not record that journal waits do not count to the 10 seconds after a quit command. The code and its test are right, and a design edit now needs a new review round. |  |  |  | D8 counts 10 seconds from the end of the write. The code now moves that time forward by each wait for a failed journal, so a close more than 10 seconds after the write can rest too. No decision of design.md records this. |
 
 ## Reviewed files
 
