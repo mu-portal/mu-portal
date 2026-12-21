@@ -29,7 +29,10 @@ None.
 
 ## Accepted
 
-None.
+| id | severity | disposition | reason | ticket |
+|---|---|---|---|---|
+| R-14 | blocker | deferred | mu exited early with no output in 2 of 72 single runs while several cargo commands ran at once. Both tests pass at the current commit. The cause is not known, so a follow-up issue holds it. | https://github.com/seanb4t/mu-portal/issues/731 |
+| R-15 | blocker | deferred | mu exited early with no output in 2 of 72 single runs while several cargo commands ran at once. Both tests pass at the current commit. The cause is not known, so a follow-up issue holds it. | https://github.com/seanb4t/mu-portal/issues/731 |
 
 ## Rounds
 
@@ -279,8 +282,8 @@ None.
 | R-11 | 1 | 3 | suggestion | in-change |  | ["artifact",["specs/event-journal/spec.md","Requirement: A prompt with no visible text gives no event"],"The bytes of that prompt SHALL still count as part of the unfinished line"] | resolved | resolved in round 3 from fixed 90e70406464da88ef3707754e99c06cd3e53b964 | 1 |  |  | Keepalives with no GA stay in the unfinished line, and the framer cuts that line at 64 KiB into a line event. After 16384 keepalives of ESC `[0m` with no line end between them (about 8 days at one each 45 seconds), the game gives a line of only color codes. It is an event and an empty row, and no counter shows it. This happens today too. |
 | R-12 | 1 | 3 | suggestion | in-change |  | ["artifact",["specs/journal-backup/spec.md","Requirement: A restore leaves out each prompt with no visible text"],"The other events SHALL keep their order, their ids, their origins, their worlds and each other field."] | resolved | resolved in round 3 from fixed 90e70406464da88ef3707754e99c06cd3e53b964 | 1 |  |  | The removal in a restore covers an unbounded domain, any mix of events in a backup of the version 1 or 2, and has only tests with fixed events. The move gets a property test. |
 | R-13 | 3 | 3 | blocker | in-change | false-test | ["path","crates/mu-core/tests/empty_prompt.rs",44] | fixed | 4cbd96a26e2d027aac118fe63e56864b84deabec | 3 |  |  | The helper `played` waits for any refusal of the option 99. The two keepalive tests send that request twice, before and after the last text, so the first refusal already ends the wait. The next step needs the session to have recorded the last text in the journal, and nothing proves that. Order that fails with correct code: the fake game records the first WONT 99, the test task wakes and reads the journal, and only then the session reads `Cato nods.` or `Name: `. The journal then lacks that line or prompt. |
-| R-14 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","verification-failed"],"A journal of the format 1: crates/mu-cli/tests/migrate.rs: a_journal_of_the_format_1"] |  |  |  |  |  | covered row 'A journal of the format 1' failed its verification run |
-| R-15 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","verification-failed"],"The journal id of a file outlives a restart: crates/mu-cli/tests/journal.rs: the_journal_id_of_a_file_outlives_a_restart"] |  |  |  |  |  | covered row 'The journal id of a file outlives a restart' failed its verification run |
+| R-14 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","verification-failed"],"A journal of the format 1: crates/mu-cli/tests/migrate.rs: a_journal_of_the_format_1"] | deferred | ticket: https://github.com/seanb4t/mu-portal/issues/731; reason: mu exited early with no output in 2 of 72 single runs while several cargo commands ran at once. Both tests pass at the current commit. The cause is not known, so a follow-up issue holds it. |  | operator override |  | covered row 'A journal of the format 1' failed its verification run |
+| R-15 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","verification-failed"],"The journal id of a file outlives a restart: crates/mu-cli/tests/journal.rs: the_journal_id_of_a_file_outlives_a_restart"] | deferred | ticket: https://github.com/seanb4t/mu-portal/issues/731; reason: mu exited early with no output in 2 of 72 single runs while several cargo commands ran at once. Both tests pass at the current commit. The cause is not known, so a follow-up issue holds it. |  | operator override |  | covered row 'The journal id of a file outlives a restart' failed its verification run |
 
 ## Reviewed files
 
