@@ -26,8 +26,9 @@ fn then_answered(script: Script) -> Script {
 }
 
 /// Runs `script` on `alpha/aria` until the session took each of its bytes, and gives the portal.
-async fn played(script: Script) -> Portal {
-    let game = ScriptedGame::new(then_answered(script));
+/// `script` ends with [`then_answered`], and it calls that function `answers` times in all.
+async fn played(script: Script, answers: usize) -> Portal {
+    let game = ScriptedGame::new(script);
     let setup = WorldSetup::new(
         ResolvedWorld::new(id("alpha/aria")),
         None,
@@ -41,7 +42,8 @@ async fn played(script: Script) -> Portal {
     game.wait_reads(|connections| {
         connections.iter().any(|reads| {
             let bytes: Vec<u8> = reads.iter().flat_map(|(_, read)| read.clone()).collect();
-            bytes.windows(3).any(|part| part == [IAC, WONT, SECOND])
+            let refusals = bytes.windows(3).filter(|part| *part == [IAC, WONT, SECOND]);
+            refusals.count() == answers
         })
     })
     .await;
@@ -60,7 +62,7 @@ fn from_the_game(portal: &Portal) -> Vec<(EventKind, String)> {
 #[tokio::test(start_paused = true)]
 async fn a_keepalive_of_only_a_color_code_gives_no_event() {
     let keepalive = then_answered(Script::new().send("Bryn waves.\r\n").send(RESET));
-    let portal = played(keepalive.send("Cato nods.\r\n")).await;
+    let portal = played(then_answered(keepalive.send("Cato nods.\r\n")), 2).await;
     assert_eq!(
         from_the_game(&portal),
         [
@@ -72,20 +74,20 @@ async fn a_keepalive_of_only_a_color_code_gives_no_event() {
 
 #[tokio::test(start_paused = true)]
 async fn a_prompt_of_only_spaces_gives_no_event() {
-    let portal = played(Script::new().send([b' ', b' ', IAC, GA])).await;
+    let portal = played(then_answered(Script::new().send([b' ', b' ', IAC, GA])), 1).await;
     assert_eq!(from_the_game(&portal), []);
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_part_of_an_escape_sequence_gives_no_event() {
-    let portal = played(Script::new().send(b"\x1b[3")).await;
+    let portal = played(then_answered(Script::new().send(b"\x1b[3")), 1).await;
     assert_eq!(from_the_game(&portal), []);
 }
 
 #[tokio::test(start_paused = true)]
 async fn visible_text_after_a_keepalive_gives_one_prompt() {
     let keepalive = then_answered(Script::new().send(RESET));
-    let portal = played(keepalive.send("Name: ")).await;
+    let portal = played(then_answered(keepalive.send("Name: ")), 2).await;
     assert_eq!(
         from_the_game(&portal),
         [(EventKind::Prompt, "\u{1b}[0mName: ".to_owned())]
@@ -94,7 +96,7 @@ async fn visible_text_after_a_keepalive_gives_one_prompt() {
 
 #[tokio::test(start_paused = true)]
 async fn a_prompt_of_a_control_character_gives_an_event() {
-    let portal = played(Script::new().send([7, IAC, GA])).await;
+    let portal = played(then_answered(Script::new().send([7, IAC, GA])), 1).await;
     assert_eq!(
         from_the_game(&portal),
         [(EventKind::Prompt, "\u{7}".to_owned())]
