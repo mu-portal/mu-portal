@@ -81,7 +81,9 @@ The decision page [Telemetry](/decisions/telemetry/) lists each span and metric.
 | `player` | A player or a script disconnected the world | none |
 | `stopped` | The server stopped | none |
 
-The sum `mu.keepalive.sent` counts each keepalive NOP that a world sends, with `mu.world`. The sum `mu.anti_idle.sent` counts each anti-idle line that the game of a world gets, with `mu.world`. The sum `mu.journal.failures` counts each failed try to record an event, and the sum `mu.journal.halts` counts each world that the journal disconnected. Both carry `mu.world`. While a world waits for its next attempt to connect, the gauge `mu.world.state` gives 1 for the state `reconnecting`. A `command` span whose command fails has the status `ERROR`.
+The sum `mu.keepalive.sent` counts each keepalive NOP that a world sends, with `mu.world`. The sum `mu.anti_idle.sent` counts each anti-idle line that the game of a world gets, with `mu.world`. The sum `mu.prompts.dropped` counts each prompt with no visible text that the server drops, with `mu.world`. Many games send such a prompt to keep the connection open, so a slow and steady growth is normal. A sudden growth means that the game now sends many prompts that the screen shows as empty. If a prompt that you expect is missing at the same time, report it as a bug, because the server dropped a text that it must keep.
+
+The sum `mu.journal.failures` counts each failed try to record an event, and the sum `mu.journal.halts` counts each world that the journal disconnected. Both carry `mu.world`. While a world waits for its next attempt to connect, the gauge `mu.world.state` gives 1 for the state `reconnecting`. A `command` span whose command fails has the status `ERROR`.
 
 ## What the server does not support
 

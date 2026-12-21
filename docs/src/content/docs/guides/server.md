@@ -39,7 +39,7 @@ The server records each event in its journal. By default, the journal is the fil
 
 A flag wins over its variable. A journal file with the kind `memory` is a usage error with status 2, also when the file comes from `MU_JOURNAL_FILE`.
 
-The file keeps every event across a restart, with no limit. Each journal has a journal id. A client that reads the same journal after a restart keeps its events and reads on from the next number.
+The file keeps every event across a restart, with no limit. There is one exception: the first start of a new version of mu can [remove prompts with no visible text](/guides/journal-backup/#after-an-upgrade-of-mu) from an older file. Each journal has a journal id. A client that reads the same journal after a restart keeps its events and reads on from the next number.
 
 The file has the mode 0600, and a new directory has the mode 0700. Only one server can use a file at a time.
 

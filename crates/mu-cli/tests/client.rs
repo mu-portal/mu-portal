@@ -7,12 +7,15 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 use mu_client::PortalClient;
 use mu_proto::{EventKind, Source, WorldState};
 
+use mu_core::telnet::{DO, GA, IAC, WONT};
 use mu_fake_server::{Listening, Script, ScriptedGame};
 use support::process::{
     Answers, BOUND, Look, PtyClient, PtyOn, Reaper, Relay, SERVING, ServerBuilder, ServerProcess,
     Session, TWO_WORLDS, greeting, mu_on_pty, private_tempdir, screen_after_reads, server_url,
 };
-use support::{BARE, ConfigDir, layout_file, mode, mu_async, place_of, reload, rule, stderr};
+use support::{
+    BARE, ConfigDir, game_file, layout_file, mode, mu_async, place_of, reload, rule, stderr,
+};
 
 mod support;
 
@@ -6211,4 +6214,77 @@ async fn a_reply_on_a_world_with_no_page_form() {
 async fn a_reply_with_no_text() {
     let (mut session, mut client, _held) = with_tab_in_front(&["Bob pages: hi"], "Bob").await;
     refused(&mut session, &mut client, "/tab-send", "tab-send needs").await;
+}
+
+/// Two options of telnet that no client knows. The refusal of the second one says that the
+/// session took each byte before it.
+const UNKNOWN_OPTIONS: [u8; 2] = [98, 99];
+
+/// Shows `alpha/aria`, whose game sends `text` and then `keepalive` in a later read. Gives the
+/// last row of the pane after the client handled each event of `alpha/aria`: the game of
+/// `beta/bryn` then sends a line, and the client shows the mark of that line.
+async fn last_row_after(text: &[u8], keepalive: &[u8]) -> String {
+    let refused = |script: Script| {
+        UNKNOWN_OPTIONS.into_iter().fold(script, |script, option| {
+            script.send([IAC, DO, option]).wait_for([IAC, WONT, option])
+        })
+    };
+    // The lines before `text` fill the pane, so its last row holds the newest line.
+    let lines = "a line\r\n".repeat(24);
+    let start = Script::new().wait_for("go\r\n").send(lines).send(text);
+    let script = refused(start).send(keepalive);
+    let aria = ScriptedGame::new(refused(script));
+    let bryn = ScriptedGame::new(Script::new().wait_for("go\r\n").send("Cato nods.\r\n"));
+    let (on_alpha, on_beta) = (aria.listen().await.unwrap(), bryn.listen().await.unwrap());
+    let conf = ConfigDir::tcp_world(on_alpha.addr().port(), "autoconnect = true\n")
+        .file(
+            "games/beta.toml",
+            &game_file("127.0.0.1", on_beta.addr().port(), ""),
+        )
+        .file("characters/beta/bryn.toml", "autoconnect = true\n");
+    let session = Session::start(ServerBuilder::new().arg("--config").arg(conf.path())).await;
+    let client = PtyClient::start(session.server.socket(), session.server.dir().path());
+    client
+        .wait_top("both worlds with no mark", |top| {
+            top.trim_end() == "[alpha/aria] beta/bryn"
+        })
+        .await;
+    for world in TWO_WORLDS {
+        session.server.up(world).await;
+    }
+    let server = session.server.client();
+    server.send_text("alpha/aria", "go").await.unwrap();
+    let second = [IAC, WONT, UNKNOWN_OPTIONS[1]];
+    let answered = aria.wait_reads(|connections| {
+        connections.iter().any(|reads| {
+            let bytes: Vec<u8> = reads.iter().flat_map(|(_, read)| read.clone()).collect();
+            bytes.windows(3).filter(|part| *part == second).count() == 2
+        })
+    });
+    wait_until(BOUND, "the answers after the keepalive", answered).await;
+    server.send_text("beta/bryn", "go").await.unwrap();
+    client
+        .wait_top("the mark of beta/bryn", |top| top.contains('*'))
+        .await;
+    let rows = client.rows();
+    // The editor and the rule above it are below the pane.
+    let below = BELOW_THE_EDITOR + 2;
+    // The full pane shows its scroll bar in the last column.
+    let row = &rows[rows.len() - below - 1];
+    row.trim_end_matches(['║', ' ']).to_owned()
+}
+
+#[tokio::test]
+async fn a_keepalive_after_a_line_keeps_the_last_row() {
+    assert_eq!(
+        last_row_after(b"Bryn waves.\r\n", b"\x1b[0m").await,
+        "Bryn waves."
+    );
+}
+
+#[tokio::test]
+async fn a_keepalive_after_a_prompt_keeps_the_last_row() {
+    let prompt = [b"HP 10> ".as_slice(), &[IAC, GA]].concat();
+    let keepalive = [b"\x1b[0m".as_slice(), &[IAC, GA]].concat();
+    assert_eq!(last_row_after(&prompt, &keepalive).await, "HP 10>");
 }

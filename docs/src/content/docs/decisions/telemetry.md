@@ -40,6 +40,7 @@ At the stop, each provider shuts down on a helper thread of its own, so a slow t
 | `mu.subscriber.lag` | histogram | none |
 | `mu.subscriber.lagged` | sum | none |
 | `mu.commands.dropped` | sum | `mu.world`, `mu.drop.reason` |
+| `mu.prompts.dropped` | sum | `mu.world` |
 | `mu.script.errors` | sum | `mu.world`, `mu.script.error.kind` |
 | `mu.keepalive.sent` | sum | `mu.world` |
 | `mu.anti_idle.sent` | sum | `mu.world` |

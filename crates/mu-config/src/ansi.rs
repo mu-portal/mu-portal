@@ -77,3 +77,14 @@ pub fn plain(line: &str) -> Cow<'_, str> {
     walk(line, &SCREEN, &mut sink);
     Cow::Owned(sink.0)
 }
+
+/// Whether the screen shows a character of `text` that is not white space, after the escape codes
+/// go. A control character counts, because the screen shows a sign for it. A tab does not,
+/// because the screen shows a space for it.
+///
+/// The journal holds no prompt of a game for which this gives false. So a change of this rule
+/// needs a new format of the journal, whose move removes the prompts that the new rule drops.
+#[must_use]
+pub fn has_visible_text(text: &str) -> bool {
+    !plain(text).trim().is_empty()
+}

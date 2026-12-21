@@ -1,6 +1,6 @@
 //! The task of one world: its transport, framer, hooks and handlers.
 
-use mu_config::ansi::plain;
+use mu_config::ansi::{has_visible_text, plain};
 use mu_config::stream::Streams;
 use std::borrow::Cow;
 use std::collections::VecDeque;
@@ -1233,6 +1233,16 @@ impl Session {
         );
     }
 
+    /// Adds 1 to `mu.prompts.dropped` of this world.
+    fn dropped_prompt(&self) {
+        tracing::event!(
+            target: crate::METRICS_TARGET,
+            tracing::Level::INFO,
+            mu.world = %self.parts.world,
+            "monotonic_counter.mu.prompts.dropped" = 1_u64,
+        );
+    }
+
     fn set_state(&self, state: WorldState) {
         self.set_status(WorldStatus::of(state));
     }
@@ -2069,6 +2079,7 @@ impl Session {
                         .await?;
                     }
                 }
+                Inbound::Prompt(prompt) if !has_visible_text(&prompt) => self.dropped_prompt(),
                 Inbound::Prompt(prompt) => {
                     self.record(EventKind::Prompt, Origin::System, &prompt, 0)
                         .await?;

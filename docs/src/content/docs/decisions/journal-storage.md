@@ -13,11 +13,11 @@ The crate `rusqlite` holds the database code, with the SQLite that it bundles. S
 
 Each event of the file carries a SHA3-512 hash. The hash of one event covers the hash of the event before it, so the events form a chain. At each start, the server computes the chain again. A file that does not match stops the start.
 
-Each journal has a journal id, a ULID. A ULID is an id of 26 characters, and ULIDs sort by the time of their creation. A journal file keeps its id across a restart. A memory journal gets a new id at each start. The first message of each stream carries the journal id, so a client can tell a new journal from the same journal. The id names the journal, not its history: a copy of a journal file keeps the id, and the two copies can then record different events.
+Each journal has a journal id, a ULID. A ULID is an id of 26 characters, and ULIDs sort by the time of their creation. A journal file keeps its id across a restart. The journal gets a new id only if a move to a newer format, or a restore, removes an event. A memory journal gets a new id at each start. The first message of each stream carries the journal id, so a client can tell a new journal from the same journal. The id names the journal, not its history: a copy of a journal file keeps the id, and the two copies can then record different events.
 
 ## The file
 
-The file is a SQLite database. Its `application_id` is `0x6d756a6c`, the bytes `mujl`, and its `user_version` is 3, the format. The server refuses a database with another application id or a later format. It moves a file of an older format to the format 3 before it serves, as [The move of an older format](#the-move-of-an-older-format) tells.
+The file is a SQLite database. Its `application_id` is `0x6d756a6c`, the bytes `mujl`, and its `user_version` is 4, the format. The server refuses a database with another application id or a later format. It moves a file of an older format to the format 4 before it serves, as [The move of an older format](#the-move-of-an-older-format) tells.
 
 The format is the count of the schema migrations that the file holds. The crate `rusqlite_migration` runs the migrations and keeps that count in `user_version`. A new file runs each migration on an empty database, so a new file and a moved file have the same schema.
 
@@ -210,23 +210,29 @@ The server writes in WAL mode with `synchronous = NORMAL`. A crash of the proces
 
 ## The move of an older format
 
-The server moves a file of the format 1 or of the format 2 to the format 3 at its open, with no flag and no question. It holds the lock of the file for the whole move. In the steps, `<n>` is the format of the old file. The move has these steps:
+The server moves a file of the format 1, 2 or 3 to the format 4 at its open, with no flag and no question. It holds the lock of the file for the whole move. In the steps, `<n>` is the format of the old file. The move has these steps:
 
 1. The server checks the chain of the old file by the rules of the format `<n>`. A chain that does not check stops the start, and the server writes nothing.
 2. The server copies the WAL of the old file into the file, and closes it.
 3. The server removes a `<file>.new` and a `<file>.format-<n>.part` that an earlier try left.
 4. If a `<file>.format-<n>` exists, the server compares its bytes with the old file. If they differ, the start stops, and the error says to move the copy away. The server never replaces a copy.
-5. The server copies the old file to `<file>.new`, and runs each migration that the file lacks there, in one transaction. The journal id, the creation time, each number, each event id and each origin stay.
-6. The server checks the chain of `<file>.new`. It makes sure that the new file holds the same journal id and the same first and last number as the old file.
+5. The server copies the old file to `<file>.new`, and runs each migration that the file lacks there, in one transaction. The creation time, each event id and each origin stay. The journal id and each number stay too, if the move removes no event.
+6. The server checks the chain of `<file>.new`. A good chain does not prove that the new file holds each event. So the server also compares the two files. It computes one SHA3-512 hash over the events of each file, without the prompts that the move removes. That hash covers each field but the number, the hash and the world key, which a move can change. The two hashes, the counts and the numbers before the first event must be equal. The new file must hold no prompt with no visible text. The journal id must differ if a prompt went, and must be the same if none did. If a check fails, the move fails.
 7. If no copy exists, the server copies the old file to `<file>.format-<n>.part` with the mode 0600, and renames it to `<file>.format-<n>`.
 8. The server renames `<file>.new` to the file. This rename is the only step that changes the journal file.
-9. The server writes one line to stderr. The line names the file, the two formats and the copy.
+9. The server writes one line to stderr. The line names the file, the two formats and the copy. If the move removed prompts, it also names their count.
 
-The migration to the format 2 gives each world id a new world key, and it writes each event with its new hash. The migration to the format 3 changes no event and no hash. It adds the index of the lines, and it fills the index from the events of the file. A file of the format 1 runs both migrations in one move.
+The migration to the format 2 gives each world id a new world key, and it writes each event with its new hash. The migration to the format 3 changes no event and no hash. It adds the index of the lines, and it fills the index from the events of the file.
+
+The migration to the format 4 changes no table. It removes each prompt of a game with no visible text, such as a prompt of only a color code or of spaces. Older builds recorded these prompts, which a game can send to keep the connection open. This build drops them before the journal. If the file holds one, the migration deletes it, and gives the other events numbers with no gap from the first number of the file. It computes each hash again and fills the index again. It also gives the journal a new journal id, because a client that read the old numbers must read the journal from its start. The origin of each event still names the old journal id and the old number. If the file holds no such prompt, the migration changes nothing.
+
+This is the one migration that removes events. The copy of the old file keeps them. A restore of a backup removes the same prompts by the same routine, and makes the same comparison.
+
+A file of an older format runs each migration that it lacks in one move.
 
 A failure before step 8 leaves the journal file with the bytes of the old file, and the next start runs the move again. The move needs free space for three files of the size of the journal: the old file, the new file and the copy.
 
-The server never deletes `<file>.format-<n>`. An older build of mu reads that copy, but it does not read the moved file. A copy of an earlier move stays too: after two moves, a directory can hold `<file>.format-1` and `<file>.format-2`.
+The server never deletes `<file>.format-<n>`. An older build of mu reads that copy, but it does not read the moved file. A copy of an earlier move stays too: after two moves, a directory can hold `<file>.format-2` and `<file>.format-3`.
 
 An anchor above 0 keeps its hash, because the events before it are not in the file. The server cannot compute that hash again in the new encoding.
 
@@ -284,4 +290,4 @@ The check of the chain reads the whole file at each start. SHA3-512 hashes hundr
 
 ## Source
 
-The OpenSpec change `journal-on-disk` recorded it. The OpenSpec change `world-rename` recorded the format 2, the world keys and the move of an older format. The OpenSpec change `search` recorded the format 3 and the index of the lines. The OpenSpec change `journal-backup-age` recorded the encryption of a backup.
+The OpenSpec change `journal-on-disk` recorded it. The OpenSpec change `world-rename` recorded the format 2, the world keys and the move of an older format. The OpenSpec change `search` recorded the format 3 and the index of the lines. The OpenSpec change `empty-prompt` recorded the format 4 and the comparison of a move. The OpenSpec change `journal-backup-age` recorded the encryption of a backup.

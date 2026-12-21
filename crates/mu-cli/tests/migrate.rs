@@ -57,7 +57,7 @@ async fn a_pending_journal_migration() {
     assert!(
         out.lines().any(|line| line.contains(&shown)
             && line.contains("format 1")
-            && line.contains("format 3")),
+            && line.contains("format 4")),
         "{out}"
     );
     assert!(
@@ -92,7 +92,7 @@ async fn a_journal_of_the_format_1() {
     )
     .await;
     assert!(output.status.success(), "{}", stderr(&output));
-    assert_eq!(format_of(&path), 3);
+    assert_eq!(format_of(&path), 4);
     let copy = dir.path().join("copy.db");
     fs::copy(beside(&path, ".format-1"), &copy).unwrap();
     assert_eq!(format_of(&copy), 1);
@@ -108,6 +108,25 @@ async fn a_journal_of_the_format_1() {
         panic!("no Hello");
     };
     assert_eq!((hello.first_seq, hello.last_seq), (1, 5));
+}
+
+#[tokio::test]
+async fn the_line_of_the_verb_with_a_removal() {
+    let dir = private_tempdir();
+    let path = dir.path().join("j.db");
+    write_journal_fixture("journal-format-3-prompts.db", &path);
+    let output = migrate(
+        dir.path(),
+        &["--apply", "--journal-file", path.to_str().unwrap()],
+    )
+    .await;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let out = stdout(&output);
+    let parts = ["format 3", "format 4", "3 prompts with no visible text"];
+    let moved = out
+        .lines()
+        .filter(|line| parts.iter().all(|part| line.contains(part)));
+    assert_eq!(moved.count(), 1, "{out}");
 }
 
 #[tokio::test]
@@ -274,7 +293,7 @@ async fn a_failed_directory_keeps_the_line_of_the_journal() {
     )
     .await;
     fs::set_permissions(&conf, fs::Permissions::from_mode(0o700)).unwrap();
-    assert_eq!(format_of(&path), 3);
+    assert_eq!(format_of(&path), 4);
     assert!(
         stdout(&output).contains(&path.display().to_string())
             && stderr(&output).contains(&conf.display().to_string())

@@ -79,7 +79,7 @@ pub const STOP_WITH_PID: &str = "MU_STOP_WITH_PID";
 /// developer never reach a test, and the host name of the machine is never the device. They also
 /// remove each variable whose name starts with `OTEL_`, so that the telemetry of the developer
 /// never reaches a test, and `COLORTERM`, so that each test of 24-bit colors sets it. They point
-/// `XDG_CACHE_HOME` at a directory of the tests. They set
+/// `XDG_CACHE_HOME` and `XDG_DATA_HOME` at directories of the tests. They set
 /// [`STOP_WITH_PID`] to the id of the test process, so that each server stops when the test ends.
 pub fn test_env() -> Vec<(OsString, Option<OsString>)> {
     let mut changes: Vec<(OsString, Option<OsString>)> = vec![
@@ -90,6 +90,12 @@ pub fn test_env() -> Vec<(OsString, Option<OsString>)> {
         // its own file.
         ("MU_JOURNAL_FILE".into(), None),
         ("MU_JOURNAL_KIND".into(), Some("memory".into())),
+        // A test that removes the kind, and names no file, gets the default file under this
+        // directory. `mu migrate --apply` and `mu doctor --fix` write to that file.
+        (
+            "XDG_DATA_HOME".into(),
+            Some(empty_data_dir().into_os_string()),
+        ),
         ("MU_DEVICE".into(), Some(TEST_DEVICE.into())),
         // A test that writes a script and then reloads never races a pass of the watcher. The
         // tests of the watcher turn it on.
@@ -129,6 +135,14 @@ fn cache_dir() -> PathBuf {
 pub fn empty_config_dir() -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("empty-config");
     fs::create_dir_all(&dir).expect("the empty configuration directory is created");
+    dir
+}
+
+/// The data directory of [`test_env`]. A test that makes a journal at the default path sets an
+/// `XDG_DATA_HOME` of its own, so this directory stays empty.
+fn empty_data_dir() -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("empty-data");
+    fs::create_dir_all(&dir).expect("the empty data directory is created");
     dir
 }
 

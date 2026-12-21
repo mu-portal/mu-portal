@@ -46,7 +46,7 @@ The journal file is the first kind of stored data with a migration. The server r
 
 The crate `rusqlite_migration` runs the schema migrations of the journal. The file `crates/mu-core/src/journal/migrate.rs` holds one list of migrations, and that list is the only source of the schema. The format of a journal file is the count of the migrations that it holds, which SQLite keeps as `user_version`. To change the schema, add one migration to the end of the list. Never change a migration that a release shipped.
 
-A migration never changes the journal file in its place. The server checks the hash chain of the old file first. Then it writes the new journal to `<file>.new`, and checks the new chain. It keeps a copy of the old file as `<file>.format-<n>`, where `<n>` is the old format. Last, it renames `<file>.new` to the file. The decision [Journal storage](/decisions/journal-storage/) lists each step.
+A migration never changes the journal file in its place. The server checks the hash chain of the old file first. Then it writes the new journal to `<file>.new`, and checks the new chain. It compares the events of the two files, because a good chain does not prove that the new file holds each event. A migration that loses an event, or changes a field that it must keep, fails here and leaves the old file as it was. If a migration removes or changes events on purpose, change the comparison in `crates/mu-core/src/journal/file.rs` with it. The server then keeps a copy of the old file as `<file>.format-<n>`, where `<n>` is the old format. Last, it renames `<file>.new` to the file. The decision [Journal storage](/decisions/journal-storage/) lists each step.
 
 Two functions of the module `mu_core::journal::migrate` are the whole interface:
 

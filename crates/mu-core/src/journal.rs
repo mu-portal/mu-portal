@@ -423,6 +423,15 @@ pub enum RestoreError {
     Swapped(String),
 }
 
+/// What a restore put in the place of the journal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Restored {
+    /// The head of the restored journal.
+    pub head: Head,
+    /// The count of the prompts with no visible text that the restore left out.
+    pub dropped_prompts: u64,
+}
+
 /// A restore that takes the events of a backup, one at a time, after its header.
 pub trait Restore: Send {
     /// Checks the next event of the backup against the chain and keeps it. After an error, the
@@ -433,13 +442,14 @@ pub trait Restore: Send {
     /// [`RestoreError::BadEvent`] for an event that does not check.
     fn event(&mut self, stored: &StoredEvent) -> Result<(), RestoreError>;
 
-    /// Checks the end of the chain, and puts the restored journal in the place of the journal.
-    /// Each open live receiver then ends.
+    /// Checks the end of the chain, leaves out each prompt of a game with no visible text, and puts
+    /// the restored journal in the place of the journal. If a prompt goes, the journal has a new id
+    /// and new numbers. Each open live receiver then ends.
     ///
     /// # Errors
     ///
     /// A [`RestoreError`]. The journal stays as it was, except after [`RestoreError::Swapped`].
-    fn finish(self: Box<Self>) -> Result<Head, RestoreError>;
+    fn finish(self: Box<Self>) -> Result<Restored, RestoreError>;
 }
 
 /// The record of every event of the server, in order.
@@ -503,9 +513,11 @@ pub trait Journal: Send + Sync + 'static {
     /// The last sequence number, or 0 for an empty journal.
     fn last(&self) -> Seq;
 
-    /// The id of this journal. A journal file keeps it across a reopen, and only a restore
-    /// changes it, to the id of the backup. The id names the journal, not its history: a copy of
-    /// a journal file keeps the id, but the two copies can then record different events.
+    /// The id of this journal. A journal file keeps it across a reopen, and a restore
+    /// changes it to the id of the backup. But a move to the format 4 or a restore that removes a
+    /// prompt with no visible text gives the journal a new id. The id names the journal, not its
+    /// history: a copy of a journal file keeps the id, but the two copies can then record
+    /// different events.
     fn journal_id(&self) -> Ulid;
 
     /// The file that keeps this journal, or none for a journal in memory.

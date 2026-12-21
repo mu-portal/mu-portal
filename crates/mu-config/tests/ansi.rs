@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use mu_config::ansi::{SCREEN, Sink, plain, walk};
+use mu_config::ansi::{SCREEN, Sink, has_visible_text, plain, walk};
 
 #[derive(Default)]
 struct Seen {
@@ -72,4 +72,21 @@ fn plain_shows_a_tab_as_a_space() {
 #[test]
 fn plain_borrows_a_line_with_no_escape() {
     assert!(matches!(plain("[Public] hi"), Cow::Borrowed(_)));
+}
+
+#[test]
+fn visible_text() {
+    for (text, visible) in [
+        ("", false),
+        ("  ", false),
+        ("\t", false),
+        ("\u{1b}[0m", false),
+        ("\u{1b}[0m\u{1b}[0m", false),
+        ("\u{1b}[3", false),
+        ("\u{7}", true),
+        ("Name: ", true),
+        ("\u{1b}[0mName: ", true),
+    ] {
+        assert_eq!(has_visible_text(text), visible, "{text:?}");
+    }
 }
