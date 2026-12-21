@@ -405,7 +405,8 @@ fn load_worlds(
             std::env::var_os("HOME"),
         ));
     // A restart after a restore keeps the flag, and its journal then holds events: the wait
-    // was for the restore that already happened.
+    // was for the restore that already happened. After a restore of a backup that leaves no event,
+    // the server waits again.
     let mut wait_for_restore = args.wait_for_restore;
     if let Some(shown) = dir.map(shown_dir) {
         builder = builder.shown_dir(shown);

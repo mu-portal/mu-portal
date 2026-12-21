@@ -21,6 +21,14 @@
 //! format 2 made it, by the steps 1, 3 and 5, with the same five events. That file is
 //! `journal-format-2.db`.
 //!
+//! The files `journal-format-3.db.hex`, `journal-format-3-prompts.db.hex` and
+//! `journal-backup-v2-prompts.jsonl` are old data of the last build that writes the journal
+//! format 3. The steps 1, 3 and 5 made the first one, with the same five events. The second one
+//! has seven events of `alpha/aria`, but the third is of `beta/bryn`: the line `Welcome, aria.`,
+//! a prompt of the color reset ESC `[0m`, the line `Welcome, bryn.`, the prompt `HP 10> `, a
+//! prompt of two color resets, the input `look`, and a prompt of two spaces. Step 4 made the
+//! backup from the second one.
+//!
 //! The worlds and each text are made up. Each test works on a copy in a temporary directory.
 
 use std::fs;
@@ -29,7 +37,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use mu_proto::__buffa::oneof::subscribe_response::Message;
-use mu_proto::{EventKind, Hello, Source};
+use mu_proto::{EventKind, Hello, SearchLinesRequest, Source};
 use rusqlite::Connection;
 use rusqlite::config::DbConfig;
 use rustix::process::Signal;
@@ -38,7 +46,7 @@ use tempfile::TempDir;
 use ulid::Ulid;
 
 use support::process::{BOUND, ServerBuilder, ServerProcess, private_tempdir, wait_until};
-use support::{journal_fixture, mode, stderr, write_journal_fixture};
+use support::{BASE_GAME, ConfigDir, journal_fixture, mode, stderr, write_journal_fixture};
 
 mod support;
 
@@ -60,6 +68,12 @@ fn format_1() -> (Arc<TempDir>, PathBuf) {
 /// A new private directory with the format 2 journal of five events as `j.db`.
 fn format_2() -> (Arc<TempDir>, PathBuf) {
     copy_of("journal-format-2.db")
+}
+
+/// A new private directory with the format 3 journal of seven events as `j.db`. The events 2, 5
+/// and 7 are prompts with no visible text.
+fn with_empty_prompts() -> (Arc<TempDir>, PathBuf) {
+    copy_of("journal-format-3-prompts.db")
 }
 
 /// The path `<path><suffix>`.
@@ -164,9 +178,9 @@ fn old_rows(path: &Path) -> Vec<OldRow> {
     )
 }
 
-/// The rows of the format 2 file at `path`, in order, each with the id of its world. The read
-/// works on a copy, so the file keeps its bytes.
-fn rows_of_format_2(path: &Path) -> Vec<OldRow> {
+/// The rows of the file of the format 2 or later at `path`, in order, each with the id of its
+/// world. The read works on a copy, so the file keeps its bytes.
+fn rows_of(path: &Path) -> Vec<OldRow> {
     rows_with(
         path,
         "SELECT e.seq, e.id, e.origin_journal, e.origin_seq, w.name, e.kind, e.source, e.text, \
@@ -235,6 +249,7 @@ fn hash_of_format_1(previous: &[u8], row: &OldRow) -> Vec<u8> {
 fn kind_name(kind: EventKind) -> &'static str {
     match kind {
         EventKind::EVENT_KIND_LINE => "line",
+        EventKind::EVENT_KIND_PROMPT => "prompt",
         EventKind::EVENT_KIND_INPUT => "input",
         other => panic!("the fixture holds no {other:?}"),
     }
@@ -289,14 +304,14 @@ async fn a_journal_of_the_format_1_opens() {
     assert_ne!(fs::metadata(&path).unwrap().ino(), inode);
     held_by(&server, &old).await;
     stop(server).await;
-    assert_eq!(format_of(&path), 3);
+    assert_eq!(format_of(&path), 4);
 }
 
-/// Checks that the stream of `server` gives five events, and that each one has the number, the
-/// id, the world, the kind, the source, the text and the time of its row of `old`.
+/// Checks that the stream of `server` gives one event for each row of `old`, and that each one has
+/// the number, the id, the world, the kind, the source, the text and the time of its row.
 async fn held_by(server: &ServerProcess, old: &[OldRow]) {
     let seen = events(server).await;
-    assert_eq!(seen.len(), 5);
+    assert_eq!(seen.len(), old.len());
     for (row, event) in old.iter().zip(&seen) {
         assert_eq!(
             (
@@ -334,12 +349,105 @@ fn fixture_copy_for_read(dir: &TempDir) -> PathBuf {
 async fn a_journal_of_the_format_2() {
     let (dir, path) = format_2();
     let id = journal_id(&path);
-    let old = rows_of_format_2(&path);
+    let old = rows_of(&path);
     let server = on(&dir, &path).start().await;
     assert_eq!(hello(&server).await.journal_id, id);
     held_by(&server, &old).await;
     stop(server).await;
-    assert_eq!(format_of(&path), 3);
+    assert_eq!(format_of(&path), 4);
+}
+
+#[tokio::test]
+async fn a_journal_of_the_format_3() {
+    let (dir, path) = copy_of("journal-format-3.db");
+    let id = journal_id(&path);
+    let old = rows_of(&path);
+    assert_eq!((format_of(&path), old.len()), (3, 5));
+    let server = on(&dir, &path).start().await;
+    assert_eq!(hello(&server).await.journal_id, id);
+    held_by(&server, &old).await;
+    stop(server).await;
+    assert_eq!(format_of(&path), 4);
+}
+
+// The move to the format 4 removes each prompt with no visible text
+
+#[tokio::test]
+async fn a_journal_of_the_format_3_with_empty_prompts() {
+    let (dir, path) = with_empty_prompts();
+    let mut kept = rows_of(&path);
+    assert_eq!((format_of(&path), kept.len()), (3, 7));
+    kept.retain(|row| [1, 3, 4, 6].contains(&row.seq));
+    for (row, seq) in kept.iter_mut().zip(1..) {
+        row.seq = seq;
+    }
+    let server = on(&dir, &path).start().await;
+    held_by(&server, &kept).await;
+    stop(server).await;
+    let origins = |rows: &[OldRow]| -> Vec<(Vec<u8>, i64)> {
+        rows.iter()
+            .map(|row| (row.origin_journal.clone(), row.origin_seq))
+            .collect()
+    };
+    let moved = rows_of(&path);
+    assert_eq!(origins(&moved), origins(&kept));
+    assert_eq!(
+        moved.iter().map(|row| row.origin_seq).collect::<Vec<_>>(),
+        [1, 3, 4, 6]
+    );
+}
+
+#[tokio::test]
+async fn the_next_event_after_a_removal() {
+    let (dir, path) = with_empty_prompts();
+    let server = on(&dir, &path).fake_worlds(&[WORLD]).start().await;
+    holds(&server, 5).await;
+    let fifth = events(&server).await.remove(4);
+    assert_eq!((fifth.seq, fifth.world.as_str()), (5, WORLD));
+    stop(server).await;
+    // The start checks the chain of the file.
+    let server = on(&dir, &path).start().await;
+    assert!(hello(&server).await.last_seq >= 5);
+}
+
+#[tokio::test]
+async fn a_search_after_a_removal() {
+    let (dir, path) = with_empty_prompts();
+    // A search needs a world of the configuration. This one never connects, so it records no line.
+    let conf = ConfigDir::empty()
+        .file("games/beta.toml", BASE_GAME)
+        .file("characters/beta/bryn.toml", "");
+    let server = on(&dir, &path)
+        .arg("--config")
+        .arg(conf.path())
+        .start()
+        .await;
+    let request = SearchLinesRequest {
+        world: "beta/bryn".to_owned(),
+        query: "Welcome".to_owned(),
+        ..Default::default()
+    };
+    let reply = server.client().search_lines(request).await.unwrap();
+    let found: Vec<_> = reply
+        .events
+        .iter()
+        .map(|event| (event.seq, event.text.as_str()))
+        .collect();
+    assert_eq!(found, [(2, "Welcome, bryn.")]);
+}
+
+#[tokio::test]
+async fn a_removal_gives_a_new_journal_id() {
+    let (dir, path) = with_empty_prompts();
+    let id = journal_id(&path);
+    let server = on(&dir, &path).start().await;
+    let new = hello(&server).await.journal_id;
+    assert_eq!(new.len(), 26);
+    assert_ne!(new, id);
+    stop(server).await;
+    let second = &rows_of(&path)[1];
+    let origin = Ulid::from_bytes(second.origin_journal.clone().try_into().unwrap());
+    assert_eq!((origin.to_string(), second.origin_seq), (id, 3));
 }
 
 #[tokio::test]
@@ -365,7 +473,7 @@ async fn an_empty_journal_of_the_format_1_opens() {
     let hello = hello(&server).await;
     assert_eq!((hello.journal_id, hello.last_seq), (id, 0));
     stop(server).await;
-    assert_eq!(format_of(&path), 3);
+    assert_eq!(format_of(&path), 4);
 }
 
 // A migration checks the old chain first
@@ -427,6 +535,19 @@ async fn the_copy_of_a_file_of_the_format_2() {
     fs::copy(&copy, &read).unwrap();
     assert_eq!(format_of(&read), 2);
     assert!(!beside(&path, ".format-1").exists());
+}
+
+#[tokio::test]
+async fn the_copy_keeps_the_removed_prompts() {
+    let (dir, path) = with_empty_prompts();
+    let server = on(&dir, &path).start().await;
+    stop(server).await;
+    let copy = beside(&path, ".format-3");
+    assert_eq!(mode(&copy), 0o600);
+    assert_eq!(
+        fs::read(&copy).unwrap(),
+        journal_fixture("journal-format-3-prompts.db")
+    );
 }
 
 #[tokio::test]
@@ -546,7 +667,7 @@ async fn a_migration_that_fails_on_the_new_file_keeps_the_old_file() {
         .unwrap();
     let text = refused(on(&dir, &path), &path).await;
     assert!(
-        text.contains(&format!("{}: ", path.display())) && text.contains("format 3"),
+        text.contains(&format!("{}: ", path.display())) && text.contains("format 4"),
         "{text}"
     );
     assert!(!beside(&path, ".format-1").exists());
@@ -613,7 +734,7 @@ async fn a_directory_that_does_not_sync_keeps_the_line() {
     let lines = server.stderr();
     let moved: Vec<&String> = lines
         .iter()
-        .filter(|line| line.contains("format 1") && line.contains("format 3"))
+        .filter(|line| line.contains("format 1") && line.contains("format 4"))
         .collect();
     assert_eq!(moved.len(), 1, "{lines:?}");
     assert!(
@@ -638,7 +759,7 @@ async fn the_line_of_a_migration() {
     let line = &lines[0];
     assert!(
         line.contains(&path.display().to_string())
-            && line.contains("format 3")
+            && line.contains("format 4")
             && line.contains(&copy.display().to_string()),
         "{line}"
     );
@@ -660,9 +781,48 @@ async fn the_line_of_a_move_from_the_format_2() {
     let line = &lines[0];
     assert!(
         line.contains(&path.display().to_string())
-            && line.contains("format 3")
+            && line.contains("format 4")
             && line.contains(&copy.display().to_string()),
         "{line}"
+    );
+}
+
+/// The lines of stderr of a server that starts on `path` and stops.
+async fn lines_of_a_start(dir: &Arc<TempDir>, path: &Path) -> Vec<String> {
+    let mut server = on(dir, path).start().await;
+    server.signal(Signal::TERM);
+    server.wait_exit().await;
+    server.stderr()
+}
+
+#[tokio::test]
+async fn the_line_of_the_server_with_a_removal() {
+    let (dir, path) = with_empty_prompts();
+    let lines = lines_of_a_start(&dir, &path).await;
+    let copy = beside(&path, ".format-3").display().to_string();
+    let parts = [
+        "format 3",
+        "format 4",
+        "3 prompts with no visible text",
+        &copy,
+    ];
+    let moved = lines
+        .iter()
+        .filter(|line| parts.iter().all(|part| line.contains(part)));
+    assert_eq!(moved.count(), 1, "{lines:?}");
+}
+
+#[tokio::test]
+async fn the_line_of_a_move_with_no_removal() {
+    let (dir, path) = format_2();
+    let lines = lines_of_a_start(&dir, &path).await;
+    assert!(
+        lines.iter().any(|line| line.contains("format 2")),
+        "{lines:?}"
+    );
+    assert!(
+        !lines.iter().any(|line| line.contains("no visible text")),
+        "{lines:?}"
     );
 }
 
@@ -678,10 +838,10 @@ async fn no_line_for_a_current_file() {
     let lines: Vec<String> = server
         .stderr()
         .into_iter()
-        .filter(|line| line.contains("format 2"))
+        .filter(|line| line.contains("format 3"))
         .collect();
     assert_eq!(lines, Vec::<String>::new());
-    assert!(!beside(&path, ".format-2").exists());
+    assert!(!beside(&path, ".format-3").exists());
 }
 
 // A journal file of a later format stops the start
@@ -694,13 +854,13 @@ async fn a_journal_of_a_later_format_stops_the_start() {
     stop(server).await;
     Connection::open(&path)
         .unwrap()
-        .pragma_update(None, "user_version", 4)
+        .pragma_update(None, "user_version", 5)
         .unwrap();
     let text = refused(on(&dir, &path), &path).await;
     assert!(
         text.contains(&path.display().to_string())
-            && text.contains("format 4")
-            && text.contains("format 3"),
+            && text.contains("format 5")
+            && text.contains("format 4"),
         "{text}"
     );
 }

@@ -91,10 +91,12 @@ impl Setup {
         self.run(&["hello"]).await
     }
 
-    /// Starts the server and waits for the greeting of `alpha/aria`.
+    /// Starts the server and waits until `alpha/aria` takes a line. The greeting alone does not
+    /// prove that, because a journal file can hold the greeting of an earlier server.
     async fn start(self) -> Session {
         let mut session = Session::start(self.builder).await;
         session.welcome("alpha/aria").await;
+        session.server.up("alpha/aria").await;
         session
     }
 
@@ -902,7 +904,7 @@ async fn span_of_a_migration() {
     let span = span_of_the_move("journal-format-1.db").await;
     assert_eq!(
         formats(&span),
-        (Some(Value::IntValue(1)), Some(Value::IntValue(3)))
+        (Some(Value::IntValue(1)), Some(Value::IntValue(4)))
     );
     // The span names no path and no text of an event, in its attributes and in its events.
     let shown = format!("{:?} {:?}", span.attributes, span.events);
@@ -917,7 +919,16 @@ async fn the_span_of_a_move_from_the_format_2() {
     let span = span_of_the_move("journal-format-2.db").await;
     assert_eq!(
         formats(&span),
-        (Some(Value::IntValue(2)), Some(Value::IntValue(3)))
+        (Some(Value::IntValue(2)), Some(Value::IntValue(4)))
+    );
+}
+
+#[tokio::test]
+async fn the_span_of_a_move_from_the_format_3() {
+    let span = span_of_the_move("journal-format-3.db").await;
+    assert_eq!(
+        formats(&span),
+        (Some(Value::IntValue(3)), Some(Value::IntValue(4)))
     );
 }
 

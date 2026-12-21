@@ -77,7 +77,8 @@ pub enum Cause {
 }
 
 impl Cause {
-    /// Whether the world connects again, with a reconnect that is not off.
+    /// Whether this cause lets the world connect again, with a reconnect that is not off. A quit
+    /// command can still keep the world down after `Closed` or `Lost`.
     #[must_use]
     pub fn reconnects(self) -> bool {
         !matches!(self, Self::Requested(_) | Self::Journal | Self::Refused)

@@ -228,7 +228,7 @@ async fn a_journal_of_a_later_format() {
     current_journal(&journal);
     Connection::open(&journal)
         .unwrap()
-        .pragma_update(None, "user_version", 4)
+        .pragma_update(None, "user_version", 5)
         .unwrap();
     let output = doctor(
         &path.join("s.sock"),
@@ -238,7 +238,7 @@ async fn a_journal_of_a_later_format() {
     .await;
     holds(
         &line_of(&output, "journal"),
-        &["problem", show(&journal), "format 4"],
+        &["problem", show(&journal), "format 5"],
     );
 }
 
@@ -267,7 +267,7 @@ async fn a_current_journal() {
         &[FILE_JOURNAL],
     )
     .await;
-    holds(&line_of(&output, "journal"), &["ok", "format 3"]);
+    holds(&line_of(&output, "journal"), &["ok", "format 4"]);
 }
 
 #[tokio::test]
@@ -491,7 +491,7 @@ async fn a_fix_of_an_old_journal() {
         .unwrap()
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(user_version, 3);
+    assert_eq!(user_version, 4);
     assert!(path.join("j.db.format-1").exists());
 }
 
@@ -568,7 +568,7 @@ async fn a_failed_fix_lets_the_next_fix_run() {
     fs::set_permissions(&conf, fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(mode(&run), 0o700);
     holds(&line_of(&output, "socket"), &["ok"]);
-    holds(&line_of(&output, "journal"), &["ok", "format 3"]);
+    holds(&line_of(&output, "journal"), &["ok", "format 4"]);
     holds(&stderr(&output), &[show(&conf)]);
 }
 

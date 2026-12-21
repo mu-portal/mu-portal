@@ -11,6 +11,7 @@ use age::stream::StreamWriter;
 use clap::{Args, Subcommand};
 use futures::{Stream, StreamExt as _};
 use mu_client::PortalClient;
+use mu_core::journal::migrate::empty_prompts;
 use mu_proto as proto;
 use proto::__buffa::oneof::backup_journal_response::Part as BackupPart;
 use proto::__buffa::oneof::restore_journal_request::Part as RestorePart;
@@ -291,10 +292,15 @@ fn restore(
             None => format!("{shown}: {error}"),
         }
     })?;
-    Ok(format!(
+    let restored = format!(
         "{shown}: {} events restored to the journal {}",
         answer.events, answer.journal_id
-    ))
+    );
+    if answer.dropped_prompts == 0 {
+        return Ok(restored);
+    }
+    let prompts = empty_prompts(answer.dropped_prompts);
+    Ok(format!("{restored}\n{shown}: left out {prompts}"))
 }
 
 /// The messages of a restore: the header, then each event line of `lines`, from line 2. The

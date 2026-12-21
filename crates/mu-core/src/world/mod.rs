@@ -5,6 +5,7 @@ use crate::rules::Rules;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use fancy_regex::Regex;
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
@@ -105,6 +106,8 @@ impl Default for WorldDefaults {
                 initial: 1,
                 max: 60,
                 attempts: 30,
+                secret_factor: Backoff::SECRET_FACTOR,
+                secret_max: Backoff::SECRET_MAX,
             },
             images_mode: ImagesMode::Off,
         }
@@ -397,6 +400,34 @@ impl Default for AntiIdle {
     }
 }
 
+/// The pattern of the line that asks the game to close the connection. A clone is cheap.
+#[derive(Clone, Debug)]
+pub struct QuitPattern(Regex);
+
+impl QuitPattern {
+    /// The pattern `text`, with the syntax and the limits of the pattern of a line rule. An empty
+    /// text gives a pattern that matches each line, so the caller drops an empty text first.
+    ///
+    /// # Errors
+    ///
+    /// A [`FieldError`] for a text that does not compile.
+    pub fn new(text: &str) -> Result<Self, FieldError> {
+        check::name_pattern("quit_pattern", text, false).map(Self)
+    }
+
+    /// The regex.
+    #[must_use]
+    pub fn regex(&self) -> &Regex {
+        &self.0
+    }
+}
+
+impl PartialEq for QuitPattern {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.as_str() == other.0.as_str()
+    }
+}
+
 /// The value of `reconnect.mode`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -408,29 +439,41 @@ pub enum ReconnectMode {
     Off,
 }
 
-/// A wait that doubles with each attempt up to a cap, with an extra time that grows with the
-/// attempt.
+/// A wait that grows by a factor with each attempt up to a cap, with an extra time that grows
+/// with the attempt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Exponential {
     first: Duration,
     cap: Duration,
+    factor: u32,
 }
 
 impl Exponential {
-    /// A wait whose base starts at `first` and never passes `cap`, before the extra time of
-    /// [`Exponential::wait`].
+    /// A wait whose base starts at `first`, doubles with each attempt, and never passes `cap`,
+    /// before the extra time of [`Exponential::wait`].
     #[must_use]
     pub const fn new(first: Duration, cap: Duration) -> Self {
-        Self { first, cap }
+        Self {
+            first,
+            cap,
+            factor: 2,
+        }
     }
 
-    /// The wait before the attempt `attempt`, from 1: `min(first * 2^(attempt-1), cap)`, plus an
+    /// The same wait, with a base that grows by `factor` with each attempt.
+    #[must_use]
+    const fn with_factor(self, factor: u32) -> Self {
+        Self { factor, ..self }
+    }
+
+    /// The wait before the attempt `attempt`, from 1: `min(first * factor^(attempt-1), cap)`, plus an
     /// extra time. `draw` sets the extra time, from 0 for none to `u32::MAX` for
     /// `min(0.05 * attempt, 0.20)` times the wait. Attempt 0 counts as attempt 1.
     #[must_use]
     pub fn wait(&self, attempt: u32, draw: u32) -> Duration {
-        let base = 1_u32
-            .checked_shl(attempt.saturating_sub(1))
+        let base = self
+            .factor
+            .checked_pow(attempt.saturating_sub(1))
             .and_then(|power| self.first.checked_mul(power))
             .map_or(self.cap, |wait| wait.min(self.cap));
         let share = (0.05 * f64::from(attempt.max(1))).min(0.20);
@@ -442,27 +485,64 @@ impl Exponential {
 /// The waits of a reconnect: the first wait and the cap, in seconds, and the number of failed
 /// attempts in a row before the world stops. The first wait is from 1 to 3600 and not greater
 /// than the cap, the cap is from 1 to 86400, and the attempts are from 0 to 10000. With 0
-/// attempts, the world never stops.
+/// attempts, the world never stops. The waits after failed reads of the secret start at the first
+/// wait too, but have their own factor, from 1 to 10, and their own cap, from 1 to 86400.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Backoff {
     initial: u32,
     max: u32,
     attempts: u32,
+    secret_factor: u32,
+    secret_max: u32,
 }
 
 impl Backoff {
-    /// A backoff from `initial` seconds up to `max` seconds, which stops after `attempts`.
+    /// The default of `reconnect.secret_factor`.
+    const SECRET_FACTOR: u32 = 4;
+
+    /// The default of `reconnect.secret_max`, in seconds.
+    const SECRET_MAX: u32 = 600;
+
+    /// A backoff from `initial` seconds up to `max` seconds, which stops after `attempts`. The
+    /// waits after a failed read of the secret have the default factor and the default cap.
     ///
     /// # Errors
     ///
     /// A [`FieldError`] when a value is out of its range, or `initial` is greater than `max`.
     pub fn new(initial: u32, max: u32, attempts: u32) -> Result<Self, FieldError> {
-        check::check_reconnect(Some(initial), Some(max), Some(attempts))?;
+        check::check_reconnect(&ReconnectFields {
+            initial: Some(initial),
+            max: Some(max),
+            attempts: Some(attempts),
+            ..ReconnectFields::default()
+        })?;
         check::check_first_wait(initial, max)?;
         Ok(Self {
             initial,
             max,
             attempts,
+            secret_factor: Self::SECRET_FACTOR,
+            secret_max: Self::SECRET_MAX,
+        })
+    }
+
+    /// The same backoff, whose waits after failed reads of the secret grow by `factor` up to
+    /// `max` seconds. The cap can be less than the first wait, and each wait is then the cap plus
+    /// the extra time.
+    ///
+    /// # Errors
+    ///
+    /// A [`FieldError`] when a value is out of its range.
+    pub fn with_secret(self, factor: u32, max: u32) -> Result<Self, FieldError> {
+        check::check_reconnect(&ReconnectFields {
+            secret_factor: Some(factor),
+            secret_max: Some(max),
+            ..ReconnectFields::default()
+        })?;
+        Ok(Self {
+            secret_factor: factor,
+            secret_max: max,
+            ..self
         })
     }
 
@@ -472,7 +552,7 @@ impl Backoff {
         self.initial
     }
 
-    /// The cap of each wait, in seconds.
+    /// The cap of each wait after a drop or a failed connect, in seconds.
     #[must_use]
     pub fn max(&self) -> u32 {
         self.max
@@ -484,14 +564,40 @@ impl Backoff {
         self.attempts
     }
 
-    /// The wait before the attempt `attempt`, from 1: see [`Exponential::wait`].
+    /// The factor between two waits after failed reads of the secret.
     #[must_use]
-    pub fn wait(&self, attempt: u32, draw: u32) -> Duration {
+    pub fn secret_factor(&self) -> u32 {
+        self.secret_factor
+    }
+
+    /// The cap of each wait after a failed read of the secret, in seconds.
+    #[must_use]
+    pub fn secret_max(&self) -> u32 {
+        self.secret_max
+    }
+
+    /// The wait after the drop or the failed connect `failures` in a row, from 1: see
+    /// [`Exponential::wait`].
+    #[must_use]
+    pub fn wait(&self, failures: u32, draw: u32) -> Duration {
+        self.waits(self.max).wait(failures, draw)
+    }
+
+    /// The wait after the failed read `reads` of the secret in a row, from 1: see
+    /// [`Exponential::wait`].
+    #[must_use]
+    pub fn secret_wait(&self, reads: u32, draw: u32) -> Duration {
+        self.waits(self.secret_max)
+            .with_factor(self.secret_factor)
+            .wait(reads, draw)
+    }
+
+    /// The waits from the first wait up to `cap` seconds.
+    fn waits(&self, cap: u32) -> Exponential {
         Exponential::new(
             Duration::from_secs(u64::from(self.initial)),
-            Duration::from_secs(u64::from(self.max)),
+            Duration::from_secs(u64::from(cap)),
         )
-        .wait(attempt, draw)
     }
 
     /// Whether a connection that stayed up for `up` starts the count of attempts again.
@@ -517,12 +623,12 @@ pub enum Reconnect {
 }
 
 impl Reconnect {
-    /// The wait before the attempt `attempt`, as [`Backoff::wait`] gives it, or none with no
-    /// reconnect.
+    /// The wait after the drop or the failed connect `failures` in a row, as [`Backoff::wait`]
+    /// gives it, or none with no reconnect.
     #[must_use]
-    pub fn wait(&self, attempt: u32, draw: u32) -> Option<Duration> {
+    pub fn wait(&self, failures: u32, draw: u32) -> Option<Duration> {
         match self {
-            Self::Backoff(backoff) => Some(backoff.wait(attempt, draw)),
+            Self::Backoff(backoff) => Some(backoff.wait(failures, draw)),
             Self::Off => None,
         }
     }
@@ -596,6 +702,9 @@ pub struct ResolvedWorld {
     /// The text that the game reads as a line break inside one command, or none for a world
     /// that takes only a text of one line.
     pub line_break: Option<LineBreak>,
+    /// The pattern of the line that asks the game to close the connection, or none for a world
+    /// with no quit command.
+    pub quit_pattern: Option<QuitPattern>,
     /// The login, or none for a world that logs in by hand.
     pub login: Option<Login>,
     /// The keepalive, or none for the mode `off`.
@@ -656,6 +765,7 @@ impl ResolvedWorld {
             rows: defaults.rows,
             match_kib: defaults.match_kib,
             line_break: None,
+            quit_pattern: None,
             login: None,
             keepalive: None,
             anti_idle: AntiIdle::default(),
@@ -697,6 +807,7 @@ impl ResolvedWorld {
             rows,
             match_kib,
             line_break,
+            quit_pattern,
             login,
             keepalive,
             anti_idle,
@@ -714,6 +825,7 @@ impl ResolvedWorld {
             || *rows != old.rows
             || *match_kib != old.match_kib
             || *line_break != old.line_break
+            || *quit_pattern != old.quit_pattern
             || *keepalive != old.keepalive
             || *anti_idle != old.anti_idle
             || *reconnect != old.reconnect
@@ -956,7 +1068,62 @@ mod tests {
         assert_eq!(Reconnect::Off.wait(1, 0), None);
     }
 
+    /// `min(initial * factor^(reads-1), cap)` in seconds, computed apart from
+    /// [`Backoff::secret_wait`].
+    fn secret_base(initial: u32, factor: u32, cap: u32, reads: u32) -> u128 {
+        let mut base = u128::from(initial);
+        // With a factor of 2 or more, 32 steps pass each cap.
+        for _ in 1..reads.min(32) {
+            base = (base * u128::from(factor)).min(u128::from(cap));
+        }
+        base.min(u128::from(cap))
+    }
+
+    #[test]
+    fn the_first_secret_wait_over_the_cap() {
+        let backoff = Backoff::new(3_600, 3_600, 30).unwrap();
+        assert_eq!(
+            [0, u32::MAX].map(|draw| backoff.secret_wait(1, draw).as_secs()),
+            [600, 630]
+        );
+    }
+
+    #[test]
+    fn the_largest_secret_waits() {
+        let backoff = Backoff::new(3_600, 86_400, 0)
+            .and_then(|backoff| backoff.with_secret(10, 86_400))
+            .unwrap();
+        for reads in (1..=100).chain([u32::MAX]) {
+            let wait = backoff.secret_wait(reads, u32::MAX).as_secs_f64();
+            assert!(wait <= 86_400.0 * 1.2 + 1e-6, "{reads}: {wait}");
+        }
+    }
+
     proptest::proptest! {
+        #[test]
+        fn each_secret_wait_is_in_its_bounds(
+            initial in 1_u32..=3_600,
+            factor in 1_u32..=10,
+            cap in 1_u32..=86_400,
+            reads in proptest::prop_oneof![
+                proptest::strategy::Just(1_u32),
+                proptest::strategy::Just(u32::MAX),
+                1_u32..=40,
+            ],
+            draw in proptest::arbitrary::any::<u32>(),
+        ) {
+            for factor in [1, factor] {
+                let backoff = Backoff::new(initial, 3_600, 0)
+                    .and_then(|backoff| backoff.with_secret(factor, cap))
+                    .unwrap();
+                let base = secret_base(initial, factor, cap, reads);
+                let wait = backoff.secret_wait(reads, draw).as_nanos();
+                let base = base * 1_000_000_000;
+                proptest::prop_assert!(wait >= base, "{wait} < {base}");
+                proptest::prop_assert!(wait <= base * 12 / 10 + 1_000, "{wait} > 1.2 * {base}");
+            }
+        }
+
         #[test]
         fn extra_time_reaches_its_cap(
             attempt in proptest::prop_oneof![

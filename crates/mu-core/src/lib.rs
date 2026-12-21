@@ -39,8 +39,8 @@ pub use framer::{
 pub use id::{BadWorldId, WorldId};
 pub use journal::{
     BadJournal, Chain, FileJournal, Head, Journal, JournalError, LineKinds, MemoryJournal, Opened,
-    Page, Restore, RestoreError, SearchPage, SearchRequest, SearchStart, StoredEvent, StreamError,
-    Subscription,
+    Page, Restore, RestoreError, Restored, SearchPage, SearchRequest, SearchStart, StoredEvent,
+    StreamError, Subscription,
 };
 pub use lua::LuaHost;
 pub use player_names::{Found, NameFinder, NameSettings};
@@ -52,13 +52,13 @@ pub use script::{
 };
 pub use secret::{
     BadPassword, BadSecretRef, EnvSecretStore, READ_LIMIT, Secret, SecretError, SecretRef,
-    SecretSource, SecretStore, check_new_password, load_password,
+    SecretSource, SecretStore, check_new_password, check_password, load_password,
 };
 pub use session::{SCRIPTS_APPLIED, SETTINGS_APPLIED, TokioClock, WorldState, WorldStatus};
 pub use transport::{ByteStream, TcpTransport, Transport};
 pub use ulid::Ulid;
 pub use world::{
     AntiIdle, AntiIdleMode, Backoff, Changes, ImagesMode, Keepalive, KeepaliveMode, LineBreak,
-    Login, MatchKib, Names, Quote, Reconnect, ReconnectMode, ResolvedWorld, TlsSettings, WhoFields,
-    WhoList,
+    Login, MatchKib, Names, QuitPattern, Quote, Reconnect, ReconnectMode, ResolvedWorld,
+    TlsSettings, WhoFields, WhoList,
 };

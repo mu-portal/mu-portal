@@ -10,11 +10,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
-use mu_config::ansi::plain;
+use mu_config::ansi::{has_visible_text, plain};
 use mu_config::matching::{Query, fold};
 use mu_config::stream::{StreamName, Streams};
 use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags, Row, Statement, params};
+use rusqlite_migration::{HookError, HookResult};
 use sha3::{Digest as _, Sha3_512};
 use thiserror::Error;
 use tokio::sync::broadcast;
@@ -23,7 +24,7 @@ use ulid::Ulid;
 use super::migrate::{self, Rekey, State};
 use super::{
     Chain, DEFAULT_CAPACITY, Head, Journal, JournalError, LineKinds, Opened, Page, Restore,
-    RestoreError, SearchPage, SearchRequest, SearchRun, SearchStart, StoredEvent,
+    RestoreError, Restored, SearchPage, SearchRequest, SearchRun, SearchStart, StoredEvent,
 };
 use crate::event::{Event, EventKind, NewEvent, Seq, Source};
 use crate::id::WorldId;
@@ -33,7 +34,7 @@ use crate::lock::{FileLock, LockError, lock_file};
 pub const APPLICATION_ID: i64 = 0x6d75_6a6c;
 
 /// The format of a journal file, as its `user_version`.
-pub const FORMAT: i64 = 3;
+pub const FORMAT: i64 = 4;
 
 /// The text at the start of the genesis hash.
 pub const GENESIS_TAG: &[u8] = b"mu-journal-v2";
@@ -57,6 +58,15 @@ pub(super) const TABLES: &str = "events e JOIN worlds w ON w.key = e.world_key";
 /// Each event of a file of the format 1 with its origin and its hash, in order.
 pub(super) const SELECT_V1: &str = "SELECT seq, id, world, kind, source, text, time_ns, depth, \
     streams, origin_journal, origin_seq, hash FROM events ORDER BY seq";
+
+/// Each event of a file of the format 2 or a later one with its origin, its hash and the key of
+/// its world. The outer join keeps an event whose key has no row in `worlds`, so a check names it.
+pub(super) fn select_v2(rest: &str) -> String {
+    format!(
+        "SELECT {COLUMNS}, e.origin_journal, e.origin_seq, e.hash, e.world_key \
+         FROM events e LEFT JOIN worlds w ON w.key = e.world_key {rest}"
+    )
+}
 
 /// A journal file that cannot open. Each error names the file.
 #[derive(Debug, Error)]
@@ -149,10 +159,11 @@ pub enum OpenError {
         /// The error of the migration library, with no SQL text.
         reason: String,
     },
-    /// The migrated file does not hold what the old file holds.
-    #[error("{}: the migrated journal does not match the old file: {reason}", path.display())]
+    /// The new file of a migration or of a restore does not hold each event that it must keep, or
+    /// it holds a prompt with no visible text, a wrong anchor or a wrong journal id.
+    #[error("{}: the new journal does not match its source: {reason}", path.display())]
     Migrated {
-        /// The file that the migration wrote.
+        /// The new file.
         path: PathBuf,
         /// What differs.
         reason: String,
@@ -280,21 +291,31 @@ fn link_with(
     let mut hasher = Sha3_512::new();
     hasher.update(previous);
     number(&mut hasher, event.seq.0);
+    event_fields(&mut hasher, event, origin, world);
+    hasher.finalize().into()
+}
+
+/// Adds each field of `event` but its number to `hasher`, with `world` in the place of its world.
+fn event_fields(
+    hasher: &mut Sha3_512,
+    event: &Event,
+    origin: Origin,
+    world: impl FnOnce(&mut Sha3_512),
+) {
     hasher.update(event.id.to_bytes());
     hasher.update(origin.journal.to_bytes());
-    number(&mut hasher, origin.seq.0);
-    world(&mut hasher);
-    bytes(&mut hasher, event.kind.name().as_bytes());
-    bytes(&mut hasher, event.source.name().as_bytes());
-    bytes(&mut hasher, event.text.as_bytes());
+    number(hasher, origin.seq.0);
+    world(hasher);
+    bytes(hasher, event.kind.name().as_bytes());
+    bytes(hasher, event.source.name().as_bytes());
+    bytes(hasher, event.text.as_bytes());
     hasher.update(time_ns(event.time).to_be_bytes());
-    number(&mut hasher, u64::from(event.depth));
+    number(hasher, u64::from(event.depth));
     let names = event.streams.names();
-    number(&mut hasher, names.len() as u64);
+    number(hasher, names.len() as u64);
     for name in names {
-        bytes(&mut hasher, name.as_str().as_bytes());
+        bytes(hasher, name.as_str().as_bytes());
     }
-    hasher.finalize().into()
 }
 
 /// Nanoseconds since the Unix epoch, negative before it, saturated at the bounds of `i64`.
@@ -317,7 +338,7 @@ pub fn time_of(ns: i64) -> SystemTime {
     }
 }
 
-fn sql_seq(seq: Seq) -> i64 {
+pub(super) fn sql_seq(seq: Seq) -> i64 {
     i64::try_from(seq.0).unwrap_or(i64::MAX)
 }
 
@@ -327,7 +348,7 @@ pub(super) fn hash_of(value: &[u8]) -> Result<Hash, String> {
         .map_err(|_| format!("a hash has {} bytes", value.len()))
 }
 
-fn ulid_of(value: &[u8]) -> Result<Ulid, String> {
+pub(super) fn ulid_of(value: &[u8]) -> Result<Ulid, String> {
     let bytes: [u8; 16] = value
         .try_into()
         .map_err(|_| format!("an id has {} bytes", value.len()))?;
@@ -684,10 +705,10 @@ pub struct FileJournal {
 }
 
 /// What the check of an existing file found.
-pub(super) struct Checked {
-    pub(super) id: Ulid,
-    pub(super) first: Seq,
-    pub(super) last: Seq,
+struct Checked {
+    id: Ulid,
+    first: Seq,
+    last: Seq,
     last_hash: Hash,
     last_id: Option<Ulid>,
     /// The key of each world of the table `worlds`. A file of the format 1 has none.
@@ -973,16 +994,16 @@ fn write_meta(conn: &mut Connection, id: Ulid, created_ms: i64) -> rusqlite::Res
 }
 
 /// The rows of the table `meta` that the check reads.
-struct Meta {
-    id: Ulid,
-    anchor_seq: u64,
-    anchor_hash: Hash,
+pub(super) struct Meta {
+    pub(super) id: Ulid,
+    pub(super) anchor_seq: u64,
+    pub(super) anchor_hash: Hash,
     last_seq: u64,
     last_hash: Hash,
 }
 
 /// Reads the rows of the table `meta`, and refuses a row that is missing or does not read.
-fn read_meta(conn: &Connection, path: &Path) -> Result<Meta, OpenError> {
+pub(super) fn read_meta(conn: &Connection, path: &Path) -> Result<Meta, OpenError> {
     let sqlite = |source| OpenError::Sqlite {
         path: path.to_owned(),
         source,
@@ -1037,6 +1058,14 @@ const fn chain_of(format: i64) -> Chain {
     if format == 1 { Chain::V1 } else { Chain::V2 }
 }
 
+/// The statement that reads each event of a file with the chain `chain`, in order.
+fn select_all(chain: Chain) -> String {
+    match chain {
+        Chain::V1 => SELECT_V1.to_owned(),
+        Chain::V2 => select_v2("ORDER BY e.seq"),
+    }
+}
+
 /// Makes sure that the file of `conn` is a journal of mu with the format `wanted`.
 fn check_format(conn: &Connection, path: &Path, wanted: i64) -> Result<(), OpenError> {
     let sqlite = |source| OpenError::Sqlite {
@@ -1064,7 +1093,11 @@ fn check_format(conn: &Connection, path: &Path, wanted: i64) -> Result<(), OpenE
 
 /// Checks the format and the hash chain of an existing file of the format `format`, with no
 /// write.
-pub(super) fn walk(conn: &Connection, path: &Path, format: i64) -> Result<Checked, OpenError> {
+pub(super) fn check_chain(conn: &Connection, path: &Path, format: i64) -> Result<(), OpenError> {
+    walk(conn, path, format).map(|_| ())
+}
+
+fn walk(conn: &Connection, path: &Path, format: i64) -> Result<Checked, OpenError> {
     let chain = chain_of(format);
     let sqlite = |source| OpenError::Sqlite {
         path: path.to_owned(),
@@ -1090,14 +1123,7 @@ pub(super) fn walk(conn: &Connection, path: &Path, format: i64) -> Result<Checke
     if anchor_seq == 0 && anchor_hash != start {
         return Err(breaks(1));
     }
-    // The outer join keeps an event whose key has no row in `worlds`, so the check names it.
-    let select = match chain {
-        Chain::V1 => SELECT_V1.to_owned(),
-        Chain::V2 => format!(
-            "SELECT {COLUMNS}, e.origin_journal, e.origin_seq, e.hash, e.world_key \
-             FROM events e LEFT JOIN worlds w ON w.key = e.world_key ORDER BY e.seq"
-        ),
-    };
+    let select = select_all(chain);
     let mut statement = conn.prepare(&select).map_err(sqlite)?;
     let mut rows = statement.query([]).map_err(sqlite)?;
     let mut seq = anchor_seq;
@@ -1161,6 +1187,112 @@ pub(super) fn walk(conn: &Connection, path: &Path, format: i64) -> Result<Checke
         last_hash: hash,
         last_id,
         worlds,
+    })
+}
+
+/// Whether `event` is a prompt of a game with no visible text, which a journal of the format 4
+/// does not hold.
+pub(super) fn is_empty_prompt(event: &Event) -> bool {
+    event.kind == EventKind::Prompt
+        && event.source == Source::Game
+        && !has_visible_text(&event.text)
+}
+
+/// What a journal file holds, apart from the numbers, the hashes and the keys, which a move can
+/// change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Content {
+    /// The journal id.
+    pub(super) id: Ulid,
+    /// The number before the first event.
+    pub(super) anchor: Seq,
+    /// The count of the prompts of a game with no visible text.
+    pub(super) empty_prompts: u64,
+    /// The count of the other events.
+    pub(super) kept: u64,
+    /// The hash of each field of the other events, in their order.
+    pub(super) digest: Hash,
+}
+
+/// Reads the content of a file of the format `format`, with no check of its chain.
+pub(super) fn content_of(
+    conn: &Connection,
+    path: &Path,
+    format: i64,
+) -> Result<Content, OpenError> {
+    let sqlite = |source| OpenError::Sqlite {
+        path: path.to_owned(),
+        source,
+    };
+    let meta = read_meta(conn, path)?;
+    let mut statement = conn
+        .prepare(&select_all(chain_of(format)))
+        .map_err(sqlite)?;
+    let mut rows = statement.query([]).map_err(sqlite)?;
+    let mut hasher = Sha3_512::new();
+    let mut empty_prompts = 0;
+    let mut kept = 0;
+    let mut seq = meta.anchor_seq;
+    while let Some(row) = rows.next().map_err(sqlite)? {
+        seq += 1;
+        let (event, origin, _) =
+            stored_of(row)
+                .map_err(sqlite)?
+                .map_err(|reason| OpenError::BadEvent {
+                    path: path.to_owned(),
+                    seq,
+                    reason,
+                })?;
+        if is_empty_prompt(&event) {
+            empty_prompts += 1;
+            continue;
+        }
+        kept += 1;
+        event_fields(&mut hasher, &event, origin, |hasher| {
+            bytes(hasher, event.world.to_string().as_bytes());
+        });
+    }
+    Ok(Content {
+        id: meta.id,
+        anchor: Seq(meta.anchor_seq),
+        empty_prompts,
+        kept,
+        digest: hasher.finalize().into(),
+    })
+}
+
+/// Makes sure that the new file at `new` with the content `after` holds each event of its
+/// source with the content `before`, but no prompt with no visible text. Gives the count of the
+/// prompts that are gone.
+pub(super) fn compare(before: &Content, after: &Content, new: &Path) -> Result<u64, OpenError> {
+    let removed = before.empty_prompts;
+    let reason = if after.empty_prompts > 0 {
+        format!(
+            "it holds {} prompts with no visible text",
+            after.empty_prompts
+        )
+    } else if after.kept != before.kept {
+        format!(
+            "it holds {} other events, and the old one holds {}",
+            after.kept, before.kept
+        )
+    } else if after.digest != before.digest {
+        "an event has another field or another place".to_owned()
+    } else if after.anchor != before.anchor {
+        format!(
+            "its events start after the number {}, and the old ones start after {}",
+            after.anchor, before.anchor
+        )
+    } else if removed > 0 && after.id == before.id {
+        format!("it lost {removed} prompts and kept the journal id")
+    } else if removed == 0 && after.id != before.id {
+        "it lost no prompt and has another journal id".to_owned()
+    } else {
+        return Ok(removed);
+    };
+    Err(OpenError::Migrated {
+        path: new.to_owned(),
+        reason,
     })
 }
 
@@ -1428,6 +1560,13 @@ impl Journal for FileJournal {
     }
 
     fn restore(&self, head: &Head, chain: Chain) -> Result<Box<dyn Restore + '_>, RestoreError> {
+        Ok(Box::new(self.start_restore(head, chain)?))
+    }
+}
+
+impl FileJournal {
+    /// Checks the header of a backup, and makes the new file of its restore.
+    fn start_restore(&self, head: &Head, chain: Chain) -> Result<FileRestore<'_>, RestoreError> {
         let start = match chain {
             Chain::V1 => genesis_v1(head.journal_id),
             Chain::V2 => genesis(head.journal_id),
@@ -1512,14 +1651,15 @@ impl Journal for FileJournal {
                 return Err(opened(error));
             }
         };
-        Ok(Box::new(FileRestore {
+        Ok(FileRestore {
             journal: self,
             conn,
             new,
             head: head.clone(),
             seq: head.anchor_seq,
             mode,
-        }))
+            remove: |conn| migrate::remove_empty_prompts(conn, migrate::PAGE),
+        })
     }
 }
 
@@ -1538,6 +1678,8 @@ struct FileRestore<'a> {
     /// The number of the last event that the restore took.
     seq: Seq,
     mode: Mode,
+    /// What removes the prompts with no visible text from the new file. A test gives a wrong one.
+    remove: fn(&Connection) -> HookResult,
 }
 
 /// The chain of the backup that a restore reads.
@@ -1545,7 +1687,8 @@ enum Mode {
     /// A backup of the version 1. The restore gives each world a new key and writes the chain
     /// of this format.
     V1(Rekey),
-    /// A backup of the version 2. The restore writes the keys and the hashes as they are.
+    /// A backup of the version 2. The restore writes the keys and the hashes as they are. A
+    /// removal of prompts in `finish` then computes new hashes.
     V2 {
         /// The hash of the last event that the restore took.
         hash: Hash,
@@ -1660,7 +1803,7 @@ impl Restore for FileRestore<'_> {
         Ok(())
     }
 
-    fn finish(mut self: Box<Self>) -> Result<Head, RestoreError> {
+    fn finish(mut self: Box<Self>) -> Result<Restored, RestoreError> {
         if self.seq < self.head.last_seq {
             return Err(RestoreError::EndsEarly(self.head.last_seq));
         }
@@ -1672,16 +1815,30 @@ impl Restore for FileRestore<'_> {
         }
         let memory = Connection::open_in_memory().map_err(self.sqlite())?;
         let conn = std::mem::replace(&mut self.conn, memory);
+        let before = content_of(&conn, &self.new, FORMAT).map_err(opened)?;
+        (self.remove)(&conn).map_err(|error| match error {
+            HookError::RusqliteError(source) => self.sqlite()(source),
+            HookError::Hook(reason) => RestoreError::Journal(at_file(&self.new)(reason.into())),
+            other => RestoreError::Journal(at_file(&self.new)(format!("{other:?}").into())),
+        })?;
+        let after = content_of(&conn, &self.new, FORMAT).map_err(opened)?;
+        let dropped_prompts = compare(&before, &after, &self.new).map_err(opened)?;
         conn.execute_batch("COMMIT").map_err(self.sqlite())?;
         // The check of the open, so the reopen after the rename cannot fail on the content.
         check(&conn, &self.new).map_err(opened)?;
         // The close copies the WAL into the file and removes the WAL.
         conn.close().map_err(|(_, source)| self.sqlite()(source))?;
         self.journal.swap(&self.new)?;
-        // The head of the journal now: a backup of the version 1 got the chain of this format.
-        self.journal
+        // The head of the journal now: a backup of the version 1 got the chain of this format, and
+        // a removal of prompts gave a new id, new numbers and new hashes.
+        let head = self
+            .journal
             .head()
-            .map_err(|error| RestoreError::Swapped(error.to_string()))
+            .map_err(|error| RestoreError::Swapped(error.to_string()))?;
+        Ok(Restored {
+            head,
+            dropped_prompts,
+        })
     }
 }
 
@@ -1973,16 +2130,16 @@ mod tests {
     #[test]
     fn another_format_is_refused() {
         let (_dir, path) = file_of(1);
-        edit(&path, "PRAGMA user_version = 4");
+        edit(&path, "PRAGMA user_version = 5");
         let before = fs::read(&path).unwrap();
         let error = FileJournal::open(&path).err().expect("the open is refused");
         assert!(
-            matches!(error, OpenError::Format { found: 4, .. }),
+            matches!(error, OpenError::Format { found: 5, .. }),
             "{error}"
         );
         let text = error.to_string();
         assert!(
-            text.contains("format 4") && text.contains("format 3"),
+            text.contains("format 5") && text.contains("format 4"),
             "{text}"
         );
         assert_eq!(fs::read(&path).unwrap(), before);
@@ -2365,10 +2522,10 @@ mod tests {
         let _open = FileJournal::open(&held).unwrap();
         assert!(FileJournal::check_header(&held).is_ok());
         let (_format_dir, format) = file_of(1);
-        edit(&format, "PRAGMA user_version = 4");
+        edit(&format, "PRAGMA user_version = 5");
         assert!(matches!(
             FileJournal::check_header(&format),
-            Err(OpenError::Format { found: 4, .. })
+            Err(OpenError::Format { found: 5, .. })
         ));
         let (_older_dir, older) = file_of(1);
         edit(&older, "PRAGMA user_version = 1");
@@ -2470,7 +2627,7 @@ mod tests {
         journal: &dyn Journal,
         head: &Head,
         events: &[StoredEvent],
-    ) -> Result<Head, RestoreError> {
+    ) -> Result<Restored, RestoreError> {
         let mut restore = journal.restore(head, Chain::V2)?;
         for stored in events {
             restore.event(stored)?;
@@ -2677,7 +2834,7 @@ mod tests {
             let (head, stored) = backup_of(&from);
             let (_dir, path) = file_of(0);
             let journal = FileJournal::open(&path).unwrap();
-            assert_eq!(restore_all(&journal, &head, &stored).unwrap(), head);
+            assert_eq!(restore_all(&journal, &head, &stored).unwrap().head, head);
             assert_eq!(journal.journal_id(), head.journal_id);
             assert_eq!(journal.head().unwrap(), head);
             assert_eq!(journal.stored(Seq(1), 1000).unwrap(), stored);
@@ -2858,6 +3015,130 @@ mod tests {
         assert!(journal.restore(&head, Chain::V2).is_ok());
     }
 
+    fn prompt(text: &str) -> NewEvent {
+        NewEvent {
+            kind: EventKind::Prompt,
+            ..new_event("alpha/aria", text)
+        }
+    }
+
+    /// A journal file with `events`, as an older build could write it.
+    fn file_with(events: &[NewEvent]) -> (TempDir, PathBuf) {
+        let (dir, path) = file_of(0);
+        let journal = FileJournal::open(&path).unwrap();
+        for event in events {
+            journal.append(event).unwrap();
+        }
+        (dir, path)
+    }
+
+    /// The number, the origin and the text of each event of `journal`.
+    fn numbers(journal: &FileJournal) -> Vec<(u64, u64, String)> {
+        let stored = journal.stored(Seq(1), 1000).unwrap();
+        stored
+            .into_iter()
+            .map(|row| (row.event.seq.0, row.origin_seq.0, row.event.text))
+            .collect()
+    }
+
+    #[test]
+    fn a_version_1_backup_loses_its_empty_prompts() {
+        let events = [
+            new_event("alpha/aria", "1"),
+            prompt("\u{1b}[0m"),
+            new_event("alpha/aria", "3"),
+        ];
+        let (_source, from) = file_with(&events);
+        let (mut head, mut stored) = backup_of(&from);
+        // The chain of the version 1 over the same events.
+        head.anchor_hash = genesis_v1(head.journal_id);
+        let mut hash = head.anchor_hash;
+        for row in &mut stored {
+            let origin = Origin {
+                journal: row.origin_journal,
+                seq: row.origin_seq,
+            };
+            hash = link_v1(&hash, &row.event, origin);
+            row.hash = hash;
+            row.world_key = None;
+        }
+        head.last_hash = hash;
+        let (_dir, path) = file_of(0);
+        let journal = FileJournal::open(&path).unwrap();
+        let mut restore = journal.restore(&head, Chain::V1).unwrap();
+        for row in &stored {
+            restore.event(row).unwrap();
+        }
+        let restored = restore.finish().unwrap();
+        assert_eq!(restored.dropped_prompts, 1);
+        assert_ne!(restored.head.journal_id, head.journal_id);
+        assert_eq!(
+            numbers(&journal),
+            [(1, 1, "1".to_owned()), (2, 3, "3".to_owned())]
+        );
+    }
+
+    #[test]
+    fn a_backup_with_no_empty_prompt_keeps_its_identity() {
+        let events = [new_event("alpha/aria", "1"), prompt("HP 10> ")];
+        let (_source, from) = file_with(&events);
+        let (head, stored) = backup_of(&from);
+        let (_dir, path) = file_of(0);
+        let journal = FileJournal::open(&path).unwrap();
+        let restored = restore_all(&journal, &head, &stored).unwrap();
+        assert_eq!(
+            restored,
+            Restored {
+                head,
+                dropped_prompts: 0
+            }
+        );
+        assert_eq!(journal.stored(Seq(1), 10).unwrap(), stored);
+    }
+
+    #[test]
+    fn a_backup_of_only_empty_prompts_restores() {
+        let (_source, from) = file_with(&["", "  ", "\u{1b}[0m"].map(prompt));
+        let (head, stored) = backup_of(&from);
+        let (_dir, path) = file_of(0);
+        let journal = FileJournal::open(&path).unwrap();
+        let restored = restore_all(&journal, &head, &stored).unwrap();
+        assert_eq!((restored.dropped_prompts, journal.last()), (3, Seq(0)));
+        let next = journal.append(&new_event("alpha/aria", "next")).unwrap();
+        assert_eq!(next.seq, Seq(1));
+        drop(journal);
+        assert_eq!(FileJournal::open(&path).unwrap().last(), Seq(1));
+    }
+
+    #[test]
+    fn a_restore_that_loses_a_line_is_refused() {
+        let events = [
+            new_event("alpha/aria", "1"),
+            prompt("\u{1b}[0m"),
+            new_event("alpha/aria", "3"),
+        ];
+        let (_source, from) = file_with(&events);
+        let (head, stored) = backup_of(&from);
+        let (_dir, path) = file_of(0);
+        let journal = FileJournal::open(&path).unwrap();
+        let id = journal.journal_id();
+        let mut restore = Box::new(journal.start_restore(&head, Chain::V2).unwrap());
+        restore.remove = |conn| {
+            migrate::remove_events(conn, migrate::PAGE, |event| {
+                is_empty_prompt(event) || event.text == "3"
+            })
+        };
+        for row in &stored {
+            restore.event(row).unwrap();
+        }
+        let error = restore.finish().unwrap_err();
+        assert!(error.to_string().contains("does not match"), "{error}");
+        assert_eq!((journal.journal_id(), journal.last()), (id, Seq(0)));
+        assert!(!beside(&path, ".new").exists());
+        drop(journal);
+        assert_eq!(FileJournal::open(&path).unwrap().journal_id(), id);
+    }
+
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(32))]
 
@@ -2893,6 +3174,64 @@ mod tests {
             drop(conn);
             let journal = FileJournal::open(&path).unwrap();
             prop_assert_eq!(journal.read(Seq(1), 100).unwrap().events, written);
+        }
+
+        #[test]
+        fn any_mix_of_events_restores_whole(
+            events in prop::collection::vec(
+                (
+                    prop::sample::select(EventKind::ALL.to_vec()),
+                    prop::sample::select(vec![Source::Game, Source::Player]),
+                    // A text, and whether the screen shows a character of it.
+                    prop::sample::select(vec![
+                        ("", false),
+                        ("  ", false),
+                        ("\u{1b}[0m", false),
+                        ("HP 10> ", true),
+                    ]),
+                ),
+                0..14,
+            ),
+        ) {
+            let written: Vec<_> = events
+                .iter()
+                .map(|(kind, source, (text, _))| NewEvent {
+                    kind: *kind,
+                    source: *source,
+                    ..new_event("alpha/aria", text)
+                })
+                .collect();
+            let (_source, from) = file_with(&written);
+            let (head, stored) = backup_of(&from);
+            // The rule, written again here: it does not call the rule of the restore.
+            let kept: Vec<_> = stored
+                .iter()
+                .zip(&events)
+                .filter(|(_, (kind, source, (_, visible)))| {
+                    *kind != EventKind::Prompt || *source != Source::Game || *visible
+                })
+                .zip(1..)
+                .map(|((row, _), seq)| {
+                    let event = Event { seq: Seq(seq), ..row.event.clone() };
+                    (event, row.origin_journal, row.origin_seq, row.world_key)
+                })
+                .collect();
+            let (_dir, path) = file_of(0);
+            let journal = FileJournal::open(&path).unwrap();
+            let restored = restore_all(&journal, &head, &stored).unwrap();
+            let dropped = stored.len() - kept.len();
+            prop_assert_eq!(restored.dropped_prompts, dropped as u64);
+            prop_assert_eq!(journal.journal_id() == head.journal_id, dropped == 0);
+            drop(journal);
+            // The open checks the chain.
+            let journal = FileJournal::open(&path).unwrap();
+            let now: Vec<_> = journal
+                .stored(Seq(1), 1000)
+                .unwrap()
+                .into_iter()
+                .map(|row| (row.event, row.origin_journal, row.origin_seq, row.world_key))
+                .collect();
+            prop_assert_eq!(now, kept);
         }
     }
 }

@@ -5,12 +5,13 @@ use std::time::Duration;
 
 use futures::StreamExt as _;
 use mu_cli::telemetry::Providers;
+use mu_core::telnet::{GA, IAC};
 use mu_core::world::{Names, WhoFields};
 use mu_core::{
     AntiIdle, AntiIdleMode, Backoff, Command, Event, EventKind, Hook, HookAction, Journal,
     JournalError, Keepalive, LogLevel, MemoryJournal, NewEvent, Note, NoteKind, Opened, Page,
     PlayerLine, Portal, Reconnect, ResolvedWorld, SearchPage, SearchRequest, Seq, Source,
-    Subscription, WorldId, WorldSetup, WorldState,
+    Subscription, TelnetFramer, TelnetSettings, WorldId, WorldSetup, WorldState,
 };
 use mu_fake_server::{Script, ScriptedGame};
 use opentelemetry::KeyValue;
@@ -752,6 +753,46 @@ fn anti_idle_lines_are_counted() {
         ),
         (Some(2), None)
     );
+}
+
+/// The value of `mu.prompts.dropped` of `alpha/aria`, and of `mu.journal.events` of its prompts,
+/// after the game sent `texts`, each one with GA at its end, and then a line.
+fn prompts_of(texts: &[&str]) -> (Option<u64>, Option<u64>) {
+    let bytes = texts.iter().fold(Vec::new(), |mut bytes, text| {
+        bytes.extend(text.as_bytes());
+        bytes.extend([IAC, GA]);
+        bytes
+    });
+    let memory = Memory::new();
+    run_paused(memory.subscriber(), async {
+        let game = ScriptedGame::new(Script::new().send(bytes).send("the end\r\n"));
+        let world = ResolvedWorld::new(id("alpha/aria"));
+        let setup = WorldSetup::new(world, None, Arc::new(game)).with_framer(Arc::new(|| {
+            Box::new(TelnetFramer::new(TelnetSettings::default()))
+        }));
+        let portal = portal(vec![setup], Vec::new());
+        portal.connect(&id("alpha/aria")).await.unwrap();
+        wait_event(&portal, |event| event.text == "the end").await;
+    });
+    let world = ("mu.world", "alpha/aria");
+    (
+        memory.value("mu.prompts.dropped", &[world]),
+        memory.value("mu.journal.events", &[world, ("mu.event.kind", "prompt")]),
+    )
+}
+
+#[test]
+fn dropped_prompts_are_counted() {
+    let keepalive = "\u{1b}[0m";
+    assert_eq!(
+        prompts_of(&[keepalive, keepalive, "HP 10> "]),
+        (Some(2), Some(1))
+    );
+}
+
+#[test]
+fn a_world_with_no_keepalive_counts_no_dropped_prompt() {
+    assert_eq!(prompts_of(&["HP 10> "]), (None, Some(1)));
 }
 
 #[test]

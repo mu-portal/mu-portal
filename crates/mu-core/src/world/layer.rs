@@ -129,6 +129,9 @@ pub struct LayerFields {
     /// The text that the game reads as a line break inside one command, such as `%r`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_break: Option<String>,
+    /// The pattern of the line that asks the game to close the connection. Empty means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quit_pattern: Option<String>,
     /// The count of KiB of a line that a line rule or a name pattern sees.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub match_kib: Option<u16>,
@@ -241,12 +244,18 @@ pub struct ReconnectFields {
     /// The first wait, in seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub initial: Option<u32>,
-    /// The cap of each wait, in seconds.
+    /// The cap of each wait after a drop or a failed connect, in seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max: Option<u32>,
     /// The number of failed attempts in a row before the world stops, or 0 for no limit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attempts: Option<u32>,
+    /// The factor between two waits after failed reads of the secret.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret_factor: Option<u32>,
+    /// The cap of each wait after a failed read of the secret, in seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret_max: Option<u32>,
 }
 
 /// The fields of the table `names`.
@@ -379,6 +388,7 @@ pub(crate) struct LayerFile {
     columns: Option<u16>,
     rows: Option<u16>,
     line_break: Option<String>,
+    quit_pattern: Option<String>,
     match_kib: Option<u16>,
     #[serde(default, deserialize_with = "table")]
     login: Option<LoginFields>,
@@ -412,6 +422,7 @@ impl LayerFile {
             columns: self.columns,
             rows: self.rows,
             line_break: self.line_break,
+            quit_pattern: self.quit_pattern,
             match_kib: self.match_kib,
             login: self.login,
             keepalive: self.keepalive,
@@ -435,6 +446,7 @@ pub(crate) struct Quirks {
     extends: Option<String>,
     charset: Option<String>,
     line_break: Option<String>,
+    quit_pattern: Option<String>,
     #[serde(default, deserialize_with = "table")]
     login: Option<QuirkLogin>,
     #[serde(default, deserialize_with = "table")]
@@ -478,6 +490,7 @@ impl Quirks {
         let fields = LayerFields {
             charset: self.charset,
             line_break: self.line_break,
+            quit_pattern: self.quit_pattern,
             login: self.login.map(|login| LoginFields {
                 template: login.template,
                 ..LoginFields::default()
