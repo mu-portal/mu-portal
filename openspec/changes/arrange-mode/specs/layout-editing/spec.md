@@ -195,6 +195,17 @@ WHILE arrange mode is on, the client SHALL draw a frame over the outer cells of 
 - **THEN** row 1 holds the names of the stack, and no character of a frame
 - **AND** row 2 holds `┌` in column 1
 
+#### Scenario: A pane of three rows has a frame
+- **GIVEN** the layout `default` is in use, in a terminal of 80 columns and 10 rows
+- **WHEN** the user presses Alt+L
+- **THEN** row 3 holds `┌` in column 1, and row 5 holds `└` in column 1
+
+#### Scenario: A pane of two rows has no frame
+- **GIVEN** the layout `default` is in use, in a terminal of 80 columns and 9 rows
+- **WHEN** the user presses Alt+L
+- **THEN** no row holds a character of a frame
+- **AND** row 3 holds ` B ` in the columns 39 to 41
+
 #### Scenario: The frame goes away
 - **GIVEN** the layout `default` is in use, and arrange mode is on
 - **WHEN** the user presses Esc
@@ -207,6 +218,7 @@ WHILE arrange mode is on, the client SHALL add the style `arrange-content` to ea
 - **GIVEN** the layout `default` is in use, and the fake world `alpha/aria` sent the lines `one`, `Welcome, aria.` and `three`, and `COLORTERM` is `truecolor`
 - **WHEN** the user presses Alt+L
 - **THEN** the cells of `Welcome` are dim
+- **AND** the cell of column 1 in row 3, which holds `┌`, is not dim
 - **WHEN** the user presses Esc
 - **THEN** the cells of `Welcome` are not dim
 
@@ -226,6 +238,28 @@ In arrange mode, each pane SHALL show the mark of its block in front in the cent
 - **THEN** the cells of the rows 9 to 12 in the columns 37 to 44 hold only spaces and the characters `▀`, `▄` and `█`, and at least one of the three
 - **AND** each of those cells has the foreground color red 229, green 192 and blue 123
 - **AND** no other cell inside the frame of the output holds one of the three characters
+
+#### Scenario: A large mark in six rows
+- **GIVEN** the layout `default` is in use, in a terminal of 80 columns and 13 rows
+- **WHEN** the user presses Alt+L
+- **THEN** the cells of the rows 4 to 7 in the columns 37 to 44 hold only spaces and the characters `▀`, `▄` and `█`, and at least one of the three
+
+#### Scenario: A badge one row short
+- **GIVEN** the layout `default` is in use, in a terminal of 80 columns and 12 rows
+- **WHEN** the user presses Alt+L
+- **THEN** row 3 holds `┌` in column 1, and row 5 holds ` B ` in the columns 39 to 41
+- **AND** no cell of the screen holds `▀`, `▄` or `█`
+
+#### Scenario: A large mark in twelve columns
+- **GIVEN** the layout in use holds the lines `output`, `output as side right of main, 12` and `editor at bottom`, in a terminal of 80 columns and 24 rows
+- **WHEN** the user presses Alt+L
+- **THEN** one cell or more of the pane of `side` holds `▀`, `▄` or `█`
+
+#### Scenario: A badge one column short
+- **GIVEN** the layout in use holds the lines `output`, `output as side right of main, 11` and `editor at bottom`, in a terminal of 80 columns and 24 rows
+- **WHEN** the user presses Alt+L
+- **THEN** the pane of `side` shows a frame and the badge `B`
+- **AND** no cell of the pane of `side` holds `▀`, `▄` or `█`
 
 #### Scenario: A badge in a small frame
 - **GIVEN** the layout in use holds the lines `output`, `output as b right of main`, `output as c below b`, `output as d below c`, `output as e below d`, `output as f below e` and `editor at bottom`
@@ -316,6 +350,12 @@ WHEN the user presses and releases the left button in one pane in arrange mode, 
 - **WHEN** the user clicks on `notices` in row 1
 - **THEN** the last row starts with ` B notices`
 
+#### Scenario: A click on a name below a rule
+- **GIVEN** the layout in use holds the lines `output`, `output as low below main`, `output as notices with low` and `editor at bottom`, in a terminal of 80 columns and 24 rows, and arrange mode is on
+- **WHEN** the user presses and releases the left button on `notices` in the title row of the lower pane, with no move
+- **THEN** the last row starts with ` C notices`
+- **AND** no pane changes its size
+
 ### Requirement: A picked block shows arrows on each pane
 WHILE a block is picked, the client SHALL show arrows with no move of the mouse. A pane with a frame SHALL show `▲`, `▼`, `◀` and `▶` in the middle of the top, the bottom, the left and the right side of its frame. A pane with no frame and at least 18 columns SHALL show them in its first row: `◀` in its cell 2, `▲` in its cell 5, `▼` in the fifth cell from its end, and `▶` in the second cell from its end. The pane of the pick SHALL show an arrow only on a side with a neighbor.
 
@@ -356,7 +396,7 @@ WHILE a block is picked, each pane but the pane of the pick SHALL show the stack
 - **THEN** the pane of `side` shows the badge `CTRL+B`, and no cell of it holds `◆`
 
 ### Requirement: A click on a touch point moves the picked block
-WHEN the user clicks an arrow or a stack point, or a cell beside it in its row inside its pane, the client SHALL change the layout. An arrow of the pane of the pick SHALL move the pick past its neighbor on that side. An arrow of another pane SHALL place the pick on that side of the block in front of that pane. A stack point SHALL stack the pick with that block. IF the layout rules refuse the change, THEN the layout SHALL stay, and the last row SHALL show the reason.
+WHEN the user clicks an arrow or a stack point, or a cell beside it in its row inside its pane and beside no other point, the client SHALL change the layout. An arrow of the pane of the pick SHALL move the pick past its neighbor on that side. An arrow of another pane SHALL place the pick on that side of the block in front of that pane. A stack point SHALL stack the pick with that block. IF the layout rules refuse the change, THEN the layout SHALL stay, and the last row SHALL show the reason.
 
 #### Scenario: An arrow of another pane
 - **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`, with the table `outputs.main` of `show = ["main"]`, in a terminal of 80 columns and 24 rows, and arrange mode is on
@@ -378,6 +418,12 @@ WHEN the user clicks an arrow or a stack point, or a cell beside it in its row i
 - **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`, with the table `outputs.main` of `show = ["main"]`, in a terminal of 80 columns and 24 rows, arrange mode is on, and the user pressed `a`
 - **WHEN** the user clicks column 29 of row 19
 - **THEN** the layout on the screen holds the line `tabs below main`
+
+#### Scenario: A cell beside two points
+- **GIVEN** the layout in use holds the lines `output`, `output as side right of main, 10` and `editor at bottom`, in a terminal of 80 columns and 24 rows, arrange mode is on, and the user pressed `a`
+- **WHEN** the user clicks the one cell between the `◆` and the `▶` of the pane of `side`
+- **THEN** the layout does not change
+- **AND** the last row starts with ` B side`
 
 #### Scenario: A stack point that the rules refuse
 - **GIVEN** the layout `default` is in use, and arrange mode is on
@@ -444,6 +490,13 @@ WHEN the user drags a rule, a divider or a title row that a drag can move in arr
 - **THEN** arrange mode is off, and the client asks the server for one save
 - **WHEN** the user moves the mouse to column 30 and releases the button
 - **THEN** the divider is in column 40, and the client asks the server for no save
+
+#### Scenario: Esc during a drag
+- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`, with the table `outputs.main` of `show = ["main"]`, in a terminal of 80 columns and 24 rows, arrange mode is on, and the user pressed the left button on the divider and dragged to column 40
+- **WHEN** the user presses Esc with the button down
+- **THEN** arrange mode is off, and the divider is in column 56
+- **WHEN** the user moves the mouse to column 30 and releases the button
+- **THEN** the divider is in column 56, and the server got no save
 
 ### Requirement: The start of arrange mode ends a drag of a border
 WHEN arrange mode starts while a drag of a border is on, the client SHALL first end the drag as a release ends it: the size on the screen SHALL stay, and the client SHALL save it. The mode SHALL start from that layout. A later report of the mouse SHALL NOT go on with the drag.
@@ -538,6 +591,16 @@ IF the last row is wider than the screen, THEN the client SHALL drop whole parts
 - **GIVEN** the layout `default` is in use, in a terminal of 40 columns and 24 rows, and arrange mode is on
 - **WHEN** the user presses `a`
 - **THEN** the last row is ` A tabs  h/j/k/l move · esc drop`
+
+#### Scenario: The row at its own width
+- **GIVEN** the layout `default` is in use, in a terminal of 53 columns and 24 rows
+- **WHEN** the user presses Alt+L
+- **THEN** the last row is ` ARRANGE  mark pick · + add · enter save · esc cancel`
+
+#### Scenario: One column under the width of the row
+- **GIVEN** the layout `default` is in use, in a terminal of 52 columns and 24 rows
+- **WHEN** the user presses Alt+L
+- **THEN** the last row is ` ARRANGE  mark pick · enter save · esc cancel`
 
 #### Scenario: The undo part goes first
 - **GIVEN** the layout `default` is in use, in a terminal of 60 columns and 24 rows, arrange mode is on, and the user hid the tabs with `a` and `-`

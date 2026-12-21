@@ -40,7 +40,7 @@ Enforced by the tests of the default keymap in `crates/mu-tui/tests/keymap.rs`, 
 
 ### D2: A pick slot is a checked number, and the count has one place
 
-A new type `Slot` in `crates/mu-tui/src/arrange.rs` holds a number from 1 to `PICK_SLOTS`. `ArrangeAct::Pick` in `crates/mu-tui/src/update.rs` takes a `Slot`, so slot 0 cannot exist. The constant `PICK_SLOTS` is 26, in `crates/mu-config/src/entries.rs`, beside the names of the pick entries. `crates/mu-tui/src/registry.rs`, `crates/mu-tui/src/keymap.rs` and `crates/mu-tui/src/arrange.rs` read it, and a test compares it with the count of the pick entries.
+A new type `Slot` in `crates/mu-tui/src/arrange.rs` holds a number from 1 to `PICK_SLOTS`. `ArrangeAct::Pick` in `crates/mu-tui/src/update.rs` takes a `Slot`, so slot 0 cannot exist. The constant `PICK_SLOTS` is 26, in `crates/mu-config/src/entries.rs`, beside the names of the pick entries. `crates/mu-tui/src/registry.rs`, `crates/mu-tui/src/keymap.rs` and `crates/mu-tui/src/arrange.rs` read it, and a test compares it with the count of the pick entries. A unit test beside `Slot` makes sure that 0 and `PICK_SLOTS` plus 1 give no `Slot`, and that 1 and `PICK_SLOTS` give one.
 
 Alternative: 32 slots with the digits as marks and six new entries. The explore record first chose this on a wrong fact. A layout holds at most 14 blocks, so the 22 letters cover each slot in use, and six more entries could never pick a block.
 
@@ -54,7 +54,7 @@ A new module `crates/mu-tui/src/arrange_view.rs` holds a pure function. It takes
 
 `draw_arrange` in `crates/mu-tui/src/view.rs` draws the `Overlay`. `arrange_mouse` in `crates/mu-tui/src/arrange.rs` asks the same `Overlay` what a cell is: a touch point, a part of the last row, a name of a title row, or a pane. The mode builds the `Overlay` with the function that the draw uses, from the same inputs.
 
-Alternative: compute the cells in the draw code and again in the mouse code, as `title_cells` and `click_title` do today in two files. Two copies of the geometry of this many elements drift apart.
+Alternative: compute the cells in the draw code and again in the mouse code. Two copies of the geometry of this many elements drift apart. `crates/mu-tui/src/geometry.rs` already gives the cells of a title row to the draw and to the mouse, and the `Overlay` follows that pattern.
 
 Enforced by the type: the mouse code has no other source of a cell. Tests on cells in `crates/mu-tui/tests/arrange.rs` click the cell where the buffer shows a point.
 
@@ -72,9 +72,9 @@ The crate adds `font8x8`, `derive_builder` and `darling` to the lock file. A tas
 
 ### D5: The color of a pane
 
-The function of D3 counts the panes in the order of the pick slots of their first blocks. Pane N takes the part `arrange-pane-1` to `arrange-pane-6` of its turn. If a pane that touches it and comes before it has that part, it takes the next part in turn that no such pane has. With none free, it keeps the part of its turn. If at most one cell lies between two panes in a row or in a column, the two panes touch. A rule or a divider is one such cell.
+The function of D3 counts the panes in the order of the pick slots of their first blocks. Pane N takes the part `arrange-pane-1` to `arrange-pane-6` of its turn. If a pane that touches it and comes before it has that part, it takes the next part in turn that no such pane has. The search goes up from the part of its turn to part 6, and then on from part 1. With none free, it keeps the part of its turn. If at most one cell lies between two panes in a row or in a column, the two panes touch. A rule or a divider is one such cell.
 
-The result depends only on the solved layout, so a pane keeps its color while the pick changes.
+The result depends only on the solved layout, so a pane keeps its color while the pick changes. The rule is one function over the areas of the panes in the order of their slots, and a unit test beside it gives it twelve areas in two columns, so that the search goes past part 6.
 
 Alternative: twelve parts, or a full graph coloring. Six colors that the palette of the theme has are enough for the most common layouts, and the frame and the mark separate two panes of one color.
 
@@ -86,14 +86,16 @@ Alternative: move the block one step in the tree of the layout. A player sees pa
 
 ### D7: Touch points and clicks
 
-The function of D3 gives the points only while a block is picked. An arrow is on the middle of each side of a frame. A pane with no frame and at least 18 columns has its four arrows in its first row. The stack point is two cells after the mark. The hit cells of a point are its cell and the cells beside it in its row inside the pane.
+The function of D3 gives the points only while a block is picked. An arrow is on the middle of each side of a frame. A pane with no frame and at least 18 columns has its four arrows in its first row. The stack point is two cells after the mark. The hit cells of a point are its cell and the cells beside it in its row inside the pane. A cell beside two points is a hit cell of neither, so a click there is a click on the pane.
 
-`arrange_mouse` keeps what the press was on: a point, a part of the last row, a border, or a pane with its block. The release decides:
+`arrange_mouse` keeps what the press was on: a point, a part of the last row, a title row, a border, or a pane with its block. A press on a title row or on a border starts the drag of `Edits`, as `press_left` of `crates/mu-tui/src/update.rs` does outside the mode. A title row below another pane moves the rule above it, so a press there is both. The release decides:
 
 - on the same point or the same part of the row: run it
 - in the same pane, and not on one point: a click on the pane, which picks, changes the pick or ends it
 - in another pane: the drop of a drag, as today
-- after a press on a border: the end of a resize (D8)
+- after a press on a title row or a border and a move: the end of a resize (D8)
+- after a press on a title row and no move: `Release::Click`, a click on the mark or the name under the press, which picks that block
+- after a press on a rule or a divider and no move: nothing
 
 A point of the pane of the pick runs the move of D6. A point of another pane runs the place or the stack that the keys run with that pane as the second block.
 
@@ -103,13 +105,15 @@ A report of a move with no button down sets the cell of the mouse in the state, 
 
 `Edits` in `crates/mu-tui/src/model/edits.rs` holds the drag of a border. In the mode, a press on a border that a drag can move starts that same drag, and each report moves the border as outside the mode. The release differs: outside the mode it saves the layout, and in the mode it adds one step to the undo list of `Arrange` with the layout from before the press, and saves nothing. `active_line` in `crates/mu-tui/src/view.rs` gives the rule under the mouse in the mode too.
 
-`start_arrange` first ends a drag of a border with the code of a release outside the mode, so the size on the screen is saved and the mode starts from it. The end of the mode, by `arrange-save`, by `arrange-cancel` or by a new configuration, drops a drag that is on. So no drag lives across the start or the end of the mode.
+`Model::start_arrange` in `crates/mu-tui/src/arrange.rs` first takes a drag from `Edits`. If the drag moved its border, it ends the edit of the drag with a save, as `release_left` does for `Release::Moved`. Only then it begins the edit of the mode. In the other order, `begin_edit` finds the open edit of the drag and starts no new one, so nothing is saved and Esc puts the old size back. `Edits::start_arrange` cannot do this, because it has no edit to end.
+
+`arrange_save` and the cancel that ends the mode call `take_arrange`, which keeps a drag. Both also drop the drag. Each other end of the mode goes through `Edits::end`, which drops it today. So no drag lives across the start or the end of the mode.
 
 Alternative for the start: put back the layout from before the drag. The size on the screen is what the player sees, and a release keeps it.
 
 ### D9: The last row as parts
 
-The function of D3 builds the row as a label and a list of parts. A part holds its keys, each with its entry, its word, and whether the fit can drop it. The key of a part is the first key of its entry, or else the first wheel step. A plain `plus` shows as `+`. A part whose entries have neither is left out. The fit drops the last part that it can drop until the row fits the width. The parts of `arrange-save` and of `arrange-cancel` stay.
+The function of D3 builds the row as a label and a list of parts. A part holds its keys, each with its entry, its word, and whether the fit can drop it. The key of a part is the first key of its entry, or else the first wheel step. A plain `plus` shows as `+`. One function gives the first key or wheel step of an entry, for the mark of D4 and for a part of the row. A part whose entries have neither is left out. The fit drops the last part that it can drop until the row fits the width. The parts of `arrange-save` and of `arrange-cancel` stay.
 
 The forms are those of the delta spec: no pick, the list of `arrange-add`, a pick, a new block, a pick with a second block, and the reason of a refused change. The undo part shows while the undo list holds a step. The part `arrange-pick-N no key` shows for the lowest slot of a block of the screen that has no key and no wheel step.
 
@@ -125,7 +129,7 @@ The issue proposed a notice of the layer from the server. The server does not ho
 
 `Part` in `crates/mu-config/src/theme.rs` gets fourteen values: `arrange-pane-1` to `arrange-pane-6`, `arrange-badge`, `arrange-picked`, `arrange-content`, `arrange-drop`, `arrange-touch`, `arrange-touch-active`, `arrange-row` and `arrange-key`. `Theme::builtin` sets them as the delta spec of `client-theme` says. `crates/mu-tui/src/theme.rs` gives the style of a part, and the draw code adds one style to another with the patch of a ratatui style, as it does for `modal-match`.
 
-The draw order is: the panes as outside the mode, then `arrange-content` on each cell of a pane, then the frames, the marks, the marks of the title rows, the touch points, then `arrange-drop` on the landing area, then the last row.
+The draw order is: the panes as outside the mode, then `arrange-content`, then the frames, the marks, the marks of the title rows, the touch points, then `arrange-drop` on the landing area, then the last row. The draw code adds `arrange-content` only to the cells of a pane that the `Overlay` gives to no frame, mark or touch point. The style of a frame, a mark or a point removes no modifier, so such a cell stays dim after `arrange-content`, and the delta spec forbids that.
 
 Alternative: reuse `rule-active`, `modal-key` and `modal-selected`. A player who changes the look of a modal then changes the mode too.
 
@@ -191,8 +195,9 @@ Review alone covers no scenario.
 ## Reuse
 
 - The overlay model `crates/mu-tui/src/arrange_view.rs` (new) follows the pure geometry functions of `crates/mu-tui/src/geometry.rs`, which the draw and the mouse both read for a title row.
-- The frame uses the widget `Block` of ratatui, as the box of a modal does in `crates/mu-tui/src/modal.rs`.
-- The large mark uses the crate `tui-big-text`, added to `Cargo.toml` and to `crates/mu-tui/Cargo.toml`.
+- The frame uses the widget `Block` of ratatui, as `list_frame` does in `crates/mu-tui/src/view.rs`.
+- The large mark uses the crate `tui-big-text`, added to `Cargo.toml`, to `crates/mu-tui/Cargo.toml` and to the row of `mu-tui` in `ALLOWED_CRATES` of `crates/mu-cli/tests/workspace_boundary.rs`.
+- The first key of an entry uses `first_key` of `crates/mu-tui/src/arrange.rs`, which gets the wheel step for the mark and for the last row.
 - The width of a mark uses `unicode-width` through `crates/mu-tui/src/width.rs`.
 - The move past a neighbor uses `Place::Beside` of `crates/mu-config/src/layout/step.rs` and the areas of `Solved` in `crates/mu-config/src/layout/solve.rs`.
 - The landing area uses `drop_at` and `drop_area` of `crates/mu-tui/src/arrange.rs`.
@@ -203,15 +208,15 @@ Review alone covers no scenario.
 
 ## Invariants
 
-- I1: A click acts on the element that the screen shows in the clicked cell. Enforced: `crates/mu-tui/src/arrange_view.rs` (new). Test: `a_click_on_each_shown_point_acts_on_it` in `crates/mu-tui/tests/arrange.rs`.
+- I1: A click acts on the element that the screen shows in the clicked cell. Enforced: `crates/mu-tui/src/arrange_view.rs` (new). Test: `a_click_on_each_shown_point_acts_on_it` in `crates/mu-tui/tests/arrange.rs`, a property test over the screen sizes, the built-in layouts and the picks.
 - I2: The overlay of a pane writes no cell outside the area of that pane. Enforced: `crates/mu-tui/src/arrange_view.rs` (new). Test: `the_overlay_stays_inside_each_pane` in `crates/mu-tui/tests/arrange.rs`, a property test over the built-in layouts and screen sizes.
 - I3: No pane moves or changes its size at the start or at the end of the mode with no change. Enforced: `crates/mu-tui/src/view.rs`. Test: `the_frame_of_the_output` in `crates/mu-tui/tests/arrange.rs`.
-- I4: A pick slot is a number from 1 to `PICK_SLOTS`. Enforced: `crates/mu-tui/src/arrange.rs`. Test: `the_count_of_the_pick_slots_is_the_count_of_the_pick_entries` in `crates/mu-tui/tests/keymap.rs`.
+- I4: A pick slot is a number from 1 to `PICK_SLOTS`. Enforced: `crates/mu-tui/src/arrange.rs`. Test: `a_slot_is_in_its_range` in `crates/mu-tui/src/arrange.rs` and `the_count_of_the_pick_slots_is_the_count_of_the_pick_entries` in `crates/mu-tui/tests/keymap.rs`.
 - I5: The arrange keymap in use always has a key or a wheel step for `arrange-save`, `arrange-cancel` or `client-quit`. Enforced: `crates/mu-tui/src/config.rs`. Test: `no_key_leaves_the_mode` in `crates/mu-cli/tests/client.rs`.
-- I6: No drag of a border is on across the start or the end of the mode. Enforced: `crates/mu-tui/src/model/edits.rs`. Test: `the_old_layout_does_not_come_back` and `enter_during_a_drag` in `crates/mu-tui/tests/arrange.rs`.
+- I6: No drag of a border is on across the start or the end of the mode. Enforced: `crates/mu-tui/src/arrange.rs`. Test: `the_old_layout_does_not_come_back`, `enter_during_a_drag` and `esc_during_a_drag` in `crates/mu-tui/tests/arrange.rs`.
 - I7: In the mode, only `arrange-save` asks the server for a save. Enforced: `crates/mu-tui/src/arrange.rs`. Test: `a_drag_of_a_divider_in_the_mode` in `crates/mu-tui/tests/arrange.rs`.
 - I8: The built-in theme sets no background color for an arrange part. Enforced: `crates/mu-config/src/theme.rs`. Test: `no_background_in_arrange_mode` in `crates/mu-cli/tests/client.rs`.
-- I9: The last row is never wider than the screen. Enforced: `crates/mu-tui/src/arrange_view.rs` (new). Test: `the_last_row_fits_each_width` in `crates/mu-tui/tests/arrange.rs`, a property test over the widths and the forms of the row.
+- I9: If the label of the last row and its parts of `arrange-save` and `arrange-cancel` fit the screen, the parts of the row fit the screen, and the fit drops the fewest parts. Enforced: `crates/mu-tui/src/arrange_view.rs` (new). Test: `the_last_row_fits_each_width` in `crates/mu-tui/tests/arrange.rs`, a property test over the widths from `MIN_COLUMNS`, the forms of the row and block ids of up to `ID_MAX` characters, which reads the parts of the `Overlay` and not the cells of the buffer.
 
 ## Not covered
 

@@ -37,7 +37,7 @@ What you notice:
 - Eight more parts style the mode: `arrange-badge`, `arrange-picked`, `arrange-content`, `arrange-drop`, `arrange-touch`, `arrange-touch-active`, `arrange-row` and `arrange-key`. A layer can change each one in `[theme]`.
 - No part sets a background color. A reversed mark uses the attribute `reverse`.
 - The touch points are `◀`, `▲`, `▶` and `▼` at the middle of the sides of a frame, and `◆` right of the mark. A pane with no frame and at least 18 columns shows its arrows in its first row. They show after a pick, with no move of the mouse.
-- A click on a point, or on a cell beside it in its row, acts on the point.
+- A click on a point, or on a cell beside it in its row, acts on the point. A cell beside two points acts on neither.
 - An arrow of the picked pane shows only on a side with a neighbor.
 - A click on another pane, off its points, picks that pane instead. A click on the picked pane drops the pick.
 - The point under the mouse lights, and the part where the block lands shows, as during a drag.
