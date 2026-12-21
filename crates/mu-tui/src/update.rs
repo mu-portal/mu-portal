@@ -1074,8 +1074,8 @@ fn click_title(model: &mut Model, column: u16, row: u16) {
     }
     let picked = crate::geometry::title_cells(model, pane)
         .into_iter()
-        .find(|(_, _, columns)| columns.contains(&column))
-        .map(|(block, _, _)| block.id.clone());
+        .find(|cell| cell.columns.contains(&column))
+        .map(|cell| cell.block.id.clone());
     if let (Some(picked), Some(first)) = (picked, pane.blocks.first()) {
         model.run(Command::PaneFront(Front {
             stack: first.id.clone(),

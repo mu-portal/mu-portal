@@ -25,6 +25,7 @@ ratatui-textarea = { workspace = true }
 rustix = { workspace = true, features = ["termios"] }
 termina = { workspace = true }
 tokio = { workspace = true }
+tui-big-text = { workspace = true }
 unicode-segmentation = { workspace = true }
 unicode-width = { workspace = true }
 

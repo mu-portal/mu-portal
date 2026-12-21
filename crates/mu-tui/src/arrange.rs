@@ -62,7 +62,7 @@ impl Slot {
 
 /// What the player picked.
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Pick {
+pub(crate) enum Pick {
     /// A block of the screen.
     Shown(BlockId),
     /// A new block of this kind, with this id.
@@ -70,7 +70,8 @@ enum Pick {
 }
 
 impl Pick {
-    fn id(&self) -> &BlockId {
+    /// The id of the block.
+    pub(crate) const fn id(&self) -> &BlockId {
         match self {
             Self::Shown(id) | Self::New(_, id) => id,
         }
@@ -108,14 +109,19 @@ pub(crate) struct Arrange {
     drag: Option<(BlockId, u16, u16)>,
 }
 
-/// The key name of the first key of the entry `name` in `keymap`, if a key has it.
-fn first_key(keymap: &Keymap, name: &str) -> Option<String> {
+/// The key name of the first key of the entry `name` in `keymap`, or else the name of its first
+/// wheel step.
+pub(crate) fn first_key(keymap: &Keymap, name: &str) -> Option<String> {
     let entry = EntryId::named(name)?;
     keymap
         .keys_of(entry)
         .into_iter()
         .find_map(Chord::name)
         .map(|name| name.to_string())
+        .or_else(|| {
+            let step = keymap.wheel_of(entry).into_iter().next()?;
+            Some(step.name().to_owned())
+        })
 }
 
 /// The key name of the first key that picks the block of `slot`, if a key has it.
@@ -210,17 +216,12 @@ pub(crate) fn addable(layout: &Layout) -> Vec<(BlockKind, BlockId)> {
         .collect()
 }
 
-/// The mark of each block of `pane`, as the screen shows it: the first key that picks the slot
-/// of the block, by its key name in uppercase. A block whose slot has no key has no mark.
-pub(crate) fn marks(layout: &Layout, pane: &Placed, keymap: &Keymap) -> String {
-    let all = shown(layout);
-    pane.blocks
-        .iter()
-        .filter_map(|block| {
-            let index = all.iter().position(|each| each.id == block.id)?;
-            pick_key(keymap, Slot::at(index)?).map(|key| key.to_uppercase())
-        })
-        .collect()
+/// The mark of the block `id`, as the screen shows it: the first key or else the first wheel step
+/// that picks the slot of the block, by its name in uppercase. `order` holds the blocks in the
+/// order of their slots. A block whose slot has neither has no mark.
+pub(crate) fn mark_of(order: &[Block], id: &BlockId, keymap: &Keymap) -> Option<String> {
+    let index = order.iter().position(|each| &each.id == id)?;
+    pick_key(keymap, Slot::at(index)?).map(|key| key.to_uppercase())
 }
 
 /// The cells of the part at one edge of a pane of `extent` cells, where a drop goes beside
@@ -281,7 +282,7 @@ fn drop_target(solved: &Solved, from: &BlockId, column: u16, row: u16) -> Option
 
 /// The cells of the edge of `from` on `side` that `other` lies along, if `other` is beside `from`
 /// on that side with at most one cell between them. That cell is a rule or a divider.
-fn edge_cells(from: Area, other: Area, side: Side) -> u16 {
+pub(crate) fn edge_cells(from: Area, other: Area, side: Side) -> u16 {
     let shared = |start: u16, len: u16, other_start: u16, other_len: u16| {
         (start + len)
             .min(other_start + other_len)
@@ -355,6 +356,16 @@ impl Arrange {
             message: None,
             drag: None,
         }
+    }
+
+    /// The picked block.
+    pub(crate) const fn picked(&self) -> Option<&Pick> {
+        self.picked.as_ref()
+    }
+
+    /// The second block, which the picked block goes beside.
+    pub(crate) const fn second(&self) -> Option<&BlockId> {
+        self.second.as_ref()
     }
 
     /// The last row of the screen in arrange mode: the reason of a refused move, the blocks

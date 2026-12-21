@@ -191,6 +191,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "rustix",
             "termina",
             "tokio",
+            "tui-big-text",
             "unicode-segmentation",
             "unicode-width",
         ],

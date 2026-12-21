@@ -6,6 +6,7 @@
 //! rectangle.
 
 pub mod arrange;
+pub mod arrange_view;
 pub mod completion;
 mod config;
 mod diacritics;

@@ -1,11 +1,14 @@
 //! Arrange mode: the keys, the letters and the drag.
 
-use mu_proto::GetClientConfigResponse;
+use mu_proto::{Binding, GetClientConfigResponse};
+use mu_tui::arrange_view::overlay;
+use mu_tui::probe::Outcome;
 use mu_tui::view;
+use proptest::prelude::*;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
-use ratatui::buffer::Buffer;
-use ratatui::style::Modifier;
+use ratatui::buffer::{Buffer, Cell};
+use ratatui::style::{Color, Modifier};
 use termina::Event as TermEvent;
 use termina::event::{KeyCode, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseEventKind};
 
@@ -47,6 +50,123 @@ fn laptop_with(lines: &[&str]) -> Client {
     });
     draw(&mut app);
     app
+}
+
+/// Two worlds on the device `laptop`, on a terminal with 24-bit colors. `lines` is the layout,
+/// or the built-in layout `default` with none. `bound` holds the pairs of a key name and an entry
+/// of `[keys.arrange]`, and `theme` the pairs of a field of a part and its value, as a layer of
+/// `[theme]` sets them.
+fn laptop_set(lines: Option<&[&str]>, bound: &[(&str, &str)], theme: &[(&str, &str)]) -> Client {
+    let mut app = laptop();
+    truecolor(&mut app);
+    let mut reply = lines.map_or_else(
+        || GetClientConfigResponse {
+            revision: "set".to_owned(),
+            echo: "dim".to_owned(),
+            theme: support::builtin_theme(),
+            ..Default::default()
+        },
+        mine_config,
+    );
+    reply.revision = format!("{lines:?} {bound:?} {theme:?}");
+    reply.arrange_bindings = bound
+        .iter()
+        .map(|(key, entry)| Binding {
+            key: (*key).to_owned(),
+            entry: (*entry).to_owned(),
+            ..Default::default()
+        })
+        .collect();
+    for (field, value) in theme {
+        reply.theme.insert((*field).to_owned(), (*value).to_owned());
+    }
+    app.apply_config(reply);
+    draw(&mut app);
+    app
+}
+
+/// Tells `app` that its terminal draws 24-bit colors, as `COLORTERM` does for a client.
+fn truecolor(app: &mut Client) {
+    let outcome = Outcome {
+        truecolor: true,
+        complete: true,
+        measured: true,
+        ..Outcome::default()
+    };
+    assert_eq!(update(app, Msg::Probe(outcome)), []);
+}
+
+/// The cell of `column` and `row`, both from 1 as a scenario counts them.
+fn at(buffer: &Buffer, column: u16, row: u16) -> &Cell {
+    &buffer[(column - 1, row - 1)]
+}
+
+/// The text of the cells of `row` in `columns`, all from 1.
+fn text_at(buffer: &Buffer, row: u16, columns: std::ops::RangeInclusive<u16>) -> String {
+    columns
+        .map(|column| at(buffer, column, row).symbol())
+        .collect()
+}
+
+/// The text of each row of `buffer`.
+fn rows_of(buffer: &Buffer) -> Vec<String> {
+    (1..=buffer.area.height)
+        .map(|row| text_at(buffer, row, 1..=buffer.area.width))
+        .collect()
+}
+
+/// The characters of the corners of a frame.
+const CORNERS: [char; 12] = ['┌', '┐', '└', '┘', '┏', '┓', '┗', '┛', '╔', '╗', '╚', '╝'];
+
+/// The characters of a large mark other than a space.
+const BLOCKS: [&str; 3] = ["▀", "▄", "█"];
+
+/// Whether the cell is one of [`BLOCKS`].
+fn is_block(cell: &Cell) -> bool {
+    BLOCKS.contains(&cell.symbol())
+}
+
+/// The cells of the rows `rows` in the columns `columns`, all from 1.
+fn cells(
+    buffer: &Buffer,
+    rows: std::ops::RangeInclusive<u16>,
+    columns: std::ops::RangeInclusive<u16>,
+) -> Vec<&Cell> {
+    rows.flat_map(|row| columns.clone().map(move |column| at(buffer, column, row)))
+        .collect()
+}
+
+/// The cells of the pane of `id` in arrange mode.
+fn pane_cells<'a>(app: &Client, buffer: &'a Buffer, id: &str) -> Vec<&'a Cell> {
+    let (x, y, width, height) = area_of(app, id);
+    cells(buffer, y + 1..=y + height, x + 1..=x + width)
+}
+
+/// Whether the cell is reversed.
+fn reversed(cell: &Cell) -> bool {
+    cell.modifier.contains(Modifier::REVERSED)
+}
+
+const BLUE: Color = Color::Rgb(97, 175, 239);
+const YELLOW: Color = Color::Rgb(229, 192, 123);
+const PURPLE: Color = Color::Rgb(198, 120, 221);
+const GREEN: Color = Color::Rgb(152, 195, 121);
+const CYAN: Color = Color::Rgb(86, 182, 194);
+const RED: Color = Color::Rgb(224, 108, 117);
+
+/// The first cell of a badge in the pane of `id`: the cell before the mark `mark`.
+fn badge<'a>(app: &Client, buffer: &'a Buffer, id: &str, mark: &str) -> &'a Cell {
+    let (x, y, width, height) = area_of(app, id);
+    let text = format!(" {mark} ");
+    (y + 1..=y + height)
+        .find_map(|row| {
+            let at_column = text_at(buffer, row, x + 1..=x + width).find(&text)?;
+            let column = text_at(buffer, row, x + 1..=x + width)[..at_column]
+                .chars()
+                .count();
+            Some(at(buffer, x + 1 + u16::try_from(column).unwrap(), row))
+        })
+        .unwrap_or_else(|| panic!("no badge {mark} in {id}: {:#?}", rows_of(buffer)))
 }
 
 /// A screen of `width` columns and `height` rows.
@@ -147,17 +267,14 @@ const NOTICES_BELOW: &[&str] = &[
 fn the_letters() {
     let mut app = laptop();
     arrange(&mut app);
-    let rows = rows(&mut app);
-    // The keys of the mode take row 23, so the statusline is on row 22, the editor on row 20,
+    let buffer = draw(&mut app);
+    // The keys of the mode take row 24, so the statusline is on row 23, the editor on row 21,
     // and a rule is on each row between two blocks.
-    assert!(rows[0].starts_with('A'), "{rows:?}");
-    assert!(rows[2].starts_with('B'), "{rows:?}");
-    assert!(rows[20].starts_with('C'), "{rows:?}");
-    assert!(rows[22].starts_with('D'), "{rows:?}");
-    assert!(
-        rows[23].starts_with("enter save  esc cancel  a-z pick"),
-        "{rows:?}"
-    );
+    let badges = [1, 21, 23].map(|row| text_at(&buffer, row, 39..=41));
+    assert_eq!(badges, [" A ", " C ", " D "], "{:#?}", rows_of(&buffer));
+    assert!(pane_cells(&app, &buffer, "main").into_iter().any(is_block));
+    let last = text_at(&buffer, 24, 1..=80);
+    assert!(last.contains("enter") && last.contains("esc"), "{last}");
 }
 
 #[test]
@@ -177,7 +294,11 @@ fn events_still_show_in_arrange_mode() {
     arrange(&mut app);
     update(&mut app, game("alpha/aria", "A bell rings."));
     let rows = rows(&mut app);
-    assert!(rows.iter().any(|row| row == "A bell rings."), "{rows:?}");
+    // The frame of the pane covers the first column of the line.
+    assert!(
+        rows.iter().any(|row| row.contains(" bell rings.")),
+        "{rows:?}"
+    );
 }
 
 #[test]
@@ -823,20 +944,33 @@ fn none_on_a_modified_key_does_not_fall_back() {
 
 #[test]
 fn a_rebound_pick_key_moves_the_mark() {
-    let mut app = laptop_keys(&[("f2", "arrange-pick-2"), ("b", "none")]);
+    let mut app = laptop_keys(&[("f2", "arrange-pick-1"), ("a", "none")]);
     arrange(&mut app);
-    let rows = rows(&mut app);
-    assert!(rows[2].starts_with("F2"), "{rows:?}");
+    let buffer = draw(&mut app);
+    assert_eq!(
+        text_at(&buffer, 1, 39..=42),
+        " F2 ",
+        "{:#?}",
+        rows_of(&buffer)
+    );
 }
 
 #[test]
 fn a_slot_with_no_key_shows_no_mark() {
     let mut app = laptop_keys(&[("b", "none")]);
     arrange(&mut app);
-    let rows = rows(&mut app);
+    let buffer = draw(&mut app);
+    let output = pane_cells(&app, &buffer, "main");
+    assert_eq!(
+        (at(&buffer, 1, 3).symbol(), text_at(&buffer, 1, 39..=41)),
+        ("┌", " A ".to_owned())
+    );
     assert!(
-        rows[0].starts_with('A') && rows[2].starts_with("Welcome"),
-        "{rows:?}"
+        !output
+            .iter()
+            .any(|cell| is_block(cell) || reversed(cell) || cell.symbol() == "B"),
+        "{:#?}",
+        rows_of(&buffer)
     );
 }
 
@@ -1043,9 +1177,8 @@ fn hide_main_in_arrange_mode() {
         "output as notices right of main",
     ]);
     arrange(&mut app);
-    let (x, y, _, _) = area_of(&app, "main");
-    let letter = draw(&mut app)[(x, y)].symbol().to_lowercase();
-    keys(&mut app, &format!("{letter}-"));
+    // The pane of `main` has the first slot.
+    keys(&mut app, "a-");
     assert!(
         mu_tui::solved_now(&app).pane_of(&block("main")).is_none(),
         "{:?}",
@@ -1054,4 +1187,538 @@ fn hide_main_in_arrange_mode() {
     let effects = key(&mut app, KeyCode::Escape, Modifiers::NONE);
     assert_eq!(effects, []);
     assert!(mu_tui::solved_now(&app).pane_of(&block("main")).is_some());
+}
+
+#[test]
+fn the_frame_of_the_output() {
+    let mut app = laptop();
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let rows = rows_of(&buffer);
+    let corners = [(1, 3), (80, 3), (1, 19), (80, 19)]
+        .map(|(column, row)| at(&buffer, column, row).symbol().to_owned());
+    assert_eq!(corners, ["┌", "┐", "└", "┘"], "{rows:#?}");
+    for row in [1, 21] {
+        let text = &rows[row - 1];
+        assert!(!text.contains(CORNERS) && !text.contains('│'), "{text}");
+    }
+    for row in [2, 20] {
+        assert_eq!(rows[row - 1], "─".repeat(80));
+    }
+    // The frame takes no cell from a pane.
+    assert_eq!(area_of(&app, "main"), (0, 2, 80, 17));
+}
+
+#[test]
+fn the_frame_of_the_picked_pane() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "b");
+    let buffer = draw(&mut app);
+    assert_eq!(
+        (at(&buffer, 1, 3).symbol(), at(&buffer, 80, 19).symbol()),
+        ("┏", "┛")
+    );
+}
+
+#[test]
+fn the_frame_of_the_second_block() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    keys(&mut app, "ab");
+    let buffer = draw(&mut app);
+    let rows = rows_of(&buffer);
+    assert!(
+        rows[2].starts_with("[main]") && !rows[2].contains(CORNERS),
+        "{rows:#?}"
+    );
+    let corners = [1, 55, 57].map(|column| at(&buffer, column, 4).symbol().to_owned());
+    assert_eq!(corners, ["╔", "╗", "┌"], "{rows:#?}");
+}
+
+/// A stack of `main` and `notices` above the editor.
+const STACK: &[&str] = &["output", "output as notices with main", "editor below main"];
+
+#[test]
+fn the_frame_below_a_title_row() {
+    let mut app = laptop_with(STACK);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let title = text_at(&buffer, 1, 1..=80);
+    assert!(
+        title.contains("[main]") && title.contains("notices") && !title.contains(CORNERS),
+        "{title}"
+    );
+    assert_eq!(at(&buffer, 1, 2).symbol(), "┌");
+}
+
+#[test]
+fn a_pane_of_three_rows_has_a_frame() {
+    let mut app = laptop();
+    let buffer = arrange_at(&mut app, 80, 10);
+    assert_eq!(
+        (at(&buffer, 1, 3).symbol(), at(&buffer, 1, 5).symbol()),
+        ("┌", "└"),
+        "{:#?}",
+        rows_of(&buffer)
+    );
+}
+
+#[test]
+fn a_pane_of_two_rows_has_no_frame() {
+    let mut app = laptop();
+    let buffer = arrange_at(&mut app, 80, 9);
+    let rows = rows_of(&buffer);
+    assert!(!rows.iter().any(|row| row.contains(CORNERS)), "{rows:#?}");
+    assert_eq!(text_at(&buffer, 3, 39..=41), " B ", "{rows:#?}");
+}
+
+#[test]
+fn the_frame_goes_away() {
+    let mut app = laptop();
+    arrange(&mut app);
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    let rows = rows(&mut app);
+    assert!(!rows.iter().any(|row| row.contains(CORNERS)), "{rows:#?}");
+}
+
+/// The client of [`laptop_set`] with the built-in layout, after the game sent `lines` more.
+fn laptop_lines(lines: &[&str]) -> Client {
+    let mut app = laptop_set(None, &[], &[]);
+    for line in lines {
+        update(&mut app, game("alpha/aria", line));
+    }
+    app
+}
+
+/// The cells of `text` in the first row of `buffer` that holds it.
+fn cells_of<'a>(buffer: &'a Buffer, text: &str) -> Vec<&'a Cell> {
+    (1..=buffer.area.height)
+        .find_map(|row| {
+            let line = text_at(buffer, row, 1..=buffer.area.width);
+            let start = u16::try_from(line[..line.find(text)?].chars().count()).unwrap();
+            let end = start + u16::try_from(text.chars().count()).unwrap();
+            Some(cells(buffer, row..=row, start + 1..=end))
+        })
+        .unwrap_or_else(|| panic!("no {text}: {:#?}", rows_of(buffer)))
+}
+
+fn dim(cell: &Cell) -> bool {
+    cell.modifier.contains(Modifier::DIM)
+}
+
+#[test]
+fn a_line_of_a_world() {
+    // The line `Welcome, aria.` of the client is the second line of three.
+    let mut app = Client::new(["alpha/aria".to_owned()]);
+    app = support::clocked(app).with_device("laptop");
+    truecolor(&mut app);
+    update(&mut app, game("alpha/aria", "one"));
+    update(&mut app, game("alpha/aria", "Welcome, aria."));
+    update(&mut app, game("alpha/aria", "three"));
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert!(cells_of(&buffer, "aria.").into_iter().all(dim));
+    let corner = at(&buffer, 1, 3);
+    assert!(corner.symbol() == "┌" && !dim(corner));
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    let buffer = draw(&mut app);
+    assert!(!cells_of(&buffer, "aria.").into_iter().any(dim));
+}
+
+#[test]
+fn a_layer_changes_one_field_of_a_part() {
+    let mut app = laptop_set(None, &[], &[("arrange-pane-2.italic", "true")]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let frame = cells(&buffer, 3..=3, 1..=80);
+    assert!(
+        frame
+            .iter()
+            .all(|cell| cell.fg == YELLOW && cell.modifier.contains(Modifier::ITALIC)),
+        "{:?}",
+        frame[0]
+    );
+}
+
+#[test]
+fn the_text_of_a_game_keeps_its_color() {
+    let mut app = laptop_lines(&["\x1b[31mred text\x1b[0m", "three"]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    // The frame of the pane covers the first column of the line.
+    let line = cells_of(&buffer, "ed text");
+    assert!(
+        line.iter().all(|cell| dim(cell) && cell.fg == Color::Red),
+        "{:?}",
+        line[0]
+    );
+}
+
+#[test]
+fn a_badge_in_a_pane_of_one_row() {
+    let mut app = laptop_set(None, &[], &[]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_eq!(text_at(&buffer, 1, 39..=41), " A ");
+    for cell in cells(&buffer, 1..=1, 39..=41) {
+        assert!(
+            cell.modifier.contains(Modifier::BOLD) && reversed(cell) && cell.fg == BLUE,
+            "{cell:?}"
+        );
+    }
+    assert!(!reversed(at(&buffer, 38, 1)) && !reversed(at(&buffer, 42, 1)));
+}
+
+/// Makes sure that the cells of `rows` and `columns` hold a large mark: only spaces and
+/// [`BLOCKS`], and one of the blocks at least.
+fn assert_large(
+    buffer: &Buffer,
+    rows: std::ops::RangeInclusive<u16>,
+    columns: std::ops::RangeInclusive<u16>,
+) {
+    let mark = cells(buffer, rows, columns);
+    assert!(
+        mark.iter()
+            .all(|cell| cell.symbol() == " " || is_block(cell))
+            && mark.iter().any(|cell| is_block(cell)),
+        "{:#?}",
+        rows_of(buffer)
+    );
+}
+
+#[test]
+fn a_large_mark() {
+    let mut app = laptop_set(None, &[], &[]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_large(&buffer, 9..=12, 37..=44);
+    assert!(
+        cells(&buffer, 9..=12, 37..=44)
+            .iter()
+            .all(|cell| cell.fg == YELLOW)
+    );
+    // The frame is on the rows 3 and 19 and on the columns 1 and 80.
+    for row in 4..=18 {
+        for column in 2..=79 {
+            let inside = (9..=12).contains(&row) && (37..=44).contains(&column);
+            assert!(
+                inside || !is_block(at(&buffer, column, row)),
+                "{column} {row}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_large_mark_in_six_rows() {
+    let mut app = laptop();
+    let buffer = arrange_at(&mut app, 80, 13);
+    assert_large(&buffer, 4..=7, 37..=44);
+}
+
+#[test]
+fn a_badge_one_row_short() {
+    let mut app = laptop();
+    let buffer = arrange_at(&mut app, 80, 12);
+    assert_eq!(at(&buffer, 1, 3).symbol(), "┌");
+    assert_eq!(
+        text_at(&buffer, 5, 39..=41),
+        " B ",
+        "{:#?}",
+        rows_of(&buffer)
+    );
+    assert!(!cells(&buffer, 1..=12, 1..=80).into_iter().any(is_block));
+}
+
+#[test]
+fn a_large_mark_in_twelve_columns() {
+    let mut app = laptop_with(&[
+        "output",
+        "output as side right of main, 12",
+        "editor at bottom",
+    ]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_eq!(area_of(&app, "side").2, 12);
+    assert!(
+        pane_cells(&app, &buffer, "side").into_iter().any(is_block),
+        "{:#?}",
+        rows_of(&buffer)
+    );
+}
+
+/// Makes sure that the pane of `id` shows a frame and the badge `mark`, and no large mark. The
+/// pane has a title row.
+fn assert_framed_badge(app: &Client, buffer: &Buffer, id: &str, mark: &str) {
+    let (x, y, _, _) = area_of(app, id);
+    assert_eq!(
+        at(buffer, x + 1, y + 2).symbol(),
+        "┌",
+        "{:#?}",
+        rows_of(buffer)
+    );
+    badge(app, buffer, id, mark);
+    assert!(!pane_cells(app, buffer, id).into_iter().any(is_block));
+}
+
+#[test]
+fn a_badge_one_column_short() {
+    let mut app = laptop_with(&[
+        "output",
+        "output as side right of main, 11",
+        "editor at bottom",
+    ]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_eq!(area_of(&app, "side").2, 11);
+    assert_framed_badge(&app, &buffer, "side", "B");
+}
+
+/// The output `main`, with five outputs in rows right of it.
+const COLUMN: &[&str] = &[
+    "output",
+    "output as b right of main",
+    "output as c below b",
+    "output as d below c",
+    "output as e below d",
+    "output as f below e",
+    "editor at bottom",
+];
+
+/// Six outputs in columns.
+const SIX: &[&str] = &[
+    "output",
+    "output as b right of main",
+    "output as c right of b",
+    "output as d right of c",
+    "output as e right of d",
+    "output as f right of e",
+    "editor at bottom",
+];
+
+#[test]
+fn a_badge_in_a_small_frame() {
+    let mut app = laptop_with(COLUMN);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_framed_badge(&app, &buffer, "b", "B");
+}
+
+#[test]
+fn a_mark_of_two_characters() {
+    let mut app = laptop_keys(&[("f2", "arrange-pick-2"), ("b", "none")]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_large(&buffer, 9..=12, 33..=40);
+    assert_large(&buffer, 9..=12, 41..=48);
+    let outside = cells(&buffer, 9..=12, 1..=32)
+        .into_iter()
+        .chain(cells(&buffer, 9..=12, 49..=80));
+    assert!(!{ outside }.any(is_block));
+}
+
+#[test]
+fn a_mark_that_is_not_ascii() {
+    let mut app = laptop_set(None, &[("é", "arrange-pick-2"), ("b", "none")], &[]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_eq!(
+        text_at(&buffer, 11, 39..=41),
+        " É ",
+        "{:#?}",
+        rows_of(&buffer)
+    );
+    assert!(cells(&buffer, 11..=11, 39..=41).into_iter().all(reversed));
+    assert!(!reversed(at(&buffer, 42, 11)));
+}
+
+#[test]
+fn the_badge_of_the_picked_block() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "a");
+    assert_eq!(text_at(&draw(&mut app), 1, 39..=41), "┃A┃");
+    keys(&mut app, "c");
+    assert_eq!(text_at(&draw(&mut app), 21, 39..=41), "║C║");
+}
+
+#[test]
+fn two_blocks_of_a_stack() {
+    let mut app = laptop_with(STACK);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let title = text_at(&buffer, 1, 1..=80);
+    assert!(
+        title.contains("A [main]") && title.contains("B notices"),
+        "{title}"
+    );
+    // One large mark is one character of 8 columns and 4 rows.
+    let (_, y, _, height) = area_of(&app, "main");
+    let marked: Vec<(u16, u16)> = (y + 1..=y + height)
+        .flat_map(|row| (1..=80).map(move |column| (column, row)))
+        .filter(|(column, row)| is_block(at(&buffer, *column, *row)))
+        .collect();
+    let columns = marked.iter().map(|(column, _)| *column);
+    let rows = marked.iter().map(|(_, row)| *row);
+    let spans = (
+        columns.clone().max().unwrap() - columns.min().unwrap(),
+        rows.clone().max().unwrap() - rows.min().unwrap(),
+    );
+    assert!(spans.0 < 8 && spans.1 < 4, "{:#?}", rows_of(&buffer));
+}
+
+#[test]
+fn marks_of_more_than_one_character() {
+    let bound = [
+        ("f2", "arrange-pick-1"),
+        ("ctrl+a", "arrange-pick-2"),
+        ("a", "none"),
+        ("b", "none"),
+    ];
+    let mut app = laptop_set(Some(STACK), &bound, &[]);
+    arrange(&mut app);
+    let title = text_at(&draw(&mut app), 1, 1..=80);
+    assert!(
+        title.contains("F2 [main]") && title.contains("CTRL+A notices"),
+        "{title}"
+    );
+}
+
+#[test]
+fn a_pick_slot_bound_to_a_wheel_step() {
+    let mut app = laptop_keys(&[("wheel-up", "arrange-pick-1"), ("a", "none")]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let rows = rows_of(&buffer);
+    assert!(rows[0].contains(" WHEEL-UP "), "{rows:#?}");
+    assert!(!rows[23].contains("no key"), "{rows:#?}");
+}
+
+#[test]
+fn five_panes() {
+    let mut app = laptop_set(Some(sidebar_lines()), &[], &[]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let colors = [
+        badge(&app, &buffer, "tabs", "A").fg,
+        at(&buffer, 1, 4).fg,
+        at(&buffer, 57, 4).fg,
+        badge(&app, &buffer, "editor", "D").fg,
+        badge(&app, &buffer, "statusline", "E").fg,
+    ];
+    assert_eq!(colors, [BLUE, YELLOW, PURPLE, GREEN, CYAN]);
+}
+
+/// The color of the frame of the pane of `id`, which has a title row.
+fn frame_color(app: &Client, buffer: &Buffer, id: &str) -> Color {
+    let (x, y, _, _) = area_of(app, id);
+    let corner = at(buffer, x + 1, y + 2);
+    assert!(corner.symbol().contains(CORNERS), "{corner:?}");
+    corner.fg
+}
+
+#[test]
+fn the_seventh_pane_touches_the_first() {
+    let mut app = laptop_set(Some(COLUMN), &[], &[]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_eq!(frame_color(&app, &buffer, "main"), BLUE);
+    assert_eq!(badge(&app, &buffer, "editor", "G").fg, YELLOW);
+}
+
+#[test]
+fn the_seventh_pane_touches_each_color() {
+    let mut app = laptop_set(Some(SIX), &[], &[]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_eq!(badge(&app, &buffer, "editor", "G").fg, BLUE);
+    assert_eq!(frame_color(&app, &buffer, "f"), RED);
+}
+
+#[test]
+fn a_layer_sets_the_part_of_a_pane() {
+    let mut app = laptop_set(None, &[], &[("arrange-pane-1.fg", "\"green\"")]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert!(
+        cells(&buffer, 1..=1, 39..=41)
+            .iter()
+            .all(|cell| cell.fg == Color::Green)
+    );
+    assert_eq!(at(&buffer, 1, 3).fg, YELLOW);
+}
+
+#[test]
+fn a_layer_changes_the_badge() {
+    let theme = [
+        ("arrange-badge.reverse", "false"),
+        ("arrange-badge.underline", "true"),
+    ];
+    let mut app = laptop_set(None, &[], &theme);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    for cell in cells(&buffer, 1..=1, 39..=41) {
+        assert!(
+            cell.modifier.contains(Modifier::UNDERLINED) && !reversed(cell) && cell.fg == BLUE,
+            "{cell:?}"
+        );
+    }
+}
+
+#[test]
+fn the_large_mark_of_the_picked_block() {
+    let mut app = laptop_set(None, &[], &[]);
+    arrange(&mut app);
+    keys(&mut app, "b");
+    let buffer = draw(&mut app);
+    for cell in cells(&buffer, 9..=12, 37..=44) {
+        assert!(
+            cell.modifier.contains(Modifier::BOLD) && reversed(cell) && cell.fg == YELLOW,
+            "{cell:?}"
+        );
+    }
+}
+
+/// The layouts of the property tests: each built-in layout, and the layouts of the scenarios.
+fn layouts() -> Vec<Vec<&'static str>> {
+    mu_config::layout::BUILT_IN
+        .iter()
+        .map(|layout| layout.lines.to_vec())
+        .chain([sidebar_lines().to_vec(), STACK.to_vec(), COLUMN.to_vec()])
+        .collect()
+}
+
+/// Whether `inner` lies in `outer`.
+fn within(inner: mu_config::layout::Area, outer: mu_config::layout::Area) -> bool {
+    inner.x >= outer.x
+        && inner.y >= outer.y
+        && inner.x + inner.width <= outer.x + outer.width
+        && inner.y + inner.height <= outer.y + outer.height
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(48))]
+    #[test]
+    fn the_overlay_stays_inside_each_pane(
+        layout in 0..layouts().len(),
+        width in mu_tui::MIN_COLUMNS..=200,
+        height in mu_tui::MIN_ROWS..=60,
+        picks in "[a-g]{0,2}",
+    ) {
+        let mut app = laptop_with(&layouts()[layout]);
+        arrange_at(&mut app, width, height);
+        keys(&mut app, &picks);
+        draw_at(&mut app, width, height);
+        let shown = overlay(&app).expect("the mode is on");
+        for pane in &shown.panes {
+            prop_assert!(within(pane.inner, pane.area), "{pane:?}");
+            if let Some(mark) = &pane.mark {
+                prop_assert!(within(mark.area, pane.inner), "{pane:?}");
+            }
+            for mark in &pane.titles {
+                prop_assert!(within(mark.area, pane.area), "{pane:?}");
+            }
+        }
+    }
 }
