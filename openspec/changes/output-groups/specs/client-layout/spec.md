@@ -60,6 +60,11 @@ WHERE an output has `group = "player"`, the set of the names of `page_names` of 
 ### Requirement: A tab of an output with worlds belongs to one world
 WHERE an output has both `worlds` and `group`, the world of a line SHALL be part of the key of its tab. The name of such a tab SHALL start with the character part of the world id and `:`, such as `aria:Bob` or `aria:chan-public`. A notice of the client SHALL key no tab.
 
+#### Scenario: A notice of the client
+- **GIVEN** the layout in use holds the output `main` with `show = ["*"]`, `worlds = ["*"]` and `group = "stream"`
+- **WHEN** the client core adds a notice
+- **THEN** the tab `all` of `main` holds the notice, and the pane has no tab beside `all`
+
 #### Scenario: One person in two worlds
 - **GIVEN** the configured worlds `alpha/aria` and `beta/bryn` of the type `tinymux`, and the layout of each holds the output `pages` with `show = ["pages"]`, `worlds = ["*"]` and `group = "player"`
 - **WHEN** the game of each world sends `Bob pages: hi`

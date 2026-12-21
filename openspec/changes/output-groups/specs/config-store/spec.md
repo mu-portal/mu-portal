@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: The table of an output in the API carries its group
-The table of an output that the API gives SHALL carry `group`, with the values none, stream and player. A change of a table SHALL carry `group` as an optional value: an absent value SHALL keep the field, none SHALL remove it, and stream or player SHALL set it.
+The table of an output that the API gives SHALL carry `group`, with the values none, stream and player. A change of a table SHALL carry `group` as an optional value: an absent value SHALL keep the field, none SHALL remove it, and stream or player SHALL set it. A group number that the server does not know SHALL read as no group in a table, and SHALL make the server refuse a change.
 
 #### Scenario: The group in a list of layouts
 - **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as pages right of main`, and `[outputs.pages]` with `group = "player"`, and a server serves that directory
@@ -19,6 +19,11 @@ The table of an output that the API gives SHALL carry `group`, with the values n
 - **GIVEN** a layout file `mine` whose output `comms` has `show = ["chan-*"]` and `group = "stream"`, and a server serves it
 - **WHEN** a client calls `EditLayout` with a change of the table `comms` that holds the group none
 - **THEN** the file holds `show = ["chan-*"]` and no `group`
+
+#### Scenario: An unknown group number in a change
+- **GIVEN** a layout file `mine` whose output `comms` has `show = ["chan-*"]` and `group = "stream"`, and a server serves it
+- **WHEN** a client calls `EditLayout` with a change of the table `comms` that holds the group number 9
+- **THEN** the call fails with `InvalidArgument`, and the file holds the same bytes as before
 
 ### Requirement: The flag group of mu layout output-set takes the value of the command
 The flag `--group` of `mu layout output-set` SHALL take the values of the argument `group` of `/output-set`: `stream`, `player` or `none`. IF the value is another text, THEN the verb SHALL exit with status 1, name `--group` and the value, and write nothing.

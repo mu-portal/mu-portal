@@ -48,7 +48,7 @@ The list form `, ` is the form that `NameList::parse` reads back. Whether each s
 
 ### D3: The server finds the other persons of a page
 
-`Found` gets `pages: Vec<PlayerName>`. `NameFinder::line_with` runs the `pages` patterns after `patterns`, on the same text, through `guarded_captures`. So a slow or broken pattern turns off and warns, as a pattern of `patterns` does. The patterns have their own state of being off, so a broken page pattern does not turn off a sender pattern. Each group that took part gives a list. One function splits a list on `,` and on the word ` and `, trims it, removes a last part in `(...)` or `<...>`, and makes a `PlayerName`, which applies the rules of a name. The own character is left out with the filter that `player_names` uses. Two names that differ only in case keep the first spelling. Only a game line gets page names.
+`Found` gets `pages: Vec<PlayerName>`. `NameFinder::line_with` runs the `pages` patterns after `patterns`, on the same text, through `guarded_captures`. So a slow or broken pattern turns off and warns, as a pattern of `patterns` does. The patterns have their own state of being off, so a broken page pattern does not turn off a sender pattern. Each group that took part gives a list. One function splits a list on `,` and on the word ` and `, trims it, removes a last part in `(...)` or `<...>`, and makes a `PlayerName`, which applies the rules of a name. `line_with` leaves out the character part of the world id, in any case, so `NameFinder::line` leaves it out too. `NameFinder::event` then also leaves out the login name, as it does for `names` today. `mu world match --pages` has no login, so it leaves out only the character part. Two names that differ only in case keep the first spelling. Only a game line gets page names.
 
 `convert::event` puts them in `page_names`. `mu world match --pages` uses the same `NameFinder::line`, and `clap` makes `--pages` and `--names` conflict, which gives the exit status 2.
 
@@ -60,7 +60,7 @@ The list form `, ` is the form that `NameList::parse` reads back. Whether each s
 - `World.reply_form`, `string`, field 7. Empty means no page form.
 - `enum OutputGroup { OUTPUT_GROUP_UNSPECIFIED = 0; OUTPUT_GROUP_STREAM = 1; OUTPUT_GROUP_PLAYER = 2; }`.
 - `OutputTable.group`, `OutputGroup`, field 5. Unspecified means no group.
-- `message GroupChange { OutputGroup group = 1; }` and `OutputChange.group`, `GroupChange`, field 6. An absent message keeps the field, unspecified removes it, and any other value sets it, as `PatternList` does for `show`.
+- `message GroupChange { OutputGroup group = 1; }` and `OutputChange.group`, `GroupChange`, field 6. An absent message keeps the field, unspecified removes it, and stream or player sets it, as `PatternList` does for `show`. A number that this build does not know reads as no group in `OutputTable`, and `EditLayout` refuses it in `GroupChange` with `InvalidArgument`, and writes nothing.
 
 The change is not BREAKING. A side that does not know a field ignores it. An older client draws an output with a group as one log. A newer client on an older server gets no `page_names` and no `reply_form`: it makes no tab of a person, and `tab-send` is refused for the missing page form. An older build refuses a layout file with `group`. That is a downgrade, which the project does not support. `mu doctor` already reports a server of another build. `crates/mu-model/src/plan.rs` and the three places of `crates/mu-server/src/service.rs` that map `worlds` map `group` too.
 
@@ -75,7 +75,9 @@ When a line arrives, `route` gives for each output also its table. The core then
 - `Group::Stream`: each stream of the line that the table shows. `OutputTable` gets `shown_streams(id, streams)` beside `shows`.
 - `Group::Player`: the set of the `page_names` of the event. An empty set gives no key.
 
-The core pushes the line to the pane of the output, which is the tab `all`, and to the pane of each key. A key with no tab makes a new tab, unless the pane holds 32 tabs. Then the line goes only to `all` and to the tabs that exist, with no notice. The name of a new tab is the stream, or the names in the order of the line joined by `+`. In a pane with `worlds`, the character part of the world id and `:` go first.
+Before a line finds the keys of its tabs, the core calls `State::layout_id`, so `LayoutSet::stamp` gives a new id and drops the old tabs before the line arrives, and never after it. A notice of the client, from `add_line` or `replay_notices` of `crates/mu-model/src/state.rs`, finds no tab key: it goes only to the pane of the output, the tab `all`.
+
+The core pushes the line to the pane of the output, which is the tab `all`, and to the pane of each key, one time each. A key with no tab makes a new tab, unless the pane holds 32 tabs. Then the line goes only to `all` and to the tabs that exist, with no notice. The name of a new tab is the stream, or the names in the order of the line joined by `+`. In a pane with `worlds`, the character part of the world id and `:` go first.
 
 When `LayoutSet::stamp` gives a new layout id, the core drops each `Tabs` and its panes. The store gets `Panes::remove` for that, so the dropped lines free their memory. A load of the journal routes each line in the same way, so a new client gets the tabs.
 
@@ -83,11 +85,11 @@ The interface gets `TabInfo { id: TabId, name, world: Option<String>, front: boo
 
 ### D6: The shown tab in Seen
 
-`Seen` gets `tabs: Vec<ShownTab>`, and `ShownTab` holds the `BlockId` of the pane and the `TabId` in front. `Snapshot::seen` fills it. `Needs` gets two answers: `Tab`, a quiet stop, and `TabOrWarning`. Both need the shown layout and focus first, as `Layout` and `LayoutOrWarning` do, and then the same tab in front of each pane that `Seen` names. `Needs::of` gives `Tab` to `TabNext` and `TabFront`, and `TabOrWarning` to `TabSend`. The warning text is `the tab on the screen changed first, so this command sent nothing`, and `State::send` answers `Sent::Refused`, so the text stays in the editor.
+`Seen` gets `tabs: Vec<ShownTab>`, and `ShownTab` holds the `BlockId` of the pane and the `TabId` in front. `Snapshot::seen` fills it. `Needs` gets two answers: `Tab`, a quiet stop, and `TabOrWarning`. Both need the shown layout and focus first, as `Layout` and `LayoutOrWarning` do, and then the same tab in front of each pane that `Seen` names. A pane with a group that the command acts on and that `Seen` does not name is a mismatch too, so a `Seen` from before the first line of a pane acts on no tab. `Needs::of` gives `Tab` to `TabNext` and `TabFront`, and `TabOrWarning` to `TabSend`. The warning text is `the tab on the screen changed first, so this command sent nothing`, and `State::send` answers `Sent::Refused`, so the text stays in the editor.
 
 ### D7: The commands
 
-`Command` gets `TabNext`, `TabFront(TabFront { block, tab })` and `TabSend(String)`. `SHARED_ENTRIES` gets `tab-next` and `tab-send`. A click on a tab runs `TabFront`, as a click on a block runs `PaneFront`.
+`Command` gets `TabNext`, `TabFront(TabFront { block, tab })` and `TabSend(String)`. Each refusal of `tab-send` below is decided in `State::reply_check`, which `State::send` runs beside `has_its_layout`, before it records the typed text and before `perform`. A refusal gives its warning and answers `Sent::Refused`, so the text stays in the editor. `perform` of `TabSend` only writes and sends. `SHARED_ENTRIES` gets `tab-next` and `tab-send`. A click on a tab runs `TabFront`, as a click on a block runs `PaneFront`.
 
 - `tab-next` takes the panes of the shown layout in the order of the plan, and the first one whose block in front has a group. It steps its front tab, and after the last tab it goes back to `all`. With no such pane, the warning contains `no tabs`.
 - `tab-send` takes each pane whose block in front has `Group::Player`. With none, the warning names `group = "player"`. With two or more, it names their ids. With `all` in front, it names `all`. Otherwise the core takes the world of the tab, or the current world in a pane with no `worlds`, and its `ReplyForm` from the private `World`. An empty form gives a warning that names `names.reply` and the world. An empty text gives a warning that names `tab-send`. Otherwise `ReplyForm::write` gives the line, and the core sends it to that world through the path of a typed line (`send_text` of `crates/mu-model/src/texts.rs`). So the journal holds the typed text, the echo goes to `sent`, and the paced queue applies. The core checks no part of the text (record zvtgrwe9b3).
@@ -96,7 +98,7 @@ The interface gets `TabInfo { id: TabId, name, world: Option<String>, front: boo
 
 ### D8: The terminal client
 
-`title_cells` gives the cells of the blocks as today. If the block in front has tabs, it then gives a cell ` | ` that a click ignores, and one cell for each tab, with the name of the tab in front in square brackets. `draw_output` draws the pane of the tab in front, by `TabInfo.pane`. The scroll and the selection of each pane stay in the client and are kept by pane id, so each tab keeps its own place. A title row wider than the pane is cut at the right edge, as today. `tab-next` still reaches a tab whose name is cut.
+`solve` in `crates/mu-config/src/layout/solve.rs` gives a title row to a text pane whose block in front has a table with `group`, also when it is the only block of its pane. It reads the table from the `Layout`. `title_cells` gives the cells of the blocks as today. If the block in front has tabs, it then gives a cell ` | ` that a click ignores, and one cell for each tab, with the name of the tab in front in square brackets. `draw_output` draws the pane of the tab in front, by `TabInfo.pane`. The scroll and the selection of each pane stay in the client and are kept by pane id, so each tab keeps its own place. A title row wider than the pane is cut at the right edge, as today. `tab-next` still reaches a tab whose name is cut.
 
 `crates/mu-tui/src/dictionary.rs` gets the noun `tab` in the group `Blocks`. `crates/mu-tui/src/registry.rs` puts both entries in `Group::Blocks`. `crates/mu-tui/src/keymap.rs` gets `("leader t n", "tab-next")`.
 
@@ -228,12 +230,12 @@ None.
 
 ## Invariants
 
-- I1: A tab never holds a line of another key, and the tab `all` holds each line that the output shows. Enforced: `crates/mu-model/src/state.rs` and `crates/mu-model/src/key.rs`. Test: the property test `each_line_is_in_all_and_in_its_tabs` in `crates/mu-model/tests/changes.rs`.
-- I2: A pane holds at most 32 tabs beside `all`. Enforced: `crates/mu-model/src/state.rs`. Test: `the_33rd_channel_shows_only_in_all` in `crates/mu-model/tests/seen.rs`.
+- I1: A tab never holds a line of another key. The tab `all` holds each line that the output shows one time, and each tab of a key of the line holds it one time. Enforced: `crates/mu-model/src/state.rs` and `crates/mu-model/src/key.rs`. Test: the property test `each_line_is_in_all_and_in_its_tabs` in `crates/mu-model/tests/changes.rs`, which counts each line, and `a_line_of_two_shown_streams` in `crates/mu-model/tests/seen.rs`.
+- I2: A pane holds at most 32 tabs beside `all`. Enforced: `crates/mu-model/src/state.rs`. Test: `the_33rd_channel_shows_only_in_all` and `a_full_pane_keeps_a_line_in_its_existing_tab` in `crates/mu-model/tests/seen.rs`.
 - I3: `tab-send` sends only to the persons and the world of the tab that the client showed. Enforced: `Needs::of` in `crates/mu-model/src/commands.rs`. Test: `a_reply_acts_only_on_the_shown_tab` in `crates/mu-model/tests/seen.rs`.
 - I4: A `TabId` never names a second tab. Enforced: `crates/mu-model/src/edge.rs`. Test: `a_new_layout_gives_new_tab_ids` in `crates/mu-model/tests/seen.rs`.
-- I5: The page form holds `{names}` and `{text}` one time each, and `write` gives the names in a form that `NameList::parse` reads back. Enforced: `crates/mu-core/src/world/names.rs`. Test: the property test `a_written_reply_reads_back` in `crates/mu-core/src/world/names.rs`.
-- I6: Page names are never in the journal. Enforced: `crates/mu-core/src/player_names.rs`. Test: `page_names_after_a_restart` in `crates/mu-cli/tests/worlds.rs`.
+- I5: The page form holds `{names}` and `{text}` one time each, and `write` gives the names in a form that `NameList::parse` reads back. Enforced: `crates/mu-core/src/world/names.rs`. Test: the property test `a_written_reply_reads_back` in `crates/mu-core/src/world/names.rs`, which also checks that the text of the line is the text given, unchanged.
+- I6: Page names are never in the journal. Enforced: `crates/mu-core/src/player_names.rs`. Test: `page_names_after_a_restart` and `a_new_page_pattern_reads_old_events` in `crates/mu-cli/tests/worlds.rs`. The second one changes `names.pages` between the write and the read, so it fails if the journal stored page names.
 - I7: `/output-set` and `mu layout output-set` read a value of `group` with one function. Enforced: `group_value` in `crates/mu-config/src/layout/table.rs`. Test: `set_and_remove_a_group` in `crates/mu-tui/tests/update.rs` and `a_group_from_the_command_line` in `crates/mu-cli/tests/layout.rs`.
 
 ## Not covered
