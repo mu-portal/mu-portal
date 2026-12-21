@@ -42,7 +42,7 @@ The types `tinymux`, `aresmush` and `evennia` SHALL set `quit_pattern = "(?i)^qu
 ## MODIFIED Requirements
 
 ### Requirement: Built-in types set only quirks and line rules
-The binary SHALL hold the built-in types `tinymux`, `pennmush`, `rhostmush`, `aresmush` and `evennia`. A built-in type SHALL set only line rules and the quirk fields `charset`, `line_break`, `login.template`, `anti_idle.command`, `names.commands`, `names.patterns`, `quote` and `quit_pattern`. With `extends`, it gets each other quirk from another built-in type. It can hold scripts. `pennmush` and `rhostmush` SHALL extend `tinymux`. A user type SHALL NOT have the name of a built-in type.
+The binary SHALL hold the built-in types `tinymux`, `pennmush`, `rhostmush`, `aresmush` and `evennia`. A built-in type SHALL set only line rules and the quirk fields `charset`, `line_break`, `login.template`, `anti_idle.command`, `names.commands`, `names.patterns`, `names.who`, `names.reply`, `names.pages`, `quote` and `quit_pattern`. With `extends`, it gets each other quirk from another built-in type. It can hold scripts. `pennmush` and `rhostmush` SHALL extend `tinymux`. A user type SHALL NOT have the name of a built-in type.
 
 #### Scenario: Each built-in type reads as quirks
 - **WHEN** a test reads each built-in type with the schema of a built-in type, which refuses every other field
@@ -69,7 +69,7 @@ The binary SHALL hold the built-in types `tinymux`, `pennmush`, `rhostmush`, `ar
 - **THEN** each `extends` names another built-in type, and no chain of types returns to its start
 
 ### Requirement: The tables and arrays of a layer
-The tables of a layer SHALL be `login`, `keepalive`, `anti_idle`, `reconnect`, `tls`, `names`, `images`, `rules` and `disable`. `login` holds `template`, `name` and `secret`. `keepalive` holds `mode` and `seconds`, and `anti_idle` also `command`. `reconnect` holds `mode`, `initial`, `max`, `attempts`, `secret_factor` and `secret_max`. `tls` holds `enabled` and `pin`. `names` holds `commands` and `patterns`. An unknown field or a wrong type SHALL be an error that names the file and the field.
+The tables of a layer SHALL be `login`, `keepalive`, `anti_idle`, `reconnect`, `tls`, `names`, `quote`, `images`, `rules` and `disable`. `login` holds `template`, `name` and `secret`. `keepalive` holds `mode` and `seconds`, and `anti_idle` also `command`. `reconnect` holds `mode`, `initial`, `max`, `attempts`, `secret_factor` and `secret_max`. `tls` holds `enabled` and `pin`. `names` holds `commands`, `patterns`, `who`, `reply` and `pages`. `quote` holds `prefix`, `escape`, `max_bytes`, `wait_ms` and `exclude`. An unknown field or a wrong type SHALL be an error that names the file and the field.
 
 #### Scenario: An unknown mode
 - **GIVEN** the game `alpha` sets `keepalive.mode = "often"`, `keepalive.mode = "interval"`, `anti_idle.mode = "always"` or `reconnect.mode = "always"`
