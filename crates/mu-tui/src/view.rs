@@ -828,15 +828,20 @@ fn draw_arrange(model: &Model, frame: &mut Frame) {
             let boxed = Boxed::bordered().border_type(border).border_style(style);
             frame.render_widget(boxed, rect(pane.inner));
         }
-        let picked = if pane.state == PaneState::Picked {
-            added(Part::ArrangePicked)
-        } else {
-            Style::default()
+        // The style of the picked block goes to its own mark. In a stack, that can be a mark
+        // of the title row and not the mark in the center, which is the one of the block in
+        // front.
+        let picked = |mark: &Mark| {
+            if mark.picked {
+                added(Part::ArrangePicked)
+            } else {
+                Style::default()
+            }
         };
         if let Some(mark) = &pane.mark {
             let style = match mark.form {
-                Form::Large => style.patch(picked),
-                Form::Badge => style.patch(added(Part::ArrangeBadge)).patch(picked),
+                Form::Large => style.patch(picked(mark)),
+                Form::Badge => style.patch(added(Part::ArrangeBadge)).patch(picked(mark)),
             };
             draw_mark(pane, mark, style, frame);
         }
@@ -847,7 +852,7 @@ fn draw_arrange(model: &Model, frame: &mut Frame) {
                 mark.area.y,
                 &mark.text,
                 usize::from(mark.area.width),
-                style.patch(added(Part::ArrangeBadge)),
+                style.patch(added(Part::ArrangeBadge)).patch(picked(mark)),
             );
         }
     }

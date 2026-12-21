@@ -394,8 +394,10 @@ fn no_neighbor_on_that_side() {
     arrange(&mut app);
     keys(&mut app, "cl");
     assert_eq!(app.layout().lines(), support::sidebar_place());
+    // The row is the reason alone. The label of the pick also holds `notices`, so the test
+    // reads the words of the reason.
     let row = last_row(&mut app);
-    assert!(row.contains("notices"), "{row}");
+    assert_eq!(row.trim(), "no pane is right of notices");
 }
 
 #[test]
@@ -406,8 +408,13 @@ fn a_new_block_has_no_neighbor() {
     // The list gives the statusline the mark F.
     keys(&mut app, "+fj");
     assert_eq!(app.layout().lines(), lines);
+    // The row is the reason alone. The label of the pick also holds `statusline`, so the test
+    // reads the words of the reason.
     let row = last_row(&mut app);
-    assert!(row.contains("statusline"), "{row}");
+    assert!(
+        row.contains("statusline is a new block") && !row.starts_with(" F statusline"),
+        "{row}"
+    );
 }
 
 #[test]
@@ -2175,6 +2182,22 @@ fn a_pane_with_no_room_for_the_point() {
     assert!(find_in(&app, &buffer, "side", "CTRL+B").is_some());
     assert_eq!(find_in(&app, &buffer, "side", "◆"), None);
     assert!(find_in(&app, &buffer, "side", "▶").is_some());
+    // The cell of the point is past the last column, where a draw shows nothing. So the test
+    // also reads the points of the pane.
+    assert!(!has_stack_point(&app, "side"));
+}
+
+/// Whether the pane of `id` has a stack point in the overlay of arrange mode.
+fn has_stack_point(app: &Client, id: &str) -> bool {
+    let shown = overlay(app).expect("the mode is on");
+    let pane = shown
+        .panes
+        .iter()
+        .find(|pane| pane.blocks.contains(&block(id)))
+        .unwrap_or_else(|| panic!("no pane of {id}"));
+    pane.points
+        .iter()
+        .any(|point| point.kind == PointKind::Stack)
 }
 
 #[test]
@@ -2207,6 +2230,10 @@ fn the_mouse_on_an_arrow_of_the_picked_pane() {
     hover(&mut app, 57, 11);
     let buffer = draw(&mut app);
     assert!(reversed(at(&buffer, 10, 10)) && !reversed(at(&buffer, 30, 10)));
+    // The arrow under the mouse is outside the part where the block lands, so only
+    // `arrange-touch-active` can reverse it. The arrow above it is not under the mouse.
+    assert_eq!(symbols(&buffer, [(57, 11), (68, 4)]), ["◀", "▲"]);
+    assert!(reversed(at(&buffer, 57, 11)) && !reversed(at(&buffer, 68, 4)));
 }
 
 #[test]
@@ -2734,10 +2761,14 @@ fn a_late_release_saves_nothing() {
     let (mut app, _) = started_during_a_drag();
     // The server answers the save of the drag. A client sends one save at a time.
     update(&mut app, Msg::LayoutSaved(Ok(None)));
+    let left = MouseButton::Left;
+    // The button is still down. A report in the mode does not go on with the drag that the
+    // start of the mode ended.
+    assert_eq!(mouse(&mut app, MouseEventKind::Drag(left), 30, 9), []);
+    assert_eq!(divider(&app), 50);
     keys(&mut app, "a-");
     let effects = key(&mut app, KeyCode::Enter, Modifiers::NONE);
     assert_eq!(saved_plan(&effects).len(), 4);
-    let left = MouseButton::Left;
     assert_eq!(mouse(&mut app, MouseEventKind::Drag(left), 51, 9), []);
     assert_eq!(mouse(&mut app, MouseEventKind::Up(left), 51, 9), []);
     let lines = app.layout().lines();
@@ -2753,4 +2784,76 @@ fn esc_after_such_a_start() {
     assert_eq!(key(&mut app, KeyCode::Escape, Modifiers::NONE), []);
     assert!(!app.arranges());
     assert_eq!(divider(&app), 50);
+}
+
+#[test]
+fn the_picked_block_behind_the_front_of_a_stack() {
+    // The badge and the picked mark are both reversed in the built-in theme, so a layer
+    // underlines the picked mark alone.
+    let theme = [("arrange-picked.underline", "true")];
+    let mut app = laptop_set(Some(STACK), &[], &theme);
+    arrange(&mut app);
+    keys(&mut app, "b");
+    let buffer = draw(&mut app);
+    let title = text_at(&buffer, 1, 1..=80);
+    let column = |text: &str| {
+        let found = title
+            .find(text)
+            .unwrap_or_else(|| panic!("no {text}: {title}"));
+        u16::try_from(title[..found].chars().count()).unwrap() + 1
+    };
+    let underlined = |cell: &Cell| cell.modifier.contains(Modifier::UNDERLINED);
+    // `notices` is picked, and `main` is in front. So the mark B of the title row has the
+    // style of the picked block, and the mark A and the large mark of `main` do not.
+    assert!(underlined(at(&buffer, column("B notices"), 1)), "{title}");
+    assert!(!underlined(at(&buffer, column("A [main]"), 1)), "{title}");
+    let large: Vec<&Cell> = pane_cells(&app, &buffer, "main")
+        .into_iter()
+        .filter(|cell| is_block(cell))
+        .collect();
+    assert!(!large.is_empty() && !large.into_iter().any(underlined));
+}
+
+#[test]
+fn a_drag_from_a_touch_point() {
+    let mut app = laptop_with(NOTICES_BELOW);
+    arrange(&mut app);
+    // With `main` picked, the pane of `notices` shows its stack point.
+    keys(&mut app, "a");
+    let buffer = draw(&mut app);
+    let (column, row) = find_in(&app, &buffer, "notices", "◆").expect("the stack point");
+    let (x, y, width, height) = area_of(&app, "main");
+    let to = (x + width - 1, y + height / 2);
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), column - 1, row - 1);
+    mouse(&mut app, MouseEventKind::Drag(left), to.0, to.1);
+    draw(&mut app);
+    mouse(&mut app, MouseEventKind::Up(left), to.0, to.1);
+    assert_eq!(app.layout().lines()[2], "output as notices right of main");
+}
+
+#[test]
+fn a_drag_from_a_name_of_a_title_row() {
+    let mut app = laptop_with(STACK);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let title = text_at(&buffer, 1, 1..=80);
+    let found = title.find("notices").expect("the name of the block");
+    let column = u16::try_from(title[..found].chars().count()).unwrap();
+    // The title row is the first row, so no rule is above it and the press takes no border.
+    let (x, y, width, _) = area_of(&app, "editor");
+    let to = (x + width - 1, y);
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), column, 0);
+    mouse(&mut app, MouseEventKind::Drag(left), to.0, to.1);
+    draw(&mut app);
+    mouse(&mut app, MouseEventKind::Up(left), to.0, to.1);
+    assert_eq!(
+        app.layout().lines(),
+        [
+            "output",
+            "editor below main",
+            "output as notices right of editor"
+        ]
+    );
 }

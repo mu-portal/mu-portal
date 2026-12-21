@@ -480,7 +480,7 @@ a◀ph▲/aria                             E  ◆                               
  C notices  h/j/k/l move · mark onto · </> size · - hide · esc drop
 ```
 
-The frame of the picked pane has heavy lines, and its mark is reversed. If you name a second block, its frame has double lines.
+The frame of the picked pane has heavy lines, and the mark of the picked block is reversed. In a stack, that is the mark of the block in the title row, if another block is in front. If you name a second block, its frame has double lines.
 
 #### Move a block with the keys
 
@@ -516,7 +516,7 @@ While a block is picked, each pane shows touch points:
 
 A click on the cell beside a touch point, in the same row, counts as a click on the point. When the mouse is over a touch point, the point is reversed, and so is the part of the screen where the block lands.
 
-You can also drag a block onto another block. A release near an edge places it on that side, and a release in the middle makes a stack. The part where the block lands is reversed while the button is down.
+You can also drag a block onto another block. The drag moves the block in front of the pane where it starts. A drag that starts on a name of a title row moves that block, if the title row has no rule above it. A release near an edge places the block on that side, and a release in the middle makes a stack. The part where the block lands is reversed while the button is down.
 
 A drag of a rule, a divider or a title row changes a size in the mode too, and the rule under the mouse lights up. The mode saves the new size only when you press Enter. Ctrl+Z takes the whole drag back, and Esc restores the size with the rest of the layout.
 

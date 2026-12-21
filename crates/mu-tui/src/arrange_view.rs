@@ -70,6 +70,8 @@ pub struct Mark {
     pub area: Area,
     /// The form.
     pub form: Form,
+    /// Whether the mark is the one of the picked block.
+    pub picked: bool,
 }
 
 /// What a touch point does with the picked block.
@@ -769,6 +771,7 @@ fn mark_in(inner: Area, framed: bool, text: String) -> Option<Mark> {
             text,
             area: centered(inner, large, LARGE.1),
             form: Form::Large,
+            picked: false,
         });
     }
     let badge = u16::try_from(text.width())
@@ -779,6 +782,7 @@ fn mark_in(inner: Area, framed: bool, text: String) -> Option<Mark> {
         text,
         area: centered(inner, badge, 1),
         form: Form::Badge,
+        picked: false,
     })
 }
 
@@ -822,7 +826,11 @@ fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneV
     let mark = front
         .as_ref()
         .and_then(|id| mark_of(order, id, scene.keymap))
-        .and_then(|text| mark_in(inner, framed, text));
+        .and_then(|text| mark_in(inner, framed, text))
+        .map(|mark| Mark {
+            picked: picked.is_some() && front.as_ref() == picked,
+            ..mark
+        });
     let stack = pane.blocks.len() > 1;
     let cells = if pane.title {
         title_cells_of(pane, front.as_ref(), &|id| {
@@ -850,6 +858,7 @@ fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneV
                     height: 1,
                 },
                 form: Form::Badge,
+                picked: picked == Some(&cell.block.id),
             })
         })
         .collect();

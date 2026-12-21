@@ -6290,6 +6290,13 @@ async fn one_key_is_enough() {
         "[keys.arrange]\n\"enter\" = \"none\"\n\"esc\" = \"none\"\n",
     )
     .await;
+    // The client applied the configuration before its first frame. The test reads the screen
+    // now, because the frame of arrange mode covers the first column of a warning line.
+    assert!(
+        !warns_of_the_arrange_keys(&client.rows()),
+        "{}",
+        client.contents()
+    );
     start_arrange(&mut client).await;
     // Esc does nothing, so the mode is still on and `a` picks the tabs.
     client.send(ESC);

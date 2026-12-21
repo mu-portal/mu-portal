@@ -669,8 +669,9 @@ impl Model {
     /// A mouse event in arrange mode. The press keeps what it was on, and the release decides:
     /// on the same touch point or the same part of the last row, it runs it. In the same pane,
     /// it is a click, which picks. In another pane, it is the drop of a drag, which moves the
-    /// block of the press. A press on a rule, a divider or a title row starts the drag of that
-    /// border, as outside the mode, and its release saves nothing.
+    /// block of the press: the block in front of the pane, or the block of the pressed name of
+    /// a title row. A press on a rule, a divider or a title row below a rule starts the drag of
+    /// that border, as outside the mode, and its release saves nothing.
     pub(crate) fn arrange_mouse(&mut self, mouse: MouseEvent) {
         let (column, row) = (mouse.column, mouse.row);
         match mouse.kind {
@@ -679,15 +680,23 @@ impl Model {
                     return;
                 };
                 let hit = overlay.hit(column, row);
-                let from = match &hit {
-                    Hit::Pane { pane } => overlay.pane(pane).and_then(|pane| pane.front.clone()),
-                    _ => None,
-                };
                 self.edits.forget_press();
                 let on_title = matches!(hit, Hit::Title { .. });
                 let solved = crate::geometry::solved_now(self);
                 let border = crate::geometry::border_at(&solved, column, row, on_title);
-                if border.is_some() || on_title {
+                // A press that takes no border can drag a block, also from a touch point or a
+                // title row.
+                let from = match &hit {
+                    _ if border.is_some() => None,
+                    Hit::Title {
+                        block: Some(block), ..
+                    } => Some(block.clone()),
+                    Hit::Pane { pane } | Hit::Point { pane, .. } | Hit::Title { pane, .. } => {
+                        overlay.pane(pane).and_then(|pane| pane.front.clone())
+                    }
+                    _ => None,
+                };
+                if border.is_some() {
                     let layout = self.layout().clone();
                     self.edits.start_drag(layout, border, column, row);
                 }
@@ -751,12 +760,14 @@ impl Model {
                     ..
                 },
             ) if pane == at && kind == at_kind => {
+                mode.end_drag();
                 if let Some(shown) = mode.place_with(layout, place) {
                     self.show_edit(shown);
                 }
             }
             (Hit::Row(Some(act)), Hit::Row(Some(at))) if act == at => self.arrange_act(act),
             (Hit::Title { pane, block }, Hit::Title { pane: at, .. }) if pane == at => {
+                mode.end_drag();
                 let Some(view) = overlay.pane(&pane) else {
                     return;
                 };
@@ -779,7 +790,9 @@ impl Model {
                     mode.click(front, ends);
                 }
             }
-            (Hit::Pane { .. }, _) => {
+            // A release off the place of the press is the drop of a drag, if the press started
+            // one.
+            (Hit::Pane { .. } | Hit::Point { .. } | Hit::Title { .. }, _) => {
                 let solved = crate::geometry::solved_now(self);
                 self.arrange_drop(&solved, column, row);
             }
