@@ -1,2 +1,3 @@
 schema: spec-driven-reviewed
 created: 2026-12-13
+goal: "Today an output shows its lines as one log. The change lets the table of an output set `group`. A pane then gets one tab for each stream or for each person. The tab of a person also gets a reply."
