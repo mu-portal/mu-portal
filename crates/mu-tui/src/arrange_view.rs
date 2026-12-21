@@ -5,12 +5,13 @@
 use std::ops::Range;
 
 use mu_config::KeyContext;
-use mu_config::layout::{Area, Block, BlockId, Layout, Placed, Side, Solved};
+use mu_config::layout::{Area, Block, BlockId, Layout, Place, Placed, Side, Solved};
 use mu_config::theme::Part;
 use unicode_width::UnicodeWidthStr;
 
 use crate::arrange::{
-    Arrange, Pick, Slot, addable, edge_cells, first_key, mark_of, pick_key, shown,
+    Arrange, Drop, Pick, Slot, addable, drop_area, edge_cells, first_key, mark_of, neighbor,
+    pick_key, shown,
 };
 use crate::geometry::title_cells_of;
 use crate::keymap::Keymap;
@@ -71,9 +72,62 @@ pub struct Mark {
     pub form: Form,
 }
 
+/// What a touch point does with the picked block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PointKind {
+    /// It places the block on this side.
+    Arrow(Side),
+    /// It stacks the block with the block of the pane.
+    Stack,
+}
+
+impl PointKind {
+    /// The character of the point.
+    #[must_use]
+    pub const fn symbol(self) -> &'static str {
+        match self {
+            Self::Arrow(Side::Above) => "▲",
+            Self::Arrow(Side::Below) => "▼",
+            Self::Arrow(Side::Left) => "◀",
+            Self::Arrow(Side::Right) => "▶",
+            Self::Stack => "◆",
+        }
+    }
+}
+
+/// A touch point: one cell that a click runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Point {
+    /// What the point does.
+    pub kind: PointKind,
+    /// The column and the row of the cell of the point.
+    pub cell: (u16, u16),
+    /// The columns of the cells in the row of the point where a click runs it: its own cell, and
+    /// each cell beside it in the pane that is beside no other point.
+    pub hit: Vec<u16>,
+    /// Whether the mouse is on a hit cell, with no button down.
+    pub lit: bool,
+    /// The cells where the picked block lands.
+    pub landing: Area,
+    /// Where a click puts the picked block.
+    pub place: Place,
+}
+
+/// The least columns of a pane with no frame that shows arrows.
+const ARROWS_COLUMNS: u16 = 18;
+
 /// A pane in arrange mode.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PaneView {
+    /// The blocks of the pane, the first block of its stack first.
+    pub blocks: Vec<BlockId>,
+    /// The block in front.
+    pub front: Option<BlockId>,
+    /// Each block of the title row, with the columns of its mark and its name. A pane with no
+    /// title row has none.
+    pub names: Vec<(BlockId, Range<u16>)>,
+    /// The touch points, while a block is picked.
+    pub points: Vec<Point>,
     /// The rectangle of the pane, its title row included.
     pub area: Area,
     /// The rectangle below the title row, which holds each element of the overlay but the marks
@@ -103,8 +157,45 @@ impl PaneView {
                 || y == inner.y
                 || x + 1 == inner.x + inner.width
                 || y + 1 == inner.y + inner.height);
-        on_frame || self.mark.as_ref().is_some_and(|mark| mark.area.holds(x, y))
+        on_frame
+            || self.mark.as_ref().is_some_and(|mark| mark.area.holds(x, y))
+            || self.points.iter().any(|point| point.cell == (x, y))
     }
+
+    /// Whether the cell is in the title row of the pane.
+    fn title_holds(&self, column: u16, row: u16) -> bool {
+        self.inner.y > self.area.y && row == self.area.y && self.area.holds(column, row)
+    }
+}
+
+/// What a cell of the screen holds in arrange mode.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Hit {
+    /// A hit cell of a touch point.
+    Point {
+        /// The first block of the pane of the point.
+        pane: BlockId,
+        /// What the point does.
+        kind: PointKind,
+        /// Where the point puts the picked block.
+        place: Place,
+    },
+    /// The last row, and what its part or its key name in the cell runs.
+    Row(Option<ArrangeAct>),
+    /// A title row.
+    Title {
+        /// The first block of the pane.
+        pane: BlockId,
+        /// The block whose mark or name is in the cell.
+        block: Option<BlockId>,
+    },
+    /// A pane, off its touch points and its title row.
+    Pane {
+        /// The first block of the pane.
+        pane: BlockId,
+    },
+    /// A rule, a divider, or a cell outside the screen.
+    Nothing,
 }
 
 /// A key name of a part of the last row.
@@ -218,6 +309,20 @@ impl Row {
             columns_of(&self.label),
             self.parts.iter().chain(std::iter::once(part)),
         )
+    }
+
+    /// What a click on the cell of `column` runs: the entry of a part that names one entry, or
+    /// the entry of the key name in the cell.
+    #[must_use]
+    pub fn act_at(&self, column: u16) -> Option<ArrangeAct> {
+        let part = self
+            .parts
+            .iter()
+            .find(|part| part.columns.contains(&column))?;
+        part.act.or_else(|| {
+            let key = part.keys.iter().find(|key| key.columns.contains(&column))?;
+            key.act
+        })
     }
 
     /// The columns of the label, with the space on each side of it.
@@ -400,7 +505,7 @@ fn row_of(scene: &Scene, order: &[Block], label_part: Part) -> Row {
     let mut parts: Vec<RowPart> = parts.into_iter().flatten().collect();
     let label_width = columns_of(&label);
     let mut dropped = Vec::new();
-    while row_width(label_width, &parts) > scene.width {
+    while row_width(label_width, &parts) > scene.screen.0 {
         let Some(last) = parts.iter().rposition(|part| !part.keep) else {
             break;
         };
@@ -433,8 +538,170 @@ fn row_of(scene: &Scene, order: &[Block], label_part: Part) -> Row {
 pub struct Overlay {
     /// The panes, in the order of the pick slots of their first blocks.
     pub panes: Vec<PaneView>,
+    /// The cells where the block of a drag lands, or the block of the touch point under the
+    /// mouse.
+    pub landing: Option<Area>,
     /// The last row.
     pub row: Row,
+    /// The row of the screen that shows [`Overlay::row`].
+    pub last: u16,
+}
+
+impl Overlay {
+    /// The pane whose first block is `first`.
+    #[must_use]
+    pub fn pane(&self, first: &BlockId) -> Option<&PaneView> {
+        self.panes
+            .iter()
+            .find(|pane| pane.blocks.first() == Some(first))
+    }
+
+    /// What the cell holds. The draw code and the mouse code both read it, so a click acts on
+    /// the element that the screen shows there.
+    #[must_use]
+    pub fn hit(&self, column: u16, row: u16) -> Hit {
+        if row == self.last {
+            return Hit::Row(self.row.act_at(column));
+        }
+        let Some((pane, first)) = self.panes.iter().find_map(|pane| {
+            let first = pane.blocks.first()?;
+            pane.area.holds(column, row).then_some((pane, first))
+        }) else {
+            return Hit::Nothing;
+        };
+        let pane_id = first.clone();
+        let point = pane
+            .points
+            .iter()
+            .find(|point| point.cell.1 == row && point.hit.contains(&column));
+        if let Some(point) = point {
+            return Hit::Point {
+                pane: pane_id,
+                kind: point.kind,
+                place: point.place.clone(),
+            };
+        }
+        if pane.title_holds(column, row) {
+            let named = pane.names.iter().find(|(_, at)| at.contains(&column));
+            return Hit::Title {
+                pane: pane_id,
+                block: named.map(|(block, _)| block.clone()),
+            };
+        }
+        Hit::Pane { pane: pane_id }
+    }
+}
+
+/// The cell of each arrow of a pane whose area below the title row is `inner`: in the middle of
+/// each side of a frame, or in the first row of a pane with no frame and the room.
+fn arrow_cells(inner: Area, framed: bool) -> Vec<(Side, (u16, u16))> {
+    let (x, y) = (inner.x, inner.y);
+    let (right, bottom) = (
+        x + inner.width.saturating_sub(1),
+        y + inner.height.saturating_sub(1),
+    );
+    if framed {
+        let (column, row) = (
+            x + inner.width.saturating_sub(1) / 2,
+            y + inner.height.saturating_sub(1) / 2,
+        );
+        vec![
+            (Side::Above, (column, y)),
+            (Side::Below, (column, bottom)),
+            (Side::Left, (x, row)),
+            (Side::Right, (right, row)),
+        ]
+    } else if inner.width >= ARROWS_COLUMNS && inner.height > 0 {
+        vec![
+            (Side::Left, (x + 1, y)),
+            (Side::Above, (x + 4, y)),
+            (Side::Below, (right - 4, y)),
+            (Side::Right, (right - 1, y)),
+        ]
+    } else {
+        Vec::new()
+    }
+}
+
+/// Gives each point of `points` its hit cells in `inner`, and lights the point under `mouse`. A
+/// cell beside two points is a hit cell of neither.
+fn with_hits(mut points: Vec<Point>, inner: Area, mouse: Option<(u16, u16)>) -> Vec<Point> {
+    let cells: Vec<(u16, u16)> = points.iter().map(|point| point.cell).collect();
+    for point in &mut points {
+        let (column, row) = point.cell;
+        let sides = [column.checked_sub(1), column.checked_add(1)];
+        let free = sides.into_iter().flatten().filter(|at| {
+            // The point itself is beside the cell, so one point is near it.
+            let near = cells
+                .iter()
+                .filter(|cell| cell.1 == row && cell.0.abs_diff(*at) <= 1)
+                .count();
+            inner.holds(*at, row) && near == 1
+        });
+        point.hit = std::iter::once(column).chain(free).collect();
+        point.lit = mouse.is_some_and(|(at, at_row)| at_row == row && point.hit.contains(&at));
+    }
+    points
+}
+
+/// The touch points of `pane` while a block is picked. The pane of the pick has an arrow on each
+/// side with a neighbor, which moves the pick past that neighbor. Each other pane has four
+/// arrows, which place the pick beside its block in front, and the stack point after its mark.
+fn points_of(scene: &Scene, order: &[Block], pane: &Placed, view: &PaneView) -> Vec<Point> {
+    let beside = |side, anchor: BlockId, area: Area| {
+        let place = Place::Beside {
+            side,
+            anchors: vec![anchor],
+        };
+        (place, drop_area(area, Drop::Beside(side)))
+    };
+    let framed = view.frame.is_some();
+    let arrows = arrow_cells(view.inner, framed).into_iter();
+    let mut points: Vec<Point> = arrows
+        .filter_map(|(side, cell)| {
+            let (place, landing) = if view.state == PaneState::Picked {
+                let other = neighbor(scene.solved, order, pane, side)?;
+                beside(side, (scene.front)(other)?, other.area)
+            } else {
+                beside(side, view.front.clone()?, pane.area)
+            };
+            Some(Point {
+                kind: PointKind::Arrow(side),
+                cell,
+                hit: Vec::new(),
+                lit: false,
+                landing,
+                place,
+            })
+        })
+        .collect();
+    if view.state != PaneState::Picked
+        && let (Some(mark), Some(front)) = (&view.mark, &view.front)
+    {
+        let inner = view.inner;
+        let cell = (
+            mark.area.x + mark.area.width + 1,
+            mark.area.y + mark.area.height.saturating_sub(1),
+        );
+        let edge = u16::from(framed);
+        let inside = Area {
+            x: inner.x + edge,
+            y: inner.y + edge,
+            width: inner.width.saturating_sub(2 * edge),
+            height: inner.height.saturating_sub(2 * edge),
+        };
+        if inside.holds(cell.0, cell.1) && points.iter().all(|point| point.cell != cell) {
+            points.push(Point {
+                kind: PointKind::Stack,
+                cell,
+                hit: Vec::new(),
+                lit: false,
+                landing: pane.area,
+                place: Place::With(front.clone()),
+            });
+        }
+    }
+    with_hits(points, view.inner, scene.mouse)
 }
 
 /// Whether at most one cell lies between the two areas in a row or in a column.
@@ -530,10 +797,88 @@ pub(crate) struct Scene<'a> {
     pub(crate) mode: &'a Arrange,
     /// The arrange keymap.
     pub(crate) keymap: &'a Keymap,
-    /// The columns of the screen.
-    pub(crate) width: u16,
+    /// The columns and the rows of the screen.
+    pub(crate) screen: (u16, u16),
+    /// The cell of the mouse, while no button is down.
+    pub(crate) mouse: Option<(u16, u16)>,
     /// The block in front of a pane.
     pub(crate) front: &'a dyn Fn(&Placed) -> Option<BlockId>,
+}
+
+/// The view of `pane`, which has the part `part` of the theme. `order` holds the blocks of the
+/// screen in the order of their slots.
+fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneView {
+    let picked = match scene.mode.picked() {
+        Some(Pick::Shown(id)) => Some(id),
+        _ => None,
+    };
+    let holds =
+        |id: Option<&BlockId>| id.is_some_and(|id| pane.blocks.iter().any(|block| &block.id == id));
+    let state = if holds(picked) {
+        PaneState::Picked
+    } else if holds(scene.mode.second()) {
+        PaneState::Second
+    } else {
+        PaneState::Plain
+    };
+    let inner = inner_of(pane);
+    let framed = inner.height >= FRAME.0 && inner.width >= FRAME.1;
+    let front = (scene.front)(pane);
+    let mark = front
+        .as_ref()
+        .and_then(|id| mark_of(order, id, scene.keymap))
+        .and_then(|text| mark_in(inner, framed, text));
+    let stack = pane.blocks.len() > 1;
+    let cells = if pane.title {
+        title_cells_of(pane, front.as_ref(), &|id| {
+            stack.then(|| mark_of(order, id, scene.keymap)).flatten()
+        })
+    } else {
+        Vec::new()
+    };
+    let names = cells
+        .iter()
+        .map(|cell| (cell.block.id.clone(), cell.columns.clone()))
+        .collect();
+    let titles = cells
+        .into_iter()
+        .filter_map(|cell| {
+            let text = cell.mark?;
+            let end = pane.area.x.saturating_add(pane.area.width);
+            let width = columns_of(&text).min(end.saturating_sub(cell.columns.start));
+            (width > 0).then_some(Mark {
+                text,
+                area: Area {
+                    x: cell.columns.start,
+                    y: pane.area.y,
+                    width,
+                    height: 1,
+                },
+                form: Form::Badge,
+            })
+        })
+        .collect();
+    let mut view = PaneView {
+        blocks: pane.blocks.iter().map(|block| block.id.clone()).collect(),
+        front,
+        names,
+        points: Vec::new(),
+        area: pane.area,
+        inner,
+        part,
+        frame: framed.then_some(match state {
+            PaneState::Picked => FrameKind::Heavy,
+            PaneState::Second => FrameKind::Double,
+            PaneState::Plain => FrameKind::Light,
+        }),
+        state,
+        mark,
+        titles,
+    };
+    if scene.mode.picked().is_some() {
+        view.points = points_of(scene, order, pane, &view);
+    }
+    view
 }
 
 /// The overlay of `scene`.
@@ -546,78 +891,29 @@ pub(crate) fn build(scene: &Scene) -> Overlay {
     let mut placed: Vec<&Placed> = scene.solved.panes.iter().collect();
     placed.sort_by_key(|pane| slot(pane));
     let areas: Vec<Area> = placed.iter().map(|pane| pane.area).collect();
-    let picked = match scene.mode.picked() {
-        Some(Pick::Shown(id)) => Some(id),
-        _ => None,
-    };
     let panes: Vec<PaneView> = placed
         .iter()
         .zip(parts_of(&areas))
-        .map(|(pane, part)| {
-            let holds = |id: Option<&BlockId>| {
-                id.is_some_and(|id| pane.blocks.iter().any(|block| &block.id == id))
-            };
-            let state = if holds(picked) {
-                PaneState::Picked
-            } else if holds(scene.mode.second()) {
-                PaneState::Second
-            } else {
-                PaneState::Plain
-            };
-            let inner = inner_of(pane);
-            let framed = inner.height >= FRAME.0 && inner.width >= FRAME.1;
-            let front = (scene.front)(pane);
-            let mark = front
-                .as_ref()
-                .and_then(|id| mark_of(&order, id, scene.keymap))
-                .and_then(|text| mark_in(inner, framed, text));
-            let titles = if pane.title && pane.blocks.len() > 1 {
-                title_cells_of(pane, front.as_ref(), &|id| {
-                    mark_of(&order, id, scene.keymap)
-                })
-                .into_iter()
-                .filter_map(|cell| {
-                    let text = cell.mark?;
-                    let end = pane.area.x.saturating_add(pane.area.width);
-                    let width = u16::try_from(text.width())
-                        .unwrap_or(u16::MAX)
-                        .min(end.saturating_sub(cell.columns.start));
-                    (width > 0).then_some(Mark {
-                        text,
-                        area: Area {
-                            x: cell.columns.start,
-                            y: pane.area.y,
-                            width,
-                            height: 1,
-                        },
-                        form: Form::Badge,
-                    })
-                })
-                .collect()
-            } else {
-                Vec::new()
-            };
-            PaneView {
-                area: pane.area,
-                inner,
-                part,
-                frame: framed.then_some(match state {
-                    PaneState::Picked => FrameKind::Heavy,
-                    PaneState::Second => FrameKind::Double,
-                    PaneState::Plain => FrameKind::Light,
-                }),
-                state,
-                mark,
-                titles,
-            }
-        })
+        .map(|(pane, part)| pane_view(scene, &order, pane, part))
         .collect();
     let label_part = panes
         .iter()
         .find(|pane| pane.state == PaneState::Picked)
         .map_or(Part::ArrangeRow, |pane| pane.part);
     let row = row_of(scene, &order, label_part);
-    Overlay { panes, row }
+    let landing = scene.mode.landing(scene.solved).map_or_else(
+        || {
+            let mut points = panes.iter().flat_map(|pane| &pane.points);
+            points.find(|point| point.lit).map(|point| point.landing)
+        },
+        |(pane, drop)| Some(drop_area(pane.area, drop)),
+    );
+    Overlay {
+        panes,
+        landing,
+        row,
+        last: scene.screen.1.saturating_sub(1),
+    }
 }
 
 /// The overlay of arrange mode on the screen of the last frame, or `None` while the mode is
@@ -631,7 +927,8 @@ pub fn overlay(model: &Model) -> Option<Overlay> {
         layout: model.layout(),
         mode,
         keymap: model.keys.keymap(KeyContext::Arrange),
-        width: model.screen.unwrap_or_default().0,
+        screen: model.screen.unwrap_or_default(),
+        mouse: mode.mouse(),
         front: &|pane| crate::geometry::front(model, pane).map(|block| block.id.clone()),
     }))
 }

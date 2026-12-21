@@ -9,6 +9,7 @@ use mu_config::{KeyContext, PICK_PREFIX, PICK_SLOTS};
 use mu_model::EditKind;
 use termina::event::{KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 
+use crate::arrange_view::{Hit, overlay};
 use crate::keymap::{Chord, Keymap};
 use crate::model::{Level, Model};
 use crate::registry::EntryId;
@@ -107,6 +108,10 @@ pub(crate) struct Arrange {
     message: Option<String>,
     /// The block of a drag, and the cell of the mouse.
     drag: Option<(BlockId, u16, u16)>,
+    /// What the press of the left button was on, until its release.
+    press: Option<Hit>,
+    /// The cell of the mouse, while no button is down.
+    mouse: Option<(u16, u16)>,
 }
 
 /// The key name of the first key of the entry `name` in `keymap`, or else the name of its first
@@ -290,7 +295,14 @@ impl Arrange {
             adding: false,
             message: None,
             drag: None,
+            press: None,
+            mouse: None,
         }
+    }
+
+    /// The cell of the mouse, while no button is down.
+    pub(crate) const fn mouse(&self) -> Option<(u16, u16)> {
+        self.mouse
     }
 
     /// The picked block.
@@ -417,6 +429,25 @@ impl Arrange {
         };
         let change = place_change(layout, pick, beside(neighbor))?;
         self.change(layout, change)
+    }
+
+    /// Puts the pick where `place` says, which a click on a touch point does.
+    fn place_with(&mut self, layout: &Layout, place: Place) -> Option<Layout> {
+        let change = place_change(layout, self.picked.as_ref()?, place)?;
+        self.change(layout, change)
+    }
+
+    /// A click on the block `id`. If `ends` is true, the click is on the pick, so the pick ends.
+    /// Else the block is the pick, with no second block.
+    fn click(&mut self, id: BlockId, ends: bool) {
+        self.adding = false;
+        self.second = None;
+        self.picked = (!ends).then_some(Pick::Shown(id));
+    }
+
+    /// Whether the picked block of the screen is one of `blocks`.
+    fn picks_one_of(&self, blocks: &[BlockId]) -> bool {
+        matches!(&self.picked, Some(Pick::Shown(id)) if blocks.contains(id))
     }
 
     /// Makes the picked block larger or smaller by `steps` steps. `borders` are the borders of
@@ -613,30 +644,110 @@ impl Model {
         }
     }
 
-    /// A mouse event in arrange mode: a drag from one block onto another moves the first.
+    /// A mouse event in arrange mode. The press keeps what it was on, and the release decides:
+    /// on the same touch point or the same part of the last row, it runs it. In the same pane,
+    /// it is a click, which picks. In another pane, it is the drop of a drag, which moves the
+    /// block of the press.
     pub(crate) fn arrange_mouse(&mut self, mouse: MouseEvent) {
-        let solved = crate::geometry::solved_now(self);
         let (column, row) = (mouse.column, mouse.row);
         match mouse.kind {
             MouseEventKind::Down(MouseButton::Left) => {
-                if let Some(mode) = self.edits.arrange_mut() {
-                    mode.forget_message();
-                }
-                let from = solved
-                    .pane_at(column, row)
-                    .and_then(|pane| crate::geometry::front(self, pane))
-                    .map(|block| block.id.clone());
-                if let (Some(mode), Some(from)) = (self.edits.arrange_mut(), from) {
+                let Some(overlay) = overlay(self) else {
+                    return;
+                };
+                let hit = overlay.hit(column, row);
+                let from = match &hit {
+                    Hit::Pane { pane } => overlay.pane(pane).and_then(|pane| pane.front.clone()),
+                    _ => None,
+                };
+                let Some(mode) = self.edits.arrange_mut() else {
+                    return;
+                };
+                mode.forget_message();
+                mode.mouse = None;
+                mode.end_drag();
+                if let Some(from) = from {
                     mode.start_drag(from, column, row);
                 }
+                mode.press = Some(hit);
             }
             MouseEventKind::Drag(MouseButton::Left) => {
                 if let Some(mode) = self.edits.arrange_mut() {
                     mode.drag_to(column, row);
                 }
             }
-            MouseEventKind::Up(MouseButton::Left) => self.arrange_drop(&solved, column, row),
+            MouseEventKind::Up(MouseButton::Left) => self.arrange_release(column, row),
+            MouseEventKind::Moved => {
+                if let Some(mode) = self.edits.arrange_mut() {
+                    mode.mouse = Some((column, row));
+                }
+            }
             _ => {}
+        }
+    }
+
+    /// The release of the left button at the cell.
+    fn arrange_release(&mut self, column: u16, row: u16) {
+        let Some(overlay) = overlay(self) else {
+            return;
+        };
+        let at = overlay.hit(column, row);
+        let layout = &self.seen.layout.layout;
+        let Some(mode) = self.edits.arrange_mut() else {
+            return;
+        };
+        mode.mouse = Some((column, row));
+        let Some(press) = mode.press.take() else {
+            return mode.end_drag();
+        };
+        match (press, at) {
+            (
+                Hit::Point { pane, kind, place },
+                Hit::Point {
+                    pane: at,
+                    kind: at_kind,
+                    ..
+                },
+            ) if pane == at && kind == at_kind => {
+                if let Some(shown) = mode.place_with(layout, place) {
+                    self.show_edit(shown);
+                }
+            }
+            (Hit::Row(Some(act)), Hit::Row(Some(at))) if act == at => self.arrange_act(act),
+            (
+                Hit::Title { pane, block },
+                Hit::Title {
+                    pane: at,
+                    block: at_block,
+                },
+            ) if pane == at && block == at_block => {
+                let Some(view) = overlay.pane(&pane) else {
+                    return;
+                };
+                // A click on a name picks that block. A click on another cell of the title row
+                // is a click on the pane.
+                if let Some(id) = block {
+                    let ends = mode.picked.as_ref().map(Pick::id) == Some(&id);
+                    mode.click(id, ends);
+                } else if let Some(front) = view.front.clone() {
+                    let ends = mode.picks_one_of(&view.blocks);
+                    mode.click(front, ends);
+                }
+            }
+            (Hit::Pane { pane }, Hit::Pane { pane: at }) if pane == at => {
+                mode.end_drag();
+                if let Some(view) = overlay.pane(&pane)
+                    && let Some(front) = view.front.clone()
+                {
+                    let ends = mode.picks_one_of(&view.blocks);
+                    mode.click(front, ends);
+                }
+            }
+            (Hit::Pane { .. }, _) => {
+                let solved = crate::geometry::solved_now(self);
+                self.arrange_drop(&solved, column, row);
+            }
+            _ => mode.end_drag(),
         }
     }
 

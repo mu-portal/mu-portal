@@ -145,7 +145,7 @@ pub fn view(model: &mut Model, frame: &mut Frame) {
     }
     draw_alert_bar(model, &solved, frame);
     if model.arranges() {
-        draw_arrange(model, &solved, frame);
+        draw_arrange(model, frame);
     }
     let anchor = anchor_in(model_input(&solved, &model.input_id()), &solved, area);
     if let Some(open) = model.modal.as_mut() {
@@ -797,11 +797,10 @@ fn draw_mark(pane: &PaneView, mark: &Mark, style: Style, frame: &mut Frame) {
 /// The overlay of arrange mode, as [`crate::arrange_view::overlay`] gives it: the dim text of
 /// each pane, then its frame, its mark and the marks of its title row, then the part where a
 /// dragged block lands, and the keys of the mode on the last row.
-fn draw_arrange(model: &Model, solved: &Solved, frame: &mut Frame) {
+fn draw_arrange(model: &Model, frame: &mut Frame) {
     let Some(overlay) = crate::arrange_view::overlay(model) else {
         return;
     };
-    let reversed = Style::default().add_modifier(Modifier::REVERSED);
     let truecolor = model.caps.truecolor;
     let added = |part: Part| crate::theme::patch(model.theme.style(part), truecolor);
     let content = added(Part::ArrangeContent);
@@ -855,10 +854,31 @@ fn draw_arrange(model: &Model, solved: &Solved, frame: &mut Frame) {
             );
         }
     }
-    let landing = model.edits.arrange().and_then(|mode| mode.landing(solved));
-    if let Some((pane, drop)) = landing {
-        let part = rect(crate::arrange::drop_area(pane.area, drop));
-        frame.buffer_mut().set_style(part, reversed);
+    for pane in &overlay.panes {
+        let style = model.part(pane.part);
+        for point in &pane.points {
+            let part = if point.lit {
+                Part::ArrangeTouchActive
+            } else {
+                Part::ArrangeTouch
+            };
+            let (x, y) = point.cell;
+            let cell = Area {
+                x,
+                y,
+                width: 1,
+                height: 1,
+            };
+            clear(frame.buffer_mut(), cell);
+            frame
+                .buffer_mut()
+                .set_stringn(x, y, point.kind.symbol(), 1, style.patch(added(part)));
+        }
+    }
+    if let Some(landing) = overlay.landing {
+        frame
+            .buffer_mut()
+            .set_style(rect(landing), added(Part::ArrangeDrop));
     }
     draw_row(model, &overlay.row, frame);
 }
