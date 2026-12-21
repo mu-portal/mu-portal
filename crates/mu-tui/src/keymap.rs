@@ -4,6 +4,7 @@
 use mu_config::{Binding, Key, KeyContext, KeyName, KeySequence, Modifiers as Held, Step};
 use termina::event::{KeyCode, KeyEvent, Modifiers};
 
+use crate::arrange::Slot;
 use crate::registry::EntryId;
 
 /// A key with its modifiers.
@@ -425,20 +426,34 @@ impl Keymap {
         }
     }
 
-    /// The default keymap of arrange mode. Enter saves and Esc cancels. The letters `a` to `z`
-    /// pick the blocks of the slots 1 to 26, and the arrow keys place the pick beside the second
-    /// block. `=` stacks, `>` and `<` resize, `-` hides and `+` adds. Ctrl+Z undoes the last
-    /// change of the mode, and Ctrl+C and Ctrl+D quit. No wheel step has a binding.
+    /// The default keymap of arrange mode. Enter saves and Esc cancels. The letters `h`, `j`, `k`
+    /// and `l` move the pick left, down, up and right, and the arrow keys do the same. The other
+    /// letters, in the order of the alphabet, pick the blocks of the first slots, so the last
+    /// slots have no key. `=` stacks, `>` and `<` resize, `-` hides and `+` adds. Ctrl+Z undoes
+    /// the last change of the mode, and Ctrl+C and Ctrl+D quit. No wheel step has a binding.
     #[must_use]
     pub fn arrange() -> Self {
+        // The letters come before the arrow keys, so the mode shows the letters.
+        const MOVES: [(char, KeyCode, &str); 4] = [
+            ('h', KeyCode::Left, "arrange-left"),
+            ('j', KeyCode::Down, "arrange-below"),
+            ('k', KeyCode::Up, "arrange-above"),
+            ('l', KeyCode::Right, "arrange-right"),
+        ];
         let mut keymap = Self::empty();
         for (code, entry) in [
             (KeyCode::Enter, "arrange-save"),
             (KeyCode::Escape, "arrange-cancel"),
-            (KeyCode::Up, "arrange-above"),
-            (KeyCode::Down, "arrange-below"),
-            (KeyCode::Left, "arrange-left"),
-            (KeyCode::Right, "arrange-right"),
+        ] {
+            keymap.bind(Chord::plain(code), EntryId::of(entry));
+        }
+        for (letter, _, entry) in MOVES {
+            keymap.bind(Chord::plain(KeyCode::Char(letter)), EntryId::of(entry));
+        }
+        for (_, arrow, entry) in MOVES {
+            keymap.bind(Chord::plain(arrow), EntryId::of(entry));
+        }
+        for (code, entry) in [
             (KeyCode::Char('='), "arrange-stack"),
             (KeyCode::Char('>'), "arrange-grow"),
             (KeyCode::Char('<'), "arrange-shrink"),
@@ -447,10 +462,11 @@ impl Keymap {
         ] {
             keymap.bind(Chord::plain(code), EntryId::of(entry));
         }
-        for (slot, letter) in ('a'..='z').enumerate() {
+        let marks = ('a'..='z').filter(|letter| MOVES.iter().all(|(each, _, _)| each != letter));
+        for (slot, letter) in Slot::all().zip(marks) {
             keymap.bind(
                 Chord::plain(KeyCode::Char(letter)),
-                EntryId::of(&format!("arrange-pick-{}", slot + 1)),
+                EntryId::of(&slot.entry()),
             );
         }
         keymap.bind(Chord::ctrl('z'), EntryId::of("editor-undo"));

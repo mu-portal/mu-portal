@@ -189,11 +189,11 @@ Arrange mode, which moves the blocks of the screen with keys or the mouse.
 | `arrange-start` |  | panes | `alt+l`, `leader l a` | yes | Arrange the blocks of the screen with keys or the mouse |
 | `arrange-save` |  | arrange | `enter` | no | Leave arrange mode and save the layout |
 | `arrange-cancel` |  | arrange | `esc` | no | Drop the pick, or leave arrange mode and restore the layout |
-| `arrange-pick-1` to `arrange-pick-26` |  | arrange | `a` to `z` | no | Pick that block of the screen, or name it as the second block |
-| `arrange-above` |  | arrange | `up` | no | Place the pick above the second block |
-| `arrange-below` |  | arrange | `down` | no | Place the pick below the second block |
-| `arrange-left` |  | arrange | `left` | no | Place the pick left of the second block |
-| `arrange-right` |  | arrange | `right` | no | Place the pick right of the second block |
+| `arrange-pick-1` to `arrange-pick-26` |  | arrange | `a` to `z` without `h`, `j`, `k` and `l`, for the first 22 entries; the last 4 have no default key | no | Pick that block of the screen, or name it as the second block |
+| `arrange-above` |  | arrange | `k`, `up` | no | Place the pick above its neighbor, or above the second block |
+| `arrange-below` |  | arrange | `j`, `down` | no | Place the pick below its neighbor, or below the second block |
+| `arrange-left` |  | arrange | `h`, `left` | no | Place the pick left of its neighbor, or left of the second block |
+| `arrange-right` |  | arrange | `l`, `right` | no | Place the pick right of its neighbor, or right of the second block |
 | `arrange-stack` |  | arrange | `=` | no | Stack the pick with the second block |
 | `arrange-grow` |  | arrange | `>` | no | Make the pick larger by one step |
 | `arrange-shrink` |  | arrange | `<` | no | Make the pick smaller by one step |

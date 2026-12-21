@@ -77,8 +77,8 @@ pub enum ArrangeAct {
     Save,
     /// Drop the pick, or leave the mode and restore the layout.
     Cancel,
-    /// Pick the block of this slot, from 1, or name it as the second block.
-    Pick(u8),
+    /// Pick the block of this slot, or name it as the second block.
+    Pick(crate::arrange::Slot),
     /// Place the pick on this side of the second block.
     Place(mu_config::layout::Side),
     /// Stack the pick with the second block.

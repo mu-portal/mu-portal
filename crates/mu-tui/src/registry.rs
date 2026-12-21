@@ -6,6 +6,7 @@ use mu_config::layout::Side;
 use mu_config::{Contexts, EntryName, KeyContext};
 use mu_model::{Arg, ArgKind, Command, EntryInfo, SHARED_ENTRIES, SharedEntry, Toward};
 
+use crate::arrange::Slot;
 use crate::modal::ModalMove;
 use crate::model::Model;
 use crate::update::{Action, ArrangeAct};
@@ -244,6 +245,14 @@ const fn same(a: &str, b: &str) -> bool {
     true
 }
 
+/// The slot `number` of a pick entry. The build fails for a number that no slot has.
+const fn slot(number: u8) -> Slot {
+    match Slot::new(number) {
+        Some(slot) => slot,
+        None => panic!("a pick entry names a number that no slot has"),
+    }
+}
+
 /// The entry that picks the block of slot `$n` in arrange mode.
 macro_rules! arrange_pick {
     ($n:literal) => {
@@ -256,7 +265,7 @@ macro_rules! arrange_pick {
                 " of the screen, or name it as the second block"
             ),
             false,
-            Action::ArrangeStep(ArrangeAct::Pick($n)),
+            Action::ArrangeStep(ArrangeAct::Pick(slot($n))),
         )
     };
 }
@@ -552,28 +561,28 @@ pub static ENTRIES: &[Entry] = &[
     plain(
         Group::Arrange,
         "arrange-above",
-        "place the pick above the second block",
+        "place the pick above its neighbor, or above the second block",
         false,
         Action::ArrangeStep(ArrangeAct::Place(Side::Above)),
     ),
     plain(
         Group::Arrange,
         "arrange-below",
-        "place the pick below the second block",
+        "place the pick below its neighbor, or below the second block",
         false,
         Action::ArrangeStep(ArrangeAct::Place(Side::Below)),
     ),
     plain(
         Group::Arrange,
         "arrange-left",
-        "place the pick left of the second block",
+        "place the pick left of its neighbor, or left of the second block",
         false,
         Action::ArrangeStep(ArrangeAct::Place(Side::Left)),
     ),
     plain(
         Group::Arrange,
         "arrange-right",
-        "place the pick right of the second block",
+        "place the pick right of its neighbor, or right of the second block",
         false,
         Action::ArrangeStep(ArrangeAct::Place(Side::Right)),
     ),

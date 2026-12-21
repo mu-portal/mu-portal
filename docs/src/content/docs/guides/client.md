@@ -694,15 +694,17 @@ These are the arrange entries:
 | `arrange-save` | Saves the layout and leaves the mode |
 | `arrange-cancel` | Drops the pick. With no pick, it restores the layout and leaves the mode |
 | `arrange-pick-1` to `arrange-pick-26` | Picks the block of that slot, or names it as the second block |
-| `arrange-above`, `arrange-below`, `arrange-left`, `arrange-right` | Places the pick on that side of the second block |
+| `arrange-above`, `arrange-below`, `arrange-left`, `arrange-right` | Places the pick on that side of its neighbor. With a second block, places the pick on that side of the second block |
 | `arrange-stack` | Puts the pick in the pane of the second block, as a stack |
 | `arrange-grow`, `arrange-shrink` | Makes the pick larger or smaller by one step |
 | `arrange-hide` | Hides the pick |
 | `arrange-add` | Lists the blocks that the layout can take. A pick key of the list picks one |
 
+By default, the letters `h`, `j`, `k` and `l` run `arrange-left`, `arrange-below`, `arrange-above` and `arrange-right`. The arrow keys are the second key of the same four entries. The other 22 letters, in the order of the alphabet, run `arrange-pick-1` to `arrange-pick-22`. So `g` picks the block of slot 7, and `i` picks the block of slot 8. The entries `arrange-pick-23` to `arrange-pick-26` have no default key, and a layout holds fewer blocks than that. A binding of `[keys.arrange]` still replaces the default of its key, so a table that you saved before keeps its meaning.
+
 The slots of the pick entries follow the blocks in the order of the screen. Each block shows the first key of its pick entry as its mark, in uppercase, such as `A` or `F2`. A block whose pick entry has no key shows no mark, but a drag can still move it. The last row of the mode names the keys of the arrange keymap. In the mode, `editor-undo` takes back the last change of the mode, and not the text of the editor.
 
-A key with modifiers and no binding runs the binding of the same key with no modifiers, so Ctrl+A picks as `a` does. Bind the key to `none` to stop that. The arrange entries do not run as commands, and `[keys]` cannot bind them. If you bind a letter to another entry, that letter no longer picks its block, and the last row names the pick keys `marks`. If a layer removes every key of `arrange-save`, `arrange-cancel` and `client-quit`, no key ends the mode. Then only a new configuration ends it.
+A key with modifiers and no binding runs the binding of the same key with no modifiers, so Ctrl+A picks as `a` does. Bind the key to `none` to stop that. The arrange entries do not run as commands, and `[keys]` cannot bind them. If you bind a letter to another entry, that letter no longer picks its block, and its block shows the next key of its pick entry, or no mark. If a layer removes every key of `arrange-save`, `arrange-cancel` and `client-quit`, no key ends the mode. Then only a new configuration ends it.
 
 ### Default keys
 
@@ -832,6 +834,14 @@ The keys of arrange mode, which `[keys.arrange]` changes. No step of the mouse w
 |---|---|
 | `enter` | `arrange-save` |
 | `esc` | `arrange-cancel` |
+| `h` | `arrange-left` |
+| `j` | `arrange-below` |
+| `k` | `arrange-above` |
+| `l` | `arrange-right` |
+| `left` | `arrange-left` |
+| `down` | `arrange-below` |
+| `up` | `arrange-above` |
+| `right` | `arrange-right` |
 | `a` | `arrange-pick-1` |
 | `b` | `arrange-pick-2` |
 | `c` | `arrange-pick-3` |
@@ -839,29 +849,21 @@ The keys of arrange mode, which `[keys.arrange]` changes. No step of the mouse w
 | `e` | `arrange-pick-5` |
 | `f` | `arrange-pick-6` |
 | `g` | `arrange-pick-7` |
-| `h` | `arrange-pick-8` |
-| `i` | `arrange-pick-9` |
-| `j` | `arrange-pick-10` |
-| `k` | `arrange-pick-11` |
-| `l` | `arrange-pick-12` |
-| `m` | `arrange-pick-13` |
-| `n` | `arrange-pick-14` |
-| `o` | `arrange-pick-15` |
-| `p` | `arrange-pick-16` |
-| `q` | `arrange-pick-17` |
-| `r` | `arrange-pick-18` |
-| `s` | `arrange-pick-19` |
-| `t` | `arrange-pick-20` |
-| `u` | `arrange-pick-21` |
-| `v` | `arrange-pick-22` |
-| `w` | `arrange-pick-23` |
-| `x` | `arrange-pick-24` |
-| `y` | `arrange-pick-25` |
-| `z` | `arrange-pick-26` |
-| `up` | `arrange-above` |
-| `down` | `arrange-below` |
-| `left` | `arrange-left` |
-| `right` | `arrange-right` |
+| `i` | `arrange-pick-8` |
+| `m` | `arrange-pick-9` |
+| `n` | `arrange-pick-10` |
+| `o` | `arrange-pick-11` |
+| `p` | `arrange-pick-12` |
+| `q` | `arrange-pick-13` |
+| `r` | `arrange-pick-14` |
+| `s` | `arrange-pick-15` |
+| `t` | `arrange-pick-16` |
+| `u` | `arrange-pick-17` |
+| `v` | `arrange-pick-18` |
+| `w` | `arrange-pick-19` |
+| `x` | `arrange-pick-20` |
+| `y` | `arrange-pick-21` |
+| `z` | `arrange-pick-22` |
 | `=` | `arrange-stack` |
 | `>` | `arrange-grow` |
 | `<` | `arrange-shrink` |

@@ -1,11 +1,11 @@
 //! Arrange mode: the player moves, stacks, adds, hides and resizes the blocks of the screen
 //! with keys or with a drag, and sees each step. Enter saves, and Esc restores.
 
-use mu_config::KeyContext;
 use mu_config::layout::{
     Area, BLOCKS, Block, BlockId, BlockKind, Border, Change, Changed, LINES_MAX, Layout,
     LayoutError, Place, Placed, REWRITTEN, Side, Solved, Step,
 };
+use mu_config::{KeyContext, PICK_PREFIX, PICK_SLOTS};
 use mu_model::EditKind;
 use termina::event::{KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 
@@ -14,8 +14,51 @@ use crate::model::{Level, Model};
 use crate::registry::EntryId;
 use crate::update::{ArrangeAct, Effect};
 
-/// The count of slots that a pick entry can name: `arrange-pick-1` to `arrange-pick-26`.
-const SLOTS: usize = 26;
+/// A pick slot of arrange mode: a number from 1 to [`PICK_SLOTS`]. The blocks of the screen take
+/// the slots in their order, and a pick entry picks the block of its slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Slot(u8);
+
+impl Slot {
+    /// The slot `number`, if a pick entry has that number.
+    #[must_use]
+    pub const fn new(number: u8) -> Option<Self> {
+        if number >= 1 && number <= PICK_SLOTS {
+            Some(Self(number))
+        } else {
+            None
+        }
+    }
+
+    /// The slot of the block at `index` in the order of the screen, from 0.
+    #[must_use]
+    pub fn at(index: usize) -> Option<Self> {
+        u8::try_from(index.checked_add(1)?).ok().and_then(Self::new)
+    }
+
+    /// Each slot, from the first.
+    pub fn all() -> impl Iterator<Item = Self> {
+        (1..=PICK_SLOTS).map(Self)
+    }
+
+    /// The number of the slot, from 1.
+    #[must_use]
+    pub const fn number(self) -> u8 {
+        self.0
+    }
+
+    /// The place of the block of the slot in the order of the screen, from 0.
+    #[must_use]
+    pub fn index(self) -> usize {
+        usize::from(self.0).saturating_sub(1)
+    }
+
+    /// The name of the entry that picks the block of the slot.
+    #[must_use]
+    pub fn entry(self) -> String {
+        format!("{PICK_PREFIX}{}", self.0)
+    }
+}
 
 /// What the player picked.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -75,9 +118,9 @@ fn first_key(keymap: &Keymap, name: &str) -> Option<String> {
         .map(|name| name.to_string())
 }
 
-/// The key name of the first key that picks slot `slot`, from 1, if a key has it.
-fn pick_key(keymap: &Keymap, slot: usize) -> Option<String> {
-    first_key(keymap, &format!("arrange-pick-{slot}"))
+/// The key name of the first key that picks the block of `slot`, if a key has it.
+fn pick_key(keymap: &Keymap, slot: Slot) -> Option<String> {
+    first_key(keymap, &slot.entry())
 }
 
 /// The first key of each entry of `names` that has one, joined with `/`, or `None` if no entry
@@ -90,17 +133,19 @@ fn keys_part(keymap: &Keymap, names: &[&str]) -> Option<String> {
     (!keys.is_empty()).then(|| keys.join("/"))
 }
 
-/// The name of the pick keys: `a-z` if slots 1 to 26 are the letters `a` to `z`, else `marks`,
-/// or `None` if no slot has a key.
+/// The name of the pick keys: `a-z` if each slot has its default key, else `marks`, or `None` if
+/// no slot has a key.
 fn picks_part(keymap: &Keymap) -> Option<&'static str> {
-    let keys: Vec<Option<String>> = (1..=SLOTS).map(|slot| pick_key(keymap, slot)).collect();
-    let letters = keys
+    let default = Keymap::arrange();
+    let keys: Vec<(Slot, Option<String>)> = Slot::all()
+        .map(|slot| (slot, pick_key(keymap, slot)))
+        .collect();
+    if keys
         .iter()
-        .zip('a'..='z')
-        .all(|(key, letter)| key.as_deref() == Some(letter.encode_utf8(&mut [0; 4])));
-    if letters {
+        .all(|(slot, key)| *key == pick_key(&default, *slot))
+    {
         Some("a-z")
-    } else if keys.iter().any(Option::is_some) {
+    } else if keys.iter().any(|(_, key)| key.is_some()) {
         Some("marks")
     } else {
         None
@@ -173,7 +218,7 @@ pub(crate) fn marks(layout: &Layout, pane: &Placed, keymap: &Keymap) -> String {
         .iter()
         .filter_map(|block| {
             let index = all.iter().position(|each| each.id == block.id)?;
-            pick_key(keymap, index + 1).map(|key| key.to_uppercase())
+            pick_key(keymap, Slot::at(index)?).map(|key| key.to_uppercase())
         })
         .collect()
 }
@@ -277,7 +322,7 @@ impl Arrange {
                 .filter_map(|(index, (kind, _))| {
                     Some(format!(
                         "{} {}",
-                        pick_key(keymap, count + index + 1)?,
+                        pick_key(keymap, Slot::at(count + index)?)?,
                         kind.name()
                     ))
                 })
@@ -349,13 +394,13 @@ impl Arrange {
         }
     }
 
-    /// Picks the block of slot `slot`, from 1, or names it as the second block. In the list of
-    /// `arrange-add`, the slots after the blocks of the screen are the new blocks.
-    fn pick(&mut self, slot: u8, layout: &Layout, keymap: &Keymap) {
+    /// Picks the block of `slot`, or names it as the second block. In the list of `arrange-add`,
+    /// the slots after the blocks of the screen are the new blocks.
+    fn pick(&mut self, slot: Slot, layout: &Layout, keymap: &Keymap) {
         let blocks = shown(layout);
-        let key = pick_key(keymap, usize::from(slot)).unwrap_or_else(|| format!("slot {slot}"));
+        let key = pick_key(keymap, slot).unwrap_or_else(|| format!("slot {}", slot.number()));
         self.message = None;
-        let index = usize::from(slot.saturating_sub(1));
+        let index = slot.index();
         if self.adding {
             self.adding = false;
             let new = index
@@ -621,5 +666,16 @@ impl Model {
         if let Some(shown) = mode.drop(layout, place) {
             self.show_edit(shown);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_slot_is_in_its_range() {
+        let made = [0, 1, PICK_SLOTS, PICK_SLOTS + 1].map(|number| Slot::new(number).is_some());
+        assert_eq!(made, [false, true, true, false]);
     }
 }

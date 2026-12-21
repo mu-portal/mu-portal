@@ -186,6 +186,24 @@ fn the_tabs_go_below_the_output() {
 }
 
 #[test]
+fn the_key_j_places_below() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "abj");
+    let rows = rows(&mut app);
+    let tabs = rows
+        .iter()
+        .position(|row| row.contains("alpha/aria]"))
+        .expect("the row of the tabs");
+    let (_, output, _, _) = area_of(&app, "main");
+    let (_, editor, _, _) = area_of(&app, "editor");
+    assert!(
+        usize::from(output) < tabs && tabs < usize::from(editor),
+        "{rows:?}"
+    );
+}
+
+#[test]
 fn a_refused_stack() {
     let mut app = laptop();
     arrange(&mut app);

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use mu_config::{Binding, KeyContext, KeySequence, Step, check_keys};
 use mu_model::Command;
+use mu_tui::arrange::Slot;
 use mu_tui::{Action, ENTRIES, EntryId, Group, Hint, Keymap, Next, Wheel, dictionary};
 
 mod support;
@@ -106,7 +107,66 @@ fn each_arrange_entry_has_a_default_key() {
         .filter(|name| name.starts_with("arrange-") && *name != "arrange-start")
         .filter(|name| keymap.keys_of(named(name)).is_empty())
         .collect();
-    assert_eq!(unbound, Vec::<&str>::new());
+    // The four movement letters are no marks, so the last four slots have no letter.
+    assert_eq!(
+        unbound,
+        [
+            "arrange-pick-23",
+            "arrange-pick-24",
+            "arrange-pick-25",
+            "arrange-pick-26",
+        ]
+    );
+}
+
+#[test]
+fn the_default_marks_skip_the_movement_letters() {
+    let keymap = Keymap::arrange();
+    let key_of = |name: &str| {
+        keymap
+            .keys_of(named(name))
+            .into_iter()
+            .filter_map(Chord::name)
+            .map(|name| name.to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        [
+            key_of("arrange-left"),
+            key_of("arrange-below"),
+            key_of("arrange-above"),
+            key_of("arrange-right"),
+        ],
+        [["h", "left"], ["j", "down"], ["k", "up"], ["l", "right"]]
+    );
+    assert_eq!(
+        [
+            key_of("arrange-pick-7"),
+            key_of("arrange-pick-8"),
+            key_of("arrange-pick-9"),
+            key_of("arrange-pick-22"),
+        ],
+        [["g"], ["i"], ["m"], ["z"]]
+    );
+}
+
+#[test]
+fn the_count_of_the_pick_slots_is_the_count_of_the_pick_entries() {
+    let slots = usize::from(mu_config::PICK_SLOTS);
+    let of_the_slots: Vec<String> = Slot::all().map(Slot::entry).collect();
+    let of_the_registry: Vec<&str> = ENTRIES
+        .iter()
+        .map(|entry| entry.name)
+        .filter(|name| name.starts_with(mu_config::PICK_PREFIX))
+        .collect();
+    let of_the_names: Vec<&str> = mu_config::ENTRY_NAMES
+        .iter()
+        .map(|entry| entry.name)
+        .filter(|name| name.starts_with(mu_config::PICK_PREFIX))
+        .collect();
+    assert_eq!(of_the_slots.len(), slots);
+    assert_eq!(of_the_registry, of_the_slots);
+    assert_eq!(of_the_names, of_the_slots);
 }
 
 #[test]
