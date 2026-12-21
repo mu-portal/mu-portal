@@ -1,0 +1,13 @@
+schema: spec-driven-reviewed
+created: 2026-12-21
+goal: "Repair two bugs that change one requirement of world-connection. #612: a
+  short network fault stops the automatic reconnect of a world for good, because
+  one read of the password from the secret store failed and the server makes no
+  more attempts. #617: a player leaves a game with the command of the game, such
+  as QUIT, the game closes the connection, and the server connects the world
+  again at once. Ask before you settle them: how the server tells a secret that
+  is gone or refused from a store that it cannot reach for a moment, what it
+  does with a failure that it cannot classify, how many more attempts it makes,
+  what the player sees, how it knows that a close follows the wish of the
+  player, how much time can pass between the command and the close, and the rule
+  for a command that a script or an alias sends."
