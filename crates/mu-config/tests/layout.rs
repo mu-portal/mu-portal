@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use mu_config::WorldPatterns;
 use mu_config::layout::{
-    BLOCKS, BUILT_IN, BlockId, BlockKind, Dir, Edge, LINE_MAX, Layout, LayoutFile, LineRef, Node,
-    OutputTable, PartSize, Place, Side, Size, SizeRule, Step, TableChange, TableFile, WORDS,
+    BLOCKS, BUILT_IN, BlockId, BlockKind, Dir, Edge, Group, LINE_MAX, Layout, LayoutFile, LineRef,
+    Node, OutputTable, PartSize, Place, Side, Size, SizeRule, Step, TableChange, TableFile, WORDS,
 };
 use mu_config::stream::{Patterns, StreamName};
 use proptest::prelude::*;
@@ -74,13 +74,18 @@ fn globs(sizes: std::ops::Range<usize>) -> impl Strategy<Value = Vec<String>> {
 
 /// A table of an output that is not `main`, which the layout rules always take.
 fn table() -> impl Strategy<Value = TableFile> {
-    (prop::option::of(globs(1..3)), globs(0..3), any::<bool>()).prop_map(|(show, omit, every)| {
-        TableFile {
+    (
+        prop::option::of(globs(1..3)),
+        globs(0..3),
+        any::<bool>(),
+        prop::option::of(prop_oneof![Just("stream"), Just("player")]),
+    )
+        .prop_map(|(show, omit, every, group)| TableFile {
             show,
             omit,
             worlds: every.then(|| vec!["*".to_owned()]),
-        }
-    })
+            group: group.map(str::to_owned),
+        })
 }
 
 /// `layout` with quiet streams, a table for some of its outputs, an `omit` of `main` and a
@@ -240,6 +245,7 @@ proptest! {
             show: show.map(|texts| list(&texts)),
             omit: list(&omit),
             worlds: None,
+            group: None,
         };
         let id = id_of("a");
         let names = |texts: &[String]| -> Vec<StreamName> {
@@ -2283,4 +2289,90 @@ fn hide_keeps_a_second_output_of_the_notices() {
         .hide(&id_of("notices"))
         .is_ok()
     );
+}
+
+#[test]
+fn an_unknown_group() {
+    let text = bad(SIDE, "[outputs.side]\ngroup = \"world\"\n");
+    assert!(
+        text.contains("outputs.side.group") && text.contains("world"),
+        "{text}"
+    );
+}
+
+#[test]
+fn the_two_groups() {
+    let layout = good(
+        SIDE,
+        "[outputs.main]\ngroup = \"stream\"\n[outputs.side]\ngroup = \"player\"\n",
+    );
+    let text = layout.file_text();
+    assert_eq!(
+        (
+            layout.table(&id_of("main")).group,
+            layout.table(&id_of("side")).group,
+            text.contains("group = \"stream\"") && text.contains("group = \"player\""),
+        ),
+        (Some(Group::Stream), Some(Group::Player), true),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_table_with_only_a_group_is_kept() {
+    let layout = good(SIDE, "[outputs.side]\ngroup = \"player\"\n");
+    assert!(
+        layout.outputs().contains_key(&id_of("side")),
+        "{:?}",
+        layout.outputs()
+    );
+}
+
+#[test]
+fn the_streams_that_a_table_shows() {
+    let list = |texts: &[&str]| {
+        Patterns::new(
+            &texts
+                .iter()
+                .map(|text| (*text).to_owned())
+                .collect::<Vec<_>>(),
+        )
+        .expect("good")
+    };
+    let table = OutputTable {
+        show: Some(list(&["main", "chan-*"])),
+        omit: list(&["chan-ooc"]),
+        ..OutputTable::default()
+    };
+    let names = |texts: &[&str]| -> Vec<StreamName> {
+        texts
+            .iter()
+            .map(|text| StreamName::new(text).expect("a name"))
+            .collect()
+    };
+    let id = id_of("main");
+    let shown = names(&["chan-public", "pages", "main"]);
+    let omitted = names(&["chan-ooc", "main"]);
+    assert_eq!(
+        (
+            table.shown_streams(&id, &shown),
+            table.shown_streams(&id, &omitted)
+        ),
+        (vec![&shown[0], &shown[2]], Vec::<&StreamName>::new())
+    );
+}
+
+#[test]
+fn a_lone_pane_with_a_group_has_a_title_row() {
+    let lines = ["output", "editor below main"];
+    let grouped = good(&lines, "[outputs.main]\ngroup = \"stream\"\n");
+    let plain = good(&lines, "");
+    let title = |layout: &Layout| {
+        let solved = solve(layout, Area::new(80, 24), &|_, _| 1);
+        solved
+            .pane_of(&id_of("main"))
+            .expect("the pane of main")
+            .title
+    };
+    assert_eq!((title(&grouped), title(&plain)), (true, false));
 }

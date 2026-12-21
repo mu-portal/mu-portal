@@ -6,7 +6,11 @@ use std::sync::Arc;
 
 use fancy_regex::Regex;
 
-use super::check::{check_name_commands, check_who_command, name_pattern, name_patterns};
+use mu_config::ReplyForm;
+
+use super::check::{
+    check_name_commands, check_who_command, name_pattern, name_patterns, page_patterns,
+};
 use super::error::FieldError;
 use super::layer::WhoFields;
 
@@ -16,6 +20,8 @@ pub struct Names {
     commands: Arc<[String]>,
     patterns: Arc<[Regex]>,
     who: Option<Arc<WhoList>>,
+    reply: ReplyForm,
+    pages: Arc<[Regex]>,
 }
 
 /// The table `names.who`: how mu asks the game for its players, and how it reads the reply.
@@ -123,7 +129,34 @@ impl Names {
             commands: commands.into(),
             patterns: name_patterns(patterns)?.into(),
             who: WhoList::new(who)?.map(Arc::new),
+            reply: ReplyForm::default(),
+            pages: Arc::from([]),
         })
+    }
+
+    /// These names with the page form `reply` and the page patterns `pages`.
+    ///
+    /// # Errors
+    ///
+    /// A [`FieldError`] of `names.reply` or `names.pages` for a value that breaks a rule.
+    pub fn with_pages(mut self, reply: &str, pages: &[String]) -> Result<Self, FieldError> {
+        self.reply =
+            ReplyForm::new(reply).map_err(|reason| FieldError::new("names.reply", reason))?;
+        self.pages = page_patterns(pages)?.into();
+        Ok(self)
+    }
+
+    /// The page form of the world.
+    #[must_use]
+    pub fn reply(&self) -> &ReplyForm {
+        &self.reply
+    }
+
+    /// The page patterns, in the order that the server tries them. Each group of a match is a
+    /// list of the other persons of a page.
+    #[must_use]
+    pub fn pages(&self) -> &[Regex] {
+        &self.pages
     }
 
     /// The commands whose text up to the first `=` is a list of names.
@@ -155,18 +188,63 @@ impl Names {
 
     /// Whether `other` has the texts of these patterns in the same order, and the same list.
     pub(crate) fn same_patterns(&self, other: &Self) -> bool {
-        self.who == other.who
-            && (Arc::ptr_eq(&self.patterns, &other.patterns)
-                || self
-                    .patterns
+        let same = |one: &Arc<[Regex]>, two: &Arc<[Regex]>| {
+            Arc::ptr_eq(one, two)
+                || one
                     .iter()
                     .map(Regex::as_str)
-                    .eq(other.patterns.iter().map(Regex::as_str)))
+                    .eq(two.iter().map(Regex::as_str))
+        };
+        self.who == other.who
+            && same(&self.patterns, &other.patterns)
+            && same(&self.pages, &other.pages)
     }
 }
 
 impl PartialEq for Names {
     fn eq(&self, other: &Self) -> bool {
-        self.commands == other.commands && self.same_patterns(other)
+        self.commands == other.commands && self.reply == other.reply && self.same_patterns(other)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use mu_config::NameList;
+    use proptest::prelude::*;
+
+    use mu_config::ReplyForm;
+
+    fn name() -> impl Strategy<Value = String> {
+        "[A-Z][a-z]{0,6}( [A-Z][a-z]{0,6})?"
+    }
+
+    proptest! {
+        #[test]
+        fn a_written_reply_reads_back(
+            command in "[a-z+]{1,6}",
+            tail in "[ a-z.]{0,4}",
+            names in prop::collection::vec(name(), 1..=8),
+            text in any::<String>().prop_map(|text| text.replace(char::is_control, "")),
+            extra in prop_oneof![
+                Just(String::new()),
+                Just("{names}".to_owned()),
+                Just("{text}".to_owned()),
+                Just("=".to_owned()),
+                Just(",".to_owned()),
+            ],
+        ) {
+            let text = format!("{text}{extra}");
+            let form = ReplyForm::new(&format!("{command} {{names}}={{text}}{tail}"))
+                .expect("a good form");
+            let line = form.write(&names, &text).expect("a form that is not empty");
+            prop_assert_eq!(&line, &format!("{command} {}={text}{tail}", names.join(", ")));
+            let list = NameList::parse(&line, &[command.as_str()]).expect("a list");
+            let read: Vec<String> = if names.len() == 1 {
+                list.as_one_name().into_iter().map(|name| name.as_str().to_owned()).collect()
+            } else {
+                list.names().iter().map(|name| name.as_str().to_owned()).collect()
+            };
+            prop_assert_eq!(read, names);
+        }
     }
 }

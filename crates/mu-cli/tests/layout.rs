@@ -2029,3 +2029,50 @@ async fn the_current_world_in_an_output() {
         stderr(&focus)
     );
 }
+
+#[tokio::test]
+async fn an_unknown_group_in_a_file() {
+    let lines: Vec<&str> = TWO_LINES
+        .iter()
+        .copied()
+        .chain(["[outputs.main]", "group = \"world\""])
+        .collect();
+    bad_layout(&lines, &[FILE, "outputs.main.group", "world"]).await;
+}
+
+#[tokio::test]
+async fn the_two_groups_in_a_file() {
+    let tail = "[outputs.main]\ngroup = \"stream\"\n[outputs.side]\ngroup = \"player\"";
+    let output = show_file(&with_tail(SIDE, tail)).await;
+    let text = stdout(&output);
+    assert!(
+        output.status.code() == Some(0)
+            && text.lines().any(|line| line == "group = \"stream\"")
+            && text.lines().any(|line| line == "group = \"player\""),
+        "{text}\n{}",
+        stderr(&output)
+    );
+}
+
+#[tokio::test]
+async fn a_group_from_the_command_line() {
+    let shown = edited(
+        &layout_file(COMMS_LINES),
+        &[&["output-set", "mine", "comms", "--group", "player"]],
+    )
+    .await;
+    assert!(
+        shown.iter().any(|line| line == "group = \"player\""),
+        "{shown:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_bad_group_from_the_command_line() {
+    refused_on(
+        &with_tail(COMMS_LINES, "[outputs.comms]\ngroup = \"stream\""),
+        &["output-set", "mine", "comms", "--group", "players"],
+        "--group: players",
+    )
+    .await;
+}

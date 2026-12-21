@@ -6,7 +6,7 @@ use mu_client::ClientEvent;
 use mu_config::{Choice, Kind};
 use mu_model::{
     AlertId, Command, ControlError, Effect, Front, Input, Level, NextLayout, NoticeInfo, Seen,
-    Sent, Setup, StatePart,
+    Sent, Setup, ShownTab, StatePart, TabFront, TabId, TabInfo,
 };
 use mu_proto::{GetClientConfigResponse, NamedLayout};
 use support::{ARIA, BRYN, Rig, block, notice, parts, plan, reply, world_layout};
@@ -700,4 +700,509 @@ fn the_next_layout_of_the_device() {
         answer_next(&rig, next, &["default", "mine"]),
         [use_of("mine", Choice::Default)]
     );
+}
+
+/// The plan with the output `comms` right of `main`.
+const COMMS: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as comms right of main",
+];
+
+/// A core whose layout has the output `comms` with `show = ["chan-*"]` and `group = "stream"`.
+fn with_comms() -> Rig {
+    Rig::with_groups(COMMS, &[("comms", &["chan-*"], &[], "stream")])
+}
+
+/// The tabs of the pane of the output `id` on the screen.
+fn tabs(rig: &Rig, id: &str) -> Vec<TabInfo> {
+    let snapshot = rig.snapshot();
+    let pane = snapshot.pane_of(&block(id)).expect("a pane");
+    let info = snapshot.panes.into_iter().find(|info| info.id == pane);
+    info.map_or_else(Vec::new, |info| info.tabs)
+}
+
+/// The name of each tab of the pane of `id`, the one in front in square brackets.
+fn tab_names(rig: &Rig, id: &str) -> Vec<String> {
+    let name = |tab: TabInfo| {
+        if tab.front {
+            format!("[{}]", tab.name)
+        } else {
+            tab.name
+        }
+    };
+    tabs(rig, id).into_iter().map(name).collect()
+}
+
+/// The tab `name` of the pane of `id`.
+fn tab(rig: &Rig, id: &str, name: &str) -> TabInfo {
+    let found = tabs(rig, id).into_iter().find(|tab| tab.name == name);
+    found.expect("the tab")
+}
+
+/// The text of each line of the tab `name` of the pane of `id`.
+fn tab_texts(rig: &Rig, id: &str, name: &str) -> Vec<String> {
+    let lines = rig.lines(tab(rig, id, name).pane);
+    lines.into_iter().map(|(_, text)| text).collect()
+}
+
+/// Sends the line `[C<n>] hi` of the stream `chan-c<n>` for each `n` of `range`.
+fn channels(rig: &Rig, range: std::ops::RangeInclusive<u32>) {
+    for n in range {
+        rig.line_in(ARIA, &format!("[C{n}] hi"), &[&format!("chan-c{n}")]);
+    }
+}
+
+#[test]
+fn the_tabs_of_a_pane() {
+    let rig = with_comms();
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    rig.line_in(ARIA, "[Weather] Rain", &["chan-weather"]);
+    rig.line_in(ARIA, "[Public] Ann: yo", &["chan-public"]);
+    assert_eq!(
+        tab_names(&rig, "comms"),
+        ["[all]", "chan-public", "chan-weather"]
+    );
+    assert_eq!(
+        tab_texts(&rig, "comms", "chan-public"),
+        ["[Public] Bob: hi", "[Public] Ann: yo"]
+    );
+    assert_eq!(
+        tab_texts(&rig, "comms", "all"),
+        ["[Public] Bob: hi", "[Weather] Rain", "[Public] Ann: yo"]
+    );
+}
+
+#[test]
+fn an_output_with_no_group_has_no_tabs() {
+    let rig = with_comms();
+    rig.line_in(ARIA, "hi", &["main"]);
+    assert_eq!(tabs(&rig, "main"), []);
+}
+
+#[test]
+fn a_new_tab_gives_a_change() {
+    let rig = with_comms();
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    let comms = rig.pane("comms");
+    rig.take();
+    rig.line_in(ARIA, "[Weather] Rain", &["chan-weather"]);
+    assert!(rig.changed().contains(&parts(&[StatePart::Pane(comms)])));
+    assert_eq!(
+        tab_names(&rig, "comms"),
+        ["[all]", "chan-public", "chan-weather"]
+    );
+}
+
+#[test]
+fn a_line_in_an_existing_tab_gives_no_change_of_the_tabs() {
+    let rig = with_comms();
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    let comms = rig.pane("comms");
+    rig.take();
+    rig.line_in(ARIA, "[Public] Ann: yo", &["chan-public"]);
+    assert!(!rig.changed().contains(&parts(&[StatePart::Pane(comms)])));
+}
+
+#[test]
+fn the_shown_tabs_in_a_snapshot() {
+    let rig = with_comms();
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    rig.run(Command::TabNext);
+    let shown = ShownTab {
+        block: block("comms"),
+        tab: tab(&rig, "comms", "chan-public").id,
+    };
+    assert_eq!(rig.seen().tabs, [shown]);
+}
+
+#[test]
+fn a_shared_pane_of_another_layout_is_not_on_the_screen() {
+    let rig = with_comms();
+    let shared = NamedLayout {
+        key: BRYN.to_owned(),
+        name: "shared".to_owned(),
+        plan: support::grouped(COMMS, &[("comms", &["chan-*"], &["*"], "stream")]).into(),
+        ..Default::default()
+    };
+    serve_all(&rig, vec![shared]);
+    rig.line_in(BRYN, "[Weather] Rain", &["chan-weather"]);
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    rig.run(Command::TabNext);
+    assert_eq!(tab_names(&rig, "comms"), ["all", "[chan-public]"]);
+}
+
+#[test]
+fn a_shared_pane_with_no_group_on_the_screen_has_no_tabs() {
+    let rig = Rig::with_groups(COMMS, &[("comms", &["chan-*"], &["*"], "")]);
+    let grouped = NamedLayout {
+        key: BRYN.to_owned(),
+        name: "grouped".to_owned(),
+        plan: support::grouped(COMMS, &[("comms", &["chan-*"], &["*"], "stream")]).into(),
+        ..Default::default()
+    };
+    serve_all(&rig, vec![grouped]);
+    rig.line_in(BRYN, "[Weather] Rain", &["chan-weather"]);
+    assert_eq!(tabs(&rig, "comms"), []);
+}
+
+#[test]
+fn the_33rd_channel_shows_only_in_all() {
+    let rig = with_comms();
+    channels(&rig, 1..=33);
+    let names = tab_names(&rig, "comms");
+    assert_eq!(names.len(), 33);
+    assert!(!names.contains(&"chan-c33".to_owned()));
+    assert_eq!(
+        tab_texts(&rig, "comms", "all").last().map(String::as_str),
+        Some("[C33] hi")
+    );
+}
+
+#[test]
+fn a_full_pane_keeps_a_line_in_its_existing_tab() {
+    let rig = with_comms();
+    channels(&rig, 1..=32);
+    rig.line_in(ARIA, "both", &["chan-c40", "chan-c1"]);
+    assert_eq!(tab_texts(&rig, "comms", "chan-c1"), ["[C1] hi", "both"]);
+    assert!(!tab_names(&rig, "comms").contains(&"chan-c40".to_owned()));
+}
+
+/// The layout `mine` of `comms` with one more line, as a new configuration.
+fn another_comms_layout(rig: &Rig) {
+    let mut lines = COMMS.to_vec();
+    lines.push("output as notes below comms");
+    let plan = support::grouped(&lines, &[("comms", &["chan-*"], &[], "stream")]);
+    apply(
+        rig,
+        GetClientConfigResponse {
+            layout_name: "mine".to_owned(),
+            layout: plan.into(),
+            ..reply("2")
+        },
+    );
+}
+
+#[test]
+fn a_new_layout_drops_the_tabs() {
+    let rig = with_comms();
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    rig.run(Command::TabNext);
+    another_comms_layout(&rig);
+    assert_eq!(tab_names(&rig, "comms"), ["[all]"]);
+    assert_eq!(tab_texts(&rig, "comms", "all"), ["[Public] Bob: hi"]);
+}
+
+#[test]
+fn a_new_layout_gives_new_tab_ids() {
+    let rig = with_comms();
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    let before: Vec<TabId> = tabs(&rig, "comms").iter().map(|tab| tab.id).collect();
+    another_comms_layout(&rig);
+    rig.line_in(ARIA, "[Public] Ann: yo", &["chan-public"]);
+    let after = tabs(&rig, "comms");
+    assert_eq!(after.len(), 2);
+    assert!(after.iter().all(|tab| !before.contains(&tab.id)));
+}
+
+#[test]
+fn a_line_after_a_layout_change_keeps_its_tab() {
+    let rig = with_comms();
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    rig.snapshot();
+    another_comms_layout(&rig);
+    rig.line_in(ARIA, "[Weather] Rain", &["chan-weather"]);
+    assert_eq!(tab_names(&rig, "comms"), ["[all]", "chan-weather"]);
+    assert_eq!(tab_texts(&rig, "comms", "chan-weather"), ["[Weather] Rain"]);
+}
+
+#[test]
+fn a_notice_keys_no_tab() {
+    let rig = Rig::with_groups(COMMS, &[("comms", &["*"], &["*"], "stream")]);
+    rig.core.say(Level::Warning, "a bell".to_owned(), false);
+    assert_eq!(tab_names(&rig, "comms"), ["[all]"]);
+    assert!(tab_texts(&rig, "comms", "all").contains(&"a bell".to_owned()));
+}
+
+#[test]
+fn a_line_of_two_shown_streams() {
+    let rig = Rig::with_groups(
+        COMMS,
+        &[
+            ("main", &["main", "chan-*"], &[], "stream"),
+            ("comms", &["notices"], &[], ""),
+        ],
+    );
+    rig.line_in(ARIA, "[Public] Bob: hi", &["main", "chan-public"]);
+    for name in ["all", "main", "chan-public"] {
+        assert_eq!(
+            tab_texts(&rig, "main", name),
+            ["[Public] Bob: hi"],
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_tab_of_an_output_with_worlds_names_its_world() {
+    let rig = Rig::with_groups(COMMS, &[("comms", &["pages"], &["*"], "player")]);
+    rig.page(ARIA, "Bob pages: hi", &["pages"], &["Bob"]);
+    rig.page(BRYN, "Bob pages: yo", &["pages"], &["Bob"]);
+    assert_eq!(tab_names(&rig, "comms"), ["[all]", "aria:Bob", "bryn:Bob"]);
+    assert_eq!(tab(&rig, "comms", "bryn:Bob").world.as_deref(), Some(BRYN));
+}
+
+#[test]
+fn a_tab_of_persons_takes_the_first_spelling() {
+    let rig = Rig::with_groups(COMMS, &[("comms", &["pages"], &[], "player")]);
+    rig.page(
+        ARIA,
+        "To (Aria, Carol), Bob pages: hi",
+        &["pages"],
+        &["Carol", "Bob"],
+    );
+    rig.page(
+        ARIA,
+        "You paged (bob, carol) with 'yes'",
+        &["pages"],
+        &["bob", "carol"],
+    );
+    rig.page(ARIA, "A bell rings.", &["pages"], &[]);
+    assert_eq!(tab_names(&rig, "comms"), ["[all]", "Carol+Bob"]);
+    assert_eq!(tab_texts(&rig, "comms", "Carol+Bob").len(), 2);
+}
+
+/// The page form of the worlds of the tests of a reply.
+const FORM: &str = "page {names}={text}";
+
+/// A core whose layout has the output `pages` with `show = ["pages"]` and `group = "player"`, and
+/// whose worlds have the page form `form`. The game of `alpha/aria` sent a page of Bob and one of
+/// Carol.
+fn with_pages(form: &str) -> Rig {
+    let rig = Rig::with_groups(
+        &[
+            "output",
+            "editor below main",
+            "output as pages right of main",
+        ],
+        &[("pages", &["pages"], &[], "player")],
+    );
+    let worlds = [ARIA, BRYN].map(|id| mu_proto::World {
+        id: id.to_owned(),
+        reply_form: form.to_owned(),
+        ..Default::default()
+    });
+    rig.port.feed(Input::Listed(Ok(worlds.to_vec())));
+    rig.page(ARIA, "Bob pages: hi", &["pages"], &["Bob"]);
+    rig.page(ARIA, "Carol pages: yo", &["pages"], &["Carol"]);
+    rig
+}
+
+/// Shows the tab `name` of the pane of `id`.
+fn show_tab(rig: &Rig, id: &str, name: &str) {
+    let front = TabFront {
+        block: block(id),
+        tab: tab(rig, id, name).id,
+    };
+    rig.run(Command::TabFront(front));
+}
+
+/// The texts that go to the server, each with its world.
+fn sends(rig: &Rig) -> Vec<(String, String)> {
+    support::sends_of(&rig.take().0)
+}
+
+#[test]
+fn the_layout_changed_before_a_tab_step() {
+    let rig = with_comms();
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    rig.line_in(ARIA, "[Weather] Rain", &["chan-weather"]);
+    let seen = rig.seen();
+    let front = TabFront {
+        block: block("comms"),
+        tab: tab(&rig, "comms", "chan-weather").id,
+    };
+    // No snapshot follows the new configuration, so no client saw the new layout yet.
+    another_comms_layout(&rig);
+    rig.take();
+    for command in [Command::TabNext, Command::TabFront(front)] {
+        rig.core.run(seen.clone(), command.clone());
+        assert_eq!(rig.changed(), [], "{command:?}");
+    }
+}
+
+#[test]
+fn two_tab_steps_from_one_snapshot() {
+    let rig = with_comms();
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    rig.line_in(ARIA, "[Weather] Rain", &["chan-weather"]);
+    let seen = rig.seen();
+    rig.core.run(seen.clone(), Command::TabNext);
+    rig.core.run(seen, Command::TabNext);
+    assert_eq!(
+        tab_names(&rig, "comms"),
+        ["all", "[chan-public]", "chan-weather"]
+    );
+}
+
+#[test]
+fn a_tab_step_goes_back_to_all() {
+    let rig = with_comms();
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    rig.run(Command::TabNext);
+    rig.run(Command::TabNext);
+    assert_eq!(tab_names(&rig, "comms"), ["[all]", "chan-public"]);
+}
+
+#[test]
+fn a_tab_step_with_no_tabs() {
+    let rig = Rig::new();
+    rig.run(Command::TabNext);
+    let alert = rig.alert().expect("a warning");
+    assert!(alert.text.contains("no tabs"), "{}", alert.text);
+}
+
+#[test]
+fn a_click_shows_a_tab() {
+    let rig = with_comms();
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    rig.line_in(ARIA, "[Weather] Rain", &["chan-weather"]);
+    show_tab(&rig, "comms", "chan-weather");
+    assert_eq!(
+        tab_names(&rig, "comms"),
+        ["all", "chan-public", "[chan-weather]"]
+    );
+}
+
+#[test]
+fn another_tab_in_front_before_a_reply() {
+    let rig = with_pages(FORM);
+    show_tab(&rig, "pages", "Bob");
+    let seen = rig.seen();
+    show_tab(&rig, "pages", "Carol");
+    rig.take();
+    assert_eq!(rig.send_seen(&seen, "/tab-send hi"), Sent::Refused);
+    assert_eq!(sends(&rig), []);
+    let alert = rig.alert().expect("a warning");
+    assert_eq!(
+        alert.text,
+        "the tab on the screen changed first, so this command sent nothing"
+    );
+}
+
+#[test]
+fn a_reply_acts_only_on_the_shown_tab() {
+    let rig = with_pages(FORM);
+    show_tab(&rig, "pages", "Bob");
+    rig.take();
+    assert_eq!(rig.send("/tab-send see you"), Sent::Taken);
+    assert_eq!(
+        sends(&rig),
+        [(ARIA.to_owned(), "page Bob=see you".to_owned())]
+    );
+}
+
+#[test]
+fn a_reply_to_two_persons() {
+    let rig = with_pages(FORM);
+    rig.page(
+        ARIA,
+        "To (Aria, Jo Ann), Bob pages: hi",
+        &["pages"],
+        &["Jo Ann", "Bob"],
+    );
+    show_tab(&rig, "pages", "Jo Ann+Bob");
+    rig.take();
+    assert_eq!(rig.send("/tab-send :waves"), Sent::Taken);
+    assert_eq!(
+        sends(&rig),
+        [(ARIA.to_owned(), "page Jo Ann, Bob=:waves".to_owned())]
+    );
+}
+
+#[test]
+fn a_reply_goes_to_the_world_of_the_tab() {
+    let rig = Rig::with_groups(COMMS, &[("comms", &["pages"], &["*"], "player")]);
+    let worlds = [ARIA, BRYN].map(|id| mu_proto::World {
+        id: id.to_owned(),
+        reply_form: FORM.to_owned(),
+        ..Default::default()
+    });
+    rig.port.feed(Input::Listed(Ok(worlds.to_vec())));
+    rig.page(BRYN, "Bob pages: hi", &["pages"], &["Bob"]);
+    show_tab(&rig, "comms", "bryn:Bob");
+    rig.take();
+    assert_eq!(rig.send("/tab-send hi"), Sent::Taken);
+    assert_eq!(sends(&rig), [(BRYN.to_owned(), "page Bob=hi".to_owned())]);
+}
+
+#[test]
+fn a_reply_with_a_seen_from_before_the_first_tab() {
+    let rig = Rig::with_groups(
+        &[
+            "output",
+            "editor below main",
+            "output as pages right of main",
+        ],
+        &[("pages", &["pages"], &[], "player")],
+    );
+    let worlds = [ARIA].map(|id| mu_proto::World {
+        id: id.to_owned(),
+        reply_form: FORM.to_owned(),
+        ..Default::default()
+    });
+    rig.port.feed(Input::Listed(Ok(worlds.to_vec())));
+    let seen = rig.seen();
+    rig.page(ARIA, "Bob pages: hi", &["pages"], &["Bob"]);
+    show_tab(&rig, "pages", "Bob");
+    rig.take();
+    assert_eq!(rig.send_seen(&seen, "/tab-send hi"), Sent::Refused);
+    assert_eq!(sends(&rig), []);
+}
+
+/// Sends `text` and gives the answer, the sends, the warning and the history of `alpha/aria`.
+fn refused(rig: &Rig, text: &str) -> (Sent, Vec<(String, String)>, String, Vec<String>) {
+    rig.take();
+    let sent = rig.send(text);
+    let alert = rig.alert().map_or_else(String::new, |alert| alert.text);
+    (sent, sends(rig), alert, rig.core.history(ARIA.to_owned()))
+}
+
+#[test]
+fn each_refusal_of_a_reply_keeps_the_text() {
+    let all = with_pages(FORM);
+    let no_pane = Rig::new();
+    let two_panes = Rig::with_groups(
+        &[
+            "output",
+            "editor below main",
+            "output as pages right of main",
+            "output as talk below pages",
+        ],
+        &[
+            ("pages", &["pages"], &[], "player"),
+            ("talk", &["pages"], &[], "player"),
+        ],
+    );
+    let no_form = with_pages("");
+    show_tab(&no_form, "pages", "Bob");
+    let no_text = with_pages(FORM);
+    show_tab(&no_text, "pages", "Bob");
+    // A form with no `{names}` breaks a rule of a page form.
+    let bad_form = with_pages("page {text}");
+    show_tab(&bad_form, "pages", "Bob");
+    for (rig, text, word) in [
+        (&all, "/tab-send hi", "all"),
+        (&no_pane, "/tab-send hi", "group = \"player\""),
+        (&two_panes, "/tab-send hi", "pages and talk"),
+        (&no_form, "/tab-send hi", "names.reply"),
+        (&no_text, "/tab-send", "tab-send"),
+        (&bad_form, "/tab-send hi", "breaks a rule"),
+    ] {
+        let (sent, sends, alert, history) = refused(rig, text);
+        assert_eq!(sent, Sent::Refused, "{word}");
+        assert_eq!(sends, [], "{word}");
+        assert!(alert.contains(word), "{word}: {alert}");
+        assert_eq!(history, [""; 0], "{word}");
+    }
 }

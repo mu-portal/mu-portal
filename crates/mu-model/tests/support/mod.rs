@@ -58,9 +58,19 @@ impl Rig {
 
     /// The core of [`Self::new`] with the layout of [`plan`].
     pub fn with_layout(lines: &[&str], outputs: &[(&str, &[&str], &[&str])]) -> Self {
+        Self::with_plan(plan(lines, outputs))
+    }
+
+    /// The core of [`Self::new`] with the layout of [`grouped`].
+    pub fn with_groups(lines: &[&str], outputs: &[Grouped<'_>]) -> Self {
+        Self::with_plan(grouped(lines, outputs))
+    }
+
+    /// The core of [`Self::new`] with the layout `mine` of `plan`.
+    pub fn with_plan(plan: mu_proto::Plan) -> Self {
         let rig = Self::with_config(GetClientConfigResponse {
             layout_name: "mine".to_owned(),
-            layout: plan(lines, outputs).into(),
+            layout: plan.into(),
             ..reply("1")
         });
         // A bad layout gives a notice, and the default layout stays.
@@ -104,6 +114,22 @@ impl Rig {
             source: Source::SOURCE_GAME.into(),
             text: text.to_owned(),
             streams: streams.iter().map(ToString::to_string).collect(),
+            ..Default::default()
+        }));
+    }
+
+    /// The line `text` of the game of `world` in `streams`, a page with the other persons
+    /// `persons`.
+    pub fn page(&self, world: &str, text: &str, streams: &[&str], persons: &[&str]) {
+        self.seq.set(self.seq.get() + 1);
+        self.feed(ClientEvent::Event(Event {
+            seq: self.seq.get(),
+            world: world.to_owned(),
+            kind: EventKind::EVENT_KIND_LINE.into(),
+            source: Source::SOURCE_GAME.into(),
+            text: text.to_owned(),
+            streams: streams.iter().map(ToString::to_string).collect(),
+            page_names: persons.iter().map(ToString::to_string).collect(),
             ..Default::default()
         }));
     }
@@ -551,6 +577,26 @@ pub fn plan(lines: &[&str], outputs: &[(&str, &[&str], &[&str])]) -> mu_proto::P
         let table = file.outputs.entry((*id).to_owned()).or_default();
         table.show = Some(owned(show));
         table.worlds = (!worlds.is_empty()).then(|| owned(worlds));
+    }
+    mu_model::plan_message(file)
+}
+
+/// The table of an output for [`grouped`]: its id, its streams, the patterns of its worlds, none
+/// for the current world, and its group, empty for none.
+pub type Grouped<'a> = (&'a str, &'a [&'a str], &'a [&'a str], &'a str);
+
+/// The plan of the sentences `lines`, with the table of each output of `outputs`.
+pub fn grouped(lines: &[&str], outputs: &[Grouped<'_>]) -> mu_proto::Plan {
+    let owned = |texts: &[&str]| texts.iter().map(ToString::to_string).collect::<Vec<_>>();
+    let mut file = LayoutFile {
+        place: owned(lines),
+        ..Default::default()
+    };
+    for (id, show, worlds, group) in outputs {
+        let table = file.outputs.entry((*id).to_owned()).or_default();
+        table.show = Some(owned(show));
+        table.worlds = (!worlds.is_empty()).then(|| owned(worlds));
+        table.group = (!group.is_empty()).then(|| (*group).to_owned());
     }
     mu_model::plan_message(file)
 }

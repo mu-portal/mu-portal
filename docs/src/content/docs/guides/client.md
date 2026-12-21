@@ -734,6 +734,7 @@ The keys of the panes, which `[keys]` changes:
 | `leader e n` | `editor-next` |
 | `leader e s` | `editor-send-stop` |
 | `leader p n` | `pane-next` |
+| `leader t n` | `tab-next` |
 | `leader l n` | `layout-next` |
 | `leader l l` | `layout-list` |
 | `leader l p` | `plan-show` |

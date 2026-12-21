@@ -80,6 +80,7 @@ pub fn world(
     status: WorldStatus,
     line_break: Option<&LineBreak>,
     name_commands: &[String],
+    reply_form: &str,
     quote: &Quote,
 ) -> proto::World {
     proto::World {
@@ -88,6 +89,7 @@ pub fn world(
         next_attempt_ms: status.next_attempt.map(time_ms),
         line_break: line_break.map(|line_break| line_break.as_str().to_owned()),
         name_commands: name_commands.to_vec(),
+        reply_form: reply_form.to_owned(),
         quote: Some(quote_values(quote)).into(),
         ..Default::default()
     }
@@ -109,8 +111,8 @@ fn quote_values(quote: &Quote) -> proto::QuoteValues {
     }
 }
 
-/// The schema message of an event with the names of players that `found` holds and the URLs of
-/// its pictures.
+/// The schema message of an event with the names of players and the other persons of a page that
+/// `found` holds, and the URLs of its pictures.
 #[must_use]
 pub fn event(event: &Event, found: &Found, image_urls: Vec<String>) -> proto::Event {
     let time_ms = time_ms(event.time);
@@ -125,6 +127,7 @@ pub fn event(event: &Event, found: &Found, image_urls: Vec<String>) -> proto::Ev
         streams: event.streams.to_wire(),
         player_names: texts(&found.names),
         listed_names: texts(&found.listed),
+        page_names: texts(&found.pages),
         image_urls,
         ..Default::default()
     }

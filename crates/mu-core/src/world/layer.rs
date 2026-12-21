@@ -262,6 +262,12 @@ pub struct NamesFields {
     /// The table `names.who`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub who: Option<WhoFields>,
+    /// The page form of the world, such as `page {names}={text}`. Empty means no page form.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply: Option<String>,
+    /// The patterns whose groups are the other persons of a page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages: Option<Vec<String>>,
 }
 
 /// The fields of the table `images`.

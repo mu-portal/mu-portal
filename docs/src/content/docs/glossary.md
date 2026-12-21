@@ -23,7 +23,11 @@ A pane is a rectangle of the screen that holds one block, or a [stack](#stack) o
 
 ## stack
 
-A stack is two or more blocks that share one pane, as the sentence `output as channels with notices` makes. A title row shows a tab for each block, and one block of the stack shows at a time. `pane-next` and a click on a tab change the block that shows. The guide [Layouts](/guides/layouts/#several-outputs) shows a stack.
+A stack is two or more blocks that share one pane, as the sentence `output as channels with notices` makes. The title row shows a [tab](#tab) for each block, and one block of the stack shows at a time. `pane-next` and a click on a tab of the stack change the block that shows. The guide [Layouts](/guides/layouts/#several-outputs) shows a stack.
+
+## tab
+
+A tab is one name in a row of names, where square brackets mark the name that is in use. Tabs show in three places. The [block](#block) `tabs` on the top row has one tab for each world, and the current world is in square brackets. On the title row of a pane, a [stack](#stack) has one tab for each of its blocks. The block that shows is in square brackets. A click on a tab of a stack shows that block. An [output](#output) with a group has its tabs after the sign ` | `. The tab `all` comes first, then one tab for each [stream](#stream) or each set of other persons of its lines. Such a tab shows only its part of the lines of the output. `tab-next` and a click on a tab of a group change the tab that shows. `tab-send` sends a page to the persons of the tab that shows. The guide [Layouts](/guides/layouts/#tabs-of-a-group) describes the tabs of a group.
 
 ## plan
 
@@ -35,7 +39,7 @@ A layout is a [plan](#plan) with its quiet streams and the tables of its outputs
 
 ## output
 
-An output is a [block](#block) that shows the lines of one or more [streams](#stream). The first output has the id `main`. `output-set` sets the streams that an output shows or leaves out, and the worlds whose lines it shows in one pane. The guide [Layouts](/guides/layouts/#several-outputs) describes the outputs.
+An output is a [block](#block) that shows the lines of one or more [streams](#stream). The first output has the id `main`. `output-set` sets the streams that an output shows or leaves out. It also sets the worlds whose lines the output shows in one pane, and the group that gives it [tabs](#tab). The guide [Layouts](/guides/layouts/#several-outputs) describes the outputs.
 
 ## stream
 

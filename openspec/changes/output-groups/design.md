@@ -130,7 +130,7 @@ The built-in types claim formats of five servers (rule jj1rh367fw). The claimed 
 | TinyMUX: the other persons of a received page, a page to several, a pose, the echo of a sent page and a long-distance pose | `pages_of_tinymux_name_both_sides` in `crates/mu-cli/tests/world_config.rs` |
 | PennMUSH: the same, with an alias after a name and `and` in a list | `pages_of_pennmush_name_both_sides` |
 | RhostMUSH: the same, with an alias in parentheses | `pages_of_rhostmush_name_both_sides` |
-| Evennia: the same, in the `Account` and `From afar` forms | `pages_of_evennia_name_both_sides` |
+| Evennia: the `Account` form of a received page and of a pose, and the echo of a sent page to one and to several | `pages_of_evennia_name_both_sides` |
 | AresMUSH: the `<PM>` form with a mark after a name | `pages_of_aresmush_name_both_sides` |
 | Each type writes `page {names}={text}` | `the_page_form_of_each_type` |
 
@@ -244,6 +244,7 @@ None.
 - The same order of tabs on two clients. Each client routes the lines by its own layout, and a configuration can change between two loads of the journal.
 - A tab whose name is wider than the pane. The row is cut, and the tab stays reachable by `tab-next`.
 - A world that leaves the list while its tab is in front. `tab-send` then gives the warning of an unknown world, from the path of a typed line.
+- The other receivers of a page to several on Evennia. Its receiver sees only the sender, so that page goes to the tab of the sender.
 - A whisper in a tab. A whisper keeps its place in the log (clarify Q3).
 - A page in a format that a game changed. A game layer replaces `names.pages`.
 - An older client on a newer server, and a newer client on an older server, beyond D4.

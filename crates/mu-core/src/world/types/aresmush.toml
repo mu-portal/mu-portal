@@ -11,6 +11,10 @@ commands = ["p", "page", "pm", "tell"]
 patterns = [
     '''^<PM> \(to [^)]*\) ([^\s,:="()\[\]“”]+?)(?:'s)?(?=[\s,.!?;:]|$)''',
 ]
+reply = "page {names}={text}"
+pages = [
+    '''^<PM> \(to ([^)]*)\) ([^\s,:="()\[\]“”<>]+?)(?:'s)?(?=[\s,.!?;:]|$)''',
+]
 
 # The reply of `who`, from the source of the server.
 [names.who]

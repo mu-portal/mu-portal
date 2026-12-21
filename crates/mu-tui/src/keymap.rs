@@ -638,7 +638,7 @@ impl Keymap {
     /// The default key sequences of the panes, after the leader: a letter of the noun, then a
     /// letter of the verb. `l a` starts arrange mode and `s q` opens the quote search, as before
     /// the names changed. `h` and `c` open the help and the list of commands.
-    pub const DEFAULT_SEQUENCES: [(&'static str, &'static str); 16] = [
+    pub const DEFAULT_SEQUENCES: [(&'static str, &'static str); 17] = [
         ("leader w n", "world-next"),
         ("leader w p", "world-prev"),
         ("leader w c", "world-connect"),
@@ -646,6 +646,7 @@ impl Keymap {
         ("leader e n", "editor-next"),
         ("leader e s", "editor-send-stop"),
         ("leader p n", "pane-next"),
+        ("leader t n", "tab-next"),
         ("leader l n", "layout-next"),
         ("leader l l", "layout-list"),
         ("leader l p", "plan-show"),

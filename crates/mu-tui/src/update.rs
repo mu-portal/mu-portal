@@ -8,7 +8,7 @@ use mu_config::KeyContext;
 use mu_config::layout::{BlockId, BlockKind};
 use mu_model::command;
 use mu_model::{
-    Change, Command, Front, Level, Owner, PaneKey, SearchKinds, SendMode, Sent, Toward,
+    Change, Command, Front, Level, Owner, PaneKey, SearchKinds, SendMode, Sent, TabFront, Toward,
 };
 use ratatui::layout::Size;
 use ratatui_textarea::{CursorMove, Input, Key};
@@ -1049,7 +1049,8 @@ fn release_left(model: &mut Model) -> Vec<Effect> {
         .collect()
 }
 
-/// A click on the title row at this cell: the block of the name under it shows.
+/// A click on the title row at this cell: the block or the tab of the name under it shows. A click
+/// on the divider does nothing.
 fn click_title(model: &mut Model, column: u16, row: u16) {
     let solved = crate::geometry::solved_now(model);
     let Some(pane) = solved
@@ -1058,6 +1059,19 @@ fn click_title(model: &mut Model, column: u16, row: u16) {
     else {
         return;
     };
+    let tab = crate::geometry::tab_cells(model, pane)
+        .into_iter()
+        .find(|cell| cell.columns.contains(&column))
+        .and_then(|cell| cell.id);
+    if let Some(tab) = tab
+        && let Some(block) = crate::geometry::front(model, pane)
+    {
+        model.run(Command::TabFront(TabFront {
+            block: block.id.clone(),
+            tab,
+        }));
+        return;
+    }
     let picked = crate::geometry::title_cells(model, pane)
         .into_iter()
         .find(|(_, _, columns)| columns.contains(&column))

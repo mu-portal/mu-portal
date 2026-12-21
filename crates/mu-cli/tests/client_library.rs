@@ -12,7 +12,7 @@ use futures::future::BoxFuture;
 use futures::{StreamExt as _, stream};
 use mu_cli::telemetry::Providers;
 use mu_client::{
-    ApiStream, ApiTransport, ClientError, ClientEvent, LostCause, OpenError, PortalClient,
+    ApiStream, ApiTransport, ClientError, ClientEvent, LostCause, OpenError, PortalClient, Refusal,
     SendAnswer, Sends, UnixTransport,
 };
 use mu_model::{Changed, NewLines, SendMode, Sent, WorldStatus};
@@ -773,4 +773,138 @@ async fn an_empty_list_in_a_change() {
         text.contains("show = [\"chan-*\"]") && !text.contains("worlds"),
         "{text}"
     );
+}
+
+#[tokio::test]
+async fn the_group_in_a_list_of_layouts() {
+    let lines = [
+        "output",
+        "editor below main",
+        "output as pages right of main",
+        "[outputs.pages]",
+        "group = \"player\"",
+    ];
+    let (server, _) = server_with_layout(&lines).await;
+    let reply = server.client().list_layouts().await.unwrap();
+    let mine = reply
+        .layouts
+        .iter()
+        .find(|layout| layout.name == "mine")
+        .expect("the layout mine");
+    assert_eq!(
+        mine.plan.outputs["pages"].group,
+        mu_proto::OutputGroup::OUTPUT_GROUP_PLAYER
+    );
+}
+
+/// Sends to the layout file `mine`, whose output `comms` shows `chan-*` in the group `stream`, a
+/// change of the table `comms` with the list `show` of `pages` when `show` is set, and the group
+/// `group`. Gives the answer of the call, the file before it and the file after it.
+async fn changed_group(
+    show: bool,
+    group: Option<i32>,
+) -> (Result<(), ClientError>, String, String) {
+    use mu_proto::__buffa::oneof::edit_layout_request::Change;
+    let lines = [
+        &COMMS[..],
+        &[
+            "[outputs.comms]",
+            "show = [\"chan-*\"]",
+            "group = \"stream\"",
+        ],
+    ]
+    .concat();
+    let (server, file) = server_with_layout(&lines).await;
+    let before = std::fs::read_to_string(&file).unwrap();
+    let change = mu_proto::OutputChange {
+        id: "comms".to_owned(),
+        show: show
+            .then(|| mu_proto::PatternList {
+                patterns: vec!["pages".to_owned()],
+                ..Default::default()
+            })
+            .into(),
+        group: group
+            .map(|number| mu_proto::GroupChange {
+                group: number.into(),
+                ..Default::default()
+            })
+            .into(),
+        ..Default::default()
+    };
+    let request = mu_proto::EditLayoutRequest {
+        name: "mine".to_owned(),
+        change: Some(Change::Output(Box::new(change))),
+        ..Default::default()
+    };
+    let answer = server.client().edit_layout(request).await.map(drop);
+    (answer, before, std::fs::read_to_string(file).unwrap())
+}
+
+#[tokio::test]
+async fn an_absent_group_in_a_change() {
+    let (answer, _, text) = changed_group(true, None).await;
+    answer.unwrap();
+    assert!(
+        text.contains("show = [\"pages\"]") && text.contains("group = \"stream\""),
+        "{text}"
+    );
+}
+
+#[tokio::test]
+async fn a_group_of_none_in_a_change() {
+    let (answer, _, text) = changed_group(false, Some(0)).await;
+    answer.unwrap();
+    assert!(
+        text.contains("show = [\"chan-*\"]") && !text.contains("group"),
+        "{text}"
+    );
+}
+
+#[tokio::test]
+async fn an_unknown_group_number_in_a_change() {
+    let (answer, before, after) = changed_group(false, Some(9)).await;
+    assert!(
+        matches!(
+            answer,
+            Err(ClientError::Refused {
+                refusal: Refusal::InvalidArgument,
+                ..
+            })
+        ),
+        "{answer:?}"
+    );
+    assert_eq!(after, before);
+}
+
+/// The reply form that `ListWorlds` gives for the configured world `alpha/aria` of the type
+/// `tinymux`, whose game adds `extra`.
+async fn reply_form_of(extra: &str) -> String {
+    let dir = support::ConfigDir::empty()
+        .file(
+            "games/alpha.toml",
+            &format!("{}{extra}", support::BASE_GAME),
+        )
+        .file("characters/alpha/aria.toml", "");
+    let server = ServerBuilder::new()
+        .arg("--config")
+        .arg(dir.path())
+        .start()
+        .await;
+    let worlds = server.client().list_worlds().await.unwrap();
+    worlds
+        .into_iter()
+        .find(|world| world.id == "alpha/aria")
+        .expect("the world alpha/aria")
+        .reply_form
+}
+
+#[tokio::test]
+async fn the_page_form_of_a_configured_world() {
+    assert_eq!(reply_form_of("").await, "page {names}={text}");
+}
+
+#[tokio::test]
+async fn a_game_with_no_page_form() {
+    assert_eq!(reply_form_of("[names]\nreply = \"\"\n").await, "");
 }

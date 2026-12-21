@@ -1,0 +1,161 @@
+//! The commands of the tabs: a step to the next tab, a tab to show, and a reply to the persons of
+//! the tab in front.
+
+use mu_config::layout::{BlockId, BlockKind, Group};
+
+use crate::edge::{Command, Level, PaneKey, Seen, SendMode, StatePart, TabId};
+use crate::key::key_of;
+use crate::layouts::collect_stacks;
+use crate::state::State;
+use crate::texts::{
+    all_in_front, bad_page_form, no_page_form, no_persons, no_tabs, persons_panes,
+    reply_without_text,
+};
+
+impl State {
+    /// The output blocks on the screen whose table has a group, each in front of its pane, in the
+    /// order of the lines of the plan, with their groups.
+    fn grouped_blocks(&self) -> Vec<(BlockId, Group)> {
+        let layout = self.layout();
+        let mut stacks = Vec::new();
+        collect_stacks(layout.tree(), &mut stacks);
+        let behind = |id: &BlockId| {
+            stacks.iter().any(|stack| {
+                stack.iter().any(|block| block.id == *id)
+                    && self.layouts.front_of(stack).map(|block| &block.id) != Some(id)
+            })
+        };
+        layout
+            .steps()
+            .iter()
+            .filter(|step| step.kind == BlockKind::Output && !behind(&step.id))
+            .filter_map(|step| {
+                let group = layout.table(&step.id).group?;
+                Some((step.id.clone(), group))
+            })
+            .collect()
+    }
+
+    /// The key of the pane of the block `id` on the screen.
+    fn screen_key(&self, id: &BlockId) -> PaneKey {
+        key_of(self.layout(), self.focused(), id)
+    }
+
+    /// The tab in front of the pane of the block `id` on the screen, or none for a pane with no
+    /// tabs yet.
+    fn front_tab(&self, id: &BlockId) -> Option<TabId> {
+        self.tabs
+            .get(&self.screen_key(id))
+            .map(super::state::tabs::PaneTabs::front)
+    }
+
+    /// Whether each pane that `command` acts on, and each pane that `seen` names, has the tab in
+    /// front that the client showed. A pane with tabs that `seen` does not name is a mismatch, so
+    /// a `seen` from before the first line of a pane acts on no tab. A pane with no line yet has
+    /// no tabs, and matches a `seen` that does not name it.
+    pub(crate) fn has_its_tabs(&self, seen: &Seen, command: &Command) -> bool {
+        let grouped = self.grouped_blocks();
+        let acted: Vec<BlockId> = match command {
+            Command::TabNext => grouped.iter().take(1).map(|(id, _)| id.clone()).collect(),
+            Command::TabFront(front) => vec![front.block.clone()],
+            Command::TabSend(_) => grouped
+                .iter()
+                .filter(|(_, group)| *group == Group::Player)
+                .map(|(id, _)| id.clone())
+                .collect(),
+            _ => Vec::new(),
+        };
+        let named = seen.tabs.iter().map(|shown| &shown.block);
+        acted.iter().chain(named).all(|id| {
+            let shown = seen.tabs.iter().find(|shown| shown.block == *id);
+            self.front_tab(id) == shown.map(|shown| shown.tab)
+        })
+    }
+
+    /// Shows the next tab of the first pane on the screen with a group, after the last tab the
+    /// tab `all`.
+    pub(crate) fn tab_next(&mut self) {
+        let Some((id, _)) = self.grouped_blocks().into_iter().next() else {
+            self.hint(Level::Warning, &no_tabs());
+            return;
+        };
+        let key = self.screen_key(&id);
+        let all = self.pane_at(&key);
+        self.tabs.of(&key, all).step();
+        self.outbox.mark(StatePart::Pane(all));
+    }
+
+    /// Shows the tab `tab` of the pane of the block `id`.
+    pub(crate) fn tab_front(&mut self, id: &BlockId, tab: TabId) {
+        let key = self.screen_key(id);
+        let Some(all) = self.panes.id(&key) else {
+            return;
+        };
+        if self.tabs.get_mut(&key).is_some_and(|tabs| tabs.show(tab)) {
+            self.outbox.mark(StatePart::Pane(all));
+        }
+    }
+
+    /// The world and the line of a reply with `text` to the persons of the tab in front of the one
+    /// pane of persons on the screen.
+    ///
+    /// # Errors
+    ///
+    /// The text of a warning for an empty text, for no pane of persons or for two of them, for the
+    /// tab `all` or a tab with no person in front, for no world, for a world that is not in the
+    /// list, and for a world with no page form or with one that breaks a rule.
+    pub(crate) fn reply_check(&self, text: &str) -> Result<(String, String), String> {
+        if text.trim().is_empty() {
+            return Err(reply_without_text());
+        }
+        let panes: Vec<BlockId> = self
+            .grouped_blocks()
+            .into_iter()
+            .filter(|(_, group)| *group == Group::Player)
+            .map(|(id, _)| id)
+            .collect();
+        let [id] = panes.as_slice() else {
+            return Err(persons_panes(&panes));
+        };
+        let tabs = self.tabs.get(&self.screen_key(id));
+        let Some((persons, world)) = tabs
+            .filter(|tabs| tabs.front_key().is_some())
+            .map(super::state::tabs::PaneTabs::front_persons)
+        else {
+            return Err(all_in_front());
+        };
+        // A shared pane takes its group from the layout of the current world, so its tab in
+        // front can be the tab of a stream.
+        if persons.is_empty() {
+            return Err(no_persons());
+        }
+        let world = world
+            .or_else(|| self.focused())
+            .ok_or_else(|| crate::texts::no_world("/tab-send sent nothing"))?
+            .to_owned();
+        let index = self
+            .session
+            .find(&world)
+            .ok_or_else(|| crate::texts::unknown_world(&world))?;
+        let form = self
+            .session
+            .at(index)
+            .reply()
+            .map_err(|reason| bad_page_form(&world, reason))?;
+        let line = form
+            .write(persons, text)
+            .ok_or_else(|| no_page_form(&world))?;
+        Ok((world, line))
+    }
+
+    /// Sends a reply with `text` to the persons of the tab in front, as a typed line of the world
+    /// of the tab. A reply that cannot go gives a warning.
+    pub(crate) fn tab_send(&mut self, text: &str) {
+        let sent = self
+            .reply_check(text)
+            .and_then(|(world, line)| self.send_text(Some(&world), &line, SendMode::Whole));
+        if let Err(reason) = sent {
+            self.hint(Level::Warning, &reason);
+        }
+    }
+}

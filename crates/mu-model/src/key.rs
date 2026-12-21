@@ -7,7 +7,8 @@ use mu_config::layout::{Block, BlockId, BlockKind, Layout};
 use crate::layouts::collect_stacks;
 
 use crate::edge::{
-    ArgKind, LayoutInfo, Owner, PaneId, PaneKey, Seen, Snapshot, StyledText, WorldInfo, WorldStatus,
+    ArgKind, LayoutInfo, Owner, PaneId, PaneKey, Seen, ShownTab, Snapshot, StyledText, TabKey,
+    WorldInfo, WorldStatus,
 };
 
 impl Owner {
@@ -49,7 +50,11 @@ impl PaneKey {
     /// The key of the block `id` of `owner`.
     #[must_use]
     pub const fn new(owner: Owner, id: BlockId) -> Self {
-        Self { owner, id }
+        Self {
+            owner,
+            id,
+            tab: None,
+        }
     }
 
     /// The key of the output `main` of `world`, or of no world.
@@ -74,6 +79,14 @@ impl From<&str> for StyledText {
 pub(crate) fn key_of(layout: &Layout, world: Option<&str>, id: &BlockId) -> PaneKey {
     let table = layout.table(id);
     PaneKey::new(Owner::of_output(table.worlds.as_ref(), world), id.clone())
+}
+
+/// The key of the pane of the tab `tab` of the pane `key`.
+pub(crate) fn tab_key_of(key: &PaneKey, tab: TabKey) -> PaneKey {
+    PaneKey {
+        tab: Some(tab),
+        ..key.clone()
+    }
 }
 
 /// The block of the pane of a world in `layout`: `main` when the plan places it, even behind
@@ -115,6 +128,19 @@ impl Snapshot {
             worlds: self.worlds.iter().map(|world| world.id.clone()).collect(),
             alert: self.alert.as_ref().map(|alert| alert.id),
             layout: self.layout_id,
+            tabs: self
+                .panes
+                .iter()
+                // A shared pane of the layout of another world is not on the screen.
+                .filter(|pane| self.pane_of(&pane.key.id) == Some(pane.id))
+                .filter_map(|pane| {
+                    let front = pane.tabs.iter().find(|tab| tab.front)?;
+                    Some(ShownTab {
+                        block: pane.key.id.clone(),
+                        tab: front.id,
+                    })
+                })
+                .collect(),
         }
     }
 

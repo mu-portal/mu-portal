@@ -3,7 +3,8 @@
 //! next configuration.
 
 use mu_config::layout::{
-    Block, BlockId, BlockKind, Change, Layout, LineRef, REWRITTEN, Step, TableChange, list_text,
+    Block, BlockId, BlockKind, Change, Layout, LineRef, REWRITTEN, Step, TableChange, group_value,
+    list_text,
 };
 use mu_config::stream::Patterns;
 use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target, worlds_value};
@@ -36,7 +37,17 @@ fn table_change(field: &str, value: &str) -> Result<TableChange, String> {
             })?),
             ..TableChange::default()
         }),
-        _ => Err("give show, omit or worlds".to_owned()),
+        ("group", _) => Ok(TableChange {
+            group: Some(group_value(value).map_err(|(word, reason)| {
+                if word.is_empty() {
+                    reason.to_owned()
+                } else {
+                    format!("{word}: {reason}")
+                }
+            })?),
+            ..TableChange::default()
+        }),
+        _ => Err("give show, omit, worlds or group".to_owned()),
     }
 }
 

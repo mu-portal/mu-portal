@@ -37,7 +37,7 @@ use crate::store::{
 };
 use mu_config::WorldPatterns;
 use mu_config::layout::{
-    BlockId, Change, Layout, LayoutFile, LineRef, Step, TableChange, TableFile, describe,
+    BlockId, Change, Group, Layout, LayoutFile, LineRef, Step, TableChange, TableFile, describe,
 };
 use mu_config::stream::Patterns;
 use mu_core::journal::{JournalError, SearchPage, search_dropping};
@@ -344,6 +344,7 @@ fn plan(file: LayoutFile) -> proto::Plan {
                     show: table.show.unwrap_or_default(),
                     omit: table.omit,
                     worlds: table.worlds.unwrap_or_default(),
+                    group: output_group(table.group.as_deref()).into(),
                     ..Default::default()
                 };
                 (id, table)
@@ -367,6 +368,7 @@ fn layout_file(plan: proto::Plan) -> LayoutFile {
                     show: (!table.show.is_empty()).then_some(table.show),
                     omit: table.omit,
                     worlds: (!table.worlds.is_empty()).then_some(table.worlds),
+                    group: group_text(table.group.as_known()),
                 };
                 (id, table)
             })
@@ -379,6 +381,36 @@ fn patterns(field: &str, list: &proto::PatternList) -> Result<Patterns, ConnectE
     Patterns::new(&list.patterns).map_err(|(word, reason)| {
         ConnectError::invalid_argument(format!("{field}: {}: {reason}", shown(&word)))
     })
+}
+
+/// The value of the field `group` of a layout file for `group` of the API. An unknown number
+/// reads as no group.
+fn group_text(group: Option<proto::OutputGroup>) -> Option<String> {
+    match group? {
+        proto::OutputGroup::OUTPUT_GROUP_STREAM => Some(Group::Stream.as_str().to_owned()),
+        proto::OutputGroup::OUTPUT_GROUP_PLAYER => Some(Group::Player.as_str().to_owned()),
+        proto::OutputGroup::OUTPUT_GROUP_UNSPECIFIED => None,
+    }
+}
+
+/// The API value of the field `group` of a layout file.
+fn output_group(text: Option<&str>) -> proto::OutputGroup {
+    match text.and_then(Group::parse) {
+        Some(Group::Stream) => proto::OutputGroup::OUTPUT_GROUP_STREAM,
+        Some(Group::Player) => proto::OutputGroup::OUTPUT_GROUP_PLAYER,
+        None => proto::OutputGroup::OUTPUT_GROUP_UNSPECIFIED,
+    }
+}
+
+/// The new `group` of a change: unspecified removes the field.
+fn group_change(change: &proto::GroupChange) -> Result<Option<Group>, ConnectError> {
+    match change.group.as_known() {
+        Some(group) => Ok(group_text(Some(group)).as_deref().and_then(Group::parse)),
+        None => Err(ConnectError::invalid_argument(format!(
+            "group: the number {} names no group",
+            change.group.to_i32()
+        ))),
+    }
 }
 
 /// The list `worlds` of a change: an empty list removes the field.
@@ -758,6 +790,11 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
                     .into_option()
                     .map(|list| world_patterns(&list))
                     .transpose()?,
+                group: output
+                    .group
+                    .into_option()
+                    .map(|change| group_change(&change))
+                    .transpose()?,
             };
             Ok(Change::Output(id(&output.id)?, change))
         }
@@ -1080,6 +1117,9 @@ impl proto::PortalService for PortalApi {
                     status,
                     self.portal.line_break(&id).as_ref(),
                     names.as_deref().map_or(&[], |names| names.names.commands()),
+                    names
+                        .as_deref()
+                        .map_or("", |names| names.names.reply().as_str()),
                     &self.portal.quote(&id).unwrap_or_default(),
                 )
             })

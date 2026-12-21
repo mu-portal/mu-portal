@@ -1,0 +1,195 @@
+//! The tabs of the panes of the outputs with a group. A tab is a pane of the store, with the key of
+//! the output pane and a [`TabKey`]. The pane of the output itself is the tab `all`.
+
+use std::collections::HashMap;
+
+use crate::edge::{LayoutId, PaneId, PaneKey, TabId, TabInfo, TabKey};
+use crate::key::tab_key_of;
+
+/// The most tabs of a pane beside the tab `all`.
+pub(crate) const TABS_MAX: usize = 32;
+
+/// The name of the first tab of a pane, which holds each line of the output.
+pub(crate) const ALL: &str = "all";
+
+/// One tab of a pane.
+#[derive(Debug)]
+struct Tab {
+    id: TabId,
+    /// The key of the tab, or none for the tab `all`.
+    key: Option<TabKey>,
+    name: String,
+    world: Option<String>,
+    /// The other persons of a tab of `group = "player"`, in the order of its first line.
+    persons: Vec<String>,
+    pane: PaneId,
+}
+
+/// The tabs of one pane, with the tab `all` first, and the index of the tab in front.
+#[derive(Debug)]
+pub(crate) struct PaneTabs {
+    tabs: Vec<Tab>,
+    front: usize,
+}
+
+impl PaneTabs {
+    /// The pane of the tab of `key`, or none for a key with no tab.
+    fn pane_of(&self, key: &TabKey) -> Option<PaneId> {
+        self.tabs
+            .iter()
+            .find(|tab| tab.key.as_ref() == Some(key))
+            .map(|tab| tab.pane)
+    }
+
+    /// The id of the tab in front.
+    pub(crate) fn front(&self) -> TabId {
+        self.tabs[self.front].id
+    }
+
+    /// The key of the tab in front, or none for the tab `all`.
+    pub(crate) fn front_key(&self) -> Option<&TabKey> {
+        self.tabs[self.front].key.as_ref()
+    }
+
+    /// The other persons of the tab in front, and its world.
+    pub(crate) fn front_persons(&self) -> (&[String], Option<&str>) {
+        let tab = &self.tabs[self.front];
+        (&tab.persons, tab.world.as_deref())
+    }
+
+    /// Puts the next tab in front, and after the last tab the tab `all`.
+    pub(crate) fn step(&mut self) {
+        self.front = (self.front + 1) % self.tabs.len();
+    }
+
+    /// Puts the tab `id` in front. `false` for a tab that the pane does not have.
+    pub(crate) fn show(&mut self, id: TabId) -> bool {
+        match self.tabs.iter().position(|tab| tab.id == id) {
+            Some(index) => {
+                self.front = index;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The tabs as the interface gives them.
+    pub(crate) fn infos(&self) -> Vec<TabInfo> {
+        self.tabs
+            .iter()
+            .enumerate()
+            .map(|(index, tab)| TabInfo {
+                id: tab.id,
+                name: tab.name.clone(),
+                world: tab.world.clone(),
+                front: index == self.front,
+                pane: tab.pane,
+            })
+            .collect()
+    }
+}
+
+/// The tabs of each pane of an output with a group, by the key of the output pane, and the layout
+/// id that they belong to.
+#[derive(Debug, Default)]
+pub(crate) struct Tabs {
+    panes: HashMap<PaneKey, PaneTabs>,
+    last_id: TabId,
+    layout: Option<LayoutId>,
+}
+
+impl Default for TabId {
+    fn default() -> Self {
+        Self::NONE
+    }
+}
+
+impl Tabs {
+    fn next_id(&mut self) -> TabId {
+        self.last_id = self.last_id.next();
+        self.last_id
+    }
+
+    /// The tabs of the pane `key`, whose pane `all` is `all`. A pane with no tabs yet gets the tab
+    /// `all` in front.
+    pub(crate) fn of(&mut self, key: &PaneKey, all: PaneId) -> &mut PaneTabs {
+        if !self.panes.contains_key(key) {
+            let id = self.next_id();
+            let tabs = PaneTabs {
+                tabs: vec![Tab {
+                    id,
+                    key: None,
+                    name: ALL.to_owned(),
+                    world: None,
+                    persons: Vec::new(),
+                    pane: all,
+                }],
+                front: 0,
+            };
+            self.panes.insert(key.clone(), tabs);
+        }
+        self.panes.get_mut(key).expect("the tabs of the pane")
+    }
+
+    /// The tabs of the pane `key`, or none for a pane with no tabs.
+    pub(crate) fn get(&self, key: &PaneKey) -> Option<&PaneTabs> {
+        self.panes.get(key)
+    }
+
+    /// The tabs of the pane `key` to change, or none for a pane with no tabs.
+    pub(crate) fn get_mut(&mut self, key: &PaneKey) -> Option<&mut PaneTabs> {
+        self.panes.get_mut(key)
+    }
+
+    /// The pane of the tab of `tab` in the pane `key`, whose pane `all` is `all`. A key with no tab
+    /// gets a new tab with the name and the persons that `name` gives and the pane that `make`
+    /// gives, unless the pane holds [`TABS_MAX`] tabs beside `all`: then none. The flag is `true`
+    /// for a new tab.
+    pub(crate) fn tab(
+        &mut self,
+        key: &PaneKey,
+        all: PaneId,
+        tab: &TabKey,
+        name: impl FnOnce() -> (String, Vec<String>),
+        make: impl FnOnce(&PaneKey) -> PaneId,
+    ) -> Option<(PaneId, bool)> {
+        if let Some(pane) = self.of(key, all).pane_of(tab) {
+            return Some((pane, false));
+        }
+        if self.of(key, all).tabs.len() > TABS_MAX {
+            return None;
+        }
+        let id = self.next_id();
+        let pane = make(&tab_key_of(key, tab.clone()));
+        let (name, persons) = name();
+        self.of(key, all).tabs.push(Tab {
+            id,
+            key: Some(tab.clone()),
+            name,
+            world: tab.world.clone(),
+            persons,
+            pane,
+        });
+        Some((pane, true))
+    }
+
+    /// Records `layout` as the layout of the tabs. When it differs from the layout recorded last,
+    /// drops each tab beside `all`, and gives the panes of the dropped tabs and the panes `all`
+    /// that lost their tabs.
+    pub(crate) fn keep_layout(&mut self, layout: LayoutId) -> (Vec<PaneId>, Vec<PaneId>) {
+        let same = self.layout.replace(layout) == Some(layout);
+        if same {
+            return (Vec::new(), Vec::new());
+        }
+        let mut dropped = Vec::new();
+        let mut alls = Vec::new();
+        for tabs in std::mem::take(&mut self.panes).into_values() {
+            let mut each = tabs.tabs.into_iter();
+            if let Some(all) = each.next() {
+                alls.push(all.pane);
+            }
+            dropped.extend(each.map(|tab| tab.pane));
+        }
+        (dropped, alls)
+    }
+}

@@ -14,6 +14,15 @@ patterns = [
     '''^From afar, (?:to [^:]+: )?([^\s,:="()\[\]“”]+?)(?:'s)?(?=[\s,.!?;:]|$)''',
     '''^([^,:="()\[\]“”]+?) whispers “''',
 ]
+reply = "page {names}={text}"
+# The other persons of a page: the list of a received page or pose, its sender, and the
+# receivers of a sent page or pose.
+pages = [
+    '''^(?:To \(([^)]*)\), )?([^,:="()\[\]“”]+?) pages: ''',
+    '''^From afar, (?:to \(([^)]*)\): )?([^\s,:="()\[\]“”]+?)(?:'s)?(?=[\s,.!?;:]|$)''',
+    '''^You paged \(?([^)‘':]+?)\)? with [‘']''',
+    '''^Long distance to \(?([^):]+?)\)?: ''',
+]
 
 [rules.mux-page]
 pattern = '''^(?:(?:To [^:]+, )?[^,:="()\[\]“”]+? pages: |From afar, |You paged [^:]+? with [‘']|Long distance to [^:]+: |You page [^:"]+\.$)'''

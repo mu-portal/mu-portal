@@ -7986,11 +7986,11 @@ fn the_hint_after_the_leader() {
     press_all(&mut app, &[ctrl_g()]);
     assert_eq!(
         statusline(&app),
-        "leader: w Worlds  e Editor  p Blocks  l more  s more  h help-toggle  c commands-"
+        "leader: w Worlds  e Editor  p Blocks  t Blocks  l more  s more  h help-toggle  c"
     );
     assert!(
         mu_tui::statusline::row(&app, 200).starts_with(
-            "leader: w Worlds  e Editor  p Blocks  l more  s more  h help-toggle  c commands-toggle"
+            "leader: w Worlds  e Editor  p Blocks  t Blocks  l more  s more  h help-toggle  c commands-toggle"
         ),
         "{}",
         mu_tui::statusline::row(&app, 200)
@@ -8897,4 +8897,27 @@ fn the_output_in_front_of_the_stack() {
     press(&mut app, key(KeyCode::PageUp));
     let chat = pane_texts(&mut app, "chat");
     assert!(!chat.contains(&"40".to_owned()), "{chat:?}");
+}
+
+#[test]
+fn the_help_lists_the_entries_of_a_tab() {
+    let mut app = two_worlds();
+    help_on(&mut app, 120, 200);
+    let texts = app.modal().unwrap().view().expect("the entry view").texts();
+    let blocks = texts
+        .iter()
+        .position(|text| text.starts_with("── Blocks"))
+        .expect("the heading Blocks");
+    let after = &texts[blocks + 1..];
+    let end = after
+        .iter()
+        .position(|text| text.starts_with("── "))
+        .unwrap_or(after.len());
+    let rows = &after[..end];
+    for name in ["tab-next ", "tab-send "] {
+        assert!(
+            rows.iter().any(|row| row.starts_with(name)),
+            "{name}: {rows:?}"
+        );
+    }
 }

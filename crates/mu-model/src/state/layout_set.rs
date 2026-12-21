@@ -157,16 +157,26 @@ impl LayoutSet {
     /// The id of the layout of `world`, which is on the screen. It is a new one if the name or the
     /// content differs from the last call.
     pub(crate) fn stamp(&mut self, world: Option<&str>) -> LayoutId {
-        let (name, layout) = self.used.of(world);
-        let same = self
-            .stamped
-            .as_ref()
-            .is_some_and(|(held, kept)| held == name && kept == layout);
-        if !same {
+        if !self.is_stamped(world) {
+            let (name, layout) = self.used.of(world);
             self.stamped = Some((name.to_owned(), layout.clone()));
             self.last_id = self.last_id.next();
         }
         self.last_id
+    }
+
+    /// Whether `id` is the id of the layout of `world` on the screen, with no new stamp. So a
+    /// check drops no tab.
+    pub(crate) fn has_id(&self, world: Option<&str>, id: LayoutId) -> bool {
+        id == self.last_id && self.is_stamped(world)
+    }
+
+    /// Whether the last stamp has the name and the content of the layout of `world`.
+    fn is_stamped(&self, world: Option<&str>) -> bool {
+        let (name, layout) = self.used.of(world);
+        self.stamped
+            .as_ref()
+            .is_some_and(|(held, kept)| held == name && kept == layout)
     }
 
     /// The entry or the field that gives the layout of `world`.

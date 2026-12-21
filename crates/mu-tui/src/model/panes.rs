@@ -61,6 +61,12 @@ impl Panes {
         state.set_unfinished(core.lines(id, None, 1).unfinished.as_ref());
     }
 
+    /// Drops the state of each pane that `keep` refuses, such as a pane of a tab that the core
+    /// dropped.
+    pub(crate) fn retain(&mut self, keep: impl Fn(PaneId) -> bool) {
+        self.panes.retain(|id, _| keep(*id));
+    }
+
     /// Adds `new`, the lines that directly follow the last known line of their pane.
     pub(crate) fn append(&mut self, new: NewLines) {
         if let Some(pane) = self.panes.get_mut(&new.pane) {

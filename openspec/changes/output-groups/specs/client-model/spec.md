@@ -49,7 +49,7 @@ WHEN the client runs `tab-send` with a text, the core SHALL take the one pane on
 #### Scenario: A reply to two persons
 - **GIVEN** a configured world `alpha/aria` of the type `tinymux`, whose layout has the output `pages` with `show = ["pages"]` and `group = "player"`, whose game sent `To (Aria, Jo Ann), Bob pages: hi`, and the tab `Jo Ann+Bob` is in front
 - **WHEN** the user types `/tab-send :waves` and presses Enter
-- **THEN** the server records the player event `page Jo Ann, Bob=:waves` for `alpha/aria`
+- **THEN** the server records the player event `page "Jo Ann" Bob=:waves` for `alpha/aria`, because the input script `mux-page` of the type writes the list `Jo Ann, Bob` in the form of the game
 
 #### Scenario: A reply goes to the world of the tab
 - **GIVEN** the configured worlds `alpha/aria` and `beta/bryn` of the type `tinymux`, the current world is `alpha/aria`, its layout has the output `pages` with `show = ["pages"]`, `worlds = ["*"]` and `group = "player"`, the game of `beta/bryn` sent `Bob pages: hi`, and the tab `bryn:Bob` is in front

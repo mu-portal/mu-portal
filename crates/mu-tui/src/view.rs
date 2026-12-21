@@ -12,7 +12,9 @@ use ratatui::widgets::{Block as Boxed, BorderType, Clear, LineGauge, Paragraph};
 
 use crate::editor::Editor;
 use crate::entry_view::filter_line;
-use crate::geometry::{TITLE_GAP, anchor_in, front, model_input, solved_now, title_cells};
+use crate::geometry::{
+    TAB_DIVIDER, TITLE_GAP, anchor_in, front, model_input, solved_now, tab_cells, title_cells,
+};
 use crate::history_search::{self, Search};
 use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model};
 use crate::pane::{OutputPane, draw_text, style_of};
@@ -749,7 +751,8 @@ fn draw_arrange(model: &Model, solved: &Solved, frame: &mut Frame) {
 }
 
 /// The title row of `pane`: the id of each block, with the one that shows in square brackets
-/// and in the style `title-front`, and each other id in the style `title`.
+/// and in the style `title-front`, and each other id in the style `title`. For a block with a
+/// group, the names of its tabs follow after ` | `, in the same styles.
 pub(crate) fn title_row(model: &Model, pane: &Placed) -> Line<'static> {
     let shown = front(model, pane).map(|block| &block.id);
     let mut spans = Vec::new();
@@ -763,6 +766,15 @@ pub(crate) fn title_row(model: &Model, pane: &Placed) -> Line<'static> {
             Part::Title
         };
         spans.push(Span::styled(text, model.part(part)));
+    }
+    for (at, tab) in tab_cells(model, pane).into_iter().enumerate() {
+        spans.push(Span::raw(if at == 0 { TAB_DIVIDER } else { TITLE_GAP }));
+        let part = if tab.front {
+            Part::TitleFront
+        } else {
+            Part::Title
+        };
+        spans.push(Span::styled(tab.text, model.part(part)));
     }
     Line::from(spans)
 }

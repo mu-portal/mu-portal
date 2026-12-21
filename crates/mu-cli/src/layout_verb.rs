@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 use clap::{ArgGroup, Args, Subcommand};
 use mu_client::{ClientError, Refusal};
+use mu_config::layout::{Group, group_value};
 use mu_config::layout::{Layout, REWRITTEN, numbered, preview};
 use mu_config::stream::Patterns;
 use mu_config::{STORE, WorldPatterns, filter, worlds_value};
@@ -130,6 +131,9 @@ enum LayoutCommand {
         /// world, or `current` for the current world
         #[arg(long, group = "field")]
         worlds: Option<String>,
+        /// The group of the tabs: `stream`, `player`, or `none` for one log
+        #[arg(long, group = "field")]
+        group: Option<String>,
         #[command(flatten)]
         edit: EditArgs,
     },
@@ -186,21 +190,42 @@ fn world_patterns(text: &str) -> Result<proto::PatternList, String> {
     })
 }
 
+/// The message of the value of `--group`: no group for `none`.
+fn group_change(text: &str) -> Result<proto::GroupChange, String> {
+    let group = group_value(text)
+        .map_err(|(word, reason)| format!("--group: {}: {reason}", filter(&word, &STORE)))?;
+    Ok(proto::GroupChange {
+        group: mu_model::output_group(group.map(Group::as_str)).into(),
+        ..Default::default()
+    })
+}
+
+/// The fields of `mu layout output-set`, each absent when the verb does not name it.
+struct OutputFields<'a> {
+    show: Option<&'a str>,
+    omit: Option<&'a str>,
+    worlds: Option<&'a str>,
+    group: Option<&'a str>,
+}
+
 /// The change of `mu layout output-set`.
-fn output_change(
-    id: &str,
-    show: Option<&str>,
-    omit: Option<&str>,
-    worlds: Option<&str>,
-) -> Result<EditChange, String> {
-    let show = show.map(|text| patterns("--show", text)).transpose()?;
-    let omit = omit.map(|text| patterns("--omit", text)).transpose()?;
-    let worlds = worlds.map(world_patterns).transpose()?;
+fn output_change(id: &str, fields: &OutputFields<'_>) -> Result<EditChange, String> {
+    let show = fields
+        .show
+        .map(|text| patterns("--show", text))
+        .transpose()?;
+    let omit = fields
+        .omit
+        .map(|text| patterns("--omit", text))
+        .transpose()?;
+    let worlds = fields.worlds.map(world_patterns).transpose()?;
+    let group = fields.group.map(group_change).transpose()?;
     Ok(EditChange::Output(Box::new(proto::OutputChange {
         id: id.to_owned(),
         show: show.into(),
         omit: omit.into(),
         worlds: worlds.into(),
+        group: group.into(),
         ..Default::default()
     })))
 }
@@ -317,9 +342,18 @@ pub fn run(args: &LayoutArgs) -> ExitCode {
             show,
             omit,
             worlds,
+            group,
             edit,
-        } => output_change(id, show.as_deref(), omit.as_deref(), worlds.as_deref())
-            .and_then(|each| change(layout, edit, each)),
+        } => output_change(
+            id,
+            &OutputFields {
+                show: show.as_deref(),
+                omit: omit.as_deref(),
+                worlds: worlds.as_deref(),
+                group: group.as_deref(),
+            },
+        )
+        .and_then(|each| change(layout, edit, each)),
         LayoutCommand::QuietSet {
             layout,
             patterns: texts,

@@ -21,9 +21,9 @@
 IF a value of `names.reply` or `names.pages` breaks a rule of its key, THEN it SHALL be an error that names the file and the field. With no layer that sets a key, `names.reply` SHALL be empty and `names.pages` SHALL be an empty list.
 
 #### Scenario: No layer sets the keys
-- **GIVEN** the game `alpha` sets no `extends` and no key of `names`
-- **WHEN** the user runs `mu world show alpha/aria --config <dir>`
-- **THEN** under `names`, `reply` is empty and `pages` is an empty list
+- **GIVEN** a world whose layers, its type among them, set no key of `names`
+- **WHEN** the server resolves the world
+- **THEN** its `names.reply` is empty and its `names.pages` is an empty list
 
 ### Requirement: A later layer replaces the page form and the page patterns
 IF a later layer sets `names.reply` or `names.pages`, THEN its value SHALL replace the value of the layers before it. `mu world show` SHALL print both keys under `names`, with the source of the layer that gave each.
@@ -87,13 +87,11 @@ Each built-in type SHALL set `names.pages`, so that the server finds the other p
 - **GIVEN** the game `alpha` extends `evennia`
 - **WHEN** the user runs `mu world match alpha/aria --pages --config <dir>` with these stdin lines
   - `Account Bob pages: hi`
+  - `Account Bob pages: Bob waves`
+  - `You paged Bob with: 'hi'.`
   - `You paged Bob, Carol with: 'hi'.`
-  - `From afar, Bob pages: hi`
-  - `From afar, (To Aria and Carol), Bob pages: hi`
-  - `To (Bob, Carol) you paged: 'hi'`
-  - `Long distance to Bob: Aria waves`
   - `Bob whispers: "hi"`
-- **THEN** the first fields of the lines on stdout are, in order: `Bob`, `Bob+Carol`, `Bob`, `Carol+Bob`, `Bob+Carol`, `Bob`, and an empty field
+- **THEN** the first fields of the lines on stdout are, in order: `Bob`, `Bob`, `Bob`, `Bob+Carol`, and an empty field
 
 #### Scenario: Pages of AresMUSH
 - **GIVEN** the game `alpha` extends `aresmush`

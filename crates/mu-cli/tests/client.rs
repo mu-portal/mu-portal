@@ -5803,3 +5803,412 @@ async fn hide_main_while_no_other_output_shows_the_notices() {
         client.contents()
     );
 }
+
+// The tabs of a pane with a group, on configured worlds of the type `tinymux`.
+
+/// The lines of the layout `default` with the outputs of `outputs`, and then the lines
+/// `tables`, for a layout of another name.
+fn tab_layout(outputs: &[&'static str], tables: &[&'static str]) -> Vec<&'static str> {
+    let mut lines = vec![
+        "output",
+        "tabs above main",
+        "editor below main",
+        "statusline below editor",
+    ];
+    lines.extend(outputs);
+    lines.push(r#"quiet = ["sent"]"#);
+    lines.extend(tables);
+    lines
+}
+
+/// The layout with the output `pages` right of `main`, which shows `show` and groups its lines
+/// by the other persons, with the lines `more` in its table.
+fn pages_layout(show: &'static str, more: &[&'static str]) -> Vec<&'static str> {
+    let mut table = vec!["[outputs.pages]", show, r#"group = "player""#];
+    table.extend(more);
+    tab_layout(&["output as pages right of main, 50%"], &table)
+}
+
+/// The layout of [`pages_layout`] that shows the stream `pages`.
+fn pages() -> Vec<&'static str> {
+    pages_layout(r#"show = ["pages"]"#, &[])
+}
+
+/// A world of a test of the tabs: its game, the lines that the game sends, and the lines of its
+/// game file.
+struct TabWorld<'a> {
+    world: &'a str,
+    lines: &'a [&'a str],
+    game: &'a str,
+}
+
+/// The world `alpha/aria`, whose game sends `lines`.
+const fn aria<'a>(lines: &'a [&'a str]) -> TabWorld<'a> {
+    TabWorld {
+        world: "alpha/aria",
+        lines,
+        game: "",
+    }
+}
+
+/// A server with each configured world of `worlds`, of the type `tinymux`, on a configuration
+/// directory of its own with the layout `mine` of `layout` in use, or the layout `default` for
+/// none, and a client on it.
+async fn on_tabs(
+    worlds: &[TabWorld<'_>],
+    layout: Option<&[&str]>,
+) -> (Session, PtyClient, (Vec<Listening>, ConfigDir)) {
+    let mut config = ConfigDir::empty();
+    if let Some(layout) = layout {
+        config = config
+            .file("clients/layouts/mine.toml", &layout_file(layout))
+            .file("clients/global.toml", "layout = \"mine\"\n");
+    }
+    let mut games = Vec::new();
+    for each in worlds {
+        let script = each.lines.iter().fold(Script::new(), |script, line| {
+            script.send(format!("{line}\r\n"))
+        });
+        let listening = ScriptedGame::new(script).listen().await.unwrap();
+        let (game, character) = each.world.split_once('/').expect("a world id");
+        let port = listening.addr().port();
+        config = config
+            .file(
+                &format!("games/{game}.toml"),
+                &support::game_file("127.0.0.1", port, each.game),
+            )
+            .file(
+                &format!("characters/{game}/{character}.toml"),
+                "autoconnect = true\n",
+            );
+        games.push(listening);
+    }
+    let session = Session::start(ServerBuilder::new().arg("--config").arg(config.path())).await;
+    let client = PtyClient::start(session.server.socket(), session.server.dir().path());
+    (session, client, (games, config))
+}
+
+/// The part of `row` from the screen column `column` on, with no trailing spaces.
+fn from_column(row: &str, column: usize) -> String {
+    let mut at = 0;
+    let mut part = String::new();
+    for c in row.chars() {
+        if at >= column {
+            part.push(c);
+        }
+        at += c.width().unwrap_or(0);
+    }
+    part.trim_end().to_owned()
+}
+
+/// The rows of the pane whose title row holds `title`, from its title row down, each from the
+/// column of the title. None while no row holds `title`.
+fn pane_rows(rows: &[String], title: &str) -> Option<Vec<String>> {
+    let top = rows.iter().position(|row| row.contains(title))?;
+    let row = &rows[top];
+    let column = row[..row.find(title)?].width();
+    Some(
+        rows[top..]
+            .iter()
+            .map(|row| from_column(row, column))
+            .collect(),
+    )
+}
+
+/// Waits until the title row of the pane `id` is `title`, and gives the rows of the pane.
+async fn title_is(client: &PtyClient, id: &str, title: &str) -> Vec<String> {
+    let start = format!("{id}]");
+    let found = |rows: &[String]| {
+        let pane = pane_rows(rows, &format!("[{start}")).or_else(|| pane_rows(rows, &start));
+        pane.filter(|pane| pane.first().is_some_and(|row| row.ends_with(title)))
+    };
+    client
+        .wait_rows(&format!("the title row {title}"), |rows| {
+            found(rows).is_some()
+        })
+        .await;
+    found(&client.rows()).unwrap_or_default()
+}
+
+/// Waits until a row of the pane whose title row holds `title` contains `text`.
+async fn pane_holds(client: &PtyClient, title: &str, text: &str) {
+    client
+        .wait_rows(&format!("{text} in {title}"), |rows| {
+            pane_rows(rows, title).is_some_and(|pane| pane.iter().any(|row| row.contains(text)))
+        })
+        .await;
+}
+
+/// Types `text` and Enter.
+fn type_line(client: &mut PtyClient, text: &str) {
+    client.send(format!("{text}\r").as_bytes());
+}
+
+/// Sends the text `marker` after the editor is empty, and asserts that it is the first player
+/// event of the server, so no earlier command sent a line.
+async fn first_input_is_the_marker(session: &mut Session, client: &mut PtyClient) {
+    // Ctrl+U empties the editor.
+    client.send(b"\x15");
+    editor_holds(client, "").await;
+    type_line(client, "marker");
+    let event = session
+        .until("the player event", |event| {
+            event.kind == EventKind::EVENT_KIND_INPUT
+        })
+        .await;
+    assert_eq!(event.text, "marker");
+}
+
+#[tokio::test]
+async fn the_two_sides_of_a_talk() {
+    let lines = ["Bob pages: hi", "You paged Bob with 'hello'"];
+    let (_session, mut client, _held) = on_tabs(&[aria(&lines)], Some(&pages())).await;
+    title_is(&client, "pages", "[pages] | [all] Bob").await;
+    // The first line makes the tab, so the test waits for the second line too.
+    pane_holds(&client, "[pages]", lines[1]).await;
+    type_line(&mut client, "/tab-next");
+    let pane = title_is(&client, "pages", "[pages] | all [Bob]").await;
+    for line in lines {
+        assert!(
+            pane.iter().any(|row| row.contains(line)),
+            "{line}: {pane:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_page_to_several_characters() {
+    let lines = [
+        "To (Aria, Carol), Bob pages: hi",
+        "You paged (carol, bob) with 'yes'",
+    ];
+    let (_session, mut client, _held) = on_tabs(&[aria(&lines)], Some(&pages())).await;
+    title_is(&client, "pages", "[pages] | [all] Carol+Bob").await;
+    pane_holds(&client, "[pages]", lines[1]).await;
+    type_line(&mut client, "/tab-next");
+    let pane = title_is(&client, "pages", "[pages] | all [Carol+Bob]").await;
+    let held = pane
+        .iter()
+        .filter(|row| row.contains("hi") || row.contains("yes"));
+    assert_eq!(held.count(), 2, "{pane:?}");
+}
+
+#[tokio::test]
+async fn a_line_with_no_other_person() {
+    let layout = pages_layout(r#"show = ["pages", "main"]"#, &[]);
+    let lines = ["A bell rings.", "Bob whispers “hi”"];
+    let (_session, client, _held) = on_tabs(&[aria(&lines)], Some(&layout)).await;
+    client
+        .wait_rows("the whisper in pages", |rows| {
+            pane_rows(rows, "[pages]")
+                .is_some_and(|pane| pane.iter().any(|row| row.contains("Bob whispers")))
+        })
+        .await;
+    title_is(&client, "pages", "[pages] | [all]").await;
+}
+
+#[tokio::test]
+async fn one_person_in_two_worlds() {
+    let layout = pages_layout(r#"show = ["pages"]"#, &[r#"worlds = ["*"]"#]);
+    let worlds = [
+        aria(&["Bob pages: hi"]),
+        TabWorld {
+            world: "beta/bryn",
+            lines: &["Bob pages: yo"],
+            game: "",
+        },
+    ];
+    let (_session, client, _held) = on_tabs(&worlds, Some(&layout)).await;
+    client
+        .wait_rows("both tabs", |rows| {
+            pane_rows(rows, "[pages]").is_some_and(|pane| {
+                let title = &pane[0];
+                title.starts_with("[pages] | [all] ")
+                    && title.contains("aria:Bob")
+                    && title.contains("bryn:Bob")
+            })
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn a_new_client_makes_the_tabs_from_the_journal() {
+    let layout = tab_layout(
+        &["output as comms right of main, 40%"],
+        &[
+            "[outputs.comms]",
+            r#"show = ["chan-*"]"#,
+            r#"group = "stream""#,
+        ],
+    );
+    let (session, client, _held) = on_tabs(&[aria(&["[Public] Bob: hi"])], Some(&layout)).await;
+    title_is(&client, "comms", "[comms] | [all] chan-public").await;
+    let second = PtyClient::start(session.server.socket(), session.server.dir().path());
+    title_is(&second, "comms", "[comms] | [all] chan-public").await;
+}
+
+#[tokio::test]
+async fn a_layout_of_an_older_build_keeps_one_log() {
+    let (_session, client, _held) = on_tabs(&[aria(&["Bob pages: hi"])], Some(BARE)).await;
+    client
+        .wait_rows("the page", |rows| {
+            rows.iter().any(|row| row.trim() == "Bob pages: hi")
+        })
+        .await;
+    let rows = client.rows();
+    assert!(!rows.iter().any(|row| row.contains("[main]")), "{rows:?}");
+}
+
+/// A client on `alpha/aria`, whose game sent `lines`, with the layout of [`pages`] and the tab
+/// `tab` of `pages` in front after `/tab-next`.
+async fn with_tab_in_front(
+    lines: &[&str],
+    tab: &str,
+) -> (Session, PtyClient, (Vec<Listening>, ConfigDir)) {
+    let (session, mut client, held) = on_tabs(&[aria(lines)], Some(&pages())).await;
+    title_is(&client, "pages", &format!("[pages] | [all] {tab}")).await;
+    type_line(&mut client, "/tab-next");
+    title_is(&client, "pages", &format!("[pages] | all [{tab}]")).await;
+    (session, client, held)
+}
+
+#[tokio::test]
+async fn a_reply_to_one_person() {
+    let (mut session, mut client, _held) = with_tab_in_front(&["Bob pages: hi"], "Bob").await;
+    type_line(&mut client, "/tab-send see you");
+    let event = session
+        .until("the reply", |event| {
+            event.kind == EventKind::EVENT_KIND_INPUT
+        })
+        .await;
+    assert_eq!(
+        (event.world.as_str(), event.text.as_str()),
+        ("alpha/aria", "page Bob=see you")
+    );
+    editor_holds(&client, "").await;
+}
+
+#[tokio::test]
+async fn a_reply_to_two_persons() {
+    let (mut session, mut client, _held) =
+        with_tab_in_front(&["To (Aria, Jo Ann), Bob pages: hi"], "Jo Ann+Bob").await;
+    type_line(&mut client, "/tab-send :waves");
+    let event = session
+        .until("the reply", |event| {
+            event.kind == EventKind::EVENT_KIND_INPUT
+        })
+        .await;
+    // The input script `mux-page` of the type writes the list in the form of the game.
+    assert_eq!(event.text, "page \"Jo Ann\" Bob=:waves");
+}
+
+#[tokio::test]
+async fn a_reply_goes_to_the_world_of_the_tab() {
+    let layout = pages_layout(r#"show = ["pages"]"#, &[r#"worlds = ["*"]"#]);
+    let worlds = [
+        aria(&[]),
+        TabWorld {
+            world: "beta/bryn",
+            lines: &["Bob pages: hi"],
+            game: "",
+        },
+    ];
+    let (mut session, mut client, _held) = on_tabs(&worlds, Some(&layout)).await;
+    title_is(&client, "pages", "[pages] | [all] bryn:Bob").await;
+    type_line(&mut client, "/tab-next");
+    title_is(&client, "pages", "[pages] | all [bryn:Bob]").await;
+    type_line(&mut client, "/tab-send hi");
+    let event = session
+        .until("the reply", |event| {
+            event.kind == EventKind::EVENT_KIND_INPUT
+        })
+        .await;
+    assert_eq!(
+        (event.world.as_str(), event.text.as_str()),
+        ("beta/bryn", "page Bob=hi")
+    );
+}
+
+/// Types `text`, and waits for a row that holds `warning` and for the editor that keeps the text,
+/// which the hint of an argument can follow. Then asserts that the server records no player event
+/// of the reply.
+async fn refused(session: &mut Session, client: &mut PtyClient, text: &str, warning: &str) {
+    type_line(client, text);
+    client
+        .wait_rows(&format!("the warning {warning}"), |rows| {
+            rows.iter().any(|row| row.contains(warning))
+        })
+        .await;
+    client
+        .wait_rows("the editor", |rows| {
+            editor_rows(rows, 1)[0].starts_with(text)
+        })
+        .await;
+    first_input_is_the_marker(session, client).await;
+}
+
+#[tokio::test]
+async fn a_reply_in_the_tab_all() {
+    let (mut session, mut client, _held) =
+        on_tabs(&[aria(&["Bob pages: hi"])], Some(&pages())).await;
+    title_is(&client, "pages", "[pages] | [all] Bob").await;
+    refused(&mut session, &mut client, "/tab-send hi", "tab all").await;
+}
+
+#[tokio::test]
+async fn a_reply_with_no_pane_of_persons() {
+    let (mut session, mut client, _held) = on_tabs(&[aria(&["Bob pages: hi"])], None).await;
+    client
+        .wait_rows("the page", |rows| {
+            rows.iter().any(|row| row.trim() == "Bob pages: hi")
+        })
+        .await;
+    refused(
+        &mut session,
+        &mut client,
+        "/tab-send hi",
+        r#"group = "player""#,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_reply_with_two_panes_of_persons() {
+    let layout = tab_layout(
+        &[
+            "output as pages right of main, 40%",
+            "output as talk below pages",
+        ],
+        &[
+            "[outputs.pages]",
+            r#"show = ["pages"]"#,
+            r#"group = "player""#,
+            "[outputs.talk]",
+            r#"show = ["pages"]"#,
+            r#"group = "player""#,
+        ],
+    );
+    let (mut session, mut client, _held) =
+        on_tabs(&[aria(&["Bob pages: hi"])], Some(&layout)).await;
+    title_is(&client, "talk", "[talk] | [all] Bob").await;
+    refused(&mut session, &mut client, "/tab-send hi", "pages and talk").await;
+}
+
+#[tokio::test]
+async fn a_reply_on_a_world_with_no_page_form() {
+    let world = TabWorld {
+        game: "[names]\nreply = \"\"\n",
+        ..aria(&["Bob pages: hi"])
+    };
+    let (mut session, mut client, _held) = on_tabs(&[world], Some(&pages())).await;
+    title_is(&client, "pages", "[pages] | [all] Bob").await;
+    type_line(&mut client, "/tab-next");
+    title_is(&client, "pages", "[pages] | all [Bob]").await;
+    refused(&mut session, &mut client, "/tab-send hi", "names.reply").await;
+}
+
+#[tokio::test]
+async fn a_reply_with_no_text() {
+    let (mut session, mut client, _held) = with_tab_in_front(&["Bob pages: hi"], "Bob").await;
+    refused(&mut session, &mut client, "/tab-send", "tab-send needs").await;
+}

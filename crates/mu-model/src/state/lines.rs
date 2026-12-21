@@ -253,12 +253,12 @@ impl Pane {
 }
 
 /// The output panes, and the id of each pane by its key. A new id comes only from
-/// [`Panes::make`], and [`CLIENT_MAIN`] is the id of the first pane. No pane goes away, so an id
-/// names one pane.
+/// [`Panes::make`], and [`CLIENT_MAIN`] is the id of the first pane. Only the pane of a tab goes
+/// away, and its id names no other pane after it.
 #[derive(Debug)]
 pub(crate) struct Panes {
-    /// Each pane, at the index of its id.
-    panes: Vec<Pane>,
+    /// Each pane, at the index of its id, or none for a pane that went away.
+    panes: Vec<Option<Pane>>,
     ids: HashMap<PaneKey, PaneId>,
 }
 
@@ -273,17 +273,24 @@ impl Panes {
     pub(crate) fn new() -> Self {
         let key = PaneKey::main(None);
         Self {
-            panes: vec![Pane::new(key.clone())],
+            panes: vec![Some(Pane::new(key.clone()))],
             ids: HashMap::from([(key, CLIENT_MAIN)]),
         }
     }
 
     fn get(&self, id: PaneId) -> Option<&Pane> {
-        self.panes.get(id.index())
+        self.panes.get(id.index())?.as_ref()
     }
 
     fn get_mut(&mut self, id: PaneId) -> Option<&mut Pane> {
-        self.panes.get_mut(id.index())
+        self.panes.get_mut(id.index())?.as_mut()
+    }
+
+    /// Removes the pane `id` with its lines, so they free their memory.
+    pub(crate) fn remove(&mut self, id: PaneId) {
+        if let Some(pane) = self.panes.get_mut(id.index()).and_then(Option::take) {
+            self.ids.remove(&pane.key);
+        }
     }
 
     /// The id of the pane of `key`, or none for a pane that does not exist yet.
@@ -297,17 +304,17 @@ impl Panes {
             return id;
         }
         let id = PaneId::at(self.panes.len());
-        self.panes.push(Pane::new(key.clone()));
+        self.panes.push(Some(Pane::new(key.clone())));
         self.ids.insert(key.clone(), id);
         id
     }
 
     /// Each pane, with its id, its key and the numbers of its lines.
     pub(crate) fn iter(&self) -> impl Iterator<Item = (PaneId, &PaneKey, Bounds)> {
-        self.panes
-            .iter()
-            .enumerate()
-            .map(|(index, pane)| (PaneId::at(index), &pane.key, pane.lines.bounds()))
+        self.panes.iter().enumerate().filter_map(|(index, pane)| {
+            let pane = pane.as_ref()?;
+            Some((PaneId::at(index), &pane.key, pane.lines.bounds()))
+        })
     }
 
     /// The numbers of the lines of the pane `id`.
@@ -370,6 +377,9 @@ impl Panes {
     pub(crate) fn clear_where(&mut self, wanted: impl Fn(&PaneKey) -> bool) -> Vec<PaneId> {
         let mut cleared = Vec::new();
         for (index, pane) in self.panes.iter_mut().enumerate() {
+            let Some(pane) = pane else {
+                continue;
+            };
             let empty = pane.lines.bounds().newest.is_none() && pane.unfinished.is_none();
             if !empty && wanted(&pane.key) {
                 pane.lines.clear();

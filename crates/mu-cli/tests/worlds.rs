@@ -750,3 +750,118 @@ async fn the_warning_of_a_slow_name_pattern() {
         "{warning}"
     );
 }
+
+// The other persons of a page in the events.
+
+/// The game lines `lines` of a configured world `alpha/aria` of the type `tinymux`, whose game
+/// sends them at the connect.
+async fn page_lines(lines: &[&str]) -> Vec<mu_proto::Event> {
+    let bytes = lines.join("\r\n") + "\r\n";
+    let (mut session, _conf, _listening) = playing(bytes.as_bytes(), "aria", "").await;
+    let mut events = Vec::new();
+    for line in lines {
+        events.push(session.line("alpha/aria", line).await);
+    }
+    events
+}
+
+#[tokio::test]
+async fn page_names_in_both_directions() {
+    let events = page_lines(&["Bob pages: hi", "You paged Bob with 'hello'"]).await;
+    assert_eq!(
+        (
+            events[0].page_names.clone(),
+            events[1].page_names.clone(),
+            events[1].player_names.clone()
+        ),
+        (vec!["Bob".to_owned()], vec!["Bob".to_owned()], vec![])
+    );
+}
+
+#[tokio::test]
+async fn page_names_of_a_page_to_several() {
+    let events = page_lines(&["To (Aria, Jo Ann), Bob pages: hi"]).await;
+    assert_eq!(events[0].page_names, ["Jo Ann", "Bob"]);
+}
+
+#[tokio::test]
+async fn a_line_that_is_no_page_has_no_page_names() {
+    let events = page_lines(&["Bob whispers “hi”", "Bob says, “Carol pages: hi”"]).await;
+    let names: Vec<&[String]> = events
+        .iter()
+        .map(|event| event.page_names.as_slice())
+        .collect();
+    assert_eq!(names, [&[] as &[String], &[]]);
+}
+
+#[tokio::test]
+async fn a_typed_page_has_no_page_names() {
+    // The typed text matches a page pattern of tinymux, so only the kind of the event keeps the
+    // names out.
+    let text = "Bob pages: hi";
+    let mut session = Session::with_worlds(&["alpha/aria"]).await;
+    session.client.send_text("alpha/aria", text).await.unwrap();
+    let event = session
+        .until("the player event", |event| {
+            event.kind == EventKind::EVENT_KIND_INPUT && event.text == text
+        })
+        .await;
+    assert_eq!(event.page_names, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn page_names_after_a_restart() {
+    let line = "You paged Bob with 'hi'";
+    let game = ScriptedGame::new(Script::new().send(format!("{line}\r\n").as_bytes()));
+    let listening = game.listen().await.unwrap();
+    let conf = ConfigDir::tcp_world(listening.addr().port(), "autoconnect = true\n");
+    let dir = support::process::private_tempdir();
+    let builder = || {
+        ServerBuilder::new()
+            .arg("--config")
+            .arg(conf.path())
+            .env("ALPHA_PW", Some(PW))
+            .journal_in(dir.path())
+    };
+    let mut first = Session::start(builder()).await;
+    let seq = first.line("alpha/aria", line).await.seq;
+    let mut server = first.server;
+    server.signal(rustix::process::Signal::TERM);
+    server.wait_exit().await;
+
+    let mut second = Session::start(builder()).await;
+    let kept = second
+        .until("the kept page", |event| event.seq == seq)
+        .await;
+    assert_eq!(
+        (kept.text, kept.page_names, kept.player_names),
+        (line.to_owned(), vec!["Bob".to_owned()], vec![])
+    );
+}
+
+#[tokio::test]
+async fn a_new_page_pattern_reads_old_events() {
+    let (mut session, conf, _listening) = playing(b"Bob waves\r\n", "aria", "").await;
+    let old = session.line("alpha/aria", "Bob waves").await;
+    assert_eq!(old.page_names, Vec::<String>::new());
+    std::fs::write(
+        conf.path().join("characters/alpha/aria.toml"),
+        "autoconnect = true\n[names]\npages = ['^(Bob) waves']\n",
+    )
+    .unwrap();
+    let url = support::process::server_url(session.server.socket());
+    let output = support::mu_async(&["config", "reload", "--server", &url], &[]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    // The reload answers before the session of the world takes the new patterns.
+    session
+        .until("the new settings", |event| {
+            event.world == "alpha/aria" && event.text == mu_core::SETTINGS_APPLIED
+        })
+        .await;
+
+    let mut again = Session::on(session.server);
+    let first = again
+        .until("the old line", |event| event.seq == old.seq)
+        .await;
+    assert_eq!(first.page_names, ["Bob"]);
+}

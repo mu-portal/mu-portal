@@ -13,6 +13,7 @@ pub mod layout;
 pub mod matching;
 mod names;
 mod player_name;
+mod reply_form;
 pub mod stream;
 pub mod theme;
 mod world_id;
@@ -31,6 +32,7 @@ pub use layer::{
 };
 pub use names::{DEVICE_MAX, DeviceName, Kind, LayoutName, NameError, Os, listed};
 pub use player_name::{NameList, PLAYER_NAME_MAX, PlayerName, is_name_space};
+pub use reply_form::{REPLY_MAX, ReplyForm};
 pub use world_id::{
     BadWorldId, BadWorldKey, Choice, GameName, PART_MAX, PART_RULE, SaveTarget, WORLD_KEY_MAX,
     WORLDS_ALL, WORLDS_CURRENT, WorldId, WorldKey, WorldPattern, WorldPatterns, is_part,

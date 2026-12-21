@@ -3,7 +3,6 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use mu_config::PlayerName;
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::command::{Command, Envelope};
@@ -118,15 +117,11 @@ impl WorldSetup {
     /// replace.
     fn into_settings(self) -> (WorldId, Settings) {
         let world = Arc::new(self.world.clone());
+        let login = self.world.login_name();
         let names = NameSettings {
             names: self.world.names,
             match_kib: self.world.match_kib,
-            login: self
-                .world
-                .login
-                .as_ref()
-                // A login line can need double quotes around a name with a space.
-                .and_then(|login| PlayerName::new(login.name().trim().trim_matches('"'))),
+            login,
         };
         let settings = Settings {
             world,

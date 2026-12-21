@@ -1,0 +1,3 @@
+kind: Added
+body: Tabs in an output. The field `group` of the table of an output, `stream` or `player`, gives its pane the tab `all` and one tab for each stream or for each set of other persons of a page. `tab-next`, with the key `leader t n`, or a click shows the next tab, and `tab-send <text>` pages the persons of the tab that shows. The keys `names.reply` and `names.pages` of a game set the page form and the page patterns, and `mu world match --pages` shows what the patterns find.
+time: 2026-12-20T21:55:35.250071-05:00

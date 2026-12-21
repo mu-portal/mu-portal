@@ -28,7 +28,9 @@ pub use step::{
     Side, Size, Step, WORDS,
 };
 pub(crate) use step::{id_chars, is_id_byte};
-pub use table::{OutputTable, TABLES_MAX, TableChange, TableFile, list_text};
+pub use table::{
+    GROUP_NONE, Group, OutputTable, TABLES_MAX, TableChange, TableFile, group_value, list_text,
+};
 pub use tree::{Block, Node, Part, PartSize};
 
 /// The lines `lines` of a plan with their numbers from 1, as each listing of a plan shows them.

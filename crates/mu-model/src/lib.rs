@@ -22,6 +22,7 @@ mod quote;
 pub mod rank;
 mod server;
 mod state;
+mod tab_commands;
 mod telemetry;
 mod text;
 mod texts;
@@ -37,11 +38,11 @@ pub use edge::{
     KeyBinding, LayoutId, LayoutInfo, Level, Line, LineKind, LoadInfo, Match, Matches, NewLines,
     NoticeInfo, Owner, PacedInfo, Page, PaneId, PaneInfo, PaneKey, Picture, PictureAnswer,
     PictureFailure, PictureResult, QuotePlan, Returned, ReturnedFor, SearchInfo, SearchKinds, Seen,
-    SendMode, Sender, Sent, Snapshot, StatePart, StyleRun, StyledText, TextStyle, Toward,
-    WorldInfo, WorldStatus,
+    SendMode, Sender, Sent, ShownTab, Snapshot, StatePart, StyleRun, StyledText, TabFront, TabId,
+    TabInfo, TabKey, TabPart, TextStyle, Toward, WorldInfo, WorldStatus,
 };
 pub use input::{ControlError, Effect, FillKind, Input, LayoutError, NextLayout, SearchFrom};
-pub use plan::{layout_file, plan_message};
+pub use plan::{layout_file, output_group, plan_message};
 pub use state::lines::CAPACITY;
 pub use state::notices::NO_OUTPUT_MAX;
 pub use text::{clean, clean_styled, echo_rows};

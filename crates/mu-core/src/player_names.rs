@@ -35,6 +35,9 @@ pub struct Found {
     pub names: Vec<PlayerName>,
     /// The name of a row of a list of the players of the game.
     pub listed: Vec<PlayerName>,
+    /// The other persons of a page, by the page patterns, in the order of the line. Two names
+    /// that differ only in case are one name.
+    pub pages: Vec<PlayerName>,
     /// The errors, in order. The text of an error does not hold the line.
     pub errors: Vec<RuleError>,
 }
@@ -45,6 +48,8 @@ struct Patterns {
     names: Names,
     /// The name of each pattern in an error, such as `names.patterns[0]`.
     subjects: Vec<String>,
+    /// The name of each page pattern in an error, such as `names.pages[0]`.
+    page_subjects: Vec<String>,
     guard: MatchGuard,
     /// The reader of the replies of the list of the game.
     list: Option<ListReader<SystemTime>>,
@@ -56,6 +61,9 @@ impl Patterns {
             names: names.clone(),
             subjects: (0..names.patterns().len())
                 .map(|index| format!("names.patterns[{index}]"))
+                .collect(),
+            page_subjects: (0..names.pages().len())
+                .map(|index| format!("names.pages[{index}]"))
                 .collect(),
             guard: MatchGuard::new("pattern", UNTIL_CONNECT),
             list: names.who().map(|list| ListReader::new(Arc::clone(list))),
@@ -80,6 +88,71 @@ impl Patterns {
         }
         None
     }
+
+    /// The other persons of a page in `text`, by the first page pattern that matches: the names
+    /// of each group that took part, in order. A page pattern has its own state of being off.
+    fn pages(
+        &mut self,
+        matches: &mut impl Guard,
+        errors: &mut Vec<RuleError>,
+        text: &str,
+    ) -> Vec<PlayerName> {
+        for (index, pattern) in self.names.pages().iter().enumerate() {
+            let subject = self.page_subjects[index].as_str();
+            let captures =
+                guarded_captures(&mut self.guard, matches, errors, subject, pattern, text);
+            if let Some(captures) = captures {
+                return captures
+                    .iter()
+                    .skip(1)
+                    .flatten()
+                    .flat_map(|group| page_list(group.as_str()))
+                    .collect();
+            }
+        }
+        Vec::new()
+    }
+}
+
+/// The names of the list `text` of a page: commas and the word `and` split it, and a last part
+/// in parentheses or in angle brackets, such as an alias or a mark of idle time, goes. A part
+/// that is no name gives nothing.
+fn page_list(text: &str) -> impl Iterator<Item = PlayerName> + '_ {
+    text.split(',')
+        .flat_map(|part| part.split(" and "))
+        .filter_map(|part| {
+            let part = part.trim();
+            let part = part.strip_prefix("and ").unwrap_or(part);
+            PlayerName::new(without_mark(part))
+        })
+}
+
+/// `name` without a last part in `(...)` or `<...>`.
+fn without_mark(name: &str) -> &str {
+    let open = match name.chars().last() {
+        Some(')') => '(',
+        Some('>') => '<',
+        _ => return name,
+    };
+    name.rfind(open)
+        .map_or(name, |start| name[..start].trim_end())
+}
+
+/// `names` with each name one time in any case, the first spelling kept, and without the name
+/// whose key is `own`.
+fn other_names(names: Vec<PlayerName>, own: &str) -> Vec<PlayerName> {
+    let mut seen = Vec::with_capacity(names.len());
+    names
+        .into_iter()
+        .filter(|name| {
+            let key = name.key();
+            if key == own || seen.contains(&key) {
+                return false;
+            }
+            seen.push(key);
+            true
+        })
+        .collect()
 }
 
 /// The captures of `pattern` in `text`, by the policy of each pattern of `names`: a pattern whose
@@ -157,7 +230,7 @@ impl NameFinder {
             },
             _ => Found::default(),
         };
-        if !found.names.is_empty() || !found.listed.is_empty() {
+        if !found.names.is_empty() || !found.listed.is_empty() || !found.pages.is_empty() {
             let login = settings.login.as_ref().map(PlayerName::key);
             let character = event.world.character().to_lowercase();
             let other = |name: &PlayerName| {
@@ -166,6 +239,7 @@ impl NameFinder {
             };
             found.names.retain(other);
             found.listed.retain(other);
+            found.pages.retain(other);
         }
         found
     }
@@ -200,7 +274,7 @@ impl NameFinder {
         text: &str,
         at: SystemTime,
     ) -> Found {
-        if names.patterns().is_empty() && names.who().is_none() {
+        if names.patterns().is_empty() && names.pages().is_empty() && names.who().is_none() {
             return Found::default();
         }
         let patterns = self
@@ -214,6 +288,7 @@ impl NameFinder {
         let mut errors = Vec::new();
         let text = cut(&plain, match_kib);
         let sender = patterns.sender(matches, &mut errors, text);
+        let pages = patterns.pages(matches, &mut errors, text);
         let listed = patterns.list.as_mut().and_then(|list| {
             list.read(&mut patterns.guard, matches, &mut errors, text, at)
                 .name
@@ -221,6 +296,7 @@ impl NameFinder {
         Found {
             names: sender.into_iter().collect(),
             listed: listed.into_iter().collect(),
+            pages: other_names(pages, &world.character().to_lowercase()),
             errors,
         }
     }
@@ -254,10 +330,11 @@ mod tests {
     /// A time of more than the limit of one match.
     const SLOWER: Duration = SLOW_CALL.saturating_add(Duration::from_nanos(1));
 
-    /// A guard in which each match of `names.patterns[0]` ends as `end`. It counts those matches.
+    /// A guard in which each match of `subject` ends as `end`. It counts those matches.
     struct Fake {
         end: End,
         calls: usize,
+        subject: &'static str,
     }
 
     impl Guard for Fake {
@@ -267,7 +344,7 @@ mod tests {
             f: impl FnOnce() -> Result<T, fancy_regex::Error> + UnwindSafe,
         ) -> Timed<T> {
             let done = |f: Result<T, fancy_regex::Error>| f.map_or_else(Ran::Failed, Ran::Done);
-            if subject != "names.patterns[0]" {
+            if subject != self.subject {
                 return Timed {
                     ran: done(f()),
                     took: Duration::ZERO,
@@ -337,7 +414,11 @@ mod tests {
     fn two_lines_a_connect_and_a_line(end: End) -> (Lines, usize) {
         let names = patterns(&["^(a)", "^a(b)"]);
         let mut finder = NameFinder::default();
-        let mut guard = Fake { end, calls: 0 };
+        let mut guard = Fake {
+            end,
+            calls: 0,
+            subject: "names.patterns[0]",
+        };
         let mut line = |finder: &mut NameFinder| {
             let found = finder.line_with(&mut guard, &aria(), &names, MatchKib::DEFAULT, "ab", NOW);
             let kinds = found.errors.iter().map(|error| error.kind).collect();
@@ -366,6 +447,87 @@ mod tests {
         let names = patterns(&["^(,)", "^,(b)"]);
         let found = NameFinder::default().line(&aria(), &names, MatchKib::DEFAULT, ",b");
         assert_eq!(found, Found::default());
+    }
+
+    /// Names with the sender patterns `senders` and the page patterns `pages`.
+    fn with_pages(senders: &[&str], pages: &[&str]) -> Names {
+        let pages: Vec<String> = pages.iter().map(|text| (*text).to_owned()).collect();
+        patterns(senders).with_pages("", &pages).unwrap()
+    }
+
+    /// The page names of `found`.
+    fn pages(found: &Found) -> Vec<&str> {
+        found.pages.iter().map(PlayerName::as_str).collect()
+    }
+
+    #[test]
+    fn a_page_pattern_has_its_own_guard() {
+        let names = with_pages(&["^(a)"], &["^a(b)"]);
+        let run = |subject| {
+            let mut finder = NameFinder::default();
+            let mut guard = Fake {
+                end: End::Slow,
+                calls: 0,
+                subject,
+            };
+            (0..2)
+                .map(|_| {
+                    let found =
+                        finder.line_with(&mut guard, &aria(), &names, MatchKib::DEFAULT, "ab", NOW);
+                    (name(&found).map(str::to_owned), pages(&found).join("+"))
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            (run("names.patterns[0]"), run("names.pages[0]")),
+            (
+                vec![(None, "b".to_owned()), (None, "b".to_owned())],
+                vec![(Some("a".to_owned()), String::new()); 2],
+            )
+        );
+    }
+
+    #[test]
+    fn each_group_gives_names() {
+        let names = with_pages(&[], &[r"^To \((.*)\), (\S+) pages: (x)?"]);
+        let found = NameFinder::default().line(
+            &aria(),
+            &names,
+            MatchKib::DEFAULT,
+            "To (Aria(A), Carol<5h> and Jo Ann, and Dan), Bob(B) pages: hi",
+        );
+        assert_eq!(pages(&found), ["Carol", "Jo Ann", "Dan", "Bob"]);
+    }
+
+    #[test]
+    fn a_name_once_in_any_case() {
+        let names = with_pages(&[], &[r"^To \(([^)]*)\), (.+?) pages: "]);
+        let found = NameFinder::default().line(
+            &aria(),
+            &names,
+            MatchKib::DEFAULT,
+            "To (bob), Bob pages: hi",
+        );
+        assert_eq!(pages(&found), ["bob"]);
+    }
+
+    #[test]
+    fn the_first_page_pattern_decides() {
+        let names = with_pages(&[], &["^(Bob) pages", "^Bob (pages)"]);
+        let found = NameFinder::default().line(&aria(), &names, MatchKib::DEFAULT, "Bob pages: hi");
+        assert_eq!(pages(&found), ["Bob"]);
+    }
+
+    #[test]
+    fn a_line_leaves_out_the_own_character() {
+        let names = with_pages(&[], &[r"^To \(([^)]*)\), (.+?) pages: "]);
+        let found = NameFinder::default().line(
+            &aria(),
+            &names,
+            MatchKib::DEFAULT,
+            "To (ARIA), Bob pages: hi",
+        );
+        assert_eq!(pages(&found), ["Bob"]);
     }
 
     #[test]
@@ -419,7 +581,11 @@ mod tests {
             End::Overflow(SLOWER),
         ] {
             let found = NameFinder::default().line_with(
-                &mut Fake { end, calls: 0 },
+                &mut Fake {
+                    end,
+                    calls: 0,
+                    subject: "names.patterns[0]",
+                },
                 &aria(),
                 &patterns(&["^(a)"]),
                 MatchKib::DEFAULT,
@@ -444,6 +610,7 @@ mod tests {
         let mut guard = Fake {
             end: End::Slow,
             calls: 0,
+            subject: "names.patterns[0]",
         };
         let mut calls = Vec::new();
         let (old, new) = (patterns(&["^(a)"]), patterns(&["^(a)", "^(b)"]));

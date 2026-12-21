@@ -9,7 +9,7 @@ use std::collections::HashSet;
 
 use mu_client::{ClientEvent, ConfigFollow};
 use mu_config::Echo;
-use mu_config::layout::{BlockId, BlockKind, Layout};
+use mu_config::layout::{BlockId, BlockKind, Group, Layout};
 use mu_config::stream::StreamName;
 use mu_proto::GetClientConfigResponse;
 
@@ -17,7 +17,7 @@ use crate::drive::Taken;
 use crate::edge::{
     AlertInfo, Configuration, EditKind, EntryInfo, LayoutId, LayoutInfo, Level, LineKind,
     NoticeInfo, Owner, Page, PaneId, PaneInfo, PaneKey, ReturnedFor, Snapshot, StatePart,
-    StyledText, WorldInfo,
+    StyledText, TabKey, TabPart, WorldInfo,
 };
 use crate::input::{Effect, Input};
 use crate::key::{key_of, world_block};
@@ -33,6 +33,7 @@ pub(crate) mod paced;
 pub(crate) mod pictures;
 pub(crate) mod search;
 pub(crate) mod session;
+pub(crate) mod tabs;
 #[cfg(test)]
 mod tests;
 
@@ -45,6 +46,7 @@ use paced::PacedSends;
 use pictures::Pictures;
 use search::Searches;
 use session::{Inserted, Session, World};
+use tabs::Tabs;
 
 /// The text `1 line` or `<count> lines`.
 pub(crate) fn line_count(count: usize) -> String {
@@ -64,6 +66,8 @@ pub(crate) struct State {
     pub(crate) paced: PacedSends,
     /// The output panes and their lines.
     pub(crate) panes: Panes,
+    /// The tabs of the panes of the outputs with a group.
+    pub(crate) tabs: Tabs,
     /// The layouts, the block in front of each stack, and the edit of the layout.
     pub(crate) layouts: LayoutSet,
     /// The saves and the choices of a layout that the server did not answer yet.
@@ -146,6 +150,7 @@ impl State {
             session,
             paced: PacedSends::default(),
             panes: Panes::new(),
+            tabs: Tabs::default(),
             layouts,
             writes: LayoutWrites::default(),
             notices: Notices::default(),
@@ -284,9 +289,19 @@ impl State {
 
     /// The present state, with the number of the last change.
     pub(crate) fn snapshot(&mut self) -> Snapshot {
+        let layout_id = self.layout_id();
+        let grouped: Vec<(PaneId, PaneKey)> = self
+            .panes
+            .iter()
+            .filter(|(_, key, _)| key.tab.is_none() && self.group_of(key).is_some())
+            .map(|(id, key, _)| (id, key.clone()))
+            .collect();
+        for (id, key) in &grouped {
+            self.tabs.of(key, *id);
+        }
         Snapshot {
             revision: self.outbox.close(),
-            layout_id: self.layout_id(),
+            layout_id,
             panes: self
                 .panes
                 .iter()
@@ -294,16 +309,37 @@ impl State {
                     id,
                     key: key.clone(),
                     bounds,
+                    tabs: self
+                        .tabs
+                        .get(key)
+                        // A shared pane can hold the tabs of the layout of another world.
+                        .filter(|_| key.tab.is_none() && self.group_of(key).is_some())
+                        .map_or_else(Vec::new, tabs::PaneTabs::infos),
                 })
                 .collect(),
             ..self.parts()
         }
     }
 
-    /// The id of the layout on the screen.
+    /// The id of the layout on the screen. A new id drops each tab beside `all`, with its lines.
     pub(crate) fn layout_id(&mut self) -> LayoutId {
         let world = self.session.focused().map(World::id);
-        self.layouts.stamp(world)
+        let id = self.layouts.stamp(world);
+        let (dropped, alls) = self.tabs.keep_layout(id);
+        for pane in dropped {
+            self.panes.remove(pane);
+        }
+        for pane in alls {
+            self.outbox.mark(StatePart::Pane(pane));
+        }
+        id
+    }
+
+    /// The group of the output of the pane `key`, by the layout of its world, or of the current
+    /// world for a pane of no world or of a set of worlds.
+    pub(crate) fn group_of(&self, key: &PaneKey) -> Option<Group> {
+        let world = key.owner.world().or_else(|| self.focused());
+        self.layouts.of(world).table(&key.id).group
     }
 
     /// The present state with no pane, no number and no id of the layout.
@@ -597,6 +633,87 @@ impl State {
         push_to(&mut self.panes, &mut self.outbox, key, owner, kind, text);
     }
 
+    /// Adds the line `text` of `owner` at the bottom of the pane `id`.
+    pub(crate) fn push_at(&mut self, id: PaneId, owner: &Owner, kind: LineKind, text: &StyledText) {
+        push_at(&mut self.panes, &mut self.outbox, id, owner, kind, text);
+    }
+
+    /// The panes of the tabs of a line of `world` in the pane of the output `key`: one for each
+    /// stream of `streams` that the output shows, or one for the set of the other persons
+    /// `persons`, by the group of the output. A key with no tab gets a new tab, unless the pane
+    /// holds [`TABS_MAX`] tabs beside `all`. A pane of an output with no group gives none.
+    pub(crate) fn tab_panes(
+        &mut self,
+        key: &PaneKey,
+        world: &str,
+        streams: &[StreamName],
+        persons: &[String],
+    ) -> Vec<PaneId> {
+        let table = self.layouts.of(Some(world)).table(&key.id);
+        let Some(group) = table.group else {
+            return Vec::new();
+        };
+        let shared = key.owner.is_shared();
+        let lead = if shared {
+            format!(
+                "{}:",
+                world
+                    .split_once('/')
+                    .map_or(world, |(_, character)| character)
+            )
+        } else {
+            String::new()
+        };
+        let tab_world = shared.then(|| world.to_owned());
+        // The persons of a tab of persons, and the name of a tab of a stream.
+        let wanted: Vec<(TabPart, Vec<String>)> = match group {
+            Group::Stream => table
+                .shown_streams(&key.id, streams)
+                .into_iter()
+                .map(|name| {
+                    let name = name.as_str().to_owned();
+                    (TabPart::Stream(name.clone()), vec![name])
+                })
+                .collect(),
+            Group::Player => persons_part(persons).into_iter().collect(),
+        };
+        let all = self.pane_at(key);
+        let mut found = Vec::new();
+        for (part, names) in wanted {
+            let persons = if group == Group::Player {
+                names.clone()
+            } else {
+                Vec::new()
+            };
+            let tab = TabKey {
+                world: tab_world.clone(),
+                part,
+            };
+            let Self {
+                tabs,
+                panes,
+                outbox,
+                ..
+            } = self;
+            let made = tabs.tab(
+                key,
+                all,
+                &tab,
+                || (format!("{lead}{}", names.join("+")), persons),
+                |pane| pane_at(panes, outbox, pane),
+            );
+            if let Some((pane, new)) = made {
+                if new {
+                    outbox.mark(StatePart::Pane(all));
+                }
+                if !found.contains(&pane) {
+                    found.push(pane);
+                }
+            }
+        }
+        found
+    }
+
     /// Adds the notice `text` of `level` of the current world, or of no world, as a line of
     /// the stream `notices`. After a Reset clears the panes of the worlds, the line comes back
     /// in each pane that shows it then.
@@ -706,10 +823,41 @@ fn push_to(
     text: &StyledText,
 ) {
     let id = pane_at(panes, outbox, key);
+    push_at(panes, outbox, id, owner, kind, text);
+}
+
+fn push_at(
+    panes: &mut Panes,
+    outbox: &mut Outbox,
+    id: PaneId,
+    owner: &Owner,
+    kind: LineKind,
+    text: &StyledText,
+) {
     let line = panes.push(id, owner, kind, text);
     if let (Some(line), Some(bounds)) = (line, panes.bounds(id)) {
         outbox.line(id, bounds.oldest, line);
     }
+}
+
+/// The key part and the names of the tab of the other persons `persons`: the names in lower case
+/// and in sorted order, and the names in their order. Two names that differ only in case are one
+/// name, with its first spelling. No person gives no tab.
+fn persons_part(persons: &[String]) -> Option<(TabPart, Vec<String>)> {
+    let mut keys: Vec<String> = Vec::new();
+    let mut names: Vec<String> = Vec::new();
+    for name in persons {
+        let key = name.to_lowercase();
+        if !keys.contains(&key) {
+            keys.push(key);
+            names.push(name.clone());
+        }
+    }
+    if keys.is_empty() {
+        return None;
+    }
+    keys.sort();
+    Some((TabPart::Persons(keys), names))
 }
 
 /// The stream `notices` alone.
