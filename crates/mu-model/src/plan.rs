@@ -61,7 +61,8 @@ fn group_text(group: Option<proto::OutputGroup>) -> Option<String> {
 }
 
 /// The API value of the field `group` of a layout file.
-fn output_group(text: Option<&str>) -> proto::OutputGroup {
+#[must_use]
+pub fn output_group(text: Option<&str>) -> proto::OutputGroup {
     match text.and_then(Group::parse) {
         Some(Group::Stream) => proto::OutputGroup::OUTPUT_GROUP_STREAM,
         Some(Group::Player) => proto::OutputGroup::OUTPUT_GROUP_PLAYER,

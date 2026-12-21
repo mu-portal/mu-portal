@@ -41,7 +41,7 @@ pub use edge::{
     WorldInfo, WorldStatus,
 };
 pub use input::{ControlError, Effect, FillKind, Input, LayoutError, NextLayout, SearchFrom};
-pub use plan::{layout_file, plan_message};
+pub use plan::{layout_file, output_group, plan_message};
 pub use state::lines::CAPACITY;
 pub use state::notices::NO_OUTPUT_MAX;
 pub use text::{clean, clean_styled, echo_rows};

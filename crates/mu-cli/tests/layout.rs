@@ -2053,3 +2053,26 @@ async fn the_two_groups_in_a_file() {
         stderr(&output)
     );
 }
+
+#[tokio::test]
+async fn a_group_from_the_command_line() {
+    let shown = edited(
+        &layout_file(COMMS_LINES),
+        &[&["output-set", "mine", "comms", "--group", "player"]],
+    )
+    .await;
+    assert!(
+        shown.iter().any(|line| line == "group = \"player\""),
+        "{shown:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_bad_group_from_the_command_line() {
+    refused_on(
+        &with_tail(COMMS_LINES, "[outputs.comms]\ngroup = \"stream\""),
+        &["output-set", "mine", "comms", "--group", "players"],
+        "--group: players",
+    )
+    .await;
+}
