@@ -59,9 +59,19 @@ After the `n`-th failed read of the secret in a row that gets more attempts, the
 - **THEN** the wait before the next attempt is at most 1.05 seconds
 
 #### Scenario: A failed read after failed connects
-- **GIVEN** a world on a paused clock with a login and `reconnect.initial = 1`, whose last 5 connects failed
+- **GIVEN** a world on a paused clock with a login and `reconnect.initial = 1`, whose attempts failed 3 times at the read of the secret and then 2 times at the connect
 - **WHEN** the next read of the secret fails with an error of the store
 - **THEN** the wait before the next attempt is at most 1.05 seconds
+
+#### Scenario: A failed read after a Connect call
+- **GIVEN** a world on a paused clock with a login and `reconnect.initial = 1`, whose last 3 attempts failed at the read of the secret
+- **WHEN** a client calls `Connect`, the world connects, the game closes the connection, and the next read fails with an error of the store
+- **THEN** the wait before the next attempt is at most 1.05 seconds
+
+#### Scenario: The values of a layer
+- **GIVEN** a game file with `secret_factor = 3` and `secret_max = 50` in the table `reconnect`
+- **WHEN** a test resolves the world and asks for the waits after 1 to 5 failed reads, with no extra time
+- **THEN** the waits are 1, 3, 9, 27 and 50 seconds
 
 ### Requirement: The event of a failed read names the next attempt
 WHEN a world waits after a failed read of the secret, its disconnect event SHALL name the secret reference and the cause, and SHALL end with `the next attempt is in <time>`. The time SHALL be the wait in whole seconds, such as `64 s`. From 120 seconds on, it SHALL be in whole minutes, such as `10 min`. Both SHALL be rounded to the nearest number.
@@ -73,8 +83,8 @@ WHEN a world waits after a failed read of the secret, its disconnect event SHALL
 - **AND** the event of the sixth ends with `the next attempt is in ` and a number from 10 to 12, and ` min`
 
 #### Scenario: The edge between seconds and minutes
-- **WHEN** a test asks for the text of 119.4 seconds, of 119.6 seconds and of 600 seconds
-- **THEN** the texts are `119 s`, `2 min` and `10 min`
+- **WHEN** a test asks for the text of 119.4, 119.6, 149, 151 and 600 seconds
+- **THEN** the texts are `119 s`, `2 min`, `2 min`, `3 min` and `10 min`
 
 ### Requirement: A command ends a read of the secret at a reconnect
 WHILE an automatic attempt reads the secret, the world SHALL be in the state `reconnecting` and SHALL answer each request. `Disconnect` SHALL end the read at once, and the world SHALL go to the state `disconnected`. `Connect` SHALL read the secret itself, and a connect that starts SHALL end the running read. If the read of the `Connect` fails, the call SHALL fail, and the attempt SHALL go on.
@@ -102,6 +112,11 @@ WHILE an automatic attempt reads the secret, the world SHALL be in the state `re
 - **WHEN** a client sends `hello` to the world
 - **THEN** the call fails with no move of the clock, because the world is not connected
 
+#### Scenario: The end of an attempt during a read
+- **GIVEN** the same world while the second read runs
+- **WHEN** the world leaves the configuration, or the server stops, or a new configuration sets `reconnect.mode = "off"`
+- **THEN** in each case the store sees that its read ended, with no move of the clock
+
 #### Scenario: New settings during a read
 - **GIVEN** the same world while the second read runs, and a new configuration whose secret store gives the secret
 - **WHEN** the server gives the world the new configuration
@@ -125,6 +140,12 @@ WHEN the game closes the connection, or the connection is lost, at most 10 secon
 - **GIVEN** the same world
 - **WHEN** a client sends `QUIT` and then `look`, and the game closes the connection
 - **THEN** the world is in the state `disconnected`
+
+#### Scenario: Later lines and the time
+- **GIVEN** the same world
+- **WHEN** a client sends `QUIT`, then `look` 6 seconds later, and the game closes the connection 12 seconds after `QUIT`
+- **THEN** the world is in the state `reconnecting`
+- **AND** with a second `QUIT` in place of `look`, the world is in the state `disconnected`
 
 #### Scenario: A line that only holds the word
 - **GIVEN** the same world
@@ -151,6 +172,11 @@ WHEN the game closes the connection, or the connection is lost, at most 10 secon
 - **WHEN** a client sends `QUIT`
 - **THEN** the journal holds a disconnect event whose text starts with `the connection failed:`, and the world is in the state `disconnected`
 
+#### Scenario: The write of the quit command hangs
+- **GIVEN** a world with `quit_pattern = "(?i)^quit$"` and the default reconnect, on a transport whose next write never ends
+- **WHEN** a client sends `QUIT`, and the write runs out of time
+- **THEN** the world is in the state `disconnected`
+
 #### Scenario: A line of the server is no quit command
 - **GIVEN** a world on a paused clock with `quit_pattern = "(?i)^quit$"`, the default reconnect, `anti_idle.mode = "idle"` and `anti_idle.command = "QUIT"`
 - **WHEN** the anti-idle line goes out, and the game closes the connection
@@ -172,7 +198,7 @@ IF a match of `quit_pattern` fails or takes too long, THEN the line SHALL go to 
 #### Scenario: A pattern over the limit of steps
 - **GIVEN** a connected world whose `quit_pattern` passes the limit of steps on a long line of `a`
 - **WHEN** a client sends that line 2 times
-- **THEN** the game gets both lines
+- **THEN** the game gets both lines, the first one before the journal gets the script error
 - **AND** the journal holds exactly one script error that contains `quit_pattern`, and it does not hold the line
 
 ## MODIFIED Requirements
@@ -192,6 +218,11 @@ IF an automatic attempt cannot read the secret for a cause that only the user ca
 - **WHEN** the world connects, and the game closes the connection
 - **THEN** for each cause, the journal holds a disconnect event that names the secret reference, and the world is in the state `disconnected`
 - **AND** the game saw exactly 1 connect
+
+#### Scenario: A token of 1Password that cannot be used
+- **GIVEN** a fake `op`, and a token of the service account that is empty in the Keychain, holds a line break, or is four stars
+- **WHEN** a test reads `op://MUSH/aria/password`
+- **THEN** in each case the read fails with an error that needs a person, and `op` does not run
 
 #### Scenario: The token of 1Password is gone at a reconnect
 - **GIVEN** a server with the Keychain in memory that holds the token of the service account, a fake `op`, and a world with `login.secret = "op://MUSH/aria/password"` that is connected

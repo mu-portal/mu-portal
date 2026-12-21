@@ -25,7 +25,7 @@ The change `empty-prompt` (#616) edits the same file. It adds a match arm for `I
 
 `SecretError` in `crates/mu-core/src/secret.rs` gets the variant `Refused { reference, cause }`, with the same text as `Store`, and the method `needs_person`. The method is true for `Missing`, `Empty`, `NotUnicode`, `Unmaskable`, `LineBreak` and `Refused`, and false for `TimedOut` and `Store`. The match has no default arm, so a new variant does not compile without an answer.
 
-In `crates/mu-server/src/secrets.rs`, the router gives `Refused` for a server with no Keychain and for a Keychain that needs a person. `token` returns the `SecretError` of its read, and the router builds the error of the `op://` reference from it: `Refused` if `needs_person` is true, else `Store`. The text stays as it is. Each failure of `op` in `crates/mu-server/src/secrets/onepassword.rs` stays `Store`, also an `op` that is not installed, because an upgrade can remove the program for a moment.
+In `crates/mu-server/src/secrets.rs`, the router gives `Refused` for a server with no Keychain and for a Keychain that needs a person. `token` returns the `SecretError` of its read, and the router builds the error of the `op://` reference from it: `Refused` if `needs_person` is true, else `Store`. The text stays as it is. `token` also checks its value with `check_new_password` of `crates/mu-core/src/secret.rs`, and an empty token, a line break or one to four stars gives `Empty`, `LineBreak` or `Unmaskable`. `op` then does not run. Each failure of `op` in `crates/mu-server/src/secrets/onepassword.rs` stays `Store`, also an `op` that is not installed, because an upgrade can remove the program for a moment.
 
 Alternative: read the text of `op`. Runs of `op` 2.44.0 with made-up tokens gave the exit status 1 for each cause (explore.md, A1), and the texts are no contract (A2). The owner refused it (C1).
 
@@ -49,7 +49,7 @@ Alternative: one count for both. The first failed connect after five failed read
 
 ### D4: The growing wait gets a factor
 
-`Exponential` in `crates/mu-core/src/world/mod.rs` gets the field `factor`, 2 by default, so its other user, the retry of the journal, keeps its waits. The power uses `checked_pow` and falls back to the cap. `Backoff` gets `secret_factor` and `secret_max`, and the method `secret_wait`. A method `with_secret` sets the two values and checks their ranges, so the calls of `Backoff::new` stay. A first wait over `secret_max` gives `secret_max` and no error, because a file with `reconnect.initial = 900` loads today and must load after an upgrade.
+`Exponential` in `crates/mu-core/src/world/mod.rs` gets the field `factor`, 2 by default, so its other user, the retry of the journal, keeps its waits. The power uses `checked_pow` and falls back to the cap. `Backoff` gets `secret_factor` and `secret_max`, and the method `secret_wait`. A method `with_secret` sets the two values and checks their ranges, so the calls of `Backoff::new` stay. A first wait over `secret_max` gives `secret_max` and no error, because a file with `reconnect.initial = 900` and `reconnect.max = 900` loads today and must load after an upgrade.
 
 Alternative: the crate `backon`, which `mu-client` uses. `Exponential` exists in this crate already, with the random extra time of the spec.
 
@@ -67,13 +67,13 @@ Alternative: a list of commands, as `names.commands` has. The owner chose a rege
 
 ### D7: The session marks a quit command before the write
 
-In the case `Command::Send` of `handle`, after the input functions, the session matches the final text and stores the time in the new field `quit` of `Live`, before `write_line`. So a quit whose write fails counts too. The lines of the server do not go through this case. A new connection starts with a new `Live`, so an old quit never counts. The match runs under `guarded_captures` with the text cut to `match_kib`, as the patterns of the list of players do. Its guard is a field of `Live`, so a pattern that is off comes back at the next connect.
+In the case `Command::Send` of `handle`, after the input functions, the session matches the final text and sets the new field `quit` of `Live` before `write_line`. The field has two forms: the quit is in its write, or its write ended at a time. The session sets the time after the write. So a quit whose write fails or runs out of time counts too, although the limit of a write is 10 seconds as well. If the match gave an error, the session records it after the write and before the input, so a journal that fails does not hold the line back. The lines of the server do not go through this case. A new connection starts with a new `Live`, so an old quit never counts. The match runs under `guarded_captures` with the text cut to `match_kib`, as the patterns of the list of players do. Its guard is a field of `Live`, so a pattern that is off comes back at the next connect.
 
 `apply_live` takes a new pattern at a reload. A changed pattern gets a new guard.
 
 ### D8: A close within 10 seconds of a quit rests
 
-`down` reads `quit` from the connection that it takes. If the cause is `Closed` or `Lost` and the time since the quit is at most 10 seconds, `after_drop` gives `Rest`. The cause, the text of the event and the value of `mu.connection.end` stay `closed` or `lost`, because they tell what the network did. No new entry or exit point exists, so the telemetry does not change.
+`down` reads `quit` from the connection that it takes. If the cause is `Closed` or `Lost`, and the quit is still in its write or its write ended at most 10 seconds ago, `after_drop` gives `Rest`. The cause, the text of the event and the value of `mu.connection.end` stay `closed` or `lost`, because they tell what the network did. No new entry or exit point exists, so the telemetry does not change.
 
 ### D9: No migration
 
@@ -109,7 +109,7 @@ The change adds three optional keys to the configuration files. Each older file 
 - [An item that is gone from 1Password gets 30 reads over 4 to 5 hours] → The owner accepted it (explore.md, R1). Each event names the cause, and `world-disconnect` ends it.
 - [A world with no limit reads for ever] → The cap of 600 seconds keeps it near 144 reads a day, below the 1,000 requests a day of 1Password for a personal or family account.
 - [The network fails within 10 seconds of a `QUIT` that the game ignored, and the world stays down] → The owner accepted it (R3). The state shows `disconnected`.
-- [The split of `connect` changes the order of the checks] → The tests of `crates/mu-core/tests/connection.rs` for a stop, a retire and a replace stay and must pass with no edit.
+- [The split of `connect` changes the order of the checks] → The tests for a stop and a retire in `crates/mu-core/tests/portal.rs`, and for a replace in that file and in `crates/mu-core/tests/connection.rs`, stay and must pass with no edit.
 - [Two changes edit `session.rs`] → See Context.
 
 ## Requirement map
@@ -143,9 +143,9 @@ The change adds three optional keys to the configuration files. Each older file 
 ## Invariants
 
 - I1: Only an error whose `needs_person` is true ends the reconnect before the limit. Enforced: `crates/mu-core/src/session.rs`. Test: `each_cause_that_a_person_must_repair_stops` and `a_store_that_fails_for_a_moment` in `crates/mu-core/tests/connection.rs`.
-- I2: No wait after a failed read is more than 1.2 times `secret_max`, and no count makes the wait panic. Enforced: `crates/mu-core/src/world/mod.rs`. Test: `the_largest_secret_waits` in `crates/mu-core/src/world/mod.rs`.
+- I2: No wait after a failed read is more than 1.2 times `secret_max`, and no count makes the wait panic. Enforced: `crates/mu-core/src/world/mod.rs`. Test: `the_largest_secret_waits` and the property test `each_secret_wait_is_in_its_bounds` in `crates/mu-core/src/world/mod.rs`.
 - I3: A line that the server sends on its own never keeps a world down. Enforced: `crates/mu-core/src/session.rs`. Test: `an_anti_idle_quit_reconnects` in `crates/mu-core/tests/connection.rs`.
-- I4: An error of the quit pattern never holds the line. Enforced: `crates/mu-core/src/player_names.rs`. Test: `a_quit_pattern_over_the_limit` in `crates/mu-core/tests/connection.rs`.
+- I4: An error of the quit pattern never holds back the line. Enforced: `crates/mu-core/src/session.rs`. Test: `a_quit_pattern_over_the_limit` in `crates/mu-core/tests/connection.rs`.
 
 ## Not covered
 
