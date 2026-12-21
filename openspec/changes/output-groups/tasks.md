@@ -43,4 +43,4 @@ Load the skill `rust-best-practices` before the first change of Rust code. Each 
 
 ## 8. The checks
 
-- [ ] 8.1 Run each check of the workspace. Make sure that each check passes. Verify with `mise run check`. Covers: none
+- [x] 8.1 Run each check of the workspace. Make sure that each check passes. Verify with `mise run check`. Covers: none
