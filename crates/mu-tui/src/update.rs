@@ -79,7 +79,7 @@ pub enum ArrangeAct {
     Cancel,
     /// Pick the block of this slot, or name it as the second block.
     Pick(crate::arrange::Slot),
-    /// Place the pick on this side of the second block.
+    /// Place the pick on this side of its neighbor, or of the second block.
     Place(mu_config::layout::Side),
     /// Stack the pick with the second block.
     Stack,

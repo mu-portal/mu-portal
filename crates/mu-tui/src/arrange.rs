@@ -320,7 +320,8 @@ impl Arrange {
         self.adding
     }
 
-    /// The reason of the last change that the layout rules refused, until the next key or click.
+    /// The reason of the last step that did nothing or that the layout rules refused, until the
+    /// next key or click.
     pub(crate) fn message(&self) -> Option<&str> {
         self.message.as_deref()
     }
@@ -350,7 +351,10 @@ impl Arrange {
     fn take(&mut self, layout: &Layout, changed: Result<Changed, LayoutError>) -> Option<Layout> {
         match changed {
             Ok(changed) => {
-                self.undo.push((layout.clone(), self.rewritten));
+                // A change at a limit can leave the layout as it is, and that is no step.
+                if changed.layout != *layout {
+                    self.undo.push((layout.clone(), self.rewritten));
+                }
                 self.rewritten |= changed.rewritten;
                 self.message = None;
                 Some(changed.layout)
@@ -625,6 +629,7 @@ impl Model {
     /// Runs one step of arrange mode. The screen shows its result, and only
     /// [`ArrangeAct::Save`] saves it.
     pub(crate) fn arrange_act(&mut self, step: ArrangeAct) {
+        self.end_border_drag();
         let borders = match step {
             ArrangeAct::Grow | ArrangeAct::Shrink => crate::geometry::solved_now(self).borders,
             _ => Vec::new(),
@@ -728,6 +733,24 @@ impl Model {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Ends a drag of a border before a step of the mode, as a release does: a drag that
+    /// changed the layout is one step of the undo list. The later reports of that press then
+    /// move nothing.
+    fn end_border_drag(&mut self) {
+        let layout = &self.seen.layout.layout;
+        let Some(from) = self.edits.drag().map(|drag| drag.from().clone()) else {
+            return;
+        };
+        let released = self.edits.release(layout);
+        let Some(mode) = self.edits.arrange_mut() else {
+            return;
+        };
+        mode.press = None;
+        if let Some(Release::Moved(refused)) = released {
+            mode.resized(from, layout, refused);
         }
     }
 

@@ -796,8 +796,8 @@ fn draw_mark(mark: &Mark, style: Style, frame: &mut Frame) {
 }
 
 /// The overlay of arrange mode, as [`crate::arrange_view::overlay`] gives it: the dim text of
-/// each pane, then its frame, its mark and the marks of its title row, then the part where a
-/// dragged block lands, and the keys of the mode on the last row.
+/// each pane, then its frame, its mark, the marks of its title row and its touch points, then
+/// the part where the block lands, and the keys of the mode on the last row.
 fn draw_arrange(model: &Model, frame: &mut Frame) {
     let Some(overlay) = crate::arrange_view::overlay(model) else {
         return;

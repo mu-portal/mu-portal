@@ -518,7 +518,7 @@ A click on the cell beside a touch point, in the same row, counts as a click on 
 
 You can also drag a block onto another block. The drag moves the block in front of the pane where it starts. A drag that starts on a name of a title row moves that block, if the title row has no rule above it. A release near an edge places the block on that side, and a release in the middle makes a stack. The part where the block lands is reversed while the button is down.
 
-A drag of a rule, a divider or a title row changes a size in the mode too, and the rule under the mouse lights up. The mode saves the new size only when you press Enter. Ctrl+Z takes the whole drag back, and Esc restores the size with the rest of the layout.
+A drag of a rule, a divider or a title row changes a size in the mode too. The rule under the mouse lights up. If you press a key of the mode during the drag, the drag ends at that size. The mode saves the new size only when you press Enter. Ctrl+Z takes the whole drag back, and Esc restores the size with the rest of the layout.
 
 If you start the mode while you drag a border outside it, the drag ends first. The client saves the size on the screen, and the mode starts from that layout.
 

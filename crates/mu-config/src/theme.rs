@@ -71,19 +71,21 @@ pub enum Part {
     /// The ghost text of completion, after the cursor of the editor, and the hint of an argument,
     /// after the name.
     CompletionGhost,
-    /// The frame and the mark of the first pane of arrange mode, and of each sixth pane after it.
+    /// The frame and the mark of a pane of arrange mode. The panes take the six parts in turn,
+    /// and a pane takes the next part if a pane that touches it has the part of its turn.
     ArrangePane1,
-    /// The frame and the mark of the second pane of arrange mode.
+    /// The second of the six parts that the panes of arrange mode take in turn.
     ArrangePane2,
-    /// The frame and the mark of the third pane of arrange mode.
+    /// The third of the six parts that the panes of arrange mode take in turn.
     ArrangePane3,
-    /// The frame and the mark of the fourth pane of arrange mode.
+    /// The fourth of the six parts that the panes of arrange mode take in turn.
     ArrangePane4,
-    /// The frame and the mark of the fifth pane of arrange mode.
+    /// The fifth of the six parts that the panes of arrange mode take in turn.
     ArrangePane5,
-    /// The frame and the mark of the sixth pane of arrange mode.
+    /// The sixth of the six parts that the panes of arrange mode take in turn.
     ArrangePane6,
     /// A badge of arrange mode and the label of its last row, added to the style of the pane.
+    /// With no pick, the label adds it to the style of the last row.
     ArrangeBadge,
     /// The mark of the picked block, added to the style of its pane.
     ArrangePicked,

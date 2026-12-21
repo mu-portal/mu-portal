@@ -31,7 +31,7 @@ A tab is one name in a row of names, where square brackets mark the name that is
 
 ## mark
 
-A mark is the key that picks a block in arrange mode, in uppercase, such as `A` or `F2`. Each pane shows the mark of its block in its center while the mode is on, and a [stack](#stack) shows the mark of each of its blocks in its title row. The marks follow the keys of the entries `arrange-pick-1` to `arrange-pick-26`, so a new key in `[keys.arrange]` gives a new mark. The guide [Layouts](/guides/layouts/#arrange-mode) shows the marks.
+A mark is the key that picks a block in arrange mode, in uppercase, such as `A` or `F2`. Each pane shows the mark of its block in its center while the mode is on. A [stack](#stack) shows the mark of each of its blocks in its title row. The marks follow the keys of the entries `arrange-pick-1` to `arrange-pick-26`, so a new key in `[keys.arrange]` gives a new mark. The guide [Layouts](/guides/layouts/#arrange-mode) shows the marks.
 
 ## touch point
 

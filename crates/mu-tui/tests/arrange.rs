@@ -317,8 +317,7 @@ fn the_tabs_go_below_the_output() {
         ]
     );
     let rows = rows(&mut app);
-    // The tabs are above the rule over the editor, with the letter of the block on their
-    // first cell.
+    // The tabs are above the rule over the editor.
     assert!(rows[18].contains("alpha/aria]"), "{rows:?}");
 }
 
@@ -2100,7 +2099,7 @@ fn sidebar() -> Client {
     app
 }
 
-/// The symbols of the cells of `row` in `columns`, all from 1.
+/// The symbol of each cell of `cells`, as a column and a row, both from 1.
 fn symbols<const N: usize>(buffer: &Buffer, cells: [(u16, u16); N]) -> [&str; N] {
     cells.map(|(column, row)| at(buffer, column, row).symbol())
 }
@@ -2617,8 +2616,8 @@ fn drag_divider(app: &mut Client, column: u16) {
     assert_eq!(mouse(app, MouseEventKind::Drag(left), column, 9), []);
 }
 
-/// The sidebar layout in arrange mode, after a drag of its divider from column 56 to column 40
-/// and the release.
+/// The sidebar layout in arrange mode, after a drag of its divider from column 55 to column 39,
+/// both from 0, and the release.
 fn resized_in_the_mode() -> Client {
     let mut app = laptop_with(sidebar_lines());
     arrange(&mut app);
@@ -2715,8 +2714,8 @@ fn esc_during_a_drag() {
     assert_eq!(divider(&app), 55);
 }
 
-/// The sidebar layout after a drag of its divider to column 51 and Alt+L with the button down,
-/// and what Alt+L asked for.
+/// The sidebar layout after a drag of its divider to column 50, from 0, and Alt+L with the
+/// button down, and what Alt+L asked for.
 fn started_during_a_drag() -> (Client, Vec<Effect>) {
     let mut app = laptop_with(sidebar_lines());
     drag_divider(&mut app, 50);
@@ -2960,4 +2959,42 @@ fn the_badge_in_front_of_the_second_block_of_a_stack() {
     let buffer = draw(&mut app);
     assert!(find_in(&app, &buffer, "side", " B ").is_some());
     assert_eq!(find_in(&app, &buffer, "side", "║B║"), None);
+}
+
+#[test]
+fn a_key_during_a_drag_of_a_border_in_the_mode() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    drag_divider(&mut app, 39);
+    // The step of the mode ends the drag, so the next report of the mouse moves nothing.
+    keys(&mut app, "a-");
+    let hidden = app.layout().lines();
+    assert!(
+        !hidden.contains(&"tabs above main".to_owned()),
+        "{hidden:?}"
+    );
+    let left = MouseButton::Left;
+    assert_eq!(mouse(&mut app, MouseEventKind::Drag(left), 30, 9), []);
+    assert_eq!(mouse(&mut app, MouseEventKind::Up(left), 30, 9), []);
+    assert_eq!(app.layout().lines(), hidden);
+    // The undo list holds the hide, then the drag.
+    key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
+    let lines = app.layout().lines();
+    assert!(lines.contains(&"tabs above main".to_owned()), "{lines:?}");
+    assert_eq!(divider(&app), 39);
+    key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
+    assert_eq!(divider(&app), 55);
+}
+
+#[test]
+fn a_size_key_at_the_limit_is_no_step_of_the_undo_list() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    keys(&mut app, "c");
+    keys(&mut app, &">".repeat(30));
+    let largest = app.layout().lines();
+    keys(&mut app, ">");
+    assert_eq!(app.layout().lines(), largest);
+    key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
+    assert_ne!(app.layout().lines(), largest);
 }

@@ -6217,7 +6217,7 @@ async fn a_reply_with_no_text() {
 
 // The keys that leave arrange mode.
 
-/// A table `[keys.arrange]` that leaves no key for save, cancel or quit, and binds `x` to hide.
+/// A table `[keys.arrange]` that leaves no key for save, cancel or quit.
 const NO_LEAVE_KEY: &str = "[keys.arrange]\n\"enter\" = \"none\"\n\"esc\" = \"none\"\n\"ctrl+c\" = \"none\"\n\"ctrl+d\" = \"none\"\n";
 
 /// Esc in the CSI form of the kitty keyboard protocol, so that it and a letter after it cannot
@@ -6239,7 +6239,7 @@ fn warns_of_the_arrange_keys(rows: &[String]) -> bool {
         .any(|row| support::is_warning(row.trim_start()) && row.contains("keys.arrange"))
 }
 
-/// The entries that leave arrange mode, which the warning names.
+/// The table and the entries that leave arrange mode, which the warning names.
 const LEAVE_ENTRIES: &[&str] = &[
     "keys.arrange",
     "arrange-save",

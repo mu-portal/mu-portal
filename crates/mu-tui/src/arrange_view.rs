@@ -45,20 +45,21 @@ pub enum PaneState {
 pub enum Form {
     /// Each character is [`LARGE`] cells.
     Large,
-    /// The mark in one row, with one cell on each side.
+    /// The mark in one row. The badge in the center of a pane has one cell on each side, and a
+    /// mark of a title row has none.
     Badge,
 }
 
 /// The columns and the rows of one character of a large mark.
 pub const LARGE: (u16, u16) = (8, 4);
 
-/// The least rows of a pane that shows a large mark.
+/// The least rows below the title row of a pane that shows a large mark.
 const LARGE_ROWS: u16 = 6;
 
 /// The columns that a pane with a large mark has more than the mark.
 const LARGE_MARGIN: u16 = 4;
 
-/// The least rows and columns of a pane with a frame.
+/// The least rows and columns below the title row of a pane with a frame.
 const FRAME: (u16, u16) = (3, 5);
 
 /// The mark of a block on the screen.
