@@ -325,7 +325,11 @@ impl Solver<'_> {
                 if area.width == 0 || area.height == 0 {
                     return;
                 }
-                let title = is_text(node) && (blocks.len() > 1 || self.titles);
+                // An output with a group shows its tabs in the title row, also alone.
+                let grouped = blocks.iter().any(|block| {
+                    block.kind == BlockKind::Output && self.layout.table(&block.id).group.is_some()
+                });
+                let title = is_text(node) && (blocks.len() > 1 || self.titles || grouped);
                 self.solved.panes.push(Placed {
                     area,
                     blocks: blocks.clone(),

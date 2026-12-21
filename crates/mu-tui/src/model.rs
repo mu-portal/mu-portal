@@ -18,7 +18,7 @@ use mu_config::layout::{BlockId, BlockKind, Layout};
 use mu_config::theme::{Part, Theme};
 use mu_model::{
     Change, Changed, Command, Configuration, Core, EditId, EditKind, Held, NoticeInfo, Snapshot,
-    StatePart,
+    StatePart, TabInfo,
 };
 pub use mu_model::{Level, Owner, PaneId, PaneKey};
 
@@ -622,10 +622,28 @@ impl Model {
             .map(EditorState::text)
     }
 
-    /// The pane of the `output` `id` of the current world.
+    /// The pane whose lines show for the `output` `id` of the current world: the pane of the tab
+    /// in front, or the pane of the output when it has no tabs.
     #[must_use]
     pub fn pane_of_block(&self, id: &BlockId) -> Option<PaneId> {
-        self.seen.pane_of(id)
+        self.seen.pane_of(id).map(|pane| self.shown(pane))
+    }
+
+    /// The tabs of the pane of the `output` `id` of the current world, with the tab `all` first,
+    /// or none for an output with no group or with no line yet.
+    #[must_use]
+    pub fn tabs_of_block(&self, id: &BlockId) -> &[TabInfo] {
+        let pane = self.seen.pane_of(id);
+        let info = self.seen.panes.iter().find(|info| Some(info.id) == pane);
+        info.map_or(&[], |info| &info.tabs)
+    }
+
+    /// The pane whose lines show for the pane `id`: the pane of its tab in front, or `id` for a
+    /// pane with no tabs.
+    fn shown(&self, id: PaneId) -> PaneId {
+        let info = self.seen.panes.iter().find(|info| info.id == id);
+        let front = info.and_then(|info| info.tabs.iter().find(|tab| tab.front));
+        front.map_or(id, |tab| tab.pane)
     }
 
     /// The theme of the chrome.
@@ -708,6 +726,6 @@ impl Model {
     /// snapshot names it.
     #[must_use]
     pub fn focused_pane(&self) -> Option<PaneId> {
-        self.seen.world_pane()
+        self.seen.world_pane().map(|pane| self.shown(pane))
     }
 }

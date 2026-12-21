@@ -5585,3 +5585,276 @@ fn a_line_never_goes_to_another_world() {
         (Some("a b c"), false)
     );
 }
+
+// The tabs of a pane with a group.
+
+/// The layout of the tabs: `comms` right of `main` with the streams `chan-*`, with the table
+/// lines `table` after `[outputs.comms]`.
+fn comms_lines(table: &[&'static str]) -> Vec<&'static str> {
+    let mut lines = vec![
+        "output",
+        "editor below main",
+        "output as comms right of main, 60%",
+        "[outputs.comms]",
+        r#"show = ["chan-*"]"#,
+    ];
+    lines.extend(table);
+    lines
+}
+
+/// A model whose layout has `comms` with `group = "stream"`, after the lines `[Public] Bob: hi`
+/// and `[Weather] Rain`.
+fn with_comms() -> Client {
+    let mut model = model();
+    with_layouts(&mut model, &comms_lines(&[r#"group = "stream""#]), &[]);
+    send_line(
+        &mut model,
+        "alpha/aria",
+        "[Public] Bob: hi",
+        &["chan-public"],
+    );
+    send_line(
+        &mut model,
+        "alpha/aria",
+        "[Weather] Rain",
+        &["chan-weather"],
+    );
+    model
+}
+
+/// The title row of the pane of `id`.
+fn title_row(model: &mut Client, id: &str) -> String {
+    block_rows(model, id).first().cloned().unwrap_or_default()
+}
+
+/// The line `text` of a page of the game of `world` with the other persons `persons`.
+fn page_line(model: &mut Client, world: &str, text: &str, persons: &[&str]) {
+    let ClientEvent::Event(mut event) = support::game_event(world, text, &["pages"]) else {
+        unreachable!("a game event");
+    };
+    event.page_names = persons.iter().map(ToString::to_string).collect();
+    update(model, Msg::Client(ClientEvent::Event(event)));
+}
+
+/// Whether a row of the pane of `id` contains `text`.
+fn pane_shows(model: &mut Client, id: &str, text: &str) -> bool {
+    block_rows(model, id).iter().any(|row| row.contains(text))
+}
+
+#[test]
+fn one_text_pane_with_a_group() {
+    let mut model = model();
+    with_layouts(
+        &mut model,
+        &[
+            "output",
+            "editor below main",
+            "[outputs.main]",
+            r#"group = "stream""#,
+        ],
+        &[],
+    );
+    assert_eq!(title_row(&mut model, "main"), "[main] | [all]");
+}
+
+#[test]
+fn all_lines_in_the_tab_all() {
+    let mut model = with_comms();
+    assert_eq!(
+        title_row(&mut model, "comms"),
+        "[comms] | [all] chan-public chan-weather"
+    );
+    assert!(pane_shows(&mut model, "comms", "[Public] Bob: hi"));
+    assert!(pane_shows(&mut model, "comms", "[Weather] Rain"));
+}
+
+#[test]
+fn an_output_with_no_group_has_no_tabs() {
+    let mut model = model();
+    with_layouts(&mut model, &comms_lines(&[]), &[]);
+    send_line(
+        &mut model,
+        "alpha/aria",
+        "[Public] Bob: hi",
+        &["chan-public"],
+    );
+    assert_eq!(title_row(&mut model, "comms"), "[comms]");
+}
+
+#[test]
+fn a_click_on_a_tab() {
+    let mut model = with_comms();
+    let title = title_row(&mut model, "comms");
+    let (left, _, top, _) = support::rect_of(&model, "comms");
+    let at = title
+        .find("chan-weather")
+        .expect("the tab in the title row");
+    let column = left - 1 + u16::try_from(at).expect("a column") + 2;
+    mouse(
+        &mut model,
+        MouseEventKind::Down(MouseButton::Left),
+        column,
+        top - 1,
+    );
+    mouse(
+        &mut model,
+        MouseEventKind::Up(MouseButton::Left),
+        column,
+        top - 1,
+    );
+    assert_eq!(
+        title_row(&mut model, "comms"),
+        "[comms] | all chan-public [chan-weather]"
+    );
+    assert!(pane_shows(&mut model, "comms", "[Weather] Rain"));
+    assert!(!pane_shows(&mut model, "comms", "[Public] Bob: hi"));
+}
+
+#[test]
+fn a_click_on_the_divider_changes_nothing() {
+    let mut model = with_comms();
+    let title = title_row(&mut model, "comms");
+    let (left, _, top, _) = support::rect_of(&model, "comms");
+    let at = title.find('|').expect("the divider");
+    let column = left - 1 + u16::try_from(at).expect("a column");
+    mouse(
+        &mut model,
+        MouseEventKind::Down(MouseButton::Left),
+        column,
+        top - 1,
+    );
+    mouse(
+        &mut model,
+        MouseEventKind::Up(MouseButton::Left),
+        column,
+        top - 1,
+    );
+    assert_eq!(title_row(&mut model, "comms"), title);
+}
+
+#[test]
+fn pane_next_leaves_the_tab() {
+    let mut model = model();
+    with_layouts(
+        &mut model,
+        &[
+            "output",
+            "editor below main",
+            "output as notices with main",
+            "[outputs.main]",
+            r#"show = ["main", "chan-*"]"#,
+            r#"group = "stream""#,
+        ],
+        &[],
+    );
+    send_line(
+        &mut model,
+        "alpha/aria",
+        "[Public] Bob: hi",
+        &["chan-public"],
+    );
+    run_command(&mut model, "/tab-next");
+    run_command(&mut model, "/pane-next");
+    assert_eq!(title_row(&mut model, "notices"), "main [notices]");
+    run_command(&mut model, "/pane-next");
+    assert_eq!(
+        title_row(&mut model, "main"),
+        "[main] notices | all [chan-public]"
+    );
+}
+
+#[test]
+fn step_through_the_tabs() {
+    let mut model = with_comms();
+    let mut titles = Vec::new();
+    for _ in 0..3 {
+        run_command(&mut model, "/tab-next");
+        titles.push(title_row(&mut model, "comms"));
+    }
+    assert_eq!(
+        titles,
+        [
+            "[comms] | all [chan-public] chan-weather",
+            "[comms] | all chan-public [chan-weather]",
+            "[comms] | [all] chan-public chan-weather",
+        ]
+    );
+}
+
+#[test]
+fn two_panes_with_a_group() {
+    let mut model = model();
+    with_layouts(
+        &mut model,
+        &[
+            "output",
+            "editor below main",
+            "output as comms right of main, 60%",
+            "output as pages below comms",
+            "[outputs.comms]",
+            r#"show = ["chan-*"]"#,
+            r#"group = "stream""#,
+            "[outputs.pages]",
+            r#"show = ["pages"]"#,
+            r#"group = "player""#,
+        ],
+        &[],
+    );
+    send_line(
+        &mut model,
+        "alpha/aria",
+        "[Public] Bob: hi",
+        &["chan-public"],
+    );
+    page_line(&mut model, "alpha/aria", "Bob pages: hi", &["Bob"]);
+    run_command(&mut model, "/tab-next");
+    assert_eq!(
+        title_row(&mut model, "comms"),
+        "[comms] | all [chan-public]"
+    );
+    assert_eq!(title_row(&mut model, "pages"), "[pages] | [all] Bob");
+}
+
+#[test]
+fn no_pane_with_a_group() {
+    let mut model = model();
+    run_command(&mut model, "/tab-next");
+    assert!(pane_shows(&mut model, "main", "no tabs"));
+}
+
+#[test]
+fn set_and_remove_a_group() {
+    let mut model = model();
+    run_command(&mut model, "/output-set main group player");
+    run_command(&mut model, "/output-set main");
+    assert!(pane_shows(&mut model, "main", r#"group = "player""#));
+    assert_eq!(title_row(&mut model, "main"), "[main] | [all]");
+    run_command(&mut model, "/output-set main group none");
+    assert!(!model.layout().outputs().contains_key(&block("main")));
+}
+
+#[test]
+fn a_bad_group() {
+    for text in ["/output-set main group world", "/output-set main group"] {
+        let mut model = model();
+        let before = model.layout().clone();
+        run_command(&mut model, text);
+        let warned = block_rows(&mut model, "main")
+            .iter()
+            .any(|row| support::is_warning(row) && row.contains("group"));
+        assert!(warned, "{text}");
+        assert_eq!(model.layout(), &before, "{text}");
+    }
+}
+
+#[test]
+fn the_leader_steps_a_tab() {
+    let mut model = with_comms();
+    press(&mut model, KeyCode::Char('g'), Modifiers::CONTROL);
+    press(&mut model, KeyCode::Char('t'), Modifiers::NONE);
+    press(&mut model, KeyCode::Char('n'), Modifiers::NONE);
+    assert_eq!(
+        title_row(&mut model, "comms"),
+        "[comms] | all [chan-public] chan-weather"
+    );
+}

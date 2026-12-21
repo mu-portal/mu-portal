@@ -2361,3 +2361,18 @@ fn the_streams_that_a_table_shows() {
         (vec![&shown[0], &shown[2]], Vec::<&StreamName>::new())
     );
 }
+
+#[test]
+fn a_lone_pane_with_a_group_has_a_title_row() {
+    let lines = ["output", "editor below main"];
+    let grouped = good(&lines, "[outputs.main]\ngroup = \"stream\"\n");
+    let plain = good(&lines, "");
+    let title = |layout: &Layout| {
+        let solved = solve(layout, Area::new(80, 24), &|_, _| 1);
+        solved
+            .pane_of(&id_of("main"))
+            .expect("the pane of main")
+            .title
+    };
+    assert_eq!((title(&grouped), title(&plain)), (true, false));
+}

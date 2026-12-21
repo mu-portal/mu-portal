@@ -3,6 +3,7 @@
 //! draws.
 
 use mu_config::layout::{Area, Block, BlockId, Placed, Solved, solve};
+use mu_model::TabId;
 use ratatui::layout::Rect;
 
 use crate::completion::Anchor;
@@ -61,6 +62,60 @@ pub(crate) fn title_cells<'a>(
             let end = start.saturating_add(u16::try_from(text.len()).unwrap_or(u16::MAX));
             let cell = (block, text, start..end);
             start = end.saturating_add(gap);
+            cell
+        })
+        .collect()
+}
+
+/// The text between the ids of the blocks and the names of the tabs in a title row.
+pub(crate) const TAB_DIVIDER: &str = " | ";
+
+/// A tab of a title row: its id, none for the tab `all` of a pane with no line yet, its text,
+/// whether it is in front, and its columns on the screen.
+pub(crate) struct TabCell {
+    pub(crate) id: Option<TabId>,
+    pub(crate) text: String,
+    pub(crate) front: bool,
+    pub(crate) columns: std::ops::Range<u16>,
+}
+
+/// Each tab of the block in front of `pane`, after the ids of the blocks and [`TAB_DIVIDER`]. The
+/// tab in front has its name in square brackets. A block with a group and no line yet shows only
+/// the tab `all`. A block with no group has none.
+pub(crate) fn tab_cells(model: &Model, pane: &Placed) -> Vec<TabCell> {
+    let Some(block) = front(model, pane) else {
+        return Vec::new();
+    };
+    if model.layout().table(&block.id).group.is_none() {
+        return Vec::new();
+    }
+    let width = |text: &str| u16::try_from(text.len()).unwrap_or(u16::MAX);
+    let blocks_end = title_cells(model, pane)
+        .last()
+        .map_or(pane.area.x, |(_, _, columns)| columns.end);
+    let mut start = blocks_end.saturating_add(width(TAB_DIVIDER));
+    let tabs: Vec<(Option<TabId>, &str, bool)> = match model.tabs_of_block(&block.id) {
+        [] => vec![(None, "all", true)],
+        tabs => tabs
+            .iter()
+            .map(|tab| (Some(tab.id), tab.name.as_str(), tab.front))
+            .collect(),
+    };
+    tabs.into_iter()
+        .map(|(id, name, front)| {
+            let text = if front {
+                format!("[{name}]")
+            } else {
+                name.to_owned()
+            };
+            let end = start.saturating_add(width(&text));
+            let cell = TabCell {
+                id,
+                text,
+                front,
+                columns: start..end,
+            };
+            start = end.saturating_add(width(TITLE_GAP));
             cell
         })
         .collect()

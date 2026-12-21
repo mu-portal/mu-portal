@@ -730,3 +730,24 @@ fn a_shadowed_key_drops_its_clashing_defaults() {
         .collect();
     assert_eq!(after_w, [("leader w n".to_owned(), named("editor-redo"))]);
 }
+
+#[test]
+fn the_entries_of_a_tab_are_in_blocks() {
+    let groups: Vec<(&str, Group)> = ENTRIES
+        .iter()
+        .filter(|entry| entry.name.starts_with("tab-"))
+        .map(|entry| (entry.name, entry.group))
+        .collect();
+    assert_eq!(
+        groups,
+        [("tab-next", Group::Blocks), ("tab-send", Group::Blocks)]
+    );
+    let nouns: Vec<Group> = dictionary::NOUNS
+        .iter()
+        .filter(|(_, nouns)| nouns.contains(&"tab"))
+        .map(|(group, _)| *group)
+        .collect();
+    assert_eq!(nouns, [Group::Blocks]);
+    let rows: Vec<(Group, &str)> = groups.iter().map(|(name, group)| (*group, *name)).collect();
+    assert_eq!(dictionary::check(&rows), [""; 0]);
+}

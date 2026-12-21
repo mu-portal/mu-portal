@@ -8898,3 +8898,26 @@ fn the_output_in_front_of_the_stack() {
     let chat = pane_texts(&mut app, "chat");
     assert!(!chat.contains(&"40".to_owned()), "{chat:?}");
 }
+
+#[test]
+fn the_help_lists_the_entries_of_a_tab() {
+    let mut app = two_worlds();
+    help_on(&mut app, 120, 200);
+    let texts = app.modal().unwrap().view().expect("the entry view").texts();
+    let blocks = texts
+        .iter()
+        .position(|text| text.starts_with("── Blocks"))
+        .expect("the heading Blocks");
+    let after = &texts[blocks + 1..];
+    let end = after
+        .iter()
+        .position(|text| text.starts_with("── "))
+        .unwrap_or(after.len());
+    let rows = &after[..end];
+    for name in ["tab-next ", "tab-send "] {
+        assert!(
+            rows.iter().any(|row| row.starts_with(name)),
+            "{name}: {rows:?}"
+        );
+    }
+}

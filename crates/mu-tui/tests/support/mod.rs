@@ -87,6 +87,7 @@ pub fn layout_file(lines: &[&str]) -> LayoutFile {
             "show" => table.show = Some(list(value)),
             "omit" => table.omit = list(value),
             "worlds" => table.worlds = Some(list(value)),
+            "group" => table.group = Some(value.trim_matches('"').to_owned()),
             _ => panic!("no field of a table: {line}"),
         }
     }
