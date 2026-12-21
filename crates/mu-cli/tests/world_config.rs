@@ -3912,6 +3912,19 @@ fn pages_of(kind: &str, lines: &[&str]) -> Vec<String> {
 }
 
 #[test]
+fn pages_leave_out_the_login_name() {
+    let config = with_game(Config::empty(), "alpha", "tinymux", "aria").file(
+        "characters/alpha/aria.toml",
+        "[login]\nname = \"Jo Ann\"\nsecret = \"env:ARIA_PW\"\n",
+    );
+    let text = succeeds(&match_pages(
+        &config,
+        &["To (Jo Ann, Carol), Bob pages: hi"],
+    ));
+    assert_eq!(text.split('\t').next(), Some("Carol+Bob"), "{text}");
+}
+
+#[test]
 fn pages_of_tinymux_name_both_sides() {
     let lines = [
         "Bob pages: hi",

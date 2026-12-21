@@ -627,6 +627,16 @@ pub struct ResolvedWorld {
 }
 
 impl ResolvedWorld {
+    /// The login name as a name of a player, or none for a world with no login. The names of
+    /// players leave it out, as they leave out the character part of the id.
+    #[must_use]
+    pub fn login_name(&self) -> Option<mu_config::PlayerName> {
+        self.login
+            .as_ref()
+            // A login line can need double quotes around a name with a space.
+            .and_then(|login| mu_config::PlayerName::new(login.name().trim().trim_matches('"')))
+    }
+
     /// A world with the values of [`WorldDefaults`], no host, no login, no keepalive and no
     /// source.
     #[must_use]

@@ -178,10 +178,19 @@ pub fn run(args: &WorldArgs) -> ExitCode {
                     .or_else(|| found.listed.first())
                     .map_or_else(String::new, |name| name.as_str().to_owned())
             }),
-            Ok(world) if *pages => run_match_names(&world, |found| {
-                let names: Vec<&str> = found.pages.iter().map(PlayerName::as_str).collect();
-                names.join("+")
-            }),
+            Ok(world) if *pages => {
+                // The server leaves out the login name too.
+                let login = world.login_name().map(|name| name.key());
+                run_match_names(&world, |found| {
+                    let names: Vec<&str> = found
+                        .pages
+                        .iter()
+                        .filter(|name| Some(name.key()) != login)
+                        .map(PlayerName::as_str)
+                        .collect();
+                    names.join("+")
+                })
+            }
             Ok(world) => run_match(&world),
             Err(code) => code,
         },
