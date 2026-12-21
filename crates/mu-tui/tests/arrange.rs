@@ -2857,3 +2857,44 @@ fn a_drag_from_a_name_of_a_title_row() {
         ]
     );
 }
+
+#[test]
+fn a_press_on_a_point_and_a_release_in_its_pane() {
+    let mut app = sidebar();
+    keys(&mut app, "a");
+    let buffer = draw(&mut app);
+    let (column, row) = find_in(&app, &buffer, "main", "◆").expect("the stack point");
+    let shown = overlay(&app).expect("the mode is on");
+    let (x, y, width, height) = area_of(&app, "main");
+    let plain = (y..y + height)
+        .flat_map(|row| (x..x + width).map(move |column| (column, row)))
+        .find(|(column, row)| matches!(shown.hit(*column, *row), Hit::Pane { .. }))
+        .expect("a cell of the pane is off its points");
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), column - 1, row - 1);
+    mouse(&mut app, MouseEventKind::Up(left), plain.0, plain.1);
+    // The release is a click on the pane, so it picks `main` in place of the tabs, and the
+    // layout stays.
+    assert_eq!(app.layout().lines(), support::sidebar_place());
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" B main "), "{row}");
+}
+
+#[test]
+fn the_badge_in_front_of_the_picked_block_of_a_stack() {
+    let mut app = laptop_with(&[
+        "output",
+        "output as side right of main, 11",
+        "output as notices with side",
+        "editor at bottom",
+    ]);
+    arrange(&mut app);
+    // `notices` is picked, and `side` is in front of its pane. The heavy bars are the ones
+    // of the mark of the picked block, so the badge of `side` has none.
+    keys(&mut app, "c");
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" C notices "), "{row}");
+    let buffer = draw(&mut app);
+    assert!(find_in(&app, &buffer, "side", " B ").is_some());
+    assert_eq!(find_in(&app, &buffer, "side", "┃B┃"), None);
+}

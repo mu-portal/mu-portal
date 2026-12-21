@@ -774,10 +774,12 @@ fn draw_mark(pane: &PaneView, mark: &Mark, style: Style, frame: &mut Frame) {
             frame.render_widget(text, rect(mark.area));
         }
         Form::Badge => {
+            // The heavy bars belong to the mark of the picked block. In a stack, the block in
+            // front can be another block of the picked pane.
             let side = match pane.state {
-                PaneState::Picked => '┃',
+                PaneState::Picked if mark.picked => '┃',
                 PaneState::Second => '║',
-                PaneState::Plain => ' ',
+                PaneState::Picked | PaneState::Plain => ' ',
             };
             let text = format!("{side}{}{side}", mark.text);
             frame.buffer_mut().set_stringn(

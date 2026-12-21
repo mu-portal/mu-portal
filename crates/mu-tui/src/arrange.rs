@@ -781,7 +781,11 @@ impl Model {
                     mode.click(front, ends);
                 }
             }
-            (Hit::Pane { pane }, Hit::Pane { pane: at }) if pane == at => {
+            // A release in the pane of the press and on no point is a click on the pane, also
+            // after a press on a point.
+            (Hit::Pane { pane } | Hit::Point { pane, .. }, Hit::Pane { pane: at })
+                if pane == at =>
+            {
                 mode.end_drag();
                 if let Some(view) = overlay.pane(&pane)
                     && let Some(front) = view.front.clone()

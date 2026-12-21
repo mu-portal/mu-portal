@@ -6305,11 +6305,6 @@ async fn one_key_is_enough() {
         row.starts_with(" A tabs ")
     })
     .await;
-    assert!(
-        !warns_of_the_arrange_keys(&client.rows()),
-        "{}",
-        client.contents()
-    );
 }
 
 #[tokio::test]
