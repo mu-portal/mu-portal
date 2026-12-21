@@ -74,7 +74,7 @@ A pull request names its issue with `Closes #<number>` in its body. The merge th
 
 Each issue has one kind label or one type label.
 
-- Kind labels: `kind:change`, `kind:spike`, `kind:decision`, `kind:docs`, `kind:plan`, `kind:idea` and `kind:followup`.
+- Kind labels: `kind:change`, `kind:spike`, `kind:decision`, `kind:docs`, `kind:plan`, `kind:idea`, `kind:followup` and `kind:chore`. A `kind:chore` issue is repository or tooling work with no OpenSpec change.
 - Type labels: `bug`, `test`, `enhancement`, `refactor`, `dependencies` and `spec-needed`.
 
 An issue can also have a theme label, such as `theme:surfaces`, which joins the issues of one idea across kinds and phases.
