@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve-with-notes
 phase: implementation
-reviewed_at: 2026-12-21T18:05:16+00:00
-head: 7a195326253523a6424a632fdec9a9a6bbdb8386
-round: 6
+reviewed_at: 2026-12-21T18:26:21+00:00
+head: e8c14df33a1e85c0b2cce127e85179be6d58ec34
+round: 7
 next_id: 39
 lenses:
   spec-lint: not-applicable
@@ -19,16 +19,12 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-33 | verify | blocker | in-change | A release on the title row of the pane of the press is still no click on the pane. The arm of the click takes only Hit::Pane as the release, so a press in the body of a pane or on its touch point, with the release on an empty cell of its title row, goes to arrange_drop. drop_target refuses the press's own pane and the drag ends, so nothing is picked. Input: the layout default, 80 by 24, arrange mode on, press at column 10 of row 10 in main and release at column 60 of row 2, the title row of main: no block is picked. The requirement and D7 say that a press and a release in one pane, off a point, pick the block in front. | crates/mu-tui/src/arrange.rs:786 — "(Hit::Pane { pane } \| Hit::Point { pane, .. }, Hit::Pane { pane: at })" | In arrange_release, also take a release on Hit::Title { pane: at, .. } with pane == at after a press on Hit::Pane or Hit::Point as a click on the pane (front block, ends from picks_one_of). Add a test that presses in the body of main and releases on an empty cell of its title row, and one that presses the stack point of main and releases on that title row, each asserting the last row of the new pick. | regression | severity? should-fix 0.84 | unmet-requirement |
-| R-34 | verify | blocker | in-change | a_stack_point_that_the_rules_refuse still passes with the reason removed. A refused change keeps the pick, so with no message the last row is the pick row ` C editor  h/j/k/l move ...`. Its label holds `editor` and no `ARRANGE`, so the assertion does not depend on the reason that the requirement asks for. | crates/mu-tui/tests/arrange.rs:2391 — "assert!(row.contains("editor") && !row.contains("ARRANGE"), "{row}");" | Assert something that only the reason gives: for example that the row does not start with ` C editor` and holds no `h/j/k/l`, or that its cells have the style notice-warning, as the_reason_of_a_refused_change reads the color. |  | severity? should-fix 0.60 | false-test |
-| R-37 | verify | blocker | in-change | the requirement 'A click in arrange mode picks a block' is PARTIAL: The sentence says "WHEN the user presses and releases the left button in one pane in arrange mode, off a touch point, the client SHALL pick the block in front of that pane." Input: the layout default, 80 by 24, arrange mode on, press at column 10 of row 10 in main and release at column 60 of row 2, the title row of main. The release is Hit::Title, so arrange_release sends it to arrange_drop, which refuses the own pane, and no block is picked (ver-1). The five scenarios hold and are tested. | review > requirement — "A click in arrange mode picks a block" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-38 | verify | blocker | in-change | the requirement 'A click on a touch point moves the picked block' is PARTIAL: The code holds the requirement. But the only test of the scenario 'A stack point that the rules refuse' passes with the reason removed: the refused change keeps the pick, and the pick row ` C editor ...` also contains `editor` and no `ARRANGE` (ver-2). The other five scenarios are covered. | review > requirement — "A click on a touch point moves the picked block" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-35 | verify | should-fix | in-change | D4 gives the bars of the second block to its own badge, but draw_mark gives the double bars to the badge of the block in front of the pane of the second block. Name a block behind the front of a stack as the second block in a pane small enough for a badge: the badge of the front block, which is not the second block, shows the double bars. The fix of R-18 made the heavy bars follow mark.picked, but the double bars still follow the state of the pane. design.md records no deviation. | design.md > D4: The frame, the badge and the large mark — "For the picked block those two cells hold `┃`, and for the second block `║`, so a pane with no frame also shows its stat" | Give Mark a flag for the second block, set it in pane_view only when the front block is mode.second(), and draw the double bars only with that flag, as the heavy bars use mark.picked. Add a test like the_badge_in_front_of_the_picked_block_of_a_stack for the second block. |  |  | drift |
-| R-36 | verify | should-fix | in-change | covered row 'The letters' has no verification run | review > not-run — "The letters" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
 
 ## Repeats
 
-None.
+| id | lens | severity | claim | evidence |
+|---|---|---|---|---|
+| R-36 | verify | should-fix | covered row 'The letters' has no verification run | review > not-run — "The letters" |
 
 ## Accepted
 
@@ -44,10 +40,11 @@ None.
 | 4 | implementation | pass | c3e48e2947195c0feb4699cac6f79a6e11acdf10 | ecf56371cb858892637ab045d2a4f270b622ef1bce78311fc23378cc49c6a846 | 34d5cc5c25ca | changes-requested | 16 | 0 | 0 | 16 |  |
 | 5 | implementation | retry | d82c4de35b5741f99ccbf96c7c7a55ce529bd548 | ecf56371cb858892637ab045d2a4f270b622ef1bce78311fc23378cc49c6a846 | 34d5cc5c25ca | approve-with-notes | 1 | 0 | 0 | 16 |  |
 | 6 | implementation | narrow | 7a195326253523a6424a632fdec9a9a6bbdb8386 | ecf56371cb858892637ab045d2a4f270b622ef1bce78311fc23378cc49c6a846 | 34d5cc5c25ca | changes-requested | 5 | 0 | 1 | 0 |  |
+| 7 | implementation | retry | e8c14df33a1e85c0b2cce127e85179be6d58ec34 | ecf56371cb858892637ab045d2a4f270b622ef1bce78311fc23378cc49c6a846 | 34d5cc5c25ca | approve-with-notes | 0 | 1 | 0 | 5 |  |
 
 ## Judge
 
-judge: 6 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -71,10 +68,10 @@ judge: 6 questions, 0.000 USD
 | The mark of a pane shows in its center | MET | crates/mu-tui/src/arrange_view.rs:765 — "if framed"; crates/mu-tui/src/arrange_view.rs:746 — "x: inner.x + inner.width.saturating_sub(width) / 2,"; crates/mu-tui/src/arrange_view.rs:777 — "let badge = u16::try_from(text.width())"; crates/mu-tui/tests/arrange.rs:1382 — "assert_large(&buffer, 9..=12, 37..=44);"; crates/mu-tui/tests/arrange.rs:1461 — "assert_eq!(area_of(&app, "side").2, 11);" |  | 6 |
 | A stack shows the mark of each block in its title row | MET | crates/mu-tui/src/arrange_view.rs:837 — "stack.then(\|\| mark_of(order, id, scene.keymap)).flatten()"; crates/mu-tui/src/arrange_view.rs:828 — ".and_then(\|id\| mark_of(order, id, scene.keymap))"; crates/mu-tui/tests/arrange.rs:1540 — "title.contains("A [main]") && title.contains("B notices"),"; crates/mu-tui/tests/arrange.rs:1570 — "title.contains("F2 [main]") && title.contains("CTRL+A notices")," |  | 6 |
 | Each pane of arrange mode has a color | MET | crates/mu-tui/src/arrange_view.rs:896 — "placed.sort_by_key(\|pane\| slot(pane));"; crates/mu-tui/src/arrange_view.rs:734 — "taken.push(free.unwrap_or(turn));"; crates/mu-tui/tests/arrange.rs:1597 — "assert_eq!(colors, [BLUE, YELLOW, PURPLE, GREEN, CYAN]);"; crates/mu-tui/tests/arrange.rs:1622 — "assert_eq!(badge(&app, &buffer, "editor", "G").fg, BLUE);" |  | 6 |
-| A click in arrange mode picks a block | PARTIAL | crates/mu-tui/src/arrange.rs:786 — "(Hit::Pane { pane } \| Hit::Point { pane, .. }, Hit::Pane { pane: at })"; crates/mu-tui/src/arrange.rs:799 — "(Hit::Pane { .. } \| Hit::Point { .. } \| Hit::Title { .. }, _) => {"; crates/mu-tui/tests/arrange.rs:2260 — "assert!(last_row(&mut app).starts_with(" C notices"));" | The sentence says "WHEN the user presses and releases the left button in one pane in arrange mode, off a touch point, the client SHALL pick the block in front of that pane." Input: the layout default, 80 by 24, arrange mode on, press at column 10 of row 10 in main and release at column 60 of row 2, the title row of main. The release is Hit::Title, so arrange_release sends it to arrange_drop, which refuses the own pane, and no block is picked (ver-1). The five scenarios hold and are tested. | 6 |
+| A click in arrange mode picks a block | MET | crates/mu-tui/src/arrange.rs:787 — "Hit::Pane { pane } \| Hit::Point { pane, .. } \| Hit::Title { pane, .. },"; crates/mu-tui/src/arrange.rs:776 — "if let Some(id) = block {"; crates/mu-tui/src/arrange.rs:455 — "self.picked = (!ends).then_some(Pick::Shown(id));"; crates/mu-tui/tests/arrange.rs:2928 — "assert!(row.starts_with(" B main "), "{row}");"; crates/mu-tui/tests/arrange.rs:2349 — "assert!(last_row(&mut app).starts_with(" C notices"));"; crates/mu-tui/tests/arrange.rs:2270 — "assert!(last_row(&mut app).starts_with(" ARRANGE"));" |  | 7 |
 | A picked block shows arrows on each pane | MET | crates/mu-tui/src/arrange_view.rs:616 — "} else if inner.width >= ARROWS_COLUMNS && inner.height > 0 {"; crates/mu-tui/src/arrange_view.rs:665 — "let other = neighbor(scene.solved, order, pane, side)?;"; crates/mu-tui/tests/arrange.rs:2139 — "symbols(&buffer, [(2, 1), (5, 1), (76, 1), (79, 1)]),"; crates/mu-tui/tests/arrange.rs:2152 — "symbols(&buffer, [(57, 11), (68, 4), (68, 19), (80, 11)])," |  | 6 |
 | A picked block shows a stack point on each other pane | MET | crates/mu-tui/src/arrange_view.rs:685 — "mark.area.x + mark.area.width + 1,"; crates/mu-tui/src/arrange_view.rs:695 — "if inside.holds(cell.0, cell.1) && points.iter().all(\|point\| point.cell != cell) {"; crates/mu-tui/tests/arrange.rs:2164 — "assert_eq!(symbols(&buffer, [(33, 13), (43, 1)]), ["◆", "◆"]);"; crates/mu-tui/tests/arrange.rs:2187 — "assert!(!has_stack_point(&app, "side"));" |  | 6 |
-| A click on a touch point moves the picked block | PARTIAL | crates/mu-tui/src/arrange.rs:764 — "if let Some(shown) = mode.place_with(layout, place) {"; crates/mu-tui/src/arrange_view.rs:641 — "inner.holds(*at, row) && near == 1"; crates/mu-tui/tests/arrange.rs:2391 — "assert!(row.contains("editor") && !row.contains("ARRANGE"), "{row}");" | The code holds the requirement. But the only test of the scenario 'A stack point that the rules refuse' passes with the reason removed: the refused change keeps the pick, and the pick row ` C editor ...` also contains `editor` and no `ARRANGE` (ver-2). The other five scenarios are covered. | 6 |
+| A click on a touch point moves the picked block | MET | crates/mu-tui/src/arrange.rs:762 — ") if pane == at && kind == at_kind => {"; crates/mu-tui/src/arrange.rs:436 — "let change = place_change(layout, self.picked.as_ref()?, place)?;"; crates/mu-tui/src/arrange_view.rs:580 — ".find(\|point\| point.cell.1 == row && point.hit.contains(&column));"; crates/mu-tui/tests/arrange.rs:2392 — ""line 3, `editor`: only `output` blocks share a pane""; crates/mu-tui/tests/arrange.rs:2330 — ".any(\|line\| line == "output as notices with main"),"; crates/mu-tui/tests/arrange.rs:2379 — "assert_eq!(app.layout().lines(), NARROW_SIDE);" |  | 7 |
 | The touch point under the mouse lights | MET | crates/mu-tui/src/arrange_view.rs:644 — "point.lit = mouse.is_some_and(\|(at, at_row)\| at_row == row && point.hit.contains(&at));"; crates/mu-tui/src/view.rs:865 — "Part::ArrangeTouchActive"; crates/mu-tui/tests/arrange.rs:2236 — "assert!(reversed(at(&buffer, 57, 11)) && !reversed(at(&buffer, 68, 4)));"; crates/mu-tui/tests/arrange.rs:2211 — "assert!(cells(&buffer, 15..=19, 2..=54).into_iter().all(reversed));" |  | 6 |
 | A border moves in arrange mode | MET | crates/mu-tui/src/arrange.rs:717 — "if let Some(layout) = drag.move_to(column, row) {"; crates/mu-tui/src/arrange.rs:752 — "return mode.resized(from, layout, refused);"; crates/mu-tui/src/arrange.rs:579 — "self.edits.forget_press();"; crates/mu-tui/src/view.rs:78 — "if let Some(drag) = model.edits.drag() {"; crates/mu-tui/tests/arrange.rs:2664 — "assert_eq!(app.layout().lines(), before);"; crates/mu-tui/tests/arrange.rs:2713 — "assert_eq!(divider(&app), 55);" |  | 6 |
 | The start of arrange mode ends a drag of a border | MET | crates/mu-tui/src/arrange.rs:555 — "if let Some(Release::Moved(refused)) = self.edits.release(&self.seen.layout.layout) {"; crates/mu-tui/src/arrange.rs:556 — "self.end_edit(true);"; crates/mu-tui/tests/arrange.rs:2767 — "assert_eq!(mouse(&mut app, MouseEventKind::Drag(left), 30, 9), []);"; crates/mu-tui/tests/arrange.rs:2768 — "assert_eq!(divider(&app), 50);"; crates/mu-tui/tests/arrange.rs:2737 — "assert!(size.is_some_and(\|size\| size > 30), "{plan:?}");" |  | 6 |
@@ -147,23 +144,12 @@ judge: 6 questions, 0.000 USD
 | Five panes | crates/mu-tui/tests/arrange.rs: five_panes | covered | pass | 6 |
 | The seventh pane touches the first | crates/mu-tui/tests/arrange.rs: the_seventh_pane_touches_the_first | covered | pass | 6 |
 | The seventh pane touches each color | crates/mu-tui/tests/arrange.rs: the_seventh_pane_touches_each_color | covered | pass | 6 |
-| A click picks | crates/mu-tui/tests/arrange.rs: a_click_picks | covered | pass | 6 |
-| A click on the picked pane | crates/mu-tui/tests/arrange.rs: a_click_on_the_picked_pane | covered | pass | 6 |
-| A click on another pane | crates/mu-tui/tests/arrange.rs: a_click_on_another_pane | covered | pass | 6 |
-| A click on a name of a stack | crates/mu-tui/tests/arrange.rs: a_click_on_a_name_of_a_stack | covered | pass | 6 |
-| A click on a name below a rule | crates/mu-tui/tests/arrange.rs: a_click_on_a_name_below_a_rule | covered | pass | 6 |
 | No arrow before a pick | crates/mu-tui/tests/arrange.rs: no_arrow_before_a_pick | covered | pass | 6 |
 | The arrows of a pane with a frame | crates/mu-tui/tests/arrange.rs: the_arrows_of_a_pane_with_a_frame | covered | pass | 6 |
 | The arrows of a pane of one row | crates/mu-tui/tests/arrange.rs: the_arrows_of_a_pane_of_one_row | covered | pass | 6 |
 | The arrows of the picked pane | crates/mu-tui/tests/arrange.rs: the_arrows_of_the_picked_pane | covered | pass | 6 |
 | The stack points | crates/mu-tui/tests/arrange.rs: the_stack_points | covered | pass | 6 |
 | A pane with no room for the point | crates/mu-tui/tests/arrange.rs: a_pane_with_no_room_for_the_point | covered | pass | 6 |
-| An arrow of another pane | crates/mu-tui/tests/arrange.rs: an_arrow_of_another_pane | covered | pass | 6 |
-| A click on an arrow of the picked pane | crates/mu-tui/tests/arrange.rs: a_click_on_an_arrow_of_the_picked_pane | covered | pass | 6 |
-| A stack point | crates/mu-tui/tests/arrange.rs: a_stack_point | covered | pass | 6 |
-| The cell beside a point | crates/mu-tui/tests/arrange.rs: the_cell_beside_a_point | covered | pass | 6 |
-| A cell beside two points | crates/mu-tui/tests/arrange.rs: a_cell_beside_two_points | covered | pass | 6 |
-| A stack point that the rules refuse | crates/mu-tui/tests/arrange.rs: a_stack_point_that_the_rules_refuse | partial | pass | 6 |
 | The mouse on an arrow | crates/mu-tui/tests/arrange.rs: the_mouse_on_an_arrow | covered | pass | 6 |
 | The mouse moves away | crates/mu-tui/tests/arrange.rs: the_mouse_moves_away | covered | pass | 6 |
 | The mouse on an arrow of the picked pane | crates/mu-tui/tests/arrange.rs: the_mouse_on_an_arrow_of_the_picked_pane | covered | pass | 6 |
@@ -198,6 +184,17 @@ judge: 6 questions, 0.000 USD
 | Add with the mouse alone | crates/mu-tui/tests/arrange.rs: add_with_the_mouse_alone | covered | pass | 6 |
 | A click on one key of a part | crates/mu-tui/tests/arrange.rs: a_click_on_one_key_of_a_part | covered | pass | 6 |
 | A click on a word with no entry | crates/mu-tui/tests/arrange.rs: a_click_on_a_word_with_no_entry | covered | pass | 6 |
+| A click picks | crates/mu-tui/tests/arrange.rs: a_click_picks | covered | pass | 7 |
+| A click on the picked pane | crates/mu-tui/tests/arrange.rs: a_click_on_the_picked_pane | covered | pass | 7 |
+| A click on another pane | crates/mu-tui/tests/arrange.rs: a_click_on_another_pane | covered | pass | 7 |
+| A click on a name of a stack | crates/mu-tui/tests/arrange.rs: a_click_on_a_name_of_a_stack | covered | pass | 7 |
+| A click on a name below a rule | crates/mu-tui/tests/arrange.rs: a_click_on_a_name_below_a_rule | covered | pass | 7 |
+| An arrow of another pane | crates/mu-tui/tests/arrange.rs: an_arrow_of_another_pane | covered | pass | 7 |
+| A click on an arrow of the picked pane | crates/mu-tui/tests/arrange.rs: a_click_on_an_arrow_of_the_picked_pane | covered | pass | 7 |
+| A stack point | crates/mu-tui/tests/arrange.rs: a_stack_point | covered | pass | 7 |
+| The cell beside a point | crates/mu-tui/tests/arrange.rs: the_cell_beside_a_point | covered | pass | 7 |
+| A cell beside two points | crates/mu-tui/tests/arrange.rs: a_cell_beside_two_points | covered | pass | 7 |
+| A stack point that the rules refuse | crates/mu-tui/tests/arrange.rs: a_stack_point_that_the_rules_refuse | covered | pass | 7 |
 
 ### Not run
 
@@ -205,135 +202,138 @@ judge: 6 questions, 0.000 USD
 
 ## Verification runs
 
-- exit 0: `openspec validate arrange-mode --strict` (round 6)
-- exit 0: `cargo nextest run -p mu-config --test theme --locked` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(keymap) + test(a_slot_is_in_its_range)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(keymap) + binary(arrange) + binary(app)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked` (round 6)
-- exit 0: `mise run deny && cargo nextest run -p mu-cli --test workspace_boundary --locked` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(arrange) + test(the_next_color_wraps_to_the_first)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(the_look_of)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(leaves_the_mode) + test(one_key_is_enough) + test(a_wheel_step_is_enough) + test(a_new_configuration_with_a_good_keymap) + test(no_background_in_arrange_mode) + test(the_layer_stays_good)'` (round 6)
-- exit 0: `mise run lint:changes` (round 6)
-- exit 0: `mise run check` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_new_configuration_with_a_good_keymap)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_wheel_step_is_enough)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_background_in_arrange_mode)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_key_leaves_the_mode)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=one_key_is_enough)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_layer_stays_good)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_badge_in_a_pane_of_one_row)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_badge_in_a_small_frame)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_badge_one_column_short)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_badge_one_row_short)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_block_of_the_list_with_no_key)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_cell_beside_two_points)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_a_name_below_a_rule)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_a_name_of_a_stack)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_a_word_with_no_entry)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_an_arrow_of_the_picked_pane)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_another_pane)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_cancel)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_one_key_of_a_part)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_save)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_the_picked_pane)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_undo)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_picks)'` (round 6)
 - exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_drag_from_a_name_of_a_title_row)'` (round 6)
 - exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_drag_from_a_touch_point)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_drag_of_a_divider_in_the_mode)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_drag_to_the_right_edge)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_key_name_of_the_last_row)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_large_mark)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_large_mark_in_six_rows)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_large_mark_in_twelve_columns)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_late_release_saves_nothing)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_layer_changes_one_field_of_a_part)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_layer_changes_the_badge)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_layer_sets_the_part_of_a_pane)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_line_of_a_world)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_mark_of_two_characters)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_mark_that_is_not_ascii)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_movement_letter_is_no_mark)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_narrow_screen_with_a_pick)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_narrow_screen_with_no_pick)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_new_block)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_new_block_has_no_neighbor)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_pane_of_three_rows_has_a_frame)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_pane_of_two_rows_has_no_frame)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_pane_with_no_room_for_the_point)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_part_bound_to_a_wheel_step)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_pick_slot_bound_to_a_wheel_step)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_press_on_a_point_and_a_release_in_its_pane)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_rebound_pick_key_moves_the_mark)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_removed_movement_letter)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_slot_with_no_key)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_stack_point)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_stack_point_that_the_rules_refuse)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_touch_point)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=add_with_the_mouse_alone)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=an_arrow_key_still_moves)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=an_arrow_of_another_pane)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=another_key_cancels_a_quit_in_arrange_mode)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=ctrl_c_quits_in_arrange_mode)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=ctrl_d_quits_in_arrange_mode)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=enter_during_a_drag)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=enter_saves_the_new_size)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=esc_after_such_a_start)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=esc_during_a_drag)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=esc_restores_the_size)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=five_panes)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=marks_of_more_than_one_character)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=no_arrow_before_a_pick)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=no_neighbor_on_that_side)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=one_column_under_the_width_of_the_row)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=past_the_neighbor_on_the_left)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_arrows_of_a_pane_of_one_row)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_arrows_of_a_pane_with_a_frame)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_arrows_of_the_picked_pane)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_badge_in_front_of_the_picked_block_of_a_stack)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_badge_of_the_picked_block)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_cell_beside_a_point)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_frame_below_a_title_row)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_frame_goes_away)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_frame_of_the_output)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_frame_of_the_picked_pane)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_frame_of_the_second_block)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_key_j_places_below)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_label_of_the_last_row)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_large_mark_of_the_picked_block)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_last_row_follows_a_rebind)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_letters)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_list_of_blocks)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_look_of_a_stack_in_arrange_mode)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_look_of_arrange_mode)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_mark_of_the_eighth_block)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_mode_starts_during_a_drag)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_mouse_moves_away)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_mouse_on_an_arrow)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_mouse_on_an_arrow_of_the_picked_pane)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_neighbor_with_the_longer_edge)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_old_layout_does_not_come_back)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_part_where_the_block_lands)'` (round 6)
 - exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_picked_block_behind_the_front_of_a_stack)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_plus_key)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_reason_of_a_refused_change)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_row_at_its_own_width)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_row_of_a_pick)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_row_of_a_second_block)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_row_with_no_pick)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_rule_under_the_mouse_in_the_mode)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_seventh_pane_touches_each_color)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_seventh_pane_touches_the_first)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_stack_points)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_text_of_a_game_keeps_its_color)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_undo_part)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_undo_part_goes_first)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_wheel_does_nothing_in_arrange_mode)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=two_blocks_of_a_stack)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=two_neighbors_with_the_same_edge)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=typing_in_arrange_mode)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=undo_takes_the_drag_back)'` (round 6)
+- exit 0: `openspec validate arrange-mode --strict` (round 7)
+- exit 0: `cargo nextest run -p mu-config --test theme --locked` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(keymap) + test(a_slot_is_in_its_range)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(keymap) + binary(arrange) + binary(app)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked` (round 7)
+- exit 0: `mise run deny && cargo nextest run -p mu-cli --test workspace_boundary --locked` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'binary(arrange) + test(the_next_color_wraps_to_the_first)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(the_look_of)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(leaves_the_mode) + test(one_key_is_enough) + test(a_wheel_step_is_enough) + test(a_new_configuration_with_a_good_keymap) + test(no_background_in_arrange_mode) + test(the_layer_stays_good)'` (round 7)
+- exit 0: `mise run lint:changes` (round 7)
+- exit 0: `mise run check` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_new_configuration_with_a_good_keymap)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_wheel_step_is_enough)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_background_in_arrange_mode)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_key_leaves_the_mode)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=one_key_is_enough)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_layer_stays_good)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_badge_in_a_pane_of_one_row)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_badge_in_a_small_frame)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_badge_one_column_short)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_badge_one_row_short)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_block_of_the_list_with_no_key)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_cell_beside_two_points)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_a_name_below_a_rule)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_a_name_of_a_stack)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_a_word_with_no_entry)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_an_arrow_of_the_picked_pane)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_another_pane)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_cancel)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_one_key_of_a_part)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_save)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_the_picked_pane)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_on_undo)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_click_picks)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_drag_of_a_divider_in_the_mode)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_drag_to_the_right_edge)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_key_name_of_the_last_row)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_large_mark)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_large_mark_in_six_rows)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_large_mark_in_twelve_columns)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_late_release_saves_nothing)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_layer_changes_one_field_of_a_part)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_layer_changes_the_badge)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_layer_sets_the_part_of_a_pane)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_line_of_a_world)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_mark_of_two_characters)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_mark_that_is_not_ascii)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_movement_letter_is_no_mark)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_narrow_screen_with_a_pick)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_narrow_screen_with_no_pick)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_new_block)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_new_block_has_no_neighbor)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_pane_of_three_rows_has_a_frame)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_pane_of_two_rows_has_no_frame)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_pane_with_no_room_for_the_point)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_part_bound_to_a_wheel_step)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_pick_slot_bound_to_a_wheel_step)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_press_in_a_pane_and_a_release_on_its_title_row)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_press_on_a_point_and_a_release_in_its_pane)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_press_on_a_point_and_a_release_on_the_title_row)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_rebound_pick_key_moves_the_mark)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_removed_movement_letter)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_slot_with_no_key)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_stack_point)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_stack_point_that_the_rules_refuse)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_touch_point)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=add_with_the_mouse_alone)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=an_arrow_key_still_moves)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=an_arrow_of_another_pane)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=another_key_cancels_a_quit_in_arrange_mode)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=ctrl_c_quits_in_arrange_mode)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=ctrl_d_quits_in_arrange_mode)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=enter_during_a_drag)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=enter_saves_the_new_size)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=esc_after_such_a_start)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=esc_during_a_drag)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=esc_restores_the_size)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=five_panes)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=marks_of_more_than_one_character)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=no_arrow_before_a_pick)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=no_neighbor_on_that_side)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=one_column_under_the_width_of_the_row)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=past_the_neighbor_on_the_left)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_arrows_of_a_pane_of_one_row)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_arrows_of_a_pane_with_a_frame)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_arrows_of_the_picked_pane)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_badge_in_front_of_the_picked_block_of_a_stack)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_badge_in_front_of_the_second_block_of_a_stack)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_badge_of_the_picked_block)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_cell_beside_a_point)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_frame_below_a_title_row)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_frame_goes_away)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_frame_of_the_output)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_frame_of_the_picked_pane)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_frame_of_the_second_block)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_key_j_places_below)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_label_of_the_last_row)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_large_mark_of_the_picked_block)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_last_row_follows_a_rebind)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_letters)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_list_of_blocks)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_look_of_a_stack_in_arrange_mode)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_mark_of_the_eighth_block)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_mode_starts_during_a_drag)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_mouse_moves_away)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_mouse_on_an_arrow)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_mouse_on_an_arrow_of_the_picked_pane)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_neighbor_with_the_longer_edge)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_old_layout_does_not_come_back)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_part_where_the_block_lands)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_plus_key)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_reason_of_a_refused_change)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_row_at_its_own_width)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_row_of_a_pick)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_row_of_a_second_block)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_row_with_no_pick)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_rule_under_the_mouse_in_the_mode)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_seventh_pane_touches_each_color)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_seventh_pane_touches_the_first)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_stack_points)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_text_of_a_game_keeps_its_color)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_undo_part)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_undo_part_goes_first)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_wheel_does_nothing_in_arrange_mode)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=two_blocks_of_a_stack)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=two_neighbors_with_the_same_edge)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=typing_in_arrange_mode)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=undo_takes_the_drag_back)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_look_of_arrange_mode)'` (round 7)
 
 ## Dropped
 
@@ -341,22 +341,10 @@ None.
 
 ## Lens notes
 
-- verify: R-33 is gone at head: the arm at crates/mu-tui/src/arrange.rs:786 makes a press on a point and a release on a plain cell of the same pane a click on the pane, as D7 says. The test a_press_on_a_point_and_a_release_in_its_pane (crates/mu-tui/tests/arrange.rs:2862) presses on the stack point and asserts that the pick moves to main, which fails without that arm. No finding is raised for it.
-- verify: one_key_is_enough now reads the screen before arrange mode starts. That wait holds: crates/mu-cli/src/client.rs:122-123 and 170-171 fetch the client configuration before the screen opens, and Model::new calls configure before the first frame (crates/mu-tui/src/model.rs:146-147). So the warning would already show when wait_greeting returns. The same predicate matches a warning outside the mode in no_key_leaves_the_mode, so the R-17 defect is fixed.
-- verify: This batch grades only 'An arrange keymap with no key to leave the mode is refused'. The changes to crates/mu-tui/src/view.rs and crates/mu-tui/src/arrange.rs were read only for row R-33.
-- verify: Row R-33 belongs to a requirement of another batch (D7, the click on a pane), so this batch does not read it.
-- verify: The tests of the arrange parts in crates/mu-tui/tests/arrange.rs read the theme through support::builtin_theme, which calls mu_config::theme::Theme::builtin, so they run the real built-in values and are no mock-echo.
-- verify: The wait of no_background_in_arrange_mode reads row 24 of the same vt100 screen that the assertion then reads, so it proves the state that the next step needs.
-- verify: R-33 (a row of the click requirement of batch 4) is gone at head: the arm at crates/mu-tui/src/arrange.rs:786 makes a release on a plain cell of the pane after a press on its point a click on the pane, and a_press_on_a_point_and_a_release_in_its_pane asserts that the pick changes to main and the layout stays.
-- verify: unlisted-edge: a press on one touch point and a release on another touch point of the same pane falls to the drop arm at crates/mu-tui/src/arrange.rs:799, which drop_target refuses for the pane of the press, so nothing happens. No scenario covers it, and the click requirement covers only a press off a touch point.
-- verify: The R-19 fix holds for this batch: arrange.rs:694 takes the drag block for a press on Hit::Point, and a_drag_from_a_touch_point asserts the move. a_drag_from_a_name_of_a_title_row covers a drag from a name.
-- verify: The waits of the changed tests in crates/mu-cli/tests/client.rs (a_rebound_save_key, a_removed_arrange_key, arrange_mode_saves_through_the_server) read rows of the screen that the client under test draws, so each one proves the mode state in the client before the next send.
-- verify: R-33: the release on a plain cell of the body of the pane after a press on a point is fixed at arrange.rs:786 and tested by a_press_on_a_point_and_a_release_in_its_pane; the release on the title row of the same pane is not, so ver-1 raises R-33 again.
-- verify: unlisted-edge: a press in the body of a pane and a release on one of its own touch points, or a press on one point and a release on another point of the same pane, goes to arrange_drop and does nothing. No scenario and no line of Not covered gives a result for it.
-- verify: The touch-active style is now tested outside a landing area by the_mouse_on_an_arrow_of_the_picked_pane (the lit arrow at column 57, row 11 is reversed and the unlit arrow at column 68, row 4 is not), so the gap of R-31 is closed.
-- verify: a_pane_with_no_room_for_the_point now reads the points of the Overlay through has_stack_point, so it fails without the inside check of points_of; the gap of R-30 is closed.
-- verify: R-33 belongs to D7, whose requirements are graded by other batches. At head, arrange.rs:786 sends a release on Hit::Pane after a press on Hit::Point of the same pane to the click arm, so the defect of R-33 is gone; no finding is raised for it here.
-- verify: The changed test file crates/mu-cli/tests/client.rs touches no requirement of this batch.
+- verify: R-33 and R-37: the release arm at crates/mu-tui/src/arrange.rs:786-797 now takes a press on a pane, a point or a title row and a release on the pane or the title row of the same pane as a click on the pane. The tests a_press_on_a_point_and_a_release_in_its_pane, a_press_on_a_point_and_a_release_on_the_title_row and a_press_in_a_pane_and_a_release_on_its_title_row assert the pick in the last row, and they would fail with the old arm, which sent such a release to arrange_drop. All three passed a verification run.
+- verify: R-34 and R-38: a_stack_point_that_the_rules_refuse now asserts the whole last row against the reason of the layout rules, so it fails without the reason.
+- verify: R-35: draw_mark (crates/mu-tui/src/view.rs:779-785) gives the double bars from mark.second, which arrange_view.rs:837 sets only when the block in front is the second block. The_badge_in_front_of_the_second_block_of_a_stack asserts that the front badge shows no double bars, and it passed a verification run.
+- verify: unlisted-edge: while a block is picked, a press on a pane off its points and a release on a hit cell of a point of the same pane, or a press on one point and a release on another point of the same pane, falls to the drop arm at crates/mu-tui/src/arrange.rs:800 and does nothing. D7 gives no result for a release on one point after a press elsewhere, and no scenario covers it.
 
 ## Ledger
 
@@ -394,12 +382,12 @@ None.
 | R-30 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A picked block shows a stack point on each other pane"] | resolved | resolved in round 5 from fixed b2ba15691d072ac88f49b15af3d3f94499a81082 | 4 |  |  | the requirement 'A picked block shows a stack point on each other pane' is PARTIAL: The code holds the requirement. But the only test of the scenario 'A pane with no room for the point' still passes when the inside check of points_of is removed: the cell of the point is column 81, off the screen, and the buffer clips the write (ver-2). |
 | R-31 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The touch point under the mouse lights"] | resolved | resolved in round 5 from fixed b2ba15691d072ac88f49b15af3d3f94499a81082 | 4 |  |  | the requirement 'The touch point under the mouse lights' is PARTIAL: The code holds the requirement. But in 'The mouse on an arrow', the reversed ▼ lies inside the landing area, which arrange-drop also reverses. So no test fails if the lit point gets arrange-touch and not arrange-touch-active (ver-1). |
 | R-32 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The start of arrange mode ends a drag of a border"] | resolved | resolved in round 5 from fixed b2ba15691d072ac88f49b15af3d3f94499a81082 | 4 |  |  | the requirement 'The start of arrange mode ends a drag of a border' is PARTIAL: The code holds, but the only test of the scenario "A late release saves nothing" passes with the end of the drag in start_arrange removed, because arrange_save drops the drag at Enter (ver-1). No test sends a mouse report while the mode is on after such a start, so the sentence "A later report of the mouse SHALL NOT go on with the drag." has no test that fails without it. |
-| R-33 | 5 | 6 | blocker | in-change | unmet-requirement | ["artifact",["design.md","D7: Touch points and clicks"],"in the same pane, and not on one point: a click on the pane, which picks, changes the pick or ends it"] | fixed | 0eb8c58f81488fcf10781b1f0909ce9f1d62a5be | 6 |  | severity? should-fix 0.84 | A press on a touch point and a release on a cell of the same pane that is not a point is no click on the pane. The arm of the fix for R-19 sends it to arrange_drop, which refuses the press's own pane (drop_target) and ends the drag. So nothing happens. D7 says that a release in the same pane, not on one point, is a click on the pane, and design.md records no deviation. The behaviour was the same before the fix, but the line changed for it. |
-| R-34 | 6 | 6 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/arrange.rs",2391] | fixed | 0eb8c58f81488fcf10781b1f0909ce9f1d62a5be | 6 |  | severity? should-fix 0.60 | a_stack_point_that_the_rules_refuse still passes with the reason removed. A refused change keeps the pick, so with no message the last row is the pick row ` C editor  h/j/k/l move ...`. Its label holds `editor` and no `ARRANGE`, so the assertion does not depend on the reason that the requirement asks for. |
-| R-35 | 6 | 6 | should-fix | in-change | drift | ["artifact",["design.md","D4: The frame, the badge and the large mark"],"For the picked block those two cells hold `\\u2503`, and for the second block `\\u2551`, so a pane with no frame also shows its state by a shape."] | fixed | 0eb8c58f81488fcf10781b1f0909ce9f1d62a5be | 6 |  |  | D4 gives the bars of the second block to its own badge, but draw_mark gives the double bars to the badge of the block in front of the pane of the second block. Name a block behind the front of a stack as the second block in a pane small enough for a badge: the badge of the front block, which is not the second block, shows the double bars. The fix of R-18 made the heavy bars follow mark.picked, but the double bars still follow the state of the pane. design.md records no deviation. |
-| R-36 | 6 | 6 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"The letters"] | refuted | The two tests of the row ran alone with exit code 0 in the runs file of round 6: the_letters and the_look_of_arrange_mode. The row also names the snapshot file of the second test, which is a file and not a test, so no run can name it. |  |  |  | covered row 'The letters' has no verification run |
-| R-37 | 6 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A click in arrange mode picks a block"] | fixed | 0eb8c58f81488fcf10781b1f0909ce9f1d62a5be | 6 |  |  | the requirement 'A click in arrange mode picks a block' is PARTIAL: The sentence says "WHEN the user presses and releases the left button in one pane in arrange mode, off a touch point, the client SHALL pick the block in front of that pane." Input: the layout default, 80 by 24, arrange mode on, press at column 10 of row 10 in main and release at column 60 of row 2, the title row of main. The release is Hit::Title, so arrange_release sends it to arrange_drop, which refuses the own pane, and no block is picked (ver-1). The five scenarios hold and are tested. |
-| R-38 | 6 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A click on a touch point moves the picked block"] | fixed | 0eb8c58f81488fcf10781b1f0909ce9f1d62a5be | 6 |  |  | the requirement 'A click on a touch point moves the picked block' is PARTIAL: The code holds the requirement. But the only test of the scenario 'A stack point that the rules refuse' passes with the reason removed: the refused change keeps the pick, and the pick row ` C editor ...` also contains `editor` and no `ARRANGE` (ver-2). The other five scenarios are covered. |
+| R-33 | 5 | 7 | blocker | in-change | unmet-requirement | ["artifact",["design.md","D7: Touch points and clicks"],"in the same pane, and not on one point: a click on the pane, which picks, changes the pick or ends it"] | resolved | resolved in round 7 from fixed 0eb8c58f81488fcf10781b1f0909ce9f1d62a5be | 6 |  | severity? should-fix 0.84 | A press on a touch point and a release on a cell of the same pane that is not a point is no click on the pane. The arm of the fix for R-19 sends it to arrange_drop, which refuses the press's own pane (drop_target) and ends the drag. So nothing happens. D7 says that a release in the same pane, not on one point, is a click on the pane, and design.md records no deviation. The behaviour was the same before the fix, but the line changed for it. |
+| R-34 | 6 | 7 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/arrange.rs",2391] | resolved | resolved in round 7 from fixed 0eb8c58f81488fcf10781b1f0909ce9f1d62a5be | 6 |  | severity? should-fix 0.60 | a_stack_point_that_the_rules_refuse still passes with the reason removed. A refused change keeps the pick, so with no message the last row is the pick row ` C editor  h/j/k/l move ...`. Its label holds `editor` and no `ARRANGE`, so the assertion does not depend on the reason that the requirement asks for. |
+| R-35 | 6 | 7 | should-fix | in-change | drift | ["artifact",["design.md","D4: The frame, the badge and the large mark"],"For the picked block those two cells hold `\\u2503`, and for the second block `\\u2551`, so a pane with no frame also shows its state by a shape."] | resolved | resolved in round 7 from fixed 0eb8c58f81488fcf10781b1f0909ce9f1d62a5be | 6 |  |  | D4 gives the bars of the second block to its own badge, but draw_mark gives the double bars to the badge of the block in front of the pane of the second block. Name a block behind the front of a stack as the second block in a pane small enough for a badge: the badge of the front block, which is not the second block, shows the double bars. The fix of R-18 made the heavy bars follow mark.picked, but the double bars still follow the state of the pane. design.md records no deviation. |
+| R-36 | 6 | 7 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"The letters"] | refuted | The two tests of the row ran alone with exit code 0 in the runs file of round 6: the_letters and the_look_of_arrange_mode. The row also names the snapshot file of the second test, which is a file and not a test, so no run can name it. |  |  |  | covered row 'The letters' has no verification run |
+| R-37 | 6 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A click in arrange mode picks a block"] | resolved | resolved in round 7 from fixed 0eb8c58f81488fcf10781b1f0909ce9f1d62a5be | 6 |  |  | the requirement 'A click in arrange mode picks a block' is PARTIAL: The sentence says "WHEN the user presses and releases the left button in one pane in arrange mode, off a touch point, the client SHALL pick the block in front of that pane." Input: the layout default, 80 by 24, arrange mode on, press at column 10 of row 10 in main and release at column 60 of row 2, the title row of main. The release is Hit::Title, so arrange_release sends it to arrange_drop, which refuses the own pane, and no block is picked (ver-1). The five scenarios hold and are tested. |
+| R-38 | 6 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A click on a touch point moves the picked block"] | resolved | resolved in round 7 from fixed 0eb8c58f81488fcf10781b1f0909ce9f1d62a5be | 6 |  |  | the requirement 'A click on a touch point moves the picked block' is PARTIAL: The code holds the requirement. But the only test of the scenario 'A stack point that the rules refuse' passes with the reason removed: the refused change keeps the pick, and the pick row ` C editor ...` also contains `editor` and no `ARRANGE` (ver-2). The other five scenarios are covered. |
 
 ## Reviewed files
 
@@ -416,8 +404,8 @@ None.
 | crates/mu-config/src/theme.rs | d4ce46c507448c214903e27dc57973059fb32f7a | sha256:01ca07671f8bb2c2c795b38610f79f112550a3aeb617714aa892087c08d84972 |
 | crates/mu-config/tests/theme.rs | b77ec4de70af9b5bd0876fd34af995c35bb37b04 | sha256:ceb12bf6d684817e46c3a2d3f8058972682826e2639edf3f8eec0fe193490ab1 |
 | crates/mu-tui/Cargo.toml | f34776602b7224904a30ff510f741e7f355a72cf | sha256:332839472a54d6cc868ce94eb60530249fc8e3d4855ef83e2e2c1b869450214e |
-| crates/mu-tui/src/arrange.rs | 7edd715e2cada8582ab9c35777a3945aed251272 | sha256:979485ed105d522ad0f04027cefa1d4750f349f85c9b04f5e215d51ae3ae37a1 |
-| crates/mu-tui/src/arrange_view.rs | 360654aaba553f2d2b85aa992c9e42ced4482105 | sha256:0d5c708e8a2ccc797fe229911814f468c0a7dd0dd516f5833dd4edbf4b0a1d4b |
+| crates/mu-tui/src/arrange.rs | f1bef8267d2bc3056f14c439428bd29c3f0cb5ed | sha256:e7c1b060867a29092ab9d11184ca0ede0b9efdf3215d2454cb3f385ce6da12ca |
+| crates/mu-tui/src/arrange_view.rs | cadf527f6af8678462ebc4f708821d1bac82df2b | sha256:d47716a2346ac916b0c5183bb86bec41d4da270815803713bd29c7ece83b582f |
 | crates/mu-tui/src/config.rs | 55844b6e57806dba47dad52f5a48dad73f759283 | sha256:c947913ef50e12d065405edbc21486fb7ff55fd1ee2afb60208d9305aa14d7ad |
 | crates/mu-tui/src/geometry.rs | 4d7392f6566e7b483cc4ac768f35299c4dbb2200 | sha256:3b9d7eb93478c67300689e2f784c4a36ed17e522d4b77327a57f0e9463877847 |
 | crates/mu-tui/src/keymap.rs | eb406fb25b8984fc436ba7d7fef6e80eaff72047 | sha256:40667ebd1b6481f1d3b60157cf7857eff4c5b61ac436f0d0dfc03c368940247a |
@@ -427,9 +415,9 @@ None.
 | crates/mu-tui/src/probe.rs | a5d3356e2f572a89443ba871eaf841d7dfbd023b | sha256:62582926acac6305cbfa4f3d08bc4f10831564b660c0b8f3ed448d789bfb08e6 |
 | crates/mu-tui/src/registry.rs | 6c16f44dd0e4aa801ba2daccf35ad0afe15675d9 | sha256:565e9f15926ea85a53abd02f8c2885c4280bde846fef5a9b1cd02a53a04f988f |
 | crates/mu-tui/src/update.rs | 2f801d7bf4e5eaa9bcd766fd7634cf5833d7f8c4 | sha256:ef6c59a04e252855e6b810aedd026c327a3a2ccf2bd543f31e1f3555cfb15309 |
-| crates/mu-tui/src/view.rs | cd72ba0969a65b4d0a5e76c1865ea7672c9dc1fb | sha256:797ee54c38d8c1bd5dd91c25a6e2d9507132dd37b88f2baa005427d574f2b997 |
+| crates/mu-tui/src/view.rs | 2219090f4083d601da34dc7db2bb98a7da8171e4 | sha256:29c651d218e5890214630ff45604b5e7d2caf97dbd1639a053da0bcb3cba564e |
 | crates/mu-tui/tests/arrange.proptest-regressions | 2d68e5b238b5c74f618d7200413f4a853cc35c57 | sha256:dd72202f72b493c08c4c70f2d0acd9239d8aad0fa671ef55230c35bae73d2f8a |
-| crates/mu-tui/tests/arrange.rs | cae232a97fe88726113be18e6be546d96186f8d8 | sha256:fbdcada205ea027fe6f21b247297be0719d695cbef25aaa22d96e0f27d965e0d |
+| crates/mu-tui/tests/arrange.rs | 6b90adb96b9b4056309074ba6351ccd7c90c28e1 | sha256:dced317074b23cbe2632b307deac9ff4dce8b053524d30b4b56575e3e12c68b3 |
 | crates/mu-tui/tests/keymap.rs | 943dbc2d3742bd4b7f97e432e2967d6281b6b474 | sha256:cca675357d514d2fc0be25a870aea8d87d80a78b52c9825a2d5ccfaafbee1b66 |
 | crates/mu-tui/tests/snapshots/arrange__the_look_of_a_pick.snap | 0ad9c77e3c5579c112c9e2a81ab8419183c5f4a3 | sha256:211b1cd24ef6e35dd16476ebb3ca6480aae5043ddf0242e0b81a6e4937e63c73 |
 | crates/mu-tui/tests/snapshots/arrange__the_look_of_a_second_block.snap | ad7b3ce3fcc87c3007288d0a401481d99dbe2f2e | sha256:eb8d76f15a7db40a4257954736c3e3d3d5c5cb4e35a93641a39a24adf4c24fa4 |
