@@ -87,13 +87,11 @@ Each built-in type SHALL set `names.pages`, so that the server finds the other p
 - **GIVEN** the game `alpha` extends `evennia`
 - **WHEN** the user runs `mu world match alpha/aria --pages --config <dir>` with these stdin lines
   - `Account Bob pages: hi`
+  - `Account Bob pages: Bob waves`
+  - `You paged Bob with: 'hi'.`
   - `You paged Bob, Carol with: 'hi'.`
-  - `From afar, Bob pages: hi`
-  - `From afar, (To Aria and Carol), Bob pages: hi`
-  - `To (Bob, Carol) you paged: 'hi'`
-  - `Long distance to Bob: Aria waves`
   - `Bob whispers: "hi"`
-- **THEN** the first fields of the lines on stdout are, in order: `Bob`, `Bob+Carol`, `Bob`, `Carol+Bob`, `Bob+Carol`, `Bob`, and an empty field
+- **THEN** the first fields of the lines on stdout are, in order: `Bob`, `Bob`, `Bob`, `Bob+Carol`, and an empty field
 
 #### Scenario: Pages of AresMUSH
 - **GIVEN** the game `alpha` extends `aresmush`
