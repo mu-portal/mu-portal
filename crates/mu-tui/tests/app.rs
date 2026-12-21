@@ -7986,11 +7986,11 @@ fn the_hint_after_the_leader() {
     press_all(&mut app, &[ctrl_g()]);
     assert_eq!(
         statusline(&app),
-        "leader: w Worlds  e Editor  p Blocks  l more  s more  h help-toggle  c commands-"
+        "leader: w Worlds  e Editor  p Blocks  t Blocks  l more  s more  h help-toggle  c"
     );
     assert!(
         mu_tui::statusline::row(&app, 200).starts_with(
-            "leader: w Worlds  e Editor  p Blocks  l more  s more  h help-toggle  c commands-toggle"
+            "leader: w Worlds  e Editor  p Blocks  t Blocks  l more  s more  h help-toggle  c commands-toggle"
         ),
         "{}",
         mu_tui::statusline::row(&app, 200)

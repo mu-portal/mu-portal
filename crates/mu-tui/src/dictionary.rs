@@ -12,7 +12,7 @@ pub const NOUNS: &[(Group, &[&str])] = &[
     (Group::Scroll, &["scroll"]),
     (Group::Search, &["search", "search-quote"]),
     (Group::Worlds, &["world", "players"]),
-    (Group::Blocks, &["block", "pane", "output"]),
+    (Group::Blocks, &["block", "pane", "output", "tab"]),
     (Group::Layouts, &["layout", "plan", "quiet"]),
     (Group::Arrange, &["arrange"]),
     (Group::Modal, &["modal"]),

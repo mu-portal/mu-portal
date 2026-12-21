@@ -1207,3 +1207,102 @@ proptest! {
         }
     }
 }
+
+/// The streams and the other persons of a line for the tabs: each stream is `chan-a`, `chan-b`,
+/// `chan-c`, `pages` or `main`, and each person is one of three names, in any case.
+fn tab_line() -> impl Strategy<Value = (Vec<&'static str>, Vec<&'static str>)> {
+    (
+        prop::sample::subsequence(vec!["chan-a", "chan-b", "chan-c", "pages", "main"], 1..=3),
+        prop::sample::subsequence(vec!["Bob", "bob", "Ann", "Cy"], 0..=3),
+    )
+}
+
+/// The texts of the pane `pane` of `rig`, and how often each one shows.
+fn text_counts(rig: &Rig, pane: PaneId) -> BTreeMap<String, usize> {
+    let mut counts = BTreeMap::new();
+    for (_, text) in rig.lines(pane) {
+        *counts.entry(text).or_default() += 1;
+    }
+    counts
+}
+
+proptest! {
+    #[test]
+    fn each_line_is_in_all_and_in_its_tabs(lines in prop::collection::vec(tab_line(), 1..30)) {
+        let rig = Rig::with_groups(
+            &[
+                "output",
+                "editor below main",
+                "output as comms right of main",
+                "output as talk below comms",
+            ],
+            &[
+                ("comms", &["chan-*"], &[], "stream"),
+                ("talk", &["pages"], &[], "player"),
+            ],
+        );
+        for (at, (streams, persons)) in lines.iter().enumerate() {
+            rig.page(ARIA, &format!("l{at}"), streams, persons);
+        }
+        let snapshot = rig.snapshot();
+        for (id, stream_tabs) in [("comms", true), ("talk", false)] {
+            let pane = snapshot.pane_of(&mu_config::layout::BlockId::new(id).expect("an id"));
+            let Some(pane) = pane else { continue };
+            let info = snapshot.panes.iter().find(|info| info.id == pane).expect("the pane");
+            let keyed: BTreeSet<Vec<String>> = lines
+                .iter()
+                .flat_map(|(streams, persons)| {
+                    if stream_tabs {
+                        let chans = streams.iter().filter(|stream| stream.starts_with("chan-"));
+                        chans.map(|stream| vec![(*stream).to_owned()]).collect::<Vec<_>>()
+                    } else if streams.contains(&"pages") && !persons.is_empty() {
+                        let mut key: Vec<String> =
+                            persons.iter().map(|name| name.to_lowercase()).collect();
+                        key.sort();
+                        key.dedup();
+                        vec![key]
+                    } else {
+                        Vec::new()
+                    }
+                })
+                .collect();
+            let tabbed: BTreeSet<Vec<String>> = info.tabs[1..]
+                .iter()
+                .map(|tab| {
+                    let mut names: Vec<String> = tab.name.split('+').map(str::to_lowercase).collect();
+                    names.sort();
+                    names
+                })
+                .collect();
+            prop_assert_eq!(&tabbed, &keyed, "the tabs of {}", id);
+            for tab in &info.tabs {
+                let counts = text_counts(&rig, tab.pane);
+                for (at, (streams, persons)) in lines.iter().enumerate() {
+                    let shown = if stream_tabs {
+                        streams.iter().any(|stream| stream.starts_with("chan-"))
+                    } else {
+                        streams.contains(&"pages")
+                    };
+                    let mut key: Vec<String> = persons.iter().map(|name| name.to_lowercase()).collect();
+                    key.sort();
+                    key.dedup();
+                    let tab_key: Vec<String> = {
+                        let mut names: Vec<String> =
+                            tab.name.split('+').map(str::to_lowercase).collect();
+                        names.sort();
+                        names
+                    };
+                    let wanted = if tab.name == "all" {
+                        shown
+                    } else if stream_tabs {
+                        streams.contains(&tab.name.as_str())
+                    } else {
+                        shown && key == tab_key
+                    };
+                    let count = counts.get(&format!("l{at}")).copied().unwrap_or_default();
+                    prop_assert_eq!(count, usize::from(wanted), "l{} in {} of {}", at, &tab.name, id);
+                }
+            }
+        }
+    }
+}

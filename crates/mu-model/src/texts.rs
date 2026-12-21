@@ -4,6 +4,8 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use mu_config::layout::BlockId;
+
 use crate::edge::{FoundLine, Held, Level, Owner, QuotePlan, Returned, SendMode, WorldStatus};
 use crate::history::History;
 use crate::input::Effect;
@@ -20,6 +22,44 @@ pub(crate) fn no_world(what: &str) -> String {
 /// The text of a notice for a name that no world that shows has.
 pub(crate) fn unknown_world(world: &str) -> String {
     format!("no world is named {world}")
+}
+
+/// The warning of a command of a tab when the tab on the screen changed.
+pub(crate) const TAB_CHANGED: &str =
+    "the tab on the screen changed first, so this command sent nothing";
+
+/// The warning of `/tab-next` with no pane of a group on the screen.
+pub(crate) fn no_tabs() -> String {
+    "the screen shows no tabs, so /tab-next changed nothing".to_owned()
+}
+
+/// The warning of `/tab-send` with no text.
+pub(crate) fn reply_without_text() -> String {
+    "/tab-send needs a text, so it sent nothing".to_owned()
+}
+
+/// The warning of `/tab-send` with the panes of persons `panes` on the screen, none or more than
+/// one.
+pub(crate) fn persons_panes(panes: &[BlockId]) -> String {
+    if panes.is_empty() {
+        return "no pane on the screen has group = \"player\", so /tab-send sent nothing"
+            .to_owned();
+    }
+    let ids: Vec<String> = panes.iter().map(ToString::to_string).collect();
+    format!(
+        "the panes {} each have group = \"player\", so /tab-send sent nothing",
+        ids.join(" and ")
+    )
+}
+
+/// The warning of `/tab-send` with the tab `all` in front.
+pub(crate) fn all_in_front() -> String {
+    "the tab all is in front, so /tab-send sent nothing; show the tab of a person first".to_owned()
+}
+
+/// The warning of `/tab-send` for the world `world` with no page form.
+pub(crate) fn no_page_form(world: &str) -> String {
+    format!("{world} has no page form in names.reply, so /tab-send sent nothing")
 }
 
 impl State {

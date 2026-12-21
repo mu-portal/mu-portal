@@ -15,7 +15,7 @@ use crate::tls::Fingerprint;
 
 use super::error::{ConfigError, FieldError};
 use super::layer::{Layer, LayerFields, Trust, WhoFields};
-use super::{MatchKib, Quote, ReplyForm};
+use super::{MatchKib, Quote};
 
 /// The text of a `login.secret` that names a secret of the server itself.
 pub(crate) const SERVER_SECRET: &str =
@@ -473,7 +473,8 @@ fn check_fields(fields: &LayerFields) -> Result<(), FieldError> {
         check_name_commands(names.commands.as_deref().unwrap_or_default())?;
         name_patterns(names.patterns.as_deref().unwrap_or_default())?;
         page_patterns(names.pages.as_deref().unwrap_or_default())?;
-        ReplyForm::new(names.reply.as_deref().unwrap_or_default())?;
+        mu_config::ReplyForm::new(names.reply.as_deref().unwrap_or_default())
+            .map_err(|reason| FieldError::new("names.reply", reason))?;
         if let Some(who) = &names.who {
             check_who(who)?;
         }

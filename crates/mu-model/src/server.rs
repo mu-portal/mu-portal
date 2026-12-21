@@ -207,6 +207,9 @@ impl State {
         } else {
             Streams::from_wire(&event.streams)
         };
+        // The layout gets its id before the line finds its tabs, so a new id drops the old tabs
+        // before the line arrives, and never after it.
+        self.layout_id();
         let (keys, missing) = self.route(Some(&id), streams.names());
         if (lost || self.is_news(index, event, &streams, &keys)) && self.session.mark_unseen(index)
         {
@@ -238,11 +241,15 @@ impl State {
                 Vec::new()
             };
             for key in &keys {
-                for text in &rows {
-                    self.push_to(key, &owner, kind, text);
-                }
-                for url in &images {
-                    self.push_to(key, &owner, LineKind::Image { event: event.seq }, url);
+                let all = self.pane_at(key);
+                let tabs = self.tab_panes(key, &id, streams.names(), &event.page_names);
+                for pane in std::iter::once(all).chain(tabs) {
+                    for text in &rows {
+                        self.push_at(pane, &owner, kind, text);
+                    }
+                    for url in &images {
+                        self.push_at(pane, &owner, LineKind::Image { event: event.seq }, url);
+                    }
                 }
             }
         }

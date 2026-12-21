@@ -3,10 +3,11 @@
 
 use crate::command::{self, Parse};
 use crate::edge::{
-    Arg, ArgKind, Command, EntryCall, EntryInfo, Front, Level, Seen, SendMode, Sent,
+    Arg, ArgKind, Command, EntryCall, EntryInfo, Front, Level, Seen, SendMode, Sent, TabFront,
 };
 use crate::input::{Effect, NextLayout};
 use crate::state::State;
+use crate::texts::TAB_CHANGED;
 use crate::texts::{no_world, unknown_world};
 
 /// An entry that each client has. A key of a client and a typed command both run it.
@@ -154,6 +155,18 @@ pub const SHARED_ENTRIES: &[SharedEntry] = &[
     plain("pane-next", "show the next block of a stack", |_| {
         Command::PaneNext
     }),
+    plain(
+        "tab-next",
+        "show the next tab of the first pane with tabs",
+        |_| Command::TabNext,
+    ),
+    with_arg(
+        "tab-send",
+        "send a page to the persons of the tab in front",
+        ArgKind::Text,
+        false,
+        |text| Command::TabSend(text.unwrap_or_default()),
+    ),
     with_arg(
         "layout-use",
         "set the layout of this device",
@@ -283,6 +296,12 @@ enum Needs {
     /// The command runs only on the layout that the client showed. If it does not run, a warning
     /// says so.
     LayoutOrWarning,
+    /// The command runs only on the layout and the tabs that the client showed. If it does not
+    /// run, it says nothing.
+    Tab,
+    /// The command runs only on the layout and the tabs that the client showed. If it does not
+    /// run, a warning says so.
+    TabOrWarning,
 }
 
 impl Needs {
@@ -304,6 +323,8 @@ impl Needs {
             | Command::LayoutForget
             | Command::LayoutNext => Self::LayoutOrWarning,
             Command::PaneNext | Command::PaneFront(_) => Self::Layout,
+            Command::TabNext | Command::TabFront(_) => Self::Tab,
+            Command::TabSend(_) => Self::TabOrWarning,
             // An output with no field and a quiet with no value print, as `State::output` and
             // `State::quiet` read them. A use names its layout.
             Command::Output(_)
@@ -346,6 +367,13 @@ impl State {
                 if let Checked::Run(command) = &checked
                     && !self.has_its_layout(seen, command)
                 {
+                    return Sent::Refused;
+                }
+                // A reply that cannot go stays in its editor, and the history does not take it.
+                if let Checked::Run(Command::TabSend(text)) = &checked
+                    && let Err(reason) = self.reply_check(text)
+                {
+                    self.hint(Level::Warning, &reason);
                     return Sent::Refused;
                 }
                 if let Some(index) = world.and_then(|world| self.session.find(world))
@@ -449,16 +477,22 @@ impl State {
     /// layout are the ones of `seen`. If not, a warning can say so.
     fn has_its_layout(&mut self, seen: &Seen, command: &Command) -> bool {
         let needs = Needs::of(command);
-        if needs == Needs::Nothing
-            || (self.focused() == seen.focus.as_deref() && self.layout_id() == seen.layout)
-        {
+        if needs == Needs::Nothing {
             return true;
         }
-        if needs == Needs::LayoutOrWarning {
-            self.hint(
+        let layout = self.focused() == seen.focus.as_deref() && self.layout_id() == seen.layout;
+        let tabs = !matches!(needs, Needs::Tab | Needs::TabOrWarning)
+            || (layout && self.has_its_tabs(seen, command));
+        if layout && tabs {
+            return true;
+        }
+        match needs {
+            Needs::LayoutOrWarning => self.hint(
                 Level::Warning,
                 "the layout on the screen changed first, so this command changed nothing",
-            );
+            ),
+            Needs::TabOrWarning => self.hint(Level::Warning, TAB_CHANGED),
+            Needs::Nothing | Needs::Layout | Needs::Tab => {}
         }
         false
     }
@@ -517,6 +551,9 @@ impl State {
             Command::LayoutEdit(text) => self.layout_edit(&text),
             Command::LayoutUseWorld(name) => self.world_layout(Some(&name)),
             Command::LayoutForget => self.world_layout(None),
+            Command::TabNext => self.tab_next(),
+            Command::TabFront(TabFront { block, tab }) => self.tab_front(&block, tab),
+            Command::TabSend(text) => self.tab_send(&text),
         }
     }
 

@@ -39,13 +39,35 @@ pub enum Owner {
     Worlds(Vec<String>),
 }
 
-/// The name of an output pane or an editor: its owner and the id of its block.
+/// The name of an output pane or an editor: its owner and the id of its block, and for the pane of
+/// a tab, the key of the tab.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PaneKey {
     /// The owner.
     pub owner: Owner,
     /// The id of the block.
     pub id: BlockId,
+    /// The key of the tab, or none for the pane of the output, which is the tab `all`.
+    pub tab: Option<TabKey>,
+}
+
+/// What the lines of a tab share: the world of the line in a pane of an output with `worlds`, and
+/// the stream or the set of the other persons.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct TabKey {
+    /// The world of the lines, or none in a pane of one world.
+    pub world: Option<String>,
+    /// The stream or the set of persons.
+    pub part: TabPart,
+}
+
+/// The part of a tab key that its group gives.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum TabPart {
+    /// The name of a stream, for `group = "stream"`.
+    Stream(String),
+    /// The names of the other persons in lower case and in sorted order, for `group = "player"`.
+    Persons(Vec<String>),
 }
 
 /// The id of an output pane. It names one pane while the core lives.
@@ -367,6 +389,17 @@ pub struct Seen {
     pub alert: Option<AlertId>,
     /// The id of the layout.
     pub layout: LayoutId,
+    /// The tab in front of each pane with a group that showed.
+    pub tabs: Vec<ShownTab>,
+}
+
+/// The tab in front of a pane with a group, as a client showed it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShownTab {
+    /// The block in front of the pane.
+    pub block: BlockId,
+    /// The tab in front.
+    pub tab: TabId,
 }
 
 /// A world with a returned text. It can be a world that left the list, so that
@@ -464,7 +497,32 @@ pub struct PaneInfo {
     pub key: PaneKey,
     /// The numbers of its lines.
     pub bounds: Bounds,
+    /// The tabs of the pane, with the tab `all` first, or none for a pane whose output has no
+    /// group.
+    pub tabs: Vec<TabInfo>,
 }
+
+/// A tab of a pane.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TabInfo {
+    /// The id of the tab.
+    pub id: TabId,
+    /// The name of the tab: `all`, a stream, or names joined by `+`, after the character part of
+    /// the world and `:` in a pane of an output with `worlds`.
+    pub name: String,
+    /// The world of the key, in a pane of an output with `worlds`.
+    pub world: Option<String>,
+    /// Whether the tab is in front.
+    pub front: bool,
+    /// The pane that holds the lines of the tab.
+    pub pane: PaneId,
+}
+
+/// The id of a tab. It names one tab while the core lives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TabId(u64);
+
+counts_up!(TabId);
 
 /// A notice that shows now.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -744,6 +802,22 @@ pub enum Command {
     LayoutUseWorld(String),
     /// Remove the layout of the current world, so the layout of its game or device shows.
     LayoutForget,
+    /// Show the next tab of the first pane on the screen with tabs, after the last tab the tab
+    /// `all`.
+    TabNext,
+    /// Show a tab of a pane.
+    TabFront(TabFront),
+    /// Send this text as a page to the persons of the tab in front of the pane of persons.
+    TabSend(String),
+}
+
+/// A tab to show: the block in front of its pane, and the id of the tab.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TabFront {
+    /// The block in front of the pane.
+    pub block: BlockId,
+    /// The tab.
+    pub tab: TabId,
 }
 
 /// The matches of the word under the cursor of a command or of a list of names.
