@@ -143,13 +143,14 @@ The echo of each line that you send is in the stream `sent`. `default` shows tha
 
 A stream is a named set of lines. The lines of a world are in the stream `main`, and the notices of the client are in the stream `notices`. The line rules of the server send a line of a game to other streams. The guide [The configuration](/guides/configuration/#line-rules) describes the rules.
 
-A layout file says what an output shows in a table `[outputs.<id>]`, where `<id>` is the id of the output. A table has three fields, and each of them is optional:
+A layout file says what an output shows in a table `[outputs.<id>]`, where `<id>` is the id of the output. A table has four fields, and each of them is optional:
 
 | Field | Meaning | Without it |
 |---|---|---|
 | `show` | The patterns of the streams that the output shows | The stream with the name of the id. `main` shows `main` and `notices` |
 | `omit` | The patterns of the streams that the output leaves out | No stream is left out |
 | `worlds` | The patterns of the worlds whose streams the output shows, in one pane. `main` cannot set it | The current world |
+| `group` | `stream` or `player`: the output puts its lines in [tabs](#tabs-of-a-group), one for each stream or for each set of other persons | No tabs |
 
 - A pattern is a glob: `*` matches any text and `?` matches one character. It has the characters of a stream name, `*` and `?`, at most 64 of them, and it starts with no digit. It cannot be a word of the sentences.
 - A pattern of `worlds` matches the whole id of a world, such as `alpha/aria`. `*` matches any text, `/` too, and `?` matches one character. It has the characters of a world id, `*` and `?`, at most 129 of them. A pattern with no `*` and no `?` is a whole world id. mu turns each upper-case letter to lower case. A pattern that matches no world is no error.
@@ -233,11 +234,65 @@ A notice that is about no world shows in each output with `worlds` that shows th
 
 A line of a world goes only to the outputs that the layout of that world names. Each id and list has its own pane: if two layouts give the id `comms` two different lists, the screen has two panes of `comms`, and each world shows the pane of its own layout. If the current world has a layout with no such output, the pane does not show.
 
+### Tabs of a group
+
+An output with `group` puts its lines in tabs. The first tab is `all`, and it shows each line of the output, as an output with no `group` does. Each other tab shows only the lines of one key, in the order of their arrival:
+
+- With `group = "stream"`, the key is a stream. A line shows in the tab of each of its streams that the output shows. The name of the tab is the name of the stream, such as `chan-public`.
+- With `group = "player"`, the key is the set of the other persons of a page, as the page patterns of the world find them. The guide [The configuration](/guides/configuration/#the-names-of-players) describes the page patterns. The order of the names and their case do not change the key, and the tab keeps the spelling of its first line. The name of the tab joins the names with `+`, such as `Jo Ann+Bob`. A line that names no other person, such as a whisper, shows only in `all`.
+
+A tab comes with the first line of its key. In an output with `worlds`, the world is part of the key, so one person in two worlds has two tabs. The name of such a tab starts with the character part of the world id and `:`, such as `aria:Bob`. A notice of the client shows only in `all`.
+
+The pane of an output with `group` always has a title row, also when it is the one output on the screen. The title row shows the ids of the blocks of the pane, then ` | `, then the name of each tab. The name of the tab that shows is in square brackets:
+
+```text
+[pages] | all [Bob] Jo Ann+Bob
+```
+
+A click on the name of a tab shows that tab. `tab-next`, with the default key `leader t n`, shows the next tab of the first pane with a group, in the order of the lines of the plan, and after the last tab `all` again. `pane-next` steps only the blocks of a stack, never a tab.
+
+A pane keeps at most 32 tabs beside `all`. A line whose key gets no tab past that limit shows only in `all` and in the other tabs of its keys. The tabs stay until the client stops or the layout on the screen changes. Each change of the layout on the screen drops each tab but `all` with its lines: an edit such as `/output-set`, another layout with `/layout-use`, or a current world with another layout. Later lines make new tabs. A new client makes the tabs from the lines that it loads from the journal.
+
+`/output-set pages group player` sets the field, and `/output-set pages group none` removes it. `mu layout output-set` takes the same values with the flag `--group`.
+
+#### Reply from a tab
+
+`tab-send <text>` sends a page to the persons of the tab that shows. It takes the one pane on the screen with `group = "player"` in front, writes the page form of the world of the tab with the names and the text, and sends the result to that world as a typed line. The page form is the key `names.reply` of the world, such as `page {names}={text}`, and the names are joined by `, `. The guide [The configuration](/guides/configuration/#the-names-of-players) describes the key. For example, with the tab `Bob` in front, `/tab-send see you` sends `page Bob=see you`. An input script of the world can still change the line, as for each typed line.
+
+`tab-send` sends nothing, gives a warning that names the reason and keeps the text in the editor in each of these cases:
+
+- It has no text.
+- No pane on the screen has an output with `group = "player"` in front, or two such panes are on the screen.
+- The tab `all` is in front.
+- The world of the tab has no page form, because its `names.reply` is empty.
+- The tab on the screen changed before the command arrived.
+
+This example puts the pages of every world beside `main`, with one tab for each person:
+
+```toml
+# clients/layouts/talk.toml
+place = [
+  "output",
+  "tabs above main",
+  "editor below main",
+  "statusline below editor",
+  "output as pages right of main, 40%",
+]
+quiet = ["sent"]
+
+[outputs.pages]
+show = ["pages"]
+worlds = ["*"]
+group = "player"
+```
+
+Run `/layout-use talk`. When Bob pages you, the title row of the pane shows `[pages] | [all] aria:Bob`. Press `leader t n` to show the tab `aria:Bob`, then type `/tab-send hi` to page Bob from the world of the tab.
+
 ### A layout file of an older build
 
 An older build wrote `all_worlds = true` in place of `worlds = ["*"]`. The client skips a layout file with `all_worlds`, and the notice of the server, `mu layout list` and `mu doctor` name the step `output-worlds`. Run `mu migrate --apply` to move the file. It writes `worlds = ["*"]` in place of `all_worlds = true`, removes `all_worlds = false`, and keeps the old text as `<file>.before-output-worlds`. The guide [mu doctor](/guides/doctor/) describes the migration.
 
-With more than one `output` on the screen, each pane of outputs shows a title row with the id of each of its blocks. The id in square brackets is the block that shows.
+With more than one `output` on the screen, each pane of outputs shows a title row with the id of each of its blocks. The id in square brackets is the block that shows. A pane whose output has `group` shows its title row in each case, with its tabs after ` | `.
 
 ## Several editors
 

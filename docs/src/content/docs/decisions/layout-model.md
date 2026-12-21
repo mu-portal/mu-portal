@@ -9,7 +9,7 @@ sidebar:
 
 The screen of the client is made of blocks. A block is one part of the screen: `tabs`, `output`, `editor` or `statusline`. One catalog in the `mu-config` crate names each block, how many times a layout can hold it, and how it gets its size.
 
-A layout is a plan: an ordered list of lines. Each line places one block. Beside the plan, a layout can hold the list `quiet`, the streams that give no notice when no output shows them, and a table for each output that needs one. A table holds `show`, `omit` and `worlds`, the patterns of the worlds that the output shows in one pane.
+A layout is a plan: an ordered list of lines. Each line places one block. Beside the plan, a layout can hold the list `quiet`, the streams that give no notice when no output shows them, and a table for each output that needs one. A table holds `show`, `omit`, `worlds`, the patterns of the worlds that the output shows in one pane, and `group`.
 
 ```text
 1. output
@@ -32,6 +32,8 @@ The plan is the layout. The server stores the plan, the API carries it, and the 
 Each block has an id. The id is the name of the block, or the word after `as`. The one exception is `output`, whose id is `main`. Commands, anchors and API calls name a block by its id. An id is written in the line, so no change to another line changes it. mu turns each upper-case letter of an id to lower case.
 
 An output shows the streams that the `show` of its table names, less the streams that its `omit` names. With no `show`, it shows the stream with the name of its id, and `main` shows `main` and `notices`. The id `main` gives the block no other role. A line goes to each output that shows it. So no block takes the lines of another block, and a hide or a move never sends lines to a new pane. A layout holds at most one `main`, and it can hold none, for example on a second screen that shows only side streams. Each layout must hold an output that shows `notices`, so each notice has an output. In a layout with no `main`, a line in the stream `main` gives the notice of a stream with no output, unless `main` is quiet. The pane of a world is the pane that the scroll keys, the alert bar and the hint use. It is the pane of `main`, or with no `main`, the pane of the output on the lowest-numbered output line, or of the block in front of its stack. The echo of a send is in the stream `sent`, which `default` shows in no pane. Its `quiet` list stops the notice about it.
+
+A table can set `group` to `stream` or `player`. Then the pane of the output has tabs: the tab `all` with each line of the output, and one tab for each stream, or for each set of other persons of a page. The tabs come from the lines, so a layout stores only the field and no tab. The guide [Layouts](/guides/layouts/#tabs-of-a-group) describes them.
 
 A sentence says where a block is, and a table says what it shows. So a move of a block never changes its streams, and a change of the streams never changes a line.
 

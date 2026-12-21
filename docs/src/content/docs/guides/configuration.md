@@ -447,6 +447,34 @@ Bob	Bob pages: hi
 	hello
 ```
 
+### Pages and replies
+
+Two more keys of `[names]` serve the [tabs of a group](/guides/layouts/#tabs-of-a-group): `pages` finds the other persons of a page, and `reply` is the page form that `tab-send` writes. A built-in type sets both for its server. If a game has its own page format, set them in its game file:
+
+```toml
+# games/alpha.toml
+[names]
+reply = "page {names}={text}"
+pages = [
+  '''^(?:To \(([^)]*)\), )?([^,:="]+?) pages: ''',
+  '''^You paged \(?([^)']+?)\)? with ''',
+]
+```
+
+- `reply` is a text of at most 128 characters. It holds `{names}` one time and then `{text}` one time, no other `{` or `}`, and no control character. `tab-send` puts the names of the tab, joined by `, `, in place of `{names}`, and its text in place of `{text}`. An empty text means that the world has no page form, so `tab-send` refuses to send to it.
+- `pages` holds at most 32 regexes in the syntax of a line rule, and each one has a group 1. mu tries them in order on each line from the game, and the first one that matches decides. Each group of the match that took part gives a list of names, which commas and the word ` and ` split. mu trims the spaces, removes a text in parentheses or in angle brackets at the end of a name, such as the alias in `Bob(B)`, and leaves out your own character. A name follows the rules of a name above.
+
+A later layer replaces the whole value of each key. `mu world show` prints both keys with the layer that gave each. A value that breaks a rule is an error that names the file and the field. The type `tinymux` sets `reply = "page {names}={text}"`, and `pennmush` and `rhostmush` take it from `tinymux`. The types `evennia` and `aresmush` set the same form. The server finds the names of a page when it sends a line to a client, and it does not keep them in the journal.
+
+`mu world match --pages` shows what the page patterns find. For each line of stdin, it prints the names joined by `+`, or nothing, a tab, and the line. It runs no line rule, and it cannot run together with `--names`:
+
+```text
+$ printf 'Bob pages: hi\nTo (Aria, Jo Ann), Bob pages: yes\nhello\n' | mu world match alpha/aria --pages
+Bob	Bob pages: hi
+Jo Ann+Bob	To (Aria, Jo Ann), Bob pages: yes
+	hello
+```
+
 ### The list of the players
 
 The client also completes the names of the players that are online. The table `[names.who]` tells mu how to ask the game for them. A built-in type sets it for the stock reply of its server.

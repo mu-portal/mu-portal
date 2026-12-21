@@ -35,7 +35,7 @@ The dictionary is the list of the nouns of each group and the list of the verbs.
 | Scroll | `scroll` |
 | Search | `search`, `search-quote` |
 | Worlds | `world`, `players` |
-| Blocks | `block`, `pane`, `output` |
+| Blocks | `block`, `pane`, `output`, `tab` |
 | Layouts | `layout`, `plan`, `quiet` |
 | Arrange | `arrange` |
 | Modal | `modal` |
@@ -150,7 +150,7 @@ The worlds of the server and the players of a game.
 
 ### Blocks
 
-The blocks of the screen, the panes that hold them and the outputs.
+The blocks of the screen, the panes that hold them, the outputs and the tabs of an output with a group.
 
 | Command | Argument | Contexts | Default keys | Command line | What it does |
 |---|---|---|---|---|---|
@@ -158,7 +158,9 @@ The blocks of the screen, the panes that hold them and the outputs.
 | `block-hide` | `<block id>` | none |  | yes | Take a block off the screen |
 | `block-size` | `<text>` | none |  | yes | Set the size of a block: its id, then 30%, 12, max 3 or fill |
 | `pane-next` |  | panes | `leader p n` | yes | Show the next block of a stack |
-| `output-set` | `<text>` | none |  | yes | An output: its id, then show or omit, or worlds with patterns, all or current |
+| `tab-next` |  | panes | `leader t n` | yes | Show the next tab of the first pane with tabs |
+| `tab-send` | `[text]` | panes |  | yes | Send a page to the persons of the tab in front |
+| `output-set` | `<text>` | none |  | yes | An output: its id, then show, omit, worlds or group, then its value |
 
 ### Layouts
 
