@@ -11,7 +11,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block as Boxed, BorderType, Clear, LineGauge, Paragraph};
 
-use crate::arrange_view::{Form, FrameKind, Mark, PaneState, PaneView};
+use crate::arrange_view::{Form, FrameKind, KEY_GAP, Mark, PaneState, PaneView, Row, SEPARATOR};
 use crate::editor::Editor;
 use crate::entry_view::filter_line;
 use crate::geometry::{
@@ -860,11 +860,47 @@ fn draw_arrange(model: &Model, solved: &Solved, frame: &mut Frame) {
         let part = rect(crate::arrange::drop_area(pane.area, drop));
         frame.buffer_mut().set_style(part, reversed);
     }
+    draw_row(model, &overlay.row, frame);
+}
+
+/// Draws the last row of arrange mode: the reason of a refused change alone, or the label and
+/// the parts of `row`.
+fn draw_row(model: &Model, row: &Row, frame: &mut Frame) {
     let (width, height) = model.screen.unwrap_or_default();
-    if height > 0 {
-        let last = Rect::new(0, height - 1, width, 1);
-        frame.render_widget(Paragraph::new(model.arrange_row()), last);
+    let Some(y) = height.checked_sub(1) else {
+        return;
+    };
+    let last = Area {
+        x: 0,
+        y,
+        width,
+        height: 1,
+    };
+    let base = model.part(Part::ArrangeRow);
+    let added = |part: Part| crate::theme::patch(model.theme.style(part), model.caps.truecolor);
+    let mut spans = Vec::new();
+    if row.reason.is_some() {
+        spans.push(Span::styled(row.text(), model.part(Part::NoticeWarning)));
+    } else {
+        let label = model.part(row.label_part).patch(added(Part::ArrangeBadge));
+        spans.push(Span::styled(format!(" {} ", row.label), label));
+        let key = base.patch(added(Part::ArrangeKey));
+        for (at, part) in row.parts.iter().enumerate() {
+            spans.push(Span::raw(if at == 0 { " " } else { SEPARATOR }));
+            for (at, name) in part.keys.iter().enumerate() {
+                if at > 0 {
+                    spans.push(Span::raw(KEY_GAP));
+                }
+                spans.push(Span::styled(name.text.clone(), key));
+            }
+            if !part.keys.is_empty() {
+                spans.push(Span::raw(" "));
+            }
+            spans.push(Span::raw(part.word.clone()));
+        }
     }
+    clear(frame.buffer_mut(), last);
+    frame.render_widget(Paragraph::new(Line::from(spans)).style(base), rect(last));
 }
 
 /// The title row of `pane`: the id of each block, with the one that shows in square brackets

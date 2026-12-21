@@ -124,76 +124,11 @@ pub(crate) fn first_key(keymap: &Keymap, name: &str) -> Option<String> {
         })
 }
 
-/// The key name of the first key that picks the block of `slot`, if a key has it.
-fn pick_key(keymap: &Keymap, slot: Slot) -> Option<String> {
+/// The key name of the first key that picks the block of `slot`, or else the name of its first
+/// wheel step.
+pub(crate) fn pick_key(keymap: &Keymap, slot: Slot) -> Option<String> {
     first_key(keymap, &slot.entry())
 }
-
-/// The first key of each entry of `names` that has one, joined with `/`, or `None` if no entry
-/// has a key.
-fn keys_part(keymap: &Keymap, names: &[&str]) -> Option<String> {
-    let keys: Vec<String> = names
-        .iter()
-        .filter_map(|name| first_key(keymap, name))
-        .collect();
-    (!keys.is_empty()).then(|| keys.join("/"))
-}
-
-/// The name of the pick keys: `a-z` if each slot has its default key, else `marks`, or `None` if
-/// no slot has a key.
-fn picks_part(keymap: &Keymap) -> Option<&'static str> {
-    let default = Keymap::arrange();
-    let keys: Vec<(Slot, Option<String>)> = Slot::all()
-        .map(|slot| (slot, pick_key(keymap, slot)))
-        .collect();
-    if keys
-        .iter()
-        .all(|(slot, key)| *key == pick_key(&default, *slot))
-    {
-        Some("a-z")
-    } else if keys.iter().any(|(_, key)| key.is_some()) {
-        Some("marks")
-    } else {
-        None
-    }
-}
-
-/// The last row of the mode with no pick: the keys and the word of each part. A part with
-/// several entries, such as place, joins their first keys with `/`. The pick part says `a-z` or
-/// `marks`. A part with no key is left out.
-fn keys_row(keymap: &Keymap) -> String {
-    let parts = [
-        (keys_part(keymap, &["arrange-save"]), "save"),
-        (keys_part(keymap, &["arrange-cancel"]), "cancel"),
-        (picks_part(keymap).map(str::to_owned), "pick"),
-        (keys_part(keymap, &PLACES), "place"),
-        (keys_part(keymap, &["arrange-stack"]), "stack"),
-        (
-            keys_part(keymap, &["arrange-shrink", "arrange-grow"]),
-            "size",
-        ),
-        (keys_part(keymap, &["arrange-hide"]), "hide"),
-        (keys_part(keymap, &["arrange-add"]), "add"),
-    ];
-    joined(parts, "  ")
-}
-
-/// Each part of `parts` that has keys, as the keys and its words, joined with `separator`.
-fn joined<const N: usize>(parts: [(Option<String>, &str); N], separator: &str) -> String {
-    let shown: Vec<String> = parts
-        .into_iter()
-        .filter_map(|(keys, words)| Some(format!("{} {words}", keys?)))
-        .collect();
-    shown.join(separator)
-}
-
-/// The entries that place the pick beside the second block.
-const PLACES: [&str; 4] = [
-    "arrange-above",
-    "arrange-below",
-    "arrange-left",
-    "arrange-right",
-];
 
 /// The blocks of the screen in the order of their pick slots.
 pub(crate) fn shown(layout: &Layout) -> Vec<Block> {
@@ -368,63 +303,24 @@ impl Arrange {
         self.second.as_ref()
     }
 
-    /// The last row of the screen in arrange mode: the reason of a refused move, the blocks
-    /// that `layout` can take, the pick, or the keys of the mode in `keymap`.
-    fn row(&self, layout: &Layout, keymap: &Keymap) -> String {
-        if let Some(message) = &self.message {
-            return message.clone();
-        }
-        if self.adding {
-            let count = shown(layout).len();
-            let list: Vec<String> = addable(layout)
-                .iter()
-                .enumerate()
-                .filter_map(|(index, (kind, _))| {
-                    Some(format!(
-                        "{} {}",
-                        pick_key(keymap, Slot::at(count + index)?)?,
-                        kind.name()
-                    ))
-                })
-                .collect();
-            return format!("add: {}", list.join("  "));
-        }
-        match (&self.picked, &self.second) {
-            (Some(pick), Some(second)) => {
-                let text = joined(
-                    [
-                        (keys_part(keymap, &PLACES), "places it"),
-                        (keys_part(keymap, &["arrange-stack"]), "stacks it"),
-                    ],
-                    ", ",
-                );
-                format!("{} to {second}: {text}", pick.id())
-            }
-            (Some(pick), None) => {
-                let first = if picks_part(keymap) == Some("a-z") {
-                    "a letter"
-                } else {
-                    "a mark"
-                };
-                let text = joined(
-                    [
-                        (
-                            keys_part(keymap, &PLACES).map(|keys| format!("{first} and {keys}")),
-                            "place it",
-                        ),
-                        (
-                            keys_part(keymap, &["arrange-shrink", "arrange-grow"]),
-                            "size it",
-                        ),
-                        (keys_part(keymap, &["arrange-hide"]), "hides it"),
-                        (keys_part(keymap, &["arrange-cancel"]), "drops it"),
-                    ],
-                    ", ",
-                );
-                format!("{}: {text}", pick.id())
-            }
-            _ => keys_row(keymap),
-        }
+    /// Whether the last row lists the blocks that the layout can take.
+    pub(crate) const fn adding(&self) -> bool {
+        self.adding
+    }
+
+    /// The reason of the last change that the layout rules refused, until the next key or click.
+    pub(crate) fn message(&self) -> Option<&str> {
+        self.message.as_deref()
+    }
+
+    /// Whether the mode holds a change that `editor-undo` can take back.
+    pub(crate) const fn undoes(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    /// Forgets the reason of a refused change, which a key or a click does.
+    fn forget_message(&mut self) {
+        self.message = None;
     }
 
     /// Applies `change` to `layout`. A good change also ends the pick and the list of
@@ -625,13 +521,6 @@ impl Model {
         self.edits.arrange().is_some()
     }
 
-    /// The last row of the screen in arrange mode.
-    pub(crate) fn arrange_row(&self) -> String {
-        self.edits.arrange().map_or_else(String::new, |mode| {
-            mode.row(self.layout(), self.keys.keymap(KeyContext::Arrange))
-        })
-    }
-
     /// Leaves the mode and saves the layout, if the mode changed it.
     fn arrange_save(&mut self) {
         let Some(mode) = self.edits.take_arrange() else {
@@ -650,6 +539,9 @@ impl Model {
             return self.arrange_entry(entry);
         }
         self.keys.disarm_key();
+        if let Some(mode) = self.edits.arrange_mut() {
+            mode.forget_message();
+        }
         Vec::new()
     }
 
@@ -657,6 +549,9 @@ impl Model {
     /// text of the editor. Each entry but `client-quit` and `leader-start` cancels a quit that a
     /// key armed, and `editor-undo` does it here because it does not run through `run_entry`.
     pub(crate) fn arrange_entry(&mut self, entry: EntryId) -> Vec<Effect> {
+        if let Some(mode) = self.edits.arrange_mut() {
+            mode.forget_message();
+        }
         if entry == EntryId::of("editor-undo") {
             self.keys.disarm_key();
             self.arrange_act(ArrangeAct::Undo);
@@ -724,6 +619,9 @@ impl Model {
         let (column, row) = (mouse.column, mouse.row);
         match mouse.kind {
             MouseEventKind::Down(MouseButton::Left) => {
+                if let Some(mode) = self.edits.arrange_mut() {
+                    mode.forget_message();
+                }
                 let from = solved
                     .pane_at(column, row)
                     .and_then(|pane| crate::geometry::front(self, pane))

@@ -1,7 +1,7 @@
 //! Arrange mode: the keys, the letters and the drag.
 
 use mu_proto::{Binding, GetClientConfigResponse};
-use mu_tui::arrange_view::overlay;
+use mu_tui::arrange_view::{FrameKind, overlay};
 use mu_tui::probe::Outcome;
 use mu_tui::view;
 use proptest::prelude::*;
@@ -431,7 +431,7 @@ fn add_the_statusline() {
     arrange(&mut app);
     keys(&mut app, "+");
     let listed = rows(&mut app)[23].clone();
-    assert!(listed.contains("f statusline"), "{listed}");
+    assert!(listed.contains("F statusline"), "{listed}");
     keys(&mut app, "fb");
     key(&mut app, KeyCode::Down, Modifiers::NONE);
     assert_eq!(app.layout().lines()[2], "statusline below editor");
@@ -976,29 +976,10 @@ fn a_slot_with_no_key_shows_no_mark() {
 
 #[test]
 fn the_last_row_follows_a_rebind() {
-    let mut app = laptop();
+    let mut app = laptop_keys(&[("s", "arrange-save"), ("enter", "none")]);
     arrange(&mut app);
-    let default = rows(&mut app)[23].clone();
-    key(&mut app, KeyCode::Escape, Modifiers::NONE);
-    support::bind_keys(
-        &mut app,
-        &[(
-            mu_config::KeyContext::Arrange,
-            &[
-                ("s", "arrange-save"),
-                ("enter", "none"),
-                ("f2", "arrange-pick-2"),
-            ],
-        )],
-    );
-    arrange(&mut app);
-    let rebound = rows(&mut app)[23].clone();
-    assert!(
-        default.contains("a-z pick")
-            && rebound.starts_with("s save  esc cancel  marks pick")
-            && !rebound.contains("enter"),
-        "{default} / {rebound}"
-    );
+    let row = last_row(&mut app);
+    assert!(row.contains("s save") && !row.contains("enter"), "{row}");
 }
 
 #[test]
@@ -1007,7 +988,7 @@ fn the_pick_row_follows_a_rebind() {
     arrange(&mut app);
     keys(&mut app, "a");
     let row = rows(&mut app)[23].clone();
-    assert!(row.contains("q drops") && !row.contains("esc"), "{row}");
+    assert!(row.contains("q drop") && !row.contains("esc"), "{row}");
 }
 
 #[test]
@@ -1719,6 +1700,324 @@ proptest! {
             for mark in &pane.titles {
                 prop_assert!(within(mark.area, pane.area), "{pane:?}");
             }
+        }
+    }
+}
+
+/// The text of the last row of a screen of `width` columns and 24 rows.
+fn last_row_at(app: &mut Client, width: u16) -> String {
+    let buffer = draw_at(app, width, 24);
+    text_at(&buffer, 24, 1..=width).trim_end().to_owned()
+}
+
+/// The last row with no pick, with the default keys.
+const NO_PICK: &str = " ARRANGE  mark pick · + add · enter save · esc cancel";
+
+/// The layout of the file `bare.toml` of the scenarios.
+const BARE: &[&str] = &["output", "editor below main"];
+
+#[test]
+fn the_row_with_no_pick() {
+    let mut app = laptop();
+    arrange(&mut app);
+    assert_eq!(last_row(&mut app), NO_PICK);
+}
+
+#[test]
+fn the_row_of_a_pick() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    keys(&mut app, "c");
+    assert_eq!(
+        last_row(&mut app),
+        " C notices  h/j/k/l move · mark onto · </> size · - hide · esc drop"
+    );
+}
+
+#[test]
+fn the_row_of_a_second_block() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    keys(&mut app, "db");
+    assert_eq!(
+        last_row(&mut app),
+        " D editor → B main  h/j/k/l side · = stack · esc drop"
+    );
+}
+
+#[test]
+fn a_removed_movement_letter() {
+    let mut app = laptop_keys(&[("h", "none")]);
+    arrange(&mut app);
+    keys(&mut app, "a");
+    let row = last_row(&mut app);
+    assert!(row.contains("left/j/k/l move"), "{row}");
+}
+
+#[test]
+fn the_plus_key() {
+    let mut app = laptop();
+    arrange(&mut app);
+    let row = last_row(&mut app);
+    assert!(row.contains("+ add") && !row.contains("plus"), "{row}");
+}
+
+#[test]
+fn a_part_bound_to_a_wheel_step() {
+    let mut app = laptop_keys(&[("wheel-down", "arrange-save"), ("enter", "none")]);
+    arrange(&mut app);
+    let row = last_row(&mut app);
+    assert!(row.contains("wheel-down save"), "{row}");
+}
+
+#[test]
+fn a_slot_with_no_key() {
+    let mut app = laptop_keys(&[("b", "none")]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_eq!(at(&buffer, 1, 3).symbol(), "┌");
+    let output = pane_cells(&app, &buffer, "main");
+    assert!(!output.iter().any(|cell| is_block(cell) || reversed(cell)));
+    let row = last_row(&mut app);
+    assert!(row.contains("arrange-pick-2 no key"), "{row}");
+}
+
+#[test]
+fn the_undo_part() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "a-");
+    assert_eq!(
+        last_row(&mut app),
+        " ARRANGE  mark pick · + add · ctrl+z undo · enter save · esc cancel"
+    );
+    key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
+    let row = last_row(&mut app);
+    assert!(!row.contains("undo"), "{row}");
+}
+
+#[test]
+fn the_list_of_blocks() {
+    let mut app = laptop_with(BARE);
+    arrange(&mut app);
+    keys(&mut app, "+");
+    assert_eq!(
+        last_row(&mut app),
+        " ADD  C tabs · D output · E editor · F statusline · esc cancel"
+    );
+}
+
+#[test]
+fn a_new_block() {
+    let mut app = laptop_with(BARE);
+    arrange(&mut app);
+    keys(&mut app, "+f");
+    assert_eq!(last_row(&mut app), " F statusline  mark onto · esc drop");
+}
+
+#[test]
+fn a_block_of_the_list_with_no_key() {
+    let mut app = laptop_set(Some(BARE), &[("c", "none")], &[]);
+    arrange(&mut app);
+    keys(&mut app, "+");
+    let row = last_row(&mut app);
+    assert!(row.contains(" tabs · D output"), "{row}");
+}
+
+#[test]
+fn the_reason_of_a_refused_change() {
+    let mut app = laptop_set(None, &[], &[]);
+    arrange(&mut app);
+    keys(&mut app, "cb=");
+    let buffer = draw(&mut app);
+    let row = text_at(&buffer, 24, 1..=80);
+    let reason = row.trim();
+    assert!(
+        reason.contains("editor") && !reason.contains("ARRANGE"),
+        "{row}"
+    );
+    let width = u16::try_from(reason.chars().count()).unwrap();
+    for cell in cells(&buffer, 24..=24, 2..=width + 1) {
+        assert_eq!(cell.fg, YELLOW, "{cell:?}");
+    }
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    let after = last_row(&mut app);
+    assert!(!after.contains(reason), "{after}");
+}
+
+#[test]
+fn a_movement_letter_is_no_mark() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "h");
+    let shown = overlay(&app).expect("the mode is on");
+    assert!(
+        shown
+            .panes
+            .iter()
+            .all(|pane| pane.frame == Some(FrameKind::Light) || pane.frame.is_none())
+    );
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" ARRANGE"), "{row}");
+}
+
+/// Seven outputs in columns, and the editor.
+const SEVEN: &[&str] = &[
+    "output",
+    "output as b right of main",
+    "output as c right of b",
+    "output as d right of c",
+    "output as e right of d",
+    "output as f right of e",
+    "output as g right of f",
+    "editor at bottom",
+];
+
+#[test]
+fn the_mark_of_the_eighth_block() {
+    let mut app = laptop_with(SEVEN);
+    arrange(&mut app);
+    keys(&mut app, "i");
+    let buffer = draw(&mut app);
+    let (_, y, _, _) = area_of(&app, "editor");
+    let editor = text_at(&buffer, y + 1, 1..=80);
+    assert!(editor.contains("┃I┃"), "{:#?}", rows_of(&buffer));
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" I editor"), "{row}");
+}
+
+/// The color of the built-in part `arrange-row`.
+const GRAY: Color = Color::Rgb(157, 165, 180);
+
+/// The cells of `text` in the last row of an 80 by 24 screen.
+fn row_cells<'a>(buffer: &'a Buffer, text: &str) -> Vec<&'a Cell> {
+    let row = text_at(buffer, 24, 1..=80);
+    let found = row
+        .find(text)
+        .unwrap_or_else(|| panic!("no {text} in {row}"));
+    let start = u16::try_from(row[..found].chars().count()).unwrap();
+    let end = start + u16::try_from(text.chars().count()).unwrap();
+    cells(buffer, 24..=24, start + 1..=end)
+}
+
+#[test]
+fn a_key_name_of_the_last_row() {
+    let mut app = laptop_set(None, &[], &[]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let colors = |text: &str| -> Vec<Color> {
+        row_cells(&buffer, text)
+            .iter()
+            .map(|cell| cell.fg)
+            .collect()
+    };
+    assert_eq!(colors("enter"), [YELLOW; 5]);
+    assert_eq!(colors("save"), [GRAY; 4]);
+}
+
+#[test]
+fn the_label_of_the_last_row() {
+    let mut app = laptop_set(None, &[], &[]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    for cell in row_cells(&buffer, "ARRANGE") {
+        assert!(
+            cell.modifier.contains(Modifier::BOLD) && reversed(cell) && cell.fg == GRAY,
+            "{cell:?}"
+        );
+    }
+    keys(&mut app, "a");
+    let buffer = draw(&mut app);
+    let label = at(&buffer, 2, 24);
+    assert!(
+        label.symbol() == "A"
+            && label.modifier.contains(Modifier::BOLD)
+            && reversed(label)
+            && label.fg == BLUE,
+        "{label:?}"
+    );
+}
+
+#[test]
+fn a_narrow_screen_with_no_pick() {
+    let mut app = laptop();
+    arrange_at(&mut app, 40, 24);
+    assert_eq!(
+        last_row_at(&mut app, 40),
+        " ARRANGE  enter save · esc cancel"
+    );
+}
+
+#[test]
+fn a_narrow_screen_with_a_pick() {
+    let mut app = laptop();
+    arrange_at(&mut app, 40, 24);
+    keys(&mut app, "a");
+    assert_eq!(
+        last_row_at(&mut app, 40),
+        " A tabs  h/j/k/l move · esc drop"
+    );
+}
+
+#[test]
+fn the_row_at_its_own_width() {
+    let mut app = laptop();
+    arrange_at(&mut app, 53, 24);
+    assert_eq!(last_row_at(&mut app, 53), NO_PICK);
+}
+
+#[test]
+fn one_column_under_the_width_of_the_row() {
+    let mut app = laptop();
+    arrange_at(&mut app, 52, 24);
+    assert_eq!(
+        last_row_at(&mut app, 52),
+        " ARRANGE  mark pick · enter save · esc cancel"
+    );
+}
+
+#[test]
+fn the_undo_part_goes_first() {
+    let mut app = laptop();
+    arrange_at(&mut app, 60, 24);
+    keys(&mut app, "a-");
+    assert_eq!(last_row_at(&mut app, 60), NO_PICK);
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+    #[test]
+    fn the_last_row_fits_each_width(
+        width in mu_tui::MIN_COLUMNS..=200,
+        tail in prop::collection::vec(prop::sample::select(vec!['a', 'm', 'z', '0', '9']), 0..mu_config::layout::ID_MAX),
+        // The keys give each form of the row: no pick, a pick, a second block, the list of
+        // blocks, a new block, and the undo part.
+        form in prop::sample::select(vec!["", "a", "c", "ac", "ca", "+", "+d", "+dc", "a-", "c-"]),
+    ) {
+        let id: String = std::iter::once('x').chain(tail).collect();
+        let third = format!("output as {id} below main");
+        let mut app = laptop_with(&["output", "editor below main", &third]);
+        arrange_at(&mut app, width, 24);
+        keys(&mut app, form);
+        draw_at(&mut app, width, 24);
+        let row = overlay(&app).expect("the mode is on").row;
+        prop_assume!(row.reason.is_none());
+        let kept = mu_tui::arrange_view::Row {
+            parts: row.parts.iter().filter(|part| part.keep).cloned().collect(),
+            ..row.clone()
+        };
+        prop_assume!(kept.width() <= width);
+        prop_assert!(row.width() <= width, "{}", row.text());
+        if let Some(last) = row.dropped.last() {
+            prop_assert!(row.width_with(last) > width, "{} + {}", row.text(), last.text());
+        }
+        // The columns of each part are the columns of its text in the row.
+        let text: Vec<char> = row.text().chars().collect();
+        for part in &row.parts {
+            let shown: String = text[usize::from(part.columns.start)..usize::from(part.columns.end)]
+                .iter()
+                .collect();
+            prop_assert_eq!(shown, part.text());
         }
     }
 }

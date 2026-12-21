@@ -2,15 +2,20 @@
 //! and the mouse code both read it, so a click acts on what the screen shows. No function here
 //! draws.
 
+use std::ops::Range;
+
 use mu_config::KeyContext;
-use mu_config::layout::{Area, BlockId, Layout, Placed, Side, Solved};
+use mu_config::layout::{Area, Block, BlockId, Layout, Placed, Side, Solved};
 use mu_config::theme::Part;
 use unicode_width::UnicodeWidthStr;
 
-use crate::arrange::{Arrange, Pick, edge_cells, mark_of, shown};
+use crate::arrange::{
+    Arrange, Pick, Slot, addable, edge_cells, first_key, mark_of, pick_key, shown,
+};
 use crate::geometry::title_cells_of;
 use crate::keymap::Keymap;
 use crate::model::Model;
+use crate::update::ArrangeAct;
 
 /// The lines of the frame of a pane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,11 +107,334 @@ impl PaneView {
     }
 }
 
+/// A key name of a part of the last row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RowKey {
+    /// The name as the row shows it.
+    pub text: String,
+    /// What a click on the name runs.
+    pub act: Option<ArrangeAct>,
+    /// The columns of the name on the screen.
+    pub columns: Range<u16>,
+}
+
+/// A part of the last row: its key names, joined with `/`, and a word.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RowPart {
+    /// The key names.
+    pub keys: Vec<RowKey>,
+    /// The word after the key names.
+    pub word: String,
+    /// What a click on the part runs, for a part that names one entry.
+    pub act: Option<ArrangeAct>,
+    /// Whether the part stays on a screen that is too narrow for the row.
+    pub keep: bool,
+    /// The columns of the part on the screen.
+    pub columns: Range<u16>,
+}
+
+/// The columns of `text` on the screen.
+fn columns_of(text: &str) -> u16 {
+    u16::try_from(text.width()).unwrap_or(u16::MAX)
+}
+
+impl RowPart {
+    /// The text of the part.
+    #[must_use]
+    pub fn text(&self) -> String {
+        let keys: Vec<&str> = self.keys.iter().map(|key| key.text.as_str()).collect();
+        if keys.is_empty() {
+            self.word.clone()
+        } else {
+            format!("{} {}", keys.join(KEY_GAP), self.word)
+        }
+    }
+
+    /// The columns that the part takes.
+    #[must_use]
+    pub fn width(&self) -> u16 {
+        columns_of(&self.text())
+    }
+}
+
+/// The text between two parts of the last row.
+pub const SEPARATOR: &str = " · ";
+
+/// The text between two key names of a part.
+pub const KEY_GAP: &str = "/";
+
+/// The last row of arrange mode.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Row {
+    /// The label, which names the state. The row shows it with one space on each side.
+    pub label: String,
+    /// The part of the theme under the label: `arrange-row`, or the part of the pane of the
+    /// picked block.
+    pub label_part: Part,
+    /// The parts that show, joined with [`SEPARATOR`].
+    pub parts: Vec<RowPart>,
+    /// The parts that the screen has no room for, in the order in which the fit dropped them.
+    pub dropped: Vec<RowPart>,
+    /// The reason of a refused change. The row shows it alone.
+    pub reason: Option<String>,
+}
+
+/// The columns of a row with a label of `label` columns and `parts`.
+fn row_width<'a>(label: u16, parts: impl IntoIterator<Item = &'a RowPart>) -> u16 {
+    let separator = columns_of(SEPARATOR);
+    let mut width = label.saturating_add(2);
+    for (at, part) in parts.into_iter().enumerate() {
+        let gap = if at == 0 { 1 } else { separator };
+        width = width.saturating_add(gap).saturating_add(part.width());
+    }
+    width
+}
+
+impl Row {
+    /// The text of the row.
+    #[must_use]
+    pub fn text(&self) -> String {
+        if let Some(reason) = &self.reason {
+            return format!(" {reason}");
+        }
+        let parts: Vec<String> = self.parts.iter().map(RowPart::text).collect();
+        if parts.is_empty() {
+            format!(" {} ", self.label)
+        } else {
+            format!(" {}  {}", self.label, parts.join(SEPARATOR))
+        }
+    }
+
+    /// The columns that the row takes.
+    #[must_use]
+    pub fn width(&self) -> u16 {
+        columns_of(&self.text())
+    }
+
+    /// The columns that the row takes with `part` more.
+    #[must_use]
+    pub fn width_with(&self, part: &RowPart) -> u16 {
+        row_width(
+            columns_of(&self.label),
+            self.parts.iter().chain(std::iter::once(part)),
+        )
+    }
+
+    /// The columns of the label, with the space on each side of it.
+    #[must_use]
+    pub fn label_columns(&self) -> Range<u16> {
+        0..columns_of(&self.label).saturating_add(2)
+    }
+}
+
+/// The part of the entries `entries`, each with what it runs: the first key of each entry, or
+/// else its first wheel step, and then `word`. A plain `plus` shows as `+`. `None` if no entry
+/// has a key or a wheel step.
+fn part_of(
+    keymap: &Keymap,
+    entries: &[(&str, ArrangeAct)],
+    word: &str,
+    keep: bool,
+) -> Option<RowPart> {
+    let keys: Vec<RowKey> = entries
+        .iter()
+        .filter_map(|(entry, act)| {
+            let name = first_key(keymap, entry)?;
+            Some(RowKey {
+                text: if name == "plus" { "+".to_owned() } else { name },
+                act: Some(*act),
+                columns: 0..0,
+            })
+        })
+        .collect();
+    let act = match entries {
+        [(_, act)] => Some(*act),
+        _ => None,
+    };
+    (!keys.is_empty()).then(|| RowPart {
+        keys,
+        word: word.to_owned(),
+        act,
+        keep,
+        columns: 0..0,
+    })
+}
+
+/// A part that runs nothing: `name` in the place of a key name, and then `word`.
+fn note(name: &str, word: &str) -> RowPart {
+    RowPart {
+        keys: vec![RowKey {
+            text: name.to_owned(),
+            act: None,
+            columns: 0..0,
+        }],
+        word: word.to_owned(),
+        act: None,
+        keep: false,
+        columns: 0..0,
+    }
+}
+
+/// The entries that move the pick, in the order of the keys `h`, `j`, `k` and `l`.
+const MOVES: [(&str, ArrangeAct); 4] = [
+    ("arrange-left", ArrangeAct::Place(Side::Left)),
+    ("arrange-below", ArrangeAct::Place(Side::Below)),
+    ("arrange-above", ArrangeAct::Place(Side::Above)),
+    ("arrange-right", ArrangeAct::Place(Side::Right)),
+];
+
+/// The part of `arrange-cancel` with `word`, which says what the entry does now.
+fn cancel_part(keymap: &Keymap, word: &str) -> Option<RowPart> {
+    part_of(
+        keymap,
+        &[("arrange-cancel", ArrangeAct::Cancel)],
+        word,
+        true,
+    )
+}
+
+/// The mark and the name of a block, as a label shows them.
+fn named(mark: Option<String>, name: &str) -> String {
+    mark.map_or_else(|| name.to_owned(), |mark| format!("{mark} {name}"))
+}
+
+/// The label and the parts of the last row for the state of `scene`, before the fit. `order`
+/// holds the blocks of the screen in the order of their slots.
+fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
+    let (mode, keymap) = (scene.mode, scene.keymap);
+    let mark = |id: &BlockId| mark_of(order, id, keymap);
+    if mode.adding() {
+        let blocks = addable(scene.layout).into_iter().enumerate();
+        let mut parts: Vec<Option<RowPart>> = blocks
+            .map(|(at, (kind, _))| {
+                let slot = Slot::at(order.len() + at)?;
+                let act = Some(ArrangeAct::Pick(slot));
+                let key = pick_key(keymap, slot).map(|key| RowKey {
+                    text: key.to_uppercase(),
+                    act,
+                    columns: 0..0,
+                });
+                Some(RowPart {
+                    keys: key.into_iter().collect(),
+                    word: kind.name().to_owned(),
+                    act,
+                    keep: false,
+                    columns: 0..0,
+                })
+            })
+            .collect();
+        parts.push(cancel_part(keymap, "cancel"));
+        return ("ADD".to_owned(), parts);
+    }
+    let Some(pick) = mode.picked() else {
+        let marked = Slot::all().any(|slot| pick_key(keymap, slot).is_some());
+        let unmarked = (0..order.len())
+            .filter_map(Slot::at)
+            .find(|slot| pick_key(keymap, *slot).is_none());
+        let undo = [("editor-undo", ArrangeAct::Undo)];
+        let parts = vec![
+            marked.then(|| note("mark", "pick")),
+            unmarked.map(|slot| note(&slot.entry(), "no key")),
+            part_of(keymap, &[("arrange-add", ArrangeAct::Add)], "add", false),
+            mode.undoes()
+                .then(|| part_of(keymap, &undo, "undo", false))
+                .flatten(),
+            part_of(keymap, &[("arrange-save", ArrangeAct::Save)], "save", true),
+            cancel_part(keymap, "cancel"),
+        ];
+        return ("ARRANGE".to_owned(), parts);
+    };
+    let picked = match pick {
+        Pick::Shown(id) => named(mark(id), id.as_str()),
+        Pick::New(kind, id) => {
+            let at = addable(scene.layout).iter().position(|(_, new)| new == id);
+            let slot = at.and_then(|at| Slot::at(order.len() + at));
+            let mark = slot.and_then(|slot| pick_key(keymap, slot));
+            named(mark.map(|mark| mark.to_uppercase()), kind.name())
+        }
+    };
+    let onto = Some(note("mark", "onto"));
+    let drop = cancel_part(keymap, "drop");
+    if let Some(second) = mode.second() {
+        let label = format!("{picked} → {}", named(mark(second), second.as_str()));
+        let stack = [("arrange-stack", ArrangeAct::Stack)];
+        let parts = vec![
+            part_of(keymap, &MOVES, "side", false),
+            part_of(keymap, &stack, "stack", false),
+            drop,
+        ];
+        return (label, parts);
+    }
+    let parts = match pick {
+        Pick::New(..) => vec![onto, drop],
+        Pick::Shown(_) => {
+            let sizes = [
+                ("arrange-shrink", ArrangeAct::Shrink),
+                ("arrange-grow", ArrangeAct::Grow),
+            ];
+            vec![
+                part_of(keymap, &MOVES, "move", false),
+                onto,
+                part_of(keymap, &sizes, "size", false),
+                part_of(keymap, &[("arrange-hide", ArrangeAct::Hide)], "hide", false),
+                drop,
+            ]
+        }
+    };
+    (picked, parts)
+}
+
+/// The last row of `scene`. `label_part` is the part of the theme under its label. While the
+/// row is wider than the screen, the fit drops the last part that can go.
+fn row_of(scene: &Scene, order: &[Block], label_part: Part) -> Row {
+    if let Some(reason) = scene.mode.message() {
+        return Row {
+            label: String::new(),
+            label_part: Part::ArrangeRow,
+            parts: Vec::new(),
+            dropped: Vec::new(),
+            reason: Some(reason.to_owned()),
+        };
+    }
+    let (label, parts) = row_parts(scene, order);
+    let mut parts: Vec<RowPart> = parts.into_iter().flatten().collect();
+    let label_width = columns_of(&label);
+    let mut dropped = Vec::new();
+    while row_width(label_width, &parts) > scene.width {
+        let Some(last) = parts.iter().rposition(|part| !part.keep) else {
+            break;
+        };
+        dropped.push(parts.remove(last));
+    }
+    let mut column = label_width.saturating_add(2);
+    for (at, part) in parts.iter_mut().enumerate() {
+        let gap = if at == 0 { 1 } else { columns_of(SEPARATOR) };
+        let start = column.saturating_add(gap);
+        let mut at_key = start;
+        for key in &mut part.keys {
+            let end = at_key.saturating_add(columns_of(&key.text));
+            key.columns = at_key..end;
+            at_key = end.saturating_add(columns_of(KEY_GAP));
+        }
+        column = start.saturating_add(part.width());
+        part.columns = start..column;
+    }
+    Row {
+        label,
+        label_part,
+        parts,
+        dropped,
+        reason: None,
+    }
+}
+
 /// Each element of arrange mode on the screen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Overlay {
     /// The panes, in the order of the pick slots of their first blocks.
     pub panes: Vec<PaneView>,
+    /// The last row.
+    pub row: Row,
 }
 
 /// Whether at most one cell lies between the two areas in a row or in a column.
@@ -202,6 +530,8 @@ pub(crate) struct Scene<'a> {
     pub(crate) mode: &'a Arrange,
     /// The arrange keymap.
     pub(crate) keymap: &'a Keymap,
+    /// The columns of the screen.
+    pub(crate) width: u16,
     /// The block in front of a pane.
     pub(crate) front: &'a dyn Fn(&Placed) -> Option<BlockId>,
 }
@@ -220,7 +550,7 @@ pub(crate) fn build(scene: &Scene) -> Overlay {
         Some(Pick::Shown(id)) => Some(id),
         _ => None,
     };
-    let panes = placed
+    let panes: Vec<PaneView> = placed
         .iter()
         .zip(parts_of(&areas))
         .map(|(pane, part)| {
@@ -282,7 +612,12 @@ pub(crate) fn build(scene: &Scene) -> Overlay {
             }
         })
         .collect();
-    Overlay { panes }
+    let label_part = panes
+        .iter()
+        .find(|pane| pane.state == PaneState::Picked)
+        .map_or(Part::ArrangeRow, |pane| pane.part);
+    let row = row_of(scene, &order, label_part);
+    Overlay { panes, row }
 }
 
 /// The overlay of arrange mode on the screen of the last frame, or `None` while the mode is
@@ -296,6 +631,7 @@ pub fn overlay(model: &Model) -> Option<Overlay> {
         layout: model.layout(),
         mode,
         keymap: model.keys.keymap(KeyContext::Arrange),
+        width: model.screen.unwrap_or_default().0,
         front: &|pane| crate::geometry::front(model, pane).map(|block| block.id.clone()),
     }))
 }
