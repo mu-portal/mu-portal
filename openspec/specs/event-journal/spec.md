@@ -359,7 +359,7 @@ By default, `mu server` SHALL keep its journal in the file `mu/journal.db` under
 - **AND** no file `<dir>/j.db` exists
 
 ### Requirement: The journal file keeps each event across a restart
-A server that opens a journal file SHALL keep each event that the file holds, with its sequence number, its id and its fields. The next event that it records SHALL take the number after the last number in the file. The file SHALL keep every event, with no limit.
+A server that opens a journal file SHALL keep each event that the file holds, with its sequence number, its id and its fields. The one exception is the move of an older file to the format 4, which removes each prompt with no visible text. The next event that it records SHALL take the number after the last number in the file. The file SHALL keep every event, with no limit.
 
 #### Scenario: Events outlive a restart
 - **GIVEN** a server with `--journal-file <dir>/j.db` and the fake world `alpha/aria` recorded events 1 to 5, and one of them is the player event `before`
@@ -373,7 +373,7 @@ A server that opens a journal file SHALL keep each event that the file holds, wi
 - **THEN** the read gives `a1` and no event of `beta/bryn`
 
 ### Requirement: Each journal has a journal id
-Each journal SHALL have a journal id, a ULID. At the creation of a journal file, the server SHALL make the id and store it in the file. A server that opens the same file again SHALL report the same id. A restore SHALL give a journal file the journal id of the backup, and the file SHALL keep that id. A memory journal SHALL get a new id at each start of the server.
+Each journal SHALL have a journal id, a ULID. At the creation of a journal file, the server SHALL make the id and store it in the file. A server that opens the same file again SHALL report the same id. A restore SHALL give a journal file the journal id of the backup, and the file SHALL keep that id. IF a move or a restore removes a prompt with no visible text, THEN the journal SHALL get a new id. A memory journal SHALL get a new id at each start of the server.
 
 #### Scenario: The journal id of a file outlives a restart
 - **GIVEN** a server with `--journal-file <dir>/j.db` served, and a client read the journal id from the first message of a stream
@@ -392,7 +392,7 @@ Each journal SHALL have a journal id, a ULID. At the creation of a journal file,
 - **THEN** the first message carries a different journal id
 
 #### Scenario: A restored file keeps the journal id of the backup
-- **GIVEN** a backup of a journal with the journal id `<id>`, restored into a server with `--journal-file <dir>/new.db`
+- **GIVEN** a backup of a journal with the journal id `<id>` and no prompt with no visible text, restored into a server with `--journal-file <dir>/new.db`
 - **WHEN** the server restarts with `--journal-file <dir>/new.db`, and a client subscribes
 - **THEN** the first message carries `<id>`
 
@@ -559,9 +559,15 @@ The check mode of a restart SHALL check the directories of the journal file and 
 - **AND** `<dir>/j.db` holds the same bytes as before the run, and no file `<dir>/j.db.format-2` exists
 
 #### Scenario: A later format fails the check
-- **GIVEN** `<dir>/j.db` is a journal file of the format 3, and a test set its format to 4
+- **GIVEN** `<dir>/j.db` is a journal file of the format 4, and a test set its format to 5
 - **WHEN** the user runs `mu server --socket <dir>/s.sock --journal-file <dir>/j.db --check`
-- **THEN** stderr contains `<dir>/j.db` and `format 4`, and the exit status is 1
+- **THEN** stderr contains `<dir>/j.db` and `format 5`, and the exit status is 1
+
+#### Scenario: The format 3 passes the check
+- **GIVEN** `<dir>/j.db` is a journal file of the format 3
+- **WHEN** the user runs `mu server --socket <dir>/s.sock --journal-file <dir>/j.db --check`
+- **THEN** the exit status is 0
+- **AND** `<dir>/j.db` holds the same bytes as before the run, and no file `<dir>/j.db.format-3` exists
 
 ### Requirement: Each world of the file has a world key
 Each world with an event in a journal file SHALL have a world key, a ULID. The journal SHALL make the key at the first event of that world. The file SHALL hold the key and the current id of each world, and no two worlds SHALL have the same id. Each event SHALL store the key of its world. The key of a world SHALL never change.
@@ -620,3 +626,28 @@ WHEN a caller renames the world `<old>` to `<new>`, the journal SHALL give each 
 - **GIVEN** a server with `--journal-file <dir>/j.db` recorded events 1 to 5 for `alpha/aria`, and a test read each hash from the file
 - **WHEN** the user renames `alpha/aria` to `beta/bryn`, and the server stops
 - **THEN** the file holds the same hash for each of the events 1 to 5
+
+### Requirement: A prompt with no visible text gives no event
+The text of a prompt is visible if it holds a character that is not white space after the escape codes go. IF a prompt of a game holds no visible text, THEN the server SHALL record no event for it. IF neither GA nor EOR ended that prompt, THEN its bytes SHALL stay in the unfinished line, so a later prompt or line holds them.
+
+#### Scenario: A keepalive of only a color code
+- **GIVEN** the world `alpha/aria` is connected to a fake game that sent the line `Bryn waves.`
+- **WHEN** the game sends ESC `[0m` with no line end in one read, and the line `Cato nods.` in a later read
+- **THEN** the journal holds no prompt event of `alpha/aria`
+- **AND** the event after the line `Bryn waves.` is the line ESC `[0mCato nods.`
+
+#### Scenario: A prompt of only spaces
+- **WHEN** the game sends two spaces and GA
+- **THEN** the journal gets no event
+
+#### Scenario: A part of an escape sequence
+- **WHEN** a read ends with ESC `[3` and holds no other text of the unfinished line
+- **THEN** the journal gets no event
+
+#### Scenario: Visible text after a keepalive
+- **WHEN** the game sends ESC `[0m` with no line end in one read, and `Name: ` with no line end in a later read
+- **THEN** the journal gets one prompt event, with the text ESC `[0mName: `
+
+#### Scenario: A control character is visible
+- **WHEN** the game sends the byte 7 (BEL) and GA
+- **THEN** the journal gets one prompt event, because the screen shows a sign for that character

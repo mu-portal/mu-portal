@@ -519,17 +519,22 @@ WHEN the server moves a journal file to a new format, it SHALL make one span nam
 #### Scenario: The span of a migration
 - **GIVEN** `<dir>/j.db` is a journal file of the format 1, and a fake collector listens
 - **WHEN** a server that exports to the collector starts with `--journal-file <dir>/j.db`, and gets SIGTERM
-- **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 1 and `mu.journal.format.to` equal to 3
+- **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 1 and `mu.journal.format.to` equal to 4
 
 #### Scenario: The span of a move from the format 2
 - **GIVEN** `<dir>/j.db` is a journal file of the format 2, and a fake collector listens
 - **WHEN** a server that exports to the collector starts with `--journal-file <dir>/j.db`, and gets SIGTERM
-- **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 2 and `mu.journal.format.to` equal to 3
+- **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 2 and `mu.journal.format.to` equal to 4
 
 #### Scenario: No span for a current file
-- **GIVEN** `<dir>/j.db` is a journal file of the format 3, and a fake collector listens
+- **GIVEN** `<dir>/j.db` is a journal file of the format 4, and a fake collector listens
 - **WHEN** a server that exports to the collector starts with `--journal-file <dir>/j.db`, and gets SIGTERM
 - **THEN** the collector got no span named `journal.migration`
+
+#### Scenario: The span of a move from the format 3
+- **GIVEN** `<dir>/j.db` is a journal file of the format 3, and a fake collector listens
+- **WHEN** a server that exports to the collector starts with `--journal-file <dir>/j.db`, and gets SIGTERM
+- **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 3 and `mu.journal.format.to` equal to 4
 
 ### Requirement: A span and a metric for each fetch of a picture
 WHEN the server fetches a picture, it SHALL make one span `image.fetch` with `mu.world` and `mu.image.result`, and it SHALL add 1 to the sum `mu.image.fetches` with the same two attributes. The result SHALL be one of `ok`, `blocked`, `redirects`, `status`, `too-large`, `too-slow`, `not-a-picture`, `too-many-pixels` and `failed`. A result other than `ok` SHALL set the status `ERROR` on the span.
@@ -574,3 +579,16 @@ The span of the call `SearchLines` SHALL carry `mu.search.examined`, the count o
 - **GIVEN** a server with `--journal-file <dir>/j.db` and the fake world `alpha/aria` exports to a fake collector
 - **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `ox`, and the server gets SIGTERM
 - **THEN** the span named `mu.v1.PortalService/SearchLines` has `mu.search.indexed` equal to false
+
+### Requirement: The metric of the dropped prompts
+WHEN the server drops a prompt with no visible text, it SHALL add 1 to the sum `mu.prompts.dropped`, with the attribute `mu.world`. The metric SHALL NOT carry the text of the prompt.
+
+#### Scenario: Two keepalives and one prompt
+- **GIVEN** the world `alpha/aria` is connected to a fake game
+- **WHEN** the game sends ESC `[0m` and GA two times, and then `HP 10> ` and GA
+- **THEN** the server records 2 in `mu.prompts.dropped` for `alpha/aria`
+- **AND** it records 1 in `mu.journal.events` for that world with `mu.event.kind` equal to `prompt`
+
+#### Scenario: A world with no keepalive
+- **WHEN** the game of a world sends only lines and prompts with visible text
+- **THEN** the server records no value of `mu.prompts.dropped` for that world
