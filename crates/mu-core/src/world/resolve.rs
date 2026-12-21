@@ -56,6 +56,8 @@ pub const FIELD_PATHS: &[&str] = &[
     "names.who.row",
     "names.who.last",
     "names.who.auto",
+    "names.reply",
+    "names.pages",
     "images.mode",
     "quote.prefix",
     "quote.escape",
@@ -315,6 +317,8 @@ fn defaults() -> LayerFields {
         names: Some(NamesFields {
             commands: Some(Vec::new()),
             patterns: Some(Vec::new()),
+            reply: Some(String::new()),
+            pages: Some(Vec::new()),
             who: Some(WhoFields {
                 auto: Some(true),
                 ..WhoFields::default()
@@ -610,6 +614,12 @@ fn finish(
         &names.patterns.unwrap_or_default(),
         &names.who.unwrap_or_default(),
     )
+    .and_then(|found| {
+        found.with_pages(
+            names.reply.as_deref().unwrap_or_default(),
+            &names.pages.unwrap_or_default(),
+        )
+    })
     .map_err(|error| ConfigError::of_field(&id, &error))?;
     let quote = Quote::new(&merged.quote.unwrap_or_default())
         .map_err(|error| ConfigError::of_field(&id, &error))?;
@@ -956,6 +966,19 @@ mod tests {
         ];
         let world = one_world(&layers, &[tinymux(&[])]);
         assert_eq!(script_ids(&world), ["a-x", "a"]);
+    }
+
+    #[test]
+    fn no_layer_sets_the_page_keys() {
+        let layers = [
+            scripted(LayerKey::Game("alpha".to_owned()), Some("tinymux"), &[]),
+            character(&[]),
+        ];
+        let world = one_world(&layers, &[tinymux(&[])]);
+        assert_eq!(
+            (world.names.reply().is_empty(), world.names.pages().len()),
+            (true, 0)
+        );
     }
 
     #[test]

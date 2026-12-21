@@ -14,6 +14,11 @@ patterns = [
     '''^From afar(?:,? \([^)]*\))?, (?:to [^:]+: )?([^\s,:="()\[\]“”]+?)(?:'s)?(?=[\s,.!?;:]|$)''',
     '''^([^,:="()\[\]“”]+?) whispers: "''',
 ]
+reply = "page {names}={text}"
+pages = [
+    '''^Account ([^,:="()\[\]“”]+?) pages: ''',
+    '''^You paged (.+?) with: '''',
+]
 
 # The stock table of accounts of the command `who`.
 [names.who]

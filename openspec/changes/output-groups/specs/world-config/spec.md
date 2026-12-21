@@ -21,9 +21,9 @@
 IF a value of `names.reply` or `names.pages` breaks a rule of its key, THEN it SHALL be an error that names the file and the field. With no layer that sets a key, `names.reply` SHALL be empty and `names.pages` SHALL be an empty list.
 
 #### Scenario: No layer sets the keys
-- **GIVEN** the game `alpha` sets no `extends` and no key of `names`
-- **WHEN** the user runs `mu world show alpha/aria --config <dir>`
-- **THEN** under `names`, `reply` is empty and `pages` is an empty list
+- **GIVEN** a world whose layers, its type among them, set no key of `names`
+- **WHEN** the server resolves the world
+- **THEN** its `names.reply` is empty and its `names.pages` is an empty list
 
 ### Requirement: A later layer replaces the page form and the page patterns
 IF a later layer sets `names.reply` or `names.pages`, THEN its value SHALL replace the value of the layers before it. `mu world show` SHALL print both keys under `names`, with the source of the layer that gave each.

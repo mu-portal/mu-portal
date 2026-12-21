@@ -135,6 +135,12 @@ pub fn built_in_names(name: &str) -> Result<Names, ConfigError> {
         &names.patterns.unwrap_or_default(),
         &names.who.unwrap_or_default(),
     )
+    .and_then(|found| {
+        found.with_pages(
+            names.reply.as_deref().unwrap_or_default(),
+            &names.pages.unwrap_or_default(),
+        )
+    })
     .map_err(|error| ConfigError::of_field(&origin, &error))
 }
 

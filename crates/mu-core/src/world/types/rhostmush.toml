@@ -7,6 +7,12 @@ patterns = [
     '''^(?:\(To: .*?\) )?You sense that ([^,:="()\[\]“”]+?)(?:\([^)]*\))? is looking for you in ''',
     '''^([^,:="()\[\]“”]+?) whispers "''',
 ]
+pages = [
+    '''^(?:\(To: ((?:[^()]|\([^()]*\))*)\) )?([^,:="()\[\]“”]+?)(?:\([^)]*\))? pages: ''',
+    '''^(?:\(To: ((?:[^()]|\([^()]*\))*)\) )?From afar, ([^\s,:="()\[\]“”]+?)(?:\([^)]*\))?(?:'s)?(?=[\s,.!?;:(]|$)''',
+    '''^You paged (.+?) with '''',
+    '''^Long distance to ([^:]+): ''',
+]
 
 # The reply of `WHO`, from the source of the server.
 [names.who]

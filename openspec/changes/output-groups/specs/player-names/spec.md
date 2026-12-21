@@ -38,7 +38,7 @@ The server SHALL find `page_names` when it sends an event and SHALL NOT write th
 Each group of a match of `names.pages` that took part SHALL give a list of names, which commas and the word ` and ` split. The server SHALL trim the spaces around each name, remove a text in parentheses or in angle brackets at the end of a name, such as the alias in `Bob(B)` or the mark in `Aria<5h>`, and leave out an empty name. It SHALL apply the rules of the requirements "A name has a fixed form" and "The own character gives no name" to each name.
 
 #### Scenario: Aliases and marks
-- **GIVEN** the game `alpha` extends `tinymux` and sets `names.pages = ['^To \(([^)]*)\), (.+?) pages: ']`
+- **GIVEN** the game `alpha` extends `tinymux` and sets `names.pages = ['^To \((.*)\), (\S+) pages: ']`
 - **WHEN** the user runs `mu world match alpha/aria --pages --config <dir>` with the stdin line `To (Aria(A), Carol<5h> and Jo Ann), Bob(B) pages: hi`
 - **THEN** stdout is the line `Carol+Jo Ann+Bob` TAB and the stdin line
 

@@ -15,7 +15,7 @@ use crate::tls::Fingerprint;
 
 use super::error::{ConfigError, FieldError};
 use super::layer::{Layer, LayerFields, Trust, WhoFields};
-use super::{MatchKib, Quote};
+use super::{MatchKib, Quote, ReplyForm};
 
 /// The text of a `login.secret` that names a secret of the server itself.
 pub(crate) const SERVER_SECRET: &str =
@@ -267,6 +267,16 @@ fn check_who(who: &WhoFields) -> Result<(), FieldError> {
     Ok(())
 }
 
+/// The regexes of the list `names.pages`. Each one must have a group 1.
+pub(crate) fn page_patterns(patterns: &[String]) -> Result<Vec<Regex>, FieldError> {
+    check_name_items("names.pages", patterns)?;
+    patterns
+        .iter()
+        .enumerate()
+        .map(|(index, text)| name_pattern(&format!("names.pages[{index}]"), text, true))
+        .collect()
+}
+
 /// The regexes of the list `names.patterns`. Each one must have a group 1.
 pub(crate) fn name_patterns(patterns: &[String]) -> Result<Vec<Regex>, FieldError> {
     check_name_items("names.patterns", patterns)?;
@@ -462,6 +472,8 @@ fn check_fields(fields: &LayerFields) -> Result<(), FieldError> {
     if let Some(names) = &fields.names {
         check_name_commands(names.commands.as_deref().unwrap_or_default())?;
         name_patterns(names.patterns.as_deref().unwrap_or_default())?;
+        page_patterns(names.pages.as_deref().unwrap_or_default())?;
+        ReplyForm::new(names.reply.as_deref().unwrap_or_default())?;
         if let Some(who) = &names.who {
             check_who(who)?;
         }

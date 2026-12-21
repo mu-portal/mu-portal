@@ -11,9 +11,9 @@ use clap::{Args, Subcommand};
 use mu_core::rules::RuleState;
 use mu_core::world::{Entry, FIELD_PATHS, LayerOrigin, Script};
 use mu_core::{
-    Framer as _, Hook, IDLE_LINE_BREAK_ERROR, IdleSend, Inbound, KeepaliveMode, LINE_BREAK_ERROR,
-    LineFramer, LuaHost, NameFinder, Note, NoteKind, Origin, PlayerLine, PlayerSend, Reconnect,
-    ReconnectMode, ResolvedWorld, run_idle_hooks, run_player_hooks,
+    Found, Framer as _, Hook, IDLE_LINE_BREAK_ERROR, IdleSend, Inbound, KeepaliveMode,
+    LINE_BREAK_ERROR, LineFramer, LuaHost, NameFinder, Note, NoteKind, Origin, PlayerLine,
+    PlayerSend, Reconnect, ReconnectMode, ResolvedWorld, run_idle_hooks, run_player_hooks,
 };
 
 use clap::CommandFactory as _;
@@ -55,6 +55,10 @@ enum WorldCommand {
         /// finds in each line
         #[arg(long)]
         names: bool,
+        /// Run no line rule: print the other persons of a page that `names.pages` finds in each
+        /// line, joined by `+`
+        #[arg(long, conflicts_with = "names")]
+        pages: bool,
         #[command(flatten)]
         config: ConfigArgs,
     },
@@ -161,8 +165,23 @@ pub fn run(args: &WorldArgs) -> ExitCode {
             Ok(Err(error)) => fail(&error),
             Err(code) => code,
         },
-        WorldCommand::Match { id, names, config } => match world_of(config, id) {
-            Ok(world) if *names => run_match_names(&world),
+        WorldCommand::Match {
+            id,
+            names,
+            pages,
+            config,
+        } => match world_of(config, id) {
+            Ok(world) if *names => run_match_names(&world, |found| {
+                found
+                    .names
+                    .first()
+                    .or_else(|| found.listed.first())
+                    .map_or_else(String::new, |name| name.as_str().to_owned())
+            }),
+            Ok(world) if *pages => run_match_names(&world, |found| {
+                let names: Vec<&str> = found.pages.iter().map(PlayerName::as_str).collect();
+                names.join("+")
+            }),
             Ok(world) => run_match(&world),
             Err(code) => code,
         },
@@ -501,9 +520,10 @@ fn run_match(world: &ResolvedWorld) -> ExitCode {
     crate::print("world", &text)
 }
 
-/// Runs `mu world match --names`: one state of the patterns for the whole of stdin. A name of the
-/// own character is printed too.
-fn run_match_names(world: &ResolvedWorld) -> ExitCode {
+/// Runs `mu world match --names` or `--pages`: one state of the patterns for the whole of stdin.
+/// `field` gives the first field of each line from what the patterns found. `--names` prints a
+/// name of the own character too.
+fn run_match_names(world: &ResolvedWorld, field: impl Fn(&Found) -> String) -> ExitCode {
     let lines = match stdin_lines() {
         Ok(lines) => lines,
         Err(code) => return code,
@@ -515,12 +535,7 @@ fn run_match_names(world: &ResolvedWorld) -> ExitCode {
         for error in &found.errors {
             crate::warn("world", error);
         }
-        let name = found
-            .names
-            .first()
-            .or_else(|| found.listed.first())
-            .map_or("", PlayerName::as_str);
-        let _ = writeln!(text, "{name}\t{line}");
+        let _ = writeln!(text, "{}\t{line}", field(&found));
     }
     crate::print_filtered("world", &text)
 }
@@ -604,6 +619,14 @@ fn value_of(world: &ResolvedWorld, path: &str) -> Option<toml::Value> {
         "names.patterns" => world
             .names
             .patterns()
+            .iter()
+            .map(|pattern| pattern.as_str().to_owned())
+            .collect::<Vec<_>>()
+            .into(),
+        "names.reply" => world.names.reply().as_str().into(),
+        "names.pages" => world
+            .names
+            .pages()
             .iter()
             .map(|pattern| pattern.as_str().to_owned())
             .collect::<Vec<_>>()

@@ -36,7 +36,7 @@ pub use layer::{
     TlsFields, Trust, WhoFields,
 };
 pub use merge::merge_layers;
-pub use names::{Names, WhoList};
+pub use names::{Names, REPLY_MAX, ReplyForm, WhoList};
 pub use new_files::{
     CharacterSettings, NewGame, NewLogin, character_path, character_scripts_path, character_text,
     game_path,

@@ -3825,3 +3825,254 @@ fn the_stock_list_of_evennia() {
         ["", "", "", "", "Griatch", "Ana Maria", "", ""]
     );
 }
+
+#[test]
+fn the_edges_of_a_page_form() {
+    let form = |text: &str| with_names(&format!("reply = {}", toml::Value::from(text))).list();
+    let both = |count: usize| format!("{{names}}={{text}}{}", "a".repeat(count - 14));
+    for text in ["page {names}={text}", "", &both(128)] {
+        assert_eq!(
+            form(text).status.code(),
+            Some(0),
+            "{text}: {}",
+            stderr(&form(text))
+        );
+    }
+    for text in [
+        &both(129),
+        "page {names}",
+        "{text} {names}",
+        "page {names}={text} {text}",
+        "page {who}={text}",
+        "page {names}=\t{text}",
+    ] {
+        fails_naming(&form(text), &["games/alpha.toml", "names.reply"]);
+    }
+}
+
+#[test]
+fn the_edges_of_the_page_patterns() {
+    let list = |items: &[&str]| {
+        let quoted: Vec<String> = items.iter().map(|item| format!("'{item}'")).collect();
+        with_names(&format!("pages = [{}]", quoted.join(", "))).list()
+    };
+    let good = "^(Bob) pages: ";
+    assert_eq!(list(&[good; 32]).status.code(), Some(0));
+    for items in [&[good; 33][..], &["^("], &["^You paged"]] {
+        fails_naming(&list(items), &["games/alpha.toml", "names.pages"]);
+    }
+}
+
+#[test]
+fn a_game_with_its_own_page_form() {
+    let text = succeeds(&with_names("reply = \"+page {names}={text}\"").show("alpha/aria"));
+    let names = lines_under(&text, "names");
+    assert!(
+        names.contains(&"reply = \"+page {names}={text}\" # games/alpha.toml"),
+        "{text}"
+    );
+    assert!(
+        names
+            .iter()
+            .any(|line| line.starts_with("pages = [") && line.ends_with("] # built-in tinymux")),
+        "{text}"
+    );
+}
+
+// The flag `--pages` of `mu world match`, and the page keys of the built-in types.
+
+/// `mu world match alpha/aria --pages --config <dir>` with `lines` on stdin.
+fn match_pages(config: &Config, lines: &[&str]) -> Output {
+    let input = lines.join("\n") + "\n";
+    mu_stdin(
+        &[
+            "world",
+            "match",
+            "alpha/aria",
+            "--pages",
+            "--config",
+            config.arg(),
+        ],
+        &[],
+        input.as_bytes(),
+    )
+}
+
+/// The first field of each line that `mu world match --pages` prints for `lines`, for the
+/// character `aria` of a game of the type `kind`.
+fn pages_of(kind: &str, lines: &[&str]) -> Vec<String> {
+    let config = with_game(Config::empty(), "alpha", kind, "aria");
+    let text = succeeds(&match_pages(&config, lines));
+    let fields: Vec<String> = text
+        .lines()
+        .map(|line| line.split('\t').next().unwrap_or_default().to_owned())
+        .collect();
+    assert_eq!(fields.len(), lines.len(), "{text}");
+    fields
+}
+
+#[test]
+fn pages_of_tinymux_name_both_sides() {
+    let lines = [
+        "Bob pages: hi",
+        "To (Aria, Carol), Bob pages: hi",
+        "From afar, Bob waves",
+        "From afar, to (Aria, Carol): Bob waves",
+        "You paged Bob with ‘hi’",
+        "You paged (Bob, Carol) with 'hi'",
+        "Long distance to (Bob, Carol): Aria waves",
+        "Long distance to Bob: Aria's eyes widen",
+        "Bob whispers “hi”",
+    ];
+    assert_eq!(
+        pages_of("tinymux", &lines),
+        [
+            "Bob",
+            "Carol+Bob",
+            "Bob",
+            "Carol+Bob",
+            "Bob",
+            "Bob+Carol",
+            "Bob+Carol",
+            "Bob",
+            ""
+        ]
+    );
+}
+
+#[test]
+fn pages_of_pennmush_name_both_sides() {
+    let lines = [
+        "Bob pages: hi",
+        "Bob (B) pages: hi",
+        "Bob pages Aria and Carol: hi",
+        "From afar, Bob waves",
+        "From afar (to Aria and Carol), Bob waves",
+        "You paged Bob and Carol with 'hi'",
+        "Long distance to Bob: Aria waves",
+        "Bob whispers: hi",
+    ];
+    assert_eq!(
+        pages_of("pennmush", &lines),
+        [
+            "Bob",
+            "Bob",
+            "Bob+Carol",
+            "Bob",
+            "Carol+Bob",
+            "Bob+Carol",
+            "Bob",
+            ""
+        ]
+    );
+}
+
+#[test]
+fn pages_of_rhostmush_name_both_sides() {
+    let lines = [
+        "Bob(B) pages: hi",
+        "(To: Aria(A) and Carol(C)) Bob(B) pages: hi",
+        "(To: Aria and Carol) From afar, Bob waves",
+        "You paged Bob and Carol with 'hi'.",
+        "Long distance to Bob: Aria waves",
+        "Bob whispers \"hi\"",
+    ];
+    assert_eq!(
+        pages_of("rhostmush", &lines),
+        ["Bob", "Carol+Bob", "Carol+Bob", "Bob+Carol", "Bob", ""]
+    );
+}
+
+#[test]
+fn pages_of_evennia_name_both_sides() {
+    let lines = [
+        "Account Bob pages: hi",
+        "Account Bob pages: Bob waves",
+        "You paged Bob with: 'hi'.",
+        "You paged Bob, Carol with: 'hi'.",
+        "Bob whispers: \"hi\"",
+    ];
+    assert_eq!(
+        pages_of("evennia", &lines),
+        ["Bob", "Bob", "Bob", "Bob+Carol", ""]
+    );
+}
+
+#[test]
+fn pages_of_aresmush_name_both_sides() {
+    let lines = [
+        "<PM> (to Aria) Bob says, \"hi\"",
+        "<PM> (to Aria, Carol) Bob waves.",
+        "<PM> (to Bob) Aria says, \"hi\"",
+        "<PM> (to Aria<5h>) Bob (Bobby) waves.",
+        "Bob says, \"hi\"",
+    ];
+    assert_eq!(
+        pages_of("aresmush", &lines),
+        ["Bob", "Carol+Bob", "Bob", "Bob", ""]
+    );
+}
+
+#[test]
+fn the_page_form_of_each_type() {
+    let games = [
+        ("alpha", "tinymux", "tinymux"),
+        ("beta", "pennmush", "tinymux"),
+        ("gamma", "rhostmush", "tinymux"),
+        ("delta", "evennia", "evennia"),
+        ("epsilon", "aresmush", "aresmush"),
+    ];
+    let config = games
+        .iter()
+        .fold(Config::empty(), |config, (name, kind, _)| {
+            with_game(config, name, kind, "aria")
+        });
+    for (name, _, source) in games {
+        let text = succeeds(&config.show(&format!("{name}/aria")));
+        let line = format!("reply = \"page {{names}}={{text}}\" # built-in {source}");
+        assert!(
+            lines_under(&text, "names").contains(&line.as_str()),
+            "{name}: {text}"
+        );
+    }
+}
+
+#[test]
+fn pages_in_both_directions() {
+    let output = match_pages(
+        &Config::base(),
+        &["Bob pages: hi", "You paged (Bob, Carol) with 'hi'", "hello"],
+    );
+    assert_eq!(
+        succeeds(&output),
+        "Bob\tBob pages: hi\nBob+Carol\tYou paged (Bob, Carol) with 'hi'\n\thello\n"
+    );
+}
+
+#[test]
+fn aliases_and_marks() {
+    let line = "To (Aria(A), Carol<5h> and Jo Ann), Bob(B) pages: hi";
+    let config = with_names(r"pages = ['^To \((.*)\), (\S+) pages: ']");
+    assert_eq!(
+        succeeds(&match_pages(&config, &[line])),
+        format!("Carol+Jo Ann+Bob\t{line}\n")
+    );
+}
+
+#[test]
+fn two_name_flags() {
+    let config = Config::base();
+    let output = mu_with(
+        &[
+            "world",
+            "match",
+            "alpha/aria",
+            "--pages",
+            "--names",
+            "--config",
+            config.arg(),
+        ],
+        &[],
+    );
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+}
