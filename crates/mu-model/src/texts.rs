@@ -57,6 +57,11 @@ pub(crate) fn all_in_front() -> String {
     "the tab all is in front, so /tab-send sent nothing; show the tab of a person first".to_owned()
 }
 
+/// The warning of `/tab-send` for a tab in front that names no person.
+pub(crate) fn no_persons() -> String {
+    "the tab in front names no person, so /tab-send sent nothing".to_owned()
+}
+
 /// The warning of `/tab-send` for the world `world` with no page form.
 pub(crate) fn no_page_form(world: &str) -> String {
     format!("{world} has no page form in names.reply, so /tab-send sent nothing")

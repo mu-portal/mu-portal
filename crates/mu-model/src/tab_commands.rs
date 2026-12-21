@@ -7,7 +7,9 @@ use crate::edge::{Command, Level, PaneKey, Seen, SendMode, StatePart, TabId};
 use crate::key::key_of;
 use crate::layouts::collect_stacks;
 use crate::state::State;
-use crate::texts::{all_in_front, no_page_form, no_tabs, persons_panes, reply_without_text};
+use crate::texts::{
+    all_in_front, no_page_form, no_persons, no_tabs, persons_panes, reply_without_text,
+};
 
 impl State {
     /// The output blocks on the screen whose table has a group, each in front of its pane, in the
@@ -120,6 +122,11 @@ impl State {
         else {
             return Err(all_in_front());
         };
+        // A shared pane takes its group from the layout of the current world, so its tab in
+        // front can be the tab of a stream.
+        if persons.is_empty() {
+            return Err(no_persons());
+        }
         let world = world
             .or_else(|| self.focused())
             .ok_or_else(|| crate::texts::no_world("/tab-send sent nothing"))?

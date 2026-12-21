@@ -66,10 +66,11 @@ impl ReplyForm {
     }
 
     /// The line that sends `text` to `names`: the names, joined by `, `, in place of `{names}`,
-    /// and `text` in place of `{text}`. None for an empty form.
+    /// and `text` in place of `{text}`. None for an empty form and for no name, so no page goes
+    /// to nobody.
     #[must_use]
     pub fn write<S: AsRef<str>>(&self, names: &[S], text: &str) -> Option<String> {
-        if self.is_empty() {
+        if self.is_empty() || names.is_empty() {
             return None;
         }
         let joined: Vec<&str> = names.iter().map(AsRef::as_ref).collect();
@@ -82,5 +83,16 @@ impl ReplyForm {
             text,
             &form[self.text_at + TEXT_PART.len()..],
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ReplyForm;
+
+    #[test]
+    fn no_page_goes_to_nobody() {
+        let form = ReplyForm::new("page {names}={text}").expect("a good form");
+        assert_eq!(form.write::<&str>(&[], "hi"), None);
     }
 }
