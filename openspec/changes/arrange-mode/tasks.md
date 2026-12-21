@@ -55,9 +55,9 @@ Load the skill `rust-best-practices` before the first change of Rust code. Each 
 
 ## 10. The checks
 
-- [ ] 10.1 Review `docs/src/content/docs/guides/commands.md`, `docs/src/content/docs/glossary.md` and `docs/src/content/docs/decisions/command-names.md` against the registry and the dictionary of `crates/mu-tui/src/registry.rs` and `crates/mu-tui/src/dictionary.rs`. Run the project skill `brand-compliance` on the branch, and repair each finding. Make sure that each entry, group, noun, verb and key of the pages is the one of the code. Verify by a read of `docs/src/content/docs/guides/commands.md`: each row of an arrange entry and each key agree with the registry and the default keymap. Covers: none
-- [ ] 10.2 Add a change note with `changie new` for the new look of arrange mode, the movement letters, the new letters of the marks from slot 8 on, the touch points and the refused keymap, as the page `contributing/changelog.md` says. Make sure that the note says that a saved `[keys.arrange]` table keeps its meaning. Verify with `mise run lint:changes`. Covers: none
-- [ ] 10.3 Run each check of the workspace and of the docs site. Make sure that each check passes. Verify with `mise run check`. Covers: none
+- [x] 10.1 Review `docs/src/content/docs/guides/commands.md`, `docs/src/content/docs/glossary.md` and `docs/src/content/docs/decisions/command-names.md` against the registry and the dictionary of `crates/mu-tui/src/registry.rs` and `crates/mu-tui/src/dictionary.rs`. Run the project skill `brand-compliance` on the branch, and repair each finding. Make sure that each entry, group, noun, verb and key of the pages is the one of the code. Verify by a read of `docs/src/content/docs/guides/commands.md`: each row of an arrange entry and each key agree with the registry and the default keymap. Covers: none
+- [x] 10.2 Add a change note with `changie new` for the new look of arrange mode, the movement letters, the new letters of the marks from slot 8 on, the touch points and the refused keymap, as the page `contributing/changelog.md` says. Make sure that the note says that a saved `[keys.arrange]` table keeps its meaning. Verify with `mise run lint:changes`. Covers: none
+- [x] 10.3 Run each check of the workspace and of the docs site. Make sure that each check passes. Verify with `mise run check`. Covers: none
 
 ## Workflow follow-up
 
